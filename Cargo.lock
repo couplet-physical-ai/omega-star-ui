@@ -2181,6 +2181,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "omega-agent"
+version = "0.1.0"
+dependencies = [
+ "omega-core",
+ "omega-mcp",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "omega-core"
 version = "0.1.0"
 dependencies = [
@@ -2213,6 +2225,7 @@ name = "omega-star"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "omega-agent",
  "omega-core",
  "omega-mcp",
  "serde",
