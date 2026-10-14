@@ -1,0 +1,69 @@
+{
+  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus Dodo (the robots). Read by omega-core (include_str!) and the app. Edit here, not in code.",
+  "spaces": [
+    {
+      "id": "procurement",
+      "name": "Procurement & Inventory",
+      "short": "Procure",
+      "lifecycle": "01",
+      "icon": "package",
+      "color": "amber",
+      "summary": "NetSuite inventory, tied into the controller DB so robots know what we have.",
+      "goals": ["Tie into Zip / PRs / POs", "Global Resource DB"],
+      "pinned": ["space.home", "inventory.sheet", "procurement.orders"]
+    },
+    {
+      "id": "manufacturing",
+      "name": "Manufacturing & R&D",
+      "short": "Build",
+      "lifecycle": "02",
+      "icon": "sun",
+      "color": "orange",
+      "summary": "PhiMech / PhiCAD, Xit, ExoWalls, ExoLoop, and simulation of everything.",
+      "goals": [
+        "Model of solar sim for Isaac Sim",
+        "LabVIEW → MATLAB for solar sim curves",
+        "Rough arm model in OrbLang"
+      ],
+      "pinned": ["space.home", "mfg.sheet", "cad.viewer", "orb.studio"]
+    },
+    {
+      "id": "deployment",
+      "name": "Deployment & Commissioning",
+      "short": "Deploy",
+      "lifecycle": "03",
+      "icon": "truck",
+      "color": "blue",
+      "summary": "Vehicle logistics, site planning, enrollment into the EMS, and the timeline.",
+      "goals": [
+        "Vehicle logistics",
+        "Site planning: network cables, power lines",
+        "Enrollment → EMS",
+        "Timeline"
+      ],
+      "pinned": ["space.home", "deploy.timeline", "emu.twin"]
+    },
+    {
+      "id": "operations",
+      "name": "Continued Ops",
+      "short": "Operate",
+      "lifecycle": "04",
+      "icon": "activity",
+      "color": "green",
+      "summary": "O&M is about 60% of lifecycle labor value. Hive lens cleaning is the biggest single task.",
+      "goals": ["Define continued-ops goals"],
+      "pinned": ["space.home", "ops.board", "emu.global"]
+    },
+    {
+      "id": "dodo",
+      "name": "Dodo",
+      "short": "Dodo",
+      "lifecycle": null,
+      "icon": "bot",
+      "color": "purple",
+      "summary": "The robots: DEXI-5 drones supervised by Jev, the Unitree Go2, and their sims.",
+      "goals": [],
+      "pinned": ["space.home", "canvas"]
+    }
+  ]
+}

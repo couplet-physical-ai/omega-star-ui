@@ -1,0 +1,6 @@
+{"event": "start", "cmd": "apply", "stage": "apply", "message": "orb apply .", "files": [], "t": 0.0, "dir": ".", "seams": ["glb"]}
+{"event": "stage", "cmd": "apply", "stage": "compile", "message": "compiling .", "files": [], "t": 0.004}
+{"event": "stage", "cmd": "apply", "stage": "plan", "message": "plan", "files": [], "t": 0.018, "changes": ["  ~ part.go2_hip", "      inertial: (changed)", "  ~ assembly.go2", "      links: (changed)", "      mass: 15.017 -> 15.065", "  ~ site.austin_office (4 fixtures)", "      address: \"Austin, TX\" -> \"Austin, Texas\"", "      fixtures: (changed)", "  - item.calf-L-0043"], "counts": {"+": 0, "~": 3, "-": 1}}
+{"event": "stage", "cmd": "apply", "stage": "seam:glb", "message": "seam glb: writing build/glb/ ...", "files": [], "t": 0.019}
+{"event": "error", "cmd": "apply", "stage": "seam:glb", "message": "the glb seam needs numpy: uv sync --extra export (or pip install 'orb-lang[export]')", "files": [], "t": 0.028}
+{"event": "done", "cmd": "apply", "stage": "apply", "message": "", "files": [], "t": 0.028, "ok": false, "elapsed_s": 0.028}

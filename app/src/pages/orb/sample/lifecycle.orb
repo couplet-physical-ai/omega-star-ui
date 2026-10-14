@@ -1,0 +1,35 @@
+# Lifecycles say which stages a tracked item may move through. `orb plan` refuses a
+# change that skips a stage (received -> retired) unless an `allow` pair permits it.
+
+lifecycle "robot_asset" {
+  stages = ["ordered", "received", "inspected", "in_service", "maintenance", "retired"]
+  allow  = [["in_service", "maintenance"], ["maintenance", "in_service"]]
+}
+
+lifecycle "component" {
+  stages = ["ordered", "received", "kitted", "installed", "scrapped"]
+  allow  = [["installed", "scrapped"]]
+}
+
+# How a Go2 is put together, at "kinematic" fidelity: each step attaches links of the
+# assembly at the station. Seams that can animate it (Isaac Sim) play it back; seams that
+# can't (MuJoCo) say so in the plan. Step times are illustrative.
+process "go2_final_assembly" {
+  fidelity  = "kinematic"
+  assembly  = assembly.go2
+  station   = site.austin_office.zone.assembly_cell
+  timescale = 60                      # play 1 minute of shop time per second
+
+  step "fixture_body"  { takes = 2 min  attach = ["base"] }
+  step "front_left"    { takes = 3 min  attach = ["FL_hip", "FL_thigh", "FL_calf", "FL_foot"] }
+  step "front_right"   { takes = 3 min  attach = ["FR_hip", "FR_thigh", "FR_calf", "FR_foot"] }
+  step "rear_left"     { takes = 3 min  attach = ["RL_hip", "RL_thigh", "RL_calf", "RL_foot"] }
+  step "rear_right"    { takes = 3 min  attach = ["RR_hip", "RR_thigh", "RR_calf", "RR_foot"] }
+  step "power_on_test" { takes = 2 min }
+}
+
+seam "mujoco" {
+  timestep = 2 ms
+}
+
+seam "isaac" {}

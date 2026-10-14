@@ -1,0 +1,3 @@
+{"event": "start", "cmd": "plan", "stage": "plan", "message": "orb plan go2-office --json", "files": [], "t": 0.0}
+{"event": "error", "cmd": "plan", "stage": "plan", "message": "orb: unrecognized arguments: --json (orb plan --help lists them)", "files": [], "t": 0.0}
+{"event": "done", "cmd": "plan", "stage": "plan", "message": "", "files": [], "t": 0.0, "ok": false, "elapsed_s": 0.0}

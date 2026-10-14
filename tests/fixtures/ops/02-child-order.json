@@ -1,0 +1,196 @@
+{
+  "description": "A child tab opens after its parent and the siblings already opened from it; pinned parents and other spaces append.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "parent": "$0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$2",
+              "$1"
+            ],
+            "activeTab": "$2"
+          }
+        },
+        "tabsById": {
+          "$2": {
+            "parent": "$0"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "parent": "$0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$2",
+              "$3",
+              "$1"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "parent": "$2"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$2",
+              "$4",
+              "$3",
+              "$1"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "parent": "$0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$2",
+              "$5",
+              "$4",
+              "$3",
+              "$1"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "parent": "@procurement.pinned.0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$2",
+              "$5",
+              "$4",
+              "$3",
+              "$1",
+              "$6"
+            ]
+          }
+        },
+        "tabsById": {
+          "$6": {
+            "parent": "@procurement.pinned.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "parent": "$1",
+        "pinned": true
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0",
+              "@procurement.pinned.1",
+              "@procurement.pinned.2",
+              "$7"
+            ],
+            "activeTab": "$7"
+          }
+        },
+        "tabsById": {
+          "$7": {
+            "parent": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "parent": "$0",
+        "space": "manufacturing"
+      },
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "$8"
+            ]
+          }
+        },
+        "tabsById": {
+          "$8": {
+            "parent": "$0"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { catalog } from "../../omega";
+import type { Space, Tab } from "../../omega/types";
+import type { PageProps } from "../types";
+import {
+  addGoal, appsFor, editGoal, lifecycles, normalizeGoals, otherPages, pagesFor, progress, removeGoal, seedGoals,
+  shortDate, toggleGoal,
+} from "./home";
+
+const mem = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("../../omega/store", async (orig) => ({
+  ...(await orig<typeof import("../../omega/store")>()),
+  store: {
+    get: async (k: string) => mem.get(k),
+    set: async (k: string, v: unknown) => void mem.set(k, structuredClone(v)),
+    delete: async (k: string) => void mem.delete(k),
+    keys: async () => [...mem.keys()],
+  },
+}));
+
+describe("goals", () => {
+  it("seeds, toggles, adds, renames and removes", () => {
+    let d = seedGoals(["A", "B"]);
+    expect(progress(d)).toEqual({ done: 0, total: 2 });
+    d = toggleGoal(d, "seed-1");
+    expect(progress(d)).toEqual({ done: 1, total: 2 });
+    d = addGoal(d, "  C ");
+    expect(d.goals.map((g) => g.text)).toEqual(["A", "B", "C"]);
+    expect(addGoal(d, "   ")).toBe(d);
+    d = editGoal(d, "seed-0", "A2");
+    expect(d.goals[0].text).toBe("A2");
+    d = editGoal(d, "seed-0", "");
+    expect(d.goals.map((g) => g.text)).toEqual(["B", "C"]);
+    d = removeGoal(d, d.goals[1].id);
+    expect(d.goals.map((g) => g.text)).toEqual(["B"]);
+  });
+  it("normalises stored values", () => {
+    expect(normalizeGoals(undefined)).toBeNull();
+    expect(normalizeGoals({ goals: "x" })).toBeNull();
+    expect(normalizeGoals({ goals: [{ text: "a", done: true }, { nope: 1 }, null] })).toEqual({
+      v: 1,
+      goals: [{ id: "g-0", text: "a", done: true }],
+    });
+  });
+  it("formats dates", () => {
+    expect(shortDate("2026-10-08")).toBe("8 Oct");
+    expect(shortDate("bad")).toBe("bad");
+  });
+});
+
+describe("catalog lookups", () => {
+  it("suggests the space's pages and the everywhere pages, never the overview", () => {
+    const kinds = pagesFor(catalog, "deployment").map((p) => p.kind);
+    expect(kinds).toEqual(expect.arrayContaining(["canvas", "deploy.timeline", "emu.twin"]));
+    expect(kinds).not.toContain("space.home");
+    expect(kinds).not.toContain("app");
+    expect(pagesFor(catalog, "s-new").map((p) => p.kind)).toEqual(["canvas"]);
+    const all = [...pagesFor(catalog, "dodo"), ...otherPages(catalog, "dodo")];
+    expect(new Set(all.map((p) => p.kind)).size).toBe(catalog.pages.length - 2);
+  });
+  it("lists apps and lifecycles", () => {
+    expect(appsFor(catalog, "dodo").map((a) => a.id)).toEqual(["drone-simulator", "phifactory"]);
+    expect(lifecycles(catalog).map((s) => s.lifecycle)).toEqual(["01", "02", "03", "04"]);
+  });
+});
+
+function props(space: Partial<Space> & { id: string }, params: Record<string, string> = {}) {
+  const tab: Tab = { id: "t-1", page: { kind: "space.home", params }, title: "Overview", parent: null, createdAt: "", lastSeen: "" };
+  return {
+    tab,
+    space: { name: space.id, icon: "folder", color: "orange", lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null, ...space },
+    setParams: vi.fn(),
+    setTitle: vi.fn(),
+    open: vi.fn(),
+    visible: true,
+  } satisfies PageProps;
+}
+
+describe("SpaceHome", () => {
+  afterEach(() => {
+    cleanup();
+    mem.clear();
+  });
+
+  it("renders a lifecycle with its goals, pages and apps, and opens them", async () => {
+    const { default: SpaceHome } = await import("./SpaceHome");
+    const p = props({ id: "manufacturing", name: "Manufacturing & R&D", color: "orange", lifecycle: "02", icon: "sun" });
+    render(<SpaceHome {...p} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Manufacturing & R&D");
+    expect(screen.getByText("Lifecycle 02 · Build")).toBeTruthy();
+    await screen.findByText("Rough arm model in OrbLang");
+    fireEvent.click(screen.getByText("CAD viewer"));
+    expect(p.open).toHaveBeenCalledWith({ kind: "cad.viewer" });
+    fireEvent.click(screen.getByText("Gate"));
+    expect(p.open).toHaveBeenCalledWith({ kind: "app", params: { app: "gate", url: "https://gate.apps.exowatt.com/" } });
+  });
+
+  it("persists checked goals per space", async () => {
+    const { default: SpaceHome } = await import("./SpaceHome");
+    const p = props({ id: "deployment", name: "Deployment & Commissioning", color: "blue", lifecycle: "03" });
+    render(<SpaceHome {...p} />);
+    expect(screen.getByText("Owner · Puranjay")).toBeTruthy();
+    const box = await screen.findByRole("checkbox", { name: "Vehicle logistics" });
+    fireEvent.click(box);
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    fireEvent.change(screen.getByLabelText("Add a goal"), { target: { value: "Crane plan" } });
+    fireEvent.submit(screen.getByLabelText("Add a goal").closest("form")!);
+    await screen.findByText("Crane plan");
+    await waitFor(
+      () => {
+        const saved = mem.get("space.home/deployment") as { goals: { text: string; done: boolean }[] };
+        expect(saved.goals.find((g) => g.text === "Vehicle logistics")?.done).toBe(true);
+        expect(saved.goals.at(-1)?.text).toBe("Crane plan");
+      },
+      { timeout: 2000 },
+    );
+    cleanup();
+    render(<SpaceHome {...p} />);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Vehicle logistics" }).getAttribute("aria-checked")).toBe("true"));
+  });
+
+  it("shows the robots on Dodo", async () => {
+    const { default: SpaceHome } = await import("./SpaceHome");
+    render(<SpaceHome {...props({ id: "dodo", name: "Dodo", color: "purple", icon: "bot" })} />);
+    expect(screen.getByText("DEXI-5")).toBeTruthy();
+    expect(screen.getByText("Unitree Go2")).toBeTruthy();
+    expect(screen.getByText("dodo-sim-2")).toBeTruthy();
+    expect(screen.getByText("Why us")).toBeTruthy();
+    await screen.findByText("No goals yet.");
+  });
+
+  it("lets a user-made space keep a description", async () => {
+    const { default: SpaceHome } = await import("./SpaceHome");
+    const p = props({ id: "s-123", name: "Side quest", color: "pink" });
+    render(<SpaceHome {...p} />);
+    expect(screen.getByText("Space")).toBeTruthy();
+    fireEvent.click(screen.getByText("Add a description"));
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "  Crane research " } });
+    await act(async () => void fireEvent.submit(screen.getByLabelText("Description").closest("form")!));
+    expect(p.setParams).toHaveBeenCalledWith({ description: "Crane research" });
+    await screen.findByText("What is this space for? Add a goal.");
+  });
+});

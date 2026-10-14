@@ -1,0 +1,108 @@
+<img src="assets/icon.svg" width="64" height="64" alt="">
+
+# Omega Star
+
+The ExoDyne workspace: one desktop app where each space is one part of the P3 lifecycle, and
+each tab is one of our own pages. It works like Copper (spaces, a column of tabs, one field,
+a command palette, split view, canvases, an agent server), but instead of websites the tabs hold
+inventory, manufacturing sheets, CAD, Orb, the EMU twin and the rest of the stack.
+
+ExoDyne = Dodo + OS. Dodo is the robots (DEXI-5 drones supervised by Jev, the Unitree Go2, and
+their sims). Omega Star is the OS they and we run on.
+
+## Spaces
+
+From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
+
+| | Space | Pages it starts with |
+|---|---|---|
+| 01 | **Procurement & Inventory** | Overview · Inventory · Purchase orders |
+| 02 | **Manufacturing & R&D** | Overview · Manufacturing sheet · CAD viewer · Orb |
+| 03 | **Deployment & Commissioning** | Overview · Deployment timeline · EMU site twin |
+| 04 | **Continued Ops** | Overview · O&M board · EMU Global |
+| | **Dodo** | Overview · Canvas |
+
+Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
+editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
+
+## What it does
+
+- **Spaces** with a name, icon and colour the whole window wears. Ctrl+Alt+← / → or the chips at
+  the foot of the column switch them; right-click a chip to edit or delete.
+- **Tabs** down the side or across the top (⌘⇧S). Pinned tabs sit as icons above today's tabs.
+  Drag to reorder, or drop on a space chip to move a tab there. A page opened from another page
+  sits under it as a trail.
+- **One field** (⌘T): open a page or an app in this space. **⌘K**: jump to any tab in any space,
+  switch space, or run a command.
+- **Split view** (⌘\\): two tabs side by side, with a divider you can drag.
+- **Canvas**: Copper's whiteboard, offline, saved with the tab.
+- **Agents**: an MCP server on `127.0.0.1:4124` with the same operations as the UI, so Claude can
+  open, move and close tabs while you watch. Settings › Agents has the `claude mcp add` line.
+- Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
+
+(⌘ is Ctrl on Windows and Linux. All shortcuts are in Settings.)
+
+## How it's built
+
+Tauri v2 with a Rust core, and pages written in React + TypeScript. Rust owns the session and
+the machine (files, local tools, the agent server); pages are web code, so they're fast to
+build and can also ship as `*.apps.exowatt.com` apps. See
+[`docs/architecture.md`](docs/architecture.md).
+
+```
+crates/omega-core   session model, ops, persistence, catalog
+crates/omega-mcp    MCP server for agents
+app/src-tauri       the desktop app (commands, events, windows, local tools)
+app/src/shell       sidebar, palette, split, keys, settings
+app/src/pages       the pages, one folder each
+catalog/            spaces, pages and apps (edit these, not code)
+```
+
+How each kind of tool gets in:
+
+| Kind | Examples | In Omega Star |
+|---|---|---|
+| Our pages | sheets, CAD viewer, timeline, O&M | React pages, in the app |
+| In-page engines | STEP/IGES via OpenCascade WASM, three.js | run inside the page, on Mac and Windows alike |
+| Local helpers | the `orb` CLI | Rust runs the allow-listed CLI; the page shows the result |
+| Internal web apps | Gate, Forge, EMU, Orchestra | a tab, or their own window if they refuse framing |
+| Heavy native tools | SolidWorks, KiCad, MATLAB | not embedded: open beside Omega Star, files through Windchill (next) |
+
+## Run it
+
+Needs Node 22 and Rust stable. On Linux also the WebKitGTK 4.1 dev packages
+([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
+
+```sh
+cd app
+npm install
+npm run tauri dev       # the desktop app
+npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (state stays in that browser)
+```
+
+`OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token), and
+`OMEGA_STAR_MCP_PORT` moves the agent server off 4124.
+
+Checks:
+
+```sh
+cd app && npm run typecheck && npm test
+cargo test --workspace
+```
+
+Builds for macOS (`.app`, `.dmg`), Windows (`.msi`, setup `.exe`) and Linux (`.deb`) come out of
+[`.github/workflows/build.yml`](.github/workflows/build.yml) as workflow artifacts. Nothing is
+published anywhere.
+
+## Next
+
+- Copper Cloud sync for spaces and canvases (the copper-cloud protocol is reusable as is).
+- NetSuite, Zip and Windchill behind the inventory, PO and CAD pages instead of sample data.
+- SolidWorks hand-off: open from Windchill in SolidWorks, watch the file, push back; the
+  eDrawings control in a pane on Windows.
+- Isaac Sim viewports over Kit's WebRTC stream, behind an internal proxy.
+- Orb Studio's own UI as a page (its `Platform` layer already runs in a browser), and a
+  `file_list` command so the Orb page can open a whole project folder.
+- Real Mac and Windows runs: CI builds both, but so far the app has only been run on Linux.
+
+Canvas is Copper's (`app/public/canvas.html`, MIT, © Office Commun).

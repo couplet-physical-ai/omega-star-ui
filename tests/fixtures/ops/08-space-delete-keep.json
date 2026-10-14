@@ -1,0 +1,148 @@
+{
+  "description": "space_create adds a space with an Overview tab; space_delete with keepTabsIn moves its tabs, without it drops them.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "space_create",
+      "args": {
+        "name": "Lab"
+      },
+      "expect": {
+        "activeSpace": "$0",
+        "spaces": {
+          "$0": {
+            "name": "Lab",
+            "icon": "folder",
+            "color": "slate",
+            "lifecycle": null,
+            "pinned": [
+              "$0.home"
+            ],
+            "tabs": [],
+            "activeTab": "$0.home",
+            "split": null
+          }
+        },
+        "tabsById": {
+          "$0.home": {
+            "page": {
+              "kind": "space.home"
+            },
+            "title": "Overview"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      },
+      "expect": {
+        "spaces": {
+          "$0": {
+            "tabs": [
+              "$1"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        }
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "$0",
+        "keepTabsIn": "$0"
+      },
+      "error": true
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "$0",
+        "keepTabsIn": "nope"
+      },
+      "error": true
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "$0",
+        "keepTabsIn": "manufacturing"
+      },
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": {
+          "$0": "$absent",
+          "manufacturing": {
+            "pinned": [
+              "@manufacturing.pinned.0",
+              "@manufacturing.pinned.1",
+              "@manufacturing.pinned.2",
+              "@manufacturing.pinned.3",
+              "$0.home"
+            ],
+            "tabs": [
+              "$1",
+              "$2"
+            ],
+            "activeTab": "@manufacturing.pinned.0"
+          }
+        },
+        "tabsById": {
+          "$1": {
+            "title": "CAD viewer"
+          },
+          "$0.home": {}
+        }
+      }
+    },
+    {
+      "op": "space_create",
+      "args": {
+        "name": "Temp"
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        }
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "$6"
+      },
+      "expect": {
+        "activeSpace": "procurement",
+        "spaces": {
+          "$6": "$absent"
+        },
+        "tabsById": {
+          "$6.home": "$absent",
+          "$7": "$absent"
+        }
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "nope"
+      },
+      "error": true
+    }
+  ]
+}

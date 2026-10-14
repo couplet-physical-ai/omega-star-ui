@@ -1,0 +1,162 @@
+@import url("./fonts.css");
+@import url("./brand.css");
+
+/* Omega Star tokens. Pages use these (and the classes below) instead of raw colours, so light,
+   dark and each space's tint stay consistent. Brand rules: orange is the accent; red is never a
+   standalone colour; body text on light surfaces is --ex-neutral-500 or darker. */
+:root {
+  color-scheme: light dark;
+  --font: var(--ex-font-sans);
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+  --bg: var(--ex-neutral-100);
+  --panel: var(--ex-white);
+  --panel-2: var(--ex-neutral-100);
+  --ink: var(--ex-neutral-800);
+  --ink-2: var(--ex-neutral-500);
+  --ink-3: var(--ex-neutral-400);
+  --line: var(--ex-neutral-200);
+  --line-2: var(--ex-neutral-300);
+  --hover: rgba(22, 25, 34, 0.05);
+  --press: rgba(22, 25, 34, 0.09);
+  --accent: var(--ex-orange);
+  --accent-ink: var(--ex-black); /* text on solid orange */
+  --focus: 0 0 0 2px color-mix(in srgb, var(--ex-orange) 55%, transparent);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  /* semantic status only */
+  --ok: #16a34a;
+  --warn: #ca8a04;
+  --bad: #dc2626;
+
+  /* set per space by the shell (data-color on <html>) */
+  --tint: var(--ex-orange);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1015;
+    --panel: #15181f;
+    --panel-2: #1b1f27;
+    --ink: #eef0f3;
+    --ink-2: #a6acb8;
+    --ink-3: #7b8190;
+    --line: #262a33;
+    --line-2: #333844;
+    --hover: rgba(255, 255, 255, 0.05);
+    --press: rgba(255, 255, 255, 0.09);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+}
+
+html[data-color="orange"] { --tint: #ff7212; }
+html[data-color="amber"]  { --tint: #f59e0b; }
+html[data-color="green"]  { --tint: #22a06b; }
+html[data-color="blue"]   { --tint: #3b82f6; }
+html[data-color="purple"] { --tint: #8b5cf6; }
+html[data-color="pink"]   { --tint: #ec4899; }
+html[data-color="slate"]  { --tint: #64748b; }
+html[data-color="red"]    { --tint: #e11d48; }
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+input, textarea, select, button { font: inherit; color: inherit; }
+:focus-visible { outline: none; box-shadow: var(--focus); }
+::selection { background: color-mix(in srgb, var(--ex-orange) 30%, transparent); }
+
+/* ---------- shared page building blocks ---------- */
+
+.page {
+  height: 100%;
+  overflow: auto;
+  user-select: text;
+}
+.page-pad { padding: 28px 32px 48px; max-width: 1180px; }
+.page-stub { padding: 40px; color: var(--ink-2); }
+
+.page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
+.page-head h1 { font-size: 24px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+.page-head .sub { color: var(--ink-2); margin: 4px 0 0; }
+.eyebrow {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.toolbar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel);
+  min-height: 44px;
+}
+.toolbar .spacer { flex: 1; }
+.toolbar .title { font-weight: 600; margin-right: 8px; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 10px; border-radius: 7px;
+  border: 1px solid var(--line-2); background: var(--panel); color: var(--ink);
+  cursor: default; white-space: nowrap; font-size: 13px;
+}
+.btn:hover { background: var(--hover); }
+.btn:active { background: var(--press); }
+.btn[disabled] { opacity: 0.45; pointer-events: none; }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.05); }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.ghost:hover { background: var(--hover); }
+.btn.icon { width: 30px; padding: 0; justify-content: center; }
+.btn svg { width: 15px; height: 15px; flex: none; }
+
+.field {
+  height: 30px; padding: 0 10px; border-radius: 7px;
+  border: 1px solid var(--line-2); background: var(--panel); min-width: 0;
+}
+.field:focus { border-color: var(--accent); box-shadow: var(--focus); outline: none; }
+
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  padding: 16px;
+}
+.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
+  border-radius: 999px; font-size: 12px; background: var(--panel-2); color: var(--ink-2);
+  border: 1px solid var(--line);
+}
+.pill.ok   { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.pill.bad  { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+.pill.accent { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+
+table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.table th {
+  text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--ink-3); padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel);
+  position: sticky; top: 0;
+}
+table.table td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+table.table tr:hover td { background: var(--hover); }
+
+.empty {
+  display: grid; place-items: center; text-align: center; gap: 10px;
+  height: 100%; padding: 40px; color: var(--ink-2);
+}
+.empty h2 { margin: 0; font-size: 18px; color: var(--ink); }
+.muted { color: var(--ink-2); }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+kbd {
+  font-family: var(--font); font-size: 11px; padding: 1px 5px; border-radius: 4px;
+  border: 1px solid var(--line-2); background: var(--panel-2); color: var(--ink-2);
+}

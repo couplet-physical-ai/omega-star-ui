@@ -1,0 +1,106 @@
+{
+  "description": "space_delete refuses to delete the last space; the active space falls back to the first one left.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "procurement"
+      },
+      "expect": {
+        "activeSpace": "manufacturing"
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "manufacturing"
+      },
+      "expect": {
+        "activeSpace": "deployment"
+      }
+    },
+    {
+      "op": "space_select",
+      "args": {
+        "id": "operations"
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "deployment"
+      },
+      "expect": {
+        "activeSpace": "operations"
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "operations"
+      },
+      "expect": {
+        "activeSpace": "dodo",
+        "spaces": [
+          {
+            "id": "dodo"
+          }
+        ]
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "dodo"
+      },
+      "error": true
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "dodo",
+        "keepTabsIn": "dodo"
+      },
+      "error": true
+    },
+    {
+      "op": "space_create",
+      "args": {
+        "name": "New"
+      },
+      "expect": {
+        "spaces": [
+          {
+            "id": "dodo"
+          },
+          {
+            "id": "$7"
+          }
+        ]
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "dodo"
+      },
+      "expect": {
+        "activeSpace": "$7",
+        "spaces": [
+          {
+            "id": "$7",
+            "name": "New"
+          }
+        ]
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "$7"
+      },
+      "error": true
+    }
+  ]
+}

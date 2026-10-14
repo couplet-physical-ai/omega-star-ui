@@ -1,0 +1,4 @@
+{"event": "start", "cmd": "apply", "stage": "apply", "message": "orb apply .", "files": [], "t": 0.0, "dir": ".", "seams": []}
+{"event": "stage", "cmd": "apply", "stage": "compile", "message": "compiling .", "files": [], "t": 0.004}
+{"event": "error", "cmd": "apply", "stage": "compile", "message": "parts.orb:86:26: unit mismatch: cannot + mass and length", "files": [], "t": 0.014}
+{"event": "done", "cmd": "apply", "stage": "apply", "message": "", "files": [], "t": 0.014, "ok": false, "elapsed_s": 0.014}

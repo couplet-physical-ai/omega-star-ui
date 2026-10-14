@@ -1,0 +1,245 @@
+{
+  "description": "tab_move reorders within a space (index clamped), moves across spaces (the source selects a neighbour), into pinned, and clears a split it breaks.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        }
+      }
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "$2",
+        "space": "procurement",
+        "index": 0
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$2",
+              "$0",
+              "$1"
+            ],
+            "activeTab": "$2"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "$2",
+        "space": "procurement",
+        "index": 99
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$1",
+              "$2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "$2",
+        "space": "procurement",
+        "index": -5
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$2",
+              "$0",
+              "$1"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "$2",
+        "space": "manufacturing",
+        "index": 0
+      },
+      "expect": {
+        "activeSpace": "procurement",
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$1"
+            ],
+            "activeTab": "$0"
+          },
+          "manufacturing": {
+            "tabs": [
+              "$2"
+            ],
+            "activeTab": "@manufacturing.pinned.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "$0",
+        "space": "manufacturing",
+        "index": 1,
+        "pinned": true
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$1"
+            ],
+            "activeTab": "$1"
+          },
+          "manufacturing": {
+            "pinned": [
+              "@manufacturing.pinned.0",
+              "$0",
+              "@manufacturing.pinned.1",
+              "@manufacturing.pinned.2",
+              "@manufacturing.pinned.3"
+            ],
+            "tabs": [
+              "$2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "$1",
+        "space": "procurement",
+        "index": 0,
+        "pinned": true
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "$1",
+              "@procurement.pinned.0",
+              "@procurement.pinned.1",
+              "@procurement.pinned.2"
+            ],
+            "tabs": [],
+            "activeTab": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "$1",
+        "space": "nope",
+        "index": 0
+      },
+      "error": true
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "t-nope",
+        "space": "procurement",
+        "index": 0
+      },
+      "error": true
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "$11",
+        "right": "$12"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": {
+              "left": "$11",
+              "right": "$12"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_move",
+      "args": {
+        "id": "$12",
+        "space": "manufacturing",
+        "index": 0
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": null,
+            "tabs": [
+              "$11"
+            ],
+            "activeTab": "$11"
+          },
+          "manufacturing": {
+            "tabs": [
+              "$12",
+              "$2"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

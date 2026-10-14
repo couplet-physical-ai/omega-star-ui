@@ -1,0 +1,42 @@
+{
+  "name": "omega-star",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Omega Star: the ExoDyne workspace. Spaces for each lifecycle, our own pages in tabs.",
+  "scripts": {
+    "predev": "node scripts/copy-occt.mjs",
+    "dev": "vite --port 5288 --strictPort --host 127.0.0.1",
+    "dev:web": "vite --port 5288 --strictPort --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "predev:web": "node scripts/copy-occt.mjs",
+    "prebuild": "node scripts/copy-occt.mjs",
+    "pretest": "node scripts/copy-occt.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/plugin-dialog": "^2.8.3",
+    "lucide-react": "^1.57.0",
+    "occt-import-js": "^0.0.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.186.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.3",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.186.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "jsdom": "^30.1.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.4"
+  }
+}

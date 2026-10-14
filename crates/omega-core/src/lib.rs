@@ -1,0 +1,12 @@
+//! Omega Star's core: the session model, the ops (the same ones the UI and the MCP server
+//! call), the catalog, and persistence. No UI and no async here.
+
+pub mod catalog;
+pub mod ops;
+pub mod store;
+pub mod types;
+pub mod validate;
+
+pub use ops::{apply, initial_session, locate, new_id, now, Op, OpError, CLOSED_LIMIT};
+pub use store::{Loaded, Saver, Store};
+pub use types::*;

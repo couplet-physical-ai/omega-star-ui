@@ -1,0 +1,52 @@
+# The office, and the physical things we track in it.
+# Room layout is a placeholder until it is pulled from the PhiFactory site model.
+
+site "austin_office" {
+  address = "Austin, Texas"
+  floor   = [12, 8] m
+
+  zone "robotics_bench" { at = [1.5, 0.5, 0] m   size = [3, 2] m      color = "orange" }
+  zone "parts_shelf"    { at = [-4, 2.6, 0] m    size = [2, 0.6] m    color = "blue" }
+  zone "assembly_cell"  { at = [-3, -2, 0] m     size = [2.5, 2] m    color = "green" }
+
+  fixture "bench" {
+    at = [1.8, 2.2, 0] m
+    collision "box" { size = [1.8, 0.8, 0.75] m  at = [0, 0, 0.375] m  color = "wood" }
+  }
+  fixture "shelf" {
+    at = [-4, 2.6, 0] m
+    collision "box" { size = [2, 0.6, 0.05] m  at = [0, 0, 0.9] m  color = "gray" }
+    collision "box" { size = [2, 0.6, 0.05] m  at = [0, 0, 0.4] m  color = "gray" }
+  }
+  fixture "wall_north" {
+    at = [0, 4, 0] m
+    collision "box" { size = [12, 0.15, 2.8] m  at = [0, 0, 1.4] m  color = "wall" }
+  }
+  fixture "wall_west" {
+    at = [-6, 0, 0] m
+    collision "box" { size = [0.15, 8, 2.8] m  at = [0, 0, 1.4] m  color = "wall" }
+  }
+}
+
+# The Go2 in the office. This is the inventory record and the twin's spawn point.
+item "go2-01" {
+  of        = assembly.go2
+  serial    = "unknown"                 # read it with go2-control/find_robot.py
+  network   = "Robot Dog VLAN, 10.0.0.66"
+  owner     = "Exowatt Robotics"
+  made_by   = process.go2_final_assembly
+  lifecycle = lifecycle.robot_asset
+  stage     = "in_service"
+  location  = site.austin_office.zone.robotics_bench
+  at        = [0, 0, 0.30] m             # base height; the dog settles onto its feet
+  yaw       = 30 deg
+}
+
+# A calf that was swapped into the dog during maintenance...
+item "calf-L-0042" {
+  of           = part.go2_calf_L
+  lifecycle    = lifecycle.component
+  stage        = "installed"
+  installed_in = item["go2-01"]
+}
+

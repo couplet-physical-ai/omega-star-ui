@@ -1,0 +1,64 @@
+//! Omega Star's MCP server: the session ops as MCP tools, over streamable HTTP (JSON-RPC 2.0
+//! POSTed to `/mcp`, answered as `application/json`) on `127.0.0.1:4124`, behind a bearer
+//! token.
+//!
+//! The server owns no state. It applies ops through a [`SessionHost`], which the desktop app
+//! implements over the same session the UI uses (saving and emitting the `session` event), so
+//! an agent opening a tab and a person pressing Ctrl+T go through one code path.
+
+use std::sync::{Arc, Mutex};
+
+use omega_core::{apply, initial_session, Catalog, Op, OpError, Session};
+
+pub mod http;
+pub mod rpc;
+pub mod token;
+pub mod tools;
+
+pub use http::{start, McpConfig, McpServer, DEFAULT_PORT, PORT_TRIES};
+pub use token::{load_or_create_token, TOKEN_FILE};
+
+/// Where the session lives. The desktop app implements this over its shared state.
+pub trait SessionHost: Send + Sync + 'static {
+    fn catalog(&self) -> &Catalog;
+    /// The current session.
+    fn session(&self) -> Session;
+    /// Apply one op to the current session; on success it becomes the current session.
+    fn apply(&self, op: Op) -> Result<Session, OpError>;
+}
+
+pub type SharedHost = Arc<dyn SessionHost>;
+
+/// A host that keeps the session in memory (tests, headless use).
+pub struct MemoryHost {
+    catalog: Catalog,
+    session: Mutex<Session>,
+}
+
+impl MemoryHost {
+    pub fn new(catalog: Catalog) -> Self {
+        let session = initial_session(&catalog);
+        MemoryHost { catalog, session: Mutex::new(session) }
+    }
+
+    pub fn with_session(catalog: Catalog, session: Session) -> Self {
+        MemoryHost { catalog, session: Mutex::new(session) }
+    }
+}
+
+impl SessionHost for MemoryHost {
+    fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    fn session(&self) -> Session {
+        self.session.lock().unwrap().clone()
+    }
+
+    fn apply(&self, op: Op) -> Result<Session, OpError> {
+        let mut s = self.session.lock().unwrap();
+        let next = apply(&self.catalog, &s, op)?;
+        *s = next.clone();
+        Ok(next)
+    }
+}

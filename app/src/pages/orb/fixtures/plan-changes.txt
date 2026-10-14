@@ -1,0 +1,18 @@
+The Orb will make these changes to the twin:
+
+  ~ part.go2_hip
+      inertial: (changed)
+  ~ assembly.go2
+      links: (changed)
+      mass: 15.017 -> 15.065
+  ~ site.austin_office (4 fixtures)
+      address: "Austin, TX" -> "Austin, Texas"
+      fixtures: (changed)
+  - item.calf-L-0043
+
+Plan: 0 to add, 3 to change, 1 to destroy.
+
+seam mujoco -> build/mujoco/
+    process go2_final_assembly (kinematic): skipped, seam supports none
+seam isaac -> build/isaac/
+    process go2_final_assembly (kinematic): emitted

@@ -1,0 +1,85 @@
+# Bill of materials for one Unitree Go2.
+#
+# Masses, centers of mass and inertias come from Unitree's own URDF
+# (unitreerobotics/unitree_ros, robots/go2_description). Visual meshes are Unitree's,
+# via google-deepmind/mujoco_menagerie (BSD-3, see meshes/go2/LICENSE).
+# Part numbers (pn) are illustrative.
+
+part "go2_body" {
+  pn      = "GO2-BODY"
+  vendor  = "Unitree Robotics"
+  mass    = 6.921 kg
+  com     = [21.112, 0, -5.366] mm
+  inertia = [0.02448, 0.098077, 0.107, 0.00012166, 0.0014849, -0.0000312] kg*m2  # ixx iyy izz ixy ixz iyz
+
+  visual "mesh" { file = "meshes/go2/base_0.obj"  color = "black" }
+  visual "mesh" { file = "meshes/go2/base_1.obj"  color = "black" }
+  visual "mesh" { file = "meshes/go2/base_2.obj"  color = "black" }
+  visual "mesh" { file = "meshes/go2/base_3.obj"  color = "white" }
+  visual "mesh" { file = "meshes/go2/base_4.obj"  color = "gray" }
+}
+
+# One hip casting serves all four corners; the leg module mirrors its inertia.
+part "go2_hip" {
+  pn      = "GO2-HIP"
+  vendor  = "Unitree Robotics"
+  mass    = 0.690 kg
+  com     = [-5.4, 1.94, -0.105] mm
+  inertia = [0.00048, 0.000884, 0.000596, -3.01e-6, 1.11e-6, -1.42e-6] kg*m2
+}
+
+# Thighs and calves come in left and right (mirror) versions.
+part "go2_thigh_L" {
+  pn      = "GO2-THIGH-L"
+  vendor  = "Unitree Robotics"
+  mass    = 1.152 kg
+  com     = [-3.74, -22.3, -32.7] mm
+  inertia = [0.00584, 0.0058, 0.00103, 8.72e-5, -0.000289, 0.000808] kg*m2
+  visual "mesh" { file = "meshes/go2/thigh_0.obj"  color = "metal" }
+  visual "mesh" { file = "meshes/go2/thigh_1.obj"  color = "gray" }
+}
+
+part "go2_thigh_R" {
+  pn      = "GO2-THIGH-R"
+  vendor  = "Unitree Robotics"
+  mass    = 1.152 kg
+  com     = [-3.74, 22.3, -32.7] mm
+  inertia = [0.00584, 0.0058, 0.00103, -8.72e-5, -0.000289, -0.000808] kg*m2
+  visual "mesh" { file = "meshes/go2/thigh_mirror_0.obj"  color = "metal" }
+  visual "mesh" { file = "meshes/go2/thigh_mirror_1.obj"  color = "gray" }
+}
+
+part "go2_calf_L" {
+  pn      = "GO2-CALF-L"
+  vendor  = "Unitree Robotics"
+  mass    = 0.154 kg
+  com     = [5.48, -0.975, -115] mm
+  inertia = [0.00108, 0.0011, 3.29e-5, 3.4e-7, 1.72e-5, 8.28e-6] kg*m2
+  visual "mesh" { file = "meshes/go2/calf_0.obj"  color = "gray" }
+  visual "mesh" { file = "meshes/go2/calf_1.obj"  color = "black" }
+}
+
+part "go2_calf_R" {
+  pn      = "GO2-CALF-R"
+  vendor  = "Unitree Robotics"
+  mass    = 0.154 kg
+  com     = [5.48, 0.975, -115] mm
+  inertia = [0.00108, 0.0011, 3.29e-5, -3.4e-7, 1.72e-5, -8.28e-6] kg*m2
+  visual "mesh" { file = "meshes/go2/calf_mirror_0.obj"  color = "gray" }
+  visual "mesh" { file = "meshes/go2/calf_mirror_1.obj"  color = "black" }
+}
+
+part "go2_foot" {
+  pn      = "GO2-FOOT"
+  vendor  = "Unitree Robotics"
+  mass    = 0.04 kg
+  inertia = [9.6e-6, 9.6e-6, 9.6e-6, 0, 0, 0] kg*m2
+  visual "mesh" { file = "meshes/go2/foot.obj"  color = "black" }
+}
+
+# Twelve per robot. Not a sim link: the rotor inertia shows up as joint armature.
+part "go2_joint_motor" {
+  pn          = "GO-M8010-6"
+  vendor      = "Unitree Robotics"
+  per_robot   = 12
+}

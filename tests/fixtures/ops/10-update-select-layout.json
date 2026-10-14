@@ -1,0 +1,206 @@
+{
+  "description": "space_create/space_update trim names, tab_select switches space, tab_update merges params, layout_set sets either field.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "space_create",
+      "args": {
+        "name": "   ",
+        "color": "red",
+        "icon": "flask-conical"
+      },
+      "expect": {
+        "spaces": {
+          "$0": {
+            "name": "Untitled",
+            "color": "red",
+            "icon": "flask-conical"
+          }
+        }
+      }
+    },
+    {
+      "op": "space_update",
+      "args": {
+        "id": "$0",
+        "name": "  Lab  "
+      },
+      "expect": {
+        "spaces": {
+          "$0": {
+            "name": "Lab",
+            "color": "red"
+          }
+        }
+      }
+    },
+    {
+      "op": "space_update",
+      "args": {
+        "id": "$0",
+        "name": "   ",
+        "color": "blue"
+      },
+      "expect": {
+        "spaces": {
+          "$0": {
+            "name": "Lab",
+            "color": "blue",
+            "icon": "flask-conical"
+          }
+        }
+      }
+    },
+    {
+      "op": "space_update",
+      "args": {
+        "id": "nope",
+        "name": "x"
+      },
+      "error": true
+    },
+    {
+      "op": "space_select",
+      "args": {
+        "id": "manufacturing"
+      },
+      "expect": {
+        "activeSpace": "manufacturing"
+      }
+    },
+    {
+      "op": "space_select",
+      "args": {
+        "id": "nope"
+      },
+      "error": true
+    },
+    {
+      "op": "layout_set",
+      "args": {
+        "layout": "row"
+      },
+      "expect": {
+        "layout": "row",
+        "sidebarHidden": false
+      }
+    },
+    {
+      "op": "layout_set",
+      "args": {
+        "sidebarHidden": true
+      },
+      "expect": {
+        "layout": "row",
+        "sidebarHidden": true
+      }
+    },
+    {
+      "op": "layout_set",
+      "args": {},
+      "expect": {
+        "layout": "row",
+        "sidebarHidden": true
+      }
+    },
+    {
+      "op": "tab_select",
+      "args": {
+        "id": "@deployment.pinned.1"
+      },
+      "expect": {
+        "activeSpace": "deployment",
+        "spaces": {
+          "deployment": {
+            "activeTab": "@deployment.pinned.1"
+          },
+          "manufacturing": {
+            "activeTab": "@manufacturing.pinned.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_update",
+      "args": {
+        "id": "@deployment.pinned.1",
+        "title": "Timeline",
+        "params": {
+          "zoom": "2"
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "@deployment.pinned.1": {
+            "title": "Timeline",
+            "page": {
+              "kind": "deploy.timeline",
+              "params": {
+                "zoom": "2"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_update",
+      "args": {
+        "id": "@deployment.pinned.1",
+        "params": {
+          "pan": "5",
+          "zoom": "3"
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "@deployment.pinned.1": {
+            "title": "Timeline",
+            "page": {
+              "params": {
+                "zoom": "3",
+                "pan": "5"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_update",
+      "args": {
+        "id": "@deployment.pinned.2",
+        "params": {
+          "view": "top"
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "@deployment.pinned.2": {
+            "page": {
+              "params": {
+                "url": "http://127.0.0.1:8810/",
+                "view": "top"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_update",
+      "args": {
+        "id": "t-nope",
+        "title": "x"
+      },
+      "error": true
+    },
+    {
+      "op": "tab_select",
+      "args": {
+        "id": "t-nope"
+      },
+      "error": true
+    }
+  ]
+}

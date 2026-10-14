@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = ["crates/omega-core", "crates/omega-mcp", "app/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "UNLICENSED"
+authors = ["Exowatt"]
+publish = false
+
+[workspace.dependencies]
+omega-core = { path = "crates/omega-core" }
+omega-mcp = { path = "crates/omega-mcp" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "process", "io-util"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+rand = "0.9"
+hex = "0.4"
+base64 = "0.22"
+tempfile = "3"
+
+# Like Orb Studio's: a small release binary.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

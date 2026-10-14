@@ -1,0 +1,95 @@
+.embed-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg);
+}
+.embed-page { container-type: inline-size; }
+.embed-bar { gap: 8px; }
+.embed-bar .title {
+  margin-right: 4px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.embed-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 14%, transparent);
+  flex: none;
+}
+.embed-url {
+  flex: 1;
+  min-width: 120px;
+  color: var(--ink-2);
+}
+.embed-url:focus { color: var(--ink); }
+.embed-url.bad { border-color: var(--bad); }
+.embed-spin { animation: embed-spin 0.9s linear infinite; }
+@keyframes embed-spin { to { transform: rotate(360deg); } }
+
+.embed-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.embed-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--panel);
+}
+.embed-loading {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+.embed-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow: auto;
+}
+.embed-card {
+  max-width: 520px;
+  padding: 24px;
+  box-shadow: var(--shadow);
+  user-select: text;
+}
+.embed-card .eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.embed-card h2 { margin: 6px 0 8px; font-size: 18px; }
+.embed-card p { margin: 0 0 12px; }
+.embed-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.embed-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Narrow (a split, a small window): the pop-out button keeps its icon only. */
+@container (max-width: 620px) {
+  .embed-pop-label { display: none; }
+  .embed-pop { width: 30px; padding: 0; justify-content: center; }
+  .embed-bar .title { max-width: 110px; }
+}

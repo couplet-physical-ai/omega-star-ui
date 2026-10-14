@@ -1,0 +1,256 @@
+{
+  "description": "tab_close selects the next tab, else the previous, else the last of today's, else the first pinned; it is remembered in closed; children are re-parented.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        }
+      }
+    },
+    {
+      "op": "tab_select",
+      "args": {
+        "id": "$1"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "activeTab": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$1"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$2"
+            ],
+            "activeTab": "$2"
+          }
+        },
+        "tabsById": {
+          "$1": "$absent"
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "$1",
+              "title": "Orb"
+            },
+            "space": "procurement",
+            "pinned": false,
+            "index": 1
+          }
+        ]
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$2"
+            ],
+            "activeTab": "$2"
+          }
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "$0"
+            },
+            "index": 0
+          },
+          {
+            "tab": {
+              "id": "$1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$2"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [],
+            "activeTab": "@procurement.pinned.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "@procurement.pinned.1"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0",
+              "@procurement.pinned.2"
+            ],
+            "activeTab": "@procurement.pinned.0"
+          }
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "@procurement.pinned.1"
+            },
+            "space": "procurement",
+            "pinned": true,
+            "index": 1
+          },
+          {},
+          {},
+          {}
+        ]
+      }
+    },
+    {
+      "op": "tab_select",
+      "args": {
+        "id": "@procurement.pinned.2"
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "@procurement.pinned.2"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0"
+            ],
+            "activeTab": "@procurement.pinned.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "t-nope"
+      },
+      "error": true
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        },
+        "parent": "$11"
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        },
+        "parent": "$12"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$11",
+              "$12",
+              "$13"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$12"
+      },
+      "expect": {
+        "tabsById": {
+          "$13": {
+            "parent": "$11"
+          }
+        },
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$11",
+              "$13"
+            ],
+            "activeTab": "$13"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$11"
+      },
+      "expect": {
+        "tabsById": {
+          "$13": {
+            "parent": null
+          }
+        },
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$13"
+            ],
+            "activeTab": "$13"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,257 @@
+{
+  "description": "tab_reopen brings back the newest closed tab where it was; to the active space if its space is gone; drops a parent that no longer exists.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        },
+        "space": "manufacturing"
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        },
+        "space": "manufacturing"
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "space": "manufacturing"
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$1"
+      },
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "$0",
+              "$2"
+            ],
+            "activeTab": "$2"
+          }
+        }
+      }
+    },
+    {
+      "op": "space_select",
+      "args": {
+        "id": "procurement"
+      }
+    },
+    {
+      "op": "tab_reopen",
+      "args": {},
+      "expect": {
+        "activeSpace": "manufacturing",
+        "closed": [],
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "$0",
+              "$1",
+              "$2"
+            ],
+            "activeTab": "$1"
+          }
+        },
+        "tabsById": {
+          "$1": {
+            "title": "Orb"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_reopen",
+      "args": {},
+      "expect": {
+        "activeSpace": "manufacturing",
+        "closed": [],
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "$0",
+              "$1",
+              "$2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        },
+        "space": "procurement"
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        },
+        "space": "manufacturing",
+        "parent": "$7"
+      },
+      "expect": {
+        "tabsById": {
+          "$8": {
+            "parent": "$7"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$8"
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "procurement"
+      },
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": {
+          "procurement": "$absent"
+        },
+        "tabsById": {
+          "$7": "$absent"
+        }
+      }
+    },
+    {
+      "op": "tab_reopen",
+      "args": {},
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "$0",
+              "$1",
+              "$2",
+              "$8"
+            ],
+            "activeTab": "$8"
+          }
+        },
+        "tabsById": {
+          "$8": {
+            "parent": null
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "space": "deployment"
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$12"
+      },
+      "expect": {
+        "closed": [
+          {
+            "tab": {
+              "id": "$12"
+            },
+            "space": "deployment",
+            "pinned": false,
+            "index": 0
+          }
+        ]
+      }
+    },
+    {
+      "op": "space_select",
+      "args": {
+        "id": "manufacturing"
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "deployment"
+      }
+    },
+    {
+      "op": "tab_reopen",
+      "args": {},
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "$12",
+              "$0",
+              "$1",
+              "$2",
+              "$8"
+            ],
+            "activeTab": "$12"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "@manufacturing.pinned.2"
+      },
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "pinned": [
+              "@manufacturing.pinned.0",
+              "@manufacturing.pinned.1",
+              "@manufacturing.pinned.3"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_reopen",
+      "args": {},
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "pinned": [
+              "@manufacturing.pinned.0",
+              "@manufacturing.pinned.1",
+              "@manufacturing.pinned.2",
+              "@manufacturing.pinned.3"
+            ],
+            "activeTab": "@manufacturing.pinned.2"
+          }
+        }
+      }
+    }
+  ]
+}

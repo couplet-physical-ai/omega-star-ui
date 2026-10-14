@@ -1,0 +1,50 @@
+/*
+ * Exowatt web font stack — fallback shim.
+ *
+ * Brand canonical fonts are Helvetica Neue (body/headlines) and Gotham (logo wordmark).
+ * Both are proprietary and cannot be bundled. The logo PNGs already have Gotham rendered in,
+ * so apps don't load Gotham. For everything else we use Inter — geometric, free, and
+ * visually close to Helvetica Neue.
+ *
+ * See plugins/exowatt-ui-branding/rules/web-rules.md for the substitution rationale.
+ *
+ * Load this BEFORE brand.css so the default `body` font-family is established early in
+ * the cascade. brand.css itself only sets font-family on `.ex-body` (an opt-in class) —
+ * apps that don't use `.ex-body` still get the Inter fallback chain because this file's
+ * `body { font-family: ... }` rule applies.
+ *
+ * --- Loading Inter -----------------------------------------------------------
+ * This file does NOT load Inter itself. To avoid render-blocking `@import`, callers
+ * must add three `<link>` tags to their `<head>` (preconnect + stylesheet). See
+ * web-rules.md → "Stamp the bundled assets into the app" for the exact snippet.
+ *
+ * For air-gapped / fully-offline deployments, replace the `<link>` tags with
+ * self-hosted Inter via `@font-face` rules:
+ *
+ *   1. Download the woff2 files from https://rsms.me/inter/download/
+ *   2. Place them under your public/fonts/ (or equivalent static dir)
+ *   3. In your app's CSS, add:
+ *
+ *      @font-face {
+ *        font-family: 'Inter';
+ *        font-weight: 400;
+ *        src: url('/fonts/Inter-Regular.woff2') format('woff2');
+ *        font-display: swap;
+ *      }
+ *      @font-face {
+ *        font-family: 'Inter';
+ *        font-weight: 700;
+ *        src: url('/fonts/Inter-Bold.woff2') format('woff2');
+ *        font-display: swap;
+ *      }
+ *
+ * The :root font stack (`var(--ex-font-sans)`) stays the same — only the source changes.
+ * If Inter never loads (no `<link>` tags and no self-hosted `@font-face`), the body
+ * gracefully falls back to system-ui / -apple-system / Helvetica Neue.
+ * ------------------------------------------------------------------------------
+ */
+
+/* If your app doesn't apply the .ex-body class, this default applies the font stack to body. */
+body {
+  font-family: 'Inter', system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+}

@@ -1,0 +1,173 @@
+{
+  "description": "split_set needs two different tabs of that space and selects the left; no left/right clears it; closing one side clears it.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "space": "manufacturing"
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "$0",
+        "right": "$1"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": {
+              "left": "$0",
+              "right": "$1"
+            },
+            "activeTab": "$0"
+          }
+        }
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "$0",
+        "right": "$0"
+      },
+      "error": true
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "$0",
+        "right": "$2"
+      },
+      "error": true
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "nope",
+        "left": "$0",
+        "right": "$1"
+      },
+      "error": true
+    },
+    {
+      "op": "tab_pin",
+      "args": {
+        "id": "$1",
+        "pinned": true
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": {
+              "left": "$0",
+              "right": "$1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "$1"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": null
+          }
+        }
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "$1",
+        "right": "$0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": {
+              "left": "$1",
+              "right": "$0"
+            },
+            "activeTab": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": null,
+            "activeTab": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "@procurement.pinned.0",
+        "right": "$1"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": {
+              "left": "@procurement.pinned.0",
+              "right": "$1"
+            },
+            "activeTab": "@procurement.pinned.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "split": null
+          }
+        }
+      }
+    }
+  ]
+}

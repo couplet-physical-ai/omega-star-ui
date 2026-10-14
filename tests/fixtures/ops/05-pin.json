@@ -1,0 +1,120 @@
+{
+  "description": "tab_pin moves a tab to the end of pinned or of today's tabs; pinning a pinned tab is a no-op.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        }
+      }
+    },
+    {
+      "op": "tab_pin",
+      "args": {
+        "id": "$0",
+        "pinned": true
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0",
+              "@procurement.pinned.1",
+              "@procurement.pinned.2",
+              "$0"
+            ],
+            "tabs": [
+              "$1"
+            ],
+            "activeTab": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_pin",
+      "args": {
+        "id": "$0",
+        "pinned": true
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0",
+              "@procurement.pinned.1",
+              "@procurement.pinned.2",
+              "$0"
+            ],
+            "tabs": [
+              "$1"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_pin",
+      "args": {
+        "id": "$0",
+        "pinned": false
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0",
+              "@procurement.pinned.1",
+              "@procurement.pinned.2"
+            ],
+            "tabs": [
+              "$1",
+              "$0"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_pin",
+      "args": {
+        "id": "@procurement.pinned.0",
+        "pinned": false
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.1",
+              "@procurement.pinned.2"
+            ],
+            "tabs": [
+              "$1",
+              "$0",
+              "@procurement.pinned.0"
+            ],
+            "activeTab": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_pin",
+      "args": {
+        "id": "t-nope",
+        "pinned": true
+      },
+      "error": true
+    }
+  ]
+}

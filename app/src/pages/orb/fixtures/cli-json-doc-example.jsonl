@@ -1,0 +1,7 @@
+{"event": "start", "cmd": "apply", "stage": "apply", "message": "orb apply examples/go2-office", "files": [], "t": 0.0, "dir": "examples/go2-office", "seams": ["glb"]}
+{"event": "stage", "cmd": "apply", "stage": "compile", "message": "compiling examples/go2-office", "files": [], "t": 0.0}
+{"event": "stage", "cmd": "apply", "stage": "plan", "message": "plan", "files": [], "t": 0.012, "changes": [], "counts": {"+": 0, "~": 0, "-": 0}}
+{"event": "stage", "cmd": "apply", "stage": "seam:glb", "message": "seam glb: writing examples/go2-office/build/glb/ ...", "files": [], "t": 0.012}
+{"event": "artifact", "cmd": "apply", "stage": "seam:glb", "message": "seam glb: wrote 1 file (examples/go2-office/build/glb/scene.glb) in 1.0 s", "files": ["examples/go2-office/build/glb/scene.glb"], "t": 1.057, "seam": "glb", "main": "examples/go2-office/build/glb/scene.glb", "seconds": 1.045}
+{"event": "log", "cmd": "apply", "stage": "state", "message": "Apply complete. State saved to orb.state.json.", "files": [], "t": 1.058}
+{"event": "done", "cmd": "apply", "stage": "apply", "message": "", "files": ["examples/go2-office/build/glb/scene.glb"], "t": 1.058, "ok": true, "elapsed_s": 1.058}

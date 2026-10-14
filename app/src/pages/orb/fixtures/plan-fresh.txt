@@ -1,0 +1,27 @@
+The Orb will make these changes to the twin:
+
+  + part.go2_body
+  + part.go2_calf_L
+  + part.go2_calf_R
+  + part.go2_foot
+  + part.go2_hip
+  + part.go2_joint_motor
+  + part.go2_thigh_L
+  + part.go2_thigh_R
+  + assembly.go2
+  + site.austin_office (4 fixtures)
+  + item.calf-L-0042
+  + item.calf-L-0043
+  + item.go2-01
+  + lifecycle.component
+  + lifecycle.robot_asset
+  + process.go2_final_assembly
+  + seam.isaac
+  + seam.mujoco
+
+Plan: 18 to add, 0 to change, 0 to destroy.
+
+seam mujoco -> go2-office/build/mujoco/
+    process go2_final_assembly (kinematic): skipped, seam supports none
+seam isaac -> go2-office/build/isaac/
+    process go2_final_assembly (kinematic): emitted

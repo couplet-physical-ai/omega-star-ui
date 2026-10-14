@@ -1,0 +1,211 @@
+{
+  "description": "tab_open: defaults, titles from the catalog and apps, activate:false, pinned, unknown kinds and spaces refused.",
+  "initial": "catalog",
+  "expectInitial": {
+    "version": 1,
+    "activeSpace": "procurement",
+    "layout": "column",
+    "sidebarHidden": false,
+    "closed": [],
+    "spaces": {
+      "procurement": {
+        "tabs": [],
+        "activeTab": "@procurement.pinned.0",
+        "split": null,
+        "lifecycle": "01",
+        "color": "amber"
+      },
+      "dodo": {
+        "lifecycle": null
+      }
+    },
+    "tabsById": {
+      "@procurement.pinned.0": {
+        "title": "Overview",
+        "parent": null,
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        }
+      },
+      "@deployment.pinned.2": {
+        "page": {
+          "kind": "emu.twin",
+          "params": {
+            "url": "http://127.0.0.1:8810/"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      },
+      "expect": {
+        "activeSpace": "procurement",
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0"
+            ],
+            "activeTab": "$0"
+          }
+        },
+        "tabsById": {
+          "$0": {
+            "id": "$0",
+            "title": "CAD viewer",
+            "parent": null,
+            "page": {
+              "kind": "cad.viewer",
+              "params": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        },
+        "space": "manufacturing",
+        "activate": false,
+        "title": "My Orb"
+      },
+      "expect": {
+        "activeSpace": "procurement",
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "$1"
+            ],
+            "activeTab": "@manufacturing.pinned.0"
+          },
+          "procurement": {
+            "activeTab": "$0"
+          }
+        },
+        "tabsById": {
+          "$1": {
+            "title": "My Orb"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "app",
+          "params": {
+            "app": "gate"
+          }
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$2": {
+            "title": "Gate",
+            "page": {
+              "kind": "app",
+              "params": {
+                "app": "gate"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "app",
+          "params": {
+            "app": "nope"
+          }
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$3": {
+            "title": "Internal app"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "not.a.kind"
+        }
+      },
+      "error": true
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "pinned": true
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0",
+              "@procurement.pinned.1",
+              "@procurement.pinned.2",
+              "$5"
+            ],
+            "tabs": [
+              "$0",
+              "$2",
+              "$3"
+            ],
+            "activeTab": "$5"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "space": "nope"
+      },
+      "error": true
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "space": "dodo"
+      },
+      "expect": {
+        "activeSpace": "dodo",
+        "spaces": {
+          "dodo": {
+            "tabs": [
+              "$7"
+            ],
+            "activeTab": "$7"
+          }
+        }
+      }
+    }
+  ]
+}

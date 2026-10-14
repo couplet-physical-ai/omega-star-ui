@@ -1,0 +1,106 @@
+# Unitree Go2 quadruped in OrbLang.
+# Kinematics, joint limits and torque limits are Unitree's URDF (go2_description).
+# Drive gains are ours: a stiff position hold so the robot stands without a controller.
+
+# One leg: hip (abduction) -> thigh -> calf -> foot.
+#   side: +1 left, -1 right      end: +1 front, -1 rear
+module go2_leg {
+  param side
+  param end
+  param kp = 60 Nm/rad
+  param kd = 3 Nm*s/rad
+
+  let s  = side
+  let e  = end
+  let lr = side > 0 ? "L" : "R"
+
+  link "${name}_hip" {
+    part    = part.go2_hip
+    at      = [193.4 * e, 46.5 * s, 0] mm
+    # the one hip casting, mirrored per corner
+    com     = [-5.4 * e, 1.94 * s, -0.105] mm
+    inertia = [0.00048, 0.000884, 0.000596, -3.01e-6 * s * e, 1.11e-6 * e, -1.42e-6 * s] kg*m2
+
+    visual "mesh"        { file = "meshes/go2/hip_0.obj"  color = "metal"  rpy = [s < 0 ? 180 : 0, e < 0 ? 180 : 0, 0] deg }
+    visual "mesh"        { file = "meshes/go2/hip_1.obj"  color = "gray"   rpy = [s < 0 ? 180 : 0, e < 0 ? 180 : 0, 0] deg }
+    collision "cylinder" { radius = 46 mm  length = 40 mm  at = [0, 80 * s, 0] mm  rpy = [90, 0, 0] deg }
+
+    joint "${name}_hip_joint" {
+      axis     = [1, 0, 0]
+      range    = [-1.0472, 1.0472] rad
+      effort   = 23.7 Nm
+      velocity = 30.1 rad/s
+      armature = 0.01 kg*m2
+      friction = 0.2 Nm
+      kp = kp
+      kd = kd
+    }
+
+    link "${name}_thigh" {
+      part = part["go2_thigh_${lr}"]
+      at   = [0, 95.5 * s, 0] mm
+      collision "box" { size = [213, 24.5, 34] mm  at = [0, 0, -106.5] mm  rpy = [0, 90, 0] deg }
+
+      joint "${name}_thigh_joint" {
+        axis     = [0, 1, 0]
+        range    = e > 0 ? [-1.5708, 3.4907] rad : [-0.5236, 4.5379] rad
+        initial  = 0.9 rad
+        effort   = 23.7 Nm
+        velocity = 30.1 rad/s
+        armature = 0.01 kg*m2
+        friction = 0.2 Nm
+        kp = kp
+        kd = kd
+      }
+
+      link "${name}_calf" {
+        part = part["go2_calf_${lr}"]
+        at   = [0, 0, -213] mm
+        # URDF gives FL a 12 mm shin radius and the others 13 mm; we use 13 mm for all four.
+        collision "cylinder" { radius = 13 mm  length = 120 mm  at = [10, 0, -60] mm  rpy = [0, -0.2, 0] rad }
+        collision "cylinder" { radius = 11 mm  length = 65 mm  at = [20, 0, -148] mm  rpy = [0, 0.05, 0] rad }
+
+        joint "${name}_calf_joint" {
+          axis     = [0, 1, 0]
+          range    = [-2.7227, -0.83776] rad
+          initial  = -1.8 rad
+          effort   = 45.43 Nm
+          velocity = 15.70 rad/s
+          armature = 0.01 kg*m2
+          friction = 0.2 Nm
+          kp = kp
+          kd = kd
+        }
+
+        # rigidly attached (no joint block = fixed)
+        link "${name}_foot" {
+          part = part.go2_foot
+          at   = [0, 0, -213] mm
+          collision "sphere" { radius = 22 mm  at = [-2, 0, 0] mm  friction = 0.8 }
+        }
+      }
+    }
+  }
+}
+
+assembly "go2" {
+  vendor = "Unitree Robotics"
+  model  = "Go2"
+  source = "unitree_ros/robots/go2_description"
+
+  link "base" {
+    part = part.go2_body
+    collision "box"      { size = [376.2, 93.5, 114] mm }
+    collision "cylinder" { radius = 50 mm  length = 90 mm  at = [285, 0, 10] mm }  # head
+    collision "sphere"   { radius = 47 mm  at = [293, 0, -60] mm }                  # chin
+
+    sensor "imu"          { at = [-25.57, 0, 42.32] mm }
+    sensor "front_camera" { type = "camera"  at = [327.15, -0.03, 42.97] mm }
+    sensor "lidar"        { type = "lidar"   at = [289.45, 0, -46.825] mm  rpy = [0, 2.8782, 0] rad }
+
+    go2_leg "FL" { side = 1   end = 1 }
+    go2_leg "FR" { side = -1  end = 1 }
+    go2_leg "RL" { side = 1   end = -1 }
+    go2_leg "RR" { side = -1  end = -1 }
+  }
+}
