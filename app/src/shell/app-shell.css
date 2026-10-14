@@ -3,3 +3,9 @@
 .drag-strip { height: 10px; flex: none; background: var(--panel); }
 .drag-strip.mac { height: 28px; }
 .boot { height: 100%; display: grid; place-items: center; color: var(--ink-3); }
+.stage-row { flex: 1; display: flex; min-height: 0; min-width: 0; }
+.stage-wrap { position: relative; flex: 1; display: flex; min-width: 0; min-height: 0; }
+.overlays { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.side-panel { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
+.side-panel-edge { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+.side-panel-edge:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }

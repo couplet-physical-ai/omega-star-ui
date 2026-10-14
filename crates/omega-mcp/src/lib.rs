@@ -11,10 +11,12 @@ use std::sync::{Arc, Mutex};
 use omega_core::{apply, initial_session, Catalog, Op, OpError, Session};
 
 pub mod http;
+pub mod provider;
 pub mod rpc;
 pub mod token;
 pub mod tools;
 
+pub use provider::{BoxFuture, Caller, CallerKind, PageBridge, Tool, ToolOutput, ToolProvider, ToolRegistry};
 pub use http::{start, McpConfig, McpServer, DEFAULT_PORT, PORT_TRIES};
 pub use token::{load_or_create_token, TOKEN_FILE};
 

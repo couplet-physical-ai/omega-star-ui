@@ -8,6 +8,9 @@ import { Stage } from "./Stage";
 import { TopBar } from "./TopBar";
 import { activeSpace, isMac, modKey, orderedTabs, useSession } from "./session";
 import type { Actions, PaletteMode } from "./actions";
+import { useExtensions, type ShellContext } from "./extensions";
+import { SidePanel } from "./SidePanel";
+import "./features";
 import "./app-shell.css";
 
 type Dialog =
@@ -22,6 +25,9 @@ export function App() {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [mru, setMru] = useState<string[]>([]); // tabs most recently active, for ⌘\ split
+  const [panel, setPanel] = useState<string | null>(null);
+  const ext = useExtensions();
+  const ctx: ShellContext | null = useMemo(() => (session ? { session, panel, setPanel } : null), [session, panel]);
 
   const actions: Actions = useMemo(
     () => ({
@@ -52,6 +58,13 @@ export function App() {
     const si = spaces.findIndex((s) => s.id === sp.id);
 
     const onKey = (e: KeyboardEvent) => {
+      const claimed = ctx && ext.commands.find((c) => c.match?.(e));
+      if (claimed && ctx) {
+        e.preventDefault();
+        e.stopPropagation();
+        claimed.run(ctx);
+        return;
+      }
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const k = e.key.toLowerCase();
       let handled = true;
@@ -90,7 +103,7 @@ export function App() {
     };
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
-  }, [session, sp, call, mru]);
+  }, [session, sp, call, mru, ctx, ext]);
 
   const onTabMenu = useCallback(
     (tab: Tab, e: MouseEvent) => {
@@ -126,8 +139,11 @@ export function App() {
             .map((t): Command => ({ id: `cmd:split:${t.id}`, title: `Split with ${t.title}`, icon: "layout-dashboard", group: "Commands", run: () => cur && call("split_set", { space: sp.id, left: cur, right: t.id }) }))),
       ...(cur ? [{ id: "cmd:pin", title: sp.pinned.includes(cur) ? "Unpin tab" : "Pin tab", keys: `${modKey}D`, icon: "star", group: "Commands", run: () => call("tab_pin", { id: cur, pinned: !sp.pinned.includes(cur) }) } as Command] : []),
       { id: "cmd:settings", title: "Settings", keys: `${modKey},`, icon: "wrench", group: "Commands", run: () => setDialog({ kind: "settings" }) },
+      ...ext.commands
+        .filter((c) => !c.hidden)
+        .map((c): Command => ({ id: `ext:${c.id}`, title: c.title, keys: c.keys, icon: c.icon, group: "Commands", run: () => ctx && c.run(ctx) })),
     ];
-  }, [session, sp, call, actions]);
+  }, [session, sp, call, actions, ext, ctx]);
 
   if (!session || !sp) return <div className="boot">{error ?? ""}</div>;
 
@@ -138,7 +154,19 @@ export function App() {
       <div className="main">
         {!column && <TopBar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} />}
         {column && session.sidebarHidden && <div className={`drag-strip ${isMac ? "mac" : ""}`} data-tauri-drag-region />}
-        <Stage session={session} actions={actions} />
+        <div className="stage-row">
+          <div className="stage-wrap">
+            <Stage session={session} actions={actions} />
+            {ctx && ext.overlays.length > 0 && (
+              <div className="overlays">
+                {ext.overlays.map((o) => (
+                  <o.component key={o.id} ctx={ctx} />
+                ))}
+              </div>
+            )}
+          </div>
+          {ctx && panel && <SidePanel id={panel} ctx={ctx} onClose={() => setPanel(null)} />}
+        </div>
       </div>
 
       {palette && <Palette mode={palette} session={session} commands={commands} onClose={() => setPalette(null)} />}
