@@ -88,7 +88,13 @@ describe("SpaceHome", () => {
     const p = props({ id: "manufacturing", name: "Manufacturing & R&D", color: "orange", lifecycle: "02", icon: "sun" });
     render(<SpaceHome {...p} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Manufacturing & R&D");
-    expect(screen.getByText("Lifecycle 02 · Build")).toBeTruthy();
+    // No lifecycle numbers on screen: the eyebrow is the short name, the badge and rail are icons.
+    expect(document.querySelector(".home-hero .eyebrow")?.textContent).toBe("Build");
+    expect(document.querySelector(".home-badge svg")).toBeTruthy();
+    expect(document.querySelectorAll(".home-rail-icon svg")).toHaveLength(4);
+    expect(document.querySelector(".home-rail-num")).toBeNull();
+    expect(document.querySelector(".home-rail")?.textContent).not.toMatch(/0[1-4]/);
+    expect(document.querySelector(".home-hero")?.textContent).not.toMatch(/\b0[1-4]\b|Lifecycle/);
     await screen.findByText("Rough arm model in OrbLang");
     fireEvent.click(screen.getByText("CAD viewer"));
     expect(p.open).toHaveBeenCalledWith({ kind: "cad.viewer" });

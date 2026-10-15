@@ -1,5 +1,5 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from "react";
-import { PanelLeft, Plus, Search, Settings, X } from "lucide-react";
+import { PanelLeft, Plus, Search, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
@@ -10,6 +10,7 @@ import { motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./a
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
+import { AccountRow } from "./account/AccountRow";
 import "./sidebar.css";
 
 const DRAG = "application/x-omega-tab";
@@ -322,16 +323,13 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
       <UpdatePillSlot color={sp.color} />
 
       <div className="side-foot">
-        <div className="foot-row">
+        {/* Who is signed in (Bingo), and Settings on the far right. */}
+        <AccountRow onSettings={() => actions.settings()} />
+        {/* The Spaces Manager: the active space's title (wrapping, never cut short) over its chips. */}
+        <section className="spaces-manager" aria-label="Spaces Manager">
           <div className={`space-title ${slide}`} key={sp.id} title={sp.name} onContextMenu={(e) => onSpaceMenu(sp, e)}>
-            {sp.lifecycle ? <span className="lifecycle">{sp.lifecycle}</span> : <span className="space-glyph"><Icon name={sp.icon} size={13} /></span>}
             <span className="name">{sp.name}</span>
           </div>
-          <button className="chip" title={`Settings (${modKey},)`} aria-label="Settings" onClick={() => actions.settings()}>
-            <Settings size={17} />
-          </button>
-        </div>
-        <div className="foot-row">
           <div className="chips" role="tablist" aria-label="Spaces">
             <span className="chip-indicator" aria-hidden />
             {session.spaces.map((s) => (
@@ -341,7 +339,7 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
               <Plus size={17} />
             </button>
           </div>
-        </div>
+        </section>
       </div>
       <ResizeEdge />
     </nav>

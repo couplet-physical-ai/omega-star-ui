@@ -29,20 +29,16 @@
 @keyframes side-in-right { from { transform: translateX(14px); opacity: 0.3; } }
 @keyframes side-in-left { from { transform: translateX(-14px); opacity: 0.3; } }
 
-/* the space's name, at the foot above its chips */
-.space-title { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 30px; padding: 0 4px; }
+/* The Spaces Manager (the foot's lower half): the active space's title above its chips. The title
+   wraps onto as many lines as it needs (two at the narrowest width): never cut short, no number
+   and no icon (the chips below carry the icons). */
+.spaces-manager { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.space-title { min-width: 0; padding: 0 4px; }
 .space-title .name {
-  font-weight: 700; font-size: 14.5px; letter-spacing: -0.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: block;
+  font-weight: 700; font-size: 14.5px; line-height: 1.3; letter-spacing: -0.01em;
+  white-space: normal; overflow-wrap: break-word; text-wrap: balance;
 }
-.lifecycle, .space-glyph {
-  flex: none; display: inline-grid; place-items: center;
-  height: 20px; min-width: 24px; padding: 0 6px; border-radius: 6px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
-  background: var(--tint); color: var(--tint-ink);
-  transition: background-color var(--dur-3) var(--ease);
-}
-.space-glyph { padding: 0; min-width: 20px; }
 
 /* the one field */
 .field-button {
@@ -145,21 +141,20 @@
 .tab.drop-before::before { left: 6px; right: 6px; top: -2px; height: 2px; }
 .tab.drop-after::after { left: 6px; right: 6px; bottom: -2px; height: 2px; }
 
-/* foot: spaces and settings */
+/* foot: the account row (with Settings), then the Spaces Manager */
 .side-foot {
   flex: none;
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 12px 10px 14px 12px;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 10px 10px 14px 12px;
   position: relative;
 }
-.foot-row { display: flex; align-items: center; gap: 4px; }
 .side-foot::before {
   content: ""; position: absolute; left: 10px; right: 10px; top: 0;
   height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .chips {
   position: relative;
-  display: flex; gap: 4px; flex: 1; min-width: 0;
+  display: flex; gap: 4px; min-width: 0;
   overflow-x: auto; scrollbar-width: none;
 }
 .chips::-webkit-scrollbar { display: none; }

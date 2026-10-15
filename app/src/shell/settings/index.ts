@@ -3,7 +3,7 @@
 // dialog frame (./SettingsDialog.tsx) draws the rail; each component draws only its body.
 // Ids are what `omega:open-settings` {section} opens ("look" is Appearance; "appearance" works too).
 
-import { Bot, Cable, Cloud, Info, Keyboard, Palette, RefreshCw, Sparkles, Zap } from "lucide-react";
+import { Bot, Cable, Cloud, Info, Keyboard, Palette, RefreshCw, Sparkles, UserRound, Zap } from "lucide-react";
 import { registerSettingsSection } from "../extensions";
 import { LookSection } from "./LookSection";
 import { KeyboardSection } from "./KeyboardSection";
@@ -15,7 +15,13 @@ import { CloudSection } from "./CloudSection";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { UpdatesSection } from "./UpdatesSection";
 import { AboutSection } from "./AboutSection";
+import { AccountSection } from "./AccountSection";
 
+registerSettingsSection({
+  id: "account", aliases: ["bingo", "signin", "profile"], title: "Account", group: "General", order: 0, icon: UserRound, component: AccountSection,
+  blurb: "Who is signed in to Omega Star, through Bingo and your Google account.",
+  keywords: ["account", "sign in", "sign out", "log in", "google", "sso", "bingo", "profile", "picture", "avatar", "key"],
+});
 registerSettingsSection({
   id: "look", aliases: ["appearance", "theme"], title: "Appearance", group: "General", order: 10, icon: Palette, component: LookSection,
   blurb: "Theme, glass, the space's colour around the page, text size, corners and motion.",

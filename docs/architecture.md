@@ -245,6 +245,48 @@ Omegastar). Without them, or in a browser, it shows the generated sample (`data.
 - A failed read shows the error's message, code and hint with Retry and Settings › Connections.
 - The page and its tools share one in-memory copy, so a tool's count shows on an open page.
 
+## The sidebar's foot: the account row and the Spaces Manager
+
+The foot of the sidebar (`app/src/shell/Sidebar.tsx`) has two parts. On top, the **account row**
+(`app/src/shell/account/`): the signed-in person's round picture (or initials on the space's
+colour) and name, with their email in the tooltip and a menu (name/email, Open Bingo profile, Sign
+out); signed out, a "Sign in with Google" button. The Settings gear sits at the row's far right.
+Below it, the **Spaces Manager** (`.spaces-manager`): the active space's title — just the title,
+wrapping rather than cut short, no lifecycle number and no icon — above the space chips (the chips
+carry the icons). Lifecycle numbers ("01"…"04") are kept in the data (`lifecycle`, for tools) but
+are never drawn: the home rail and hero tile show the space's icon, eyebrows its short name.
+
+## Account (Bingo)
+
+Who is signed in comes from **Bingo**, Exowatt's people directory
+(`https://bingo.apps.exowatt.com`, docs at `bingo.docs.exowatt.com`), behind the platform's Google
+SSO. `crates/omega-account` holds the logic (Bingo client, `account.json` profile, picture cache,
+MCP tools); `app/src-tauri/src/account.rs` holds the windows.
+
+- **Sign in**: "Sign in to Bingo" (window `bingo-signin`, 480×640, desktop Safari user agent so
+  Google allows OAuth) opens Bingo's own page. After SSO, a script run on each Bingo page load reads
+  `GET /api/v1/me` with the page's session and mints a read key "Omega Star · <hostname>"
+  (`POST /api/v1/api-keys {name, scopes: ["read"]}`), then hands it to Rust with
+  `plugin:bingo|signed_in`. That one command is the only thing reachable from the remote origin:
+  a Tauri remote capability (`capabilities/bingo-signin.json`) grants exactly
+  `bingo:allow-signed-in`, for that window and `https://bingo.apps.exowatt.com/*` only; the
+  command lives in an inlined plugin (`build.rs`) so the app's other commands stay outside the ACL.
+  Rust keeps the key only after Bingo accepts it on `/api/v1/me`.
+- **Storage**: the key is the `bingoKey` secret (OS keychain, write-only over MCP); the profile
+  (name, email, role, person id, picture URL, key id/name/prefix) is `account.json` beside
+  `session.json`; the picture is fetched by Rust, cached in `account-picture.json` and handed to the
+  window as a `data:` URL.
+- **Refresh**: `GET /api/v1/me` with `Authorization: Bearer <key>` at launch and daily. 401 signs
+  out with a note ("Bingo no longer accepts this computer's key…"); offline keeps the account.
+- **Sign out**: forgets the key and profile at once, then revokes the key on Bingo. A read key
+  can't revoke itself (`DELETE /api/v1/api-keys/{id}` needs `write`), so when that is refused a
+  hidden window with no Tauri access sends the DELETE with the SSO session; if the key still works
+  afterwards the person is told to revoke it under Bingo › Keys.
+- Window side: `account_status`, `account_sign_in`, `account_sign_out`, `account_refresh` and the
+  `account` event; Settings › Account (first in the rail). In a plain browser the row shows a
+  disabled "Sign in (desktop app)"; `?account=fake` (`&picture=0` for initials) fakes a signed-in
+  person for screenshots.
+
 ## MCP server
 
 `omega-mcp` serves MCP over streamable HTTP on `127.0.0.1:4124/mcp` (Copper uses 4123), with a

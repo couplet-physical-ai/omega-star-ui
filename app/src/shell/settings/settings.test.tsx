@@ -24,7 +24,7 @@ describe("the rail", () => {
     const groups = groupSections(extensions.sections);
     expect(groups.map((g) => g.group)).toEqual([...SETTINGS_GROUPS]);
     expect(groups.map((g) => g.sections.map((s) => s.id))).toEqual([
-      ["look", "keyboard"],
+      ["account", "look", "keyboard"],
       ["connections"],
       ["intelligence", "agents", "jev"],
       ["cloud"],
@@ -87,6 +87,8 @@ describe("the dialog", () => {
     fireEvent.keyDown(rail, { key: "ArrowDown" });
     expect(within(rail).getByRole("tab", { selected: true }).textContent).toBe("Keyboard");
     fireEvent.keyDown(rail, { key: "ArrowUp" });
+    fireEvent.keyDown(rail, { key: "ArrowUp" });
+    expect(within(rail).getByRole("tab", { selected: true }).textContent).toBe("Account");
     fireEvent.keyDown(rail, { key: "ArrowUp" });
     expect(within(rail).getByRole("tab", { selected: true }).textContent).toBe("About");
   });

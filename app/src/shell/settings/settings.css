@@ -106,3 +106,8 @@
 .cx .cx-test { margin: -2px 0 8px; }
 .cx .cx-hint { display: block; margin-top: 2px; color: var(--ink-2); }
 .settings-dialog input[type="range"], .settings-dialog input[type="checkbox"] { accent-color: var(--accent); }
+
+/* Settings › Account */
+.set-account-who { display: flex; align-items: center; gap: 10px; }
+.set-account-who > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.set-account-name { font-weight: 600; }

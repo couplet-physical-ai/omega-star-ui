@@ -17,7 +17,9 @@ export type SecretName =
   | "cloudInstanceKey"
   | "omegastarKey"
   | "siteEmsPassword"
-  | "siteEmsApiKey";
+  | "siteEmsApiKey"
+  /** The Bingo read key made at sign-in (Settings › Account, shell/account). */
+  | "bingoKey";
 /** How the site-EMS is signed in to: email + the siteEmsPassword secret, or the siteEmsApiKey secret (exwk_…) as X-API-Key. */
 export type SiteAuth = "password" | "apiKey";
 /** auto: live when Omegastar and the site-EMS are set up (desktop only), else the built-in demo. */
@@ -143,6 +145,7 @@ export const DEFAULT_SETTINGS: Settings = {
     omegastarKey: false,
     siteEmsPassword: false,
     siteEmsApiKey: false,
+    bingoKey: false,
   },
 };
 
@@ -227,6 +230,7 @@ export const SECRET_NAMES: SecretName[] = [
   "omegastarKey",
   "siteEmsPassword",
   "siteEmsApiKey",
+  "bingoKey",
 ];
 
 // No group in SETTINGS_SHAPE has a key called "type".

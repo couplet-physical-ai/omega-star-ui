@@ -209,10 +209,7 @@ export default function OpsBoard({ tab, space }: PageProps) {
       <div className="page-pad ops-pad">
         <header className="page-head ops-head">
           <div className="ops-head-text">
-            <div className="eyebrow">
-              {space.lifecycle ? `${space.lifecycle} · ` : ""}
-              {space.name}
-            </div>
+            <div className="eyebrow">{space.name}</div>
             <h1>O&amp;M board</h1>
             <p className="sub">Recurring operations work by site: lens cleaning, inspections, repairs.</p>
           </div>

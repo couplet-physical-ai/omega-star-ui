@@ -34,7 +34,8 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
   const openApp = (a: CatalogApp) => open({ kind: "app", params: { app: a.id, url: a.url } });
   const openLink = (l: HomeLink) => (l.page ? open({ kind: l.page }) : void openInWindow(l.url, l.label, isDesktop));
 
-  const eyebrow = lifecycle ? `Lifecycle ${lifecycle}${cs ? ` · ${cs.short}` : ""}` : isDodo ? "ExoDyne · Robots" : "Space";
+  // No lifecycle numbers on screen ("01", "02"…): the space's icon and short name say which it is.
+  const eyebrow = lifecycle ? cs?.short ?? "Lifecycle" : isDodo ? "ExoDyne · Robots" : "Space";
   const p = goals.doc ? progress(goals.doc) : { done: 0, total: 0 };
 
   return (
@@ -44,7 +45,7 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
 
         <header className="home-hero">
           <div className="home-badge" aria-hidden>
-            {lifecycle ?? <Icon name={space.icon} size={30} />}
+            <Icon name={space.icon} size={32} />
           </div>
           <div className="home-hero-text">
             <div className="eyebrow">{eyebrow}</div>
@@ -195,7 +196,7 @@ function LifecycleRail({ current }: { current: string }) {
           <li key={s.id} className={s.id === current ? "on" : undefined} data-color={s.color}>
             {i > 0 && <span className="home-rail-line" aria-hidden />}
             <button onClick={() => go(s.id)} aria-current={s.id === current ? "page" : undefined} title={s.name}>
-              <span className="home-rail-num">{s.lifecycle}</span>
+              <span className="home-rail-icon" aria-hidden><Icon name={s.icon} size={13} /></span>
               <span className="home-rail-name">{s.short}</span>
             </button>
           </li>

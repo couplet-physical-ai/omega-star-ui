@@ -8,7 +8,10 @@
 //!
 //! Updates (the Homebrew cask, the `updates` event, `update_*` commands) are in updates.rs;
 //! Settings › Appearance › Glass (macOS vibrancy behind a transparent window) in glass.rs.
+//! The account (signing in to Bingo, the `account` event, `account_*` commands, the remote
+//! `plugin:bingo|signed_in` hand-off) is in account.rs.
 
+mod account;
 mod agent;
 mod bridge;
 mod commands;
@@ -139,7 +142,7 @@ impl Core {
     }
 
     /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`,
-    /// `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`).
+    /// `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`, `bingoKey`).
     pub fn secret(&self, name: &str) -> Option<String> {
         self.secrets.secret(name)
     }
@@ -365,6 +368,7 @@ pub fn run() {
     let builder = builder.activate_ignoring_other_apps(!background);
     let app = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(account::plugin()) // plugin:bingo|signed_in, for the Bingo sign-in window only
         .setup(move |app| {
             let handle = app.handle().clone();
             let dir = data_dir(&handle);
@@ -374,6 +378,7 @@ pub fn run() {
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
             app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
             app.manage(updates::setup(app.handle(), &core, &dir)); // the Homebrew cask, the update pill
+            app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
             let settings = core.settings();
             // Settings › Appearance › Glass and the theme reach the window live (src/glass.rs).
             let handle = app.handle().clone();
@@ -442,6 +447,10 @@ pub fn run() {
             updates::update_restart,
             updates::update_snooze,
             updates::update_open_log,
+            account::account_status,
+            account::account_sign_in,
+            account::account_sign_out,
+            account::account_refresh,
             agent::agent_ask,
             agent::agent_stop,
             agent::agent_new_chat,

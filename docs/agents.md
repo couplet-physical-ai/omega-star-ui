@@ -33,13 +33,14 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
 | Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (download/upgrade through Homebrew only; there is deliberately no restart tool — the person clicks Restart to Update) |
+| Account | `omega-account` (registered in `app/src-tauri/src/account.rs`) | `omega_account_status` (signedIn, name, email, signingIn, note, error — never the key), `omega_account_sign_in` (only opens the "Sign in to Bingo" window; the person signs in), `omega_account_sign_out` (forgets the key and profile, revokes the key on Bingo best-effort) |
 
 ## Settings
 
 `app/src/omega/settings.ts` is the shape (Rust mirrors it in `omega-core/src/settings.rs`,
 stored as `settings.json` next to `session.json`). Secrets (`gatewayKey`, `anthropicKey`,
-`jevKey`, `cloudSession`, `cloudInstanceKey`, and for the Commission page `omegastarKey`,
-`siteEmsPassword`, `siteEmsApiKey`) go to the OS keychain (`keyring` crate:
+`jevKey`, `cloudSession`, `cloudInstanceKey`, for the Commission page `omegastarKey`,
+`siteEmsPassword`, `siteEmsApiKey`, and the account's Bingo read key `bingoKey`) go to the OS keychain (`keyring` crate:
 Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). They are never
 returned, only `secrets.<name>: bool`. The browser fallback keeps them in memory only.
 

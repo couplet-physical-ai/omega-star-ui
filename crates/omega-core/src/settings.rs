@@ -24,7 +24,7 @@ use crate::store::write_atomic;
 pub const SETTINGS_FILE: &str = "settings.json";
 
 /// The secrets settings know about (stored in the keychain, never returned).
-pub const SECRET_NAMES: [&str; 8] = [
+pub const SECRET_NAMES: [&str; 9] = [
     "gatewayKey",
     "anthropicKey",
     "jevKey",
@@ -33,6 +33,8 @@ pub const SECRET_NAMES: [&str; 8] = [
     "omegastarKey",
     "siteEmsPassword",
     "siteEmsApiKey",
+    // The Bingo read key Settings › Account mints at sign-in (app/src-tauri/src/account.rs).
+    "bingoKey",
 ];
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,6 +253,7 @@ pub struct SecretFlags {
     pub omegastar_key: bool,
     pub site_ems_password: bool,
     pub site_ems_api_key: bool,
+    pub bingo_key: bool,
 }
 
 impl SecretFlags {
@@ -264,6 +267,7 @@ impl SecretFlags {
             "omegastarKey" => self.omegastar_key = on,
             "siteEmsPassword" => self.site_ems_password = on,
             "siteEmsApiKey" => self.site_ems_api_key = on,
+            "bingoKey" => self.bingo_key = on,
             _ => {}
         }
     }
@@ -739,7 +743,7 @@ mod tests {
         assert_eq!(v["omegastar"], json!({"url": "https://omegastar.exowatt.com"}));
         assert_eq!(v["siteEms"], json!({"url": null, "auth": "password", "email": null, "acceptSelfSigned": false}));
         assert_eq!(v["commission"], json!({"mode": "auto", "operator": null, "gps": {"lat": null, "lon": null}}));
-        for n in ["omegastarKey", "siteEmsPassword", "siteEmsApiKey"] {
+        for n in ["omegastarKey", "siteEmsPassword", "siteEmsApiKey", "bingoKey"] {
             assert_eq!(v["secrets"][n], false, "{n}");
         }
     }
