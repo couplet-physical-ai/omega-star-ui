@@ -1,5 +1,5 @@
 // Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-// server, Copper Cloud, the Omegastar sign-in). Rust owns them (settings.json beside session.json); secrets never come
+// server, Copper Cloud, Omegastar (URL + sign-in) and the site-EMS connection Commission uses). Rust owns them (settings.json beside session.json); secrets never come
 // back, only whether they are set. Same shape over MCP: omega_settings_get / omega_settings_set.
 
 export type Theme = "system" | "light" | "dark";
@@ -7,7 +7,21 @@ export type Density = "comfortable" | "compact";
 export type ModelTier = "haiku" | "sonnet" | "opus";
 /** Where model access comes from: an OpenAI-compatible gateway (LiteLLM), an Anthropic API key, or keys from Copper Cloud. */
 export type Lane = "gateway" | "anthropic" | "cloud";
-export type SecretName = "gatewayKey" | "anthropicKey" | "jevKey" | "cloudSession" | "cloudInstanceKey" | "omegastarToken";
+/** `omegastarToken`: the in-app sign-in's key; `omegastarKey`: a pasted one, used when there is no token. */
+export type SecretName =
+  | "gatewayKey"
+  | "anthropicKey"
+  | "jevKey"
+  | "cloudSession"
+  | "cloudInstanceKey"
+  | "omegastarToken"
+  | "omegastarKey"
+  | "siteEmsPassword"
+  | "siteEmsApiKey";
+/** How the site-EMS is signed in to: email + the siteEmsPassword secret, or the siteEmsApiKey secret (exwk_…) as X-API-Key. */
+export type SiteAuth = "password" | "apiKey";
+/** auto: live when Omegastar and the site-EMS are set up (desktop only), else the built-in demo. */
+export type CommissionMode = "auto" | "demo" | "live";
 
 export interface Settings {
   version: 1;
@@ -38,17 +52,33 @@ export interface Settings {
     port: number; // 4124 (falls back up to +10)
     announce: boolean; // show the driver pill/ring for outside agents
   };
+  /** Omegastar, the shared hardware records. Key: the sign-in's omegastarToken, else the pasted omegastarKey. */
+  omegastar: {
+    /** Patchable (Settings › Connections); a new server clears clientId and account. OMEGA_STAR_SERVER_URL overrides it at launch. */
+    url: string; // default https://omegastar.exowatt.com
+    /** Read-only: the app's OAuth client on that server, registered once. */
+    clientId: string | null;
+    /** Read-only: who is signed in (os_sign_in / os_sign_in_key / a pasted key), set by Rust. */
+    account: { email: string; name: string; personId: string; keyId: string | null; via: string | null } | null;
+  };
+  /** The site EMS (site-controller) units are enrolled in, e.g. https://203.0.113.17/site-api. */
+  siteEms: {
+    url: string | null;
+    auth: SiteAuth;
+    email: string | null; // the site login (auth: password)
+    acceptSelfSigned: boolean; // accept that host's self-signed certificate (redirects not followed)
+  };
+  /** One-scan commissioning (Deployment › Commission). */
+  commission: {
+    mode: CommissionMode;
+    operator: string | null; // recorded as the scan's operator (an email)
+    gps: { lat: number | null; lon: number | null }; // a default position for machines without location services
+  };
   cloud: {
     /** Read-only from the UI's point of view: set by pairing. */
     url: string | null;
     fingerprint: string | null;
     account: { email: string; name: string } | null;
-  };
-  omegastar: {
-    /** Read-only: set by signing in (os_sign_in / os_sign_in_key) and out. The server the sign-in belongs to. */
-    url: string; // default https://omegastar.exowatt.com (OMEGA_STAR_SERVER_URL overrides it at launch)
-    clientId: string | null; // the app's OAuth client on that server, registered once
-    account: { email: string; name: string; personId: string; keyId: string | null; via: string | null } | null;
   };
   /** Read-only: which secrets are stored (in the OS keychain). */
   secrets: Record<SecretName, boolean>;
@@ -57,7 +87,7 @@ export interface Settings {
 /** A deep partial for settings_set; unknown keys are refused, values are validated and clamped by Rust. */
 export type SettingsPatch = {
   [K in keyof Omit<Settings, "version" | "secrets" | "cloud" | "omegastar">]?: Partial<Settings[K]>;
-};
+} & { omegastar?: { url?: string } };
 
 /** Production Omegastar. */
 export const OMEGASTAR_URL = "https://omegastar.exowatt.com";
@@ -78,19 +108,36 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   jev: { enabled: true, endpoint: "https://api.typesafe.ai/v1/systemone", model: "jev-latest", maxActions: 60, maxSeconds: 180 },
   mcp: { enabled: true, port: 4124, announce: true },
-  cloud: { url: null, fingerprint: null, account: null },
   omegastar: { url: OMEGASTAR_URL, clientId: null, account: null },
-  secrets: { gatewayKey: false, anthropicKey: false, jevKey: false, cloudSession: false, cloudInstanceKey: false, omegastarToken: false },
+  siteEms: { url: null, auth: "password", email: null, acceptSelfSigned: false },
+  commission: { mode: "auto", operator: null, gps: { lat: null, lon: null } },
+  cloud: { url: null, fingerprint: null, account: null },
+  secrets: {
+    gatewayKey: false,
+    anthropicKey: false,
+    jevKey: false,
+    cloudSession: false,
+    cloudInstanceKey: false,
+    omegastarToken: false,
+    omegastarKey: false,
+    siteEmsPassword: false,
+    siteEmsApiKey: false,
+  },
 };
+
+/** Whether Omegastar calls carry a key: the sign-in's token or a pasted one (the one identity). */
+export const hasOmegastarKey = (s: Pick<Settings, "secrets"> | null | undefined): boolean => !!s && (s.secrets.omegastarToken || s.secrets.omegastarKey);
 
 // ---------- validation (mirrors crates/omega-core/src/settings.rs: patch_schema / apply_patch) ----------
 
+/** `nullable`: null (or "" for strings) clears it, as Rust's `"type": [..., "null"]`. */
 type Leaf =
   | { type: "enum"; values: readonly string[] }
   | { type: "int"; min: number; max: number }
+  | { type: "num"; min: number; max: number; nullable?: boolean }
   | { type: "bool" }
-  | { type: "text" }
-  | { type: "url" };
+  | { type: "text"; nullable?: boolean }
+  | { type: "url"; nullable?: boolean };
 type Shape = { [k: string]: Leaf | Shape };
 
 const tiers: Shape = { haiku: { type: "text" }, sonnet: { type: "text" }, opus: { type: "text" } };
@@ -123,9 +170,36 @@ export const SETTINGS_SHAPE: Shape = {
     port: { type: "int", min: 1024, max: 65535 },
     announce: { type: "bool" },
   },
+  omegastar: {
+    url: { type: "url" },
+  },
+  siteEms: {
+    url: { type: "url", nullable: true },
+    auth: { type: "enum", values: ["password", "apiKey"] },
+    email: { type: "text", nullable: true },
+    acceptSelfSigned: { type: "bool" },
+  },
+  commission: {
+    mode: { type: "enum", values: ["auto", "demo", "live"] },
+    operator: { type: "text", nullable: true },
+    gps: {
+      lat: { type: "num", min: -90, max: 90, nullable: true },
+      lon: { type: "num", min: -180, max: 180, nullable: true },
+    },
+  },
 };
 
-export const SECRET_NAMES: SecretName[] = ["gatewayKey", "anthropicKey", "jevKey", "cloudSession", "cloudInstanceKey", "omegastarToken"];
+export const SECRET_NAMES: SecretName[] = [
+  "gatewayKey",
+  "anthropicKey",
+  "jevKey",
+  "cloudSession",
+  "cloudInstanceKey",
+  "omegastarToken",
+  "omegastarKey",
+  "siteEmsPassword",
+  "siteEmsApiKey",
+];
 
 // No group in SETTINGS_SHAPE has a key called "type".
 const isLeaf = (s: Leaf | Shape): s is Leaf => typeof (s as Leaf).type === "string";
@@ -148,6 +222,10 @@ function check(shape: Shape, v: unknown, path: string, problems: string[]): Reco
       out[k] = check(s, val, p, problems);
       continue;
     }
+    if ("nullable" in s && s.nullable && (val === null || (s.type !== "num" && typeof val === "string" && !val.trim()))) {
+      out[k] = null;
+      continue;
+    }
     switch (s.type) {
       case "bool":
         if (typeof val !== "boolean") problems.push(`${p}: expected true or false`);
@@ -156,6 +234,10 @@ function check(shape: Shape, v: unknown, path: string, problems: string[]): Reco
       case "int":
         if (typeof val !== "number" || !Number.isFinite(val)) problems.push(`${p}: expected a number`);
         else out[k] = Math.min(s.max, Math.max(s.min, Math.round(val)));
+        break;
+      case "num":
+        if (typeof val !== "number" || !Number.isFinite(val)) problems.push(`${p}: expected a number`);
+        else out[k] = Math.min(s.max, Math.max(s.min, val));
         break;
       default: {
         if (typeof val !== "string") {
@@ -186,17 +268,29 @@ const READ_ONLY: [string, string][] = [
   ["version", "version isn't a setting"],
   ["secrets", "secrets are set with setSecret, one at a time"],
   ["cloud", "cloud is set by pairing with Copper Cloud"],
-  ["omegastar", "omegastar is set by signing in to Omegastar (Settings › Account)"],
 ];
+const SIGN_IN_ONLY = ["clientId", "account"];
+
+function refuseReadOnly(patch: object) {
+  for (const [k, why] of READ_ONLY) if (k in patch) throw new Error(`${k}: ${why}`);
+  const os = (patch as { omegastar?: unknown }).omegastar;
+  const k = os && typeof os === "object" ? SIGN_IN_ONLY.find((n) => n in os) : undefined;
+  if (k) throw new Error(`omegastar.${k}: set by signing in to Omegastar (Settings › Account)`);
+}
+
+/** Two spellings of one server (case and a trailing slash don't matter), as Rust's same_server. */
+export const sameServer = (a: string, b: string) => a.replace(/\/+$/, "").toLowerCase() === b.replace(/\/+$/, "").toLowerCase();
 
 /** settings_set in the browser: the same rules as Rust (unknown keys refused, numbers clamped). Throws on a bad patch. */
 export function applyPatch(s: Settings, patch: unknown): Settings {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error('a settings patch is an object, e.g. {"appearance": {"theme": "dark"}}');
-  for (const [k, why] of READ_ONLY) if (k in (patch as object)) throw new Error(`${k}: ${why}`);
+  refuseReadOnly(patch);
   const problems: string[] = [];
   const clean = check(SETTINGS_SHAPE, patch, "", problems);
   if (problems.length) throw new Error(problems.join("; "));
-  return merge(s as unknown as Record<string, unknown>, clean) as unknown as Settings;
+  const next = merge(s as unknown as Record<string, unknown>, clean) as unknown as Settings;
+  if (sameServer(next.omegastar.url, s.omegastar.url)) return next;
+  return { ...next, omegastar: { url: next.omegastar.url, clientId: null, account: null } };
 }
 
 /** Settings from stored JSON (another build may have written it): bad or unknown values dropped. */

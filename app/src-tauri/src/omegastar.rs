@@ -1,5 +1,6 @@
 //! Omegastar in the app: wires `crates/omega-data` to [`Core`] (the `omegastar` settings block,
-//! the `omegastarToken` secret, window events) and exposes what docs/omegastar.md names:
+//! the `omegastarToken` and `omegastarKey` secrets, window events; a new `omegastar.url` or
+//! pasted key is followed at once) and exposes what docs/omegastar.md names:
 //!
 //! * commands `os_status`, `os_sign_in`, `os_sign_in_key {key}`, `os_sign_out`, `os_mirror`,
 //!   `os_query {path, query?, maxAgeMs?}`, `os_write {method, path, body?, idempotencyKey?,
@@ -7,14 +8,16 @@
 //! * events `os_status` (OsStatus), `os_delta` `{seq, upserts, removed, touched}`, `os_reset` `{}`;
 //! * MCP tools `omegastar_query` (read-only GET) and `omegastar_status`.
 //!
-//! Errors reach the window as strings, `"<code>: <message> (<hint>)"`.
+//! Errors reach the window as the server's shape, `{status, code, message, hint}`.
 
 use std::path::Path;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use omega_core::settings::{OmegastarAccount, OmegastarSettings};
-use omega_data::{Account, DataHost, OmegaData, OsStatus, Saved, TOKEN_SECRET};
+use std::sync::Mutex;
+
+use omega_core::settings::{same_server, OmegastarAccount, OmegastarSettings, Settings};
+use omega_data::{Account, DataHost, OmegaData, OsStatus, Saved, KEY_SECRET, TOKEN_SECRET};
 use omega_mcp::{BoxFuture, Caller, Tool, ToolOutput, ToolProvider};
 use serde_json::{json, Value};
 use tauri::ipc::Response;
@@ -22,7 +25,22 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::Core;
 
-type Res<T> = Result<T, String>;
+type Res<T> = Result<T, CmdError>;
+
+/// A failed `os_*` command as the window gets it (status 0: no answer arrived).
+#[derive(Debug, serde::Serialize)]
+pub struct CmdError {
+    status: u16,
+    code: String,
+    message: String,
+    hint: Option<String>,
+}
+
+impl From<omega_data::ApiError> for CmdError {
+    fn from(e: omega_data::ApiError) -> CmdError {
+        CmdError { status: e.status, code: e.code, message: e.message, hint: e.hint }
+    }
+}
 
 /// An `omegastar_query` answer longer than this is cut (agents should page with `limit`).
 const MCP_MAX_BYTES: usize = 256 * 1024;
@@ -51,6 +69,15 @@ impl DataHost for OsHost {
     fn set_token(&self, token: Option<&str>) -> Result<(), String> {
         let core = self.core.upgrade().ok_or("Omega Star's core is gone")?;
         core.set_omegastar_token(token)
+    }
+
+    fn key(&self) -> Option<String> {
+        self.core.upgrade()?.secret(KEY_SECRET).filter(|k| !k.is_empty())
+    }
+
+    fn set_key(&self, key: Option<&str>) -> Result<(), String> {
+        let core = self.core.upgrade().ok_or("Omega Star's core is gone")?;
+        core.set_secret(KEY_SECRET, key).map(|_| ())
     }
 
     fn saved(&self) -> Saved {
@@ -134,9 +161,32 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<OmegaData> {
     core.tracker()
         .registry()
         .add(Arc::new(OsTools(Arc::downgrade(&data))));
+    follow_settings(core, &data);
     let d = data.clone();
     tauri::async_runtime::spawn(async move { d.start() });
     data
+}
+
+/// Settings › Connections moved the URL or pasted / removed a key: [`OmegaData::reconcile`].
+fn follow_settings(core: &Arc<Core>, data: &Arc<OmegaData>) {
+    let seen = Mutex::new((core.settings().omegastar.url, core.secret(KEY_SECRET)));
+    let (c, d) = (Arc::downgrade(core), Arc::downgrade(data));
+    core.on_settings(move |s: &Settings| {
+        let key = c.upgrade().and_then(|c| c.secret(KEY_SECRET));
+        let Some(url) = changed(&mut seen.lock().unwrap(), s, key) else { return };
+        let Some(d) = d.upgrade() else { return };
+        tauri::async_runtime::spawn(async move { d.reconcile(url.as_deref()).await });
+    });
+}
+
+/// `None`: nothing to follow; `Some(Some(url))`: a new server; `Some(None)`: the key changed.
+fn changed(seen: &mut (String, Option<String>), s: &Settings, key: Option<String>) -> Option<Option<String>> {
+    let moved = !same_server(&seen.0, &s.omegastar.url);
+    if !moved && seen.1 == key {
+        return None;
+    }
+    *seen = (s.omegastar.url.clone(), key);
+    Some(moved.then(|| s.omegastar.url.clone()))
 }
 
 // ---------- MCP tools ----------
@@ -225,8 +275,8 @@ fn clip(body: &str) -> String {
 
 // ---------- commands ----------
 
-fn err(e: omega_data::ApiError) -> String {
-    e.to_string()
+fn err(e: omega_data::ApiError) -> CmdError {
+    e.into()
 }
 
 #[tauri::command]
@@ -339,6 +389,27 @@ mod tests {
             serde_json::to_value(Saved::default()).unwrap(),
             serde_json::to_value(OmegastarSettings::default()).unwrap()
         );
+    }
+
+    #[test]
+    fn only_a_new_server_or_key_is_followed() {
+        let mut s = Settings::default();
+        let mut seen = (s.omegastar.url.clone(), None);
+        assert_eq!(changed(&mut seen, &s, None), None);
+        assert_eq!(changed(&mut seen, &s, Some("os_a".into())), Some(None));
+        assert_eq!(changed(&mut seen, &s, Some("os_a".into())), None);
+        s.omegastar.url = "https://OMEGASTAR.exowatt.com/".into();
+        assert_eq!(changed(&mut seen, &s, Some("os_a".into())), None, "the same server");
+        s.omegastar.url = "http://localhost:8080".into();
+        assert_eq!(changed(&mut seen, &s, Some("os_a".into())), Some(Some("http://localhost:8080".into())));
+    }
+
+    #[test]
+    fn errors_reach_the_window_with_their_hint() {
+        let mut e = omega_data::ApiError::new(401, "unauthorized", "bad key");
+        e.hint = Some("sign in again".into());
+        let v = serde_json::to_value(err(e)).unwrap();
+        assert_eq!(v, json!({"status": 401, "code": "unauthorized", "message": "bad key", "hint": "sign in again"}));
     }
 
     #[test]

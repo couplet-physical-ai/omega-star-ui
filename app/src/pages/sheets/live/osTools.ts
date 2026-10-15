@@ -1,7 +1,7 @@
 // What the live sheet page tools share: wait for the mirror (signed in or a clear error) and
 // write to the server with the same optimistic local rows the pages use.
 
-import { data, mirror, type LocalChange } from "../../../omega/data";
+import { data, mirror, OsError, toOsError, type LocalChange } from "../../../omega/data";
 import type { Step } from "./steps";
 
 /** The mirror, loaded; throws when not signed in to Omegastar. */
@@ -25,8 +25,9 @@ export async function runSteps(steps: Step[]): Promise<unknown[]> {
       local?.done();
     } catch (e) {
       local?.undo();
-      const msg = e instanceof Error ? e.message : String(e);
-      throw new Error(steps.length > 1 ? `Step ${i + 1} of ${steps.length} (${s.method} ${s.path}) failed: ${msg}` : msg);
+      const err = toOsError(e);
+      if (steps.length === 1) throw err;
+      throw new OsError(`Step ${i + 1} of ${steps.length} (${s.method} ${s.path}) failed: ${err.message}`, err.status, err.code, err.hint);
     }
   }
   return out;

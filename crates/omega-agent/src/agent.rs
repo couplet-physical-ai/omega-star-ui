@@ -757,7 +757,7 @@ impl Agent {
         let ticket = if self.registry.tracks() {
             None
         } else {
-            let acts = self.registry.tools().iter().find(|t| t.name == name).map_or(false, |t| t.acts);
+            let acts = self.registry.tools().iter().find(|t| t.name == name).is_some_and(|t| t.acts);
             match self.drivers.began(pane, name, args, &doing(name, args), acts) {
                 Ok(t) => Some(t),
                 Err(refusal) => return (refusal, true, None),

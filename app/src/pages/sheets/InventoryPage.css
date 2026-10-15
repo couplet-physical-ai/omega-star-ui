@@ -81,3 +81,15 @@
 .inv-it-note { font-size: var(--fs-xs); }
 @keyframes inv-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .inv-it-spin { animation: none; } }
+
+/* reorder point: a quiet inline edit in the part panel's stats */
+.inv-reorder-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; margin-left: -6px; height: 26px;
+  border: 1px solid transparent; border-radius: var(--r-xs); background: none; font: inherit; color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.inv-reorder-btn svg { width: 12px; height: 12px; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.inv-reorder-btn:hover { border-color: var(--line); background: var(--panel-2); }
+.inv-reorder-btn:hover svg, .inv-reorder-btn:focus-visible svg { opacity: 1; }
+.inv-reorder-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+.inv-reorder-form .field { width: 88px; height: 26px; padding: 0 6px; text-align: right; font-variant-numeric: tabular-nums; }

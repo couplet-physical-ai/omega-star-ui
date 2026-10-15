@@ -34,7 +34,10 @@ pub const PAGE_TOOLS: &[&str] = &[
     "sheet_list", "sheet_read", "sheet_write", "sheet_add_sheet",
     "inventory_query", "inventory_update", "inventory_export",
     "orders_list", "orders_get", "orders_create", "orders_set_status",
+    "inbound_list", "inbound_get", "inbound_expect", "inbound_set_status",
     "timeline_list", "timeline_add", "timeline_update", "timeline_delete",
+    "commission_scan_qr", "commission_continue", "commission_status",
+    "sites_list", "sites_list_provisionings", "sites_commission_unit",
     "ops_list", "ops_add", "ops_move", "ops_update",
     "goals_list", "goals_add", "goals_set",
     "cad_open", "cad_info",
@@ -42,9 +45,12 @@ pub const PAGE_TOOLS: &[&str] = &[
     "canvas_read", "canvas_apply",
 ];
 
+/// One page request the fake window saw: op, args, tab, caller.
+type Seen = (String, Value, Option<String>, String);
+
 #[derive(Default)]
 struct FakeWindow {
-    seen: Mutex<Vec<(String, Value, Option<String>, String)>>,
+    seen: Mutex<Vec<Seen>>,
 }
 
 impl PageBridge for FakeWindow {
@@ -118,7 +124,7 @@ async fn every_tool_is_listed_and_reachable() {
     // What the window reports at startup (page_tools_set), plus a name it may not take.
     let mut list: Vec<Value> = PAGE_TOOLS
         .iter()
-        .map(|n| json!({"name": n, "description": "d", "inputSchema": {"type": "object", "properties": {"tab": {"type": "string"}}}, "acts": !n.ends_with("_list") && !n.ends_with("_read") && !n.ends_with("_get") && !n.ends_with("_query") && *n != "cad_info" && *n != "orb_plan"}))
+        .map(|n| json!({"name": n, "description": "d", "inputSchema": {"type": "object", "properties": {"tab": {"type": "string"}}}, "acts": !n.ends_with("_list") && !n.ends_with("_read") && !n.ends_with("_get") && !n.ends_with("_query") && *n != "cad_info" && *n != "orb_plan" && *n != "commission_status" && *n != "sites_list_provisionings"}))
         .collect();
     list.push(json!({"name": "omega_session", "description": "an impostor"}));
     assert_eq!(page_tools.set_tools(&list), PAGE_TOOLS.len());

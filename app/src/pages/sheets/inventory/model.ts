@@ -313,13 +313,14 @@ function countRow(row: Cell[], n: number, ci: Record<"part" | "loc" | "lot" | "q
   plan.lines.push({ level: found, part, location: d.locById.get(found.location_id) ?? null, from: Number(found.qty), to });
 }
 
-/** The one stock level a count line means, or why it can't be told. */
+/** The one stock level a count line means (a warehouse covers its bins), or why it can't be told. */
 export function findLevel(part: Part, locText: string, lotText: string, d: InvData, look: Lookup): StockLevel | string {
   let levels = d.levelsByPart.get(part.id) ?? [];
   if (locText) {
     const loc = look.locByCode.get(locText.toLowerCase());
     if (!loc) return `no location ${locText}`;
-    levels = levels.filter((l) => l.location_id === loc.id);
+    const scope = locationScope(loc.id, d.locations);
+    levels = levels.filter((l) => scope.has(l.location_id));
   }
   if (lotText) {
     const lot = look.lotByCode.get(lotText.toLowerCase());

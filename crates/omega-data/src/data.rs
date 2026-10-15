@@ -27,12 +27,24 @@ pub(crate) struct State {
     pub error: Option<String>,
 }
 
+/// Where [`OmegaData::install`] keeps a key it accepted.
+#[derive(Clone, Copy)]
+enum Keep {
+    /// The browser sign-in's key: the `omegastarToken`.
+    Token,
+    /// A pasted key: the `omegastarKey`.
+    Key,
+    /// Already in the keychain.
+    AsIs,
+}
+
 /// The client: one per app, shared by the commands, the MCP tools and the sync loop.
 pub struct OmegaData {
     pub(crate) host: Arc<dyn DataHost>,
     pub(crate) api: Arc<Api>,
     pub(crate) queries: Arc<Queries>,
-    server: String,
+    /// The server in use; Settings › Connections can move it ([`OmegaData::reconcile`]).
+    server: Mutex<String>,
     dir: PathBuf,
     pub(crate) state: Mutex<State>,
     pub(crate) mirror: Mutex<Mirror>,
@@ -69,7 +81,7 @@ impl OmegaData {
             host,
             queries: Arc::new(Queries::new(api.clone())),
             api,
-            server: server.trim_end_matches('/').to_string(),
+            server: Mutex::new(server.trim_end_matches('/').to_string()),
             dir: data_dir.join("omegastar"),
             state: Mutex::new(State {
                 online: true,
@@ -90,8 +102,13 @@ impl OmegaData {
         })
     }
 
-    pub fn server(&self) -> &str {
-        &self.server
+    pub fn server(&self) -> String {
+        self.server.lock().unwrap().clone()
+    }
+
+    /// The key to use: the sign-in's token, else the pasted key.
+    fn credential(&self) -> Option<String> {
+        crate::credential(self.host.token(), self.host.key())
     }
 
     pub fn api(&self) -> &Arc<Api> {
@@ -101,20 +118,31 @@ impl OmegaData {
     /// Load the cached mirror and start syncing if signed in. Never waits on the network;
     /// call inside a Tokio runtime.
     pub fn start(self: &Arc<Self>) {
+        tokio::spawn(crate::sync::persist_loop(
+            Arc::downgrade(self),
+            self.persist.clone(),
+        ));
+        self.resume();
+    }
+
+    /// Take up the saved account and key: the cached mirror, then the sync feed. A key nobody
+    /// has signed in with yet (pasted in Settings › Connections) is checked with `/auth/me` first.
+    fn resume(self: &Arc<Self>) {
         let saved = self.host.saved();
-        let ours = same_server(&saved.url, &self.server);
+        let ours = same_server(&saved.url, &self.server());
         let account = saved.account.filter(|_| ours);
-        let token = if ours { self.host.token() } else { None };
+        let token = if ours { self.credential() } else { None };
+        if let (Some(t), None) = (&token, &account) {
+            let (me, t) = (self.clone(), t.clone());
+            tokio::spawn(async move { me.adopt(t).await });
+            return;
+        }
         {
             let mut st = self.state.lock().unwrap();
             st.account = account.clone();
             st.signed_in = token.is_some();
         }
         self.api.set_token(token.clone());
-        tokio::spawn(crate::sync::persist_loop(
-            Arc::downgrade(self),
-            self.persist.clone(),
-        ));
         let me = self.clone();
         tokio::spawn(async move {
             match &account {
@@ -137,7 +165,7 @@ impl OmegaData {
         let st = self.state.lock().unwrap();
         let account = st.account.as_ref();
         OsStatus {
-            server_url: self.server.clone(),
+            server_url: self.server(),
             signed_in: st.signed_in,
             account: account.map(|a| StatusAccount {
                 email: a.email.clone(),
@@ -176,7 +204,7 @@ impl OmegaData {
     // ---------- the mirror file ----------
 
     fn mirror_dir(&self, person_id: &str) -> PathBuf {
-        let digest = Sha256::digest(format!("{}\n{person_id}", self.server).as_bytes());
+        let digest = Sha256::digest(format!("{}\n{person_id}", self.server()).as_bytes());
         self.dir.join(&hex::encode(digest)[..16])
     }
 
@@ -377,13 +405,13 @@ impl OmegaData {
             let stored = saved
                 .client_id
                 .clone()
-                .filter(|_| same_server(&saved.url, &self.server));
+                .filter(|_| same_server(&saved.url, &self.server()));
             if let Some(id) = fresh.or(stored) {
                 return Ok(id);
             }
         }
         let id = auth::register(&self.api, disc).await?;
-        if same_server(&saved.url, &self.server) {
+        if same_server(&saved.url, &self.server()) {
             self.host.save(Saved {
                 client_id: Some(id.clone()),
                 ..saved
@@ -404,7 +432,7 @@ impl OmegaData {
         let token = auth::exchange(&self.api, disc, client_id, code, verifier, redirect).await?;
         let account = self.account_for(&token).await?;
         let email = account.email.clone();
-        self.install(token, account, Some(client_id.to_string()))
+        self.install(token, account, Some(client_id.to_string()), Keep::Token)
             .await?;
         Ok(email)
     }
@@ -427,8 +455,102 @@ impl OmegaData {
                 ),
                 false => e,
             })?;
-        self.install(key.to_string(), account, None).await?;
+        self.install(key.to_string(), account, None, Keep::Key).await?;
         Ok(self.status())
+    }
+
+    /// Use a key found in the keychain (a pasted `omegastarKey`) once `/auth/me` says whose it is.
+    /// Offline, sync anyway without an account; a refused key leaves the app signed out.
+    async fn adopt(self: &Arc<Self>, key: String) {
+        match self.account_for(&key).await {
+            Ok(account) => {
+                if let Err(e) = self.install(key, account, None, Keep::AsIs).await {
+                    tracing::warn!("omegastar: taking up the saved key: {e}");
+                }
+            }
+            Err(e) if e.is_unauthorized() => {
+                self.state.lock().unwrap().signed_in = true;
+                self.refused();
+            }
+            Err(e) => {
+                tracing::info!("omegastar: checking the saved key: {e}; syncing without an account");
+                self.api.set_token(Some(key));
+                self.state.lock().unwrap().signed_in = true;
+                self.emit_status();
+                self.start_sync();
+            }
+        }
+    }
+
+    /// Settings changed: a new `url` moves to that server (signed out of the old one); else a
+    /// pasted key that came or went is taken up or dropped. Idempotent.
+    pub async fn reconcile(self: &Arc<Self>, url: Option<&str>) {
+        if let Some(u) = url.filter(|u| !same_server(u, &self.server())) {
+            return self.switch_server(u).await;
+        }
+        let cred = self.credential();
+        if cred == self.api.current_token() {
+            return;
+        }
+        match cred {
+            Some(k) => self.adopt(k).await,
+            None => self.drop_identity(),
+        }
+    }
+
+    /// The pasted key was removed: signed out here (nothing to revoke), the mirror wiped.
+    fn drop_identity(&self) {
+        self.stop_sync();
+        self.api.set_token(None);
+        let account = self.state.lock().unwrap().account.take();
+        self.forget_account();
+        self.wipe_mirror(account.as_ref().map(|a| a.person_id.as_str()));
+        *self.state.lock().unwrap() = State {
+            online: true,
+            ..State::default()
+        };
+        self.emit_reset();
+        self.emit_status();
+    }
+
+    /// The saved account goes; the server's OAuth client stays.
+    fn forget_account(&self) {
+        let saved = self.host.saved();
+        let server = self.server();
+        let client_id = saved.client_id.filter(|_| same_server(&saved.url, &server));
+        self.host.save(Saved {
+            url: server,
+            client_id,
+            account: None,
+        });
+    }
+
+    /// Leave this server (revoking the app's OAuth key there) and take up the new one.
+    async fn switch_server(self: &Arc<Self>, url: &str) {
+        self.cancel_sign_in();
+        self.stop_sync();
+        let account = self.state.lock().unwrap().account.take();
+        if let (Some(t), Some(a)) = (self.api.current_token(), &account) {
+            self.revoke(&t, a).await;
+        }
+        if self.host.token().is_some() {
+            let _ = self.host.set_token(None);
+        }
+        self.api.set_token(None);
+        self.wipe_mirror(account.as_ref().map(|a| a.person_id.as_str()));
+        let url = url.trim_end_matches('/').to_string();
+        tracing::info!("omegastar: now {url}");
+        self.api.set_base(&url);
+        *self.server.lock().unwrap() = url;
+        *self.fresh_client.lock().unwrap() = None;
+        self.client_suspect.store(false, Ordering::SeqCst);
+        *self.state.lock().unwrap() = State {
+            online: true,
+            ..State::default()
+        };
+        self.emit_reset();
+        self.emit_status();
+        self.resume();
     }
 
     /// Who `token` belongs to: `/auth/me`, plus the person's name.
@@ -466,27 +588,32 @@ impl OmegaData {
         })
     }
 
-    /// Keep the key and account, switch mirrors if the person changed, start syncing.
+    /// Keep the key and account, switch mirrors if the person changed, start syncing. The key
+    /// goes on requests before the keychain, so settings listeners see nothing left to do.
     async fn install(
         self: &Arc<Self>,
         token: String,
         account: Account,
         client_id: Option<String>,
+        keep: Keep,
     ) -> Result<(), ApiError> {
-        self.host
-            .set_token(Some(&token))
-            .map_err(|e| ApiError::new(0, "keychain", e))?;
+        let before = self.api.current_token();
+        self.api.set_token(Some(token.clone()));
+        if let Err(e) = self.keep(&token, keep) {
+            self.api.set_token(before);
+            return Err(ApiError::new(0, "keychain", e));
+        }
         let saved = self.host.saved();
+        let server = self.server();
         let kept_client = saved
             .client_id
-            .filter(|_| same_server(&saved.url, &self.server));
+            .filter(|_| same_server(&saved.url, &server));
         let client_id = client_id.or(kept_client);
         self.host.save(Saved {
-            url: self.server.clone(),
+            url: server,
             client_id,
             account: Some(account.clone()),
         });
-        self.api.set_token(Some(token));
         let before = {
             let mut st = self.state.lock().unwrap();
             let before = st.account.replace(account.clone());
@@ -509,36 +636,56 @@ impl OmegaData {
         Ok(())
     }
 
-    /// `os_sign_out`: revoke the app's OAuth key, forget it and wipe the mirror.
+    /// Store the key where it belongs: the sign-in's token, the pasted key (which replaces a
+    /// token: the person chose it), or leave the keychain as it is.
+    fn keep(&self, token: &str, keep: Keep) -> Result<(), String> {
+        match keep {
+            Keep::Token => self.host.set_token(Some(token)),
+            Keep::Key => {
+                if self.host.token().is_some() {
+                    self.host.set_token(None)?;
+                }
+                self.host.set_key(Some(token))
+            }
+            Keep::AsIs => Ok(()),
+        }
+    }
+
+    /// `os_sign_out`: revoke the app's OAuth key, forget the key in use and wipe the mirror. With
+    /// a token gone and a pasted key left, that key is taken up (one identity, two ways in).
     pub async fn sign_out(self: &Arc<Self>) -> OsStatus {
         self.cancel_sign_in();
         self.stop_sync();
-        let token = self.host.token();
+        let token = self.api.current_token();
         let account = self.state.lock().unwrap().account.take();
         if let (Some(t), Some(a)) = (&token, &account) {
             self.revoke(t, a).await;
         }
-        if let Err(e) = self.host.set_token(None) {
+        self.api.set_token(None);
+        if let Err(e) = self.forget_credential() {
             tracing::warn!("omegastar: forgetting the key: {e}");
         }
-        self.api.set_token(None);
-        let saved = self.host.saved();
-        let client_id = saved
-            .client_id
-            .filter(|_| same_server(&saved.url, &self.server));
-        self.host.save(Saved {
-            url: self.server.clone(),
-            client_id,
-            account: None,
-        });
+        self.forget_account();
         self.wipe_mirror(account.as_ref().map(|a| a.person_id.as_str()));
         *self.state.lock().unwrap() = State {
             online: true,
             ..State::default()
         };
         self.emit_reset();
+        if let Some(k) = self.credential() {
+            self.adopt(k).await;
+            return self.status();
+        }
         self.emit_status();
         self.status()
+    }
+
+    /// The token if there is one, else the pasted key.
+    fn forget_credential(&self) -> Result<(), String> {
+        match self.host.token() {
+            Some(_) => self.host.set_token(None),
+            None => self.host.set_key(None),
+        }
     }
 
     /// Only the key this app minted (OAuth) is revoked; a pasted personal key is just forgotten.
@@ -552,16 +699,23 @@ impl OmegaData {
     }
 
     /// The server refused the key: signed out, the account and cached mirror kept for reading.
+    /// A refused token is forgotten; a refused pasted key stays where the person put it.
     pub(crate) fn refused(&self) {
         self.stop_sync();
-        let _ = self.host.set_token(None);
+        let token = self.host.token().is_some();
+        if token {
+            let _ = self.host.set_token(None);
+        }
         self.api.set_token(None);
+        let why = match token {
+            true => "Omegastar refused the saved key (revoked or expired); sign in again",
+            false => "Omegastar refused the pasted key (Settings › Connections); sign in or paste another",
+        };
         {
             let mut st = self.state.lock().unwrap();
             st.signed_in = false;
             st.syncing = false;
-            st.error =
-                Some("Omegastar refused the saved key (revoked or expired); sign in again".into());
+            st.error = Some(why.into());
         }
         self.emit_status();
     }

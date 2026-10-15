@@ -160,7 +160,7 @@ impl Reply {
 /// One server, one pooled client, the signed-in key.
 pub struct Api {
     http: reqwest::Client,
-    base: String,
+    base: RwLock<String>,
     token: RwLock<Option<String>>,
 }
 
@@ -169,13 +169,18 @@ impl Api {
     pub fn new(base: &str, version: &str) -> Api {
         Api {
             http: client(version),
-            base: base.trim_end_matches('/').to_string(),
+            base: RwLock::new(base.trim_end_matches('/').to_string()),
             token: RwLock::new(None),
         }
     }
 
-    pub fn base(&self) -> &str {
-        &self.base
+    pub fn base(&self) -> String {
+        self.base.read().unwrap().clone()
+    }
+
+    /// Point at another server (Settings › Connections changed the URL).
+    pub fn set_base(&self, base: &str) {
+        *self.base.write().unwrap() = base.trim_end_matches('/').to_string();
     }
 
     pub fn set_token(&self, token: Option<String>) {
@@ -184,6 +189,11 @@ impl Api {
 
     pub fn has_token(&self) -> bool {
         self.token.read().unwrap().is_some()
+    }
+
+    /// The key requests carry now (to tell whether the settings changed it).
+    pub fn current_token(&self) -> Option<String> {
+        self.token.read().unwrap().clone()
     }
 
     fn token(&self) -> Result<String, ApiError> {
@@ -199,7 +209,7 @@ impl Api {
         if path.starts_with("http://") || path.starts_with("https://") {
             path.to_string()
         } else {
-            format!("{}{path}", self.base)
+            format!("{}{path}", self.base.read().unwrap())
         }
     }
 

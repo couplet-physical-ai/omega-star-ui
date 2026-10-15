@@ -33,29 +33,40 @@ export interface DataBackend {
   clearCache(): Promise<void>;
 }
 
-/** A failed server call: HTTP status (0 = no answer), the server's error code and message. */
+/** A failed server call: HTTP status (0 = no answer), the server's error code, message and hint. */
 export class OsError extends Error {
   constructor(
     message: string,
     readonly status = 0,
     readonly code: string | null = null,
+    readonly hint: string | null = null,
   ) {
     super(message);
     this.name = "OsError";
   }
 }
 
-type ErrLike = { message?: unknown; status?: unknown; code?: unknown; error?: { message?: unknown; code?: unknown } };
+type ErrLike = { message?: unknown; status?: unknown; code?: unknown; hint?: unknown; error?: { message?: unknown; code?: unknown; hint?: unknown } };
+
+const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+/** Rust's ApiError as text (`code: message (hint)`), e.g. a sync failure in OsStatus.error. */
+const TEXT = /^([a-z][a-z0-9_]*): (.+?)(?: \(([^()]+)\))?$/s;
+
+/** A status error or a command's string rejection, as an OsError (plain sentences stay whole). */
+export function parseOsError(text: string): OsError {
+  const m = TEXT.exec(text.trim());
+  return m ? new OsError(m[2], 0, m[1], m[3] ?? null) : new OsError(text);
+}
 
 /** Whatever a command or fetch rejected with, as an OsError. */
 export function toOsError(e: unknown): OsError {
   if (e instanceof OsError) return e;
   if (e instanceof Error) return new OsError(e.message);
-  if (typeof e === "string") return new OsError(e);
+  if (typeof e === "string") return parseOsError(e);
   const o = (e ?? {}) as ErrLike;
   const inner = o.error ?? o;
   const msg = typeof inner.message === "string" ? inner.message : JSON.stringify(e);
-  return new OsError(msg, typeof o.status === "number" ? o.status : 0, typeof inner.code === "string" ? inner.code : null);
+  return new OsError(msg, typeof o.status === "number" ? o.status : 0, str(inner.code), str(inner.hint) ?? str(o.hint));
 }
 
 /** "/api/v1/parts" or "parts" → "/parts": paths are relative to /api/v1. */

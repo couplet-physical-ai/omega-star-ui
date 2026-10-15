@@ -39,6 +39,7 @@
 .os-secondary { color: var(--ink-2); }
 .os-key { display: flex; gap: 6px; width: 100%; }
 .os-key .field { flex: 1; }
+.os-key-note { margin: -4px 0 0; width: 100%; font-size: var(--fs-xs); color: var(--ink-3); text-align: left; }
 .os-skip {
   margin-top: 4px; align-self: center; border: 0; background: none; padding: 2px 4px;
   font-size: var(--fs-sm); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px;
@@ -87,7 +88,10 @@
 }
 .os-pill.out .os-avatar { color: var(--ink-3); }
 .os-pill .os-dot { position: absolute; right: 0; bottom: 1px; width: 7px; height: 7px; border: 2px solid var(--side-bg, var(--bg)); box-sizing: content-box; box-shadow: none; }
-.side-foot .os-pill { width: 28px; height: 28px; border-radius: var(--radius); }
+.side-foot .os-pill { width: 34px; height: 34px; border-radius: var(--r-md); }
+.side-foot .os-pill:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.side-foot .os-avatar { width: 24px; height: 24px; }
+.side-foot .os-pill .os-dot { right: 4px; bottom: 4px; }
 
 /* ---------- Settings › Account ---------- */
 .os-account .os-sync { display: inline-flex; align-items: center; gap: 6px; }

@@ -21,7 +21,7 @@ pages instead of a website. Each space is one part of the lifecycle (see
                      Omegastar (https://omegastar.exowatt.com)
 ```
 
-Rust owns the state. The UI renders the session it is given and asks for changes; it never
+Rust keeps the state. The UI renders the session it is given and asks for changes; it never
 edits the session itself. The MCP server applies the same ops, so an agent opening a tab and
 a person pressing Ctrl+T go through one code path, and the window follows either.
 
@@ -99,15 +99,20 @@ Page-specific Rust commands (not session ops):
 | `file_read` | `{path}` | bytes as base64, for pages that open local files the user picked |
 | `file_write` | `{path, base64}` | |
 | `mcp_info` | – | `{url, token}` so Settings can show how to connect an agent |
+| `omegastar_request` | `{method, path, body?}` | a call to Omegastar (see Connections) |
+| `site_ems_request` | `{method, path, body?}` | a call to the configured site's EMS (see Connections) |
+| `connections_reset` | – | forgets the cached site-EMS login |
 
 ## Omegastar (the shared backend)
 
 Business data (parts, inventory, lots, serials, work orders, faults, people) lives in
 Omegastar, one server for everyone. `crates/omega-data` signs in from inside the app (OAuth 2.1
-with a loopback redirect; the key goes to the keychain as `omegastarToken`). It keeps a local
+with a loopback redirect; the key goes to the keychain as `omegastarToken`), or uses a key pasted
+in Settings › Connections (`omegastarKey`) when nobody has signed in: one identity, two ways in,
+and every Rust path that calls Omegastar takes the sign-in first, then the key. It keeps a local
 mirror of the types pages render, loaded from disk at start (about 20 ms for 50k rows) and kept
 live by a long-poll on `/sync/changes`. Everything else comes from `os_query`, a
-stale-while-revalidate cache that deltas invalidate. Rust owns this state too: the window
+stale-while-revalidate cache that deltas invalidate. Rust keeps this state too: the window
 reads it and asks for writes.
 
 | Command | Args | Does |
@@ -124,10 +129,12 @@ reads it and asks for writes.
 | `os_clear_cache` | – | drop the query cache and the mirror (memory + disk), re-sync |
 
 Events: `os_status`, `os_delta` `{seq, upserts, removed, touched}`, `os_reset` `{}` (re-read
-`os_mirror`). MCP: `omegastar_query`, `omegastar_status`. The `omegastar` settings block
-(`{url, clientId, account}`) is read-only; only signing in and out write it, and
-`OMEGA_STAR_SERVER_URL` overrides the server. The whole contract, sign-in flow, cache files
-and troubleshooting are in [omegastar.md](omegastar.md).
+`os_mirror`). MCP: `omegastar_query`, `omegastar_status`. In the `omegastar` settings block
+(`{url, clientId, account}`) only `url` can be set (Settings › Connections); moving it to another
+server signs out and forgets the client id, and `clientId`/`account` are written by signing in
+and out. `OMEGA_STAR_SERVER_URL` overrides the server. A failed `os_*` command rejects with
+`{status, code, message, hint}`, which the window keeps as an `OsError`. The whole contract,
+sign-in flow, cache files and troubleshooting are in [omegastar.md](omegastar.md).
 
 ## The bridge (`app/src/omega`)
 
@@ -164,6 +171,124 @@ Pages are web code (React + TypeScript). Heavy state (a sheet's cells, a model f
 the page's own storage (`app/src/omega/store.ts`, a keyed blob store: IndexedDB in the page,
 files under the app data dir later); `params` holds only small things like a file path or a
 camera.
+
+## Connections (Omegastar and a site's EMS)
+
+The Deployment space's Commission and Sites pages talk to two outside services. The webview can't
+call them itself (Omegastar sends no CORS headers, a site EMS is often `https://<ip>` with its own
+certificate, and keys stay in the keychain), so Rust carries the calls
+(`app/src-tauri/src/connections.rs`, pure helpers in `crates/omega-core/src/connect.rs`):
+
+| | Omegastar | Site EMS (site-controller) |
+|---|---|---|
+| Settings | `omegastar.url` (default `https://omegastar.exowatt.com`, the same URL the data client uses) | `siteEms.url` (e.g. `https://203.0.113.17/site-api`), `siteEms.auth`, `siteEms.email`, `siteEms.acceptSelfSigned` |
+| Secret | the sign-in (`omegastarToken`), else the pasted `omegastarKey`, sent as `Authorization: Bearer` | `siteEmsPassword` (login), or `siteEmsApiKey` (`exwk_…`) as `X-API-Key` |
+| Login | – | `POST /api/v1/auth/login {email, password}` → `access_token`, cached in memory until `expires_at` (30 min if absent), signed in again once on a 401 |
+
+- Paths must start with `/api/v1/`. Methods are GET, POST, PUT, PATCH and DELETE.
+- Timeouts are 8 s to connect, and 20 s overall for Omegastar, 60 s for a site EMS (a loaded site
+  controller takes 10 s or more to answer an enrollment, which waits for the unit's first read).
+- Answers come back as `{status, body, contentType, ms}`.
+- Failures come back as `{status, code, message, hint, body?, ms}`:
+  - From Omegastar's `{error: {code, message, hint}}`, or from FastAPI's `detail` (a string, an
+    object, or a 422 list).
+  - Transport failures get the codes `timeout`, `tls`, `unreachable` and `network`, each with a
+    hint for that service.
+  - A missing URL or key gives `not_configured`.
+- Logs show the method, the path, the status and the time (failures too, with their code), never
+  headers, bodies or keys.
+- `acceptSelfSigned` uses a separate client for that host only, and that client follows no
+  redirects.
+- In the browser fallback these calls fail with `needs_desktop`; the pages then run in demo mode.
+
+`commission.mode` is `auto | demo | live`. Auto means live once the desktop app has both URLs and
+credentials (for Omegastar, the sign-in or a key), otherwise demo. `commission.operator` is shown for the scan; Omegastar records the key's
+actor as the operator. `commission.gps {lat, lon}` is the default position for desktops without
+location services.
+
+### Commission and Sites (`app/src/pages/commission/`)
+
+**`deploy.commission`** runs one scan as a stepper (`flow.ts`, a pure state machine).
+
+| Step | Call |
+|---|---|
+| Parse | `p3Qr.ts`: `exowatt://p3-v<maj>-<min>-<patch>-<yyyymmdd>-<SERIAL>`, offline |
+| Resolve | `GET /api/v1/p3/resolve?qr=` → `exowatt.p3-provisioning/v1` |
+| Locate | browser geolocation (sent as source `phone`), else Settings › default position (`manual`), else none (GPS-FIX stays open) |
+| Record scan | `POST /api/v1/provisionings/{id}/scan {qr, gps, device: {kind: "desktop", id, app}}` (Omegastar records the key's actor as the operator) |
+| Enroll | site EMS `GET /api/v1/enrollments/capabilities` (checks the site, protocol and contract first), then `POST /api/v1/enrollments` with the scanned doc → `exowatt.p3-enrollment-result/v1`. If that says `connected: false`, it checks `GET /api/v1/enrollments/{serial}` (every 3 s, up to 2 min live) and once the unit is online enrolls the same doc again (`unchanged`, `connected: true`) |
+| Link back | `POST /api/v1/provisionings/{id}/enrolled` with that result, then `GET /api/v1/commissionings/{id}` and `GET /api/v1/provisionings/{id}` for the checklist and status |
+
+- Every step is safe to repeat. A failed step shows the server's message and hint, and offers
+  Retry from that step.
+- Omegastar passes EMS-ONLINE and completes the commissioning only from a connected result, so
+  Enroll waits for one before Link back. A unit still not online after the wait links back with
+  EMS-ONLINE open: the run ends "Enrolled · EMS-ONLINE open" (never "Commissioned"), and Run again
+  from Enroll (`commission_continue {from: "enroll"}`) finishes it once the PLC answers.
+- Locate waits 1.5 s for location services when Settings has a default position (6 s without):
+  the macOS webview never answers a location request, so a long wait cost every scan.
+- The site controller sends errors as FastAPI `detail` text. `explainSiteError` (`flow.ts`) names
+  the common ones: `endpoint_taken`, `wrong_site`, `unsupported_contract`,
+  `outside_site_network`, `system_id_taken`, `enrolled_as_other` and `ems_unavailable`. Each
+  gets a hint saying what to change and where.
+- "Step through" pauses before each call.
+- Runs persist per tab in the page store (`deploy.commission/<tabId>`): the current run and the
+  last 20.
+- The Payload disclosure shows every call as sent and received.
+- The camera button uses `getUserMedia` and the bundled `jsqr` (WKWebView has no
+  `BarcodeDetector`).
+- `app/src-tauri/Info.plist` carries the camera and location usage strings.
+
+**`deploy.sites`** lists `GET /api/v1/sites`, then a site's `GET /api/v1/provisionings?site_id=`
+(serials and functional locations fill in serial, slot and module). Both follow `next_cursor`
+(up to 25 pages of 200): a site with soak runs has hundreds of retired rows. It has status and Sim/Real
+filters and a row per unit with its `qr.svg` label. "Commission this unit" opens Commission with
+`params.qr`.
+
+**Demo mode** (`demo.ts`) is an in-browser Omegastar and site EMS built from the PLAN.md
+examples, scenario `p3-qr-sim`. It has two sites and eight P3-QRSIM units, and each unit shows
+one path: clean, already enrolled, a timeout that a Retry clears, a 409 `endpoint_taken`, retired,
+a PLC slow to come online (online on the second check), wrong site, and unknown. Its state lives in localStorage
+`omega.commission.demo.v1`, and the page wears a Demo badge.
+
+### Procurement pages (`app/src/pages/sheets/`)
+
+Inventory and Inbound & receiving render the Omegastar mirror (`omega/data`): they open from
+memory, follow `os_delta` live, and write through `os_write` with optimistic rows that show as
+pending (`usePending`) until Omegastar answers. Neither has a sample mode; signed out, the
+sign-in card stands in.
+
+**`inventory.sheet`** (`InventoryPage.tsx`, `inventory/`) joins `parts`, `stock_levels` and
+`locations` from the mirror, by part or by part × location (a warehouse covers its bins).
+
+- Status compares the part's total with `attrs.reorder_point` (Low at or under it, Out at 0).
+- A count is an `adjust` stock move for the difference from Omegastar's quantity now:
+  `recordCount` reads the level fresh (`GET /stock-levels?part_id&location_id&lot_id|serial_id`,
+  `maxAgeMs: 0`), then posts `POST /stock-moves {id: <UUIDv7>, kind: "adjust", qty: |difference|,
+  to_location_id (more) | from_location_id (fewer)}`. Equal is no move; nothing is written over.
+- The reorder point is `PATCH /parts/{id} {attrs}`. Attrs are replaced whole, so
+  `setReorderPoint` reads the part fresh and keeps the other attrs and the value's type.
+- Count import (`.xlsx`/`.csv`) previews the adjust moves, then records them in order.
+- The part panel shows stock by lot or serial, the latest scans (`GET /scans`) and InvenTree's
+  live view (`GET /parts/{id}/inventree`) in a separate, read-only panel.
+- The toolbar wears "Live · Omegastar <host>" and a refresh (`os_sync_now`). A failed sync
+  shows the error card (message, status · code, hint, Retry and Settings) over the last good rows.
+
+**`procurement.orders`** (Purchase orders, `OrdersPage.tsx`, `orders/`) keeps local purchase
+requests per tab (Omegastar has no purchasing area yet). **`procurement.inbound`** (Inbound &
+receiving, `InboundPage.tsx`, `inbound/`) lists Omegastar lots by NetSuite PO reference with
+Receive / Release / Quarantine through the lot endpoints.
+
+Both show each part line's **InvenTree (warehouse)** group, read-only (`live/inventree.ts`,
+`live/Warehouse.tsx`): InvenTree's on hand, supplier · SKU · MPN and an "Open in InvenTree" link.
+
+- A lot's part: `GET /parts/{id}/inventree`. A bare part number (a local request line):
+  `GET /integrations/inventree/parts?q=` for the exact IPN, then its `in_stock`, or
+  `GET /integrations/inventree/stock?part_id=&limit=200&offset=` summed over `next_offset`.
+- Read only for rows on screen (the tables are virtualized), at most 4 at once, kept for the
+  session. A 503 `integration_not_configured` turns the group off for the session; a 502/504
+  `integration_upstream` shows "InvenTree unavailable" and asks again after a minute. Neither
+  blocks the page.
 
 ## MCP server
 

@@ -2,8 +2,9 @@
 //! live by the sync feed, cached on-demand reads and idempotent writes. See docs/omegastar.md.
 //!
 //! The crate owns no window and no keychain. The app gives it a [`DataHost`]: events to the
-//! window (`os_status`, `os_delta`, `os_reset`), the `omegastarToken` secret, the read-only
-//! `omegastar` settings block, and a way to open the system browser.
+//! window (`os_status`, `os_delta`, `os_reset`), the `omegastarToken` secret (the in-app sign-in)
+//! and the pasted `omegastarKey` (used when there is no token), the `omegastar` settings block,
+//! and a way to open the system browser.
 //!
 //! * [`auth`]: OAuth 2.1 (discovery, registration, PKCE, loopback callback), `/auth/me`, revoke.
 //! * [`api`]: the one HTTP client and the server's error envelope.
@@ -31,8 +32,16 @@ pub use query::Queries;
 pub const DEFAULT_SERVER_URL: &str = "https://omegastar.exowatt.com";
 /// Overrides the server (dev: `http://localhost:8080`).
 pub const SERVER_ENV: &str = "OMEGA_STAR_SERVER_URL";
-/// The keychain secret holding the `os_…` key.
+/// The keychain secret holding the in-app sign-in's `os_…` key.
 pub const TOKEN_SECRET: &str = "omegastarToken";
+/// The keychain secret holding a pasted `os_…` key (Settings › Connections or Account).
+pub const KEY_SECRET: &str = "omegastarKey";
+
+/// The one Omegastar identity: the sign-in's token, else the pasted key (blank ones don't count).
+pub fn credential(token: Option<String>, key: Option<String>) -> Option<String> {
+    let real = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    real(token).or_else(|| real(key))
+}
 
 /// Who is signed in, as kept in settings (`omegastar.account`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -103,6 +112,14 @@ pub trait DataHost: Send + Sync + 'static {
     fn token(&self) -> Option<String>;
     /// Store (Some) or forget (None) the `omegastarToken`.
     fn set_token(&self, token: Option<&str>) -> Result<(), String>;
+    /// The pasted `omegastarKey`, used when there is no token.
+    fn key(&self) -> Option<String> {
+        None
+    }
+    /// Store (Some) or forget (None) the pasted key; a host without a key slot keeps it as the token.
+    fn set_key(&self, key: Option<&str>) -> Result<(), String> {
+        self.set_token(key)
+    }
     /// The `omegastar` settings block.
     fn saved(&self) -> Saved;
     /// Write the `omegastar` settings block.

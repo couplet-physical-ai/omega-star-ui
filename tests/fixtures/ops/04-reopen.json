@@ -222,15 +222,14 @@
     {
       "op": "tab_close",
       "args": {
-        "id": "@manufacturing.pinned.2"
+        "id": "@manufacturing.pinned.1"
       },
       "expect": {
         "spaces": {
           "manufacturing": {
             "pinned": [
               "@manufacturing.pinned.0",
-              "@manufacturing.pinned.1",
-              "@manufacturing.pinned.3"
+              "@manufacturing.pinned.2"
             ]
           }
         }
@@ -245,10 +244,9 @@
             "pinned": [
               "@manufacturing.pinned.0",
               "@manufacturing.pinned.1",
-              "@manufacturing.pinned.2",
-              "@manufacturing.pinned.3"
+              "@manufacturing.pinned.2"
             ],
-            "activeTab": "@manufacturing.pinned.2"
+            "activeTab": "@manufacturing.pinned.1"
           }
         }
       }

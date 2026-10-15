@@ -38,6 +38,8 @@ export class MirrorStore {
   private started = false;
   private gen = 0;
   private pending = new Set<Pending[]>();
+  private pendingSubs = new Set<Fn>();
+  private pendingCache = new Map<string, ReadonlySet<Id>>();
   private offs: Fn[] = [];
 
   constructor(private readonly client = data) {}
@@ -68,6 +70,7 @@ export class MirrorStore {
     this.buffered = null;
     this.loading = null;
     this.pending.clear();
+    this.pendingCache.clear();
     this.seq = 0;
     this.status = SIGNED_OUT;
     this.meta = { statusKnown: false, loaded: false };
@@ -158,7 +161,29 @@ export class MirrorStore {
     this.overlay(list, touched);
     this.pending.add(list);
     this.changed(touched);
-    return { undo: () => (this.pending.delete(list), this.undo(list)), done: () => void this.pending.delete(list) };
+    this.pendingChanged();
+    const settle = () => (this.pending.delete(list), this.pendingChanged());
+    return { undo: () => (settle(), this.undo(list)), done: settle };
+  }
+
+  /** Ids of a type with a local change still on its way to the server (the same Set until that changes). */
+  pendingIds = (type: string): ReadonlySet<Id> => {
+    let ids = this.pendingCache.get(type);
+    if (ids) return ids;
+    const set = new Set<Id>();
+    for (const list of this.pending) for (const u of list) if (u.type === type) set.add(u.id);
+    this.pendingCache.set(type, (ids = set));
+    return ids;
+  };
+
+  subscribePending = (fn: Fn): Fn => {
+    this.pendingSubs.add(fn);
+    return () => void this.pendingSubs.delete(fn);
+  };
+
+  private pendingChanged() {
+    this.pendingCache.clear();
+    this.pendingSubs.forEach((f) => f());
   }
 
   private overlay(list: Pending[], touched: Set<string>) {

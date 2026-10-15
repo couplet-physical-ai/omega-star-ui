@@ -32,6 +32,11 @@ export function useTypeVersion(type: string): number {
   return useSyncExternalStore(sub, () => mirror.version(type));
 }
 
+/** Ids of a type whose optimistic write hasn't been answered yet (rows show them as pending). */
+export function usePending(type: MirrorType): ReadonlySet<Id> {
+  return useSyncExternalStore(mirror.subscribePending, () => mirror.pendingIds(type));
+}
+
 /** Every row of a mirrored type; the same array until that type changes. */
 export function useTable<K extends MirrorType>(type: K): readonly MirrorRows[K][] {
   const sub = useMemo(() => subscribeType(type), [type]);

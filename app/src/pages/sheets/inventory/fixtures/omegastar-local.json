@@ -1,0 +1,803 @@
+{
+ "note": "Captured from a local Omegastar (seed_demo) on 2026-10-15: GET /api/v1/{parts,locations,lots,stock-levels,scans,agents}, trimmed to 4 parts.",
+ "parts": [
+  {
+   "id": "01a05d45-0700-7080-a65f-01761b033800",
+   "part_number": "P3-UNIT",
+   "name": "P3 thermal battery unit",
+   "description": "Solar-thermal battery: four collector hives charge a thermal storage module that drives the power block.",
+   "part_class": "assembly",
+   "trace_level": "serial",
+   "attrs": {
+    "drawing": "P3-UNIT-GA-001",
+    "platform": "P3"
+   },
+   "netsuite_item_id": null,
+   "created_at": "2026-10-15T16:08:03.372701Z",
+   "updated_at": "2026-10-15T16:08:03.372701Z"
+  },
+  {
+   "id": "019d4958-0b00-7f5c-8818-74033791bed4",
+   "part_number": "TES-VSL",
+   "name": "Insulated storage vessel",
+   "description": "Insulated vessel for packed-bed thermal storage media.",
+   "part_class": "assembly",
+   "trace_level": "serial",
+   "attrs": {
+    "demo": "true",
+    "reorder_point": "2",
+    "uom": "ea"
+   },
+   "netsuite_item_id": null,
+   "created_at": "2026-10-15T16:08:04.583230Z",
+   "updated_at": "2026-10-15T16:08:04.583230Z"
+  },
+  {
+   "id": "019d4958-0b00-7a4d-a027-0d18c2261c4a",
+   "part_number": "CBL-CAT6A",
+   "name": "Shielded Cat6A cable",
+   "description": "Shielded Cat6A cable for unit controls.",
+   "part_class": "component",
+   "trace_level": "lot",
+   "attrs": {
+    "demo": "true",
+    "reorder_point": "500",
+    "uom": "m"
+   },
+   "netsuite_item_id": null,
+   "created_at": "2026-10-15T16:08:04.576485Z",
+   "updated_at": "2026-10-15T16:08:04.576485Z"
+  },
+  {
+   "id": "019d4958-0b00-71f6-a920-70aad4cf9817",
+   "part_number": "DEXI5-BATT",
+   "name": "DEXI-5 drone battery pack",
+   "description": "Flight battery pack for the DEXI-5 inspection drone.",
+   "part_class": "component",
+   "trace_level": "lot",
+   "attrs": {
+    "demo": "true",
+    "reorder_point": "8",
+    "uom": "ea"
+   },
+   "netsuite_item_id": null,
+   "created_at": "2026-10-15T16:08:04.679436Z",
+   "updated_at": "2026-10-15T16:08:04.679436Z"
+  }
+ ],
+ "locations": [
+  {
+   "id": "01a05d45-0700-74d3-918d-d6c36b5e981f",
+   "code": "ALPINE-YARD",
+   "name": "SITE-ALPINE laydown yard",
+   "kind": "site",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:03.495147Z",
+   "updated_at": "2026-10-15T16:08:03.495147Z"
+  },
+  {
+   "id": "01a05d45-0700-744b-a81d-36a51f2d96c1",
+   "code": "MARFA-YARD",
+   "name": "SITE-MARFA laydown yard",
+   "kind": "site",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:03.491430Z",
+   "updated_at": "2026-10-15T16:08:03.491430Z"
+  },
+  {
+   "id": "01a05d45-0700-7212-9323-7c924c2b3c82",
+   "code": "WH-AUS",
+   "name": "Austin warehouse",
+   "kind": "warehouse",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:03.478269Z",
+   "updated_at": "2026-10-15T16:08:03.478269Z"
+  },
+  {
+   "id": "019f1dfa-bf00-7bac-aeab-378b9e2ac550",
+   "code": "SITE-YUMA-YARD",
+   "name": "Yuma site laydown yard",
+   "kind": "site",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:05.117416Z",
+   "updated_at": "2026-10-15T16:08:05.117416Z"
+  },
+  {
+   "id": "019f1dfa-bf00-7a5e-b55c-57e8097d3ff6",
+   "code": "SITE-MIAMI-YARD",
+   "name": "Miami site laydown yard",
+   "kind": "site",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:05.108272Z",
+   "updated_at": "2026-10-15T16:08:05.108272Z"
+  },
+  {
+   "id": "019f1dfa-bf00-7777-9536-2d1f2b2b09bb",
+   "code": "SITE-PECOS-YARD",
+   "name": "Pecos site laydown yard",
+   "kind": "site",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:05.097614Z",
+   "updated_at": "2026-10-15T16:08:05.097614Z"
+  },
+  {
+   "id": "019f1dfa-bf00-750d-9ec1-1fd102bff65a",
+   "code": "SITE-OCALA-YARD",
+   "name": "Ocala site laydown yard",
+   "kind": "site",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:05.117114Z",
+   "updated_at": "2026-10-15T16:08:05.117114Z"
+  },
+  {
+   "id": "019f1dfa-bf00-7299-8b67-873d47c6e31d",
+   "code": "SITE-HONDO-YARD",
+   "name": "Hondo site laydown yard",
+   "kind": "site",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:05.103662Z",
+   "updated_at": "2026-10-15T16:08:05.103662Z"
+  },
+  {
+   "id": "019f1dfa-bf00-7286-8f38-608ac24c416b",
+   "code": "SITE-ODESSA-YARD",
+   "name": "Odessa site laydown yard",
+   "kind": "site",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:05.107837Z",
+   "updated_at": "2026-10-15T16:08:05.107837Z"
+  },
+  {
+   "id": "019d498e-f980-7fed-80c9-9cf87e9d4c25",
+   "code": "WH-MIA-08",
+   "name": "WH-MIA bin 08",
+   "kind": "bin",
+   "parent_id": "019d498e-f980-7fc6-9ed9-0f642fd85a01",
+   "created_at": "2026-10-15T16:08:04.953254Z",
+   "updated_at": "2026-10-15T16:08:04.953254Z"
+  },
+  {
+   "id": "019d498e-f980-7fc6-9ed9-0f642fd85a01",
+   "code": "WH-MIA",
+   "name": "Miami warehouse",
+   "kind": "warehouse",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:04.933624Z",
+   "updated_at": "2026-10-15T16:08:04.933624Z"
+  },
+  {
+   "id": "019d498e-f980-7c0e-a454-6ee5e209aeab",
+   "code": "WH-MARFA",
+   "name": "Marfa warehouse",
+   "kind": "warehouse",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:04.933790Z",
+   "updated_at": "2026-10-15T16:08:04.933790Z"
+  },
+  {
+   "id": "019d498e-f980-7b80-86c5-2ee6b9990cb7",
+   "code": "WH-AUS-02",
+   "name": "WH-AUS bin 02",
+   "kind": "bin",
+   "parent_id": "01a05d45-0700-7212-9323-7c924c2b3c82",
+   "created_at": "2026-10-15T16:08:04.942438Z",
+   "updated_at": "2026-10-15T16:08:04.942438Z"
+  },
+  {
+   "id": "019d498e-f980-7a22-8262-3184b3df4c24",
+   "code": "WH-MIA-05",
+   "name": "WH-MIA bin 05",
+   "kind": "bin",
+   "parent_id": "019d498e-f980-7fc6-9ed9-0f642fd85a01",
+   "created_at": "2026-10-15T16:08:04.953020Z",
+   "updated_at": "2026-10-15T16:08:04.953020Z"
+  },
+  {
+   "id": "019d498e-f980-7964-bc2d-c911cc1c2cde",
+   "code": "WH-AUS-07",
+   "name": "WH-AUS bin 07",
+   "kind": "bin",
+   "parent_id": "01a05d45-0700-7212-9323-7c924c2b3c82",
+   "created_at": "2026-10-15T16:08:04.942276Z",
+   "updated_at": "2026-10-15T16:08:04.942276Z"
+  },
+  {
+   "id": "019d498e-f980-774d-a414-7ff63683931a",
+   "code": "WH-MARFA-06",
+   "name": "WH-MARFA bin 06",
+   "kind": "bin",
+   "parent_id": "019d498e-f980-7c0e-a454-6ee5e209aeab",
+   "created_at": "2026-10-15T16:08:04.965225Z",
+   "updated_at": "2026-10-15T16:08:04.965225Z"
+  },
+  {
+   "id": "019d498e-f980-76b8-b0db-e11bb59befa6",
+   "code": "WH-MARFA-07",
+   "name": "WH-MARFA bin 07",
+   "kind": "bin",
+   "parent_id": "019d498e-f980-7c0e-a454-6ee5e209aeab",
+   "created_at": "2026-10-15T16:08:04.965396Z",
+   "updated_at": "2026-10-15T16:08:04.965396Z"
+  },
+  {
+   "id": "019d498e-f980-74d9-b3ab-cb7f385cf53e",
+   "code": "WH-ELP",
+   "name": "El Paso warehouse",
+   "kind": "warehouse",
+   "parent_id": null,
+   "created_at": "2026-10-15T16:08:04.933765Z",
+   "updated_at": "2026-10-15T16:08:04.933765Z"
+  },
+  {
+   "id": "019d498e-f980-7172-9d63-6ac8f7832fed",
+   "code": "WH-ELP-04",
+   "name": "WH-ELP bin 04",
+   "kind": "bin",
+   "parent_id": "019d498e-f980-74d9-b3ab-cb7f385cf53e",
+   "created_at": "2026-10-15T16:08:04.955181Z",
+   "updated_at": "2026-10-15T16:08:04.955181Z"
+  }
+ ],
+ "lots": [
+  {
+   "id": "01a0f266-8480-7645-8a2e-ea32ec7a967d",
+   "lot_code": "LOT-2026-FL0159",
+   "part_id": "019d4958-0b00-71f6-a920-70aad4cf9817",
+   "part_revision_id": "019d495c-9ee0-7ba2-875e-be1469af812b",
+   "supplier": "Permian Fastener Co.",
+   "supplier_lot": "PO-4415-0159",
+   "qty_received": 362.0,
+   "received_at": "2026-09-30T13:00:00Z",
+   "netsuite_po_ref": "PO-4415",
+   "status": "scrapped",
+   "attrs": {
+    "demo": "true"
+   },
+   "created_at": "2026-10-15T16:08:06.750431Z",
+   "updated_at": "2026-10-15T16:08:06.773396Z"
+  },
+  {
+   "id": "01a076cd-e480-7c12-8dbf-93be0ce8413b",
+   "lot_code": "LOT-2026-FL0151",
+   "part_id": "019d4958-0b00-7a4d-a027-0d18c2261c4a",
+   "part_revision_id": "019d495c-9ee0-7eb2-939b-890fe7638d74",
+   "supplier": "Aerial Components Direct",
+   "supplier_lot": "PO-4413-0151",
+   "qty_received": 223.0,
+   "received_at": "2026-09-06T13:00:00Z",
+   "netsuite_po_ref": "PO-4413",
+   "status": "released",
+   "attrs": {
+    "demo": "true"
+   },
+   "created_at": "2026-10-15T16:08:06.717146Z",
+   "updated_at": "2026-10-15T16:08:06.749671Z"
+  },
+  {
+   "id": "019f8f0f-b880-7db4-a84e-c356519adb63",
+   "lot_code": "LOT-2026-FL0136",
+   "part_id": "019d4958-0b00-71f6-a920-70aad4cf9817",
+   "part_revision_id": "019d495c-9ee0-7ba2-875e-be1469af812b",
+   "supplier": "Gulf Coast Intermodal",
+   "supplier_lot": "PO-4410-0136",
+   "qty_received": 360.0,
+   "received_at": "2026-07-23T13:00:00Z",
+   "netsuite_po_ref": "PO-4410",
+   "status": "released",
+   "attrs": {
+    "demo": "true"
+   },
+   "created_at": "2026-10-15T16:08:06.659709Z",
+   "updated_at": "2026-10-15T16:08:06.683799Z"
+  },
+  {
+   "id": "019f1377-1880-755e-89e2-342e5eb058a8",
+   "lot_code": "LOT-2026-FL0128",
+   "part_id": "019d4958-0b00-7a4d-a027-0d18c2261c4a",
+   "part_revision_id": "019d495c-9ee0-7eb2-939b-890fe7638d74",
+   "supplier": "Basalt Aggregate Partners",
+   "supplier_lot": "PO-4408-0128",
+   "qty_received": 267.0,
+   "received_at": "2026-06-29T13:00:00Z",
+   "netsuite_po_ref": "PO-4408",
+   "status": "quarantined",
+   "attrs": {
+    "demo": "true"
+   },
+   "created_at": "2026-10-15T16:08:06.616593Z",
+   "updated_at": "2026-10-15T16:08:06.644109Z"
+  },
+  {
+   "id": "019e2bb8-ec80-7865-bb86-de9b32b3e1c6",
+   "lot_code": "LOT-2026-FL0113",
+   "part_id": "019d4958-0b00-71f6-a920-70aad4cf9817",
+   "part_revision_id": "019d495c-9ee0-7ba2-875e-be1469af812b",
+   "supplier": "Mesa Power Electronics",
+   "supplier_lot": "PO-4404-0113",
+   "qty_received": 381.0,
+   "received_at": "2026-05-15T13:00:00Z",
+   "netsuite_po_ref": "PO-4404",
+   "status": "received",
+   "attrs": {
+    "demo": "true"
+   },
+   "created_at": "2026-10-15T16:08:06.569526Z",
+   "updated_at": "2026-10-15T16:08:06.569526Z"
+  }
+ ],
+ "stock-levels": [
+  {
+   "id": "01a14052-2167-71f2-a061-05b38cfe5e41",
+   "part_id": "019d4958-0b00-71f6-a920-70aad4cf9817",
+   "location_id": "019d498e-f980-7172-9d63-6ac8f7832fed",
+   "lot_id": "01a0f266-8480-7645-8a2e-ea32ec7a967d",
+   "serial_id": null,
+   "qty": 360.0,
+   "last_move_id": "01a0fcb3-3c80-767d-8d3c-8d8dfa5b9354",
+   "updated_at": "2026-10-15T16:08:06.763702Z"
+  },
+  {
+   "id": "01a14052-214c-7eba-9978-a71be7346b3a",
+   "part_id": "019d4958-0b00-7a4d-a027-0d18c2261c4a",
+   "location_id": "019d498e-f980-7964-bc2d-c911cc1c2cde",
+   "lot_id": "01a076cd-e480-7c12-8dbf-93be0ce8413b",
+   "serial_id": null,
+   "qty": 55.75,
+   "last_move_id": "01a07bf4-4080-777e-ad73-9c4a4ba7c9fb",
+   "updated_at": "2026-10-15T16:08:06.732370Z"
+  },
+  {
+   "id": "01a14052-2145-76cc-a827-bd0a384634d4",
+   "part_id": "019d4958-0b00-7a4d-a027-0d18c2261c4a",
+   "location_id": "019d498e-f980-7b80-86c5-2ee6b9990cb7",
+   "lot_id": "01a076cd-e480-7c12-8dbf-93be0ce8413b",
+   "serial_id": null,
+   "qty": 158.25,
+   "last_move_id": "01a0811a-9c80-7c45-8de5-4e3eaefc3707",
+   "updated_at": "2026-10-15T16:08:06.740911Z"
+  },
+  {
+   "id": "01a14052-2114-704d-83a5-8b5799e9d5db",
+   "part_id": "019d4958-0b00-71f6-a920-70aad4cf9817",
+   "location_id": "019d498e-f980-7fed-80c9-9cf87e9d4c25",
+   "lot_id": "019f8f0f-b880-7db4-a84e-c356519adb63",
+   "serial_id": null,
+   "qty": 90.0,
+   "last_move_id": "019f9436-1480-79fb-bb59-0d1237041cc4",
+   "updated_at": "2026-10-15T16:08:06.675369Z"
+  },
+  {
+   "id": "01a14052-210c-72f7-b9b3-aa17d73c5c3c",
+   "part_id": "019d4958-0b00-71f6-a920-70aad4cf9817",
+   "location_id": "019d498e-f980-7a22-8262-3184b3df4c24",
+   "lot_id": "019f8f0f-b880-7db4-a84e-c356519adb63",
+   "serial_id": null,
+   "qty": 270.0,
+   "last_move_id": "019f9436-1480-79fb-bb59-0d1237041cc4",
+   "updated_at": "2026-10-15T16:08:06.675369Z"
+  },
+  {
+   "id": "01a14052-20eb-7eae-8319-137c49276938",
+   "part_id": "019d4958-0b00-7a4d-a027-0d18c2261c4a",
+   "location_id": "019d498e-f980-76b8-b0db-e11bb59befa6",
+   "lot_id": "019f1377-1880-755e-89e2-342e5eb058a8",
+   "serial_id": null,
+   "qty": 66.75,
+   "last_move_id": "019f189d-7480-7c9e-b368-e73efbbf1dcd",
+   "updated_at": "2026-10-15T16:08:06.635412Z"
+  },
+  {
+   "id": "01a14052-20e2-73e5-966b-f8d8bba8ef17",
+   "part_id": "019d4958-0b00-7a4d-a027-0d18c2261c4a",
+   "location_id": "019d498e-f980-774d-a414-7ff63683931a",
+   "lot_id": "019f1377-1880-755e-89e2-342e5eb058a8",
+   "serial_id": null,
+   "qty": 200.25,
+   "last_move_id": "019f189d-7480-7c9e-b368-e73efbbf1dcd",
+   "updated_at": "2026-10-15T16:08:06.635412Z"
+  },
+  {
+   "id": "01a14052-20b2-7d7e-8ae4-51d456909b0d",
+   "part_id": "019d4958-0b00-71f6-a920-70aad4cf9817",
+   "location_id": "019d498e-f980-774d-a414-7ff63683931a",
+   "lot_id": "019e2bb8-ec80-7865-bb86-de9b32b3e1c6",
+   "serial_id": null,
+   "qty": 381.0,
+   "last_move_id": "019e2bbd-8060-7b01-8754-b7d6a1b2023b",
+   "updated_at": "2026-10-15T16:08:06.578314Z"
+  },
+  {
+   "id": "01a14052-1ea4-74a2-a682-26145abe1fbc",
+   "part_id": "01a05d45-0700-7080-a65f-01761b033800",
+   "location_id": "019f1dfa-bf00-7bac-aeab-378b9e2ac550",
+   "lot_id": null,
+   "serial_id": "019fae03-9c20-7649-9471-268254a45d1e",
+   "qty": 1.0,
+   "last_move_id": "019fb854-e800-7114-8e0a-97275d5f3a57",
+   "updated_at": "2026-10-15T16:08:06.051775Z"
+  },
+  {
+   "id": "01a14052-1e1c-7d71-83f4-9e1b5787d7b2",
+   "part_id": "01a05d45-0700-7080-a65f-01761b033800",
+   "location_id": "019f1dfa-bf00-750d-9ec1-1fd102bff65a",
+   "lot_id": null,
+   "serial_id": "019f4704-6c20-7141-9533-f773fab78105",
+   "qty": 1.0,
+   "last_move_id": "019f5155-b800-7095-96c2-7665560b9f3f",
+   "updated_at": "2026-10-15T16:08:05.915406Z"
+  },
+  {
+   "id": "01a14052-1d74-76e3-a4ab-d0f6d21bbf58",
+   "part_id": "01a05d45-0700-7080-a65f-01761b033800",
+   "location_id": "019f1dfa-bf00-7a5e-b55c-57e8097d3ff6",
+   "lot_id": null,
+   "serial_id": "019ee005-3c20-719d-bde2-c7ae286f2dc0",
+   "qty": 1.0,
+   "last_move_id": "019eea56-8800-7420-b81f-11572994d2ee",
+   "updated_at": "2026-10-15T16:08:05.747914Z"
+  },
+  {
+   "id": "01a14052-1ceb-710f-9021-1a5fdf49502b",
+   "part_id": "01a05d45-0700-7080-a65f-01761b033800",
+   "location_id": "019f1dfa-bf00-7286-8f38-608ac24c416b",
+   "lot_id": null,
+   "serial_id": "019e7906-0c20-7e93-8eeb-ceec767b0ae0",
+   "qty": 1.0,
+   "last_move_id": "019e8357-5800-7285-ace0-418314af79bb",
+   "updated_at": "2026-10-15T16:08:05.609543Z"
+  },
+  {
+   "id": "01a14052-1c3c-7344-9187-80a26dea7acf",
+   "part_id": "01a05d45-0700-7080-a65f-01761b033800",
+   "location_id": "019f1dfa-bf00-7299-8b67-873d47c6e31d",
+   "lot_id": null,
+   "serial_id": "019e1206-dc20-7722-9191-f8e9652376b5",
+   "qty": 1.0,
+   "last_move_id": "019e1c58-2800-7eab-95fd-0e662b9ef58c",
+   "updated_at": "2026-10-15T16:08:05.435665Z"
+  },
+  {
+   "id": "01a14052-1b86-7a40-8cdc-2abcf43eaf39",
+   "part_id": "01a05d45-0700-7080-a65f-01761b033800",
+   "location_id": "019f1dfa-bf00-7777-9536-2d1f2b2b09bb",
+   "lot_id": null,
+   "serial_id": "019dab07-ac20-7b97-abc7-0c47921c3dbf",
+   "qty": 1.0,
+   "last_move_id": "019db558-f800-7956-8b36-d23fdaa21f03",
+   "updated_at": "2026-10-15T16:08:05.253188Z"
+  },
+  {
+   "id": "01a14052-1701-7a7b-9067-7e4291d51625",
+   "part_id": "01a05d45-0700-7080-a65f-01761b033800",
+   "location_id": "01a05d45-0700-744b-a81d-36a51f2d96c1",
+   "lot_id": null,
+   "serial_id": "01a0e827-8820-798d-a6cc-dea10aac7eb2",
+   "qty": 1.0,
+   "last_move_id": "01a0fc7c-4e00-76db-9d09-3198f5db4034",
+   "updated_at": "2026-10-15T16:08:04.097189Z"
+  },
+  {
+   "id": "01a14052-15fd-7564-9b4e-cb88a5c6ae6b",
+   "part_id": "01a05d45-0700-7080-a65f-01761b033800",
+   "location_id": "01a05d45-0700-74d3-918d-d6c36b5e981f",
+   "lot_id": null,
+   "serial_id": "01a0c41b-0420-7d20-9e9e-123a12aae2d8",
+   "qty": 1.0,
+   "last_move_id": "01a0d86f-ca00-75fc-bdc6-8f5543f2381b",
+   "updated_at": "2026-10-15T16:08:03.836772Z"
+  }
+ ],
+ "scans": [
+  {
+   "id": "01a13969-3a80-7633-9002-aad055203657",
+   "payload": "LOT-2026-FL0151",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "01a076cd-e480-7c12-8dbf-93be0ce8413b",
+   "location_id": "019d498e-f980-7964-bc2d-c911cc1c2cde",
+   "meta": {
+    "agent": "go2-aus-1",
+    "mission": "M-FLEET-0008"
+   },
+   "occurred_at": "2026-10-14T07:56:00Z",
+   "recorded_at": "2026-10-15T16:08:06.791818Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-70ab-a30a-fac5a194dabe"
+  },
+  {
+   "id": "01a13376-b4e0-76cc-80cb-dd290ad0c9d3",
+   "payload": "LOT-2026-FL0136",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019f8f0f-b880-7db4-a84e-c356519adb63",
+   "location_id": "019d498e-f980-7a56-a02f-3b73b6101250",
+   "meta": {
+    "agent": "dexi-5-01",
+    "mission": "M-FLEET-0165"
+   },
+   "occurred_at": "2026-10-13T04:13:00Z",
+   "recorded_at": "2026-10-15T16:08:06.950207Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "01a05d45-0700-7322-a211-4570b06ff7f0"
+  },
+  {
+   "id": "01a13158-b6e0-7c43-b069-1c1fca29ac63",
+   "payload": "LOT-2026-FL0136",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019f8f0f-b880-7db4-a84e-c356519adb63",
+   "location_id": "019d498e-f980-7d10-99db-2190a4c45ebc",
+   "meta": {
+    "agent": "dexi-5-02",
+    "mission": "M-FLEET-0037"
+   },
+   "occurred_at": "2026-10-12T18:21:00Z",
+   "recorded_at": "2026-10-15T16:08:06.820194Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-7c05-913c-6c5b713407e0"
+  },
+  {
+   "id": "01a128ac-8f80-7832-9f8f-58da03eed5ef",
+   "payload": "LOT-2026-FL0113",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019e2bb8-ec80-7865-bb86-de9b32b3e1c6",
+   "location_id": "019d498e-f980-7712-afce-c593f979f07d",
+   "meta": {
+    "agent": "dexi-5-02",
+    "mission": "M-FLEET-0325"
+   },
+   "occurred_at": "2026-10-11T01:56:00Z",
+   "recorded_at": "2026-10-15T16:08:07.109973Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-7c05-913c-6c5b713407e0"
+  },
+  {
+   "id": "01a127cd-2c00-767d-b593-6e895e68edea",
+   "payload": "LOT-2026-FL0136",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019f8f0f-b880-7db4-a84e-c356519adb63",
+   "location_id": "019d498e-f980-7cdb-a571-d2a4b2852684",
+   "meta": {
+    "agent": "dexi-5-02",
+    "mission": "M-FLEET-0370"
+   },
+   "occurred_at": "2026-10-10T21:52:00Z",
+   "recorded_at": "2026-10-15T16:08:07.159797Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-7c05-913c-6c5b713407e0"
+  },
+  {
+   "id": "01a12694-fa20-715e-a874-7b149e637f2e",
+   "payload": "LOT-2026-FL0159",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "01a0f266-8480-7645-8a2e-ea32ec7a967d",
+   "location_id": "019d498e-f980-73b0-b1f7-49c56d55bd78",
+   "meta": {
+    "agent": "go2-aus-1",
+    "mission": "M-FLEET-0158"
+   },
+   "occurred_at": "2026-10-10T16:11:00Z",
+   "recorded_at": "2026-10-15T16:08:06.943762Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-70ab-a30a-fac5a194dabe"
+  },
+  {
+   "id": "01a12580-7ce0-71ac-9c7f-ad1f3b0fb9bf",
+   "payload": "LOT-2026-FL0128",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019f1377-1880-755e-89e2-342e5eb058a8",
+   "location_id": "019d498e-f980-7172-9d63-6ac8f7832fed",
+   "meta": {
+    "agent": "dexi-5-02",
+    "mission": "M-FLEET-0259"
+   },
+   "occurred_at": "2026-10-10T11:09:00Z",
+   "recorded_at": "2026-10-15T16:08:07.044845Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-7c05-913c-6c5b713407e0"
+  },
+  {
+   "id": "01a11f52-74e0-7970-b488-e11552e33398",
+   "payload": "LOT-2026-FL0151",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "01a076cd-e480-7c12-8dbf-93be0ce8413b",
+   "location_id": "019d498e-f980-7d65-87da-5ed43ae195db",
+   "meta": {
+    "agent": "dexi-5-01",
+    "mission": "M-FLEET-0243"
+   },
+   "occurred_at": "2026-10-09T06:21:00Z",
+   "recorded_at": "2026-10-15T16:08:07.028537Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "01a05d45-0700-7322-a211-4570b06ff7f0"
+  },
+  {
+   "id": "01a10f6f-af20-7048-98da-877fa15e3b55",
+   "payload": "LOT-2026-FL0159",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "01a0f266-8480-7645-8a2e-ea32ec7a967d",
+   "location_id": "019d498e-f980-7964-bc2d-c911cc1c2cde",
+   "meta": {
+    "agent": "dexi-5-02",
+    "mission": "M-FLEET-0163"
+   },
+   "occurred_at": "2026-10-06T04:19:00Z",
+   "recorded_at": "2026-10-15T16:08:06.948770Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-7c05-913c-6c5b713407e0"
+  },
+  {
+   "id": "01a10eae-8200-74a7-bf39-d8694d55cc50",
+   "payload": "LOT-2026-FL0128",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019f1377-1880-755e-89e2-342e5eb058a8",
+   "location_id": "019d498e-f980-706d-81c1-e0e02fa04258",
+   "meta": {
+    "agent": "dexi-5-01",
+    "mission": "M-FLEET-0159"
+   },
+   "occurred_at": "2026-10-06T00:48:00Z",
+   "recorded_at": "2026-10-15T16:08:06.944479Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "01a05d45-0700-7322-a211-4570b06ff7f0"
+  },
+  {
+   "id": "01a10d9a-04c0-7cdc-ac3b-1dc5c88f1d0f",
+   "payload": "LOT-2026-FL0128",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019f1377-1880-755e-89e2-342e5eb058a8",
+   "location_id": "019d498e-f980-706d-81c1-e0e02fa04258",
+   "meta": {
+    "agent": "dexi-5-02",
+    "mission": "M-FLEET-0184"
+   },
+   "occurred_at": "2026-10-05T19:46:00Z",
+   "recorded_at": "2026-10-15T16:08:06.970652Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-7c05-913c-6c5b713407e0"
+  },
+  {
+   "id": "01a10525-b640-7b96-a816-aac749908917",
+   "payload": "LOT-2026-FL0159",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "01a0f266-8480-7645-8a2e-ea32ec7a967d",
+   "location_id": "019d498e-f980-7172-9d63-6ac8f7832fed",
+   "meta": {
+    "agent": "dexi-5-02",
+    "mission": "M-FLEET-0013"
+   },
+   "occurred_at": "2026-10-04T04:22:00Z",
+   "recorded_at": "2026-10-15T16:08:06.796569Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-7c05-913c-6c5b713407e0"
+  },
+  {
+   "id": "01a0f8b0-ee20-7690-86e0-d95b37109260",
+   "payload": "LOT-2026-FL0113",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019e2bb8-ec80-7865-bb86-de9b32b3e1c6",
+   "location_id": "019d498e-f980-706d-81c1-e0e02fa04258",
+   "meta": {
+    "agent": "dexi-5-01",
+    "mission": "M-FLEET-0381"
+   },
+   "occurred_at": "2026-10-01T18:19:00Z",
+   "recorded_at": "2026-10-15T16:08:07.173554Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "01a05d45-0700-7322-a211-4570b06ff7f0"
+  },
+  {
+   "id": "01a0f4ec-e140-797d-9a80-b892aaaf76f1",
+   "payload": "LOT-2026-FL0151",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "01a076cd-e480-7c12-8dbf-93be0ce8413b",
+   "location_id": "019d498e-f980-7fed-80c9-9cf87e9d4c25",
+   "meta": {
+    "agent": "dexi-5-02",
+    "mission": "M-FLEET-0385"
+   },
+   "occurred_at": "2026-10-01T00:46:00Z",
+   "recorded_at": "2026-10-15T16:08:07.177945Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "019d4973-8240-7c05-913c-6c5b713407e0"
+  },
+  {
+   "id": "01a0e3c3-43a0-7a05-a61e-04ed557c97d2",
+   "payload": "LOT-2026-FL0113",
+   "kind": "sighting",
+   "entity_type": "lot",
+   "entity_id": "019e2bb8-ec80-7865-bb86-de9b32b3e1c6",
+   "location_id": "019d498e-f980-7712-afce-c593f979f07d",
+   "meta": {
+    "agent": "dexi-5-01",
+    "mission": "M-FLEET-0216"
+   },
+   "occurred_at": "2026-09-27T16:47:00Z",
+   "recorded_at": "2026-10-15T16:08:07.002612Z",
+   "person_id": "01a14052-06fe-72a2-b770-0e034f46d045",
+   "agent_id": "01a05d45-0700-7322-a211-4570b06ff7f0"
+  }
+ ],
+ "agents": [
+  {
+   "id": "01a05d45-0700-7528-8020-ab1bdc2d245d",
+   "name": "ems-bridge",
+   "kind": "service",
+   "owner_person_id": null,
+   "meta": {
+    "forwards": "alarms as faults",
+    "source": "cloud-ems"
+   },
+   "created_at": "2026-10-15T16:08:03.531333Z",
+   "updated_at": "2026-10-15T16:08:03.531333Z"
+  },
+  {
+   "id": "01a05d45-0700-740b-8f03-f78ea722362f",
+   "name": "rig-aus-1",
+   "kind": "gateway",
+   "owner_person_id": null,
+   "meta": {
+    "forwards": [
+     "TQ-017",
+     "EOL-AUS-1"
+    ],
+    "line": "AUS-LINE-1"
+   },
+   "created_at": "2026-10-15T16:08:03.527385Z",
+   "updated_at": "2026-10-15T16:08:03.527385Z"
+  },
+  {
+   "id": "01a05d45-0700-7322-a211-4570b06ff7f0",
+   "name": "dexi-5-01",
+   "kind": "robot",
+   "owner_person_id": null,
+   "meta": {
+    "home_site": "SITE-MARFA",
+    "model": "DEXI-5",
+    "payload": "RGB + LWIR",
+    "vendor": "Dodo"
+   },
+   "created_at": "2026-10-15T16:08:03.523431Z",
+   "updated_at": "2026-10-15T16:08:03.523431Z"
+  },
+  {
+   "id": "019d4973-8240-7c05-913c-6c5b713407e0",
+   "name": "dexi-5-02",
+   "kind": "robot",
+   "owner_person_id": null,
+   "meta": {
+    "home_site": "WH-MARFA",
+    "model": "DEXI-5",
+    "payload": "RGB + LWIR",
+    "vendor": "Dodo"
+   },
+   "created_at": "2026-10-15T16:08:05.009471Z",
+   "updated_at": "2026-10-15T16:08:05.009471Z"
+  },
+  {
+   "id": "019d4973-8240-70ab-a30a-fac5a194dabe",
+   "name": "go2-aus-1",
+   "kind": "robot",
+   "owner_person_id": null,
+   "meta": {
+    "home_site": "WH-AUS",
+    "model": "Go2",
+    "payload": "UHF RFID",
+    "vendor": "Unitree"
+   },
+   "created_at": "2026-10-15T16:08:05.013571Z",
+   "updated_at": "2026-10-15T16:08:05.013571Z"
+  }
+ ]
+}

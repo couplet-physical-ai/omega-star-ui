@@ -9,7 +9,10 @@ import { skipSignIn } from "./signInSkip";
 import "./signin.css";
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-const message = (e: unknown) => (e instanceof OsError || e instanceof Error ? e.message : String(e));
+const message = (e: unknown) => {
+  if (e instanceof OsError) return e.hint ? `${e.message}. ${e.hint}` : e.message;
+  return e instanceof Error ? e.message : String(e);
+};
 
 function KeyForm({ onError }: { onError(m: string | null): void }) {
   const [key, setKey] = useState("");
@@ -28,6 +31,7 @@ function KeyForm({ onError }: { onError(m: string | null): void }) {
     }
   };
   return (
+    <>
     <form className="os-key" onSubmit={(e) => (e.preventDefault(), key.trim() && void go())}>
       <label htmlFor={id} className="sr-only">API key</label>
       <input id={id} className="field mono" type="password" autoComplete="off" spellCheck={false} placeholder="os_…" value={key} autoFocus onChange={(e) => setKey(e.target.value)} />
@@ -35,6 +39,8 @@ function KeyForm({ onError }: { onError(m: string | null): void }) {
         {busy ? "Checking…" : "Sign in"}
       </button>
     </form>
+    <p className="os-key-note">{isDesktop ? "Kept in the keychain as the Omegastar key (Settings › Connections)." : "Used for this browser session only."}</p>
+    </>
   );
 }
 

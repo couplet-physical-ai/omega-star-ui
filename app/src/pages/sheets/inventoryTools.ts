@@ -1,12 +1,13 @@
 // Page tools for Inventory (inventory.sheet) over Omegastar's mirror, like the page: query,
-// update (an adjust stock move / the reorder point) and export.
+// update (a count is an adjust stock move for the difference from Omegastar's quantity now; the
+// reorder point is a PATCH of the part) and export.
 
 import { omega } from "../../omega";
-import { uuidv7, type Location, type Lot, type Part, type StockLevel } from "../../omega/data";
+import { data, type Location, type Lot, type Part, type StockLevel } from "../../omega/data";
+import { hostOf } from "../../shell/osFormat";
 import { TAB_ARG, type PageTool, type ToolContext } from "../tools";
 import { encodeCsv, tableToXlsx } from "./workbook/xlsx";
 import {
-  adjustMove,
   countLookup,
   countStatus,
   findLevel,
@@ -25,8 +26,8 @@ import {
   type StockStatus,
 } from "./inventory/model";
 import { invDataNow } from "./inventory/useInvData";
-import { liveMirror, runSteps } from "./live/osTools";
-import { step, type Step } from "./live/steps";
+import { errorLine, recordCount, setReorderPoint } from "./inventory/omegastar";
+import { liveMirror } from "./live/osTools";
 import { compareValues, csvOf } from "./live/format";
 import { limitOf, optNumber, optString, type Args } from "./toolKit";
 
@@ -42,7 +43,15 @@ const tabArg = {
 async function liveInv(ctx: ToolContext, args: Args) {
   const t = await ctx.findTab(INV, optString(args, "tab"));
   const m = await liveMirror("Inventory");
-  return { tab: t?.id ?? null, d: invDataNow(), lots: m.rows("lots") as readonly Lot[] };
+  const s = await data.status().catch(() => null);
+  return { tab: t?.id ?? null, source: "omegastar" as const, server: hostOf(s?.serverUrl ?? ""), d: invDataNow(), lots: m.rows("lots") as readonly Lot[] };
+}
+
+/** The top of a location's parent chain (a bin's warehouse). */
+function warehouseOf(l: Location | null, d: InvData): string | null {
+  let cur = l;
+  for (let i = 0; i < 8 && cur?.parent_id && d.locById.has(cur.parent_id); i++) cur = d.locById.get(cur.parent_id)!;
+  return cur?.name ?? null;
 }
 
 const SORTS: Record<string, (r: InvRow) => string | number | null> = {
@@ -81,15 +90,15 @@ function rowsFor(args: Args, d: InvData): { rows: InvRow[]; view: InvView } {
   return { rows: rows.sort((a, b) => compareValues(by(a), by(b)) * dir), view };
 }
 
-const outRow = (r: InvRow) => ({
+const outRow = (r: InvRow, d: InvData) => ({
   partId: r.part.id,
   part: r.part.part_number,
   name: r.part.name,
   class: r.part.part_class,
   trace: r.part.trace_level,
   ...(isLocRow(r)
-    ? { location: locLabel(r.location, r.locationId), locationName: r.location?.name ?? null }
-    : { locations: r.locations.map((l) => ({ location: locLabel(l.location, l.locationId), qty: l.qty })) }),
+    ? { location: locLabel(r.location, r.locationId), locationName: r.location?.name ?? null, warehouse: warehouseOf(r.location, d), countable: r.levels.length === 1 }
+    : { locations: r.locations.map((l) => ({ location: locLabel(l.location, l.locationId), warehouse: warehouseOf(l.location, d), qty: l.qty })) }),
   onHand: r.qty,
   uom: r.uom,
   reorder: r.reorder,
@@ -111,7 +120,8 @@ const FILTER_PROPS = {
 const inventoryQuery: PageTool = {
   name: "inventory_query",
   description:
-    "Searches Omegastar inventory (parts × stock levels × locations, live from the local mirror), filtered and sorted as the Inventory page does. Returns {total, matched, shown, counts: {Out, Low, OK}, locations, rows: [{partId, part, name, class, onHand, uom, reorder, status, locations | location, updatedAt}]}. Default 50 rows, at most 500. Needs Omegastar sign-in.",
+    "Searches Omegastar inventory (parts × stock levels × locations, live from the local mirror), filtered and sorted as the Inventory page does. Returns {source: omegastar, server, total, matched, shown, counts: {Out, Low, OK}, locations, warehouses, rows: [{partId, part, name, class, onHand, uom, reorder, status, locations | location + warehouse + countable, updatedAt}]}. " +
+    "location may be a bin code or a warehouse (a warehouse includes its bins). Default 50 rows, at most 500. Needs Omegastar (sign-in or a pasted key).",
   inputSchema: {
     type: "object",
     properties: { ...tabArg, ...FILTER_PROPS, limit: { type: "integer", minimum: 1, maximum: 500, description: "Rows to return (default 50, max 500)." } },
@@ -121,16 +131,19 @@ const inventoryQuery: PageTool = {
   kinds: [INV],
   async run(args, ctx) {
     const limit = limitOf(args, 50, 500);
-    const { tab, d } = await liveInv(ctx, args);
+    const { tab, source, server, d } = await liveInv(ctx, args);
     const { rows } = rowsFor(args, d);
     return {
       tab,
+      source,
+      server,
       total: d.parts.length,
       matched: rows.length,
       shown: Math.min(limit, rows.length),
       counts: countStatus(rows),
       locations: d.locations.map((l) => l.code),
-      rows: rows.slice(0, limit).map(outRow),
+      warehouses: d.locations.filter((l) => !l.parent_id).map((l) => l.name),
+      rows: rows.slice(0, limit).map((r) => outRow(r, d)),
     };
   },
 };
@@ -171,30 +184,50 @@ function updatesOf(args: Args): InvUpdate[] {
   return ups;
 }
 
-/** The writes one update needs (validated up front, so a batch is all or nothing). */
-function planUpdate(u: InvUpdate, d: InvData, lots: readonly Lot[], parts: Map<string, Part>): Step[] {
+interface Plan {
+  u: InvUpdate;
+  part: Part;
+  level?: StockLevel;
+}
+
+/** Each update checked against the mirror first (unknown part, ambiguous location / lot), before any write. */
+function planUpdate(u: InvUpdate, d: InvData, lots: readonly Lot[], parts: Map<string, Part>): Plan {
   const part = parts.get(u.part.toLowerCase());
   if (!part) throw new Error(`Unknown part: ${u.part} (inventory_query searches parts)`);
-  const out: Step[] = [];
-  if (u.onHand !== undefined) {
-    const level = findLevel(part, u.location ?? "", u.lot ?? "", d, countLookup(d, lots));
-    if (typeof level === "string") throw new Error(`${u.part}: ${level}`);
-    const move = adjustMove(level, u.onHand, uuidv7(), "agent adjust");
-    if (move) out.push(step("POST", "/stock-moves", move, { type: "stock_levels", row: { ...level, qty: u.onHand } as StockLevel }));
+  if (u.onHand === undefined) return { u, part };
+  const level = findLevel(part, u.location ?? "", u.lot ?? "", d, countLookup(d, lots));
+  if (typeof level === "string") throw new Error(`${u.part}: ${level}`);
+  return { u, part, level };
+}
+
+const lotLabel = (l: StockLevel, lots: Map<string, Lot>) => (l.lot_id ? (lots.get(l.lot_id)?.lot_code ?? l.lot_id) : l.serial_id ? `serial ${l.serial_id.slice(-6)}` : "");
+const whereOf = (l: StockLevel, d: InvData, lots: Map<string, Lot>) => [locLabel(d.locById.get(l.location_id) ?? null, l.location_id), lotLabel(l, lots)].filter(Boolean).join(" · ");
+
+/** Record the plans in order; a failure says which update and how many moves were already recorded. */
+async function applyPlans(plans: Plan[], d: InvData, lots: readonly Lot[]) {
+  const byId = new Map(lots.map((l) => [l.id, l]));
+  const moves: unknown[] = [];
+  for (const p of plans) {
+    const at = p.level ? whereOf(p.level, d, byId) : "";
+    try {
+      if (p.level) {
+        const r = await recordCount(p.level, p.u.onHand!, "agent count");
+        if (r.move) moves.push({ part: p.part.part_number, at, before: r.before, after: r.after, ...r.move });
+      }
+      if (p.u.reorder !== undefined) await setReorderPoint(p.part, p.u.reorder);
+    } catch (e) {
+      const earlier = moves.length ? ` (${moves.length} earlier move${moves.length > 1 ? "s were" : " was"} recorded)` : "";
+      throw new Error(`${p.part.part_number}${at ? ` at ${at}` : ""}: ${errorLine(e)}${earlier}`);
+    }
   }
-  if (u.reorder !== undefined) {
-    const attrs = { ...(part.attrs ?? {}), reorder_point: String(u.reorder) };
-    const patched = { ...part, attrs };
-    parts.set(u.part.toLowerCase(), patched);
-    out.push(step("PATCH", `/parts/${part.id}`, { attrs }, { type: "parts", row: patched }));
-  }
-  return out;
+  return moves;
 }
 
 const inventoryUpdate: PageTool = {
   name: "inventory_update",
   description:
-    "Changes Omegastar stock: onHand records an adjust stock move that sets one stock level (give location and/or lot when the part is stocked in several places); reorder sets the part's reorder point (attrs.reorder_point). One part {part, location?, lot?, onHand?, reorder?} or updates: [...] (validated all or nothing, then written in order). Returns the parts' rows.",
+    "Changes Omegastar stock: onHand is a counted quantity, recorded as an adjust stock move for the difference from what Omegastar has now (read fresh, never overwritten); give location (bin code or warehouse) and/or lot when the part is stocked in several places. " +
+    "reorder sets the part's reorder point (attrs.reorder_point; the other attrs are kept). One part {part, location?, lot?, onHand?, reorder?} or updates: [...]: every update is checked first, then recorded one by one. Returns {moves: [{part, at, before, after, id, qty, ...}], rows}.",
   inputSchema: {
     type: "object",
     properties: {
@@ -221,14 +254,14 @@ const inventoryUpdate: PageTool = {
   kinds: [INV],
   async run(args, ctx) {
     const ups = updatesOf(args);
-    const { tab, d, lots } = await liveInv(ctx, args);
+    const { tab, source, server, d, lots } = await liveInv(ctx, args);
     const parts = new Map(d.parts.map((p) => [p.part_number.toLowerCase(), p]));
-    const steps = ups.flatMap((u) => planUpdate(u, d, lots, parts));
-    await runSteps(steps);
+    const plans = ups.map((u) => planUpdate(u, d, lots, parts));
+    const moves = await applyPlans(plans, d, lots);
     const now = invDataNow();
-    const touched = [...new Set(ups.map((u) => parts.get(u.part.toLowerCase())!.id))];
+    const touched = [...new Set(plans.map((p) => p.part.id))];
     const rows = touched.map((id) => now.parts.find((p) => p.id === id)).filter((p): p is Part => !!p);
-    return { tab, writes: steps.length, rows: rows.map((p) => outRow(partRowFor(p, now))) };
+    return { tab, source, server, moves, rows: rows.map((p) => outRow(partRowFor(p, now), now)) };
   },
 };
 
@@ -247,15 +280,14 @@ const inventoryExport: PageTool = {
     const path = optString(args, "path")?.trim();
     if (path && !/\.(xlsx|csv)$/i.test(path)) throw new Error("path must end in .xlsx or .csv");
     if (path && !omega.isDesktop) throw new Error("Writing a file needs the desktop app; leave out path to get CSV text.");
-    const { tab, d } = await liveInv(ctx, args);
+    const { tab, source, server, d } = await liveInv(ctx, args);
     const { rows, view } = rowsFor(args, d);
     const table = toTable(rows, view);
-    if (!path) return { tab, csv: csvOf(table), rows: rows.length };
+    if (!path) return { tab, source, server, csv: csvOf(table), rows: rows.length };
     const bytes = /\.csv$/i.test(path) ? encodeCsv(csvOf(table)) : tableToXlsx("Inventory", table, view === "location" ? LOC_WIDTHS : PART_WIDTHS);
     await omega.writeFile(path, bytes);
-    return { tab, path, rows: rows.length };
+    return { tab, source, server, path, rows: rows.length };
   },
 };
-
 
 export const inventoryTools: PageTool[] = [inventoryQuery, inventoryUpdate, inventoryExport];

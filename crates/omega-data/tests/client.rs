@@ -451,3 +451,64 @@ async fn clear_cache_drops_the_mirror_and_resyncs() {
     let st = d.clear_cache();
     assert!(!st.signed_in && !st.syncing && st.seq == 0);
 }
+
+/// A key pasted in Settings › Connections, with the browser sign-in's token taking precedence.
+fn split_host(url: &str) -> std::sync::Arc<Host> {
+    let host = Host::new(url);
+    host.split.store(true, Ordering::SeqCst);
+    host
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pasted_key_is_the_same_identity_as_a_sign_in() {
+    let mock = Mock::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let host = split_host(&mock.url);
+    *host.key.lock().unwrap() = Some("os_personal".into());
+    let d = data(&host, dir.path(), &mock.url);
+    d.start();
+    host.until_status("taken up", |s| s["signedIn"] == true && s["seq"] == 3)
+        .await;
+    assert_eq!(d.status().via.as_deref(), Some("personal_key"));
+    assert!(host.token.lock().unwrap().is_none(), "the key isn't copied into the token");
+    assert_eq!(host.saved.lock().unwrap().account.as_ref().unwrap().person_id, PERSON);
+
+    // The key is the identity, so signing out forgets it; pasting it again signs in again.
+    assert!(!d.sign_out().await.signed_in);
+    assert!(host.key.lock().unwrap().is_none());
+    *host.key.lock().unwrap() = Some("os_personal".into());
+    d.reconcile(None).await;
+    assert!(d.status().signed_in);
+    let resets = host.count("os_reset");
+    d.reconcile(None).await;
+    assert_eq!(host.count("os_reset"), resets, "nothing changed, nothing done");
+
+    // A token wins over the key; signing out of it falls back to the key.
+    *host.token.lock().unwrap() = Some("os_personal".into());
+    let st = d.sign_out().await;
+    assert!(st.signed_in && host.token.lock().unwrap().is_none() && host.key.lock().unwrap().is_some());
+
+    // Removing the key signs out here.
+    *host.key.lock().unwrap() = None;
+    d.reconcile(None).await;
+    assert!(!d.status().signed_in && d.status().account.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_url_moves_to_that_server() {
+    let (a, b) = (Mock::start().await, Mock::start().await);
+    b.upsert("parts", json!({"id": "p9", "number": "B-9"}));
+    let dir = tempfile::tempdir().unwrap();
+    let host = split_host(&a.url);
+    let d = data(&host, dir.path(), &a.url);
+    d.start();
+    d.sign_in_key("os_personal").await.unwrap();
+    host.until_status("a's snapshot", |s| s["seq"] == 3).await;
+    host.saved.lock().unwrap().url = b.url.clone();
+    host.saved.lock().unwrap().account = None;
+    d.reconcile(Some(&b.url)).await;
+    host.until_status("b's snapshot", |s| s["serverUrl"] == b.url.as_str() && s["counts"]["parts"] == 3)
+        .await;
+    assert!(part_numbers(&mirror(&d)).contains(&"B-9".to_string()));
+    assert_eq!(d.server(), b.url.trim_end_matches('/'));
+}

@@ -1,7 +1,7 @@
 // Test fixtures for the live sheet pages: a small Omegastar mirror (parts, locations, stock,
 // lots by PO, work orders, BOM) and helpers to sign a fake backend in with it.
 
-import type { BomLine, Location, Lot, OsMirror, Part, PartRevision, Person, Station, StockLevel, Tool, WorkOrder } from "../../../omega/data";
+import type { BomLine, Location, Lot, OsMirror, Part, PartRevision, Person, QueryParams, Station, StockLevel, Tool, WorkOrder } from "../../../omega/data";
 
 const T0 = "2026-10-10T12:00:00Z";
 const stamp = { created_at: T0, updated_at: T0 };
@@ -140,4 +140,17 @@ export function bigMirror(n: number): OsMirror {
     levels.push(level(`bs${i}`, `bp${i}`, "L-a1", i % 7));
   }
   return { seq: 9, entities: { ...base.entities, parts, stock_levels: levels } };
+}
+
+/** A fake backend's reads answered from its mirror (the fresh /stock-levels and /parts/{id} reads writes make first). */
+export function answerFromMirror(m: () => OsMirror) {
+  return (path: string, q?: QueryParams): unknown => {
+    const e = m().entities as { stock_levels?: StockLevel[]; parts?: Part[] };
+    if (path === "/stock-levels") {
+      const keep = (l: StockLevel) => (["part_id", "location_id", "lot_id", "serial_id"] as const).every((k) => q?.[k] === undefined || q[k] === l[k]);
+      return { items: (e.stock_levels ?? []).filter(keep), next_cursor: null };
+    }
+    const part = /^\/parts\/([^/]+)$/.exec(path);
+    return part ? ((e.parts ?? []).find((p) => p.id === decodeURIComponent(part[1])) ?? null) : null;
+  };
 }

@@ -29,7 +29,7 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 | Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (existing), `omega_open_page {kind \| app, space?}` |
 | Settings | `omega-mcp` + `omega-core/settings.rs` | `omega_settings_get`, `omega_settings_set`, `omega_secret_set`, `omega_secret_status` |
 | Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand) |
-| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `goals_set`) |
+| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `goals_set`) |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
 
@@ -37,7 +37,8 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 
 `app/src/omega/settings.ts` is the shape (Rust mirrors it in `omega-core/src/settings.rs`,
 stored as `settings.json` next to `session.json`). Secrets (`gatewayKey`, `anthropicKey`,
-`jevKey`, `cloudSession`, `cloudInstanceKey`) go to the OS keychain (`keyring` crate:
+`jevKey`, `cloudSession`, `cloudInstanceKey`, and for the Commission page `omegastarKey`,
+`siteEmsPassword`, `siteEmsApiKey`) go to the OS keychain (`keyring` crate:
 Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). They are never
 returned, only `secrets.<name>: bool`. The browser fallback keeps them in memory only.
 
@@ -64,10 +65,14 @@ core.page_bridge() -> Arc<dyn PageBridge>   // page ops: `text`, `jev_observe`, 
 
 Live: `mcp.enabled` / `mcp.port` restart the server (`OMEGA_STAR_MCP_PORT` still wins over the
 port), `mcp.announce` goes to the tracker, and `appearance` reaches the window through the
-`settings` event (`app/src/shell/appearance.ts` applies it). No keychain (a headless Linux box
-without Secret Service): secrets are kept in memory for the run, with a warning in the log, and
-`omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
-maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535; URLs http(s).
+`settings` event (`app/src/shell/appearance.ts` applies it). `OMEGA_STAR_SECRETS=memory` keeps
+secrets in memory for the run and never opens the keychain, not even to probe it (tests, a
+throwaway profile, scripted runs: set them with `omega_secret_set`). No keychain (a headless Linux
+box without Secret Service): secrets are kept in memory for the run, with a warning in the log.
+Either way `omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
+maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535,
+commission.gps.lat −90–90 and lon −180–180; URLs http(s). Nullable settings (`siteEms.url`,
+`siteEms.email`, `commission.operator`, `commission.gps.*`) take `null` or `""` to clear.
 In the browser fallback settings live in localStorage (`omega-star.settings.v1`).
 
 ## The page bridge (window side)
@@ -76,7 +81,14 @@ Rust emits the Tauri event `page_request` `{id, op, args, tab, caller}` and the 
 `invoke("page_response", {args: {id, ok, result?, error?}})`. Rust waits 30 s at most (2 min for
 op `tool`, which may run a CLI) and fails fast if the window's bridge hasn't started. A tab's pane is
 `section.pane[data-tab-id]` in the Stage (`aria-hidden` when not shown).
-`app/src/omega/bridge/` runs it:
+`app/src/omega/bridge/` runs it.
+
+Agents drive the window while it is covered, minimized or behind a locked screen, so the main
+window turns WebKit's background throttling off (`backgroundThrottling: "disabled"` in
+`tauri.conf.json`; timers would otherwise slow to a crawl and a run could stall for minutes), and
+every wait for an animation frame (`bridge/frame.ts`) falls back to a 100 ms timer, since a window
+that isn't drawing gets no frames. A screenshot turns CSS transitions off while it takes the
+picture, so styles are their end values rather than wherever a transition stopped.
 
 - **DOM ops** act on the shown page (the tab's pane, never the shell): `snapshot` returns an
   accessibility-style tree with `ref`s (`e12`), Playwright-shaped. `text` is the visible text.
@@ -103,6 +115,50 @@ op `tool`, which may run a CLI) and fails fast if the window's bridge hasn't sta
   pending autosaves); pages reload with `useStoreReload(key, fn)` from `omega/storeEvents.ts`
   (changes from other windows arrive over a BroadcastChannel). The contract is
   `app/src/pages/toolTypes.ts`; the list `app/src/pages/tools.ts`.
+
+### Commission and Sites tools
+
+From `app/src/pages/commission/tools.ts`. They use the same flow as the page, against the same
+connections; in demo mode they use the demo servers. Every result says `mode: "demo" | "live"`.
+
+| Tool | Acts | Does |
+|---|---|---|
+| `commission_scan_qr {qr, tab?, stepThrough?}` | yes | runs a scan in a Commission tab (opening one if needed) and returns the report: outcome, `commissioned` (Omegastar has it complete), `openItems` (e.g. EMS-ONLINE), each step's status and summary, the failed step's `{code, message, hint}`, the ids, the checklist and `next` |
+| `commission_continue {tab?, from?, single?}` | yes | carries on the tab's run: retries the failed step (once its hint is dealt with) or takes the next step of a step-through run; `from: "enroll"` runs again from that step (a unit that came online after the run gave up waiting) |
+| `commission_status {tab?}` | no | the mode and what live still needs, the current run and recent ones, the demo samples |
+| `sites_list` | no | the sites with their EMS site ids |
+| `sites_list_provisionings {site, status?, units?}` | no | a site's units (`units`: all, sim or real): serial, slot, endpoint, contract, status, last scan, EMS system, QR |
+| `sites_commission_unit {provisioningId \| serial, site?}` | yes | opens Commission with that unit's QR filled in, for a person to run |
+
+A run can outlast the bridge's 2 minutes (Enroll waits up to 2 min for a unit that enrolled before
+its PLC answered). After 90 s the two acting tools answer with the run so far (`outcome: "running"`,
+`next` says so) and the run carries on in the tab; `commission_status` follows it until `busy` is
+false.
+
+The pages label their controls (`aria-label`s on Commission, Camera, Retry from <step>, Step
+through, each sample, each unit row and "Commission <serial>"), so `page_snapshot` and Jev can
+drive them as well.
+
+### Inventory, Purchase orders and Inbound tools
+
+From `app/src/pages/sheets/` (`inventoryTools.ts`, `ordersTools.ts`, `inboundTools.ts`).
+Inventory and Inbound read the Omegastar mirror (any tab, or none, sees the same rows) and need
+Omegastar (a sign-in or a pasted key); Inventory results say `source: "omegastar"` and `server`
+(the host). Purchase orders are local requests stored per tab.
+
+| Tool | Acts | Does |
+|---|---|---|
+| `inventory_query {search?, status?, location?, class?, view?, sort?, desc?, limit?}` | no | the rows as the page filters and sorts them, with `warehouses`; location rows carry `warehouse` and `countable`; `location` may be a bin code or a warehouse (its bins included) |
+| `inventory_update {part, onHand?, reorder?, location?, lot?}` or `{updates: [...]}` | yes | **`onHand` is a count, recorded as an `adjust` stock move** for the difference from Omegastar's quantity now (read fresh), never written over it; a part in several places needs `location` (bin or warehouse) and/or `lot`. `reorder` PATCHes the part's `attrs.reorder_point`, keeping the other attrs. Every update is checked first, then recorded one by one; the result lists the `moves` with `before` and `after`. A failure says which update, the server's code and hint, and how many moves were already recorded |
+| `inventory_export {path?, …filters}` | yes | the export table as CSV, or an .xlsx/.csv file |
+| `orders_list {status?, search?, limit?}` | no | Purchase orders: requests / POs, newest first, with counts and totals per status |
+| `orders_get {id}` | no | one request by PR or PO number, its lines, history and the statuses it can move to |
+| `orders_create {vendor, title, requester, needBy, lines, project?, notes?}` | yes | a new purchase request (status `pr`), validated like the page's form |
+| `orders_set_status {id, status}` | yes | one step along pr → approved → po → received → closed, or rejected |
+| `inbound_list {status?, supplier?, search?, limit?}` | no | Inbound & receiving: Omegastar lots grouped by NetSuite PO, open work first |
+| `inbound_get {id}` | no | one PO (by NetSuite PO ref) with its lots, or one lot (code or id) with its PO and allowed actions |
+| `inbound_expect {po, part, qty, supplier?, supplierLot?, lotCode?}` | yes | registers an expected lot against a PO |
+| `inbound_set_status {id, status: receive \| release \| quarantine, qty?, location?, note?}` | yes | receives (a receive move, then the lot's status), releases or quarantines a lot |
 
 ## Drivers (who is driving)
 
@@ -135,7 +191,7 @@ tracker.on_stop(|caller| …)                           // cancel a run/question
 
 ## The agent pane
 
-`crates/omega-agent` owns:
+`crates/omega-agent` holds:
 
 - **The loop** (port of Copper's `Agent.swift` / copper-linux): tools from the registry with
   `Caller{kind: Pane}`, plus `mcp.json` servers as `server__tool`. Prompt caching follows Copper
@@ -158,7 +214,7 @@ The window side lives in `app/src/shell/agent/`: the pane, the markdown, the act
 driver pill, ring and cards, and the Intelligence, Agents and Jev settings sections. It
 registers through `app/src/shell/extensions.ts`.
 
-## Who owns which files (while this is being built)
+## Who works on which files (while this is being built)
 
 | Workstream | Owns |
 |---|---|

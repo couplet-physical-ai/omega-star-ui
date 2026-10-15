@@ -1,5 +1,6 @@
 // A virtualized, keyboard-driven table for live Omegastar rows: fixed row height, only the
-// visible rows in the DOM (100k rows scroll at 60 fps), sortable headers, optional group rows.
+// visible rows in the DOM (100k rows scroll at 60 fps), sortable headers, optional group rows
+// and column groups (a labelled band over neighbouring columns, e.g. InvenTree's).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -18,6 +19,33 @@ export interface Column<R> {
   sort?: (r: R) => SortValue;
   cell: (r: R) => ReactNode;
   title?: (r: R) => string | undefined;
+  /** Neighbouring columns with the same group share a band labelled with it above the header. */
+  group?: string;
+}
+
+interface Band {
+  group: string | null;
+  start: number;
+  span: number;
+}
+
+/** Runs of neighbouring columns with the same group, for the header's band row. */
+function bandsOf<R>(columns: Column<R>[]): Band[] {
+  const out: Band[] = [];
+  columns.forEach((c, i) => {
+    const g = c.group ?? null;
+    const last = out[out.length - 1];
+    if (last && last.group === g) last.span++;
+    else out.push({ group: g, start: i + 1, span: 1 });
+  });
+  return out;
+}
+
+/** A grouped column's class: tinted, the group's first one with a divider. */
+function groupClass<R>(columns: Column<R>[], i: number): string {
+  const g = columns[i].group;
+  if (!g) return "";
+  return columns[i - 1]?.group === g ? " lt-gcol" : " lt-gcol lt-gfirst";
 }
 
 export interface SortState {
@@ -89,6 +117,7 @@ export function DataTable<R>(p: Props<R>) {
   const scroller = useRef<HTMLDivElement>(null);
   const [vp, setVp] = useViewport(scroller);
   const template = columns.map((c) => c.width).join(" ");
+  const gcls = columns.some((c) => c.group) ? columns.map((_, i) => groupClass(columns, i)) : null;
   const height = vp.h || 900;
   const first = Math.max(0, Math.floor(vp.top / rh) - OVERSCAN);
   const last = Math.min(rows.length, Math.ceil((vp.top + height) / rh) + OVERSCAN);
@@ -135,7 +164,7 @@ export function DataTable<R>(p: Props<R>) {
         ) : (
           <div className="lt-body" style={{ height: rows.length * rh }}>
             {rows.slice(first, last).map((r, k) => (
-              <Row key={rowKey(r)} p={p} r={r} i={first + k} rh={rh} template={template} />
+              <Row key={rowKey(r)} p={p} r={r} i={first + k} rh={rh} template={template} gcls={gcls} />
             ))}
           </div>
         )}
@@ -144,10 +173,27 @@ export function DataTable<R>(p: Props<R>) {
   );
 }
 
-function Header<R>({ columns, template, sort, onSort }: { columns: Column<R>[]; template: string; sort: SortState | null; onSort?: (k: string) => void }) {
+function Bands({ bands }: { bands: Band[] }) {
+  return bands.map((b) => (
+    <div key={b.start} aria-hidden className={"lt-band" + (b.group ? " on" : "")} style={{ gridColumn: `${b.start} / span ${b.span}` }}>
+      {b.group}
+    </div>
+  ));
+}
+
+interface HeaderProps<R> {
+  columns: Column<R>[];
+  template: string;
+  sort: SortState | null;
+  onSort?: (k: string) => void;
+}
+
+function Header<R>({ columns, template, sort, onSort }: HeaderProps<R>) {
+  const grouped = columns.some((c) => c.group);
   return (
-    <div className="lt-head" role="row" style={{ gridTemplateColumns: template }}>
-      {columns.map((c) => {
+    <div className={"lt-head" + (grouped ? " grouped" : "")} role="row" style={{ gridTemplateColumns: template }}>
+      {grouped && <Bands bands={bandsOf(columns)} />}
+      {columns.map((c, i) => {
         const on = sort?.key === c.key;
         const can = !!c.sort && !!onSort;
         return (
@@ -155,7 +201,8 @@ function Header<R>({ columns, template, sort, onSort }: { columns: Column<R>[]; 
             key={c.key}
             role="columnheader"
             aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : "none"}
-            className={"lt-th" + (c.num ? " num" : "") + (on ? " sorted" : "") + (can ? " can" : "")}
+            aria-description={c.group}
+            className={"lt-th" + (c.num ? " num" : "") + (on ? " sorted" : "") + (can ? " can" : "") + groupClass(columns, i)}
             onClick={can ? () => onSort!(c.key) : undefined}
           >
             {c.label}
@@ -167,7 +214,16 @@ function Header<R>({ columns, template, sort, onSort }: { columns: Column<R>[]; 
   );
 }
 
-function Row<R>({ p, r, i, rh, template }: { p: Props<R>; r: R; i: number; rh: number; template: string }) {
+interface RowProps<R> {
+  p: Props<R>;
+  r: R;
+  i: number;
+  rh: number;
+  template: string;
+  gcls: string[] | null;
+}
+
+function Row<R>({ p, r, i, rh, template, gcls }: RowProps<R>) {
   const key = p.rowKey(r);
   const sel = p.selected === key;
   const group = p.groupRow?.(r) ?? null;
@@ -183,14 +239,15 @@ function Row<R>({ p, r, i, rh, template }: { p: Props<R>; r: R; i: number; rh: n
       onClick={() => p.onSelect?.(r)}
       onDoubleClick={() => p.onOpen?.(r)}
     >
-      {group ?? p.columns.map((c) => <Cell key={c.key} c={c} r={r} />)}
+      {group ?? p.columns.map((c, k) => <Cell key={c.key} c={c} r={r} extra={gcls?.[k]} />)}
     </div>
   );
 }
 
-function Cell<R>({ c, r }: { c: Column<R>; r: R }) {
+function Cell<R>({ c, r, extra }: { c: Column<R>; r: R; extra?: string }) {
+  const cls = (c.num ? "num" : "") + (extra ?? "");
   return (
-    <div role="gridcell" className={c.num ? "num" : undefined} title={c.title?.(r)}>
+    <div role="gridcell" className={cls.trim() || undefined} title={c.title?.(r)}>
       {c.cell(r)}
     </div>
   );

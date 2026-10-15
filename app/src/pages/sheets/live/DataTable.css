@@ -215,3 +215,36 @@
 .lt-form .actions { display: flex; gap: var(--s-2); justify-content: flex-end; }
 .lt-form .delta { font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .lt-form .delta b { color: var(--ink); }
+
+/* the server's error (live/ErrorCard.tsx) */
+.lt-error {
+  flex: none; margin: var(--s-2) var(--s-3) 0; padding: 12px 14px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bad) 6%, var(--panel)); border: 1px solid color-mix(in srgb, var(--bad) 28%, transparent);
+}
+.lt-error-head { display: flex; align-items: baseline; gap: var(--s-3); }
+.lt-error-head strong { font-weight: 600; color: var(--ink); line-height: 1.4; overflow-wrap: anywhere; }
+.lt-error-code {
+  margin-left: auto; flex: none; font-family: var(--mono); font-size: 11.5px; color: var(--bad);
+  padding: 1px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--bad) 30%, transparent);
+}
+.lt-error-hint { margin: 6px 0 0; color: var(--ink-2); line-height: 1.5; font-size: var(--fs); }
+.lt-error-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: 10px; }
+.lt-row.lt-pending > * { opacity: 0.55; }
+.lt-spin { animation: lt-spin 0.8s linear infinite; }
+@keyframes lt-spin { to { transform: rotate(360deg); } }
+:root[data-reduce-motion="true"] .lt-spin { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lt-spin { animation: none; } }
+.lt-callout-code { margin-left: 6px; font-family: var(--mono); font-size: 11px; color: var(--bad); }
+.lt-callout-hint { display: block; margin-top: 2px; color: var(--ink-2); font-size: var(--fs-sm); }
+
+/* column groups: a labelled band over the header */
+.lt-head.grouped { height: 52px; grid-template-rows: 18px 34px; }
+.lt-band {
+  grid-row: 1; display: flex; align-items: flex-end; padding: 0 10px; font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden;
+}
+.lt-band.on { color: var(--ink-2); border-left: 1px dashed var(--line-2); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+.lt-head.grouped > .lt-th { grid-row: 2; }
+.lt-th.lt-gcol, .lt-row > div.lt-gcol { background: color-mix(in srgb, var(--panel-2) 55%, transparent); }
+.lt-th.lt-gfirst, .lt-row > div.lt-gfirst { border-left: 1px dashed var(--line-2); }
+.lt-row:hover > div.lt-gcol, .lt-row.sel > div.lt-gcol { background: transparent; }

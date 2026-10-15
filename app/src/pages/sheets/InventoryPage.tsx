@@ -1,12 +1,15 @@
 // inventory.sheet: Omegastar stock (parts × stock levels × locations) from the local mirror,
-// with filters, a part panel (Adjust, scans, InvenTree beside it), export and count import.
+// cache-first and live: filters, a part panel (count / Adjust, reorder point, scans, InvenTree
+// beside it), export and count import. Writes show as pending until Omegastar answers.
 
 import { useCallback, useMemo, useState } from "react";
-import { Boxes, Download, Search, Upload } from "lucide-react";
-import { useOsGate, SignInGate, GateSkeleton } from "../../shell/SignInGate";
-import { useRow, useTable } from "../../omega/data";
+import { Boxes, Download, RefreshCw, Search, Upload } from "lucide-react";
+import { useOsGate, SignInGate, GateSkeleton, type OsGate } from "../../shell/SignInGate";
+import { hostOf } from "../../shell/osFormat";
+import { data, parseOsError, usePending, useRow, useTable } from "../../omega/data";
 import type { PageProps } from "../types";
 import { DataTable, nextSort, sortRows, type Column, type SortState } from "./live/DataTable";
+import { ErrorCard } from "./live/ErrorCard";
 import { csvOf, entityPage, fmtQty, relTime } from "./live/format";
 import { InventoryDetail } from "./inventory/InventoryDetail";
 import { CountImport } from "./inventory/CountImport";
@@ -41,6 +44,13 @@ import "./InventoryPage.css";
 
 const STATUS_PILL: Record<StockStatus, string> = { OK: "ok", Low: "warn", Out: "bad" };
 const ROW_CLASS: Record<StockStatus, string> = { OK: "", Low: "low", Out: "zero" };
+
+/** A row with a write still on its way to Omegastar (its part or one of its stock levels). */
+function usePendingRows() {
+  const parts = usePending("parts");
+  const levels = usePending("stock_levels");
+  return useCallback((r: InvRow) => parts.has(r.part.id) || (levels.size > 0 && r.levels.some((l) => levels.has(l.id))), [parts, levels]);
+}
 
 type Open = PageProps["open"];
 
@@ -156,6 +166,8 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
   const selPart = useRow("parts", partIdOf(selKey));
   const selRow = useMemo(() => (selPart ? partRowFor(selPart, v.data) : null), [selPart, v.data]);
   const panel = !!(counting || selRow);
+  const pending = usePendingRows();
+  const syncError = gate.signedIn && gate.status.online && gate.status.error ? parseOsError(gate.status.error) : null;
 
   const flash = useCallback((text: string, bad = false) => {
     setNote({ text, bad });
@@ -202,7 +214,16 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
         <span className="title">Inventory</span>
         <span className="muted inv-sub">Omegastar stock · parts × locations</span>
         <div className="spacer" />
-        {note && <span className={"pill" + (note.bad ? " bad" : "")}>{note.text}</span>}
+        {note ? (
+          <span className={"pill" + (note.bad ? " bad" : "")} role="status" title={note.text}>
+            {note.text}
+          </span>
+        ) : (
+          <LivePill gate={gate} error={!!syncError} />
+        )}
+        <button className="btn ghost icon" disabled={!gate.signedIn} title="Read Omegastar again" aria-label="Refresh from Omegastar" onClick={() => void data.syncNow()}>
+          <RefreshCw className={gate.status.syncing ? "lt-spin" : undefined} />
+        </button>
         <button className="btn" disabled={!gate.signedIn} onClick={() => void importCounts()} title="Record cycle counts from an .xlsx or .csv (Part no., Location, Lot, Counted) as adjust stock moves; you review them first">
           <Upload /> Import counts
         </button>
@@ -216,6 +237,7 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
       <SignInGate skeleton={<GateSkeleton rows={12} />}>
         <div className="inv-body">
           <Filters data={v.data} filter={filter} setFilter={setFilter} counts={v.counts} view={view} setView={switchView} />
+          {syncError && <ErrorCard title="Omegastar" error={syncError} onRetry={() => void data.syncNow()} />}
           <div className="lt-main">
             <DataTable
               label="Inventory"
@@ -225,7 +247,7 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
               selected={selKey}
               onSelect={(r) => select(r.key)}
               onOpen={(r) => open(entityPage("part", r.part.id))}
-              rowClass={(r) => ROW_CLASS[r.status]}
+              rowClass={(r) => ROW_CLASS[r.status] + (pending(r) ? " lt-pending" : "")}
               sort={sort}
               onSort={(k) => setSort((s) => nextSort(s, k))}
               minWidth={WIDTH[view][panel ? 1 : 0]}
@@ -234,13 +256,26 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
             {counting ? (
               <CountImport name={counting.name} plan={counting.plan} onClose={() => setCounting(null)} onApplied={(n) => (setCounting(null), flash(`Recorded ${n} adjust moves.`))} />
             ) : selRow ? (
-              <InventoryDetail row={selRow} open={open} onClose={() => select(null)} inventreeOpen={itOpen} setInventreeOpen={(o) => (setItOpen(o), setParams({ inventree: o ? "1" : "" }))} />
+              <InventoryDetail row={selRow} open={open} onClose={() => select(null)} flash={flash} inventreeOpen={itOpen} setInventreeOpen={(o) => (setItOpen(o), setParams({ inventree: o ? "1" : "" }))} />
             ) : null}
           </div>
-          <Foot shown={v.shown} total={v.rows.length} view={view} counts={v.counts} />
+          <Foot shown={v.shown} total={v.rows.length} view={view} counts={v.counts} stale={!!syncError} />
         </div>
       </SignInGate>
     </div>
+  );
+}
+
+/** Live · Omegastar <host>: green when the last sync answered, red with an error, quiet while syncing. */
+function LivePill({ gate, error }: { gate: OsGate; error: boolean }) {
+  if (!gate.signedIn) return null;
+  const host = hostOf(gate.status.serverUrl);
+  const tone = error || !gate.status.online ? "bad" : "ok";
+  const title = `Omegastar at ${gate.status.serverUrl}: stock levels, lots and scans, kept live. A count or Adjust records an adjust stock move there.`;
+  return (
+    <span className={`pill ${tone}`} title={title}>
+      {gate.status.online ? "Live" : "Offline"} · Omegastar {host}
+    </span>
   );
 }
 
@@ -354,7 +389,7 @@ export function locationOptions(locations: readonly { id: string; code: string; 
   return out;
 }
 
-function Foot({ shown, total, view, counts }: { shown: InvRow[]; total: number; view: InvView; counts: Record<StockStatus, number> }) {
+function Foot({ shown, total, view, counts, stale }: { shown: InvRow[]; total: number; view: InvView; counts: Record<StockStatus, number>; stale: boolean }) {
   return (
     <div className="lt-foot">
       <span>
@@ -363,6 +398,7 @@ function Foot({ shown, total, view, counts }: { shown: InvRow[]; total: number; 
       <span>
         <span className="lt-dot bad" /> {counts.Out} out · <span className="lt-dot warn" /> {counts.Low} low
       </span>
+      {stale && shown.length > 0 && <span className="inv-neg">Showing the last good sync</span>}
       <span className="spacer" />
       <span className="muted lt-hint">
         Click a part no. to open it · <kbd>↑</kbd>

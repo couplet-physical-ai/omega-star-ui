@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from "react";
 import { PanelLeft, Plus, Search, Settings, X } from "lucide-react";
 import type { Session, Space, SpaceColor, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
@@ -32,24 +32,25 @@ interface RowHandlers {
 
 const dropClass = (before: boolean, after: boolean) => `${before ? " drop-before" : ""}${after ? " drop-after" : ""}`;
 
-const PinTile = memo(function PinTile({
+/** A pinned page: a full-width row, like a bookmark; no close button (the menu can unpin it). */
+const PinRow = memo(function PinRow({
   tab, index, on, split, dropBefore, dropAfter, h,
 }: { tab: Tab; index: number; on: boolean; split: boolean; dropBefore: boolean; dropAfter: boolean; h: RowHandlers }) {
   return (
     <button
-      className={`pin${on ? " on" : ""}${split ? " split" : ""}${dropClass(dropBefore, dropAfter)}`}
+      className={`tab pin${on ? " on" : ""}${split ? " split" : ""}${dropClass(dropBefore, dropAfter)}`}
       title={tab.title}
-      aria-label={tab.title}
       aria-current={on ? "page" : undefined}
       draggable
       onDragStart={(e) => h.dragStart(tab.id, e)}
       onDragOver={(e) => h.dragOver("pinned", index, e)}
       onPointerEnter={() => prefetchPage(tab.page.kind)}
       onClick={() => h.actions.call("tab_select", { id: tab.id })}
-      onAuxClick={(e) => e.button === 1 && h.actions.call("tab_close", { id: tab.id })}
       onContextMenu={(e) => h.onContextMenu(tab, e)}
     >
-      <Icon name={iconForTab(tab)} size={17} />
+      <Icon name={iconForTab(tab)} size={15} className="ti" />
+      <span className="tt">{tab.title}</span>
+      {split && <span className="split-mark" aria-label="In split view" />}
     </button>
   );
 });
@@ -118,13 +119,17 @@ const SpaceChip = memo(function SpaceChip({
         if (id) actions.call("tab_move", { id, space: space.id, index: space.tabs.length, pinned: false });
       }}
     >
-      <Icon name={space.icon} size={15} />
+      <Icon name={space.icon} size={17} />
     </button>
   );
 });
 
-const CHIP = 28;
-const CHIP_GAP = 2;
+const CHIP = 34;
+const CHIP_GAP = 4;
+/** Horizontal scroll (a two-finger trackpad swipe) past this many px switches space; one per gesture. */
+const SWIPE_PX = 60;
+/** A pause this long between wheel events ends a gesture (momentum events arrive closer together). */
+const SWIPE_GAP_MS = 220;
 const SWATCH: Record<SpaceColor, string> = {
   orange: "#ff7212", amber: "#f59e0b", green: "#22a06b", blue: "#3b82f6",
   purple: "#8b5cf6", pink: "#ec4899", slate: "#64748b", red: "#e11d48",
@@ -188,7 +193,7 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
       e.preventDefault();
       e.stopPropagation();
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      const after = list === "pinned" ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+      const after = e.clientY > r.top + r.height / 2;
       const next = index + (after ? 1 : 0);
       const cur = dropRef.current;
       if (!cur || cur.list !== list || cur.index !== next) setDrop({ list, index: next });
@@ -226,26 +231,35 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
     }
   }, [sp.id, si]);
 
+  // Arc: a two-finger swipe across the sidebar moves to the next or previous space.
+  const swipe = useRef({ dx: 0, at: 0, fired: false });
+  const onWheel = (e: WheelEvent<HTMLElement>) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    const g = swipe.current;
+    if (e.timeStamp - g.at > SWIPE_GAP_MS) Object.assign(g, { dx: 0, fired: false });
+    g.at = e.timeStamp;
+    if (g.fired) return;
+    g.dx += e.deltaX;
+    if (Math.abs(g.dx) < SWIPE_PX) return;
+    g.fired = true;
+    const next = session.spaces[si + (g.dx > 0 ? 1 : -1)];
+    if (next) actions.call("space_select", { id: next.id });
+  };
+
   const own = hasOwnWindowControls();
   const pinDrop = drop?.list === "pinned" ? drop.index : -1;
   const tabDrop = drop?.list === "tabs" ? drop.index : -1;
 
-  const title = (
-    <div className={`space-title${own ? "" : ` ${slide}`}`} key={sp.id} onContextMenu={(e) => onSpaceMenu(sp, e)} data-tauri-drag-region="deep">
-      {sp.lifecycle ? <span className="lifecycle">{sp.lifecycle}</span> : <span className="space-glyph"><Icon name={sp.icon} size={12} /></span>}
-      <span className="name">{sp.name}</span>
-    </div>
-  );
 
   return (
     <nav
       className={`sidebar${dragging ? " is-dragging" : ""}`}
       aria-label="Tabs"
       onDragEnd={endDrag}
+      onWheel={onWheel}
       style={{ ["--chip-x" as string]: `${Math.max(0, si) * (CHIP + CHIP_GAP)}px`, ["--chip-c" as string]: SWATCH[sp.color] }}
     >
       <div className={`side-top${isMac ? " mac" : ""}${own ? " own-controls" : ""}`} data-tauri-drag-region="deep">
-        {!own && title}
         <span className="spacer" />
         <button
           className="side-icon-btn"
@@ -259,8 +273,6 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
       </div>
 
       <div key={sp.id} className={`side-body ${slide}`} onAnimationEnd={() => setSlide("")}>
-        {own && title}
-
         <button className="field-button" onClick={() => actions.palette("open")}>
           <Search size={14} />
           <span>Search or open a page</span>
@@ -270,7 +282,7 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
         {pinned.length > 0 && (
           <div className="pinned" onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)} onDrop={dropHere}>
             {pinned.map((tab, i) => (
-              <PinTile
+              <PinRow
                 key={tab.id}
                 tab={tab}
                 index={i}
@@ -307,27 +319,31 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
               h={h.current}
             />
           ))}
-          <button className="tab new" onClick={() => actions.palette("open")}>
-            <Plus size={15} className="ti" />
-            <span className="tt">New tab</span>
-          </button>
         </div>
       </div>
 
       <div className="side-foot">
-        <div className="chips" role="tablist" aria-label="Spaces">
-          <span className="chip-indicator" aria-hidden />
-          {session.spaces.map((s) => (
-            <SpaceChip key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
-          ))}
-          <button className="chip add" title="New space" aria-label="New space" onClick={() => actions.newSpace()}>
-            <Plus size={15} />
+        <div className="foot-row">
+          <div className={`space-title ${slide}`} key={sp.id} title={sp.name} onContextMenu={(e) => onSpaceMenu(sp, e)}>
+            {sp.lifecycle ? <span className="lifecycle">{sp.lifecycle}</span> : <span className="space-glyph"><Icon name={sp.icon} size={13} /></span>}
+            <span className="name">{sp.name}</span>
+          </div>
+          <AccountPill />
+          <button className="chip" title={`Settings (${modKey},)`} aria-label="Settings" onClick={() => actions.settings()}>
+            <Settings size={17} />
           </button>
         </div>
-        <AccountPill />
-        <button className="chip" title={`Settings (${modKey},)`} aria-label="Settings" onClick={() => actions.settings()}>
-          <Settings size={15} />
-        </button>
+        <div className="foot-row">
+          <div className="chips" role="tablist" aria-label="Spaces">
+            <span className="chip-indicator" aria-hidden />
+            {session.spaces.map((s) => (
+              <SpaceChip key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
+            ))}
+            <button className="chip add" title="New space" aria-label="New space" onClick={() => actions.newSpace()}>
+              <Plus size={17} />
+            </button>
+          </div>
+        </div>
       </div>
       <ResizeEdge />
     </nav>

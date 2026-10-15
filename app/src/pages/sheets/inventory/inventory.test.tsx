@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { clearQueries, mirror, setDataBackend } from "../../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../../omega/data/fake";
 import InventoryPage from "../InventoryPage";
-import { bigMirror, inventoryMirror, level } from "../live/fixtures";
+import { answerFromMirror, bigMirror, inventoryMirror, level } from "../live/fixtures";
 import { adjustMove, locRows, locationScope, partRows, planCounts, searchRows, viewRows, type InvData, NO_FILTER } from "./model";
 import type { Location, Lot, Part, StockLevel } from "../../../omega/data";
 
@@ -141,7 +141,7 @@ describe("InventoryPage", () => {
   it("selecting a part shows stock by lot, latest scans on demand, and Adjust posts a stock move optimistically", async () => {
     let release: () => void = () => {};
     fake.onWrite = () => new Promise<void>((r) => (release = r));
-    fake.onQuery = (path, q) => (path === "/scans" && q?.entity_id === "p-lens" ? { items: [{ id: "sc1", payload: "LOT-LENS-1", kind: "qr", entity_type: "lot", entity_id: "p-lens", location_id: "L-a1", meta: {}, occurred_at: "2026-10-14T10:00:00Z", recorded_at: "", person_id: "p-ada", agent_id: null }], next_cursor: null } : { items: [], next_cursor: null });
+    fake.onQuery = (path, q) => (path === "/scans" && q?.entity_id === "p-lens" ? { items: [{ id: "sc1", payload: "LOT-LENS-1", kind: "qr", entity_type: "lot", entity_id: "p-lens", location_id: "L-a1", meta: {}, occurred_at: "2026-10-14T10:00:00Z", recorded_at: "", person_id: "p-ada", agent_id: null }], next_cursor: null } : path === "/scans" ? { items: [], next_cursor: null } : answerFromMirror(() => fake.mirrorValue)(path, q));
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     fireEvent.click(grid.querySelector('[data-key="p-lens"]')!);

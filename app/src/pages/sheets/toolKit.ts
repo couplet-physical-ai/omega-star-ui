@@ -1,5 +1,5 @@
 // Argument parsing, tab lookup and per-key locking the sheet page tools share
-// (mfgTools, inventoryTools, ordersTools).
+// (mfgTools, inventoryTools, ordersTools, inboundTools).
 
 import type { ToolContext } from "../tools";
 import type { Tab } from "../../omega/types";

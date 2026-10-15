@@ -287,7 +287,7 @@ function manufacturing(t: Tables, now: number): Dash {
       tile("built", "Built this week", done.length, "work orders completed, 7 days", page("mfg.sheet"), {
         trend: trend(t.work_orders.map((w) => w.completed_at), now, "completed"),
       }),
-      tile("held", "Quarantined lots", held.length, held.length ? "held from the line" : "nothing held", page("procurement.orders"), { tone: held.length ? "warn" : "" }),
+      tile("held", "Quarantined lots", held.length, held.length ? "held from the line" : "nothing held", page("procurement.inbound"), { tone: held.length ? "warn" : "" }),
     ],
     breakdown: statusBars("Work orders by status", t.work_orders, ["open", "in_progress", "complete"], "mfg.sheet"),
     list: list("Needs attention", "No open NCRs or work in progress.", rows, page("ops.board")),
@@ -305,17 +305,17 @@ function procurement(t: Tables, now: number): Dash {
   const received7 = t.lots.filter((l) => within(l.received_at, now, 7)).length;
   return {
     tiles: [
-      tile("expected", "Expected", by.get("expected") ?? 0, "lots on the way", page("procurement.orders")),
-      tile("received", "Received", by.get("received") ?? 0, `awaiting release · ${received7} in 7 days`, page("procurement.orders"), {
+      tile("expected", "Expected", by.get("expected") ?? 0, "lots on the way", page("procurement.inbound")),
+      tile("received", "Received", by.get("received") ?? 0, `awaiting release · ${received7} in 7 days`, page("procurement.inbound"), {
         trend: trend(t.lots.map((l) => l.received_at), now, "received"),
       }),
-      tile("quarantined", "Quarantined", by.get("quarantined") ?? 0, "lots held", page("procurement.orders"), { tone: by.get("quarantined") ? "warn" : "" }),
+      tile("quarantined", "Quarantined", by.get("quarantined") ?? 0, "lots held", page("procurement.inbound"), { tone: by.get("quarantined") ? "warn" : "" }),
       tile("low", "Low stock", low.length, low.length ? `${low.filter((s) => s.onHand <= 0).length} out` : "all above reorder", page("inventory.sheet"), {
         tone: low.length ? "bad" : "",
       }),
     ],
-    breakdown: statusBars("Lots by status", t.lots, ["expected", "received", "quarantined", "released", "consumed"], "procurement.orders", LOT_TONE),
-    list: list("Inbound & low stock", "Nothing inbound and nothing low.", rows, page("procurement.orders")),
+    breakdown: statusBars("Lots by status", t.lots, ["expected", "received", "quarantined", "released", "consumed"], "procurement.inbound", LOT_TONE),
+    list: list("Inbound & low stock", "Nothing inbound and nothing low.", rows, page("procurement.inbound")),
   };
 }
 

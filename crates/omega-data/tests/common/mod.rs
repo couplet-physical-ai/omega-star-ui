@@ -432,6 +432,9 @@ pub struct Host {
     pub events: Mutex<Vec<(String, Value)>>,
     pub changed: Notify,
     pub token: Mutex<Option<String>>,
+    /// The pasted key's own slot, when `split` (else a pasted key is kept as the token).
+    pub key: Mutex<Option<String>>,
+    pub split: std::sync::atomic::AtomicBool,
     pub saved: Mutex<Saved>,
     /// What the "browser" saw after following the authorize redirect.
     pub pages: Arc<Mutex<Vec<String>>>,
@@ -448,6 +451,8 @@ impl Host {
             events: Mutex::new(Vec::new()),
             changed: Notify::new(),
             token: Mutex::new(None),
+            key: Mutex::new(None),
+            split: Default::default(),
             saved: Mutex::new(Saved {
                 url: url.into(),
                 client_id: None,
@@ -533,6 +538,18 @@ impl DataHost for Host {
 
     fn set_token(&self, token: Option<&str>) -> Result<(), String> {
         *self.token.lock().unwrap() = token.map(str::to_string);
+        Ok(())
+    }
+
+    fn key(&self) -> Option<String> {
+        self.key.lock().unwrap().clone()
+    }
+
+    fn set_key(&self, key: Option<&str>) -> Result<(), String> {
+        if !self.split.load(Ordering::SeqCst) {
+            return self.set_token(key);
+        }
+        *self.key.lock().unwrap() = key.map(str::to_string);
         Ok(())
     }
 

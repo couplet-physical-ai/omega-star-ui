@@ -30,6 +30,10 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio.workspace = true
 base64.workspace = true
+chrono.workspace = true
+# Omegastar and site-EMS calls for the Commission and Sites pages (src/connections.rs). rustls
+# only, like omega-agent; a site's self-signed certificate is accepted only when Settings say so.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
 
 # Secrets (API keys) in the OS keychain: Keychain on macOS, Credential Manager on Windows,
 # Secret Service on Linux (falls back to memory when there's none, e.g. a headless box).

@@ -13,7 +13,7 @@ export function agentPrompt(url: string, token: string): string {
     `Omega Star is running an MCP server at ${url} (bearer token ${token}). ` +
     `Add it with: claude mcp add --transport http omega-star ${url} --header "Authorization: Bearer ${token}". ` +
     "It can read and change the workspace: spaces, tabs, split, the page in front (page_snapshot / page_click / page_type / page_screenshot), " +
-    "each page's data (sheet_*, inventory_*, orders_*, timeline_*, ops_*, cad_*, orb_*, canvas_*), and Jev (jev_run with a whole goal, jev_observe, jev_extract). " +
+    "each page's data (sheet_*, inventory_*, orders_*, timeline_*, commission_*, sites_*, ops_*, cad_*, orb_*, canvas_*), and Jev (jev_run with a whole goal, jev_observe, jev_extract). " +
     "Pass `reason` on each call; the user watches every call. If a call answers 'Stopped by the user', stop and say so."
   );
 }

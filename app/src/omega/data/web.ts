@@ -109,7 +109,7 @@ export function webData(base = WEB_BASE): DataBackend {
 
   function httpError(code: number, data: unknown) {
     const e = toOsError(data ?? `HTTP ${code}`);
-    return new OsError(e.message, code, e.code);
+    return new OsError(e.message, code, e.code, e.hint);
   }
 
   async function info() {
