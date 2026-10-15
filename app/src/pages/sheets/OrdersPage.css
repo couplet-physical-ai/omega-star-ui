@@ -8,6 +8,7 @@
 .ord-icon { width: 18px; height: 18px; color: var(--accent); flex: none; }
 .ord-subtitle { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ord .toolbar .pill { white-space: nowrap; max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
+.page.ord > .os-gate, .page.ord > .os-gate-card { flex: 1; min-height: 0; }
 .ord-body { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; }
 
 /* stage pills and dots */

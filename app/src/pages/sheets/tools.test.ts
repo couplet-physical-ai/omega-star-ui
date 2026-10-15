@@ -49,9 +49,9 @@ import type { Session, Tab } from "../../omega/types";
 import type { WorkbookDoc } from "./workbook/model";
 import { mirror, setDataBackend } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
-import { inventoryMirror, ordersMirror } from "./live/fixtures";
+import { inventoryMirror, mfgMirror, ordersMirror, travelerSteps } from "./live/fixtures";
 
-const tab = (id: string, kind: string): Tab => ({ id, page: { kind }, title: kind, parent: null, createdAt: "", lastSeen: "" });
+const tab = (id: string, kind: string, params?: Record<string, string>): Tab => ({ id, page: { kind, ...(params ? { params } : {}) }, title: kind, parent: null, createdAt: "", lastSeen: "" });
 
 function fakeCtx(tabs: Tab[]) {
   const opened: string[] = [];
@@ -273,6 +273,58 @@ describe("mfg.sheet tools", () => {
     // The default sheet for reads and writes is now the new one.
     const w = await run("sheet_write", { cells: { A1: 5 } }, ctx);
     expect(w.sheet).toBe("Costs");
+  });
+});
+
+describe("mfg.sheet live sheets", () => {
+  const mfg = tab("t-mfg", "mfg.sheet", { asm: "r-p3" });
+  let fake: FakeData;
+  beforeEach(() => {
+    mirror.dispose();
+    fake = fakeData({ status: signedInStatus(), mirror: mfgMirror() });
+    fake.onQuery = (_path, q) => ({ items: travelerSteps().filter((s) => s.work_order_id === q?.work_order_id), next_cursor: null });
+    setDataBackend(fake);
+  });
+  afterEach(() => {
+    mirror.dispose();
+    setDataBackend(null);
+  });
+
+  it("sheet_list lists the live sheets beside the workbook", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    const r = await run("sheet_list", {}, ctx);
+    expect(r.tabs[0].live).toEqual([
+      { name: "Live: Work orders", readOnly: true, rows: 3 },
+      { name: "Live: BOM", readOnly: true, rows: 6, of: "P3-ASSY rev C ×1" },
+      { name: "Live: Traveler", readOnly: true, of: "a work order's steps, fetched when read" },
+    ]);
+    fake.current = { ...fake.current, signedIn: false };
+    expect((await run("sheet_list", {}, ctx)).tabs[0].live).toMatch(/Sign in to Omegastar/);
+  });
+
+  it("sheet_read reads live sheets like sheets, with their own arguments", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    const wo = await run("sheet_read", { range: "'Live: Work orders'!A1:F2" }, ctx);
+    expect(wo).toMatchObject({ sheet: "Live: Work orders", readOnly: true, range: "A1:F2" });
+    expect(wo.rows[1].cells.map((c: { value: unknown }) => c.value)).toEqual(["WO-0001", "P3-ASSY", "C", "P3 thermal module", "ST-01", "In progress"]);
+    const b = await run("sheet_read", { sheet: "Live: BOM", assembly: "p3-assy", build: 2, range: "C2:G3" }, ctx);
+    expect(b).toMatchObject({ of: "P3-ASSY rev C ×2" });
+    expect(b.rows.map((r: { cells: { value: unknown }[] }) => r.cells.map((c) => c.value))).toEqual([
+      ["P3-LENS-01", "Fresnel lens", 12, 24],
+      ["P3-FRAME-02", "Lens frame", 1, 2],
+    ]);
+    const t = await run("sheet_read", { sheet: "Live: Traveler", workOrder: "wo-0001" }, ctx);
+    expect(t).toMatchObject({ of: "WO-0001", range: "A1:O3" });
+    expect(t.rows[2].cells.find((c: { a1: string }) => c.a1 === "I3").value).toBe("NOT valid");
+    expect(fake.calls.find((c) => c.path === "/step-executions")!.query).toMatchObject({ work_order_id: "w1" });
+    await expect(run("sheet_read", { sheet: "Live: BOM", assembly: "NOPE" }, ctx)).rejects.toThrow(/No BOM for "NOPE"; assemblies: P3-ASSY C, P3-OPTIC B/);
+  });
+
+  it("live sheets are read-only and need sign-in", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    await expect(run("sheet_write", { sheet: "Live: BOM", cells: { A1: 1 } }, ctx)).rejects.toThrow(/"Live: BOM" is read live from Omegastar and is read-only/);
+    fake.current = { ...fake.current, signedIn: false };
+    await expect(run("sheet_read", { sheet: "Live: Work orders" }, ctx)).rejects.toThrow(/sign in to Omegastar first/);
   });
 });
 

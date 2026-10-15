@@ -72,21 +72,62 @@ export function ordersMirror(): OsMirror {
 }
 
 /** A P3 assembly revision with three BOM lines, two work orders. */
+/** P3-ASSY rev C: 12 lenses, a frame, 48 bolts and 2 P3-OPTIC sub-assemblies (2 lenses, a cable each); two work orders. */
 export function mfgMirror(): OsMirror {
   const base = inventoryMirror();
-  const parts = [...(base.entities.parts as Part[]), part("p-p3", "P3-ASSY", "P3 thermal module", { part_class: "assembly", trace_level: "serial" })];
+  const parts = [
+    ...(base.entities.parts as Part[]),
+    part("p-p3", "P3-ASSY", "P3 thermal module", { part_class: "assembly", trace_level: "serial" }),
+    part("p-optic", "P3-OPTIC", "Optics sub-assembly", { part_class: "assembly" }),
+  ];
   return {
     ...base,
     entities: {
       ...base.entities,
       parts,
-      part_revisions: [rev("r-p3", "p-p3", "C"), rev("r-lens", "p-lens", "A")],
-      bom_lines: [bom("b1", "r-p3", "p-lens", 12, "10"), bom("b2", "r-p3", "p-frame", 1, "20"), bom("b3", "r-p3", "p-bolt", 48, "30")],
-      work_orders: [wo("w1", "WO-0001", "r-p3", "in_progress", { notes: "First article" }), wo("w2", "WO-0002", "r-p3", "open")],
+      people: [...(base.entities.people as Person[]), person("p-grace", "Grace Hopper")],
+      part_revisions: [rev("r-p3", "p-p3", "C"), rev("r-lens", "p-lens", "A"), rev("r-optic", "p-optic", "B")],
+      bom_lines: [
+        bom("b1", "r-p3", "p-lens", 12, "10"),
+        bom("b2", "r-p3", "p-frame", 1, "20"),
+        bom("b3", "r-p3", "p-bolt", 48, "30"),
+        bom("b4", "r-p3", "p-optic", 2, "40"),
+        bom("b5", "r-optic", "p-lens", 2, "10"),
+        bom("b6", "r-optic", "p-cable", 1, "20"),
+      ],
+      work_orders: [
+        wo("w1", "WO-0001", "r-p3", "in_progress", { notes: "First article", station_id: "st1", serial_id: "s1", created_at: "2026-10-02T00:00:00Z" }),
+        wo("w2", "WO-0002", "r-p3", "open", { created_at: "2026-10-03T00:00:00Z" }),
+        wo("w3", "WO-0003", "r-optic", "complete", { completed_at: "2026-10-04T00:00:00Z" }),
+      ],
       stations: [{ id: "st1", code: "ST-01", name: "Assembly 1", location_id: null, ...stamp } as Station],
       tools: [{ id: "tool1", asset_tag: "TQ-7", name: "Torque wrench", kind: "torque", serial_no: null, station_id: "st1", ...stamp } as Tool],
     },
   };
+}
+
+/** Two recorded steps on WO-0001: a pass with a valid tool, a fail done with an expired calibration. */
+export const travelerSteps = () => [
+  {
+    id: "se1", work_order_id: "w1", serial_id: "s1", step_code: "TORQUE-LENS", skill: "torque-L2", performed_by: "p-ada", verified_by: "p-grace", station_id: "st1", tool_id: "tool1",
+    calibration_snapshot: { calibration_id: "c1", calibrated_at: "2026-07-01T00:00:00Z", due_at: "2027-01-01T00:00:00Z", result: "pass", valid: true },
+    qualification_snapshot: { qualification_id: "q1", skill: "torque-L2", granted_at: "2025-01-01T00:00:00Z", expires_at: null, valid: true },
+    result: "pass", notes: "48 bolts at 12 Nm", started_at: null, occurred_at: "2026-10-05T10:00:00Z", recorded_at: "2026-10-05T10:00:00Z",
+  },
+  {
+    id: "se2", work_order_id: "w1", serial_id: "s1", step_code: "EOL-TEST", skill: "final-inspection", performed_by: "p-grace", verified_by: null, station_id: "st1", tool_id: "tool1",
+    calibration_snapshot: { calibration_id: "c0", calibrated_at: "2025-07-01T00:00:00Z", due_at: "2026-01-01T00:00:00Z", result: "pass", valid: false },
+    qualification_snapshot: { qualification_id: "q2", skill: "final-inspection", granted_at: "2025-01-01T00:00:00Z", expires_at: null, valid: true },
+    result: "fail", notes: "Leak at port 2", started_at: null, occurred_at: "2026-10-06T10:00:00Z", recorded_at: "2026-10-06T10:00:00Z",
+  },
+];
+
+/** n work orders for the 100k-row checks. */
+export function bigWoMirror(n: number): OsMirror {
+  const base = mfgMirror();
+  const wos: WorkOrder[] = [];
+  for (let i = 0; i < n; i++) wos.push(wo(`bw${i}`, `WO-${String(i).padStart(6, "0")}`, "r-p3", i % 3 ? "complete" : "in_progress"));
+  return { seq: 9, entities: { ...base.entities, work_orders: wos } };
 }
 
 /** n parts with one stock level each, for the 100k-row checks. */
