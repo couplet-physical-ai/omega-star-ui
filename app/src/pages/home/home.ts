@@ -32,6 +32,8 @@ const emuGlobal: HomeLink = { label: "EMU Global", note: "The fleet twin across 
 /** EMU Global, where this build has it (the web build leaves the EMU pages out). */
 const emu: HomeLink[] = isHiddenKind("emu.global") ? [] : [emuGlobal];
 const omegaStar = repo("omega-star", "This workspace");
+/** A repo in the Exowatt-Labs org (the products, as opposed to ExoDyne's own tooling). */
+const labsRepo = (name: string, note: string): HomeLink => ({ label: name, note, url: "https://github.com/Exowatt-Labs/" + name, kind: "repo" });
 
 export const LIFECYCLE: Record<string, LifecycleInfo> = {
   procurement: {
@@ -48,9 +50,9 @@ export const LIFECYCLE: Record<string, LifecycleInfo> = {
   },
   rnd: {
     owner: null,
-    now: "The solar sim and its curves (LabVIEW → MATLAB), the receiver / storage / PCU model, and OrbLang twins of everything.",
-    work: ["Solar sim curves", "System model (Simulink)", "OrbLang → Isaac Sim and MuJoCo"],
-    links: [repo("orb", "OrbLang and the orb CLI"), repo("dodo-sim", "Isaac Sim and MuJoCo twins"), omegaStar],
+    now: "The solar sim and its curves (LabVIEW → MATLAB), the receiver / storage / PCU model, OrbLang twins of everything, and the design tools: PhiMech (mechanical) and PhiCAD (PCB).",
+    work: ["Solar sim curves", "System model (Simulink)", "OrbLang → Isaac Sim and MuJoCo", "PhiMech and PhiCAD design tools"],
+    links: [labsRepo("PhiMech", "Component-driven enclosure synthesis"), labsRepo("PhiCad-Platform", "PhiCAD: Studio, Circuit Engine, Verify"), repo("orb", "OrbLang and the orb CLI"), repo("dodo-sim", "Isaac Sim and MuJoCo twins"), omegaStar],
   },
   deployment: {
     owner: "Puranjay",

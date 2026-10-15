@@ -134,7 +134,26 @@
             "url": "https://phimech.apps.exowatt.com/"
           },
           "title": "PhiMech",
-          "icon": "cuboid"
+          "icon": "cuboid",
+          "note": "SSO"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://xit.apps.exowatt.com/"
+          },
+          "title": "Xit",
+          "icon": "rows",
+          "note": "Xit → ExoWalls, SSO"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://exoloop.apps.exowatt.com/"
+          },
+          "title": "ExoLoop",
+          "icon": "network",
+          "note": "SSO"
         },
         {
           "kind": "web",
@@ -179,6 +198,51 @@
         {
           "kind": "web",
           "params": {
+            "url": "https://phimech.apps.exowatt.com/"
+          },
+          "title": "PhiMech",
+          "icon": "cuboid",
+          "note": "Mechanical CAD: enclosure synthesis, SSO"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-Labs/PhiCad-Platform"
+          },
+          "title": "PhiCAD",
+          "icon": "zap",
+          "note": "PCB platform (Studio, Circuit Engine, Verify), GitHub"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://xit.apps.exowatt.com/"
+          },
+          "title": "Xit",
+          "icon": "rows",
+          "note": "Xit → ExoWalls, SSO"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://exoloop.apps.exowatt.com/"
+          },
+          "title": "ExoLoop",
+          "icon": "network",
+          "note": "SSO"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://phifactory.dev.example.internal/"
+          },
+          "title": "PhiFactory",
+          "icon": "glasses",
+          "note": "Factory twin, SSO"
+        },
+        {
+          "kind": "web",
+          "params": {
             "url": "https://whitepapers.exowatt.com/"
           },
           "title": "Whitepapers",
@@ -207,6 +271,24 @@
           },
           "title": "System model (Simulink)",
           "icon": "chart-line"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-Labs/PhiCad"
+          },
+          "title": "PhiCad repo",
+          "icon": "github",
+          "note": "KiCad-native app: Studio and Verify"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-Labs/PhiMech"
+          },
+          "title": "PhiMech repo",
+          "icon": "github",
+          "note": "PhiMech source and docs"
         },
         {
           "kind": "web",
