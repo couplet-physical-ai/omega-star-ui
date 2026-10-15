@@ -18,6 +18,7 @@ const loaders: Record<string, () => Promise<Module>> = {
   "deploy.timeline": () => import("./deploy/TimelinePage"),
   "deploy.commission": () => import("./commission/CommissionPage"),
   "deploy.sites": () => import("./commission/SitesPage"),
+  "deploy.connections": () => import("./wiring/WiringPage"),
   "emu.twin": () => import("./embed/EmbedPage"),
   "emu.global": () => import("./embed/EmbedPage"),
   "ops.board": () => import("./ops/OpsBoard"),

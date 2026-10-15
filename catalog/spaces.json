@@ -41,7 +41,7 @@
         "Enrollment → EMS",
         "Timeline"
       ],
-      "pinned": ["space.home", "deploy.timeline", "deploy.commission", "deploy.sites"]
+      "pinned": ["space.home", "deploy.timeline", "deploy.commission", "deploy.sites", "deploy.connections"]
     },
     {
       "id": "operations",

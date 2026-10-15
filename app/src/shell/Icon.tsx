@@ -1,14 +1,14 @@
 // Catalog and spaces name icons by their lucide name ("calendar-range"). Only the icons we use
 // are imported, so the bundle doesn't carry all of lucide.
 import {
-  Activity, AppWindow, Bot, Box, Boxes, CalendarRange, ChartLine, Circle, Cuboid, Factory, Flag,
+  Activity, AppWindow, Bot, Box, Boxes, Cable, CalendarRange, ChartLine, Circle, Cuboid, Factory, Flag,
   Folder, FlaskConical, Glasses, Globe, Gauge, Hammer, Heart, LayoutDashboard, ListOrdered, Map,
   MapPinned, Monitor, Moon, Network, Orbit, Rows3, Package, PenTool, Plane, Receipt, Rocket, ScanQrCode, Sheet, Stamp, Star, Sun,
   Truck, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
-  activity: Activity, "app-window": AppWindow, bot: Bot, box: Box, boxes: Boxes,
+  activity: Activity, "app-window": AppWindow, bot: Bot, box: Box, boxes: Boxes, cable: Cable,
   "calendar-range": CalendarRange, "line-chart": ChartLine, "chart-line": ChartLine, circle: Circle,
   cuboid: Cuboid, factory: Factory, flag: Flag, folder: Folder, flask: FlaskConical, glasses: Glasses,
   globe: Globe, gauge: Gauge, hammer: Hammer, heart: Heart, "layout-dashboard": LayoutDashboard,
