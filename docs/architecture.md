@@ -245,6 +245,18 @@ Omegastar). Without them, or in a browser, it shows the generated sample (`data.
 - A failed read shows the error's message, code and hint with Retry and Settings › Connections.
 - The page and its tools share one in-memory copy, so a tool's count shows on an open page.
 
+### At a glance (`app/src/pages/glance/`)
+
+**`exodyne.glance`** is pinned first in every space, so a space opens on it. It reads Omegastar once
+Settings › Connections has it (as Inventory does), else a capture of the devbox server (`demo.ts`,
+times read from the capture). Nothing has a route of its own; it is summed up in the page.
+
+| Section | From |
+|---|---|
+| The P3 lifecycle rail: planned, built, shipped, installed, commissioned, online | `GET /serials?part_id=` for the parts named in `catalog/feeds.json › p3Parts`, `GET /commissionings` (complete), `GET /ems-links` (active), `GET /installed-assets` (site). A complete commissioning with an active EMS link is Online; without one, Commissioned; otherwise the serial status decides (in_build counts as Planned, tested as Built; returned and retired are off the rail) |
+| What feeds Omega Star | `GET /audit/head`, then `GET /audit?after_seq=` read back from the head 200 rows at a time (five pages at once) until an hour is covered, at most 25 pages; `GET /agents` for names. `catalog/feeds.json` lists the workstreams and the rules that put an audit row in one: the first rule whose agent matches and whose other tests hold (entity types; any of site code prefix, scenario prefix, code prefix). `is-deployment-sim` is split: rows at an `X04R1-WIR-` site, with a `wiring-bench` scenario or an `X04R1-` code are Wiring as code; its connections Cable schedule; its stock moves Logistics; the rest Construction. Health: active under 15 min, idle under 2 h, quiet after |
+| Needs attention (at most three lines) | `GET /faults?status=open` and `acknowledged`, units Installed but not commissioned, `GET /connections` without a cable part |
+
 ### Wiring & cables (`app/src/pages/wiring/`)
 
 **`deploy.connections`** reads one site's cable runs once Settings › Connections has Omegastar's URL
@@ -255,18 +267,21 @@ and key (`commission.mode` applies as for Inventory). It opens on the site of th
 |---|---|
 | `GET /api/v1/sites` | the site picker |
 | `GET /api/v1/connections?site_id=` | the runs: from/to functional location and port, `cable_class`, `status`, `length_m`, `source_status`, `cable_part_id`, `scenario`, `route` (`simulated`, `spec_id`, `spec_pending`, `trench_codes`) |
-| `GET /api/v1/functional-locations?site_id=` | from/to codes and kinds (the diagram's columns) |
-| `GET /api/v1/sites/{id}/bom` | the roll-up: connection lines (per cable part, or per class while the spec is open), the site kit's released lines, slots by expected part; a 404 (older server) hides it |
+| `GET /api/v1/functional-locations?site_id=` | names, kinds and parents (the diagram's columns and folding) |
+| `GET /api/v1/sites/{id}/bom` | Cable to buy: connection lines (per cable part, or per class while the spec is open), then the site kit's released lines and slot counts, folded; a 404 (older server) hides it |
 
-- Chips count runs and metres per class (`control`, `lv_power`, `fibre`, `dc_power`, `mv_power`,
-  `ground`; one colour and one dash each, light and dark) and per status (planned → pulled →
-  terminated → tested); a chip filters the diagram and the table.
-- The diagram (`graph.ts`, pure) puts functional locations in columns by kind (grid & site,
-  distribution, network, units, unit equipment, ground), sorted by code so siblings sit together;
-  hover shows a run, a click selects it (also from the table) and opens its facts.
-- Honesty: the strip above the chips says how many runs are simulated, their scenario tags and the
-  `source_status` of their lengths. A run without `cable_part_id` shows "spec pending (electrical
-  design)", never a part.
+- The page leads with one sentence (runs, units, length, how many are pulled, whether cable specs
+  are waiting on electrical design), one bar for planned → pulled → terminated → tested, and the
+  caveats once (simulated, scenario tags, where lengths come from).
+- The diagram (`graph.ts`, pure) puts places in columns by kind and names them first ("Unit C0 ·
+  Hive 2", "AC combiner"), the code under the name. It is bundled: a unit's hives, PCU and TES fold
+  into the unit and P3 units into their sub-block, with a count; a click opens one (params.open).
+  One line is drawn per pair of places and class, with a count badge when it carries several runs.
+  Plane tabs (All, Power, Network, Control, Ground) pick the runs; a site wired on more than two
+  planes opens on Power. Each class keeps one colour and one dash, light and dark.
+- The table is grouped by unit (else sub-block, else site-wide) and folded; a run shows only what
+  the header doesn't: a resolved cable part, a length that isn't illustrative, a status past planned.
+- A run without `cable_part_id` is "waiting on electrical design", never a part.
 - Demo mode (`demo.ts`) answers the same GETs from `fixtures/omegastar-local.json`, a capture of the
   devbox server's two simulated sites (≤ 60 runs each), wearing a Demo badge.
 
@@ -281,8 +296,12 @@ Inventory); otherwise, and in a browser, it keeps the tab's own board with its s
 | `GET /api/v1/work-orders` | a work order: number and notes, opened/finished |
 | `GET /api/v1/sites` | site codes and names |
 
-- Columns are Omegastar's statuses: Open, Acknowledged, In progress, Closed (the last 7 days, at most
-  20 faults and 20 work orders). Open work sorts by severity, then age.
+- Three columns: Needs attention (open and acknowledged faults, work orders not started), In progress,
+  and Done (closed or finished in the last 24 h, folded to a count). Open work sorts by severity, then
+  age. The page's one sentence counts them.
+- Cards lead with a plain title ("Build P3-SIM-0006" for a simulated build) and a source icon (robot,
+  EMS, simulation, person, work order), the code under it; simulated work wears a small "sim" tag
+  (the scenario in its tooltip), and more than three simulated builds in a column fold into one card.
 - A card moves only along its lifecycle, through its action route: a fault is acknowledged
   (`POST /faults/{id}/acknowledge`) or closed (`/close`); a work order is started (`/work-orders/{id}/start`)
   or completed (`/complete`). The buttons on the card and `ops_move` do the same; `ops_add` and

@@ -16,11 +16,11 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 
 | | Space | Pages it starts with |
 |---|---|---|
-| 01 | **Procurement & Inventory** | Overview · Inventory · Purchase orders |
-| 02 | **Manufacturing & R&D** | Overview · Manufacturing sheet · CAD viewer · Orb |
-| 03 | **Deployment & Commissioning** | Overview · Deployment timeline · EMU site twin · Commission · Sites · Wiring & cables |
-| 04 | **Continued Ops** | Overview · O&M board · EMU Global |
-| | **Dodo** | Overview · Canvas |
+| 01 | **Procurement & Inventory** | At a glance · Overview · Inventory · Purchase orders |
+| 02 | **Manufacturing & R&D** | At a glance · Overview · Manufacturing sheet · CAD viewer · Orb |
+| 03 | **Deployment & Commissioning** | At a glance · Overview · Deployment timeline · EMU site twin · Commission · Sites · Wiring & cables |
+| 04 | **Continued Ops** | At a glance · Overview · O&M board · EMU Global |
+| | **Dodo** | At a glance · Overview · Canvas |
 
 Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
 editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
@@ -69,12 +69,16 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
   them (or in a browser) it shows the sample data as before. `inventory_query`,
   `inventory_update` and `inventory_export` use the same source. See
   [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
+- **At a glance** (first in every space): the P3 lifecycle from planned to online, what each
+  workstream is writing to Omegastar right now (from the audit log, mapped in
+  [`catalog/feeds.json`](catalog/feeds.json)), and at most three things that need attention.
 - **Wiring & cables** (Deployment): a site's cable runs from Omegastar (`deploy.connections`) as a
-  node-link diagram coloured by class, a sortable table and the site BOM roll-up. Every run shows its
-  `source_status`, scenario tag and whether it was simulated; a run with no cable part says "spec
-  pending (electrical design)". Without Omegastar it shows a capture of two simulated sites.
-- **O&M board from Omegastar** (Continued Ops): with Omegastar connected, the board's cards are its
-  open faults (from the EMS, robots, sims and people, with site, slot and scenario) and work orders;
+  one-sentence summary, a bundled diagram (a unit's runs fold into the unit) with plane tabs, the
+  runs grouped by unit and the cable to buy. Caveats (simulated, illustrative lengths, specs waiting
+  on electrical design) are said once. Without Omegastar it shows a capture of two simulated sites.
+- **O&M board from Omegastar** (Continued Ops): with Omegastar connected, the board shows what needs
+  attention (open faults from the EMS, robots, sims and people), what is in progress, and a folded
+  count of what was done in the last 24 h;
   Acknowledge, Close, Start and Complete post Omegastar's lifecycle actions. Without it, the sample board.
 - **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
   requests (sample data) and says so.

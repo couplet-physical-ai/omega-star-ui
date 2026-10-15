@@ -183,7 +183,8 @@ demo capture; the result says `mode`).
 `ops_list`, `ops_move`, `ops_add` and `ops_update` (`app/src/pages/ops/tools.ts`) work on the tab's board,
 or, with Omegastar in Settings › Connections, on its faults and work orders (`source: "omegastar"`, card
 ids `fault:<uuid>` / `wo:<uuid>`). Live, `ops_move` posts the lifecycle action the move means
-(acknowledge, close, start, complete) and refuses any other; `ops_add` and `ops_update` refuse.
+(acknowledge, close, start, complete) and refuses any other; `ops_add` and `ops_update` refuse. The
+tool keeps the four columns (an acknowledged fault is `scheduled`); the page folds them into three.
 
 ### Inventory tools
 
