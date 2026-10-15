@@ -174,10 +174,110 @@ async fn bitwarden_paths() {
     std::fs::write(copper.path().join("session"), "sess-copper").unwrap();
     let data = tempfile::tempdir().unwrap();
     let bw = bitwarden(&home, data.path(), &exe);
+    // A data.json caught mid-write (Copper's own bw rewrites it on every run) isn't copied.
+    std::fs::write(copper.path().join("data.json"), "{\"global_account_acc").unwrap();
+    assert!(bw.adopt_from(copper.path(), true).await.unwrap_err().contains("couldn't be read"));
+    assert!(!data.path().join("data.json").exists());
+    std::fs::write(copper.path().join("data.json"), "{}").unwrap();
     bw.adopt_from(copper.path(), true).await.unwrap();
     assert_eq!(bw.status().state, State::Unlocked);
     assert!(data.path().join("data.json").exists());
     assert!(bw.adopt_from(copper.path(), true).await.is_err(), "only while signed out here");
+    // The copy's items are as old as Copper's last sync: the first tick pulls from the server,
+    // the next ones don't until half an hour has passed.
+    let syncs = |h: &Path| calls(h).lines().filter(|l| l.contains("[\"sync\"]")).count();
+    let before = syncs(home.path());
+    bw.tick(0).await;
+    assert_eq!(syncs(home.path()), before + 1, "a sync soon after unlocking");
+    bw.tick(0).await;
+    assert_eq!(syncs(home.path()), before + 1, "not again within half an hour");
+    assert_eq!(bw.status().state, State::Unlocked);
+}
+
+/// `omega_vault_connect_copper`: Copper's Bitwarden sign-in reused without Settings, nothing
+/// secret in or out.
+#[tokio::test]
+async fn connect_copper_tool() {
+    use omega_mcp::{BoxFuture, Caller, CallerKind, ToolProvider};
+    use omega_vault::copper::{Os, Probe};
+    use omega_vault::tools::{FillHost, FillTarget};
+    use omega_vault::VaultTools;
+
+    struct NoPage;
+    impl FillHost for NoPage {
+        fn target<'a>(&'a self, _tab: Option<String>) -> BoxFuture<'a, Result<FillTarget, String>> {
+            Box::pin(async { Err("no page".to_string()) })
+        }
+        fn eval<'a>(&'a self, _label: &'a str, _script: omega_vault::zeroize::Zeroizing<String>) -> BoxFuture<'a, Result<String, String>> {
+            Box::pin(async { Err("no page".to_string()) })
+        }
+    }
+
+    let Some(exe) = fake("fake-bw") else { return };
+    let home = bw_home("none");
+    // Copper (the Linux layout, so no command runs): signed in, staying unlocked.
+    let copper_home = tempfile::tempdir().unwrap();
+    let probe = Probe {
+        home: copper_home.path().into(),
+        os: Os::Linux,
+        root: copper_home.path().join("root"),
+        world: None,
+        data_home: Some(copper_home.path().join("share")),
+        config_home: Some(copper_home.path().join("config")),
+    };
+    let copper_bw = copper_home.path().join("share/copper/bitwarden");
+    let data = tempfile::tempdir().unwrap();
+    let vault = Vault::open(VaultConfig {
+        dir: data.path().join("passwords"),
+        secrets: Arc::new(MemoryBox::default()),
+        bw_exe: Some(wrap(&exe, "FAKE_BW_HOME", home.path())),
+        op_exe: Some(data.path().join("no-op")),
+        op_app: Some(None),
+        policy: Policy::default(),
+    });
+    vault.start().await;
+    let tools = VaultTools::new(vault.clone(), Arc::new(NoPage)).with_copper(probe);
+    let caller = Caller::new("c", "test", CallerKind::Mcp);
+    let call = || async { tools.call("omega_vault_connect_copper", json!({}), &caller).unwrap().await };
+
+    let out = call().await;
+    assert!(out.is_error && out.first_text().unwrap().contains("isn't signed in"), "no Copper yet");
+
+    std::fs::create_dir_all(&copper_bw).unwrap();
+    let account = json!({
+        "global_account_activeAccountId": "u1",
+        "global_account_accounts": {"u1": {"email": "me@example.com", "name": "Me"}},
+        "global_environment_environment": {"region": "US", "urls": null},
+        "__PROTECTED__u1_user_auto": "2.secret-blob-1",
+    });
+    std::fs::write(copper_bw.join("data.json"), account.to_string()).unwrap();
+    std::fs::write(copper_bw.join("session"), "sess-copper\n").unwrap();
+    std::fs::write(home.path().join("status"), "unlocked").unwrap();
+    std::fs::write(home.path().join("email"), "me@example.com").unwrap();
+    std::fs::write(home.path().join("session"), "sess-copper").unwrap();
+
+    let out = call().await;
+    let text = out.first_text().unwrap().to_string();
+    assert!(!out.is_error, "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((v["unlocked"].as_bool(), v["bitwarden"]["state"].as_str(), v["bitwarden"]["counts"]["logins"].as_u64()), (Some(true), Some("unlocked"), Some(1)));
+    for secret in ["sess-copper", "secret-blob", "pw-example", "4111"] {
+        assert!(!text.contains(secret), "{secret} crossed MCP: {text}");
+    }
+    // Omega Star's own folder holds the copy (0600) and the kept session; Copper's is untouched.
+    let ours = vault.bitwarden.dir().to_path_buf();
+    assert_eq!(std::fs::read_to_string(ours.join("data.json")).unwrap(), account.to_string());
+    assert_eq!(std::fs::read_to_string(ours.join("session")).unwrap(), "sess-copper");
+    assert_eq!(std::fs::read_to_string(copper_bw.join("session")).unwrap(), "sess-copper\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(ours.join("data.json")).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    // Again: already open, nothing copied twice.
+    let again = call().await;
+    assert!(!again.is_error && again.first_text().unwrap().contains("\"already\":true"));
+    assert!(!calls(home.path()).contains("sess-copper\""), "the session is never an argument");
 }
 
 fn op_home(app: bool) -> tempfile::TempDir {

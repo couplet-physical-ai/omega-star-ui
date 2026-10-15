@@ -1,5 +1,6 @@
 //! The agent tools (Copper's `browser_sign_in` / `browser_autofill`, docs/agents.md):
-//! `omega_vault_status`, `omega_vault_list`, `omega_sign_in`, `omega_autofill`. A fill happens
+//! `omega_vault_status`, `omega_vault_list`, `omega_sign_in`, `omega_autofill`, and
+//! `omega_vault_connect_copper` (Settings' "Use Copper's" Bitwarden). A fill happens
 //! in-process: the tool picks the account, Rust evaluates the fill script in the target
 //! webview, and the result says only what was filled. No tool ever returns a password, a
 //! one-time code, a card number or an address, and nothing works unless Settings › Passwords
@@ -11,6 +12,8 @@ use omega_mcp::{BoxFuture, Caller, Tool, ToolOutput, ToolProvider};
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
+use crate::bitwarden::State as BwState;
+use crate::copper::{self, Probe as CopperProbe};
 use crate::fill::{parse_result, probe_script, FillReport, Probe};
 use crate::model::{CredentialId, Source};
 use crate::site;
@@ -68,11 +71,19 @@ pub async fn fill_login(vault: &Vault, host: &dyn FillHost, t: &FillTarget, id: 
 pub struct VaultTools {
     vault: Arc<Vault>,
     host: Arc<dyn FillHost>,
+    /// Where Copper is looked for (tests); None: this computer, under `$HOME`.
+    copper: Option<CopperProbe>,
 }
 
 impl VaultTools {
     pub fn new(vault: Arc<Vault>, host: Arc<dyn FillHost>) -> VaultTools {
-        VaultTools { vault, host }
+        VaultTools { vault, host, copper: None }
+    }
+
+    /// Look for Copper as `probe` says (tests run against a temporary folder).
+    pub fn with_copper(mut self, probe: CopperProbe) -> VaultTools {
+        self.copper = Some(probe);
+        self
     }
 }
 
@@ -124,6 +135,13 @@ pub fn tools() -> Vec<Tool> {
             &["kind"],
             true,
         ),
+        Tool::new(
+            "omega_vault_connect_copper",
+            "Settings › Passwords › Bitwarden › Use Copper's, for agents: when Copper is signed in to Bitwarden on this computer, copy its sign-in (and its kept session, when Copper stays unlocked) into Omega Star's own Bitwarden folder, so Omega Star's Bitwarden opens without the master password or a two-step code. Copper's own sign-in is left as it is. Takes nothing secret and returns only the state, account email, server, last sync and counts. Does nothing when Omega Star's Bitwarden is already unlocked; refuses while it is signed in to another account.",
+            json!({}),
+            &[],
+            true,
+        ),
     ]
 }
 
@@ -144,7 +162,7 @@ impl VaultTools {
         ToolOutput::json(&json!({
             "sources": {
                 "keychain": { "state": "open", "store": s.keychain.backend, "logins": s.keychain.count },
-                "bitwarden": { "state": s.bitwarden.state, "email": s.bitwarden.email, "server": s.bitwarden.server, "counts": s.bitwarden.counts },
+                "bitwarden": { "state": s.bitwarden.state, "email": s.bitwarden.email, "server": s.bitwarden.server, "lastSync": s.bitwarden.last_sync, "counts": s.bitwarden.counts },
                 "onepassword": { "state": s.onepassword.state, "account": s.onepassword.account.as_ref().map(|a| a.email.clone()), "counts": s.onepassword.counts },
             },
             "saveTo": s.save_target,
@@ -237,6 +255,43 @@ impl VaultTools {
         }
     }
 
+    fn bitwarden_json(&self) -> Value {
+        let b = self.vault.bitwarden.status();
+        json!({ "state": b.state, "email": b.email, "server": b.server, "lastSync": b.last_sync, "counts": b.counts, "error": b.error })
+    }
+
+    /// Copper's Bitwarden sign-in, reused (what Settings' "Use Copper's" does).
+    async fn connect_copper(&self) -> ToolOutput {
+        let probe = self.copper.clone().unwrap_or_else(|| CopperProbe::system(&std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())));
+        let info = match tokio::task::spawn_blocking(move || copper::discover_with(&probe, &copper::SystemRunner)).await {
+            Ok(i) => i.bitwarden,
+            Err(e) => return ToolOutput::error(e.to_string()),
+        };
+        let here = self.vault.bitwarden.status();
+        match here.state {
+            BwState::Missing => return ToolOutput::error("The Bitwarden CLI isn't installed here — brew install bitwarden-cli"),
+            BwState::Unlocked => return ToolOutput::json(&json!({ "connected": true, "already": true, "bitwarden": self.bitwarden_json() })),
+            _ => {}
+        }
+        let Some(dir) = info.app_data.clone().filter(|_| info.signed_in) else {
+            return ToolOutput::error("Copper isn't signed in to Bitwarden on this computer — sign in under Settings › Passwords › Bitwarden instead");
+        };
+        let same = |a: &Option<String>, b: &Option<String>| matches!((a, b), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b));
+        if here.state == BwState::Locked && !same(&here.email, &info.email) {
+            return ToolOutput::error("Omega Star's Bitwarden is signed in to another account — unlock or sign out of it in Settings › Passwords first");
+        }
+        if let Err(e) = self.vault.bitwarden.adopt_from(std::path::Path::new(&dir), info.has_session).await {
+            return ToolOutput::error(e);
+        }
+        let unlocked = self.vault.bitwarden.status().state == BwState::Unlocked;
+        let note = if unlocked {
+            "Copper's Bitwarden is open in Omega Star; it syncs with the server within a minute."
+        } else {
+            "Copper's sign-in is copied but locked (Copper keeps no session) — the person unlocks it with the master password in Settings › Passwords."
+        };
+        ToolOutput::json(&json!({ "connected": true, "unlocked": unlocked, "bitwarden": self.bitwarden_json(), "note": note }))
+    }
+
     async fn autofill(&self, args: &Value) -> ToolOutput {
         if let Err(e) = self.gate() {
             return e;
@@ -293,6 +348,7 @@ impl ToolProvider for VaultTools {
             "omega_vault_list" => Some(Box::pin(async move { self.list(&args).await })),
             "omega_sign_in" => Some(Box::pin(async move { self.sign_in(&args).await })),
             "omega_autofill" => Some(Box::pin(async move { self.autofill(&args).await })),
+            "omega_vault_connect_copper" => Some(Box::pin(async move { self.connect_copper().await })),
             _ => None,
         }
     }
@@ -358,8 +414,8 @@ mod tests {
             }
         }
         let names: Vec<String> = tools().into_iter().map(|t| t.name).collect();
-        assert_eq!(names, ["omega_vault_status", "omega_vault_list", "omega_sign_in", "omega_autofill"]);
-        assert!(!tools()[0].acts && !tools()[1].acts && tools()[2].acts && tools()[3].acts);
+        assert_eq!(names, ["omega_vault_status", "omega_vault_list", "omega_sign_in", "omega_autofill", "omega_vault_connect_copper"]);
+        assert!(!tools()[0].acts && !tools()[1].acts && tools()[2].acts && tools()[3].acts && tools()[4].acts);
     }
 
     #[tokio::test]

@@ -33,6 +33,10 @@ pub const DEFAULT_SERVER: &str = "https://vault.bitwarden.com";
 pub const PENDING_LIFETIME: Duration = Duration::from_secs(10 * 60);
 /// How often the item list is read again while unlocked.
 pub const REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
+/// How often `bw sync` pulls the vault from the server while unlocked. `bw list` reads only the
+/// CLI's local copy, which is otherwise as old as its last sync — weeks, for a sign-in copied
+/// from Copper (which syncs only when asked).
+pub const SYNC_EVERY: Duration = Duration::from_secs(30 * 60);
 const ANSWER_WAIT: Duration = Duration::from_secs(90);
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +115,8 @@ pub struct Bitwarden {
     stay_unlocked: AtomicBool,
     generation: AtomicU64,
     last_use: Mutex<Instant>,
+    /// When this process last ran `bw sync` (None: not since unlocking).
+    synced: Mutex<Option<Instant>>,
     pending_since: Mutex<Option<Instant>>,
     changed: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
@@ -142,6 +148,7 @@ impl Bitwarden {
             stay_unlocked: AtomicBool::new(stay_unlocked),
             generation: AtomicU64::new(0),
             last_use: Mutex::new(Instant::now()),
+            synced: Mutex::new(None),
             pending_since: Mutex::new(None),
             changed: Mutex::new(None),
         });
@@ -300,6 +307,7 @@ impl Bitwarden {
     /// Drop the session (and with `file`, its file) and the cache.
     fn forget_session(&self, file: bool) {
         *self.session.lock().unwrap() = None;
+        *self.synced.lock().unwrap() = None;
         *self.cache.lock().unwrap() = Cache::default();
         self.status.lock().unwrap().counts = Counts::default();
         if file {
@@ -639,6 +647,7 @@ impl Bitwarden {
         if self.session.lock().unwrap().is_none() {
             return Err("Bitwarden is locked".into());
         }
+        *self.synced.lock().unwrap() = Some(Instant::now());
         {
             let _op = self.ops.lock().await;
             self.run(Call::new(["sync"]).timeout(Duration::from_secs(60))).await?;
@@ -695,14 +704,26 @@ impl Bitwarden {
         Ok(())
     }
 
-    /// Every minute or so: the five-minute refresh, and the idle auto-lock (`auto_lock`
-    /// minutes without use; 0 never).
+    /// Every minute or so: the idle auto-lock (`auto_lock` minutes without use; 0 never), a
+    /// `bw sync` soon after unlocking and every half hour, and the five-minute refresh.
     pub async fn tick(&self, auto_lock_minutes: u32) {
         if self.session.lock().unwrap().is_none() {
             return;
         }
         if auto_lock_minutes > 0 && self.last_use.lock().unwrap().elapsed() >= Duration::from_secs(u64::from(auto_lock_minutes) * 60) {
             self.lock().await;
+            return;
+        }
+        let due = self.synced.lock().unwrap().map_or(true, |t| t.elapsed() >= SYNC_EVERY);
+        if due && self.is_unlocked() {
+            let used = *self.last_use.lock().unwrap();
+            // Offline, or the server said no: the local copy stays, and the next try is in half
+            // an hour (sync() set the time).
+            if let Err(e) = self.sync().await {
+                tracing::info!("bitwarden: background sync: {e}");
+            }
+            // A background sync isn't use.
+            *self.last_use.lock().unwrap() = used;
             return;
         }
         let stale = self.cache.lock().unwrap().loaded.map_or(true, |t| t.elapsed() >= REFRESH_EVERY);
@@ -829,14 +850,26 @@ impl Bitwarden {
     /// Copper's Bitwarden sign-in, reused: its CLI data (the account, signed in but locked) is
     /// copied into this app's own directory — two CLIs never share one folder — and, with
     /// `session`, its kept session key too, so the vault opens without the master password.
-    /// Only while signed out here.
+    /// Both copies keep working: `bw` keeps the unlocked key per folder, and Bitwarden's
+    /// refresh tokens are reusable (not rotated), so one copy refreshing doesn't sign the other
+    /// out. Checked on a real Mac (Copper's account, 2026-10-15). Not while unlocked here.
     pub async fn adopt_from(&self, other_dir: &Path, session: bool) -> Result<(), String> {
         let _op = self.ops.lock().await;
         if self.status.lock().unwrap().state == State::Unlocked || self.session.lock().unwrap().is_some() {
             return Err("Sign out of Bitwarden here first".into());
         }
-        let data = std::fs::read(other_dir.join("data.json")).map_err(|_| "Copper has no Bitwarden sign-in to reuse".to_string())?;
-        let data = Zeroizing::new(data);
+        // Copper's own `bw` rewrites this file whenever it runs: a copy caught mid-write is read
+        // again rather than kept.
+        let read = || std::fs::read(other_dir.join("data.json")).map(Zeroizing::new).map_err(|_| "Copper has no Bitwarden sign-in to reuse".to_string());
+        let whole = |d: &[u8]| serde_json::from_slice::<serde::de::IgnoredAny>(d).is_ok();
+        let mut data = read()?;
+        if !whole(&data) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            data = read()?;
+            if !whole(&data) {
+                return Err("Copper's Bitwarden data couldn't be read — try again".into());
+            }
+        }
         self.ensure_dir()?;
         write_private(&self.dir.join("data.json"), &data);
         if session {
