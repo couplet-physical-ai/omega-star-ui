@@ -69,6 +69,12 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
   them (or in a browser) it shows the sample data as before. `inventory_query`,
   `inventory_update` and `inventory_export` use the same source. See
   [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
+- **Unit** (Deployment, Continued Ops; opened from At a glance, Sites, Wiring and O&M cards): one P3
+  in plain English: where it is, one sentence on what it is doing now from its site-EMS controller
+  (polled every 4 s while shown, with power and battery sparklines), its components (PCU, output,
+  storage, each hive, the controller, its cables) with their raw signals a click away, what the
+  controller and the site policy are doing, and one log across Omega Star, the EMS, wiring and
+  commands. Read-only.
 - **At a glance** (first in every space): the P3 lifecycle from planned to online, what each
   workstream is writing to Omegastar right now (from the audit log, mapped in
   [`catalog/feeds.json`](catalog/feeds.json)), and at most three things that need attention.
@@ -123,6 +129,15 @@ npm install
 npm run tauri dev       # the desktop app
 npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (state stays in that browser)
 ```
+
+**Live pages in a browser (devbox only).** `OMEGA_DEV_PROXY=1 npm run dev` adds a dev-server proxy
+(`app/devProxy.ts`): the page calls `/__dev/omegastar/*` and `/__dev/ems/<ems_site_id>/*`, and the
+dev server forwards them to the loopback Omegastar (127.0.0.1:8080) and the loopback site-EMS
+controllers it finds in `~/.config/exodyne/*.env`, adding their keys itself. Keys never reach the
+page; targets must be loopback; only GETs pass (`OMEGA_DEV_PROXY_WRITES=1` lets writes through to
+Omegastar, never to an EMS). Then At a glance, Inventory, Wiring & cables, the O&M board and the
+Unit page run live in the browser: tunnel :5288 from your laptop (`ssh -L 5288:127.0.0.1:5288 …`).
+Without the variable, or in a build, nothing changes.
 
 `OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token),
 `OMEGA_STAR_MCP_PORT` moves the agent server off 4124, `OMEGA_STAR_SECRETS=memory` keeps keys in

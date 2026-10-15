@@ -255,7 +255,47 @@ times read from the capture). Nothing has a route of its own; it is summed up in
 |---|---|
 | The P3 lifecycle rail: planned, built, shipped, installed, commissioned, online | `GET /serials?part_id=` for the parts named in `catalog/feeds.json › p3Parts`, `GET /commissionings` (complete), `GET /ems-links` (active), `GET /installed-assets` (site). A complete commissioning with an active EMS link is Online; without one, Commissioned; otherwise the serial status decides (in_build counts as Planned, tested as Built; returned and retired are off the rail) |
 | What feeds Omega Star | `GET /audit/head`, then `GET /audit?after_seq=` read back from the head 200 rows at a time (five pages at once) until an hour is covered, at most 25 pages; `GET /agents` for names. `catalog/feeds.json` lists the workstreams and the rules that put an audit row in one: the first rule whose agent matches and whose other tests hold (entity types; any of site code prefix, scenario prefix, code prefix). `is-deployment-sim` is split: rows at an `X04R1-WIR-` site, with a `wiring-bench` scenario or an `X04R1-` code are Wiring as code; its connections Cable schedule; its stock moves Logistics; the rest Construction. Health: active under 15 min, idle under 2 h, quiet after |
+| Site live (one line per reachable site EMS) | `/systems/status` (units online, kW, average SOC) and `/site/power-flow` (the policy headline); each unit opens the Unit page. Units whose EMS link points at a site no controller here answers for are counted in one quiet line |
 | Needs attention (at most three lines) | `GET /faults?status=open` and `acknowledged`, units Installed but not commissioned, `GET /connections` without a cable part |
+
+### Unit (`app/src/pages/unit/`)
+
+**`deploy.unit`** (`params.serial`: a serial id or number; or `params.fl`: a slot; or `params.system`
++ `params.ems`: a controller system) shows one P3 across the systems it lives in. Read-only.
+
+- **Omega Star**: the serial and its part, `GET /ems-links?serial_id=`, `/commissionings?serial_id=`,
+  `/installed-assets?serial_id=&current=true`, `/provisionings?serial_id=` (site, slot), the site's
+  functional locations and the slot's connections (its cables).
+- **Which controller**: the active EMS link, else the provisioning's `ems_system_id`, else the
+  naming convention `p3-<serial in lower case>` looked up in each reachable site EMS's
+  `/systems/status`. The page says which it used, and says so when the link points at a site this
+  window doesn't reach (the desktop app reaches the one site EMS in Settings › Connections; the dev
+  proxy reaches every loopback controller).
+- **Live** (every 4 s while the tab is shown and the window visible): `/systems/status`,
+  `/systems/{id}/metrics`, `/systems/{id}/diagnostics`, `/site/power-flow` (policy headline,
+  blockedReason, this unit's attribution) and `/commands?system_id=`. `model.ts` turns them into one
+  state sentence ("Online · running · making 4.2 kW · battery 63 % · 4 of 4 hives tracking the sun";
+  "Online · initializing · waiting to start: nothing has commanded it yet"; "Offline since 18:40 (no
+  data from the controller)"), tiles (PCU, output, storage, each `HiveNN_*` hive, controller, plant
+  sensors) whose raw signals open in a table with readable labels, and power and battery sparklines
+  kept in memory for about six minutes.
+- **Log**, newest first, filterable by source, read again every 30 s: Omega Star (serial audit,
+  faults, scans, measurements, commissioning checklist), EMS (`/alarms?system_id=`, `/events` for this
+  system, `/logs?system_id=`), wiring (faults on the unit's slot from a wiring scenario) and commands.
+  `/logs` needs a key with `can_view_logs`; without one the page says so.
+
+### The dev proxy (`app/devProxy.ts`, dev server only)
+
+`OMEGA_DEV_PROXY=1 npm run dev` mounts a middleware on the dev server: `/__dev/status` (on, the
+Omegastar host, the reachable ems_site_ids; never a key), `/__dev/omegastar/*` → the loopback
+Omegastar's `/api/v1/*`, `/__dev/ems/<ems_site_id>/*` → that site EMS's `/api/v1/*`. It reads
+`~/.config/exodyne/*.env` (KEY=VALUE, never executed): Omegastar from the file whose `OMEGASTAR_URL`
+is `OMEGA_DEV_OMEGASTAR_URL` (default http://127.0.0.1:8080), key `OMEGA_DEV_OMEGASTAR_KEY` (default
+`OMEGASTAR_KEY_ORB_OMEGASTAR`); a site EMS from each file with `EMS_SITE_URL`, `EMS_SITE_ID` and a read
+key (`EMS_SITE_API_KEY`, else a non-operator `*_API_KEY`). Loopback targets only; GETs only unless
+`OMEGA_DEV_PROXY_WRITES=1` (Omegastar only). `connect.ts` asks `/__dev/status` once before the app
+renders (`probeDevProxy`, only on the dev server and outside Tauri) and then routes calls through it;
+otherwise calls behave as before.
 
 ### Wiring & cables (`app/src/pages/wiring/`)
 
