@@ -45,8 +45,8 @@ export const LIFECYCLE: Record<string, LifecycleInfo> = {
   },
   deployment: {
     owner: "Puranjay",
-    now: "Goals only so far. The closest work is IS-Deployment, the Isaac Sim model of an autonomous P3 install.",
-    work: ["IS-Deployment: Isaac Sim model of an autonomous P3 install"],
+    now: "One scan of a P3's QR now records it in Omegastar and enrolls it in the site EMS (Commission, Sites). IS-Deployment models the autonomous P3 install in Isaac Sim.",
+    work: ["Commission and Sites: one-scan P3 commissioning, Omegastar → site EMS", "IS-Deployment: Isaac Sim model of an autonomous P3 install"],
     links: [repo("IS-Deployment", "Autonomous P3 install in Isaac Sim"), emuGlobal, omegaStar],
   },
   operations: {
@@ -65,6 +65,20 @@ export const LIFECYCLE: Record<string, LifecycleInfo> = {
 };
 
 export const OWNER_POOL = "Felipe, Collin, Anthony, Tim";
+
+/** Goals that have a page doing them: the goal links there (a goal's text, however it's typed). */
+export interface GoalLink {
+  label: string;
+  kind: string;
+  params?: Record<string, string>;
+}
+const GOAL_LINKS: Record<string, GoalLink> = {
+  "enrollment → ems": { label: "One-scan commissioning", kind: "deploy.commission", params: { guide: "1" } },
+};
+export function goalLink(text: string): GoalLink | null {
+  const k = text.trim().toLowerCase().replace(/\s*(->|=>|→)\s*/g, " → ").replace(/\s+/g, " ");
+  return GOAL_LINKS[k] ?? null;
+}
 
 export interface Robot {
   name: string;

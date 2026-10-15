@@ -37,7 +37,8 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 
 `app/src/omega/settings.ts` is the shape (Rust mirrors it in `omega-core/src/settings.rs`,
 stored as `settings.json` next to `session.json`). Secrets (`gatewayKey`, `anthropicKey`,
-`jevKey`, `cloudSession`, `cloudInstanceKey`) go to the OS keychain (`keyring` crate:
+`jevKey`, `cloudSession`, `cloudInstanceKey`, and for the Commission page `omegastarKey`,
+`siteEmsPassword`, `siteEmsApiKey`) go to the OS keychain (`keyring` crate:
 Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). They are never
 returned, only `secrets.<name>: bool`. The browser fallback keeps them in memory only.
 
@@ -64,10 +65,14 @@ core.page_bridge() -> Arc<dyn PageBridge>   // page ops: `text`, `jev_observe`, 
 
 Live: `mcp.enabled` / `mcp.port` restart the server (`OMEGA_STAR_MCP_PORT` still wins over the
 port), `mcp.announce` goes to the tracker, and `appearance` reaches the window through the
-`settings` event (`app/src/shell/appearance.ts` applies it). No keychain (a headless Linux box
-without Secret Service): secrets are kept in memory for the run, with a warning in the log, and
-`omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
-maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535; URLs http(s).
+`settings` event (`app/src/shell/appearance.ts` applies it). `OMEGA_STAR_SECRETS=memory` keeps
+secrets in memory for the run and never opens the keychain, not even to probe it (tests, a
+throwaway profile, scripted runs: set them with `omega_secret_set`). No keychain (a headless Linux
+box without Secret Service): secrets are kept in memory for the run, with a warning in the log.
+Either way `omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
+maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535,
+commission.gps.lat −90–90 and lon −180–180; URLs http(s). Nullable settings (`siteEms.url`,
+`siteEms.email`, `commission.operator`, `commission.gps.*`) take `null` or `""` to clear.
 In the browser fallback settings live in localStorage (`omega-star.settings.v1`).
 
 ## The page bridge (window side)
@@ -76,7 +81,14 @@ Rust emits the Tauri event `page_request` `{id, op, args, tab, caller}` and the 
 `invoke("page_response", {args: {id, ok, result?, error?}})`. Rust waits 30 s at most (2 min for
 op `tool`, which may run a CLI) and fails fast if the window's bridge hasn't started. A tab's pane is
 `section.pane[data-tab-id]` in the Stage (`aria-hidden` when not shown).
-`app/src/omega/bridge/` runs it:
+`app/src/omega/bridge/` runs it.
+
+Agents drive the window while it is covered, minimized or behind a locked screen, so the main
+window turns WebKit's background throttling off (`backgroundThrottling: "disabled"` in
+`tauri.conf.json`; timers would otherwise slow to a crawl and a run could stall for minutes), and
+every wait for an animation frame (`bridge/frame.ts`) falls back to a 100 ms timer, since a window
+that isn't drawing gets no frames. A screenshot turns CSS transitions off while it takes the
+picture, so styles are their end values rather than wherever a transition stopped.
 
 - **DOM ops** act on the shown page (the tab's pane, never the shell): `snapshot` returns an
   accessibility-style tree with `ref`s (`e12`), Playwright-shaped. `text` is the visible text.
@@ -103,6 +115,29 @@ op `tool`, which may run a CLI) and fails fast if the window's bridge hasn't sta
   pending autosaves); pages reload with `useStoreReload(key, fn)` from `omega/storeEvents.ts`
   (changes from other windows arrive over a BroadcastChannel). The contract is
   `app/src/pages/toolTypes.ts`; the list `app/src/pages/tools.ts`.
+
+### Commission and Sites tools
+
+From `app/src/pages/commission/tools.ts`. They use the same flow as the page, against the same
+connections; in demo mode they use the demo servers. Every result says `mode: "demo" | "live"`.
+
+| Tool | Acts | Does |
+|---|---|---|
+| `commission_scan_qr {qr, tab?, stepThrough?}` | yes | runs a scan in a Commission tab (opening one if needed) and returns the report: outcome, `commissioned` (Omegastar has it complete), `openItems` (e.g. EMS-ONLINE), each step's status and summary, the failed step's `{code, message, hint}`, the ids, the checklist and `next` |
+| `commission_continue {tab?, from?, single?}` | yes | carries on the tab's run: retries the failed step (once its hint is dealt with) or takes the next step of a step-through run; `from: "enroll"` runs again from that step (a unit that came online after the run gave up waiting) |
+| `commission_status {tab?}` | no | the mode and what live still needs, the current run and recent ones, the demo samples |
+| `sites_list` | no | the sites with their EMS site ids |
+| `sites_list_provisionings {site, status?, units?}` | no | a site's units (`units`: all, sim or real): serial, slot, endpoint, contract, status, last scan, EMS system, QR |
+| `sites_commission_unit {provisioningId \| serial, site?}` | yes | opens Commission with that unit's QR filled in, for a person to run |
+
+A run can outlast the bridge's 2 minutes (Enroll waits up to 2 min for a unit that enrolled before
+its PLC answered). After 90 s the two acting tools answer with the run so far (`outcome: "running"`,
+`next` says so) and the run carries on in the tab; `commission_status` follows it until `busy` is
+false.
+
+The pages label their controls (`aria-label`s on Commission, Camera, Retry from <step>, Step
+through, each sample, each unit row and "Commission <serial>"), so `page_snapshot` and Jev can
+drive them as well.
 
 ## Drivers (who is driving)
 

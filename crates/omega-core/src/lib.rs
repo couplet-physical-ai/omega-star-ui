@@ -2,6 +2,7 @@
 //! call), the catalog, and persistence. No UI and no async here.
 
 pub mod catalog;
+pub mod connect;
 pub mod ops;
 pub mod settings;
 pub mod store;

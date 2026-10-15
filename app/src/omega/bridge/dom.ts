@@ -13,6 +13,7 @@
 //   modern-screenshot through a temporary own `toDataURL` on the canvas. Same-origin iframes are
 //   shot separately and drawn over their box.
 
+import { nextFrame as frameOrTimer } from "./frame";
 import type { PageOpContext, registerPageOp } from "./index";
 
 type Args = Record<string, unknown>;
@@ -35,18 +36,7 @@ function winOf(n: Node): Win {
   return (doc?.defaultView ?? window) as Win;
 }
 
-const nextFrame = (win: Win, fn?: () => void) =>
-  new Promise<void>((r) => {
-    const done = () => {
-      try {
-        fn?.();
-      } finally {
-        r();
-      }
-    };
-    if (typeof win.requestAnimationFrame === "function") win.requestAnimationFrame(done);
-    else setTimeout(done, 16);
-  });
+const nextFrame = (win: Win, fn?: () => void) => frameOrTimer(win, fn);
 
 function styleOf(el: Element): CSSStyleDeclaration | null {
   try {
@@ -1436,6 +1426,7 @@ async function screenshot(args: Args, ctx: PageOpContext) {
   const scale = clamp(Number(args.scale) || 1, 0.25, 3);
   const { domToCanvas } = await import("modern-screenshot");
   const shoot = domToCanvas as unknown as DomToCanvas;
+  const settled = settleTransitions(el.ownerDocument);
   const undo = await freezeCanvases(el);
   try {
     const canvas = await shoot(el, { scale, backgroundColor: backgroundOf(el), timeout: 10_000 });
@@ -1444,7 +1435,23 @@ async function screenshot(args: Args, ctx: PageOpContext) {
     return { png: url.slice(url.indexOf(",") + 1), width: canvas.width, height: canvas.height };
   } finally {
     undo();
+    settled();
   }
+}
+
+/**
+ * Finish every CSS transition for the picture. A window that isn't drawing (covered, minimized,
+ * the screen locked: when agents take screenshots) never advances them, so computed styles stay
+ * where a change started: the site picked a minute ago still looks unpicked. With transitions
+ * off, styles compute to their end values; turning them back on changes nothing visible.
+ */
+export function settleTransitions(doc: Document): () => void {
+  const style = doc.createElement("style");
+  style.setAttribute("data-omega-screenshot", "");
+  style.textContent = "*, *::before, *::after { transition: none !important; }";
+  (doc.head ?? doc.documentElement).appendChild(style);
+  void doc.documentElement.getBoundingClientRect(); // restyle now
+  return () => style.remove();
 }
 
 // ---------- register ----------

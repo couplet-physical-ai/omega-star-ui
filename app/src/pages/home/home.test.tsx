@@ -4,7 +4,7 @@ import { catalog } from "../../omega";
 import type { Space, Tab } from "../../omega/types";
 import type { PageProps } from "../types";
 import {
-  addGoal, appsFor, editGoal, lifecycles, normalizeGoals, otherPages, pagesFor, progress, removeGoal, seedGoals,
+  addGoal, appsFor, goalLink, editGoal, lifecycles, normalizeGoals, otherPages, pagesFor, progress, removeGoal, seedGoals,
   shortDate, toggleGoal,
 } from "./home";
 
@@ -118,6 +118,16 @@ describe("SpaceHome", () => {
     cleanup();
     render(<SpaceHome {...p} />);
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Vehicle logistics" }).getAttribute("aria-checked")).toBe("true"));
+  });
+
+  it("links the Enrollment → EMS goal to the commissioning guide", async () => {
+    const { default: SpaceHome } = await import("./SpaceHome");
+    const p = props({ id: "deployment", name: "Deployment & Commissioning", color: "blue", lifecycle: "03" });
+    render(<SpaceHome {...p} />);
+    fireEvent.click(await screen.findByRole("button", { name: /One-scan commissioning/ }));
+    expect(p.open).toHaveBeenCalledWith({ kind: "deploy.commission", params: { guide: "1" } });
+    expect(goalLink("Enrollment -> EMS")?.kind).toBe("deploy.commission");
+    expect(goalLink("Vehicle logistics")).toBeNull();
   });
 
   it("shows the robots on Dodo", async () => {

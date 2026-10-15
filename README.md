@@ -1,4 +1,4 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="../assets/icon.svg" width="64" height="64" alt="">
 
 # Omega Star
 
@@ -18,7 +18,7 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 |---|---|---|
 | 01 | **Procurement & Inventory** | Overview · Inventory · Purchase orders |
 | 02 | **Manufacturing & R&D** | Overview · Manufacturing sheet · CAD viewer · Orb |
-| 03 | **Deployment & Commissioning** | Overview · Deployment timeline · EMU site twin |
+| 03 | **Deployment & Commissioning** | Overview · Deployment timeline · EMU site twin · Commission · Sites |
 | 04 | **Continued Ops** | Overview · O&M board · EMU Global |
 | | **Dodo** | Overview · Canvas |
 
@@ -43,12 +43,25 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
   ultrafast loop (TypeSafe System One, as in Copper) works the page until DONE or BLOCKED.
 - **Who is driving**: a pill and a warm ring whenever an agent acts, a card per driver with its
   steps (⌥⌘J), and Stop, which refuses that driver's next calls for 30 s.
-- **MCP for everything**: about 65 tools on `127.0.0.1:4124`. They cover the session (spaces,
+- **MCP for everything**: about 70 tools on `127.0.0.1:4124`. They cover the session (spaces,
   tabs, split, layout, open any page or app), every setting (keys are write-only, kept in the OS
   keychain), the page in front (`page_snapshot`, `page_click`, `page_type`, `page_screenshot`, …),
   each page's own data (`sheet_read`/`sheet_write`, `inventory_query`, `orders_create`,
-  `timeline_add`, `ops_move`, `goals_set`, `cad_open`, `orb_plan`, `canvas_apply`, …), the shell's
+  `timeline_add`, `ops_move`, `goals_set`, `cad_open`, `orb_plan`, `canvas_apply`,
+  `commission_scan_qr`, `sites_list_provisionings`, …), the shell's
   commands, and Jev. Settings › Agents has the `claude mcp add` line. See [`docs/agents.md`](docs/agents.md).
+- **One-scan commissioning** (Deployment › Commission): scan a P3's QR with a keyboard-wedge
+  scanner, paste it, or use the camera. One scan records the unit in Omegastar and enrolls it in
+  the site's EMS: parse, resolve, locate, record, enroll, link back. Each step shows its time and
+  fields, and a failed step shows the server's hint with Retry from there. **Sites** lists every
+  provisioned unit with its status, last scan, EMS id and QR label.
+  - Set the services up in Settings › Connections: the Omegastar URL and key, the site-EMS URL,
+    and either email + password or an `exwk_` key. You can also accept one site's self-signed
+    certificate there.
+  - Without those settings (or in a browser), both pages run in a labelled demo mode, scenario
+    `p3-qr-sim`.
+  - The guide is in the app (Guide, or the "Enrollment → EMS" goal); the flow is in
+    [`docs/architecture.md`](docs/architecture.md#connections-omegastar-and-a-sites-ems).
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
 
 (⌘ is Ctrl on Windows and Linux. All shortcuts are in Settings.)
@@ -91,8 +104,10 @@ npm run tauri dev       # the desktop app
 npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (state stays in that browser)
 ```
 
-`OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token), and
-`OMEGA_STAR_MCP_PORT` moves the agent server off 4124.
+`OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token),
+`OMEGA_STAR_MCP_PORT` moves the agent server off 4124, `OMEGA_STAR_SECRETS=memory` keeps keys in
+memory for the run (the OS keychain is never opened; set them with `omega_secret_set`), and
+`OMEGA_STAR_BACKGROUND=1` starts without taking focus (for scripted runs next to someone's work).
 
 Checks:
 
@@ -102,8 +117,41 @@ cargo test --workspace
 ```
 
 Builds for macOS (`.app`, `.dmg`), Windows (`.msi`, setup `.exe`) and Linux (`.deb`) come out of
-[`.github/workflows/build.yml`](.github/workflows/build.yml) as workflow artifacts. Nothing is
-published anywhere.
+[`.github/workflows/client.yml`](../.github/workflows/client.yml) as workflow artifacts.
+
+## Install
+
+Full guide: [omega-star.docs.exowatt.com/desktop](https://omega-star.docs.exowatt.com/desktop/) (install, Linux,
+Windows status, releases, the tap, keys, repair).
+
+macOS (Apple silicon) installs and updates through the private tap
+[Exowatt-ExoDyne/homebrew-omega-star](https://github.com/Exowatt-ExoDyne/homebrew-omega-star):
+
+```sh
+export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # the releases are private; keep this in ~/.zshrc
+brew tap exowatt-exodyne/omega-star https://github.com/Exowatt-ExoDyne/homebrew-omega-star.git
+brew trust exowatt-exodyne/omega-star || true
+brew install --cask omega-star
+brew upgrade --cask omega-star                        # later, for new versions
+```
+
+The Linux `.deb` is on the same [releases](https://github.com/Exowatt-ExoDyne/omega-star/releases).
+Builds are unsigned; the cask clears the macOS quarantine flag for you.
+
+Windows is not part of the release yet. For now, take the `.msi` or setup `.exe` from a
+[`client`](../.github/workflows/client.yml) run's artifacts. Next step: give Windows a regular install
+path too (winget or a signed MSI on the release), without its ~30 min build holding up macOS and Linux.
+
+## Release
+
+Push a `v<major>.<minor>.<patch>` tag: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
+builds macOS and Linux with that version, publishes a GitHub release of this (private) repo,
+and pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the
+tap with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
+
+```sh
+git tag v0.1.1 && git push origin v0.1.1
+```
 
 ## Next
 
