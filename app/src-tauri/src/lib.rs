@@ -25,7 +25,6 @@ mod deep_link;
 mod dev_ui;
 mod favicons; // site icons for web rows: favicon_for, the on-disk cache, what web tabs report
 mod omegastar;
-mod signin; // Omegastar's Google SSO in a window of its own (omegastar.rs opens it)
 mod glass;
 mod secrets;
 mod tools;

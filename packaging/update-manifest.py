@@ -14,6 +14,7 @@
 import datetime
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -74,6 +75,11 @@ def build(version: str, assets: Path, notes: str, pub_date: str) -> dict:
     if not platforms:
         raise Refused(f"no updater files for {version} in {assets}")
     manifest = {"version": version, "pub_date": pub_date, "platforms": platforms, "installers": installers}
+    # The release's commit and its time: the app never installs a release older than itself.
+    if os.environ.get("RELEASE_COMMIT"):
+        manifest["commit"] = os.environ["RELEASE_COMMIT"]
+    if os.environ.get("RELEASE_COMMIT_TIME", "").isdigit():
+        manifest["commit_time"] = int(os.environ["RELEASE_COMMIT_TIME"])
     if notes.strip():
         manifest["notes"] = notes.strip()
     return manifest

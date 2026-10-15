@@ -21,9 +21,8 @@ use omega_data::{Account, DataHost, OmegaData, OsStatus, Saved, KEY_SECRET, TOKE
 use omega_mcp::{BoxFuture, Caller, Tool, ToolOutput, ToolProvider};
 use serde_json::{json, Value};
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::signin;
 use crate::Core;
 
 type Res<T> = Result<T, CmdError>;
@@ -51,8 +50,6 @@ const MCP_MAX_BYTES: usize = 256 * 1024;
 struct OsHost {
     app: AppHandle,
     core: Weak<Core>,
-    /// The label of the open sign-in window, if any (a new attempt replaces it).
-    signin: Arc<Mutex<Option<String>>>,
 }
 
 impl DataHost for OsHost {
@@ -97,12 +94,35 @@ impl DataHost for OsHost {
     }
 
     fn open_url(&self, url: &str) -> Result<(), String> {
-        signin::open(&self.app, &self.signin, url)
+        open_in_browser(url)
     }
 
+    /// Back from the browser: bring the app forward (the tab says it can be closed).
     fn sign_in_ended(&self) {
-        signin::close(&self.app, &self.signin);
+        if let Some(main) = self.app.get_webview_window("main") {
+            let _ = main.unminimize();
+            let _ = main.set_focus();
+        }
     }
+}
+
+/// The default browser, where Google's session (or saved password) already is. As agent.rs opens
+/// files (`rundll32` on Windows: `start` would split the URL at `&`).
+fn open_in_browser(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let child = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "linux")]
+    let child = std::process::Command::new("xdg-open").arg(url).spawn();
+    #[cfg(target_os = "windows")]
+    let child = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    let child: std::io::Result<std::process::Child> =
+        Err(std::io::Error::other("no browser opener on this platform"));
+    let mut child = child.map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 fn to_saved(o: OmegastarSettings) -> Saved {
@@ -143,7 +163,6 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<OmegaData> {
     let host: Arc<dyn DataHost> = Arc::new(OsHost {
         app: app.clone(),
         core: Arc::downgrade(core),
-        signin: Arc::default(),
     });
     let version = app.package_info().version.to_string();
     let data = OmegaData::new(host, dir, &server, &version);
