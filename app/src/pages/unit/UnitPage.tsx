@@ -11,8 +11,23 @@ import { omegastarHost } from "../sheets/inventory/omegastar";
 import { CLASS_LABEL, fmtM, wiringMode } from "../wiring/data";
 import { nameOf } from "../wiring/graph";
 import type { PageProps } from "../types";
-import { conventionSystemId, emsCall, emsLog, loadUnitRecord, omegastarCall, omegastarLog, pollLive, type LogResult, type UnitRecord } from "./data";
-import { LOG_SOURCES, filterLog, machineWords, mergeLog, powerKw, socPct, stateLine, tiles, type Live, type LogLine, type LogSource, type Tile } from "./model";
+import { conventionSystemId, emsCall, emsLog, loadUnitRecord, omegastarCall, omegastarLog, pollLive, simDriven, type LogResult, type UnitRecord } from "./data";
+import {
+  LOG_SOURCES,
+  controlWords,
+  doingSentence,
+  filterLog,
+  machineWords,
+  mergeLog,
+  powerKw,
+  socPct,
+  stateLine,
+  tiles,
+  type Live,
+  type LogLine,
+  type LogSource,
+  type Tile,
+} from "./model";
 import "../wiring/wiring.css";
 import "./unit.css";
 
@@ -102,9 +117,10 @@ export default function UnitPage({ tab, setParams, setTitle, visible }: PageProp
     if (!rec) return;
     let alive = true;
     const t = rec.ems?.reachable ? rec.ems : null;
-    Promise.all([(rec.notInOmegaStar ? Promise.resolve([]) : omegastarLog(omegastarCall, rec).catch(() => [])), t ? emsLog(emsCall, t) : Promise.resolve<LogResult>({ lines: [], gaps: [] })]).then(
-      ([os, em]) => alive && setLog({ lines: mergeLog(os, em.lines), gaps: em.gaps }),
-    );
+    Promise.all([
+      rec.notInOmegaStar ? Promise.resolve([]) : omegastarLog(omegastarCall, rec).catch(() => []),
+      t ? emsLog(emsCall, t) : Promise.resolve<LogResult>({ lines: [], gaps: [] }),
+    ]).then(([os, em]) => alive && setLog({ lines: mergeLog(os, em.lines), gaps: em.gaps }));
     return () => {
       alive = false;
     };
@@ -269,7 +285,16 @@ function Trend({ history }: { history: Point[] }) {
 }
 
 function Components({ rec, now, history, open, onOpen }: { rec: UnitRecord; now: Live | null; history: Point[]; open: string; onOpen(id: string): void }) {
-  const ts = useMemo(() => (now ? tiles(now, history) : []), [now, history]);
+  // The hive and engine values the sim driver writes are marked as illustrative.
+  const [illustrative, setIllustrative] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (rec.ems) void simDriven(rec.ems).then((x) => alive && setIllustrative(x));
+    return () => {
+      alive = false;
+    };
+  }, [rec.ems]);
+  const ts = useMemo(() => (now ? tiles(now, history, { illustrative }) : []), [now, history, illustrative]);
   const shown = ts.find((t) => t.id === open) ?? null;
   return (
     <section className="card un-parts" aria-label="Inside the unit">
@@ -304,6 +329,7 @@ function TileBox({ t, on, onClick }: { t: Tile; on: boolean; onClick(): void }) 
       </span>
       <span className="un-tile-words">{t.words}</span>
       {t.numbers && <span className="un-tile-num">{t.numbers}</span>}
+      {t.note && <span className="un-tile-note">{t.note}</span>}
     </button>
   );
 }
@@ -339,14 +365,10 @@ function Doing({ rec, now }: { rec: UnitRecord; now: Live }) {
   return (
     <section className="card un-doing" aria-label="What it's doing">
       <h2>What it's doing</h2>
-      <p>
-        The controller has it <b>{machineWords(now.status?.machine_status)}</b>
-        {now.status?.mode_detail ? (
-          <>
-            {" "}
-            in <b>{now.status.mode_detail.toLowerCase()}</b> mode
-          </>
-        ) : null}
+      <p className="un-doing-lead">{doingSentence(now)}.</p>
+      <p className="muted">
+        {now.status?.machine_status ? `The controller reports it ${machineWords(now.status.machine_status)}` : "No status from the controller"}
+        {now.status?.mode_detail ? `, under ${controlWords(now.status.mode_detail)}` : ""}
         {mine ? `. ${mine.detail}` : "."}
       </p>
       {now.policy?.headline && (

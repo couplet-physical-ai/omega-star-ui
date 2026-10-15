@@ -77,3 +77,6 @@ button.un-tile:hover { border-color: var(--line-2); border-left-color: var(--ton
 .un-src[data-src="commands"]::before { background: #6250d6; }
 .un-lines li[data-level="critical"] .un-text { color: var(--bad); }
 .un-lines li[data-level="warning"] .un-text { color: var(--warn); }
+.un-tile-note { font-size: 10.5px; color: var(--warn); }
+.un-doing-lead { font-size: var(--fs-lg); color: var(--ink); }
+.un-src[data-src="sim"]::before { background: var(--warn); }

@@ -2,6 +2,26 @@
 // diagnostics, power-flow) turned into one state sentence, component tiles and readable signal
 // labels, and the merged log. Pure, so the tests run it over captured controller answers.
 
+import nebula from "../../../../catalog/nebula_v1.json";
+
+// ---------- the PLC's enums (catalog/nebula_v1.json, copied from the site-controller's plc_tags.json) ----------
+
+type EnumName = keyof typeof nebula.enums;
+const ENUMS = nebula.enums as Record<EnumName, { values: Record<string, string> }>;
+const WORDS = nebula.words as Record<string, Record<string, string>>;
+
+/** The enum's name for a raw value (Diag_ModeActual 5 → "SIMULTANEOUS"), or null when it isn't one. */
+export function enumName(e: EnumName, v: unknown): string | null {
+  if (typeof v === "string" && Object.values(ENUMS[e].values).includes(v)) return v;
+  return typeof v === "number" ? (ENUMS[e].values[String(v)] ?? null) : null;
+}
+
+/** What a person reads for a raw value: our words for its name, else the name in lower case; null when unknown. */
+export function enumWords(e: EnumName, v: unknown): string | null {
+  const n = enumName(e, v);
+  return n === null ? null : (WORDS[e]?.[n] ?? n.toLowerCase().replace(/_/g, " "));
+}
+
 // ---------- the controller's shapes (site-controller /api/v1) ----------
 
 export interface SystemStatus {
@@ -36,6 +56,9 @@ export interface Diagnostics {
 }
 
 export interface Policy {
+  engineEnabled?: boolean;
+  activeRuleIds?: string[];
+  signalHealth?: { missingSignalLabels?: string[] };
   policyName?: string;
   headline?: string;
   blockedReason?: string | null;
@@ -66,7 +89,7 @@ export interface Live {
 // ---------- numbers ----------
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const kw = (v: number) => `${v.toLocaleString("en-US", { maximumFractionDigits: v < 10 ? 1 : 0 })} kW`;
+const kw = (v: number) => `${v.toLocaleString("en-US", { maximumFractionDigits: v < 100 ? 1 : 0 })} kW`;
 const pct = (v: number) => `${Math.round(v)} %`;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -120,31 +143,51 @@ export function hives(diag: Record<string, unknown> | undefined): Hive[] {
 
 export type Tone = "ok" | "busy" | "idle" | "warn" | "bad" | "off";
 
+const HIVE_TONE: Record<string, Tone> = { STOWED: "idle", TRACKING: "ok", ALIGNMENT_FAILED: "bad", OFF_TARGET: "warn", REALIGN_REQUIRED: "warn" };
+
+/** The hive's state in words (Diag_Hive_State), its fault flags first; the flags alone when no state is reported. */
 export function hiveWords(h: Hive): { words: string; tone: Tone; numbers: string | null } {
   const angles = h.az !== null && h.el !== null && (h.az !== 0 || h.el !== 0) ? `az ${Math.round(h.az)}° el ${Math.round(h.el)}°` : null;
   if (h.fault) return { words: h.misaim ? "misaim fault" : "fault", tone: "bad", numbers: angles };
   if (h.misaim) return { words: "misaim fault", tone: "bad", numbers: angles };
+  const name = enumName("Diag_Hive_State", h.state);
+  if (name) return { words: enumWords("Diag_Hive_State", h.state)!, tone: HIVE_TONE[name] ?? "busy", numbers: angles };
   if (h.tracking) return { words: "tracking the sun", tone: "ok", numbers: angles };
   if (h.aligned) return { words: "aligned, not tracking", tone: "busy", numbers: angles };
-  return { words: "idle", tone: "idle", numbers: angles };
+  return { words: "state not reported", tone: "off", numbers: angles };
+}
+
+// ---------- engine and mode ----------
+
+const ENGINE_TONE: Record<string, Tone> = { Stopped: "idle", Running: "ok", "Immediate-stop": "bad" };
+
+/** PCU_Engine_ControlState (diagnostics telemetry): /metrics engine_status is never filled for nebula, so this is the engine's state. */
+export function engineState(l: Live): { name: string; words: string; tone: Tone } | null {
+  const v = l.diag?.telemetry?.PCU_Engine_ControlState ?? l.diag?.diag?.PCU_Engine_ControlState;
+  const name = enumName("PCU_Engine_ControlState", v);
+  return name ? { name, words: enumWords("PCU_Engine_ControlState", v)!, tone: ENGINE_TONE[name] ?? "busy" } : null;
+}
+
+/** ModeActual (and a DEGRADED sub-state) in words: "charging thermal storage while generating". */
+export function modeWords(l: Live): string | null {
+  const m = enumWords("Diag_ModeActual", l.diag?.diag?.ModeActual);
+  if (!m) return null;
+  return enumName("ModeSubState", l.diag?.diag?.ModeSubState) === "DEGRADED" ? `${m} (degraded)` : m;
+}
+
+/** "Charging thermal storage while generating, 17.7 kW"; the machine status when no mode is reported. */
+export function doingSentence(l: Live): string {
+  const what = modeWords(l) ?? machineWords(l.status?.machine_status);
+  const p = powerKw(l);
+  const text = p !== null && p >= 0.05 ? `${what}, ${kw(p)}` : `${what}, not generating`;
+  return text[0].toUpperCase() + text.slice(1);
 }
 
 // ---------- the state sentence ----------
 
-const MACHINE: Record<string, string> = {
-  INITIALIZING: "initializing",
-  STARTING: "starting",
-  RUNNING: "running",
-  GENERATING: "generating",
-  STANDBY: "on standby",
-  STOPPING: "stopping",
-  STOPPED: "stopped",
-  STOWED: "stowed",
-  FAULT: "in fault",
-  ESTOP: "emergency-stopped",
-  MAINTENANCE: "in maintenance",
-};
-export const machineWords = (s: string | null | undefined) => (s ? (MACHINE[s.toUpperCase()] ?? s.toLowerCase().replace(/_/g, " ")) : "unknown");
+/** systems/status machine_status (the PLC's SystemStatus) in words. */
+export const machineWords = (s: string | null | undefined) =>
+  s ? (enumWords("SystemStatus", s.toUpperCase()) ?? s.toLowerCase().replace(/_/g, " ")) : "unknown";
 
 export interface StateLine {
   text: string;
@@ -189,6 +232,8 @@ export interface Tile {
   tone: Tone;
   /** [readable label, raw name, value] */
   signals: [string, string, unknown][];
+  /** A caveat on where the values come from (e.g. illustrative, written by the sim driver). */
+  note?: string;
 }
 
 const SIGNAL: Record<string, string> = {
@@ -312,13 +357,28 @@ export function socTrend(history: { soc: number | null }[]): "charging" | "disch
 }
 
 /** The unit's anatomy from the controller: PCU and engine, output, storage, each hive, and the control state. */
-export function tiles(l: Live, history: { soc: number | null }[] = []): Tile[] {
+/** What the sim driver writes, not the simulator: shown on the hive and engine tiles. */
+export const ILLUSTRATIVE = "illustrative (sim driver)";
+
+/**
+ * The unit's anatomy. `illustrative` marks the hive and engine tiles whose values the sim driver
+ * writes (exodyne-ems-day overlays them from sim power, SOC and the sun; see ./data.ts).
+ */
+export function tiles(l: Live, history: { soc: number | null }[] = [], opts: { illustrative?: boolean } = {}): Tile[] {
+  const note = opts.illustrative ? ILLUSTRATIVE : undefined;
   const s = sys(l);
   const pcu = (s.pcu ?? {}) as Record<string, unknown>;
   const engine = (l.metrics?.metrics?.engine ?? {}) as Record<string, unknown>;
-  const ePower = num(pcu.engine_electric_power) ?? num(engine.electrical_power) ?? 0;
+  // The engine's own power reading (diagnostics telemetry, watts) when /metrics leaves it at 0.
+  const engineW = num(l.diag?.telemetry?.PCU_Engine_Power_W);
+  const ePower = num(pcu.engine_electric_power) || (engineW ? engineW / 1000 : 0) || num(engine.electrical_power) || 0;
   const estop = pcu.e_stop_button_state === true;
-  const engineOn = ePower > 0 || pcu.signal_engine_ok === true;
+  const eng = engineState(l);
+  const headC = num(l.diag?.telemetry?.PCU_Engine_HeadTemp_Control_C);
+  const engineSignals = signals(
+    l.diag?.telemetry,
+    Object.keys(l.diag?.telemetry ?? {}).filter((k) => k.startsWith("PCU_Engine_")),
+  );
   const p = powerKw(l);
   const pctOut = num(s.perf_power_output_pct);
   const soc = socPct(l);
@@ -329,10 +389,11 @@ export function tiles(l: Live, history: { soc: number | null }[] = []): Tile[] {
     {
       id: "pcu",
       name: "PCU · engine",
-      words: estop ? "e-stop pressed" : pcu.blower_vfd_fault === true ? "blower fault" : engineOn ? "engine running" : "engine off",
-      numbers: ePower > 0 ? kw(ePower) : null,
-      tone: estop || pcu.blower_vfd_fault === true ? "bad" : engineOn ? "ok" : "idle",
-      signals: [...signals(pcu, PCU_KEYS), ...signals(engine)],
+      words: estop ? "e-stop pressed" : pcu.blower_vfd_fault === true ? "blower fault" : eng ? `engine ${eng.words}` : "engine state not reported",
+      numbers: [ePower > 0 ? kw(ePower) : null, headC ? `head ${Math.round(headC)} °C` : null].filter(Boolean).join(" · ") || null,
+      tone: estop || pcu.blower_vfd_fault === true ? "bad" : (eng?.tone ?? "off"),
+      signals: [...engineSignals, ...signals(pcu, PCU_KEYS), ...signals(engine)],
+      note,
     },
     {
       id: "output",
@@ -359,15 +420,14 @@ export function tiles(l: Live, history: { soc: number | null }[] = []): Tile[] {
         numbers: w.numbers,
         tone: w.tone,
         signals: Object.entries(h.raw).map(([k, v]) => [signalLabel(k), k, v]),
+        note,
       };
     }),
     {
       id: "control",
       name: "Controller",
-      words: fault
-        ? `fault ${l.status?.fault_code ?? s.fault_code ?? ""}`.trim()
-        : `${machineWords(l.status?.machine_status)} · ${l.status?.mode_detail ?? "mode ?"}`,
-      numbers: `mode ${l.diag?.diag?.ModeActual ?? "?"} · sub-state ${l.diag?.diag?.ModeSubState ?? "?"}`,
+      words: fault ? `fault ${l.status?.fault_code ?? s.fault_code ?? ""}`.trim() : (modeWords(l) ?? machineWords(l.status?.machine_status)),
+      numbers: `${machineWords(l.status?.machine_status)}${l.status?.mode_detail ? ` · ${controlWords(l.status.mode_detail)}` : ""}`,
       tone: fault ? "bad" : l.status?.connectivity === "online" ? "busy" : "off",
       signals: [...signals(s, CONTROL_KEYS), ...signals(l.diag?.diag, ["ModeActual", "ModeSubState", "PortEnabled_Modbus"])],
     },
@@ -389,12 +449,13 @@ export function tiles(l: Live, history: { soc: number | null }[] = []): Tile[] {
 
 // ---------- the log ----------
 
-export type LogSource = "omegastar" | "ems" | "wiring" | "commands";
+export type LogSource = "omegastar" | "ems" | "wiring" | "commands" | "sim";
 export const LOG_SOURCES: { id: LogSource; label: string }[] = [
   { id: "omegastar", label: "Omega Star" },
   { id: "ems", label: "EMS" },
   { id: "wiring", label: "Wiring" },
   { id: "commands", label: "Commands" },
+  { id: "sim", label: "Sim driver" },
 ];
 
 export interface LogLine {
@@ -469,13 +530,18 @@ const paramWords = (p: Record<string, unknown> | null) =>
 
 export function commandLines(cmds: Command[]): LogLine[] {
   return cmds.map((c) => {
+    // The nebula commands read in words ("manual mode: charge and generate, demand 35 %"); others keep their params.
+    const known = c.command.startsWith("nebula_") && simCommand(c.command, c.params ?? {}) !== c.command.replace(/_/g, " ");
     const params = paramWords(c.params);
+    const what = known
+      ? `${c.command.replace(/^nebula_(set_)?/, "").replace(/_/g, " ")}: ${simCommand(c.command, c.params ?? {})}`
+      : `${c.command.replace(/_/g, " ")}${params ? ` (${params})` : ""}`;
     const how = c.duration_ms !== null && c.duration_ms !== undefined ? ` in ${c.duration_ms} ms` : "";
     return {
       id: `cmd:${c.command_id}`,
       at: c.created_at,
       source: "commands",
-      text: `Command ${c.command.replace(/_/g, " ")}${params ? ` (${params})` : ""}: ${c.state.toLowerCase()}${how}${c.reason ? ` (${c.reason})` : ""}`,
+      text: `Command ${what}: ${c.state.toLowerCase()}${how}${c.reason ? ` (${c.reason})` : ""}`,
       level: /REJECT|FAIL/i.test(c.state) ? "warning" : "info",
       by: c.origin ?? null,
     };
@@ -495,4 +561,79 @@ export function emsLogLines(
     const at = g.ts ?? g.timestamp ?? g.at ?? "";
     return { id: `log:${at}:${i}`, at, source: "ems", text: `${g.component ? `${g.component}: ` : ""}${g.message ?? g.msg ?? ""}`, level: levelOf(g.level) };
   });
+}
+
+// ---------- the sim driver's journal (exodyne-ems-day events.jsonl) ----------
+
+const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
+/** A command as the driver sent it: "charge and generate, demand 30 %", "optics: stow", "reset". */
+function simCommand(command: string, params: Record<string, unknown>): string {
+  const demand = typeof params.demand_pct === "number" ? `, demand ${Math.round(params.demand_pct)} %` : "";
+  if (command === "nebula_manual_mode") return `${enumWords("Manual_Mode", params.mode) ?? `manual mode ${String(params.mode)}`}${demand}`;
+  if (command === "nebula_set_operating_mode") return `${enumWords("OperatingMode", params.mode) ?? String(params.mode)} control`;
+  if (command === "nebula_set_optical_intent") return `optics: ${enumWords("OpticalIntent", params.intent) ?? String(params.intent)}`;
+  if (command === "nebula_reset") return "reset";
+  if (command === "bess_set_power" && typeof params.setpoint_kw === "number") return `battery power ${params.setpoint_kw} kW`;
+  return command.replace(/_/g, " ");
+}
+
+/** The driver's journal as sentences, each command with its reason ("Afternoon: …: charge and generate, demand 40 %"). */
+export function simLines(events: Record<string, unknown>[]): LogLine[] {
+  return events.map((e, i) => {
+    const at = String(e.at ?? "");
+    const id = `sim:${at}:${String(e.kind)}:${i}`;
+    const kind = String(e.kind ?? "");
+    if (kind === "command") {
+      const state = String(e.state ?? "");
+      const what = simCommand(String(e.command ?? ""), (e.params ?? {}) as Record<string, unknown>);
+      const why = typeof e.why === "string" && e.why ? `${cap(e.why)}: ` : "";
+      return {
+        id,
+        at,
+        source: "sim",
+        text: `${why}${what}${state && state !== "ACCEPTED" ? ` (${state.toLowerCase()})` : ""}`,
+        level: state && state !== "ACCEPTED" ? "warning" : "info",
+      };
+    }
+    if (kind === "misaim")
+      return {
+        id,
+        at,
+        source: "sim",
+        text: `Scripted misaim: hive ${String(e.hive)} ${enumWords("Diag_Hive_State", e.stage) ?? String(e.stage).toLowerCase()}`,
+        level: "warning",
+      };
+    if (kind === "trip") return { id, at, source: "sim", text: "Scripted engine trip (coolant over-temperature)", level: "critical" };
+    if (kind === "reset") return { id, at, source: "sim", text: "Operator reset after the trip" };
+    if (kind === "alarm_ack") return { id, at, source: "sim", text: "Alarm acknowledged by the driver" };
+    return { id, at, source: "sim", text: cap(kind.replace(/_/g, " ")) };
+  });
+}
+
+// ---------- the site policy in a phrase ----------
+
+/** The site-default policy's rules (site-controller entities/site_default_policy.py), as a person would put them. */
+const RULE_PHRASE: Record<string, string> = {
+  "charge-storage-from-surplus": "storing surplus in the battery",
+  "stop-charging-at-storage-ceiling": "battery full, charging stopped",
+};
+
+/** The policy decision in a few words ("storing surplus in the battery"); the headline says the rest. */
+export function policyPhrase(p: Policy | null): string | null {
+  if (!p) return null;
+  if (p.engineEnabled === false) return "policy engine off";
+  if (p.warmedUp === false) {
+    const missing = p.signalHealth?.missingSignalLabels ?? [];
+    return missing.length ? `warming up: waiting for ${missing.join(", ")}` : "warming up";
+  }
+  const rule = p.activeRuleIds?.[0];
+  if (rule) return RULE_PHRASE[rule] ?? rule.replace(/-/g, " ");
+  return "standing by, defaults apply";
+}
+
+/** systems/status mode_detail ("AUTO", "MANUAL -- STOWED") as "auto control", "manual control (stowed)". */
+export function controlWords(detail: string): string {
+  const [head, ...rest] = detail.split(/\s*--\s*/);
+  return `${head.toLowerCase()} control${rest.length ? ` (${rest.join(", ").toLowerCase()})` : ""}`;
 }

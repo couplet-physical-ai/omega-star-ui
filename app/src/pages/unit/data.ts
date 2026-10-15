@@ -3,7 +3,7 @@
 // found by the unit's EMS link, else its provisioning, else the naming convention p3-<serial>, on
 // a site EMS this window can reach; the page says which it used.
 
-import { emsRequest, reachableEmsSites, type Reply } from "../../omega/connect";
+import { devSimEvents, devSimUnits, emsRequest, reachableEmsSites, type Reply } from "../../omega/connect";
 import { readSite, type Site } from "../commission/contract";
 import { listPages, omegastarCall, type Call } from "../sheets/inventory/omegastar";
 import { CLASS_LABEL } from "../wiring/data";
@@ -15,6 +15,8 @@ import {
   emsLogLines,
   eventLines,
   levelOf,
+  policyPhrase,
+  simLines,
   type Command,
   type Diagnostics,
   type EmsAlarm,
@@ -176,7 +178,12 @@ function controllerOnly(system: string, site: string): UnitRecord {
   };
 }
 
-export async function loadUnitRecord(call: Call, ems: EmsCall, ref: { serial?: string; fl?: string; system?: string; ems?: string }, sites?: string[]): Promise<UnitRecord | null> {
+export async function loadUnitRecord(
+  call: Call,
+  ems: EmsCall,
+  ref: { serial?: string; fl?: string; system?: string; ems?: string },
+  sites?: string[],
+): Promise<UnitRecord | null> {
   const serial = await findSerial(call, ref);
   if (!serial) return ref.system && ref.ems ? controllerOnly(ref.system, ref.ems) : null;
   const sid = encodeURIComponent(serial.id);
@@ -226,6 +233,21 @@ export async function loadUnitRecord(call: Call, ems: EmsCall, ref: { serial?: s
     scenario: typeof attrs.scenario === "string" ? attrs.scenario : null,
     agents: new Map(agents.items.map((a) => [a.id, a.name])),
   };
+}
+
+// ---------- the sim driver ----------
+
+/** The site whose units exodyne-ems-day drives (it only writes to the :8610 sandbox and its simulator). */
+export const SIM_DRIVER_SITE = "site-exodyne-local";
+
+/**
+ * Whether the sim driver writes this unit's hive az/el, engine state and alarms (the simulator leaves
+ * them at 0): the driver's state file lists it (dev proxy), else, where that file can't be read, the
+ * unit is on the site it drives.
+ */
+export async function simDriven(t: EmsTarget, units: Promise<string[] | null> = devSimUnits()): Promise<boolean> {
+  const listed = await units.catch(() => null);
+  return listed ? listed.includes(t.system) : t.site === SIM_DRIVER_SITE;
 }
 
 // ---------- live, from the controller ----------
@@ -373,8 +395,15 @@ export async function emsLog(ems: EmsCall, t: EmsTarget): Promise<LogResult> {
   const logItems = ((logs.r?.body as { items?: unknown[]; logs?: unknown[] })?.items ?? (logs.r?.body as { logs?: unknown[] })?.logs ?? []) as Parameters<
     typeof emsLogLines
   >[0];
+  const sim = await devSimEvents(t.system).catch(() => null);
   return {
-    lines: [...alarmLines(items<EmsAlarm>(alarms)), ...eventLines(evs, t.system), ...commandLines(items<Command>(cmds)), ...emsLogLines(logItems)],
+    lines: [
+      ...alarmLines(items<EmsAlarm>(alarms)),
+      ...eventLines(evs, t.system),
+      ...commandLines(items<Command>(cmds)),
+      ...emsLogLines(logItems),
+      ...simLines(sim ?? []),
+    ],
     gaps: [logs.gap].filter((x): x is string => !!x),
   };
 }
@@ -388,6 +417,8 @@ export interface SiteLive {
   kw: number;
   avgSoc: number | null;
   headline: string | null;
+  /** The decision in a few words (policyPhrase). */
+  phrase: string | null;
   /** The controller's system ids, for opening a unit. */
   systems: string[];
 }
@@ -403,6 +434,7 @@ export async function siteLive(ems: EmsCall, site: string): Promise<SiteLive> {
     kw: systems.reduce((n, s) => n + (s.power_kw ?? 0), 0),
     avgSoc: socs.length ? socs.reduce((a, b) => a + b, 0) / socs.length : null,
     headline: ((flow?.body as { policy?: Policy })?.policy?.headline ?? null) as string | null,
+    phrase: policyPhrase(((flow?.body as { policy?: Policy })?.policy ?? null) as Policy | null),
     systems: systems.map((s) => s.system_id).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
   };
 }
