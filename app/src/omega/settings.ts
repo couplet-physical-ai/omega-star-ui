@@ -1,5 +1,5 @@
 // Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-// server, Copper Cloud). Rust owns them (settings.json beside session.json); secrets never come
+// server, Copper Cloud, the Omegastar sign-in). Rust owns them (settings.json beside session.json); secrets never come
 // back, only whether they are set. Same shape over MCP: omega_settings_get / omega_settings_set.
 
 export type Theme = "system" | "light" | "dark";
@@ -7,7 +7,7 @@ export type Density = "comfortable" | "compact";
 export type ModelTier = "haiku" | "sonnet" | "opus";
 /** Where model access comes from: an OpenAI-compatible gateway (LiteLLM), an Anthropic API key, or keys from Copper Cloud. */
 export type Lane = "gateway" | "anthropic" | "cloud";
-export type SecretName = "gatewayKey" | "anthropicKey" | "jevKey" | "cloudSession" | "cloudInstanceKey";
+export type SecretName = "gatewayKey" | "anthropicKey" | "jevKey" | "cloudSession" | "cloudInstanceKey" | "omegastarToken";
 
 export interface Settings {
   version: 1;
@@ -44,14 +44,23 @@ export interface Settings {
     fingerprint: string | null;
     account: { email: string; name: string } | null;
   };
+  omegastar: {
+    /** Read-only: set by signing in (os_sign_in / os_sign_in_key) and out. The server the sign-in belongs to. */
+    url: string; // default https://omegastar.exowatt.com (OMEGA_STAR_SERVER_URL overrides it at launch)
+    clientId: string | null; // the app's OAuth client on that server, registered once
+    account: { email: string; name: string; personId: string; keyId: string | null; via: string | null } | null;
+  };
   /** Read-only: which secrets are stored (in the OS keychain). */
   secrets: Record<SecretName, boolean>;
 }
 
 /** A deep partial for settings_set; unknown keys are refused, values are validated and clamped by Rust. */
 export type SettingsPatch = {
-  [K in keyof Omit<Settings, "version" | "secrets" | "cloud">]?: Partial<Settings[K]>;
+  [K in keyof Omit<Settings, "version" | "secrets" | "cloud" | "omegastar">]?: Partial<Settings[K]>;
 };
+
+/** Production Omegastar. */
+export const OMEGASTAR_URL = "https://omegastar.exowatt.com";
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -70,7 +79,8 @@ export const DEFAULT_SETTINGS: Settings = {
   jev: { enabled: true, endpoint: "https://api.typesafe.ai/v1/systemone", model: "jev-latest", maxActions: 60, maxSeconds: 180 },
   mcp: { enabled: true, port: 4124, announce: true },
   cloud: { url: null, fingerprint: null, account: null },
-  secrets: { gatewayKey: false, anthropicKey: false, jevKey: false, cloudSession: false, cloudInstanceKey: false },
+  omegastar: { url: OMEGASTAR_URL, clientId: null, account: null },
+  secrets: { gatewayKey: false, anthropicKey: false, jevKey: false, cloudSession: false, cloudInstanceKey: false, omegastarToken: false },
 };
 
 // ---------- validation (mirrors crates/omega-core/src/settings.rs: patch_schema / apply_patch) ----------
@@ -115,7 +125,7 @@ export const SETTINGS_SHAPE: Shape = {
   },
 };
 
-export const SECRET_NAMES: SecretName[] = ["gatewayKey", "anthropicKey", "jevKey", "cloudSession", "cloudInstanceKey"];
+export const SECRET_NAMES: SecretName[] = ["gatewayKey", "anthropicKey", "jevKey", "cloudSession", "cloudInstanceKey", "omegastarToken"];
 
 // No group in SETTINGS_SHAPE has a key called "type".
 const isLeaf = (s: Leaf | Shape): s is Leaf => typeof (s as Leaf).type === "string";
@@ -172,11 +182,17 @@ function merge(base: Record<string, unknown>, patch: Record<string, unknown>): R
   return out;
 }
 
+const READ_ONLY: [string, string][] = [
+  ["version", "version isn't a setting"],
+  ["secrets", "secrets are set with setSecret, one at a time"],
+  ["cloud", "cloud is set by pairing with Copper Cloud"],
+  ["omegastar", "omegastar is set by signing in to Omegastar (Settings › Account)"],
+];
+
 /** settings_set in the browser: the same rules as Rust (unknown keys refused, numbers clamped). Throws on a bad patch. */
 export function applyPatch(s: Settings, patch: unknown): Settings {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error('a settings patch is an object, e.g. {"appearance": {"theme": "dark"}}');
-  for (const k of ["version", "secrets", "cloud"])
-    if (k in (patch as object)) throw new Error(`${k}: ${k === "secrets" ? "secrets are set with setSecret, one at a time" : k === "cloud" ? "cloud is set by pairing with Copper Cloud" : "version isn't a setting"}`);
+  for (const [k, why] of READ_ONLY) if (k in (patch as object)) throw new Error(`${k}: ${why}`);
   const problems: string[] = [];
   const clean = check(SETTINGS_SHAPE, patch, "", problems);
   if (problems.length) throw new Error(problems.join("; "));
@@ -207,5 +223,10 @@ export function settingsFrom(raw: unknown): Settings {
   s = merge(s as unknown as Record<string, unknown>, lenient(SETTINGS_SHAPE, raw)) as unknown as Settings;
   const cloud = (raw as { cloud?: Settings["cloud"] }).cloud;
   if (cloud && typeof cloud === "object") s.cloud = { url: cloud.url ?? null, fingerprint: cloud.fingerprint ?? null, account: cloud.account ?? null };
+  const os = (raw as { omegastar?: Partial<Settings["omegastar"]> }).omegastar;
+  if (os && typeof os === "object") {
+    const url = typeof os.url === "string" && /^https?:\/\/[^/\s]/i.test(os.url) ? os.url : OMEGASTAR_URL;
+    s.omegastar = { url, clientId: os.clientId ?? null, account: os.account ?? null };
+  }
   return s;
 }

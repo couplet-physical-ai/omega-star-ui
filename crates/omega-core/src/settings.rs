@@ -1,11 +1,11 @@
 //! Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-//! server, Copper Cloud). Mirrors `app/src/omega/settings.ts` exactly (camelCase JSON, the same
+//! server, Copper Cloud, the Omegastar sign-in). Mirrors `app/src/omega/settings.ts` exactly (camelCase JSON, the same
 //! defaults and limits), stored as `settings.json` beside `session.json`.
 //!
 //! * [`Settings::apply_patch`] is `settings_set`: a deep merge where unknown keys are refused,
 //!   values are type-checked, enums checked, numbers clamped and URLs checked. `version`,
-//!   `secrets` and `cloud` aren't patchable (cloud is set by pairing, through
-//!   [`Settings::set_cloud`]).
+//!   `secrets`, `cloud` and `omegastar` aren't patchable (cloud is set by pairing, through
+//!   [`Settings::set_cloud`]; omegastar by signing in, through [`Settings::set_omegastar`]).
 //! * Secrets never live here: they go to the OS keychain through a [`Secrets`] store; settings
 //!   only carry `secrets.<name>: bool`.
 //! * [`patch_schema`] is the JSON Schema of a patch (the MCP tool `omega_settings_set` uses it);
@@ -24,7 +24,10 @@ use crate::store::write_atomic;
 pub const SETTINGS_FILE: &str = "settings.json";
 
 /// The secrets settings know about (stored in the keychain, never returned).
-pub const SECRET_NAMES: [&str; 5] = ["gatewayKey", "anthropicKey", "jevKey", "cloudSession", "cloudInstanceKey"];
+pub const SECRET_NAMES: [&str; 6] = ["gatewayKey", "anthropicKey", "jevKey", "cloudSession", "cloudInstanceKey", "omegastarToken"];
+
+/// Production Omegastar, the default `omegastar.url`.
+pub const OMEGASTAR_URL: &str = "https://omegastar.exowatt.com";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -138,6 +141,35 @@ pub struct CloudSettings {
     pub account: Option<CloudAccount>,
 }
 
+/// Who is signed in to Omegastar (from `/auth/me`; `keyId` to revoke the key on sign-out).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OmegastarAccount {
+    pub email: String,
+    pub name: String,
+    pub person_id: String,
+    #[serde(default)]
+    pub key_id: Option<String>,
+    /// `oauth_key` (signed in through the browser) or `personal_key` (pasted).
+    #[serde(default)]
+    pub via: Option<String>,
+}
+
+/// The Omegastar sign-in: the server it belongs to, the app's OAuth client there, the account.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OmegastarSettings {
+    pub url: String,
+    pub client_id: Option<String>,
+    pub account: Option<OmegastarAccount>,
+}
+
+impl Default for OmegastarSettings {
+    fn default() -> Self {
+        OmegastarSettings { url: OMEGASTAR_URL.into(), client_id: None, account: None }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretFlags {
@@ -146,6 +178,7 @@ pub struct SecretFlags {
     pub jev_key: bool,
     pub cloud_session: bool,
     pub cloud_instance_key: bool,
+    pub omegastar_token: bool,
 }
 
 impl SecretFlags {
@@ -156,6 +189,7 @@ impl SecretFlags {
             "jevKey" => self.jev_key = on,
             "cloudSession" => self.cloud_session = on,
             "cloudInstanceKey" => self.cloud_instance_key = on,
+            "omegastarToken" => self.omegastar_token = on,
             _ => {}
         }
     }
@@ -170,6 +204,7 @@ pub struct Settings {
     pub jev: JevSettings,
     pub mcp: McpSettings,
     pub cloud: CloudSettings,
+    pub omegastar: OmegastarSettings,
     /// Which secrets are stored. Filled in from the keychain, never saved as truth.
     pub secrets: SecretFlags,
 }
@@ -200,6 +235,7 @@ impl Default for Settings {
             },
             mcp: McpSettings { enabled: true, port: 4124, announce: true },
             cloud: CloudSettings::default(),
+            omegastar: OmegastarSettings::default(),
             secrets: SecretFlags::default(),
         }
     }
@@ -382,11 +418,12 @@ impl Settings {
         if !patch.is_object() {
             return Err(SettingsError("a settings patch is an object, e.g. {\"appearance\": {\"theme\": \"dark\"}}".into()));
         }
-        for k in ["version", "secrets", "cloud"] {
+        for k in ["version", "secrets", "cloud", "omegastar"] {
             if patch.get(k).is_some() {
                 let why = match k {
                     "secrets" => "secrets are set with secret_set / omega_secret_set, one at a time",
                     "cloud" => "cloud is set by pairing with Copper Cloud",
+                    "omegastar" => "omegastar is set by signing in to Omegastar (Settings › Account)",
                     _ => "version isn't a setting",
                 };
                 return Err(SettingsError(format!("{k}: {why}")));
@@ -403,7 +440,8 @@ impl Settings {
     }
 
     /// Settings from whatever JSON a file held: unknown keys and bad values dropped (a newer or
-    /// older build wrote them), the rest validated as for a patch; `cloud` taken if well-formed.
+    /// older build wrote them), the rest validated as for a patch; `cloud` and `omegastar` taken
+    /// if well-formed.
     pub fn from_json_lenient(raw: &Value) -> Settings {
         let mut s = Settings::default();
         let mut ignored = Vec::new();
@@ -418,12 +456,20 @@ impl Settings {
         if let Some(c) = raw.get("cloud").and_then(|c| serde_json::from_value::<CloudSettings>(c.clone()).ok()) {
             s.cloud = c;
         }
+        if let Some(o) = raw.get("omegastar").and_then(|o| serde_json::from_value::<OmegastarSettings>(o.clone()).ok()) {
+            s.omegastar = OmegastarSettings { url: if valid_url(&o.url) { o.url } else { OMEGASTAR_URL.into() }, ..o };
+        }
         s
     }
 
     /// Set by pairing (not patchable from the UI or MCP).
     pub fn set_cloud(&mut self, cloud: CloudSettings) {
         self.cloud = cloud;
+    }
+
+    /// Set by signing in or out of Omegastar (not patchable from the UI or MCP).
+    pub fn set_omegastar(&mut self, omegastar: OmegastarSettings) {
+        self.omegastar = omegastar;
     }
 }
 
@@ -542,7 +588,9 @@ mod tests {
         assert_eq!(v["jev"], json!({"enabled": true, "endpoint": "https://api.typesafe.ai/v1/systemone", "model": "jev-latest", "maxActions": 60, "maxSeconds": 180}));
         assert_eq!(v["mcp"], json!({"enabled": true, "port": 4124, "announce": true}));
         assert_eq!(v["cloud"], json!({"url": null, "fingerprint": null, "account": null}));
+        assert_eq!(v["omegastar"], json!({"url": "https://omegastar.exowatt.com", "clientId": null, "account": null}));
         assert_eq!(v["secrets"]["cloudInstanceKey"], false);
+        assert_eq!(v["secrets"]["omegastarToken"], false);
     }
 
     #[test]
@@ -568,6 +616,8 @@ mod tests {
             json!({"jev": {"model": "  "}}),
             json!({"secrets": {"jevKey": true}}),
             json!({"cloud": {"url": "https://x"}}),
+            json!({"omegastar": {"url": "https://x"}}),
+            json!({"omegastar": {"account": null}}),
             json!({"version": 2}),
             json!("dark"),
         ] {
@@ -594,6 +644,7 @@ mod tests {
             walk(&schema["properties"][top], &v[top], top);
         }
         assert!(schema["properties"]["secrets"].is_null());
+        assert!(schema["properties"]["omegastar"].is_null());
     }
 
     #[test]
@@ -612,6 +663,7 @@ mod tests {
         assert_eq!(back.mcp.port, 4200);
         assert_eq!(back.cloud.url.as_deref(), Some("https://cloud"));
         assert!(!back.secrets.jev_key);
+        omegastar_round_trips(&st);
         // A file from another build: unknown and bad values are dropped, the rest kept.
         std::fs::write(st.path(), r#"{"appearance": {"theme": "sepia", "density": "compact", "future": 1}, "later": {}}"#).unwrap();
         let l = st.load();
@@ -619,6 +671,26 @@ mod tests {
         assert_eq!(l.appearance.density, Density::Compact);
         std::fs::write(st.path(), "not json").unwrap();
         assert_eq!(st.load(), Settings::default());
+    }
+
+    fn omegastar_round_trips(st: &SettingsStore) {
+        let mut s = st.load();
+        let account = OmegastarAccount {
+            email: "ada@exowatt.com".into(),
+            name: "Ada".into(),
+            person_id: "p1".into(),
+            key_id: Some("k1".into()),
+            via: Some("oauth_key".into()),
+        };
+        s.set_omegastar(OmegastarSettings { url: "http://localhost:8080".into(), client_id: Some("c1".into()), account: Some(account) });
+        st.save(&s).unwrap();
+        let raw: Value = serde_json::from_slice(&std::fs::read(st.path()).unwrap()).unwrap();
+        assert_eq!(raw["omegastar"]["account"]["personId"], "p1");
+        assert_eq!(st.load().omegastar, s.omegastar);
+        // A damaged url falls back to production; the rest is kept.
+        let l = Settings::from_json_lenient(&json!({"omegastar": {"url": "nope", "clientId": "c2", "account": null}}));
+        assert_eq!((l.omegastar.url.as_str(), l.omegastar.client_id.as_deref()), (OMEGASTAR_URL, Some("c2")));
+        assert_eq!(Settings::from_json_lenient(&json!({"omegastar": 3})).omegastar, OmegastarSettings::default());
     }
 
     #[test]
@@ -630,6 +702,8 @@ mod tests {
         assert!(secret_flags(&m).jev_key);
         m.set_secret("jevKey", None).unwrap();
         assert!(!secret_flags(&m).jev_key);
-        assert!(known_secret("anthropicKey") && !known_secret("password"));
+        assert!(known_secret("anthropicKey") && known_secret("omegastarToken") && !known_secret("password"));
+        m.set_secret("omegastarToken", Some("os_x")).unwrap();
+        assert!(secret_flags(&m).omegastar_token);
     }
 }
