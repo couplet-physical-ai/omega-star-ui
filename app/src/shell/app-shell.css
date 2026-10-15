@@ -30,24 +30,20 @@
     linear-gradient(90deg, var(--gal-ink) 1px, transparent 1px),
     linear-gradient(var(--gal-ink-2) 1px, transparent 1px),
     linear-gradient(90deg, var(--gal-ink-2) 1px, transparent 1px),
-    radial-gradient(1.3px 1.3px at 31px 47px, rgba(255, 255, 255, 0.85), transparent 70%),
-    radial-gradient(1px 1px at 113px 19px, rgba(255, 255, 255, 0.55), transparent 70%),
-    radial-gradient(1px 1px at 71px 151px, rgba(255, 210, 210, 0.6), transparent 70%),
-    radial-gradient(0.8px 0.8px at 211px 97px, rgba(200, 215, 255, 0.55), transparent 70%),
-    radial-gradient(1.6px 1.6px at 157px 283px, rgba(255, 255, 255, 0.5), transparent 70%),
-    radial-gradient(140% 55% at 0% 100%, rgba(255, 99, 99, 0.30), transparent 62%),
-    radial-gradient(90% 40% at 30% 85%, rgba(255, 46, 78, 0.16), transparent 70%),
-    radial-gradient(70% 45% at 0% 35%, color-mix(in srgb, var(--tint) 20%, transparent), transparent 70%),
-    radial-gradient(80% 50% at 100% 0%, rgba(87, 120, 255, 0.13), transparent 62%),
-    radial-gradient(60% 30% at 80% 45%, rgba(138, 18, 35, 0.22), transparent 70%),
+    var(--gal-stars, none),
+    var(--gal-clouds, none),
+    radial-gradient(70% 45% at 0% 35%, color-mix(in srgb, var(--tint) 18%, transparent), transparent 70%),
+    radial-gradient(80% 50% at 100% 0%, rgba(87, 120, 255, 0.10), transparent 62%),
     linear-gradient(180deg,
       color-mix(in srgb, #0b0d17 var(--gal-a), transparent),
       color-mix(in srgb, #07080a var(--gal-a), transparent) 55%,
       color-mix(in srgb, #12070a var(--gal-a), transparent));
   background-size:
     auto, 120px 120px, 120px 120px, 24px 24px, 24px 24px,
-    173px 173px, 241px 241px, 211px 211px, 293px 331px, 359px 409px,
-    100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    520px 1100px, 520px 100%,
+    100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, repeat, repeat, repeat, repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, left bottom, 0 0, 0 0, 0 0;
 }
 :root[data-chrome="galactic"][data-glass="on"] .shell { --gal-a: var(--glass-a, 60%); background-color: var(--side-bg); }
 :root[data-chrome="galactic"] .sidebar,
