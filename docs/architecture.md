@@ -138,7 +138,8 @@ camera.
 
 ## Connections (Omegastar and a site's EMS)
 
-The Deployment space's Commission and Sites pages talk to two outside services. The webview can't
+The Deployment space's Commission and Sites pages talk to two outside services (Inventory reads and
+counts Omegastar's stock the same way). The webview can't
 call them itself (Omegastar sends no CORS headers, a site EMS is often `https://<ip>` with its own
 certificate, and keys stay in the keychain), so Rust carries the calls
 (`app/src-tauri/src/connections.rs`, pure helpers in `crates/omega-core/src/connect.rs`):
@@ -214,6 +215,35 @@ examples, scenario `p3-qr-sim`. It has two sites and eight P3-QRSIM units, and e
 one path: clean, already enrolled, a timeout that a Retry clears, a 409 `endpoint_taken`, retired,
 a PLC slow to come online (online on the second check), wrong site, and unknown. Its state lives in localStorage
 `omega.commission.demo.v1`, and the page wears a Demo badge.
+
+### Inventory (`app/src/pages/sheets/inventory/`)
+
+**`inventory.sheet`** reads Omegastar once Settings › Connections has its URL and key
+(`omegastar.ts`; `commission.mode` applies the same way: demo keeps the sample, live forces
+Omegastar). Without them, or in a browser, it shows the generated sample (`data.ts`) with its
+"Sample data" pill; live it wears "Live · Omegastar <host>".
+
+| Reads (all paged by `next_cursor`, 200 a page) | Used for |
+|---|---|
+| `GET /api/v1/stock-levels` (non-zero) | one row per part, location and lot; a serialized part's units at one location share a row |
+| `GET /api/v1/parts` | part no., name (Description), `part_class` (category), `attrs.uom`, `attrs.reorder_point`; a part with a reorder point and no stock gets an Out row |
+| `GET /api/v1/locations` | bin = the location's code, warehouse = the top of its parent chain |
+| `GET /api/v1/lots` | lot code and status (shown when not `received`) |
+| `GET /api/v1/scans` (newest 1,000) | RFID last seen: the lot's (or serials') newest scan, by `meta.agent`, else the agent's name |
+| `GET /api/v1/agents` | names for scans without `meta.agent` |
+
+- Reserved is — (Omegastar has no reservations), so Available = On hand. Status compares the
+  part's total across locations with its reorder point.
+- Search, filters and sort run in the page over the whole set (the API has no search for stock).
+- **Editing On hand records a count**: the page reads the lot's level at that location now
+  (`GET /stock-levels?lot_id&location_id`), then posts `POST /api/v1/stock-moves {id: <UUIDv7>,
+  kind: "adjust", lot_id, qty: |difference|, to_location_id (more) | from_location_id (fewer),
+  reference: "cycle-count · Omega Star Inventory: counted N, was M"}`, the same shape Omegastar's
+  own demo uses for a cycle count. The stock never gets a number written over it.
+- Serialized rows and Out rows without stock are read-only (each unit moves on its own; stock
+  arrives with a receive move). Import is off live; Export adds a Lot column.
+- A failed read shows the error's message, code and hint with Retry and Settings › Connections.
+- The page and its tools share one in-memory copy, so a tool's count shows on an open page.
 
 ## MCP server
 

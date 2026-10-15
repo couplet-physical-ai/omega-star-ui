@@ -139,6 +139,18 @@ The pages label their controls (`aria-label`s on Commission, Camera, Retry from 
 through, each sample, each unit row and "Commission <serial>"), so `page_snapshot` and Jev can
 drive them as well.
 
+### Inventory tools
+
+From `app/src/pages/sheets/tools.ts`. They use the page's source: Omegastar when Settings ›
+Connections has its URL and key (any tab, or none, sees the same rows), else the tab's sample
+rows. Every result says `source: "omegastar" | "sample"` (and `server`, the host, when live).
+
+| Tool | Acts | Does |
+|---|---|---|
+| `inventory_query {search?, status?, warehouse \| location?, sort?, desc?, limit?}` | no | the rows as the page filters and sorts them. Live rows are Omegastar's stock levels (part, location, lot) and also carry `warehouse`, `bin`, `lot`, `lotStatus`, `partOnHand` and `countable`; `location` may be a bin code |
+| `inventory_update {part, onHand?, reorder?, location?, lot?}` or `{updates: [...]}` | yes | sample: sets the numbers (all or nothing). **Live: `onHand` is a count, recorded as an `adjust` stock move** for the difference from Omegastar's quantity now, never written over it; a part in several places needs `location` (bin or warehouse) and/or `lot`; serialized rows refuse. `reorder` PATCHes the part's `attrs.reorder_point`. Updates are all checked first, then recorded one by one; the result lists the `moves` |
+| `inventory_export {path?, …filters}` | yes | the export table as CSV, or an .xlsx/.csv file; live adds a Lot column |
+
 ## Drivers (who is driving)
 
 Rust tracks drivers in the registry wrapper (`omega_mcp::DriverTracker`) and emits the `driver` event:

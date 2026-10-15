@@ -26,6 +26,9 @@ vi.mock("../../omega/store", async (orig) => {
 
 const desk = vi.hoisted(() => ({ isDesktop: false, files: new Map<string, Uint8Array>() }));
 vi.mock("../../omega", () => ({
+  get isDesktop() {
+    return desk.isDesktop;
+  },
   omega: {
     get isDesktop() {
       return desk.isDesktop;
@@ -36,6 +39,12 @@ vi.mock("../../omega", () => ({
     },
   },
 }));
+
+// No Omegastar key: Inventory runs on its sample (inventory/omegastar.test.tsx covers Omegastar).
+vi.mock("../../shell/agent/api", async () => {
+  const { DEFAULT_SETTINGS } = await import("../../omega/settings");
+  return { agentApi: { isDesktop: false, settings: async () => structuredClone(DEFAULT_SETTINGS), setSettings: async () => null, onSettings: () => () => {} } };
+});
 
 // pages/tools.ts pulls in every page's tools; the sheets tools only need TAB_ARG from it.
 vi.mock("../tools", () => ({ TAB_ARG: { type: "string", description: "tab id" } }));
@@ -339,7 +348,7 @@ describe("inventory tools", () => {
     await expect(run("inventory_export", { path: "/tmp/inv.pdf" }, ctx)).rejects.toThrow(/\.xlsx or \.csv/);
     desk.isDesktop = true;
     const x = await run("inventory_export", { path: "/tmp/inv.xlsx" }, ctx);
-    expect(x).toEqual({ tab: "t-inv", path: "/tmp/inv.xlsx", rows: 300 });
+    expect(x).toEqual({ tab: "t-inv", source: "sample", path: "/tmp/inv.xlsx", rows: 300 });
     const bytes = desk.files.get("/tmp/inv.xlsx")!;
     expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]); // a zip
     await run("inventory_export", { path: "/tmp/inv.csv", search: "lens" }, ctx);

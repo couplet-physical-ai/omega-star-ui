@@ -62,6 +62,15 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
     `p3-qr-sim`.
   - The guide is in the app (Guide, or the "Enrollment → EMS" goal); the flow is in
     [`docs/architecture.md`](docs/architecture.md#connections-omegastar-and-a-sites-ems).
+- **Inventory from Omegastar** (Procurement › Inventory): with the Omegastar URL and key in
+  Settings › Connections, the page shows Omegastar's stock levels (one row per part, location and
+  lot, with the last RFID sighting) under a "Live · Omegastar <host>" pill, and editing On hand
+  records a cycle count as an `adjust` stock move instead of overwriting the number. Without
+  them (or in a browser) it shows the sample data as before. `inventory_query`,
+  `inventory_update` and `inventory_export` use the same source. See
+  [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
+- **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
+  requests (sample data) and says so.
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
 
 (⌘ is Ctrl on Windows and Linux. All shortcuts are in Settings.)
@@ -156,7 +165,10 @@ git tag v0.1.1 && git push origin v0.1.1
 ## Next
 
 - Copper Cloud sync for spaces and canvases (the copper-cloud protocol is reusable as is).
-- NetSuite, Zip and Windchill behind the inventory, PO and CAD pages instead of sample data.
+- A purchasing area in Omegastar for the PO page (it has none yet; the page keeps local
+  requests), and Windchill behind the CAD page.
+- Inventory: reservations (Omegastar has none, so Reserved shows —), counting serialized units
+  per serial, and receiving stock from the page.
 - SolidWorks hand-off: open from Windchill in SolidWorks, watch the file, push back; the
   eDrawings control in a pane on Windows.
 - Isaac Sim viewports over Kit's WebRTC stream, behind an internal proxy.

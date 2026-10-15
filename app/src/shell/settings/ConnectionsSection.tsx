@@ -10,6 +10,7 @@ import type { CommissionMode, SiteAuth } from "../../omega/settings";
 import { useSettings } from "../agent/store";
 import { Callout, SecretField, Segmented, TextField, Toggle } from "../agent/SettingsKit";
 import { effectiveMode, liveGaps } from "../../pages/commission/runtime";
+import { inventorySource, omegastarGaps } from "../../pages/sheets/inventory/omegastar";
 
 const MODES: { id: CommissionMode; title: string }[] = [
   { id: "auto", title: "Auto" },
@@ -104,7 +105,7 @@ export function ConnectionsSection() {
   return (
     <div className="ag-set cx" aria-label="Connections settings">
       <p className="ag-set-hint">
-        Deployment › Commission and Sites call Omegastar and a site's EMS from this machine. Keys stay in the {isDesktop ? "keychain" : "browser's memory"}, never on screen.
+        Deployment › Commission and Sites call Omegastar and a site's EMS from this machine; Procurement › Inventory reads Omegastar's stock. Keys stay in the {isDesktop ? "keychain" : "browser's memory"}, never on screen.
       </p>
 
       <Segmented label="Mode" value={s.commission.mode} options={MODES} onChange={(m) => patch({ commission: { mode: m } })} />
@@ -113,6 +114,11 @@ export function ConnectionsSection() {
         {mode === "demo" && s.commission.mode === "auto" && gaps.length > 0 && <>: live needs {gaps.join(", ")}.</>}
         {mode === "demo" && s.commission.mode === "demo" && <>: a simulated Omegastar and site EMS (scenario p3-qr-sim).</>}
         {mode === "live" && s.commission.mode === "live" && gaps.length > 0 && <>, though {gaps.join(", ")} {gaps.length === 1 ? "is" : "are"} missing.</>}
+      </p>
+      <p className="ag-set-hint cx-mode">
+        Inventory: <b>{inventorySource(s) === "live" ? "Omegastar" : "sample data"}</b>
+        {inventorySource(s) === "sample" && s.commission.mode !== "demo" && omegastarGaps(s).length > 0 && <> (needs {omegastarGaps(s).join(", ")})</>}
+        {inventorySource(s) === "live" && <>: an On hand edit records an adjust stock move</>}.
       </p>
 
       <h3>Omegastar</h3>

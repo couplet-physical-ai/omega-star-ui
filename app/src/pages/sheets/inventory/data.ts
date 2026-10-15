@@ -1,5 +1,6 @@
 // Inventory rows, NetSuite-shaped (item, location/bin, on hand, committed, reorder point) plus
-// the RFID sighting from the robots. Sample data, generated deterministically.
+// the RFID sighting from the robots. Sample data, generated deterministically; live rows come
+// from Omegastar (./omegastar.ts) in the same shape.
 
 export type Status = "OK" | "Low" | "Out";
 
@@ -16,9 +17,27 @@ export interface Item {
   /** ISO time the RFID tag was last read, and by what. */
   rfidAt: string;
   rfidBy: string;
-  source: "NetSuite";
-  /** Changed here, not yet synced back (there is no sync in this MVP). */
+  source: "NetSuite" | "Omegastar";
+  /** Changed here, not yet synced back (sample data only: there is no sync for it). */
   edited?: boolean;
+  /** A unique row id when a part sits in several places (live rows); else the part number is the key. */
+  key?: string;
+  /** The lot code, or "N serials" for a serialized part's units at one location (live rows). */
+  lot?: string;
+  /** On hand minus reserved for the part across every location (live rows: the reorder point is per part). */
+  partOnHand?: number;
+  /** Where the row lives in Omegastar (live rows). */
+  live?: LiveRef;
+}
+
+export interface LiveRef {
+  partId: string;
+  locationId: string | null;
+  lotId: string | null;
+  serialIds: string[];
+  lotStatus: string | null;
+  /** Why On hand can't be counted on this row, or null when it can (a lot at a location). */
+  readOnly: string | null;
 }
 
 export const available = (it: Item) => it.onHand - it.reserved;
@@ -26,11 +45,14 @@ export const available = (it: Item) => it.onHand - it.reserved;
 export function statusOf(it: Item): Status {
   const a = available(it);
   if (it.onHand <= 0 || a <= 0) return "Out";
-  if (a <= it.reorder) return "Low";
+  if ((it.partOnHand ?? a) <= it.reorder) return "Low";
   return "OK";
 }
 
 export const location = (it: Item) => `${it.warehouse} · ${it.bin}`;
+
+/** The warehouses in these rows, in first-seen order. */
+export const warehousesOf = (items: Item[]) => [...new Set(items.map((it) => it.warehouse))];
 
 // ---------- sample ----------
 
@@ -164,7 +186,8 @@ export function view(items: Item[], f: Filter, sort: { key: SortKey; dir: 1 | -1
         it.part.toLowerCase().includes(q) ||
         it.desc.toLowerCase().includes(q) ||
         it.category.toLowerCase().includes(q) ||
-        location(it).toLowerCase().includes(q)),
+        location(it).toLowerCase().includes(q) ||
+        (it.lot ?? "").toLowerCase().includes(q)),
   );
   if (sort) {
     const { key, dir } = sort;
@@ -172,7 +195,7 @@ export function view(items: Item[], f: Filter, sort: { key: SortKey; dir: 1 | -1
       const x = sortValue(a, key);
       const y = sortValue(b, key);
       const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
-      return c * dir || a.part.localeCompare(b.part);
+      return c * dir || a.part.localeCompare(b.part) || location(a).localeCompare(location(b), undefined, { numeric: true }) || (a.lot ?? "").localeCompare(b.lot ?? "");
     });
   }
   return out;
@@ -205,9 +228,11 @@ export const HEADERS = [
   "Source",
 ];
 
+/** The export table (header row first); live rows add a Lot column at the end. */
 export function toRows(items: Item[]): (string | number)[][] {
+  const lots = items.some((it) => it.lot !== undefined);
   return [
-    HEADERS,
+    lots ? [...HEADERS, "Lot"] : HEADERS,
     ...items.map((it) => [
       it.part,
       it.desc,
@@ -223,6 +248,7 @@ export function toRows(items: Item[]): (string | number)[][] {
       it.rfidAt.replace("T", " ").slice(0, 16) + "Z",
       it.rfidBy,
       it.source + (it.edited ? " (edited)" : ""),
+      ...(lots ? [it.lot ?? ""] : []),
     ]),
   ];
 }

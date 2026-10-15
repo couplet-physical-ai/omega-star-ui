@@ -7,6 +7,10 @@
 .po-select { width: 150px; }
 .po .toolbar > .pill { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 
+.po-note {
+  flex: none; margin: 0; padding: 6px var(--s-3); font-size: var(--fs-sm); color: var(--ink-2);
+  border-bottom: var(--hair) solid var(--line); background: var(--panel-2);
+}
 .po-pipeline {
   flex: none; display: flex; align-items: stretch; gap: 0; padding: var(--s-3);
   border-bottom: var(--hair) solid var(--line); background: var(--bg); overflow-x: auto;

@@ -194,6 +194,10 @@ export default function OrdersPage({ tab, setParams }: PageProps) {
         </button>
       </div>
 
+      <p className="po-note" role="note">
+        Purchasing isn't in Omegastar yet — local requests
+      </p>
+
       <div className="po-pipeline" role="group" aria-label="Pipeline">
         {summary
           .filter((s) => s.status !== "rejected")

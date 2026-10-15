@@ -140,6 +140,11 @@ describe("model", () => {
 });
 
 describe("OrdersPage", () => {
+  it("says purchasing stays local (Omegastar has no purchasing area)", async () => {
+    await mount();
+    expect(screen.getByRole("note").textContent).toBe("Purchasing isn't in Omegastar yet — local requests");
+  });
+
   it("renders the sample rows and the pipeline strip", async () => {
     await mount();
     expect(bodyRows()).toHaveLength(40);

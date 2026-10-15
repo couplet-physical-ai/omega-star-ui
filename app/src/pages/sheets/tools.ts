@@ -2,6 +2,7 @@
 // (inventory.sheet) and Purchase orders (procurement.orders). They work on each tab's stored
 // data ("<kind>/<tab id>"), with the same sample fallback the page shows when nothing is
 // stored, and reuse the pages' own model helpers so results match what the person sees.
+// Inventory reads and writes Omegastar instead once Settings › Connections has it (see below).
 //
 // `tab: TAB_ARG` is a getter in every schema: pages/tools.ts imports this module before its own
 // `export const TAB_ARG` runs (an import cycle), so reading it while this module evaluates
@@ -24,7 +25,9 @@ import {
   type WorkbookDoc,
 } from "./workbook/model";
 import { encodeCsv, tableToXlsx } from "./workbook/xlsx";
-import { available, location, sampleItems, statusOf, toRows, view, type Item, type SortKey as InvSortKey, type Status as InvStatus } from "./inventory/data";
+import { available, location, sampleItems, statusOf, toRows, view, warehousesOf, type Item, type SortKey as InvSortKey, type Status as InvStatus } from "./inventory/data";
+import { explain, inventorySource, liveInventory, omegastarCall, omegastarHost, patchLive, recordCount, rowKey, setReorderPoint } from "./inventory/omegastar";
+import { agentApi } from "../../shell/agent/api";
 import {
   ALL_STATUSES,
   STATUS_LABEL,
@@ -417,6 +420,9 @@ const sheetAddSheet: PageTool = {
 };
 
 // ---------- inventory.sheet ----------
+// Two sources, as the page: Omegastar when Settings › Connections has a URL and key (the system
+// of record; any open Inventory tab shows the same rows), else the tab's sample rows. In live
+// mode inventory_update records counts as adjust stock moves, never overwriting a number.
 
 interface InvSaved {
   version: 1;
@@ -428,10 +434,33 @@ async function loadItems(key: string): Promise<Item[]> {
   return s?.version === 1 && Array.isArray(s.items) ? s.items : sampleItems();
 }
 
+interface InvSource {
+  live: boolean;
+  server: string;
+  host: string;
+}
+
+async function invSource(): Promise<InvSource> {
+  const s = await agentApi.settings().catch(() => null);
+  return { live: inventorySource(s) === "live", server: s?.omegastar.url ?? "", host: omegastarHost(s) };
+}
+
+/** Omegastar's rows (a read at most a few seconds old), with the page's error shape. */
+async function liveItems(src: InvSource, maxAgeMs = 3_000): Promise<Item[]> {
+  try {
+    return (await liveInventory({ server: src.server, maxAgeMs })).items;
+  } catch (e) {
+    const err = explain(e);
+    throw new Error(`Omegastar (${src.host}): ${err.message}${err.status ? ` (${err.status} ${err.code})` : ` (${err.code})`}${err.hint ? `. ${err.hint}` : ""}`);
+  }
+}
+
+const sourceInfo = (src: InvSource) => (src.live ? { source: "omegastar", server: src.host } : { source: "sample" });
+
 const INV_SORT: InvSortKey[] = ["part", "desc", "location", "onHand", "reserved", "available", "reorder", "status", "rfidAt", "source"];
 const INV_STATUS: InvStatus[] = ["OK", "Low", "Out"];
 /** The page's export column widths (InventoryPage exportXlsx). */
-const INV_WIDTHS = [130, 280, 130, 130, 80, 70, 70, 70, 90, 50, 60, 140, 110, 120];
+const INV_WIDTHS = [130, 280, 130, 130, 80, 70, 70, 70, 90, 50, 60, 140, 110, 120, 130];
 
 const invRow = (it: Item) => ({
   part: it.part,
@@ -447,12 +476,23 @@ const invRow = (it: Item) => ({
   rfidAt: it.rfidAt,
   rfidBy: it.rfidBy,
   ...(it.edited ? { edited: true } : {}),
+  ...(it.live
+    ? {
+        warehouse: it.warehouse,
+        bin: it.bin,
+        lot: it.lot ?? null,
+        lotStatus: it.live.lotStatus,
+        partOnHand: it.partOnHand,
+        countable: !it.live.readOnly,
+        ...(it.live.readOnly ? { why: it.live.readOnly } : {}),
+      }
+    : {}),
 });
 
 const INV_FILTER_PROPS = {
-  search: { type: "string", description: "Matches part no., description, category or location (case-insensitive substring)." },
-  status: { type: "string", enum: INV_STATUS, description: "OK, Low (available ≤ reorder point) or Out (nothing available)." },
-  warehouse: { type: "string", description: 'A warehouse, e.g. "Hondo WH-A" (exact name, case-insensitive). Alias: location.' },
+  search: { type: "string", description: "Matches part no., description, category, location or lot (case-insensitive substring)." },
+  status: { type: "string", enum: INV_STATUS, description: "OK, Low (available ≤ reorder point; live: the part's total across locations) or Out (nothing available)." },
+  warehouse: { type: "string", description: 'A warehouse, e.g. "Hondo WH-A" (exact name, case-insensitive). Alias: location. Live, a bin code (e.g. "WH-AUS-03") also works.' },
   location: { type: "string", description: "Same as warehouse." },
   sort: { type: "string", enum: INV_SORT, description: "Sort column. Default: status (Out, Low, OK), then part." },
   desc: { type: "boolean", description: "Sort descending." },
@@ -464,22 +504,41 @@ function invView(items: Item[], args: Args): Item[] {
   if (status !== undefined && status !== "" && !INV_STATUS.includes(status as InvStatus))
     throw new Error(`status must be one of ${INV_STATUS.join(", ")}`);
   let warehouse = (optString(args, "warehouse") ?? optString(args, "location") ?? "").trim();
+  let bin = "";
   if (warehouse) {
-    const known = [...new Set(items.map((it) => it.warehouse))];
+    const known = warehousesOf(items);
     const hit = known.find((w) => w.toLowerCase() === warehouse.toLowerCase());
-    if (!hit) throw new Error(`No warehouse "${warehouse}"; the warehouses: ${known.map((w) => `"${w}"`).join(", ")}`);
-    warehouse = hit;
+    const binHit = items.find((it) => it.live && it.bin.toLowerCase() === warehouse.toLowerCase())?.bin;
+    if (!hit && !binHit) throw new Error(`No warehouse "${warehouse}"; the warehouses: ${known.map((w) => `"${w}"`).join(", ")}`);
+    if (hit) warehouse = hit;
+    else [bin, warehouse] = [binHit!, ""];
   }
   const sortKey = optString(args, "sort") ?? "status";
   if (!INV_SORT.includes(sortKey as InvSortKey)) throw new Error(`sort must be one of ${INV_SORT.join(", ")}`);
   const dir: 1 | -1 = args.desc === true ? -1 : 1;
-  return view(items, { q: optString(args, "search") ?? "", warehouse, status: (status ?? "") as InvStatus | "" }, { key: sortKey as InvSortKey, dir });
+  const out = view(items, { q: optString(args, "search") ?? "", warehouse, status: (status ?? "") as InvStatus | "" }, { key: sortKey as InvSortKey, dir });
+  return bin ? out.filter((it) => it.bin === bin) : out;
+}
+
+/** The tab (sample: required, its rows are its own; live: optional, every tab shows Omegastar). */
+async function invTab(ctx: ToolContext, src: InvSource, args: Args): Promise<Tab | null> {
+  if (!src.live) return readTab(ctx, INV, "Inventory", args);
+  return ctx.findTab(INV, optString(args, "tab"));
+}
+
+async function invItems(ctx: ToolContext, args: Args): Promise<{ src: InvSource; tab: Tab | null; items: Item[] }> {
+  const src = await invSource();
+  const tab = await invTab(ctx, src, args);
+  if (src.live) return { src, tab, items: await liveItems(src) };
+  await store.sync();
+  return { src, tab, items: await loadItems(`${INV}/${tab!.id}`) };
 }
 
 const inventoryQuery: PageTool = {
   name: "inventory_query",
   description:
-    "Searches the Inventory page's parts (filtered and sorted as the page does): returns {total, matched, shown, rows: [{part, desc, category, location, onHand, reserved, available, reorder, uom, status, rfidAt, rfidBy}]}, plus the status counts and warehouse names. Default 50 rows, at most 500.",
+    "Searches the Inventory page's rows (filtered and sorted as the page does): returns {source: omegastar|sample, total, matched, shown, rows: [{part, desc, category, location, onHand, reserved, available, reorder, uom, status, rfidAt, rfidBy}]}, plus the status counts and warehouse names. " +
+    "With an Omegastar URL and key in Settings › Connections the rows are Omegastar's stock levels (one per part, location and lot; serialized units at one location share a row) and also carry warehouse, bin, lot, lotStatus, partOnHand and countable; reserved is 0 (Omegastar has no reservations). Default 50 rows, at most 500.",
   inputSchema: {
     type: "object",
     properties: {
@@ -494,20 +553,19 @@ const inventoryQuery: PageTool = {
   acts: false,
   kinds: [INV],
   async run(args, ctx) {
-    const t = await readTab(ctx, INV, "Inventory", args);
     const limit = limitOf(args, 50, 500);
-    await store.sync();
-    const items = await loadItems(`${INV}/${t.id}`);
+    const { src, tab, items } = await invItems(ctx, args);
     const rows = invView(items, args);
     const counts: Record<InvStatus, number> = { OK: 0, Low: 0, Out: 0 };
     for (const it of rows) counts[statusOf(it)]++;
     return {
-      tab: t.id,
+      tab: tab?.id ?? null,
+      ...sourceInfo(src),
       total: items.length,
       matched: rows.length,
       shown: Math.min(limit, rows.length),
       counts,
-      warehouses: [...new Set(items.map((it) => it.warehouse))],
+      warehouses: warehousesOf(items),
       rows: rows.slice(0, limit).map(invRow),
     };
   },
@@ -517,6 +575,8 @@ interface InvUpdate {
   part: string;
   onHand?: number;
   reorder?: number;
+  location?: string;
+  lot?: string;
 }
 
 function parseInvUpdate(u: unknown, where: string): InvUpdate {
@@ -529,15 +589,97 @@ function parseInvUpdate(u: unknown, where: string): InvUpdate {
     if (n < 0) throw new Error(`${where}: ${name} must be a number ≥ 0`);
     return Math.round(n * 1000) / 1000; // as the page rounds On hand
   };
-  const out: InvUpdate = { part: o.part.trim(), onHand: qty(o.onHand, "onHand"), reorder: qty(o.reorder, "reorder") };
+  const text = (v: unknown, name: string) => {
+    if (v === undefined || v === null || v === "") return undefined;
+    if (typeof v !== "string") throw new Error(`${where}: ${name} must be a string`);
+    return v.trim();
+  };
+  const out: InvUpdate = { part: o.part.trim(), onHand: qty(o.onHand, "onHand"), reorder: qty(o.reorder, "reorder"), location: text(o.location, "location"), lot: text(o.lot, "lot") };
   if (out.onHand === undefined && out.reorder === undefined) throw new Error(`${where}: give onHand and/or reorder`);
   return out;
+}
+
+function parseInvUpdates(args: Args): InvUpdate[] {
+  const ups: InvUpdate[] = [];
+  if (args.part !== undefined) ups.push(parseInvUpdate(args, "part"));
+  else if (args.onHand !== undefined || args.reorder !== undefined) throw new Error("part (the part number to change) is required");
+  if (args.updates !== undefined) {
+    if (!Array.isArray(args.updates)) throw new Error("updates must be an array of {part, onHand?, reorder?}");
+    args.updates.forEach((u, i) => ups.push(parseInvUpdate(u, `updates[${i}]`)));
+  }
+  if (!ups.length) throw new Error("Give part (with onHand and/or reorder) or updates: [{part, onHand?, reorder?}]");
+  return ups;
+}
+
+const where = (it: Item) => `${it.bin}${it.lot ? ` (${it.lot})` : ""}`;
+
+/** The one live row an onHand count is for: the part, narrowed by location (warehouse or bin) and lot. */
+export function pickLiveRow(items: Item[], u: InvUpdate): Item {
+  const lc = (s: string) => s.toLowerCase();
+  const ofPart = items.filter((it) => lc(it.part) === lc(u.part));
+  if (!ofPart.length) throw new Error(`Unknown part: ${u.part} (inventory_query searches parts)`);
+  const loc = u.location ? lc(u.location) : "";
+  const hits = ofPart.filter((it) => (!loc || lc(it.bin) === loc || lc(it.warehouse) === loc) && (!u.lot || lc(it.lot ?? "") === lc(u.lot)));
+  if (hits.length === 1) {
+    if (hits[0].live?.readOnly) throw new Error(`${u.part} at ${where(hits[0])}: ${hits[0].live.readOnly}`);
+    return hits[0];
+  }
+  const list = (hits.length ? hits : ofPart).map(where).join(", ");
+  if (!hits.length) throw new Error(`${u.part} has no row at ${[u.location, u.lot].filter(Boolean).join(" / ")}; it is at: ${list}`);
+  throw new Error(`${u.part} is in ${hits.length} places (${list}); give location (a bin code) and/or lot to say which one was counted`);
+}
+
+interface LiveUpdatePlan {
+  count?: Item;
+  reorderPart?: string;
+  u: InvUpdate;
+}
+
+/** Live: check every update against Omegastar's rows first, then record them one by one. */
+async function updateLive(src: InvSource, tab: Tab | null, ups: InvUpdate[]) {
+  const items = await liveItems(src, 0);
+  const plans: LiveUpdatePlan[] = ups.map((u) => {
+    const count = u.onHand !== undefined ? pickLiveRow(items, u) : undefined;
+    const reorderPart = u.reorder !== undefined ? (count ?? items.find((it) => it.part.toLowerCase() === u.part.toLowerCase()))?.live?.partId : undefined;
+    if (u.reorder !== undefined && !reorderPart) throw new Error(`Unknown part: ${u.part} (inventory_query searches parts)`);
+    return { u, count, reorderPart };
+  });
+  const moves: unknown[] = [];
+  const changed = new Map<string, { onHand?: number; reorder?: number }>();
+  const changedParts = new Map<string, number>();
+  for (const p of plans) {
+    if (p.count) {
+      const r = await recordCount(omegastarCall, p.count, p.u.onHand!).catch((e) => {
+        throw new Error(`${p.u.part} at ${where(p.count!)}: ${explain(e).message}${moves.length ? ` (${moves.length} earlier move${moves.length > 1 ? "s were" : " was"} recorded)` : ""}`);
+      });
+      changed.set(rowKey(p.count), { onHand: r.after });
+      if (r.move) moves.push({ part: p.count.part, at: where(p.count), before: r.before, after: r.after, ...r.move });
+    }
+    if (p.reorderPart) {
+      await setReorderPoint(omegastarCall, p.reorderPart, p.u.reorder!);
+      changedParts.set(p.reorderPart, p.u.reorder!);
+    }
+  }
+  patchLive(src.server, (all) =>
+    all.map((it) => {
+      const c = changed.get(rowKey(it));
+      const r = it.live ? changedParts.get(it.live.partId) : undefined;
+      if (!c && r === undefined) return it;
+      return { ...it, ...(c ?? {}), ...(r !== undefined ? { reorder: r } : {}) };
+    }),
+  );
+  const fresh = await liveItems(src, 60_000);
+  const keys = new Set([...changed.keys(), ...fresh.filter((it) => it.live && changedParts.has(it.live.partId)).map(rowKey)]);
+  return { tab: tab?.id ?? null, ...sourceInfo(src), moves, rows: fresh.filter((it) => keys.has(rowKey(it))).map(invRow) };
 }
 
 const inventoryUpdate: PageTool = {
   name: "inventory_update",
   description:
-    "Sets On hand and/or the reorder point of parts on the Inventory page (numbers ≥ 0), marking them edited as an inline edit does. One part with {part, onHand?, reorder?}, or a batch with updates: [{part, onHand?, reorder?}] (all or nothing). Returns the updated rows.",
+    "Changes On hand and/or the reorder point of parts on the Inventory page (numbers ≥ 0). One part with {part, onHand?, reorder?}, or a batch with updates: [{part, onHand?, reorder?}]. Returns the updated rows. " +
+    "Sample data: sets the numbers and marks the rows edited, as an inline edit does (all or nothing). " +
+    "Omegastar (Settings › Connections has a URL and key): onHand is a counted quantity, recorded as an `adjust` stock move for the difference from what Omegastar has now (never overwritten); a part stocked in several places needs location (bin code or warehouse) and/or lot; serialized rows can't be counted here. reorder PATCHes the part's attrs.reorder_point. " +
+    "Every update is checked first, then recorded one by one; the result lists the stock moves.",
   inputSchema: {
     type: "object",
     properties: {
@@ -545,14 +687,22 @@ const inventoryUpdate: PageTool = {
         return TAB_ARG; // lazy: see the note at the top
       },
       part: { type: "string", description: "Part number, e.g. HV11-LENS-014." },
-      onHand: { type: "number", minimum: 0, description: "New quantity on hand." },
+      onHand: { type: "number", minimum: 0, description: "New quantity on hand (Omegastar: the counted quantity)." },
       reorder: { type: "number", minimum: 0, description: "New reorder point." },
+      location: { type: "string", description: "Omegastar: the bin code (e.g. WH-AUS-03) or warehouse of the row counted, when the part is in several places." },
+      lot: { type: "string", description: "Omegastar: the lot code of the row counted, when the part has several lots there." },
       updates: {
         type: "array",
         description: "Several parts at once.",
         items: {
           type: "object",
-          properties: { part: { type: "string" }, onHand: { type: "number", minimum: 0 }, reorder: { type: "number", minimum: 0 } },
+          properties: {
+            part: { type: "string" },
+            onHand: { type: "number", minimum: 0 },
+            reorder: { type: "number", minimum: 0 },
+            location: { type: "string" },
+            lot: { type: "string" },
+          },
           required: ["part"],
           additionalProperties: false,
         },
@@ -563,14 +713,9 @@ const inventoryUpdate: PageTool = {
   acts: true,
   kinds: [INV],
   async run(args, ctx) {
-    const ups: InvUpdate[] = [];
-    if (args.part !== undefined) ups.push(parseInvUpdate(args, "part"));
-    else if (args.onHand !== undefined || args.reorder !== undefined) throw new Error("part (the part number to change) is required");
-    if (args.updates !== undefined) {
-      if (!Array.isArray(args.updates)) throw new Error("updates must be an array of {part, onHand?, reorder?}");
-      args.updates.forEach((u, i) => ups.push(parseInvUpdate(u, `updates[${i}]`)));
-    }
-    if (!ups.length) throw new Error("Give part (with onHand and/or reorder) or updates: [{part, onHand?, reorder?}]");
+    const ups = parseInvUpdates(args);
+    const src = await invSource();
+    if (src.live) return updateLive(src, await invTab(ctx, src, args), ups);
     const t = await writeTab(ctx, INV, args);
     const key = `${INV}/${t.id}`;
     return locked(key, async () => {
@@ -590,7 +735,7 @@ const inventoryUpdate: PageTool = {
         touched.add(i);
       }
       await store.set(key, { version: 1, items: next } satisfies InvSaved, { origin: "tool" });
-      return { tab: t.id, rows: [...touched].map((i) => invRow(next[i])) };
+      return { tab: t.id, source: "sample", rows: [...touched].map((i) => invRow(next[i])) };
     });
   },
 };
@@ -604,7 +749,7 @@ const toCsv = (rows: (string | number | boolean | null)[][]) => rows.map((r) => 
 const inventoryExport: PageTool = {
   name: "inventory_export",
   description:
-    "Exports Inventory rows with the page's export columns (optionally filtered like inventory_query). With `path` (absolute, ending .xlsx or .csv) it writes the file (desktop app only) and returns {path, rows}; without it, returns the CSV text.",
+    "Exports Inventory rows with the page's export columns (optionally filtered like inventory_query; from Omegastar when connected, with a Lot column). With `path` (absolute, ending .xlsx or .csv) it writes the file (desktop app only) and returns {path, rows}; without it, returns the CSV text.",
   inputSchema: {
     type: "object",
     properties: {
@@ -622,14 +767,13 @@ const inventoryExport: PageTool = {
     const path = optString(args, "path")?.trim();
     const ext = path ? /\.(xlsx|csv)$/i.exec(path)?.[1]?.toLowerCase() : undefined;
     if (path && !ext) throw new Error("path must end in .xlsx or .csv");
-    const t = await readTab(ctx, INV, "Inventory", args);
-    await store.sync();
-    const items = await loadItems(`${INV}/${t.id}`);
+    const { src, tab, items } = await invItems(ctx, args);
     const table = toRows(invView(items, args));
-    if (!path) return { tab: t.id, rows: table.length - 1, csv: toCsv(table) };
+    const head = { tab: tab?.id ?? null, ...sourceInfo(src) };
+    if (!path) return { ...head, rows: table.length - 1, csv: toCsv(table) };
     if (!omega.isDesktop) throw new Error("Writing a file needs the desktop app; call inventory_export without path to get the CSV.");
     await omega.writeFile(path, ext === "csv" ? encodeCsv(toCsv(table)) : tableToXlsx("Inventory", table, INV_WIDTHS));
-    return { tab: t.id, path, rows: table.length - 1 };
+    return { ...head, path, rows: table.length - 1 };
   },
 };
 
