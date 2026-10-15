@@ -17,6 +17,7 @@ import type { PageTool } from "./toolTypes";
 import { isHiddenKind } from "../omega/platform";
 import { cadTools } from "./cad/tools";
 import { canvasTools } from "./canvas/tools";
+import { canvasServerTools } from "./canvas/serverTools";
 import { embedTools } from "./embed/tools";
 import { recordTools } from "./entity/tools";
 import { tuesdayTools } from "./tuesday/tools";
@@ -38,6 +39,7 @@ export const pageTools: PageTool[] = [
   ...cadTools,
   ...orbTools,
   ...canvasTools,
+  ...canvasServerTools,
   ...recordTools,
   ...tuesdayTools,
   ...webTools,
