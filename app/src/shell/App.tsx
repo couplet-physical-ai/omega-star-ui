@@ -16,8 +16,9 @@ import { setAppearance, useAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
+import { isWebDeploy } from "../omega/platform";
 import { isDesktop } from "../omega";
-import { listenDeepLinks, openEntity } from "./deepLink";
+import { listenDeepLinks, openDeepLink } from "./deepLink";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
 
@@ -79,7 +80,7 @@ export function App() {
     return () => removeEventListener("omega:open-settings", open);
   }, []);
 
-  // omegastar://open/{type}/{id}: open (or select) the entity's tab in the current space.
+  // omegastar://open/{type}/{id} and omegastar://canvas/…: open (or select) the tab in the current space.
   const linkState = useRef({ session, call });
   linkState.current = { session, call };
   const hasSession = !!session;
@@ -87,7 +88,7 @@ export function App() {
     if (!isDesktop || !hasSession) return;
     return listenDeepLinks((l) => {
       const { session, call } = linkState.current;
-      if (session) void openEntity(session, call, l);
+      if (session) void openDeepLink(session, call, l);
     });
   }, [hasSession]);
 
@@ -274,7 +275,7 @@ export function App() {
         </div>
       </div>
 
-      {column && session.sidebarHidden && <UpdateCorner color={sp.color} />}
+      {column && session.sidebarHidden && !isWebDeploy && <UpdateCorner color={sp.color} />}
       {palette && <Palette mode={palette} session={session} commands={commands} openWeb={actions.openWeb} onClose={() => setPalette(null)} />}
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
       {dialog?.kind === "space" && (

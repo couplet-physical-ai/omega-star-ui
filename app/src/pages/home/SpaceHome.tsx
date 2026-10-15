@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { catalog, isDesktop, omega } from "../../omega";
 import type { CatalogApp, CatalogPage } from "../../omega/types";
+import { asset } from "../../omega/platform";
 import { debounce, store } from "../../omega/store";
 import { useStoreReload } from "../../omega/storeEvents";
 import { Icon } from "../../shell/Icon";
@@ -220,8 +221,8 @@ function LifecycleRail({ current }: { current: string }) {
         </button>
       ))}
       <picture className="home-brand">
-        <source srcSet="/brand/exowatt-white.png" media="(prefers-color-scheme: dark)" />
-        <img src="/brand/exowatt-color.png" alt="Exowatt" />
+        <source srcSet={asset("/brand/exowatt-white.png")} media="(prefers-color-scheme: dark)" />
+        <img src={asset("/brand/exowatt-color.png")} alt="Exowatt" />
       </picture>
     </nav>
   );

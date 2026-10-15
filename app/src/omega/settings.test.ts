@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPatch, DEFAULT_SETTINGS, hasOmegastarKey, settingsFrom } from "./settings";
+import { applyPatch, DEFAULT_SETTINGS, hasOmegastarKey, SECRET_NAMES, settingsFrom } from "./settings";
 
 // The same cases as crates/omega-core/src/settings.rs › patches_merge_clamp_and_refuse.
 describe("settings patches", () => {
@@ -23,8 +23,9 @@ describe("settings patches", () => {
       { agent: { maxTurns: "lots" } },
       { jev: { enabled: "yes" } },
       { jev: { model: "  " } },
-      { secrets: { jevKey: true } },
+      { secrets: { anthropicKey: true } },
       { cloud: { url: "https://x" } },
+      { agent: { lane: "cloud" } },
       { omegastar: { account: null } },
       { version: 2 },
       "dark",
@@ -94,10 +95,13 @@ describe("settings patches", () => {
   });
 
   it("load leniently", () => {
-    const l = settingsFrom({ appearance: { theme: "sepia", density: "compact", future: 1 }, later: {}, cloud: { url: "https://c" } });
+    const l = settingsFrom({ appearance: { theme: "sepia", density: "compact", future: 1 }, later: {}, cloud: { url: "https://c" }, agent: { lane: "cloud", maxTurns: 9 } });
     expect(l.appearance.theme).toBe("system");
     expect(l.appearance.density).toBe("compact");
-    expect(l.cloud.url).toBe("https://c");
+    // The Copper Cloud days: the cloud block and lane are dropped, the rest kept.
+    expect("cloud" in l).toBe(false);
+    expect([l.agent.lane, l.agent.maxTurns]).toEqual(["gateway", 9]);
+    expect(Object.keys(l.secrets).sort()).toEqual([...SECRET_NAMES].sort());
     expect(settingsFrom("junk")).toEqual(DEFAULT_SETTINGS);
   });
 

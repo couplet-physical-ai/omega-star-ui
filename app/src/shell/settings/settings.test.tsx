@@ -1,11 +1,11 @@
 // The Settings window: the rail's groups and order, deep links by id or alias, search, and the
 // Updates and Appearance sections.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { extensions, type ExtSettingsSection } from "../extensions";
 import { groupSections, matchSections, resolveSection, SettingsDialog, SETTINGS_GROUPS } from "./SettingsDialog";
 import { UpdatesSection, ago, firstNote, latestLine } from "./UpdatesSection";
-import { WEB_STATUS, type UpdateStatus } from "../updates/api";
+import { updatesApi, WEB_STATUS, type LatestInfo, type UpdateStatus } from "../updates/api";
 import { resetUpdatesForTests } from "../updates/state";
 import { glassAlpha, grainImage, sideMix } from "../appearance";
 
@@ -25,9 +25,8 @@ describe("the rail", () => {
     expect(groups.map((g) => g.group)).toEqual([...SETTINGS_GROUPS]);
     expect(groups.map((g) => g.sections.map((s) => s.id))).toEqual([
       ["account", "look", "keyboard", "tabs"],
-      ["connections"],
+      ["connections", "passwords"],
       ["intelligence", "agents", "jev"],
-      ["passwords", "cloud"],
       ["updates", "about"],
     ]);
     for (const s of extensions.sections) {
@@ -100,9 +99,11 @@ describe("Settings › Updates", () => {
     return render(<UpdatesSection />);
   };
 
-  it("on Linux and Windows says the package is the update path", () => {
+  const feed = (p: Partial<UpdateStatus> = {}) => mac({ feed: true, via: "feed", ...p });
+
+  it("a build without the feed (dev, Linux) doesn't update itself", () => {
     show(mac({ platform: "linux", supported: false, source: "unsupported" }));
-    expect(screen.getByText(/Updates come from your package \(deb\)/)).toBeTruthy();
+    expect(screen.getByText(/doesn't update itself/)).toBeTruthy();
     expect((screen.getByRole("switch", { name: "Check for updates automatically" }) as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -115,7 +116,7 @@ describe("Settings › Updates", () => {
     expect(screen.queryByRole("button", { name: "Set up Homebrew updates" })).toBeNull();
   });
 
-  it("available → Install; installing → progress; ready → Restart to Update; failed → Retry and Open log", () => {
+  it("Homebrew: available → Install; installing → progress; ready → Relaunch to Update; failed → Retry and Open log", () => {
     const v = show(mac({ available: true, latest: "0.3.0", notes: "## What's Changed\n* Updates in Settings by @x in https://github.com/a/b/pull/1" }));
     expect(screen.getByText("Omega Star 0.3.0 is available")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Install" })).toBeTruthy();
@@ -123,7 +124,7 @@ describe("Settings › Updates", () => {
     v.unmount();
     show(mac({ available: true, latest: "0.3.0", phase: "installing", progress: 0.5, step: "Downloading…" })).unmount();
     show(mac({ available: true, latest: "0.3.0", phase: "ready", installed: "0.3.0" }));
-    expect(screen.getByRole("button", { name: "Restart to Update" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
     cleanup();
     show(mac({ available: true, latest: "0.3.0", phase: "failed", failedStep: "install", error: "Error: Download failed: 401" }));
     expect(screen.getByText("Couldn't update to Omega Star 0.3.0")).toBeTruthy();
@@ -139,6 +140,74 @@ describe("Settings › Updates", () => {
     expect(screen.getByText("brew tap Exowatt-ExoDyne/omega-star && brew install --cask --force omega-star")).toBeTruthy();
   });
 
+  it("the feed: downloads in the background (with progress here), then Relaunch to Update", () => {
+    const v = show(feed({ available: true, latest: "0.3.0" }));
+    expect(screen.getByText("Omega Star 0.3.0 is available")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download now" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
+    expect(screen.getByText(/Omegastar's signed update feed/)).toBeTruthy();
+    v.unmount();
+    const d = show(feed({ available: true, latest: "0.3.0", phase: "installing", progress: 0.5 }));
+    expect(screen.getByText("Downloading Omega Star 0.3.0")).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("50");
+    d.unmount();
+    show(feed({ available: true, latest: "0.3.0", phase: "ready", staged: "0.3.0" }));
+    expect(screen.getByText("Omega Star 0.3.0 is ready")).toBeTruthy();
+    expect(screen.getByText("Omega Star 0.3.0 is downloaded and ready")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
+    // A dmg copy updates through the feed: no nudge to switch to Homebrew.
+    cleanup();
+    show(feed({ source: "manual", installed: null, tapped: false }));
+    expect(screen.queryByRole("button", { name: "Set up Homebrew updates" })).toBeNull();
+    expect(screen.getByText(/the signed feed keeps it current/)).toBeTruthy();
+  });
+
+  it("signed out: says why it didn't check, never asks to sign in", () => {
+    show(feed({ signedOut: true, checkedAt: null }));
+    expect(screen.getByText(/Not checked — the update feed is for signed-in Omegastar accounts/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+  });
+
+  it("a failed check says so and that it tries again", () => {
+    show(feed({ phase: "failed", failedStep: "check", error: "Omegastar answered 502", checkedAt: null }));
+    expect(screen.getByText("Couldn't check: Omegastar answered 502")).toBeTruthy();
+    expect(screen.getByText(/it tries again at the next check/)).toBeTruthy();
+  });
+
+  it("Latest release: version, date, notes, and Download of this computer's installer", async () => {
+    const info: LatestInfo = {
+      platformKey: "darwin-aarch64",
+      signedOut: false,
+      error: null,
+      release: { version: "0.3.0", pub_date: "2026-10-20T18:00:00Z", notes: "* Faster canvases", platforms: {}, installers: {} },
+      installer: { file: "omega-star-0.3.0-macos-arm64.dmg", url: "https://x/dl", sha256: "ab".repeat(32), size: 48_200_000 },
+    };
+    vi.spyOn(updatesApi, "latest").mockResolvedValue(info);
+    const dl = vi.spyOn(updatesApi, "downloadInstaller").mockResolvedValue({
+      path: "/Users/x/Downloads/omega-star-0.3.0-macos-arm64.dmg", file: "omega-star-0.3.0-macos-arm64.dmg", version: "0.3.0", sha256: "ab".repeat(32), size: 48_200_000,
+    });
+    show(feed());
+    expect(await screen.findByText("Omega Star 0.3.0")).toBeTruthy();
+    expect(screen.getByText(/Faster canvases/)).toBeTruthy();
+    expect(screen.getByText("omega-star-0.3.0-macos-arm64.dmg · 48.2 MB")).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    expect(dl).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Saved omega-star-0.3.0-macos-arm64.dmg")).toBeTruthy();
+    expect(screen.getByText(/SHA-256 checked/)).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
+  it("Latest release while signed out or before the bucket is set up", async () => {
+    vi.spyOn(updatesApi, "latest").mockResolvedValue({ platformKey: "linux-x86_64", release: null, installer: null, signedOut: true, error: null });
+    const v = show(feed());
+    expect(await screen.findByText("The release list is for signed-in Omegastar accounts.")).toBeTruthy();
+    v.unmount();
+    vi.spyOn(updatesApi, "latest").mockResolvedValue({ platformKey: "linux-x86_64", release: null, installer: null, signedOut: false, error: "Updates aren't set up on this Omegastar yet" });
+    show(feed());
+    expect(await screen.findByText("Updates aren't set up on this Omegastar yet")).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
   it("words", () => {
     const now = Date.parse("2026-10-15T12:00:00Z");
     expect(ago(null)).toBe("never");
@@ -148,6 +217,8 @@ describe("Settings › Updates", () => {
     expect(latestLine(mac({ phase: "checking" }))).toBe("Checking…");
     expect(latestLine(mac({ checkedAt: null }))).toBe("Not checked yet");
     expect(latestLine(mac({ available: true, latest: "0.3.0", error: "offline", failedStep: "check" }))).toBe("Omega Star 0.3.0 is out · couldn't check again just now");
+    expect(latestLine(mac({ available: true, latest: "0.3.0", staged: "0.3.0", phase: "ready" }))).toBe("Omega Star 0.3.0 is downloaded and ready");
+    expect(latestLine(mac({ phase: "failed", error: "offline", failedStep: "check" }))).toBe("Couldn't check: offline");
     expect(firstNote("## What's Changed\n* Desktop: Deployment by @astherath in https://github.com/x/y/pull/11\n\n**Full Changelog**: …")).toBe("Desktop: Deployment");
   });
 });

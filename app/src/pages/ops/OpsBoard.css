@@ -24,11 +24,6 @@
 
 .ops-body { height: 100%; overflow: auto; padding: var(--s-4) var(--s-6) var(--s-8); }
 
-.ops-banner {
-  margin-bottom: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--radius);
-  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--line-2));
-  background: color-mix(in srgb, var(--accent) 7%, var(--panel)); color: var(--ink-2); font-size: var(--fs);
-}
 .ops-error {
   display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); padding: var(--s-2) var(--s-3);
   border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent);

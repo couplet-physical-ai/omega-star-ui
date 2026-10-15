@@ -8,17 +8,20 @@ import { apply, initialSession, migrate, OpError } from "./ops";
 import { applyPatch, DEFAULT_SETTINGS, SECRET_NAMES, settingsFrom, type SecretName, type Settings, type SettingsPatch } from "./settings";
 import type { Catalog, Op, OpArgs, PageRef, Session, ToolResult } from "./types";
 import { data } from "./data/client";
+import { isWebDeploy, webCatalog } from "./platform";
 
 export * from "./types";
 export type { Settings, SettingsPatch, SecretName } from "./settings";
 export { OpError };
 
-export const catalog: Catalog = {
+const fullCatalog: Catalog = {
   spaces: spacesJson.spaces as Catalog["spaces"],
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
   pinnedSites: (spacesJson as { pinnedSites?: Catalog["pinnedSites"] }).pinnedSites ?? [],
 };
+/** What this build offers: the web build (omega/platform.ts) leaves out the EMS pages and Orb. */
+export const catalog: Catalog = isWebDeploy ? webCatalog(fullCatalog) : fullCatalog;
 
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

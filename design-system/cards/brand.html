@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Brand whooshes · Omega Star × Raycast</title>
+<title>Brand astral clouds · Omega Star × Raycast</title>
 <link rel="stylesheet" href="../tokens/tokens.css">
 <link rel="stylesheet" href="../components/components.css">
 <style>
@@ -26,22 +26,29 @@
   .wh-float .card { width: 260px; }
   .wh-float .card.on-whoosh { border-color: color-mix(in srgb, var(--ink) 10%, transparent); }
   code { font-family: var(--mono); font-size: 12px; }
+  .wh-svghero { height: 220px; border-radius: 14px; display: flex; align-items: flex-end; padding: 18px; }
+  .wh-svghero { background-image: linear-gradient(15deg, rgba(7, 8, 10, 0.8) 0, rgba(7, 8, 10, 0) 55%), url("../brand/whoosh-ember.svg"); background-size: auto, cover; }
+  [data-theme="light"] .wh-svghero { background-image: linear-gradient(15deg, rgba(242, 242, 242, 0.85) 0, rgba(242, 242, 242, 0) 55%), url("../brand/whoosh-light.svg"); }
+  .wh-svgcopy { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .wh-svgcopy h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+  .wh-svgcopy p { margin: 2px 0 0; color: var(--ink-2); font-size: var(--fs-sm); }
+  .wh-svgcopy > div { margin-right: auto; }
 </style>
 </head>
 <body>
 <main class="ds">
   <header class="ds-head">
-    <h1>Brand · Whooshes</h1>
-    <p>Raycast's signature glowing red ribbons on black, recreated (no Raycast image files used). Resolution-independent SVGs in <code>brand/</code> and CSS-only versions: <code>.bg-whoosh</code>, <code>.bg-whoosh-2</code>, <code>.bg-whoosh-corner</code> (tokens <code>--whoosh-1</code>, <code>--whoosh-2</code>, <code>--whoosh-corner</code>, <code>--whoosh-blur</code>), plus <code>.bg-whoosh-svg</code>. Put chrome on top with <code>.on-whoosh</code> (72% panel + blur) and keep text on solid panels.</p>
+    <h1>Brand · Astral clouds (whooshes)</h1>
+    <p>Billowing red nebula clouds and dense star fields on black, in Raycast's reds (no Raycast image files used). Resolution-independent SVGs in <code>brand/</code> (fractal-noise clouds + generated stars, <code>node brand/gen-astral.mjs</code>) and CSS-only versions: <code>.bg-whoosh</code>, <code>.bg-whoosh-2</code>, <code>.bg-whoosh-corner</code> (tokens <code>--whoosh-1</code>, <code>--whoosh-2</code>, <code>--whoosh-corner</code>, <code>--whoosh-stars</code>, <code>--whoosh-blur</code>), plus <code>.bg-whoosh-svg</code>. Put chrome on top with <code>.on-whoosh</code> (72% panel + blur) and keep text on solid panels.</p>
   </header>
 
   <section class="ds-sec">
-    <div class="ds-label" style="color:#9c9c9d">SVG assets (brand/*.svg, ~3 KB each)</div>
+    <div class="ds-label" style="color:#9c9c9d">SVG assets (brand/*.svg, 19–29 KB each, SVG filters, no rasters)</div>
     <div class="wh-grid">
-      <div class="wh-tile"><img src="../brand/whoosh-ember.svg" alt="Ember whoosh"><span class="ds-cap">whoosh-ember.svg · hero</span></div>
-      <div class="wh-tile"><img src="../brand/whoosh-distortion.svg" alt="Distortion whoosh"><span class="ds-cap">whoosh-distortion.svg · teal shadow</span></div>
-      <div class="wh-tile"><img src="../brand/whoosh-corner.svg" alt="Corner whoosh"><span class="ds-cap">whoosh-corner.svg · behind UI</span></div>
-      <div class="wh-tile light"><img src="../brand/whoosh-light.svg" alt="Light whoosh"><span class="ds-cap">whoosh-light.svg · light theme</span></div>
+      <div class="wh-tile"><img src="../brand/whoosh-ember.svg" alt="Ember astral cloud"><span class="ds-cap">whoosh-ember.svg · Ember · hero</span></div>
+      <div class="wh-tile"><img src="../brand/whoosh-distortion.svg" alt="Rift astral cloud"><span class="ds-cap">whoosh-distortion.svg · Rift · teal shadows</span></div>
+      <div class="wh-tile"><img src="../brand/whoosh-corner.svg" alt="Corner astral cloud"><span class="ds-cap">whoosh-corner.svg · Corner · behind UI</span></div>
+      <div class="wh-tile light"><img src="../brand/whoosh-light.svg" alt="Light astral cloud"><span class="ds-cap">whoosh-light.svg · Light · light theme</span></div>
     </div>
   </section>
 
@@ -61,6 +68,13 @@
       </div>
 
       <div class="ds-sec">
+        <div class="ds-label">SVG · .bg-whoosh-svg behind a hero</div>
+        <div class="bg-whoosh-svg wh-svghero">
+          <div class="wh-svgcopy"><img src="../brand/logo-mark.svg" alt="" width="34" height="33"><div><h2>Omega Star</h2><p>Every shop-floor tool, one keystroke away.</p></div><button class="btn primary">Get started</button><button class="btn on-whoosh">Docs</button></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
         <div class="ds-label">CSS · .bg-whoosh-2 / .bg-whoosh-corner</div>
         <div class="ds-row" style="flex-wrap:nowrap">
           <div class="bg-whoosh-2" style="flex:1;height:150px;border-radius:12px"></div>
@@ -69,7 +83,7 @@
       </div>
 
       <div class="ds-sec">
-        <div class="ds-label">Contrast: sidebar and chips over .bg-whoosh-corner.flip (glow under the column)</div>
+        <div class="ds-label">Contrast: sidebar and chips over .bg-whoosh-corner.flip (cloud under the column)</div>
         <div class="bg-whoosh-corner flip wh-app" data-color="red">
           <aside class="sidebar">
             <div class="side-top"><div class="traffic"><i></i><i></i><i></i></div><span class="spacer"></span><button class="side-icon-btn" aria-label="Sidebar"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button></div>
@@ -136,6 +150,13 @@
       </div>
 
       <div class="ds-sec">
+        <div class="ds-label">SVG · .bg-whoosh-svg behind a hero</div>
+        <div class="bg-whoosh-svg wh-svghero">
+          <div class="wh-svgcopy"><img src="../brand/logo-mark.svg" alt="" width="34" height="33"><div><h2>Omega Star</h2><p>Every shop-floor tool, one keystroke away.</p></div><button class="btn primary">Get started</button><button class="btn on-whoosh">Docs</button></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
         <div class="ds-label">CSS · .bg-whoosh-2 / .bg-whoosh-corner</div>
         <div class="ds-row" style="flex-wrap:nowrap">
           <div class="bg-whoosh-2" style="flex:1;height:150px;border-radius:12px"></div>
@@ -144,7 +165,7 @@
       </div>
 
       <div class="ds-sec">
-        <div class="ds-label">Contrast: sidebar and chips over .bg-whoosh-corner.flip (glow under the column)</div>
+        <div class="ds-label">Contrast: sidebar and chips over .bg-whoosh-corner.flip (cloud under the column)</div>
         <div class="bg-whoosh-corner flip wh-app" data-color="red">
           <aside class="sidebar">
             <div class="side-top"><div class="traffic"><i></i><i></i><i></i></div><span class="spacer"></span><button class="side-icon-btn" aria-label="Sidebar"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button></div>

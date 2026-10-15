@@ -15,6 +15,7 @@ fn config(dir: &Path, platform: Platform, current: &str) -> UpdaterConfig {
         brew: None,
         app_bundle: None,
         notes: false,
+        feed: None,
     }
 }
 
@@ -231,6 +232,41 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         let saved = f.saved();
         assert_eq!(saved["latest"], "0.2.0");
         assert_eq!(saved["checkedAt"], json!(s.checked_at));
+    }
+
+    /// A feed that always says the same thing (the app's is tauri-plugin-updater).
+    struct Says(omega_update::FeedCheck);
+
+    impl omega_update::Feed for Says {
+        fn check(&self) -> omega_update::FeedFuture<'_, Result<omega_update::FeedCheck, String>> {
+            let v = self.0.clone();
+            Box::pin(async move { Ok(v) })
+        }
+        fn stage<'a>(&'a self, _p: omega_update::Progress<'a>) -> omega_update::FeedFuture<'a, Result<String, String>> {
+            Box::pin(async { Err("not in this test".into()) })
+        }
+        fn install(&self) -> Result<(), String> {
+            Err("not in this test".into())
+        }
+    }
+
+    #[tokio::test]
+    async fn the_feed_comes_first_and_brew_is_the_fallback_while_signed_out() {
+        use omega_update::{FeedCheck, Offer, Via};
+        let f = Fake::new(Some("0.1.0"), "0.2.0");
+        let offer = FeedCheck::Offer(Offer { version: "0.3.0".into(), notes: None, pub_date: None });
+        let feed: Arc<dyn omega_update::Feed> = Arc::new(Says(offer));
+        let u = Updater::new(UpdaterConfig { feed: Some(feed), ..f.config("0.1.0") });
+        let s = u.check().await;
+        assert_eq!((s.via, s.latest.as_deref(), s.available), (Via::Feed, Some("0.3.0"), true));
+        assert!(!f.brew_calls().iter().any(|c| c.starts_with("info")), "{:?}", f.brew_calls());
+
+        let feed: Arc<dyn omega_update::Feed> = Arc::new(Says(FeedCheck::SignedOut));
+        let u = Updater::new(UpdaterConfig { feed: Some(feed), ..f.config("0.1.0") });
+        let s = u.check().await;
+        assert!(s.signed_out);
+        assert_eq!((s.via, s.latest.as_deref(), s.available, s.error), (Via::Brew, Some("0.2.0"), true, None));
+        assert!(f.log().contains("not signed in to Omegastar"));
     }
 
     #[tokio::test]
@@ -590,7 +626,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert_eq!(acts, [false, false, true]);
         assert!(tools.iter().all(|t| t.input_schema["properties"]["reason"].is_object()));
         let install = reg.tool("omega_update_install").unwrap();
-        assert!(install.description.contains("Restart to Update"));
+        assert!(install.description.contains("Relaunch to Update"));
         assert!(install.description.contains("never relaunches"));
         assert!(!names.iter().any(|n| n.contains("restart")));
         assert!(provider.call("omega_other", json!({}), &caller()).is_none());
@@ -617,7 +653,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
 
         let again = reg.call("omega_update_install", json!({}), &caller()).await;
         assert!(!again.is_error);
-        assert!(again.first_text().unwrap().contains("Restart to Update"));
+        assert!(again.first_text().unwrap().contains("Relaunch to Update"));
     }
 
     #[tokio::test]

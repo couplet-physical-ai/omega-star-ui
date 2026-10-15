@@ -1,12 +1,12 @@
-//! The agent pane's loop, the model lanes, the mcp.json client, Copper Cloud keys, and Jev.
+//! The agent pane's loop, the model lanes, the mcp.json client, Omegastar's keys, and Jev.
 //! See docs/agents.md.
 //!
 //! The crate owns no window and no keychain. The app gives it:
 //!
 //! * a [`SettingsSource`] — a snapshot of Settings (the same JSON `app/src/omega/settings.ts`
-//!   describes) and a way to write the `cloud` part after pairing;
-//! * a [`Secrets`] store — the keychain, by name (`gatewayKey`, `anthropicKey`, `jevKey`,
-//!   `cloudSession`, `cloudInstanceKey`, `omegastarToken`);
+//!   describes);
+//! * a [`Secrets`] store — the keychain, by name (`anthropicKey`, `omegastarToken`); the model
+//!   and Jev keys come from Omegastar ([`OmegastarKeys`]), never from the keychain;
 //! * an [`AgentHost`] — emits window events and names the active tab;
 //! * a [`PageBridge`](omega_mcp::PageBridge) — the page ops (`text`, `jev_observe`, `jev_act`);
 //! * a [`DriverSink`] — who-is-driving. [`drivers::Drivers`] is one that emits the `driver`
@@ -14,19 +14,19 @@
 
 pub mod agent;
 pub mod cache;
-pub mod cloud;
 pub mod drivers;
 pub mod intelligence;
 pub mod jev;
 pub mod model;
+pub mod omegastar;
 pub mod servers;
 pub mod settings;
 
 pub use agent::{Agent, AgentState, Item, ItemKind};
-pub use cloud::{Cloud, CloudStatus, PairingCode};
 pub use drivers::{DriverSink, Drivers, NoDrivers};
 pub use intelligence::{CloudProvided, Effective, Lane, Tier};
 pub use jev::JevProvider;
+pub use omegastar::{KeysStatus, OmegastarKeys};
 pub use servers::Servers;
 pub use settings::{AgentSettings, SettingsSource, Secrets, MemorySettings};
 

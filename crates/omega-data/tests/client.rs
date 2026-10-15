@@ -277,6 +277,22 @@ async fn errors_back_off_then_recover_and_401_signs_out() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_token_refused_elsewhere_signs_out_only_if_still_in_use() {
+    let mock = Mock::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let host = Host::new(&mock.url);
+    let d = data(&host, dir.path(), &mock.url);
+    d.start();
+    d.sign_in().await.unwrap();
+    let token = host.token.lock().unwrap().clone().unwrap();
+    d.token_refused("os_oauth_an_older_one");
+    assert!(d.status().signed_in, "a stale token's 401 changes nothing");
+    d.token_refused(&token);
+    assert!(!d.status().signed_in);
+    assert!(host.token.lock().unwrap().is_none(), "the refused token is forgotten");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn queries_are_cached_deduped_and_invalidated_by_deltas() {
     let mock = Mock::start().await;
     let dir = tempfile::tempdir().unwrap();

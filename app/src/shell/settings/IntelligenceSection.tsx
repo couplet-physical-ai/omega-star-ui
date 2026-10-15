@@ -1,13 +1,13 @@
-// Settings › Intelligence: where model access comes from (the Exowatt gateway, an Anthropic key,
-// or Copper Cloud), the keys (write-only), the model tier, the name each lane sends per tier,
-// and a Test that asks the lane in force for its own name.
+// Settings › Intelligence: model access (Omegastar provides the gateway key with the Exowatt
+// sign-in; your own Anthropic key is the fallback), the tier, each lane's names, and a Test.
 
 import { useState } from "react";
 import type { ModelTier } from "../../omega/settings";
 import { agentApi } from "../agent/api";
 import { LANES, TIERS, sendsLine } from "../agent/format";
 import { useSettings } from "../agent/store";
-import { Callout, SecretField, Segmented, TextField } from "../agent/SettingsKit";
+import { Callout, SecretField, Segmented } from "../agent/SettingsKit";
+import { ProvidedKeys } from "./ProvidedKeys";
 
 export function IntelligenceSection() {
   const [s, patch] = useSettings();
@@ -33,20 +33,14 @@ export function IntelligenceSection() {
 
   return (
     <div className="ag-set" aria-label="Intelligence settings">
+      <ProvidedKeys />
+      <p className="ag-set-hint">The model and Jev keys come with your Exowatt sign-in. They are never shown here.</p>
       <Segmented label="Model access" value={a.lane} options={LANES} onChange={(lane) => patch({ agent: { lane } })} />
-      {a.lane === "gateway" && (
+      {a.lane === "anthropic" && (
         <>
-          <TextField label="Gateway URL" value={a.gatewayUrl} mono onCommit={(gatewayUrl) => patch({ agent: { gatewayUrl } })} />
-          <SecretField label="Gateway key" name="gatewayKey" saved={s.secrets.gatewayKey} />
+          <SecretField label="Anthropic key" name="anthropicKey" saved={s.secrets.anthropicKey} />
+          <p className="ag-set-hint">Used only while Omegastar provides no model key; its key comes first.</p>
         </>
-      )}
-      {a.lane === "anthropic" && <SecretField label="Anthropic key" name="anthropicKey" saved={s.secrets.anthropicKey} />}
-      {a.lane === "cloud" && (
-        <p className="ag-set-hint">
-          {s.cloud.account
-            ? `Keys come from Copper Cloud (${s.cloud.account.email}); the router key goes through the gateway.`
-            : "Pair with Copper Cloud below to use its keys."}
-        </p>
       )}
 
       <Segmented label="Model" value={a.model} options={TIERS} onChange={(model) => patch({ agent: { model } })} />

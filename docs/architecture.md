@@ -167,6 +167,13 @@ and out. `OMEGA_STAR_SERVER_URL` overrides the server. A failed `os_*` command r
 `{status, code, message, hint}`, which the window keeps as an `OsError`. The whole contract,
 sign-in flow, cache files and troubleshooting are in [omegastar.md](omegastar.md).
 
+**The app gate** (`app/src/shell/AppGate.tsx`, around `<App/>` in `main.tsx`): nothing of the
+app renders until Omegastar's Exowatt SSO sign-in is in (`via` `oauth_key`, an `@exowatt.com`
+email; in the browser dev build, the dev proxy's key). Until then the window shows only the
+sign-in card; another domain or a pasted `omegastarKey` gets "Use your Exowatt account" with
+Sign out. There is no skip and no sample data. Signing out, or a 401 from Omegastar (also from
+the model-key fetch in [agents.md](agents.md)), brings the gate back.
+
 ## The bridge (`app/src/omega`)
 
 Pages and the shell only talk to `omega` (`app/src/omega/index.ts`), never to Tauri directly:

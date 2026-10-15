@@ -8,7 +8,7 @@
 //!
 //! Omegastar (sign-in, the synced mirror, `os_*` commands and events) is [`omegastar`] over
 //! `crates/omega-data`. See docs/omegastar.md.
-//! Updates (the Homebrew cask, the `updates` event, `update_*` commands) are in updates.rs;
+//! Updates (the signed Omegastar feed, Homebrew on macOS, the `updates` event, `update_*` commands) are in updates.rs;
 //! Settings › Appearance › Glass (macOS vibrancy behind a transparent window) in glass.rs.
 //! The account (signing in to Bingo, the `account` event, `account_*` commands, the remote
 //! `plugin:bingo|signed_in` hand-off) is in account.rs.
@@ -16,6 +16,7 @@
 mod account;
 mod agent;
 mod bridge;
+mod canvas_ws;
 mod commands;
 mod connections;
 mod deep_link;
@@ -31,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
-use omega_core::settings::{known_secret, secret_flags, CloudSettings, OmegastarSettings, SECRET_NAMES};
+use omega_core::settings::{known_secret, secret_flags, OmegastarSettings, SECRET_NAMES};
 use omega_core::{apply, Catalog, Loaded, Op, OpError, Saver, Secrets, Session, Settings, SettingsStore, Store};
 use omega_mcp::{
     DriverTracker, McpConfig, McpServer, PageBridge, PageBridgeProvider, PageToolsProvider, SessionHost,
@@ -147,8 +148,8 @@ impl Core {
         self.secrets.clone()
     }
 
-    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`,
-    /// `omegastarToken`, `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`, `bingoKey`).
+    /// A secret by name (`anthropicKey`, `omegastarToken`, `omegastarKey`, `siteEmsPassword`,
+    /// `siteEmsApiKey`, `bingoKey`).
     pub fn secret(&self, name: &str) -> Option<String> {
         self.secrets.secret(name)
     }
@@ -170,18 +171,6 @@ impl Core {
         };
         self.settings_changed(&old, &new);
         Ok(self.settings())
-    }
-
-    /// Pairing / unlinking with Copper Cloud writes `cloud` (not patchable from the UI or MCP).
-    pub fn set_cloud(&self, cloud: CloudSettings) -> Settings {
-        let (old, new) = {
-            let mut cur = self.settings.lock().unwrap();
-            let old = cur.clone();
-            cur.set_cloud(cloud);
-            (old, cur.clone())
-        };
-        self.settings_changed(&old, &new);
-        self.settings()
     }
 
     /// Signing in to or out of Omegastar writes `omegastar` (not patchable from the UI or MCP).
@@ -222,7 +211,7 @@ impl Core {
         Ok(s)
     }
 
-    /// Called with the new settings after every change (settings, cloud or secrets).
+    /// Called with the new settings after every change (settings or secrets).
     pub fn on_settings(&self, f: impl Fn(&Settings) + Send + Sync + 'static) {
         self.settings_listeners.write().unwrap().push(Box::new(f));
     }
@@ -405,6 +394,7 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build()) // the signed feed (src/updates.rs)
         .plugin(account::plugin()) // plugin:bingo|signed_in, for the Bingo sign-in window only
         .plugin(vault::plugin()) // plugin:omega-vault|page_event + the watcher in web pages (src/vault.rs)
         .setup(move |app| {
@@ -414,9 +404,9 @@ pub fn run() {
             let core = Core::new(handle, dir.clone());
             tauri::async_runtime::block_on(start_mcp(&core, &dir));
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
-            app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
+            app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Omegastar's keys
             app.manage(omegastar::setup(app.handle(), &core, &dir)); // Omegastar: sign-in, the mirror
-            app.manage(updates::setup(app.handle(), &core, &dir)); // the Homebrew cask, the update pill
+            app.manage(updates::setup(app.handle(), &core, &dir)); // the signed feed (+ brew), the update pill
             app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
             app.manage(vault::setup(app.handle(), &core, &dir)); // saved logins (Settings › Passwords)
             let settings = core.settings();
@@ -437,6 +427,7 @@ pub fn run() {
             app.manage(core);
             app.manage(webtabs::WebTabs::new(app.handle().clone(), dir.clone())); // web tabs (child webviews)
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
+            app.manage(canvas_ws::CanvasSockets::new()); // canvas rooms (pages/canvas)
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
@@ -488,6 +479,9 @@ pub fn run() {
             connections::omegastar_request,
             connections::site_ems_request,
             connections::connections_reset,
+            canvas_ws::canvas_ws_open,
+            canvas_ws::canvas_ws_send,
+            canvas_ws::canvas_ws_close,
             updates::update_status,
             updates::update_check,
             updates::update_install,
@@ -495,6 +489,8 @@ pub fn run() {
             updates::update_restart,
             updates::update_snooze,
             updates::update_open_log,
+            updates::update_latest,
+            updates::update_download_installer,
             account::account_status,
             account::account_sign_in,
             account::account_sign_out,
@@ -507,10 +503,8 @@ pub fn run() {
             agent::agent_test,
             agent::agent_open_mcp_json,
             agent::agent_seed,
-            agent::cloud_pair,
-            agent::cloud_unlink,
-            agent::cloud_status,
-            agent::cloud_refresh,
+            agent::intelligence_status,
+            agent::intelligence_refresh,
             webtabs::webtab_script_set,
             webtabs::webtab_place,
             webtabs::webtab_hide,

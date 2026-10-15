@@ -1,12 +1,13 @@
 //! The settings the crate reads, as a snapshot of the JSON `app/src/omega/settings.ts`
 //! describes (Rust mirrors it in `omega-core/src/settings.rs`; this crate reads the JSON so it
-//! never depends on that struct's exact shape). Secrets come from the keychain by name.
+//! never depends on that struct's exact shape). Secrets come from the keychain by name; the
+//! model and Jev keys come from Omegastar (see [`crate::omegastar`]), never from settings.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::intelligence::{Lane, Tier};
 
@@ -85,19 +86,26 @@ impl Default for McpPart {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct CloudAccount {
-    pub email: String,
-    pub name: String,
-}
-
+/// Who is signed in to Omegastar (`omegastar.account`); the provisioned keys are theirs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-pub struct CloudPart {
-    pub url: Option<String>,
-    pub fingerprint: Option<String>,
-    pub account: Option<CloudAccount>,
+pub struct OmegastarWho {
+    pub email: String,
+    pub person_id: String,
+}
+
+/// The `omegastar` part: the server the keys come from and who signed in there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OmegastarPart {
+    pub url: String,
+    pub account: Option<OmegastarWho>,
+}
+
+impl Default for OmegastarPart {
+    fn default() -> Self {
+        OmegastarPart { url: omega_core::settings::OMEGASTAR_URL.into(), account: None }
+    }
 }
 
 /// The parts of Settings this crate reads.
@@ -107,7 +115,7 @@ pub struct AgentSettings {
     pub agent: AgentPart,
     pub jev: JevPart,
     pub mcp: McpPart,
-    pub cloud: CloudPart,
+    pub omegastar: OmegastarPart,
 }
 
 impl AgentSettings {
@@ -125,8 +133,6 @@ impl AgentSettings {
 /// use [`MemorySettings`].
 pub trait SettingsSource: Send + Sync + 'static {
     fn settings(&self) -> AgentSettings;
-    /// Pairing / unlinking writes `settings.cloud`.
-    fn set_cloud(&self, cloud: CloudPart);
 }
 
 /// The keychain, by secret name. Values never come back to the window.
@@ -159,9 +165,6 @@ impl SettingsSource for MemorySettings {
     fn settings(&self) -> AgentSettings {
         self.settings.read().unwrap().clone()
     }
-    fn set_cloud(&self, cloud: CloudPart) {
-        self.settings.write().unwrap().cloud = cloud;
-    }
 }
 
 impl Secrets for MemorySettings {
@@ -178,14 +181,10 @@ impl Secrets for MemorySettings {
     }
 }
 
-/// The `cloud` part as the settings JSON carries it.
-pub fn cloud_json(c: &CloudPart) -> Value {
-    json!({ "url": c.url, "fingerprint": c.fingerprint, "account": c.account })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn reads_the_window_shape() {
@@ -196,8 +195,9 @@ mod tests {
                       "modelNames": {"gateway": {"opus": "exowatt/opus-5"}}},
             "jev": {"enabled": false, "maxActions": 10},
             "mcp": {"port": 4140},
-            "cloud": {"url": "https://cloud.example:8443", "fingerprint": "ab", "account": {"email": "a@b", "name": "A"}},
-            "secrets": {"gatewayKey": true}
+            "cloud": {"url": "https://cloud.example:8443", "fingerprint": "ab"},
+            "omegastar": {"url": "https://os.example", "clientId": "c", "account": {"email": "a@exowatt.com", "name": "A", "personId": "p1", "via": "oauth_key"}},
+            "secrets": {"anthropicKey": true}
         });
         let s = AgentSettings::from_json(&v);
         assert_eq!(s.agent.lane, Lane::Anthropic);
@@ -210,7 +210,11 @@ mod tests {
         assert_eq!(s.jev.max_actions, 10);
         assert_eq!(s.jev.endpoint, DEFAULT_JEV_ENDPOINT);
         assert_eq!(s.mcp.port, 4140);
-        assert_eq!(s.cloud.account.unwrap().email, "a@b");
+        assert_eq!(s.omegastar.url, "https://os.example");
+        assert_eq!(s.omegastar.account.unwrap().person_id, "p1");
         assert_eq!(AgentSettings::from_json(&json!({})), AgentSettings::default());
+        // A settings.json from the Copper Cloud days: its lane is the gateway, the rest kept.
+        let old = AgentSettings::from_json(&json!({"agent": {"lane": "cloud", "maxTurns": 9}, "cloud": {"url": "https://c"}}));
+        assert_eq!((old.agent.lane, old.max_turns()), (Lane::Gateway, 9));
     }
 }

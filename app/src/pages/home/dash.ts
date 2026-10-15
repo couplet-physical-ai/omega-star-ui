@@ -5,6 +5,7 @@ import type {
   Commissioning, Fault, FaultSeverity, InstalledAsset, Lot, Ncr, Part, Site, StockLevel, WorkOrder,
 } from "../../omega/data/types";
 import type { PageRef } from "../../omega/types";
+import { isHiddenKind } from "../../omega/platform";
 import { ENTITY_TYPES } from "../../shell/deepLink";
 
 export type DashKind = "procurement" | "manufacturing" | "deployment" | "operations" | "generic";
@@ -362,7 +363,7 @@ function operations(t: Tables, now: number): Dash {
         trend: trend(t.faults.map((f) => f.occurred_at), now, "raised"),
       }),
       tile("serious", "Major or critical", serious.length, serious.length ? "need a plan" : "none active", page("ops.board"), { tone: serious.length ? "bad" : "" }),
-      tile("healthy", "Sites healthy", h.healthy, `of ${plural(h.operating, "operating site")}`, page("emu.global"), {
+      tile("healthy", "Sites healthy", h.healthy, `of ${plural(h.operating, "operating site")}`, page(isHiddenKind("emu.global") ? "deploy.timeline" : "emu.global"), {
         tone: h.operating && h.healthy === h.operating ? "ok" : h.operating ? "warn" : "",
       }),
       tile("ncrs", "Open NCRs at sites", siteNcrs.length, "field quality", page("ops.board")),

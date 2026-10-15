@@ -1,12 +1,16 @@
 // The browser backend (npm run dev:web, Playwright, perf runs): fetch through the Vite dev
 // proxy /os-api/* → $OMEGASTAR_URL/api/v1/*, which adds the dev key server-side. It runs the
 // same loop as Rust: snapshot, then /sync/changes long-polls, deltas out as os_delta would.
+// The web build (`deployed`, served by Omegastar at /app/) calls /api/v1 on its own origin
+// instead: the server's os_session cookie signs every call, and sign-in/out are its pages.
 
 import { normPath, OsError, queryString, toOsError, uuidv7, type DataBackend, type QueryOpts, type Unsub } from "./backend";
 import { applyDelta, countsOf, fromEntities, isEmptyDelta, toEntities, type Tables } from "./tables";
 import { SIGNED_OUT, type OsDelta, type OsMirror, type OsStatus, type QueryParams } from "./types";
 
 export const WEB_BASE = "/os-api";
+/** The web build's API: same origin as the page, so the SSO cookie goes with every call. */
+export const DEPLOYED_BASE = "/api/v1";
 const SIGNED_IN_KEY = "omega-star.os-web.v1";
 const WAIT_S = 25;
 const MAX_BACKOFF_MS = 30_000;
@@ -23,6 +27,20 @@ interface Changes extends OsDelta {
 }
 interface Snapshot extends OsMirror {
   counts?: Record<string, number>;
+}
+
+export interface WebOpts {
+  /** Served by Omegastar at /app/: cookie auth, /auth/me at boot, the server's sign-in and sign-out. */
+  deployed?: boolean;
+  /** Where the browser goes (tests swap it). */
+  nav?: { assign(url: string): void; reload(): void };
+}
+
+const browserNav = { assign: (url: string) => window.location.assign(url), reload: () => window.location.reload() };
+
+/** The server's Google sign-in, coming back to this page (path and query; never the hash). */
+export function loginUrl(loc: { pathname: string; search: string } = window.location): string {
+  return `/auth/login?next=${encodeURIComponent(loc.pathname + loc.search)}`;
 }
 
 type Emitter<T> = { add(fn: (v: T) => void): Unsub; emit(v: T): void };
@@ -61,6 +79,15 @@ class Loop {
   }
 }
 
+/** JSON, else the text as it came (a proxy's HTML error page). */
+const parseBody = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
 const remember = (on: boolean) => {
   try {
     if (on) localStorage.setItem(SIGNED_IN_KEY, "1");
@@ -77,7 +104,10 @@ const remembered = () => {
   }
 };
 
-export function webData(base = WEB_BASE): DataBackend {
+export function webData(base = WEB_BASE, opts: WebOpts = {}): DataBackend {
+  const deployed = !!opts.deployed;
+  const nav = opts.nav ?? browserNav;
+  const refused = deployed ? "Your Omegastar session ended; sign in again." : "The server refused the key; sign in again.";
   let status: OsStatus = { ...SIGNED_OUT };
   let tables: Tables = new Map();
   let etag: string | null = null;
@@ -97,12 +127,15 @@ export function webData(base = WEB_BASE): DataBackend {
 
   async function http<T>(method: string, path: string, init: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal } = {}) {
     const headers: Record<string, string> = { Accept: "application/json", ...init.headers };
-    if (key) headers.Authorization = `Bearer ${key}`;
+    if (key && !deployed) headers.Authorization = `Bearer ${key}`;
     if (init.body !== undefined) headers["Content-Type"] = "application/json";
-    const res = await fetch(base + path, { method, headers, body: init.body === undefined ? undefined : JSON.stringify(init.body), signal: init.signal });
+    const body = init.body === undefined ? undefined : JSON.stringify(init.body);
+    const res = await fetch(base + path, { method, headers, body, signal: init.signal, credentials: "same-origin" });
     if (res.status === 304) return { res, data: null as T | null };
     const text = await res.text();
-    const data = text ? JSON.parse(text) : null;
+    const data = text ? parseBody(text) : null;
+    // The web build: a 401 anywhere means the session cookie is gone or expired.
+    if (deployed && res.status === 401 && status.signedIn) signedOut(refused);
     if (!res.ok) throw httpError(res.status, data);
     return { res, data: data as T | null };
   }
@@ -113,6 +146,7 @@ export function webData(base = WEB_BASE): DataBackend {
   }
 
   async function info() {
+    if (deployed) return set({ serverUrl: window.location.origin });
     try {
       const { data } = await http<{ serverUrl: string }>("GET", "/__dev");
       set({ serverUrl: data?.serverUrl ?? "" });
@@ -125,7 +159,8 @@ export function webData(base = WEB_BASE): DataBackend {
     const { data } = await http<Me>("GET", "/auth/me");
     const email = data?.person_email ?? "";
     const account = { email, name: email.split("@")[0] ?? "", personId: data?.person_id ?? null };
-    set({ signedIn: true, account, via: data?.via ?? via, error: null, online: true });
+    // The dev proxy's key stands in for the SSO sign-in in a browser; the app gate reads "dev".
+    set({ signedIn: true, account, via: via === "dev" ? via : (data?.via ?? via), error: null, online: true });
   }
 
   /** /auth/me has no display name; the mirrored people row does. */
@@ -166,7 +201,7 @@ export function webData(base = WEB_BASE): DataBackend {
 
   async function failed(l: Loop, e: unknown, attempt: number) {
     const err = toOsError(e);
-    if (err.status === 401) return void signedOut("The server refused the key; sign in again.");
+    if (err.status === 401) return void signedOut(refused);
     if (err.status >= 400 && err.status < 500) needSnapshot = true;
     set({ online: false, syncing: false, error: err.message });
     await l.sleep(Math.min(MAX_BACKOFF_MS, 500 * 2 ** attempt));
@@ -215,14 +250,15 @@ export function webData(base = WEB_BASE): DataBackend {
       key = null;
       throw toOsError(e);
     }
-    remember(via === "dev");
+    if (!deployed) remember(via === "dev");
     start();
   }
 
   function boot() {
     return (booted ??= (async () => {
       await info();
-      if (remembered()) await signInAs("dev").catch((e) => set({ error: toOsError(e).message }));
+      if (deployed) await signInAs("session").catch((e: OsError) => set({ error: e.status === 401 ? null : e.message }));
+      else if (remembered()) await signInAs("dev").catch((e) => set({ error: toOsError(e).message }));
     })());
   }
 
@@ -238,10 +274,15 @@ export function webData(base = WEB_BASE): DataBackend {
   return {
     status: async () => (await boot(), status),
     onStatus: statusEv.add,
-    signIn: () => signInAs("dev"),
+    signIn: async () => (deployed ? nav.assign(loginUrl()) : signInAs("dev")),
     cancelSignIn: async () => {},
-    signInWithKey: (k) => ((key = k.trim()), signInAs("personal")),
-    signOut: async () => signedOut(),
+    signInWithKey: (k) => (deployed ? Promise.reject(new OsError("API keys are for the desktop app; here, sign in with Exowatt", 0, "not_supported")) : ((key = k.trim()), signInAs("personal"))),
+    signOut: async () => {
+      if (!deployed) return signedOut();
+      await fetch("/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => undefined);
+      signedOut();
+      nav.reload();
+    },
     mirror: async () => ({ seq: status.seq, entities: toEntities(tables) }),
     onDelta: deltaEv.add,
     onReset: (fn) => resetEv.add(() => fn()),
