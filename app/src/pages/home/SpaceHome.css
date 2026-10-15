@@ -25,7 +25,7 @@
 .home-rail li button, .home-rail-dodo {
   display: inline-flex; align-items: center; gap: 6px; height: var(--control-h); padding: 0 var(--s-3) 0 var(--s-1);
   border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2);
-  font-size: var(--fs-sm); white-space: nowrap; cursor: default;
+  font-size: var(--fs-sm); white-space: nowrap; cursor: pointer;
   transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .home-rail li button:hover, .home-rail-dodo:hover {
@@ -141,7 +141,7 @@
 .home-links ul { list-style: none; margin: 0 calc(-1 * var(--s-2)); padding: 0; }
 .home-link {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: var(--s-2); border: 0;
-  border-radius: var(--radius); background: transparent; text-align: left; cursor: default;
+  border-radius: var(--radius); background: transparent; text-align: left; cursor: pointer;
   transition: background-color var(--dur-1) var(--ease);
 }
 .home-link:hover { background: var(--hover); }
@@ -155,7 +155,7 @@
 /* ---------- tiles ---------- */
 .home-tile {
   position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
-  column-gap: var(--s-3); row-gap: 2px; align-items: start; text-align: left; cursor: default;
+  column-gap: var(--s-3); row-gap: 2px; align-items: start; text-align: left; cursor: pointer;
   transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
 .home-tile:hover { border-color: color-mix(in srgb, var(--tint) 45%, var(--line)); box-shadow: var(--shadow); }

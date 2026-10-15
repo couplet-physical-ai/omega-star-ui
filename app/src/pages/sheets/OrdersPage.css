@@ -20,7 +20,7 @@
 .po-stage {
   display: grid; gap: 2px; text-align: left; min-width: 120px; padding: var(--s-2) var(--s-3);
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
-  color: var(--ink); cursor: default; box-shadow: var(--shadow-xs);
+  color: var(--ink); cursor: pointer; box-shadow: var(--shadow-xs);
   transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 .po-stage:hover { background: color-mix(in srgb, var(--ink) 4%, var(--panel)); border-color: var(--line-2); }
@@ -34,14 +34,14 @@
 .po-list { flex: 1; min-width: 0; overflow: auto; outline: none; }
 .po-list:focus-visible { box-shadow: inset var(--focus); }
 .po-table th { z-index: 1; }
-.po-table tbody tr { cursor: default; }
+.po-table tbody tr { cursor: pointer; }
 .po-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .po-table .pill { white-space: nowrap; }
 .po-table tbody tr.sel td { background: var(--accent-soft); }
 .po-table tbody tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .po-th {
   display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none;
-  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: default;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer;
 }
 .po-th { transition: color var(--dur-1) var(--ease); }
 .po-th:hover { color: var(--ink); }

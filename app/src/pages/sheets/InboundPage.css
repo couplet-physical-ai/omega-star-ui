@@ -16,7 +16,7 @@
 .ord-stage { white-space: nowrap; }
 
 /* PO header rows */
-.ord .lt-row.lt-group { gap: var(--s-3); padding-left: 4px; color: var(--ink); cursor: default; }
+.ord .lt-row.lt-group { gap: var(--s-3); padding-left: 4px; color: var(--ink); cursor: pointer; }
 .ord-chev { width: 26px; height: 26px; color: var(--ink-2); }
 .ord-chev svg { width: 15px; height: 15px; }
 .ord-po { font-size: var(--fs-sm); min-width: 90px; }

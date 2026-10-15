@@ -71,7 +71,7 @@
 .st-x:hover { background: var(--hover); color: var(--ink); }
 .st-x svg { transition: transform var(--dur-1) var(--ease); }
 .st-row.open .st-x svg { transform: rotate(90deg); }
-.st-row { cursor: default; }
+.st-row { cursor: pointer; }
 .st-row.open td { background: var(--hover); border-bottom-color: transparent; }
 .st-serial { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-ep, .st-ems { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -136,9 +136,9 @@ describe("SpaceHome", () => {
     expect(goalLink("Vehicle logistics")).toBeNull();
   });
 
-  it("shows the robots on Dodo", async () => {
+  it("shows the robots on Simulations", async () => {
     const { default: SpaceHome } = await import("./SpaceHome");
-    render(<SpaceHome {...props({ id: "dodo", name: "Dodo", color: "purple", icon: "bot" })} />);
+    render(<SpaceHome {...props({ id: "dodo", name: "Simulations", color: "purple", icon: "orbit" })} />);
     expect(screen.getByText("DEXI-5")).toBeTruthy();
     expect(screen.getByText("Unitree Go2")).toBeTruthy();
     expect(screen.getByText("dodo-sim-2")).toBeTruthy();
