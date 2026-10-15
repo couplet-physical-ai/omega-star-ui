@@ -166,9 +166,15 @@ launch_and_check() { # $1: what was done, $2: dev URL or empty
   fi
   log "launching on ${MAC#*@} ($( ((front)) && echo in front || echo in the background))${url:+ with --dev-url $url}"
   remote launch "$( ((front)) && echo front || echo back)" "$url" || fail "$what, but launching it on the Mac failed"
-  out=$(remote check) || fail "$what, but checking the app on the Mac failed"
+  # The first launch after an install can take ~30-60 s to show its window (sign-in gate, webview
+  # warm-up): re-check for up to 90 s before calling it windowless.
+  for _ in $(seq 1 6); do
+    out=$(remote check) || fail "$what, but checking the app on the Mac failed"
+    windows=$(sed -n 's/^windows=//p' <<<"$out")
+    [[ "${windows:-0}" -gt 0 ]] 2>/dev/null && break
+    sleep 15
+  done
   pid=$(sed -n 's/^pid=//p' <<<"$out")
-  windows=$(sed -n 's/^windows=//p' <<<"$out")
   mcp=$(sed -n 's/^mcp=//p' <<<"$out")
   session=$(sed -n 's/^session=//p' <<<"$out")
   [ -n "$pid" ] || fail "$what, but Omega Star isn't running on the Mac"
