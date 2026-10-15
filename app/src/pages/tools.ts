@@ -1,5 +1,7 @@
 // Page tools: what agents can do to each page's own data (sheet cells, inventory rows, POs,
-// milestones, O&M cards, goals, CAD files, Orb, canvases), whether or not its tab is open.
+// milestones, O&M cards, goals, CAD files, Orb, canvases and Omegastar's shared canvases,
+// records, Tuesday, web tabs and embeds), whether or not its tab is open. Every page kind has at
+// least one (docs/mcp-coverage.json › pageKinds; src/mcpCoverage.test.ts checks it).
 // Each page kind exports its tools from ./<kind>/tools.ts; this file collects them. The
 // window reports the list to Rust (page_tools_set) and Rust serves each one as an MCP tool,
 // forwarding calls back here as page_request {op: "tool"} (see omega/bridge/index.ts and
@@ -15,6 +17,10 @@ import type { PageTool } from "./toolTypes";
 import { isHiddenKind } from "../omega/platform";
 import { cadTools } from "./cad/tools";
 import { canvasTools } from "./canvas/tools";
+import { embedTools } from "./embed/tools";
+import { recordTools } from "./entity/tools";
+import { tuesdayTools } from "./tuesday/tools";
+import { webTools } from "./web/tools";
 import { timelineTools } from "./deploy/tools";
 import { commissionTools, sitesTools } from "./commission/tools";
 import { homeTools } from "./home/tools";
@@ -32,6 +38,10 @@ export const pageTools: PageTool[] = [
   ...cadTools,
   ...orbTools,
   ...canvasTools,
+  ...recordTools,
+  ...tuesdayTools,
+  ...webTools,
+  ...embedTools,
 ].filter((t) => !t.kinds.some(isHiddenKind)); // the web build's hidden pages offer no tools
 
 export const toolByName = (name: string) => pageTools.find((t) => t.name === name);

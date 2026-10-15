@@ -46,6 +46,11 @@ pub const PAGE_TOOLS: &[&str] = &[
     "cad_open", "cad_info",
     "orb_plan", "orb_apply",
     "canvas_read", "canvas_apply", "easel_list", "easel_delete",
+    "record_search", "record_get", "record_open",
+    "tuesday_my_items", "tuesday_inbox", "tuesday_search", "tuesday_item", "tuesday_links",
+    "tuesday_update", "tuesday_comment", "tuesday_mark_read", "tuesday_link", "tuesday_create_item", "tuesday_unlink",
+    "web_info", "web_navigate",
+    "embed_info", "embed_navigate",
 ];
 
 /// One page request the fake window saw: op, args, tab, caller.

@@ -15,6 +15,11 @@ const EXPECTED = [
   "cad_open", "cad_info",
   "orb_plan", "orb_apply",
   "canvas_read", "canvas_apply", "easel_list", "easel_delete",
+  "record_search", "record_get", "record_open",
+  "tuesday_my_items", "tuesday_inbox", "tuesday_search", "tuesday_item", "tuesday_links",
+  "tuesday_update", "tuesday_comment", "tuesday_mark_read", "tuesday_link", "tuesday_create_item", "tuesday_unlink",
+  "web_info", "web_navigate",
+  "embed_info", "embed_navigate",
 ];
 
 describe("page tools", () => {
@@ -36,8 +41,10 @@ describe("page tools", () => {
   it("act only when they change something", () => {
     const reads = pageTools.filter((t) => !t.acts).map((t) => t.name).sort();
     expect(reads).toEqual([
-      "cad_info", "canvas_read", "commission_status", "easel_list", "goals_list", "inbound_get", "inbound_list", "inventory_query", "ops_list", "orb_plan", "orders_get", "orders_list",
+      "cad_info", "canvas_read", "commission_status", "easel_list", "embed_info", "goals_list",
+      "inbound_get", "inbound_list", "inventory_query", "ops_list", "orb_plan", "orders_get", "orders_list", "record_get", "record_search",
       "sheet_list", "sheet_read", "sites_list", "sites_list_provisionings", "timeline_list",
+      "tuesday_inbox", "tuesday_item", "tuesday_links", "tuesday_my_items", "tuesday_search", "web_info",
     ]);
   });
 });
