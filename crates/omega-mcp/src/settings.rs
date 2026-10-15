@@ -96,7 +96,7 @@ impl ToolProvider for SettingsProvider {
             },
             Tool::new(
                 "omega_secret_set",
-                "Store a secret in the OS keychain (or forget it with value null): gatewayKey (LiteLLM gateway), anthropicKey, jevKey (TypeSafe), cloudSession, cloudInstanceKey. Write-only: no tool returns secret values.",
+                "Store a secret in the OS keychain (or forget it with value null): gatewayKey (LiteLLM gateway), anthropicKey, jevKey (TypeSafe), cloudSession, cloudInstanceKey, omegastarToken (refused here: set by signing in to Omegastar, cleared by signing out). Write-only: no tool returns secret values.",
                 json!({
                     "name": { "type": "string", "enum": SECRET_NAMES },
                     "value": { "type": ["string", "null"], "description": "The secret, or null to forget it." },

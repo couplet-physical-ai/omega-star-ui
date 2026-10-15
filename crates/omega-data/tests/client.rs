@@ -93,6 +93,18 @@ async fn oauth_loopback_sign_in_end_to_end() {
     assert_eq!(host.last("os_reset"), Some(json!({})));
 }
 
+/// The loopback port in an authorize URL's `redirect_uri`.
+fn loopback_port(authorize: &str) -> u16 {
+    let url = url::Url::parse(authorize).unwrap();
+    let redirect = url
+        .query_pairs()
+        .find(|(k, _)| k == "redirect_uri")
+        .unwrap()
+        .1
+        .into_owned();
+    url::Url::parse(&redirect).unwrap().port().unwrap()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_cancelled_or_refused_sign_in_reports_why() {
     let mock = Mock::start().await;
@@ -105,9 +117,16 @@ async fn a_cancelled_or_refused_sign_in_reports_why() {
     let d2 = d.clone();
     let wait = tokio::spawn(async move { d2.sign_in().await });
     tokio::time::sleep(Duration::from_millis(300)).await;
+    let port = loopback_port(&host.opened.lock().unwrap()[0]);
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
     d.cancel_sign_in();
     let e = wait.await.unwrap().unwrap_err();
     assert_eq!(e.code, "cancelled");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
+        "the loopback listener is closed"
+    );
     // A stale client is registered anew next time.
     let st = d.sign_in().await.unwrap();
     assert!(st.signed_in);
@@ -382,4 +401,53 @@ async fn signed_out_start_is_instant_and_quiet() {
     assert!(!st.signed_in && !st.syncing && st.account.is_none());
     assert_eq!(st.server_url, "http://127.0.0.1:9");
     assert_eq!(&*d.mirror_json(), r#"{"seq":0,"mirror":{},"entities":{}}"#);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn clear_cache_drops_the_mirror_and_resyncs() {
+    let mock = Mock::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let host = Host::new(&mock.url);
+    let d = data(&host, dir.path(), &mock.url);
+    d.start();
+    d.sign_in_key("os_personal").await.unwrap();
+    host.until_status("synced", |s| s["seq"] == 3).await;
+    d.query("/parts", None, None).await.unwrap();
+    d.flush();
+    let path = d.mirror_path(PERSON);
+    assert!(path.exists());
+    let (snapshots, resets) = (
+        mock.hits.snapshot.load(Ordering::SeqCst),
+        host.count("os_reset"),
+    );
+
+    let st = d.clear_cache();
+    assert!(st.signed_in && st.account.is_some(), "the account stays");
+    assert_eq!(st.seq, 0);
+    assert!(!path.exists(), "the mirror file is gone");
+    assert!(host.token.lock().unwrap().is_some(), "the key stays");
+    host.until_status("a fresh snapshot", |s| s["seq"] == 3)
+        .await;
+    assert_eq!(mock.hits.snapshot.load(Ordering::SeqCst), snapshots + 1);
+    assert_eq!(
+        mock.hits.not_modified.load(Ordering::SeqCst),
+        0,
+        "no If-None-Match"
+    );
+    assert!(
+        host.count("os_reset") >= resets + 2,
+        "cleared, then the snapshot"
+    );
+    assert_eq!(part_numbers(&mirror(&d)), vec!["A-1", "A-2"]);
+    d.query("/parts", None, None).await.unwrap();
+    assert_eq!(
+        mock.hits.parts_get.load(Ordering::SeqCst),
+        2,
+        "the query cache was dropped"
+    );
+
+    // Signed out: only the (empty) cache is cleared, nothing syncs.
+    d.sign_out().await;
+    let st = d.clear_cache();
+    assert!(!st.signed_in && !st.syncing && st.seq == 0);
 }

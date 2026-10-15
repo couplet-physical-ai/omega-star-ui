@@ -437,6 +437,8 @@ pub struct Host {
     pub pages: Arc<Mutex<Vec<String>>>,
     /// Ms from the browser hitting the callback to the "Signed in" page arriving.
     pub callback_ms: Arc<Mutex<Vec<f64>>>,
+    /// Every URL handed to the browser.
+    pub opened: Mutex<Vec<String>>,
     browser: reqwest::Client,
 }
 
@@ -453,6 +455,7 @@ impl Host {
             }),
             pages: Arc::default(),
             callback_ms: Arc::default(),
+            opened: Mutex::new(Vec::new()),
             browser: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
@@ -543,6 +546,7 @@ impl DataHost for Host {
 
     /// The "browser": authorize answers with a redirect, which it follows to the loopback.
     fn open_url(&self, url: &str) -> Result<(), String> {
+        self.opened.lock().unwrap().push(url.to_string());
         let (client, url) = (self.browser.clone(), url.to_string());
         let (pages, timings) = (self.pages.clone(), self.callback_ms.clone());
         tokio::spawn(async move {

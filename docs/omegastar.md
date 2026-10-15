@@ -142,6 +142,8 @@ Errors reach the window as strings of the form `"<code>: <message> (<hint>)"`, f
 | `os_query` | `{path, query?, maxAgeMs?}` | The server's JSON for `GET /api/v1{path}` (see below) |
 | `os_write` | `{method, path, body?, idempotencyKey?, agent?}` | The server's JSON (`null` for an empty body) |
 | `os_sync_now` | – | – (polls now, ends a backoff wait) |
+| `os_sign_in_cancel` | – | – (a pending `os_sign_in` rejects with `cancelled`; the loopback listener closes) |
+| `os_clear_cache` | – | `OsStatus` (query cache and this account's mirror dropped, in memory and on disk; a fresh snapshot follows when signed in) |
 
 ### Events
 

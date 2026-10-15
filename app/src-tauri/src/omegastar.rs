@@ -3,7 +3,7 @@
 //!
 //! * commands `os_status`, `os_sign_in`, `os_sign_in_key {key}`, `os_sign_out`, `os_mirror`,
 //!   `os_query {path, query?, maxAgeMs?}`, `os_write {method, path, body?, idempotencyKey?,
-//!   agent?}`, `os_sync_now`;
+//!   agent?}`, `os_sync_now`, `os_sign_in_cancel`, `os_clear_cache`;
 //! * events `os_status` (OsStatus), `os_delta` `{seq, upserts, removed, touched}`, `os_reset` `{}`;
 //! * MCP tools `omegastar_query` (read-only GET) and `omegastar_status`.
 //!
@@ -148,7 +148,7 @@ impl ToolProvider for OsTools {
         vec![
             Tool::new(
                 "omegastar_query",
-                "Read Omegastar, Exowatt's system of record (parts, BOMs, inventory, lots, serials and genealogy, work orders, faults, NCRs, sites, people), as the person signed in to Omega Star. GET any /api/v1 path, e.g. /parts?q=hive&limit=20, /lots/{id}/serials, /serials/{id}/genealogy, /search?q=…. Read-only; returns the server's JSON (from the app's cache when fresh).",
+                "Read Omegastar, Exowatt's shared hardware records (parts, BOMs, inventory, lots, serials and genealogy, work orders, faults, NCRs, sites, people), as the person signed in to Omega Star. GET any /api/v1 path, e.g. /parts?q=hive&limit=20, /lots/{id}/serials, /serials/{id}/genealogy, /search?q=…. Read-only; returns the server's JSON (from the app's cache when fresh).",
                 json!({
                     "path": { "type": "string", "description": "An /api/v1 path, with or without the /api/v1 prefix; may carry ?query." },
                     "query": { "type": "object", "description": "More query parameters, e.g. {\"limit\": 50, \"status\": \"open\"} (arrays join with commas)." },
@@ -296,6 +296,19 @@ pub async fn os_write(
 pub async fn os_sync_now(os: State<'_, Arc<OmegaData>>) -> Res<()> {
     os.sync_now();
     Ok(())
+}
+
+/// Abort a pending browser sign-in: the loopback listener closes, `os_sign_in` rejects `cancelled`.
+#[tauri::command]
+pub async fn os_sign_in_cancel(os: State<'_, Arc<OmegaData>>) -> Res<()> {
+    os.cancel_sign_in();
+    Ok(())
+}
+
+/// Drop the query cache and this account's mirror (memory and disk), then re-sync.
+#[tauri::command]
+pub async fn os_clear_cache(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
+    Ok(os.inner().clone().clear_cache())
 }
 
 #[cfg(test)]

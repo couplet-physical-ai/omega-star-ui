@@ -423,6 +423,8 @@ pub fn run() {
             omegastar::os_query,
             omegastar::os_write,
             omegastar::os_sync_now,
+            omegastar::os_sign_in_cancel,
+            omegastar::os_clear_cache,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Omega Star");
