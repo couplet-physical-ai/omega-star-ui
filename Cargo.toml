@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/omega-core", "crates/omega-mcp", "crates/omega-agent", "app/src-tauri"]
+members = ["crates/omega-core", "crates/omega-mcp", "crates/omega-agent", "crates/omega-data", "app/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,7 @@ publish = false
 omega-core = { path = "crates/omega-core" }
 omega-mcp = { path = "crates/omega-mcp" }
 omega-agent = { path = "crates/omega-agent" }
+omega-data = { path = "crates/omega-data" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -27,6 +28,14 @@ rand = "0.9"
 hex = "0.4"
 base64 = "0.22"
 tempfile = "3"
+# The Omegastar client (crates/omega-data): rustls, HTTP/2, compressed bodies, a zstd mirror file.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "zstd", "brotli", "gzip"] }
+indexmap = "2"
+bytes = "1"
+zstd = "0.14"
+sha2 = "0.10"
+url = "2"
+gethostname = "1"
 
 # Like Orb Studio's: a small release binary.
 [profile.release]
