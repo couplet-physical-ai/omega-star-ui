@@ -4,7 +4,7 @@
 //! servers and chat. Each calls the same state the Tauri command behind the button uses
 //! (looked up when called, so registering early is fine). See docs/agents.md › Coverage.
 //!
-//! Signing in only starts the browser sign-in: the person finishes it there. No tool returns a
+//! Signing in only opens the sign-in: the person finishes it. No tool returns a
 //! key, token or password.
 
 use std::sync::Arc;
@@ -48,14 +48,14 @@ pub fn defs() -> Vec<Def> {
     vec![
         (
             "omegastar_sign_in",
-            "Start the Omegastar sign-in (Settings › Account › Sign in, or the sign-in gate): Omega Star opens the person's browser at Omegastar's single sign-on and the person finishes it there. Returns at once with the status; poll omegastar_status (signedIn) to see it land. Already signed in: says so and does nothing. A pasted os_… key instead: omega_secret_set {name: omegastarKey}.",
+            "Start the Omegastar sign-in (Settings › Account › Sign in, or the sign-in gate): Omega Star opens Omegastar's Google sign-in and the person finishes it there. Returns at once with the status; poll omegastar_status (signedIn) to see it land. Already signed in: says so and does nothing. A pasted os_… key instead: omega_secret_set {name: omegastarKey}.",
             json!({}),
             &[],
             true,
         ),
         (
             "omegastar_sign_in_cancel",
-            "Give up a browser sign-in that is still waiting (the sign-in gate's Cancel).",
+            "Give up a sign-in that is still waiting (the sign-in gate's Cancel).",
             json!({}),
             &[],
             true,
@@ -207,7 +207,7 @@ impl AppTools {
                     }
                 });
                 ToolOutput::json(&json!({
-                    "note": "The browser sign-in has started: the person finishes it in their browser. Poll omegastar_status until signedIn.",
+                    "note": "The sign-in has started: the person finishes it in the Google sign-in. Poll omegastar_status until signedIn.",
                     "status": os.status(),
                 }))
             }

@@ -440,7 +440,7 @@
     },
     {
       "area": "Account",
-      "capability": "Omegastar: status, sign in (the person finishes in the browser), cancel, sign out, sync now, clear the local copy",
+      "capability": "Omegastar: status, sign in (opens the Google sign-in; the person finishes it), cancel, sign out, sync now, clear the local copy",
       "tools": [
         "omegastar_status",
         "omegastar_sign_in",
@@ -503,6 +503,14 @@
       "tools": [
         "omega_vault_status",
         "omega_vault_list"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Passwords",
+      "capability": "Use Copper's Bitwarden sign-in (Settings › Passwords › Bitwarden › Use Copper's)",
+      "tools": [
+        "omega_vault_connect_copper"
       ],
       "status": "covered"
     },
@@ -620,6 +628,8 @@
     "vault_list": "omega_vault_list",
     "vault_fill": "omega_sign_in",
     "vault_page_event": "internal: the sign-in watcher in web pages",
+    "vault_copper_bitwarden": "omega_vault_connect_copper",
+    "favicon_for": "internal: web rows' icons (omega_session shows each tab's favicon; no tool needed)",
     "vault_delete": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
     "vault_share": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
     "vault_never": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
@@ -628,7 +638,6 @@
     "vault_offer_answer": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
     "vault_import": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
     "vault_copper_info": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
-    "vault_copper_bitwarden": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
     "vault_copper_keychain": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
     "vault_bw_server": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
     "vault_bw_login": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
@@ -731,7 +740,8 @@
     "passwords": [
       "omega_settings_set",
       "omega_vault_status",
-      "omega_vault_list"
+      "omega_vault_list",
+      "omega_vault_connect_copper"
     ]
   },
   "pageKinds": {
