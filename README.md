@@ -106,6 +106,9 @@ Builds for macOS (`.app`, `.dmg`), Windows (`.msi`, setup `.exe`) and Linux (`.d
 
 ## Install
 
+Full guide: [omega-star.docs.exowatt.com/desktop](https://omega-star.docs.exowatt.com/desktop/) (install, Linux,
+Windows status, releases, the tap, keys, repair).
+
 macOS (Apple silicon) installs and updates through the private tap
 [Exowatt-ExoDyne/homebrew-omega-star](https://github.com/Exowatt-ExoDyne/homebrew-omega-star):
 
