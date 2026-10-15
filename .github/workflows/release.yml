@@ -4,6 +4,10 @@ name: release
 # this private repo, and re-renders the cask in the private tap Exowatt-ExoDyne/homebrew-omega-star
 # so `brew upgrade --cask omega-star` picks the version up. The tag is the version: it is merged
 # into tauri.conf.json at build time, so cutting a release needs no version-bump commit.
+#
+# macOS and Linux only for now. Windows is left out because its leg takes ~30 min and gates every
+# brew bump. Future: give Windows its own install path (winget or a signed MSI) and add it back
+# without blocking the macOS/Linux release. Windows installers still come out of build.yml.
 
 on:
   push:
@@ -35,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           version="${INPUT_TAG#v}"
-          # Plain X.Y.Z only: the Windows MSI bundler rejects anything else.
+          # Plain X.Y.Z only, so the Windows MSI bundler can take the same tags once it is added.
           if [[ "$INPUT_TAG" != v* || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Release tags look like v0.1.0, got: $INPUT_TAG" >&2
             exit 2
@@ -52,9 +56,6 @@ jobs:
           - os: macos-latest # Apple silicon (aarch64)
             name: macos-arm64
             bundles: --bundles dmg
-          - os: windows-latest
-            name: windows-x64
-            bundles: --bundles msi,nsis
           - os: ubuntu-24.04
             name: linux-x64
             bundles: --bundles deb
@@ -105,9 +106,6 @@ jobs:
           stem="omega-star-$VERSION"
           case "${{ matrix.name }}" in
             macos-arm64) cp "$b"/dmg/*.dmg "$out/$stem-macos-arm64.dmg" ;;
-            windows-x64)
-              cp "$b"/msi/*.msi "$out/$stem-windows-x64.msi"
-              cp "$b"/nsis/*.exe "$out/$stem-windows-x64-setup.exe" ;;
             linux-x64) cp "$b"/deb/*.deb "$out/$stem-linux-amd64.deb" ;;
           esac
           ls -l "$out"

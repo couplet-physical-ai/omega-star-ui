@@ -117,14 +117,17 @@ brew install --cask omega-star
 brew upgrade --cask omega-star                        # later, for new versions
 ```
 
-Windows (`.msi`, setup `.exe`) and Linux (`.deb`) installers are on the same
-[releases](https://github.com/Exowatt-ExoDyne/omega-star/releases). Builds are unsigned: the cask
-clears the macOS quarantine flag for you; on Windows, SmartScreen asks once (More info › Run anyway).
+The Linux `.deb` is on the same [releases](https://github.com/Exowatt-ExoDyne/omega-star/releases).
+Builds are unsigned; the cask clears the macOS quarantine flag for you.
+
+Windows is not part of the release yet. For now, take the `.msi` or setup `.exe` from a
+[`build`](.github/workflows/build.yml) run's artifacts. Next step: give Windows a regular install
+path too (winget or a signed MSI on the release), without its ~30 min build holding up macOS and Linux.
 
 ## Release
 
 Push a `v<major>.<minor>.<patch>` tag: [`.github/workflows/release.yml`](.github/workflows/release.yml)
-builds the three platforms with that version, publishes a GitHub release of this (private) repo,
+builds macOS and Linux with that version, publishes a GitHub release of this (private) repo,
 and pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the
 tap with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
 
