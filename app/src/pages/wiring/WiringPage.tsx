@@ -1,10 +1,10 @@
-// Deployment › Wiring & cables: one site's cable runs from Omegastar (deploy.connections) as a
-// node-link diagram and a sortable table, with summary chips by class and lifecycle and the site's
-// BOM roll-up. Every run says where its numbers come from (source_status), whether it was
-// simulated, and its scenario; a run without a cable part says the spec is pending, never a guess.
+// Deployment › Wiring & cables: one site's cable runs from Omegastar (deploy.connections). It
+// leads with one sentence and a progress bar, says the data's caveats once, and shows a bundled
+// diagram (a unit's runs fold into the unit; click to open it), the runs grouped by unit, and the
+// cable to buy. A run without a cable part is waiting on electrical design, never a guessed part.
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { ArrowDown, ArrowUp, Cable, RefreshCw, RotateCcw, Settings2, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { ArrowRight, Cable, ChevronRight, RefreshCw, RotateCcw, Settings2, X } from "lucide-react";
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import type { Site } from "../commission/contract";
@@ -12,41 +12,36 @@ import { omegastarHost } from "../sheets/inventory/omegastar";
 import type { PageProps } from "../types";
 import {
   CLASS_LABEL,
-  LIFECYCLE,
-  SORT_KEYS,
   SPEC_PENDING,
   bomView,
-  filterRows,
+  caveatLine,
+  exceptions,
+  fmtLength,
   fmtM,
+  groupRuns,
   loadSites,
   loadWiring,
   newestWiredSite,
   omegastarCall,
   partLabel,
+  progress,
   sortRows,
-  summarise,
   toRows,
   wiringMode,
+  wiringSentence,
   type ConnectionRow,
-  type SortKey,
   type WiringData,
 } from "./data";
 import { demoCall } from "./demo";
-import { NODE_H, NODE_W, layout, type Graph } from "./graph";
+import { NODE_H, NODE_W, PLANES, defaultPlane, inPlane, layout, type GEdge, type GNode, type Graph, type Plane } from "./graph";
 import "../commission/commission.css";
 import "../commission/sites.css";
 import "./wiring.css";
 
 const openSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }));
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-const COLUMNS: { key: SortKey; label: string; cls?: string }[] = [
-  { key: "from", label: "From → to" },
-  { key: "class", label: "Class", cls: "wr-c-cls" },
-  { key: "status", label: "Status", cls: "wr-c-st" },
-  { key: "length", label: "Length", cls: "wr-c-len" },
-  { key: "part", label: "Cable", cls: "wr-c-part" },
-  { key: "scenario", label: "Scenario", cls: "wr-c-sc" },
-];
+const ids = (s: string | undefined) => new Set((s ?? "").split(",").filter(Boolean));
+const toggle = (set: Set<string>, id: string) => [...(set.has(id) ? [...set].filter((x) => x !== id) : [...set, id])].join(",");
 
 export default function WiringPage({ tab, space, setParams, visible }: PageProps) {
   const [settings] = useSettings();
@@ -97,11 +92,10 @@ export default function WiringPage({ tab, space, setParams, visible }: PageProps
 
   const current = data && data.site.id === siteId ? data : null;
   const rows = useMemo(() => (current ? toRows(current) : []), [current]);
-  const summary = useMemo(() => summarise(rows), [rows]);
-  const shown = useMemo(() => filterRows(rows, { cls: p.cls || null, status: p.status || null }), [rows, p.cls, p.status]);
-  const sortKey = (SORT_KEYS as readonly string[]).includes(p.sort) ? (p.sort as SortKey) : "from";
-  const sorted = useMemo(() => sortRows(shown, sortKey, p.desc === "1"), [shown, sortKey, p.desc]);
-  const graph = useMemo(() => layout(shown), [shown]);
+  const plane = (PLANES.some((x) => x.id === p.plane) ? p.plane : defaultPlane(rows)) as Plane;
+  const shown = useMemo(() => rows.filter((r) => inPlane(r, plane)), [rows, plane]);
+  const expanded = useMemo(() => ids(p.open), [p.open]);
+  const graph = useMemo(() => layout(shown, current?.fls ?? [], expanded), [shown, current, expanded]);
   const bom = useMemo(() => bomView(current?.bom ?? null), [current]);
   const selected = rows.find((r) => r.id === p.conn) ?? null;
   const select = (id: string) => setParams({ conn: p.conn === id ? "" : id });
@@ -130,20 +124,13 @@ export default function WiringPage({ tab, space, setParams, visible }: PageProps
             <div>
               <div className="eyebrow">{space.name}</div>
               <h1>Wiring &amp; cables</h1>
-              <p className="sub">Each site's cable runs in Omegastar: where they go, what they carry, how far along they are, and the cable they add up to.</p>
+              <p className="sub">The cable runs planned for each site, how far along they are, and the cable to buy.</p>
             </div>
           </div>
 
           {mode === "demo" && (
-            <p className="cm-demo-note wr-note" role="note">
-              <i className="cm-dot" aria-hidden />
-              <span>
-                <b>Demo:</b> a capture of the devbox Omegastar (two simulated sites, trimmed). Add Omegastar's URL and key in Settings › Connections to read
-                your own.
-              </span>
-            </p>
+            <p className="wr-quiet">Demo: a capture of the devbox Omegastar. Add its URL and key in Settings › Connections to read your own.</p>
           )}
-
           {error && <ErrorBox error={error} onRetry={() => setReloads((n) => n + 1)} />}
 
           {sites === null ? (
@@ -155,30 +142,37 @@ export default function WiringPage({ tab, space, setParams, visible }: PageProps
             </div>
           ) : (
             <>
-              <SitePicker sites={sites} siteId={siteId} onPick={(id) => setParams({ site: id, conn: "", cls: "", status: "" })} />
+              <SitePicker sites={sites} siteId={siteId} onPick={(id) => setParams({ site: id, conn: "", plane: "", open: "", groups: "" })} />
               {!current ? (
                 <div className="card muted">Loading runs…</div>
               ) : rows.length === 0 ? (
                 <div className="card st-empty">
                   <h2>No cable runs at {current.site.name}</h2>
-                  <p className="muted">Runs are planned into Omegastar from the cable schedule or a wiring model (POST /api/v1/connections).</p>
+                  <p className="muted">Runs are planned into Omegastar from a cable schedule or a wiring model.</p>
                 </div>
               ) : (
                 <>
-                  <Provenance summary={summary} truncated={current.truncated} />
-                  <Chips summary={summary} cls={p.cls || ""} status={p.status || ""} setParams={setParams} />
-                  <Diagram graph={graph} rows={shown} selected={selected?.id ?? null} onSelect={select} />
+                  <Lead rows={rows} truncated={current.truncated} />
+                  <Diagram
+                    graph={graph}
+                    rows={shown}
+                    all={rows}
+                    plane={plane}
+                    selected={selected?.id ?? null}
+                    onPlane={(x) => setParams({ plane: x, open: "", conn: "" })}
+                    onSelect={select}
+                    onToggle={(id) => setParams({ open: toggle(expanded, id) })}
+                    onCollapse={() => setParams({ open: "" })}
+                  />
                   {selected && <Inspector row={selected} onClose={() => setParams({ conn: "" })} />}
-                  <section className="card wr-table-card" aria-label="Cable runs">
-                    <div className="wr-card-head">
-                      <h2>Runs</h2>
-                      <span className="muted">
-                        {shown.length === rows.length ? `${rows.length}` : `${shown.length} of ${rows.length}`} ·{" "}
-                        {fmtM(shown.reduce((s, r) => s + r.lengthM, 0))}
-                      </span>
-                    </div>
-                    <RunsTable rows={sorted} sortKey={sortKey} desc={p.desc === "1"} selected={selected?.id ?? null} onSelect={select} setParams={setParams} />
-                  </section>
+                  <RunsTable
+                    rows={shown}
+                    plane={plane}
+                    open={ids(p.groups)}
+                    selected={selected?.id ?? null}
+                    onGroup={(id) => setParams({ groups: toggle(ids(p.groups), id) })}
+                    onSelect={select}
+                  />
                   <BomCard bom={bom} error={current.bomError} siteCode={current.site.code} />
                 </>
               )}
@@ -215,7 +209,7 @@ function ErrorBox({ error, onRetry }: { error: ConnectError; onRetry(): void }) 
 
 function SitePicker({ sites, siteId, onPick }: { sites: Site[]; siteId: string | null; onPick(id: string): void }) {
   return (
-    <div className="st-sites" role="radiogroup" aria-label="Site">
+    <div className="st-sites wr-sites" role="radiogroup" aria-label="Site">
       {sites.map((s) => (
         <button
           key={s.id}
@@ -225,124 +219,102 @@ function SitePicker({ sites, siteId, onPick }: { sites: Site[]; siteId: string |
           onClick={() => onPick(s.id)}
           title={s.name}
         >
-          <span className="st-site-top">
-            <span className="st-site-name">{s.name}</span>
-            {s.status && <span className="st-site-status">{s.status}</span>}
-          </span>
-          <span className="st-site-meta">
-            <span className="mono">{s.code}</span>
-          </span>
+          <span className="st-site-name">{s.name}</span>
+          <span className="wr-code">{s.code}</span>
         </button>
       ))}
     </div>
   );
 }
 
-/** Where the numbers come from: simulated or not, the scenario tags, how lengths were got, open specs. */
-function Provenance({ summary, truncated }: { summary: ReturnType<typeof summarise>; truncated: string[] }) {
-  const sources = Object.entries(summary.sourceStatuses).sort((a, b) => b[1] - a[1]);
-  return (
-    <div className="wr-prov" aria-label="Where this data comes from">
-      {summary.simulated > 0 && (
-        <span className="pill warn" title="route.simulated on these runs">
-          Simulated · {summary.simulated === summary.runs ? "all" : `${summary.simulated} of ${summary.runs}`} runs
-        </span>
-      )}
-      {summary.scenarios.map((s) => (
-        <span key={s} className="st-tag" title="scenario tag">
-          {s}
-        </span>
-      ))}
-      {sources.map(([s, n]) => (
-        <span key={s} className="pill" title="source_status of length and route">
-          Lengths {s}
-          {sources.length > 1 ? ` · ${n}` : ""}
-        </span>
-      ))}
-      {summary.specPending > 0 && (
-        <span className="pill" title="Runs with no cable part yet">
-          {summary.specPending === summary.runs ? "All" : summary.specPending} {SPEC_PENDING}
-        </span>
-      )}
-      {truncated.length > 0 && <span className="pill bad">Showing the first 5,000 {truncated.join(" and ")}</span>}
-    </div>
+/** One sentence, the lifecycle as one bar, and the caveats once. */
+function Lead({ rows, truncated }: { rows: ConnectionRow[]; truncated: string[] }) {
+  const steps = progress(rows);
+  const total = Math.max(
+    1,
+    steps.reduce((n, s) => n + s.runs, 0),
   );
-}
-
-function Chips({ summary, cls, status, setParams }: { summary: ReturnType<typeof summarise>; cls: string; status: string; setParams: PageProps["setParams"] }) {
-  const removed = summary.statuses.removed ?? 0;
   return (
-    <div className="wr-chips">
-      <div className="st-filter" role="group" aria-label="Cable class">
-        {summary.classes.map((c) => (
-          <button
-            key={c.cls}
-            className={`st-f wr-f${cls === c.cls ? " on" : ""}`}
-            data-cls={c.cls}
-            aria-pressed={cls === c.cls}
-            disabled={c.runs === 0}
-            onClick={() => setParams({ cls: cls === c.cls ? "" : c.cls, conn: "" })}
-            title={c.runs ? `${c.runs} runs · ${fmtM(c.metres)}` : "No runs of this class"}
-          >
-            <i className="wr-swatch" aria-hidden />
-            {CLASS_LABEL[c.cls] ?? c.cls} <span>{c.runs}</span>
-            {c.runs > 0 && <span className="wr-m">{fmtM(c.metres)}</span>}
-          </button>
-        ))}
+    <section className="card wr-lead" aria-label="Summary">
+      <p className="wr-sentence">{wiringSentence(rows)}</p>
+      <div className="wr-bar" role="img" aria-label={steps.map((s) => `${s.runs} ${s.status}`).join(", ")}>
+        {steps.map((s) => s.runs > 0 && <i key={s.status} data-s={s.status} style={{ width: `${(s.runs / total) * 100}%` }} />)}
       </div>
-      <div className="st-filter wr-life" role="group" aria-label="Status">
-        {[...LIFECYCLE, ...(removed ? ["removed"] : [])].map((s, i) => (
-          <span key={s} className="wr-step">
-            {i > 0 && (
-              <span className="wr-arrow" aria-hidden>
-                →
-              </span>
-            )}
-            <button
-              className={`st-f${status === s ? " on" : ""}`}
-              data-s={s}
-              aria-pressed={status === s}
-              onClick={() => setParams({ status: status === s ? "" : s, conn: "" })}
-            >
-              <i aria-hidden />
-              {cap(s)} <span>{summary.statuses[s] ?? 0}</span>
-            </button>
+      <div className="wr-bar-legend">
+        {steps.map((s, i) => (
+          <span key={s.status} data-s={s.status} className={s.runs ? undefined : "zero"}>
+            {i > 0 && <span className="wr-arrow">→</span>}
+            <i aria-hidden /> {cap(s.status)} {s.runs}
           </span>
         ))}
       </div>
-    </div>
+      <p className="wr-quiet">
+        {caveatLine(rows)}
+        {truncated.length > 0 && ` Showing the first 5,000 ${truncated.join(" and ")}.`}
+      </p>
+    </section>
   );
 }
 
 interface Tip {
-  id: string;
+  edge: GEdge;
   x: number;
   y: number;
 }
 
-function Diagram({ graph, rows, selected, onSelect }: { graph: Graph; rows: ConnectionRow[]; selected: string | null; onSelect(id: string): void }) {
+interface DiagramProps {
+  graph: Graph;
+  rows: ConnectionRow[];
+  all: ConnectionRow[];
+  plane: Plane;
+  selected: string | null;
+  onPlane(p: Plane): void;
+  onSelect(id: string): void;
+  onToggle(nodeId: string): void;
+  onCollapse(): void;
+}
+
+function Diagram({ graph, rows, all, plane, selected, onPlane, onSelect, onToggle, onCollapse }: DiagramProps) {
   const [tip, setTip] = useState<Tip | null>(null);
   const [node, setNode] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
-  const focus = tip?.id ?? selected;
-  const lit = (e: { id: string; from: string; to: string }) => (node ? e.from === node || e.to === node : focus ? e.id === focus : true);
+  const nodes = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
+  const focus = tip?.edge.id ?? graph.edges.find((e) => selected && e.runs.includes(selected))?.id ?? null;
+  const lit = (e: GEdge) => (node ? e.from === node || e.to === node : focus ? e.id === focus : true);
   const dim = !!(node || focus);
-  const near = new Set(graph.edges.filter((e) => (node ? lit(e) : e.id === focus)).flatMap((e) => [e.from, e.to]));
-  // The tip sits in the frame around the scroller, kept inside it (left of the pointer near the right edge, above it near the foot).
-  const place = (ev: MouseEvent, id: string) => {
+  const near = new Set(graph.edges.filter((e) => dim && lit(e)).flatMap((e) => [e.from, e.to]));
+  if (node) near.add(node);
+  const place = (ev: MouseEvent, edge: GEdge) => {
     const b = wrap.current?.getBoundingClientRect();
     if (!b) return;
     const x = ev.clientX - b.left,
       y = ev.clientY - b.top;
-    setTip({ id, x: x > b.width - 380 ? Math.max(4, x - 374) : x + 14, y: y > b.height - 100 ? y - 92 : y + 12 });
+    setTip({ edge, x: x > b.width - 340 ? Math.max(4, x - 334) : x + 14, y: y > b.height - 90 ? y - 82 : y + 12 });
   };
-  const tipRow = tip ? byId.get(tip.id) : null;
+  // A bundle of runs opens its folded ends; a single run is selected.
+  const clickEdge = (e: GEdge) => {
+    if (e.runs.length === 1) return onSelect(e.runs[0]);
+    for (const id of [e.from, e.to]) if (nodes.get(id)?.expandable) onToggle(id);
+  };
+  const counts = Object.fromEntries(PLANES.map((x) => [x.id, all.filter((r) => inPlane(r, x.id)).length]));
+  const anyOpen = graph.nodes.some((n) => n.expanded);
   return (
     <section className="card wr-graph-card" aria-label="Wiring diagram">
       <div className="wr-card-head">
-        <h2>Diagram</h2>
-        <span className="muted">Functional locations by role, runs coloured by class. Hover a run for its numbers; click to select it.</span>
+        <div className="cm-seg wr-planes" role="tablist" aria-label="Plane">
+          {PLANES.filter((x) => x.id === "all" || counts[x.id] > 0).map((x) => (
+            <button key={x.id} role="tab" aria-selected={plane === x.id} className={`btn ghost${plane === x.id ? " on" : ""}`} onClick={() => onPlane(x.id)}>
+              {x.label} <span className="wr-n">{counts[x.id]}</span>
+            </button>
+          ))}
+        </div>
+        <span className="muted wr-hint">Click a unit to open it; hover a line for its runs.</span>
+        {anyOpen && (
+          <button className="btn ghost wr-collapse" onClick={onCollapse}>
+            Fold all
+          </button>
+        )}
       </div>
       <div className="wr-graph-frame" ref={wrap} onMouseLeave={() => (setTip(null), setNode(null))}>
         <div className="wr-graph">
@@ -351,7 +323,7 @@ function Diagram({ graph, rows, selected, onSelect }: { graph: Graph; rows: Conn
             height={graph.height}
             viewBox={`0 0 ${graph.width} ${graph.height}`}
             role="img"
-            aria-label={`${graph.edges.length} runs between ${graph.nodes.length} functional locations; the table below lists them`}
+            aria-label={`${rows.length} runs between ${graph.nodes.length} places; the table below lists them`}
           >
             {graph.columns.map((c) => (
               <text key={c.id} className="wr-col" x={c.x} y={14}>
@@ -360,54 +332,88 @@ function Diagram({ graph, rows, selected, onSelect }: { graph: Graph; rows: Conn
             ))}
             <g className="wr-edges">
               {graph.edges.map((e) => (
-                <g
-                  key={e.id}
-                  className={`wr-edge${lit(e) && dim ? " lit" : ""}${dim && !lit(e) ? " dim" : ""}${e.id === selected ? " sel" : ""}`}
-                  data-cls={e.cls}
-                >
+                <g key={e.id} className={`wr-edge${lit(e) && dim ? " lit" : ""}${dim && !lit(e) ? " dim" : ""}`} data-cls={e.cls}>
                   <path className="wr-line" d={e.d} />
-                  <path className="wr-hit" d={e.d} onMouseMove={(ev) => place(ev, e.id)} onMouseLeave={() => setTip(null)} onClick={() => onSelect(e.id)} />
+                  <path className="wr-hit" d={e.d} onMouseMove={(ev) => place(ev, e)} onMouseLeave={() => setTip(null)} onClick={() => clickEdge(e)} />
+                  {e.runs.length > 1 && (
+                    <g className="wr-badge" transform={`translate(${e.mid[0]} ${e.mid[1]})`} aria-hidden>
+                      <rect x={-11} y={-8} width={22} height={16} rx={8} />
+                      <text y={4}>{e.runs.length}</text>
+                    </g>
+                  )}
                 </g>
               ))}
             </g>
             <g className="wr-nodes">
               {graph.nodes.map((n) => (
-                <g
-                  key={n.id}
-                  className={`wr-node${dim && !near.has(n.id) ? " dim" : ""}`}
-                  transform={`translate(${n.x} ${n.y - NODE_H / 2})`}
-                  onMouseEnter={() => setNode(n.id)}
-                  onMouseLeave={() => setNode(null)}
-                >
-                  <title>{`${n.code} · ${n.kind}`}</title>
-                  <rect width={NODE_W} height={NODE_H} rx={5} />
-                  <text x={8} y={NODE_H / 2 + 4}>
-                    {n.label.length > 21 ? `${n.label.slice(0, 20)}…` : n.label}
-                  </text>
-                </g>
+                <NodeBox key={n.id} n={n} dim={dim && !near.has(n.id)} onHover={setNode} onToggle={onToggle} />
               ))}
             </g>
           </svg>
         </div>
-        {tip && tipRow && (
-          <div className="wr-tip" style={{ left: tip.x, top: tip.y }} role="tooltip">
-            <div className="wr-tip-head">
-              <i className="wr-swatch" data-cls={tipRow.cls} aria-hidden />
-              {CLASS_LABEL[tipRow.cls] ?? tipRow.cls} · {tipRow.status}
-            </div>
-            <div className="mono">
-              {tipRow.from.code}
-              {tipRow.from.port && `:${tipRow.from.port}`} → {tipRow.to.code}
-              {tipRow.to.port && `:${tipRow.to.port}`}
-            </div>
-            <div>
-              {fmtM(tipRow.lengthM)} <span className="muted">({tipRow.sourceStatus})</span> · {partLabel(tipRow)}
-            </div>
-          </div>
-        )}
+        {tip && <EdgeTip tip={tip} nodes={nodes} rows={byId} />}
       </div>
       <Legend />
     </section>
+  );
+}
+
+function NodeBox({ n, dim, onHover, onToggle }: { n: GNode; dim: boolean; onHover(id: string | null): void; onToggle(id: string): void }) {
+  const badge = n.members > 1 ? `${n.members} units` : n.inner > 0 ? `${n.inner} run${n.inner === 1 ? "" : "s"}` : null;
+  const clickable = n.expandable || n.expanded;
+  const name = n.name.length > (badge ? 15 : 22) ? `${n.name.slice(0, badge ? 14 : 21)}…` : n.name;
+  return (
+    <g
+      className={`wr-node${dim ? " dim" : ""}${clickable ? " can" : ""}${n.expanded ? " open" : ""}`}
+      transform={`translate(${n.x} ${n.y - NODE_H / 2})`}
+      onMouseEnter={() => onHover(n.id)}
+      onMouseLeave={() => onHover(null)}
+      onClick={() => clickable && onToggle(n.id)}
+    >
+      <title>{`${n.name}\n${n.code}${n.expandable ? "\nClick to open" : n.expanded ? "\nClick to fold" : ""}`}</title>
+      <rect width={NODE_W} height={NODE_H} rx={6} />
+      <text className="wr-node-name" x={9} y={14}>
+        {name}
+      </text>
+      <text className="wr-node-code" x={9} y={26}>
+        {n.short.length > 24 ? `${n.short.slice(0, 23)}…` : n.short}
+      </text>
+      {badge && (
+        <g transform={`translate(${NODE_W - 8} ${NODE_H / 2})`}>
+          <text className="wr-node-badge" textAnchor="end" y={4}>
+            {badge}
+            {n.expandable ? " ›" : ""}
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}
+
+function EdgeTip({ tip, nodes, rows }: { tip: Tip; nodes: Map<string, GNode>; rows: Map<string, ConnectionRow> }) {
+  const e = tip.edge;
+  const runs = e.runs.map((id) => rows.get(id)).filter((r): r is ConnectionRow => !!r);
+  const metres = runs.reduce((n, r) => n + r.lengthM, 0);
+  const one = runs.length === 1 ? runs[0] : null;
+  return (
+    <div className="wr-tip" style={{ left: tip.x, top: tip.y }} role="tooltip">
+      <div className="wr-tip-head">
+        <i className="wr-swatch" data-cls={e.cls} aria-hidden />
+        {CLASS_LABEL[e.cls] ?? e.cls} · {runs.length === 1 ? "1 run" : `${runs.length} runs`} · {fmtM(metres)}
+      </div>
+      <div>
+        {nodes.get(e.from)?.name} → {nodes.get(e.to)?.name}
+      </div>
+      {one ? (
+        <div className="muted">
+          {one.from.label}
+          {one.from.port && ` (${one.from.port})`} → {one.to.label}
+          {one.to.port && ` (${one.to.port})`} · {one.status}
+        </div>
+      ) : (
+        <div className="muted">Click to open the units at its ends.</div>
+      )}
+    </div>
   );
 }
 
@@ -427,203 +433,206 @@ function Legend() {
 }
 
 function Inspector({ row, onClose }: { row: ConnectionRow; onClose(): void }) {
-  // [label, value, mono]
-  const facts: [string, string | null, boolean][] = [
-    ["From", `${row.from.code}${row.from.port ? ` · ${row.from.port}` : ""}`, true],
-    ["To", `${row.to.code}${row.to.port ? ` · ${row.to.port}` : ""}`, true],
-    ["Class", CLASS_LABEL[row.cls] ?? row.cls, false],
-    ["Status", row.status, false],
-    ["Length", `${fmtM(row.lengthM)} · ${row.sourceStatus}`, false],
-    ["Cable", partLabel(row), !!row.partId],
-    ["Spec", row.spec ? `${row.spec}${row.specNote ? ` · ${row.specNote}` : ""}` : row.specNote, false],
-    ["Scenario", row.scenario ? `${row.scenario}${row.simulated ? " · simulated" : ""}` : row.simulated ? "simulated" : null, true],
-    ["Trenches", row.trenches.join(", ") || null, true],
-    ["Code", row.code, true],
+  // [label, value, code under it]
+  const facts: [string, string | null, string | null][] = [
+    ["From", `${row.from.label}${row.from.port ? ` · ${row.from.port}` : ""}`, row.from.code],
+    ["To", `${row.to.label}${row.to.port ? ` · ${row.to.port}` : ""}`, row.to.code],
+    ["Cable", `${CLASS_LABEL[row.cls] ?? row.cls} · ${partLabel(row)}`, row.spec],
+    ["Length", `${fmtM(row.lengthM)}, ${row.sourceStatus}`, null],
+    ["Status", cap(row.status), null],
+    ["Scenario", row.scenario ? `${row.scenario}${row.simulated ? " (simulated)" : ""}` : row.simulated ? "simulated" : null, null],
+    ["Trenches", row.trenches.join(", ") || null, null],
   ];
   return (
     <section className="card wr-inspect" aria-label={`Run ${row.code}`}>
       <div className="wr-card-head">
         <h2>
-          <i className="wr-swatch" data-cls={row.cls} aria-hidden /> {row.from.code} → {row.to.code}
+          <i className="wr-swatch" data-cls={row.cls} aria-hidden /> {row.from.label} → {row.to.label}
         </h2>
         <button className="btn ghost icon" aria-label="Close" onClick={onClose}>
           <X />
         </button>
       </div>
       <dl className="st-facts wr-facts">
-        {facts.map(([k, v, mono]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd className={mono && v ? "mono" : undefined}>{v ?? "—"}</dd>
-          </div>
-        ))}
+        {facts
+          .filter(([, v]) => v)
+          .map(([k, v, code]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>
+                {v}
+                {code && <span className="wr-code">{code}</span>}
+              </dd>
+            </div>
+          ))}
       </dl>
+      <p className="wr-quiet">Run {row.code}</p>
     </section>
   );
 }
 
 interface TableProps {
   rows: ConnectionRow[];
-  sortKey: SortKey;
-  desc: boolean;
+  plane: Plane;
+  open: Set<string>;
   selected: string | null;
+  onGroup(id: string): void;
   onSelect(id: string): void;
-  setParams: PageProps["setParams"];
 }
 
-function RunsTable({ rows, sortKey, desc, selected, onSelect, setParams }: TableProps) {
-  const sortBy = (k: SortKey) => setParams({ sort: k, desc: k === sortKey && !desc ? "1" : "" });
+/** "Unit C0 · Hive 5" inside Unit C0's group is just "Hive 5". */
+const inGroup = (label: string, group: string) => (label.startsWith(`${group} · `) ? label.slice(group.length + 3) : label);
+
+/** One row per unit (folded), opening to its runs; a run only says what the header doesn't (a planned run shows no status). */
+function RunsTable({ rows, plane, open, selected, onGroup, onSelect }: TableProps) {
+  const groups = groupRuns(rows);
   return (
-    <table className="table wr-table">
-      <thead>
-        <tr>
-          {COLUMNS.map((c) => (
-            <th key={c.key} className={c.cls} aria-sort={sortKey === c.key ? (desc ? "descending" : "ascending") : "none"}>
-              <button className="wr-sort" onClick={() => sortBy(c.key)}>
-                {c.label}
-                {sortKey === c.key && (desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
-              </button>
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id} className={`wr-row${r.id === selected ? " sel" : ""}`} onClick={() => onSelect(r.id)} aria-selected={r.id === selected}>
-            <td className="mono wr-ends" title={`${r.from.name} → ${r.to.name}`}>
-              <span>{r.from.code}</span>
-              <span className="muted"> → </span>
-              <span>{r.to.code}</span>
-            </td>
-            <td className="wr-c-cls">
-              <span className="wr-cls" data-cls={r.cls}>
-                <i className="wr-swatch" aria-hidden />
-                {CLASS_LABEL[r.cls] ?? r.cls}
-              </span>
-            </td>
-            <td className="wr-c-st">
-              <span className="st-chip" data-s={r.status}>
-                <i aria-hidden />
-                {r.status}
-              </span>
-            </td>
-            <td className="num wr-c-len">
-              {fmtM(r.lengthM)}
-              <span className="wr-src">{r.sourceStatus}</span>
-            </td>
-            <td className={`wr-c-part${r.partId ? " mono" : " wr-pending"}`}>{partLabel(r)}</td>
-            <td className="wr-c-sc">
-              {r.scenario ? <span className="st-tag">{r.scenario}</span> : <span className="muted">—</span>}
-              {r.simulated && <span className="wr-sim">simulated</span>}
-            </td>
+    <section className="card wr-table-card" aria-label="Cable runs">
+      <div className="wr-card-head">
+        <h2>Runs by unit</h2>
+        <span className="muted">
+          {rows.length} {plane === "all" ? "" : `${PLANES.find((x) => x.id === plane)!.label.toLowerCase()} `}runs ·{" "}
+          {fmtLength(rows.reduce((n, r) => n + r.lengthM, 0))}
+        </span>
+      </div>
+      <table className="table wr-table">
+        <thead>
+          <tr>
+            <th className="wr-c-x" aria-label="Open" />
+            <th>Where</th>
+            <th className="wr-c-cls">Cable</th>
+            <th className="num wr-c-len">Length</th>
+            <th className="wr-c-st">Status</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {groups.map((g) => {
+            const isOpen = open.has(g.id);
+            return (
+              <Fragment key={g.id}>
+                <tr className={`wr-group${isOpen ? " open" : ""}`} onClick={() => onGroup(g.id)} aria-expanded={isOpen}>
+                  <td className="wr-c-x">
+                    <ChevronRight size={14} className="wr-chev" />
+                  </td>
+                  <td>
+                    <span className="wr-group-name">{g.label}</span>
+                    {g.code && <span className="wr-code">{g.code}</span>}
+                  </td>
+                  <td className="wr-c-cls">
+                    <span className="wr-mix">
+                      {g.classes.map((c) => (
+                        <span key={c.cls} className="wr-cls" data-cls={c.cls} title={CLASS_LABEL[c.cls] ?? c.cls}>
+                          <i className="wr-swatch" aria-hidden />
+                          {c.runs}
+                        </span>
+                      ))}
+                    </span>
+                  </td>
+                  <td className="num">{fmtM(g.metres)}</td>
+                  <td className="wr-c-st muted">{g.rows.length === 1 ? "1 run" : `${g.rows.length} runs`}</td>
+                </tr>
+                {isOpen &&
+                  sortRows(g.rows, "from").map((r) => (
+                    <tr key={r.id} className={`wr-row${r.id === selected ? " sel" : ""}`} onClick={() => onSelect(r.id)} aria-selected={r.id === selected}>
+                      <td className="wr-c-x" />
+                      <td className="wr-ends">
+                        {inGroup(r.from.label, g.label)} <span className="muted">→</span> {inGroup(r.to.label, g.label)}
+                        {exceptions(r).length > 0 && <span className="wr-exc">{exceptions(r).join(" · ")}</span>}
+                      </td>
+                      <td className="wr-c-cls">
+                        <span className="wr-cls" data-cls={r.cls}>
+                          <i className="wr-swatch" aria-hidden />
+                          {CLASS_LABEL[r.cls] ?? r.cls}
+                        </span>
+                      </td>
+                      <td className="num">{fmtM(r.lengthM)}</td>
+                      <td className="wr-c-st">
+                        {r.status !== "planned" && (
+                          <span className="st-chip" data-s={r.status}>
+                            <i aria-hidden />
+                            {r.status}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
   );
 }
 
 function BomCard({ bom, error, siteCode }: { bom: ReturnType<typeof bomView>; error: string | null; siteCode: string }) {
   if (!bom)
     return (
-      <section className="card wr-bom" aria-label="Site BOM">
-        <div className="wr-card-head">
-          <h2>Site BOM</h2>
-        </div>
-        <p className="muted">{error ? `The BOM didn't load: ${error}` : "This Omegastar has no site BOM (GET /sites/{id}/bom)."}</p>
+      <section className="card wr-bom" aria-label="Cable to buy">
+        <h2>Cable to buy</h2>
+        <p className="muted">{error ? `The site BOM didn't load: ${error}` : "This Omegastar has no site BOM yet."}</p>
       </section>
     );
+  const pending = bom.runs.every((l) => !l.part_id);
   return (
-    <section className="card wr-bom" aria-label="Site BOM">
+    <section className="card wr-bom" aria-label="Cable to buy">
       <div className="wr-card-head">
-        <h2>Site BOM</h2>
+        <h2>Cable to buy</h2>
         <span className="muted">
-          Cable from the runs: {fmtM(bom.metres)}, {fmtM(bom.pulled)} pulled
+          {fmtLength(bom.metres)} from the runs{bom.pulled ? `, ${fmtLength(bom.pulled)} pulled` : ""}
+          {pending ? "; part numbers come once electrical design picks each cable" : ""}
         </span>
       </div>
-      <div className="wr-bom-grid">
-        <table className="table wr-bom-table">
-          <caption>Cable, rolled up from the runs</caption>
-          <thead>
-            <tr>
-              <th>Cable</th>
-              <th className="num">Runs</th>
-              <th className="num">Length</th>
-              <th className="num">Pulled</th>
-              <th>Source</th>
+      <table className="table wr-bom-table">
+        <thead>
+          <tr>
+            <th>Cable</th>
+            <th className="num">Runs</th>
+            <th className="num">Length</th>
+            <th className="num">Pulled</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bom.runs.map((l, i) => (
+            <tr key={`${l.part_id ?? l.cable_class}-${i}`}>
+              <td>
+                <span className="wr-cls" data-cls={l.cable_class ?? ""}>
+                  <i className="wr-swatch" aria-hidden />
+                  {CLASS_LABEL[l.cable_class ?? ""] ?? l.cable_class ?? "—"}
+                </span>
+                {l.part_id ? <span className="wr-code">{l.label}</span> : !pending && <span className="wr-pending">{SPEC_PENDING}</span>}
+              </td>
+              <td className="num">{l.runs}</td>
+              <td className="num">{fmtM(l.qty)}</td>
+              <td className="num">{fmtM(l.pulled_m)}</td>
             </tr>
-          </thead>
-          <tbody>
-            {bom.runs.map((l, i) => (
-              <tr key={`${l.part_id ?? l.cable_class}-${i}`}>
-                <td>
-                  <span className="wr-cls" data-cls={l.cable_class ?? ""}>
-                    <i className="wr-swatch" aria-hidden />
-                    {CLASS_LABEL[l.cable_class ?? ""] ?? l.cable_class ?? "—"}
-                  </span>
-                  <span className={l.part_id ? "mono wr-bom-part" : "wr-pending wr-bom-part"}>{l.label}</span>
-                </td>
-                <td className="num">{l.runs}</td>
-                <td className="num">{fmtM(l.qty)}</td>
-                <td className="num">{fmtM(l.pulled_m)}</td>
-                <td>{l.source_status ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="wr-bom-side">
+          ))}
+        </tbody>
+      </table>
+      <details className="wr-kit">
+        <summary>
+          Site kit list{bom.kit.length ? ` (${bom.kit.length} lines from ${siteCode}-BOS)` : ": no released kit"} <ArrowRight size={12} />
+        </summary>
+        {bom.kit.length > 0 && (
           <table className="table wr-bom-table">
-            <caption>Site kit {siteCode}-BOS (released revision)</caption>
-            <thead>
-              <tr>
-                <th>Part</th>
-                <th className="num">Qty</th>
-              </tr>
-            </thead>
             <tbody>
-              {bom.kit.length === 0 ? (
-                <tr>
-                  <td colSpan={2} className="muted">
-                    No released kit revision
+              {bom.kit.map((l, i) => (
+                <tr key={`${l.part_id}-${i}`}>
+                  <td className="mono">{l.part_number ?? l.part_id?.slice(0, 8) ?? "—"}</td>
+                  <td className="num">
+                    {l.qty.toLocaleString("en-US")} {l.uom}
                   </td>
                 </tr>
-              ) : (
-                bom.kit.map((l, i) => (
-                  <tr key={`${l.part_id}-${i}`}>
-                    <td className="mono">{l.part_number ?? l.part_id?.slice(0, 8) ?? "—"}</td>
-                    <td className="num">
-                      {l.qty.toLocaleString("en-US")} {l.uom}
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
-          {bom.slots.length > 0 && (
-            <table className="table wr-bom-table">
-              <caption>Slots by expected part</caption>
-              <thead>
-                <tr>
-                  <th>Part</th>
-                  <th className="num">Planned</th>
-                  <th className="num">Installed</th>
-                  <th className="num">Other part</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bom.slots.map((s) => (
-                  <tr key={s.part_id}>
-                    <td className="mono">{s.part_number}</td>
-                    <td className="num">{s.planned}</td>
-                    <td className="num">{s.installed}</td>
-                    <td className="num">{s.mismatched}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
+        )}
+        {bom.slots.map((s) => (
+          <p key={s.part_id} className="wr-quiet">
+            Slots for {s.part_number}: {s.planned} planned, {s.installed} installed{s.mismatched ? `, ${s.mismatched} holding another part` : ""}.
+          </p>
+        ))}
+      </details>
     </section>
   );
 }

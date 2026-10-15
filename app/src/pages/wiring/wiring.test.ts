@@ -3,6 +3,10 @@ import { ConnectError } from "../../omega/connect";
 import type { Settings } from "../../omega/settings";
 import {
   bomView,
+  caveatLine,
+  exceptions,
+  groupRuns,
+  wiringSentence,
   filterRows,
   loadSites,
   loadWiring,
@@ -20,7 +24,7 @@ import {
 } from "./data";
 import { demoCall } from "./demo";
 import fixture from "./fixtures/omegastar-local.json";
-import { layout, NODE_W, sharedPrefix, tierOf } from "./graph";
+import { defaultPlane, inPlane, layout, NODE_W, planeOf, sharedPrefix, tierOf } from "./graph";
 
 const MIDEAST = "SITE-SIM-MIDEAST-01";
 const BENCH = "X04R1-WIR-BENCH-01";
@@ -167,7 +171,6 @@ describe("summary, filters and sort", () => {
     expect(filterRows(rows, { cls: "fibre", status: "tested" }).map((r) => r.id)).toEqual(["2"]);
     expect(sortRows(rows, "length").map((r) => r.id)).toEqual(["4", "1", "3", "2"]);
     expect(sortRows(rows, "length", true).map((r) => r.id)).toEqual(["2", "3", "1", "4"]);
-    // natural order: A-1 < A-2 < A-10
     expect(sortRows(rows, "from").map((r) => r.id)).toEqual(["2", "1", "4", "3"]);
     expect(sortRows(rows, "class").map((r) => r.cls)).toEqual(["fibre", "fibre", "ground", "exotic"]);
     expect(sortRows(rows, "status").map((r) => r.status)).toEqual(["planned", "planned", "planned", "tested"]);
@@ -193,32 +196,94 @@ describe("bomView", () => {
   });
 });
 
-describe("the diagram layout", () => {
-  it("puts nodes in role columns, sorted by code, and draws every run", async () => {
-    const rows = toRows(await loadWiring(await site(BENCH), demoCall));
-    const g = layout(rows);
-    expect(g.edges).toHaveLength(rows.length);
-    expect(g.columns.map((c) => c.id)).toEqual(["grid", "dist", "net", "unit", "ground"]);
-    const units = g.nodes.filter((n) => n.tier === "unit").sort((a, b) => a.y - b.y);
-    expect(units.map((n) => n.code)).toEqual([...units.map((n) => n.code)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
-    expect(g.nodes.every((n) => !n.label.startsWith("X04R1-"))).toBe(true);
-    expect(g.nodes.every((n) => n.x + NODE_W <= g.width && n.y <= g.height)).toBe(true);
-    for (const e of g.edges) expect(e.d).toMatch(/^M[\d.]+ [\d.-]+ C/);
+describe("the diagram: bundled, by plane, with names", () => {
+  // A cable schedule: a block, one unit with two hives and a PCU, a second unit.
+  const fls = [
+    fl("blk", "B00", "block"),
+    fl("sub", "SUBSTATION", "substation"),
+    fl("c0", "B00-R0-C0", "slot", "blk"),
+    fl("h1", "B00-R0-C0/HIVE-1", "hive", "c0"),
+    fl("h2", "B00-R0-C0/HIVE-2", "hive", "c0"),
+    fl("pcu", "B00-R0-C0/PCU", "pcu", "c0"),
+    fl("c1", "B00-R0-C1", "slot", "blk"),
+  ];
+  const rows = toRows({
+    connections: [
+      conn("1", "c0", "h1", "control"),
+      conn("2", "c0", "h1", "lv_power"),
+      conn("3", "c0", "h2", "lv_power"),
+      conn("4", "pcu", "c0", "lv_power"),
+      conn("5", "c0", "blk", "lv_power"),
+      conn("6", "c1", "blk", "lv_power"),
+      conn("7", "blk", "sub", "mv_power"),
+    ],
+    fls,
+    bom: null,
   });
 
-  it("fans out runs between the same two nodes and arcs runs inside one column", () => {
-    const rows = toRows({
-      connections: [conn("1", "a", "b", "control"), conn("2", "a", "b", "lv_power"), conn("3", "b", "c", "lv_power")],
-      fls: [fl("a", "S/C1", "slot"), fl("b", "S/C1/HIVE-1", "hive"), fl("c", "S/C1/PCU", "pcu")],
-      bom: null,
-    });
-    const g = layout(rows);
-    const [one, two, three] = ["1", "2", "3"].map((id) => g.edges.find((e) => e.id === id)!.d);
-    expect(one).not.toEqual(two);
-    const xs = (d: string) => d.match(/[\d.]+/g)!.map(Number);
-    // b and c share the "Unit equipment" column: the arc starts and ends on its right edge
-    expect(xs(three)[0]).toBe(xs(three)[6]);
-    expect(xs(three)[2]).toBeGreaterThan(xs(three)[0]);
+  it("folds a unit's equipment into the unit, with a count, and opens it on request", () => {
+    const g = layout(rows, fls);
+    expect(g.nodes.map((n) => n.id).sort()).toEqual(["blk", "c0", "c1", "sub"]);
+    const c0 = g.nodes.find((n) => n.id === "c0")!;
+    expect([c0.inner, c0.expandable, c0.name]).toEqual([4, true, "Unit C0"]);
+    expect(g.edges.map((e) => e.id).sort()).toEqual(["blk|c0|lv_power", "blk|c1|lv_power", "blk|sub|mv_power"]);
+    const open = layout(rows, fls, new Set(["c0"]));
+    expect(open.nodes.map((n) => n.name).sort()).toEqual([
+      "Block B00",
+      "Substation",
+      "Unit C0",
+      "Unit C0 · Hive 1",
+      "Unit C0 · Hive 2",
+      "Unit C0 · PCU",
+      "Unit C1",
+    ]);
+    // c0 → h1 carries two classes: two curves, a few pixels apart
+    const toH1 = open.edges.filter((e) => e.from === "c0" && e.to === "h1");
+    expect(toH1.map((e) => e.cls).sort()).toEqual(["control", "lv_power"]);
+    expect(toH1[0].d).not.toEqual(toH1[1].d);
+    expect(open.nodes.find((n) => n.id === "c0")!.expanded).toBe(true);
+  });
+
+  it("folds P3 units into their sub-block, and bundles their runs into one line with a count", () => {
+    const bf = [
+      fl("sb", "X04R1-B01-SB01", "subblock"),
+      fl("m1", "X04R1-B01-SB01-G1-M01", "p3_slot", "sb"),
+      fl("m2", "X04R1-B01-SB01-G1-M02", "p3_slot", "sb"),
+      fl("acc", "X04R1-B01-SB01-G1-ACC", "ac_combiner", "sb"),
+    ];
+    const br = toRows({ connections: [conn("a", "acc", "m1", "lv_power"), conn("b", "acc", "m2", "lv_power")], fls: bf, bom: null });
+    const g = layout(br, bf);
+    const sb = g.nodes.find((n) => n.id === "sb")!;
+    expect([sb.members, sb.tier, sb.name, sb.short]).toEqual([2, "unit", "Sub-block SB01", "SB01"]);
+    expect(g.edges).toHaveLength(1);
+    expect(g.edges[0].runs).toEqual(["a", "b"]);
+    expect(
+      layout(br, bf, new Set(["sb"]))
+        .nodes.map((n) => n.name)
+        .sort(),
+    ).toEqual(["AC combiner", "P3 unit M01", "P3 unit M02"]);
+  });
+
+  it("opens a whole wiring model on Power and a cable schedule on All", async () => {
+    expect(defaultPlane(rows)).toBe("all");
+    const bench = toRows(await loadWiring(await site(BENCH), demoCall));
+    expect(defaultPlane(bench)).toBe("power");
+    expect(bench.filter((r) => inPlane(r, "power")).every((r) => ["lv_power", "mv_power", "dc_power"].includes(r.cls))).toBe(true);
+    expect(["fibre", "control", "ground", "dc_power"].map(planeOf)).toEqual(["network", "control", "ground", "power"]);
+  });
+
+  it("lays out the captured sites in role columns within the drawing", async () => {
+    for (const code of [MIDEAST, BENCH]) {
+      const d = await loadWiring(await site(code), demoCall);
+      const all = toRows(d);
+      const g = layout(
+        all.filter((r) => inPlane(r, defaultPlane(all))),
+        d.fls,
+      );
+      expect(g.nodes.every((n) => n.x + NODE_W <= g.width && n.y <= g.height)).toBe(true);
+      for (const e of g.edges) expect(e.d).toMatch(/^M[\d.]+ [\d.-]+ C/);
+      expect(g.nodes.length).toBeLessThan(25);
+    }
   });
 
   it("knows the kinds the producers write, and the shared code prefix", () => {
@@ -227,6 +292,36 @@ describe("the diagram layout", () => {
     expect(sharedPrefix(["X04R1-B01-SB01-GG", "X04R1-B01-SB02-PR", "X04R1-MTR"])).toBe("X04R1-");
     expect(sharedPrefix(["B00-R0-C1/HIVE-5", "B00-R0-C7"])).toBe("B00-R0-");
     expect(sharedPrefix(["only"])).toBe("");
+  });
+});
+
+describe("the page's words", () => {
+  it("says the site in one sentence", async () => {
+    const rows = toRows(await loadWiring(await site(MIDEAST), demoCall));
+    expect(wiringSentence(rows)).toBe("56 cable runs planned for 6 units · 1.1 km · none pulled yet · cable specs waiting on electrical design");
+    const moved = rows.map((r, i) => (i < 3 ? { ...r, status: i === 0 ? "tested" : "pulled", partId: "p" } : r));
+    expect(wiringSentence(moved)).toMatch(/^56 cable runs for 6 units · 1.1 km · 3 pulled, 1 tested · 53 cable specs waiting on electrical design$/);
+    expect(wiringSentence([])).toBe("No cable runs at this site yet.");
+  });
+
+  it("says the caveats once", async () => {
+    const rows = toRows(await loadWiring(await site(BENCH), demoCall));
+    expect(caveatLine(rows)).toBe("Simulated (scenario wiring-bench/X04R1). Lengths are illustrative, not measured.");
+    const mixed = rows.map((r, i) => (i === 0 ? { ...r, sourceStatus: "measured", simulated: false } : r));
+    expect(caveatLine(mixed)).toBe(
+      `${rows.length - 1} of ${rows.length} runs simulated (scenario wiring-bench/X04R1). Lengths: ${rows.length - 1} illustrative, 1 measured.`,
+    );
+  });
+
+  it("groups the table by unit, site-wide first, and shows only exceptions on a run", async () => {
+    const rows = toRows(await loadWiring(await site(MIDEAST), demoCall));
+    const groups = groupRuns(rows);
+    expect(groups[0].label).toBe("Site-wide");
+    expect(groups.slice(1).map((g) => g.label)).toEqual(["Unit C0", "Unit C1", "Unit C4", "Unit C5", "Unit C6", "Unit C7"]);
+    expect(groups.reduce((n, g) => n + g.rows.length, 0)).toBe(rows.length);
+    expect(groups[1].classes.map((c) => c.cls)).toEqual(["control", "lv_power"]);
+    expect(exceptions(rows[0])).toEqual([]);
+    expect(exceptions({ ...rows[0], partId: "p", part: "CBL-4C-16", sourceStatus: "measured" })).toEqual(["CBL-4C-16", "measured length"]);
   });
 });
 

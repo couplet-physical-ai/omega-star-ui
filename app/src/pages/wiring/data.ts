@@ -6,6 +6,7 @@
 import type { Settings } from "../../omega/settings";
 import { readSite, type Site } from "../commission/contract";
 import { inventorySource, listPages, omegastarCall, type Call } from "../sheets/inventory/omegastar";
+import { nameOf, tierOf } from "./graph";
 
 export type { Call };
 export { omegastarCall };
@@ -150,6 +151,8 @@ export interface End {
   id: string;
   code: string;
   name: string;
+  /** What a person calls it: "Unit C1 · Hive 5", "AC combiner". */
+  label: string;
   kind: string;
   port: string;
 }
@@ -174,13 +177,29 @@ export interface ConnectionRow {
   /** route.simulated: the run came from a simulation, not the field. */
   simulated: boolean;
   trenches: string[];
+  /** The unit it serves (or its sub-block), for grouping the table; null = site-wide. */
+  group: { id: string; label: string; code: string; kind: string } | null;
 }
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 function end(fls: Map<string, RawFl>, id: string, port: string): End {
   const fl = fls.get(id);
-  return { id, code: fl?.code ?? id.slice(0, 8), name: fl?.name ?? "", kind: fl?.kind ?? "unknown", port };
+  return { id, code: fl?.code ?? id.slice(0, 8), name: fl?.name ?? "", label: fl ? nameOf(fl, fls) : id.slice(0, 8), kind: fl?.kind ?? "unknown", port };
+}
+
+/** The first of `id` and its parents that passes `ok`. */
+function lineage(fls: Map<string, RawFl>, id: string, ok: (f: RawFl) => boolean): RawFl | null {
+  let cur = fls.get(id);
+  for (let i = 0; cur && i < 8; i++, cur = cur.parent_id ? fls.get(cur.parent_id) : undefined) if (ok(cur)) return cur;
+  return null;
+}
+
+/** A run belongs to the unit at either end, else to the sub-block it sits in, else to the site. */
+function groupOf(fls: Map<string, RawFl>, ids: string[]): ConnectionRow["group"] {
+  const pick = (ok: (f: RawFl) => boolean) => ids.map((id) => lineage(fls, id, ok)).find((f): f is RawFl => !!f);
+  const g = pick((f) => tierOf(f.kind) === "unit") ?? pick((f) => f.kind === "subblock");
+  return g ? { id: g.id, label: nameOf(g, fls), code: g.code, kind: g.kind } : null;
 }
 
 /** Joins each run with its two functional locations and its cable part's number. */
@@ -206,6 +225,7 @@ export function toRows(d: Pick<WiringData, "connections" | "fls" | "bom">): Conn
       scenario: c.scenario,
       simulated: route.simulated === true,
       trenches,
+      group: groupOf(fls, [c.from_functional_location_id, c.to_functional_location_id]),
     };
   });
 }
@@ -230,7 +250,7 @@ export type SortKey = (typeof SORT_KEYS)[number];
 
 const rank = (list: readonly string[], v: string) => (list.includes(v) ? list.indexOf(v) : list.length);
 const SORT: Record<SortKey, (a: ConnectionRow, b: ConnectionRow) => number> = {
-  from: (a, b) => a.from.code.localeCompare(b.from.code, undefined, { numeric: true }) || a.to.code.localeCompare(b.to.code, undefined, { numeric: true }),
+  from: (a, b) => a.from.label.localeCompare(b.from.label, undefined, { numeric: true }) || a.to.label.localeCompare(b.to.label, undefined, { numeric: true }),
   class: (a, b) => rank(CABLE_CLASSES, a.cls) - rank(CABLE_CLASSES, b.cls),
   status: (a, b) => rank(STATUSES, a.status) - rank(STATUSES, b.status),
   length: (a, b) => a.lengthM - b.lengthM,
@@ -299,4 +319,94 @@ export function bomView(bom: SiteBom | null): BomView | null {
     metres: runs.reduce((s, l) => s + l.qty, 0),
     pulled: runs.reduce((s, l) => s + l.pulled_m, 0),
   };
+}
+
+// ---------- the page's words ----------
+
+const PULLED = ["pulled", "terminated", "tested"];
+
+export const fmtLength = (m: number): string => (m >= 1000 ? `${(m / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })} km` : fmtM(m));
+
+/** "80 cable runs planned for 6 units · 1.1 km · none pulled yet · cable specs waiting on electrical design" */
+export function wiringSentence(rows: ConnectionRow[]): string {
+  const live = rows.filter((r) => r.status !== "removed");
+  if (!live.length) return "No cable runs at this site yet.";
+  const units = new Set(
+    live
+      .map((r) => r.group)
+      .filter((g) => g && tierOf(g.kind) === "unit")
+      .map((g) => g!.id),
+  ).size;
+  const allPlanned = live.every((r) => r.status === "planned");
+  const pulled = live.filter((r) => PULLED.includes(r.status)).length;
+  const tested = live.filter((r) => r.status === "tested").length;
+  const pending = live.filter((r) => !r.partId).length;
+  const head = `${live.length.toLocaleString("en-US")} cable run${live.length === 1 ? "" : "s"}${allPlanned ? " planned" : ""}${units ? ` for ${units} unit${units === 1 ? "" : "s"}` : ""}`;
+  const progress = pulled === 0 ? "none pulled yet" : `${pulled} pulled${tested ? `, ${tested} tested` : ""}`;
+  const specs =
+    pending === live.length
+      ? "cable specs waiting on electrical design"
+      : pending
+        ? `${pending} cable spec${pending === 1 ? "" : "s"} waiting on electrical design`
+        : "every cable spec resolved";
+  return [head, fmtLength(live.reduce((n, r) => n + r.lengthM, 0)), progress, specs].join(" · ");
+}
+
+const SOURCE_WORDS: Record<string, string> = {
+  illustrative: "illustrative, not measured",
+  assumed: "assumed",
+  derived: "derived from the layout",
+  measured: "measured",
+};
+
+/** The data's caveats, said once: simulated or not, the scenario tags, and where the lengths come from. */
+export function caveatLine(rows: ConnectionRow[]): string {
+  if (!rows.length) return "";
+  const s = summarise(rows);
+  const tags = s.scenarios.length ? ` (scenario ${s.scenarios.join(", ")})` : "";
+  const sim = s.simulated === s.runs ? `Simulated${tags}.` : s.simulated ? `${s.simulated} of ${s.runs} runs simulated${tags}.` : tags ? `Tagged${tags}.` : "";
+  const src = Object.entries(s.sourceStatuses).sort((a, b) => b[1] - a[1]);
+  const lengths = src.length === 1 ? `Lengths are ${SOURCE_WORDS[src[0][0]] ?? src[0][0]}.` : `Lengths: ${src.map(([k, n]) => `${n} ${k}`).join(", ")}.`;
+  return [sim, lengths].filter(Boolean).join(" ");
+}
+
+/** Runs per lifecycle status, for the stacked progress bar. */
+export function progress(rows: ConnectionRow[]): { status: string; runs: number }[] {
+  return LIFECYCLE.map((st) => ({ status: st, runs: rows.filter((r) => r.status === st).length }));
+}
+
+export interface RunGroup {
+  id: string;
+  label: string;
+  code: string | null;
+  rows: ConnectionRow[];
+  metres: number;
+  /** Runs per class, in palette order. */
+  classes: { cls: string; runs: number }[];
+}
+
+/** The table's groups: one per unit (or sub-block), site-wide runs first, then by code. */
+export function groupRuns(rows: ConnectionRow[]): RunGroup[] {
+  const groups = new Map<string, RunGroup>();
+  for (const r of rows) {
+    const key = r.group?.id ?? "";
+    const g = groups.get(key) ?? { id: key || "site", label: r.group?.label ?? "Site-wide", code: r.group?.code ?? null, rows: [], metres: 0, classes: [] };
+    g.rows.push(r);
+    g.metres += r.lengthM;
+    groups.set(key, g);
+  }
+  for (const g of groups.values())
+    g.classes = [...CABLE_CLASSES, ...new Set(g.rows.map((r) => r.cls))]
+      .filter((c, i, all) => all.indexOf(c) === i)
+      .map((cls) => ({ cls, runs: g.rows.filter((r) => r.cls === cls).length }))
+      .filter((c) => c.runs > 0);
+  return [...groups.values()].sort((a, b) => (a.code === null ? -1 : b.code === null ? 1 : a.code.localeCompare(b.code, undefined, { numeric: true })));
+}
+
+/** What a row says beyond the header: a resolved cable part, or a length that isn't illustrative. */
+export function exceptions(r: ConnectionRow): string[] {
+  const out: string[] = [];
+  if (r.partId) out.push(partLabel(r));
+  if (r.sourceStatus !== "illustrative") out.push(`${r.sourceStatus} length`);
+  return out;
 }
