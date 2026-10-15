@@ -1,7 +1,7 @@
 // The one identity the shell shows: whoever is signed in to Omegastar (its Exowatt Google SSO,
 // the app's gate). Omegastar has no pictures (its people rows are copied from Bingo without
 // them), so when Bingo is connected on this computer for the same email, its cached picture is
-// used; otherwise the avatar is initials on the space's colour. "Open Bingo profile" goes to the
+// used; otherwise the avatar is initials on one fixed colour. The row connects Bingo once on its own. "Open Bingo profile" goes to the
 // person's Bingo page: from the connected Bingo profile, else the mirrored people row's bingo_id,
 // else Bingo's directory searched by email.
 

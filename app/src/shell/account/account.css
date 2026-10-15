@@ -24,15 +24,14 @@
 .account-signin:hover:not(:disabled) { background: var(--panel); border-color: color-mix(in srgb, var(--ink) 18%, transparent); }
 .account-signin:disabled { opacity: 0.6; cursor: default; }
 
-/* the avatar: a round picture, or initials on the space's colour (like the active chip) */
+/* the avatar: a round picture (Bingo), or initials on one fixed colour (it doesn't follow the space) */
 .avatar {
   flex: none; display: inline-grid; place-items: center; border-radius: 999px; object-fit: cover;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .avatar.initials {
-  background: var(--space-c, var(--tint)); color: var(--tint-ink);
+  background: var(--avatar-bg, #ff6363); color: #151515;
   font-weight: 700; letter-spacing: 0.01em; line-height: 1; user-select: none;
-  transition: background-color var(--dur-3) var(--ease);
 }
 
 /* the avatar with Omegastar's sync dot on its lower-right corner */

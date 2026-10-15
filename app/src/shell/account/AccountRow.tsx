@@ -1,5 +1,5 @@
 // The account row, at the very bottom of the sidebar: on the left the person signed in to
-// Omegastar (a round picture or initials on the space's colour, Omegastar's sync dot on it, and
+// Omegastar (a round picture or initials on one fixed colour, Omegastar's sync dot on it, and
 // their name; email and sync state in the tooltip), on the far right the Settings gear. Clicking
 // the person opens a small menu: who, Open Bingo profile, Account settings, Sign out (Omegastar).
 // Signed out of Omegastar (the app gate normally prevents it), the left is Omegastar's own
@@ -16,11 +16,11 @@ import { openInWindow } from "../../pages/embed/embed";
 import { openAccountSettings, SIGN_OUT_CONFIRM, syncLabel, syncTone } from "../osFormat";
 import { modKey } from "../session";
 import { useIdentity, type Identity } from "./identity";
-import { initials } from "./state";
+import { initials, signIn as connectBingo } from "./state";
 import "../signin.css";
 import "./account.css";
 
-/** Round: the picture, else initials on the space's colour. */
+/** Round: the picture (Bingo), else initials on one fixed colour. */
 export function Avatar({ name, email, picture, size = 26 }: { name: string | null; email: string | null; picture: string | null; size?: number }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [picture]);
@@ -153,6 +153,9 @@ function SignInButton() {
   );
 }
 
+/** Bingo's picture is the avatar: once per install, signed in to Omegastar without Bingo, connect it. */
+const BINGO_AUTO = "omega-star.bingo-auto-connect";
+
 export function AccountRow({ onSettings }: { onSettings(): void }) {
   const me = useIdentity();
   const who = useRef<HTMLButtonElement>(null);
@@ -160,6 +163,13 @@ export function AccountRow({ onSettings }: { onSettings(): void }) {
   useEffect(() => {
     if (!me.signedIn) setMenu(false);
   }, [me.signedIn]);
+  // The Bingo window rides the same Google SSO, so when its session is still good it finishes on
+  // its own; otherwise it's one sign-in. Tried once (never again after a close or a sign-out).
+  useEffect(() => {
+    if (!isDesktop || !me.signedIn || me.bingoLinked || localStorage.getItem(BINGO_AUTO)) return;
+    localStorage.setItem(BINGO_AUTO, new Date().toISOString());
+    void connectBingo().catch(() => {});
+  }, [me.signedIn, me.bingoLinked]);
 
   const sync = syncLabel(me.status);
   return (
