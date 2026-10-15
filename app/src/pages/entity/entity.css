@@ -77,6 +77,7 @@
 .ent-more { margin: 0; padding: 7px 16px; font-size: var(--fs-xs); color: var(--ink-2); border-top: var(--hair) solid var(--line); }
 .ent-empty { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); }
 .ent-empty.bad { color: var(--bad); }
+.ent-none { padding: var(--s-2) var(--s-1); color: var(--ink-3); }
 
 .ent-loading {
   height: 38px; border-radius: 8px;
