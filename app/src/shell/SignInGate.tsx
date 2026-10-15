@@ -21,11 +21,13 @@ export interface OsGate {
 
 const SKELETON_DELAY_MS = 120;
 
+/** Signed in with nothing to show yet: the first mirror load or snapshot is still on its way. */
+const awaitingData = (s: OsStatus, loaded: boolean) => !loaded || (mirror.seq === 0 && s.seq === 0 && s.online && (s.syncing || !s.lastSyncAt));
+
 function gateState(status: OsStatus, known: boolean, loaded: boolean, skipped: boolean): GateState {
   if (!known) return "pending";
   if (!status.signedIn) return skipped ? "skipped" : "signed-out";
-  const empty = mirror.seq === 0 && status.seq === 0;
-  if (!loaded || (empty && status.online && (status.syncing || !status.lastSyncAt))) return "syncing";
+  if (awaitingData(status, loaded)) return "syncing";
   return status.online ? "ready" : "offline";
 }
 

@@ -16,7 +16,11 @@ export interface MirrorMeta {
   loaded: boolean;
 }
 
+export type LocalHandle = { undo: Fn; done: Fn };
 type Pending = { type: string; id: Id; prev: Row | undefined; mine: Row | undefined };
+
+const pendingOf = (c: LocalChange): Pending =>
+  "row" in c ? { type: c.type, id: c.row.id, prev: undefined, mine: c.row } : { type: c.type, id: c.remove, prev: undefined, mine: undefined };
 
 /** A local change made ahead of the server (optimistic writes). */
 export type LocalChange<K extends MirrorType = MirrorType> = { type: K; row: MirrorRows[K] } | { type: K; remove: Id };
@@ -148,8 +152,8 @@ export class MirrorStore {
    * Apply local changes now (optimistic writes). They survive a mirror reload until `done`;
    * `undo` puts back rows nobody has replaced since.
    */
-  local(changes: LocalChange[]): { undo: Fn; done: Fn } {
-    const list: Pending[] = changes.map((c) => ({ type: c.type, id: "row" in c ? c.row.id : c.remove, prev: undefined, mine: "row" in c ? c.row : undefined }));
+  local(changes: LocalChange[]): LocalHandle {
+    const list = changes.map(pendingOf);
     const touched = new Set<string>();
     this.overlay(list, touched);
     this.pending.add(list);

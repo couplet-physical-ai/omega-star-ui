@@ -86,24 +86,27 @@ export const tableOf = (tables: Tables, type: string) => {
   return t;
 };
 
+function upsert(tables: Tables, type: string, rows: Row[] | undefined, changed: Set<string>) {
+  if (!rows?.length) return;
+  const t = tableOf(tables, type);
+  for (const r of rows) t.set(r.id, r);
+  changed.add(type);
+}
+
+function remove(tables: Tables, type: string, ids: Id[] | undefined, changed: Set<string>) {
+  const t = tables.get(type);
+  if (!ids?.length || !t) return;
+  for (const id of ids) t.delete(id);
+  changed.add(type);
+}
+
 /** Apply a delta in place: O(changed rows). Returns the types it changed (touched included). */
 export function applyDelta(tables: Tables, delta: OsDelta): Set<string> {
   const changed = new Set<string>();
-  for (const type in delta.upserts ?? {}) {
-    const rows = delta.upserts![type] ?? [];
-    if (!rows.length) continue;
-    const t = tableOf(tables, type);
-    for (const r of rows) t.set(r.id, r);
-    changed.add(type);
-  }
-  for (const type in delta.removed ?? {}) {
-    const ids = delta.removed![type] ?? [];
-    const t = tables.get(type);
-    if (!ids.length || !t) continue;
-    for (const id of ids) t.delete(id);
-    changed.add(type);
-  }
-  for (const type in delta.touched ?? {}) if (delta.touched![type]?.length) changed.add(type);
+  const { upserts = {}, removed = {}, touched = {} } = delta;
+  for (const type in upserts) upsert(tables, type, upserts[type], changed);
+  for (const type in removed) remove(tables, type, removed[type], changed);
+  for (const type in touched) if (touched[type]?.length) changed.add(type);
   return changed;
 }
 
