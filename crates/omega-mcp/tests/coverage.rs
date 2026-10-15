@@ -26,7 +26,8 @@ const EXPECTED: &[&str] = &[
     "omega_settings_get", "omega_settings_set", "omega_secret_set", "omega_secret_status",
     // the page in front
     "page_snapshot", "page_text", "page_click", "page_type", "page_press_key", "page_scroll", "page_select_option",
-    "page_screenshot", "page_wait_for", "page_tools", "omega_commands", "omega_command_run",
+    "page_screenshot", "page_wait_for", "page_tools", "omega_commands", "omega_command_run", "omega_open_link",
+    "omega_connection_test",
     // drivers
     "omega_driver_status",
 ];
