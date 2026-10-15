@@ -11,6 +11,7 @@ import { isDesktop } from "../../omega";
 import type { PageProps } from "../types";
 import { normalizeUrl, openInWindow } from "../embed/embed";
 import { startCoverWatch, webtabs, type Bounds } from "./webtab";
+import { SiteIcon } from "../../shell/Favicon";
 import "./web.css";
 
 /** How often the pane's place is checked while shown, beyond resize events (a sidebar drag, a split). */
@@ -128,6 +129,7 @@ export default function WebPage({ tab, visible, setParams }: PageProps) {
         >
           {loading ? <X size={15} /> : <RotateCw size={15} />}
         </button>
+        {url && <SiteIcon url={url} hint={tab.page.params?.favicon} label={tab.title} size={16} className="web-site" />}
         <input
           id={`web-url-${tab.id}`}
           className={`field web-url${bad ? " bad" : ""}`}

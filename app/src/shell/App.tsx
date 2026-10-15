@@ -4,6 +4,7 @@ import { newId } from "../omega/ops";
 import { Palette, sessionCommands, type Command } from "./Palette";
 import { bookmarkMenu, Menu, RenameDialog, SpaceDialog, spaceMenu, tabMenu, type MenuEntry } from "./Menus";
 import { useArchiveSweep } from "./archive";
+import { usePrefetchFavicons } from "./favicons";
 import { Sidebar } from "./Sidebar";
 import { Stage } from "./Stage";
 import { TopBar } from "./TopBar";
@@ -43,6 +44,7 @@ export function App() {
   const ctx: ShellContext | null = useMemo(() => (session ? { session, panel, setPanel } : null), [session, panel]);
   const appearance = useAppearance(); // applies theme, density, motion and sidebar width to <html>
   useArchiveSweep(session, call); // Copper's Today archive: at launch, every half hour, on space switch
+  usePrefetchFavicons(session); // every space's sites' icons, at idle after launch
 
   const actions: Actions = useMemo(
     () => ({
