@@ -125,11 +125,11 @@ const STRONG = 700;
 export function recordCommand(h: RecordHit, session: Session): Command {
   const def = ENTITIES[h.type];
   const I = def.icon;
-  const kind = h.source === "exact" ? `${def.label} · exact match` : def.label;
+  const title = h.title && h.title !== h.code ? h.title : "";
   return {
     id: `rec:${h.type}:${h.id}`,
     title: h.code || def.label,
-    hint: [kind, h.title, h.status ? words(h.status) : ""].filter(Boolean).join(" · "),
+    hint: [def.label, title, h.status ? words(h.status) : ""].filter(Boolean).join(" · "),
     icon: "box",
     iconNode: <I size={15} strokeWidth={1.75} aria-hidden />,
     group: "Records",
