@@ -8,11 +8,13 @@
     "predev": "node scripts/copy-occt.mjs",
     "dev": "vite --port 5288 --strictPort --host 127.0.0.1",
     "dev:web": "vite --port 5288 --strictPort --host 0.0.0.0",
+    "dev:tailnet": "vite --mode tailnet",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
     "predev:web": "node scripts/copy-occt.mjs",
+    "predev:tailnet": "node scripts/copy-occt.mjs",
     "prebuild": "node scripts/copy-occt.mjs",
     "pretest": "node scripts/copy-occt.mjs"
   },
