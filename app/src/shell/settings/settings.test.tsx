@@ -27,7 +27,6 @@ describe("the rail", () => {
       ["account", "look", "keyboard"],
       ["connections"],
       ["intelligence", "agents", "jev"],
-      ["cloud"],
       ["updates", "about"],
     ]);
     for (const s of extensions.sections) {

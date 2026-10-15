@@ -1,7 +1,6 @@
 //! The loops against fakes: the agent loop against a fake model server that asks for a tool
 //! call, the Jev loop against a fake TypeSafe server and a fake page bridge, mcp.json servers
-//! over HTTP and stdio, and Copper Cloud pairing against a fake instance with a pinned
-//! self-signed certificate.
+//! over HTTP and stdio, and Omegastar's keys against a fake `/api/v1/intelligence`.
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
@@ -12,16 +11,15 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::Router;
 use omega_agent::agent::ToolHost;
 use omega_agent::drivers::{DriverSink, Drivers};
-use omega_agent::intelligence::{Intel, Lane};
-use omega_agent::settings::{AgentSettings, MemorySettings, Secrets, SettingsSource};
-use omega_agent::{Agent, JevProvider, MemoryHost, Servers, TabInfo};
+use omega_agent::intelligence::{CloudProvided, Intel, Lane};
+use omega_agent::settings::{AgentSettings, MemorySettings, OmegastarWho, Secrets, SettingsSource};
+use omega_agent::{Agent, JevProvider, MemoryHost, OmegastarKeys, Servers, TabInfo};
 use omega_mcp::{BoxFuture, Caller, CallerKind, PageBridge, Tool, ToolOutput, ToolProvider, ToolRegistry};
 use serde_json::{json, Value};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 // ---------- fakes ----------
 
@@ -40,7 +38,14 @@ async fn scripted(State(s): State<Script>, headers: HeaderMap, body: Bytes) -> i
 }
 
 async fn serve(path: &'static str, script: Script) -> String {
-    let app = Router::new().route(path, post(scripted)).with_state(script);
+    listen(Router::new().route(path, post(scripted)).with_state(script)).await
+}
+
+async fn serve_get(path: &'static str, script: Script) -> String {
+    listen(Router::new().route(path, get(scripted)).with_state(script)).await
+}
+
+async fn listen(app: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap() });
@@ -137,8 +142,15 @@ fn settings_for(gateway_url: &str, jev_endpoint: Option<&str>) -> Arc<MemorySett
         s.jev.endpoint = j.to_string();
         s.jev.max_actions = 10;
     }
-    let mem = MemorySettings::new(s).with_secret("gatewayKey", "sk-test");
-    Arc::new(if jev_endpoint.is_some() { mem.with_secret("jevKey", "ts-test") } else { mem })
+    Arc::new(MemorySettings::new(s))
+}
+
+/// The keys as Omegastar would provide them: a router key, and a Jev key when asked for.
+fn intel_for(settings: &Arc<MemorySettings>, jev: bool) -> Arc<Intel> {
+    let intel = Intel::new(settings.clone(), settings.clone());
+    let jev_key = jev.then(|| "ts-test".to_string());
+    intel.set_provided(Some(CloudProvided { router_key: Some("sk-test".into()), jev_key, ..Default::default() }));
+    intel
 }
 
 // ---------- the agent loop ----------
@@ -150,7 +162,7 @@ async fn agent_loop_calls_a_tool_and_answers() {
     script.answers.lock().unwrap().push_back((200, json!({ "model": "claude-sonnet-5-5", "choices": [{ "finish_reason": "stop", "message": { "role": "assistant", "content": "**Four** requests are waiting." } }], "usage": { "prompt_tokens": 600, "completion_tokens": 10, "prompt_tokens_details": { "cached_tokens": 480 } } })));
     let url = serve("/v1/chat/completions", script.clone()).await;
     let settings = settings_for(&url, None);
-    let intel = Intel::new(settings.clone(), settings.clone());
+    let intel = intel_for(&settings, false);
     let host = Arc::new(MemoryHost::with_tab(TabInfo { id: "t-1".into(), title: "Purchase orders".into(), kind: "procurement.orders".into() }));
     let drivers = Drivers::new(host.clone());
     let registry = ToolRegistry::new();
@@ -213,12 +225,12 @@ async fn agent_loop_calls_a_tool_and_answers() {
     assert_eq!(pane["reason"], "Reading the page first.");
 
     // Not set up: the question gets a note, nothing goes on the wire.
-    settings.set("gatewayKey", None).unwrap();
+    intel.set_provided(None);
     agent.ask("again?", false);
     tokio::time::sleep(Duration::from_millis(50)).await;
     let state = agent.state();
     assert!(!state.ready);
-    assert_eq!(state.items.last().unwrap().text, "Not set up yet — Add a gateway key in Settings › Intelligence, or pair with Copper Cloud.");
+    assert_eq!(state.items.last().unwrap().text, "Not set up yet — Omegastar hasn't provided a model key yet (Settings › Intelligence).");
     assert_eq!(script.seen.lock().unwrap().len(), 2);
 }
 
@@ -231,7 +243,7 @@ async fn agent_loop_spends_its_turn_budget_with_copper_wording() {
     let url = serve("/v1/chat/completions", script.clone()).await;
     let settings = settings_for(&url, None);
     settings.update(|s| s.agent.max_turns = 3);
-    let intel = Intel::new(settings.clone(), settings.clone());
+    let intel = intel_for(&settings, false);
     let host = Arc::new(MemoryHost::default());
     let registry = ToolRegistry::new();
     registry.add(Arc::new(FakeTools));
@@ -273,7 +285,7 @@ async fn jev_run_types_clicks_and_reports_done() {
     let gw_url = serve("/v1/chat/completions", gw.clone()).await;
 
     let settings = settings_for(&gw_url, Some(&format!("{ts_url}/v1/systemone")));
-    let intel = Intel::new(settings.clone(), settings.clone());
+    let intel = intel_for(&settings, true);
     let host = Arc::new(MemoryHost::with_tab(TabInfo { id: "t-1".into(), title: "Purchase orders".into(), kind: "procurement.orders".into() }));
     let drivers = Drivers::new(host.clone());
     let bridge = FakeBridge::new(vec![observation("m1", ""), observation("m2", "Acme"), observation("m3", "Acme")]);
@@ -457,183 +469,143 @@ rl.on("line", (line) => {
     assert!(servers.list().is_empty());
 }
 
-// ---------- Copper Cloud pairing over a pinned self-signed certificate ----------
+// ---------- Omegastar's keys ----------
 
-/// Answers one request: (method, path, headers, body) → (status, body).
-type Handler = Arc<dyn Fn(&str, &str, &HeaderMapLite, &str) -> (u16, String) + Send + Sync>;
-/// A request the TLS server saw: method, path, headers, body.
-type SeenRequest = (String, String, HeaderMapLite, String);
+const PROVIDED: &str = r#"{"jev":{"key":"ts-os","endpoint":"https://jev.os.example/v1","model":"jev-os"},"router":{"key":"sk-os","url":"https://gw.os.example"},"updated_at":"2026-10-05T12:00:00Z","agent":null}"#;
 
-/// A tiny HTTP/1.1 server over TLS: one request per connection, answered by `handle`.
-async fn serve_tls(cert: rcgen::CertifiedKey, handle: Handler) -> SocketAddr {
-    let cert_der = rustls::pki_types::CertificateDer::from(cert.cert.der().to_vec());
-    let key = rustls::pki_types::PrivateKeyDer::try_from(cert.key_pair.serialize_der()).unwrap();
-    let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![cert_der], key)
-        .unwrap();
-    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        loop {
-            let Ok((tcp, _)) = listener.accept().await else { return };
-            let acceptor = acceptor.clone();
-            let handle = handle.clone();
-            tokio::spawn(async move {
-                let Ok(mut tls) = acceptor.accept(tcp).await else { return };
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 4096];
-                let (head_end, mut body_len) = loop {
-                    let Ok(n) = tls.read(&mut chunk).await else { return };
-                    if n == 0 {
-                        return;
-                    }
-                    buf.extend_from_slice(&chunk[..n]);
-                    if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                        let head = String::from_utf8_lossy(&buf[..i]).to_string();
-                        let len = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
-                        break (i + 4, len);
-                    }
-                };
-                while buf.len() < head_end + body_len {
-                    let Ok(n) = tls.read(&mut chunk).await else { return };
-                    if n == 0 {
-                        body_len = buf.len() - head_end;
-                        break;
-                    }
-                    buf.extend_from_slice(&chunk[..n]);
-                }
-                let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
-                let body = String::from_utf8_lossy(&buf[head_end..head_end + body_len]).to_string();
-                let mut lines = head.lines();
-                let request = lines.next().unwrap_or("");
-                let mut parts = request.split(' ');
-                let method = parts.next().unwrap_or("").to_string();
-                let path = parts.next().unwrap_or("").to_string();
-                let headers: HeaderMapLite = lines.filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))).collect();
-                let (status, answer) = handle(&method, &path, &headers, &body);
-                let reply = format!("HTTP/1.1 {status} OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
-                let _ = tls.write_all(reply.as_bytes()).await;
-                let _ = tls.shutdown().await;
-            });
-        }
-    });
-    addr
+fn provided() -> Value {
+    serde_json::from_str(PROVIDED).unwrap()
 }
 
-type HeaderMapLite = Vec<(String, String)>;
+fn signed_in_to(server: &str) -> Arc<MemorySettings> {
+    let mut s = AgentSettings::default();
+    s.omegastar.url = server.to_string();
+    s.omegastar.account = Some(OmegastarWho { email: "ada@exowatt.com".into(), person_id: "p1".into() });
+    Arc::new(MemorySettings::new(s).with_secret("omegastarToken", "os_tok"))
+}
+
+async fn until(what: impl Fn() -> bool) {
+    for _ in 0..200 {
+        if what() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("timed out waiting");
+}
 
 #[tokio::test]
-async fn cloud_pairs_with_a_pinned_certificate_and_fetches_keys() {
-    let cert = rcgen::generate_simple_self_signed(vec!["localhost".into(), "127.0.0.1".into()]).unwrap();
-    let fp = omega_agent::cloud::fingerprint(cert.cert.der());
-    let seen: Arc<Mutex<Vec<SeenRequest>>> = Arc::default();
-    let s2 = seen.clone();
-    let addr = serve_tls(
-        cert,
-        Arc::new(move |method, path, headers, body| {
-            s2.lock().unwrap().push((method.into(), path.into(), headers.clone(), body.into()));
-            let header = |k: &str| headers.iter().find(|(h, _)| h == k).map(|(_, v)| v.as_str()).unwrap_or("");
-            match (method, path) {
-                ("GET", "/healthz") => (200, json!({ "ok": true }).to_string()),
-                ("POST", "/v1/auth/pair") => {
-                    let b: Value = serde_json::from_str(body).unwrap_or(Value::Null);
-                    if b["code"] != "cp_good-code_1234567" {
-                        return (410, json!({ "error": "expired", "message": "gone" }).to_string());
-                    }
-                    (200, json!({ "token": "sess-abc", "gate_key": "ik-xyz", "user": { "id": "U1", "email": "collin@exowatt.com", "display_name": "Collin" }, "device": { "id": b["device"]["id"] } }).to_string())
-                }
-                ("GET", "/v1/intelligence") => {
-                    if header("x-copper-instance") != "ik-xyz" || header("authorization") != "Bearer sess-abc" {
-                        return (401, json!({ "error": "unauthorized" }).to_string());
-                    }
-                    (200, json!({ "router": { "key": "sk-cloud", "url": "https://gw.cloud.example" }, "jev": { "key": "ts-cloud" }, "agent": { "max_turns": 100 }, "updated_at": "2026-10-05T12:00:00Z" }).to_string())
-                }
-                ("POST", "/v1/auth/logout") => (200, "{}".into()),
-                _ => (404, json!({ "error": "not_found" }).to_string()),
-            }
-        }),
-    )
-    .await;
-
-    let settings = Arc::new(MemorySettings::new(AgentSettings::default()));
+async fn omegastar_provides_the_keys_caches_them_and_a_401_signs_out() {
+    let script = Script::default();
+    script.answers.lock().unwrap().push_back((200, provided()));
+    let url = serve_get("/api/v1/intelligence", script.clone()).await;
+    let settings = signed_in_to(&url);
     let intel = Intel::new(settings.clone(), settings.clone());
     let host = Arc::new(MemoryHost::default());
     let dir = tempfile::tempdir().unwrap();
-    let cloud = omega_agent::Cloud::new(intel.clone(), host.clone(), dir.path());
-    assert!(!cloud.is_linked());
+    std::fs::write(dir.path().join("cloud-device.json"), "{}").unwrap();
+    let keys = OmegastarKeys::new(intel.clone(), host.clone(), dir.path());
+    assert!(!dir.path().join("cloud-device.json").exists(), "Copper Cloud's device file is gone");
 
-    // The wrong fingerprint: refused before anything is sent.
-    let wrong = format!("copper-cloud://127.0.0.1:{}/#p=cp_good-code_1234567&fp={}", addr.port(), "0".repeat(64));
-    let err = cloud.pair(&wrong).await.unwrap_err();
-    assert!(err.contains("certificate") || err.contains("fingerprint"), "{err}");
-    assert!(seen.lock().unwrap().is_empty(), "nothing reached the server through a bad pin");
-    assert!(!cloud.is_linked());
-
-    // A used code: the server's own words.
-    let code = |c: &str| format!("  copper-cloud://127.0.0.1:{}/\n#p={c}&fp={}  ", addr.port(), omega_agent::cloud::pairs(&fp).to_uppercase());
-    let err = cloud.pair(&code("cp_used-code_1234567")).await.unwrap_err();
-    assert!(err.contains("expired"), "{err}");
-
-    // The right one: linked, signed in, keys fetched, settings and secrets written.
-    let part = cloud.pair(&code("cp_good-code_1234567")).await.unwrap();
-    assert_eq!(part.url.as_deref(), Some(&format!("https://127.0.0.1:{}", addr.port())[..]));
-    assert_eq!(part.fingerprint.as_deref(), Some(fp.as_str()));
-    assert_eq!(part.account.as_ref().unwrap().email, "collin@exowatt.com");
-    assert_eq!(part.account.as_ref().unwrap().name, "Collin");
-    assert_eq!(settings.settings().cloud, part);
-    assert_eq!(settings.get("cloudSession").as_deref(), Some("sess-abc"));
-    assert_eq!(settings.get("cloudInstanceKey").as_deref(), Some("ik-xyz"));
-    assert!(cloud.is_linked());
-    {
-        let seen = seen.lock().unwrap();
-        let pair = seen.iter().find(|(m, p, _, _)| m == "POST" && p == "/v1/auth/pair").unwrap();
-        assert!(!pair.2.iter().any(|(h, _)| h == "x-copper-instance"), "the code is the credential; no gate header");
-        let b: Value = serde_json::from_str(&pair.3).unwrap();
-        assert!(b["device"]["id"].as_str().unwrap().len() >= 32);
-        assert!(b["device"]["name"].as_str().unwrap().starts_with("Omega Star"));
-    }
-    let provided = intel.provided().unwrap();
-    assert_eq!(provided.router_key.as_deref(), Some("sk-cloud"));
-    assert_eq!(provided.jev_key.as_deref(), Some("ts-cloud"));
-    assert_eq!(provided.max_turns, Some(100));
+    // Asked with the sign-in's token; Omegastar's router and Jev keys are in force.
+    assert_eq!(keys.refresh().await.unwrap().provides(), vec!["router", "jev"]);
+    assert_eq!(script.seen.lock().unwrap()[0].0.get("authorization").unwrap(), "Bearer os_tok");
     let eff = intel.effective();
-    assert_eq!(eff.lane, Lane::Gateway);
-    assert_eq!(eff.lane_source, "cloud");
-    assert_eq!(eff.gateway_url, "https://gw.cloud.example");
-    assert_eq!(eff.max_turns, 100);
+    assert_eq!((eff.lane, eff.lane_source, eff.gateway_url.as_str()), (Lane::Gateway, "omegastar", "https://gw.os.example"));
+    assert_eq!((eff.gateway_key.as_str(), eff.jev_key.as_str(), eff.jev_model.as_str()), ("sk-os", "ts-os", "jev-os"));
     assert!(eff.model_ready() && eff.jev_ready());
-    let status = cloud.status();
-    assert!(status.linked);
-    assert_eq!(status.provides, vec!["router", "jev"]);
-    assert_eq!(status.outcome, "ok");
-    assert_eq!(status.fingerprint.as_deref(), Some(omega_agent::cloud::pairs(&fp).as_str()));
-    let cache: Value = serde_json::from_slice(&std::fs::read(dir.path().join("cloud-intelligence.json")).unwrap()).unwrap();
-    assert_eq!(cache["routerKey"], "sk-cloud");
+
+    // Cached 0600 for this person; the status and every event say what, never the keys.
+    let path = dir.path().join("cloud-intelligence.json");
+    let cache: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!((cache["routerKey"].as_str(), cache["personId"].as_str()), (Some("sk-os"), Some("p1")));
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::fs::metadata(dir.path().join("cloud-intelligence.json")).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
     }
-    // The cloud's status never carries a key.
-    assert!(!serde_json::to_string(&status).unwrap().contains("sk-cloud"));
+    let status = keys.status();
+    assert_eq!((status.outcome.as_str(), status.updated_at.as_deref(), status.signed_in), ("ok", Some("2026-10-05T12:00:00Z"), true));
+    let shown = serde_json::to_string(&status).unwrap() + &serde_json::to_string(&*host.events.lock().unwrap()).unwrap();
+    assert!(host.last("intelligence").is_some());
+    for secret in ["sk-os", "ts-os", "os_tok"] {
+        assert!(!shown.contains(secret), "{secret} leaked into the status or an event");
+    }
 
-    // A new Cloud on the same data dir reads the cache for the same link.
-    let again = omega_agent::Cloud::new(intel.clone(), host.clone(), dir.path());
+    // The next launch starts from the cache; another person's launch drops it.
+    let again = OmegastarKeys::new(Intel::new(settings.clone(), settings.clone()), host.clone(), dir.path());
     assert_eq!(again.status().outcome, "cached");
+    assert_eq!(again.intel.provided().unwrap().router_key.as_deref(), Some("sk-os"));
+    settings.update(|s| s.omegastar.account.as_mut().unwrap().person_id = "p2".into());
+    let other = OmegastarKeys::new(Intel::new(settings.clone(), settings.clone()), host.clone(), dir.path());
+    assert!(other.intel.provided().is_none() && !path.exists());
+    settings.update(|s| s.omegastar.account.as_mut().unwrap().person_id = "p1".into());
 
-    // Unlink: everything goes.
-    cloud.unlink().await;
-    assert!(!cloud.is_linked());
-    assert!(settings.get("cloudSession").is_none());
-    assert_eq!(settings.settings().cloud, Default::default());
+    // 403 and 503 provide nothing and say why.
+    for (status, code) in [(403, "sso_required"), (403, "person_required"), (403, "exowatt_only"), (503, "sso_not_configured")] {
+        script.answers.lock().unwrap().push_back((status, json!({ "error": { "code": code, "message": "m", "hint": "h" } })));
+        assert!(keys.refresh().await.is_none());
+        assert_eq!(keys.status().outcome, format!("{code} ({status})"));
+        assert!(!intel.effective().model_ready());
+    }
+
+    // A 5xx keeps what is in hand; a 401 drops it and tells the app which token was refused.
+    script.answers.lock().unwrap().push_back((200, provided()));
+    script.answers.lock().unwrap().push_back((502, json!({})));
+    keys.refresh().await.unwrap();
+    assert!(keys.refresh().await.is_some());
+    assert_eq!(keys.status().outcome, "error (502)");
+    let refused: Arc<Mutex<Vec<String>>> = Arc::default();
+    let r = refused.clone();
+    keys.on_refused(move |t| r.lock().unwrap().push(t.to_string()));
+    script.answers.lock().unwrap().push_back((401, json!({ "error": { "code": "unauthorized" } })));
+    assert!(keys.refresh().await.is_none());
+    assert_eq!(refused.lock().unwrap().as_slice(), ["os_tok"]);
+    assert!(intel.provided().is_none() && !path.exists());
+    assert_eq!(keys.status().outcome, "signed out (401)");
+}
+
+#[tokio::test]
+async fn omegastar_keys_follow_the_sign_in_and_come_back_when_missing() {
+    let script = Script::default();
+    let url = serve_get("/api/v1/intelligence", script.clone()).await;
+    let settings = signed_in_to(&url);
+    settings.set("omegastarToken", None).unwrap();
+    // A pasted key is not an SSO sign-in: it never asks for model keys.
+    settings.set("omegastarKey", Some("os_pasted")).unwrap();
+    let intel = Intel::new(settings.clone(), settings.clone());
+    let dir = tempfile::tempdir().unwrap();
+    let keys = OmegastarKeys::new(intel.clone(), Arc::new(MemoryHost::default()), dir.path());
+    keys.set_retry(Duration::from_millis(40));
+    keys.start();
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    intel.missing();
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    assert!(script.seen.lock().unwrap().is_empty());
+    assert!(!keys.status().signed_in);
+
+    // Signing in asks at once; a server error is retried soon.
+    script.answers.lock().unwrap().push_back((500, json!({})));
+    script.answers.lock().unwrap().push_back((200, provided()));
+    settings.set("omegastarToken", Some("os_tok")).unwrap();
+    keys.follow();
+    until(|| intel.provided().is_some()).await;
+    assert_eq!(script.seen.lock().unwrap().len(), 2);
+
+    // A call finding its key missing asks again (once a gap has passed).
+    intel.set_provided(None);
+    script.answers.lock().unwrap().push_back((200, provided()));
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    intel.missing();
+    until(|| intel.provided().is_some()).await;
+    assert_eq!(script.seen.lock().unwrap().len(), 3);
+
+    // Signing out forgets them at once, the cache too.
+    settings.set("omegastarToken", None).unwrap();
+    keys.follow();
     assert!(intel.provided().is_none());
     assert!(!dir.path().join("cloud-intelligence.json").exists());
-    assert_eq!(intel.effective().lane_source, "local");
-    assert!(seen.lock().unwrap().iter().any(|(m, p, _, _)| m == "POST" && p == "/v1/auth/logout"));
+    assert_eq!((keys.status().outcome.as_str(), keys.status().signed_in), ("signed out", false));
 }
 
 #[allow(dead_code)]

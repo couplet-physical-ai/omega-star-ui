@@ -125,7 +125,8 @@ export function webData(base = WEB_BASE): DataBackend {
     const { data } = await http<Me>("GET", "/auth/me");
     const email = data?.person_email ?? "";
     const account = { email, name: email.split("@")[0] ?? "", personId: data?.person_id ?? null };
-    set({ signedIn: true, account, via: data?.via ?? via, error: null, online: true });
+    // The dev proxy's key stands in for the SSO sign-in in a browser; the app gate reads "dev".
+    set({ signedIn: true, account, via: via === "dev" ? via : (data?.via ?? via), error: null, online: true });
   }
 
   /** /auth/me has no display name; the mirrored people row does. */

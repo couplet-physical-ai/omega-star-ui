@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { AlertTriangle, CircleCheck, ClipboardList, ExternalLink, Search, User, Wrench } from "lucide-react";
 import type { PageProps } from "../types";
-import { useOsGate, SignInGate, GateSkeleton } from "../../shell/SignInGate";
+import { SignInGate, GateSkeleton } from "../../shell/SignInGate";
 import { useOsStatus, useWrite, type Site } from "../../omega/data";
 import {
   actionLabel,
@@ -49,17 +49,16 @@ function filterOf(p: Record<string, string> | undefined): Filter {
 export default function OpsBoard({ tab, setParams, open }: PageProps) {
   const filter = filterOf(tab.page.params);
   const [search, setSearch] = useState("");
-  const sample = useOsGate().state === "skipped";
-  const input = useOpsInput(sample);
+  const input = useOpsInput();
   const clear = () => {
     setSearch("");
     setParams({ kind: "", severity: "", mine: "", site: "" });
   };
   return (
     <div className="page ops-board">
-      <Toolbar filter={filter} sites={input.sites} sample={sample} search={search} setSearch={setSearch} setParams={setParams} />
+      <Toolbar filter={filter} sites={input.sites} search={search} setSearch={setSearch} setParams={setParams} />
       <SignInGate skeleton={<GateSkeleton rows={10} />}>
-        <Board input={input} filter={{ ...filter, search }} sample={sample} open={open} onClear={clear} />
+        <Board input={input} filter={{ ...filter, search }} open={open} onClear={clear} />
       </SignInGate>
     </div>
   );
@@ -68,13 +67,12 @@ export default function OpsBoard({ tab, setParams, open }: PageProps) {
 interface ToolbarProps {
   filter: Filter;
   sites: readonly Site[];
-  sample: boolean;
   search: string;
   setSearch(s: string): void;
   setParams: PageProps["setParams"];
 }
 
-function Toolbar({ filter, sites, sample, search, setSearch, setParams }: ToolbarProps) {
+function Toolbar({ filter, sites, search, setSearch, setParams }: ToolbarProps) {
   const set = (p: Partial<Record<keyof Filter, string>>) => setParams(p as Record<string, string>);
   return (
     <div className="toolbar ops-toolbar">
@@ -99,7 +97,6 @@ function Toolbar({ filter, sites, sample, search, setSearch, setParams }: Toolba
         <input className="field" placeholder="Filter cards" aria-label="Filter cards" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
       <div className="spacer" />
-      {sample && <span className="pill accent">Sample data</span>}
     </div>
   );
 }
@@ -137,12 +134,11 @@ function Seg({ value, options, label, onChange }: SegProps) {
 interface BoardProps {
   input: ReturnType<typeof useOpsInput>;
   filter: Filter;
-  sample: boolean;
   open: PageProps["open"];
   onClear(): void;
 }
 
-function useBoardActions(sample: boolean) {
+function useBoardActions() {
   const { write, retry, clearError, pending, error } = useWrite();
   const [busy, setBusy] = useState<string | null>(null);
   const run = useCallback(
@@ -155,39 +151,38 @@ function useBoardActions(sample: boolean) {
     },
     [write],
   );
-  return { run: sample ? null : run, retry, clearError, pending, error, busy };
+  return { run, retry, clearError, pending, error, busy };
 }
 
-function Board({ input, filter, sample, open, onClear }: BoardProps) {
+function Board({ input, filter, open, onClear }: BoardProps) {
   const status = useOsStatus();
-  const tuesday = useTuesdayStatus(!sample);
-  const writable = !sample && tuesdayWritable(tuesday);
+  const tuesday = useTuesdayStatus(true);
+  const writable = tuesdayWritable(tuesday);
   const me = useMemo(() => ({ email: status.account?.email ?? null, personId: status.account?.personId ?? null }), [status.account]);
   const now = useMemo(() => Date.now(), [input]);
   const all = useMemo(() => buildCards(input, me, now), [input, me, now]);
   const visible = useMemo(() => filterCards(all, filter), [all, filter]);
   const lanes = useMemo(() => buildLanes(visible, input.sites, filter.site), [visible, input.sites, filter.site]);
   const summary = useMemo(() => summarise(visible), [visible]);
-  const actions = useBoardActions(sample);
+  const actions = useBoardActions();
   const [disposing, setDisposing] = useState<OpsCard | null>(null);
   const onAction = useCallback(
-    (c: OpsCard, a: ActionId) => (a === "disposition" ? setDisposing(c) : actions.run?.(c, a)),
+    (c: OpsCard, a: ActionId) => (a === "disposition" ? setDisposing(c) : actions.run(c, a)),
     [actions.run],
   );
-  const ctx: CardCtx = { today: dayOf(now), now, writable, onAction: actions.run ? onAction : null, open, busy: actions.busy };
+  const ctx: CardCtx = { today: dayOf(now), now, writable, onAction, open, busy: actions.busy };
 
   return (
     <div className="ops-body">
-      {sample && <div className="ops-banner" role="note">Sample data: these sites, faults and Tuesday items are made up. Sign in to see the real board.</div>}
       {actions.error && <WriteError message={actions.error.message} onRetry={() => void actions.retry().catch(() => {})} onDismiss={actions.clearError} />}
-      <SummaryStrip summary={summary} tuesday={tuesday} sample={sample} />
+      <SummaryStrip summary={summary} tuesday={tuesday} />
       <Lanes lanes={lanes} filtered={isFiltered(filter)} hasSites={input.sites.length > 0} ctx={ctx} onClear={onClear} />
       {disposing && (
         <DispositionDialog
           card={disposing}
           onClose={() => setDisposing(null)}
           onSubmit={(x) => {
-            actions.run?.(disposing, "disposition", x);
+            actions.run(disposing, "disposition", x);
             setDisposing(null);
           }}
         />
@@ -206,14 +201,13 @@ function WriteError({ message, onRetry, onDismiss }: { message: string; onRetry(
   );
 }
 
-function tuesdayNote(t: ReturnType<typeof useTuesdayStatus>, sample: boolean): string | null {
-  if (sample) return null;
+function tuesdayNote(t: ReturnType<typeof useTuesdayStatus>): string | null {
   if (!t?.enabled) return "Tuesday not connected: planned work appears once the server links it";
   return t.identity === "delegated" ? null : "Tuesday is read-only here: status changes happen in Tuesday";
 }
 
-function SummaryStrip({ summary, tuesday, sample }: { summary: ReturnType<typeof summarise>; tuesday: ReturnType<typeof useTuesdayStatus>; sample: boolean }) {
-  const note = tuesdayNote(tuesday, sample);
+function SummaryStrip({ summary, tuesday }: { summary: ReturnType<typeof summarise>; tuesday: ReturnType<typeof useTuesdayStatus> }) {
+  const note = tuesdayNote(tuesday);
   const stat = (n: number, label: string, tone = "") => (
     <span className={`ops-stat ${n > 0 ? tone : ""}`}>
       <b className="num">{n}</b> {label}

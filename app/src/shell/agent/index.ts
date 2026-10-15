@@ -3,7 +3,7 @@
 //   - panel "agent": the pane beside the stage (AgentPane)
 //   - overlay "driver": the pill and the ring over the stage (DriverOverlay)
 //   - commands: ⌘E the pane, ⌘⇧E ask about this page, ⌥⌘J the driver timeline, New chat
-// The settings sections (Intelligence, Agents, Jev, Cloud) register from ../settings/index.ts.
+// The settings sections (Intelligence, Agents, Jev) register from ../settings/index.ts.
 
 import { registerCommand, registerOverlay, registerPanel } from "../extensions";
 import { registerPageOp } from "../../omega/bridge";

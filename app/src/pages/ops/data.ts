@@ -1,12 +1,12 @@
 // Mirror reads shared by the O&M board and the deployment timeline: one memoised input per
-// mirror change, or the sample rows when the person chose to continue without data.
+// mirror change (the sample rows are the same shape, for tests).
 
 import { useMemo } from "react";
 import { useQuery, useTable } from "../../omega/data";
-import { sampleInput, type SampleInput } from "./sample";
+import type { SampleInput } from "./sample";
 import type { LinkRow, TuesdayStatusInfo } from "./tuesday";
 
-export function useOpsInput(sample: boolean): SampleInput {
+export function useOpsInput(): SampleInput {
   const sites = useTable("sites");
   const faults = useTable("faults");
   const ncrs = useTable("ncrs");
@@ -18,11 +18,8 @@ export function useOpsInput(sample: boolean): SampleInput {
   const people = useTable("people");
   const agents = useTable("agents");
   return useMemo(
-    () =>
-      sample
-        ? sampleInput()
-        : { sites, faults, ncrs, installed, commissionings, emsLinks, fls, links: links as unknown as LinkRow[], people, agents },
-    [sample, sites, faults, ncrs, installed, commissionings, emsLinks, fls, links, people, agents],
+    () => ({ sites, faults, ncrs, installed, commissionings, emsLinks, fls, links: links as unknown as LinkRow[], people, agents }),
+    [sites, faults, ncrs, installed, commissionings, emsLinks, fls, links, people, agents],
   );
 }
 

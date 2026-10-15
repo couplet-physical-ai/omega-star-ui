@@ -718,7 +718,8 @@ impl JevProvider {
         }
         let eff = self.effective();
         if !eff.jev_ready() {
-            return Err("No Jev key — Settings › Jev".into());
+            self.intel.missing();
+            return Err("No Jev key from Omegastar yet — Settings › Intelligence".into());
         }
         let tab = s.tab.clone();
         let reading = self.drivers.began(&s.caller, "jev_observe", &json!({}), "Reading the page", false)?;
@@ -923,7 +924,8 @@ impl JevProvider {
         }
         // Reading the page and extracting from it don't go to TypeSafe; only the loop does.
         if matches!(name, "jev_run" | "jev_step") && !eff.jev_ready() {
-            return Err("No Jev (TypeSafe) key — Settings › Jev, paste the ts-… key (or pair with Copper Cloud)".into());
+            self.intel.missing();
+            return Err("No Jev (TypeSafe) key from Omegastar yet — it comes with your Omegastar sign-in (Settings › Intelligence)".into());
         }
         let settings = self.intel.settings.settings();
         let max_actions = settings.jev.max_actions.clamp(1, 200) as usize;

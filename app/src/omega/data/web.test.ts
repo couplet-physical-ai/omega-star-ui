@@ -65,7 +65,7 @@ describe("web backend: snapshot, then the long-poll loop", () => {
     expect((await b.mirror()).entities.parts?.map((r) => r.id)).toEqual(["a", "b"]);
     expect(changesUrls()).toEqual(["?after=3&wait=25", "?after=4&wait=25"]);
     const s = await b.status();
-    expect(s).toMatchObject({ signedIn: true, via: "personal", online: true, seq: 4, counts: { parts: 2 }, account: { email: "ada@exowatt.com", personId: "p1" } });
+    expect(s).toMatchObject({ signedIn: true, via: "dev", online: true, seq: 4, counts: { parts: 2 }, account: { email: "ada@exowatt.com", personId: "p1" } });
     expect(localStorage.getItem("omega-star.os-web.v1")).toBe("1");
     expect(seen.find((x) => x.url.includes("/auth/me"))!.init.headers).not.toHaveProperty("Authorization");
 

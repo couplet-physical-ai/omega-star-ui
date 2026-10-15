@@ -83,7 +83,7 @@ impl ToolProvider for SettingsProvider {
         vec![
             Tool::new(
                 "omega_settings_get",
-                "Omega Star's settings: appearance (theme, density, reduceMotion, sidebarWidth, tint, tone, grain, glass, glassTint, textSize, corners), agent (lane, model, model names, gateway URL, maxTurns, pageContext), jev, mcp (enabled, port, announce), omegastar (url), siteEms (url, auth, email, acceptSelfSigned), commission (mode, operator, gps), updates (autoCheck, intervalHours), cloud (read-only), and which secrets are stored (secrets.<name>: true/false; values are never returned).",
+                "Omega Star's settings: appearance (theme, density, reduceMotion, sidebarWidth, tint, tone, grain, glass, glassTint, textSize, corners), agent (lane, model, model names, gateway URL, maxTurns, pageContext), jev, mcp (enabled, port, announce), omegastar (url), siteEms (url, auth, email, acceptSelfSigned), commission (mode, operator, gps), updates (autoCheck, intervalHours), and which secrets are stored (secrets.<name>: true/false; values are never returned).",
                 json!({}),
                 &[],
                 false,
@@ -96,7 +96,7 @@ impl ToolProvider for SettingsProvider {
             },
             Tool::new(
                 "omega_secret_set",
-                "Store a secret in the OS keychain (or forget it with value null): gatewayKey (LiteLLM gateway), anthropicKey, jevKey (TypeSafe), cloudSession, cloudInstanceKey, omegastarKey (a pasted Omegastar os_… key, used when nobody signed in), siteEmsPassword (the site login's password), siteEmsApiKey (a site exwk_… key), bingoKey (the Bingo read key made at sign-in; prefer omega_account_sign_in, and omega_account_sign_out to forget it). omegastarToken is refused here: it is set by signing in to Omegastar and cleared by signing out. Write-only: no tool returns secret values.",
+                "Store a secret in the OS keychain (or forget it with value null): anthropicKey (this machine's own Anthropic key; the gateway and Jev keys come from Omegastar, not from here), omegastarKey (a pasted Omegastar os_… key, used when nobody signed in), siteEmsPassword (the site login's password), siteEmsApiKey (a site exwk_… key), bingoKey (the Bingo read key made at sign-in; prefer omega_account_sign_in, and omega_account_sign_out to forget it). omegastarToken is refused here: it is set by signing in to Omegastar and cleared by signing out. Write-only: no tool returns secret values.",
                 json!({
                     "name": { "type": "string", "enum": SECRET_NAMES },
                     "value": { "type": ["string", "null"], "description": "The secret, or null to forget it." },

@@ -720,6 +720,14 @@ impl OmegaData {
         self.emit_status();
     }
 
+    /// Another client (the agent's key fetch) got a 401 for `token`: sign out as a sync 401
+    /// would, if that is still the sign-in's token.
+    pub fn token_refused(&self, token: &str) {
+        if self.host.token().as_deref() == Some(token) {
+            self.refused();
+        }
+    }
+
     pub(crate) fn note_error(&self, e: &ApiError) {
         if e.is_unauthorized() && self.state.lock().unwrap().signed_in {
             self.refused();

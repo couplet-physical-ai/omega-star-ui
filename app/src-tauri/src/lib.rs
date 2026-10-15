@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
-use omega_core::settings::{known_secret, secret_flags, CloudSettings, OmegastarSettings, SECRET_NAMES};
+use omega_core::settings::{known_secret, secret_flags, OmegastarSettings, SECRET_NAMES};
 use omega_core::{apply, Catalog, Loaded, Op, OpError, Saver, Secrets, Session, Settings, SettingsStore, Store};
 use omega_mcp::{
     DriverTracker, McpConfig, McpServer, PageBridge, PageBridgeProvider, PageToolsProvider, SessionHost,
@@ -145,8 +145,8 @@ impl Core {
         self.secrets.clone()
     }
 
-    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`,
-    /// `omegastarToken`, `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`, `bingoKey`).
+    /// A secret by name (`anthropicKey`, `omegastarToken`, `omegastarKey`, `siteEmsPassword`,
+    /// `siteEmsApiKey`, `bingoKey`).
     pub fn secret(&self, name: &str) -> Option<String> {
         self.secrets.secret(name)
     }
@@ -168,18 +168,6 @@ impl Core {
         };
         self.settings_changed(&old, &new);
         Ok(self.settings())
-    }
-
-    /// Pairing / unlinking with Copper Cloud writes `cloud` (not patchable from the UI or MCP).
-    pub fn set_cloud(&self, cloud: CloudSettings) -> Settings {
-        let (old, new) = {
-            let mut cur = self.settings.lock().unwrap();
-            let old = cur.clone();
-            cur.set_cloud(cloud);
-            (old, cur.clone())
-        };
-        self.settings_changed(&old, &new);
-        self.settings()
     }
 
     /// Signing in to or out of Omegastar writes `omegastar` (not patchable from the UI or MCP).
@@ -220,7 +208,7 @@ impl Core {
         Ok(s)
     }
 
-    /// Called with the new settings after every change (settings, cloud or secrets).
+    /// Called with the new settings after every change (settings or secrets).
     pub fn on_settings(&self, f: impl Fn(&Settings) + Send + Sync + 'static) {
         self.settings_listeners.write().unwrap().push(Box::new(f));
     }
@@ -411,7 +399,7 @@ pub fn run() {
             let core = Core::new(handle, dir.clone());
             tauri::async_runtime::block_on(start_mcp(&core, &dir));
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
-            app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
+            app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Omegastar's keys
             app.manage(omegastar::setup(app.handle(), &core, &dir)); // Omegastar: sign-in, the mirror
             app.manage(updates::setup(app.handle(), &core, &dir)); // the Homebrew cask, the update pill
             app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
@@ -496,10 +484,8 @@ pub fn run() {
             agent::agent_test,
             agent::agent_open_mcp_json,
             agent::agent_seed,
-            agent::cloud_pair,
-            agent::cloud_unlink,
-            agent::cloud_status,
-            agent::cloud_refresh,
+            agent::intelligence_status,
+            agent::intelligence_refresh,
             omegastar::os_status,
             omegastar::os_sign_in,
             omegastar::os_sign_in_key,

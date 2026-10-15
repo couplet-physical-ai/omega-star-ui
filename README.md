@@ -37,7 +37,7 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 - **Split view** (⌘\\): two tabs side by side, with a divider you can drag.
 - **Canvas**: Copper's whiteboard, offline, saved with the tab.
 - **The agent pane** (⌘E, ⌘⇧E with the page in front): Claude (Haiku, Sonnet, Opus) through the
-  Exowatt gateway, an Anthropic key, or keys from Copper Cloud after pairing. It uses Omega Star's
+  Exowatt gateway with the key Omegastar provides at sign-in, or your own Anthropic key. It uses Omega Star's
   own tools plus your MCP servers from `mcp.json`, with Copper's prompt caching and activity rows.
 - **Jev**: `jev_run` / `jev_step` / `jev_observe` / `jev_extract`. Hand over a goal and the
   ultrafast loop (TypeSafe System One, as in Copper) works the page until DONE or BLOCKED.
@@ -164,7 +164,7 @@ git tag v0.1.1 && git push origin v0.1.1
 
 ## Next
 
-- Copper Cloud sync for spaces and canvases (the copper-cloud protocol is reusable as is).
+- Sync for spaces and canvases through Omegastar.
 - A purchasing area in Omegastar for the PO page (it has none yet; the page keeps local
   requests), and Windchill behind the CAD page.
 - Inventory: reservations (Omegastar has none, so Reserved shows —), counting serialized units

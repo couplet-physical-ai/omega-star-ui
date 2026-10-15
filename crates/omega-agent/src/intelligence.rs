@@ -1,9 +1,9 @@
-//! Model access (Copper's docs/intelligence.md): three lanes, three tiers, floating names on
-//! the gateway, and the keys in force once this machine's are merged with Copper Cloud's.
-//! Never log a key.
+//! Model access (Copper's docs/intelligence.md): two lanes, three tiers, floating names on
+//! the gateway, and the keys in force once this machine's settings are merged with what
+//! Omegastar provides. Never log a key.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -14,13 +14,13 @@ use crate::settings::{AgentSettings, Secrets, DEFAULT_GATEWAY_URL, DEFAULT_JEV_E
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Lane {
-    /// An OpenAI-compatible gateway (LiteLLM) with an API key.
+    /// The OpenAI-compatible gateway (LiteLLM) with the router key Omegastar provides. A
+    /// settings.json from before Omegastar said `cloud` for the same thing.
     #[default]
+    #[serde(alias = "cloud")]
     Gateway,
-    /// Anthropic's Messages API with an API key.
+    /// Anthropic's Messages API with this machine's own API key.
     Anthropic,
-    /// Keys from Copper Cloud: its router key goes through the gateway lane.
-    Cloud,
 }
 
 impl Lane {
@@ -28,7 +28,6 @@ impl Lane {
         match self {
             Lane::Gateway => "gateway",
             Lane::Anthropic => "anthropic",
-            Lane::Cloud => "cloud",
         }
     }
 }
@@ -109,9 +108,9 @@ pub fn claude_name(raw: &str, tier: Option<Tier>, current: &BTreeMap<String, Str
     unprefixed(name)
 }
 
-/// What Copper Cloud provides (`GET /v1/intelligence`), read leniently: any part may be
-/// missing, null or the wrong type.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What Omegastar provides (`GET /api/v1/intelligence`, the shape of Copper Cloud's
+/// `/v1/intelligence`), read leniently: any part may be missing, null or the wrong type.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CloudProvided {
     pub jev_key: Option<String>,
@@ -190,19 +189,23 @@ impl CloudProvided {
     }
 }
 
-/// Settings, secrets and what the cloud provides, in one place: every call asks it for the
-/// keys in force. The cloud client writes `provided` after each refresh.
+/// Settings, secrets and what Omegastar provides, in one place: every call asks it for the
+/// keys in force. The Omegastar lane ([`crate::omegastar`]) writes `provided` after each fetch.
 pub struct Intel {
-    pub settings: std::sync::Arc<dyn crate::settings::SettingsSource>,
-    pub secrets: std::sync::Arc<dyn Secrets>,
-    pub provided: std::sync::Mutex<Option<CloudProvided>>,
+    pub settings: Arc<dyn crate::settings::SettingsSource>,
+    pub secrets: Arc<dyn Secrets>,
+    pub provided: Mutex<Option<CloudProvided>>,
     /// The model's own name from the last answer, for Settings and the pane's menu.
-    pub answered_by: std::sync::Mutex<Option<String>>,
+    pub answered_by: Mutex<Option<String>>,
+    /// Asks the Omegastar lane to fetch again (a call found its key missing).
+    wanted: Mutex<Option<Wanted>>,
 }
 
+type Wanted = Arc<dyn Fn() + Send + Sync>;
+
 impl Intel {
-    pub fn new(settings: std::sync::Arc<dyn crate::settings::SettingsSource>, secrets: std::sync::Arc<dyn Secrets>) -> std::sync::Arc<Intel> {
-        std::sync::Arc::new(Intel { settings, secrets, provided: std::sync::Mutex::new(None), answered_by: std::sync::Mutex::new(None) })
+    pub fn new(settings: Arc<dyn crate::settings::SettingsSource>, secrets: Arc<dyn Secrets>) -> Arc<Intel> {
+        Arc::new(Intel { settings, secrets, provided: Mutex::new(None), answered_by: Mutex::new(None), wanted: Mutex::new(None) })
     }
 
     pub fn effective(&self) -> Effective {
@@ -223,14 +226,27 @@ impl Intel {
             *self.answered_by.lock().unwrap() = Some(m.to_string());
         }
     }
+
+    /// Who fetches the keys again when a call finds one missing.
+    pub fn on_missing(&self, f: impl Fn() + Send + Sync + 'static) {
+        *self.wanted.lock().unwrap() = Some(Arc::new(f));
+    }
+
+    /// A call needed a key that isn't there (or was refused): ask Omegastar again.
+    pub fn missing(&self) {
+        let wanted = self.wanted.lock().unwrap().clone();
+        if let Some(f) = wanted {
+            f();
+        }
+    }
 }
 
 /// The keys and names in force for one call, and where each came from.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Effective {
-    /// The lane in force: Gateway (this machine's key or the cloud's), or Anthropic.
+    /// The lane in force: Gateway (Omegastar's router key), or Anthropic (this machine's key).
     pub lane: Lane,
-    /// `cloud` when the cloud's router key decides the lane, else `local`.
+    /// `omegastar` when Omegastar's router key decides the lane, else `local`.
     pub lane_source: &'static str,
     /// The lane chosen on this machine.
     pub local_lane: Lane,
@@ -247,7 +263,55 @@ pub struct Effective {
     pub max_turns: u32,
     pub turn_source: &'static str,
     pub sources: BTreeMap<String, String>,
-    pub cloud_host: Option<String>,
+    /// The Omegastar server the keys came from.
+    pub provider_host: Option<String>,
+}
+
+pub const OMEGASTAR: &str = "omegastar";
+
+/// What `{:?}` prints for a key: whether there is one, never the key.
+fn redacted(key: Option<&str>) -> &'static str {
+    if key.is_some_and(|k| !k.is_empty()) { "<redacted>" } else { "<none>" }
+}
+
+impl std::fmt::Debug for CloudProvided {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CloudProvided")
+            .field("jev_key", &redacted(self.jev_key.as_deref()))
+            .field("jev_endpoint", &self.jev_endpoint)
+            .field("jev_model", &self.jev_model)
+            .field("router_key", &redacted(self.router_key.as_deref()))
+            .field("router_url", &self.router_url)
+            .field("max_turns", &self.max_turns)
+            .field("updated_at", &self.updated_at)
+            .field("host", &self.host)
+            .field("fetched_at", &self.fetched_at)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for Effective {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Effective")
+            .field("lane", &self.lane)
+            .field("lane_source", &self.lane_source)
+            .field("local_lane", &self.local_lane)
+            .field("tier", &self.tier)
+            .field("gateway_key", &redacted(Some(&self.gateway_key)))
+            .field("gateway_url", &self.gateway_url)
+            .field("anthropic_key", &redacted(Some(&self.anthropic_key)))
+            .field("gateway_names", &self.gateway_names)
+            .field("anthropic_names", &self.anthropic_names)
+            .field("jev_key", &redacted(Some(&self.jev_key)))
+            .field("jev_endpoint", &self.jev_endpoint)
+            .field("jev_model", &self.jev_model)
+            .field("jev_enabled", &self.jev_enabled)
+            .field("max_turns", &self.max_turns)
+            .field("turn_source", &self.turn_source)
+            .field("sources", &self.sources)
+            .field("provider_host", &self.provider_host)
+            .finish()
+    }
 }
 
 fn web(s: Option<&str>) -> Option<String> {
@@ -256,124 +320,106 @@ fn web(s: Option<&str>) -> Option<String> {
     (matches!(url.scheme(), "http" | "https") && url.host().is_some()).then(|| v.trim_end_matches('/').to_string())
 }
 
-impl Effective {
-    /// This machine's settings and secrets merged with the cloud's keys, field by field as
-    /// Copper's `Intelligence.merge` does: the cloud's router key wins the key, its address and
-    /// the lane; a Jev key typed here wins over the cloud's.
-    pub fn new(settings: &AgentSettings, secrets: &dyn Secrets, cloud: Option<&CloudProvided>) -> Effective {
-        let mut sources = BTreeMap::new();
-        let mut src = |k: &str, v: &str| {
-            sources.insert(k.to_string(), v.to_string());
-        };
-        let trimmed = |s: Option<String>| s.unwrap_or_default().trim().to_string();
-        let custom = |value: &str, standard: &str| {
-            let v = value.trim();
-            !v.is_empty() && v.trim_matches('/') != standard.trim_matches('/')
-        };
-        let local_gateway = trimmed(secrets.get("gatewayKey"));
-        let local_anthropic = trimmed(secrets.get("anthropicKey"));
-        let local_jev = trimmed(secrets.get("jevKey"));
-        let cloud_router = trimmed(cloud.and_then(|c| c.router_key.clone()));
-        let cloud_jev = trimmed(cloud.and_then(|c| c.jev_key.clone()));
+/// A value typed here that isn't the standard one.
+fn custom(value: &str, standard: &str) -> bool {
+    let v = value.trim();
+    !v.is_empty() && v.trim_matches('/') != standard.trim_matches('/')
+}
 
+fn trimmed(s: Option<String>) -> String {
+    s.unwrap_or_default().trim().to_string()
+}
+
+/// A provided value wins, then one typed here, then the standard one; with where it came from.
+fn pick(provided: Option<String>, local: &str, standard: &str) -> (String, &'static str) {
+    if let Some(v) = provided {
+        return (v, OMEGASTAR);
+    }
+    if custom(local, standard) {
+        return (local.trim().trim_end_matches('/').to_string(), "local");
+    }
+    (standard.to_string(), "default")
+}
+
+/// One typed here wins, then the provided one, then the standard one.
+fn pick_local_first(provided: Option<String>, local: &str, standard: &str) -> (String, &'static str) {
+    if custom(local, standard) {
+        return (local.trim().to_string(), "local");
+    }
+    match provided {
+        Some(v) => (v, OMEGASTAR),
+        None => (standard.to_string(), "default"),
+    }
+}
+
+impl Effective {
+    /// This machine's settings merged with what Omegastar provides, field by field as Copper's
+    /// `Intelligence.merge` does: Omegastar's router key wins the key, its address and the
+    /// lane; the Jev key only ever comes from Omegastar. An address typed here (Settings JSON
+    /// or MCP) still beats the default.
+    pub fn new(settings: &AgentSettings, secrets: &dyn Secrets, provided: Option<&CloudProvided>) -> Effective {
+        let anthropic_key = trimmed(secrets.get("anthropicKey"));
         let mut e = Effective {
             lane: settings.agent.lane,
             lane_source: "local",
             local_lane: settings.agent.lane,
             tier: settings.agent.model,
-            gateway_key: String::new(),
-            gateway_url: DEFAULT_GATEWAY_URL.into(),
-            anthropic_key: local_anthropic.clone(),
+            anthropic_key,
             gateway_names: settings.agent.model_names.gateway.clone(),
             anthropic_names: settings.agent.model_names.anthropic.clone(),
-            jev_key: String::new(),
-            jev_endpoint: DEFAULT_JEV_ENDPOINT.into(),
-            jev_model: DEFAULT_JEV_MODEL.into(),
             jev_enabled: settings.jev.enabled,
             max_turns: settings.max_turns(),
             turn_source: "local",
-            sources: BTreeMap::new(),
-            cloud_host: cloud.and_then(|c| c.host.clone()),
+            provider_host: provided.and_then(|c| c.host.clone()),
+            ..Effective::default()
         };
-        src("anthropicKey", if local_anthropic.is_empty() { "none" } else { "local" });
-
-        // The router: the cloud's key wins the key, the address and the lane.
-        if !cloud_router.is_empty() {
-            e.gateway_key = cloud_router;
-            e.lane = Lane::Gateway;
-            e.lane_source = "cloud";
-            src("gatewayKey", "cloud");
-            src("lane", "cloud");
-            if let Some(url) = web(cloud.and_then(|c| c.router_url.as_deref())) {
-                e.gateway_url = url;
-                src("gatewayUrl", "cloud");
-            } else if custom(&settings.agent.gateway_url, DEFAULT_GATEWAY_URL) {
-                e.gateway_url = settings.agent.gateway_url.trim_end_matches('/').to_string();
-                src("gatewayUrl", "local");
-            } else {
-                src("gatewayUrl", "default");
-            }
-        } else {
-            src("lane", "local");
-            if settings.agent.lane == Lane::Cloud {
-                // Chosen the cloud, but it provides no key: nothing is in force on it.
-                e.lane = Lane::Cloud;
-                src("gatewayKey", "none");
-            } else if !local_gateway.is_empty() {
-                e.gateway_key = local_gateway;
-                src("gatewayKey", "local");
-            } else {
-                src("gatewayKey", "none");
-            }
-            if custom(&settings.agent.gateway_url, DEFAULT_GATEWAY_URL) {
-                e.gateway_url = settings.agent.gateway_url.trim_end_matches('/').to_string();
-                src("gatewayUrl", "local");
-            } else {
-                src("gatewayUrl", "default");
-            }
-        }
-
-        // Jev: a key typed here first; else the cloud's.
-        let jev_source = if !local_jev.is_empty() {
-            e.jev_key = local_jev;
-            "local"
-        } else if !cloud_jev.is_empty() {
-            e.jev_key = cloud_jev;
-            "cloud"
-        } else {
-            "none"
-        };
-        src("jevKey", jev_source);
-        if custom(&settings.jev.endpoint, DEFAULT_JEV_ENDPOINT) {
-            e.jev_endpoint = settings.jev.endpoint.trim().to_string();
-            src("jevEndpoint", "local");
-        } else if jev_source == "cloud" {
-            if let Some(endpoint) = web(cloud.and_then(|c| c.jev_endpoint.as_deref())) {
-                e.jev_endpoint = endpoint;
-                src("jevEndpoint", "cloud");
-            } else {
-                src("jevEndpoint", "default");
-            }
-        } else {
-            src("jevEndpoint", "default");
-        }
-        if custom(&settings.jev.model, DEFAULT_JEV_MODEL) {
-            e.jev_model = settings.jev.model.trim().to_string();
-            src("jevModel", "local");
-        } else if let Some(m) = cloud.and_then(|c| c.jev_model.clone()).filter(|m| !m.trim().is_empty()) {
-            e.jev_model = m.trim().to_string();
-            src("jevModel", "cloud");
-        } else {
-            src("jevModel", "default");
-        }
-
-        // The org's turn budget wins while the cloud sets one.
-        if let Some(n) = cloud.and_then(|c| c.max_turns) {
+        let src = if e.anthropic_key.is_empty() { "none" } else { "local" };
+        e.sources.insert("anthropicKey".into(), src.into());
+        e.merge_router(settings, provided);
+        e.merge_jev(settings, provided);
+        if let Some(n) = provided.and_then(|c| c.max_turns) {
             e.max_turns = n;
-            e.turn_source = "cloud";
+            e.turn_source = OMEGASTAR;
         }
-        e.sources = sources;
         e
+    }
+
+    fn source(&mut self, key: &str, from: &str) {
+        self.sources.insert(key.into(), from.into());
+    }
+
+    /// The router: Omegastar's key wins the key, the address and the lane.
+    fn merge_router(&mut self, settings: &AgentSettings, provided: Option<&CloudProvided>) {
+        let key = trimmed(provided.and_then(|c| c.router_key.clone()));
+        let url = if key.is_empty() { None } else { web(provided.and_then(|c| c.router_url.as_deref())) };
+        let (gateway_url, url_source) = pick(url, &settings.agent.gateway_url, DEFAULT_GATEWAY_URL);
+        self.gateway_url = gateway_url;
+        self.source("gatewayUrl", url_source);
+        if key.is_empty() {
+            self.source("gatewayKey", "none");
+            self.source("lane", "local");
+            return;
+        }
+        self.gateway_key = key;
+        self.lane = Lane::Gateway;
+        self.lane_source = OMEGASTAR;
+        self.source("gatewayKey", OMEGASTAR);
+        self.source("lane", OMEGASTAR);
+    }
+
+    /// Jev: Omegastar's key; its endpoint and model unless this machine names others.
+    fn merge_jev(&mut self, settings: &AgentSettings, provided: Option<&CloudProvided>) {
+        self.jev_key = trimmed(provided.and_then(|c| c.jev_key.clone()));
+        let from_omegastar = !self.jev_key.is_empty();
+        self.source("jevKey", if from_omegastar { OMEGASTAR } else { "none" });
+        let endpoint = provided.filter(|_| from_omegastar).and_then(|c| web(c.jev_endpoint.as_deref()));
+        let (endpoint, endpoint_source) = pick_local_first(endpoint, &settings.jev.endpoint, DEFAULT_JEV_ENDPOINT);
+        self.jev_endpoint = endpoint;
+        self.source("jevEndpoint", endpoint_source);
+        let model = provided.and_then(|c| c.jev_model.clone()).map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+        let (model, model_source) = pick_local_first(model, &settings.jev.model, DEFAULT_JEV_MODEL);
+        self.jev_model = model;
+        self.source("jevModel", model_source);
     }
 
     pub fn gateway_ready(&self) -> bool {
@@ -389,7 +435,6 @@ impl Effective {
         match self.lane {
             Lane::Gateway => self.gateway_ready(),
             Lane::Anthropic => self.anthropic_ready(),
-            Lane::Cloud => false,
         }
     }
 
@@ -429,8 +474,7 @@ impl Effective {
     pub fn setup_hint(&self) -> &'static str {
         match self.local_lane {
             Lane::Anthropic => "Add an Anthropic key in Settings › Intelligence.",
-            Lane::Cloud => "Pair with Copper Cloud in Settings › Cloud.",
-            Lane::Gateway => "Add a gateway key in Settings › Intelligence, or pair with Copper Cloud.",
+            Lane::Gateway => "Omegastar hasn't provided a model key yet (Settings › Intelligence).",
         }
     }
 }
@@ -482,58 +526,92 @@ mod tests {
 
     #[test]
     fn merge_rules() {
-        let cloud = CloudProvided { jev_key: Some("ts-cloud".into()), jev_endpoint: Some("https://jev.cloud.example/v1".into()), jev_model: Some("jev-cloud".into()), router_key: Some("sk-cloud".into()), router_url: Some("https://gw.cloud.example".into()), max_turns: Some(100), ..Default::default() };
+        let given = CloudProvided { jev_key: Some("ts-os".into()), jev_endpoint: Some("https://jev.os.example/v1".into()), jev_model: Some("jev-os".into()), router_key: Some("sk-os".into()), router_url: Some("https://gw.os.example".into()), max_turns: Some(100), host: Some("os.example".into()), ..Default::default() };
         let s = MemorySettings::default();
-        let e = Effective::new(&s.settings(), &s, Some(&cloud));
+        let e = Effective::new(&s.settings(), &s, Some(&given));
         assert_eq!(e.lane, Lane::Gateway);
-        assert_eq!(e.lane_source, "cloud");
-        assert_eq!(e.gateway_key, "sk-cloud");
-        assert_eq!(e.gateway_url, "https://gw.cloud.example");
-        assert_eq!(e.jev_key, "ts-cloud");
-        assert_eq!(e.jev_endpoint, "https://jev.cloud.example/v1");
-        assert_eq!(e.jev_model, "jev-cloud");
+        assert_eq!(e.lane_source, "omegastar");
+        assert_eq!(e.gateway_key, "sk-os");
+        assert_eq!(e.gateway_url, "https://gw.os.example");
+        assert_eq!(e.jev_key, "ts-os");
+        assert_eq!(e.jev_endpoint, "https://jev.os.example/v1");
+        assert_eq!(e.jev_model, "jev-os");
         assert_eq!(e.max_turns, 100);
-        assert_eq!(e.turn_source, "cloud");
+        assert_eq!(e.turn_source, "omegastar");
+        assert_eq!(e.provider_host.as_deref(), Some("os.example"));
         assert!(e.model_ready() && e.jev_ready());
         assert_eq!(e.model(None), "sonnet");
 
-        // This machine's Jev key and Anthropic lane: the cloud still decides the model lane.
-        let s = MemorySettings::default().with_secret("jevKey", "ts-mine").with_secret("anthropicKey", "sk-ant");
-        s.update(|x| x.agent.lane = Lane::Anthropic);
-        let e = Effective::new(&s.settings(), &s, Some(&cloud));
-        assert_eq!(e.jev_key, "ts-mine");
-        assert_eq!(e.sources["jevEndpoint"], "default");
+        // Keys left in the keychain by older builds count for nothing; the Anthropic lane chosen
+        // here still loses the lane to Omegastar's router key.
+        let s = MemorySettings::default().with_secret("jevKey", "ts-mine").with_secret("gatewayKey", "sk-mine").with_secret("anthropicKey", "sk-ant");
+        s.update(|x| {
+            x.agent.lane = Lane::Anthropic;
+            x.jev.endpoint = "https://jev.mine/v1".into();
+        });
+        let e = Effective::new(&s.settings(), &s, Some(&given));
+        assert_eq!((e.jev_key.as_str(), e.jev_endpoint.as_str()), ("ts-os", "https://jev.mine/v1"));
+        assert_eq!(e.sources["jevEndpoint"], "local");
         assert_eq!(e.lane, Lane::Gateway);
         assert_eq!(e.local_lane, Lane::Anthropic);
 
-        // No cloud: the lane chosen here, and its own key.
+        // Nothing provided: the lane chosen here, and its own key; no gateway or Jev key at all.
         let e = Effective::new(&s.settings(), &s, None);
         assert_eq!(e.lane, Lane::Anthropic);
         assert_eq!(e.lane_source, "local");
-        assert!(e.model_ready());
+        assert!(e.model_ready() && !e.jev_ready());
+        assert_eq!((e.gateway_key.as_str(), e.jev_key.as_str()), ("", ""));
         assert_eq!(e.model(None), "claude-sonnet-5-5");
         assert_eq!(e.model(Some("exowatt/opus")), "claude-opus-5-5");
         assert_eq!(e.max_turns, 60);
 
-        // Cloud lane chosen, nothing provided: not ready, with the right hint.
-        let s = MemorySettings::default();
-        s.update(|x| x.agent.lane = Lane::Cloud);
+        // The gateway lane, nothing provided yet: not ready, and the hint says why.
+        let s = MemorySettings::default().with_secret("gatewayKey", "sk-local");
         let e = Effective::new(&s.settings(), &s, None);
         assert!(!e.model_ready());
-        assert_eq!(e.setup_hint(), "Pair with Copper Cloud in Settings › Cloud.");
+        assert_eq!(e.sources["gatewayKey"], "none");
+        assert_eq!(e.setup_hint(), "Omegastar hasn't provided a model key yet (Settings › Intelligence).");
 
-        // Gateway lane with a local key and a custom address.
-        let s = MemorySettings::default().with_secret("gatewayKey", "sk-local");
+        // The default address when Omegastar names none; one typed here beats the default only.
+        let bare = CloudProvided { router_key: Some("sk-os".into()), ..Default::default() };
         s.update(|x| x.agent.gateway_url = "https://llm.dev.example.internal/".into());
-        let e = Effective::new(&s.settings(), &s, None);
+        let e = Effective::new(&s.settings(), &s, Some(&bare));
         assert!(e.gateway_ready());
-        assert_eq!(e.sources["gatewayUrl"], "default");
+        assert_eq!((e.gateway_url.as_str(), e.sources["gatewayUrl"].as_str()), ("https://llm.dev.example.internal", "default"));
+        assert_eq!((e.jev_endpoint.as_str(), e.jev_model.as_str()), (DEFAULT_JEV_ENDPOINT, DEFAULT_JEV_MODEL));
         s.update(|x| {
             x.agent.gateway_url = "https://gw.mine/".into();
             x.agent.model_names.gateway.insert("sonnet".into(), "exowatt/claude-sonnet-5-5".into());
         });
-        let e = Effective::new(&s.settings(), &s, None);
+        let e = Effective::new(&s.settings(), &s, Some(&bare));
         assert_eq!(e.gateway_url, "https://gw.mine");
         assert_eq!(e.model(None), "sonnet");
+        assert_eq!(Effective::new(&s.settings(), &s, Some(&given)).gateway_url, "https://gw.os.example");
+    }
+
+    #[test]
+    fn debug_never_prints_a_key() {
+        let p = CloudProvided::parse(br#"{"jev":{"key":"ts-SECRET"},"router":{"key":"sk-SECRET","url":"https://gw"}}"#).unwrap();
+        let s = MemorySettings::default().with_secret("anthropicKey", "sk-ant-SECRET");
+        let e = Effective::new(&s.settings(), &s, Some(&p));
+        for shown in [format!("{p:?}"), format!("{e:?}")] {
+            assert!(!shown.contains("SECRET"), "{shown}");
+            assert!(shown.contains("<redacted>"), "{shown}");
+        }
+    }
+
+    #[test]
+    fn missing_keys_ask_again() {
+        let s = std::sync::Arc::new(MemorySettings::default());
+        let intel = Intel::new(s.clone(), s);
+        intel.missing();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let a = asked.clone();
+        intel.on_missing(move || {
+            a.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+        intel.missing();
+        intel.missing();
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 }
