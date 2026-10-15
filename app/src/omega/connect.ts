@@ -1,5 +1,5 @@
 // The two outside connections (Omegastar and a site's EMS), for the Commission and Sites pages.
-// Calls go through Rust (app/src-tauri/src/connections.rs): Omegastar sends no CORS headers, a
+// Calls go through Rust (client/app/src-tauri/src/connections.rs): Omegastar sends no CORS headers, a
 // site EMS is often https://<ip> with its own CA, and keys stay in the keychain. In a plain
 // browser there is no Rust, so live calls fail with code "needs_desktop" and the pages use demo
 // mode.

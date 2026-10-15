@@ -1,4 +1,4 @@
-//! The settings the crate reads, as a snapshot of the JSON `app/src/omega/settings.ts`
+//! The settings the crate reads, as a snapshot of the JSON `client/app/src/omega/settings.ts`
 //! describes (Rust mirrors it in `omega-core/src/settings.rs`; this crate reads the JSON so it
 //! never depends on that struct's exact shape). Secrets come from the keychain by name.
 

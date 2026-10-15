@@ -1,6 +1,6 @@
 //! The session ops as pure functions: `(catalog, session, op) → new session`.
 //!
-//! A line-for-line port of `app/src/omega/ops.ts`; the fixtures in `tests/fixtures/ops`
+//! A line-for-line port of `client/app/src/omega/ops.ts`; the fixtures in `tests/fixtures/ops`
 //! run against both.
 
 use serde::{Deserialize, Serialize};

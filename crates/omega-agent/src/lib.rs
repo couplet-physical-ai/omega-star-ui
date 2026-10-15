@@ -3,7 +3,7 @@
 //!
 //! The crate owns no window and no keychain. The app gives it:
 //!
-//! * a [`SettingsSource`] — a snapshot of Settings (the same JSON `app/src/omega/settings.ts`
+//! * a [`SettingsSource`] — a snapshot of Settings (the same JSON `client/app/src/omega/settings.ts`
 //!   describes) and a way to write the `cloud` part after pairing;
 //! * a [`Secrets`] store — the keychain, by name (`gatewayKey`, `anthropicKey`, `jevKey`,
 //!   `cloudSession`, `cloudInstanceKey`, `omegastarToken`);
