@@ -1,0 +1,1 @@
+identifier "com.exowatt.omegastar" and certificate root = H"bdd5dde71eae1a9bac3efd9400f7d99690c4db8e"
