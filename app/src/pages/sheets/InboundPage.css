@@ -5,7 +5,7 @@
   background: var(--panel);
 }
 .ord .toolbar { flex: none; flex-wrap: nowrap; }
-.ord-icon { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.ord-icon { width: 18px; height: 18px; color: var(--accent-text); flex: none; }
 .ord-subtitle { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ord .toolbar .pill { white-space: nowrap; max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
 .page.ord > .os-gate, .page.ord > .os-gate-card { flex: 1; min-height: 0; }
@@ -36,7 +36,7 @@
 
 /* panels */
 .ord-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }
-.ord .btn.danger { background: var(--bad); border-color: transparent; color: #fff; font-weight: 600; }
+.ord .btn.danger { background: var(--bad); border-color: transparent; color: var(--bad-ink); font-weight: 600; }
 .ord .btn.danger:hover { background: color-mix(in srgb, var(--bad) 90%, #000); }
 .ord .btn.danger:disabled { opacity: 0.5; }
 .ord-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); }

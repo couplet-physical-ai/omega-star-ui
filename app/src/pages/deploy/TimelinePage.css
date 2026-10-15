@@ -5,7 +5,7 @@
 .tl > .toolbar { flex: none; }
 .tl > .os-gate, .tl > .os-gate-card { flex: 1 1 0; min-height: 0; height: auto; }
 .tl .os-skeleton { padding: var(--s-6) var(--s-8); }
-.tl .tl-ico { color: var(--tint); flex: none; }
+.tl .tl-ico { color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); flex: none; }
 /* The shell's sidebar has a global .today rule; keep it out of the chart. */
 .tl .today { flex: initial; overflow: visible; margin: 0; border-top: 0; }
 
@@ -117,4 +117,4 @@
 .tl-pill.done { color: var(--ok); }
 .tl-pill.overdue, .tl-pill.failed { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
 .tl-pill.planned { color: var(--ink-2); }
-.tl-pill.active { color: var(--accent); }
+.tl-pill.active { color: var(--accent-text); }
