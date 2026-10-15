@@ -3,6 +3,7 @@
 // over with the default spaces (it used to sit under Look).
 
 import { omega } from "../../omega";
+import { isWebDeploy } from "../../omega/platform";
 import { useUpdates } from "../updates/state";
 import { modKey } from "../session";
 import { Card, Line } from "./Card";
@@ -18,11 +19,13 @@ export function AboutSection() {
     <div className="set-page" aria-label="About Omega Star">
       <Card title="Omega Star">
         <Line title={version ? `Omega Star ${version}` : "Omega Star"} sub={`The ExoDyne workspace, running in ${where}.`} />
-        <Line title={upd} sub={status?.supported ? "Homebrew keeps it current — see Settings › Updates" : "Settings › Updates says where updates come from"}>
-          <button type="button" className={`btn${status?.available ? " primary" : ""}`} onClick={() => openSection("updates")}>
-            {status?.available ? "Show" : "Updates…"}
-          </button>
-        </Line>
+        {!isWebDeploy && (
+          <Line title={upd} sub={status?.supported ? "Homebrew keeps it current — see Settings › Updates" : "Settings › Updates says where updates come from"}>
+            <button type="button" className={`btn${status?.available ? " primary" : ""}`} onClick={() => openSection("updates")}>
+              {status?.available ? "Show" : "Updates…"}
+            </button>
+          </Line>
+        )}
         <Line title="Keyboard shortcuts" sub={`Every shortcut, and ${modKey}K to find any command`}>
           <button type="button" className="btn ghost" onClick={() => openSection("keyboard")}>
             Show

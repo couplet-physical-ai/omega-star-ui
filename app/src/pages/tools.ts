@@ -12,6 +12,7 @@
 
 export * from "./toolTypes";
 import type { PageTool } from "./toolTypes";
+import { isHiddenKind } from "../omega/platform";
 import { cadTools } from "./cad/tools";
 import { canvasTools } from "./canvas/tools";
 import { timelineTools } from "./deploy/tools";
@@ -31,7 +32,7 @@ export const pageTools: PageTool[] = [
   ...cadTools,
   ...orbTools,
   ...canvasTools,
-];
+].filter((t) => !t.kinds.some(isHiddenKind)); // the web build's hidden pages offer no tools
 
 export const toolByName = (name: string) => pageTools.find((t) => t.name === name);
 

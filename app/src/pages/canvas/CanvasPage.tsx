@@ -8,7 +8,7 @@ import "./CanvasPage.css";
 /** canvas.html, fetched once per app run and shared by every canvas tab. */
 let source: Promise<string> | null = null;
 function canvasSource(): Promise<string> {
-  source ??= fetch("/canvas.html").then((r) => {
+  source ??= fetch(`${import.meta.env.BASE_URL}canvas.html`).then((r) => {
     if (!r.ok) throw new Error(`canvas.html: ${r.status}`);
     return r.text();
   });

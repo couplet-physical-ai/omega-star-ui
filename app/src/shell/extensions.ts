@@ -5,6 +5,7 @@
 
 import { useSyncExternalStore, type ComponentType } from "react";
 import type { Session } from "../omega";
+import { isWebDeploy } from "../omega/platform";
 
 export interface ShellContext {
   session: Session;
@@ -80,7 +81,11 @@ const upsert = <T extends { id: string }>(list: T[], item: T) => {
 export const registerCommand = (c: ExtCommand) => upsert(reg.commands, c);
 export const registerPanel = (p: ExtPanel) => upsert(reg.panels, p);
 export const registerOverlay = (o: ExtOverlay) => upsert(reg.overlays, o);
-export const registerSettingsSection = (s: ExtSettingsSection) => upsert(reg.sections, s);
+/** Sections that set up the desktop app's own side (Rust, the keychain, Homebrew): not in the web build. */
+const DESKTOP_ONLY_SECTIONS = new Set(["connections", "intelligence", "agents", "jev", "cloud", "updates"]);
+export const registerSettingsSection = (s: ExtSettingsSection) => {
+  if (!(isWebDeploy && DESKTOP_ONLY_SECTIONS.has(s.id))) upsert(reg.sections, s);
+};
 
 /** The current registrations; re-renders when something registers (hot reload, lazy features). */
 export function useExtensions() {

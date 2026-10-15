@@ -16,10 +16,12 @@ import { ConnectionsSection } from "./ConnectionsSection";
 import { UpdatesSection } from "./UpdatesSection";
 import { AboutSection } from "./AboutSection";
 import { AccountSection } from "./AccountSection";
+import { WebAccountSection } from "./WebAccountSection";
+import { isWebDeploy } from "../../omega/platform";
 
 registerSettingsSection({
-  id: "account", aliases: ["bingo", "signin", "profile"], title: "Account", group: "General", order: 0, icon: UserRound, component: AccountSection,
-  blurb: "Who is signed in to Omega Star, through Bingo and your Google account, and to Omegastar.",
+  id: "account", aliases: ["bingo", "signin", "profile"], title: "Account", group: "General", order: 0, icon: UserRound, component: isWebDeploy ? WebAccountSection : AccountSection,
+  blurb: isWebDeploy ? "Who is signed in to Omegastar." : "Who is signed in to Omega Star, through Bingo and your Google account, and to Omegastar.",
   keywords: ["account", "sign in", "sign out", "log in", "google", "sso", "bingo", "profile", "picture", "avatar", "key", "omegastar", "sync", "mirror", "clear cache"],
 });
 registerSettingsSection({

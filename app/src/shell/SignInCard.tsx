@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { data, OsError, useOsStatus } from "../omega/data";
 import { hostOf } from "./osFormat";
+import { isWebDeploy } from "../omega/platform";
 import { skipSignIn } from "./signInSkip";
 import "./signin.css";
 
@@ -69,11 +70,11 @@ export function SignInCard({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={`os-signin${compact ? " compact" : ""}`} role="group" aria-label="Sign in to Omegastar">
-      {!compact && <img className="os-signin-mark" src="/brand/mark-192.png" alt="" draggable={false} />}
+      {!compact && <img className="os-signin-mark" src={`${import.meta.env.BASE_URL}brand/mark-192.png`} alt="" draggable={false} />}
       {!compact && <h2>Sign in to Omegastar</h2>}
       <p className="muted">
         Parts, stock, builds, sites and faults come from the shared Omegastar at <span className="os-host">{host}</span>
-        {isDesktop ? "." : ", through this dev server's key."}
+        {isDesktop || isWebDeploy ? "." : ", through this dev server's key."}
       </p>
       {waiting ? (
         <div className="os-wait" role="status">
@@ -88,7 +89,7 @@ export function SignInCard({ compact = false }: { compact?: boolean }) {
           Sign in with Exowatt
         </button>
       )}
-      {withKey ? (
+      {isWebDeploy ? null : withKey ? (
         <KeyForm onError={setError} />
       ) : (
         <button type="button" className="btn ghost os-secondary" onClick={() => setWithKey(true)}>

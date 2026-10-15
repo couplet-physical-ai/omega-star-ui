@@ -14,6 +14,7 @@ import { setAppearance, useAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
+import { isWebDeploy } from "../omega/platform";
 import { isDesktop } from "../omega";
 import { listenDeepLinks, openEntity } from "./deepLink";
 import { UpdateCorner } from "./updates/UpdatePill";
@@ -257,7 +258,7 @@ export function App() {
         </div>
       </div>
 
-      {column && session.sidebarHidden && <UpdateCorner color={sp.color} />}
+      {column && session.sidebarHidden && !isWebDeploy && <UpdateCorner color={sp.color} />}
       {palette && <Palette mode={palette} session={session} commands={commands} onClose={() => setPalette(null)} />}
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
       {dialog?.kind === "space" && (

@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Search, X } from "lucide-react";
 import { omega } from "../../omega";
+import { asset } from "../../omega/platform";
 import { useExtensions, type ExtSettingsSection } from "../extensions";
 import { Scrim } from "../Menus";
 import "./settings.css";
@@ -88,7 +89,7 @@ export function SettingsDialog({ onClose, initial }: { onClose(): void; initial?
       <div className="dialog settings-dialog" role="dialog" aria-label="Settings">
         <aside className="settings-rail">
           <div className="settings-rail-head">
-            <img className="dialog-mark" src="/brand/mark-192.png" alt="" draggable={false} />
+            <img className="dialog-mark" src={asset("/brand/mark-192.png")} alt="" draggable={false} />
             <h2>Settings</h2>
           </div>
           <label className="settings-search">

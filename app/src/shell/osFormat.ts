@@ -41,7 +41,7 @@ export const hostOf = (url: string) => {
 
 /** "Via" in words. */
 export const viaLabel = (via: string | null) =>
-  ({ oauth: "Exowatt sign-in", oauthkey: "Exowatt sign-in", oauth_key: "Exowatt sign-in", personal: "API key", dev: "Dev server key" })[(via ?? "").toLowerCase()] ?? via ?? "—";
+  ({ oauth: "Exowatt sign-in", oauthkey: "Exowatt sign-in", oauth_key: "Exowatt sign-in", personal: "API key", dev: "Dev server key", session: "Exowatt sign-in" })[(via ?? "").toLowerCase()] ?? via ?? "—";
 
 /** Open Settings at the Account section (App listens for this). */
 export const openAccountSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "account" }, cancelable: true }));

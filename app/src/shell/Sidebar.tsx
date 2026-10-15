@@ -10,6 +10,7 @@ import { grainImage, motionOK, previewSidebarWidth, setAppearance, getAppearance
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
+import { isWebDeploy } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { AccountPill } from "./AccountPill";
 import "./sidebar.css";
@@ -340,7 +341,7 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
         </div>
       </div>
 
-      <UpdatePillSlot color={sp.color} />
+      {!isWebDeploy && <UpdatePillSlot color={sp.color} />}
 
       <div className="side-foot">
         {/* The Spaces Manager: every space as a row, the active one lit. Spaces come from the catalog
