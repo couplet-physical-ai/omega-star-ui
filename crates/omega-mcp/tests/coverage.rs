@@ -36,6 +36,7 @@ pub const PAGE_TOOLS: &[&str] = &[
     "sheet_list", "sheet_read", "sheet_write", "sheet_add_sheet",
     "inventory_query", "inventory_update", "inventory_export",
     "orders_list", "orders_get", "orders_create", "orders_set_status",
+    "inbound_list", "inbound_get", "inbound_expect", "inbound_set_status",
     "timeline_list", "timeline_add", "timeline_update", "timeline_delete",
     "commission_scan_qr", "commission_continue", "commission_status",
     "sites_list", "sites_list_provisionings", "sites_commission_unit",
@@ -46,9 +47,12 @@ pub const PAGE_TOOLS: &[&str] = &[
     "canvas_read", "canvas_apply", "easel_list", "easel_delete",
 ];
 
+/// One page request the fake window saw: op, args, tab, caller.
+type Seen = (String, Value, Option<String>, String);
+
 #[derive(Default)]
 struct FakeWindow {
-    seen: Mutex<Vec<(String, Value, Option<String>, String)>>,
+    seen: Mutex<Vec<Seen>>,
 }
 
 impl PageBridge for FakeWindow {

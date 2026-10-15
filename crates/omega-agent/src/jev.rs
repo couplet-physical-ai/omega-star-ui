@@ -721,7 +721,7 @@ impl JevProvider {
             return Err("No Jev key — Settings › Jev".into());
         }
         let tab = s.tab.clone();
-        let reading = self.drivers.began(&s.caller, "jev_observe", &json!({}), "Reading the page", false).map_err(|e| e)?;
+        let reading = self.drivers.began(&s.caller, "jev_observe", &json!({}), "Reading the page", false)?;
         let obs = match &s.observation {
             Some(have) if self.fresh(&tab, have).await => {
                 self.drivers.ended(&s.caller, reading, true, None, Some("Reading the page · still fresh"));

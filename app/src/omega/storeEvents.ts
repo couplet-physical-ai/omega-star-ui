@@ -55,6 +55,20 @@ export function announce(key: string, origin: string | null = null, deleted = fa
   }
 }
 
+/** The origin of changes that came from the shared Omegastar server (omega/data). */
+export const SERVER_ORIGIN = "server";
+
+/** Key prefix for server data: "os/<type>" announces a synced type changed (omega/data). */
+export const SERVER_PREFIX = "os/";
+
+/**
+ * Announce in this window only. For server data: every window gets its own os_delta, so
+ * re-broadcasting it would only make other windows reload twice.
+ */
+export function announceLocal(key: string, origin: string | null = SERVER_ORIGIN) {
+  deliver({ key, origin, remote: false });
+}
+
 /** Calls `fn` for every change to a key starting with `prefix`. Returns the unsubscribe. */
 export function subscribe(prefix: string, fn: Listener): () => void {
   const s = { prefix, fn };

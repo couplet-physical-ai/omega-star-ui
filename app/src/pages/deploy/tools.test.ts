@@ -1,163 +1,97 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Tab } from "../../omega/types";
-import type { ToolContext } from "../tools";
-import { seedMilestones, storeKey, type Milestone } from "./timeline";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { clearQueries, mirror, OsError, setDataBackend, type Commissioning } from "../../omega/data";
+import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
+import type { ToolContext } from "../toolTypes";
+import { ada, fault, item, link, site, STAMP } from "../ops/testRows";
+import { timelineTools } from "./tools";
 
-const mem = vi.hoisted(() => new Map<string, unknown>());
-const writes = vi.hoisted(() => [] as { key: string; origin?: string }[]);
-vi.mock("../../omega/store", async (orig) => ({
-  ...(await orig<typeof import("../../omega/store")>()),
-  store: {
-    get: async (k: string) => structuredClone(mem.get(k)),
-    set: async (k: string, v: unknown, o: { origin?: string } = {}) => {
-      writes.push({ key: k, origin: o.origin });
-      mem.set(k, structuredClone(v));
-      (await import("../../omega/storeEvents")).announce(k, o.origin ?? null);
-    },
-    sync: async () => {},
-  },
-}));
-// pages/tools.ts pulls in every kind's tools (an import cycle with this one); only TAB_ARG is needed.
-vi.mock("../tools", () => ({ TAB_ARG: { type: "string" } }));
-
-const { timelineTools } = await import("./tools");
-const { default: TimelinePage } = await import("./TimelinePage");
-const tool = (name: string) => timelineTools.find((t) => t.name === name)!;
-
-const tab = (id: string, kind = "deploy.timeline"): Tab => ({
-  id,
-  page: { kind },
-  title: "",
-  parent: null,
-  createdAt: "",
-  lastSeen: "",
-});
-
-function fakeCtx(tabs: Tab[]): ToolContext & { opened: Tab[] } {
-  const opened: Tab[] = [];
-  const findTab = async (kinds: string | string[], id?: string) => {
-    const want = ([] as string[]).concat(kinds);
-    if (id) {
-      const t = [...tabs, ...opened].find((x) => x.id === id);
-      if (!t) throw new Error(`no tab ${id}`);
-      return t;
-    }
-    return [...tabs, ...opened].find((t) => want.includes(t.page.kind)) ?? null;
-  };
-  return {
-    opened,
-    session: async () => {
-      throw new Error("unused");
-    },
-    findTab,
-    async ensureTab(kinds, id) {
-      const t = await findTab(kinds, id);
-      if (t) return t;
-      const n = tab(`t-new${opened.length}`, ([] as string[]).concat(kinds)[0]);
-      opened.push(n);
-      return n;
-    },
-    open: async () => {
-      throw new Error("unused");
-    },
-    show: async () => {
-      throw new Error("unused");
-    },
-    page: async () => undefined,
-    call: async () => undefined,
-  };
-}
-
-const stored = (id: string) => (mem.get(storeKey(id)) as { milestones: Milestone[] }).milestones;
+let fake: FakeData;
+let tuesday: unknown;
+const ctx = { caller: { id: "a1", name: "claude", kind: "llm" } } as unknown as ToolContext;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const run = (name: string, args: Record<string, unknown> = {}) => timelineTools.find((t) => t.name === name)!.run(args, ctx) as Promise<any>;
+const writes = () => fake.calls.filter((c) => c.method !== "GET");
+const comm: Commissioning = {
+  ...STAMP, id: "c1", serial_id: "ser-1", site_id: "s1", functional_location_id: null, ems_link_id: null, checklist: [], status: "open",
+  completed_at: null, created_at: "2026-10-01T00:00:00Z",
+};
 
 beforeEach(() => {
-  mem.clear();
-  writes.length = 0;
+  mirror.dispose();
+  clearQueries();
+  tuesday = { enabled: true, identity: "delegated" };
+  fake = fakeData({
+    status: signedInStatus({ account: { email: ada.email, name: ada.name, personId: ada.id } }),
+    mirror: {
+      seq: 1,
+      entities: {
+        sites: [site("s1", "SITE-A"), site("s2", "SITE-B")],
+        commissionings: [comm],
+        faults: [fault("f1", { site_id: "s1" })],
+        tuesday_links: [
+          link("l1", "site", "s1", item(9, { title: "Grid tie-in", end_date: "2099-02-01" })),
+          link("l2", "fault", "f1", item(9, { title: "Grid tie-in", end_date: "2099-02-01" })),
+        ],
+        people: [ada],
+      },
+    },
+  });
+  fake.onQuery = (path) => {
+    if (path === "/tuesday/status") return tuesday;
+    throw new OsError("no route", 404);
+  };
+  fake.onWrite = async (_m, _p, body) => body ?? {};
+  setDataBackend(fake);
 });
-afterEach(cleanup);
+afterEach(() => {
+  mirror.dispose();
+  setDataBackend(null);
+});
 
-describe("timeline tools", () => {
-  it("have strict schemas with a tab argument", () => {
-    for (const t of timelineTools) {
-      expect(t.inputSchema.additionalProperties).toBe(false);
-      expect(t.inputSchema.properties.tab).toBeTruthy();
-      expect(t.kinds).toEqual(["deploy.timeline"]);
-      expect(JSON.parse(JSON.stringify(t.inputSchema)).properties.tab).toEqual({ type: "string" });
-    }
+describe("timeline_list", () => {
+  it("lists each site's recorded and planned marks", async () => {
+    const out = await run("timeline_list");
+    expect(out.sites.map((s: { site: { code: string } }) => s.site.code)).toEqual(["SITE-A", "SITE-B"]);
+    expect(out.sites[0].marks.map((m: { id: string; kind: string }) => [m.id, m.kind])).toEqual([
+      ["commissioning:c1", "recorded"],
+      ["planned:s1:node:9", "planned"],
+    ]);
+    expect(out.sites[0].marks[1]).toMatchObject({ start: "2099-02-01", end: null, state: "planned", status: "Not started" });
+    expect(out.tuesday).toEqual({ enabled: true, writable: true });
   });
 
-  it("lists the seed when nothing is stored, with filters", async () => {
-    const ctx = fakeCtx([tab("t-1")]);
-    const all = (await tool("timeline_list").run({}, ctx)) as { tab: string; count: number; milestones: Milestone[] };
-    expect(all.tab).toBe("t-1");
-    expect(all.count).toBe(seedMilestones().length);
-    const prop = (await tool("timeline_list").run({ status: "proposed" }, ctx)) as { milestones: Milestone[] };
-    expect(prop.milestones.every((m) => m.status === "proposed")).toBe(true);
-    const s = (await tool("timeline_list").run({ search: "BILL" }, ctx)) as { milestones: Milestone[] };
-    expect(s.milestones.map((m) => m.id)).toEqual(["seed-video"]);
-    expect(writes).toEqual([]);
+  it("filters by site and kind", async () => {
+    const out = await run("timeline_list", { site: "site-a", kind: "planned" });
+    expect(out.sites).toHaveLength(1);
+    expect(out.sites[0].marks).toHaveLength(1);
+    await expect(run("timeline_list", { kind: "maybe" })).rejects.toThrow(/kind must be/);
+  });
+});
+
+describe("timeline writes", () => {
+  it("timeline_add creates a Tuesday item tracking the site", async () => {
+    await run("timeline_add", { site: "SITE-B", title: "Energisation", date: "2026-12-01" });
+    expect(writes()[0]).toMatchObject({ method: "POST", path: "/sites/s2/tuesday-item", body: { title: "Energisation", end_date: "2026-12-01" }, opts: { agent: "claude" } });
+    await expect(run("timeline_add", { site: "SITE-B", title: "x" })).rejects.toThrow(/date is required/);
   });
 
-  it("refuses to list without a timeline tab", async () => {
-    await expect(tool("timeline_list").run({}, fakeCtx([]))).rejects.toThrow(/No Deployment timeline tab is open/);
+  it("timeline_update patches the Tuesday item, never a recorded fact", async () => {
+    await run("timeline_update", { id: "planned:s1:node:9", date: "2099-03-01", status: "in_progress" });
+    expect(writes()[0]).toMatchObject({ method: "PATCH", path: "/tuesday/items/node/9", body: { end_date: "2099-03-01", status: "in_progress" } });
+    await expect(run("timeline_update", { id: "commissioning:c1", date: "2026-10-02" })).rejects.toThrow(/recorded in Omegastar/);
   });
 
-  it("adds, validating like the page", async () => {
-    const ctx = fakeCtx([tab("t-1")]);
-    const r = (await tool("timeline_add").run({ title: " Site survey ", start: "2026-11-02", end: "2026-11-06", owner: "Ana" }, ctx)) as {
-      milestone: Milestone;
-    };
-    expect(r.milestone).toMatchObject({ title: "Site survey", start: "2026-11-02", end: "2026-11-06", status: "planned", owner: "Ana" });
-    expect(stored("t-1")).toHaveLength(seedMilestones().length + 1);
-    expect(writes).toEqual([{ key: storeKey("t-1"), origin: "tool" }]);
-    await expect(tool("timeline_add").run({ title: "", start: "2026-11-02" }, ctx)).rejects.toThrow(/title/);
-    await expect(tool("timeline_add").run({ title: "X", start: "2026-02-30" }, ctx)).rejects.toThrow(/start/);
-    await expect(tool("timeline_add").run({ title: "X", start: "2026-11-02", end: "2026-11-01" }, ctx)).rejects.toThrow(/before start/);
-    await expect(tool("timeline_add").run({ title: "X", start: "2026-11-02", status: "late" }, ctx)).rejects.toThrow(/status/);
+  it("timeline_update needs the server to act as you", async () => {
+    tuesday = { enabled: true, identity: "service" };
+    await expect(run("timeline_update", { id: "planned:s1:node:9", status: "done" })).rejects.toThrow(/as a service/);
   });
 
-  it("opens a timeline in the background to write when none is open", async () => {
-    const ctx = fakeCtx([]);
-    const r = (await tool("timeline_add").run({ title: "A", start: "2027-01-01" }, ctx)) as { tab: string };
-    expect(ctx.opened.map((t) => t.page.kind)).toEqual(["deploy.timeline"]);
-    expect(r.tab).toBe(ctx.opened[0].id);
-  });
-
-  it("updates part of a milestone and clears fields", async () => {
-    const ctx = fakeCtx([tab("t-1")]);
-    mem.set(storeKey("t-1"), { v: 1, milestones: [{ id: "m1", title: "A", start: "2026-11-01", end: "2026-11-03", status: "planned", owner: "Bo" }] });
-    const r = (await tool("timeline_update").run({ id: "m1", status: "done", end: "", owner: "" }, ctx)) as { milestone: Milestone };
-    expect(r.milestone).toEqual({ id: "m1", title: "A", start: "2026-11-01", status: "done" });
-    expect(stored("t-1")).toEqual([r.milestone]);
-    await expect(tool("timeline_update").run({ id: "nope", title: "B" }, ctx)).rejects.toThrow(/no milestone nope/);
-    await expect(tool("timeline_update").run({ id: "m1", start: "2026-12-01", end: "2026-11-01" }, ctx)).rejects.toThrow(/before start/);
-  });
-
-  it("deletes", async () => {
-    const ctx = fakeCtx([tab("t-1")]);
-    const r = (await tool("timeline_delete").run({ id: "seed-orb" }, ctx)) as { deleted: Milestone; count: number };
-    expect(r.deleted.title).toBe("Orb capture ships");
-    expect(stored("t-1").some((m) => m.id === "seed-orb")).toBe(false);
-    expect(r.count).toBe(seedMilestones().length - 1);
-  });
-
-  it("an open page reloads on a tool's write and drops its own pending save", async () => {
-    const t1 = tab("t-1");
-    const space = { id: "deployment", name: "Deployment", icon: "truck", color: "blue", lifecycle: "03", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] };
-    render(createElement(TimelinePage, { tab: t1, space, setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true } as never));
-    await screen.findByRole("button", { name: /Orb capture ships/ });
-    // The person adds a milestone: its autosave is pending (400 ms) when the tool writes.
-    fireEvent.click(screen.getByRole("button", { name: /Add milestone/ }));
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Typed by hand" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(screen.getAllByText("Typed by hand").length).toBeGreaterThan(0);
-    await act(() => tool("timeline_add").run({ title: "Added by a tool", start: "2026-10-09" }, fakeCtx([t1])));
-    expect((await screen.findAllByText("Added by a tool")).length).toBeGreaterThan(0);
-    expect(screen.queryAllByText("Typed by hand")).toHaveLength(0);
-    await act(() => new Promise((r) => setTimeout(r, 600)));
-    expect(stored("t-1").map((m) => m.title)).toContain("Added by a tool");
-    expect(writes.filter((w) => w.origin === undefined)).toHaveLength(0);
+  it("timeline_delete unlinks every link that puts the item on the site", async () => {
+    const out = await run("timeline_delete", { id: "planned:s1:node:9" });
+    expect(out.unlinked).toEqual(["l1", "l2"]);
+    expect(writes().map((w) => [w.method, w.path, w.body])).toEqual([
+      ["PATCH", "/tuesday-links/l1", { active: false }],
+      ["PATCH", "/tuesday-links/l2", { active: false }],
+    ]);
   });
 });

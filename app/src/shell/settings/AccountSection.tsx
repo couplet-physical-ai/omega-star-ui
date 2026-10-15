@@ -1,12 +1,13 @@
 // Settings › Account: who is signed in to Omega Star (through Bingo, Exowatt's people directory),
 // the read-only key this computer keeps for it, and signing in or out. The same state as the
-// account row above the Spaces Manager (../account).
+// account row above the Spaces Manager (../account). Omegastar's own sign-in sits below it.
 
 import { isDesktop } from "../../omega";
 import { openInWindow } from "../../pages/embed/embed";
 import { Avatar, GoogleG } from "../account/AccountRow";
 import { canSignIn, refresh, signIn, signOut, useAccount } from "../account/state";
 import { Card, Line } from "./Card";
+import { OmegastarAccount } from "./OmegastarAccount";
 
 const ago = (iso: string | null) => {
   if (!iso) return null;
@@ -76,6 +77,9 @@ export function AccountSection() {
         Bingo is Exowatt's people directory ({a.bingoUrl.replace(/^https:\/\//, "")}). Agents can ask who is signed in
         (omega_account_status) and sign out, but never see the key; signing in is always yours.
       </p>
+      <Card title="Omegastar" id="omegastar">
+        <OmegastarAccount />
+      </Card>
     </div>
   );
 }

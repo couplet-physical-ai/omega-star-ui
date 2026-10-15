@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPatch, DEFAULT_SETTINGS, settingsFrom } from "./settings";
+import { applyPatch, DEFAULT_SETTINGS, hasOmegastarKey, settingsFrom } from "./settings";
 
 // The same cases as crates/omega-core/src/settings.rs › patches_merge_clamp_and_refuse.
 describe("settings patches", () => {
@@ -25,11 +25,13 @@ describe("settings patches", () => {
       { jev: { model: "  " } },
       { secrets: { jevKey: true } },
       { cloud: { url: "https://x" } },
+      { omegastar: { account: null } },
       { version: 2 },
       "dark",
     ])
       expect(() => applyPatch(DEFAULT_SETTINGS, bad), JSON.stringify(bad)).toThrow();
     expect(() => applyPatch(DEFAULT_SETTINGS, { appearance: { colour: "red" } })).toThrow(/appearance\.colour/);
+    expect(() => applyPatch(DEFAULT_SETTINGS, { omegastar: { clientId: "c" } })).toThrow(/signing in/);
   });
 
   // The same cases as settings.rs › connections_take_nulls_numbers_and_urls.
@@ -97,5 +99,24 @@ describe("settings patches", () => {
     expect(l.appearance.density).toBe("compact");
     expect(l.cloud.url).toBe("https://c");
     expect(settingsFrom("junk")).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("keep the omegastar sign-in (the same JSON as Rust's OmegastarSettings)", () => {
+    expect(DEFAULT_SETTINGS.omegastar).toEqual({ url: "https://omegastar.exowatt.com", clientId: null, account: null });
+    expect(DEFAULT_SETTINGS.secrets.omegastarToken).toBe(false);
+    const account = { email: "ada@exowatt.com", name: "Ada", personId: "p1", keyId: "k1", via: "oauth_key" };
+    const l = settingsFrom({ omegastar: { url: "http://localhost:8080", clientId: "c1", account } });
+    expect(l.omegastar).toEqual({ url: "http://localhost:8080", clientId: "c1", account });
+    expect(settingsFrom({ omegastar: { url: "nope" } }).omegastar).toEqual(DEFAULT_SETTINGS.omegastar);
+    // One URL setting: a new server (Settings › Connections) signs out of the old one.
+    const signed = settingsFrom({ omegastar: { url: "http://localhost:8080", clientId: "c1", account } });
+    expect(applyPatch(signed, { omegastar: { url: "http://LOCALHOST:8080/" } }).omegastar.account).toEqual(account);
+    expect(applyPatch(signed, { omegastar: { url: "https://os.example.com" } }).omegastar).toEqual({ url: "https://os.example.com", clientId: null, account: null });
+  });
+
+  it("count either the sign-in's token or a pasted key as the one Omegastar identity", () => {
+    const with_ = (omegastarToken: boolean, omegastarKey: boolean) => ({ secrets: { ...DEFAULT_SETTINGS.secrets, omegastarToken, omegastarKey } });
+    expect([with_(false, false), with_(true, false), with_(false, true), with_(true, true)].map(hasOmegastarKey)).toEqual([false, true, true, true]);
+    expect(hasOmegastarKey(null)).toBe(false);
   });
 });

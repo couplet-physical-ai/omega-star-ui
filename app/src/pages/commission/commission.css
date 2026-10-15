@@ -250,7 +250,7 @@
 /* ---------- payload ---------- */
 
 .cm-payload { padding: 0; }
-.cm-payload > summary, .cm-xs summary { list-style: none; display: flex; align-items: center; gap: var(--s-2); cursor: default; }
+.cm-payload > summary, .cm-xs summary { list-style: none; display: flex; align-items: center; gap: var(--s-2); cursor: pointer; }
 .cm-payload > summary::-webkit-details-marker, .cm-xs summary::-webkit-details-marker { display: none; }
 .cm-payload > summary { padding: 12px var(--s-4); font-size: var(--fs-sm); }
 .cm-payload > summary:hover { background: var(--hover); border-radius: var(--radius-lg); }

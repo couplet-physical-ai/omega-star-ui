@@ -3,7 +3,7 @@
 import {
   Activity, AppWindow, BookOpen, Bookmark, Bot, Box, Boxes, Calendar, CalendarRange, ChartLine, Circle, ClipboardList, Cloud, Cuboid, Database, Factory, Flag,
   Folder, FlaskConical, Glasses, Globe, Gauge, Hammer, Heart, Kanban, LayoutDashboard, ListOrdered, Mail, Map,
-  MapPinned, MessageSquare, Monitor, Moon, Network, Orbit, Rows3, Package, PenTool, Plane, Plus, Receipt, Rocket, ScanQrCode, Sheet, Shield, Stamp, Star, Sun,
+  MapPinned, MessageSquare, Monitor, Moon, Network, Orbit, Rows3, Package, PackageCheck, PenTool, Plane, Plus, Receipt, Rocket, ScanQrCode, Sheet, Shield, Stamp, Star, Sun,
   Truck, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 
@@ -19,7 +19,7 @@ const ICONS: Record<string, LucideIcon> = {
   "calendar-range": CalendarRange, "line-chart": ChartLine, "chart-line": ChartLine, circle: Circle,
   cuboid: Cuboid, factory: Factory, flag: Flag, folder: Folder, flask: FlaskConical, glasses: Glasses,
   globe: Globe, gauge: Gauge, hammer: Hammer, heart: Heart, "layout-dashboard": LayoutDashboard,
-  "list-ordered": ListOrdered, map: Map, "map-pinned": MapPinned, monitor: Monitor, moon: Moon, rows: Rows3, network: Network, orbit: Orbit, package: Package,
+  "list-ordered": ListOrdered, map: Map, "map-pinned": MapPinned, monitor: Monitor, moon: Moon, rows: Rows3, network: Network, orbit: Orbit, package: Package, "package-check": PackageCheck,
   "pen-tool": PenTool, plane: Plane, receipt: Receipt, rocket: Rocket, "scan-qr-code": ScanQrCode, sheet: Sheet, stamp: Stamp,
   star: Star, sun: Sun, truck: Truck, wrench: Wrench, zap: Zap,
   // bookmarks and web tabs

@@ -47,5 +47,8 @@
       "icons/icon.ico"
     ],
     "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" }
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["omegastar"] } }
   }
 }

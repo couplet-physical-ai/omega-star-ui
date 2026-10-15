@@ -12,6 +12,7 @@ const loaders: Record<string, () => Promise<Module>> = {
   canvas: () => import("./canvas/CanvasPage"),
   "inventory.sheet": () => import("./sheets/InventoryPage"),
   "procurement.orders": () => import("./sheets/OrdersPage"),
+  "procurement.inbound": () => import("./sheets/InboundPage"),
   "mfg.sheet": () => import("./sheets/ManufacturingSheet"),
   "cad.viewer": () => import("./cad/CadViewer"),
   "orb.studio": () => import("./orb/OrbPage"),
@@ -21,6 +22,8 @@ const loaders: Record<string, () => Promise<Module>> = {
   "emu.twin": () => import("./embed/EmbedPage"),
   "emu.global": () => import("./embed/EmbedPage"),
   "ops.board": () => import("./ops/OpsBoard"),
+  "os.entity": () => import("./entity/EntityPage"),
+  "tuesday.mine": () => import("./tuesday/MyTuesdayPage"),
   app: () => import("./embed/EmbedPage"),
   web: () => import("./web/WebPage"),
 };

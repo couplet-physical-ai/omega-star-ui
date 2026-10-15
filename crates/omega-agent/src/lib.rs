@@ -6,7 +6,7 @@
 //! * a [`SettingsSource`] — a snapshot of Settings (the same JSON `app/src/omega/settings.ts`
 //!   describes) and a way to write the `cloud` part after pairing;
 //! * a [`Secrets`] store — the keychain, by name (`gatewayKey`, `anthropicKey`, `jevKey`,
-//!   `cloudSession`, `cloudInstanceKey`);
+//!   `cloudSession`, `cloudInstanceKey`, `omegastarToken`);
 //! * an [`AgentHost`] — emits window events and names the active tab;
 //! * a [`PageBridge`](omega_mcp::PageBridge) — the page ops (`text`, `jev_observe`, `jev_act`);
 //! * a [`DriverSink`] — who-is-driving. [`drivers::Drivers`] is one that emits the `driver`

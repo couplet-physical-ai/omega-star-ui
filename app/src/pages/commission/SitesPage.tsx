@@ -6,6 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { AlertTriangle, BookOpen, ChevronRight, Copy, MapPinned, RefreshCw, RotateCcw, ScanQrCode, Settings2 } from "lucide-react";
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
+import { hasOmegastarKey } from "../../omega/settings";
 import type { PageProps } from "../types";
 import { PROVISIONING_STATUSES, SIM_SCENARIO, type ProvisioningRow, type Site } from "./contract";
 import { demo } from "./demo";
@@ -65,7 +66,7 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
   const mode = effectiveMode(settings);
   const t = useMemo(() => transportFor(mode), [mode]);
   // A key or URL saved in Settings › Connections: load again (instead of showing "isn't set up" until Retry).
-  const conn = mode === "live" ? `${settings?.omegastar.url ?? ""}|${settings?.secrets.omegastarKey ?? false}` : "demo";
+  const conn = mode === "live" ? `${settings?.omegastar.url ?? ""}|${hasOmegastarKey(settings)}` : "demo";
   const p = tab.page.params ?? {};
   const units = (["all", "sim", "real"].includes(p.units) ? p.units : "all") as Units;
   const statusF = p.status || "";

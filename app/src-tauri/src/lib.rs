@@ -6,6 +6,8 @@
 //! tool registry every agent goes through (session, settings, the page bridge, page tools),
 //! and the [`DriverTracker`] that wraps it (the `driver` event). See docs/agents.md.
 //!
+//! Omegastar (sign-in, the synced mirror, `os_*` commands and events) is [`omegastar`] over
+//! `crates/omega-data`. See docs/omegastar.md.
 //! Updates (the Homebrew cask, the `updates` event, `update_*` commands) are in updates.rs;
 //! Settings › Appearance › Glass (macOS vibrancy behind a transparent window) in glass.rs.
 //! The account (signing in to Bingo, the `account` event, `account_*` commands, the remote
@@ -16,6 +18,8 @@ mod agent;
 mod bridge;
 mod commands;
 mod connections;
+mod deep_link;
+mod omegastar;
 mod glass;
 mod secrets;
 mod tools;
@@ -27,7 +31,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
-use omega_core::settings::{known_secret, secret_flags, CloudSettings, SECRET_NAMES};
+use omega_core::settings::{known_secret, secret_flags, CloudSettings, OmegastarSettings, SECRET_NAMES};
 use omega_core::{apply, Catalog, Loaded, Op, OpError, Saver, Secrets, Session, Settings, SettingsStore, Store};
 use omega_mcp::{
     DriverTracker, McpConfig, McpServer, PageBridge, PageBridgeProvider, PageToolsProvider, SessionHost,
@@ -144,7 +148,7 @@ impl Core {
     }
 
     /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`,
-    /// `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`, `bingoKey`).
+    /// `omegastarToken`, `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`, `bingoKey`).
     pub fn secret(&self, name: &str) -> Option<String> {
         self.secrets.secret(name)
     }
@@ -180,10 +184,37 @@ impl Core {
         self.settings()
     }
 
+    /// Signing in to or out of Omegastar writes `omegastar` (not patchable from the UI or MCP).
+    pub fn set_omegastar(&self, omegastar: OmegastarSettings) -> Settings {
+        let (old, new) = {
+            let mut cur = self.settings.lock().unwrap();
+            let old = cur.clone();
+            cur.set_omegastar(omegastar);
+            (old, cur.clone())
+        };
+        self.settings_changed(&old, &new);
+        self.settings()
+    }
+
+    /// The one Omegastar identity every call uses: the sign-in's token, else the pasted key.
+    pub fn omegastar_credential(&self) -> Option<String> {
+        omega_data::credential(self.secret(omega_data::TOKEN_SECRET), self.secret(omega_data::KEY_SECRET))
+    }
+
+    /// The Omegastar key, kept or forgotten by signing in and out (only omegastar.rs calls this).
+    fn set_omegastar_token(&self, value: Option<&str>) -> Result<(), String> {
+        self.secrets.set_secret(omega_data::TOKEN_SECRET, value)?;
+        self.emit_settings(&self.settings());
+        Ok(())
+    }
+
     /// `secret_set`: store or forget a secret, emit `settings`.
     pub fn set_secret(&self, name: &str, value: Option<&str>) -> Result<Settings, String> {
         if !known_secret(name) {
             return Err(format!("no secret {name}; secrets: {}", SECRET_NAMES.join(", ")));
+        }
+        if name == omega_data::TOKEN_SECRET {
+            return Err(format!("{name} is set by signing in to Omegastar (os_sign_in) and cleared by os_sign_out; paste a key as omegastarKey instead"));
         }
         self.secrets.set_secret(name, value)?;
         let s = self.settings();
@@ -368,7 +399,11 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(!background);
+    // First: a second launch (a clicked omegastar:// link) hands its URL over and exits.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| deep_link::focus_main(app)));
     let app = builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(account::plugin()) // plugin:bingo|signed_in, for the Bingo sign-in window only
         .plugin(vault::plugin()) // plugin:omega-vault|page_event + the watcher in web pages (src/vault.rs)
@@ -380,6 +415,7 @@ pub fn run() {
             tauri::async_runtime::block_on(start_mcp(&core, &dir));
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
             app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
+            app.manage(omegastar::setup(app.handle(), &core, &dir)); // Omegastar: sign-in, the mirror
             app.manage(updates::setup(app.handle(), &core, &dir)); // the Homebrew cask, the update pill
             app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
             app.manage(vault::setup(app.handle(), &core, &dir)); // saved logins (Settings › Passwords)
@@ -412,6 +448,7 @@ pub fn run() {
                 let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
                 glass::apply(&window.as_ref().window(), &settings);
             }
+            deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -505,6 +542,17 @@ pub fn run() {
             vault::vault_op_signin,
             vault::vault_op_action,
             vault::vault_op_save_vault,
+            omegastar::os_status,
+            omegastar::os_sign_in,
+            omegastar::os_sign_in_key,
+            omegastar::os_sign_out,
+            omegastar::os_mirror,
+            omegastar::os_query,
+            omegastar::os_write,
+            omegastar::os_sync_now,
+            omegastar::os_sign_in_cancel,
+            omegastar::os_clear_cache,
+            deep_link::deep_link_take,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Omega Star");
@@ -518,6 +566,9 @@ pub fn run() {
                 if let Some(server) = core.mcp.lock().unwrap().take() {
                     server.shutdown();
                 }
+            }
+            if let Some(os) = app.try_state::<Arc<omega_data::OmegaData>>() {
+                os.shutdown();
             }
         }
     });

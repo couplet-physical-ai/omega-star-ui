@@ -1,616 +1,409 @@
-// inventory.sheet: parts on hand by location, as a typed table (not free-form cells): search,
-// filter, sort, edit On hand inline, import/export .xlsx. Rows are virtualized.
-// Two sources (Settings › Connections, as for Commission): Omegastar when a URL and key are set
-// (./inventory/omegastar.ts; an On hand edit records an adjust stock move there), else the
-// generated sample, whose edits persist in the page store under "inventory.sheet/<tab id>".
+// inventory.sheet: Omegastar stock (parts × stock levels × locations) from the local mirror,
+// cache-first and live: filters, a part panel (count / Adjust, reorder point, scans, InvenTree
+// beside it), export and count import. Writes show as pending until Omegastar answers.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowUp, Boxes, Download, RefreshCw, RotateCcw, Search, Settings2, Upload } from "lucide-react";
-import { debounce, store } from "../../omega/store";
-import { useStoreReload } from "../../omega/storeEvents";
-import type { ConnectError } from "../../omega/connect";
-import { useSettings } from "../../shell/agent/store";
+import { useCallback, useMemo, useState } from "react";
+import { Boxes, Download, RefreshCw, Search, Upload } from "lucide-react";
+import { useOsGate, SignInGate, GateSkeleton, type OsGate } from "../../shell/SignInGate";
+import { hostOf } from "../../shell/osFormat";
+import { data, parseOsError, usePending, useRow, useTable } from "../../omega/data";
 import type { PageProps } from "../types";
+import { DataTable, nextSort, sortRows, type Column, type SortState } from "./live/DataTable";
+import { ErrorCard } from "./live/ErrorCard";
+import { csvOf, entityPage, fmtQty, relTime } from "./live/format";
+import { InventoryDetail } from "./inventory/InventoryDetail";
+import { CountImport } from "./inventory/CountImport";
 import {
-  available,
-  location,
-  mergeRows,
-  relTime,
-  sampleItems,
-  statusOf,
-  toRows,
-  view,
-  WAREHOUSES,
-  warehousesOf,
-  type Filter,
-  type Item,
-  type SortKey,
-  type Status,
-} from "./inventory/data";
-import {
-  cachedInventory,
-  explain,
-  inventorySource,
-  liveInventory,
-  omegastarCall,
-  omegastarHost,
-  patchLive,
-  recordCount,
-  rowKey,
-  subscribeLive,
-} from "./inventory/omegastar";
+  byStatus,
+  classesOf,
+  countStatus,
+  defaultOrder,
+  locLabel,
+  locRows,
+  LOC_WIDTHS,
+  NO_FILTER,
+  partRowFor,
+  partRows,
+  PART_WIDTHS,
+  planCounts,
+  searchRows,
+  STOCK_STATUSES,
+  toTable,
+  type CountPlan,
+  type InvFilter,
+  type InvRow,
+  type InvView,
+  type LocRow,
+  type PartRow,
+  type StockStatus,
+} from "./inventory/model";
+import { useInvData } from "./inventory/useInvData";
 import { pickFile, saveFile } from "./workbook/files";
-import { readTable, tableToXlsx } from "./workbook/xlsx";
+import { encodeCsv, readTable, tableToXlsx } from "./workbook/xlsx";
 import "./InventoryPage.css";
 
-const ROW_H = 36;
+const STATUS_PILL: Record<StockStatus, string> = { OK: "ok", Low: "warn", Out: "bad" };
+const ROW_CLASS: Record<StockStatus, string> = { OK: "", Low: "low", Out: "zero" };
 
-interface Saved {
-  version: 1;
-  items: Item[];
+/** A row with a write still on its way to Omegastar (its part or one of its stock levels). */
+function usePendingRows() {
+  const parts = usePending("parts");
+  const levels = usePending("stock_levels");
+  return useCallback((r: InvRow) => parts.has(r.part.id) || (levels.size > 0 && r.levels.some((l) => levels.has(l.id))), [parts, levels]);
 }
 
-interface Col {
-  key: SortKey;
-  label: string;
-  width: string;
-  /** Live rows show bin and lot (the warehouse is in the tooltip and the filter), so Location is wider. */
-  liveWidth?: string;
-  num?: boolean;
+type Open = PageProps["open"];
+
+function partCols(open: Open): Column<InvRow>[] {
+  return [
+    {
+      key: "part",
+      label: "Part no.",
+      width: "150px",
+      sort: (r) => r.part.part_number,
+      cell: (r) => (
+        <button type="button" className="lt-link mono" onClick={() => open(entityPage("part", r.part.id))}>
+          {r.part.part_number}
+        </button>
+      ),
+    },
+    { key: "name", label: "Name", width: "minmax(200px, 1.4fr)", sort: (r) => r.part.name, cell: (r) => r.part.name, title: (r) => r.part.description || r.part.name },
+    { key: "class", label: "Class", width: "110px", sort: (r) => r.part.part_class, cell: (r) => <span className="muted">{r.part.part_class}</span> },
+  ];
 }
 
-const COLS: Col[] = [
-  { key: "part", label: "Part no.", width: "150px" },
-  { key: "desc", label: "Description", width: "minmax(220px, 1fr)" },
-  { key: "location", label: "Location", width: "190px", liveWidth: "250px" },
-  { key: "onHand", label: "On hand", width: "96px", num: true },
-  { key: "reserved", label: "Reserved", width: "88px", num: true },
-  { key: "available", label: "Available", width: "92px", num: true },
-  { key: "reorder", label: "Reorder pt", width: "92px", num: true },
-  { key: "status", label: "Status", width: "84px" },
-  { key: "rfidAt", label: "RFID last seen", width: "170px" },
-  { key: "source", label: "Source", width: "118px" },
+const qtyCols: Column<InvRow>[] = [
+  {
+    key: "qty",
+    label: "On hand",
+    width: "110px",
+    num: true,
+    sort: (r) => r.qty,
+    cell: (r) => (
+      <>
+        {fmtQty(r.qty)}
+        <span className="inv-uom">{r.uom}</span>
+      </>
+    ),
+  },
+  { key: "reorder", label: "Reorder pt", width: "92px", num: true, sort: (r) => r.reorder, cell: (r) => <span className="muted">{r.reorder === null ? "—" : fmtQty(r.reorder)}</span> },
+  { key: "status", label: "Status", width: "80px", sort: (r) => STOCK_STATUSES.indexOf(r.status), cell: (r) => <span className={`pill ${STATUS_PILL[r.status]}`}>{r.status}</span> },
+  { key: "updated", label: "Last change", width: "110px", sort: (r) => r.updatedAt, cell: (r) => <span className="muted">{relTime(r.updatedAt)}</span> },
 ];
-const TEMPLATE = COLS.map((c) => c.width).join(" ");
-const LIVE_TEMPLATE = COLS.map((c) => c.liveWidth ?? c.width).join(" ");
 
-const nf = new Intl.NumberFormat("en-US");
-const STATUS_CLASS: Record<Status, string> = { OK: "ok", Low: "warn", Out: "bad" };
-const openSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }));
-const capital = (s: string) => (/^[a-z]/.test(s) ? s[0].toUpperCase() + s.slice(1) : s);
-/** Live reads younger than this are reused when the page opens (a tool may have just read). */
-const FRESH_MS = 5_000;
+const CHIPS = 2;
 
-export default function InventoryPage({ tab }: PageProps) {
-  const key = `inventory.sheet/${tab.id}`;
-  const [settings] = useSettings();
-  const source = settings ? inventorySource(settings) : null;
-  const live = source === "live";
-  const server = settings?.omegastar.url ?? "";
-  const host = omegastarHost(settings);
-  // A URL or key saved in Settings › Connections reads again (instead of an error until Retry).
-  const conn = live ? `${server}|${settings?.secrets.omegastarKey ?? false}` : String(source);
-
-  const [items, setItems] = useState<Item[] | null>(null);
-  const [filter, setFilter] = useState<Filter>({ q: "", warehouse: "", status: "" });
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>({ key: "status", dir: 1 });
-  const [editing, setEditingState] = useState<{ key: string; value: string } | null>(null);
-  const editingNow = useRef(editing);
-  const setEditing = (e: { key: string; value: string } | null) => {
-    editingNow.current = e;
-    setEditingState(e);
-  };
-  const [selected, setSelected] = useState<string | null>(null);
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [error, setError] = useState<ConnectError | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [reloads, setReloads] = useState(0);
-  const [truncated, setTruncated] = useState<string[]>([]);
-  const [pending, setPending] = useState<Set<string>>(() => new Set());
-
-  const save = useMemo(() => debounce((list: Item[]) => void store.set(key, { version: 1, items: list } satisfies Saved).catch(() => {}), 500), [key]);
-  useEffect(() => () => save.flush(), [save]);
-
-  // A page tool or another window changed the rows: drop our pending save and read them again.
-  const [reload, setReload] = useState(0);
-  useStoreReload(key, () => {
-    save.cancel?.();
-    setReload((n) => n + 1);
-  });
-
-  // The other source's warehouses mean nothing here.
-  useEffect(() => setFilter((f) => (f.warehouse ? { ...f, warehouse: "" } : f)), [source]);
-
-  // Sample: the tab's saved rows, else the generated sample.
-  useEffect(() => {
-    if (source !== "sample") return;
-    let alive = true;
-    setError(null);
-    store
-      .get<Saved>(key)
-      .catch(() => undefined)
-      .then((s) => alive && setItems(s?.version === 1 && Array.isArray(s.items) ? s.items : sampleItems()));
-    return () => {
-      alive = false;
-    };
-  }, [key, reload, source]);
-
-  // Live: Omegastar's rows (the shared copy at once, then a fresh read).
-  useEffect(() => {
-    if (!live) return;
-    let alive = true;
-    const hit = cachedInventory(server);
-    setItems(hit ? hit.items : null);
-    setLoading(true);
-    liveInventory({ server, maxAgeMs: reloads ? 0 : FRESH_MS }).then(
-      (c) => alive && (setItems(c.items), setTruncated(c.truncated), setError(null), setLoading(false)),
-      (e) => alive && (setError(explain(e)), setItems((cur) => cur ?? []), setLoading(false)),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [live, server, conn, reloads]);
-
-  // A tool's count or another read changed the shared copy.
-  useEffect(
-    () =>
-      live
-        ? subscribeLive(() => {
-            const c = cachedInventory(server);
-            if (c) setItems(c.items);
-          })
-        : undefined,
-    [live, server],
+function LocationsCell({ r }: { r: PartRow }) {
+  if (!r.locations.length) return <span className="muted">No stock records</span>;
+  return (
+    <span className="inv-locs">
+      {r.locations.slice(0, CHIPS).map((l) => (
+        <span key={l.locationId} className={"inv-loc" + (l.qty < 0 ? " neg" : "")} title={`${l.location?.name ?? ""}: ${fmtQty(l.qty)}`}>
+          <span className="mono">{locLabel(l.location, l.locationId)}</span> {fmtQty(l.qty)}
+        </span>
+      ))}
+      {r.locations.length > CHIPS && <span className="muted">+{r.locations.length - CHIPS}</span>}
+    </span>
   );
+}
 
-  const commitItems = (fn: (prev: Item[]) => Item[]) =>
-    setItems((prev) => {
-      if (!prev) return prev;
-      const next = fn(prev);
-      if (next !== prev) save(next);
-      return next;
-    });
+function columnsFor(view: InvView, open: Open): Column<InvRow>[] {
+  const [part, name, cls] = partCols(open);
+  if (view === "location") {
+    const loc: Column<InvRow> = {
+      key: "location",
+      label: "Location",
+      width: "minmax(180px, 1fr)",
+      sort: (r) => locLabel((r as LocRow).location, (r as LocRow).locationId),
+      cell: (r) => <LocCell r={r as LocRow} />,
+    };
+    const lots: Column<InvRow> = { key: "levels", label: "Lots / serials", width: "110px", num: true, sort: (r) => r.levels.length, cell: (r) => r.levels.length };
+    return [part, name, loc, qtyCols[0], lots, ...qtyCols.slice(1)];
+  }
+  const trace: Column<InvRow> = { key: "trace", label: "Trace", width: "84px", sort: (r) => r.part.trace_level, cell: (r) => <span className="muted">{r.part.trace_level}</span> };
+  const locs: Column<InvRow> = { key: "locations", label: "Locations", width: "minmax(220px, 1.2fr)", sort: (r) => (r as PartRow).locations.length, cell: (r) => <LocationsCell r={r as PartRow} /> };
+  return [part, name, cls, trace, locs, ...qtyCols];
+}
 
-  const flash = (text: string, bad = false, ms = 4000) => {
+const LocCell = ({ r }: { r: LocRow }) => (
+  <span title={r.location?.name}>
+    <span className="mono">{locLabel(r.location, r.locationId)}</span> <span className="muted">{r.location?.name}</span>
+  </span>
+);
+
+const partIdOf = (key: string | null) => (key ? key.split(":")[0] : null);
+
+// With the side panel open the table drops what the panel shows, so it fits without scrolling.
+const PANEL_HIDES = ["class", "trace", "updated"];
+const WIDTH: Record<InvView, [wide: number, narrow: number]> = { part: [1180, 860], location: [1000, 920] };
+
+function useInventoryView(filter: InvFilter, view: InvView, sort: SortState | null, open: Open) {
+  const data = useInvData();
+  const base = useMemo(() => partRows(data, filter.location), [data, filter.location]);
+  const rows = useMemo<InvRow[]>(() => (view === "location" ? locRows(base) : base), [base, view]);
+  const searched = useMemo(() => searchRows(rows, filter), [rows, filter]);
+  const counts = useMemo(() => countStatus(searched), [searched]);
+  const columns = useMemo(() => columnsFor(view, open), [view, open]);
+  const shown = useMemo(() => {
+    const list = byStatus(searched, filter.status);
+    return sort ? sortRows(list, columns.find((c) => c.key === sort.key), sort.dir) : defaultOrder(list);
+  }, [searched, filter.status, sort, columns]);
+  return { data, rows, shown, counts, columns };
+}
+
+export default function InventoryPage({ tab, setParams, open }: PageProps) {
+  const params = tab.page.params ?? {};
+  const [filter, setFilter] = useState<InvFilter>(NO_FILTER);
+  const [view, setView] = useState<InvView>(params.view === "location" ? "location" : "part");
+  const [sort, setSort] = useState<SortState | null>(null);
+  const [selKey, setSelKey] = useState<string | null>(params.sel || null);
+  const [itOpen, setItOpen] = useState(params.inventree === "1");
+  const [counting, setCounting] = useState<{ name: string; plan: CountPlan } | null>(null);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const gate = useOsGate();
+  const v = useInventoryView(filter, view, sort, open);
+  const lots = useTable("lots");
+  const selPart = useRow("parts", partIdOf(selKey));
+  const selRow = useMemo(() => (selPart ? partRowFor(selPart, v.data) : null), [selPart, v.data]);
+  const panel = !!(counting || selRow);
+  const pending = usePendingRows();
+  const syncError = gate.signedIn && gate.status.online && gate.status.error ? parseOsError(gate.status.error) : null;
+
+  const flash = useCallback((text: string, bad = false) => {
     setNote({ text, bad });
-    setTimeout(() => setNote((n) => (n?.text === text ? null : n)), ms);
+    setTimeout(() => setNote((n) => (n?.text === text ? null : n)), 5000);
+  }, []);
+  const select = (key: string | null) => {
+    setSelKey(key);
+    setCounting(null);
+    setParams({ sel: key ?? "" });
+  };
+  const switchView = (next: InvView) => {
+    setView(next);
+    setSort(null);
+    setSelKey(partIdOf(selKey));
+    setParams({ view: next, sel: partIdOf(selKey) ?? "" });
   };
 
-  const list = items ?? [];
-  const rows = useMemo(() => view(list, filter, sort), [items, filter, sort]);
-  const counts = useMemo(() => {
-    const c = { OK: 0, Low: 0, Out: 0 } as Record<Status, number>;
-    for (const it of list) if (!filter.warehouse || it.warehouse === filter.warehouse) c[statusOf(it)]++;
-    return c;
-  }, [items, filter.warehouse]);
-  const warehouses = useMemo(() => (live ? warehousesOf(list).sort((a, b) => a.localeCompare(b)) : WAREHOUSES), [items, live]);
-
-  // ---------- virtual scroll ----------
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const tableRef = useRef<HTMLDivElement>(null);
-  const [scroll, setScroll] = useState({ top: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const measure = () => setScroll({ top: el.scrollTop, h: el.clientHeight });
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [items === null]);
-  const vh = scroll.h || 900;
-  const first = Math.max(0, Math.floor(scroll.top / ROW_H) - 5);
-  const last = Math.min(rows.length, Math.ceil((scroll.top + vh) / ROW_H) + 5);
-
-  const scrollToRow = (i: number) => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const top = i * ROW_H;
-    const bodyH = el.clientHeight - ROW_H; // minus the sticky header
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (top + ROW_H > el.scrollTop + bodyH) el.scrollTop = top + ROW_H - bodyH;
-  };
-
-  // ---------- editing ----------
-  const canEdit = (it: Item) => !live || (!!it.live && !it.live.readOnly);
-
-  /** Live: the count becomes an adjust stock move for the difference from what Omegastar has now. */
-  const recordLive = async (it: Item, counted: number) => {
-    const k = rowKey(it);
-    setPending((p) => new Set(p).add(k));
+  const exportAs = async (ext: "xlsx" | "csv") => {
+    const table = toTable(v.shown, view);
+    const name = `Inventory ${new Date().toISOString().slice(0, 10)}.${ext}`;
     try {
-      const r = await recordCount(omegastarCall, it, counted);
-      patchLive(server, (all) => all.map((x) => (rowKey(x) === k ? { ...x, onHand: r.after } : x)));
-      const drift = r.before !== it.onHand ? ` (Omegastar had ${nf.format(r.before)}, the page showed ${nf.format(it.onHand)})` : "";
-      if (!r.move) flash(`No change: Omegastar already has ${nf.format(r.before)} ${it.uom} of ${it.part} there.`);
-      else {
-        const d = r.after - r.before;
-        flash(`Recorded a count of ${it.part}: adjust ${d > 0 ? "+" : "−"}${nf.format(Math.abs(d))} ${it.uom} (move ${r.move.id.slice(-8)})${drift}`, false, 6000);
-      }
-    } catch (e) {
-      const err = explain(e);
-      flash(`Couldn't record the count for ${it.part}: ${err.message}${err.status ? ` (${err.status})` : ""}${err.hint ? `. ${err.hint}` : ""}`, true, 8000);
-    } finally {
-      setPending((p) => {
-        const n = new Set(p);
-        n.delete(k);
-        return n;
-      });
-    }
-  };
-
-  const setOnHand = (k: string, raw: string): boolean => {
-    if (!items) return false;
-    const n = Number(raw.replace(/,/g, "").trim());
-    if (!Number.isFinite(n) || n < 0 || raw.trim() === "") {
-      flash("On hand must be a number ≥ 0.", true);
-      return false;
-    }
-    const v = Math.round(n * 1000) / 1000;
-    if (live) {
-      const it = items.find((x) => rowKey(x) === k);
-      if (it && it.onHand !== v) void recordLive(it, v);
-      return true;
-    }
-    commitItems((list) => list.map((it) => (rowKey(it) === k ? (it.onHand === v ? it : { ...it, onHand: v, edited: true }) : it)));
-    return true;
-  };
-
-  const editRow = (i: number) => {
-    const it = rows[i];
-    if (!it) return;
-    setSelected(rowKey(it));
-    if (!canEdit(it)) {
-      setEditing(null);
-      if (it.live?.readOnly) flash(it.live.readOnly);
-      return;
-    }
-    setEditing({ key: rowKey(it), value: String(it.onHand) });
-    scrollToRow(i);
-  };
-
-  const onEditKey = (e: KeyboardEvent<HTMLInputElement>, i: number) => {
-    if (!editing) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setEditing(null);
-      tableRef.current?.focus({ preventScroll: true });
-    } else if (e.key === "Enter" || e.key === "Tab" || e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      if (!setOnHand(editing.key, editing.value)) return;
-      const step = e.key === "ArrowUp" || (e.shiftKey && e.key !== "ArrowDown") ? -1 : 1;
-      if (i + step >= 0 && i + step < rows.length && canEdit(rows[i + step])) editRow(i + step);
-      else {
-        setEditing(null);
-        tableRef.current?.focus({ preventScroll: true });
-      }
-    }
-  };
-
-  const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (editing || !rows.length) return;
-    const i = selected ? rows.findIndex((r) => rowKey(r) === selected) : -1;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const n = Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
-      setSelected(rowKey(rows[n]));
-      scrollToRow(n);
-    } else if ((e.key === "Enter" || e.key === "F2") && i >= 0) {
-      e.preventDefault();
-      editRow(i);
-    } else if (/^[0-9]$/.test(e.key) && i >= 0 && canEdit(rows[i])) {
-      e.preventDefault();
-      setEditing({ key: rowKey(rows[i]), value: e.key });
-    }
-  };
-
-  // ---------- files ----------
-  const exportXlsx = async () => {
-    try {
-      const where = await saveFile(
-        `Inventory ${new Date().toISOString().slice(0, 10)}.xlsx`,
-        tableToXlsx("Inventory", toRows(rows), [130, 280, 130, 130, 80, 70, 70, 70, 90, 50, 60, 140, 110, 120, 130]),
-      );
-      if (where) flash(`Exported ${rows.length} rows to ${where}`);
+      const bytes = ext === "csv" ? encodeCsv(csvOf(table)) : tableToXlsx("Inventory", table, view === "location" ? LOC_WIDTHS : PART_WIDTHS);
+      const where = await saveFile(name, bytes);
+      if (where) flash(`Exported ${v.shown.length} rows to ${where}`);
     } catch (e) {
       flash(`Couldn't export: ${e instanceof Error ? e.message : String(e)}`, true);
     }
   };
 
-  const importFile = async () => {
-    if (!items || live) return;
+  const importCounts = async () => {
     try {
       const f = await pickFile(["xlsx", "xls", "csv"]);
       if (!f) return;
-      const res = mergeRows(items, readTable(f.bytes, f.name));
-      commitItems(() => res.items);
-      flash(`${f.name}: ${res.updated} updated, ${res.added} added.`);
+      setCounting({ name: f.name, plan: planCounts(readTable(f.bytes, f.name), v.data, lots) });
     } catch (e) {
-      flash(`Couldn't import: ${e instanceof Error ? e.message : String(e)}`, true);
+      flash(`Couldn't read the file: ${e instanceof Error ? e.message : String(e)}`, true);
     }
   };
 
-  const reset = () => {
-    commitItems(() => sampleItems());
-    setEditing(null);
-    flash("Restored the sample data.");
-  };
-
-  const toggleSort = (k: SortKey) =>
-    setSort((s) => (s?.key === k ? (s.dir === 1 ? { key: k, dir: -1 } : null) : { key: k, dir: 1 }));
-
-  if (source === null || (items === null && !live)) return <div className="page inv" />;
-
-  const editedCount = list.filter((it) => it.edited).length;
-  const now = Date.now();
-  const template = live ? LIVE_TEMPLATE : TEMPLATE;
-
   return (
-    <div className="page inv" data-source={source}>
+    <div className="page inv">
       <div className="toolbar">
         <Boxes className="inv-icon" aria-hidden />
         <span className="title">Inventory</span>
-        <span className="muted inv-sub">{live ? "Stock on hand by location and lot · Omegastar" : "Parts on hand by location · NetSuite-shaped"}</span>
+        <span className="muted inv-sub">Omegastar stock · parts × locations</span>
         <div className="spacer" />
         {note ? (
           <span className={"pill" + (note.bad ? " bad" : "")} role="status" title={note.text}>
             {note.text}
           </span>
-        ) : live ? (
-          <span className={"pill " + (error ? "bad" : "ok")} title={`Omegastar at ${server}: stock levels, lots and RFID scans. An On hand edit records an adjust stock move there.`}>
-            Live · Omegastar {host}
-          </span>
         ) : (
-          <span className="pill" title="Generated sample rows. Set an Omegastar URL and key in Settings › Connections to show the real stock.">
-            Sample data — connect NetSuite
-          </span>
+          <LivePill gate={gate} error={!!syncError} />
         )}
-        {live ? (
-          <button className="btn ghost icon" title="Read Omegastar again" aria-label="Refresh from Omegastar" onClick={() => setReloads((n) => n + 1)}>
-            <RefreshCw className={loading ? "inv-spin" : undefined} />
-          </button>
-        ) : (
-          <button className="btn ghost icon" title="Restore the sample data" aria-label="Restore sample data" onClick={reset}>
-            <RotateCcw />
-          </button>
-        )}
-        <button
-          className="btn"
-          onClick={importFile}
-          disabled={live}
-          title={live ? "Import writes numbers over the sample; Omegastar's stock changes only through stock moves (edit On hand to record a count)." : "Update on hand / reserved / reorder point from an .xlsx or .csv (matched on Part no.)"}
-        >
-          <Upload /> Import
+        <button className="btn ghost icon" disabled={!gate.signedIn} title="Read Omegastar again" aria-label="Refresh from Omegastar" onClick={() => void data.syncNow()}>
+          <RefreshCw className={gate.status.syncing ? "lt-spin" : undefined} />
         </button>
-        <button className="btn primary" onClick={exportXlsx} title="The rows in this view, as .xlsx">
+        <button className="btn" disabled={!gate.signedIn} onClick={() => void importCounts()} title="Record cycle counts from an .xlsx or .csv (Part no., Location, Lot, Counted) as adjust stock moves; you review them first">
+          <Upload /> Import counts
+        </button>
+        <button className="btn" disabled={!gate.signedIn} onClick={() => void exportAs("csv")} title="The rows in this view, as .csv">
+          <Download /> .csv
+        </button>
+        <button className="btn primary" disabled={!gate.signedIn} onClick={() => void exportAs("xlsx")} title="The rows in this view, as .xlsx">
           <Download /> Export .xlsx
         </button>
       </div>
+      <SignInGate skeleton={<GateSkeleton rows={12} />}>
+        <div className="inv-body">
+          <Filters data={v.data} filter={filter} setFilter={setFilter} counts={v.counts} view={view} setView={switchView} />
+          {syncError && <ErrorCard title="Omegastar" error={syncError} onRetry={() => void data.syncNow()} />}
+          <div className="lt-main">
+            <DataTable
+              label="Inventory"
+              rows={v.shown}
+              columns={panel ? v.columns.filter((c) => !PANEL_HIDES.includes(c.key)) : v.columns}
+              rowKey={(r) => r.key}
+              selected={selKey}
+              onSelect={(r) => select(r.key)}
+              onOpen={(r) => open(entityPage("part", r.part.id))}
+              rowClass={(r) => ROW_CLASS[r.status] + (pending(r) ? " lt-pending" : "")}
+              sort={sort}
+              onSort={(k) => setSort((s) => nextSort(s, k))}
+              minWidth={WIDTH[view][panel ? 1 : 0]}
+              empty={<Empty total={v.data.parts.length} clear={() => setFilter(NO_FILTER)} />}
+            />
+            {counting ? (
+              <CountImport name={counting.name} plan={counting.plan} onClose={() => setCounting(null)} onApplied={(n) => (setCounting(null), flash(`Recorded ${n} adjust moves.`))} />
+            ) : selRow ? (
+              <InventoryDetail row={selRow} open={open} onClose={() => select(null)} flash={flash} inventreeOpen={itOpen} setInventreeOpen={(o) => (setItOpen(o), setParams({ inventree: o ? "1" : "" }))} />
+            ) : null}
+          </div>
+          <Foot shown={v.shown} total={v.rows.length} view={view} counts={v.counts} stale={!!syncError} />
+        </div>
+      </SignInGate>
+    </div>
+  );
+}
 
-      <div className="inv-filters">
-        <div className="inv-search">
-          <Search aria-hidden />
-          <input
-            className="field"
-            type="search"
-            placeholder={live ? "Search part, description, bin, lot…" : "Search part, description, bin…"}
-            aria-label="Search inventory"
-            value={filter.q}
-            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
-          />
-        </div>
-        <select className="field" aria-label="Location" value={filter.warehouse} onChange={(e) => setFilter({ ...filter, warehouse: e.target.value })}>
-          <option value="">All locations</option>
-          {warehouses.map((w) => (
-            <option key={w} value={w}>
-              {w}
-            </option>
-          ))}
-        </select>
-        <div className="inv-chips" role="group" aria-label="Status">
-          {(["", "OK", "Low", "Out"] as const).map((s) => (
-            <button
-              key={s || "all"}
-              className={"inv-chip" + (filter.status === s ? " on" : "")}
-              aria-pressed={filter.status === s}
-              onClick={() => setFilter({ ...filter, status: s })}
-            >
-              {s ? (
-                <>
-                  <span className={"inv-dot " + STATUS_CLASS[s]} />
-                  {s} <span className="muted">{counts[s]}</span>
-                </>
-              ) : (
-                "All"
-              )}
-            </button>
-          ))}
-        </div>
+/** Live · Omegastar <host>: green when the last sync answered, red with an error, quiet while syncing. */
+function LivePill({ gate, error }: { gate: OsGate; error: boolean }) {
+  if (!gate.signedIn) return null;
+  const host = hostOf(gate.status.serverUrl);
+  const tone = error || !gate.status.online ? "bad" : "ok";
+  const title = `Omegastar at ${gate.status.serverUrl}: stock levels, lots and scans, kept live. A count or Adjust records an adjust stock move there.`;
+  return (
+    <span className={`pill ${tone}`} title={title}>
+      {gate.status.online ? "Live" : "Offline"} · Omegastar {host}
+    </span>
+  );
+}
+
+function Empty({ total, clear }: { total: number; clear(): void }) {
+  if (!total)
+    return (
+      <div className="empty">
+        <h2>No parts in Omegastar yet</h2>
+        <p>Parts and their stock appear here as soon as they are added on the server; this page updates live.</p>
       </div>
+    );
+  return (
+    <div className="empty">
+      <h2>No parts match</h2>
+      <p>Try another search, location, class or status.</p>
+      <button className="btn" onClick={clear}>
+        Clear filters
+      </button>
+    </div>
+  );
+}
 
-      {error && (
-        <div className="inv-error" role="alert">
-          <div className="inv-error-head">
-            <strong>{capital(error.message)}</strong>
-            <span className="inv-code">
-              {error.status ? `${error.status} · ` : ""}
-              {error.code}
-            </span>
-          </div>
-          {error.hint && <p className="inv-error-hint">{error.hint}</p>}
-          <div className="inv-error-actions">
-            <button className="btn" onClick={() => setReloads((n) => n + 1)}>
-              <RotateCcw /> Retry
-            </button>
-            <button className="btn ghost" onClick={openSettings}>
-              <Settings2 /> Settings › Connections
-            </button>
-          </div>
-        </div>
-      )}
+interface FiltersProps {
+  data: ReturnType<typeof useInvData>;
+  filter: InvFilter;
+  setFilter(f: InvFilter): void;
+  counts: Record<StockStatus, number>;
+  view: InvView;
+  setView(v: InvView): void;
+}
 
-      <div className="inv-scroller" ref={scrollerRef} onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}>
-        <div className="inv-table" ref={tableRef} role="grid" aria-rowcount={rows.length + 1} tabIndex={0} onKeyDown={onListKey}>
-          <div className="inv-head" role="row" style={{ gridTemplateColumns: template }}>
-            {COLS.map((c) => (
-              <div
-                key={c.key}
-                role="columnheader"
-                aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-                className={"inv-th" + (c.num ? " num" : "") + (sort?.key === c.key ? " sorted" : "")}
-                title={live && c.key === "reserved" ? "Omegastar doesn't track reservations" : undefined}
-                onClick={() => toggleSort(c.key)}
-              >
-                {c.label}
-                {sort?.key === c.key && (sort.dir === 1 ? <ArrowUp /> : <ArrowDown />)}
-              </div>
-            ))}
-          </div>
-          {items === null ? (
-            <div className="empty inv-empty">
-              <p className="muted">Reading Omegastar…</p>
-            </div>
-          ) : rows.length === 0 ? (
-            error ? null : list.length === 0 && live ? (
-              <div className="empty inv-empty">
-                <h2>No stock in Omegastar yet</h2>
-                <p>Receive a lot into a location (a receive stock move) and it shows here.</p>
-              </div>
+function Filters({ data, filter, setFilter, counts, view, setView }: FiltersProps) {
+  const classes = useMemo(() => classesOf(data.parts), [data.parts]);
+  const locations = useMemo(() => locationOptions(data.locations), [data.locations]);
+  return (
+    <div className="lt-filters">
+      <div className="lt-search">
+        <Search aria-hidden />
+        <input className="field" type="search" placeholder="Search part, name, location…" aria-label="Search inventory" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} />
+      </div>
+      <select className="field" aria-label="Location" value={filter.location} onChange={(e) => setFilter({ ...filter, location: e.target.value })}>
+        <option value="">All locations</option>
+        {locations.map((l) => (
+          <option key={l.id} value={l.id}>
+            {"\u00a0\u00a0".repeat(l.depth)}
+            {l.code} — {l.name}
+          </option>
+        ))}
+      </select>
+      <select className="field" aria-label="Part class" value={filter.cls} onChange={(e) => setFilter({ ...filter, cls: e.target.value })}>
+        <option value="">All classes</option>
+        {classes.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+      <div className="lt-chips" role="group" aria-label="Stock status">
+        {(["", ...STOCK_STATUSES] as const).map((s) => (
+          <button key={s || "all"} className={"lt-chip" + (filter.status === s ? " on" : "")} aria-pressed={filter.status === s} onClick={() => setFilter({ ...filter, status: s })}>
+            {s ? (
+              <>
+                <span className={"lt-dot " + STATUS_PILL[s]} />
+                {s} <span className="muted">{counts[s]}</span>
+              </>
             ) : (
-              <div className="empty inv-empty">
-                <h2>No parts match</h2>
-                <p>Try another search, location or status.</p>
-                <button className="btn" onClick={() => setFilter({ q: "", warehouse: "", status: "" })}>
-                  Clear filters
-                </button>
-              </div>
-            )
-          ) : (
-            <div className="inv-body" style={{ height: rows.length * ROW_H }}>
-              {rows.slice(first, last).map((it, k) => {
-                const i = first + k;
-                const rk = rowKey(it);
-                const st = statusOf(it);
-                const av = available(it);
-                const seen = Date.parse(it.rfidAt);
-                const isEditing = editing?.key === rk;
-                const lotStatus = it.live?.lotStatus && it.live.lotStatus !== "received" ? it.live.lotStatus : null;
-                return (
-                  <div
-                    key={rk}
-                    role="row"
-                    aria-rowindex={i + 2}
-                    aria-selected={selected === rk}
-                    className={"inv-row" + (selected === rk ? " sel" : "")}
-                    style={{ top: i * ROW_H, gridTemplateColumns: template }}
-                    onClick={() => setSelected(rk)}
-                  >
-                    <div role="gridcell" className="mono">{it.part}</div>
-                    <div role="gridcell" className="inv-desc" title={`${it.desc} — ${it.category}`}>
-                      {it.desc}
-                      <span className="muted"> · {it.category}</span>
-                    </div>
-                    {!it.live ? (
-                      <div role="gridcell" className="inv-loc" title={location(it)}>
-                        {it.warehouse} <span className="mono muted">{it.bin}</span>
-                      </div>
-                    ) : it.live.locationId ? (
-                      <div role="gridcell" className="inv-loc" title={`${location(it)} · ${it.lot}`}>
-                        <span className="mono">{it.bin}</span>
-                        <span className="mono muted inv-lot"> · {it.lot}</span>
-                      </div>
-                    ) : (
-                      <div role="gridcell" className="inv-loc muted" title={it.live.readOnly ?? undefined}>
-                        No stock in Omegastar
-                      </div>
-                    )}
-                    <div role="gridcell" className={"num inv-edit" + (pending.has(rk) ? " inv-pending" : "")}>
-                      {isEditing ? (
-                        <input
-                          className="inv-input"
-                          autoFocus
-                          inputMode="decimal"
-                          aria-label={`On hand for ${it.part}`}
-                          value={editing.value}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onChange={(e) => setEditing({ key: rk, value: e.target.value })}
-                          onKeyDown={(e) => onEditKey(e, i)}
-                          onBlur={() => {
-                            // Clicking elsewhere saves; Enter/Esc already moved on.
-                            const cur = editingNow.current;
-                            if (cur?.key === rk) {
-                              setOnHand(rk, cur.value);
-                              setEditing(null);
-                            }
-                          }}
-                        />
-                      ) : canEdit(it) ? (
-                        <button className="inv-cellbtn" title={live ? "Record a count (an adjust stock move in Omegastar)" : "Edit on hand"} onClick={() => editRow(i)}>
-                          {nf.format(it.onHand)}
-                          <span className="inv-uom">{it.uom}</span>
-                        </button>
-                      ) : (
-                        <span className="inv-cellro" title={it.live?.readOnly ?? undefined}>
-                          {nf.format(it.onHand)}
-                          <span className="inv-uom">{it.uom}</span>
-                        </span>
-                      )}
-                    </div>
-                    <div role="gridcell" className="num">
-                      {live ? <span className="muted">—</span> : nf.format(it.reserved)}
-                    </div>
-                    <div role="gridcell" className={"num" + (av <= 0 ? " inv-neg" : "")}>{nf.format(av)}</div>
-                    <div role="gridcell" className="num muted">{nf.format(it.reorder)}</div>
-                    <div role="gridcell">
-                      <span className={"pill " + STATUS_CLASS[st]} title={it.partOnHand !== undefined ? `${nf.format(it.partOnHand)} ${it.uom} of ${it.part} across all locations` : undefined}>
-                        {st}
-                      </span>
-                    </div>
-                    <div role="gridcell" className="inv-rfid" title={seen > 0 ? `${new Date(seen).toLocaleString()} · ${it.rfidBy}` : "Never read"}>
-                      {seen > 0 ? (
-                        <>
-                          {relTime(it.rfidAt, now)} <span className="muted">· {it.rfidBy}</span>
-                        </>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </div>
-                    <div role="gridcell" className="inv-src">
-                      {it.source}
-                      {lotStatus && <span className="muted"> · {lotStatus}</span>}
-                      {it.edited && <span className="inv-edited" title="Edited here; not synced to NetSuite" />}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+              "All"
+            )}
+          </button>
+        ))}
       </div>
-      <div className="inv-foot">
-        <span>
-          {nf.format(rows.length)} of {nf.format(list.length)} {live ? "rows" : "parts"}
-        </span>
-        <span>
-          <span className="inv-dot warn" /> {counts.Low} low · <span className="inv-dot bad" /> {counts.Out} out
-        </span>
-        {editedCount > 0 && <span>{editedCount} edited locally (not synced)</span>}
-        {truncated.length > 0 && live && <span className="inv-neg">Only the first {truncated.join(", ")} pages were read</span>}
-        {error && live && list.length > 0 && <span className="inv-neg">Showing the last good read</span>}
-        <span className="spacer" />
-        <span className="muted inv-hint">
-          {live ? (
-            <>
-              Click an On hand value to record a count (an adjust stock move) · <kbd>Enter</kbd> records and moves down · <kbd>Esc</kbd> cancels
-            </>
-          ) : (
-            <>
-              Click an On hand value to edit · <kbd>Enter</kbd> saves and moves down · <kbd>Esc</kbd> cancels
-            </>
-          )}
-        </span>
+      <span className="spacer" />
+      <div className="lt-seg" role="group" aria-label="Rows">
+        <button className={view === "part" ? "on" : ""} aria-pressed={view === "part"} onClick={() => setView("part")}>
+          By part
+        </button>
+        <button className={view === "location" ? "on" : ""} aria-pressed={view === "location"} onClick={() => setView("location")}>
+          By location
+        </button>
       </div>
+    </div>
+  );
+}
+
+interface LocOption {
+  id: string;
+  code: string;
+  name: string;
+  depth: number;
+}
+
+/** Locations as a tree (warehouses, then their bins), for the filter. */
+export function locationOptions(locations: readonly { id: string; code: string; name: string; parent_id: string | null }[]): LocOption[] {
+  const kids = new Map<string | null, typeof locations[number][]>();
+  const ids = new Set(locations.map((l) => l.id));
+  for (const l of locations) {
+    const parent = l.parent_id && ids.has(l.parent_id) ? l.parent_id : null;
+    const list = kids.get(parent);
+    if (list) list.push(l);
+    else kids.set(parent, [l]);
+  }
+  const out: LocOption[] = [];
+  const walk = (parent: string | null, depth: number) => {
+    const list = [...(kids.get(parent) ?? [])].sort((a, b) => a.code.localeCompare(b.code));
+    for (const l of list) {
+      out.push({ id: l.id, code: l.code, name: l.name, depth });
+      if (depth < 8) walk(l.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+function Foot({ shown, total, view, counts, stale }: { shown: InvRow[]; total: number; view: InvView; counts: Record<StockStatus, number>; stale: boolean }) {
+  return (
+    <div className="lt-foot">
+      <span>
+        {fmtQty(shown.length)} of {fmtQty(total)} {view === "location" ? "part × location rows" : "parts"}
+      </span>
+      <span>
+        <span className="lt-dot bad" /> {counts.Out} out · <span className="lt-dot warn" /> {counts.Low} low
+      </span>
+      {stale && shown.length > 0 && <span className="inv-neg">Showing the last good sync</span>}
+      <span className="spacer" />
+      <span className="muted lt-hint">
+        Click a part no. to open it · <kbd>↑</kbd>
+        <kbd>↓</kbd> select · <kbd>Enter</kbd> opens · Low = at or under the part's reorder point
+      </span>
     </div>
   );
 }

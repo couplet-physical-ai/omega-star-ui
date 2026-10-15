@@ -1,20 +1,23 @@
 // Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-// server, Copper Cloud, and the Omegastar / site-EMS connections the Commission page uses). Rust owns them (settings.json beside session.json); secrets never come
+// server, Copper Cloud, Omegastar (URL + sign-in) and the site-EMS connection Commission uses). Rust keeps them (settings.json beside session.json); secrets never come
 // back, only whether they are set. Updates (the Homebrew cask) are here too. Same shape over MCP: omega_settings_get / omega_settings_set.
 
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
 export type TextSize = "small" | "default" | "large";
 export type Corners = "square" | "default" | "round";
+export type Chrome = "galactic" | "space";
 export type ModelTier = "haiku" | "sonnet" | "opus";
 /** Where model access comes from: an OpenAI-compatible gateway (LiteLLM), an Anthropic API key, or keys from Copper Cloud. */
 export type Lane = "gateway" | "anthropic" | "cloud";
+/** `omegastarToken`: the in-app sign-in's key; `omegastarKey`: a pasted one, used when there is no token. */
 export type SecretName =
   | "gatewayKey"
   | "anthropicKey"
   | "jevKey"
   | "cloudSession"
   | "cloudInstanceKey"
+  | "omegastarToken"
   | "omegastarKey"
   | "siteEmsPassword"
   | "siteEmsApiKey"
@@ -54,6 +57,8 @@ export interface Settings {
     glassTint: number;
     textSize: TextSize;
     corners: Corners;
+    /** The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or the space's colour. */
+    chrome: Chrome;
   };
   agent: {
     lane: Lane;
@@ -76,9 +81,14 @@ export interface Settings {
     port: number; // 4124 (falls back up to +10)
     announce: boolean; // show the driver pill/ring for outside agents
   };
-  /** Omegastar, the system of record (key: the omegastarKey secret, sent as a Bearer). */
+  /** Omegastar, the shared hardware records. Key: the sign-in's omegastarToken, else the pasted omegastarKey. */
   omegastar: {
+    /** Patchable (Settings › Connections); a new server clears clientId and account. OMEGA_STAR_SERVER_URL overrides it at launch. */
     url: string; // default https://omegastar.exowatt.com
+    /** Read-only: the app's OAuth client on that server, registered once. */
+    clientId: string | null;
+    /** Read-only: who is signed in (os_sign_in / os_sign_in_key / a pasted key), set by Rust. */
+    account: { email: string; name: string; personId: string; keyId: string | null; via: string | null } | null;
   };
   /** The site EMS (site-controller) units are enrolled in, e.g. https://203.0.113.17/site-api. */
   siteEms: {
@@ -123,8 +133,11 @@ export interface Settings {
 
 /** A deep partial for settings_set; unknown keys are refused, values are validated and clamped by Rust. */
 export type SettingsPatch = {
-  [K in keyof Omit<Settings, "version" | "secrets" | "cloud">]?: Partial<Settings[K]>;
-};
+  [K in keyof Omit<Settings, "version" | "secrets" | "cloud" | "omegastar">]?: Partial<Settings[K]>;
+} & { omegastar?: { url?: string } };
+
+/** Production Omegastar. */
+export const OMEGASTAR_URL = "https://omegastar.exowatt.com";
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -140,6 +153,7 @@ export const DEFAULT_SETTINGS: Settings = {
     glassTint: 50,
     textSize: "default",
     corners: "default",
+    chrome: "galactic",
   },
   agent: {
     lane: "gateway",
@@ -154,7 +168,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   jev: { enabled: true, endpoint: "https://api.typesafe.ai/v1/systemone", model: "jev-latest", maxActions: 60, maxSeconds: 180 },
   mcp: { enabled: true, port: 4124, announce: true },
-  omegastar: { url: "https://omegastar.exowatt.com" },
+  omegastar: { url: OMEGASTAR_URL, clientId: null, account: null },
   siteEms: { url: null, auth: "password", email: null, acceptSelfSigned: false },
   commission: { mode: "auto", operator: null, gps: { lat: null, lon: null } },
   updates: { autoCheck: true, intervalHours: 6 },
@@ -167,12 +181,16 @@ export const DEFAULT_SETTINGS: Settings = {
     jevKey: false,
     cloudSession: false,
     cloudInstanceKey: false,
+    omegastarToken: false,
     omegastarKey: false,
     siteEmsPassword: false,
     siteEmsApiKey: false,
     bingoKey: false,
   },
 };
+
+/** Whether Omegastar calls carry a key: the sign-in's token or a pasted one (the one identity). */
+export const hasOmegastarKey = (s: Pick<Settings, "secrets"> | null | undefined): boolean => !!s && (s.secrets.omegastarToken || s.secrets.omegastarKey);
 
 // ---------- validation (mirrors crates/omega-core/src/settings.rs: patch_schema / apply_patch) ----------
 
@@ -202,6 +220,7 @@ export const SETTINGS_SHAPE: Shape = {
     glassTint: { type: "int", min: 0, max: 100 },
     textSize: { type: "enum", values: ["small", "default", "large"] },
     corners: { type: "enum", values: ["square", "default", "round"] },
+    chrome: { type: "enum", values: ["galactic", "space"] },
   },
   agent: {
     lane: { type: "enum", values: ["gateway", "anthropic", "cloud"] },
@@ -266,6 +285,7 @@ export const SECRET_NAMES: SecretName[] = [
   "jevKey",
   "cloudSession",
   "cloudInstanceKey",
+  "omegastarToken",
   "omegastarKey",
   "siteEmsPassword",
   "siteEmsApiKey",
@@ -335,15 +355,33 @@ function merge(base: Record<string, unknown>, patch: Record<string, unknown>): R
   return out;
 }
 
+const READ_ONLY: [string, string][] = [
+  ["version", "version isn't a setting"],
+  ["secrets", "secrets are set with setSecret, one at a time"],
+  ["cloud", "cloud is set by pairing with Copper Cloud"],
+];
+const SIGN_IN_ONLY = ["clientId", "account"];
+
+function refuseReadOnly(patch: object) {
+  for (const [k, why] of READ_ONLY) if (k in patch) throw new Error(`${k}: ${why}`);
+  const os = (patch as { omegastar?: unknown }).omegastar;
+  const k = os && typeof os === "object" ? SIGN_IN_ONLY.find((n) => n in os) : undefined;
+  if (k) throw new Error(`omegastar.${k}: set by signing in to Omegastar (Settings › Account)`);
+}
+
+/** Two spellings of one server (case and a trailing slash don't matter), as Rust's same_server. */
+export const sameServer = (a: string, b: string) => a.replace(/\/+$/, "").toLowerCase() === b.replace(/\/+$/, "").toLowerCase();
+
 /** settings_set in the browser: the same rules as Rust (unknown keys refused, numbers clamped). Throws on a bad patch. */
 export function applyPatch(s: Settings, patch: unknown): Settings {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error('a settings patch is an object, e.g. {"appearance": {"theme": "dark"}}');
-  for (const k of ["version", "secrets", "cloud"])
-    if (k in (patch as object)) throw new Error(`${k}: ${k === "secrets" ? "secrets are set with setSecret, one at a time" : k === "cloud" ? "cloud is set by pairing with Copper Cloud" : "version isn't a setting"}`);
+  refuseReadOnly(patch);
   const problems: string[] = [];
   const clean = check(SETTINGS_SHAPE, patch, "", problems);
   if (problems.length) throw new Error(problems.join("; "));
-  return merge(s as unknown as Record<string, unknown>, clean) as unknown as Settings;
+  const next = merge(s as unknown as Record<string, unknown>, clean) as unknown as Settings;
+  if (sameServer(next.omegastar.url, s.omegastar.url)) return next;
+  return { ...next, omegastar: { url: next.omegastar.url, clientId: null, account: null } };
 }
 
 /** Settings from stored JSON (another build may have written it): bad or unknown values dropped. */
@@ -370,5 +408,10 @@ export function settingsFrom(raw: unknown): Settings {
   s = merge(s as unknown as Record<string, unknown>, lenient(SETTINGS_SHAPE, raw)) as unknown as Settings;
   const cloud = (raw as { cloud?: Settings["cloud"] }).cloud;
   if (cloud && typeof cloud === "object") s.cloud = { url: cloud.url ?? null, fingerprint: cloud.fingerprint ?? null, account: cloud.account ?? null };
+  const os = (raw as { omegastar?: Partial<Settings["omegastar"]> }).omegastar;
+  if (os && typeof os === "object") {
+    const url = typeof os.url === "string" && /^https?:\/\/[^/\s]/i.test(os.url) ? os.url : OMEGASTAR_URL;
+    s.omegastar = { url, clientId: os.clientId ?? null, account: os.account ?? null };
+  }
   return s;
 }

@@ -29,7 +29,7 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 | Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (every session op but the hidden `space_delete` / `session_reconcile`: tabs, spaces, split, layout, and the bookmarks `omega_bookmark_add / _remove / _move / _open`, `omega_session_sweep`), `omega_open_page {kind \| app, space?}`, `omega_web_open {url, space?, title?, new?}` (a website in a web tab), `omega_easel_new {name?, space?}` and `omega_easel_rename {tab, name}` |
 | Settings | `omega-mcp` + `omega-core/settings.rs` | `omega_settings_get`, `omega_settings_set`, `omega_secret_set`, `omega_secret_status` |
 | Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand) |
-| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`) |
+| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`) |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
 | Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (download/upgrade through Homebrew only; there is deliberately no restart tool — the person clicks Restart to Update) |
@@ -216,17 +216,26 @@ The pages label their controls (`aria-label`s on Commission, Camera, Retry from 
 through, each sample, each unit row and "Commission <serial>"), so `page_snapshot` and Jev can
 drive them as well.
 
-### Inventory tools
+### Inventory, Purchase orders and Inbound tools
 
-From `app/src/pages/sheets/tools.ts`. They use the page's source: Omegastar when Settings ›
-Connections has its URL and key (any tab, or none, sees the same rows), else the tab's sample
-rows. Every result says `source: "omegastar" | "sample"` (and `server`, the host, when live).
+From `app/src/pages/sheets/` (`inventoryTools.ts`, `ordersTools.ts`, `inboundTools.ts`).
+Inventory and Inbound read the Omegastar mirror (any tab, or none, sees the same rows) and need
+Omegastar (a sign-in or a pasted key); Inventory results say `source: "omegastar"` and `server`
+(the host). Purchase orders are local requests stored per tab.
 
 | Tool | Acts | Does |
 |---|---|---|
-| `inventory_query {search?, status?, warehouse \| location?, sort?, desc?, limit?}` | no | the rows as the page filters and sorts them. Live rows are Omegastar's stock levels (part, location, lot) and also carry `warehouse`, `bin`, `lot`, `lotStatus`, `partOnHand` and `countable`; `location` may be a bin code |
-| `inventory_update {part, onHand?, reorder?, location?, lot?}` or `{updates: [...]}` | yes | sample: sets the numbers (all or nothing). **Live: `onHand` is a count, recorded as an `adjust` stock move** for the difference from Omegastar's quantity now, never written over it; a part in several places needs `location` (bin or warehouse) and/or `lot`; serialized rows refuse. `reorder` PATCHes the part's `attrs.reorder_point`. Updates are all checked first, then recorded one by one; the result lists the `moves` |
-| `inventory_export {path?, …filters}` | yes | the export table as CSV, or an .xlsx/.csv file; live adds a Lot column |
+| `inventory_query {search?, status?, location?, class?, view?, sort?, desc?, limit?}` | no | the rows as the page filters and sorts them, with `warehouses`; location rows carry `warehouse` and `countable`; `location` may be a bin code or a warehouse (its bins included) |
+| `inventory_update {part, onHand?, reorder?, location?, lot?}` or `{updates: [...]}` | yes | **`onHand` is a count, recorded as an `adjust` stock move** for the difference from Omegastar's quantity now (read fresh), never written over it; a part in several places needs `location` (bin or warehouse) and/or `lot`. `reorder` PATCHes the part's `attrs.reorder_point`, keeping the other attrs. Every update is checked first, then recorded one by one; the result lists the `moves` with `before` and `after`. A failure says which update, the server's code and hint, and how many moves were already recorded |
+| `inventory_export {path?, …filters}` | yes | the export table as CSV, or an .xlsx/.csv file |
+| `orders_list {status?, search?, limit?}` | no | Purchase orders: requests / POs, newest first, with counts and totals per status |
+| `orders_get {id}` | no | one request by PR or PO number, its lines, history and the statuses it can move to |
+| `orders_create {vendor, title, requester, needBy, lines, project?, notes?}` | yes | a new purchase request (status `pr`), validated like the page's form |
+| `orders_set_status {id, status}` | yes | one step along pr → approved → po → received → closed, or rejected |
+| `inbound_list {status?, supplier?, search?, limit?}` | no | Inbound & receiving: Omegastar lots grouped by NetSuite PO, open work first |
+| `inbound_get {id}` | no | one PO (by NetSuite PO ref) with its lots, or one lot (code or id) with its PO and allowed actions |
+| `inbound_expect {po, part, qty, supplier?, supplierLot?, lotCode?}` | yes | registers an expected lot against a PO |
+| `inbound_set_status {id, status: receive \| release \| quarantine, qty?, location?, note?}` | yes | receives (a receive move, then the lot's status), releases or quarantines a lot |
 
 ## Drivers (who is driving)
 
@@ -259,7 +268,7 @@ tracker.on_stop(|caller| …)                           // cancel a run/question
 
 ## The agent pane
 
-`crates/omega-agent` owns:
+`crates/omega-agent` holds:
 
 - **The loop** (port of Copper's `Agent.swift` / copper-linux): tools from the registry with
   `Caller{kind: Pane}`, plus `mcp.json` servers as `server__tool`. Prompt caching follows Copper
@@ -282,7 +291,7 @@ The window side lives in `app/src/shell/agent/`: the pane, the markdown, the act
 driver pill, ring and cards, and the Intelligence, Agents and Jev settings sections. It
 registers through `app/src/shell/extensions.ts`.
 
-## Who owns which files (while this is being built)
+## Who works on which files (while this is being built)
 
 | Workstream | Owns |
 |---|---|

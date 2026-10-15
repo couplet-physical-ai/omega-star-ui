@@ -125,7 +125,7 @@ export const SO_FAR = [
 
 export const WHY_US = [
   { title: "EMS ⇄ ExoDyne", text: "The EMS already runs our sites; robots plug into the same loop." },
-  { title: "Our own ERP", text: "A vertically integrated system of record, the way Tesla runs Warp." },
+  { title: "Our own ERP", text: "Our own hardware records, vertically integrated, the way Tesla runs Warp." },
   { title: "Software is easy now", text: "So it's a good time to do robots." },
   { title: "Close to the problem", text: "We design, build, deploy and operate the P3 ourselves." },
   { title: "Simulate everything", text: "OrbLang → Isaac Sim and MuJoCo twins." },

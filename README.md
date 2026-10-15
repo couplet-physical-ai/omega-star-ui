@@ -46,7 +46,7 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 - **MCP for everything**: about 70 tools on `127.0.0.1:4124`. They cover the session (spaces,
   tabs, split, layout, open any page or app), every setting (keys are write-only, kept in the OS
   keychain), the page in front (`page_snapshot`, `page_click`, `page_type`, `page_screenshot`, …),
-  each page's own data (`sheet_read`/`sheet_write`, `inventory_query`, `orders_create`,
+  each page's own data (`sheet_read`/`sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`,
   `timeline_add`, `ops_move`, `goals_set`, `cad_open`, `orb_plan`, `canvas_apply`,
   `commission_scan_qr`, `sites_list_provisionings`, …), the shell's
   commands, and Jev. Settings › Agents has the `claude mcp add` line. See [`docs/agents.md`](docs/agents.md).
@@ -77,7 +77,7 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 
 ## How it's built
 
-Tauri v2 with a Rust core, and pages written in React + TypeScript. Rust owns the session and
+Tauri v2 with a Rust core, and pages written in React + TypeScript. Rust keeps the session and
 the machine (files, local tools, the agent server); pages are web code, so they're fast to
 build and can also ship as `*.apps.exowatt.com` apps. See
 [`docs/architecture.md`](docs/architecture.md).

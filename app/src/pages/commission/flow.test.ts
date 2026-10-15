@@ -305,7 +305,7 @@ describe("Sites data (demo)", () => {
 describe("mode", () => {
   it("is demo until everything live is set up (and never live in a browser)", () => {
     expect(effectiveMode(DEFAULT_SETTINGS)).toBe("demo");
-    expect(liveGaps(DEFAULT_SETTINGS)).toEqual(expect.arrayContaining(["the desktop app", "Omegastar key", "site-EMS URL"]));
+    expect(liveGaps(DEFAULT_SETTINGS)).toEqual(expect.arrayContaining(["the desktop app", "Omegastar sign-in or key", "site-EMS URL"]));
     const forced = { ...DEFAULT_SETTINGS, commission: { ...DEFAULT_SETTINGS.commission, mode: "live" as const } };
     expect(effectiveMode(forced)).toBe("live");
     const apiKey = { ...DEFAULT_SETTINGS, siteEms: { ...DEFAULT_SETTINGS.siteEms, auth: "apiKey" as const } };

@@ -4,7 +4,7 @@
 
 import { isDesktop } from "../../omega";
 import { request } from "../../omega/connect";
-import type { Settings } from "../../omega/settings";
+import { hasOmegastarKey, type Settings } from "../../omega/settings";
 import type { GpsFix, ScanInfo } from "./contract";
 import { demo, demoTransport } from "./demo";
 import { ONLINE_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
@@ -19,7 +19,7 @@ export function liveGaps(s: Settings | null): string[] {
   const gaps: string[] = [];
   if (!isDesktop) gaps.push("the desktop app");
   if (!s.omegastar.url) gaps.push("Omegastar URL");
-  if (!s.secrets.omegastarKey) gaps.push("Omegastar key");
+  if (!hasOmegastarKey(s)) gaps.push("Omegastar sign-in or key");
   if (!s.siteEms.url) gaps.push("site-EMS URL");
   if (s.siteEms.auth === "password") {
     if (!s.siteEms.email) gaps.push("site login email");

@@ -70,8 +70,7 @@ mod tests {
 
     #[test]
     fn prepare_only_touches_macos_windows() {
-        let mut w = WindowConfig::default();
-        w.background_color = Some(tauri::utils::config::Color(14, 16, 21, 255));
+        let mut w = WindowConfig { background_color: Some(tauri::utils::config::Color(14, 16, 21, 255)), ..Default::default() };
         prepare(&mut w, &Settings::default());
         assert_eq!(w.transparent, SUPPORTED);
         assert_eq!(w.background_color.is_none(), SUPPORTED);

@@ -56,6 +56,7 @@ function normalize(a: Appearance): Appearance {
     glassTint: int(a.glassTint, 0, 100, D.glassTint),
     textSize: a.textSize === "small" || a.textSize === "large" ? a.textSize : "default",
     corners: a.corners === "square" || a.corners === "round" ? a.corners : "default",
+    chrome: a.chrome === "space" ? "space" : "galactic",
   };
 }
 
@@ -120,7 +121,7 @@ const isDark = () =>
   current.theme === "dark" || (current.theme === "system" && !!matchMedia?.("(prefers-color-scheme: dark)").matches);
 
 /** Writes the appearance onto <html>: data-theme, data-density, data-reduce-motion, data-text,
- * data-corners, data-glass, and --side-w, --side-mix, --tone-c/--tone-p, --grain, --glass-a. */
+ * data-corners, data-chrome, data-glass, and --side-w, --side-mix, --tone-c/--tone-p, --grain, --glass-a. */
 function apply() {
   if (typeof document === "undefined") return;
   const d = document.documentElement;
@@ -133,6 +134,7 @@ function apply() {
   else delete d.dataset.reduceMotion;
   d.dataset.text = current.textSize;
   d.dataset.corners = current.corners;
+  d.dataset.chrome = current.chrome;
   if (current.glass && glassSupported()) d.dataset.glass = "on";
   else delete d.dataset.glass;
   const st = d.style;
@@ -142,6 +144,7 @@ function apply() {
   st.setProperty("--tone-c", current.tone < 0 ? "#000" : "#fff");
   st.setProperty("--tone-p", `${Math.abs(current.tone) * 0.4}%`);
   st.setProperty("--grain", grainImage(current.grain));
+
   st.setProperty("--glass-a", `${Math.round(glassAlpha(current.glassTint) * 100)}%`);
   // Pages that draw with CSS colours on a canvas (CAD) redraw on this.
   if (changed) window.dispatchEvent(new Event("omega:theme"));

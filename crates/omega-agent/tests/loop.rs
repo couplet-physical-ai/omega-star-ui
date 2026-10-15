@@ -441,12 +441,13 @@ rl.on("line", (line) => {
     assert_eq!(content[0]["text"], "12:00 UTC");
     assert!(servers.route("nope__x").is_none());
 
-    let seen = script.seen.lock().unwrap();
-    assert_eq!(seen[0].1["method"], "initialize");
-    assert_eq!(seen[0].0.get("authorization").unwrap(), "Bearer tok-42");
-    assert_eq!(seen[0].1["params"]["clientInfo"]["name"], "omega-star");
-    assert_eq!(seen[1].1["method"], "notifications/initialized");
-    drop(seen);
+    {
+        let seen = script.seen.lock().unwrap();
+        assert_eq!(seen[0].1["method"], "initialize");
+        assert_eq!(seen[0].0.get("authorization").unwrap(), "Bearer tok-42");
+        assert_eq!(seen[0].1["params"]["clientInfo"]["name"], "omega-star");
+        assert_eq!(seen[1].1["method"], "notifications/initialized");
+    }
     servers.reload().await;
     assert_eq!(servers.ready_tools(), 2);
     // Broken file: trouble, no servers.
@@ -458,8 +459,13 @@ rl.on("line", (line) => {
 
 // ---------- Copper Cloud pairing over a pinned self-signed certificate ----------
 
+/// Answers one request: (method, path, headers, body) → (status, body).
+type Handler = Arc<dyn Fn(&str, &str, &HeaderMapLite, &str) -> (u16, String) + Send + Sync>;
+/// A request the TLS server saw: method, path, headers, body.
+type SeenRequest = (String, String, HeaderMapLite, String);
+
 /// A tiny HTTP/1.1 server over TLS: one request per connection, answered by `handle`.
-async fn serve_tls(cert: rcgen::CertifiedKey, handle: Arc<dyn Fn(&str, &str, &HeaderMapLite, &str) -> (u16, String) + Send + Sync>) -> SocketAddr {
+async fn serve_tls(cert: rcgen::CertifiedKey, handle: Handler) -> SocketAddr {
     let cert_der = rustls::pki_types::CertificateDer::from(cert.cert.der().to_vec());
     let key = rustls::pki_types::PrivateKeyDer::try_from(cert.key_pair.serialize_der()).unwrap();
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
@@ -524,7 +530,7 @@ type HeaderMapLite = Vec<(String, String)>;
 async fn cloud_pairs_with_a_pinned_certificate_and_fetches_keys() {
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".into(), "127.0.0.1".into()]).unwrap();
     let fp = omega_agent::cloud::fingerprint(cert.cert.der());
-    let seen: Arc<Mutex<Vec<(String, String, HeaderMapLite, String)>>> = Arc::default();
+    let seen: Arc<Mutex<Vec<SeenRequest>>> = Arc::default();
     let s2 = seen.clone();
     let addr = serve_tls(
         cert,

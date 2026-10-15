@@ -1,622 +1,402 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { DragEvent, FormEvent, KeyboardEvent } from "react";
-import {
-  Bot,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  MapPin,
-  Plus,
-  Repeat,
-  RotateCcw,
-  Trash2,
-  User,
-  X,
-} from "lucide-react";
+import { memo, useCallback, useMemo, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { AlertTriangle, CircleCheck, ClipboardList, ExternalLink, Search, User, Wrench } from "lucide-react";
 import type { PageProps } from "../types";
-import { debounce, store } from "../../omega/store";
-import { useStoreReload } from "../../omega/storeEvents";
+import { useOsGate, SignInGate, GateSkeleton } from "../../shell/SignInGate";
+import { useOsStatus, useWrite, type Site } from "../../omega/data";
 import {
-  STATUSES,
-  STATUS_LABEL,
-  SAMPLE_SITES,
-  assigneesOf,
-  columnIndexOf,
-  dueState,
-  emptyBoard,
+  actionLabel,
+  actionRequest,
+  actionsFor,
+  buildCards,
+  buildLanes,
+  COLUMN_LABEL,
+  COLUMNS,
+  dayOf,
   filterCards,
-  fmtHours,
-  formatDue,
-  groupByStatus,
-  isRobotName,
-  moveCard,
-  newId,
-  normalise,
-  removeCard,
-  seedBoard,
-  sitesOf,
-  stepStatus,
-  storeKey,
-  sumHours,
+  fmtAge,
+  fmtDue,
+  isFiltered,
+  KIND_LABEL,
+  NO_FILTER,
   summarise,
-  todayISO,
-  upsertCard,
+  type ActionExtra,
+  type ActionId,
+  type CardKind,
+  type Column,
+  type Filter,
+  type Lane,
+  type OpsCard,
+  type SeverityFilter,
 } from "./board";
-import type { BoardData, OpsCard, Status, WhoFilter } from "./board";
+import { DispositionDialog } from "./DispositionDialog";
+import { useOpsInput, useTuesdayStatus } from "./data";
+import { tuesdayWritable } from "./tuesday";
 import "./OpsBoard.css";
 
-type Editing = { card: OpsCard; isNew: boolean } | null;
+const CELL_CAP = 8;
+const KINDS: ["all" | CardKind, string][] = [["all", "All"], ["fault", "Faults"], ["ncr", "NCRs"], ["tuesday", "Tuesday"]];
+const SEVERITIES: [SeverityFilter, string][] = [["all", "Any severity"], ["major", "Major and up"], ["critical", "Critical only"]];
+const KIND_ICON = { fault: AlertTriangle, ncr: ClipboardList, tuesday: CircleCheck };
 
-export default function OpsBoard({ tab, space }: PageProps) {
-  const key = storeKey(tab.id);
-  const today = todayISO();
-  const [data, setData] = useState<BoardData | null>(null);
-  const [site, setSite] = useState("all");
-  const [who, setWho] = useState<WhoFilter>("all");
-  const [editing, setEditing] = useState<Editing>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overCol, setOverCol] = useState<Status | null>(null);
-  const loaded = useRef(false);
-  const [reloads, setReloads] = useState(0);
-  const reloading = useRef(false);
+/** Filters live in the tab params, so each board tab keeps its own view. */
+function filterOf(p: Record<string, string> | undefined): Filter {
+  const kind = KINDS.some(([k]) => k === p?.kind) ? (p!.kind as Filter["kind"]) : "all";
+  const severity = SEVERITIES.some(([s]) => s === p?.severity) ? (p!.severity as SeverityFilter) : "all";
+  return { ...NO_FILTER, site: p?.site || "all", kind, severity, mine: p?.mine === "1" };
+}
 
-  const save = useMemo(
-    () =>
-      debounce((k: string, d: BoardData) => {
-        store.set(k, d).catch(() => {
-          /* storage unavailable: the board still works for this session */
-        });
-      }, 400),
-    [],
-  );
-
-  // load (seed when absent or unreadable); again when someone else (a page tool) changes it
-  useEffect(() => {
-    let live = true;
-    loaded.current = false;
-    Promise.resolve()
-      .then(() => store.get(key))
-      .then(
-        (raw) => normalise(raw) ?? seedBoard(),
-        () => seedBoard(),
-      )
-      .then((d) => {
-        if (!live) return;
-        loaded.current = true;
-        setData(d);
-      });
-    return () => {
-      live = false;
-    };
-  }, [key, reloads]);
-
-  // save on change (not the data a reload just brought in: that would echo it back)
-  useEffect(() => {
-    if (!loaded.current || !data) return;
-    if (reloading.current) {
-      reloading.current = false;
-      return;
-    }
-    save(key, data);
-  }, [data, key, save]);
-  useEffect(() => () => save.flush(), [save]);
-  useStoreReload(key, () => {
-    save.cancel?.();
-    reloading.current = true;
-    setReloads((n) => n + 1);
-  });
-
-  const cards = data?.cards ?? [];
-  const visible = useMemo(() => filterCards(cards, { site, who }), [cards, site, who]);
-  const cols = useMemo(() => groupByStatus(visible), [visible]);
-  const sites = useMemo(() => {
-    const s = sitesOf(cards);
-    return data?.sample ? [...new Set([...SAMPLE_SITES, ...s])].sort((a, b) => a.localeCompare(b)) : s;
-  }, [cards, data?.sample]);
-  const summary = useMemo(() => summarise(visible, today), [visible, today]);
-
-  const setCards = (fn: (c: OpsCard[]) => OpsCard[]) =>
-    setData((d) => (d ? { ...d, cards: fn(d.cards) } : d));
-
-  const move = (id: string, to: Status, index?: number) => setCards((c) => moveCard(c, id, to, index));
-
-  // ---------- drag and drop ----------
-  const onDragStart = (e: DragEvent, id: string) => {
-    setDragId(id);
-    e.dataTransfer.effectAllowed = "move";
-    try {
-      e.dataTransfer.setData("text/plain", id);
-    } catch {
-      /* some webviews refuse; dragId state is the fallback */
-    }
-  };
-  const draggedId = (e: DragEvent) => {
-    let id = "";
-    try {
-      id = e.dataTransfer.getData("text/plain");
-    } catch {
-      /* ignore */
-    }
-    return id && cards.some((c) => c.id === id) ? id : dragId;
-  };
-  const onDragOver = (e: DragEvent, status: Status) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (overCol !== status) setOverCol(status);
-  };
-  const endDrag = () => {
-    setDragId(null);
-    setOverCol(null);
-  };
-  const onDropColumn = (e: DragEvent, status: Status) => {
-    e.preventDefault();
-    const id = draggedId(e);
-    if (id) move(id, status);
-    endDrag();
-  };
-  const onDropCard = (e: DragEvent, status: Status, beforeId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const id = draggedId(e);
-    if (id && id !== beforeId) move(id, status, columnIndexOf(cards, status, beforeId, id));
-    endDrag();
-  };
-
-  // ---------- editing ----------
-  const startNew = (status: Status = "planned") =>
-    setEditing({
-      isNew: true,
-      card: {
-        id: newId(),
-        title: "",
-        site: site !== "all" ? site : (sites[0] ?? ""),
-        due: today,
-        assignee: "",
-        assigneeKind: who === "robot" ? "robot" : "human",
-        status,
-      },
-    });
-  const commit = (card: OpsCard) => {
-    setCards((c) => upsertCard(c, card));
-    setEditing(null);
-  };
-  const del = (id: string) => {
-    setCards((c) => removeCard(c, id));
-    setEditing(null);
-  };
-  const reset = () => {
-    if (data && !data.sample && data.cards.length && !confirmSafe("Replace this board with the sample data?")) return;
-    setData(seedBoard());
-    setSite("all");
-  };
+export default function OpsBoard({ tab, setParams, open }: PageProps) {
+  const filter = filterOf(tab.page.params);
+  const [search, setSearch] = useState("");
+  const sample = useOsGate().state === "skipped";
+  const input = useOpsInput(sample);
   const clear = () => {
-    if (data?.cards.length && !confirmSafe("Remove every card from this board?")) return;
-    setData(emptyBoard());
-    setSite("all");
+    setSearch("");
+    setParams({ kind: "", severity: "", mine: "", site: "" });
   };
-
-  if (!data) {
-    return (
-      <div className="page ops-board">
-        <div className="page-pad muted">Loading board…</div>
-      </div>
-    );
-  }
-
   return (
     <div className="page ops-board">
-      <div className="page-pad ops-pad">
-        <header className="page-head ops-head">
-          <div className="ops-head-text">
-            <div className="eyebrow">{space.name}</div>
-            <h1>O&amp;M board</h1>
-            <p className="sub">Recurring operations work by site: lens cleaning, inspections, repairs.</p>
-          </div>
-          <div className="ops-head-actions">
-            {data.sample && <span className="pill accent">Sample data</span>}
-            <button className="btn" onClick={reset} title="Replace the board with the sample tasks">
-              <RotateCcw /> Reset to sample
-            </button>
-            <button className="btn" onClick={clear} title="Remove every card">
-              <Trash2 /> Clear
-            </button>
-            <button className="btn primary" onClick={() => startNew()}>
-              <Plus /> Add task
-            </button>
-          </div>
-        </header>
+      <Toolbar filter={filter} sites={input.sites} sample={sample} search={search} setSearch={setSearch} setParams={setParams} />
+      <SignInGate skeleton={<GateSkeleton rows={10} />}>
+        <Board input={input} filter={{ ...filter, search }} sample={sample} open={open} onClear={clear} />
+      </SignInGate>
+    </div>
+  );
+}
 
-        {data.sample && (
-          <div className="ops-banner" role="note">
-            Sample data: the sites, people and tasks here are made up to show the board. Clear it to start your own.
-          </div>
-        )}
+interface ToolbarProps {
+  filter: Filter;
+  sites: readonly Site[];
+  sample: boolean;
+  search: string;
+  setSearch(s: string): void;
+  setParams: PageProps["setParams"];
+}
 
-        <div className="ops-filters">
-          <label className="ops-filter">
-            <span className="eyebrow">Site</span>
-            <select className="field" aria-label="Filter by site" value={site} onChange={(e) => setSite(e.target.value)}>
-              <option value="all">All sites</option>
-              {sites.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="ops-seg" role="group" aria-label="Filter by assignee">
-            {(
-              [
-                ["all", "All"],
-                ["human", "People"],
-                ["robot", "Robots"],
-              ] as [WhoFilter, string][]
-            ).map(([v, label]) => (
-              <button key={v} className={`btn ghost${who === v ? " on" : ""}`} aria-pressed={who === v} onClick={() => setWho(v)}>
-                {v === "human" && <User />}
-                {v === "robot" && <Bot />}
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="ops-summary muted">
-            <span>{summary.open} open</span>
-            {summary.overdue > 0 && <span className="pill bad">{summary.overdue} overdue</span>}
-            <span title="Estimated open hours by robots">
-              <Bot /> {fmtHours(summary.robotHours)}
-            </span>
-            <span title="Estimated open hours by people">
-              <User /> {fmtHours(summary.humanHours)}
-            </span>
-          </div>
-        </div>
+function Toolbar({ filter, sites, sample, search, setSearch, setParams }: ToolbarProps) {
+  const set = (p: Partial<Record<keyof Filter, string>>) => setParams(p as Record<string, string>);
+  return (
+    <div className="toolbar ops-toolbar">
+      <Wrench size={16} className="ops-ico" />
+      <span className="title">O&amp;M board</span>
+      <select className="field ops-site" aria-label="Site" value={filter.site} onChange={(e) => set({ site: e.target.value })}>
+        <option value="all">All sites</option>
+        {sites.map((s) => (
+          <option key={s.id} value={s.id}>{`${s.code} · ${s.name}`}</option>
+        ))}
+        <option value="none">No site</option>
+      </select>
+      <Seg value={filter.kind} options={KINDS} label="Kind" onChange={(kind) => set({ kind })} />
+      <select className="field" aria-label="Severity" value={filter.severity} onChange={(e) => set({ severity: e.target.value })}>
+        {SEVERITIES.map(([v, l]) => (
+          <option key={v} value={v}>{l}</option>
+        ))}
+      </select>
+      <MineToggle on={filter.mine} onToggle={() => set({ mine: filter.mine ? "" : "1" })} />
+      <label className="ops-search">
+        <Search aria-hidden />
+        <input className="field" placeholder="Filter cards" aria-label="Filter cards" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>
+      <div className="spacer" />
+      {sample && <span className="pill accent">Sample data</span>}
+    </div>
+  );
+}
 
-        {cards.length === 0 ? (
-          <div className="empty ops-empty">
-            <h2>No tasks yet</h2>
-            <p>Add the recurring work for each site, or load the sample board to see how it works.</p>
-            <div className="ops-empty-actions">
-              <button className="btn primary" onClick={() => startNew()}>
-                <Plus /> Add task
-              </button>
-              <button className="btn" onClick={reset}>
-                <RotateCcw /> Load sample
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="ops-cols">
-            {STATUSES.map((status) => (
-              <section
-                key={status}
-                className={`ops-col${overCol === status ? " over" : ""}`}
-                aria-label={`${STATUS_LABEL[status]} column`}
-                data-status={status}
-                onDragOver={(e) => onDragOver(e, status)}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverCol(null);
-                }}
-                onDrop={(e) => onDropColumn(e, status)}
-              >
-                <header className="ops-col-head">
-                  <span className={`ops-dot ${status}`} />
-                  <h2>{STATUS_LABEL[status]}</h2>
-                  <span className="ops-count" aria-label={`${cols[status].length} cards`}>
-                    {cols[status].length}
-                  </span>
-                  <span className="ops-col-hours muted">{sumHours(cols[status]) > 0 && fmtHours(sumHours(cols[status]))}</span>
-                  <button className="btn ghost icon" aria-label={`Add task to ${STATUS_LABEL[status]}`} onClick={() => startNew(status)}>
-                    <Plus />
-                  </button>
-                </header>
-                <div className="ops-col-body">
-                  {cols[status].map((card) => (
-                    <TaskCard
-                      key={card.id}
-                      card={card}
-                      today={today}
-                      dragging={dragId === card.id}
-                      onOpen={() => setEditing({ card, isNew: false })}
-                      onMove={(to) => move(card.id, to)}
-                      onDragStart={(e) => onDragStart(e, card.id)}
-                      onDragEnd={endDrag}
-                      onDrop={(e) => onDropCard(e, status, card.id)}
-                    />
-                  ))}
-                  {cols[status].length === 0 && <div className="ops-col-empty">Drop tasks here</div>}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
-      </div>
+const MINE_TIP = "Tuesday items you own, and faults and NCRs you last updated";
 
-      {editing && (
-        <EditDialog
-          card={editing.card}
-          isNew={editing.isNew}
-          sites={sites}
-          assignees={assigneesOf(cards)}
-          onSave={commit}
-          onDelete={() => del(editing.card.id)}
-          onClose={() => setEditing(null)}
+function MineToggle({ on, onToggle }: { on: boolean; onToggle(): void }) {
+  const cls = on ? "btn ghost ops-mine on" : "btn ghost ops-mine";
+  return (
+    <button className={cls} aria-pressed={on} title={MINE_TIP} onClick={onToggle}>
+      <User /> Mine
+    </button>
+  );
+}
+
+interface SegProps {
+  value: string;
+  options: [string, string][];
+  label: string;
+  onChange(v: string): void;
+}
+
+function Seg({ value, options, label, onChange }: SegProps) {
+  return (
+    <div className="ops-seg" role="group" aria-label={label}>
+      {options.map(([v, l]) => (
+        <button key={v} className={`btn ghost${value === v ? " on" : ""}`} aria-pressed={value === v} onClick={() => onChange(v)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface BoardProps {
+  input: ReturnType<typeof useOpsInput>;
+  filter: Filter;
+  sample: boolean;
+  open: PageProps["open"];
+  onClear(): void;
+}
+
+function useBoardActions(sample: boolean) {
+  const { write, retry, clearError, pending, error } = useWrite();
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = useCallback(
+    (card: OpsCard, a: ActionId, extra?: ActionExtra) => {
+      const req = actionRequest(card, a, extra);
+      setBusy(card.key);
+      write(req.method, req.path, req.body, { optimistic: req.optimistic })
+        .catch(() => {})
+        .finally(() => setBusy(null));
+    },
+    [write],
+  );
+  return { run: sample ? null : run, retry, clearError, pending, error, busy };
+}
+
+function Board({ input, filter, sample, open, onClear }: BoardProps) {
+  const status = useOsStatus();
+  const tuesday = useTuesdayStatus(!sample);
+  const writable = !sample && tuesdayWritable(tuesday);
+  const me = useMemo(() => ({ email: status.account?.email ?? null, personId: status.account?.personId ?? null }), [status.account]);
+  const now = useMemo(() => Date.now(), [input]);
+  const all = useMemo(() => buildCards(input, me, now), [input, me, now]);
+  const visible = useMemo(() => filterCards(all, filter), [all, filter]);
+  const lanes = useMemo(() => buildLanes(visible, input.sites, filter.site), [visible, input.sites, filter.site]);
+  const summary = useMemo(() => summarise(visible), [visible]);
+  const actions = useBoardActions(sample);
+  const [disposing, setDisposing] = useState<OpsCard | null>(null);
+  const onAction = useCallback(
+    (c: OpsCard, a: ActionId) => (a === "disposition" ? setDisposing(c) : actions.run?.(c, a)),
+    [actions.run],
+  );
+  const ctx: CardCtx = { today: dayOf(now), now, writable, onAction: actions.run ? onAction : null, open, busy: actions.busy };
+
+  return (
+    <div className="ops-body">
+      {sample && <div className="ops-banner" role="note">Sample data: these sites, faults and Tuesday items are made up. Sign in to see the real board.</div>}
+      {actions.error && <WriteError message={actions.error.message} onRetry={() => void actions.retry().catch(() => {})} onDismiss={actions.clearError} />}
+      <SummaryStrip summary={summary} tuesday={tuesday} sample={sample} />
+      <Lanes lanes={lanes} filtered={isFiltered(filter)} hasSites={input.sites.length > 0} ctx={ctx} onClear={onClear} />
+      {disposing && (
+        <DispositionDialog
+          card={disposing}
+          onClose={() => setDisposing(null)}
+          onSubmit={(x) => {
+            actions.run?.(disposing, "disposition", x);
+            setDisposing(null);
+          }}
         />
       )}
     </div>
   );
 }
 
-function confirmSafe(msg: string): boolean {
-  try {
-    return typeof window.confirm === "function" ? window.confirm(msg) : true;
-  } catch {
-    return true;
-  }
+function WriteError({ message, onRetry, onDismiss }: { message: string; onRetry(): void; onDismiss(): void }) {
+  return (
+    <div className="ops-error" role="alert">
+      <span>That change did not go through: {message}</span>
+      <button className="btn" onClick={onRetry}>Retry</button>
+      <button className="btn ghost" onClick={onDismiss}>Dismiss</button>
+    </div>
+  );
 }
 
-// ---------- card ----------
+function tuesdayNote(t: ReturnType<typeof useTuesdayStatus>, sample: boolean): string | null {
+  if (sample) return null;
+  if (!t?.enabled) return "Tuesday not connected: planned work appears once the server links it";
+  return t.identity === "delegated" ? null : "Tuesday is read-only here: status changes happen in Tuesday";
+}
 
-interface TaskCardProps {
-  card: OpsCard;
+function SummaryStrip({ summary, tuesday, sample }: { summary: ReturnType<typeof summarise>; tuesday: ReturnType<typeof useTuesdayStatus>; sample: boolean }) {
+  const note = tuesdayNote(tuesday, sample);
+  const stat = (n: number, label: string, tone = "") => (
+    <span className={`ops-stat ${n > 0 ? tone : ""}`}>
+      <b className="num">{n}</b> {label}
+    </span>
+  );
+  return (
+    <div className="ops-summary">
+      {stat(summary.faults, summary.faults === 1 ? "open fault" : "open faults", "warn")}
+      {stat(summary.critical, "critical", "bad")}
+      {stat(summary.ncrs, summary.ncrs === 1 ? "open NCR" : "open NCRs")}
+      {stat(summary.planned, "planned or in work in Tuesday")}
+      {stat(summary.overdue, "overdue", "bad")}
+      {note && <span className="ops-note muted">{note}</span>}
+    </div>
+  );
+}
+
+interface LanesProps {
+  lanes: Lane[];
+  filtered: boolean;
+  hasSites: boolean;
+  ctx: CardCtx;
+  onClear(): void;
+}
+
+function Lanes({ lanes, filtered, hasSites, ctx, onClear }: LanesProps) {
+  const shown = filtered ? lanes.filter(hasCards) : lanes;
+  const hidden = lanes.length - shown.length;
+  if (!hasSites && !lanes.length) return <Empty title="No sites yet" body="Sites, faults and NCRs appear here as soon as they are recorded in Omegastar." />;
+  if (!shown.length) return <Empty title="Nothing matches these filters" body="Try another site, kind or severity." action={<button className="btn" onClick={onClear}>Clear filters</button>} />;
+  return (
+    <div className="ops-grid" role="table" aria-label="O&M board">
+      <div className="ops-grid-head" role="row">
+        <span role="columnheader" className="ops-lane-col">Site</span>
+        {COLUMNS.map((c) => (
+          <span role="columnheader" key={c}>{COLUMN_LABEL[c]}</span>
+        ))}
+      </div>
+      {shown.map((l) => (hasCards(l) ? <LaneRow key={l.id} lane={l} ctx={ctx} /> : <HealthyRow key={l.id} lane={l} />))}
+      {hidden > 0 && <div className="ops-hidden muted">{hidden === 1 ? "1 site has" : `${hidden} sites have`} nothing matching these filters.</div>}
+    </div>
+  );
+}
+
+const hasCards = (l: Lane) => COLUMNS.some((c) => l.columns[c].length > 0);
+
+function Empty({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
+  return (
+    <div className="empty ops-empty">
+      <h2>{title}</h2>
+      <p>{body}</p>
+      {action}
+    </div>
+  );
+}
+
+function LaneHead({ lane }: { lane: Lane }) {
+  const s = lane.site;
+  return (
+    <div className="ops-lane-head" role="rowheader">
+      <span className={`ops-health ${lane.worst ?? (lane.open ? "minor" : "ok")}`} aria-hidden />
+      <div className="ops-lane-name">
+        <span className="mono">{s?.code ?? "No site"}</span>
+        <span className="muted">{s?.name ?? "Not tied to a site"}</span>
+      </div>
+      <div className="ops-lane-meta muted">
+        {s && <span className="ops-site-status">{s.status}</span>}
+        <span>{lane.open} open</span>
+        {lane.overdue > 0 && <span className="ops-overdue">{lane.overdue} overdue</span>}
+      </div>
+    </div>
+  );
+}
+
+function HealthyRow({ lane }: { lane: Lane }) {
+  return (
+    <div className="ops-lane healthy" role="row">
+      <LaneHead lane={lane} />
+      <div className="ops-healthy-note" role="cell">
+        <CircleCheck aria-hidden /> Healthy: no open faults or NCRs, nothing planned in Tuesday.
+      </div>
+    </div>
+  );
+}
+
+function LaneRow({ lane, ctx }: { lane: Lane; ctx: CardCtx }) {
+  return (
+    <div className="ops-lane" role="row" aria-label={lane.site?.code ?? "No site"}>
+      <LaneHead lane={lane} />
+      {COLUMNS.map((c) => (
+        <Cell key={c} column={c} cards={lane.columns[c]} ctx={ctx} />
+      ))}
+    </div>
+  );
+}
+
+function Cell({ column, cards, ctx }: { column: Column; cards: OpsCard[]; ctx: CardCtx }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? cards : cards.slice(0, CELL_CAP);
+  return (
+    <div className={`ops-cell ${column}`} role="cell" aria-label={COLUMN_LABEL[column]}>
+      {shown.map((c) => (
+        <Card key={c.key} card={c} ctx={ctx} />
+      ))}
+      {cards.length > shown.length && (
+        <button className="btn ghost ops-more" onClick={() => setAll(true)}>
+          Show {cards.length - shown.length} more
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface CardCtx {
   today: string;
-  dragging: boolean;
-  onOpen(): void;
-  onMove(to: Status): void;
-  onDragStart(e: DragEvent): void;
-  onDragEnd(): void;
-  onDrop(e: DragEvent): void;
+  now: number;
+  writable: boolean;
+  onAction: ((c: OpsCard, a: ActionId) => void) | null;
+  open: PageProps["open"];
+  busy: string | null;
 }
 
-function TaskCard({ card, today, dragging, onOpen, onMove, onDragStart, onDragEnd, onDrop }: TaskCardProps) {
-  const due = dueState(card, today);
-  const prev = stepStatus(card.status, -1);
-  const next = stepStatus(card.status, 1);
-  const robot = card.assigneeKind === "robot";
+function when(card: OpsCard, ctx: CardCtx): { text: string; tone: string } {
+  if (card.due) return { text: `Due ${fmtDue(card.due, ctx.today)}`, tone: card.overdue ? "overdue" : "" };
+  if (card.kind === "tuesday") return { text: "No due date", tone: "" };
+  return { text: fmtAge(card.openedAt, ctx.now), tone: "" };
+}
+
+const Card = memo(function Card({ card, ctx }: { card: OpsCard; ctx: CardCtx }) {
+  const Icon = KIND_ICON[card.kind];
+  const w = when(card, ctx);
+  const go = () => card.open && ctx.open(card.open);
   const onKey = (e: KeyboardEvent) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter" || e.key === " ") {
+    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      onOpen();
-    } else if (e.altKey && e.key === "ArrowLeft" && prev) {
-      e.preventDefault();
-      onMove(prev);
-    } else if (e.altKey && e.key === "ArrowRight" && next) {
-      e.preventDefault();
-      onMove(next);
+      go();
     }
   };
   return (
     <article
-      className={`ops-card${dragging ? " dragging" : ""}${card.status === "done" ? " done" : ""}`}
-      draggable
+      className={`ops-card ${card.kind} sev-${card.severity ?? "none"}${card.column === "done" ? " done" : ""}`}
       tabIndex={0}
       role="button"
-      aria-label={`${card.title}, ${card.site || "no site"}. Open to edit`}
-      data-card-id={card.id}
-      onClick={onOpen}
+      aria-label={`${KIND_LABEL[card.kind]} ${card.ref}: ${card.title}`}
+      data-card={card.key}
+      onClick={go}
       onKeyDown={onKey}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={onDrop}
     >
+      <div className="ops-card-top">
+        <span className="ops-kind"><Icon aria-hidden /> {KIND_LABEL[card.kind]}</span>
+        <span className="mono ops-ref">{card.ref}</span>
+        {card.severity && <span className={`ops-sev ${card.severity}`}>{card.severity}</span>}
+        {card.kind === "tuesday" && <ExternalLink className="ops-ext" aria-label="Opens in Tuesday" />}
+      </div>
       <div className="ops-card-title">{card.title}</div>
       <div className="ops-card-meta">
-        {card.site && (
-          <span>
-            <MapPin /> {card.site}
-          </span>
-        )}
-        <span className={`ops-due ${due}`} title={due === "overdue" ? "Overdue" : due === "soon" ? "Due soon" : undefined}>
-          <Calendar /> {formatDue(card.due, today)}
-        </span>
+        <span className={`ops-status ${card.column}`}>{card.statusLabel}</span>
+        {w.text && <span className={`ops-when ${w.tone}`}>{w.text}</span>}
+        {card.owner && <span className="ops-owner" title="Owner, or who last updated it">{card.owner}</span>}
       </div>
-      <div className="ops-card-foot">
-        <span className={`ops-who ${robot ? "robot" : "human"}`} title={robot ? "Robot" : "Person"}>
-          {robot ? <Bot aria-label="Robot" /> : <User aria-label="Person" />}
-          {card.assignee || "Unassigned"}
-        </span>
-        {card.recurrence && (
-          <span className="ops-tag" title="Recurrence">
-            <Repeat /> {card.recurrence}
-          </span>
-        )}
-        {card.hours !== undefined && (
-          <span className="ops-tag" title="Estimated hours">
-            <Clock /> {fmtHours(card.hours)}
-          </span>
-        )}
-        <span className="ops-move">
-          <button
-            className="btn ghost icon"
-            disabled={!prev}
-            aria-label={prev ? `Move ${card.title} to ${STATUS_LABEL[prev]}` : "Already in the first column"}
-            title={prev ? `Move to ${STATUS_LABEL[prev]}` : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (prev) onMove(prev);
-            }}
-          >
-            <ChevronLeft />
-          </button>
-          <button
-            className="btn ghost icon"
-            disabled={!next}
-            aria-label={next ? `Move ${card.title} to ${STATUS_LABEL[next]}` : "Already in the last column"}
-            title={next ? `Move to ${STATUS_LABEL[next]}` : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (next) onMove(next);
-            }}
-          >
-            <ChevronRight />
-          </button>
-        </span>
-      </div>
+      <CardActions card={card} ctx={ctx} />
     </article>
   );
-}
+});
 
-// ---------- edit dialog ----------
-
-interface EditDialogProps {
-  card: OpsCard;
-  isNew: boolean;
-  sites: string[];
-  assignees: string[];
-  onSave(c: OpsCard): void;
-  onDelete(): void;
-  onClose(): void;
-}
-
-function EditDialog({ card, isNew, sites, assignees, onSave, onDelete, onClose }: EditDialogProps) {
-  const [f, setF] = useState({
-    title: card.title,
-    site: card.site,
-    due: card.due,
-    assignee: card.assignee,
-    assigneeKind: card.assigneeKind,
-    status: card.status,
-    recurrence: card.recurrence ?? "",
-    hours: card.hours !== undefined ? String(card.hours) : "",
-  });
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
-  const titleRef = useRef<HTMLInputElement>(null);
-  useEffect(() => titleRef.current?.focus(), []);
-
-  const hoursNum = f.hours.trim() === "" ? undefined : Number(f.hours);
-  const valid = f.title.trim() !== "" && (hoursNum === undefined || (Number.isFinite(hoursNum) && hoursNum >= 0));
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!valid) return;
-    const out: OpsCard = {
-      id: card.id,
-      title: f.title.trim(),
-      site: f.site.trim(),
-      due: f.due,
-      assignee: f.assignee.trim(),
-      assigneeKind: f.assigneeKind,
-      status: f.status,
-    };
-    if (f.recurrence.trim()) out.recurrence = f.recurrence.trim();
-    if (hoursNum !== undefined) out.hours = hoursNum;
-    onSave(out);
-  };
-
+function CardActions({ card, ctx }: { card: OpsCard; ctx: CardCtx }) {
+  const acts = ctx.onAction ? actionsFor(card, ctx.writable) : [];
+  if (!acts.length) return null;
   return (
-    <div
-      className="ops-scrim"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-    >
-      <form className="ops-dialog" role="dialog" aria-modal="true" aria-label={isNew ? "Add task" : "Edit task"} onSubmit={submit}>
-        <header className="ops-dialog-head">
-          <h2>{isNew ? "Add task" : "Edit task"}</h2>
-          <button type="button" className="btn ghost icon" aria-label="Close" onClick={onClose}>
-            <X />
-          </button>
-        </header>
-        <div className="ops-form">
-          <label className="wide">
-            <span>Title</span>
-            <input
-              ref={titleRef}
-              className="field"
-              value={f.title}
-              placeholder="e.g. Hive lens cleaning"
-              onChange={(e) => set("title", e.target.value)}
-            />
-          </label>
-          <label>
-            <span>Site</span>
-            <input className="field" list="ops-sites" value={f.site} onChange={(e) => set("site", e.target.value)} />
-            <datalist id="ops-sites">
-              {sites.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          </label>
-          <label>
-            <span>Due</span>
-            <input className="field" type="date" value={f.due} onChange={(e) => set("due", e.target.value)} />
-          </label>
-          <label>
-            <span>Assignee</span>
-            <input
-              className="field"
-              list="ops-assignees"
-              value={f.assignee}
-              placeholder="Person or robot"
-              onChange={(e) => {
-                const v = e.target.value;
-                setF((p) => ({ ...p, assignee: v, assigneeKind: isRobotName(v) ? "robot" : p.assigneeKind }));
-              }}
-            />
-            <datalist id="ops-assignees">
-              {assignees.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          </label>
-          <label>
-            <span>Assignee type</span>
-            <select
-              className="field"
-              value={f.assigneeKind}
-              onChange={(e) => set("assigneeKind", e.target.value as OpsCard["assigneeKind"])}
-            >
-              <option value="human">Person</option>
-              <option value="robot">Robot</option>
-            </select>
-          </label>
-          <label>
-            <span>Status</span>
-            <select className="field" value={f.status} onChange={(e) => set("status", e.target.value as Status)}>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABEL[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Recurrence</span>
-            <input
-              className="field"
-              value={f.recurrence}
-              placeholder="e.g. every 2 weeks"
-              onChange={(e) => set("recurrence", e.target.value)}
-            />
-          </label>
-          <label>
-            <span>Estimated hours</span>
-            <input
-              className="field"
-              type="number"
-              min={0}
-              step={0.5}
-              value={f.hours}
-              onChange={(e) => set("hours", e.target.value)}
-            />
-          </label>
-        </div>
-        <footer className="ops-dialog-foot">
-          {!isNew && (
-            <button type="button" className="btn ops-danger" onClick={onDelete}>
-              <Trash2 /> Delete
-            </button>
-          )}
-          <span className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn primary" disabled={!valid}>
-            {isNew ? "Add task" : "Save"}
-          </button>
-        </footer>
-      </form>
+    <div className="ops-card-actions">
+      {acts.map((a) => (
+        <button
+          key={a}
+          className="btn ghost"
+          disabled={ctx.busy === card.key}
+          onClick={(e) => {
+            e.stopPropagation();
+            ctx.onAction?.(card, a);
+          }}
+        >
+          {actionLabel(card, a)}
+        </button>
+      ))}
     </div>
   );
 }

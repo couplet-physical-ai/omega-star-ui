@@ -124,7 +124,7 @@
 .cad-tree-body { flex: 1; overflow: auto; padding: var(--s-1) 0 var(--s-3); font-size: var(--fs); }
 .cad-row {
   display: flex; align-items: center; gap: var(--s-1); height: 26px; padding-right: var(--s-1);
-  cursor: default; color: var(--ink); white-space: nowrap;
+  cursor: pointer; color: var(--ink); white-space: nowrap;
   transition: background-color var(--dur-1) var(--ease);
 }
 .cad-row:hover { background: var(--hover); }

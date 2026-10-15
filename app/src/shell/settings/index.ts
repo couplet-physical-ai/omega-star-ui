@@ -20,8 +20,8 @@ import { AccountSection } from "./AccountSection";
 
 registerSettingsSection({
   id: "account", aliases: ["bingo", "signin", "profile"], title: "Account", group: "General", order: 0, icon: UserRound, component: AccountSection,
-  blurb: "Who is signed in to Omega Star, through Bingo and your Google account.",
-  keywords: ["account", "sign in", "sign out", "log in", "google", "sso", "bingo", "profile", "picture", "avatar", "key"],
+  blurb: "Who is signed in to Omega Star, through Bingo and your Google account, and to Omegastar.",
+  keywords: ["account", "sign in", "sign out", "log in", "google", "sso", "bingo", "profile", "picture", "avatar", "key", "omegastar", "sync", "mirror", "clear cache"],
 });
 registerSettingsSection({
   id: "look", aliases: ["appearance", "theme"], title: "Appearance", group: "General", order: 10, icon: Palette, component: LookSection,

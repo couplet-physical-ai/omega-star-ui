@@ -11,6 +11,7 @@ import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
 import { AccountRow } from "./account/AccountRow";
+import { AccountPill } from "./AccountPill";
 import "./sidebar.css";
 
 const DRAG = "application/x-omega-tab";
@@ -187,6 +188,7 @@ const SpaceRow = memo(function SpaceRow({
 /** The Spaces Manager's own fine grain, whatever the window's grain setting. */
 const SM_GRAIN = grainImage(55);
 const SM_GRAIN_DARK = grainImage(18);
+const SM_GRAIN_GAL = grainImage(42);
 
 /** Horizontal scroll (a two-finger trackpad swipe) past this many px switches space; one per gesture. */
 const SWIPE_PX = 60;
@@ -468,14 +470,14 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
           role="tablist"
           aria-label="Spaces Manager"
           aria-orientation="vertical"
-          style={{ ["--sm-grain" as string]: SM_GRAIN, ["--sm-grain-dark" as string]: SM_GRAIN_DARK }}
+          style={{ ["--sm-grain" as string]: SM_GRAIN, ["--sm-grain-dark" as string]: SM_GRAIN_DARK, ["--sm-grain-gal" as string]: SM_GRAIN_GAL }}
         >
           {session.spaces.map((s) => (
             <SpaceRow key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
           ))}
         </section>
-        {/* At the very bottom: who is signed in (Bingo), and Settings on the far right. */}
-        <AccountRow onSettings={() => actions.settings()} />
+        {/* At the very bottom: who is signed in (Bingo), Omegastar's sync pill, and Settings on the far right. */}
+        <AccountRow onSettings={() => actions.settings()} extra={<AccountPill />} />
       </div>
       <ResizeEdge />
     </nav>

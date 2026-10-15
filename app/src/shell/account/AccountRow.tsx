@@ -4,7 +4,7 @@
 // own: app/src-tauri/src/account.rs). Clicking the person opens a small menu: who, their Bingo
 // profile, Sign out.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, LogOut, Settings } from "lucide-react";
 import { isDesktop } from "../../omega";
 import { openInWindow } from "../../pages/embed/embed";
@@ -94,7 +94,7 @@ function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(): void
   );
 }
 
-export function AccountRow({ onSettings }: { onSettings(): void }) {
+export function AccountRow({ onSettings, extra }: { onSettings(): void; extra?: ReactNode }) {
   const a = useAccount();
   const who = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -149,6 +149,7 @@ export function AccountRow({ onSettings }: { onSettings(): void }) {
     <div className="account-row">
       {left}
       <span className="account-spacer" />
+      {extra}
       <button className="account-settings" title={`Settings (${modKey},)`} aria-label="Settings" onClick={onSettings}>
         <Settings size={17} />
       </button>

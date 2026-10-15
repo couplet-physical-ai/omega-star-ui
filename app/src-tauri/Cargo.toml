@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 omega-core.workspace = true
 omega-mcp.workspace = true
 omega-agent.workspace = true
+omega-data.workspace = true
 omega-update.workspace = true
 omega-account.workspace = true
 omega-vault.workspace = true
@@ -26,6 +27,8 @@ omega-vault.workspace = true
 # unstable: Window::add_child, for the web tabs laid over the main window (src/webtabs.rs).
 tauri = { version = "2", features = ["macos-private-api", "unstable"] }
 tauri-plugin-dialog = "2"
+# omegastar://open/{type}/{id} links from the Omegastar web cards (src/deep_link.rs).
+tauri-plugin-deep-link = "2"
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -39,6 +42,10 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 
 # Secrets (API keys) in the OS keychain: Keychain on macOS, Credential Manager on Windows,
 # Secret Service on Linux (falls back to memory when there's none, e.g. a headless box).
+# A second launch (a clicked link on Linux/Windows) hands its URL to the running app and exits.
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6", features = ["apple-native"] }
 

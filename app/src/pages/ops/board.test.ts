@@ -1,172 +1,214 @@
 import { describe, expect, it } from "vitest";
 import {
-  addDays,
-  columnIndexOf,
-  daysUntil,
-  dueState,
+  actionRequest,
+  actionsFor,
+  buildCards,
+  buildLanes,
   filterCards,
-  groupByStatus,
-  isOverdue,
-  moveCard,
-  normalise,
-  removeCard,
-  seedBoard,
-  seedCards,
-  stepStatus,
-  storeKey,
+  fmtAge,
+  moveAction,
+  names,
+  NO_FILTER,
   summarise,
-  upsertCard,
+  type OpsCard,
+  type OpsInput,
 } from "./board";
-import type { OpsCard } from "./board";
+import { sampleInput } from "./sample";
+import type { LinkRow } from "./tuesday";
+import { ada, at, DAY, fault, installed, item, link, ncr, NOW, site } from "./testRows";
 
-const TODAY = "2026-10-14";
-const card = (id: string, status: OpsCard["status"], extra: Partial<OpsCard> = {}): OpsCard => ({
-  id,
-  title: id,
-  site: "S",
-  due: TODAY,
-  assignee: "Field tech A",
-  assigneeKind: "human",
-  status,
-  ...extra,
+const input = (p: Partial<OpsInput> = {}): OpsInput => ({
+  sites: [site("s1", "SITE-A"), site("s2", "SITE-B")],
+  faults: [],
+  ncrs: [],
+  installed: [],
+  commissionings: [],
+  links: [],
+  people: [ada],
+  agents: [],
+  ...p,
 });
+const ME = { email: "ada@exowatt.com", personId: "p-ada" };
+const cards = (p: Partial<OpsInput> = {}) => buildCards(input(p), ME, NOW);
+const byKey = (cs: OpsCard[], key: string) => cs.find((c) => c.key === key)!;
 
-describe("dates", () => {
-  it("adds days across month ends and counts days", () => {
-    expect(addDays("2026-10-30", 3)).toBe("2026-11-02");
-    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
-    expect(daysUntil("2026-10-16", TODAY)).toBe(2);
-    expect(daysUntil("2026-10-10", TODAY)).toBe(-4);
+describe("buildCards", () => {
+  it("puts faults, NCRs and Tuesday items in their status columns", () => {
+    const cs = cards({
+      faults: [fault("a"), fault("b", { status: "acknowledged" }), fault("c", { status: "closed", closed_at: at(-2) })],
+      ncrs: [ncr("n1", { status: "review" }), ncr("n2", { status: "dispositioned" })],
+      links: [link("l1", "site", "s1", item(1)), link("l2", "site", "s1", item(2, { status: "blocked" })), link("l3", "site", "s1", item(3, { status: "done" }))],
+    });
+    const col = Object.fromEntries(cs.map((c) => [c.key, c.column]));
+    expect(col).toMatchObject({
+      "fault:a": "new", "fault:b": "in_work", "fault:c": "done",
+      "ncr:n1": "in_work", "ncr:n2": "in_work",
+      "tuesday:s1:node:1": "planned", "tuesday:s1:node:2": "in_work", "tuesday:s1:node:3": "done",
+    });
   });
 
-  it("flags overdue only when before today and not done", () => {
-    expect(isOverdue(card("a", "planned", { due: "2026-10-13" }), TODAY)).toBe(true);
-    expect(isOverdue(card("a", "planned", { due: TODAY }), TODAY)).toBe(false);
-    expect(isOverdue(card("a", "done", { due: "2026-10-01" }), TODAY)).toBe(false);
-    expect(isOverdue(card("a", "planned", { due: "" }), TODAY)).toBe(false);
-    expect(dueState(card("a", "planned", { due: "2026-10-15" }), TODAY)).toBe("soon");
-    expect(dueState(card("a", "planned", { due: "2026-10-30" }), TODAY)).toBe("ok");
-    expect(dueState(card("a", "planned", { due: "" }), TODAY)).toBe("none");
-  });
-});
-
-describe("seed", () => {
-  it("is clearly sample data spread across every column", () => {
-    const b = seedBoard(TODAY);
-    expect(b.v).toBe(1);
-    expect(b.sample).toBe(true);
-    expect(b.cards.length).toBeGreaterThanOrEqual(10);
-    expect(b.cards.length).toBeLessThanOrEqual(14);
-    const g = groupByStatus(b.cards);
-    for (const s of ["planned", "scheduled", "in_progress", "done"] as const) expect(g[s].length).toBeGreaterThan(0);
-    for (const c of b.cards) expect(["Sample site A", "Sample site B", "Austin HQ"]).toContain(c.site);
-    expect(b.cards.some((c) => c.assigneeKind === "robot")).toBe(true);
-    expect(b.cards.some((c) => c.assigneeKind === "human")).toBe(true);
-    expect(b.cards.some((c) => isOverdue(c, TODAY))).toBe(true);
-    expect(new Set(b.cards.map((c) => c.id)).size).toBe(b.cards.length);
+  it("drops work closed more than 30 days ago", () => {
+    const cs = cards({ faults: [fault("old", { status: "closed", closed_at: at(-31) }), fault("new", { status: "closed", closed_at: at(-29) })] });
+    expect(cs.map((c) => c.id)).toEqual(["new"]);
   });
 
-  it("marks DEXI-5 and Go2 as robots", () => {
-    const cs = seedCards(TODAY);
-    expect(cs.filter((c) => /DEXI-5|Go2/.test(c.assignee)).every((c) => c.assigneeKind === "robot")).toBe(true);
-  });
-
-  it("keys the store by tab", () => {
-    expect(storeKey("t-1")).toBe("ops.board/t-1");
-  });
-});
-
-describe("moveCard", () => {
-  const base = [card("a", "planned"), card("b", "planned"), card("c", "scheduled"), card("d", "scheduled")];
-  const col = (cs: OpsCard[], s: OpsCard["status"]) => cs.filter((c) => c.status === s).map((c) => c.id);
-
-  it("moves to the end of another column by default", () => {
-    const out = moveCard(base, "a", "scheduled");
-    expect(col(out, "planned")).toEqual(["b"]);
-    expect(col(out, "scheduled")).toEqual(["c", "d", "a"]);
-    expect(base[0].status).toBe("planned"); // pure
-  });
-
-  it("inserts at an index within the target column", () => {
-    expect(col(moveCard(base, "a", "scheduled", 0), "scheduled")).toEqual(["a", "c", "d"]);
-    expect(col(moveCard(base, "a", "scheduled", 1), "scheduled")).toEqual(["c", "a", "d"]);
-    expect(col(moveCard(base, "a", "scheduled", 99), "scheduled")).toEqual(["c", "d", "a"]);
-  });
-
-  it("reorders within a column and fills an empty column", () => {
-    expect(col(moveCard(base, "d", "scheduled", 0), "scheduled")).toEqual(["d", "c"]);
-    expect(col(moveCard(base, "b", "planned", 0), "planned")).toEqual(["b", "a"]);
-    expect(col(moveCard(base, "c", "done"), "done")).toEqual(["c"]);
-  });
-
-  it("ignores unknown ids", () => {
-    expect(moveCard(base, "zz", "done")).toBe(base);
-  });
-
-  it("finds a drop-before index excluding the moving card", () => {
-    expect(columnIndexOf(base, "scheduled", "d", "a")).toBe(1);
-    expect(columnIndexOf(base, "planned", "b", "a")).toBe(0);
-    expect(columnIndexOf(base, "planned", "zz")).toBeUndefined();
-  });
-
-  it("steps between neighbouring statuses", () => {
-    expect(stepStatus("planned", -1)).toBeNull();
-    expect(stepStatus("planned", 1)).toBe("scheduled");
-    expect(stepStatus("done", 1)).toBeNull();
-  });
-});
-
-describe("edit helpers", () => {
-  it("upserts, re-columns on status change, and removes", () => {
-    const base = [card("a", "planned"), card("b", "done")];
-    expect(upsertCard(base, card("n", "planned")).map((c) => c.id)).toEqual(["a", "b", "n"]);
-    const moved = upsertCard(base, { ...base[0], title: "renamed", status: "done" });
-    expect(moved.filter((c) => c.status === "done").map((c) => c.title)).toEqual(["b", "renamed"]);
-    expect(removeCard(base, "a").map((c) => c.id)).toEqual(["b"]);
-  });
-});
-
-describe("filterCards and summarise", () => {
-  const cs = [
-    card("a", "planned", { site: "X", assigneeKind: "robot", hours: 2, due: "2026-10-01" }),
-    card("b", "planned", { site: "Y", hours: 3 }),
-    card("c", "done", { site: "X", hours: 5 }),
-  ];
-  it("filters by site and assignee type", () => {
-    expect(filterCards(cs, { site: "X", who: "all" }).map((c) => c.id)).toEqual(["a", "c"]);
-    expect(filterCards(cs, { site: "all", who: "robot" }).map((c) => c.id)).toEqual(["a"]);
-    expect(filterCards(cs, { site: "X", who: "human" }).map((c) => c.id)).toEqual(["c"]);
-    expect(filterCards(cs, { site: "all", who: "all" })).toHaveLength(3);
-  });
-  it("summarises open work", () => {
-    expect(summarise(cs, TODAY)).toEqual({ open: 2, overdue: 1, robotHours: 2, humanHours: 3 });
-  });
-});
-
-describe("normalise", () => {
-  it("rejects non-boards", () => {
-    expect(normalise(undefined)).toBeNull();
-    expect(normalise({ v: 2, cards: [] })).toBeNull();
-    expect(normalise({ v: 1 })).toBeNull();
-  });
-  it("repairs and drops bad cards", () => {
-    const out = normalise({
-      v: 1,
-      sample: false,
-      cards: [
-        { id: "a", title: "Hive lens cleaning", status: "weird", assignee: "Go2", due: "soon", hours: "2.5" },
-        { id: "a", title: "Dup id", status: "done" },
-        { title: "" },
-        null,
+  it("rolls Tuesday links up to the site through installs, serials, faults and NCRs", () => {
+    const cs = cards({
+      faults: [fault("f1", { site_id: "s2" })],
+      ncrs: [ncr("n1", { site_id: "s1" })],
+      installed: [installed("ser-1", "s1", at(-5)), installed("ser-1", "s2")],
+      links: [
+        link("l1", "serial", "ser-1", item(1)),
+        link("l2", "fault", "f1", item(2)),
+        link("l3", "ncr", "n1", item(3)),
+        link("l4", "installed_asset", "ia-ser-1-s1", item(4)),
+        link("l5", "lot", "lot-1", item(5)),
       ],
-    })!;
-    expect(out.sample).toBe(false);
-    expect(out.cards).toHaveLength(2);
-    expect(out.cards[0]).toMatchObject({ status: "planned", assigneeKind: "robot", due: "", hours: 2.5, site: "" });
-    expect(out.cards[1].id).not.toBe("a");
+    });
+    const sites = Object.fromEntries(cs.filter((c) => c.kind === "tuesday").map((c) => [c.id, c.siteId]));
+    // the current install (s2) wins over the ended one
+    expect(sites).toEqual({ "node:1": "s2", "node:2": "s2", "node:3": "s1", "node:4": "s1", "node:5": null });
   });
-  it("round-trips the seed", () => {
-    const b = seedBoard(TODAY);
-    expect(normalise(JSON.parse(JSON.stringify(b)))).toEqual(b);
+
+  it("shows one card per Tuesday item and site, and skips inactive, hidden and deleted links", () => {
+    const it1 = item(1);
+    const cs = cards({
+      ncrs: [ncr("n1")],
+      links: [
+        link("l1", "site", "s1", it1),
+        link("l2", "ncr", "n1", it1),
+        link("l3", "site", "s1", item(2), { active: false }),
+        link("l4", "site", "s1", item(3, { state: "hidden" })),
+        link("l5", "site", "s1", item(4, { state: "deleted" })),
+      ],
+    });
+    const t = cs.filter((c) => c.kind === "tuesday");
+    expect(t).toHaveLength(1);
+    expect(t[0].tuesday!.links.map((l) => l.id)).toEqual(["l1", "l2"]);
+  });
+
+  it("marks mine, overdue, owner names and open targets", () => {
+    const cs = cards({
+      faults: [fault("f1", { person_id: "p-ada" })],
+      links: [link("l1", "site", "s1", item(1, { owner_email: "ADA@exowatt.com", end_date: "2026-10-10" })), link("l2", "site", "s1", item(2, { owner_email: "bob@exowatt.com", end_date: "2026-10-20" }))],
+    });
+    const t1 = byKey(cs, "tuesday:s1:node:1");
+    expect([t1.mine, t1.overdue, t1.owner, t1.due]).toEqual([true, true, "Ada Lovelace", "2026-10-10"]);
+    expect(t1.open).toEqual({ kind: "app", params: { url: "https://tuesday.test/s/x/nodes/1" } });
+    const t2 = byKey(cs, "tuesday:s1:node:2");
+    expect([t2.mine, t2.overdue, t2.owner]).toEqual([false, false, "bob"]);
+    const f = byKey(cs, "fault:f1");
+    expect([f.mine, f.owner, f.ageDays]).toEqual([true, "Ada Lovelace", 3]);
+    expect(f.open).toEqual({ kind: "os.entity", params: { type: "fault", id: "f1" } });
+  });
+});
+
+describe("lanes, filters and summary", () => {
+  it("keeps healthy sites, adds a No site lane, and sorts worst first", () => {
+    const cs = cards({ faults: [fault("a", { site_id: "s2", severity: "critical" }), fault("b", { site_id: null })], sites: [site("s1", "SITE-A"), site("s2", "SITE-B"), site("s3", "SITE-C")] });
+    const lanes = buildLanes(cs, input({ sites: [site("s1", "SITE-A"), site("s2", "SITE-B"), site("s3", "SITE-C")] }).sites);
+    expect(lanes.map((l) => [l.id, l.open, l.worst])).toEqual([
+      ["s2", 1, "critical"],
+      ["none", 1, "minor"],
+      ["s1", 0, null],
+      ["s3", 0, null],
+    ]);
+    expect(buildLanes(cs, input().sites, "s1").map((l) => l.id)).toEqual(["s1"]);
+  });
+
+  it("orders columns: worst then oldest; planned by due date", () => {
+    const cs = cards({
+      faults: [fault("young", { occurred_at: at(-1) }), fault("old", { occurred_at: at(-9) }), fault("crit", { severity: "critical", occurred_at: at(0) })],
+      links: [link("l1", "site", "s1", item(1, { end_date: "2026-11-01" })), link("l2", "site", "s1", item(2, { end_date: "2026-10-20" })), link("l3", "site", "s1", item(3))],
+    });
+    const [l] = buildLanes(cs, input().sites, "s1");
+    expect(l.columns.new.map((c) => c.id)).toEqual(["crit", "old", "young"]);
+    expect(l.columns.planned.map((c) => c.id)).toEqual(["node:2", "node:1", "node:3"]);
+  });
+
+  it("filters by kind, severity, mine, site and text", () => {
+    const cs = cards({
+      faults: [fault("a", { severity: "critical" }), fault("b", { severity: "minor", person_id: "p-ada" }), fault("c", { site_id: null })],
+      ncrs: [ncr("n1", { severity: "major" })],
+      links: [link("l1", "site", "s1", item(1, { title: "Lens cleaning" }))],
+    });
+    const ids = (f: Partial<typeof NO_FILTER>) => filterCards(cs, { ...NO_FILTER, ...f }).map((c) => c.id).sort();
+    expect(ids({ kind: "ncr" })).toEqual(["n1"]);
+    expect(ids({ severity: "major" })).toEqual(["a", "n1"]);
+    expect(ids({ severity: "critical" })).toEqual(["a"]);
+    expect(ids({ mine: true })).toEqual(["b"]);
+    expect(ids({ site: "none" })).toEqual(["c"]);
+    expect(ids({ search: "lens" })).toEqual(["node:1"]);
+  });
+
+  it("summarises open work", () => {
+    const cs = cards({
+      faults: [fault("a", { severity: "critical" }), fault("b", { status: "closed", closed_at: at(-1) })],
+      ncrs: [ncr("n1")],
+      links: [link("l1", "site", "s1", item(1, { end_date: "2026-10-01" }))],
+    });
+    expect(summarise(cs)).toEqual({ faults: 1, ncrs: 1, planned: 1, overdue: 1, critical: 1 });
+  });
+
+  it("builds a sample board for signed-out mode", () => {
+    const s = sampleInput(NOW);
+    const lanes = buildLanes(buildCards(s, ME, NOW), s.sites);
+    expect(lanes).toHaveLength(2);
+    expect(lanes.every((l) => l.open > 0)).toBe(true);
+  });
+});
+
+describe("actions", () => {
+  const cs = cards({
+    faults: [fault("f1"), fault("f2", { status: "acknowledged" }), fault("f3", { status: "closed", closed_at: at(-1) })],
+    ncrs: [ncr("n1"), ncr("n2", { status: "dispositioned", disposition: "rework" })],
+    links: [link("l1", "site", "s1", item(1)), link("l2", "fault", "f1", item(1)), link("l3", "site", "s1", item(9, { kind: "task" }))],
+  });
+  const c = (k: string) => byKey(cs, k);
+
+  it("offers only what the server can do", () => {
+    expect(actionsFor(c("fault:f1"), false)).toEqual(["ack", "close"]);
+    expect(actionsFor(c("fault:f2"), false)).toEqual(["close"]);
+    expect(actionsFor(c("fault:f3"), false)).toEqual([]);
+    expect(actionsFor(c("ncr:n1"), false)).toEqual(["disposition"]);
+    expect(actionsFor(c("ncr:n2"), false)).toEqual(["close"]);
+    expect(actionsFor(c("tuesday:s1:node:1"), false)).toEqual([]);
+    expect(actionsFor(c("tuesday:s1:node:1"), true)).toEqual(["start", "finish"]);
+    expect(actionsFor(c("tuesday:s1:task:9"), true)).toEqual([]);
+  });
+
+  it("builds the write and its optimistic rows", () => {
+    const ack = actionRequest(c("fault:f1"), "ack", {}, "2026-10-15T12:00:00Z");
+    expect(ack).toMatchObject({ method: "POST", path: "/faults/f1/acknowledge" });
+    expect(ack.optimistic[0]).toMatchObject({ type: "faults", row: { id: "f1", status: "acknowledged", acknowledged_at: "2026-10-15T12:00:00Z" } });
+
+    expect(() => actionRequest(c("ncr:n1"), "disposition")).toThrow(/disposition must be/);
+    const disp = actionRequest(c("ncr:n1"), "disposition", { disposition: "scrap", note: "cracked" });
+    expect(disp).toMatchObject({ path: "/ncrs/n1/disposition", body: { disposition: "scrap", note: "cracked" } });
+    expect(disp.optimistic[0]).toMatchObject({ row: { status: "dispositioned", disposition: "scrap" } });
+
+    const done = actionRequest(c("tuesday:s1:node:1"), "finish");
+    expect(done).toMatchObject({ method: "PATCH", path: "/tuesday/items/node/1", body: { status: "done" } });
+    // both links to item 1 at this site update together
+    expect(done.optimistic.map((o) => ("row" in o ? (o.row as unknown as LinkRow).snapshot.status : null))).toEqual(["done", "done"]);
+    expect(() => actionRequest(c("fault:f1"), "finish")).toThrow(/does not apply/);
+  });
+
+  it("maps column moves to actions", () => {
+    expect(moveAction(c("fault:f1"), "in_work")).toBe("ack");
+    expect(moveAction(c("fault:f1"), "planned")).toBeNull();
+    expect(moveAction(c("ncr:n2"), "done")).toBe("close");
+    expect(moveAction(c("tuesday:s1:node:1"), "in_work")).toBe("start");
+  });
+
+  it("formats ages", () => {
+    expect(fmtAge(NOW - 30 * 60_000, NOW)).toBe("just now");
+    expect(fmtAge(NOW - 5 * 3_600_000, NOW)).toBe("5h");
+    expect(fmtAge(NOW - 3 * DAY, NOW)).toBe("3d");
+  });
+
+  it("names people with no display name by their email", () => {
+    const n = names([{ ...ada, name: "" }], []);
+    expect([n.person(ada.id), n.email("ADA@exowatt.com"), n.email("x@y.z"), n.person(null)]).toEqual(["ada", "ada", "x", null]);
   });
 });

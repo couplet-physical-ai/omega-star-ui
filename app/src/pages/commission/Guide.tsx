@@ -85,7 +85,7 @@ const TROUBLE: { code: string; what: string; fix: string }[] = [
   { code: "bad_qr", what: "The code isn't a P3 label (or a part of it is malformed).", fix: "The page names the part that's wrong. Rescan, or paste it exactly as printed." },
   { code: "not_found (404)", what: "Omegastar has no provisioning for this serial.", fix: "Plan the unit in Omegastar first (site, slot, OPC UA endpoint), then scan again." },
   { code: "qr_mismatch (409)", what: "The QR names a different serial than the provisioning.", fix: "Scan the label on this unit; check the label wasn't swapped." },
-  { code: "unauthorized · auth_failed (401)", what: "A key or the site login was refused.", fix: "Paste a fresh Omegastar key, or check the site email and password (or exwk_ key) in Settings › Connections." },
+  { code: "unauthorized · auth_failed (401)", what: "A key or the site login was refused.", fix: "Sign in to Omegastar again (Settings › Account) or paste a fresh key, or check the site email and password (or exwk_ key) in Settings › Connections." },
   { code: "tls", what: "The site's certificate is self-signed.", fix: "Turn on Accept the site's self-signed certificate (that host only)." },
   { code: "timeout · unreachable", what: "No answer from Omegastar or the site.", fix: "Omegastar needs the office network or VPN; the site needs its allowlist or LAN. Then Retry." },
   { code: "wrong_site", what: "The unit belongs to another site than the EMS in Settings.", fix: "Point Settings at that site's EMS, or fix the unit's site in Omegastar." },
