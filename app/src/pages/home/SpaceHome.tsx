@@ -169,7 +169,7 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
               {(allApps ? [...apps, ...moreApps] : apps).map((a) => (
                 <button key={a.id} className="card home-tile" onClick={() => openApp(a)}>
                   <span className="home-tile-icon">
-                    <Icon name={a.icon} size={18} />
+                    {siteKey(a.url) ? <SiteIcon url={a.url} label={a.title} size={18} className="home-tile-site" /> : <Icon name={a.icon} size={18} />}
                   </span>
                   <span className="home-tile-title">{a.title}</span>
                   <span className="home-tile-desc muted">{a.description}</span>
