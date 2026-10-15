@@ -39,7 +39,8 @@ vi.mock("../../omega/connect", async (orig) => ({
   request: (_svc: string, m: string, p: string, b?: unknown) => server.current!(m, p, b),
 }));
 
-const { actionTo, fetchLive, filterLive, toLiveCards, runAction, DONE_MAX } = await import("./live");
+const { actionTo, boardSentence, columns, fetchLive, filterLive, foldSimBuilds, toLiveCards, runAction, workOrderTitle, DONE_MAX } = await import("./live");
+type LiveCard = import("./live").LiveCard;
 const { opsTools, setOpsLiveCall } = await import("./tools");
 const LiveBoard = (await import("./LiveBoard")).default;
 
@@ -93,6 +94,52 @@ describe("faults and work orders → cards", () => {
   });
 });
 
+describe("the board's columns and words", () => {
+  const card = (over: Partial<LiveCard>): LiveCard => ({
+    id: "x",
+    kind: "work_order",
+    rawId: "x",
+    title: "t",
+    ref: null,
+    sim: true,
+    column: "in_progress",
+    status: "in_progress",
+    site: null,
+    siteName: null,
+    location: null,
+    source: "production",
+    severity: null,
+    code: null,
+    scenario: null,
+    openedAt: new Date(NOW).toISOString(),
+    closedAt: null,
+    actions: [],
+    ...over,
+  });
+
+  it("titles work orders as builds and spots simulated ones", () => {
+    expect(workOrderTitle({ wo_number: "WO-P3-SIM-0006", notes: "Simulated build (is-manufacturing)" })).toBe("Build P3-SIM-0006");
+    expect(workOrderTitle({ wo_number: "WO-000002-N", notes: "Build P3-000001 for SITE-MARFA" })).toBe("Build P3-000001 for SITE-MARFA");
+  });
+
+  it("puts faults that need someone together, and folds many simulated builds", () => {
+    const cs = [
+      card({ id: "f1", kind: "fault", column: "planned", sim: false }),
+      card({ id: "f2", kind: "fault", column: "scheduled" }),
+      ...[1, 2, 3, 4].map((i) => card({ id: `w${i}` })),
+      card({ id: "real", sim: false }),
+    ];
+    const c = columns(cs);
+    expect(c.attention.map((x) => x.id)).toEqual(["f1", "f2"]);
+    const f = foldSimBuilds(c.inProgress);
+    expect(f.cards.map((x) => x.id)).toEqual(["real"]);
+    expect(f.folds[0]).toMatchObject({ label: "4 simulated builds" });
+    expect(foldSimBuilds(c.inProgress.slice(0, 3)).folds).toEqual([]);
+    expect(boardSentence(cs)).toBe("2 faults need attention · 5 builds in progress · 0 done in the last 24 h");
+    expect(boardSentence([])).toBe("no open faults · 0 builds in progress · 0 done in the last 24 h");
+  });
+});
+
 describe("moves are Omegastar's lifecycle actions", () => {
   it("maps a column to the action, and refuses moves the lifecycle doesn't have", async () => {
     const cards = toLiveCards(await fetchLive(fake.call), NOW);
@@ -135,11 +182,18 @@ describe("LiveBoard", () => {
     } as unknown as Parameters<typeof LiveBoard>[0];
     render(<LiveBoard {...props} />);
     expect(await screen.findByText("Live · Omegastar 127.0.0.1:8080")).toBeTruthy();
-    const col = await screen.findByRole("region", { name: "Open column" });
-    await waitFor(() => expect(within(col).getAllByRole("article").length).toBeGreaterThan(0));
-    const button = within(col).getAllByRole("button", { name: /^Acknowledge / })[0];
-    fireEvent.click(button);
+    const col = await screen.findByRole("region", { name: "Needs attention column" });
+    await waitFor(() => expect(within(col).getAllByRole("article").length).toBe(2));
+    expect(screen.getByText(/^2 faults need attention \(2 major or critical\) · 1 build in progress · \d+ done in the last 24 h$/)).toBeTruthy();
+    expect(within(col).getAllByRole("button", { name: /^Acknowledge / })).toHaveLength(1);
+    fireEvent.click(within(col).getByRole("button", { name: /^Acknowledge / }));
     await waitFor(() => expect(fake.posts[0]).toMatch(/\/acknowledge$/));
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Acknowledged column" })).getAllByRole("article").length).toBe(2));
+    await waitFor(() =>
+      expect(within(screen.getByRole("region", { name: "Needs attention column" })).queryAllByRole("button", { name: /^Acknowledge / })).toHaveLength(0),
+    );
+    const done = screen.getByRole("region", { name: "Done column" });
+    expect(within(done).queryAllByRole("article")).toHaveLength(0);
+    fireEvent.click(within(done).getByRole("button", { expanded: false }));
+    expect(within(done).getAllByRole("listitem").length).toBeGreaterThan(0);
   });
 });

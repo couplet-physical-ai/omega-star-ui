@@ -1,15 +1,14 @@
-// The O&M board when Omegastar is connected (./live.ts): faults and work orders in four columns,
-// each card with where it is (site, functional location), who raised it, its scenario when a
-// simulation did, and the moves Omegastar allows (acknowledge, close, start, complete).
+// The O&M board when Omegastar is connected (./live.ts), in three columns: what needs attention
+// (open and acknowledged faults, work not started), what is in progress, and what is done (folded
+// to a count). Cards lead with plain titles and a source icon; simulated work wears a small "sim"
+// tag, and many simulated builds fold into one card. Actions are Omegastar's lifecycle moves.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bot, Clock, FlaskConical, MapPin, RefreshCw, RotateCcw, Settings2, Wrench } from "lucide-react";
+import { AlertTriangle, Bot, ChevronRight, Clock, FlaskConical, MapPin, RefreshCw, RotateCcw, Settings2, User, Wrench, Zap } from "lucide-react";
 import type { ConnectError } from "../../omega/connect";
 import type { Settings } from "../../omega/settings";
 import type { PageProps } from "../types";
-import { STATUSES, type Status } from "./board";
 import {
-  LIVE_LABEL,
   explainLive,
   fetchLive,
   filterLive,
@@ -17,6 +16,9 @@ import {
   omegastarHost,
   runAction,
   sourceLabel,
+  boardSentence,
+  columns,
+  foldSimBuilds,
   subscribeLive,
   toLiveCards,
   type LiveAction,
@@ -39,7 +41,6 @@ export default function LiveBoard({ space, visible, settings }: PageProps & { se
   const [loading, setLoading] = useState(false);
   const [reloads, setReloads] = useState(0);
   const [site, setSite] = useState("");
-  const [source, setSource] = useState("");
   const [kind, setKind] = useState<"" | LiveCard["kind"]>("");
   const [busy, setBusy] = useState<string | null>(null);
   const [actError, setActError] = useState<{ id: string; error: ConnectError } | null>(null);
@@ -66,10 +67,9 @@ export default function LiveBoard({ space, visible, settings }: PageProps & { se
   }, [reloads, host]);
 
   const all = cards ?? [];
-  const shown = useMemo(() => filterLive(all, { kind: kind || null, site: site || null, source: source || null }), [all, kind, site, source]);
+  const shown = useMemo(() => filterLive(all, { kind: kind || null, site: site || null }), [all, kind, site]);
   const sites = useMemo(() => [...new Set(all.map((c) => c.site).filter((s): s is string => !!s))].sort(), [all]);
-  const sources = useMemo(() => [...new Set(all.map((c) => c.source))].sort(), [all]);
-  const open = shown.filter((c) => c.column !== "done");
+  const cols = useMemo(() => columns(shown), [shown]);
 
   const act = async (card: LiveCard, a: LiveAction) => {
     setBusy(card.id);
@@ -91,7 +91,7 @@ export default function LiveBoard({ space, visible, settings }: PageProps & { se
           <div className="ops-head-text">
             <div className="eyebrow">{space.name}</div>
             <h1>O&amp;M board</h1>
-            <p className="sub">Open faults and work orders in Omegastar, raised by the EMS, robots, simulations and people.</p>
+            <p className="sub">{cards ? boardSentence(shown) : "Faults and work orders from Omegastar."}</p>
           </div>
           <div className="ops-head-actions">
             <span className="pill ok">Live · Omegastar {host}</span>
@@ -134,42 +134,28 @@ export default function LiveBoard({ space, visible, settings }: PageProps & { se
               </button>
             ))}
           </div>
-          <label className="ops-filter">
-            <span className="eyebrow">Site</span>
-            <select className="field" aria-label="Filter by site" value={site} onChange={(e) => setSite(e.target.value)}>
-              <option value="">All sites</option>
-              {sites.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ops-filter">
-            <span className="eyebrow">Raised by</span>
-            <select className="field" aria-label="Filter by source" value={source} onChange={(e) => setSource(e.target.value)}>
-              <option value="">Everyone</option>
-              {sources.map((s) => (
-                <option key={s} value={s}>
-                  {sourceLabel(s)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="ops-summary muted">
-            <span>{open.length} open</span>
-            {open.some((c) => c.severity === "critical") && <span className="pill bad">{open.filter((c) => c.severity === "critical").length} critical</span>}
-            {open.some((c) => c.scenario) && <span className="pill warn">{open.filter((c) => c.scenario).length} simulated</span>}
-          </div>
+          {sites.length > 1 && (
+            <label className="ops-filter">
+              <span className="eyebrow">Site</span>
+              <select className="field" aria-label="Filter by site" value={site} onChange={(e) => setSite(e.target.value)}>
+                <option value="">All sites</option>
+                {sites.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         {cards === null && !error ? (
           <div className="card muted">Loading faults and work orders…</div>
         ) : (
-          <div className="ops-cols">
-            {STATUSES.map((status) => (
-              <Column key={status} status={status} cards={shown.filter((c) => c.column === status)} busy={busy} actError={actError} onAct={act} />
-            ))}
+          <div className="ops-cols ops-cols-live">
+            <Column title="Needs attention" dot="planned" cards={cols.attention} empty="Nothing needs attention" busy={busy} actError={actError} onAct={act} />
+            <Column title="In progress" dot="in_progress" cards={cols.inProgress} empty="Nothing in progress" busy={busy} actError={actError} onAct={act} />
+            <Done cards={cols.done} />
           </div>
         )}
       </div>
@@ -178,70 +164,157 @@ export default function LiveBoard({ space, visible, settings }: PageProps & { se
 }
 
 interface ColumnProps {
-  status: Status;
+  title: string;
+  dot: string;
   cards: LiveCard[];
+  empty: string;
   busy: string | null;
   actError: { id: string; error: ConnectError } | null;
   onAct(card: LiveCard, a: LiveAction): void;
 }
 
-function Column({ status, cards, busy, actError, onAct }: ColumnProps) {
+function Column({ title, dot, cards, empty, busy, actError, onAct }: ColumnProps) {
+  const { cards: own, folds } = foldSimBuilds(cards);
   return (
-    <section className="ops-col" aria-label={`${LIVE_LABEL[status]} column`} data-status={status}>
+    <section className="ops-col" aria-label={`${title} column`}>
       <header className="ops-col-head">
-        <span className={`ops-dot ${status}`} />
-        <h2>{LIVE_LABEL[status]}</h2>
+        <span className={`ops-dot ${dot}`} />
+        <h2>{title}</h2>
         <span className="ops-count" aria-label={`${cards.length} cards`}>
           {cards.length}
         </span>
-        {status === "done" && <span className="ops-col-hours muted">last 7 days</span>}
       </header>
       <div className="ops-col-body">
-        {cards.map((c) => (
+        {own.map((c) => (
           <Card key={c.id} card={c} busy={busy === c.id} error={actError?.id === c.id ? actError.error : null} onAct={(a) => onAct(c, a)} />
         ))}
-        {cards.length === 0 && <div className="ops-col-empty">Nothing here</div>}
+        {folds.map((f) => (
+          <Fold key={f.key} label={f.label} cards={f.cards} busy={busy} actError={actError} onAct={onAct} />
+        ))}
+        {cards.length === 0 && <div className="ops-col-empty">{empty}</div>}
       </div>
     </section>
   );
 }
 
+/** Many simulated builds in one column: one card with the count, opening to the builds. */
+function Fold({ label, cards, busy, actError, onAct }: { label: string; cards: LiveCard[] } & Omit<ColumnProps, "title" | "dot" | "cards" | "empty">) {
+  const [open, setOpen] = useState(false);
+  return (
+    <article className="ops-card ops-live ops-fold">
+      <button className="ops-fold-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <ChevronRight className="ops-fold-chev" />
+        <span className="ops-card-title">{label}</span>
+        <span className="ops-sim">sim</span>
+      </button>
+      {open && (
+        <div className="ops-fold-body">
+          {cards.map((c) => (
+            <Card key={c.id} card={c} busy={busy === c.id} error={actError?.id === c.id ? actError.error : null} onAct={(a) => onAct(c, a)} />
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** Done, folded to a count (the last 24 h), opening to a short list. */
+function Done({ cards }: { cards: LiveCard[] }) {
+  const [open, setOpen] = useState(false);
+  const sim = cards.filter((c) => c.sim).length;
+  return (
+    <section className="ops-col ops-done" aria-label="Done column">
+      <header className="ops-col-head">
+        <span className="ops-dot done" />
+        <h2>Done</h2>
+        <span className="ops-count" aria-label={`${cards.length} cards`}>
+          {cards.length}
+        </span>
+        <span className="ops-col-hours muted">last 24 h</span>
+      </header>
+      <div className="ops-col-body">
+        {cards.length === 0 ? (
+          <div className="ops-col-empty">Nothing closed in the last 24 h</div>
+        ) : (
+          <>
+            <button className="ops-done-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+              <ChevronRight className="ops-fold-chev" />
+              {cards.length} closed or finished{sim ? `, ${sim === cards.length ? "all" : sim} simulated` : ""}
+            </button>
+            {open && (
+              <ul className="ops-done-list">
+                {cards.map((c) => (
+                  <li key={c.id}>
+                    <SourceIcon card={c} />
+                    <span className="ops-done-title">{c.title}</span>
+                    {c.sim && <span className="ops-sim">sim</span>}
+                    <span className="muted">{ago(c.closedAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function SourceIcon({ card }: { card: LiveCard }) {
+  const Icon =
+    card.kind === "work_order"
+      ? Wrench
+      : card.source === "robot"
+        ? Bot
+        : card.source === "ems"
+          ? Zap
+          : card.source === "human"
+            ? User
+            : card.source === "sim"
+              ? FlaskConical
+              : AlertTriangle;
+  return (
+    <span className="ops-src" title={sourceLabel(card.source)}>
+      <Icon aria-label={sourceLabel(card.source)} />
+    </span>
+  );
+}
+
 function Card({ card, busy, error, onAct }: { card: LiveCard; busy: boolean; error: ConnectError | null; onAct(a: LiveAction): void }) {
-  const Icon = card.kind === "work_order" ? Wrench : card.source === "robot" || card.source === "sim" ? Bot : AlertTriangle;
   return (
     <article
-      className={`ops-card ops-live${card.column === "done" ? " done" : ""}`}
+      className={`ops-card ops-live${card.status === "acknowledged" ? " acked" : ""}`}
       data-card-id={card.id}
       aria-label={`${card.title}, ${card.site ?? "no site"}`}
     >
-      <div className="ops-card-title">{card.title}</div>
-      <div className="ops-card-meta">
-        {card.site && (
-          <span title={card.siteName ?? undefined}>
-            <MapPin /> <span className="mono">{card.site}</span>
+      <div className="ops-live-title">
+        <SourceIcon card={card} />
+        <span className="ops-card-title">{card.title}</span>
+        {card.sim && (
+          <span className="ops-sim" title={card.scenario ? `Simulated (scenario ${card.scenario})` : "Simulated"}>
+            sim
           </span>
         )}
-        {card.location && <span className="mono ops-fl">{card.location}</span>}
-        <span title={new Date(card.openedAt).toLocaleString()}>
-          <Clock /> {card.column === "done" ? `closed ${ago(card.closedAt)}` : `opened ${ago(card.openedAt)}`}
-        </span>
       </div>
-      <div className="ops-card-foot">
-        <span className="ops-who robot" title="Raised by">
-          <Icon /> {sourceLabel(card.source)}
+      <div className="ops-card-meta">
+        {(card.siteName || card.site) && (
+          <span title={card.site ?? undefined}>
+            <MapPin /> {card.siteName ?? card.site}
+            {card.location && <span className="ops-ref">{card.location}</span>}
+          </span>
+        )}
+        <span title={new Date(card.openedAt).toLocaleString()}>
+          <Clock /> {card.status === "acknowledged" ? "acknowledged · " : ""}
+          {card.kind === "work_order" && card.status === "in_progress" ? "started " : "opened "}
+          {ago(card.openedAt)}
         </span>
-        {card.severity && (
+        {(card.severity === "critical" || card.severity === "major") && (
           <span className="ops-sev" data-sev={card.severity}>
             {card.severity}
           </span>
         )}
-        {card.code && card.kind === "fault" && <span className="ops-tag mono">{card.code}</span>}
-        {card.scenario && (
-          <span className="ops-tag ops-scn" title="Raised by a simulation run (scenario)">
-            <FlaskConical /> {card.scenario}
-          </span>
-        )}
       </div>
+      {card.ref && <div className="ops-ref">{card.ref}</div>}
       {card.actions.length > 0 && (
         <div className="ops-live-acts">
           {card.actions.map((a) => (

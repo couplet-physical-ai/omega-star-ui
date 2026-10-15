@@ -23,9 +23,9 @@ export const LIVE_LABEL: Record<Status, string> = {
   done: "Closed",
 };
 
-/** Closed faults and finished work orders shown in the last column: this recent, at most this many of each. */
-export const DONE_DAYS = 7;
-export const DONE_MAX = 20;
+/** Closed faults and finished work orders kept for the Done count: this recent, at most this many of each. */
+export const DONE_DAYS = 1;
+export const DONE_MAX = 200;
 
 // ---------- the server's shapes (src/areas/quality/faults.rs, src/areas/production/work_orders.rs) ----------
 
@@ -77,7 +77,12 @@ export interface LiveCard {
   id: string;
   kind: "fault" | "work_order";
   rawId: string;
+  /** In plain words: the fault's title, or "Build P3-SIM-0006". */
   title: string;
+  /** The code that goes under the title: the work order number, or the fault code. */
+  ref: string | null;
+  /** Raised by a simulation (a scenario tag, source sim, or a simulated work order). */
+  sim: boolean;
   column: Status;
   /** Omegastar's own status (open, acknowledged, closed; open, in_progress, complete). */
   status: string;
@@ -146,6 +151,8 @@ function faultCard(f: RawFault, s: LiveSnapshot): LiveCard {
     kind: "fault",
     rawId: f.id,
     title: f.title,
+    ref: f.code,
+    sim: !!f.scenario || f.source === "sim",
     column: FAULT_COLUMN[f.status] ?? "planned",
     status: f.status,
     site: site?.code ?? null,
@@ -161,12 +168,20 @@ function faultCard(f: RawFault, s: LiveSnapshot): LiveCard {
   };
 }
 
+/** A work order builds a unit: its notes when they say so ("Build P3-000001 for SITE-MARFA"), else "Build <number>". */
+export function workOrderTitle(w: Pick<RawWorkOrder, "wo_number" | "notes">): string {
+  if (/^build\b/i.test(w.notes)) return w.notes;
+  return `Build ${w.wo_number.replace(/^WO-/, "")}`;
+}
+
 function workOrderCard(w: RawWorkOrder): LiveCard {
   return {
     id: `wo:${w.id}`,
     kind: "work_order",
     rawId: w.id,
-    title: w.notes ? `${w.wo_number} · ${w.notes}` : w.wo_number,
+    title: workOrderTitle(w),
+    ref: w.wo_number,
+    sim: /simulated/i.test(w.notes) || /-SIM-/.test(w.wo_number),
     column: WO_COLUMN[w.status] ?? "planned",
     status: w.status,
     site: null,
@@ -187,7 +202,7 @@ const severityRank = (c: LiveCard) => (c.severity ? SEVERITY.indexOf(c.severity)
 
 /**
  * Omegastar's records as cards: open work first by severity then age, and in the last column only
- * what closed in the last DONE_DAYS days (newest first, at most DONE_MAX faults and DONE_MAX work orders).
+ * what closed in the last DONE_DAYS day(s) (newest first, at most DONE_MAX faults and DONE_MAX work orders).
  */
 export function toLiveCards(s: LiveSnapshot, now = Date.now()): LiveCard[] {
   const all = [...s.faults.map((f) => faultCard(f, s)), ...s.workOrders.map(workOrderCard)];
@@ -216,6 +231,49 @@ export function filterLive(cards: LiveCard[], f: LiveFilter): LiveCard[] {
       (!f.source || c.source === f.source) &&
       (!q || [c.title, c.site ?? "", c.location ?? "", c.code ?? "", c.scenario ?? ""].some((x) => x.toLowerCase().includes(q))),
   );
+}
+
+// ---------- the live board's columns and words ----------
+
+export interface LiveColumns {
+  /** Open and acknowledged faults, and work not started. */
+  attention: LiveCard[];
+  inProgress: LiveCard[];
+  done: LiveCard[];
+}
+
+export function columns(cards: LiveCard[]): LiveColumns {
+  return {
+    attention: cards.filter((c) => c.column === "planned" || c.column === "scheduled"),
+    inProgress: cards.filter((c) => c.column === "in_progress"),
+    done: cards.filter((c) => c.column === "done"),
+  };
+}
+
+/** Simulated builds past this many in one column fold into one card. */
+export const FOLD_AT = 3;
+
+/** A column's cards, with its simulated work orders folded into one group when there are many. */
+export function foldSimBuilds(cards: LiveCard[]): { cards: LiveCard[]; folds: { key: string; label: string; cards: LiveCard[] }[] } {
+  const sims = cards.filter((c) => c.kind === "work_order" && c.sim);
+  if (sims.length <= FOLD_AT) return { cards, folds: [] };
+  return { cards: cards.filter((c) => !sims.includes(c)), folds: [{ key: "sim-builds", label: `${sims.length} simulated builds`, cards: sims }] };
+}
+
+/** "2 faults need attention (1 major) · 1 build in progress · 33 done in the last 24 h" */
+export function boardSentence(cards: LiveCard[]): string {
+  const c = columns(cards);
+  const faults = c.attention.filter((x) => x.kind === "fault");
+  const serious = faults.filter((x) => x.severity === "critical" || x.severity === "major").length;
+  const builds = c.inProgress.length;
+  const parts = [
+    faults.length
+      ? `${faults.length} fault${faults.length === 1 ? " needs" : "s need"} attention${serious ? ` (${serious} major or critical)` : ""}`
+      : "no open faults",
+    `${builds} build${builds === 1 ? "" : "s"} in progress`,
+    `${c.done.length} done in the last 24 h`,
+  ];
+  return parts.join(" · ");
 }
 
 // ---------- actions ----------
