@@ -54,10 +54,10 @@ Agents read and drive a web tab **exactly as any page**: Rust injects `public/we
 op aimed at a web tab to `webtab_op`, which runs it inside the child (`run`, then polled `take`
 through `eval_with_callback`). So `page_snapshot`, `page_text`, `page_click`, `page_type`,
 `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, and
-`jev_run` / `jev_observe` / `jev_act` all work on Slack, Gmail, GitHub, Grafana… with the same refs
+`jev_run` / `jev_observe` / `jev_act` all work on any site (GitHub, Grafana, Slack…) with the same refs
 and the same `tab` argument. `omega_web_open {url}` opens one (reusing an open tab with that url
 unless `new: true`); the person opens them from the field (⌘T: a URL opens, anything else searches
-Google), from Bookmarks, or from the pinned Slack / Gmail / Calendar rows.
+Google) or from Bookmarks.
 
 **Bookmarks** are per space (`space.bookmarks: [{id, title, page, icon?}]`, seeded from
 `catalog/spaces.json` the first time a session meets this build): the space's own pages first (the

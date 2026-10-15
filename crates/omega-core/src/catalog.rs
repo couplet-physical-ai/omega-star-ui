@@ -15,6 +15,8 @@ struct SpacesFile {
     spaces: Vec<CatalogSpace>,
     #[serde(default)]
     pinned_sites: Vec<CatalogBookmark>,
+    #[serde(default)]
+    retired_pinned_sites: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -29,7 +31,7 @@ impl Catalog {
     pub fn from_json(spaces: &str, pages: &str) -> Result<Catalog, serde_json::Error> {
         let s: SpacesFile = serde_json::from_str(spaces)?;
         let p: PagesFile = serde_json::from_str(pages)?;
-        Ok(Catalog { spaces: s.spaces, pages: p.pages, apps: p.apps, pinned_sites: s.pinned_sites })
+        Ok(Catalog { spaces: s.spaces, pages: p.pages, apps: p.apps, pinned_sites: s.pinned_sites, retired_pinned_sites: s.retired_pinned_sites })
     }
 
     /// The catalog this build ships with.
@@ -81,8 +83,10 @@ mod tests {
             let first_site = s.bookmarks.iter().position(|b| b.kind == "web").unwrap_or(s.bookmarks.len());
             assert!(s.bookmarks[first_site..].iter().all(|b| b.kind == "web"), "space {}: pages after sites", s.id);
         }
-        assert_eq!(c.pinned_sites.len(), 3);
         assert!(c.pinned_sites.iter().all(|b| b.kind == "web" && b.title.is_some()));
+        assert!(c.retired_pinned_sites.iter().all(|u| u.starts_with("http")));
+        // A site can't be pinned and retired at once.
+        assert!(c.pinned_sites.iter().all(|b| !c.retired_pinned_sites.iter().any(|u| Some(u) == b.params.as_ref().and_then(|p| p.get("url")))));
         assert!(c.spaces.iter().any(|s| s.id == "rnd") && c.spaces.iter().any(|s| s.id == "manufacturing"));
     }
 }

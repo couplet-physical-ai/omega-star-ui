@@ -1,0 +1,186 @@
+{
+  "description": "session_reconcile unpins the sites an older build seeded into every space (the catalog's retiredPinnedSites: Slack, Gmail, Calendar): pinned web tabs on those exact URLs go from every space (and from the reopen list), their children are re-parented and the active tab moves to a neighbour. A site the person pinned themselves, and a Calendar tab that is only one of today's tabs, stay. A second pass changes nothing.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://app.slack.com/client/T04RLDLMDB6"
+          }
+        },
+        "space": "procurement",
+        "pinned": true,
+        "title": "Slack"
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/omega-star"
+          }
+        },
+        "space": "procurement",
+        "pinned": true,
+        "title": "Repo",
+        "activate": false
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://mail.google.com/mail/u/0/#inbox"
+          }
+        },
+        "space": "procurement",
+        "pinned": true,
+        "title": "Gmail",
+        "activate": false
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://calendar.google.com/calendar/u/0/r/week"
+          }
+        },
+        "space": "procurement",
+        "activate": false
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://calendar.google.com/calendar/u/0/r/week"
+          }
+        },
+        "space": "manufacturing",
+        "pinned": true,
+        "title": "Calendar"
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        },
+        "space": "procurement",
+        "parent": "$0",
+        "activate": false
+      }
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "$2"
+      },
+      "expect": {
+        "closed": [
+          {
+            "tab": {
+              "id": "$2"
+            },
+            "space": "procurement",
+            "pinned": true,
+            "index": 3
+          }
+        ]
+      }
+    },
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0",
+              "$1"
+            ],
+            "tabs": [
+              "$3",
+              "$5"
+            ],
+            "activeTab": "$1"
+          },
+          "manufacturing": {
+            "pinned": [
+              "@manufacturing.pinned.0"
+            ],
+            "activeTab": "@manufacturing.pinned.0"
+          }
+        },
+        "tabsById": {
+          "$0": "$absent",
+          "$2": "$absent",
+          "$4": "$absent",
+          "$1": {
+            "title": "Repo"
+          },
+          "$3": {
+            "title": "calendar.google.com"
+          },
+          "$5": {
+            "parent": null
+          }
+        },
+        "closed": []
+      }
+    },
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0",
+              "$1"
+            ],
+            "tabs": [
+              "$3",
+              "$5"
+            ],
+            "activeTab": "$1"
+          },
+          "manufacturing": {
+            "pinned": [
+              "@manufacturing.pinned.0"
+            ],
+            "activeTab": "@manufacturing.pinned.0"
+          }
+        },
+        "tabsById": {
+          "$0": "$absent",
+          "$2": "$absent",
+          "$4": "$absent",
+          "$1": {
+            "title": "Repo"
+          },
+          "$3": {
+            "title": "calendar.google.com"
+          },
+          "$5": {
+            "parent": null
+          }
+        },
+        "closed": []
+      }
+    }
+  ]
+}

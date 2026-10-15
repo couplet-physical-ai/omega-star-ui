@@ -19,6 +19,7 @@ const fullCatalog: Catalog = {
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
   pinnedSites: (spacesJson as { pinnedSites?: Catalog["pinnedSites"] }).pinnedSites ?? [],
+  retiredPinnedSites: (spacesJson as { retiredPinnedSites?: string[] }).retiredPinnedSites ?? [],
 };
 /** What this build offers: the web build (omega/platform.ts) leaves out the EMS pages and Orb. */
 export const catalog: Catalog = isWebDeploy ? webCatalog(fullCatalog) : fullCatalog;
