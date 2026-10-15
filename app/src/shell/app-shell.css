@@ -2,13 +2,22 @@
    row, the gutters), and the page sits on it as one sheet of paper, as in Copper and Arc. */
 .shell {
   --gap: 8px;
-  --side-bg: color-mix(in srgb, var(--tint) var(--side-mix), var(--bg));
+  /* Settings › Appearance: the space's colour (tint → --side-mix), toned towards black or white
+     (--tone-c / --tone-p), with optional grain (--grain). */
+  --side-base: color-mix(in srgb, var(--tint) var(--side-mix), var(--bg));
+  --side-bg: color-mix(in srgb, var(--tone-c, #000) var(--tone-p, 0%), var(--side-base));
   display: flex;
   height: 100%;
   min-height: 0;
-  background: var(--side-bg);
+  background-color: var(--side-bg);
+  background-image: var(--grain, none);
   transition: background-color var(--dur-3) var(--ease);
 }
+
+/* macOS glass: the window is transparent over an NSVisualEffectView (src-tauri/src/glass.rs), so
+   the chrome lets the blur through at --glass-a; the page, panels, menus and dialogs stay opaque. */
+:root[data-glass="on"], :root[data-glass="on"] body, :root[data-glass="on"] #root { background: transparent; }
+:root[data-glass="on"] .shell { background-color: color-mix(in srgb, var(--side-bg) var(--glass-a, 60%), transparent); }
 :root[data-density="compact"] .shell { --gap: 6px; }
 .shell .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 

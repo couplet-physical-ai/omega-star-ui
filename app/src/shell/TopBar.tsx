@@ -8,6 +8,7 @@ import { activeSpace, isMac, modKey, orderedTabs } from "./session";
 import type { Actions } from "./actions";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { AccountPill } from "./AccountPill";
+import { UpdateToolbarPill } from "./updates/UpdatePill";
 
 const RowTab = memo(function RowTab({
   tab, on, pinned, actions, onContextMenu,
@@ -71,6 +72,7 @@ export function TopBar({
           <Plus />
         </button>
       </div>
+      <UpdateToolbarPill color={sp.color} />
       <button className="btn ghost icon" title={`Jump to a tab (${modKey}K)`} aria-label="Search" onClick={() => actions.palette("switch")}>
         <Search />
       </button>

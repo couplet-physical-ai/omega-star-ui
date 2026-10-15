@@ -209,6 +209,9 @@ pub fn doing(name: &str, args: &Value) -> String {
         "omega_tab_close" => "Closing a tab".into(),
         "omega_settings_get" => "Reading settings".into(),
         "omega_settings_set" => "Changing settings".into(),
+        "omega_update_status" => "Reading the update status".into(),
+        "omega_update_check" => "Checking for an update".into(),
+        "omega_update_install" => "Installing an update".into(),
         "canvas_read" => "Reading the canvas".into(),
         "canvas_apply" => {
             let ops = args.get("ops").and_then(Value::as_array).map_or(0, Vec::len);

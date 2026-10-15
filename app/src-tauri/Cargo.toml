@@ -20,7 +20,10 @@ omega-core.workspace = true
 omega-mcp.workspace = true
 omega-agent.workspace = true
 omega-data.workspace = true
-tauri = { version = "2", features = [] }
+omega-update.workspace = true
+omega-account.workspace = true
+# macos-private-api: a transparent window on macOS, for Settings › Appearance › Glass (src/glass.rs).
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
 # omegastar://open/{type}/{id} links from the Omegastar web cards (src/deep_link.rs).
 tauri-plugin-deep-link = "2"

@@ -29,20 +29,24 @@
 @keyframes side-in-right { from { transform: translateX(14px); opacity: 0.3; } }
 @keyframes side-in-left { from { transform: translateX(-14px); opacity: 0.3; } }
 
-/* the space's name, at the foot above its chips */
-.space-title { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 30px; padding: 0 4px; }
-.space-title .name {
-  font-weight: 700; font-size: 14.5px; letter-spacing: -0.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+/* The Spaces Manager (above the account row at the foot): every space as a row like a tab, its
+   icon and name; names wrap rather than being cut short. The active space is lit in its colour. */
+.spaces-manager {
+  display: flex; flex-direction: column; min-width: 0;
+  max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
 }
-.lifecycle, .space-glyph {
-  flex: none; display: inline-grid; place-items: center;
-  height: 20px; min-width: 24px; padding: 0 6px; border-radius: 6px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
-  background: var(--tint); color: var(--tint-ink);
-  transition: background-color var(--dur-3) var(--ease);
+.spaces-manager::-webkit-scrollbar { display: none; }
+.tab.space-row { height: auto; min-height: var(--row-h); padding-top: 5px; padding-bottom: 5px; align-items: flex-start; }
+.tab.space-row .ti { margin-top: 2px; }
+.tab.space-row .tt { white-space: normal; overflow-wrap: break-word; line-height: 1.35; }
+.tab.space-row.on .ti { color: var(--space-c, var(--tint)); }
+.tab.space-row.on::before {
+  content: ""; position: absolute; left: 3px; top: 7px; bottom: 7px; width: 3px; border-radius: 2px;
+  background: var(--space-c, var(--tint));
 }
-.space-glyph { padding: 0; min-width: 20px; }
+.tab.space-row.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.tab.space-row.add { color: var(--ink-3); font-weight: 400; }
+.tab.space-row.add:hover { color: var(--ink); }
 
 /* the one field */
 .field-button {
@@ -145,45 +149,17 @@
 .tab.drop-before::before { left: 6px; right: 6px; top: -2px; height: 2px; }
 .tab.drop-after::after { left: 6px; right: 6px; bottom: -2px; height: 2px; }
 
-/* foot: spaces and settings */
+/* foot: the Spaces Manager, then the account row (with Settings) at the very bottom */
 .side-foot {
   flex: none;
   display: flex; flex-direction: column; gap: 8px;
-  padding: 12px 10px 14px 12px;
+  padding: 8px 8px 12px 10px;
   position: relative;
 }
-.foot-row { display: flex; align-items: center; gap: 4px; }
 .side-foot::before {
   content: ""; position: absolute; left: 10px; right: 10px; top: 0;
   height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-.chips {
-  position: relative;
-  display: flex; gap: 4px; flex: 1; min-width: 0;
-  overflow-x: auto; scrollbar-width: none;
-}
-.chips::-webkit-scrollbar { display: none; }
-.chip {
-  position: relative; z-index: 1;
-  width: 34px; height: 34px; flex: none; border-radius: var(--r-md); border: 0; background: transparent;
-  display: grid; place-items: center; color: var(--ink-2);
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
-}
-.chip:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.chip:active { transform: scale(0.94); }
-.chip.on, .chip.on:hover { background: transparent; color: var(--tint-ink); }
-.chip.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.chip.add { color: var(--ink-3); }
-/* the active space's swatch slides between chips */
-.chip-indicator {
-  position: absolute; left: 0; top: 0; width: 34px; height: 34px; border-radius: var(--r-md);
-  background: var(--chip-c, var(--tint));
-  transform: translateX(var(--chip-x, 0));
-  transition: transform var(--dur-3) var(--ease), background-color var(--dur-3) var(--ease);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--chip-c, var(--tint)) 40%, transparent);
-  pointer-events: none;
-}
-
 /* the right edge: drag to resize the column */
 .side-edge {
   position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 4; cursor: col-resize;

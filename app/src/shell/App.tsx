@@ -16,6 +16,7 @@ import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { isDesktop } from "../omega";
 import { listenDeepLinks, openEntity } from "./deepLink";
+import { UpdateCorner } from "./updates/UpdatePill";
 
 // Dialogs nobody needs for the first paint load on first use.
 const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
@@ -254,6 +255,7 @@ export function App() {
         </div>
       </div>
 
+      {column && session.sidebarHidden && <UpdateCorner color={sp.color} />}
       {palette && <Palette mode={palette} session={session} commands={commands} onClose={() => setPalette(null)} />}
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
       {dialog?.kind === "space" && (

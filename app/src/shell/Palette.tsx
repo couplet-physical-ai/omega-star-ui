@@ -311,7 +311,8 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
     out.push({
       id: `space:${s.id}`,
       title: s.name,
-      hint: s.lifecycle ? `Lifecycle ${s.lifecycle}` : "Space",
+      // The catalog's short name ("Build"), never the lifecycle number.
+      hint: catalog.spaces.find((c) => c.id === s.id)?.short ?? "Space",
       keys: i < 9 ? `Ctrl+Alt+${i + 1}` : undefined,
       icon: s.icon,
       group: "Spaces",

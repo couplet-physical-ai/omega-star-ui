@@ -43,8 +43,19 @@ export interface ExtOverlay {
 export interface ExtSettingsSection {
   id: string;
   title: string;
-  order: number; // Account 5, Look 10, Intelligence 20, Agents 30, Jev 40, Cloud 50, Keyboard 90, …
+  /** Order inside its group (and across groups for ungrouped sections). */
+  order: number;
   component: ComponentType;
+  /** The rail's header it sits under (settings/SettingsDialog.tsx › SETTINGS_GROUPS, in that order). */
+  group?: string;
+  /** The rail's icon. */
+  icon?: ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>;
+  /** What the section is for, in a line under its title. */
+  blurb?: string;
+  /** Other words people use for it (the rail's search). */
+  keywords?: string[];
+  /** Other ids that open it (`omega:open-settings` {section}). */
+  aliases?: string[];
 }
 
 const reg = {

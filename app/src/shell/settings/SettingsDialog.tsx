@@ -1,65 +1,156 @@
-// The Settings dialog frame: a list of the registered sections (../extensions
-// registerSettingsSection, in `order`) and the chosen one's body. Look (10) and Keyboard (90)
-// are the shell's; Intelligence, Agents, Jev and Cloud come from the agent feature.
+// The Settings window, organised like Copper's: a rail on the left with a search field and the
+// sections under group headers (General, Workspace, AI & agents, Data & sync, Omega Star), each
+// with its icon; on the right the chosen section under its title and a line saying what it is
+// for. Sections register through ../extensions registerSettingsSection (see ./index.ts) with a
+// group, icon, blurb and search words. `omega:open-settings` {section} opens one by id or alias.
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Search, X } from "lucide-react";
 import { omega } from "../../omega";
-import { useExtensions } from "../extensions";
+import { useExtensions, type ExtSettingsSection } from "../extensions";
 import { Scrim } from "../Menus";
 import "./settings.css";
 
+/** The rail's groups, in order (Copper: Browsing, AI & agents, Data & privacy, Copper). */
+export const SETTINGS_GROUPS = ["General", "Workspace", "AI & agents", "Data & sync", "Omega Star"] as const;
+
+export interface SectionGroup {
+  group: string;
+  sections: ExtSettingsSection[];
+}
+
+/** Sections under their headers: known groups in SETTINGS_GROUPS order, then any others (and
+ * ungrouped sections under "More"), each sorted by `order`. */
+export function groupSections(sections: ExtSettingsSection[]): SectionGroup[] {
+  const by = new Map<string, ExtSettingsSection[]>();
+  for (const s of [...sections].sort((a, b) => a.order - b.order)) {
+    const g = s.group ?? "More";
+    by.set(g, [...(by.get(g) ?? []), s]);
+  }
+  const known = SETTINGS_GROUPS.filter((g) => by.has(g)).map((g) => ({ group: g as string, sections: by.get(g)! }));
+  const rest = [...by.keys()].filter((g) => !(SETTINGS_GROUPS as readonly string[]).includes(g)).map((g) => ({ group: g, sections: by.get(g)! }));
+  return [...known, ...rest];
+}
+
+/** A section by id or alias ("appearance" opens Look). */
+export function resolveSection(sections: ExtSettingsSection[], id: string | undefined): ExtSettingsSection | undefined {
+  if (!id) return undefined;
+  const k = id.toLowerCase();
+  return sections.find((s) => s.id === k) ?? sections.find((s) => s.aliases?.includes(k));
+}
+
+const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
+
+/** The rail's search: every word must appear in the title, blurb, group or search words. */
+export function matchSections(sections: ExtSettingsSection[], query: string): ExtSettingsSection[] {
+  const words = norm(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return sections;
+  return sections.filter((s) => {
+    const hay = norm([s.title, s.blurb ?? "", s.group ?? "", ...(s.keywords ?? [])].join(" "));
+    return words.every((w) => hay.includes(w));
+  });
+}
+
 export function SettingsDialog({ onClose, initial }: { onClose(): void; initial?: string }) {
   const ext = useExtensions();
-  const sections = [...ext.sections].sort((a, b) => a.order - b.order);
-  const [current, setCurrent] = useState(initial ?? sections[0]?.id ?? "");
-  const shown = sections.find((s) => s.id === current) ?? sections[0];
+  const groups = useMemo(() => groupSections(ext.sections), [ext.sections, ext.sections.length]);
+  const flat = groups.flatMap((g) => g.sections);
+  const [current, setCurrent] = useState(initial ?? flat[0]?.id ?? "");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    if (initial) setCurrent(initial);
+  }, [initial]);
+  const shown = resolveSection(flat, current) ?? flat[0];
+  const matches = useMemo(() => new Set(matchSections(flat, query).map((s) => s.id)), [flat, query]);
+  const visible = groups.map((g) => ({ ...g, sections: g.sections.filter((s) => matches.has(s.id)) })).filter((g) => g.sections.length);
+  const visibleFlat = visible.flatMap((g) => g.sections);
+  const scroll = useRef<HTMLDivElement>(null);
+
+  const open = (id: string) => {
+    setCurrent(id);
+    scroll.current?.scrollTo?.({ top: 0 });
+  };
+  // While searching, the first match is shown; ↑/↓ walk the rail, Return opens.
+  useEffect(() => {
+    if (query && visibleFlat.length && !visibleFlat.some((s) => s.id === shown?.id)) setCurrent(visibleFlat[0].id);
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const step = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const list = visibleFlat.length ? visibleFlat : flat;
+    const i = list.findIndex((s) => s.id === shown?.id);
+    const next = list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length];
+    if (next) open(next.id);
+  };
+
   return (
     <Scrim onClose={onClose}>
       <div className="dialog settings-dialog" role="dialog" aria-label="Settings">
-        <div className="dialog-head">
-          <img className="dialog-mark" src="/brand/mark-192.png" alt="" draggable={false} />
-          <div>
+        <aside className="settings-rail">
+          <div className="settings-rail-head">
+            <img className="dialog-mark" src="/brand/mark-192.png" alt="" draggable={false} />
             <h2>Settings</h2>
-            <p className="muted">Omega Star {omega.isDesktop ? "desktop" : "in a browser (settings stay in this browser; keys only until you close it)"}.</p>
           </div>
-        </div>
-        <div className="settings-body">
-          <nav className="settings-nav" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
-            {sections.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                role="tab"
-                aria-selected={s.id === shown?.id}
-                className={s.id === shown?.id ? "on" : ""}
-                onClick={() => setCurrent(s.id)}
-              >
-                {s.title}
-              </button>
+          <label className="settings-search">
+            <Search size={13} aria-hidden />
+            <input
+              type="search"
+              placeholder="Search settings"
+              aria-label="Search settings"
+              spellCheck={false}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                step(e);
+                if (e.key === "Escape" && query) {
+                  e.stopPropagation();
+                  e.nativeEvent.stopImmediatePropagation();
+                  setQuery("");
+                }
+              }}
+            />
+          </label>
+          <nav className="settings-nav" role="tablist" aria-label="Settings sections" aria-orientation="vertical" onKeyDown={step}>
+            {visible.map((g) => (
+              <div key={g.group} className="settings-group" role="presentation">
+                <div className="settings-group-title" role="presentation">
+                  {g.group}
+                </div>
+                {g.sections.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    data-section={s.id}
+                    aria-selected={s.id === shown?.id}
+                    tabIndex={s.id === shown?.id ? 0 : -1}
+                    className={s.id === shown?.id ? "on" : ""}
+                    onClick={() => open(s.id)}
+                  >
+                    {s.icon ? <s.icon size={15} strokeWidth={1.75} aria-hidden /> : <span className="settings-nav-dot" aria-hidden />}
+                    <span>{s.title}</span>
+                  </button>
+                ))}
+              </div>
             ))}
+            {!visible.length && <p className="settings-none">Nothing matches “{query.trim()}”.</p>}
           </nav>
-          <section className="settings-section" role="tabpanel" aria-label={shown?.title}>
-            {shown && (
-              <>
-                <h3>{shown.title}</h3>
-                <shown.component />
-              </>
-            )}
-            {!omega.isDesktop && shown?.id === "look" && (
-              <>
-                <h3>Reset</h3>
-                <button className="btn" onClick={() => confirm("Forget every tab and space in this browser?") && omega.resetLocal()}>
-                  Start over with the default spaces
-                </button>
-              </>
-            )}
-          </section>
-        </div>
-        <div className="actions">
-          <button className="btn primary" onClick={onClose}>
-            Done
-          </button>
-        </div>
+          <p className="settings-rail-foot muted">{omega.isDesktop ? "Saved as you change them." : "In a browser: settings stay in this browser."}</p>
+        </aside>
+        <section className="settings-page" role="tabpanel" aria-label={shown?.title}>
+          <header className="settings-page-head">
+            <div>
+              <h2>{shown?.title}</h2>
+              {shown?.blurb && <p className="muted">{shown.blurb}</p>}
+            </div>
+            <button type="button" className="btn icon ghost" title="Close (Esc)" aria-label="Close Settings" onClick={onClose}>
+              <X />
+            </button>
+          </header>
+          <div className="settings-scroll" ref={scroll} key={shown?.id}>
+            {shown && <shown.component />}
+          </div>
+        </section>
       </div>
     </Scrim>
   );

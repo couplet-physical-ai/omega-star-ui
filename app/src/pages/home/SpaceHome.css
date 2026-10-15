@@ -32,9 +32,8 @@
   background: color-mix(in srgb, var(--ink) 4%, var(--panel)); color: var(--ink);
 }
 .home-rail li button:active, .home-rail-dodo:active { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }
-.home-rail-num {
+.home-rail-icon {
   display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px;
-  font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums;
   color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, transparent);
 }
 .home-rail li.on button {
@@ -42,7 +41,7 @@
   border-color: color-mix(in srgb, var(--tint) 55%, transparent);
   background: color-mix(in srgb, var(--tint) 10%, var(--panel));
 }
-.home-rail li.on .home-rail-num { background: var(--tint); color: var(--tint-ink); }
+.home-rail li.on .home-rail-icon { background: var(--tint); color: var(--tint-ink); }
 .home-rail-dodo { padding: 0 var(--s-3); }
 .home-rail-dodo svg { color: var(--tint); }
 .home-rail-dodo.on {
@@ -77,7 +76,6 @@
 }
 .home-badge {
   flex: none; display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--r-xl);
-  font-size: 30px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
   color: var(--tint);
   background: color-mix(in srgb, var(--tint) 13%, var(--panel));
   border: 1px solid color-mix(in srgb, var(--tint) 35%, transparent);

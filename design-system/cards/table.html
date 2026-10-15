@@ -1,0 +1,114 @@
+<!-- @dsCard group="Data" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table and sheet grid · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .ds-tablewrap { padding: 0; overflow: hidden; }
+  .ds-tablewrap table.table th:first-child, .ds-tablewrap table.table td:first-child { padding-left: 14px; }
+  .ds-tablewrap table.table th:last-child, .ds-tablewrap table.table td:last-child { padding-right: 14px; }
+  .ds-grid-wrap { padding: 0; overflow: hidden; }
+  .ds-grid-wrap .gc-table { table-layout: fixed; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Table and sheet grid</h1>
+    <p><code>table.table</code>: 13px cells with 8px × 10px padding and <code>--line</code> row rules; header cells are 11px uppercase caps (<code>--tracking-caps</code>) in <code>--ink-2</code>. Rows hover to <code>--hover</code> and select to <code>--accent-soft</code>; <code>.num</code> right-aligns tabular figures, <code>.mono</code> for part numbers. The spreadsheet grid <code>.gc</code> has a 32px <code>.gc-bar</code> (<code>.gc-name</code>, <code>.gc-fx</code>, <code>.gc-formula</code>) over <code>.gc-table</code>: 24px headers on <code>--panel-2</code>, 26px cells, <code>.sel</code> range at 12% red and a 2px red <code>.cursor</code>.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 640px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">table.table</div>
+        <div class="ds-surface ds-tablewrap">
+          <table class="table">
+            <thead><tr><th>Part no.</th><th>Description</th><th>Status</th><th class="num">Qty</th><th>Updated</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">HX-PL-220</td><td>Heat-exchanger plate, 316L</td><td><span class="pill warn"><span class="dot"></span>Low stock</span></td><td class="num">16</td><td class="muted">2 h ago</td></tr>
+              <tr class="is-hover"><td class="mono">TS-SALT-25</td><td>Thermal salt, 25 kg bag</td><td><span class="pill ok"><span class="dot"></span>In stock</span></td><td class="num">1,240</td><td class="muted">Today 09:14</td></tr>
+              <tr class="selected"><td class="mono">PV-MOD-450</td><td>PV module, 450 W bifacial</td><td><span class="pill ok"><span class="dot"></span>In stock</span></td><td class="num">3,612</td><td class="muted">Yesterday</td></tr>
+              <tr><td class="mono">TE-GEN-08</td><td>Thermoelectric generator stack</td><td><span class="pill bad"><span class="dot"></span>Backordered</span></td><td class="num">0</td><td class="muted">Oct 12</td></tr>
+              <tr><td class="mono">CT-INV-60</td><td>Inverter, 60 kW three-phase</td><td><span class="pill ok"><span class="dot"></span>In stock</span></td><td class="num">42</td><td class="muted">Oct 11</td></tr>
+              <tr><td class="mono">IN-WOOL-50</td><td>Mineral wool insulation, 50 mm</td><td><span class="pill warn"><span class="dot"></span>Reorder</span></td><td class="num">88</td><td class="muted">Oct 10</td></tr>
+              <tr><td class="mono">SN-RTD-PT1</td><td>RTD sensor, Pt100, 4-wire</td><td><span class="pill info"><span class="dot"></span>In transit</span></td><td class="num">250</td><td class="muted">Oct 9</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="ds-row"><span class="ds-cap">row 2: .is-hover · row 3: .selected</span></div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Spreadsheet grid (.gc)</div>
+        <div class="ds-surface ds-grid-wrap">
+          <div class="gc">
+            <div class="gc-bar"><span class="gc-name">B4</span><span class="gc-fx">fx</span><span class="gc-formula">=SUM(B1:B3)</span></div>
+            <table class="gc-table">
+              <thead><tr><th class="rowh"></th><th>A</th><th class="sel">B</th><th>C</th><th>D</th><th>E</th></tr></thead>
+              <tbody>
+                <tr><th class="rowh sel">1</th><td>Mojave-1</td><td class="sel num">24</td><td class="num">1,240</td><td>Commissioning</td><td></td></tr>
+                <tr><th class="rowh sel">2</th><td>Kern-3</td><td class="sel num">48</td><td class="num">2,480</td><td>Design review</td><td></td></tr>
+                <tr><th class="rowh sel">3</th><td>Imperial-2</td><td class="sel num">36</td><td class="num">1,860</td><td>Procurement</td><td></td></tr>
+                <tr><th class="rowh sel">4</th><td><strong>Total</strong></td><td class="cursor num">108</td><td class="num">5,580</td><td></td><td></td></tr>
+                <tr><th class="rowh">5</th><td></td><td></td><td></td><td></td><td></td></tr>
+                <tr><th class="rowh">6</th><td></td><td></td><td></td><td></td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ds-row"><span class="ds-cap">B1:B4 selected (td.sel, th.sel) · B4 is the cursor (td.cursor)</span></div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">table.table</div>
+        <div class="ds-surface ds-tablewrap">
+          <table class="table">
+            <thead><tr><th>Part no.</th><th>Description</th><th>Status</th><th class="num">Qty</th><th>Updated</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">HX-PL-220</td><td>Heat-exchanger plate, 316L</td><td><span class="pill warn"><span class="dot"></span>Low stock</span></td><td class="num">16</td><td class="muted">2 h ago</td></tr>
+              <tr class="is-hover"><td class="mono">TS-SALT-25</td><td>Thermal salt, 25 kg bag</td><td><span class="pill ok"><span class="dot"></span>In stock</span></td><td class="num">1,240</td><td class="muted">Today 09:14</td></tr>
+              <tr class="selected"><td class="mono">PV-MOD-450</td><td>PV module, 450 W bifacial</td><td><span class="pill ok"><span class="dot"></span>In stock</span></td><td class="num">3,612</td><td class="muted">Yesterday</td></tr>
+              <tr><td class="mono">TE-GEN-08</td><td>Thermoelectric generator stack</td><td><span class="pill bad"><span class="dot"></span>Backordered</span></td><td class="num">0</td><td class="muted">Oct 12</td></tr>
+              <tr><td class="mono">CT-INV-60</td><td>Inverter, 60 kW three-phase</td><td><span class="pill ok"><span class="dot"></span>In stock</span></td><td class="num">42</td><td class="muted">Oct 11</td></tr>
+              <tr><td class="mono">IN-WOOL-50</td><td>Mineral wool insulation, 50 mm</td><td><span class="pill warn"><span class="dot"></span>Reorder</span></td><td class="num">88</td><td class="muted">Oct 10</td></tr>
+              <tr><td class="mono">SN-RTD-PT1</td><td>RTD sensor, Pt100, 4-wire</td><td><span class="pill info"><span class="dot"></span>In transit</span></td><td class="num">250</td><td class="muted">Oct 9</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="ds-row"><span class="ds-cap">row 2: .is-hover · row 3: .selected</span></div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Spreadsheet grid (.gc)</div>
+        <div class="ds-surface ds-grid-wrap">
+          <div class="gc">
+            <div class="gc-bar"><span class="gc-name">B4</span><span class="gc-fx">fx</span><span class="gc-formula">=SUM(B1:B3)</span></div>
+            <table class="gc-table">
+              <thead><tr><th class="rowh"></th><th>A</th><th class="sel">B</th><th>C</th><th>D</th><th>E</th></tr></thead>
+              <tbody>
+                <tr><th class="rowh sel">1</th><td>Mojave-1</td><td class="sel num">24</td><td class="num">1,240</td><td>Commissioning</td><td></td></tr>
+                <tr><th class="rowh sel">2</th><td>Kern-3</td><td class="sel num">48</td><td class="num">2,480</td><td>Design review</td><td></td></tr>
+                <tr><th class="rowh sel">3</th><td>Imperial-2</td><td class="sel num">36</td><td class="num">1,860</td><td>Procurement</td><td></td></tr>
+                <tr><th class="rowh sel">4</th><td><strong>Total</strong></td><td class="cursor num">108</td><td class="num">5,580</td><td></td><td></td></tr>
+                <tr><th class="rowh">5</th><td></td><td></td><td></td><td></td><td></td></tr>
+                <tr><th class="rowh">6</th><td></td><td></td><td></td><td></td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ds-row"><span class="ds-cap">B1:B4 selected (td.sel, th.sel) · B4 is the cursor (td.cursor)</span></div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "bingo-signin",
+  "description": "The \"Sign in to Bingo\" window (src/account.rs): Bingo's own page, and only there, may hand Omega Star the read key it minted. Exactly one command; nothing else is reachable from a remote origin.",
+  "windows": ["bingo-signin"],
+  "remote": { "urls": ["https://bingo.apps.exowatt.com/*"] },
+  "permissions": ["bingo:allow-signed-in"]
+}

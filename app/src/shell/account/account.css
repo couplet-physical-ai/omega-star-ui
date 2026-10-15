@@ -1,0 +1,53 @@
+/* The account row above the Spaces Manager: who is signed in (or Sign in with Google) on the
+   left, the Settings gear on the far right. */
+.account-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.account-spacer { flex: 1; min-width: 0; }
+
+.account-who, .account-signin {
+  display: flex; align-items: center; gap: 8px; min-width: 0; height: 34px;
+  padding: 0 10px 0 4px; border: 0; border-radius: var(--r-md); background: transparent;
+  color: var(--ink); font-size: var(--fs); text-align: left;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.account-who:hover, .account-who.open { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.account-who:active { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.account-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.account-signin {
+  padding: 0 10px 0 8px; gap: 8px; font-weight: 600; color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  box-shadow: var(--shadow-xs);
+}
+.account-signin span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.account-signin .google-g { flex: none; }
+.account-signin:hover:not(:disabled) { background: var(--panel); border-color: color-mix(in srgb, var(--ink) 18%, transparent); }
+.account-signin:disabled { opacity: 0.6; cursor: default; }
+
+/* the avatar: a round picture, or initials on the space's colour (like the active chip) */
+.avatar {
+  flex: none; display: inline-grid; place-items: center; border-radius: 999px; object-fit: cover;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.avatar.initials {
+  background: var(--space-c, var(--tint)); color: var(--tint-ink);
+  font-weight: 700; letter-spacing: 0.01em; line-height: 1; user-select: none;
+  transition: background-color var(--dur-3) var(--ease);
+}
+
+/* the menu opens upwards from the row */
+.account-menu { min-width: 232px; transform-origin: bottom left; }
+.account-menu-head { display: flex; align-items: center; gap: 10px; padding: 7px 9px 6px; }
+.account-menu-who { min-width: 0; }
+.account-menu-name { font-weight: 650; font-size: var(--fs); overflow-wrap: anywhere; }
+.account-menu-email { color: var(--ink-2); font-size: var(--fs-sm, 12px); overflow-wrap: anywhere; }
+.account-menu .avatar.initials { background: var(--tint); }
+
+/* Settings, at the row's far right */
+.account-settings {
+  width: 30px; height: 30px; flex: none; border-radius: var(--r-md); border: 0; background: transparent;
+  display: grid; place-items: center; color: var(--ink-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.account-settings:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.account-settings:active { background: var(--press); }

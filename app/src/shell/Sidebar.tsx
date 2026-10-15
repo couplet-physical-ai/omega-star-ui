@@ -1,6 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from "react";
-import { PanelLeft, Plus, Search, Settings, X } from "lucide-react";
-import type { Session, Space, SpaceColor, Tab } from "../omega";
+import { PanelLeft, Plus, Search, X } from "lucide-react";
+import type { Session, Space, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
 import { iconForTab } from "./pageMeta";
@@ -8,6 +8,9 @@ import { activeSpace, isMac, modKey, trailDepth } from "./session";
 import type { Actions } from "./actions";
 import { motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
+import { SWATCH } from "./spaceColors";
+import { UpdatePillSlot } from "./updates/UpdatePill";
+import { AccountRow } from "./account/AccountRow";
 import { AccountPill } from "./AccountPill";
 import "./sidebar.css";
 
@@ -95,14 +98,15 @@ const TabRow = memo(function TabRow({
   );
 });
 
-const SpaceChip = memo(function SpaceChip({
+/** One space in the Spaces Manager: a row like a tab (icon and name, wrapping); a tab dropped on it moves there. */
+const SpaceRow = memo(function SpaceRow({
   space, on, actions, onSpaceMenu,
 }: { space: Space; on: boolean; actions: Actions; onSpaceMenu(space: Space, e: MouseEvent): void }) {
   return (
     <button
       role="tab"
       aria-selected={on}
-      className={`chip${on ? " on" : ""}`}
+      className={`tab space-row${on ? " on" : ""}`}
       data-color={space.color}
       title={space.name}
       onClick={() => actions.call("space_select", { id: space.id })}
@@ -119,21 +123,22 @@ const SpaceChip = memo(function SpaceChip({
         if (id) actions.call("tab_move", { id, space: space.id, index: space.tabs.length, pinned: false });
       }}
     >
-      <Icon name={space.icon} size={17} />
+      <Icon name={space.icon} size={15} className="ti" />
+      <span className="tt">{space.name}</span>
     </button>
   );
 });
 
-const CHIP = 34;
-const CHIP_GAP = 4;
 /** Horizontal scroll (a two-finger trackpad swipe) past this many px switches space; one per gesture. */
 const SWIPE_PX = 60;
 /** A pause this long between wheel events ends a gesture (momentum events arrive closer together). */
 const SWIPE_GAP_MS = 220;
-const SWATCH: Record<SpaceColor, string> = {
-  orange: "#ff7212", amber: "#f59e0b", green: "#22a06b", blue: "#3b82f6",
-  purple: "#8b5cf6", pink: "#ec4899", slate: "#64748b", red: "#e11d48",
-};
+/**
+ * After a switch, macOS keeps sending momentum events (shrinking deltas) for seconds. A new swipe
+ * shows as deltas growing well past the smallest since the switch, or reversing; it counts once
+ * this long has passed since the switch.
+ */
+const SWIPE_REARM_MS = 300;
 
 /** The drag handle on the column's right edge: live width through a CSS variable, saved on release. */
 function ResizeEdge() {
@@ -232,16 +237,22 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
   }, [sp.id, si]);
 
   // Arc: a two-finger swipe across the sidebar moves to the next or previous space.
-  const swipe = useRef({ dx: 0, at: 0, fired: false });
+  const swipe = useRef({ dx: 0, at: -Infinity, floor: 0, sign: 0, firedAt: -1 });
   const onWheel = (e: WheelEvent<HTMLElement>) => {
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
     const g = swipe.current;
-    if (e.timeStamp - g.at > SWIPE_GAP_MS) Object.assign(g, { dx: 0, fired: false });
-    g.at = e.timeStamp;
-    if (g.fired) return;
+    const t = e.timeStamp;
+    const abs = Math.abs(e.deltaX);
+    const sign = Math.sign(e.deltaX);
+    const fired = g.firedAt >= 0;
+    const fresh =
+      t - g.at > SWIPE_GAP_MS || (fired && t - g.firedAt > SWIPE_REARM_MS && (sign !== g.sign || abs > g.floor * 2 + 3));
+    if (fresh) Object.assign(g, { dx: 0, firedAt: -1 });
+    Object.assign(g, { at: t, sign, floor: Math.min(g.floor, abs) });
+    if (g.firedAt >= 0) return;
     g.dx += e.deltaX;
     if (Math.abs(g.dx) < SWIPE_PX) return;
-    g.fired = true;
+    Object.assign(g, { firedAt: t, floor: abs });
     const next = session.spaces[si + (g.dx > 0 ? 1 : -1)];
     if (next) actions.call("space_select", { id: next.id });
   };
@@ -257,7 +268,9 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
       aria-label="Tabs"
       onDragEnd={endDrag}
       onWheel={onWheel}
-      style={{ ["--chip-x" as string]: `${Math.max(0, si) * (CHIP + CHIP_GAP)}px`, ["--chip-c" as string]: SWATCH[sp.color] }}
+      // A click stops the trackpad's momentum, so the next swipe starts fresh.
+      onPointerDown={() => Object.assign(swipe.current, { dx: 0, firedAt: -1, at: -Infinity })}
+      style={{ ["--space-c" as string]: SWATCH[sp.color] }}
     >
       <div className={`side-top${isMac ? " mac" : ""}${own ? " own-controls" : ""}`} data-tauri-drag-region="deep">
         <span className="spacer" />
@@ -322,28 +335,21 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
         </div>
       </div>
 
+      <UpdatePillSlot color={sp.color} />
+
       <div className="side-foot">
-        <div className="foot-row">
-          <div className={`space-title ${slide}`} key={sp.id} title={sp.name} onContextMenu={(e) => onSpaceMenu(sp, e)}>
-            {sp.lifecycle ? <span className="lifecycle">{sp.lifecycle}</span> : <span className="space-glyph"><Icon name={sp.icon} size={13} /></span>}
-            <span className="name">{sp.name}</span>
-          </div>
-          <AccountPill />
-          <button className="chip" title={`Settings (${modKey},)`} aria-label="Settings" onClick={() => actions.settings()}>
-            <Settings size={17} />
+        {/* The Spaces Manager: every space as a row (the active one lit), then New space. */}
+        <section className="spaces-manager" role="tablist" aria-label="Spaces Manager" aria-orientation="vertical">
+          {session.spaces.map((s) => (
+            <SpaceRow key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
+          ))}
+          <button className="tab space-row add" onClick={() => actions.newSpace()}>
+            <Plus size={15} className="ti" />
+            <span className="tt">New space</span>
           </button>
-        </div>
-        <div className="foot-row">
-          <div className="chips" role="tablist" aria-label="Spaces">
-            <span className="chip-indicator" aria-hidden />
-            {session.spaces.map((s) => (
-              <SpaceChip key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
-            ))}
-            <button className="chip add" title="New space" aria-label="New space" onClick={() => actions.newSpace()}>
-              <Plus size={17} />
-            </button>
-          </div>
-        </div>
+        </section>
+        {/* At the very bottom: who is signed in (Bingo), Omegastar's sync pill, and Settings on the far right. */}
+        <AccountRow onSettings={() => actions.settings()} extra={<AccountPill />} />
       </div>
       <ResizeEdge />
     </nav>

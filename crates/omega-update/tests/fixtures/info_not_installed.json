@@ -1,0 +1,87 @@
+{
+  "formulae": [],
+  "casks": [
+    {
+      "token": "omega-star",
+      "full_token": "exowatt-exodyne/omega-star/omega-star",
+      "old_tokens": [],
+      "tap": "exowatt-exodyne/omega-star",
+      "name": [
+        "Omega Star"
+      ],
+      "desc": "ExoDyne workspace: spaces, tabs and the P3 lifecycle in one window",
+      "homepage": "https://github.com/Exowatt-ExoDyne/omega-star",
+      "url": "https://github.com/Exowatt-ExoDyne/omega-star/releases/download/v0.2.0/Omega.Star_0.2.0_aarch64.dmg",
+      "url_specs": {
+        "using": "GitHubPrivateReleaseDownloadStrategy"
+      },
+      "version": "0.2.0",
+      "autobump": false,
+      "no_autobump_message": "Private tap: bumped by the release workflow",
+      "skip_livecheck": true,
+      "installed": null,
+      "installed_time": null,
+      "bundle_version": null,
+      "bundle_short_version": null,
+      "outdated": false,
+      "sha256": "3f2a9c1d7b4e8a6f0c5d2e1b9a8f7e6d5c4b3a2918f7e6d5c4b3a29180f1e2d3",
+      "artifacts": [
+        {
+          "uninstall": [
+            {
+              "quit": "com.exowatt.omegastar"
+            }
+          ]
+        },
+        {
+          "app": [
+            "Omega Star.app"
+          ]
+        },
+        {
+          "zap": [
+            {
+              "trash": [
+                "~/Library/Application Support/com.exowatt.omegastar",
+                "~/Library/Caches/com.exowatt.omegastar",
+                "~/Library/Preferences/com.exowatt.omegastar.plist",
+                "~/Library/Saved Application State/com.exowatt.omegastar.savedState",
+                "~/Library/WebKit/com.exowatt.omegastar"
+              ]
+            }
+          ]
+        }
+      ],
+      "caveats": "Omega Star is ad-hoc signed. If macOS refuses to open it the first time,\nright-click it in /Applications and choose Open.\n",
+      "depends_on": {
+        "macos": {
+          ">=": [
+            "12"
+          ]
+        }
+      },
+      "conflicts_with": null,
+      "container": null,
+      "rename": [],
+      "auto_updates": null,
+      "deprecated": false,
+      "deprecation_date": null,
+      "deprecation_reason": null,
+      "deprecation_replacement_formula": null,
+      "deprecation_replacement_cask": null,
+      "deprecate_args": null,
+      "disabled": false,
+      "disable_date": null,
+      "disable_reason": null,
+      "disable_replacement_formula": null,
+      "disable_replacement_cask": null,
+      "disable_args": null,
+      "tap_git_head": "9c1e4b7a2f3d5e6c8b0a1f2e3d4c5b6a7f8e9d0c",
+      "languages": [],
+      "ruby_source_path": "Casks/omega-star.rb",
+      "ruby_source_checksum": {
+        "sha256": "b7e2c4a19f3d8e6a5c0b1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a"
+      }
+    }
+  ]
+}

@@ -8,15 +8,22 @@
 //!
 //! Omegastar (sign-in, the synced mirror, `os_*` commands and events) is [`omegastar`] over
 //! `crates/omega-data`. See docs/omegastar.md.
+//! Updates (the Homebrew cask, the `updates` event, `update_*` commands) are in updates.rs;
+//! Settings › Appearance › Glass (macOS vibrancy behind a transparent window) in glass.rs.
+//! The account (signing in to Bingo, the `account` event, `account_*` commands, the remote
+//! `plugin:bingo|signed_in` hand-off) is in account.rs.
 
+mod account;
 mod agent;
 mod bridge;
 mod commands;
 mod connections;
 mod deep_link;
 mod omegastar;
+mod glass;
 mod secrets;
 mod tools;
+mod updates;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, Weak};
@@ -139,7 +146,7 @@ impl Core {
     }
 
     /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`,
-    /// `omegastarToken`, `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`).
+    /// `omegastarToken`, `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`, `bingoKey`).
     pub fn secret(&self, name: &str) -> Option<String> {
         self.secrets.secret(name)
     }
@@ -396,6 +403,7 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(account::plugin()) // plugin:bingo|signed_in, for the Bingo sign-in window only
         .setup(move |app| {
             let handle = app.handle().clone();
             let dir = data_dir(&handle);
@@ -405,6 +413,22 @@ pub fn run() {
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
             app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
             app.manage(omegastar::setup(app.handle(), &core, &dir)); // Omegastar: sign-in, the mirror
+            app.manage(updates::setup(app.handle(), &core, &dir)); // the Homebrew cask, the update pill
+            app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
+            let settings = core.settings();
+            // Settings › Appearance › Glass and the theme reach the window live (src/glass.rs).
+            let handle = app.handle().clone();
+            let last = std::sync::Mutex::new((settings.appearance.glass, settings.appearance.theme));
+            core.on_settings(move |s| {
+                let now = (s.appearance.glass, s.appearance.theme);
+                let mut l = last.lock().unwrap();
+                if *l != now {
+                    *l = now;
+                    if let Some(w) = handle.get_webview_window("main") {
+                        glass::apply(&w, s);
+                    }
+                }
+            });
             app.manage(core);
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             // The main window is made here, after the state exists, so the page's first
@@ -414,7 +438,9 @@ pub fn run() {
                 if background {
                     config.focus = false;
                 }
-                tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+                glass::prepare(&mut config, &settings);
+                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+                glass::apply(&window, &settings);
             }
             deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
             Ok(())
@@ -451,6 +477,17 @@ pub fn run() {
             connections::omegastar_request,
             connections::site_ems_request,
             connections::connections_reset,
+            updates::update_status,
+            updates::update_check,
+            updates::update_install,
+            updates::update_setup,
+            updates::update_restart,
+            updates::update_snooze,
+            updates::update_open_log,
+            account::account_status,
+            account::account_sign_in,
+            account::account_sign_out,
+            account::account_refresh,
             agent::agent_ask,
             agent::agent_stop,
             agent::agent_new_chat,
