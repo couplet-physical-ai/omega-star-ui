@@ -8,6 +8,7 @@ import { debounce, store } from "../../omega/store";
 import { useStoreReload } from "../../omega/storeEvents";
 import { Icon } from "../../shell/Icon";
 import { openInWindow } from "../embed/embed";
+import { SpaceDashboard } from "./SpaceDashboard";
 import type { PageProps } from "../types";
 import {
   addGoal, appsFor, catalogSpace, editGoal, LIFECYCLE, lifecycles, normalizeGoals, otherApps, otherPages, OWNER_POOL,
@@ -73,6 +74,8 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
             </div>
           </div>
         </header>
+
+        <SpaceDashboard space={space} open={open} />
 
         {isDodo && <Robots />}
 
