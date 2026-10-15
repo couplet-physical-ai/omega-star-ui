@@ -270,6 +270,24 @@ and key (`commission.mode` applies as for Inventory). It opens on the site of th
 - Demo mode (`demo.ts`) answers the same GETs from `fixtures/omegastar-local.json`, a capture of the
   devbox server's two simulated sites (≤ 60 runs each), wearing a Demo badge.
 
+### O&M board, live (`app/src/pages/ops/live.ts`, `LiveBoard.tsx`)
+
+**`ops.board`** shows Omegastar's open work once Settings › Connections has its URL and key (as for
+Inventory); otherwise, and in a browser, it keeps the tab's own board with its sample seed.
+
+| Reads | Cards |
+|---|---|
+| `GET /api/v1/faults?status=open` / `acknowledged` / `closed` (closed: the newest page) | a fault: title, site code, functional location code (`GET /functional-locations/{id}`), source (EMS, robot, sim, person, test), severity, code, scenario, opened/closed |
+| `GET /api/v1/work-orders` | a work order: number and notes, opened/finished |
+| `GET /api/v1/sites` | site codes and names |
+
+- Columns are Omegastar's statuses: Open, Acknowledged, In progress, Closed (the last 7 days, at most
+  20 faults and 20 work orders). Open work sorts by severity, then age.
+- A card moves only along its lifecycle, through its action route: a fault is acknowledged
+  (`POST /faults/{id}/acknowledge`) or closed (`/close`); a work order is started (`/work-orders/{id}/start`)
+  or completed (`/complete`). The buttons on the card and `ops_move` do the same; `ops_add` and
+  `ops_update` refuse while the board is live.
+
 ## The sidebar's foot: the account row and the Spaces Manager
 
 The foot of the sidebar (`app/src/shell/Sidebar.tsx`) has two parts. On top, the **account row**

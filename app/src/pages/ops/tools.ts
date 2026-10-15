@@ -2,6 +2,7 @@
 // stored board. Same data and seed fallback as OpsBoard.tsx (the sample board until cleared).
 
 import { store } from "../../omega/store";
+import { agentApi } from "../../shell/agent/api";
 import type { Tab } from "../../omega/types";
 import { parseDay } from "../deploy/timeline";
 import { TAB_ARG, type PageTool, type ToolContext } from "../tools";
@@ -25,6 +26,7 @@ import {
   type OpsCard,
   type Status,
 } from "./board";
+import { LIVE_LABEL, actionTo, boardSource, explainLive, fetchLive, filterLive, notifyLive, omegastarCall, omegastarHost, runAction, toLiveCards, type Call, type LiveCard } from "./live";
 
 // TAB_ARG note: pages/tools.ts imports this module before its own `export const TAB_ARG` runs
 // (an import cycle), so reading TAB_ARG while this module evaluates throws a TDZ ReferenceError.
@@ -109,13 +111,70 @@ function place(cards: OpsCard[], id: string) {
   return { card: c, column: c.status, index: cards.filter((x) => x.status === c.status).findIndex((x) => x.id === id) };
 }
 
+// ---------- live (Omegastar) ----------
+// With Omegastar in Settings › Connections the board is its faults and work orders (./live.ts):
+// ops_list reads them, ops_move runs the lifecycle action a move means, ops_add and ops_update refuse.
+
+/** For tests: the Omegastar call to use, which also makes the board live. */
+let liveCallOverride: Call | null = null;
+export const setOpsLiveCall = (c: Call | null) => void (liveCallOverride = c);
+
+async function liveSource(): Promise<{ call: Call; server: string } | null> {
+  if (liveCallOverride) return { call: liveCallOverride, server: "test" };
+  const s = await agentApi.settings().catch(() => null);
+  return boardSource(s) === "live" ? { call: omegastarCall, server: omegastarHost(s) } : null;
+}
+
+async function liveCards(call: Call): Promise<LiveCard[]> {
+  try {
+    return toLiveCards(await fetchLive(call));
+  } catch (e) {
+    const err = explainLive(e);
+    throw new Error(`Omegastar: ${err.message} (${err.status ? `${err.status} ` : ""}${err.code})${err.hint ? `. ${err.hint}` : ""}`);
+  }
+}
+
+const LIVE_REFUSAL =
+  "The O&M board is live: its cards are Omegastar's faults and work orders, so they are raised by their producers (the EMS, robots, people) and can only move along their lifecycle with ops_move.";
+
+async function listLive(live: { call: Call; server: string }, args: Record<string, unknown>) {
+  const col = column(args.column);
+  const site = optStr(args.site, "site")?.trim();
+  const cards = filterLive(await liveCards(live.call), { site, search: optStr(args.search, "search") });
+  const open = cards.filter((c) => c.column !== "done");
+  return {
+    source: "omegastar",
+    server: live.server,
+    summary: { open: open.length, critical: open.filter((c) => c.severity === "critical").length, simulated: open.filter((c) => c.scenario).length },
+    columns: STATUSES.filter((s) => !col || s === col).map((s) => ({ column: s, label: LIVE_LABEL[s], cards: cards.filter((c) => c.column === s).map(exportedCard) })),
+  };
+}
+
+async function moveLive(live: { call: Call; server: string }, id: unknown, to: Status) {
+  if (typeof id !== "string" || !id) throw new Error("id is required (a card id from ops_list, e.g. fault:<uuid>)");
+  const card = (await liveCards(live.call)).find((c) => c.id === id || c.rawId === id);
+  if (!card) throw new Error(`no open card ${id} on the live board (see ops_list)`);
+  const action = actionTo(card, to);
+  try {
+    await runAction(live.call, card, action);
+  } catch (e) {
+    const err = explainLive(e);
+    throw new Error(`Omegastar refused ${action.verb}: ${err.message}${err.hint ? `. ${err.hint}` : ""}`);
+  }
+  notifyLive();
+  return { source: "omegastar", server: live.server, card: card.id, did: action.verb, column: to, label: LIVE_LABEL[to] };
+}
+
+const exportedCard = (c: LiveCard) => ({ ...c, columnLabel: LIVE_LABEL[c.column], actions: c.actions.map((a) => ({ verb: a.verb, column: a.to })) });
+
 export const opsTools: PageTool[] = [
   {
     name: "ops_list",
     description:
       "Lists the O&M board: {tab, today, sample (true while it still holds the made-up sample cards), summary {open, overdue, robotHours, humanHours}, " +
       "columns: [{column, label, cards: [{id, title, site, due, assignee, assigneeKind, status, recurrence?, hours?, overdue?}]}]}. " +
-      "Columns in order: planned, scheduled, in_progress, done; card order is the column order. Filter by column, site, assignee or a search over title, site and assignee.",
+      "Columns in order: planned, scheduled, in_progress, done; card order is the column order. Filter by column, site, assignee or a search over title, site and assignee. " +
+      "Live (Omegastar in Settings › Connections): {source: \"omegastar\", summary, columns} where the cards are Omegastar's faults and work orders (id fault:<uuid> or wo:<uuid>, site code, location, source, severity, scenario, openedAt, actions) and the columns mean Open, Acknowledged, In progress and Closed (the last 7 days).",
     inputSchema: {
       type: "object",
       properties: {
@@ -130,6 +189,8 @@ export const opsTools: PageTool[] = [
     acts: false,
     kinds,
     async run(args, ctx) {
+      const live = await liveSource();
+      if (live) return listLive(live, args);
       const t = await readTab(ctx, args.tab);
       const col = column(args.column);
       const site = optStr(args.site, "site")?.trim();
@@ -177,6 +238,7 @@ export const opsTools: PageTool[] = [
     acts: true,
     kinds,
     async run(args, ctx) {
+      if (await liveSource()) throw new Error(LIVE_REFUSAL);
       const title = optStr(args.title, "title")?.trim();
       if (!title) throw new Error("title is required");
       const status = column(args.column) ?? "planned";
@@ -206,7 +268,8 @@ export const opsTools: PageTool[] = [
   {
     name: "ops_move",
     description:
-      "Moves a card to a column (planned, scheduled, in_progress, done), at index in that column (0 = top; default: the end). Returns {tab, card, column, index}.",
+      "Moves a card to a column (planned, scheduled, in_progress, done), at index in that column (0 = top; default: the end). Returns {tab, card, column, index}. " +
+      "Live (Omegastar): a move is the lifecycle action it means, posted to Omegastar: a fault open → scheduled acknowledges it, → done closes it; a work order → in_progress starts it, → done completes it. Other moves are refused.",
     inputSchema: {
       type: "object",
       properties: {
@@ -223,6 +286,8 @@ export const opsTools: PageTool[] = [
     async run(args, ctx) {
       const to = column(args.column);
       if (!to) throw new Error(`column is required: one of ${STATUSES.join(", ")}`);
+      const live = await liveSource();
+      if (live) return moveLive(live, args.id, to);
       const at = index(args.index);
       const t = await ctx.ensureTab(KIND, optStr(args.tab, "tab"));
       const data = await load(t.id);
@@ -253,6 +318,7 @@ export const opsTools: PageTool[] = [
     acts: true,
     kinds,
     async run(args, ctx) {
+      if (await liveSource()) throw new Error(LIVE_REFUSAL);
       const title = optStr(args.title, "title");
       if (title !== undefined && !title.trim()) throw new Error("title can't be empty (use remove: true to delete the card)");
       const status = column(args.column);

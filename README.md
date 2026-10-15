@@ -73,6 +73,9 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
   node-link diagram coloured by class, a sortable table and the site BOM roll-up. Every run shows its
   `source_status`, scenario tag and whether it was simulated; a run with no cable part says "spec
   pending (electrical design)". Without Omegastar it shows a capture of two simulated sites.
+- **O&M board from Omegastar** (Continued Ops): with Omegastar connected, the board's cards are its
+  open faults (from the EMS, robots, sims and people, with site, slot and scenario) and work orders;
+  Acknowledge, Close, Start and Complete post Omegastar's lifecycle actions. Without it, the sample board.
 - **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
   requests (sample data) and says so.
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.

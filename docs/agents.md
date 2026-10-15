@@ -178,6 +178,13 @@ demo capture; the result says `mode`).
 |---|---|---|
 | `connections_list {site?, class?, status?, limit?}` | no | a site's runs (from/to code and port, class, status, `lengthM`, `sourceStatus`, cable or "spec pending (electrical design)", scenario, simulated), the summary by class and status, and the site BOM |
 
+### O&M tools, live
+
+`ops_list`, `ops_move`, `ops_add` and `ops_update` (`app/src/pages/ops/tools.ts`) work on the tab's board,
+or, with Omegastar in Settings › Connections, on its faults and work orders (`source: "omegastar"`, card
+ids `fault:<uuid>` / `wo:<uuid>`). Live, `ops_move` posts the lifecycle action the move means
+(acknowledge, close, start, complete) and refuses any other; `ops_add` and `ops_update` refuse.
+
 ### Inventory tools
 
 From `app/src/pages/sheets/tools.ts`. They use the page's source: Omegastar when Settings ›
