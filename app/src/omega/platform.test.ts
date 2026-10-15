@@ -9,6 +9,7 @@ const full: Catalog = {
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
   pinnedSites: (spacesJson as { pinnedSites?: Catalog["pinnedSites"] }).pinnedSites ?? [],
+  retiredPinnedSites: (spacesJson as { retiredPinnedSites?: string[] }).retiredPinnedSites ?? [],
 };
 const HIDDEN = ["deploy.commission", "deploy.sites", "emu.twin", "emu.global", "orb.studio"];
 

@@ -14,6 +14,7 @@ const catalog: Catalog = {
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
   pinnedSites: spacesJson.pinnedSites as Catalog["pinnedSites"],
+  retiredPinnedSites: spacesJson.retiredPinnedSites as string[],
 };
 
 interface Step {

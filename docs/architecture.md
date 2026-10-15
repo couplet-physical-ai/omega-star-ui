@@ -42,7 +42,7 @@ Stored as `session.json` in the app data directory, written atomically after eac
       "icon": "sun",             // a lucide icon name
       "color": "orange",         // one of: orange amber green blue purple pink slate red
       "lifecycle": "02",         // or null
-      "pinned": ["t-…"],         // tab ids, in order (kept across days): Overview, Slack, Gmail, Calendar
+      "pinned": ["t-…"],         // tab ids, in order (kept across days): Overview, then any page the person pinned
       "bookmarks": [             // the Bookmarks section: the space's pages (embeds), then live sites
         { "id": "b-…", "title": "Inventory", "page": { "kind": "inventory.sheet", "params": {} } },
         { "id": "b-…", "title": "Zip", "page": { "kind": "web", "params": { "url": "https://exowatt.zip.com/home" } }, "icon": "globe" }
@@ -76,10 +76,9 @@ Unknown kinds load (a newer build wrote them) but render as a "can't open" page.
 or deletes one in the app (no `space_create`; `space_delete` exists for the store and tests only
 and isn't offered in the UI or over MCP), renaming and recolouring are allowed. On load the store
 reconciles the saved session with this build's catalog (`session_reconcile`): a catalog space the
-session lacks is added where the catalog puts it (its pinned pages, the sites pinned everywhere,
-its bookmarks); a space no longer in the catalog is folded into the first space (its tabs become
+session lacks is added where the catalog puts it (its pinned pages, its bookmarks); a space no longer in the catalog is folded into the first space (its tabs become
 today's tabs there, its bookmarks follow) rather than lost; a space saved before bookmarks existed
-(no `bookmarks` key) is seeded. So adding a space to `spaces.json` in a release shows it to
+(no `bookmarks` key) is seeded; and the pinned web tabs on the catalog's `retiredPinnedSites` URLs (Slack, Gmail and Calendar, which older builds pinned in every space) are removed from every space, by exact URL, so a site the person pinned themselves stays. So adding a space to `spaces.json` in a release shows it to
 everyone, with their own tabs and names untouched.
 
 **Web tabs** (kind `web`, `params.url`, plus `favicon` and `icon` as the page and the catalog
@@ -350,7 +349,7 @@ Both show each part line's **InvenTree (warehouse)** group, read-only (`live/inv
 ## The sidebar's foot: the account row and the Spaces Manager
 
 The sidebar's body (`app/src/shell/Sidebar.tsx`), top to bottom: the field (⌘T), **pinned** rows
-(the space's Overview, then Slack, Gmail and Calendar as web tabs), **Bookmarks** (the space's own
+(the space's Overview, then whatever the person pinned; the catalog's `pinnedSites` is empty, and its `retiredPinnedSites` makes `session_reconcile` unpin the Slack, Gmail and Calendar tabs older builds seeded), **Bookmarks** (the space's own
 pages, then at least five live sites, seeded from `catalog/spaces.json`; drag to reorder, drop a tab
 to save it, right-click for the menu), the hairline, Copper's **New Tab** (opens the field) and
 **New Easel** rows, then **today's tabs** (trails nest). The foot of the sidebar has two parts. On top, the **account row**

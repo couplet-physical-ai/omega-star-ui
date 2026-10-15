@@ -426,13 +426,51 @@ fn page_key(p: &PageRef) -> String {
     format!("{}|{}", p.kind, serde_json::to_string(&params).unwrap_or_default())
 }
 
+/// Drop the pinned sites the catalog has retired (`retired_pinned_sites`, exact URLs) from every
+/// space: a build that once seeded them into every space (Slack, Gmail, Calendar) no longer
+/// wants them. Only pinned web tabs on a retired URL go; anything else the person pinned or
+/// opened stays. A site the catalog pins again is never dropped.
+fn retire_pinned_sites(catalog: &Catalog, s: &mut Session) {
+    let live: std::collections::BTreeSet<&String> =
+        catalog.pinned_sites.iter().filter_map(|e| e.params.as_ref().and_then(|p| p.get("url"))).collect();
+    let retired: std::collections::BTreeSet<&String> = catalog.retired_pinned_sites.iter().filter(|u| !live.contains(u)).collect();
+    if retired.is_empty() {
+        return;
+    }
+    let is_retired = |t: &Tab| {
+        t.page.kind == "web" && t.page.params.as_ref().and_then(|p| p.get("url")).is_some_and(|u| retired.contains(u))
+    };
+    for si in 0..s.spaces.len() {
+        let ids: Vec<String> = s.spaces[si].pinned.clone();
+        for id in ids {
+            let Some(tab) = s.tabs_by_id.get(&id).filter(|t| is_retired(t)).cloned() else { continue };
+            let index = s.spaces[si].pinned.iter().position(|p| p == &id).unwrap_or(0);
+            s.spaces[si].pinned.retain(|p| p != &id);
+            s.tabs_by_id.remove(&id);
+            for t in s.tabs_by_id.values_mut() {
+                if t.parent.as_deref() == Some(id.as_str()) {
+                    t.parent = tab.parent.clone();
+                }
+            }
+            let sp = &mut s.spaces[si];
+            if sp.active_tab.as_deref() == Some(id.as_str()) {
+                sp.active_tab = neighbour(sp, true, index);
+            }
+            fix_split(sp);
+        }
+    }
+    s.closed.retain(|c| !(c.pinned && is_retired(&c.tab)));
+}
+
 /// session_reconcile's work: the catalog is the source of spaces. A catalog space the session
 /// lacks is added where the catalog puts it (its pinned pages, the sites pinned everywhere, its
 /// bookmarks); spaces no longer in the catalog are folded into the first space (their tabs as
-/// today's tabs, their bookmarks after its own) rather than lost; `seed` names catalog spaces
+/// today's tabs, their bookmarks after its own) rather than lost; pinned sites the catalog has
+/// retired are removed first; `seed` names catalog spaces
 /// whose bookmarks and pinned sites must be (re)seeded. Names, colours, tabs and the active tab
 /// of a space the person has are kept.
 pub fn reconcile(catalog: &Catalog, s: &mut Session, seed: &[String]) {
+    retire_pinned_sites(catalog, s);
     let old = std::mem::take(&mut s.spaces);
     let mut spaces: Vec<Space> = Vec::with_capacity(catalog.spaces.len());
     let mut leftovers: Vec<Space> = Vec::new();

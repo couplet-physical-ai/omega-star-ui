@@ -203,7 +203,11 @@ pub struct Catalog {
     pub spaces: Vec<CatalogSpace>,
     pub pages: Vec<CatalogPage>,
     pub apps: Vec<CatalogApp>,
-    /// Live sites pinned in every catalog space after its pinned pages (Slack, Gmail, Calendar).
+    /// Live sites pinned in every catalog space after its pinned pages (none today).
     #[serde(default)]
     pub pinned_sites: Vec<CatalogBookmark>,
+    /// URLs of web tabs an earlier build pinned from `pinned_sites` (Slack, Gmail, Calendar);
+    /// `session_reconcile` unpins them.
+    #[serde(default)]
+    pub retired_pinned_sites: Vec<String>,
 }

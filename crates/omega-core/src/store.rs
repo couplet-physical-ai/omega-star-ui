@@ -296,6 +296,7 @@ mod tests {
         let rnd = s.space("rnd").unwrap();
         assert_eq!(rnd.name, "R&D");
         assert_eq!(rnd.pinned.len(), 1 + c.pinned_sites.len());
+        assert!(rnd.pinned.len() == 1, "no site is pinned any more");
         assert!(!rnd.bookmarks.is_empty());
         assert!(!s.spaces[0].bookmarks.is_empty(), "seeded");
         assert_eq!(s.active_space, "procurement");
