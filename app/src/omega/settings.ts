@@ -340,34 +340,41 @@ export function applyPatch(s: Settings, patch: unknown): Settings {
   return { ...next, omegastar: { url: next.omegastar.url, clientId: null, account: null } };
 }
 
+/** Known keys of `v` checked against `shape`; values that fail the check are left out. */
+function lenient(shape: Shape, v: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!v || typeof v !== "object") return out;
+  for (const [k, val] of Object.entries(v)) {
+    const sub = shape[k];
+    if (sub) leniently(out, k, sub, val);
+  }
+  return out;
+}
+
+function leniently(out: Record<string, unknown>, k: string, sub: Shape[string], val: unknown) {
+  if (!isLeaf(sub)) return void (out[k] = lenient(sub, val));
+  const p: string[] = [];
+  const c = check({ [k]: sub }, { [k]: val }, "", p);
+  if (!p.length) out[k] = c[k];
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
+const isServerUrl = (u: unknown): u is string => typeof u === "string" && /^https?:\/\/[^/\s]/i.test(u);
+
+function storedCloud(c: Partial<Settings["cloud"]>): Settings["cloud"] {
+  return { url: c.url ?? null, fingerprint: c.fingerprint ?? null, account: c.account ?? null };
+}
+
+function storedOmegastar(os: Partial<Settings["omegastar"]>): Settings["omegastar"] {
+  return { url: isServerUrl(os.url) ? os.url : OMEGASTAR_URL, clientId: os.clientId ?? null, account: os.account ?? null };
+}
+
 /** Settings from stored JSON (another build may have written it): bad or unknown values dropped. */
 export function settingsFrom(raw: unknown): Settings {
-  let s = structuredClone(DEFAULT_SETTINGS);
-  if (!raw || typeof raw !== "object") return s;
-  const ignored: string[] = [];
-  const lenient = (shape: Shape, v: unknown): Record<string, unknown> => {
-    const out: Record<string, unknown> = {};
-    if (!v || typeof v !== "object") return out;
-    for (const [k, val] of Object.entries(v)) {
-      const sub = shape[k];
-      if (!sub) continue;
-      if (!isLeaf(sub)) out[k] = lenient(sub, val);
-      else {
-        const p: string[] = [];
-        const c = check({ [k]: sub }, { [k]: val }, "", p);
-        if (p.length) ignored.push(...p);
-        else out[k] = c[k];
-      }
-    }
-    return out;
-  };
-  s = merge(s as unknown as Record<string, unknown>, lenient(SETTINGS_SHAPE, raw)) as unknown as Settings;
-  const cloud = (raw as { cloud?: Settings["cloud"] }).cloud;
-  if (cloud && typeof cloud === "object") s.cloud = { url: cloud.url ?? null, fingerprint: cloud.fingerprint ?? null, account: cloud.account ?? null };
-  const os = (raw as { omegastar?: Partial<Settings["omegastar"]> }).omegastar;
-  if (os && typeof os === "object") {
-    const url = typeof os.url === "string" && /^https?:\/\/[^/\s]/i.test(os.url) ? os.url : OMEGASTAR_URL;
-    s.omegastar = { url, clientId: os.clientId ?? null, account: os.account ?? null };
-  }
-  return s;
+  const s = structuredClone(DEFAULT_SETTINGS);
+  if (!isObj(raw)) return s;
+  const out = merge(s as unknown as Record<string, unknown>, lenient(SETTINGS_SHAPE, raw)) as unknown as Settings;
+  if (isObj(raw.cloud)) out.cloud = storedCloud(raw.cloud);
+  if (isObj(raw.omegastar)) out.omegastar = storedOmegastar(raw.omegastar);
+  return out;
 }
