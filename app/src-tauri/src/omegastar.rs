@@ -1,0 +1,348 @@
+//! Omegastar in the app: wires `crates/omega-data` to [`Core`] (the `omegastar` settings block,
+//! the `omegastarToken` secret, window events) and exposes what docs/omegastar.md names:
+//!
+//! * commands `os_status`, `os_sign_in`, `os_sign_in_key {key}`, `os_sign_out`, `os_mirror`,
+//!   `os_query {path, query?, maxAgeMs?}`, `os_write {method, path, body?, idempotencyKey?,
+//!   agent?}`, `os_sync_now`;
+//! * events `os_status` (OsStatus), `os_delta` `{seq, upserts, removed, touched}`, `os_reset` `{}`;
+//! * MCP tools `omegastar_query` (read-only GET) and `omegastar_status`.
+//!
+//! Errors reach the window as strings, `"<code>: <message> (<hint>)"`.
+
+use std::path::Path;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use omega_core::settings::{OmegastarAccount, OmegastarSettings};
+use omega_data::{Account, DataHost, OmegaData, OsStatus, Saved, TOKEN_SECRET};
+use omega_mcp::{BoxFuture, Caller, Tool, ToolOutput, ToolProvider};
+use serde_json::{json, Value};
+use tauri::ipc::Response;
+use tauri::{AppHandle, Emitter, State};
+
+use crate::Core;
+
+type Res<T> = Result<T, String>;
+
+/// An `omegastar_query` answer longer than this is cut (agents should page with `limit`).
+const MCP_MAX_BYTES: usize = 256 * 1024;
+
+// ---------- the host ----------
+
+struct OsHost {
+    app: AppHandle,
+    core: Weak<Core>,
+}
+
+impl DataHost for OsHost {
+    fn emit(&self, event: &str, json: String) {
+        if let Err(e) = self.app.emit_str(event, json) {
+            tracing::warn!("emitting {event}: {e}");
+        }
+    }
+
+    fn token(&self) -> Option<String> {
+        self.core
+            .upgrade()?
+            .secret(TOKEN_SECRET)
+            .filter(|t| !t.is_empty())
+    }
+
+    fn set_token(&self, token: Option<&str>) -> Result<(), String> {
+        let core = self.core.upgrade().ok_or("Omega Star's core is gone")?;
+        core.set_omegastar_token(token)
+    }
+
+    fn saved(&self) -> Saved {
+        self.core
+            .upgrade()
+            .map(|c| to_saved(c.settings().omegastar))
+            .unwrap_or_default()
+    }
+
+    fn save(&self, saved: Saved) {
+        if let Some(core) = self.core.upgrade() {
+            core.set_omegastar(from_saved(saved));
+        }
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        open_in_browser(url)
+    }
+}
+
+fn to_saved(o: OmegastarSettings) -> Saved {
+    let account = o.account.map(|a| Account {
+        email: a.email,
+        name: a.name,
+        person_id: a.person_id,
+        key_id: a.key_id,
+        via: a.via,
+    });
+    Saved {
+        url: o.url,
+        client_id: o.client_id,
+        account,
+    }
+}
+
+fn from_saved(s: Saved) -> OmegastarSettings {
+    let account = s.account.map(|a| OmegastarAccount {
+        email: a.email,
+        name: a.name,
+        person_id: a.person_id,
+        key_id: a.key_id,
+        via: a.via,
+    });
+    OmegastarSettings {
+        url: s.url,
+        client_id: s.client_id,
+        account,
+    }
+}
+
+/// The system browser, as agent.rs opens files (`rundll32` on Windows: `start` would split the URL at `&`).
+fn open_in_browser(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let child = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "linux")]
+    let child = std::process::Command::new("xdg-open").arg(url).spawn();
+    #[cfg(target_os = "windows")]
+    let child = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    let child: std::io::Result<std::process::Child> =
+        Err(std::io::Error::other("no browser opener on this platform"));
+    let mut child = child.map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// Build the client for the configured server, register the MCP tools and start (in the
+/// background: the cached mirror loads off-thread, then `os_reset`; never waits on the network).
+pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<OmegaData> {
+    let saved = to_saved(core.settings().omegastar);
+    let server = omega_data::server_url(&saved);
+    let host: Arc<dyn DataHost> = Arc::new(OsHost {
+        app: app.clone(),
+        core: Arc::downgrade(core),
+    });
+    let version = app.package_info().version.to_string();
+    let data = OmegaData::new(host, dir, &server, &version);
+    tracing::info!("omegastar: {server}");
+    core.tracker()
+        .registry()
+        .add(Arc::new(OsTools(Arc::downgrade(&data))));
+    let d = data.clone();
+    tauri::async_runtime::spawn(async move { d.start() });
+    data
+}
+
+// ---------- MCP tools ----------
+
+struct OsTools(Weak<OmegaData>);
+
+impl ToolProvider for OsTools {
+    fn tools(&self) -> Vec<Tool> {
+        vec![
+            Tool::new(
+                "omegastar_query",
+                "Read Omegastar, Exowatt's system of record (parts, BOMs, inventory, lots, serials and genealogy, work orders, faults, NCRs, sites, people), as the person signed in to Omega Star. GET any /api/v1 path, e.g. /parts?q=hive&limit=20, /lots/{id}/serials, /serials/{id}/genealogy, /search?q=…. Read-only; returns the server's JSON (from the app's cache when fresh).",
+                json!({
+                    "path": { "type": "string", "description": "An /api/v1 path, with or without the /api/v1 prefix; may carry ?query." },
+                    "query": { "type": "object", "description": "More query parameters, e.g. {\"limit\": 50, \"status\": \"open\"} (arrays join with commas)." },
+                    "maxAgeMs": { "type": "integer", "minimum": 0, "description": "Accept a cached answer up to this old (default 30000; 0 always asks the server)." }
+                }),
+                &["path"],
+                false,
+            ),
+            Tool::new(
+                "omegastar_status",
+                "Whether Omega Star is signed in to Omegastar and as whom, the server, and the local mirror: seq, rows per type, online, last sync, the last error.",
+                json!({}),
+                &[],
+                false,
+            ),
+        ]
+    }
+
+    fn call<'a>(
+        &'a self,
+        name: &'a str,
+        args: Value,
+        _caller: &'a Caller,
+    ) -> Option<BoxFuture<'a, ToolOutput>> {
+        match name {
+            "omegastar_query" => Some(Box::pin(async move { self.query(&args).await })),
+            "omegastar_status" => Some(Box::pin(async move {
+                match self.0.upgrade() {
+                    Some(d) => {
+                        ToolOutput::json(&serde_json::to_value(d.status()).unwrap_or_default())
+                    }
+                    None => ToolOutput::error("Omegastar isn't running"),
+                }
+            })),
+            _ => None,
+        }
+    }
+}
+
+impl OsTools {
+    async fn query(&self, args: &Value) -> ToolOutput {
+        let Some(d) = self.0.upgrade() else {
+            return ToolOutput::error("Omegastar isn't running");
+        };
+        let Some(path) = args.get("path").and_then(Value::as_str) else {
+            return ToolOutput::error("path is required, e.g. /parts?limit=20");
+        };
+        let max_age = args
+            .get("maxAgeMs")
+            .and_then(Value::as_u64)
+            .map(Duration::from_millis);
+        match d.query(path, args.get("query"), max_age).await {
+            Ok(body) => ToolOutput::text(clip(&body)),
+            Err(e) => ToolOutput::error(e.to_string()),
+        }
+    }
+}
+
+/// The body, or its first [`MCP_MAX_BYTES`] with a note on how to ask for less.
+fn clip(body: &str) -> String {
+    if body.len() <= MCP_MAX_BYTES {
+        return body.to_string();
+    }
+    let mut end = MCP_MAX_BYTES;
+    while !body.is_char_boundary(end) {
+        end -= 1;
+    }
+    let kb = body.len() / 1024;
+    format!(
+        "{}\n…(cut: the answer is {kb} KB; ask for less with limit, filters or the next cursor)",
+        &body[..end]
+    )
+}
+
+// ---------- commands ----------
+
+fn err(e: omega_data::ApiError) -> String {
+    e.to_string()
+}
+
+#[tauri::command]
+pub async fn os_status(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
+    Ok(os.status())
+}
+
+/// The browser sign-in; resolves when the browser comes back (5 minutes at most).
+#[tauri::command]
+pub async fn os_sign_in(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
+    os.inner().clone().sign_in().await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn os_sign_in_key(os: State<'_, Arc<OmegaData>>, key: String) -> Res<OsStatus> {
+    os.inner().clone().sign_in_key(&key).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn os_sign_out(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
+    Ok(os.inner().clone().sign_out().await)
+}
+
+/// `{seq, mirror, entities: {type: [rows]}}`, handed over as JSON text (no re-serialising).
+#[tauri::command]
+pub async fn os_mirror(os: State<'_, Arc<OmegaData>>) -> Res<Response> {
+    Ok(Response::new(os.mirror_json().as_str().to_owned()))
+}
+
+#[tauri::command]
+pub async fn os_query(
+    os: State<'_, Arc<OmegaData>>,
+    path: String,
+    query: Option<Value>,
+    max_age_ms: Option<u64>,
+) -> Res<Response> {
+    let body = os
+        .query(&path, query.as_ref(), max_age_ms.map(Duration::from_millis))
+        .await
+        .map_err(err)?;
+    Ok(Response::new(body.as_str().to_owned()))
+}
+
+#[tauri::command]
+pub async fn os_write(
+    os: State<'_, Arc<OmegaData>>,
+    method: String,
+    path: String,
+    body: Option<Value>,
+    idempotency_key: Option<String>,
+    agent: Option<String>,
+) -> Res<Response> {
+    let out = os
+        .write(
+            &method,
+            &path,
+            body.as_ref(),
+            idempotency_key.as_deref(),
+            agent.as_deref(),
+        )
+        .await
+        .map_err(err)?;
+    Ok(Response::new(out))
+}
+
+#[tauri::command]
+pub async fn os_sync_now(os: State<'_, Arc<OmegaData>>) -> Res<()> {
+    os.sync_now();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_and_client_agree_on_the_shape() {
+        let account = OmegastarAccount {
+            email: "ada@exowatt.com".into(),
+            name: "Ada".into(),
+            person_id: "p1".into(),
+            key_id: Some("k1".into()),
+            via: Some("oauth_key".into()),
+        };
+        let o = OmegastarSettings {
+            url: "http://localhost:8080".into(),
+            client_id: Some("c".into()),
+            account: Some(account),
+        };
+        let saved = to_saved(o.clone());
+        assert_eq!(
+            serde_json::to_value(&saved).unwrap(),
+            serde_json::to_value(&o).unwrap()
+        );
+        assert_eq!(from_saved(saved), o);
+        assert_eq!(
+            serde_json::to_value(Saved::default()).unwrap(),
+            serde_json::to_value(OmegastarSettings::default()).unwrap()
+        );
+    }
+
+    #[test]
+    fn long_answers_are_cut_on_a_char_boundary() {
+        assert_eq!(clip("{}"), "{}");
+        let big = "é".repeat(MCP_MAX_BYTES);
+        let c = clip(&big);
+        assert!(c.len() < MCP_MAX_BYTES + 200 && c.contains("cut: the answer is"));
+    }
+
+    #[test]
+    fn tools_are_read_only() {
+        let tools = OsTools(Weak::new()).tools();
+        let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["omegastar_query", "omegastar_status"]);
+        assert!(tools
+            .iter()
+            .all(|t| !t.acts && t.input_schema["properties"]["reason"].is_object()));
+    }
+}

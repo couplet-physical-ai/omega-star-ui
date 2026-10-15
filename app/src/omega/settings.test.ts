@@ -25,11 +25,14 @@ describe("settings patches", () => {
       { jev: { model: "  " } },
       { secrets: { jevKey: true } },
       { cloud: { url: "https://x" } },
+      { omegastar: { url: "https://x" } },
+      { omegastar: { account: null } },
       { version: 2 },
       "dark",
     ])
       expect(() => applyPatch(DEFAULT_SETTINGS, bad), JSON.stringify(bad)).toThrow();
     expect(() => applyPatch(DEFAULT_SETTINGS, { appearance: { colour: "red" } })).toThrow(/appearance\.colour/);
+    expect(() => applyPatch(DEFAULT_SETTINGS, { omegastar: { clientId: "c" } })).toThrow(/signing in/);
   });
 
   it("load leniently", () => {
@@ -38,5 +41,14 @@ describe("settings patches", () => {
     expect(l.appearance.density).toBe("compact");
     expect(l.cloud.url).toBe("https://c");
     expect(settingsFrom("junk")).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("keep the omegastar sign-in (the same JSON as Rust's OmegastarSettings)", () => {
+    expect(DEFAULT_SETTINGS.omegastar).toEqual({ url: "https://omegastar.exowatt.com", clientId: null, account: null });
+    expect(DEFAULT_SETTINGS.secrets.omegastarToken).toBe(false);
+    const account = { email: "ada@exowatt.com", name: "Ada", personId: "p1", keyId: "k1", via: "oauth_key" };
+    const l = settingsFrom({ omegastar: { url: "http://localhost:8080", clientId: "c1", account } });
+    expect(l.omegastar).toEqual({ url: "http://localhost:8080", clientId: "c1", account });
+    expect(settingsFrom({ omegastar: { url: "nope" } }).omegastar).toEqual(DEFAULT_SETTINGS.omegastar);
   });
 });
