@@ -174,10 +174,24 @@ async fn bitwarden_paths() {
     std::fs::write(copper.path().join("session"), "sess-copper").unwrap();
     let data = tempfile::tempdir().unwrap();
     let bw = bitwarden(&home, data.path(), &exe);
+    // A data.json caught mid-write (Copper's own bw rewrites it on every run) isn't copied.
+    std::fs::write(copper.path().join("data.json"), "{\"global_account_acc").unwrap();
+    assert!(bw.adopt_from(copper.path(), true).await.unwrap_err().contains("couldn't be read"));
+    assert!(!data.path().join("data.json").exists());
+    std::fs::write(copper.path().join("data.json"), "{}").unwrap();
     bw.adopt_from(copper.path(), true).await.unwrap();
     assert_eq!(bw.status().state, State::Unlocked);
     assert!(data.path().join("data.json").exists());
     assert!(bw.adopt_from(copper.path(), true).await.is_err(), "only while signed out here");
+    // The copy's items are as old as Copper's last sync: the first tick pulls from the server,
+    // the next ones don't until half an hour has passed.
+    let syncs = |h: &Path| calls(h).lines().filter(|l| l.contains("[\"sync\"]")).count();
+    let before = syncs(home.path());
+    bw.tick(0).await;
+    assert_eq!(syncs(home.path()), before + 1, "a sync soon after unlocking");
+    bw.tick(0).await;
+    assert_eq!(syncs(home.path()), before + 1, "not again within half an hour");
+    assert_eq!(bw.status().state, State::Unlocked);
 }
 
 fn op_home(app: bool) -> tempfile::TempDir {

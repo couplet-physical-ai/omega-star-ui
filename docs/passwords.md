@@ -65,7 +65,9 @@ After sign-in or unlock the session key is in process memory and — only while 
 between launches** (`passwords.stayUnlocked`, on by default) — in `<dir>/session` (0600), so the
 vault opens with the app. `bw list items` / `bw list folders` are read once and every five
 minutes into memory (logins, TOTP seeds, cards, identities, hidden fields), so a pick fills at
-once; one-time codes are computed locally (`totp.rs`, RFC 6238; `bw get totp` is the fallback).
+once. Those read only the CLI's local copy, so `bw sync` pulls from the server within a minute
+of unlocking and every half hour after (a failed sync waits the half hour; it never counts as
+use for the idle lock); one-time codes are computed locally (`totp.rs`, RFC 6238; `bw get totp` is the fallback).
 **Lock** clears the key, its file and the cache; **Sign out** also forgets the account on this
 computer. **Lock Bitwarden after** (`passwords.autoLockMinutes`, 0 = never) locks after that
 many idle minutes. Saving a sign-in whose account is already in Bitwarden for the site
@@ -100,8 +102,15 @@ account already in 1Password edits it (`op item edit ID`, the item on stdin).
 for Copper on Linux) is copied into Omega Star's own folder — two CLIs never share one folder —
 and, when Copper keeps a session (its *stay unlocked*), that session too, so the vault opens
 without the master password. Otherwise unlock with the master password: no new sign-in, no
-two-step code. *Unverified*: whether two copies of one `bw` account stay signed in side by
-side for long (refresh tokens); if Copper's or Omega Star's copy is signed out, sign in again.
+two-step code. A `data.json` caught while Copper's `bw` rewrites it is read again, never copied
+half. Both copies keep working side by side: `bw` keeps the unlocked key in each folder's own
+`data.json` (`__PROTECTED__<id>_user_auto`, encrypted with that session), and Bitwarden's
+refresh tokens are reusable rather than rotated (`RefreshTokenUsage = ReUse` in
+bitwarden/server's `ApiClient.cs`), so one copy refreshing doesn't sign the other out. Checked
+on a real Mac on 2026-10-15 (macOS 26.6, `bw` 2026.6.0): after the copy, `bw status` in Omega
+Star's folder said *unlocked* (*locked* without the session) and listed the whole vault, and
+Copper's `bw status` stayed *unlocked*. The copy carries Copper's last sync; Omega Star's own
+sync (above) brings it up to date.
 
 **1Password** needs nothing copied: `op` keeps its accounts in its own config, so an account
 Copper added is already listed; the app integration works the same for both.
