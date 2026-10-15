@@ -526,6 +526,7 @@ pub fn run() {
             updates::update_open_log,
             updates::update_latest,
             updates::update_download_installer,
+            updates::update_install_anyway,
             account::account_status,
             account::account_sign_in,
             account::account_sign_out,
