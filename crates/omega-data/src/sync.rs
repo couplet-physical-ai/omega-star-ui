@@ -231,11 +231,7 @@ pub(crate) async fn persist_loop(me: Weak<OmegaData>, notify: Arc<Notify>) {
     loop {
         notify.notified().await;
         let Some(data) = me.upgrade() else { return };
-        if let Some(job) = data.save_job() {
-            let d = data.clone();
-            let _ = tokio::task::spawn_blocking(move || d.write_job(job)).await;
-        }
-        drop(data);
+        let _ = tokio::task::spawn_blocking(move || data.persist_now()).await;
         tokio::time::sleep(PERSIST_EVERY).await;
     }
 }

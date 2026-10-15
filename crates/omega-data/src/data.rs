@@ -45,8 +45,8 @@ pub struct OmegaData {
     pub(crate) wake: Notify,
     pub(crate) persist: Arc<Notify>,
     pub(crate) dirty: AtomicBool,
-    /// Held while the mirror file is written or wiped; the number is the wipe generation.
-    pub(crate) io: Mutex<u64>,
+    /// Held while the mirror file is written or wiped.
+    pub(crate) io: Mutex<()>,
     /// The browser sign-in in progress: its id and how to cancel it.
     attempt: Mutex<Option<(u64, oneshot::Sender<()>)>>,
     attempts: AtomicU64,
@@ -82,7 +82,7 @@ impl OmegaData {
             wake: Notify::new(),
             persist: Arc::new(Notify::new()),
             dirty: AtomicBool::new(false),
-            io: Mutex::new(0),
+            io: Mutex::new(()),
             attempt: Mutex::new(None),
             attempts: AtomicU64::new(0),
             client_suspect: AtomicBool::new(false),
@@ -225,29 +225,26 @@ impl OmegaData {
         self.persist.notify_one();
     }
 
-    /// What to write, if anything: the path, a copy of the mirror, the wipe generation.
-    pub(crate) fn save_job(&self) -> Option<(PathBuf, Mirror, u64)> {
+    /// Write the mirror if it changed. The file lock is held from the check to the rename, so a
+    /// caller waits out a write in progress and a wipe can't interleave with one.
+    pub(crate) fn persist_now(&self) {
+        let _io = self.io.lock().unwrap();
         if !self.dirty.swap(false, Ordering::SeqCst) {
-            return None;
+            return;
         }
         let person = self
             .state
             .lock()
             .unwrap()
             .account
-            .as_ref()?
-            .person_id
-            .clone();
+            .as_ref()
+            .map(|a| a.person_id.clone());
+        let Some(person) = person else { return };
         let m = self.mirror.lock().unwrap().clone();
-        let gen = *self.io.lock().unwrap();
-        Some((self.mirror_path(&person), m, gen))
-    }
-
-    pub(crate) fn write_job(&self, (path, m, gen): (PathBuf, Mirror, u64)) {
-        let io = self.io.lock().unwrap();
-        if *io != gen || m.is_empty() {
+        if m.is_empty() {
             return;
         }
+        let path = self.mirror_path(&person);
         if let Err(e) = mirror::save(&path, &m) {
             tracing::warn!("omegastar: saving {}: {e}", path.display());
         }
@@ -260,24 +257,21 @@ impl OmegaData {
         self.flush();
     }
 
-    /// Write the mirror now if it changed.
+    /// Write the mirror now if it changed (after any write already under way).
     pub fn flush(&self) {
-        if let Some(job) = self.save_job() {
-            self.write_job(job);
-        }
+        self.persist_now();
     }
 
     /// Forget the mirror in memory and on disk.
     fn wipe_mirror(&self, person_id: Option<&str>) {
         {
-            let mut io = self.io.lock().unwrap();
-            *io += 1;
+            let _io = self.io.lock().unwrap();
+            self.dirty.store(false, Ordering::SeqCst);
+            *self.mirror.lock().unwrap() = Mirror::default();
             if let Some(p) = person_id {
                 let _ = std::fs::remove_dir_all(self.mirror_dir(p));
             }
         }
-        self.dirty.store(false, Ordering::SeqCst);
-        *self.mirror.lock().unwrap() = Mirror::default();
         self.mirror_gen.fetch_add(1, Ordering::SeqCst);
         self.queries.clear();
     }
