@@ -1,4 +1,4 @@
-// Settings sections register here (Look, Intelligence, Agents, Jev, Cloud, Keyboard). See docs/agents.md.
+// Settings sections register here (Account, Look, Intelligence, Agents, Jev, Cloud, Keyboard). See docs/agents.md.
 // The dialog frame renders registered sections in `order`; each component draws only its body.
 
 import { registerSettingsSection } from "../extensions";
@@ -9,7 +9,9 @@ import { IntelligenceSection } from "./IntelligenceSection";
 import { AgentsSection } from "./AgentsSection";
 import { JevSection } from "./JevSection";
 import { CloudSection } from "./CloudSection";
+import { AccountSection } from "./AccountSection";
 
+registerSettingsSection({ id: "account", title: "Account", order: 5, component: AccountSection });
 registerSettingsSection({ id: "look", title: "Look", order: 10, component: LookSection });
 registerSettingsSection({ id: "keyboard", title: "Keyboard", order: 90, component: KeyboardSection });
 registerSettingsSection({ id: "intelligence", title: "Intelligence", order: 20, component: IntelligenceSection });

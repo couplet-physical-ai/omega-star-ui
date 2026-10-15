@@ -8,6 +8,7 @@ import { activeSpace, isMac, modKey, trailDepth } from "./session";
 import type { Actions } from "./actions";
 import { motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
+import { AccountPill } from "./AccountPill";
 import "./sidebar.css";
 
 const DRAG = "application/x-omega-tab";
@@ -323,6 +324,7 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
             <Plus size={15} />
           </button>
         </div>
+        <AccountPill />
         <button className="chip" title={`Settings (${modKey},)`} aria-label="Settings" onClick={() => actions.settings()}>
           <Settings size={15} />
         </button>

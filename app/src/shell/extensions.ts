@@ -43,7 +43,7 @@ export interface ExtOverlay {
 export interface ExtSettingsSection {
   id: string;
   title: string;
-  order: number; // Look 10, Intelligence 20, Agents 30, Jev 40, Cloud 50, Keyboard 90, …
+  order: number; // Account 5, Look 10, Intelligence 20, Agents 30, Jev 40, Cloud 50, Keyboard 90, …
   component: ComponentType;
 }
 
