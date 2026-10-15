@@ -45,13 +45,13 @@ function QualCell({ s }: { s: StepExecution }) {
 function columns(d: MfgData): Column<StepExecution>[] {
   return [
     { key: "step", label: "Step", width: "minmax(130px, 0.8fr)", cell: (s) => <b className="mono">{s.step_code}</b> },
-    { key: "serial", label: "Serial", width: "120px", cell: (s) => <span className="mono">{s.serial_id ? <SerialNo id={s.serial_id} /> : "—"}</span> },
+    { key: "serial", label: "Serial", width: "150px", cell: (s) => <span className="mono">{s.serial_id ? <SerialNo id={s.serial_id} /> : "—"}</span> },
     { key: "result", label: "Result", width: "72px", cell: (s) => <span className={`pill ${RESULT_TONE[s.result] ?? ""}`}>{s.result}</span> },
     { key: "by", label: "Performed by", width: "minmax(130px, 0.8fr)", cell: (s) => <Who personId={s.performed_by} /> },
     { key: "verified", label: "Verified by", width: "minmax(120px, 0.7fr)", cell: (s) => (s.verified_by ? <Who personId={s.verified_by} /> : <span className="muted">—</span>) },
-    { key: "qual", label: "Qualification", width: "150px", cell: (s) => <QualCell s={s} /> },
-    { key: "tool", label: "Tool · calibration", width: "190px", cell: (s) => <ToolCell s={s} tools={d.tools} /> },
-    { key: "station", label: "Station", width: "100px", cell: (s) => <span className="mono">{stationCode(d.stations, s.station_id)}</span> },
+    { key: "qual", label: "Qualification", width: "130px", cell: (s) => <QualCell s={s} /> },
+    { key: "tool", label: "Tool · calibration", width: "160px", cell: (s) => <ToolCell s={s} tools={d.tools} /> },
+    { key: "station", label: "Station", width: "150px", cell: (s) => <span className="mono">{stationCode(d.stations, s.station_id)}</span> },
     { key: "done", label: "Done", width: "130px", cell: (s) => <span className="muted">{fmtStamp(s.occurred_at)}</span> },
     { key: "notes", label: "Notes", width: "minmax(200px, 1.4fr)", cell: (s) => <span className="muted">{s.notes}</span>, title: (s) => s.notes },
   ];

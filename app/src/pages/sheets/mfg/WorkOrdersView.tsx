@@ -37,7 +37,7 @@ function columns(open: (p: PageRef) => void): Column<WoRow>[] {
     {
       key: "wo",
       label: "Work order",
-      width: "130px",
+      width: "190px",
       sort: (r) => r.wo.wo_number,
       cell: (r) => (
         <button type="button" className="lt-link mono" onClick={(e) => (e.stopPropagation(), open(entityPage("work_order", r.wo.id)))}>
@@ -45,13 +45,13 @@ function columns(open: (p: PageRef) => void): Column<WoRow>[] {
         </button>
       ),
     },
-    { key: "pn", label: "Part no.", width: "120px", sort: (r) => r.part?.part_number ?? null, cell: (r) => <span className="mono">{r.part?.part_number ?? "—"}</span> },
+    { key: "pn", label: "Part no.", width: "140px", sort: (r) => r.part?.part_number ?? null, cell: (r) => <span className="mono">{r.part?.part_number ?? "—"}</span> },
     { key: "rev", label: "Rev", width: "52px", cell: (r) => r.rev?.rev ?? "—" },
     { key: "part", label: "Part", width: "minmax(160px, 1fr)", sort: (r) => r.part?.name ?? null, cell: (r) => r.part?.name ?? <span className="muted">Unknown revision</span> },
-    { key: "station", label: "Station", width: "110px", sort: (r) => r.station?.code ?? null, cell: (r) => <span className="mono">{r.station?.code ?? "—"}</span>, title: (r) => r.station?.name },
+    { key: "station", label: "Station", width: "150px", sort: (r) => r.station?.code ?? null, cell: (r) => <span className="mono">{r.station?.code ?? "—"}</span>, title: (r) => r.station?.name },
     { key: "status", label: "Status", width: "112px", sort: (r) => STAGE_OF[r.wo.status], cell: (r) => <span className={`pill ${WO_TONE[r.wo.status]} mfg-st`}>{WO_LABEL[r.wo.status]}</span> },
     { key: "progress", label: "Progress", width: "150px", sort: (r) => r.wo.started_at, cell: (r) => <Progress r={r} /> },
-    { key: "notes", label: "Notes", width: "minmax(180px, 1.2fr)", cell: (r) => <span className="muted">{r.wo.notes}</span>, title: (r) => r.wo.notes },
+    { key: "notes", label: "Notes", width: "minmax(160px, 1fr)", cell: (r) => <span className="muted">{r.wo.notes}</span>, title: (r) => r.wo.notes },
     { key: "updated", label: "Last change", width: "104px", sort: (r) => r.wo.updated_at, cell: (r) => <span className="muted">{relTime(r.wo.updated_at)}</span> },
   ];
 }
@@ -120,7 +120,7 @@ export function WorkOrdersView({ params, setParams, open, onSnapshot, flash }: V
         </span>
         <span className="spacer" />
         <span className="muted lt-hint">
-          Live from Omegastar · read-only · <kbd>Enter</kbd> opens the work order
+          <kbd>Enter</kbd> opens the work order
         </span>
       </div>
     </>
