@@ -1,7 +1,7 @@
-//! The Bingo link over MCP: `omega_account_status`, `omega_account_sign_in` (only opens the window:
-//! signing in to Google is the person's) and `omega_account_sign_out`. Who is signed in to Omega
-//! Star is Omegastar's sign-in (omega-data); Bingo only lends the profile picture. No tool returns
-//! the key.
+//! The Bingo link over MCP: `omega_account_status`, `omega_account_sign_in` (connects from the
+//! Omegastar sign-in; the window only as a fallback) and `omega_account_sign_out`. Who is signed
+//! in to Omega Star is Omegastar's sign-in (omega-data); Bingo follows it and lends the profile
+//! picture and page. No tool returns the key.
 
 use std::sync::Arc;
 
@@ -27,6 +27,7 @@ pub fn status_json(s: &AccountStatus) -> Value {
         "name": s.name,
         "email": s.email,
         "signingIn": s.signing_in,
+        "connecting": s.connecting,
         "note": s.note,
         "error": s.error,
         "checkedAt": s.checked_at,
@@ -39,21 +40,21 @@ impl ToolProvider for AccountProvider {
         vec![
             Tool::new(
                 "omega_account_status",
-                "Whether Bingo (Exowatt's people directory) is connected on this computer. Omega Star's account is the Omegastar sign-in; Bingo is optional and only supplies that person's profile picture (used when its email matches). Returns signedIn (Bingo connected), name and email from Bingo, signingIn (the Bingo window is open), note (e.g. why it disconnected), error (the last check failed, e.g. offline) and checkedAt. Never returns the key.",
+                "Whether Bingo (Exowatt's people directory) is connected on this computer. Omega Star's account is the Omegastar sign-in; Bingo connects from it on its own (no second sign-in) and supplies that person's profile picture and Bingo page. Returns signedIn (Bingo connected), name and email from Bingo, connecting (connecting from the Omegastar sign-in now), signingIn (the fallback Bingo window is open), note (e.g. why it disconnected), error (the last check failed, e.g. offline) and checkedAt. Never returns the key.",
                 json!({}),
                 &[],
                 false,
             ),
             Tool::new(
                 "omega_account_sign_in",
-                "Connect Bingo for the profile picture (Settings › Account › Profile picture from Bingo): opens the \"Sign in to Bingo\" window so the person can sign in with Google SSO. It only opens the window: the person signs in there themselves, and Omega Star then keeps a read-only Bingo key for this computer in the keychain. Not the Omega Star sign-in (that is Omegastar's). Poll omega_account_status for signedIn. Desktop app only.",
+                "Connect Bingo again after a disconnect (Settings › Account › Bingo). Bingo normally connects on its own from the Omegastar sign-in: Omega Star gets a read-only Bingo key for this computer (kept in the keychain) and reads the signed-in person's Bingo profile. Only if Bingo won't hand out a key that way does it open the \"Sign in to Bingo\" window for the person. Not the Omega Star sign-in (that is Omegastar's). Desktop app only.",
                 json!({}),
                 &[],
                 true,
             ),
             Tool::new(
                 "omega_account_sign_out",
-                "Disconnect Bingo on this computer (the avatar goes back to initials; the Omegastar sign-in is untouched): forgets the Bingo profile and the key in the keychain at once, and revokes the key on Bingo in the background (best effort). Connecting again needs the person.",
+                "Disconnect Bingo on this computer and keep it disconnected (the avatar goes back to initials; the Omegastar sign-in is untouched): forgets the Bingo profile and the key in the keychain at once (a personal key is also revoked on Bingo, best effort). omega_account_sign_in connects it again.",
                 json!({}),
                 &[],
                 true,
@@ -68,13 +69,15 @@ impl ToolProvider for AccountProvider {
             "omega_account_sign_in" => Some(Box::pin(async move {
                 let s = a.status();
                 if s.signed_in {
-                    return ToolOutput::json(&json!({ "note": "Already signed in; sign out first to switch accounts.", "status": status_json(&s) }));
+                    return ToolOutput::json(&json!({ "note": "Already connected.", "status": status_json(&s) }));
                 }
-                match a.begin_sign_in() {
-                    Ok(s) => ToolOutput::json(&json!({
-                        "note": "The sign-in window is open. The person signs in with Google there; poll omega_account_status for signedIn.",
+                match a.sign_in().await {
+                    Ok(s) if s.signed_in => ToolOutput::json(&json!({ "note": "Connected from the Omegastar sign-in.", "status": status_json(&s) })),
+                    Ok(s) if s.signing_in => ToolOutput::json(&json!({
+                        "note": "The Bingo window is open. The person signs in with Google there; poll omega_account_status for signedIn.",
                         "status": status_json(&s),
                     })),
+                    Ok(s) => ToolOutput::json(&json!({ "note": "Not connected; see error.", "status": status_json(&s) })),
                     Err(e) => ToolOutput::error(e),
                 }
             })),

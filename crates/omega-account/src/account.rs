@@ -1,14 +1,23 @@
-//! The account: who is signed in to Omega Star, through Bingo.
+//! Bingo for the Omegastar account: the person's Bingo profile (picture, page), with no sign-in
+//! of its own.
 //!
-//! Signing in happens in a window of Bingo's own (the desktop app opens it; see
-//! client/app/src-tauri/src/account.rs): the person goes through Google SSO there, and the page hands back
-//! a fresh read key it minted for this computer. [`Account::complete_sign_in`] checks that key
-//! against `/api/v1/me` before keeping anything, then stores it in the keychain (through
-//! [`KeyStore`], the `bingoKey` secret) and the profile in `account.json` beside the session.
+//! One login: Omega Star's account is the Omegastar sign-in (omega-data). The app passes every
+//! Omegastar status to [`Account::follow`]; once someone is signed in there, [`Account::connect`]
+//! gets this computer a read-only Bingo key from Bingo's anonymous agent-key endpoint (no window,
+//! no Google: https://bingo.docs.exowatt.com/agent-api-keys/), keeps it in the keychain
+//! (through [`KeyStore`], the `bingoKey` secret), and reads the Omegastar email's Bingo person
+//! (`/api/v1/people/by-email/…`). The profile lives in `account.json` beside the session. When
+//! Omegastar signs out, the Bingo profile goes with it; the key stays, because it isn't the
+//! person's (a synthetic service account owns it and a read key can't revoke itself), and the next
+//! sign-in reuses it.
 //!
-//! After that, [`Account::refresh`] reads `/api/v1/me` with the key (at launch and once a day):
-//! a 401 means the key was revoked or the person is no longer active, and signs the account out
-//! with a gentle note. Being offline changes nothing.
+//! After that, [`Account::refresh`] reads the person again with the key (at launch and once a
+//! day): a 401 means the key was revoked, so a new one is fetched. Being offline changes nothing.
+//!
+//! The fallback, for when Bingo stops handing out agent keys: a window of Bingo's own (the desktop
+//! app opens it; see client/app/src-tauri/src/account.rs) where the person goes through Google SSO
+//! and the page hands back a personal read key ([`Account::complete_sign_in`] checks it against
+//! `/api/v1/me` before keeping it). Only an explicit "Connect Bingo" opens it, never the follow.
 //!
 //! The picture is fetched here (with the key only when it lives on Bingo), cached beside the
 //! profile, and handed to the window as a `data:` URL, so the page never loads it itself.
@@ -20,10 +29,13 @@ use std::time::Duration;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-use crate::bingo::{BingoClient, BingoError, Me};
+use crate::bingo::{BingoClient, BingoError, Me, NewKey, Person};
 
 pub const ACCOUNT_FILE: &str = "account.json";
 pub const PICTURE_FILE: &str = "account-picture.json";
+/// Present when the person disconnected Bingo (Settings › Account): following Omegastar then
+/// leaves Bingo alone until they connect it again.
+pub const OFF_FILE: &str = "bingo-off";
 /// How often the profile is read again (besides at launch).
 pub const REFRESH_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -60,6 +72,9 @@ pub struct Profile {
     /// "Omega Star · <hostname>", as it shows in Bingo › Keys.
     pub key_name: Option<String>,
     pub key_prefix: Option<String>,
+    /// The key came from Bingo's agent-key endpoint (a service account's, not the person's): it
+    /// stays when Omegastar signs out, and is never revoked from a browser session.
+    pub agent_key: bool,
     pub signed_in_at: String,
     pub checked_at: Option<String>,
 }
@@ -91,6 +106,8 @@ pub struct AccountStatus {
     pub checked_at: Option<String>,
     /// The sign-in window is open.
     pub signing_in: bool,
+    /// Connecting from the Omegastar sign-in (no window) right now.
+    pub connecting: bool,
     /// A gentle line for the person (signed out because Bingo refused the key, …).
     pub note: Option<String>,
     /// The last refresh failed without signing out (offline, Bingo down).
@@ -127,10 +144,22 @@ impl SignedIn {
     }
 }
 
+/// What Omegastar says about its sign-in (the app hands over every `os_status`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Omegastar {
+    pub signed_in: bool,
+    pub email: Option<String>,
+    /// An account is saved (signed out but kept: a refused key, an unreadable keychain).
+    pub has_account: bool,
+}
+
 #[derive(Default)]
 struct State {
     profile: Option<Profile>,
     picture: Option<CachedPicture>,
+    /// The Omegastar sign-in's email: whose Bingo profile this is.
+    want: Option<String>,
+    connecting: bool,
     signing_in: bool,
     note: Option<String>,
     error: Option<String>,
@@ -144,12 +173,17 @@ pub struct AccountConfig {
     /// Bingo's origin ([`crate::BINGO_URL`]).
     pub bingo_url: String,
     pub keys: Arc<dyn KeyStore>,
+    /// What the key is called in Bingo ("Omega Star · <hostname>").
+    pub key_name: String,
 }
 
 pub struct Account {
     client: BingoClient,
     dir: PathBuf,
     keys: Arc<dyn KeyStore>,
+    key_name: String,
+    /// One connect at a time (the follow fires on every Omegastar status).
+    connect_lock: tokio::sync::Mutex<()>,
     window: RwLock<Option<Arc<dyn SignInWindow>>>,
     state: Mutex<State>,
     sink: RwLock<Option<Sink>>,
@@ -201,6 +235,8 @@ impl Account {
             client: BingoClient::new(&cfg.bingo_url),
             dir: cfg.data_dir,
             keys: cfg.keys,
+            key_name: cfg.key_name,
+            connect_lock: tokio::sync::Mutex::new(()),
             window: RwLock::new(None),
             state: Mutex::new(State { profile, picture, ..State::default() }),
             sink: RwLock::new(None),
@@ -238,6 +274,7 @@ impl Account {
         let base = self.client.base().to_string();
         let mut s = AccountStatus {
             signing_in: st.signing_in,
+            connecting: st.connecting,
             note: st.note.clone(),
             error: st.error.clone(),
             bingo_url: base.clone(),
@@ -294,6 +331,156 @@ impl Account {
         self.save();
     }
 
+    fn is_off(&self) -> bool {
+        self.dir.join(OFF_FILE).exists()
+    }
+
+    fn set_off(&self, off: bool) {
+        let path = self.dir.join(OFF_FILE);
+        let r = if off { std::fs::write(&path, b"Bingo was disconnected in Settings > Account\n") } else { std::fs::remove_file(&path) };
+        if let Err(e) = r.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
+            tracing::warn!("account: {}: {e}", path.display());
+        }
+    }
+
+    /// Follow Omegastar's sign-in. True when [`Account::connect`] should run now (the caller
+    /// spawns it): signed in there, and Bingo isn't connected for that email yet. Signed out there
+    /// (no account left), the Bingo profile goes too.
+    pub fn follow(&self, os: &Omegastar) -> bool {
+        let email = os.email.as_deref().map(str::trim).filter(|e| e.contains('@')).map(str::to_lowercase);
+        match (os.signed_in, email) {
+            (true, Some(email)) => {
+                let have = {
+                    let mut st = self.state.lock().unwrap();
+                    st.want = Some(email.clone());
+                    if st.connecting {
+                        return false;
+                    }
+                    st.profile.as_ref().is_some_and(|p| p.email.eq_ignore_ascii_case(&email))
+                };
+                !self.is_off() && !(have && self.keys.key().is_some())
+            }
+            (false, _) if !os.has_account => {
+                let had = {
+                    let mut st = self.state.lock().unwrap();
+                    st.want = None;
+                    st.profile.is_some()
+                };
+                if had {
+                    tracing::info!("account: signed out of Omegastar; the Bingo profile goes too");
+                    self.forget_profile();
+                    self.emit();
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Connect Bingo for the Omegastar account, without a window: a key from Bingo's agent-key
+    /// endpoint (unless the keychain has one), then the person with the Omegastar email. Errors
+    /// land in the status (`error`); nothing is undone that worked.
+    pub async fn connect(&self) -> AccountStatus {
+        let _ = self.try_connect().await;
+        self.status()
+    }
+
+    async fn try_connect(&self) -> Result<(), BingoError> {
+        let _one = self.connect_lock.lock().await;
+        let Some(email) = self.state.lock().unwrap().want.clone() else {
+            return Err(BingoError::Refused(0, "sign in to Omegastar first: Bingo follows that account".into()));
+        };
+        let done = self.state.lock().unwrap().profile.as_ref().is_some_and(|p| p.email.eq_ignore_ascii_case(&email));
+        if done && self.keys.key().is_some() {
+            return Ok(());
+        }
+        self.state.lock().unwrap().connecting = true;
+        self.emit();
+        let r = self.connect_as(&email).await;
+        {
+            let mut st = self.state.lock().unwrap();
+            st.connecting = false;
+            match &r {
+                Ok(()) => {
+                    st.error = None;
+                    st.note = None;
+                }
+                Err(e) => st.error = Some(e.to_string()),
+            }
+        }
+        match &r {
+            Ok(()) => tracing::info!("account: Bingo connected for {email} (no second sign-in)"),
+            Err(e) => tracing::info!("account: connecting Bingo for {email}: {e}"),
+        }
+        self.emit();
+        r
+    }
+
+    async fn connect_as(&self, email: &str) -> Result<(), BingoError> {
+        let mut minted: Option<NewKey> = None;
+        let mut key = match self.keys.key() {
+            Some(k) => k,
+            None => {
+                let k = self.mint().await?;
+                let t = k.token.clone();
+                minted = Some(k);
+                t
+            }
+        };
+        let person = match self.client.person_by_email(&key, email).await {
+            // The kept key was revoked: a new one, once.
+            Err(BingoError::Unauthorized) if minted.is_none() => {
+                let k = self.mint().await?;
+                key = k.token.clone();
+                minted = Some(k);
+                self.client.person_by_email(&key, email).await?
+            }
+            r => r?,
+        };
+        {
+            let mut st = self.state.lock().unwrap();
+            let mut p = profile_of(email, person.as_ref(), st.profile.as_ref());
+            if let Some(k) = &minted {
+                p.key_id = Some(k.id.clone());
+                p.key_name = k.name.clone();
+                p.key_prefix = k.prefix.clone();
+                p.agent_key = true;
+            }
+            st.profile = Some(p);
+        }
+        self.save();
+        self.update_picture(&key).await;
+        Ok(())
+    }
+
+    /// A read key from Bingo's agent-key endpoint, straight into the keychain.
+    async fn mint(&self) -> Result<NewKey, BingoError> {
+        let k = self.client.agent_key(&self.key_name).await?;
+        self.keys
+            .set_key(Some(&k.token))
+            .map_err(|e| BingoError::Refused(0, format!("couldn't keep the Bingo key in the keychain: {e}")))?;
+        tracing::info!("account: Bingo gave this computer a read key ({}…)", k.prefix.as_deref().unwrap_or("?"));
+        Ok(k)
+    }
+
+    /// "Connect Bingo" (Settings, MCP): undo a disconnect and connect from the Omegastar sign-in;
+    /// only when Bingo won't hand out a key that way, open the "Sign in to Bingo" window.
+    pub async fn sign_in(&self) -> Result<AccountStatus, String> {
+        self.set_off(false);
+        self.state.lock().unwrap().note = None;
+        if self.state.lock().unwrap().want.is_none() {
+            return self.begin_sign_in();
+        }
+        match self.try_connect().await {
+            Ok(()) => Ok(self.status()),
+            Err(BingoError::Network(e)) => Err(format!("couldn't reach Bingo: {e}")),
+            Err(e) => {
+                tracing::info!("account: {e}; opening the Bingo window instead");
+                self.begin_sign_in()
+            }
+        }
+    }
+
     /// Open the sign-in window (the person does the rest).
     pub fn begin_sign_in(&self) -> Result<AccountStatus, String> {
         let w = self.window().ok_or("Signing in to Bingo needs the Omega Star desktop app.")?;
@@ -321,6 +508,7 @@ impl Account {
         let me = self.client.me(&s.token).await.map_err(|e| format!("Bingo didn't accept the new key: {e}"))?;
         let old_key = self.keys.key().filter(|k| *k != s.token);
         let mut profile = profile_from(&me, None);
+        self.set_off(false);
         profile.key_id = s.key_id.clone();
         profile.key_name = s.key_name.clone();
         profile.key_prefix = s.key_prefix.clone();
@@ -340,7 +528,8 @@ impl Account {
         }
         self.save();
         tracing::info!("account: signed in to Bingo as {}", profile.email);
-        // Signing in again over an older key: that one goes (in the background).
+        // Signing in again over an older personal key: that one goes (in the background).
+        let old_key = old_key.filter(|_| !old_profile.as_ref().is_some_and(|p| p.agent_key));
         if let (Some(key), Some(this)) = (old_key, self.me.upgrade()) {
             let (id, name) = old_profile.map(|p| (p.key_id, p.key_name)).unwrap_or_default();
             tokio::spawn(async move { this.revoke(key, id, name, false).await });
@@ -369,7 +558,16 @@ impl Account {
         if cached.as_deref() == Some(url.as_str()) {
             return;
         }
-        match self.client.picture(&url, key).await {
+        // Bingo's pictures are often Slack's originals (megabytes); the 192 px one is plenty.
+        let small = smaller_picture(&url);
+        let got = match &small {
+            Some(u) => match self.client.picture(u, key).await {
+                Ok(x) => Ok(x),
+                Err(_) => self.client.picture(&url, key).await,
+            },
+            None => self.client.picture(&url, key).await,
+        };
+        match got {
             Ok((mime, bytes)) => {
                 let data = base64::engine::general_purpose::STANDARD.encode(bytes);
                 self.state.lock().unwrap().picture = Some(CachedPicture { url, mime, data });
@@ -379,33 +577,50 @@ impl Account {
         }
     }
 
-    /// Read `/api/v1/me` again. 401 signs out (with a note); being offline keeps what we have.
+    /// Read the person again (by the profile's email). 401: the key was revoked, so a new one is
+    /// fetched when Omegastar is signed in; being offline keeps what we have.
     pub async fn refresh(&self) -> AccountStatus {
+        let (email, want) = {
+            let st = self.state.lock().unwrap();
+            (st.profile.as_ref().map(|p| p.email.clone()), st.want.clone())
+        };
         let Some(key) = self.keys.key() else {
-            if self.state.lock().unwrap().profile.is_some() {
+            if email.is_some() {
                 self.forget_profile();
                 self.emit();
             }
+            if want.is_some() && !self.is_off() {
+                return self.connect().await;
+            }
             return self.status();
         };
-        match self.client.me(&key).await {
-            Ok(me) => {
+        let Some(email) = email else {
+            if want.is_some() && !self.is_off() {
+                return self.connect().await;
+            }
+            return self.status();
+        };
+        match self.client.person_by_email(&key, &email).await {
+            Ok(person) => {
                 {
                     let mut st = self.state.lock().unwrap();
-                    let p = profile_from(&me, st.profile.as_ref());
-                    st.profile = Some(Profile { checked_at: Some(now()), ..p });
+                    let p = profile_of(&email, person.as_ref(), st.profile.as_ref());
+                    st.profile = Some(p);
                     st.error = None;
                 }
                 self.save();
                 self.update_picture(&key).await;
             }
             Err(BingoError::Unauthorized) => {
-                tracing::info!("account: Bingo refused the key (401); signed out");
+                tracing::info!("account: Bingo refused the key (401)");
                 self.forget_profile();
-                self.state.lock().unwrap().note = Some(NOTE_REFUSED.into());
                 if let Err(e) = self.keys.set_key(None) {
                     tracing::warn!("account: forgetting the key: {e}");
                 }
+                if want.is_some() && !self.is_off() {
+                    return self.connect().await;
+                }
+                self.state.lock().unwrap().note = Some(NOTE_REFUSED.into());
             }
             Err(e) => {
                 tracing::info!("account: refresh: {e}");
@@ -416,10 +631,15 @@ impl Account {
         self.status()
     }
 
-    /// Sign out here at once; revoke the key on Bingo in the background (best effort).
+    /// Disconnect Bingo here at once (and keep it so: following Omegastar no longer connects it);
+    /// revoke a personal key on Bingo in the background (best effort). An agent key is only
+    /// forgotten: it isn't the person's, and a read key can't revoke itself.
     pub async fn sign_out(&self) -> AccountStatus {
+        self.set_off(true);
         let key = self.keys.key();
         let profile = self.state.lock().unwrap().profile.clone();
+        let personal = !profile.as_ref().is_some_and(|p| p.agent_key);
+        let key = key.filter(|_| personal);
         self.forget_profile();
         self.state.lock().unwrap().note = Some("Signed out of Bingo.".into());
         if let Err(e) = self.keys.set_key(None) {
@@ -507,4 +727,34 @@ fn profile_from(me: &Me, old: Option<&Profile>) -> Profile {
     p.person_id = me.person_id.clone();
     p.picture_url = me.picture.clone().filter(|u| !u.trim().is_empty());
     p
+}
+
+/// The profile for `email` from its Bingo person (`None`: Bingo has nobody with that email, so no
+/// picture or page). The key's details and the first sign-in time carry over from `old`.
+fn profile_of(email: &str, person: Option<&Person>, old: Option<&Profile>) -> Profile {
+    let same = old.is_some_and(|o| o.email.eq_ignore_ascii_case(email));
+    let mut p = old.cloned().unwrap_or_default();
+    if !same {
+        p.signed_in_at = now();
+    }
+    let local = email.split('@').next().unwrap_or(email).to_string();
+    p.email = person.map(|x| x.email.clone()).filter(|e| !e.trim().is_empty()).unwrap_or_else(|| email.to_string());
+    p.name = person.and_then(|x| x.name.as_deref()).map(str::trim).filter(|n| !n.is_empty()).map(str::to_string).unwrap_or(local);
+    p.user_id = person.map(|x| x.id.clone()).unwrap_or_default();
+    p.person_id = person.map(|x| x.id.clone());
+    p.role = person.and_then(|x| x.role.clone());
+    p.picture_url = person.and_then(|x| x.picture.clone()).filter(|u| !u.trim().is_empty());
+    p.checked_at = Some(now());
+    p
+}
+
+/// A Slack avatar's 192 px size for its `_original` (Slack serves `_24` … `_1024` beside it).
+pub fn smaller_picture(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://avatars.slack-edge.com/")?;
+    let (stem, ext) = rest.rsplit_once('.')?;
+    let stem = stem.strip_suffix("_original")?;
+    if ext.contains('/') || ext.contains('?') {
+        return None;
+    }
+    Some(format!("https://avatars.slack-edge.com/{stem}_192.{ext}"))
 }

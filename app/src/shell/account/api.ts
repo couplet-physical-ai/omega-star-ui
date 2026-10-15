@@ -1,4 +1,5 @@
-// The optional Bingo link (it lends the Omegastar account its profile picture, ./identity.ts) and
+// The Bingo link (it lends the Omegastar account its profile picture and page, ./identity.ts;
+// Rust connects it from the Omegastar sign-in, no second sign-in) and
 // how it reaches Rust (app/src-tauri/src/account.rs over crates/omega-account): the account_*
 // commands and the `account` event. In a plain browser there is no Rust: Connect is disabled,
 // unless `?account=fake` asks for a made-up connected Bingo (for screenshots; `&picture=0` without
@@ -22,8 +23,10 @@ export interface AccountStatus {
   keyPrefix: string | null;
   signedInAt: string | null;
   checkedAt: string | null;
-  /** The "Sign in to Bingo" window is open. */
+  /** The fallback "Sign in to Bingo" window is open. */
   signingIn: boolean;
+  /** Connecting from the Omegastar sign-in right now (no window). */
+  connecting?: boolean;
   /** A gentle line for the person (why it signed out, …). */
   note: string | null;
   /** The last check failed without signing out (offline, Bingo down). */
@@ -74,7 +77,7 @@ const needsDesktop = () => Promise.reject(new Error("Signing in to Bingo needs t
 
 export const accountApi = {
   status: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_status") : Promise.resolve(SIGNED_OUT)),
-  /** Opens "Sign in to Bingo"; the person signs in there and the `account` event follows. */
+  /** Connects from the Omegastar sign-in (after a disconnect); opens "Sign in to Bingo" only when Bingo won't hand out a key that way. */
   signIn: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_in") : needsDesktop()),
   signOut: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_out") : Promise.resolve(SIGNED_OUT)),
   refresh: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_refresh") : Promise.resolve(SIGNED_OUT)),

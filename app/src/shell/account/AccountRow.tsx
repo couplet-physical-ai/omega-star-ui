@@ -3,8 +3,9 @@
 // their name; email and sync state in the tooltip), on the far right the Settings gear. Clicking
 // the person opens a small menu: who, Open Bingo profile, Account settings, Sign out (Omegastar).
 // Signed out of Omegastar (the app gate normally prevents it), the left is Omegastar's own
-// "Sign in with Exowatt". There is no other sign-in here: Bingo only lends the picture
-// (Settings › Account), see ./identity.ts.
+// "Sign in with Exowatt". There is no other sign-in: Bingo (the picture, the profile link)
+// connects from that one on its own, in Rust (crates/omega-account, Account::follow), with no
+// window; see ./identity.ts.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,7 +17,7 @@ import { openInWindow } from "../../pages/embed/embed";
 import { openAccountSettings, SIGN_OUT_CONFIRM, syncLabel, syncTone } from "../osFormat";
 import { modKey } from "../session";
 import { useIdentity, type Identity } from "./identity";
-import { initials, signIn as connectBingo } from "./state";
+import { initials } from "./state";
 import "../signin.css";
 import "./account.css";
 
@@ -153,9 +154,6 @@ function SignInButton() {
   );
 }
 
-/** Bingo's picture is the avatar: once per install, signed in to Omegastar without Bingo, connect it. */
-const BINGO_AUTO = "omega-star.bingo-auto-connect";
-
 export function AccountRow({ onSettings }: { onSettings(): void }) {
   const me = useIdentity();
   const who = useRef<HTMLButtonElement>(null);
@@ -163,13 +161,6 @@ export function AccountRow({ onSettings }: { onSettings(): void }) {
   useEffect(() => {
     if (!me.signedIn) setMenu(false);
   }, [me.signedIn]);
-  // The Bingo window rides the same Google SSO, so when its session is still good it finishes on
-  // its own; otherwise it's one sign-in. Tried once (never again after a close or a sign-out).
-  useEffect(() => {
-    if (!isDesktop || !me.signedIn || me.bingoLinked || localStorage.getItem(BINGO_AUTO)) return;
-    localStorage.setItem(BINGO_AUTO, new Date().toISOString());
-    void connectBingo().catch(() => {});
-  }, [me.signedIn, me.bingoLinked]);
 
   const sync = syncLabel(me.status);
   return (

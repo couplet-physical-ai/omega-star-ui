@@ -1,7 +1,13 @@
 //! The account in the app: wires `crates/omega-account` (Bingo profile, key, refresh, MCP tools)
 //! to the keychain, the window (`account` event, `account_*` commands) and the two Bingo windows.
 //!
-//! Signing in: [`Windows::open`] opens "Sign in to Bingo" (label `bingo-signin`) at Bingo's own
+//! One login: Bingo follows the Omegastar sign-in ([`setup`] hands every Omegastar status to
+//! `Account::follow` through omegastar.rs's `IdentityHook`). Signed in there, Omega Star gets a
+//! read-only key from Bingo's agent-key endpoint and reads the person by the Omegastar email: no
+//! window, no second Google sign-in. Signed out there, the Bingo profile goes too.
+//!
+//! The fallback, only from an explicit "Connect Bingo" when Bingo won't hand out a key that way:
+//! [`Windows::open`] opens "Sign in to Bingo" (label `bingo-signin`) at Bingo's own
 //! origin with a desktop Safari user agent (Google refuses OAuth in webviews that don't look like a
 //! browser; Copper does the same). The person goes through Google SSO there. When a page of
 //! `https://bingo.apps.exowatt.com` finishes loading, [`SIGNIN_JS`] runs in it: it asks Bingo for
@@ -230,6 +236,7 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<Account> {
         data_dir: dir.to_path_buf(),
         bingo_url: BINGO_URL.to_string(),
         keys: Arc::new(CoreKeys(Arc::downgrade(core))),
+        key_name: key_name(),
     });
     account.set_window(Arc::new(Windows { app: app.clone(), account: Mutex::new(Arc::downgrade(&account)) }));
     let emitter = app.clone();
@@ -253,6 +260,18 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<Account> {
         }
     });
     tauri::async_runtime::spawn(Account::run_schedule(Arc::downgrade(&account)));
+    // One login: Bingo follows the Omegastar sign-in.
+    if let Some(hook) = app.try_state::<Arc<crate::omegastar::IdentityHook>>() {
+        let weak = Arc::downgrade(&account);
+        hook.follow(move |os| {
+            let Some(a) = weak.upgrade() else { return };
+            if a.follow(os) {
+                tauri::async_runtime::spawn(async move {
+                    a.connect().await;
+                });
+            }
+        });
+    }
     account
 }
 
@@ -280,10 +299,11 @@ pub fn account_status(a: State<'_, Arc<Account>>) -> AccountStatus {
     a.status()
 }
 
-/// Opens the sign-in window (the person signs in there).
+/// Connects Bingo from the Omegastar sign-in (after a disconnect); the window only as a fallback.
 #[tauri::command]
-pub fn account_sign_in(a: State<'_, Arc<Account>>) -> Res<AccountStatus> {
-    a.begin_sign_in()
+pub async fn account_sign_in(a: State<'_, Arc<Account>>) -> Res<AccountStatus> {
+    let a = a.inner().clone();
+    a.sign_in().await
 }
 
 #[tauri::command]

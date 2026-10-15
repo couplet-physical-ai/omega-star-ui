@@ -374,39 +374,53 @@ There is one account: **Omegastar's** Exowatt Google SSO (`crates/omega-data`, `
 Settings › Account show: name and email from Omegastar (the name from the mirrored `people` row).
 Omegastar copies Bingo's people **without pictures**, so the picture comes from **Bingo**,
 Exowatt's people directory (`https://bingo.apps.exowatt.com`, docs at `bingo.docs.exowatt.com`),
-and only when Bingo is connected on this computer **for the same email**; otherwise initials.
-"Open Bingo profile" goes to `/people/<id>` (the connected Bingo profile, else the people row's
-`bingo_id`), else Bingo's directory searched by email (`/?q=<email>`).
+for the Omegastar account's email; otherwise initials. "Open Bingo profile" goes to
+`/people/<id>` (the connected Bingo profile, else the people row's `bingo_id`), else Bingo's
+directory searched by email (`/?q=<email>`).
 
-Connecting Bingo is optional and lives in Settings › Account as one line, **Profile picture from
-Bingo** (Connect Bingo / Check now / Disconnect; desktop only, hidden in the web build). It is
-never a sign-in to Omega Star. `crates/omega-account` holds the logic (Bingo client,
-`account.json` profile, picture cache, MCP tools); `app/src-tauri/src/account.rs` holds the
-windows.
+**One login.** Bingo needs no sign-in of its own: it follows the Omegastar sign-in.
+`crates/omega-account` holds the logic (Bingo client, `account.json` profile, picture cache, MCP
+tools); `app/src-tauri/src/account.rs` wires it, and `omegastar.rs`'s `IdentityHook` hands it every
+`os_status` (the last one replayed if the account starts later).
 
-- **Connect**: "Sign in to Bingo" (window `bingo-signin`, 480×640, desktop Safari user agent so
-  Google allows OAuth) opens Bingo's own page. After SSO, a script run on each Bingo page load reads
-  `GET /api/v1/me` with the page's session and mints a read key "Omega Star · <hostname>"
-  (`POST /api/v1/api-keys {name, scopes: ["read"]}`), then hands it to Rust with
-  `plugin:bingo|signed_in`. That one command is the only thing reachable from the remote origin:
-  a Tauri remote capability (`capabilities/bingo-signin.json`) grants exactly
-  `bingo:allow-signed-in`, for that window and `https://bingo.apps.exowatt.com/*` only; the
-  command lives in an inlined plugin (`build.rs`) so the app's other commands stay outside the ACL.
-  Rust keeps the key only after Bingo accepts it on `/api/v1/me`.
+- **Connect** (`Account::follow` → `Account::connect`, no window): once Omegastar is signed in,
+  Rust gets this computer a read-only key from Bingo's anonymous agent-key endpoint
+  (`POST /api/agent/api-key {name: "Omega Star · <hostname>"}`; the key belongs to a synthetic
+  service account, never a person, see bingo.docs.exowatt.com/agent-api-keys) unless the keychain
+  already has one, then reads `GET /api/v1/people/by-email/<Omegastar email>` with it: name, person
+  id, picture. Nobody in Bingo with that email (404): connected, no picture. Slack originals are
+  fetched at 192 px (`_original` → `_192`).
 - **Storage**: the key is the `bingoKey` secret (OS keychain, write-only over MCP); the profile
-  (name, email, role, person id, picture URL, key id/name/prefix) is `account.json` beside
-  `session.json`; the picture is fetched by Rust, cached in `account-picture.json` and handed to the
-  window as a `data:` URL.
-- **Refresh**: `GET /api/v1/me` with `Authorization: Bearer <key>` at launch and daily. 401 signs
-  out with a note ("Bingo no longer accepts this computer's key…"); offline keeps the account.
-- **Sign out**: forgets the key and profile at once, then revokes the key on Bingo. A read key
-  can't revoke itself (`DELETE /api/v1/api-keys/{id}` needs `write`), so when that is refused a
-  hidden window with no Tauri access sends the DELETE with the SSO session; if the key still works
-  afterwards the person is told to revoke it under Bingo › Keys.
+  (name, email, role, person id, picture URL, key id/name/prefix, whether it is an agent key) is
+  `account.json` beside `session.json`; the picture is fetched by Rust, cached in
+  `account-picture.json` and handed to the window as a `data:` URL.
+- **Refresh**: the person by email again, at launch and daily. 401 (the key was revoked): a new
+  key, if Omegastar is signed in; offline keeps the account.
+- **Signing out of Omegastar** (status signed out with no account left) takes the Bingo profile
+  and picture with it. The agent key stays: it isn't the person's, a read key can't revoke itself,
+  and the next sign-in reuses it instead of leaving another key behind. A refused token or an
+  unreadable keychain (signed out, account kept) leaves Bingo alone.
+- **Disconnect** (Settings › Account › Profile picture from Bingo; `omega_account_sign_out`):
+  forgets the key and profile and writes `bingo-off`, so following Omegastar leaves Bingo alone
+  until **Connect Bingo** (`account_sign_in`, `omega_account_sign_in`) removes it and connects
+  again. A personal key (from the fallback window) is also revoked: over the API if allowed, else
+  from a hidden window with no Tauri access and the SSO session, else the person is told to revoke
+  it under Bingo › Keys.
+- **Fallback window**, only from an explicit Connect Bingo when Bingo won't hand out an agent key
+  (the edge stops letting the anonymous route through): "Sign in to Bingo" (window
+  `bingo-signin`, 480×640, desktop Safari user agent so Google allows OAuth) opens Bingo's own page.
+  After SSO, a script run on each Bingo page load reads `GET /api/v1/me` with the page's session and
+  mints a personal read key (`POST /api/v1/api-keys {name, scopes: ["read"]}`), then hands it to
+  Rust with `plugin:bingo|signed_in`. That one command is the only thing reachable from the remote
+  origin: a Tauri remote capability (`capabilities/bingo-signin.json`) grants exactly
+  `bingo:allow-signed-in`, for that window and `https://bingo.apps.exowatt.com/*` only; the command
+  lives in an inlined plugin (`build.rs`) so the app's other commands stay outside the ACL. Rust
+  keeps the key only after Bingo accepts it on `/api/v1/me`.
 - Window side: `account_status`, `account_sign_in`, `account_sign_out`, `account_refresh` and the
-  `account` event; the line in Settings › Account. In a plain browser Connect is disabled;
-  `?account=fake` (`&picture=0` for no picture, `&email=` to match the Omegastar account) fakes a
-  connected Bingo for screenshots.
+  `account` event (`connecting` while it connects); the line in Settings › Account. Both re-read
+  from Rust when the page loads, so a webview reload shows the same sign-in. In a plain browser
+  Connect is disabled; `?account=fake` (`&picture=0` for no picture, `&email=` to match the
+  Omegastar account) fakes a connected Bingo for screenshots.
 
 ## MCP server
 

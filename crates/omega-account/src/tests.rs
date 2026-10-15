@@ -1,4 +1,5 @@
-//! Against a stand-in Bingo: sign-in hand-off, refresh, a revoked key, sign-out, the MCP tools.
+//! Against a stand-in Bingo: connecting from the Omegastar sign-in (no window), the fallback
+//! window's hand-off, refresh, a revoked key, disconnect, the MCP tools.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -7,12 +8,12 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use omega_mcp::{Caller, CallerKind, ToolProvider};
 use serde_json::{json, Value};
 
-use crate::{Account, AccountConfig, AccountProvider, KeyStore, SignInWindow, SignedIn};
+use crate::{Account, AccountConfig, AccountProvider, KeyStore, Omegastar, SignInWindow, SignedIn};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nfake";
 
@@ -21,6 +22,48 @@ struct Bingo {
     /// Live keys.
     keys: Mutex<HashSet<String>>,
     picture: Mutex<Option<String>>,
+    /// Agent keys handed out.
+    minted: Mutex<u32>,
+    /// The edge stopped letting the anonymous agent-key route through.
+    agent_off: Mutex<bool>,
+}
+
+const AVERY: &str = "avery.stone@exowatt.com";
+
+async fn agent_key(State(b): State<Arc<Bingo>>, Json(body): Json<Value>) -> Response {
+    if *b.agent_off.lock().unwrap() {
+        return (StatusCode::FOUND, [("location", "https://auth.apps.exowatt.com/oauth2/start")]).into_response();
+    }
+    let name = body["name"].as_str().unwrap_or_default().to_string();
+    if name.is_empty() || body.as_object().unwrap().len() != 1 {
+        return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+    }
+    let n = {
+        let mut m = b.minted.lock().unwrap();
+        *m += 1;
+        *m
+    };
+    let token = format!("agent-key-{n}");
+    b.keys.lock().unwrap().insert(token.clone());
+    (StatusCode::CREATED, Json(json!({
+        "id": format!("4444444{n}-4444-4444-8444-444444444444"), "name": name, "prefix": format!("Pf{n}"),
+        "scopes": ["read"], "owner_email": "agent-x@bingo.internal", "token": token,
+    })))
+    .into_response()
+}
+
+async fn by_email(State(b): State<Arc<Bingo>>, Path(email): Path<String>, h: HeaderMap) -> Response {
+    if !b.keys.lock().unwrap().contains(&bearer(&h)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if email != AVERY {
+        return (StatusCode::NOT_FOUND, Json(json!({"detail": "person_not_found"}))).into_response();
+    }
+    Json(json!({
+        "id": "22222222-2222-4222-8222-222222222222", "email": AVERY, "name": "Avery Stone", "role": "member",
+        "status": "ACTIVE", "picture": *b.picture.lock().unwrap(), "reports": [], "identities": [], "locked_fields": [],
+    }))
+    .into_response()
 }
 
 fn bearer(h: &HeaderMap) -> String {
@@ -52,6 +95,8 @@ async fn serve() -> (String, Arc<Bingo>) {
     let b = Arc::new(Bingo::default());
     let app = Router::new()
         .route("/api/v1/me", get(me))
+        .route("/api/agent/api-key", post(agent_key))
+        .route("/api/v1/people/by-email/{email}", get(by_email))
         .route("/api/v1/api-keys/{id}", delete(revoke))
         .route("/pic.png", get(picture))
         .with_state(b.clone());
@@ -107,12 +152,22 @@ async fn rig(browser_revoke_works: bool) -> Rig {
     *bingo.picture.lock().unwrap() = Some(format!("{url}/pic.png"));
     let dir = tempfile::tempdir().unwrap();
     let keys = Arc::new(MemKeys::default());
-    let account = Account::new(AccountConfig { data_dir: dir.path().to_path_buf(), bingo_url: url, keys: keys.clone() });
+    let account = Account::new(config(dir.path(), &url, keys.clone()));
     account.set_revoke_check_delay(Duration::from_millis(10));
     let window = Arc::new(FakeWindow { bingo: bingo.clone(), opened: Mutex::new(0), revoked: Mutex::new(vec![]), works: browser_revoke_works });
     account.set_window(window.clone());
     Rig { account, bingo, keys, window, _dir: dir }
 }
+
+fn config(dir: &std::path::Path, url: &str, keys: Arc<dyn KeyStore>) -> AccountConfig {
+    AccountConfig { data_dir: dir.to_path_buf(), bingo_url: url.into(), keys, key_name: "Omega Star · test-mac".into() }
+}
+
+fn signed_in(email: &str) -> Omegastar {
+    Omegastar { signed_in: true, email: Some(email.into()), has_account: true }
+}
+
+const SIGNED_OUT: Omegastar = Omegastar { signed_in: false, email: None, has_account: false };
 
 fn handoff(token: &str) -> SignedIn {
     SignedIn {
@@ -148,7 +203,7 @@ async fn signs_in_with_a_key_bingo_accepts_and_keeps_it() {
     // account.json has the profile and never the key; a new Account reads it back.
     let saved = std::fs::read_to_string(r._dir.path().join(crate::account::ACCOUNT_FILE)).unwrap();
     assert!(saved.contains("avery.stone@exowatt.com") && !saved.contains("good-key"));
-    let again = Account::new(AccountConfig { data_dir: r._dir.path().to_path_buf(), bingo_url: r.account.bingo_url().into(), keys: r.keys.clone() });
+    let again = Account::new(config(r._dir.path(), r.account.bingo_url(), r.keys.clone()));
     let s2 = again.status();
     assert!(s2.signed_in && s2.picture.is_some());
 }
@@ -171,7 +226,7 @@ async fn a_revoked_key_signs_out_with_a_note_and_offline_keeps_the_account() {
     let keys = Arc::new(MemKeys::default());
     keys.set_key(Some("k")).unwrap();
     std::fs::write(dir.path().join(crate::account::ACCOUNT_FILE), r#"{"userId":"u","email":"a@exowatt.com","name":"A","signedInAt":"2026-10-01T00:00:00Z"}"#).unwrap();
-    let off = Account::new(AccountConfig { data_dir: dir.path().to_path_buf(), bingo_url: "http://127.0.0.1:9".into(), keys });
+    let off = Account::new(config(dir.path(), "http://127.0.0.1:9", keys));
     let s = off.refresh().await;
     assert!(s.signed_in && s.error.is_some(), "{s:?}");
 }
@@ -180,7 +235,7 @@ async fn a_revoked_key_signs_out_with_a_note_and_offline_keeps_the_account() {
 async fn a_profile_without_its_key_is_signed_out() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join(crate::account::ACCOUNT_FILE), r#"{"userId":"u","email":"a@exowatt.com","name":"A","signedInAt":"x"}"#).unwrap();
-    let a = Account::new(AccountConfig { data_dir: dir.path().to_path_buf(), bingo_url: "http://127.0.0.1:9".into(), keys: Arc::new(MemKeys::default()) });
+    let a = Account::new(config(dir.path(), "http://127.0.0.1:9", Arc::new(MemKeys::default())));
     assert!(!a.status().signed_in);
 }
 
@@ -241,10 +296,114 @@ async fn mcp_tools_never_return_the_key() {
     assert_eq!(v["signedIn"], true);
     assert_eq!(v["email"], "avery.stone@exowatt.com");
     let again = p.call("omega_account_sign_in", json!({}), &caller).unwrap().await;
-    assert!(again.first_text().unwrap().contains("Already signed in"));
+    assert!(again.first_text().unwrap().contains("Already connected"));
     let out = p.call("omega_account_sign_out", json!({}), &caller).unwrap().await;
     let v: Value = serde_json::from_str(out.first_text().unwrap()).unwrap();
     assert_eq!(v["signedIn"], false);
+    // Not signed in to Omegastar here: connecting falls back to the window.
     let opened = p.call("omega_account_sign_in", json!({}), &caller).unwrap().await;
     assert!(!opened.is_error && opened.first_text().unwrap().contains("window is open"));
+}
+
+#[tokio::test]
+async fn the_omegastar_sign_in_connects_bingo_without_a_window() {
+    let r = rig(true).await;
+    assert!(r.account.follow(&signed_in("Avery.Stone@exowatt.com")), "signed in to Omegastar, Bingo not connected yet");
+    let s = r.account.connect().await;
+    assert!(s.signed_in && !s.connecting && !s.signing_in && s.error.is_none(), "{s:?}");
+    assert_eq!(s.email.as_deref(), Some(AVERY));
+    assert_eq!(s.name.as_deref(), Some("Avery Stone"));
+    assert!(s.profile_url.as_deref().unwrap().ends_with("/people/22222222-2222-4222-8222-222222222222"));
+    assert!(s.picture.as_deref().unwrap().starts_with("data:image/png;base64,"));
+    assert_eq!(s.key_name.as_deref(), Some("Omega Star · test-mac"));
+    assert_eq!(r.keys.key().as_deref(), Some("agent-key-1"));
+    assert_eq!((*r.window.opened.lock().unwrap(), *r.bingo.minted.lock().unwrap()), (0, 1), "no window, one key");
+    // Every later status changes nothing.
+    assert!(!r.account.follow(&signed_in(AVERY)));
+    assert!(r.account.refresh().await.signed_in);
+    assert_eq!(*r.bingo.minted.lock().unwrap(), 1);
+    // A relaunch reads it back.
+    let again = Account::new(config(r._dir.path(), r.account.bingo_url(), r.keys.clone()));
+    assert!(again.status().signed_in && again.status().picture.is_some());
+    assert!(!again.follow(&signed_in(AVERY)));
+}
+
+#[tokio::test]
+async fn signing_out_of_omegastar_takes_the_bingo_profile_and_the_next_sign_in_reuses_the_key() {
+    let r = rig(true).await;
+    r.account.follow(&signed_in(AVERY));
+    r.account.connect().await;
+    // A refused token or an unreadable keychain keeps the account: Bingo stays.
+    assert!(!r.account.follow(&Omegastar { signed_in: false, email: Some(AVERY.into()), has_account: true }));
+    assert!(r.account.status().signed_in);
+    // Signed out (the account gone): Bingo's profile goes; the agent key is the computer's.
+    assert!(!r.account.follow(&SIGNED_OUT));
+    let s = r.account.status();
+    assert!(!s.signed_in && s.picture.is_none() && s.email.is_none());
+    assert_eq!(r.keys.key().as_deref(), Some("agent-key-1"));
+    assert!(r.window.revoked.lock().unwrap().is_empty());
+    assert!(r.account.follow(&signed_in(AVERY)));
+    assert!(r.account.connect().await.signed_in);
+    assert_eq!(*r.bingo.minted.lock().unwrap(), 1, "the kept key, no new one");
+}
+
+#[tokio::test]
+async fn a_revoked_agent_key_is_replaced_and_nobody_in_bingo_means_no_picture() {
+    let r = rig(true).await;
+    r.account.follow(&signed_in(AVERY));
+    r.account.connect().await;
+    r.bingo.keys.lock().unwrap().clear();
+    let s = r.account.refresh().await;
+    assert!(s.signed_in && s.note.is_none(), "{s:?}");
+    assert_eq!(r.keys.key().as_deref(), Some("agent-key-2"));
+
+    // Someone Bingo doesn't know: connected (the key works), no picture, no page.
+    let r = rig(true).await;
+    r.account.follow(&signed_in("new.hire@exowatt.com"));
+    let s = r.account.connect().await;
+    assert!(s.signed_in && s.picture.is_none() && s.profile_url.is_none(), "{s:?}");
+    assert_eq!(s.email.as_deref(), Some("new.hire@exowatt.com"));
+}
+
+#[tokio::test]
+async fn a_disconnect_stays_until_connect_and_never_revokes_an_agent_key_in_the_browser() {
+    let r = rig(true).await;
+    r.account.follow(&signed_in(AVERY));
+    r.account.connect().await;
+    let s = r.account.sign_out().await;
+    assert!(!s.signed_in && r.keys.key().is_none());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(r.window.revoked.lock().unwrap().is_empty(), "an agent key isn't the person's to revoke");
+    assert!(!r.account.follow(&signed_in(AVERY)), "disconnected on purpose");
+    assert!(!r.account.refresh().await.signed_in);
+    // Connect: from the Omegastar sign-in again, no window.
+    let s = r.account.sign_in().await.unwrap();
+    assert!(s.signed_in && !s.signing_in);
+    assert_eq!(*r.window.opened.lock().unwrap(), 0);
+    assert!(!r.account.follow(&signed_in(AVERY)));
+}
+
+#[tokio::test]
+async fn without_agent_keys_connect_falls_back_to_the_window_but_the_follow_never_opens_it() {
+    let r = rig(true).await;
+    *r.bingo.agent_off.lock().unwrap() = true;
+    assert!(r.account.follow(&signed_in(AVERY)));
+    let s = r.account.connect().await;
+    assert!(!s.signed_in && s.error.as_deref().unwrap().contains("Google sign-in"), "{s:?}");
+    assert_eq!(*r.window.opened.lock().unwrap(), 0);
+    let s = r.account.sign_in().await.unwrap();
+    assert!(s.signing_in);
+    assert_eq!(*r.window.opened.lock().unwrap(), 1);
+}
+
+#[test]
+fn slack_originals_are_fetched_at_192_px() {
+    use crate::account::smaller_picture;
+    assert_eq!(
+        smaller_picture("https://avatars.slack-edge.com/2025-10-09/9665844337957_f281516068ee349732d0_original.png").as_deref(),
+        Some("https://avatars.slack-edge.com/2025-10-09/9665844337957_f281516068ee349732d0_192.png")
+    );
+    assert_eq!(smaller_picture("https://avatars.slack-edge.com/2025-10-09/x_512.png"), None);
+    assert_eq!(smaller_picture("https://lh3.googleusercontent.com/a/abc=s96-c"), None);
+    assert_eq!(smaller_picture("https://evil.example/avatars.slack-edge.com/x_original.png"), None);
 }

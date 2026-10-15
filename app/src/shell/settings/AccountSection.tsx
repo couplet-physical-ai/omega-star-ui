@@ -1,9 +1,9 @@
 // Settings › Account: the one account, Omegastar's (its Exowatt Google SSO is what opens the
 // app): who, the server and how it signed in, live sync, Sync now / Clear cache / Sign out. Under
-// it, one optional line: the profile picture from Bingo (Exowatt's people directory). Omegastar
-// copies Bingo's people without their pictures, so connecting Bingo (desktop only: it keeps a
-// read-only Bingo key in the keychain) is the only way to show a face instead of initials. It is
-// never a second sign-in: the picture is used only when Bingo's email matches Omegastar's.
+// it, one line: the profile picture from Bingo (Exowatt's people directory). Omegastar copies
+// Bingo's people without their pictures, so the desktop app connects Bingo from the Omegastar
+// sign-in on its own (a read-only Bingo key for this computer, in the keychain; no second
+// sign-in). Disconnect keeps it off until Connect Bingo.
 
 import { isWebDeploy } from "../../omega/platform";
 import { useOsStatus } from "../../omega/data";
@@ -22,7 +22,7 @@ const ago = (iso: string | null) => {
   return h < 36 ? `${h} hours ago` : `${Math.round(h / 24)} days ago`;
 };
 
-/** "Profile picture from Bingo": connect (opens Bingo's own sign-in window) or disconnect. */
+/** "Profile picture from Bingo": connected on its own from the Omegastar sign-in; Disconnect / Connect. */
 function BingoPicture() {
   const a = useAccount();
   const os = useOsStatus();
@@ -34,14 +34,16 @@ function BingoPicture() {
         sub={
           a.signingIn
             ? "Finish in the Bingo window."
-            : `${a.note ? `${a.note} ` : ""}${
-                canSignIn()
-                  ? "Optional. Omegastar has no pictures; connect Bingo (Exowatt's people directory) to show yours instead of initials. Omega Star keeps a read-only Bingo key for this computer in the keychain."
-                  : "Optional, in the Omega Star desktop app."
-              }`
+            : a.connecting
+              ? "Connecting from your Omegastar sign-in…"
+              : `${a.note ? `${a.note} ` : ""}${a.error ? `Couldn't connect just now (${a.error}). ` : ""}${
+                  canSignIn()
+                    ? "Bingo (Exowatt's people directory) connects from your Omegastar sign-in, no second sign-in, and shows your picture instead of initials. Omega Star keeps a read-only Bingo key for this computer in the keychain."
+                    : "In the Omega Star desktop app."
+                }`
         }
       >
-        <button type="button" className="btn ghost" disabled={!canSignIn()} onClick={() => void signIn().catch(() => {})}>
+        <button type="button" className="btn ghost" disabled={!canSignIn() || !!a.connecting} onClick={() => void signIn().catch(() => {})}>
           {a.signingIn ? "Show the window" : "Connect Bingo"}
         </button>
       </Line>
