@@ -1,9 +1,8 @@
-//! The agent pane, Jev and Copper Cloud in the app: wires `crates/omega-agent` to [`Core`]
+//! The agent pane, Jev and Omegastar's keys in the app: wires `crates/omega-agent` to [`Core`]
 //! (settings, the keychain, the page bridge, the driver tracker) and exposes the Tauri commands
 //! docs/agents.md names: `agent_ask`, `agent_stop`, `agent_new_chat`, `agent_chat_get`,
-//! `agent_servers_reload`, `cloud_pair`, `cloud_unlink` (plus `agent_seed` for pictures,
-//! `agent_test` for Settings › Intelligence › Test, `agent_open_mcp_json`, `cloud_status`,
-//! `cloud_refresh`).
+//! `agent_servers_reload` (plus `agent_seed` for pictures, `agent_test` for Settings ›
+//! Intelligence › Test, `agent_open_mcp_json`, `intelligence_status`, `intelligence_refresh`).
 
 use std::path::Path;
 use std::sync::{Arc, Weak};
@@ -11,22 +10,22 @@ use std::sync::{Arc, Weak};
 use omega_agent::agent::ToolHost;
 use omega_agent::drivers::DriverSink;
 use omega_agent::intelligence::Intel;
-use omega_agent::settings::{AgentSettings, CloudAccount, CloudPart, Secrets, SettingsSource};
-use omega_agent::{Agent, AgentHost, AgentState, Cloud, CloudStatus, JevProvider, Servers, TabInfo};
-use omega_core::settings::{CloudAccount as CoreCloudAccount, CloudSettings};
+use omega_agent::settings::{AgentSettings, Secrets, SettingsSource};
+use omega_agent::{Agent, AgentHost, AgentState, JevProvider, KeysStatus, OmegastarKeys, Servers, TabInfo};
+use omega_data::OmegaData;
 use omega_mcp::{BoxFuture, Caller, DriverTracker, Step, Tool, ToolOutput};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::Core;
 
 type Res<T> = Result<T, String>;
 
-/// What the commands reach: the agent, the cloud (the Jev provider lives in the registry).
+/// What the commands reach: the agent, Omegastar's keys (the Jev provider lives in the registry).
 pub struct AgentCore {
     pub agent: Arc<Agent>,
-    pub cloud: Arc<Cloud>,
+    pub keys: Arc<OmegastarKeys>,
     pub intel: Arc<Intel>,
     pub servers: Arc<Servers>,
 }
@@ -43,14 +42,11 @@ impl CoreSettings {
 
 impl SettingsSource for CoreSettings {
     fn settings(&self) -> AgentSettings {
-        AgentSettings::from_json(&serde_json::to_value(self.core().settings()).unwrap_or(Value::Null))
-    }
-    fn set_cloud(&self, cloud: CloudPart) {
-        self.core().set_cloud(CloudSettings {
-            url: cloud.url,
-            fingerprint: cloud.fingerprint,
-            account: cloud.account.map(|a| CoreCloudAccount { email: a.email, name: a.name }),
-        });
+        let s = self.core().settings();
+        let mut out = AgentSettings::from_json(&serde_json::to_value(&s).unwrap_or(Value::Null));
+        // The server the sign-in's token belongs to (OMEGASTAR_URL in dev wins, as for the mirror).
+        out.omegastar.url = omega_data::server_url(&omega_data::Saved { url: s.omegastar.url, ..Default::default() });
+        out
     }
 }
 
@@ -75,8 +71,6 @@ impl AgentHost for CoreHost {
         if let Err(e) = self.app.emit(event, payload) {
             tracing::warn!("emitting {event}: {e}");
         }
-        // Pairing and unlinking change settings.cloud: the settings dialog follows the
-        // `settings` event, which Core emits from set_cloud.
     }
     fn active_tab(&self) -> Option<TabInfo> {
         let core = self.core.upgrade()?;
@@ -177,7 +171,7 @@ impl DriverSink for TrackerSink {
 }
 
 /// Build the agent, register Jev's tools into the app's registry, connect mcp.json servers and
-/// start the cloud's key refresh. Call from setup, after `Core` exists.
+/// start fetching Omegastar's keys. Call from setup, after `Core` exists.
 pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<AgentCore> {
     let settings: Arc<dyn SettingsSource> = Arc::new(CoreSettings(Arc::downgrade(core)));
     let secrets: Arc<dyn Secrets> = Arc::new(CoreSecrets(core.secrets()));
@@ -193,7 +187,8 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<AgentCore> {
     let servers = Arc::new(Servers::new(dir));
     let tools: Arc<dyn ToolHost> = Arc::new(TrackerTools(tracker.clone()));
     let agent = Agent::new(intel.clone(), tools, servers.clone(), bridge, drivers, host.clone(), dir);
-    let cloud = Cloud::new(intel.clone(), host, dir);
+    let keys = OmegastarKeys::new(intel.clone(), host, dir);
+    follow_keys(app, core, &keys, &agent);
 
     // Stop on the pane's card ends its question.
     let weak_agent = Arc::downgrade(&agent);
@@ -211,9 +206,9 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<AgentCore> {
             a.announce();
         }
     });
-    let (s2, c2) = (servers.clone(), cloud.clone());
+    let (s2, k2) = (servers.clone(), keys.clone());
     tauri::async_runtime::spawn(async move {
-        c2.start();
+        k2.start();
         s2.reload().await;
     });
     // Dev only (`OMEGA_STAR_DEV_SEED=1`): `agent_seed` and `agent_pane` as MCP tools, so a script
@@ -221,7 +216,7 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<AgentCore> {
     if std::env::var("OMEGA_STAR_DEV_SEED").is_ok_and(|v| v == "1") {
         tracker.registry().add(Arc::new(DevSeed { agent: Arc::downgrade(&agent), app: app.clone() }));
     }
-    let out = Arc::new(AgentCore { agent, cloud, intel, servers });
+    let out = Arc::new(AgentCore { agent, keys, intel, servers });
     let a = out.agent.clone();
     tauri::async_runtime::spawn(async move {
         // Once the servers have answered, the pane's count is right.
@@ -229,6 +224,30 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<AgentCore> {
         a.announce();
     });
     out
+}
+
+/// Omegastar's keys follow the sign-in: fetched again on every new token or server, the pane
+/// redrawn when they change, and a 401 signs the app out (if that token is still the one).
+fn follow_keys(app: &AppHandle, core: &Arc<Core>, keys: &Arc<OmegastarKeys>, agent: &Arc<Agent>) {
+    let weak = Arc::downgrade(keys);
+    core.on_settings(move |_| {
+        if let Some(k) = weak.upgrade() {
+            k.follow();
+        }
+    });
+    let weak_agent = Arc::downgrade(agent);
+    keys.on_change(move || {
+        if let Some(a) = weak_agent.upgrade() {
+            a.announce();
+        }
+    });
+    let app = app.clone();
+    keys.on_refused(move |token| {
+        // Managed after this setup runs, so looked up when needed.
+        if let Some(data) = app.try_state::<Arc<OmegaData>>() {
+            data.token_refused(token);
+        }
+    });
 }
 
 /// Dev-only MCP tools (see [`setup`]).
@@ -241,7 +260,7 @@ impl omega_mcp::ToolProvider for DevSeed {
     fn tools(&self) -> Vec<Tool> {
         vec![
             Tool::new("agent_seed", "Dev only: fill the agent pane with a made-up conversation (chat | running | jev | driver | cutoff | empty).", json!({ "scenario": { "type": "string" } }), &["scenario"], false),
-            Tool::new("agent_pane", "Dev only: open or close the agent pane, or the settings dialog at a section.", json!({ "open": { "type": "boolean" }, "settings": { "type": "string", "description": "intelligence | agents | jev | cloud" } }), &[], false),
+            Tool::new("agent_pane", "Dev only: open or close the agent pane, or the settings dialog at a section.", json!({ "open": { "type": "boolean" }, "settings": { "type": "string", "description": "intelligence | agents | jev" } }), &[], false),
         ]
     }
     fn call<'a>(&'a self, name: &'a str, args: Value, _caller: &'a Caller) -> Option<BoxFuture<'a, ToolOutput>> {
@@ -333,38 +352,16 @@ pub async fn agent_seed(ac: State<'_, Arc<AgentCore>>, args: SeedArgs) -> Res<Ag
     Ok(ac.agent.state())
 }
 
-#[derive(Deserialize)]
-pub struct PairArgs {
-    code: String,
+/// What Omegastar provides and when (never a key), for Settings › Intelligence.
+#[tauri::command]
+pub async fn intelligence_status(ac: State<'_, Arc<AgentCore>>) -> Res<KeysStatus> {
+    Ok(ac.keys.status())
 }
 
+/// Settings › Intelligence › Check now: ask Omegastar again.
 #[tauri::command]
-pub async fn cloud_pair(core: State<'_, Arc<Core>>, ac: State<'_, Arc<AgentCore>>, args: PairArgs) -> Res<omega_core::Settings> {
-    ac.cloud.pair(&args.code).await?;
+pub async fn intelligence_refresh(ac: State<'_, Arc<AgentCore>>) -> Res<KeysStatus> {
+    ac.keys.refresh().await;
     ac.agent.announce();
-    Ok(core.settings())
-}
-
-#[tauri::command]
-pub async fn cloud_unlink(core: State<'_, Arc<Core>>, ac: State<'_, Arc<AgentCore>>) -> Res<omega_core::Settings> {
-    ac.cloud.unlink().await;
-    ac.agent.announce();
-    Ok(core.settings())
-}
-
-#[tauri::command]
-pub async fn cloud_status(ac: State<'_, Arc<AgentCore>>) -> Res<CloudStatus> {
-    Ok(ac.cloud.status())
-}
-
-#[tauri::command]
-pub async fn cloud_refresh(ac: State<'_, Arc<AgentCore>>) -> Res<CloudStatus> {
-    ac.cloud.refresh().await;
-    ac.agent.announce();
-    Ok(ac.cloud.status())
-}
-
-#[allow(dead_code)]
-fn _shapes(_: CloudAccount) -> Value {
-    json!({})
+    Ok(ac.keys.status())
 }

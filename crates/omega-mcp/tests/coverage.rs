@@ -161,10 +161,10 @@ async fn every_tool_is_listed_and_reachable() {
     assert_eq!(v["appearance"]["theme"], "dark");
     assert_eq!(v["appearance"]["sidebarWidth"], 420);
     assert_eq!(call(port, &sid, "omega_settings_set", json!({"appearance": {"hue": 1}})).await["isError"], true);
-    let s = call(port, &sid, "omega_secret_set", json!({"name": "jevKey", "value": "sk-test"})).await;
+    let s = call(port, &sid, "omega_secret_set", json!({"name": "anthropicKey", "value": "sk-test"})).await;
     assert!(!text(&s).contains("sk-test"), "secrets never come back");
     let st: Value = serde_json::from_str(&text(&call(port, &sid, "omega_secret_status", json!({})).await)).unwrap();
-    assert_eq!(st["secrets"]["jevKey"], true);
+    assert_eq!(st["secrets"]["anthropicKey"], true);
 
     // Open a page by catalog id.
     let opened: Value = serde_json::from_str(&text(&call(port, &sid, "omega_open_page", json!({"kind": "procurement.orders", "space": "procurement"})).await)).unwrap();

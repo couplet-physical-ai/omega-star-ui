@@ -4,6 +4,7 @@
 import { RotateCcw, Settings2 } from "lucide-react";
 import type { OsError } from "../../../omega/data";
 import { openAccountSettings } from "../../../shell/osFormat";
+import { isWebDeploy } from "../../../omega/platform";
 
 const openConnections = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }));
 const capital = (s: string) => (/^[a-z]/.test(s) ? s[0].toUpperCase() + s.slice(1) : s);
@@ -27,9 +28,11 @@ export function ErrorCard({ error, onRetry, title }: { error: OsError; onRetry()
         <button type="button" className="btn ghost" onClick={openAccountSettings}>
           <Settings2 aria-hidden /> Settings › Account
         </button>
-        <button type="button" className="btn ghost" onClick={openConnections}>
-          Settings › Connections
-        </button>
+        {!isWebDeploy && (
+          <button type="button" className="btn ghost" onClick={openConnections}>
+            Settings › Connections
+          </button>
+        )}
       </div>
     </div>
   );

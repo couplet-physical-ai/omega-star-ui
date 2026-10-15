@@ -5,7 +5,6 @@ import { useState, type ReactNode } from "react";
 import { data, useOsStatus, type OsStatus } from "../../omega/data";
 import { Callout } from "../agent/SettingsKit";
 import { SignInCard } from "../SignInCard";
-import { unskipSignIn } from "../signInSkip";
 import { clock, syncLabel, syncTone, viaLabel } from "../osFormat";
 import "../signin.css";
 
@@ -64,7 +63,7 @@ function SignedIn({ s, run, busy }: { s: OsStatus; run(fn: () => Promise<unknown
           type="button"
           className="btn ghost"
           disabled={busy}
-          onClick={() => confirm("Sign out of Omegastar on this machine? The key is revoked; pages show no server data until you sign in again.") && run(async () => (await data.signOut(), unskipSignIn()))}
+          onClick={() => confirm("Sign out of Omegastar on this machine? The key is revoked, and Omega Star waits at the sign-in until you sign in again.") && run(() => data.signOut())}
         >
           Sign out
         </button>

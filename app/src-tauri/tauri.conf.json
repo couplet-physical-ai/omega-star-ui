@@ -46,9 +46,17 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" }
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" },
+    "createUpdaterArtifacts": true
   },
   "plugins": {
-    "deep-link": { "desktop": { "schemes": ["omegastar"] } }
+    "deep-link": { "desktop": { "schemes": ["omegastar"] } },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENFQjlDMjM1MTdCNTExOTYKUldTV0ViVVhOY0s1emdTa1ora3g4Nnk4ZmVUdyt6KzlLbi9JTUtycHZZWmRCdjB4YVZUNTBMbEkK",
+      "endpoints": [
+        "https://omegastar.exowatt.com/api/v1/client/updates/{{target}}/{{arch}}/{{current_version}}?bundle_type={{bundle_type}}"
+      ],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

@@ -5,6 +5,7 @@
 // adjustments (intensity, tone, grain), applied to the whole window.
 
 import { DEFAULT_SETTINGS } from "../../omega/settings";
+import { isWebDeploy } from "../../omega/platform";
 import { glassSupported, previewAppearance, setAppearance, SIDEBAR_MAX, SIDEBAR_MIN, useAppearance } from "../appearance";
 import { useSession } from "../session";
 import { Card, Line, Seg, Slider, Switch } from "./Card";
@@ -41,10 +42,11 @@ export function LookSection() {
           title="Glass"
           sub={canGlass ? "A translucent, blurred window behind the sidebar and toolbar; the page stays solid" : "A translucent, blurred window — on macOS, in the desktop app"}
           off={!canGlass}
+          hidden={isWebDeploy}
         >
           <Switch label="Glass" checked={glassOn} disabled={!canGlass} onChange={(glass) => setAppearance({ glass })} />
         </Line>
-        <Line title="Glass tint" sub="How much of the space's colour lies over the blur — less is clearer" off={!glassOn}>
+        <Line title="Glass tint" sub="How much of the space's colour lies over the blur — less is clearer" off={!glassOn} hidden={isWebDeploy}>
           <Slider label="Glass tint" value={look.glassTint} min={0} max={100} format={pct} disabled={!glassOn} onInput={(glassTint) => previewAppearance({ glassTint })} onCommit={(glassTint) => setAppearance({ glassTint })} />
         </Line>
         <Line title="Space colour" sub="How strongly each space's colour washes the sidebar and the gutters">

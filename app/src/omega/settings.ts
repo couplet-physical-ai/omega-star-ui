@@ -1,6 +1,6 @@
 // Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-// server, Copper Cloud, Omegastar (URL + sign-in) and the site-EMS connection Commission uses). Rust keeps them (settings.json beside session.json); secrets never come
-// back, only whether they are set. Updates (the Homebrew cask) are here too. Same shape over MCP: omega_settings_get / omega_settings_set.
+// server, Omegastar (URL + sign-in) and the site-EMS connection Commission uses). Rust keeps them (settings.json beside session.json); secrets never come
+// back, only whether they are set. Updates (the signed feed, Homebrew on macOS) are here too. Same shape over MCP: omega_settings_get / omega_settings_set.
 
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
@@ -8,15 +8,11 @@ export type TextSize = "small" | "default" | "large";
 export type Corners = "square" | "default" | "round";
 export type Chrome = "galactic" | "space";
 export type ModelTier = "haiku" | "sonnet" | "opus";
-/** Where model access comes from: an OpenAI-compatible gateway (LiteLLM), an Anthropic API key, or keys from Copper Cloud. */
-export type Lane = "gateway" | "anthropic" | "cloud";
-/** `omegastarToken`: the in-app sign-in's key; `omegastarKey`: a pasted one, used when there is no token. */
+/** Where model access comes from: the gateway (LiteLLM) with the key Omegastar provides, or this machine's Anthropic key. */
+export type Lane = "gateway" | "anthropic";
+/** `omegastarToken`: the SSO sign-in's key (it also fetches the model and Jev keys); `omegastarKey`: a pasted one. */
 export type SecretName =
-  | "gatewayKey"
   | "anthropicKey"
-  | "jevKey"
-  | "cloudSession"
-  | "cloudInstanceKey"
   | "omegastarToken"
   | "omegastarKey"
   | "siteEmsPassword"
@@ -93,16 +89,10 @@ export interface Settings {
     operator: string | null; // recorded as the scan's operator (an email)
     gps: { lat: number | null; lon: number | null }; // a default position for machines without location services
   };
-  /** Updates through the Homebrew cask (macOS): check on launch and every intervalHours. */
+  /** Updates (the signed feed; Homebrew on macOS while signed out): check on launch and every intervalHours. */
   updates: {
     autoCheck: boolean;
     intervalHours: number; // 1–168 (default 6)
-  };
-  cloud: {
-    /** Read-only from the UI's point of view: set by pairing. */
-    url: string | null;
-    fingerprint: string | null;
-    account: { email: string; name: string } | null;
   };
   /** Read-only: which secrets are stored (in the OS keychain). */
   secrets: Record<SecretName, boolean>;
@@ -110,7 +100,7 @@ export interface Settings {
 
 /** A deep partial for settings_set; unknown keys are refused, values are validated and clamped by Rust. */
 export type SettingsPatch = {
-  [K in keyof Omit<Settings, "version" | "secrets" | "cloud" | "omegastar">]?: Partial<Settings[K]>;
+  [K in keyof Omit<Settings, "version" | "secrets" | "omegastar">]?: Partial<Settings[K]>;
 } & { omegastar?: { url?: string } };
 
 /** Production Omegastar. */
@@ -149,13 +139,8 @@ export const DEFAULT_SETTINGS: Settings = {
   siteEms: { url: null, auth: "password", email: null, acceptSelfSigned: false },
   commission: { mode: "auto", operator: null, gps: { lat: null, lon: null } },
   updates: { autoCheck: true, intervalHours: 6 },
-  cloud: { url: null, fingerprint: null, account: null },
   secrets: {
-    gatewayKey: false,
     anthropicKey: false,
-    jevKey: false,
-    cloudSession: false,
-    cloudInstanceKey: false,
     omegastarToken: false,
     omegastarKey: false,
     siteEmsPassword: false,
@@ -198,7 +183,7 @@ export const SETTINGS_SHAPE: Shape = {
     chrome: { type: "enum", values: ["galactic", "space"] },
   },
   agent: {
-    lane: { type: "enum", values: ["gateway", "anthropic", "cloud"] },
+    lane: { type: "enum", values: ["gateway", "anthropic"] },
     model: { type: "enum", values: ["haiku", "sonnet", "opus"] },
     modelNames: { gateway: tiers, anthropic: tiers },
     gatewayUrl: { type: "url" },
@@ -241,11 +226,7 @@ export const SETTINGS_SHAPE: Shape = {
 };
 
 export const SECRET_NAMES: SecretName[] = [
-  "gatewayKey",
   "anthropicKey",
-  "jevKey",
-  "cloudSession",
-  "cloudInstanceKey",
   "omegastarToken",
   "omegastarKey",
   "siteEmsPassword",
@@ -319,7 +300,6 @@ function merge(base: Record<string, unknown>, patch: Record<string, unknown>): R
 const READ_ONLY: [string, string][] = [
   ["version", "version isn't a setting"],
   ["secrets", "secrets are set with setSecret, one at a time"],
-  ["cloud", "cloud is set by pairing with Copper Cloud"],
 ];
 const SIGN_IN_ONLY = ["clientId", "account"];
 
@@ -345,41 +325,32 @@ export function applyPatch(s: Settings, patch: unknown): Settings {
   return { ...next, omegastar: { url: next.omegastar.url, clientId: null, account: null } };
 }
 
-/** Known keys of `v` checked against `shape`; values that fail the check are left out. */
-function lenient(shape: Shape, v: unknown): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  if (!v || typeof v !== "object") return out;
-  for (const [k, val] of Object.entries(v)) {
-    const sub = shape[k];
-    if (sub) leniently(out, k, sub, val);
-  }
-  return out;
-}
-
-function leniently(out: Record<string, unknown>, k: string, sub: Shape[string], val: unknown) {
-  if (!isLeaf(sub)) return void (out[k] = lenient(sub, val));
-  const p: string[] = [];
-  const c = check({ [k]: sub }, { [k]: val }, "", p);
-  if (!p.length) out[k] = c[k];
-}
-
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
-const isServerUrl = (u: unknown): u is string => typeof u === "string" && /^https?:\/\/[^/\s]/i.test(u);
-
-function storedCloud(c: Partial<Settings["cloud"]>): Settings["cloud"] {
-  return { url: c.url ?? null, fingerprint: c.fingerprint ?? null, account: c.account ?? null };
-}
-
-function storedOmegastar(os: Partial<Settings["omegastar"]>): Settings["omegastar"] {
-  return { url: isServerUrl(os.url) ? os.url : OMEGASTAR_URL, clientId: os.clientId ?? null, account: os.account ?? null };
-}
-
 /** Settings from stored JSON (another build may have written it): bad or unknown values dropped. */
 export function settingsFrom(raw: unknown): Settings {
-  const s = structuredClone(DEFAULT_SETTINGS);
-  if (!isObj(raw)) return s;
-  const out = merge(s as unknown as Record<string, unknown>, lenient(SETTINGS_SHAPE, raw)) as unknown as Settings;
-  if (isObj(raw.cloud)) out.cloud = storedCloud(raw.cloud);
-  if (isObj(raw.omegastar)) out.omegastar = storedOmegastar(raw.omegastar);
-  return out;
+  let s = structuredClone(DEFAULT_SETTINGS);
+  if (!raw || typeof raw !== "object") return s;
+  const ignored: string[] = [];
+  const lenient = (shape: Shape, v: unknown): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    if (!v || typeof v !== "object") return out;
+    for (const [k, val] of Object.entries(v)) {
+      const sub = shape[k];
+      if (!sub) continue;
+      if (!isLeaf(sub)) out[k] = lenient(sub, val);
+      else {
+        const p: string[] = [];
+        const c = check({ [k]: sub }, { [k]: val }, "", p);
+        if (p.length) ignored.push(...p);
+        else out[k] = c[k];
+      }
+    }
+    return out;
+  };
+  s = merge(s as unknown as Record<string, unknown>, lenient(SETTINGS_SHAPE, raw)) as unknown as Settings;
+  const os = (raw as { omegastar?: Partial<Settings["omegastar"]> }).omegastar;
+  if (os && typeof os === "object") {
+    const url = typeof os.url === "string" && /^https?:\/\/[^/\s]/i.test(os.url) ? os.url : OMEGASTAR_URL;
+    s.omegastar = { url, clientId: os.clientId ?? null, account: os.account ?? null };
+  }
+  return s;
 }

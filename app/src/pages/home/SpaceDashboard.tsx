@@ -30,7 +30,7 @@ function useNow(ms = 60_000) {
 
 export function SpaceDashboard({ space, open }: { space: Pick<Space, "id" | "name">; open: Open }) {
   const gate = useOsGate();
-  if (gate.state === "signed-out" || gate.state === "skipped") return <SignedOut />;
+  if (gate.state === "signed-out") return <SignedOut />;
   if (!gate.show) return <Delayed><DashSkeleton /></Delayed>;
   return <Live kind={dashKind(space)} open={open} status={gate.status} />;
 }

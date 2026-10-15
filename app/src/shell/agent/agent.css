@@ -265,6 +265,7 @@ button.ag-activity-head:hover { color: var(--ink); }
 .ag-set-hint { color: var(--ink-2); font-size: var(--fs-sm); margin: 4px 0 8px; }
 .ag-set-table input.field { width: 100%; }
 .ag-set-ok { color: var(--ok); font-size: var(--fs-sm); }
+.ag-set-provided { flex: 1; min-width: 0; color: var(--ink); font-size: var(--fs); }
 .ag-set-callout { margin: 8px 0; }
 .ag-check { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .ag-set textarea.field { height: auto; min-height: 64px; padding: 8px 10px; resize: vertical; font-family: var(--mono); font-size: 12px; flex: 1; }

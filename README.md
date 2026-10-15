@@ -37,7 +37,7 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 - **Split view** (⌘\\): two tabs side by side, with a divider you can drag.
 - **Canvas**: Copper's whiteboard, offline, saved with the tab.
 - **The agent pane** (⌘E, ⌘⇧E with the page in front): Claude (Haiku, Sonnet, Opus) through the
-  Exowatt gateway, an Anthropic key, or keys from Copper Cloud after pairing. It uses Omega Star's
+  Exowatt gateway with the key Omegastar provides at sign-in, or your own Anthropic key. It uses Omega Star's
   own tools plus your MCP servers from `mcp.json`, with Copper's prompt caching and activity rows.
 - **Jev**: `jev_run` / `jev_step` / `jev_observe` / `jev_extract`. Hand over a goal and the
   ultrafast loop (TypeSafe System One, as in Copper) works the page until DONE or BLOCKED.
@@ -113,6 +113,9 @@ npm run tauri dev       # the desktop app
 npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (state stays in that browser)
 ```
 
+The production web app (<https://omegastar.exowatt.com/app/>, `npm run build:web`, deployed with
+`client/scripts/deploy-web.sh`) is a different build of the same code: see [`docs/web.md`](docs/web.md).
+
 `OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token),
 `OMEGA_STAR_MCP_PORT` moves the agent server off 4124, `OMEGA_STAR_SECRETS=memory` keeps keys in
 memory for the run (the OS keychain is never opened; set them with `omega_secret_set`), and
@@ -133,7 +136,11 @@ Builds for macOS (`.app`, `.dmg`), Windows (`.msi`, setup `.exe`) and Linux (`.d
 Full guide: [omega-star.docs.exowatt.com/desktop](https://omega-star.docs.exowatt.com/desktop/) (install, Linux,
 Windows status, releases, the tap, keys, repair).
 
-macOS (Apple silicon) installs and updates through the private tap
+Once installed, Omega Star updates itself from Omegastar's signed feed: it downloads quietly and
+relaunches only when you click Relaunch to Update. Settings › Updates also has a Download button
+for the newest installer. See [docs/agents.md](docs/agents.md#updates-omegastars-signed-feed-homebrew-on-macos).
+
+macOS (Apple silicon) installs through the private tap
 [Exowatt-ExoDyne/homebrew-omega-star](https://github.com/Exowatt-ExoDyne/homebrew-omega-star):
 
 ```sh
@@ -141,7 +148,7 @@ export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # the releases are private
 brew tap exowatt-exodyne/omega-star https://github.com/Exowatt-ExoDyne/homebrew-omega-star.git
 brew trust exowatt-exodyne/omega-star || true
 brew install --cask omega-star
-brew upgrade --cask omega-star                        # later, for new versions
+brew upgrade --cask omega-star                        # only if you want to; the app updates itself
 ```
 
 The Linux `.deb` is on the same [releases](https://github.com/Exowatt-ExoDyne/omega-star/releases).
@@ -154,9 +161,18 @@ path too (winget or a signed MSI on the release), without its ~30 min build hold
 ## Release
 
 Push a `v<major>.<minor>.<patch>` tag: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-builds macOS and Linux with that version, publishes a GitHub release of this (private) repo,
-and pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the
-tap with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
+builds macOS and Linux with that version, signed for the updater (`TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets). It then:
+
+- publishes a GitHub release of this (private) repo;
+- publishes the update feed to S3 (`client/releases/<version>/`, then `client/latest.json`, built by
+  [`packaging/update-manifest.py`](packaging/update-manifest.py) and never moved backwards), using
+  the repo variables `OMEGASTAR_ARTIFACTS_BUCKET` and `AWS_RELEASE_ROLE_ARN`;
+- pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the tap
+  with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
+
+To re-run a release, start it from the tag (`gh workflow run release --ref v0.1.1 -f tag=v0.1.1`):
+the AWS role trusts only tag refs.
 
 ```sh
 git tag v0.1.1 && git push origin v0.1.1
@@ -164,7 +180,7 @@ git tag v0.1.1 && git push origin v0.1.1
 
 ## Next
 
-- Copper Cloud sync for spaces and canvases (the copper-cloud protocol is reusable as is).
+- Sync for spaces and canvases through Omegastar.
 - A purchasing area in Omegastar for the PO page (it has none yet; the page keeps local
   requests), and Windchill behind the CAD page.
 - Inventory: reservations (Omegastar has none, so Reserved shows —), counting serialized units

@@ -1,7 +1,21 @@
 .canvas-page {
   position: relative;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   background: var(--bg);
+}
+.cv-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.canvas-board {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
 }
 .canvas-frame {
   display: block;
@@ -19,3 +33,76 @@
   font-size: var(--fs);
   color: var(--ink-2);
 }
+
+/* header bar */
+.cv-bar { gap: var(--s-2); }
+.cv-bar .btn.on { background: var(--press); }
+.cv-name { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.cv-name-input { width: min(320px, 40vw); }
+.cv-banner { flex: none; padding: 8px var(--s-4); font-size: var(--fs-sm); border-bottom: var(--hair) solid var(--line); background: var(--panel-2); }
+.cv-banner.ok { color: var(--ok); }
+.cv-banner.warn { color: var(--warn); }
+.cv-banner.bad { color: var(--bad); }
+.cv-badge {
+  display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+  font-size: var(--fs-xs); font-weight: 600; line-height: 1;
+}
+.cv-presence { display: flex; align-items: center; }
+.cv-presence .cv-avatar + .cv-avatar { margin-left: -6px; }
+
+/* avatars and rows */
+.cv-avatar {
+  display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--panel-2); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 600;
+  box-shadow: 0 0 0 2px var(--panel); object-fit: cover;
+}
+.cv-avatar.sm { width: 22px; height: 22px; color: #fff; font-size: 10px; }
+.cv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cv-row {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 44px;
+  padding: 6px 8px; border-radius: var(--r-md); text-align: left;
+}
+.cv-row:hover { background: var(--hover); }
+.cv-row-button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.cv-row-icon { width: 16px; height: 16px; flex: none; color: var(--ink-2); vertical-align: -3px; }
+.cv-who { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+.cv-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-who > .muted { font-size: var(--fs-sm); }
+.cv-open { border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.cv-open > span:first-child { font-weight: 600; }
+.cv-excerpt { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cv-note { font-size: var(--fs-sm); margin: 0; line-height: 1.5; }
+.cv-error { color: var(--bad); font-size: var(--fs-sm); margin: 0; }
+
+/* side panel */
+.cv-panel {
+  display: flex; flex-direction: column; flex: none; width: 340px; max-width: 45%;
+  border-left: var(--hair) solid var(--line); background: var(--panel);
+}
+.cv-panel-head { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-bottom: var(--hair) solid var(--line); }
+.cv-tabs { flex: 1; min-width: 0; }
+.cv-tabs button { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; }
+.cv-tabs button svg { width: 14px; height: 14px; }
+.cv-tabs button span:not(.cv-badge) { overflow: hidden; text-overflow: ellipsis; }
+.cv-panel-body { flex: 1; overflow: auto; padding: var(--s-3); }
+.cv-section { display: flex; flex-direction: column; gap: var(--s-3); }
+.cv-section h3 { margin: var(--s-2) 0 0; }
+.cv-picker { display: flex; flex-direction: column; gap: var(--s-2); }
+.cv-picker-row { display: flex; gap: var(--s-2); }
+.cv-picker-row input { flex: 1; }
+.cv-results { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: 2px; }
+.cv-link { display: flex; gap: var(--s-2); }
+.cv-link input { flex: 1; }
+
+/* list page */
+.cv-home { display: flex; flex-direction: column; gap: var(--s-5); }
+.cv-home-section { display: flex; flex-direction: column; gap: var(--s-2); }
+.cv-new { display: flex; gap: var(--s-2); max-width: 520px; }
+.cv-new input { flex: 1; }
+.cv-canvases .cv-row { border-bottom: var(--hair) solid var(--line); border-radius: 0; }
+
+/* join */
+.cv-join-card { max-width: 440px; text-align: left; display: flex; flex-direction: column; gap: var(--s-2); }
+.cv-join-card h2 { margin: 0; }
+.cv-join-actions { display: flex; gap: var(--s-2); margin-top: var(--s-2); }

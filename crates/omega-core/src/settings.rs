@@ -1,12 +1,11 @@
 //! Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-//! server, Copper Cloud, Omegastar (its URL and the sign-in) and the site-EMS connection the Commission page uses).
+//! server, Omegastar (its URL and the sign-in) and the site-EMS connection the Commission page uses).
 //! Mirrors `client/app/src/omega/settings.ts` exactly (camelCase JSON, the same
 //! defaults and limits), stored as `settings.json` beside `session.json`.
 //!
 //! * [`Settings::apply_patch`] is `settings_set`: a deep merge where unknown keys are refused,
-//!   values are type-checked, enums checked, numbers clamped and URLs checked. `version`,
-//!   `secrets` and `cloud` aren't patchable (cloud is set by pairing, through
-//!   [`Settings::set_cloud`]); of `omegastar` only `url` is (the sign-in is set through
+//!   values are type-checked, enums checked, numbers clamped and URLs checked. `version` and
+//!   `secrets` aren't patchable; of `omegastar` only `url` is (the sign-in is set through
 //!   [`Settings::set_omegastar`], and a new URL clears it).
 //! * Secrets never live here: they go to the OS keychain through a [`Secrets`] store; settings
 //!   only carry `secrets.<name>: bool`.
@@ -25,14 +24,10 @@ use crate::store::write_atomic;
 
 pub const SETTINGS_FILE: &str = "settings.json";
 
-/// The secrets settings know about (stored in the keychain, never returned).
-/// `omegastarToken` is the in-app sign-in's key; `omegastarKey` a pasted one (used when there is no token).
-pub const SECRET_NAMES: [&str; 10] = [
-    "gatewayKey",
+/// The secrets settings know about (stored in the keychain, never returned). `omegastarToken`
+/// is the SSO sign-in's key (it also fetches the model and Jev keys); `omegastarKey` a pasted one.
+pub const SECRET_NAMES: [&str; 6] = [
     "anthropicKey",
-    "jevKey",
-    "cloudSession",
-    "cloudInstanceKey",
     "omegastarToken",
     "omegastarKey",
     "siteEmsPassword",
@@ -94,13 +89,13 @@ pub enum ModelTier {
     Opus,
 }
 
-/// Where model access comes from.
+/// Where model access comes from: the gateway with Omegastar's router key, or this machine's
+/// Anthropic key.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Lane {
     Gateway,
     Anthropic,
-    Cloud,
 }
 
 /// How the site-EMS is signed in to.
@@ -240,19 +235,6 @@ pub struct UpdatesSettings {
     pub interval_hours: u32,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct CloudAccount {
-    pub email: String,
-    pub name: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct CloudSettings {
-    pub url: Option<String>,
-    pub fingerprint: Option<String>,
-    pub account: Option<CloudAccount>,
-}
-
 /// Who is signed in to Omegastar (from `/auth/me`; `keyId` to revoke the key on sign-out).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -286,11 +268,7 @@ impl Default for OmegastarSettings {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretFlags {
-    pub gateway_key: bool,
     pub anthropic_key: bool,
-    pub jev_key: bool,
-    pub cloud_session: bool,
-    pub cloud_instance_key: bool,
     pub omegastar_token: bool,
     pub omegastar_key: bool,
     pub site_ems_password: bool,
@@ -301,11 +279,7 @@ pub struct SecretFlags {
 impl SecretFlags {
     pub fn set(&mut self, name: &str, on: bool) {
         match name {
-            "gatewayKey" => self.gateway_key = on,
             "anthropicKey" => self.anthropic_key = on,
-            "jevKey" => self.jev_key = on,
-            "cloudSession" => self.cloud_session = on,
-            "cloudInstanceKey" => self.cloud_instance_key = on,
             "omegastarToken" => self.omegastar_token = on,
             "omegastarKey" => self.omegastar_key = on,
             "siteEmsPassword" => self.site_ems_password = on,
@@ -328,7 +302,6 @@ pub struct Settings {
     pub site_ems: SiteEmsSettings,
     pub commission: CommissionSettings,
     pub updates: UpdatesSettings,
-    pub cloud: CloudSettings,
     /// Which secrets are stored. Filled in from the keychain, never saved as truth.
     pub secrets: SecretFlags,
 }
@@ -375,7 +348,6 @@ impl Default for Settings {
             site_ems: SiteEmsSettings { url: None, auth: SiteAuth::Password, email: None, accept_self_signed: false },
             commission: CommissionSettings { mode: CommissionMode::Auto, operator: None, gps: GpsDefault::default() },
             updates: UpdatesSettings { auto_check: true, interval_hours: 6 },
-            cloud: CloudSettings::default(),
             secrets: SecretFlags::default(),
         }
     }
@@ -443,7 +415,7 @@ pub fn patch_schema() -> Value {
                 "chrome": enum_of(&["galactic", "space"], "The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or space (the space's colour wash)."),
             }), "How the window looks."),
             "agent": object(json!({
-                "lane": enum_of(&["gateway", "anthropic", "cloud"], "Where model access comes from: the LiteLLM gateway, an Anthropic API key, or Copper Cloud."),
+                "lane": enum_of(&["gateway", "anthropic"], "Where model access comes from: the LiteLLM gateway with the key Omegastar provides, or this machine's Anthropic API key. Omegastar's key wins when it provides one."),
                 "model": enum_of(&["haiku", "sonnet", "opus"], "The model tier the agent pane uses."),
                 "modelNames": object(json!({
                     "gateway": tiers("Gateway"),
@@ -594,12 +566,11 @@ pub fn valid_url(s: &str) -> bool {
         && !s.chars().any(char::is_whitespace)
 }
 
-/// `version`, `secrets`, `cloud` and the sign-in half of `omegastar` aren't settings a patch sets.
+/// `version`, `secrets` and the sign-in half of `omegastar` aren't settings a patch sets.
 fn refuse_read_only(patch: &Value) -> Result<(), SettingsError> {
-    const READ_ONLY: [(&str, &str); 3] = [
+    const READ_ONLY: [(&str, &str); 2] = [
         ("version", "version isn't a setting"),
         ("secrets", "secrets are set with secret_set / omega_secret_set, one at a time"),
-        ("cloud", "cloud is set by pairing with Copper Cloud"),
     ];
     if let Some((k, why)) = READ_ONLY.iter().find(|(k, _)| patch.get(k).is_some()) {
         return Err(SettingsError(format!("{k}: {why}")));
@@ -658,8 +629,8 @@ impl Settings {
     }
 
     /// Settings from whatever JSON a file held: unknown keys and bad values dropped (a newer or
-    /// older build wrote them), the rest validated as for a patch; `cloud` and `omegastar` taken
-    /// if well-formed.
+    /// older build wrote them, like the old `cloud` block), the rest validated as for a patch;
+    /// `omegastar` taken if well-formed.
     pub fn from_json_lenient(raw: &Value) -> Settings {
         let mut s = Settings::default();
         let mut ignored = Vec::new();
@@ -671,18 +642,10 @@ impl Settings {
         if !ignored.is_empty() {
             tracing::warn!("settings.json: ignored {}", ignored.join("; "));
         }
-        if let Some(c) = raw.get("cloud").and_then(|c| serde_json::from_value::<CloudSettings>(c.clone()).ok()) {
-            s.cloud = c;
-        }
         if let Some(o) = raw.get("omegastar").and_then(|o| serde_json::from_value::<OmegastarSettings>(o.clone()).ok()) {
             s.omegastar = OmegastarSettings { url: if valid_url(&o.url) { o.url } else { OMEGASTAR_URL.into() }, ..o };
         }
         s
-    }
-
-    /// Set by pairing (not patchable from the UI or MCP).
-    pub fn set_cloud(&mut self, cloud: CloudSettings) {
-        self.cloud = cloud;
     }
 
     /// Set by signing in or out of Omegastar (not patchable from the UI or MCP).
@@ -810,9 +773,9 @@ mod tests {
         assert_eq!(v["agent"]["maxTurns"], 60);
         assert_eq!(v["jev"], json!({"enabled": true, "endpoint": "https://api.typesafe.ai/v1/systemone", "model": "jev-latest", "maxActions": 60, "maxSeconds": 180}));
         assert_eq!(v["mcp"], json!({"enabled": true, "port": 4124, "announce": true}));
-        assert_eq!(v["cloud"], json!({"url": null, "fingerprint": null, "account": null}));
+        assert!(v.get("cloud").is_none());
         assert_eq!(v["omegastar"], json!({"url": "https://omegastar.exowatt.com", "clientId": null, "account": null}));
-        assert_eq!(v["secrets"]["cloudInstanceKey"], false);
+        assert_eq!(v["secrets"].as_object().unwrap().len(), SECRET_NAMES.len());
         assert_eq!(v["siteEms"], json!({"url": null, "auth": "password", "email": null, "acceptSelfSigned": false}));
         assert_eq!(v["commission"], json!({"mode": "auto", "operator": null, "gps": {"lat": null, "lon": null}}));
         for n in ["omegastarToken", "omegastarKey", "siteEmsPassword", "siteEmsApiKey", "bingoKey"] {
@@ -879,8 +842,9 @@ mod tests {
             json!({"agent": {"maxTurns": "lots"}}),
             json!({"jev": {"enabled": "yes"}}),
             json!({"jev": {"model": "  "}}),
-            json!({"secrets": {"jevKey": true}}),
+            json!({"secrets": {"anthropicKey": true}}),
             json!({"cloud": {"url": "https://x"}}),
+            json!({"agent": {"lane": "cloud"}}),
             json!({"omegastar": {"account": null}}),
             json!({"omegastar": {"clientId": "c"}}),
             json!({"version": 2}),
@@ -951,22 +915,25 @@ mod tests {
         let st = SettingsStore::in_dir(dir.path());
         assert_eq!(st.load(), Settings::default());
         let mut s = Settings::default().apply_patch(&json!({"appearance": {"theme": "light"}, "mcp": {"port": 4200}})).unwrap();
-        s.secrets.jev_key = true;
-        s.set_cloud(CloudSettings { url: Some("https://cloud".into()), fingerprint: Some("ab".into()), account: None });
+        s.secrets.anthropic_key = true;
         st.save(&s).unwrap();
         let raw: Value = serde_json::from_slice(&std::fs::read(st.path()).unwrap()).unwrap();
         assert!(raw.get("secrets").is_none(), "secrets flags aren't saved");
         let back = st.load();
         assert_eq!(back.appearance.theme, Theme::Light);
         assert_eq!(back.mcp.port, 4200);
-        assert_eq!(back.cloud.url.as_deref(), Some("https://cloud"));
-        assert!(!back.secrets.jev_key);
+        assert!(!back.secrets.anthropic_key);
         omegastar_round_trips(&st);
         // A file from another build: unknown and bad values are dropped, the rest kept.
         std::fs::write(st.path(), r#"{"appearance": {"theme": "sepia", "density": "compact", "future": 1}, "later": {}}"#).unwrap();
         let l = st.load();
         assert_eq!(l.appearance.theme, Theme::System);
         assert_eq!(l.appearance.density, Density::Compact);
+        // One from the Copper Cloud days: its cloud block and lane are dropped, the rest kept.
+        let old = r#"{"agent": {"lane": "cloud", "maxTurns": 9}, "cloud": {"url": "https://c", "fingerprint": "ab"}}"#;
+        std::fs::write(st.path(), old).unwrap();
+        let l = st.load();
+        assert_eq!((l.agent.lane, l.agent.max_turns), (Lane::Gateway, 9));
         std::fs::write(st.path(), "not json").unwrap();
         assert_eq!(st.load(), Settings::default());
     }
@@ -999,13 +966,16 @@ mod tests {
     #[test]
     fn memory_secrets() {
         let m = MemorySecrets::default();
-        assert!(!m.has_secret("jevKey"));
-        m.set_secret("jevKey", Some("k")).unwrap();
-        assert_eq!(m.secret("jevKey").as_deref(), Some("k"));
-        assert!(secret_flags(&m).jev_key);
-        m.set_secret("jevKey", None).unwrap();
-        assert!(!secret_flags(&m).jev_key);
+        assert!(!m.has_secret("anthropicKey"));
+        m.set_secret("anthropicKey", Some("k")).unwrap();
+        assert_eq!(m.secret("anthropicKey").as_deref(), Some("k"));
+        assert!(secret_flags(&m).anthropic_key);
+        m.set_secret("anthropicKey", None).unwrap();
+        assert!(!secret_flags(&m).anthropic_key);
         assert!(known_secret("anthropicKey") && known_secret("omegastarToken") && !known_secret("password"));
+        for gone in ["gatewayKey", "jevKey", "cloudSession", "cloudInstanceKey"] {
+            assert!(!known_secret(gone), "{gone}");
+        }
         m.set_secret("omegastarToken", Some("os_x")).unwrap();
         assert!(secret_flags(&m).omegastar_token);
     }
