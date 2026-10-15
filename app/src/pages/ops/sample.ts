@@ -21,9 +21,9 @@ function site(id: string, code: string, name: string, status: Site["status"]): S
   return { id, code, name, status, ems_site_id: null, address: "", lat: null, lon: null, ...STAMP };
 }
 
-function fault(id: string, siteId: string, sev: Fault["severity"], status: Fault["status"], title: string, at: string): Fault {
+function fault(id: string, siteId: string, code: string, sev: Fault["severity"], status: Fault["status"], title: string, at: string): Fault {
   return {
-    ...STAMP, ...WHO, id, serial_id: null, site_id: siteId, functional_location_id: null, source: "robot", severity: sev, code: null,
+    ...STAMP, ...WHO, id, serial_id: null, site_id: siteId, functional_location_id: null, source: "robot", severity: sev, code,
     title, description: "", photo_blob_ids: [], ems_event_ref: null, status, acknowledged_at: null, closed_at: null, occurred_at: at, recorded_at: at,
   };
 }
@@ -55,9 +55,9 @@ export function sampleInput(now: number = Date.now()): SampleInput {
   return {
     sites: [site(a, "SAMPLE-A", "Sample site A", "operating"), site(b, "SAMPLE-B", "Sample site B", "constructing")],
     faults: [
-      fault("sample-fault-1", a, "major", "acknowledged", "Cracked lens on a hive (sample)", iso(now, -7)),
-      fault("sample-fault-2", a, "minor", "open", "Soiling above threshold on row 3 (sample)", iso(now, -2)),
-      fault("sample-fault-3", b, "critical", "open", "PCU trip during first energisation (sample)", iso(now, -1)),
+      fault("sample-fault-1", a, "LENS-CRACK", "major", "acknowledged", "Cracked lens on a hive (sample)", iso(now, -7)),
+      fault("sample-fault-2", a, "SOIL-HIGH", "minor", "open", "Soiling above threshold on row 3 (sample)", iso(now, -2)),
+      fault("sample-fault-3", b, "PCU-TRIP", "critical", "open", "PCU trip during first energisation (sample)", iso(now, -1)),
     ],
     ncrs: [ncr],
     installed: [installed],

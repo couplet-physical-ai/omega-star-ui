@@ -71,8 +71,9 @@ export interface Names {
 }
 
 export function names(people: readonly Person[], agents: readonly Agent[]): Names {
-  const byId = new Map(people.map((p) => [p.id, p.name]));
-  const byEmail = new Map(people.map((p) => [p.email.toLowerCase(), p.name]));
+  const label = (p: Person) => p.name || p.email.split("@")[0];
+  const byId = new Map(people.map((p) => [p.id, label(p)]));
+  const byEmail = new Map(people.map((p) => [p.email.toLowerCase(), label(p)]));
   const agentById = new Map(agents.map((a) => [a.id, a.name]));
   return {
     person: (id) => (id ? (byId.get(id) ?? null) : null),

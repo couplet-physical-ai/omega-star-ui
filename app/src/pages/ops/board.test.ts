@@ -7,6 +7,7 @@ import {
   filterCards,
   fmtAge,
   moveAction,
+  names,
   NO_FILTER,
   summarise,
   type OpsCard,
@@ -204,5 +205,10 @@ describe("actions", () => {
     expect(fmtAge(NOW - 30 * 60_000, NOW)).toBe("just now");
     expect(fmtAge(NOW - 5 * 3_600_000, NOW)).toBe("5h");
     expect(fmtAge(NOW - 3 * DAY, NOW)).toBe("3d");
+  });
+
+  it("names people with no display name by their email", () => {
+    const n = names([{ ...ada, name: "" }], []);
+    expect([n.person(ada.id), n.email("ADA@exowatt.com"), n.email("x@y.z"), n.person(null)]).toEqual(["ada", "ada", "x", null]);
   });
 });

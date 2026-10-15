@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { CalendarRange, LocateFixed } from "lucide-react";
 import type { PageProps } from "../types";
 import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
@@ -24,6 +24,8 @@ import "./TimelinePage.css";
 
 const LANE = 26;
 const LEFT = 196;
+/** Tall enough for the site label: code, name, status. */
+const ROW_MIN = 74;
 const ZOOM_LABEL: Record<Zoom, string> = { month: "Month", quarter: "Quarter" };
 const zoomOf = (z: string | undefined): Zoom => (ZOOMS.includes(z as Zoom) ? (z as Zoom) : "month");
 
@@ -203,7 +205,7 @@ function Row({ row, scale, onPick }: { row: SiteRow; scale: Scale; onPick(m: Mar
   const { placed, lanes } = useMemo(() => layoutRow(row.marks, scale), [row.marks, scale]);
   const s = row.site;
   return (
-    <div className="tl-row" style={{ height: Math.max(1, lanes) * LANE + 14 }}>
+    <div className="tl-row" style={{ height: Math.max(ROW_MIN, lanes * LANE + 14) }}>
       <div className="tl-site">
         <span className="mono">{s.code}</span>
         <span className="muted tl-site-name">{s.name}</span>
@@ -228,7 +230,7 @@ function markTitle(m: Mark): string {
 function MarkButton({ p, onPick }: { p: ReturnType<typeof layoutRow>["placed"][number]; onPick(m: Mark): void }) {
   const m = p.m;
   const cls = `tl-mark ${m.type} ${m.state} ${m.plan ? "plan" : "fact"} ${p.range ? "range" : "point"}`;
-  const style = { left: LEFT + (p.range ? p.x0 : p.x0 - 6), top: 7 + p.lane * LANE, width: p.range ? p.x1 - p.x0 : undefined };
+  const style = { left: LEFT + (p.range ? p.x0 : p.x0 - 6), top: 7 + p.lane * LANE, "--w": `${p.x1 - p.x0}px` } as CSSProperties;
   return (
     <button className={cls} style={style} title={markTitle(m)} aria-label={markTitle(m)} disabled={!m.open} onClick={() => onPick(m)}>
       {p.range ? <span className="tl-bar" /> : <span className="tl-dot" />}

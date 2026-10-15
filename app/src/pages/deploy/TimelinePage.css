@@ -42,7 +42,7 @@
 .tl-chart { padding: 0; overflow: hidden; }
 .tl-scroll { overflow-x: auto; overflow-y: hidden; outline: none; }
 .tl-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.tl-canvas { position: relative; }
+.tl-canvas { position: relative; min-width: 100%; }
 
 .tl-axis { position: relative; height: 38px; border-bottom: 1px solid var(--line); }
 .tl-corner {
@@ -60,7 +60,7 @@
 .tl-rows { position: relative; }
 .tl-grid { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--line); pointer-events: none; }
 .tl-grid.minor { border-left-style: dashed; opacity: 0.6; }
-.tl-now { position: absolute; top: -38px; bottom: 0; width: 0; border-left: 2px solid var(--accent); pointer-events: none; z-index: 2; }
+.tl-now { position: absolute; top: -38px; bottom: 0; width: 0; border-left: 2px solid var(--accent); pointer-events: none; z-index: 0; }
 
 .tl-row { position: relative; border-bottom: 1px solid var(--line); }
 .tl-row:last-child { border-bottom: 0; }
@@ -99,7 +99,8 @@
 .tl-mark.plan .tl-dot { border-radius: 2px; transform: rotate(45deg) scale(0.88); background: var(--panel); }
 .tl-mark.plan.done .tl-dot { background: color-mix(in srgb, var(--c) 35%, var(--panel)); }
 
-.tl-bar { position: absolute; inset: 2px 0; border-radius: var(--r-sm); border: 1.5px solid var(--c); background: var(--c); }
+.tl-mark.range { min-width: var(--w); }
+.tl-bar { position: absolute; top: 2px; bottom: 2px; left: 0; width: var(--w); border-radius: var(--r-sm); border: 1.5px solid var(--c); background: var(--c); }
 .tl-mark.fact .tl-bar { background: color-mix(in srgb, var(--c) 30%, var(--panel)); }
 .tl-mark.plan .tl-bar { background: transparent; border-style: dashed; }
 .tl-mark.plan.done .tl-bar { border-style: solid; background: color-mix(in srgb, var(--c) 14%, transparent); }

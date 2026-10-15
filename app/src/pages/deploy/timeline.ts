@@ -281,6 +281,8 @@ export const LABEL_MAX = 220;
 /** Rough width of a 12px label (no DOM measuring, so layout is pure). */
 export const labelWidth = (title: string) => Math.min(LABEL_MAX, Math.ceil(title.length * 6.6) + 8);
 const MARKER = 12;
+/** Shorter spans draw as a point: a 1-day bar is too thin to see or click. */
+const MIN_RANGE_DAYS = 2;
 
 export interface Placed {
   m: Mark;
@@ -293,7 +295,7 @@ export interface Placed {
 /** Places a row's marks on the scale and packs them into lanes so marks and labels never collide. */
 export function layoutRow(marks: readonly Mark[], scale: Scale): { placed: Placed[]; lanes: number } {
   const pre = marks.map((m) => {
-    const range = m.end !== null;
+    const range = m.end !== null && m.end - m.start >= MIN_RANGE_DAYS * DAY;
     const x0 = scale.x(m.start) + (range ? 0 : (PX_PER_DAY[scale.zoom] / 2));
     const x1 = range ? Math.max(x0 + 4, scale.x(m.end! + DAY)) : x0;
     return { m, range, x0, x1 };
