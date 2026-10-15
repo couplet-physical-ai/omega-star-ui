@@ -16,6 +16,7 @@
 mod account;
 mod agent;
 mod bridge;
+mod canvas_ws;
 mod commands;
 mod connections;
 mod deep_link;
@@ -431,6 +432,7 @@ pub fn run() {
             });
             app.manage(core);
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
+            app.manage(canvas_ws::CanvasSockets::new()); // canvas rooms (pages/canvas)
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
@@ -477,6 +479,9 @@ pub fn run() {
             connections::omegastar_request,
             connections::site_ems_request,
             connections::connections_reset,
+            canvas_ws::canvas_ws_open,
+            canvas_ws::canvas_ws_send,
+            canvas_ws::canvas_ws_close,
             updates::update_status,
             updates::update_check,
             updates::update_install,
