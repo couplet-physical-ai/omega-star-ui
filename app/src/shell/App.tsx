@@ -16,7 +16,7 @@ import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 
 // Dialogs nobody needs for the first paint load on first use.
-const Settings = lazy(() => import("./Settings").then((m) => ({ default: m.Settings })));
+const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
 import "./app-shell.css";
 
 type Dialog =
