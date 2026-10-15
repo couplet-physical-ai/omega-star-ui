@@ -110,7 +110,7 @@ bitwarden/server's `ApiClient.cs`), so one copy refreshing doesn't sign the othe
 on a real Mac on 2026-10-15 (macOS 26.6, `bw` 2026.6.0): after the copy, `bw status` in Omega
 Star's folder said *unlocked* (*locked* without the session) and listed the whole vault, and
 Copper's `bw status` stayed *unlocked*. The copy carries Copper's last sync; Omega Star's own
-sync (above) brings it up to date.
+sync (above) brings it up to date. Agents do the same with `omega_vault_connect_copper`.
 
 **1Password** needs nothing copied: `op` keeps its accounts in its own config, so an account
 Copper added is already listed; the app integration works the same for both.
@@ -186,8 +186,9 @@ web tab's `WebviewBuilder`.
 | `omega_vault_list {tab?, host?, query?}` | site + username (+ source, has-code) of the accounts agents may use; how many more are saved but not shared. |
 | `omega_sign_in {tab?, account?, what?: password\|otp, submit?}` | fills in-process; `{filled, account, host, source \| what, submitted}`, or `candidates` (usernames) when several match. |
 | `omega_autofill {tab?, kind: card\|identity, name?, submit?}` | fills in-process; `{filled, fields, item, submitted}`, or `candidates` (names). |
+| `omega_vault_connect_copper {}` | Settings' **Use Copper's** (Bitwarden): copies Copper's sign-in and kept session into Omega Star's folder; `{connected, unlocked, bitwarden: {state, email, server, lastSync, counts}}`. Nothing secret in or out; a no-op while unlocked; refused while signed in to another account. |
 
-They work only when **Settings › Passwords › Agents** (`passwords.agentAccess`) allows it:
+The list and fill tools work only when **Settings › Passwords › Agents** (`passwords.agentAccess`) allows it:
 
 - `off` (default): sign-in, list and autofill refuse, pointing at Settings.
 - `shared`: accounts shared one by one in the list (the switch beside each), items in a
