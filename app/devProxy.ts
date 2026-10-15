@@ -4,7 +4,7 @@
 // mounted only by `vite` (serve) with OMEGA_DEV_PROXY=1; keys stay in this process (never in the
 // bundle or a response), targets must be loopback, and only GETs pass unless writes are allowed.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,8 @@ export interface Target {
 }
 
 export interface ProxyConfig {
+  /** The exodyne-ems-day sim driver's files (events.jsonl, driver-state.json), read-only. */
+  simDir: string | null;
   omegastar: Target | null;
   /** ems_site_id → controller */
   ems: Record<string, Target>;
@@ -57,7 +59,7 @@ function emsKey(env: Record<string, string>): string | null {
  * read key. Anything not on loopback is left out.
  */
 export function configFrom(files: Record<string, string>, opts: { keyName?: string; omegastarUrl?: string; writes?: boolean } = {}): ProxyConfig {
-  const cfg: ProxyConfig = { omegastar: null, ems: {}, writes: !!opts.writes };
+  const cfg: ProxyConfig = { simDir: null, omegastar: null, ems: {}, writes: !!opts.writes };
   const want = (opts.omegastarUrl ?? "http://127.0.0.1:8080").replace(/\/+$/, "");
   for (const text of Object.values(files)) {
     const env = parseEnv(text);
@@ -79,7 +81,13 @@ export function loadConfig(dir = join(homedir(), ".config", "exodyne")): ProxyCo
     /* no config dir: the proxy answers with nothing configured */
   }
   const env = process.env;
-  return configFrom(files, { keyName: env.OMEGA_DEV_OMEGASTAR_KEY, omegastarUrl: env.OMEGA_DEV_OMEGASTAR_URL, writes: env.OMEGA_DEV_PROXY_WRITES === "1" });
+  const cfg = configFrom(files, {
+    keyName: env.OMEGA_DEV_OMEGASTAR_KEY,
+    omegastarUrl: env.OMEGA_DEV_OMEGASTAR_URL,
+    writes: env.OMEGA_DEV_PROXY_WRITES === "1",
+  });
+  const sim = env.OMEGA_DEV_SIM_DIR ?? join(homedir(), "projects", "exodyne", ".scratch", "ems-day");
+  return { ...cfg, simDir: existsSync(sim) ? sim : null };
 }
 
 /** Where a /__dev/ request goes: the upstream URL and its auth header, or why it can't. */
@@ -101,9 +109,46 @@ export function route(cfg: ProxyConfig, method: string, url: string): { target: 
   return { status: 404, error: "Unknown dev proxy path" };
 }
 
+// ---------- the sim driver's files (read-only) ----------
+
+/** One line of events.jsonl: a command with its reason, or a scripted event (misaim, trip, reset, alarm_ack). */
+export type SimEvent = Record<string, unknown> & { at: string; kind: string; system_id?: string };
+
+/** /__dev/simlog (or /__dev/sim/events) ?system_id=&limit= (newest first) and /__dev/sim/state (which units the driver drives, and when it last ran). */
+export function simAnswer(dir: string | null, url: string, read: (path: string) => string = (p) => readFileSync(p, "utf8")): [number, unknown] {
+  if (!dir) return [404, { error: { code: "dev_proxy", message: "No sim driver files on this machine", hint: "" } }];
+  const u = new URL(url, "http://dev");
+  try {
+    if (u.pathname === "/__dev/sim/state") {
+      const st = JSON.parse(read(join(dir, "driver-state.json"))) as { at?: string; applied?: boolean; units?: Record<string, unknown> };
+      return [200, { at: st.at ?? null, applied: st.applied ?? null, units: Object.keys(st.units ?? {}).sort() }];
+    }
+    if (u.pathname === "/__dev/sim/events" || u.pathname === "/__dev/simlog") {
+      const sys = u.searchParams.get("system_id");
+      const limit = Math.min(500, Math.max(1, Number(u.searchParams.get("limit") ?? 200)));
+      const rows = read(join(dir, "events.jsonl"))
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => {
+          try {
+            return JSON.parse(l) as SimEvent;
+          } catch {
+            return null;
+          }
+        })
+        .filter((r): r is SimEvent => !!r && (!sys || r.system_id === sys));
+      return [200, { items: rows.reverse().slice(0, limit) }];
+    }
+  } catch (e) {
+    return [404, { error: { code: "dev_proxy", message: `The sim driver's file isn't readable: ${(e as Error).message}`, hint: "" } }];
+  }
+  return [404, { error: { code: "dev_proxy", message: "Unknown sim path", hint: "" } }];
+}
+
 /** What the page may know: that it is on, the Omegastar host, and which EMS sites it reaches (never a key). */
 export const status = (cfg: ProxyConfig) => ({
   enabled: true,
+  sim: !!cfg.simDir,
   omegastar: cfg.omegastar ? new URL(cfg.omegastar.url).host : null,
   ems: Object.keys(cfg.ems).sort(),
   writes: cfg.writes,
@@ -135,6 +180,10 @@ export function devProxy() {
         const url = req.url ?? "";
         if (!url.startsWith("/__dev/")) return next();
         if (url === "/__dev/status") return send(res, 200, status(cfg));
+        if (url.startsWith("/__dev/sim"))
+          return req.method === "GET"
+            ? send(res, ...simAnswer(cfg.simDir, url))
+            : send(res, 405, { error: { code: "dev_proxy", message: "The sim driver's files are read-only here", hint: "" } });
         const r = route(cfg, req.method ?? "GET", url);
         if ("status" in r) return send(res, r.status, { error: { code: "dev_proxy", message: r.error, hint: "" } });
         void forward(req, res, r);

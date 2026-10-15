@@ -58,6 +58,8 @@ export interface DevProxy {
   /** The ems_site_ids it reaches. */
   ems: string[];
   writes: boolean;
+  /** The sim driver's files (events with reasons, the units it drives) are readable. */
+  sim?: boolean;
 }
 
 let dev: DevProxy | null = null;
@@ -81,6 +83,20 @@ export const devProxy = (): DevProxy | null => (isDesktop ? null : dev);
 
 /** For tests. */
 export const setDevProxy = (d: DevProxy | null) => void (dev = d);
+
+/** The sim driver's events for a system, newest first, through the dev proxy; null where there is none. */
+export async function devSimEvents(systemId: string, limit = 200): Promise<Record<string, unknown>[] | null> {
+  if (!devProxy()?.sim) return null;
+  const r = await fetch(`/__dev/simlog?system_id=${encodeURIComponent(systemId)}&limit=${limit}`).catch(() => null);
+  return r?.ok ? (((await r.json()) as { items?: Record<string, unknown>[] }).items ?? []) : null;
+}
+
+/** Which systems the sim driver drives (from its state file), through the dev proxy; null where there is none. */
+export async function devSimUnits(): Promise<string[] | null> {
+  if (!devProxy()?.sim) return null;
+  const r = await fetch("/__dev/sim/state").catch(() => null);
+  return r?.ok ? (((await r.json()) as { units?: string[] }).units ?? []) : null;
+}
 
 /** A failed answer's body as a ConnectError: Omegastar's {error}, FastAPI's {detail, code}, or the proxy's own. */
 function errorFrom(status: number, body: unknown, ms: number): ConnectError {
