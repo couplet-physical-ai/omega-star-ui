@@ -7,7 +7,7 @@ import { request } from "../../omega/connect";
 import type { Settings } from "../../omega/settings";
 import type { GpsFix, ScanInfo } from "./contract";
 import { demo, demoTransport } from "./demo";
-import type { Deps, Mode, Run, Transport } from "./flow";
+import { ONLINE_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
 
 export const APP = "omega-star/0.1.0";
 
@@ -53,6 +53,10 @@ export function deviceId(): string {
 
 export const device = (): ScanInfo["device"] => ({ kind: "desktop", id: deviceId(), app: APP });
 
+/** How long the locate step waits for location services: with a default position in Settings, and without. */
+export const GEO_MS_WITH_DEFAULT = 1_500;
+export const GEO_MS = 6_000;
+
 /** The machine's own fix, if location services answer within `ms`. */
 function geolocate(ms: number): Promise<GeolocationPosition | null> {
   const geo = typeof navigator !== "undefined" ? navigator.geolocation : undefined;
@@ -85,13 +89,16 @@ function geolocate(ms: number): Promise<GeolocationPosition | null> {
  */
 export async function locate(run: Run, s: Settings | null, opts: { geoMs?: number } = {}): Promise<{ fix: GpsFix | null; note: string }> {
   const now = new Date().toISOString();
-  const pos = await geolocate(opts.geoMs ?? 6000);
+  const g = s?.commission.gps;
+  const hasDefault = !!g && g.lat !== null && g.lon !== null;
+  // Location services that never answer (the macOS desktop webview has no location prompt, so the
+  // request just waits) cost the whole wait on every scan: short when Settings has a fallback.
+  const pos = await geolocate(opts.geoMs ?? (hasDefault ? GEO_MS_WITH_DEFAULT : GEO_MS));
   if (pos) {
     const { latitude: lat, longitude: lon, accuracy } = pos.coords;
     return { fix: { lat, lon, accuracy_m: Number.isFinite(accuracy) ? accuracy : null, captured_at: new Date(pos.timestamp || Date.now()).toISOString(), source: "phone" }, note: "from location services" };
   }
-  const g = s?.commission.gps;
-  if (g && g.lat !== null && g.lon !== null)
+  if (hasDefault && g && g.lat !== null && g.lon !== null)
     return { fix: { lat: g.lat, lon: g.lon, accuracy_m: null, captured_at: now, source: "manual" }, note: "the default position in Settings" };
   if (run.mode === "demo") {
     const site = demo.sitePosition(run.resolved?.deployment.omegastar_site_id ?? null);
@@ -110,5 +117,6 @@ export function depsFor(mode: Mode, s: Settings | null): Deps {
     locate: (run) => locate(run, s),
     operator: s?.commission.operator ?? null,
     device: device(),
+    online: ONLINE_WAIT[mode],
   };
 }

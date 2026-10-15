@@ -10,8 +10,8 @@ import type { Tab } from "../../omega/types";
 import { TAB_ARG, type PageTool, type ToolContext } from "../toolTypes";
 import { PROVISIONING_STATUSES, SIM_SCENARIO, type ProvisioningRow, type Site } from "./contract";
 import { demo } from "./demo";
-import { outcome, STEP_IDS, stepInfo, summary, type Run } from "./flow";
-import { KIND, load, resume, start, isBusy } from "./live";
+import { openItems, outcome, STEP_IDS, stepInfo, summary, type Run, type StepId } from "./flow";
+import { KIND, load, rerunFrom, resume, start, isBusy } from "./live";
 import { parseP3Qr } from "./p3Qr";
 import { effectiveMode, liveGaps, transportFor } from "./runtime";
 import { loadProvisionings, loadSites } from "./sitesData";
@@ -52,9 +52,45 @@ function report(run: Run, tab: Tab) {
       };
     }),
     checklist: run.linked?.checklist ?? [],
-    next: outcome(run) === "failed" ? "Fix what the error's hint says, then commission_continue to retry that step." : outcome(run) === "ready" ? "commission_continue runs the next step." : null,
+    next: nextHint(run),
   };
 }
+
+/**
+ * The page bridge gives a page tool 2 minutes; a run can take longer (a unit that is slow to come
+ * online, a slow site). Past this budget the tool answers with the run so far (outcome
+ * "running") and the run carries on in the tab; commission_status follows it.
+ */
+export const TOOL_BUDGET_MS = 90_000;
+
+export async function within(tabId: string, p: Promise<Run>, budgetMs = TOOL_BUDGET_MS): Promise<Run> {
+  p.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), budgetMs)));
+  try {
+    const run = await Promise.race([p, late]);
+    if (run) return run;
+  } finally {
+    clearTimeout(timer);
+  }
+  const cur = (await load(tabId)).current;
+  if (!cur) return p;
+  return cur;
+}
+
+function nextHint(run: Run): string | null {
+  const o = outcome(run);
+  if (o === "running")
+    return "Still running on the page (e.g. waiting for the unit to come online). Call commission_status until busy is false; it reports the same fields.";
+  if (o === "failed") return "Fix what the error's hint says, then commission_continue to retry that step.";
+  if (o === "ready") return "commission_continue runs the next step.";
+  const open = openItems(run).map((c) => c.code);
+  if (open.length)
+    return `The commissioning is still open (${open.join(", ")}): once the unit is online, commission_continue {from: "enroll"} enrolls again, waits for it and links back.`;
+  return null;
+}
+
+const RERUNNABLE: StepId[] = STEP_IDS.filter((id) => id !== "done");
 
 export const commissionTools: PageTool[] = [
   {
@@ -63,7 +99,8 @@ export const commissionTools: PageTool[] = [
       "Commission a P3 from its QR: parse → resolve in Omegastar → locate → record the scan → enroll in the site EMS → link back. " +
       'qr is the label exactly as scanned, e.g. "exowatt://p3-v0-5-1-20261015-P3-SIM-0101". Runs on a Commission tab (opened in Deployment if none) so the person sees it; ' +
       "returns {outcome: done|warn|failed|ready, failedStep, error{status,code,message,hint}, serial, site, slot, provisioningId, commissioningId, emsSiteId, emsSystemId, steps[], checklist[]}. " +
-      "Every step is idempotent, so scanning a unit again is safe. In demo mode (see commission_status.mode) the servers are simulated. stepThrough: run only the parse step.",
+      "Every step is idempotent, so scanning a unit again is safe. In demo mode (see commission_status.mode) the servers are simulated. stepThrough: run only the parse step. " +
+      "A run still going after 90 s (a unit slow to come online) answers outcome: running and carries on in the tab; follow it with commission_status.",
     inputSchema: {
       type: "object",
       properties: {
@@ -84,7 +121,7 @@ export const commissionTools: PageTool[] = [
       const tab = await commissionTab(ctx, args.tab);
       if (isBusy(tab.id)) throw new Error(`Tab ${tab.id} is already commissioning a unit; wait for it (commission_status) or use another tab`);
       const settings = await agentApi.settings();
-      const run = await start(tab.id, p.qr, { mode: effectiveMode(settings), settings, single: args.stepThrough === true });
+      const run = await within(tab.id, start(tab.id, p.qr, { mode: effectiveMode(settings), settings, single: args.stepThrough === true }));
       return report(run, tab);
     },
   },
@@ -92,11 +129,13 @@ export const commissionTools: PageTool[] = [
     name: "commission_continue",
     description:
       "Carry on the Commission tab's current run: retry the failed step (after its hint is dealt with) or take the next step of a step-through run. " +
-      "Earlier steps aren't redone. single: one step only. Returns the same report as commission_scan_qr.",
+      "Earlier steps aren't redone. from: run again from that step instead (it and the ones after it), e.g. \"enroll\" when the run finished with EMS-ONLINE open " +
+      "because the PLC wasn't answering yet. single: one step only. Returns the same report as commission_scan_qr.",
     inputSchema: {
       type: "object",
       properties: {
         ...tabProp,
+        from: { type: "string", enum: RERUNNABLE, description: "Run again from this step (safe: every step is idempotent)." },
         single: { type: "boolean", description: "Run one step, then stop. Default false: run to the end." },
       },
       additionalProperties: false,
@@ -107,8 +146,11 @@ export const commissionTools: PageTool[] = [
       const tab = await ctx.findTab(KIND, optStr(args.tab, "tab"));
       if (!tab) throw new Error("No Commission tab is open; start with commission_scan_qr");
       if (isBusy(tab.id)) throw new Error(`Tab ${tab.id} is busy; wait for it (commission_status)`);
+      const from = optStr(args.from, "from");
+      if (from && !RERUNNABLE.includes(from as StepId)) throw new Error(`from must be one of ${RERUNNABLE.join(", ")}`);
       const settings = await agentApi.settings();
-      const run = await resume(tab.id, { settings, single: args.single === true });
+      const o = { settings, single: args.single === true };
+      const run = await within(tab.id, from ? rerunFrom(tab.id, from as StepId, o) : resume(tab.id, o));
       return report(run, tab);
     },
   },

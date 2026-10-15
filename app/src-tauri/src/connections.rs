@@ -14,8 +14,9 @@
 //!
 //! Paths must be `/api/v1/…` (omega_core::connect::api_path). Answers are `{status, body,
 //! contentType, ms}`; failures are omega_core::connect::ConnectError `{status, code, message,
-//! hint, body?, ms}`. Requests are logged as method, path, status and time; never headers,
-//! bodies or secrets.
+//! hint, body?, ms}`. Requests (failed ones too) are logged as method, path, status and time;
+//! never headers, bodies or secrets. Omegastar gets 20 s, a site EMS 60 s (a loaded site
+//! controller answers an enrollment in 10 s or more).
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -30,6 +31,9 @@ use crate::Core;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// A site controller under load takes its time: POST /enrollments waits for the unit's first OPC
+/// UA read, and a busy sandbox answers plain reads in 5-10 s. (The p3_commission CLI allows 30 s.)
+const SITE_TIMEOUT: Duration = Duration::from_secs(60);
 const USER_AGENT: &str = concat!("omega-star/", env!("CARGO_PKG_VERSION"));
 /// Answers bigger than this are refused (a QR label is a few kB; a page of provisionings less).
 const MAX_BODY: usize = 8 * 1024 * 1024;
@@ -108,21 +112,37 @@ struct Target<'a> {
     auth: Vec<(&'static str, String)>,
 }
 
+fn timeout_for(service: Service) -> Duration {
+    match service {
+        Service::SiteEms => SITE_TIMEOUT,
+        Service::Omegastar => TIMEOUT,
+    }
+}
+
+/// The log line for a call that got no answer or an error status (never a body or a header).
+fn log_failure(t: &Target<'_>, e: &ConnectError) {
+    tracing::warn!("{} {} {} → {} {} in {} ms", t.service.name(), t.method, t.path, if e.status == 0 { "no answer".to_string() } else { e.status.to_string() }, e.code, e.ms);
+}
+
 /// Send one request; 2xx → Reply, anything else → ConnectError.
 async fn send(t: &Target<'_>, body: Option<&Value>) -> Result<Reply, ConnectError> {
     let started = Instant::now();
     let method = reqwest::Method::from_bytes(t.method.as_bytes()).map_err(|_| ConnectError::new(0, "bad_request", "bad method", "Use GET, POST, PUT, PATCH or DELETE."))?;
-    let mut req = t.client.request(method, &t.url).header("Accept", "application/json, image/svg+xml;q=0.9, */*;q=0.5");
+    let mut req = t.client.request(method, &t.url).timeout(timeout_for(t.service)).header("Accept", "application/json, image/svg+xml;q=0.9, */*;q=0.5");
     for (k, v) in &t.auth {
         req = req.header(*k, v);
     }
     if let Some(b) = body {
         req = req.json(b);
     }
-    let resp = req.send().await.map_err(|e| transport(t.service, &e, started))?;
+    let failed = |e: ConnectError| {
+        log_failure(t, &e);
+        e
+    };
+    let resp = req.send().await.map_err(|e| failed(transport(t.service, &e, started)))?;
     let status = resp.status().as_u16();
     let content_type = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let bytes = resp.bytes().await.map_err(|e| transport(t.service, &e, started))?;
+    let bytes = resp.bytes().await.map_err(|e| failed(transport(t.service, &e, started)))?;
     let ms = started.elapsed().as_millis() as u64;
     tracing::info!("{} {} {} → {status} in {ms} ms", t.service.name(), t.method, t.path);
     if bytes.len() > MAX_BODY {

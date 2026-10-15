@@ -9,6 +9,7 @@
 //
 // In a plain browser there's no Rust: window.omega.page(op, args, tab) runs the same thing.
 
+import { nextFrame } from "./frame";
 import { useEffect, useRef } from "react";
 import { omega, isDesktop } from "..";
 import type { PageRef, Session, Tab } from "../types";
@@ -87,7 +88,7 @@ async function callTabApi(tabId: string, name: string, args: unknown): Promise<u
 // ---------- tabs and panes ----------
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const frame = () => new Promise<void>((r) => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => r()) : setTimeout(r, 16)));
+const frame = () => nextFrame();
 
 const spaceOfTab = (s: Session, id: string) => s.spaces.find((sp) => sp.pinned.includes(id) || sp.tabs.includes(id));
 

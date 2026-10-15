@@ -58,7 +58,9 @@
 .st-table td { vertical-align: middle; height: 52px; padding-top: 6px; padding-bottom: 6px; }
 .st-table td.mono { font-size: 12px; }
 .st-table th:nth-child(2) { width: 124px; }
-.st-table th:nth-child(3) { width: 58px; }
+/* Slot codes run to 8+ characters (P3-QR-12): one line, never split at a hyphen. */
+.st-table th:nth-child(3) { width: 92px; }
+.st-table td.st-slot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-table th.st-c-ct { width: 80px; }
 .st-table th.st-c-st { width: 106px; }
 .st-table th.st-c-scan { width: 128px; }

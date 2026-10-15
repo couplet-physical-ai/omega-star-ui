@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError, type Reply } from "../../omega/connect";
 import { demo, demoTransport, localQrSvg } from "./demo";
-import { advance, explainSiteError, failedStep, newRun, nextStep, outcome, summary, type Deps, type Run, type Transport } from "./flow";
+import { advance, commissioned, explainSiteError, failedStep, newRun, nextStep, openItems, outcome, resetFrom, summary, type Deps, type Run, type Transport } from "./flow";
 import { readProvisioningRow, listItems, checkSchema, readLinkSummary } from "./contract";
-import { liveGaps, effectiveMode } from "./runtime";
+import { liveGaps, effectiveMode, locate, GEO_MS_WITH_DEFAULT } from "./runtime";
 import { DEFAULT_SETTINGS } from "../../omega/settings";
 
 const fix = { lat: 30.26731, lon: -97.74296, accuracy_m: 5, captured_at: "2026-10-15T14:02:11Z", source: "manual" as const };
@@ -120,11 +120,83 @@ describe("commissioning flow (demo)", () => {
     expect(run.exchanges.some((x) => x.path === "/api/v1/enrollments")).toBe(false);
   });
 
-  it("warns when the PLC isn't online yet", async () => {
+  it("warns when the PLC isn't online yet (no waiting) and doesn't call it commissioned", async () => {
     const { run } = await runAll(qrOf("P3-QRSIM-0108"));
     expect(run.steps.enroll.status).toBe("warn");
     expect(run.linked?.checklist.find((c) => c.code === "EMS-ONLINE")?.status).toBe("pending");
     expect(run.steps.link.warnings).toContain("EMS-ONLINE is pending");
+    expect(outcome(run)).toBe("warn");
+    expect(commissioned(run)).toBe(false);
+    expect(openItems(run).map((c) => c.code)).toEqual(["EMS-ONLINE"]);
+    expect(run.steps.done.note).toMatch(/enrolled; the commissioning stays open until EMS-ONLINE passes/);
+    expect(summary(run)).toMatchObject({ commissioned: false, openItems: ["EMS-ONLINE"] });
+  });
+
+  const waiting = (waitMs: number, pollMs = 1000) => deps(demoTransport, { online: { waitMs, pollMs }, sleep: async () => {} });
+
+  it("waits for a slow PLC, enrolls again once it's online and completes the commissioning", async () => {
+    const { run } = await runAll(qrOf("P3-QRSIM-0108"), waiting(10_000));
+    // "warn" only for the site's relay-block note, as on every unit but the clean sample.
+    expect(outcome(run)).toBe("warn");
+    expect(commissioned(run)).toBe(true);
+    expect(run.steps.enroll.warnings).toEqual(["not assigned to a relay block"]);
+    expect(run.steps.done.note).toMatch(/^P3-QRSIM-0108 is commissioned/);
+    expect(run.result).toMatchObject({ connected: true, result: "unchanged" });
+    // The step reports the first answer (created) and when it came online.
+    expect(run.steps.enroll.facts.find((f) => f.label === "Result")?.value).toBe("created");
+    expect(run.steps.enroll.facts.find((f) => f.label === "Connected")?.value).toMatch(/^yes, after/);
+    expect(run.steps.enroll.note).toMatch(/^created · p3-p3-qrsim-0108 · online after/);
+    expect(run.linked?.checklist.map((c) => `${c.code}:${c.status}`)).toEqual(["QR-SCAN:pass", "GPS-FIX:pass", "EMS-ENROLL:pass", "EMS-ONLINE:pass"]);
+    // Two polls (offline, online) but only the one that answered is kept; the link carries the connected result.
+    const site = run.exchanges.filter((x) => x.service === "site-ems").map((x) => `${x.method} ${x.path}`);
+    expect(site).toEqual(["GET /api/v1/enrollments/capabilities", "POST /api/v1/enrollments", "GET /api/v1/enrollments/P3-QRSIM-0108", "POST /api/v1/enrollments"]);
+    const link = run.exchanges.find((x) => x.path.endsWith("/enrolled"))!;
+    expect(link.request).toMatchObject({ connected: true });
+    expect(run.log.some((l) => /online after .* \(2 checks\)/.test(l.text))).toBe(true);
+  });
+
+  it("gives up after the wait, says what to do, and completes when run again from Enroll", async () => {
+    const { run } = await runAll(qrOf("P3-QRSIM-0108"), waiting(1000));
+    expect(outcome(run)).toBe("warn");
+    expect(commissioned(run)).toBe(false);
+    expect(run.steps.enroll.warnings.some((w) => /isn't online after 1 s.*run again from Enroll/.test(w))).toBe(true);
+    expect(run.exchanges.filter((x) => x.path === "/api/v1/enrollments/P3-QRSIM-0108")).toHaveLength(1);
+    const again = await advance(resetFrom(run, "enroll"), waiting(10_000), () => {});
+    expect(outcome(again)).toBe("warn");
+    expect(openItems(again)).toEqual([]);
+    expect(commissioned(again)).toBe(true);
+    expect(again.steps.scan.tries).toBe(1);
+    expect(again.steps.enroll.tries).toBe(2);
+  });
+
+  it("stops waiting when the site says the enrollment is gone", async () => {
+    const t: Transport = {
+      mode: "demo",
+      call: async (service, method, path, body) => {
+        if (method === "GET" && path.startsWith("/api/v1/enrollments/P3"))
+          throw new ConnectError({ status: 404, code: "not_found", message: "Unknown enrollment: P3-QRSIM-0108", hint: "Enroll it first." });
+        return demoTransport.call(service, method, path, body);
+      },
+    };
+    const { run } = await runAll(qrOf("P3-QRSIM-0108"), deps(t, { online: { waitMs: 10_000, pollMs: 1000 }, sleep: async () => {} }));
+    expect(failedStep(run)).toBe("enroll");
+    expect(run.steps.enroll.error).toMatchObject({ status: 404, message: "Unknown enrollment: P3-QRSIM-0108" });
+    expect(run.exchanges.some((x) => x.path.endsWith("/enrolled"))).toBe(false);
+  });
+
+  it("polls through a blip while waiting", async () => {
+    let blips = 1;
+    const t: Transport = {
+      mode: "demo",
+      call: async (service, method, path, body) => {
+        if (method === "GET" && path.startsWith("/api/v1/enrollments/P3") && blips-- > 0)
+          throw new ConnectError({ status: 0, code: "timeout", message: "the site EMS didn't answer in time" });
+        return demoTransport.call(service, method, path, body);
+      },
+    };
+    const { run } = await runAll(qrOf("P3-QRSIM-0108"), deps(t, { online: { waitMs: 10_000, pollMs: 1000 }, sleep: async () => {} }));
+    expect(commissioned(run)).toBe(true);
+    expect(run.result?.connected).toBe(true);
   });
 
   it("steps one at a time", async () => {
@@ -173,6 +245,33 @@ describe("commissioning flow (demo)", () => {
   });
 });
 
+describe("Sites data (live paging)", () => {
+  it("follows next_cursor so units past the first page (a site full of retired soak rows) still show", async () => {
+    const calls: string[] = [];
+    const row = (n: number, status: string) => ({ id: `p${n}`, serial_id: `s${n}`, serial_no: `P3-QRSIM-${String(n).padStart(4, "0")}`, site_id: "site", host: `h${n}`, port: 4840, status });
+    const t: Transport = {
+      mode: "live",
+      call: async (_s, _m, path) => {
+        calls.push(path);
+        const reply = (body: unknown): Reply => ({ status: 200, body, contentType: "application/json", ms: 1 });
+        if (path.startsWith("/api/v1/functional-locations")) return reply({ items: [], next_cursor: null });
+        const cursor = new URLSearchParams(path.split("?")[1]).get("cursor");
+        if (!cursor) return reply({ items: [row(1, "retired"), row(2, "retired")], next_cursor: "c2" });
+        if (cursor === "c2") return reply({ items: [row(3, "retired")], next_cursor: "c3" });
+        return reply({ items: [row(12, "enrolled")], next_cursor: null });
+      },
+    };
+    const { loadProvisionings } = await import("./sitesData");
+    const rows = await loadProvisionings(t, "site", { status: "enrolled" });
+    expect(rows.map((r) => `${r.serial}:${r.status}`)).toEqual(["P3-QRSIM-0001:retired", "P3-QRSIM-0002:retired", "P3-QRSIM-0003:retired", "P3-QRSIM-0012:enrolled"]);
+    const pages = calls.filter((c) => c.startsWith("/api/v1/provisionings"));
+    expect(pages).toHaveLength(3);
+    expect(pages.every((p) => /site_id=site/.test(p) && /status=enrolled/.test(p) && /limit=200/.test(p))).toBe(true);
+    expect(pages[1]).toMatch(/cursor=c2/);
+    expect(pages[2]).toMatch(/cursor=c3/);
+  });
+});
+
 describe("Sites data (demo)", () => {
   it("lists provisionings as the live server shapes them", async () => {
     const sites = listItems((await demoTransport.call("omegastar", "GET", "/api/v1/sites")).body);
@@ -211,5 +310,25 @@ describe("mode", () => {
     expect(effectiveMode(forced)).toBe("live");
     const apiKey = { ...DEFAULT_SETTINGS, siteEms: { ...DEFAULT_SETTINGS.siteEms, auth: "apiKey" as const } };
     expect(liveGaps(apiKey)).toContain("site API key");
+  });
+});
+
+describe("locate", () => {
+  it("waits only briefly for location services that never answer when Settings has a default position", async () => {
+    const geo = { getCurrentPosition: vi.fn() }; // never calls back, as in the macOS desktop webview
+    Object.defineProperty(navigator, "geolocation", { value: geo, configurable: true });
+    vi.useFakeTimers();
+    try {
+      const s = structuredClone(DEFAULT_SETTINGS);
+      s.commission.gps = { lat: 30.2672, lon: -97.7431 };
+      let done: Awaited<ReturnType<typeof locate>> | null = null;
+      void locate(newRun("exowatt://p3-v0-5-1-20261015-P3-QRSIM-0012", "live"), s).then((r) => (done = r));
+      await vi.advanceTimersByTimeAsync(GEO_MS_WITH_DEFAULT + 600);
+      expect(done).toMatchObject({ fix: { lat: 30.2672, lon: -97.7431, source: "manual" }, note: "the default position in Settings" });
+      expect(geo.getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.objectContaining({ timeout: GEO_MS_WITH_DEFAULT }));
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, "geolocation");
+    }
   });
 });

@@ -282,6 +282,11 @@ export function listItems(raw: unknown): unknown[] {
   return Array.isArray(d.items) ? d.items : Array.isArray(d.data) ? d.data : [];
 }
 
+/** Omegastar's `next_cursor` (null on the last page). */
+export function nextCursor(raw: unknown): string | null {
+  return str(obj(raw).next_cursor);
+}
+
 /** A provisioning row from GET /provisionings, flat (table columns) or as a provisioning doc. */
 export function readProvisioningRow(raw: unknown): ProvisioningRow | null {
   const d = obj(raw);

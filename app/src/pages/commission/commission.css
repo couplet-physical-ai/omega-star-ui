@@ -220,6 +220,7 @@
 .cm-id-acts .btn:hover { color: var(--ink); }
 .cm-id-acts .btn svg { width: 13px; height: 13px; }
 .cm-result-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: 12px; font-size: var(--fs-sm); }
+.cm-result-foot > .muted { white-space: nowrap; }
 
 .cm-recent ul { list-style: none; margin: 8px 0 0; padding: 0; }
 .cm-recent li + li { border-top: 1px solid var(--line); }

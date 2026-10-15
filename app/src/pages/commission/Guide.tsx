@@ -139,9 +139,11 @@ export function CommissionGuide({ onClose }: { onClose(): void }) {
             </li>
             <li>
               <b>Enroll.</b> The site EMS checks it can take the unit (site, protocol, contract), then creates or updates the P3 system. It answers created, updated or unchanged.
+              If the PLC isn't answering yet, the page waits up to two minutes for the site to read it.
             </li>
             <li>
-              <b>Link back.</b> Omegastar links the EMS ids and ticks EMS-ENROLL, and EMS-ONLINE once the site reads the PLC. The commissioning completes when all four pass.
+              <b>Link back.</b> Omegastar links the EMS ids and ticks EMS-ENROLL, and EMS-ONLINE once the site reads the PLC. The commissioning completes when all four pass;
+              a unit still offline stays at EMS-ONLINE open until you run again from Enroll.
             </li>
           </ol>
 
@@ -180,7 +182,7 @@ export function CommissionGuide({ onClose }: { onClose(): void }) {
           <h3>Demo mode</h3>
           <p>
             With no connections (or Mode: Demo), a built-in Omegastar and site EMS answer with sim units tagged <code>p3-qr-sim</code> at Austin Lighthouse - Nucleus. Nothing
-            leaves this machine. The sample codes show a clean run, a replay, a timeout that a Retry fixes, an endpoint conflict, a PLC that isn't online yet and a wrong-site
+            leaves this machine. The sample codes show a clean run, a replay, a timeout that a Retry fixes, an endpoint conflict, a PLC slow to come online and a wrong-site
             guard.
           </p>
 

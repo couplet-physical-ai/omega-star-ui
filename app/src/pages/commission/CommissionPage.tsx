@@ -10,7 +10,7 @@ import { useSettings } from "../../shell/agent/store";
 import type { PageProps } from "../types";
 import { CameraPanel } from "./CameraPanel";
 import { demo } from "./demo";
-import { fmtMs, nextStep, outcome, shortId, STEPS, stepInfo, failedStep, type Run, type StepId, type StepState, type Exchange } from "./flow";
+import { fmtMs, nextStep, openItems, outcome, shortId, STEPS, stepInfo, failedStep, type Run, type StepId, type StepState, type Exchange } from "./flow";
 import { CommissionGuide } from "./Guide";
 import { clear, rerunFrom, resume, start, useCommission } from "./live";
 import { parseP3Qr } from "./p3Qr";
@@ -332,7 +332,7 @@ function Stepper({ run, busy, onRetry }: { run: Run | null; busy: boolean; onRet
                 </div>
               ) : (
                 <>
-                  {st.note && st.status !== "running" && <p className="cm-note">{st.note}</p>}
+                  {st.note && <p className="cm-note">{st.note}</p>}
                   {st.facts.length > 0 && (
                     <dl className="cm-facts">
                       {st.facts.map((f) => (
@@ -406,6 +406,7 @@ function ResultCard({ run, busy, live, onNew }: { run: Run; busy: boolean; live:
   const [settings] = useSettings();
   const o = outcome(run);
   const failed = failedStep(run);
+  const open = openItems(run);
   const total = Object.values(run.steps).reduce((t, s) => t + (s.ms ?? 0), 0);
   const base = (settings?.omegastar.url ?? "").replace(/\/$/, "");
   const prov = run.resolved?.provisioning.omegastar_provisioning_id ?? null;
@@ -413,7 +414,9 @@ function ResultCard({ run, busy, live, onNew }: { run: Run; busy: boolean; live:
   const emsSite = run.result?.ems_site_id ?? run.resolved?.deployment.ems_site_id ?? null;
   const pill =
     o === "done" ? <span className="pill ok">Commissioned</span>
-    : o === "warn" ? <span className="pill warn">Commissioned, with notes</span>
+    : o === "warn" ? (
+      open.length ? <span className="pill warn">Enrolled · {open.map((c) => c.code).join(", ")} open</span> : <span className="pill warn">Commissioned, with notes</span>
+    )
     : o === "failed" ? <span className="pill bad">Stopped at {stepInfo(failed!).verb}</span>
     : busy || o === "running" ? <span className="pill">Running</span>
     : <span className="pill">Paused before {stepInfo(nextStep(run)!).verb}</span>;

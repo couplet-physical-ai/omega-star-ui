@@ -11,7 +11,7 @@
 //   P3-QRSIM-0104  the site EMS times out on the first enroll; Retry works
 //   P3-QRSIM-0105  its OPC UA endpoint is taken by 0103: the site answers 409 every time
 //   P3-QRSIM-0106  failed last time (wrong contract); now fixed, enrolls on a new scan
-//   P3-QRSIM-0108  enrolls, but the PLC doesn't answer yet (connected: false)
+//   P3-QRSIM-0108  enrolls before the PLC answers (connected: false); online on the second check
 //   P3-0042        a Marfa unit: the site EMS here is Austin's, so the wrong-site guard stops it
 //   any other well-formed code → Omegastar 404 (no provisioning)
 
@@ -70,6 +70,8 @@ interface Enrollment {
   port: number;
   enrolledAt: string;
   updatedAt: string;
+  /** Status reads since it enrolled (a slow PLC comes online on the second). */
+  reads?: number;
 }
 
 interface World {
@@ -247,7 +249,7 @@ export const demo = {
       "P3-QRSIM-0103": "already enrolled",
       "P3-QRSIM-0104": "site times out once",
       "P3-QRSIM-0105": "endpoint conflict",
-      "P3-QRSIM-0108": "PLC not online yet",
+      "P3-QRSIM-0108": "PLC slow to come online",
       "P3-0042": "wrong site",
     };
     return load()
@@ -476,6 +478,18 @@ async function siteEms(method: Method, path: string, body: unknown): Promise<Rep
     await wait(ms);
     return ok({ items: Object.values(w.enrollments) }, ms);
   }
+  const one = /^\/api\/v1\/enrollments\/([^/]+)$/.exec(route);
+  if (method === "GET" && one) {
+    const ms = jitter(110);
+    await wait(ms);
+    const serial = decodeURIComponent(one[1]);
+    const e = w.enrollments[serial];
+    if (!e) return err(404, "not_found", `Unknown enrollment: ${serial}`, "Enroll it first (POST /api/v1/enrollments).", { detail: `Unknown enrollment: ${serial}` }, ms);
+    e.reads = (e.reads ?? 0) + 1;
+    save();
+    const u = unitBy(w, (x) => x.serial === serial);
+    return ok({ serial_no: serial, status: "enrolled", ems_system_id: e.emsSystemId, host: e.host, port: e.port, system_present: true, connected: online(u, e), created_at: e.enrolledAt, updated_at: e.updatedAt }, ms);
+  }
   if (method === "POST" && route === "/api/v1/enrollments") {
     const d = body as ReturnType<typeof doc>;
     const serial = d?.unit?.serial_no ?? "";
@@ -510,9 +524,9 @@ async function siteEms(method: Method, path: string, body: unknown): Promise<Rep
     const emsSystemId = p.ems_system_id ?? `p3-${slug(serial)}`;
     const prev = w.enrollments[serial];
     const same = prev && prev.host === p.host && prev.port === p.port && prev.emsSystemId === emsSystemId;
-    w.enrollments[serial] = { serial, emsSystemId, host: p.host, port: p.port, enrolledAt: prev?.enrolledAt ?? now, updatedAt: same ? prev.updatedAt : now };
+    w.enrollments[serial] = { serial, emsSystemId, host: p.host, port: p.port, enrolledAt: prev?.enrolledAt ?? now, updatedAt: same ? prev.updatedAt : now, reads: same ? prev.reads : 0 };
     save();
-    const connected = u?.behavior !== "offline";
+    const connected = online(u, w.enrollments[serial]);
     return ok(
       {
         schema: RESULT_SCHEMA,
@@ -543,6 +557,9 @@ async function siteEms(method: Method, path: string, body: unknown): Promise<Rep
   await wait(ms);
   return err(404, "not_found", `No route ${method} ${route} in the demo`, "The demo site EMS serves the enrollment routes only.", { detail: "Not Found" }, ms);
 }
+
+/** A slow PLC (behavior "offline") answers the site from its second status read on. */
+const online = (u: DemoUnit | undefined, e: Enrollment) => u?.behavior !== "offline" || (e.reads ?? 0) >= 2;
 
 export const demoTransport: Transport = {
   mode: "demo",

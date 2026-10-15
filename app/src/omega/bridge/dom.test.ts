@@ -258,6 +258,19 @@ describe("screenshot", () => {
     const pane = makePane(`<p>hi</p>`);
     expect(await run("screenshot", {}, pane)).toEqual({ png: "QUJD", width: 200, height: 100 });
   });
+
+  it("finishes CSS transitions for the picture (a window that isn't drawing never advances them), then puts them back", async () => {
+    const { domToCanvas } = await import("modern-screenshot");
+    const seen: (string | null)[] = [];
+    vi.mocked(domToCanvas).mockImplementationOnce((async () => {
+      seen.push(document.querySelector("style[data-omega-screenshot]")?.textContent ?? null);
+      return { width: 1, height: 1, toDataURL: () => "data:image/png;base64,QQ", getContext: () => null };
+    }) as never);
+    const pane = makePane(`<p>hi</p>`);
+    await run("screenshot", {}, pane);
+    expect(seen[0]).toMatch(/transition: none !important/);
+    expect(document.querySelector("style[data-omega-screenshot]")).toBeNull();
+  });
 });
 
 describe("React sees the input", () => {

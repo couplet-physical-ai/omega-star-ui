@@ -3,13 +3,30 @@
 // site's functional locations and the serials it names, the same way live and in the demo.
 
 import { asConnectError } from "../../omega/connect";
-import { listItems, readProvisioningRow, readSite, type ProvisioningRow, type Site } from "./contract";
+import { listItems, nextCursor, readProvisioningRow, readSite, type ProvisioningRow, type Site } from "./contract";
 import type { Transport } from "./flow";
 import { formatP3Qr } from "./p3Qr";
 
+/** Pages followed at most (a site with soak runs has hundreds of retired rows). */
+export const MAX_PAGES = 25;
+
+/** Every item of an Omegastar list, following `next_cursor` (up to MAX_PAGES pages). */
+export async function listAll(t: Transport, path: string, query: Record<string, string>): Promise<unknown[]> {
+  const items: unknown[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const q = new URLSearchParams(query);
+    if (cursor) q.set("cursor", cursor);
+    const r = await t.call("omegastar", "GET", `${path}?${q}`);
+    items.push(...listItems(r.body));
+    cursor = nextCursor(r.body);
+    if (!cursor) break;
+  }
+  return items;
+}
+
 export async function loadSites(t: Transport): Promise<Site[]> {
-  const r = await t.call("omegastar", "GET", "/api/v1/sites?limit=200");
-  return listItems(r.body)
+  return (await listAll(t, "/api/v1/sites", { limit: "200" }))
     .map(readSite)
     .filter((s): s is Site => !!s)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -59,17 +76,17 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
 }
 
 export async function loadProvisionings(t: Transport, siteId: string, f: ProvisioningFilter = {}): Promise<ProvisioningRow[]> {
-  const q = new URLSearchParams({ site_id: siteId, limit: "200" });
-  if (f.status) q.set("status", f.status);
-  if (f.scenario) q.set("scenario", f.scenario);
-  const [rowsReply, flReply] = await Promise.all([
-    t.call("omegastar", "GET", `/api/v1/provisionings?${q}`),
+  const q: Record<string, string> = { site_id: siteId, limit: "200" };
+  if (f.status) q.status = f.status;
+  if (f.scenario) q.scenario = f.scenario;
+  const [rows, flReply] = await Promise.all([
+    listAll(t, "/api/v1/provisionings", q),
     t.call("omegastar", "GET", `/api/v1/functional-locations?site_id=${encodeURIComponent(siteId)}&limit=500`).catch((e) => {
       if (asConnectError(e).status === 404) return null;
       throw e;
     }),
   ]);
-  const raw = listItems(rowsReply.body) as Record<string, unknown>[];
+  const raw = rows as Record<string, unknown>[];
   const slots = new Map<string, string>();
   for (const fl of listItems(flReply?.body) as Record<string, unknown>[]) if (fl.id && fl.code) slots.set(String(fl.id), String(fl.code));
   const serialIds = [...new Set(raw.map((r) => r.serial_id).filter((x): x is string => typeof x === "string" && !hasSerial(raw, x)))];

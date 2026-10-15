@@ -131,6 +131,18 @@ export interface Run {
 
 export type Outcome = "running" | "done" | "warn" | "failed" | "ready";
 
+/**
+ * How long the enroll step waits for a unit that enrolled but isn't online yet (the site answers
+ * `connected: false` when its first OPC UA read takes longer than a few seconds), polling
+ * GET /enrollments/{serial}. Omegastar ticks EMS-ONLINE and completes the commissioning only
+ * from a connected result, so the flow waits for one before linking back.
+ */
+export interface OnlineWait {
+  waitMs: number;
+  pollMs: number;
+}
+export const ONLINE_WAIT: Record<Mode, OnlineWait> = { live: { waitMs: 120_000, pollMs: 3_000 }, demo: { waitMs: 20_000, pollMs: 1_500 } };
+
 /** What the flow needs from outside. */
 export interface Deps {
   transport: Transport;
@@ -139,6 +151,10 @@ export interface Deps {
   operator: string | null;
   device: ScanInfo["device"];
   now?(): Date;
+  /** Waiting for a unit to come online after enrolling; none (or waitMs 0): don't wait. */
+  online?: OnlineWait;
+  /** For tests. */
+  sleep?(ms: number): Promise<void>;
 }
 
 const blank = (): StepState => ({ status: "idle", facts: [], warnings: [], tries: 0 });
@@ -209,6 +225,21 @@ class Flow {
   }
   log(step: StepId, level: LogLine["level"], text: string) {
     this.set((r) => ({ ...r, log: [...r.log, { at: this.now(), step, level, text }].slice(-200) }));
+  }
+  /** A call that is neither logged nor recorded (a status poll); `record` keeps the one that matters. */
+  async peek(step: StepId, service: Service, method: Method, path: string): Promise<{ exchange: Exchange; body?: unknown; error?: ConnectError }> {
+    const at = this.now();
+    const base = { id: "", step, service, method, path, at };
+    try {
+      const reply = await this.deps.transport.call(service, method, path);
+      return { exchange: { ...base, status: reply.status, ok: true, response: reply.body, ms: reply.ms }, body: reply.body };
+    } catch (e) {
+      const error = asConnectError(e);
+      return { exchange: { ...base, status: error.status, ok: false, response: error.body ?? error.toJSON(), ms: error.ms }, error };
+    }
+  }
+  record(x: Exchange) {
+    this.set((r) => ({ ...r, exchanges: [...r.exchanges, { ...x, id: `x${r.exchanges.length + 1}` }] }));
   }
   /** One call, recorded (request, answer, time) for the Payload view and the log. */
   async call(step: StepId, service: Service, method: Method, path: string, body?: unknown): Promise<unknown> {
@@ -441,16 +472,35 @@ const STEP_RUN: Record<StepId, (f: Flow) => Promise<StepOut>> = {
     }
     const raw = await f.call("enroll", "site-ems", "POST", "/api/v1/enrollments", doc);
     checkSchema(raw, RESULT_SCHEMA);
-    const result = readEnrollmentResult(raw);
+    const first = readEnrollmentResult(raw);
+    let result = first;
     f.set((r) => ({ ...r, result }));
-    warnings.push(...result.warnings);
+    let online: { ms: number; polls: number } | null = null;
+    if (!first.connected) {
+      const waited = await waitOnline(f, doc, first);
+      if (waited) {
+        // The site's answer now (its first one's "no answer yet" warnings are stale).
+        result = waited.result;
+        online = waited;
+        f.set((r) => ({ ...r, result }));
+        warnings.push(...result.warnings);
+        if (!result.connected) warnings.push("The site reported the unit online, then answered connected: false. Run again from Enroll.");
+      } else {
+        warnings.push(...first.warnings);
+        const secs = Math.round((f.deps.online?.waitMs ?? 0) / 1000);
+        warnings.push(
+          `${first.serial_no || doc.unit.serial_no} isn't online${secs ? ` after ${secs} s` : " yet"}: the site EMS can't read its PLC. It stays enrolled, and EMS-ONLINE stays open until it is; run again from Enroll once the PLC answers.`,
+        );
+      }
+    } else warnings.push(...first.warnings);
+    const onlineNote = result.connected ? (online ? ` · online after ${fmtMs(online.ms)}` : " · online") : " · not online yet";
     return {
-      note: `${result.result} · ${result.ems_system_id ?? "—"}${result.connected ? " · online" : " · not online yet"}`,
+      note: `${first.result} · ${result.ems_system_id ?? "—"}${onlineNote}`,
       facts: [
-        { label: "Result", value: result.result, tone: result.result === "created" ? "ok" : undefined },
+        { label: "Result", value: first.result, tone: first.result === "created" ? "ok" : undefined },
         { label: "EMS site", value: result.ems_site_id ?? "—", mono: true },
         { label: "EMS system", value: result.ems_system_id ?? "—", mono: true },
-        { label: "Connected", value: result.connected ? "yes" : "not yet", tone: result.connected ? "ok" : "warn" },
+        { label: "Connected", value: result.connected ? (online ? `yes, after ${fmtMs(online.ms)}` : "yes") : "not yet", tone: result.connected ? "ok" : "warn" },
         ...(result.outside_site_network ? [{ label: "Network", value: "outside the site network", tone: "warn" as const }] : []),
         { label: "Contract", value: result.plc_contract_version ?? p.plc_contract_version, mono: true },
         ...(result.site_controller_version ? [{ label: "Controller", value: result.site_controller_version.slice(0, 12), mono: true }] : []),
@@ -500,6 +550,14 @@ const STEP_RUN: Record<StepId, (f: Flow) => Promise<StepOut>> = {
   async done(f) {
     const r = f.run;
     const earlier = STEP_IDS.filter((s) => s !== "done" && r.steps[s].status === "warn");
+    const open = openItems(r);
+    if (open.length)
+      return {
+        note: `${r.serial ?? "The unit"} is enrolled; the commissioning stays open until ${open.map((c) => c.code).join(", ")} pass${open.length === 1 ? "es" : ""}`,
+        facts: [],
+        warnings: [],
+        warn: true,
+      };
     return {
       note: earlier.length
         ? `${r.serial ?? "The unit"} is commissioned, with notes on ${earlier.map((s) => stepInfo(s).verb).join(", ")}`
@@ -510,6 +568,71 @@ const STEP_RUN: Record<StepId, (f: Flow) => Promise<StepOut>> = {
     };
   },
 };
+
+/** The run with `step` and every step after it back to idle (Run again from here). */
+export function resetFrom(run: Run, step: StepId): Run {
+  const from = STEP_IDS.indexOf(step);
+  return {
+    ...run,
+    finishedAt: undefined,
+    steps: Object.fromEntries(
+      STEP_IDS.map((id, i) => [id, i < from ? run.steps[id] : { ...run.steps[id], status: "idle", error: undefined, note: undefined, facts: [], warnings: [], ms: undefined }]),
+    ) as Run["steps"],
+  };
+}
+
+/** Checklist items Omegastar still has open after the link (EMS-ONLINE while the PLC is quiet). */
+export const openItems = (run: Run) => (run.linked?.checklist ?? []).filter((c) => c.status !== "pass" && c.status !== "na");
+
+/** Whether Omegastar has the commissioning complete (or, without a checklist, nothing says otherwise). */
+export const commissioned = (run: Run) =>
+  outcome(run) !== "failed" && !nextStep(run) && openItems(run).length === 0 && (run.linked?.commissioningStatus ?? "complete") === "complete";
+
+/**
+ * Poll the site until the unit is online, then enroll the same document again (idempotent:
+ * `unchanged`) for a result that says so, which is what Omegastar needs to pass EMS-ONLINE.
+ * Null when it didn't come online in time (or there's no waiting configured).
+ */
+async function waitOnline(f: Flow, doc: ProvisioningDoc, first: EnrollmentResult): Promise<{ result: EnrollmentResult; ms: number; polls: number } | null> {
+  const { waitMs, pollMs } = f.deps.online ?? { waitMs: 0, pollMs: 0 };
+  if (waitMs <= 0) return null;
+  const serial = first.serial_no || doc.unit.serial_no;
+  const path = `/api/v1/enrollments/${encodeURIComponent(serial)}`;
+  const sleep = f.deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const maxPolls = Math.max(1, Math.ceil(waitMs / Math.max(pollMs, 1)));
+  const t0 = performance.now();
+  // A slow site makes each check take seconds: stop at the time limit too (after one check at least).
+  const deadline = t0 + waitMs;
+  f.log("enroll", "info", `${serial} enrolled, not online yet; checking GET ${logPath(path)} every ${fmtMs(pollMs)} for up to ${fmtMs(waitMs)}`);
+  let last: Awaited<ReturnType<Flow["peek"]>> | null = null;
+  for (let polls = 1; polls <= maxPolls && (polls === 1 || performance.now() < deadline); polls++) {
+    await sleep(pollMs);
+    f.step("enroll", { note: `${first.result} · waiting for the unit to come online (${fmtMs(performance.now() - t0)})` });
+    last = await f.peek("enroll", "site-ems", "GET", path);
+    if (last.error) {
+      const e = explainSiteError(last.error);
+      // Signed out, refused or the enrollment is gone: say so. A blip (no answer, 5xx) is polled through.
+      if ([401, 403, 404, 422].includes(e.status)) {
+        f.record(last.exchange);
+        f.log("enroll", "error", `${e.status} from site EMS: ${e.message}`);
+        throw e;
+      }
+      continue;
+    }
+    const rec = last.body as { connected?: unknown } | null;
+    if (rec?.connected === true) {
+      const ms = performance.now() - t0;
+      f.record(last.exchange);
+      f.log("enroll", "ok", `${serial} is online after ${fmtMs(ms)} (${polls} check${polls === 1 ? "" : "s"})`);
+      const again = await f.call("enroll", "site-ems", "POST", "/api/v1/enrollments", doc);
+      checkSchema(again, RESULT_SCHEMA);
+      return { result: readEnrollmentResult(again), ms, polls };
+    }
+  }
+  if (last) f.record(last.exchange);
+  f.log("enroll", "warn", `${serial} still isn't online after ${fmtMs(performance.now() - t0)}`);
+  return null;
+}
 
 /** A short line for history and tools. */
 export function summary(run: Run) {
@@ -522,6 +645,10 @@ export function summary(run: Run) {
     startedAt: run.startedAt,
     finishedAt: run.finishedAt ?? null,
     outcome: outcome(run),
+    /** Omegastar has the commissioning complete (every checklist item passed). */
+    commissioned: commissioned(run),
+    /** Checklist items still open after linking back (EMS-ONLINE while the PLC is quiet). */
+    openItems: openItems(run).map((c) => c.code),
     failedStep: failed,
     error: failed ? run.steps[failed].error ?? null : null,
     site: run.resolved?.deployment.site_name ?? null,

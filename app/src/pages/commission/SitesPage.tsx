@@ -64,6 +64,8 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
   const [settings] = useSettings();
   const mode = effectiveMode(settings);
   const t = useMemo(() => transportFor(mode), [mode]);
+  // A key or URL saved in Settings › Connections: load again (instead of showing "isn't set up" until Retry).
+  const conn = mode === "live" ? `${settings?.omegastar.url ?? ""}|${settings?.secrets.omegastarKey ?? false}` : "demo";
   const p = tab.page.params ?? {};
   const units = (["all", "sim", "real"].includes(p.units) ? p.units : "all") as Units;
   const statusF = p.status || "";
@@ -96,7 +98,7 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
     return () => {
       alive = false;
     };
-  }, [t, reloads]);
+  }, [t, reloads, conn]);
 
   useEffect(() => {
     if (!siteId) return;
@@ -109,7 +111,7 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
     return () => {
       alive = false;
     };
-  }, [t, siteId, reloads]);
+  }, [t, siteId, reloads, conn]);
 
   const byUnits = (rows ?? []).filter((r) => (units === "sim" ? r.scenario === SIM_SCENARIO || !!r.scenario : units === "real" ? !r.scenario : true));
   const counts = Object.fromEntries(PROVISIONING_STATUSES.map((s) => [s, byUnits.filter((r) => r.status === s).length]));
@@ -265,7 +267,9 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
                                   </button>
                                 </td>
                                 <td className="mono st-serial">{r.serial}</td>
-                                <td className="mono">{r.slot ?? "—"}</td>
+                                <td className="mono st-slot" title={r.slot ?? undefined}>
+                                  {r.slot ?? "—"}
+                                </td>
                                 <td className="st-c-ep">
                                   <span className="mono st-ep" title={`${r.protocol}://${r.host}:${r.port ?? ""}`}>
                                     {r.host}:{r.port ?? "—"}

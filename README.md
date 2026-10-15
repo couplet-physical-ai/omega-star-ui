@@ -104,8 +104,10 @@ npm run tauri dev       # the desktop app
 npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (state stays in that browser)
 ```
 
-`OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token), and
-`OMEGA_STAR_MCP_PORT` moves the agent server off 4124.
+`OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token),
+`OMEGA_STAR_MCP_PORT` moves the agent server off 4124, `OMEGA_STAR_SECRETS=memory` keeps keys in
+memory for the run (the OS keychain is never opened; set them with `omega_secret_set`), and
+`OMEGA_STAR_BACKGROUND=1` starts without taking focus (for scripted runs next to someone's work).
 
 Checks:
 

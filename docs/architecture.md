@@ -150,7 +150,8 @@ certificate, and keys stay in the keychain), so Rust carries the calls
 | Login | – | `POST /api/v1/auth/login {email, password}` → `access_token`, cached in memory until `expires_at` (30 min if absent), signed in again once on a 401 |
 
 - Paths must start with `/api/v1/`. Methods are GET, POST, PUT, PATCH and DELETE.
-- Timeouts are 8 s to connect and 20 s overall.
+- Timeouts are 8 s to connect, and 20 s overall for Omegastar, 60 s for a site EMS (a loaded site
+  controller takes 10 s or more to answer an enrollment, which waits for the unit's first read).
 - Answers come back as `{status, body, contentType, ms}`.
 - Failures come back as `{status, code, message, hint, body?, ms}`:
   - From Omegastar's `{error: {code, message, hint}}`, or from FastAPI's `detail` (a string, an
@@ -158,7 +159,8 @@ certificate, and keys stay in the keychain), so Rust carries the calls
   - Transport failures get the codes `timeout`, `tls`, `unreachable` and `network`, each with a
     hint for that service.
   - A missing URL or key gives `not_configured`.
-- Logs show the method, the path, the status and the time, never headers, bodies or keys.
+- Logs show the method, the path, the status and the time (failures too, with their code), never
+  headers, bodies or keys.
 - `acceptSelfSigned` uses a separate client for that host only, and that client follows no
   redirects.
 - In the browser fallback these calls fail with `needs_desktop`; the pages then run in demo mode.
@@ -178,11 +180,17 @@ location services.
 | Resolve | `GET /api/v1/p3/resolve?qr=` → `exowatt.p3-provisioning/v1` |
 | Locate | browser geolocation (sent as source `phone`), else Settings › default position (`manual`), else none (GPS-FIX stays open) |
 | Record scan | `POST /api/v1/provisionings/{id}/scan {qr, gps, device: {kind: "desktop", id, app}}` (Omegastar records the key's actor as the operator) |
-| Enroll | site EMS `GET /api/v1/enrollments/capabilities` (checks the site, protocol and contract first), then `POST /api/v1/enrollments` with the scanned doc → `exowatt.p3-enrollment-result/v1` |
+| Enroll | site EMS `GET /api/v1/enrollments/capabilities` (checks the site, protocol and contract first), then `POST /api/v1/enrollments` with the scanned doc → `exowatt.p3-enrollment-result/v1`. If that says `connected: false`, it checks `GET /api/v1/enrollments/{serial}` (every 3 s, up to 2 min live) and once the unit is online enrolls the same doc again (`unchanged`, `connected: true`) |
 | Link back | `POST /api/v1/provisionings/{id}/enrolled` with that result, then `GET /api/v1/commissionings/{id}` and `GET /api/v1/provisionings/{id}` for the checklist and status |
 
 - Every step is safe to repeat. A failed step shows the server's message and hint, and offers
   Retry from that step.
+- Omegastar passes EMS-ONLINE and completes the commissioning only from a connected result, so
+  Enroll waits for one before Link back. A unit still not online after the wait links back with
+  EMS-ONLINE open: the run ends "Enrolled · EMS-ONLINE open" (never "Commissioned"), and Run again
+  from Enroll (`commission_continue {from: "enroll"}`) finishes it once the PLC answers.
+- Locate waits 1.5 s for location services when Settings has a default position (6 s without):
+  the macOS webview never answers a location request, so a long wait cost every scan.
 - The site controller sends errors as FastAPI `detail` text. `explainSiteError` (`flow.ts`) names
   the common ones: `endpoint_taken`, `wrong_site`, `unsupported_contract`,
   `outside_site_network`, `system_id_taken`, `enrolled_as_other` and `ems_unavailable`. Each
@@ -196,14 +204,15 @@ location services.
 - `app/src-tauri/Info.plist` carries the camera and location usage strings.
 
 **`deploy.sites`** lists `GET /api/v1/sites`, then a site's `GET /api/v1/provisionings?site_id=`
-(serials and functional locations fill in serial, slot and module). It has status and Sim/Real
+(serials and functional locations fill in serial, slot and module). Both follow `next_cursor`
+(up to 25 pages of 200): a site with soak runs has hundreds of retired rows. It has status and Sim/Real
 filters and a row per unit with its `qr.svg` label. "Commission this unit" opens Commission with
 `params.qr`.
 
 **Demo mode** (`demo.ts`) is an in-browser Omegastar and site EMS built from the PLAN.md
 examples, scenario `p3-qr-sim`. It has two sites and eight P3-QRSIM units, and each unit shows
 one path: clean, already enrolled, a timeout that a Retry clears, a 409 `endpoint_taken`, retired,
-PLC offline, wrong site, and unknown. Its state lives in localStorage
+a PLC slow to come online (online on the second check), wrong site, and unknown. Its state lives in localStorage
 `omega.commission.demo.v1`, and the page wears a Demo badge.
 
 ## MCP server

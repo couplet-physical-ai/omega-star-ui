@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { store } from "../../omega/store";
 import type { Settings } from "../../omega/settings";
-import { advance, newRun, STEP_IDS, summary, type Deps, type Mode, type Run, type RunSummary, type StepId } from "./flow";
+import { advance, newRun, resetFrom, STEP_IDS, summary, type Deps, type Mode, type Run, type RunSummary, type StepId } from "./flow";
 import { depsFor } from "./runtime";
 
 export const KIND = "deploy.commission";
@@ -128,14 +128,7 @@ export async function resume(tabId: string, o: Omit<RunOptions, "mode">): Promis
 export async function rerunFrom(tabId: string, step: StepId, o: Omit<RunOptions, "mode">): Promise<Run> {
   const doc = await load(tabId);
   if (!doc.current) throw Object.assign(new Error("Nothing to re-run"), { code: "no_run" });
-  const from = STEP_IDS.indexOf(step);
-  const run: Run = {
-    ...doc.current,
-    finishedAt: undefined,
-    steps: Object.fromEntries(
-      STEP_IDS.map((id, i) => [id, i < from ? doc.current!.steps[id] : { ...doc.current!.steps[id], status: "idle", error: undefined, note: undefined, facts: [], warnings: [], ms: undefined }]),
-    ) as Run["steps"],
-  };
+  const run = resetFrom(doc.current, step);
   return drive(tabId, run, o.deps ?? depsFor(run.mode, o.settings), !!o.single);
 }
 
