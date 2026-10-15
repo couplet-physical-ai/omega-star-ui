@@ -12,6 +12,8 @@
 //! Settings › Appearance › Glass (macOS vibrancy behind a transparent window) in glass.rs.
 //! The account (signing in to Bingo, the `account` event, `account_*` commands, the remote
 //! `plugin:bingo|signed_in` hand-off) is in account.rs.
+//! The live UI from a dev server (`--dev-url` / `OMEGA_STAR_DEV_URL`, opt-in at launch) is in
+//! dev_ui.rs.
 
 mod account;
 mod agent;
@@ -20,6 +22,7 @@ mod canvas_ws;
 mod commands;
 mod connections;
 mod deep_link;
+mod dev_ui;
 mod omegastar;
 mod glass;
 mod secrets;
@@ -385,7 +388,20 @@ pub fn run() {
     if background {
         tracing::info!("launch: in the background (OMEGA_STAR_BACKGROUND=1); the window opens unfocused");
     }
+    // The live UI from a dev server: asked for at launch only (dev_ui.rs says why and how).
+    let (dev, dev_refused) = match dev_ui::DevUi::from_launch() {
+        Some(Ok(d)) => (Some(d), None),
+        Some(Err(e)) => {
+            tracing::error!("dev UI refused: {e}; the bundled UI loads");
+            (None, Some(e))
+        }
+        None => (None, None),
+    };
     let builder = tauri::Builder::default();
+    let builder = match &dev {
+        Some(d) => builder.register_asynchronous_uri_scheme_protocol(dev_ui::SCHEME, dev_ui::handler(d.clone())),
+        None => builder,
+    };
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(!background);
     // First: a second launch (a clicked omegastar:// link) hands its URL over and exits.
@@ -436,7 +452,22 @@ pub fn run() {
                     config.focus = false;
                 }
                 glass::prepare(&mut config, &settings);
-                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+                let badge = match (&dev, &dev_refused) {
+                    (Some(d), _) if tauri::async_runtime::block_on(d.reachable()) => {
+                        tracing::warn!("dev UI: the main window shows {} (live, with hot reload)", d.origin);
+                        config.url = tauri::WebviewUrl::CustomProtocol(dev_ui::page_url());
+                        config.title = format!("{} · DEV UI {}", config.title, d.label);
+                        Some(dev_ui::badge_js(&format!("DEV UI · {}", d.label), false))
+                    }
+                    (Some(d), _) => Some(dev_ui::badge_js(&format!("DEV UI unreachable ({}) · bundled UI", d.label), true)),
+                    (None, Some(_)) => Some(dev_ui::badge_js("DEV UI refused (not loopback or Tailscale) · bundled UI", true)),
+                    (None, None) => None,
+                };
+                let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+                if let Some(js) = badge {
+                    builder = builder.initialization_script(js);
+                }
+                let window = builder.build()?;
                 glass::apply(&window.as_ref().window(), &settings);
             }
             deep_link::setup(app.handle()); // omegastar://open/{type}/{id}

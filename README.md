@@ -128,8 +128,49 @@ cd app && npm run typecheck && npm test
 cargo test --workspace
 ```
 
-Builds for macOS (`.app`, `.dmg`), Windows (`.msi`, setup `.exe`) and Linux (`.deb`) come out of
-[`.github/workflows/client.yml`](../.github/workflows/client.yml) as workflow artifacts.
+Every push that touches `client/` builds the macOS app (`omega-star-macos-aarch64`: a zipped
+`.app`) in [`.github/workflows/client.yml`](../.github/workflows/client.yml), with the tests
+running beside it on Linux. Windows (`.msi`, setup `.exe`) and Linux (`.deb`) installers build on
+main, from Actions › client › Run workflow with `platforms: all`, for a PR labelled
+`all-platforms`, or for a commit whose message says `[all-os]`.
+
+## Fast loop
+
+Builds happen on the VM and in CI, never on the test Mac (`mbx2`). From the VM:
+
+```sh
+client/scripts/mac-dev.sh             # UI work: live UI on the Mac, hot reload, no build
+client/scripts/mac-ship.sh            # Rust work: install the CI build of origin/mvp's HEAD
+client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for release.yml
+```
+
+- **Live UI** (`mac-dev.sh`): starts `npm run dev:tailnet` (Vite on the VM's Tailscale IP, port
+  5288, in the background; `--stop` ends it) and relaunches the installed app on the Mac with
+  `--dev-url http://<vm-ip>:5288`. Save a file under `app/src` and the Mac's window changes in about
+  a second. A pink **DEV UI · host:port** badge sits on top while it's on; quitting the app ends it
+  (the next ordinary launch is the bundled UI). Changes under `src-tauri/` or `crates/` still need
+  a build: push and run `mac-ship.sh`. By hand, on the Mac:
+  `open -a "Omega Star" --args --dev-url http://100.64.0.10:5288` (or `OMEGA_STAR_DEV_URL=…`).
+  - Only loopback and Tailscale addresses (`100.64.0.0/10`, as an IP) are accepted, and only at
+    launch: the dev page gets the app's full Tauri IPC (files, tools, keys, settings), so whoever
+    serves it controls the app. Nothing stores the choice, and no page or agent can turn it on.
+  - If the server doesn't answer within 3 s the bundled UI loads with an amber "DEV UI
+    unreachable" badge. The live UI has its own localStorage (a different origin, `omegadev://`).
+  - macOS may ask once to let Omega Star find devices on the local network; allow it.
+- **Ship a build** (`mac-ship.sh [<sha>|--pr] [--front]`): finds the `client` run for the commit,
+  waits for its `macos-aarch64` job (about 3–4 min after a push), downloads the artifact, copies it
+  to the Mac, quits the app, installs `/Applications/Omega Star.app`, clears quarantine, launches it
+  in the background (`--front` to bring it forward) and checks the process, the window and
+  `omega_session` over MCP. The last line is `OK …` or `FAIL …`. `--dispatch` starts a run for a
+  commit that has none; `--download` just saves the package here. A CI build reports the last
+  release's version, so the in-app updater may offer that release over it: ignore it while testing.
+- **Release** (`release.sh vX.Y.Z`): from a clean `mvp` or `main` level with origin, sets the
+  version in `client/Cargo.toml` (and `package.json`), commits, pushes, tags, pushes the tag and
+  waits for [`release.yml`](../.github/workflows/release.yml), then prints the release URL.
+  `--dry-run` shows the plan; `--no-bump` tags HEAD as it is.
+
+Env: `OMEGA_MAC` (ssh target, default `collinrijock@collins-macbook-exowatt-2`), `OMEGA_DEV_PORT`,
+`OMEGA_DEV_HOST`, `OMEGA_BRANCH` (default `mvp`), `OMEGA_PR` (default 1).
 
 ## Install
 
@@ -175,7 +216,7 @@ To re-run a release, start it from the tag (`gh workflow run release --ref v0.1.
 the AWS role trusts only tag refs.
 
 ```sh
-git tag v0.1.1 && git push origin v0.1.1
+client/scripts/release.sh v0.1.1      # or by hand: git tag v0.1.1 && git push origin v0.1.1
 ```
 
 ## Next
