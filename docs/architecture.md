@@ -39,8 +39,12 @@ Stored as `session.json` in the app data directory, written atomically after eac
       "icon": "sun",             // a lucide icon name
       "color": "orange",         // one of: orange amber green blue purple pink slate red
       "lifecycle": "02",         // or null
-      "pinned": ["t-…"],         // tab ids, in order (kept across days)
-      "tabs":   ["t-…"],         // today's tabs, in order
+      "pinned": ["t-…"],         // tab ids, in order (kept across days): Overview, Slack, Gmail, Calendar
+      "bookmarks": [             // the Bookmarks section: the space's pages (embeds), then live sites
+        { "id": "b-…", "title": "Inventory", "page": { "kind": "inventory.sheet", "params": {} } },
+        { "id": "b-…", "title": "Zip", "page": { "kind": "web", "params": { "url": "https://exowatt.zip.com/home" } }, "icon": "globe" }
+      ],
+      "tabs":   ["t-…"],         // today's tabs, in order (archived after Settings › Tabs › archiveAfter)
       "activeTab": "t-…",        // or null
       "split": null              // or { "left": "t-…", "right": "t-…" }
     }
@@ -52,7 +56,8 @@ Stored as `session.json` in the app data directory, written atomically after eac
       "title": "CAD viewer",
       "parent": null,            // the tab it was opened from (trails), or null
       "createdAt": "2026-10-14T20:00:00Z",
-      "lastSeen": "2026-10-14T20:05:00Z"
+      "lastSeen": "2026-10-14T20:05:00Z",
+      "bookmark": "b-…"          // only on a tab opened from a bookmark (one tab per bookmark)
     }
   },
   "closed": [ /* up to 25 recently closed tabs, newest first: {tab, space, pinned, index} */ ]
@@ -61,8 +66,23 @@ Stored as `session.json` in the app data directory, written atomically after eac
 
 Rules omega-core enforces: a tab id lives in exactly one space's `pinned` or `tabs`;
 `activeTab` is a tab of that space or null; `split` names two different tabs of that space;
-`page.kind` is in `catalog/pages.json`. Unknown kinds load (a newer build wrote them) but
-render as a "can't open" page.
+`page.kind` is in `catalog/pages.json`; bookmark ids are unique and a tab's `bookmark` names one.
+Unknown kinds load (a newer build wrote them) but render as a "can't open" page.
+
+**Spaces come from the catalog.** `catalog/spaces.json` is the only source of spaces: nobody makes
+or deletes one in the app (no `space_create`; `space_delete` exists for the store and tests only
+and isn't offered in the UI or over MCP), renaming and recolouring are allowed. On load the store
+reconciles the saved session with this build's catalog (`session_reconcile`): a catalog space the
+session lacks is added where the catalog puts it (its pinned pages, the sites pinned everywhere,
+its bookmarks); a space no longer in the catalog is folded into the first space (its tabs become
+today's tabs there, its bookmarks follow) rather than lost; a space saved before bookmarks existed
+(no `bookmarks` key) is seeded. So adding a space to `spaces.json` in a release shows it to
+everyone, with their own tabs and names untouched.
+
+**Web tabs** (kind `web`, `params.url`, plus `favicon` and `icon` as the page and the catalog
+supply them) are live websites in native child webviews; see docs/agents.md › Web tabs. In a plain
+browser the page falls back to an iframe. **Easels** are canvas tabs with their own document
+(`params.doc`); see Easels below.
 
 ## Ops (Tauri commands, same names as MCP tools minus the `omega_` prefix)
 
@@ -87,6 +107,16 @@ made by agents.
 | `space_delete` | `{id, keepTabsIn?}` | refuses to delete the last space |
 | `split_set` | `{space, left, right}` / `{space}` with no left/right to clear | |
 | `layout_set` | `{layout?, sidebarHidden?}` | |
+| `bookmark_add` | `{space?, page, title?, icon?, index?}` | saves a page or site in the space's Bookmarks (title defaults to the catalog title, or a site's host) |
+| `bookmark_remove` | `{space, id}` | removes it; a tab opened from it stays as an ordinary tab |
+| `bookmark_move` | `{space, id, index}` | reorders (index clamped) |
+| `bookmark_open` | `{id, space?, activate?=true}` | shows the tab opened from it, or opens one (today's tabs, `tab.bookmark` set) |
+| `session_sweep` | `{maxAgeHours, now?}` | Copper's Today archive: closes today's tabs not seen for that long (never pinned, never what's on screen); `now` RFC 3339 for tests |
+| `session_reconcile` | `{seed?}` | brings the session in line with the catalog's spaces (run by the store on load; not over MCP) |
+| `space_delete` | `{id, keepTabsIn?}` | kept for the store and tests; not in the UI or over MCP |
+
+`tab_select` also stamps `lastSeen` on the tab it replaces, so the archive counts from when you
+looked away. There is no `space_create` (see "Spaces come from the catalog").
 
 Page-specific Rust commands (not session ops):
 
@@ -96,6 +126,7 @@ Page-specific Rust commands (not session ops):
 | `file_read` | `{path}` | bytes as base64, for pages that open local files the user picked |
 | `file_write` | `{path, base64}` | |
 | `mcp_info` | – | `{url, token}` so Settings can show how to connect an agent |
+| `webtab_place` / `webtab_hide` / `webtab_close` / `webtab_nav` / `webtab_cover` / `webtab_status` / `webtab_op` / `webtab_script_set` | see `app/src-tauri/src/webtabs.rs` | the native child webview behind a web tab: where it is, its sleep, navigation, and running a page op inside it |
 | `omegastar_request` | `{method, path, body?}` | a call to Omegastar (see Connections) |
 | `site_ems_request` | `{method, path, body?}` | a call to the configured site's EMS (see Connections) |
 | `connections_reset` | – | forgets the cached site-EMS login |
@@ -135,6 +166,25 @@ Pages are web code (React + TypeScript). Heavy state (a sheet's cells, a model f
 the page's own storage (`app/src/omega/store.ts`, a keyed blob store: IndexedDB in the page,
 files under the app data dir later); `params` holds only small things like a file path or a
 camera.
+
+## Easels (canvas documents) and their storage
+
+A canvas tab shows one document: `params.doc` (an easel made with New Easel / `omega_easel_new`,
+`c-…`) or, for tabs from before, the tab's own id. Documents and the easel registry (`{id, name,
+createdAt, updatedAt}`) live in the page store on this machine behind
+`app/src/pages/canvas/storage.ts` (`CanvasStorage`: `list`, `ensure`, `rename`, `remove`, `load`,
+`save`; `LocalCanvasStorage` over `omega/store.ts`, keys `canvas/<doc>` and `canvas/registry`).
+Closing an easel's tab keeps the document; `easel_delete` forgets it. Today's easels are archived
+with the other today tabs (the document stays and can be reopened from the reopen list or listed
+with `easel_list`).
+
+Collin wants easels "powered by the new AWS Omega Star cloud" (Felipe's hosted Omegastar,
+`crates/omega-data`). Nothing calls it yet: a backend implementing `CanvasStorage` and installed
+with `setCanvasStorage` would need, on Omegastar, what Copper Cloud offers canvases —
+`GET /v1/canvases` (the registry), `POST /v1/canvases {name}`, `PATCH /v1/canvases/:id {name}`,
+`DELETE /v1/canvases/:id`, a document read/write (`GET`/`PUT /v1/canvases/:id/doc`: the Yjs snapshot
+plus updates, as `CanvasDoc`), and for live collaboration a y-websocket relay at
+`/v1/canvases/:id/ws` — the registry and document calls are enough for sync-on-open/close.
 
 ## Connections (Omegastar and a site's EMS)
 
@@ -247,7 +297,11 @@ Omegastar). Without them, or in a browser, it shows the generated sample (`data.
 
 ## The sidebar's foot: the account row and the Spaces Manager
 
-The foot of the sidebar (`app/src/shell/Sidebar.tsx`) has two parts. On top, the **account row**
+The sidebar's body (`app/src/shell/Sidebar.tsx`), top to bottom: the field (⌘T), **pinned** rows
+(the space's Overview, then Slack, Gmail and Calendar as web tabs), **Bookmarks** (the space's own
+pages, then at least five live sites, seeded from `catalog/spaces.json`; drag to reorder, drop a tab
+to save it, right-click for the menu), the hairline, Copper's **New Tab** (opens the field) and
+**New Easel** rows, then **today's tabs** (trails nest). The foot of the sidebar has two parts. On top, the **account row**
 (`app/src/shell/account/`): the signed-in person's round picture (or initials on the space's
 colour) and name, with their email in the tooltip and a menu (name/email, Open Bingo profile, Sign
 out); signed out, a "Sign in with Google" button. The Settings gear sits at the row's far right.

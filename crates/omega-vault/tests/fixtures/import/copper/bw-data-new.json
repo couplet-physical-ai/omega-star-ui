@@ -1,0 +1,22 @@
+{
+  "global_account_accounts": {
+    "a1b2c3d4-e5f6-4711-8a9b-0c1d2e3f4a5b": {
+      "name": "Ada Example",
+      "email": "ada@example.com",
+      "emailVerified": true
+    }
+  },
+  "global_account_activeAccountId": "a1b2c3d4-e5f6-4711-8a9b-0c1d2e3f4a5b",
+  "global_environment_environment": {
+    "region": "US",
+    "urls": null
+  },
+  "user_a1b2c3d4-e5f6-4711-8a9b-0c1d2e3f4a5b_environment_environment": {
+    "region": "EU",
+    "urls": null
+  },
+  "user_a1b2c3d4-e5f6-4711-8a9b-0c1d2e3f4a5b_token_accessToken": "FAKE-ACCESS-TOKEN-not-real",
+  "user_a1b2c3d4-e5f6-4711-8a9b-0c1d2e3f4a5b_token_refreshToken": "FAKE-REFRESH-TOKEN-not-real",
+  "user_a1b2c3d4-e5f6-4711-8a9b-0c1d2e3f4a5b_masterPassword_masterKeyEncryptedUserKey": "2.FAKE|FAKE|FAKE",
+  "global_applicationId_appId": "11111111-2222-3333-4444-555555555555"
+}

@@ -24,6 +24,16 @@ export type SecretName =
 export type SiteAuth = "password" | "apiKey";
 /** auto: live when Omegastar and the site-EMS are set up (desktop only), else the built-in demo. */
 export type CommissionMode = "auto" | "demo" | "live";
+/** Copper's "Archive Today after": how long a today tab may go unseen before it is closed into the reopen list. */
+export type ArchiveAfter = "12h" | "24h" | "48h" | "7d" | "never";
+export const ARCHIVE_AFTER: ArchiveAfter[] = ["12h", "24h", "48h", "7d", "never"];
+/** The window in hours (0 for never), as session_sweep's maxAgeHours. */
+export const archiveHours = (a: ArchiveAfter): number => ({ "12h": 12, "24h": 24, "48h": 48, "7d": 168, never: 0 })[a];
+
+/** Where a save offer goes (Settings › Passwords): Omega Star's store in the OS keychain, or a connected manager (the keychain while it's locked). */
+export type PasswordSaveTo = "keychain" | "bitwarden" | "onepassword";
+/** Whether agents may use saved accounts: off, only shared ones, or all (but omega-agent: deny). A person's choice; omega_settings_set refuses it. */
+export type PasswordAgentAccess = "off" | "shared" | "all";
 
 export interface Settings {
   version: 1;
@@ -88,6 +98,19 @@ export interface Settings {
     autoCheck: boolean;
     intervalHours: number; // 1–168 (default 6)
   };
+  /** Tabs: the Today archive (session_sweep at launch, every half hour and on space switch). */
+  tabs: {
+    archiveAfter: ArchiveAfter; // default 24h; pinned pages, bookmarks and what's on screen are never archived
+  };
+  /** Saved logins (Settings › Passwords; crates/omega-vault, docs/passwords.md). */
+  passwords: {
+    saveTo: PasswordSaveTo; // default keychain
+    offerToSave: boolean; // offer to save after a sign-in goes through
+    fillEverything: boolean; // the picker also fills cards and addresses
+    stayUnlocked: boolean; // Bitwarden / 1Password open with the app (session in a 0600 file)
+    autoLockMinutes: number; // 0–1440, 0 = never
+    agentAccess: PasswordAgentAccess; // default off; agents can't change it
+  };
   cloud: {
     /** Read-only from the UI's point of view: set by pairing. */
     url: string | null;
@@ -135,6 +158,8 @@ export const DEFAULT_SETTINGS: Settings = {
   siteEms: { url: null, auth: "password", email: null, acceptSelfSigned: false },
   commission: { mode: "auto", operator: null, gps: { lat: null, lon: null } },
   updates: { autoCheck: true, intervalHours: 6 },
+  tabs: { archiveAfter: "24h" },
+  passwords: { saveTo: "keychain", offerToSave: true, fillEverything: true, stayUnlocked: true, autoLockMinutes: 0, agentAccess: "off" },
   cloud: { url: null, fingerprint: null, account: null },
   secrets: {
     gatewayKey: false,
@@ -219,7 +244,21 @@ export const SETTINGS_SHAPE: Shape = {
     autoCheck: { type: "bool" },
     intervalHours: { type: "int", min: 1, max: 168 },
   },
+  tabs: {
+    archiveAfter: { type: "enum", values: ARCHIVE_AFTER },
+  },
+  passwords: {
+    saveTo: { type: "enum", values: ["keychain", "bitwarden", "onepassword"] },
+    offerToSave: { type: "bool" },
+    fillEverything: { type: "bool" },
+    stayUnlocked: { type: "bool" },
+    autoLockMinutes: { type: "int", min: 0, max: 1440 },
+    agentAccess: { type: "enum", values: ["off", "shared", "all"] },
+  },
 };
+
+/** Settings only a person changes (Rust's AGENT_LOCKED): omega_settings_set refuses them. */
+export const AGENT_LOCKED: [string, string][] = [["passwords", "agentAccess"]];
 
 export const SECRET_NAMES: SecretName[] = [
   "gatewayKey",

@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import type { Space, SpaceColor, Tab } from "../omega";
+import type { Bookmark, Space, SpaceColor, Tab } from "../omega";
+import { newId } from "../omega/ops";
 import { Palette, sessionCommands, type Command } from "./Palette";
-import { Menu, RenameDialog, SpaceDialog, spaceMenu, tabMenu, type MenuEntry } from "./Menus";
+import { bookmarkMenu, Menu, RenameDialog, SpaceDialog, spaceMenu, tabMenu, type MenuEntry } from "./Menus";
+import { useArchiveSweep } from "./archive";
 import { Sidebar } from "./Sidebar";
 import { Stage } from "./Stage";
 import { TopBar } from "./TopBar";
@@ -21,7 +23,7 @@ const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.S
 import "./app-shell.css";
 
 type Dialog =
-  | { kind: "space"; space: Space | null }
+  | { kind: "space"; space: Space }
   | { kind: "rename"; tab: Tab }
   | { kind: "settings"; section?: string }
   | null;
@@ -36,12 +38,15 @@ export function App() {
   const ext = useExtensions();
   const ctx: ShellContext | null = useMemo(() => (session ? { session, panel, setPanel } : null), [session, panel]);
   const appearance = useAppearance(); // applies theme, density, motion and sidebar width to <html>
+  useArchiveSweep(session, call); // Copper's Today archive: at launch, every half hour, on space switch
 
   const actions: Actions = useMemo(
     () => ({
       call,
       palette: setPalette,
-      newSpace: () => setDialog({ kind: "space", space: null }),
+      // Copper's New Easel: a fresh canvas document of its own (params.doc), under the line.
+      newEasel: () => void call("tab_open", { page: { kind: "canvas", params: { doc: newId("c") } }, title: "Untitled easel" }),
+      openWeb: (url: string) => void call("tab_open", { page: { kind: "web", params: { url } } }),
       settings: () => setDialog({ kind: "settings" }),
     }),
     [call],
@@ -172,6 +177,16 @@ export function App() {
     },
     [actions],
   );
+  const onBookmarkMenu = useCallback(
+    (bookmark: Bookmark, spaceId: string, e: MouseEvent) => {
+      const session = sessionRef.current;
+      const space = session?.spaces.find((s) => s.id === spaceId);
+      if (!session || !space) return;
+      e.preventDefault();
+      setMenu({ x: e.clientX, y: e.clientY, items: bookmarkMenu(session, bookmark, space, actions) });
+    },
+    [actions],
+  );
 
   // Built only while the palette is open: with hundreds of tabs this is the costliest thing a
   // session event could trigger, and nobody sees it with the palette closed.
@@ -180,7 +195,7 @@ export function App() {
     const cur = sp.activeTab;
     return [
       ...sessionCommands(session, call),
-      { id: "cmd:new-space", title: "New space", icon: "folder", group: "Commands", run: () => actions.newSpace() },
+      { id: "cmd:new-easel", title: "New easel", hint: "A fresh canvas of its own", icon: "pen-tool", group: "Commands", run: () => actions.newEasel() },
       { id: "cmd:edit-space", title: `Edit ${sp.name}`, icon: "pen-tool", group: "Commands", run: () => setDialog({ kind: "space", space: sp }) },
       { id: "cmd:reopen", title: "Reopen closed tab", keys: `${modKey}⇧T`, icon: "circle", group: "Commands", run: () => call("tab_reopen", {}) },
       { id: "cmd:layout", title: session.layout === "column" ? "Tabs across the top" : "Tabs down the side", keys: `${modKey}⇧S`, icon: "layout-dashboard", group: "Commands", run: () => call("layout_set", { layout: session.layout === "column" ? "row" : "column" }) },
@@ -212,7 +227,9 @@ export function App() {
   const column = session.layout === "column";
   return (
     <div className={`shell ${column ? "is-column" : "is-row"}`}>
-      {column && !session.sidebarHidden && <Sidebar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} />}
+      {column && !session.sidebarHidden && (
+        <Sidebar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} onBookmarkMenu={onBookmarkMenu} />
+      )}
       <div className="main">
         {!column && <TopBar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} />}
         {column && session.sidebarHidden && (
@@ -242,7 +259,7 @@ export function App() {
       </div>
 
       {column && session.sidebarHidden && <UpdateCorner color={sp.color} />}
-      {palette && <Palette mode={palette} session={session} commands={commands} onClose={() => setPalette(null)} />}
+      {palette && <Palette mode={palette} session={session} commands={commands} openWeb={actions.openWeb} onClose={() => setPalette(null)} />}
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
       {dialog?.kind === "space" && (
         <SpaceDialog
@@ -250,8 +267,7 @@ export function App() {
           onCancel={() => setDialog(null)}
           onDone={(v: { name: string; icon: string; color: SpaceColor }) => {
             setDialog(null);
-            if (dialog.space) call("space_update", { id: dialog.space.id, ...v });
-            else call("space_create", v);
+            call("space_update", { id: dialog.space.id, ...v });
           }}
         />
       )}

@@ -1,0 +1,5 @@
+name,url,username,password,note
+example.com,https://example.com/login,ada@example.com,correct-horse-1,
+accounts.example.org,https://accounts.example.org/signin,bob,"pass,with ""quotes""",a note
+android,android://abc@com.example.app/,carol,correct-horse-3,
+no password,https://example.net/,dan,,

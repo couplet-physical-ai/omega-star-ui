@@ -1,0 +1,138 @@
+{
+  "description": "Web tabs (kind web, a live site): the title defaults to the site's host, tab_update carries the page's title, url and favicon back into the tab; Slack, Gmail and Calendar are pinned web tabs in every catalog space.",
+  "initial": "catalog",
+  "expectInitial": {
+    "spaces": {
+      "rnd": {
+        "pinned": [
+          "@rnd.pinned.0",
+          "@rnd.pinned.1",
+          "@rnd.pinned.2",
+          "@rnd.pinned.3"
+        ]
+      }
+    },
+    "tabsById": {
+      "@procurement.pinned.1": {
+        "title": "Slack",
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://app.slack.com/client/T04RLDLMDB6",
+            "icon": "message-square"
+          }
+        }
+      },
+      "@dodo.pinned.2": {
+        "title": "Gmail",
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://mail.google.com/mail/u/0/#inbox",
+            "icon": "mail"
+          }
+        }
+      },
+      "@operations.pinned.3": {
+        "title": "Calendar",
+        "page": {
+          "kind": "web"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/omega-star"
+          }
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$0": {
+            "title": "github.com",
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://github.com/Exowatt-ExoDyne/omega-star"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_update",
+      "args": {
+        "id": "$0",
+        "title": "Exowatt-ExoDyne/omega-star",
+        "params": {
+          "url": "https://github.com/Exowatt-ExoDyne/omega-star/pulls",
+          "favicon": "https://github.com/favicon.ico"
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$0": {
+            "title": "Exowatt-ExoDyne/omega-star",
+            "page": {
+              "params": {
+                "url": "https://github.com/Exowatt-ExoDyne/omega-star/pulls",
+                "favicon": "https://github.com/favicon.ico"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "http://10.0.0.12/"
+          }
+        },
+        "title": "EMS Management System",
+        "parent": "$0"
+      },
+      "expect": {
+        "tabsById": {
+          "$2": {
+            "title": "EMS Management System",
+            "parent": "$0"
+          }
+        },
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web"
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$3": {
+            "title": "Web page"
+          }
+        }
+      }
+    }
+  ]
+}

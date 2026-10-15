@@ -13,7 +13,7 @@ const EXPECTED = [
   "goals_list", "goals_add", "goals_set",
   "cad_open", "cad_info",
   "orb_plan", "orb_apply",
-  "canvas_read", "canvas_apply",
+  "canvas_read", "canvas_apply", "easel_list", "easel_delete",
 ];
 
 describe("page tools", () => {
@@ -35,7 +35,7 @@ describe("page tools", () => {
   it("act only when they change something", () => {
     const reads = pageTools.filter((t) => !t.acts).map((t) => t.name).sort();
     expect(reads).toEqual([
-      "cad_info", "canvas_read", "commission_status", "goals_list", "inventory_query", "ops_list", "orb_plan", "orders_get", "orders_list",
+      "cad_info", "canvas_read", "commission_status", "easel_list", "goals_list", "inventory_query", "ops_list", "orb_plan", "orders_get", "orders_list",
       "sheet_list", "sheet_read", "sites_list", "sites_list_provisionings", "timeline_list",
     ]);
   });

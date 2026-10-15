@@ -1,5 +1,5 @@
 {
-  "description": "tab_open: defaults, titles from the catalog and apps, activate:false, pinned, unknown kinds and spaces refused.",
+  "description": "tab_open: defaults, titles from the catalog, apps and a site's host, activate:false, pinned, unknown kinds and spaces refused. Every catalog space starts with Overview plus Slack, Gmail and Calendar pinned.",
   "initial": "catalog",
   "expectInitial": {
     "version": 1,
@@ -13,10 +13,20 @@
         "activeTab": "@procurement.pinned.0",
         "split": null,
         "lifecycle": "01",
-        "color": "amber"
+        "color": "amber",
+        "pinned": [
+          "@procurement.pinned.0",
+          "@procurement.pinned.1",
+          "@procurement.pinned.2",
+          "@procurement.pinned.3"
+        ]
       },
       "dodo": {
         "lifecycle": null
+      },
+      "rnd": {
+        "lifecycle": null,
+        "color": "pink"
       }
     },
     "tabsById": {
@@ -28,11 +38,14 @@
           "params": {}
         }
       },
-      "@deployment.pinned.2": {
-        "title": "Commission",
+      "@deployment.pinned.1": {
+        "title": "Slack",
         "page": {
-          "kind": "deploy.commission",
-          "params": {}
+          "kind": "web",
+          "params": {
+            "url": "https://app.slack.com/client/T04RLDLMDB6",
+            "icon": "message-square"
+          }
         }
       }
     }
@@ -164,6 +177,7 @@
               "@procurement.pinned.0",
               "@procurement.pinned.1",
               "@procurement.pinned.2",
+              "@procurement.pinned.3",
               "$5"
             ],
             "tabs": [

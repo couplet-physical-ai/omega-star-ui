@@ -22,6 +22,7 @@ const loaders: Record<string, () => Promise<Module>> = {
   "emu.global": () => import("./embed/EmbedPage"),
   "ops.board": () => import("./ops/OpsBoard"),
   app: () => import("./embed/EmbedPage"),
+  web: () => import("./web/WebPage"),
 };
 
 /** Like React.lazy, except that once the code is in (prefetched, or another tab loaded it) a

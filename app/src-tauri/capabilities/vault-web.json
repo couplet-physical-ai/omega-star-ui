@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "vault-web",
+  "description": "Web pages in web tabs (child webviews web-t-…, src/webtabs.rs) and webview_open windows (web-<hash>) may report sign-in fields to the password watcher (src/vault.rs): exactly one command, plugin:omega-vault|page_event. The site is taken from the webview's URL, never from the page; nothing comes back but ok.",
+  "windows": ["web-*"],
+  "webviews": ["web-*"],
+  "remote": { "urls": ["https://*/*", "http://*/*", "https://*:*/*", "http://*:*/*"] },
+  "permissions": ["omega-vault:allow-page-event"]
+}

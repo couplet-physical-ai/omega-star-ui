@@ -1,0 +1,101 @@
+{
+  "description": "space_update marks what the person set (custom: name/icon/color); session_reconcile keeps those and takes everything else (name, icon, colour, lifecycle) from the catalog, so a catalog rename reaches everyone.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "space_update",
+      "args": {
+        "id": "dodo",
+        "name": "Robots"
+      },
+      "expect": {
+        "spaces": {
+          "dodo": {
+            "name": "Robots",
+            "icon": "orbit",
+            "custom": [
+              "name"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "space_update",
+      "args": {
+        "id": "dodo",
+        "color": "red",
+        "icon": "orbit"
+      },
+      "expect": {
+        "spaces": {
+          "dodo": {
+            "name": "Robots",
+            "color": "red",
+            "icon": "orbit",
+            "custom": [
+              "name",
+              "color"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "space_update",
+      "args": {
+        "id": "manufacturing",
+        "name": "Manufacturing"
+      },
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "name": "Manufacturing",
+            "custom": "$absent"
+          }
+        }
+      }
+    },
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "spaces": {
+          "dodo": {
+            "name": "Robots",
+            "color": "red",
+            "icon": "orbit",
+            "custom": [
+              "name",
+              "color"
+            ]
+          },
+          "manufacturing": {
+            "name": "Manufacturing",
+            "icon": "sun",
+            "color": "orange",
+            "custom": "$absent"
+          }
+        }
+      }
+    },
+    {
+      "op": "space_update",
+      "args": {
+        "id": "dodo",
+        "name": "   "
+      },
+      "expect": {
+        "spaces": {
+          "dodo": {
+            "name": "Robots",
+            "custom": [
+              "name",
+              "color"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { exposeTabApi } from "../../omega/bridge";
-import { store } from "../../omega/store";
 import type { PageProps } from "../types";
 import { CanvasLog, createCanvasHost, injectHostShim, shimMessage, type CopperCanvasApi } from "./canvasHost";
+import { canvasStorage, docKey, docOfTab } from "./storage";
 import "./CanvasPage.css";
 
 /** canvas.html, fetched once per app run and shared by every canvas tab. */
@@ -31,12 +31,17 @@ const fromJson = (v: unknown) => {
   }
 };
 
-/** One canvas per tab: a different tab id is a different board, so it remounts. */
+/** One document per tab (params.doc, an easel; else the tab's id): a different document remounts. */
 export default function CanvasPage(props: PageProps) {
-  return <CanvasFrame key={props.tab.id} {...props} />;
+  return <CanvasFrame key={docOfTab(props.tab)} {...props} />;
 }
 
 function CanvasFrame({ tab, open }: PageProps) {
+  const doc = docOfTab(tab);
+  // The easel's name follows the tab's title (rename the tab, or omega_easel_rename).
+  useEffect(() => {
+    void canvasStorage().ensure(doc, tab.title).then(() => canvasStorage().rename(doc, tab.title)).catch(() => {});
+  }, [doc, tab.title]);
   const frame = useRef<HTMLIFrameElement>(null);
   const [srcDoc, setSrcDoc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,15 +54,18 @@ function CanvasFrame({ tab, open }: PageProps) {
 
   useEffect(() => {
     let dead = false;
-    const log = new CanvasLog(store, `canvas/${tab.id}`, {
-      onError: (e) => console.error("[canvas] store", e),
-    });
+    const storage = canvasStorage();
+    const log = new CanvasLog(
+      { get: <T,>() => storage.load(doc) as unknown as Promise<T | undefined>, set: (_key, value) => storage.save(doc, value as never) },
+      docKey(doc),
+      { onError: (e) => console.error("[canvas] store", e) },
+    );
     const loaded = log.load();
     const host = createCanvasHost(
       {
         api: () => (frame.current?.contentWindow as (Window & { copperCanvas?: CopperCanvasApi }) | null)?.copperCanvas ?? null,
         log,
-        docId: tab.id,
+        docId: doc,
         name: titleRef.current || "Canvas",
         onReady: () => !dead && setReady(true),
         onOpenUrl: (url) => {
@@ -89,7 +97,7 @@ function CanvasFrame({ tab, open }: PageProps) {
       window.removeEventListener("pagehide", onHide);
       void log.flush();
     };
-  }, [tab.id]);
+  }, [doc, tab.id]);
 
   // Runs before React detaches the iframe, while its window can still export its state.
   useLayoutEffect(
@@ -100,7 +108,7 @@ function CanvasFrame({ tab, open }: PageProps) {
         /* the frame is already gone; the log has every update anyway */
       }
     },
-    [tab.id],
+    [doc],
   );
 
   // Page tools (./tools.ts) read and change the board through Copper's window API, once it

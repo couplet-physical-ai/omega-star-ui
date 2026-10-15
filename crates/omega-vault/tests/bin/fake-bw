@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+# A stand-in for the Bitwarden CLI (`bw`) for omega-vault's tests: the subcommands and JSON
+# shapes Omega Star uses, with state in $FAKE_BW_HOME. The master password is
+# "correct-horse"; two-step codes are "123456". $FAKE_BW_HOME/scenario picks what `login`
+# asks for: none | code | methods | newdevice. Every call is appended to calls.log as argv and
+# the *names* of the BW_* variables it got (never their values).
+import base64, json, os, sys, uuid
+
+HOME = os.environ["FAKE_BW_HOME"]
+PASSWORD = "correct-horse"
+CODE = "123456"
+
+
+def path(n):
+    return os.path.join(HOME, n)
+
+
+def read(n, default=""):
+    try:
+        with open(path(n)) as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return default
+
+
+def write(n, v):
+    with open(path(n), "w") as f:
+        f.write(v)
+
+
+def fail(msg, code=1):
+    sys.stderr.write(msg + "\n")
+    sys.exit(code)
+
+
+def items():
+    try:
+        with open(path("items.json")) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+
+
+def save_items(v):
+    with open(path("items.json"), "w") as f:
+        json.dump(v, f)
+
+
+def unlocked():
+    return read("status", "unauthenticated") == "unlocked" and os.environ.get("BW_SESSION", "") == read("session") != ""
+
+
+def new_session():
+    s = "sess-" + uuid.uuid4().hex
+    write("session", s)
+    write("status", "unlocked")
+    print(s)
+
+
+args = sys.argv[1:]
+with open(path("calls.log"), "a") as log:
+    log.write(json.dumps({"argv": args, "env": sorted(k for k in os.environ if k.startswith("BW_"))}) + "\n")
+if os.environ.get("BITWARDENCLI_APPDATA_DIR", "") == "":
+    fail("no BITWARDENCLI_APPDATA_DIR")
+
+cmd = args[0] if args else ""
+if cmd == "--version":
+    print("2026.9.0")
+elif cmd == "status":
+    st = read("status", "unauthenticated")
+    if st == "unlocked" and not unlocked():
+        st = "locked"
+    out = {"serverUrl": read("server") or None, "lastSync": "2026-10-15T10:00:00.000Z" if st != "unauthenticated" else None, "status": st}
+    if st != "unauthenticated":
+        out["userEmail"] = read("email")
+    print(json.dumps(out))
+elif cmd == "config":
+    if read("status", "unauthenticated") != "unauthenticated":
+        fail("Logout required before server config update.")
+    write("server", args[2])
+    print("Saved setting `config`.")
+elif cmd == "login":
+    if "--apikey" in args:
+        if os.environ.get("BW_CLIENTID") != "user.client" or os.environ.get("BW_CLIENTSECRET") != "client-secret-1":
+            fail("client_id or client_secret is incorrect. Try again.")
+        write("status", "locked")
+        write("email", "api@example.com")
+        print("You are logged in!")
+        sys.exit(0)
+    if os.environ.get("BW_NOINTERACTION"):
+        fail("login must be interactive in this fake")
+    email = args[1]
+    if os.environ.get("BW_PASSWORD") != PASSWORD:
+        fail("Username or password is incorrect. Try again.")
+    scenario = read("scenario", "none")
+    method = args[args.index("--method") + 1] if "--method" in args else None
+    code = args[args.index("--code") + 1] if "--code" in args else None
+    if scenario == "methods" and method is None and code is None:
+        sys.stderr.write("? Two-step login method: (Use arrow keys)\n❯ Authenticator App\n  Email\n  Yubikey OTP Security Key\n  ──────\n  Cancel\n")
+        sys.stderr.flush()
+        sys.stdin.readline()
+        fail("cancelled")
+    if scenario in ("code", "methods", "newdevice") and code is None:
+        if method == "1" or scenario == "methods" and method == "1":
+            write("emails", str(int(read("emails", "0")) + 1))
+        prompt = "? New device verification required. Enter OTP sent to login email: " if scenario == "newdevice" else "? Two-step login code: "
+        sys.stderr.write("\x1b[32m" + prompt + "\x1b[39m")
+        sys.stderr.flush()
+        code = sys.stdin.readline().strip()
+        sys.stderr.write("\r" + prompt + code + "\n")
+        sys.stderr.flush()
+    if scenario != "none" and code != CODE:
+        fail("Invalid two-step token.")
+    write("email", email)
+    new_session()
+elif cmd == "unlock":
+    if read("status", "unauthenticated") == "unauthenticated":
+        fail("You are not logged in.")
+    if os.environ.get("BW_PASSWORD") != PASSWORD:
+        fail("Invalid master password.")
+    new_session()
+elif cmd == "lock":
+    if read("status") == "unlocked":
+        write("status", "locked")
+    write("session", "")
+    print("Your vault is locked.")
+elif cmd == "logout":
+    write("status", "unauthenticated")
+    write("session", "")
+    print("You have logged out.")
+elif cmd in ("sync", "list", "get", "create", "edit"):
+    if not unlocked():
+        fail("Vault is locked.")
+    if cmd == "sync":
+        print("Syncing complete.")
+    elif cmd == "list" and args[1] == "items":
+        print(json.dumps(items()))
+    elif cmd == "list" and args[1] == "folders":
+        print(json.dumps([{"id": "f-agents", "name": "Agents"}]))
+    elif cmd == "get":
+        what, ident = args[1], args[2]
+        it = next((i for i in items() if i["id"] == ident), None)
+        if it is None:
+            fail("Not found.")
+        if what == "item":
+            print(json.dumps(it))
+        elif what == "password":
+            print(it["login"]["password"])
+        elif what == "totp":
+            print("654321")
+    elif cmd in ("create", "edit"):
+        if len(args) > (2 if cmd == "create" else 3):
+            fail("item JSON must come on stdin in this fake")
+        body = json.loads(base64.b64decode(sys.stdin.read()))
+        all_items = items()
+        if cmd == "create":
+            body["id"] = "new-" + uuid.uuid4().hex[:8]
+            all_items.append(body)
+        else:
+            all_items = [body if i["id"] == args[2] else i for i in all_items]
+        save_items(all_items)
+        print(json.dumps(body if cmd == "create" else {"id": args[2]}))
+else:
+    fail("unknown command " + cmd, 2)

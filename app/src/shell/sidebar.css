@@ -99,18 +99,57 @@
 }
 .tab.pin { margin-top: 1px; }
 
-/* today's tabs */
-.sidebar .today {
-  flex: 1;
+/* bookmarks: the space's pages (embeds) first, then live sites; rows like pinned, with a quiet label */
+.sidebar .bookmarks {
+  display: flex; flex-direction: column;
+  padding: 0 8px 6px;
+  margin: 0 2px;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 38vh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px 8px 10px;
-  margin: 0 2px;
-  position: relative;
+  scrollbar-width: none;
 }
-.sidebar .today::before { /* hairline between pinned and today */
+.sidebar .bookmarks::-webkit-scrollbar { display: none; }
+.side-label {
+  padding: 8px 10px 3px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink-3);
+}
+.tab.bm { margin-top: 1px; }
+.tab.bm .open-dot {
+  flex: none; width: 5px; height: 5px; border-radius: 50%; margin-right: 8px;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.tab.bm.site:not(.on):not(:hover) .ti { opacity: 0.75; }
+.ti.favicon { width: 15px; height: 15px; border-radius: 3px; object-fit: contain; flex: none; }
+
+/* under the hairline: Copper's quiet New Tab / New Easel rows */
+.sidebar .below-line {
+  position: relative;
+  flex: none;
+  padding: 8px 8px 0;
+  margin: 0 2px;
+}
+.sidebar .below-line::before { /* the hairline between what the space keeps and today */
   content: ""; position: absolute; left: 10px; right: 10px; top: 0;
   height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.tab.quiet { color: var(--ink-3); font-weight: 400; }
+.tab.quiet:hover { color: var(--ink); }
+.tab.quiet kbd { background: transparent; opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.tab.quiet:hover kbd { opacity: 1; }
+
+/* today's tabs (always room for a few rows, however long the bookmarks are) */
+.sidebar .today {
+  flex: 1;
+  min-height: 112px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 8px 10px;
+  margin: 0 2px;
+  position: relative;
 }
 .tab {
   position: relative;

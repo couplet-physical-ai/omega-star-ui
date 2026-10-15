@@ -213,6 +213,11 @@ async function runOp(op: string, args: Record<string, unknown>, tab: string | nu
   if (!t) throw new Error(`no tab ${id} (see omega_session)`);
   if (!spaceOfTab(s, id)) throw new Error(`tab ${id} isn't in any space`);
   const pane = await showTab(id);
+  // A web tab's page lives in a native child webview: the same op runs inside it (pages/web).
+  if (t.page.kind === "web" && isDesktop) {
+    const { webtabs } = await import("../../pages/web/webtab");
+    return webtabs.op(id, op, args, t.title);
+  }
   return reg.fn(args, { tab: t, pane, tools });
 }
 

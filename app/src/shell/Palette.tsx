@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { CornerDownLeft, Search } from "lucide-react";
 import { catalog, type Session } from "../omega";
 import { prefetchPage } from "../pages/registry";
+import { normalizeUrl } from "../pages/embed/embed";
 import { Icon } from "./Icon";
 import { iconForTab } from "./pageMeta";
 import { activeSpace, modKey } from "./session";
@@ -112,15 +113,29 @@ const Row = memo(function Row({
 
 const ORDER: Command["group"][] = ["Tabs", "Pages", "Apps", "Spaces", "Commands"];
 
+/** What typed text opens as a web tab: a URL when it looks like one, else a Google search. */
+export function webCommands(query: string, openWeb: (url: string) => void): { url: Command | null; search: Command } {
+  const q = query.trim();
+  const looksLikeUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(q) || (/^[^\s]+\.[a-z]{2,}(\/|$|:)/i.test(q) && !/\s/.test(q)) || /^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(q);
+  const url = looksLikeUrl ? normalizeUrl(q) : null;
+  return {
+    url: url ? { id: "web:url", title: `Open ${url}`, hint: "Web tab", icon: "globe", group: "Pages", run: () => openWeb(url) } : null,
+    search: { id: "web:search", title: `Search Google for “${q}”`, hint: "Web tab", icon: "globe", group: "Pages", run: () => openWeb(`https://www.google.com/search?q=${encodeURIComponent(q)}`) },
+  };
+}
+
 export function Palette({
   mode,
   session,
   commands,
+  openWeb,
   onClose,
 }: {
   mode: PaletteMode;
   session: Session;
   commands: Command[];
+  /** Open a website in a web tab (typed URLs and searches in the "open" mode). */
+  openWeb?(url: string): void;
   onClose(): void;
 }) {
   const [query, setQuery] = useState("");
@@ -136,12 +151,18 @@ export function Palette({
       .map((c) => ({ c, s: score(query, `${c.title} ${c.hint ?? ""}`) }))
       .filter((x) => x.s > 0)
       .map((x) => ({ ...x, s: x.s + groupBoost(x.c.group) }));
-    if (query.trim()) return scored.sort((a, b) => b.s - a.s).slice(0, 40).map((x) => x.c);
+    if (query.trim()) {
+      const hits = scored.sort((a, b) => b.s - a.s).slice(0, 40).map((x) => x.c);
+      if (mode !== "open" || !openWeb) return hits;
+      // Copper's field: a URL opens as a web tab; anything else can be searched.
+      const web = webCommands(query, openWeb);
+      return [...(web.url ? [web.url] : []), ...hits, web.search];
+    }
     // Empty field: grouped, in a stable order, with what this mode is for first.
     const first: Command["group"][] = mode === "open" ? ["Pages", "Apps", "Tabs"] : ["Tabs", "Spaces", "Commands"];
     const groups = [...first, ...ORDER.filter((g) => !first.includes(g))];
     return groups.flatMap((g) => scored.filter((x) => x.c.group === g).map((x) => x.c)).slice(0, 60);
-  }, [commands, query, mode]);
+  }, [commands, query, mode, openWeb]);
 
   useEffect(() => setSel(0), [query]);
   useEffect(() => {

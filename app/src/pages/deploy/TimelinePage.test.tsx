@@ -38,6 +38,7 @@ function props(params?: Record<string, string>): PageProps {
       tabs: [],
       activeTab: null,
       split: null,
+      bookmarks: [],
     },
     setParams: vi.fn(),
     setTitle: vi.fn(),

@@ -21,8 +21,10 @@ omega-mcp.workspace = true
 omega-agent.workspace = true
 omega-update.workspace = true
 omega-account.workspace = true
+omega-vault.workspace = true
 # macos-private-api: a transparent window on macOS, for Settings › Appearance › Glass (src/glass.rs).
-tauri = { version = "2", features = ["macos-private-api"] }
+# unstable: Window::add_child, for the web tabs laid over the main window (src/webtabs.rs).
+tauri = { version = "2", features = ["macos-private-api", "unstable"] }
 tauri-plugin-dialog = "2"
 serde.workspace = true
 serde_json.workspace = true

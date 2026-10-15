@@ -1,0 +1,46 @@
+[package]
+name = "omega-vault"
+description = "Omega Star's saved logins: the OS keychain, Bitwarden (bw) and 1Password (op), imports, fills and the agent tools."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+omega-mcp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+base64.workspace = true
+hex.workspace = true
+uuid.workspace = true
+url = "2"
+zeroize = { version = "1", features = ["zeroize_derive", "serde"] }
+# One-time codes (TOTP) and Bitwarden's password-protected exports.
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc", "std"] }
+hkdf = "0.12"
+argon2 = "0.5"
+# 1Password's .1pux is a zip: deflate only (the reader is in src/import/zip.rs).
+flate2 = "1"
+
+# Omega Star's own saved logins in the OS keychain (same backends as app/src-tauri's secrets).
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["linux-native", "sync-secret-service", "crypto-rust"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "test-util"] }

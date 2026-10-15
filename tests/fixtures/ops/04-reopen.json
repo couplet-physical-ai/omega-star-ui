@@ -229,7 +229,8 @@
           "manufacturing": {
             "pinned": [
               "@manufacturing.pinned.0",
-              "@manufacturing.pinned.2"
+              "@manufacturing.pinned.2",
+              "@manufacturing.pinned.3"
             ]
           }
         }
@@ -244,7 +245,8 @@
             "pinned": [
               "@manufacturing.pinned.0",
               "@manufacturing.pinned.1",
-              "@manufacturing.pinned.2"
+              "@manufacturing.pinned.2",
+              "@manufacturing.pinned.3"
             ],
             "activeTab": "@manufacturing.pinned.1"
           }

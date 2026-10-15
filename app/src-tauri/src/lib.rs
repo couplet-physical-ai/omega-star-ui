@@ -20,6 +20,8 @@ mod glass;
 mod secrets;
 mod tools;
 mod updates;
+mod vault; // saved logins: Settings › Passwords, the picker, omega_sign_in (crates/omega-vault)
+mod webtabs;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, Weak};
@@ -369,6 +371,7 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(account::plugin()) // plugin:bingo|signed_in, for the Bingo sign-in window only
+        .plugin(vault::plugin()) // plugin:omega-vault|page_event + the watcher in web pages (src/vault.rs)
         .setup(move |app| {
             let handle = app.handle().clone();
             let dir = data_dir(&handle);
@@ -379,6 +382,7 @@ pub fn run() {
             app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
             app.manage(updates::setup(app.handle(), &core, &dir)); // the Homebrew cask, the update pill
             app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
+            app.manage(vault::setup(app.handle(), &core, &dir)); // saved logins (Settings › Passwords)
             let settings = core.settings();
             // Settings › Appearance › Glass and the theme reach the window live (src/glass.rs).
             let handle = app.handle().clone();
@@ -388,12 +392,14 @@ pub fn run() {
                 let mut l = last.lock().unwrap();
                 if *l != now {
                     *l = now;
-                    if let Some(w) = handle.get_webview_window("main") {
+                    // get_window: with web tabs (child webviews) it is no longer a webview window.
+                    if let Some(w) = handle.get_window("main") {
                         glass::apply(&w, s);
                     }
                 }
             });
             app.manage(core);
+            app.manage(webtabs::WebTabs::new(app.handle().clone(), dir.clone())); // web tabs (child webviews)
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
@@ -404,7 +410,7 @@ pub fn run() {
                 }
                 glass::prepare(&mut config, &settings);
                 let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
-                glass::apply(&window, &settings);
+                glass::apply(&window.as_ref().window(), &settings);
             }
             Ok(())
         })
@@ -419,11 +425,16 @@ pub fn run() {
             commands::tab_move,
             commands::tab_update,
             commands::space_select,
-            commands::space_create,
             commands::space_update,
             commands::space_delete,
             commands::split_set,
             commands::layout_set,
+            commands::bookmark_add,
+            commands::bookmark_remove,
+            commands::bookmark_move,
+            commands::bookmark_open,
+            commands::session_sweep,
+            commands::session_reconcile,
             commands::tool_run,
             commands::file_read,
             commands::file_write,
@@ -463,6 +474,37 @@ pub fn run() {
             agent::cloud_unlink,
             agent::cloud_status,
             agent::cloud_refresh,
+            webtabs::webtab_script_set,
+            webtabs::webtab_place,
+            webtabs::webtab_hide,
+            webtabs::webtab_close,
+            webtabs::webtab_nav,
+            webtabs::webtab_cover,
+            webtabs::webtab_status,
+            webtabs::webtab_op,
+            vault::vault_status,
+            vault::vault_list,
+            vault::vault_delete,
+            vault::vault_share,
+            vault::vault_never,
+            vault::vault_save,
+            vault::vault_copy_password,
+            vault::vault_page_event,
+            vault::vault_fill,
+            vault::vault_offer_answer,
+            vault::vault_import,
+            vault::vault_copper_info,
+            vault::vault_copper_bitwarden,
+            vault::vault_copper_keychain,
+            vault::vault_bw_server,
+            vault::vault_bw_login,
+            vault::vault_bw_code,
+            vault::vault_bw_apikey,
+            vault::vault_bw_unlock,
+            vault::vault_bw_action,
+            vault::vault_op_signin,
+            vault::vault_op_action,
+            vault::vault_op_save_vault,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Omega Star");

@@ -18,8 +18,10 @@ const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789a
 const EXPECTED: &[&str] = &[
     // session
     "omega_session", "omega_catalog", "omega_tab_open", "omega_tab_select", "omega_tab_close", "omega_tab_reopen",
-    "omega_tab_pin", "omega_tab_move", "omega_tab_update", "omega_space_select", "omega_space_create",
-    "omega_space_update", "omega_space_delete", "omega_split_set", "omega_layout_set", "omega_open_page",
+    "omega_tab_pin", "omega_tab_move", "omega_tab_update", "omega_space_select",
+    "omega_space_update", "omega_split_set", "omega_layout_set", "omega_open_page",
+    "omega_bookmark_add", "omega_bookmark_remove", "omega_bookmark_move", "omega_bookmark_open", "omega_session_sweep",
+    "omega_web_open", "omega_easel_new", "omega_easel_rename",
     // settings
     "omega_settings_get", "omega_settings_set", "omega_secret_set", "omega_secret_status",
     // the page in front
@@ -41,7 +43,7 @@ pub const PAGE_TOOLS: &[&str] = &[
     "goals_list", "goals_add", "goals_set",
     "cad_open", "cad_info",
     "orb_plan", "orb_apply",
-    "canvas_read", "canvas_apply",
+    "canvas_read", "canvas_apply", "easel_list", "easel_delete",
 ];
 
 #[derive(Default)]

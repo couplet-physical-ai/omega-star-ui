@@ -1,50 +1,21 @@
 {
-  "description": "space_create adds a space with an Overview tab; space_delete with keepTabsIn moves its tabs, without it drops them.",
+  "description": "space_delete (kept for the store and tests; not offered in the UI or over MCP) with keepTabsIn moves a space's tabs, without it drops them; session_reconcile brings a catalog space back, fresh, where the catalog puts it.",
   "initial": "catalog",
   "steps": [
-    {
-      "op": "space_create",
-      "args": {
-        "name": "Lab"
-      },
-      "expect": {
-        "activeSpace": "$0",
-        "spaces": {
-          "$0": {
-            "name": "Lab",
-            "icon": "folder",
-            "color": "slate",
-            "lifecycle": null,
-            "pinned": [
-              "$0.home"
-            ],
-            "tabs": [],
-            "activeTab": "$0.home",
-            "split": null
-          }
-        },
-        "tabsById": {
-          "$0.home": {
-            "page": {
-              "kind": "space.home"
-            },
-            "title": "Overview"
-          }
-        }
-      }
-    },
     {
       "op": "tab_open",
       "args": {
         "page": {
           "kind": "cad.viewer"
-        }
+        },
+        "space": "dodo"
       },
       "expect": {
+        "activeSpace": "dodo",
         "spaces": {
-          "$0": {
+          "dodo": {
             "tabs": [
-              "$1"
+              "$0"
             ]
           }
         }
@@ -55,21 +26,22 @@
       "args": {
         "page": {
           "kind": "orb.studio"
-        }
+        },
+        "space": "dodo"
       }
     },
     {
       "op": "space_delete",
       "args": {
-        "id": "$0",
-        "keepTabsIn": "$0"
+        "id": "dodo",
+        "keepTabsIn": "dodo"
       },
       "error": true
     },
     {
       "op": "space_delete",
       "args": {
-        "id": "$0",
+        "id": "dodo",
         "keepTabsIn": "nope"
       },
       "error": true
@@ -77,39 +49,85 @@
     {
       "op": "space_delete",
       "args": {
-        "id": "$0",
+        "id": "dodo",
         "keepTabsIn": "manufacturing"
       },
       "expect": {
         "activeSpace": "manufacturing",
         "spaces": {
-          "$0": "$absent",
+          "dodo": "$absent",
           "manufacturing": {
             "pinned": [
               "@manufacturing.pinned.0",
               "@manufacturing.pinned.1",
               "@manufacturing.pinned.2",
-              "$0.home"
+              "@manufacturing.pinned.3",
+              "@dodo.pinned.0",
+              "@dodo.pinned.1",
+              "@dodo.pinned.2",
+              "@dodo.pinned.3"
             ],
             "tabs": [
-              "$1",
-              "$2"
+              "$0",
+              "$1"
             ],
             "activeTab": "@manufacturing.pinned.0"
           }
         },
         "tabsById": {
-          "$1": {
+          "$0": {
             "title": "CAD viewer"
           },
-          "$0.home": {}
+          "@dodo.pinned.0": {}
         }
       }
     },
     {
-      "op": "space_create",
-      "args": {
-        "name": "Temp"
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": [
+          {
+            "id": "procurement"
+          },
+          {
+            "id": "manufacturing",
+            "tabs": [
+              "$0",
+              "$1"
+            ]
+          },
+          {
+            "id": "rnd"
+          },
+          {
+            "id": "deployment"
+          },
+          {
+            "id": "operations"
+          },
+          {
+            "id": "dodo",
+            "tabs": []
+          }
+        ],
+        "tabsById": {
+          "$0": {},
+          "$1": {}
+        }
+      }
+    },
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "spaces": {
+          "dodo": {
+            "tabs": [],
+            "name": "Simulations"
+          }
+        }
       }
     },
     {
@@ -117,22 +135,23 @@
       "args": {
         "page": {
           "kind": "canvas"
-        }
+        },
+        "space": "procurement"
       }
     },
     {
       "op": "space_delete",
       "args": {
-        "id": "$6"
+        "id": "procurement"
       },
       "expect": {
-        "activeSpace": "procurement",
+        "activeSpace": "manufacturing",
         "spaces": {
-          "$6": "$absent"
+          "procurement": "$absent"
         },
         "tabsById": {
-          "$6.home": "$absent",
-          "$7": "$absent"
+          "$7": "$absent",
+          "@procurement.pinned.0": "$absent"
         }
       }
     },
@@ -142,6 +161,33 @@
         "id": "nope"
       },
       "error": true
+    },
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": [
+          {
+            "id": "procurement"
+          },
+          {
+            "id": "manufacturing"
+          },
+          {
+            "id": "rnd"
+          },
+          {
+            "id": "deployment"
+          },
+          {
+            "id": "operations"
+          },
+          {
+            "id": "dodo"
+          }
+        ]
+      }
     }
   ]
 }

@@ -6,6 +6,8 @@
 // frame. The page's own update path then saves the change to the store.
 
 import { TAB_ARG, type PageTool, type ToolContext } from "../tools";
+import { omega } from "../../omega";
+import { canvasStorage, docOfTab } from "./storage";
 
 /** copperCanvas answers JSON text (it's made for WKWebView's evaluateJavaScript). */
 function json(v: unknown): unknown {
@@ -94,6 +96,46 @@ const SHAPE_PROPS = {
 const SIDE = { type: "string", enum: ["top", "right", "bottom", "left"] };
 
 export const canvasTools: PageTool[] = [
+  {
+    name: "easel_list",
+    description:
+      "The easels (canvas documents) on this machine: {easels: [{id, name, createdAt, updatedAt, tabs: [tab ids showing it]}]}. Make one with omega_easel_new, rename with omega_easel_rename, draw with canvas_apply; easel_delete forgets one.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    acts: false,
+    kinds,
+    async run(_args, ctx) {
+      const s = await ctx.session();
+      const showing = new Map<string, string[]>();
+      for (const t of Object.values(s.tabsById)) {
+        if (t.page.kind !== KIND) continue;
+        const d = docOfTab(t);
+        showing.set(d, [...(showing.get(d) ?? []), t.id]);
+      }
+      const easels = (await canvasStorage().list()).map((e) => ({ ...e, tabs: showing.get(e.id) ?? [] }));
+      return { easels };
+    },
+  },
+  {
+    name: "easel_delete",
+    description: "Delete an easel: closes every tab showing it and forgets the document. Only when the user asked for that.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "The easel id (from easel_list; a canvas tab's params.doc)." } },
+      required: ["id"],
+      additionalProperties: false,
+    },
+    acts: true,
+    kinds,
+    async run(args, ctx) {
+      const id = optStr(args.id, "id");
+      if (!id) throw new Error("pass id: the easel to delete (see easel_list)");
+      const s = await ctx.session();
+      const tabs = Object.values(s.tabsById).filter((t) => t.page.kind === KIND && docOfTab(t) === id);
+      for (const t of tabs) await omega.call("tab_close", { id: t.id });
+      await canvasStorage().remove(id);
+      return { deleted: id, closedTabs: tabs.map((t) => t.id) };
+    },
+  },
   {
     name: "canvas_read",
     description:

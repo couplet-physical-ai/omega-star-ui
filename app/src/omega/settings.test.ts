@@ -83,6 +83,12 @@ describe("settings patches", () => {
     expect(old.appearance.glass).toBe(true);
     expect(old.updates.intervalHours).toBe(6);
     expect(DEFAULT_SETTINGS.updates).toEqual({ autoCheck: true, intervalHours: 6 });
+    // The same cases as settings.rs › tabs_archive_after.
+    expect(DEFAULT_SETTINGS.tabs).toEqual({ archiveAfter: "24h" });
+    expect(applyPatch(DEFAULT_SETTINGS, { tabs: { archiveAfter: "7d" } }).tabs.archiveAfter).toBe("7d");
+    expect(applyPatch(DEFAULT_SETTINGS, { tabs: { archiveAfter: "never" } }).tabs.archiveAfter).toBe("never");
+    expect(() => applyPatch(DEFAULT_SETTINGS, { tabs: { archiveAfter: "3d" } })).toThrow();
+    expect(() => applyPatch(DEFAULT_SETTINGS, { tabs: { sleep: true } })).toThrow();
   });
 
   it("load leniently", () => {

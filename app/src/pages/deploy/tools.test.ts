@@ -145,7 +145,7 @@ describe("timeline tools", () => {
 
   it("an open page reloads on a tool's write and drops its own pending save", async () => {
     const t1 = tab("t-1");
-    const space = { id: "deployment", name: "Deployment", icon: "truck", color: "blue", lifecycle: "03", pinned: [], tabs: [], activeTab: null, split: null };
+    const space = { id: "deployment", name: "Deployment", icon: "truck", color: "blue", lifecycle: "03", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] };
     render(createElement(TimelinePage, { tab: t1, space, setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true } as never));
     await screen.findByRole("button", { name: /Orb capture ships/ });
     // The person adds a milestone: its autosave is pending (400 ms) when the tool writes.

@@ -33,6 +33,7 @@ const props = (): PageProps =>
       tabs: [],
       activeTab: null,
       split: null,
+      bookmarks: [],
     },
     setParams: vi.fn(),
     setTitle: vi.fn(),

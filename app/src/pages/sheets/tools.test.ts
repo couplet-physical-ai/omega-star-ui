@@ -435,7 +435,7 @@ describe("orders tools", () => {
 describe("open pages reload when a tool writes", () => {
   const props = (t: Tab) => ({
     tab: t,
-    space: { id: "s", name: "S", icon: "x", color: "amber" as const, lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null },
+    space: { id: "s", name: "S", icon: "x", color: "amber" as const, lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
     setParams: vi.fn(),
     setTitle: vi.fn(),
     open: vi.fn(),

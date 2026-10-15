@@ -170,7 +170,7 @@ describe("ops tools", () => {
   it("an open board reloads on a tool's write without echoing it back", async () => {
     const t1 = tab("t-1");
     mem.set(storeKey("t-1"), { v: 1, sample: false, cards: [card("a", "planned")] });
-    const space = { id: "operations", name: "Ops", icon: "activity", color: "green", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null };
+    const space = { id: "operations", name: "Ops", icon: "activity", color: "green", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] };
     render(createElement(OpsBoard, { tab: t1, space, setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true } as never));
     await screen.findByText("A");
     await act(async () => {});

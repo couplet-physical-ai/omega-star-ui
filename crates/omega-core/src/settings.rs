@@ -219,6 +219,43 @@ pub struct CommissionSettings {
     pub gps: GpsDefault,
 }
 
+/// Copper's "Archive Today after": how long a today tab may go unseen before the sweep
+/// (`session_sweep`) closes it into the reopen list.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveAfter {
+    #[serde(rename = "12h")]
+    H12,
+    #[serde(rename = "24h")]
+    H24,
+    #[serde(rename = "48h")]
+    H48,
+    #[serde(rename = "7d")]
+    D7,
+    #[serde(rename = "never")]
+    Never,
+}
+
+impl ArchiveAfter {
+    /// The window in hours (0 for never), as `session_sweep`'s `maxAgeHours`.
+    pub fn hours(self) -> u32 {
+        match self {
+            ArchiveAfter::H12 => 12,
+            ArchiveAfter::H24 => 24,
+            ArchiveAfter::H48 => 48,
+            ArchiveAfter::D7 => 168,
+            ArchiveAfter::Never => 0,
+        }
+    }
+}
+
+/// Tabs: the Today archive (run at launch, every half hour and on space switch).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TabsSettings {
+    /// Default 24h; pinned pages, bookmarks and what's on screen are never archived.
+    pub archive_after: ArchiveAfter,
+}
+
 /// Updates through the Homebrew cask (macOS).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -227,6 +264,72 @@ pub struct UpdatesSettings {
     pub auto_check: bool,
     /// 1–168
     pub interval_hours: u32,
+}
+
+// ---- Passwords (Settings › Passwords; crates/omega-vault, docs/passwords.md) ----
+
+/// Where a save offer goes: Omega Star's own store in the OS keychain, or a connected manager
+/// (the keychain while that one is locked).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PasswordSaveTo {
+    Keychain,
+    Bitwarden,
+    Onepassword,
+}
+
+/// Whether agents may use saved accounts: `off`, only `shared` ones (shared one by one, or in
+/// a Bitwarden folder / 1Password vault named Agents), or `all` (but `omega-agent: deny`).
+/// A person's choice: agents can't patch it (see [`agent_may_patch`]).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PasswordAgentAccess {
+    Off,
+    Shared,
+    All,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordsSettings {
+    pub save_to: PasswordSaveTo,
+    /// Offer to save a password after a sign-in goes through.
+    pub offer_to_save: bool,
+    /// The picker also fills cards and addresses.
+    pub fill_everything: bool,
+    /// Keep Bitwarden's / 1Password's session in a 0600 file so they open with the app.
+    pub stay_unlocked: bool,
+    /// Minutes idle before Bitwarden locks, 0–1440 (0: never).
+    pub auto_lock_minutes: u32,
+    pub agent_access: PasswordAgentAccess,
+}
+
+impl Default for PasswordsSettings {
+    fn default() -> Self {
+        PasswordsSettings {
+            save_to: PasswordSaveTo::Keychain,
+            offer_to_save: true,
+            fill_everything: true,
+            stay_unlocked: true,
+            auto_lock_minutes: 0,
+            agent_access: PasswordAgentAccess::Off,
+        }
+    }
+}
+
+/// Settings only a person changes (Settings), never an agent (`omega_settings_set`).
+pub const AGENT_LOCKED: [(&str, &str); 1] = [("passwords", "agentAccess")];
+
+/// Refuse a patch from an agent that touches a person-only setting.
+pub fn agent_may_patch(patch: &Value) -> Result<(), SettingsError> {
+    for (group, key) in AGENT_LOCKED {
+        if patch.get(group).and_then(|g| g.get(key)).is_some() {
+            return Err(SettingsError(format!(
+                "{group}.{key}: only the person changes this, in Settings › Passwords (agents can't give themselves access to saved accounts)"
+            )));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -285,6 +388,10 @@ pub struct Settings {
     pub site_ems: SiteEmsSettings,
     pub commission: CommissionSettings,
     pub updates: UpdatesSettings,
+    pub tabs: TabsSettings,
+    /// Saved logins (Settings › Passwords). Missing in an older settings.json: the defaults.
+    #[serde(default)]
+    pub passwords: PasswordsSettings,
     pub cloud: CloudSettings,
     /// Which secrets are stored. Filled in from the keychain, never saved as truth.
     pub secrets: SecretFlags,
@@ -331,6 +438,8 @@ impl Default for Settings {
             site_ems: SiteEmsSettings { url: None, auth: SiteAuth::Password, email: None, accept_self_signed: false },
             commission: CommissionSettings { mode: CommissionMode::Auto, operator: None, gps: GpsDefault::default() },
             updates: UpdatesSettings { auto_check: true, interval_hours: 6 },
+            tabs: TabsSettings { archive_after: ArchiveAfter::H24 },
+            passwords: PasswordsSettings::default(),
             cloud: CloudSettings::default(),
             secrets: SecretFlags::default(),
         }
@@ -441,6 +550,17 @@ pub fn patch_schema() -> Value {
                 "autoCheck": boolean("Check the Homebrew cask for a newer Omega Star on launch and every intervalHours (macOS)."),
                 "intervalHours": int(1, 168, "Hours between automatic checks (clamped to 1–168)."),
             }), "Updates through the Homebrew cask (macOS). Use omega_update_status / omega_update_check / omega_update_install to act."),
+            "tabs": object(json!({
+                "archiveAfter": enum_of(&["12h", "24h", "48h", "7d", "never"], "Copper's Archive Today after: today's tabs nobody has looked at for this long are closed into the reopen list (at launch, every half hour, on space switch; omega_session_sweep runs it now). Pinned pages, bookmarks and what's on screen are never archived."),
+            }), "Tabs: the Today archive."),
+            "passwords": object(json!({
+                "saveTo": enum_of(&["keychain", "bitwarden", "onepassword"], "Where a save offer goes: Omega Star's store in the OS keychain, Bitwarden or 1Password (the keychain while that one is locked)."),
+                "offerToSave": boolean("Offer to save a password after a sign-in goes through."),
+                "fillEverything": boolean("The picker also fills cards and addresses (from Bitwarden / 1Password)."),
+                "stayUnlocked": boolean("Keep Bitwarden's and 1Password's session in a 0600 file so they open with the app; off: unlock once per launch."),
+                "autoLockMinutes": int(0, 1440, "Minutes idle before Bitwarden locks (0: never; clamped to 0–1440)."),
+                "agentAccess": enum_of(&["off", "shared", "all"], "Whether agents may use saved accounts (omega_sign_in, omega_autofill): off, only shared ones, or all. Only the person changes this, in Settings › Passwords; omega_settings_set refuses it."),
+            }), "Saved logins (Settings › Passwords). Values never come back; use omega_vault_status / omega_vault_list / omega_sign_in."),
         }),
         "A deep partial of the settings. Unknown keys are refused; numbers are clamped.",
     )
@@ -831,10 +951,24 @@ mod tests {
                 }
             }
         }
-        for top in ["appearance", "agent", "jev", "mcp", "omegastar", "siteEms", "commission", "updates"] {
+        for top in ["appearance", "agent", "jev", "mcp", "omegastar", "siteEms", "commission", "updates", "tabs", "passwords"] {
             walk(&schema["properties"][top], &v[top], top);
         }
         assert!(schema["properties"]["secrets"].is_null());
+    }
+
+    // The same cases as settings.test.ts › "appearance and updates" (its tabs lines).
+    #[test]
+    fn tabs_archive_after() {
+        let d = Settings::default();
+        assert_eq!(d.tabs.archive_after, ArchiveAfter::H24);
+        assert_eq!(d.tabs.archive_after.hours(), 24);
+        assert_eq!(d.apply_patch(&json!({"tabs": {"archiveAfter": "7d"}})).unwrap().tabs.archive_after, ArchiveAfter::D7);
+        assert_eq!(ArchiveAfter::D7.hours(), 168);
+        assert_eq!(d.apply_patch(&json!({"tabs": {"archiveAfter": "never"}})).unwrap().tabs.archive_after.hours(), 0);
+        assert!(d.apply_patch(&json!({"tabs": {"archiveAfter": "3d"}})).is_err());
+        assert!(d.apply_patch(&json!({"tabs": {"sleep": true}})).is_err());
+        assert_eq!(serde_json::to_value(&d).unwrap()["tabs"], json!({"archiveAfter": "24h"}));
     }
 
     // The same cases as settings.test.ts › "appearance and updates".
@@ -892,6 +1026,31 @@ mod tests {
         assert_eq!(l.appearance.density, Density::Compact);
         std::fs::write(st.path(), "not json").unwrap();
         assert_eq!(st.load(), Settings::default());
+    }
+
+    // The same cases as settings.test.ts › "passwords".
+    #[test]
+    fn passwords_defaults_patches_and_the_agent_lock() {
+        let d = Settings::default();
+        assert_eq!(
+            serde_json::to_value(&d).unwrap()["passwords"],
+            json!({"saveTo": "keychain", "offerToSave": true, "fillEverything": true, "stayUnlocked": true, "autoLockMinutes": 0, "agentAccess": "off"})
+        );
+        let n = d.apply_patch(&json!({"passwords": {"saveTo": "bitwarden", "autoLockMinutes": 9000, "agentAccess": "shared"}})).unwrap();
+        assert_eq!(n.passwords.save_to, PasswordSaveTo::Bitwarden);
+        assert_eq!(n.passwords.auto_lock_minutes, 1440, "clamped");
+        assert_eq!(n.passwords.agent_access, PasswordAgentAccess::Shared);
+        assert!(d.apply_patch(&json!({"passwords": {"saveTo": "lastpass"}})).is_err());
+        assert!(d.apply_patch(&json!({"passwords": {"agentAccess": "some"}})).is_err());
+        assert!(d.apply_patch(&json!({"passwords": {"masterPassword": "x"}})).is_err());
+        // Agents may change the rest, never agentAccess.
+        assert!(agent_may_patch(&json!({"passwords": {"saveTo": "keychain"}})).is_ok());
+        assert!(agent_may_patch(&json!({"passwords": {"agentAccess": "all"}})).is_err());
+        assert!(agent_may_patch(&json!({"appearance": {"theme": "dark"}})).is_ok());
+        // An older settings.json without passwords loads with the defaults.
+        let mut raw = serde_json::to_value(&d).unwrap();
+        raw.as_object_mut().unwrap().remove("passwords");
+        assert_eq!(serde_json::from_value::<Settings>(raw).unwrap().passwords, PasswordsSettings::default());
     }
 
     #[test]

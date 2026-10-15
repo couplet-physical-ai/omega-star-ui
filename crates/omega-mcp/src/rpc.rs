@@ -10,7 +10,7 @@ use crate::provider::Caller;
 /// Protocol versions we speak; the newest is the default.
 pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-pub const INSTRUCTIONS: &str = "Omega Star is the ExoDyne desktop workspace, open in front of a person who sees every change you make. It has spaces (one per lifecycle part: procurement & inventory, manufacturing & R&D, deployment & commissioning, continued ops, plus Dodo for the robots), each with pinned and today's tabs; each tab holds one of our pages (inventory, purchase orders, manufacturing sheets, CAD viewer, Orb, deployment timeline, O&M board, EMU twin, canvases) or an internal app.\n\
+pub const INSTRUCTIONS: &str = "Omega Star is the ExoDyne desktop workspace, open in front of a person who sees every change you make. It has spaces (one per lifecycle part: procurement & inventory, manufacturing, deployment & commissioning, continued ops, plus R&D and Simulations (id dodo) for the robots and sims; spaces come from the catalog and can't be made or deleted), each with pinned and today's tabs; each tab holds one of our pages (inventory, purchase orders, manufacturing sheets, CAD viewer, Orb, deployment timeline, O&M board, EMU twin, canvases) or an internal app.\n\
 How to work:\n\
 - Pass `reason` on every call: one short sentence on what you're doing and why. It's shown to the person on the driver card. Pass `element` (in words) for anything you click or type into.\n\
 - Orient with omega_session (spaces, tabs, ids) and omega_catalog (page kinds and apps). Open a page with omega_open_page {kind} or {app}.\n\

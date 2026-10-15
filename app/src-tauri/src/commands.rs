@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use base64::Engine;
 use omega_core::ops::{
-    IdArgs, LayoutSetArgs, NoArgs, SpaceCreateArgs, SpaceDeleteArgs, SpaceUpdateArgs, SplitSetArgs, TabMoveArgs,
-    TabOpenArgs, TabPinArgs, TabUpdateArgs,
+    BookmarkAddArgs, BookmarkMoveArgs, BookmarkOpenArgs, BookmarkRemoveArgs, IdArgs, LayoutSetArgs, NoArgs,
+    SessionReconcileArgs, SessionSweepArgs, SpaceDeleteArgs, SpaceUpdateArgs, SplitSetArgs, TabMoveArgs, TabOpenArgs,
+    TabPinArgs, TabUpdateArgs,
 };
 use omega_core::{Catalog, Op, Session, Settings};
 use serde::{Deserialize, Serialize};
@@ -37,11 +38,16 @@ op_commands! {
     tab_move => TabMove(TabMoveArgs),
     tab_update => TabUpdate(TabUpdateArgs),
     space_select => SpaceSelect(IdArgs),
-    space_create => SpaceCreate(SpaceCreateArgs),
     space_update => SpaceUpdate(SpaceUpdateArgs),
     space_delete => SpaceDelete(SpaceDeleteArgs),
     split_set => SplitSet(SplitSetArgs),
     layout_set => LayoutSet(LayoutSetArgs),
+    bookmark_add => BookmarkAdd(BookmarkAddArgs),
+    bookmark_remove => BookmarkRemove(BookmarkRemoveArgs),
+    bookmark_move => BookmarkMove(BookmarkMoveArgs),
+    bookmark_open => BookmarkOpen(BookmarkOpenArgs),
+    session_sweep => SessionSweep(SessionSweepArgs),
+    session_reconcile => SessionReconcile(SessionReconcileArgs),
 }
 
 #[tauri::command]

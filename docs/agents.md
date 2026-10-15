@@ -26,14 +26,59 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 
 | Provider | Lives in | Tools |
 |---|---|---|
-| Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (existing), `omega_open_page {kind \| app, space?}` |
+| Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (every session op but the hidden `space_delete` / `session_reconcile`: tabs, spaces, split, layout, and the bookmarks `omega_bookmark_add / _remove / _move / _open`, `omega_session_sweep`), `omega_open_page {kind \| app, space?}`, `omega_web_open {url, space?, title?, new?}` (a website in a web tab), `omega_easel_new {name?, space?}` and `omega_easel_rename {tab, name}` |
 | Settings | `omega-mcp` + `omega-core/settings.rs` | `omega_settings_get`, `omega_settings_set`, `omega_secret_set`, `omega_secret_status` |
 | Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand) |
-| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `goals_set`) |
+| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`) |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
 | Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (download/upgrade through Homebrew only; there is deliberately no restart tool — the person clicks Restart to Update) |
 | Account | `omega-account` (registered in `app/src-tauri/src/account.rs`) | `omega_account_status` (signedIn, name, email, signingIn, note, error — never the key), `omega_account_sign_in` (only opens the "Sign in to Bingo" window; the person signs in), `omega_account_sign_out` (forgets the key and profile, revokes the key on Bingo best-effort) |
+| Passwords | `omega-vault` (registered in `app/src-tauri/src/vault.rs`) | `omega_vault_status` (sources, locked/unlocked, counts, `agentAccess` — no values), `omega_vault_list {tab?, host?, query?}` (site + username of the accounts agents may use), `omega_sign_in {tab?, account?, what?: password\|otp, submit?}` and `omega_autofill {tab?, kind: card\|identity, name?, submit?}` (fill in-process; never return a password, code, card number or address). Only while Settings › Passwords › Agents (`passwords.agentAccess`) allows it, which `omega_settings_set` refuses to change. See [passwords.md](passwords.md) |
+
+## Web tabs, bookmarks and easels (what "access everything" means)
+
+A **web tab** (page kind `web`, `params.url`) is a live website in a native Tauri child webview
+(`app/src-tauri/src/webtabs.rs`, `Window::add_child`, the `unstable` feature) positioned over the
+page area, with one shared persistent data store (logins stick; a Safari user agent so Google
+sign-in allows it), the page's title, url and favicon written back into the tab (`tab_update`, so
+the session persists them and `omega_session` shows them), back/forward/reload and "open in your
+browser" in the toolbar, and `window.open` / `target=_blank` opening a new web tab in the same space
+(a trail). At most four child webviews are alive; the rest sleep (the webview is closed, the tab
+keeps its url) and wake when shown. While the palette, a dialog or a menu covers the page area the
+child webviews are hidden (`pages/web/webtab.ts`).
+
+Agents read and drive a web tab **exactly as any page**: Rust injects `public/webtab.js`
+(`app/src/webtab/entry.ts`, built by `scripts/build-webtab.mjs`: the same DOM ops as
+`bridge/dom.ts` and Jev's `bridge/jev.ts`) into every child webview, and the bridge forwards a page
+op aimed at a web tab to `webtab_op`, which runs it inside the child (`run`, then polled `take`
+through `eval_with_callback`). So `page_snapshot`, `page_text`, `page_click`, `page_type`,
+`page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, and
+`jev_run` / `jev_observe` / `jev_act` all work on Slack, Gmail, GitHub, Grafana… with the same refs
+and the same `tab` argument. `omega_web_open {url}` opens one (reusing an open tab with that url
+unless `new: true`); the person opens them from the field (⌘T: a URL opens, anything else searches
+Google), from Bookmarks, or from the pinned Slack / Gmail / Calendar rows.
+
+**Bookmarks** are per space (`space.bookmarks: [{id, title, page, icon?}]`, seeded from
+`catalog/spaces.json` the first time a session meets this build): the space's own pages first (the
+embeds), then its live sites. One tab per bookmark: `omega_bookmark_open {id}` shows the tab opened
+from it earlier or opens it (the tab carries `bookmark`). `omega_bookmark_add {page, title?, index?}`,
+`omega_bookmark_remove`, `omega_bookmark_move`; the person drags rows to reorder, right-clicks a tab
+for "Add to bookmarks", drops a tab on the section.
+
+**Easels** are canvases of their own: `omega_easel_new {name?}` opens a canvas tab whose
+`params.doc` is a fresh document id (`c-…`); `canvas_read` / `canvas_apply` with that `tab` draw on
+it; `omega_easel_rename` renames tab and document; `omega_tab_close` closes the tab (the document
+stays: `easel_list` lists them with the tabs showing each, `easel_delete {id}` forgets one and
+closes its tabs). Storage is `app/src/pages/canvas/storage.ts` (`CanvasStorage`; the page store on
+this machine today, a cloud backend plugs in with `setCanvasStorage`).
+
+**The Today archive** (Copper's "Archive Today after"): `omega_session_sweep {maxAgeHours, now?}`
+closes today's tabs (web tabs, easels, opened pages, in every space) not seen for that long into the
+reopen list; pinned pages, bookmarks and what is on screen (the tab in front, both sides of a split)
+are never touched. The app runs it 2 s after launch, every half hour and on space switch with
+Settings › Tabs › `tabs.archiveAfter` (`12h | 24h | 48h | 7d | never`, default `24h`;
+`omega_settings_set {tabs: {archiveAfter}}`).
 
 ## Settings
 
@@ -74,7 +119,7 @@ box without Secret Service): secrets are kept in memory for the run, with a warn
 Either way `omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
 appearance.tint/grain/glassTint 0–100, appearance.tone −100–100, updates.intervalHours 1–168,
 maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535,
-commission.gps.lat −90–90 and lon −180–180; URLs http(s). Nullable settings (`siteEms.url`,
+commission.gps.lat −90–90 and lon −180–180, tabs.archiveAfter one of 12h/24h/48h/7d/never; URLs http(s). Nullable settings (`siteEms.url`,
 `siteEms.email`, `commission.operator`, `commission.gps.*`) take `null` or `""` to clear.
 In the browser fallback settings live in localStorage (`omega-star.settings.v1`).
 
@@ -120,6 +165,8 @@ every wait for an animation frame (`bridge/frame.ts`) falls back to a 100 ms tim
 that isn't drawing gets no frames. A screenshot turns CSS transitions off while it takes the
 picture, so styles are their end values rather than wherever a transition stopped.
 
+- **Web tabs**: the same ops run inside the tab's native child webview (see "Web tabs, bookmarks
+  and easels" above); refs and arguments are the same.
 - **DOM ops** act on the shown page (the tab's pane, never the shell): `snapshot` returns an
   accessibility-style tree with `ref`s (`e12`), Playwright-shaped. `text` is the visible text.
   `click`, `type`, `press`, `scroll` and `select` take a `ref` (from the last snapshot) or a

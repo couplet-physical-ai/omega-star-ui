@@ -12,9 +12,9 @@
 //! ```
 //!
 //! Ids are random, so strings in args and expectations may be references:
-//! `$N` = the id made by step N (the new tab of `tab_open`/`tab_reopen`, the new space of
-//! `space_create`), `$N.home` = the Overview tab `space_create` made, `@space.pinned.I` /
-//! `@space.tabs.I` = an id in the initial session. Object keys are resolved too.
+//! `$N` = the id made by step N (the new tab of `tab_open`/`tab_reopen`/`bookmark_open`, the
+//! new bookmark of `bookmark_add`), `@space.pinned.I` / `@space.tabs.I` = an id in the initial
+//! session, `@space.bookmarks.I` = a bookmark id in it. Object keys are resolved too.
 //!
 //! Matching is partial for objects (only the keys given), exact-length for arrays, and an
 //! object matched against an array of objects with `id`s is keyed by id (so `spaces` can be
@@ -49,6 +49,9 @@ impl Refs {
             let (list, index) = (parts[parts.len() - 2], parts[parts.len() - 1].parse::<usize>().unwrap());
             let space = parts[..parts.len() - 2].join(".");
             let sp = self.initial.space(&space).unwrap_or_else(|| panic!("no initial space {space}"));
+            if list == "bookmarks" {
+                return sp.bookmarks.get(index).map(|b| b.id.clone()).unwrap_or_else(|| panic!("no {s}"));
+            }
             let ids = if list == "pinned" { &sp.pinned } else { &sp.tabs };
             return ids.get(index).cloned().unwrap_or_else(|| panic!("no {s}"));
         }
@@ -108,19 +111,14 @@ fn matches(expected: &Value, actual: &Value, path: &str) -> Result<(), String> {
     }
 }
 
-/// What a step made: (`$N`, `$N.home`).
-fn made_by(before: &Session, after: &Session, op: &str) -> (Option<String>, Option<String>) {
-    let old_tabs: BTreeSet<&String> = before.tabs_by_id.keys().collect();
-    let new_tabs: Vec<&String> = after.tabs_by_id.keys().filter(|k| !old_tabs.contains(k)).collect();
-    let old_spaces: BTreeSet<&String> = before.spaces.iter().map(|s| &s.id).collect();
-    let new_space = after.spaces.iter().find(|s| !old_spaces.contains(&s.id));
-    match op {
-        "space_create" => {
-            let sp = new_space.expect("space_create made a space");
-            (Some(sp.id.clone()), sp.pinned.first().cloned())
-        }
-        _ => (new_tabs.first().map(|s| s.to_string()), None),
+/// What a step made (`$N`): a new tab, or the new bookmark of `bookmark_add`.
+fn made_by(before: &Session, after: &Session, op: &str) -> Option<String> {
+    if op == "bookmark_add" {
+        let old: BTreeSet<&String> = before.spaces.iter().flat_map(|s| s.bookmarks.iter().map(|b| &b.id)).collect();
+        return after.spaces.iter().flat_map(|s| s.bookmarks.iter().map(|b| &b.id)).find(|id| !old.contains(id)).cloned();
     }
+    let old_tabs: BTreeSet<&String> = before.tabs_by_id.keys().collect();
+    after.tabs_by_id.keys().find(|k| !old_tabs.contains(k)).cloned()
 }
 
 fn run(path: &PathBuf) -> Result<usize, String> {
@@ -145,12 +143,8 @@ fn run(path: &PathBuf) -> Result<usize, String> {
             }
         }
         let next = result.map_err(|e| format!("{at}: {e}"))?;
-        let (made, home) = made_by(&session, &next, name);
-        if let Some(m) = made {
+        if let Some(m) = made_by(&session, &next, name) {
             refs.made.insert(i.to_string(), m);
-        }
-        if let Some(h) = home {
-            refs.made.insert(format!("{i}.home"), h);
         }
         let problems = validate::problems(&next);
         if !problems.is_empty() {
@@ -211,7 +205,7 @@ fn op_json_shape() {
         assert!(v.get(k).is_some(), "{k}");
     }
     let sp = &v["spaces"][0];
-    for k in ["id", "name", "icon", "color", "lifecycle", "pinned", "tabs", "activeTab", "split"] {
+    for k in ["id", "name", "icon", "color", "lifecycle", "pinned", "tabs", "activeTab", "split", "bookmarks"] {
         assert!(sp.get(k).is_some(), "space.{k}");
     }
     let tab = v["tabsById"].as_object().unwrap().values().next().unwrap();

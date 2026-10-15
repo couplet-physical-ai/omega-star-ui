@@ -24,10 +24,10 @@ describe("the rail", () => {
     const groups = groupSections(extensions.sections);
     expect(groups.map((g) => g.group)).toEqual([...SETTINGS_GROUPS]);
     expect(groups.map((g) => g.sections.map((s) => s.id))).toEqual([
-      ["account", "look", "keyboard"],
+      ["account", "look", "keyboard", "tabs"],
       ["connections"],
       ["intelligence", "agents", "jev"],
-      ["cloud"],
+      ["passwords", "cloud"],
       ["updates", "about"],
     ]);
     for (const s of extensions.sections) {

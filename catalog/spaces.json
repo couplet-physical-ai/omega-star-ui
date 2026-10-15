@@ -1,5 +1,5 @@
 {
-  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus Dodo (the robots). Read by omega-core (include_str!) and the app. Edit here, not in code.",
+  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus R&D and Simulations (id dodo: the robots and sims). Spaces come only from here: people can't make or delete them, and a session is reconciled with this list on load (session_reconcile), so adding one here distributes it. Read by omega-core (include_str!) and the app. Edit here, not in code. `pinned` lists page kinds pinned at the top of every one of these spaces; `pinnedSites` are live web tabs pinned in every space after them (Slack, Gmail, Calendar). `bookmarks` is the space's Bookmarks section: first its own pages (the embeds), then live sites (kind web, a real browser view). Bookmarks are seeded into a session once and then belong to the person.",
   "spaces": [
     {
       "id": "procurement",
@@ -9,23 +9,233 @@
       "icon": "package",
       "color": "amber",
       "summary": "NetSuite inventory, tied into the controller DB so robots know what we have.",
-      "goals": ["Tie into Zip / PRs / POs", "Global Resource DB"],
-      "pinned": ["space.home", "inventory.sheet", "procurement.orders"]
+      "goals": [
+        "Tie into Zip / PRs / POs",
+        "Global Resource DB"
+      ],
+      "pinned": [
+        "space.home"
+      ],
+      "bookmarks": [
+        {
+          "kind": "inventory.sheet"
+        },
+        {
+          "kind": "procurement.orders"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://exowatt.zip.com/home"
+          },
+          "title": "Zip",
+          "icon": "globe"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://exowatt2023.monday.com/boards/3986121049"
+          },
+          "title": "Monday · Purchasing",
+          "icon": "kanban"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://docs.google.com/forms/d/1Ra4I_ww83l0_H7na8iCiRVmRUPtyjEiNpnY_HsgqSAU/viewform"
+          },
+          "title": "Purchasing Request Form",
+          "icon": "clipboard-list"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://lightspeed.exowatt.com/"
+          },
+          "title": "Lightspeed",
+          "icon": "zap"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://app.serval.com/EXO/catalyst"
+          },
+          "title": "Catalyst (Serval)",
+          "icon": "globe"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://team-exowatt.1password.com/home"
+          },
+          "title": "1Password",
+          "icon": "shield"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/drone-inventory"
+          },
+          "title": "drone-inventory",
+          "icon": "github",
+          "note": "RFID inventory by drone"
+        }
+      ]
     },
     {
       "id": "manufacturing",
-      "name": "Manufacturing & R&D",
+      "name": "Manufacturing",
       "short": "Build",
       "lifecycle": "02",
       "icon": "sun",
       "color": "orange",
-      "summary": "PhiMech / PhiCAD, Xit, ExoWalls, ExoLoop, and simulation of everything.",
+      "summary": "The line: PhiMech / PhiCAD enclosures, Xit → ExoWalls and ExoLoop, build plans, travelers and shop-floor instructions.",
       "goals": [
-        "Model of solar sim for Isaac Sim",
-        "LabVIEW → MATLAB for solar sim curves",
         "Rough arm model in OrbLang"
       ],
-      "pinned": ["space.home", "mfg.sheet", "cad.viewer"]
+      "pinned": [
+        "space.home"
+      ],
+      "bookmarks": [
+        {
+          "kind": "mfg.sheet"
+        },
+        {
+          "kind": "cad.viewer"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/is-manufacturing"
+          },
+          "title": "is-manufacturing",
+          "icon": "github",
+          "note": "Isaac Sim models of the line"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://gate.apps.exowatt.com/"
+          },
+          "title": "Gate",
+          "icon": "stamp"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://floor.apps.exowatt.com/"
+          },
+          "title": "Floor",
+          "icon": "factory"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://phimech.apps.exowatt.com/"
+          },
+          "title": "PhiMech",
+          "icon": "cuboid"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://exowatt2023.monday.com/boards/18413765657"
+          },
+          "title": "Monday · Internal Tools",
+          "icon": "kanban"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://exowatt.atlassian.net/wiki/spaces/PW/overview"
+          },
+          "title": "Engineering Wiki",
+          "icon": "book-open"
+        }
+      ]
+    },
+    {
+      "id": "rnd",
+      "name": "R&D",
+      "short": "R&D",
+      "lifecycle": null,
+      "icon": "flask",
+      "color": "pink",
+      "summary": "Research: the solar sim and its curves, the receiver / storage / PCU model, OrbLang twins, whitepapers.",
+      "goals": [
+        "Model of solar sim for Isaac Sim",
+        "LabVIEW → MATLAB for solar sim curves"
+      ],
+      "pinned": [
+        "space.home"
+      ],
+      "bookmarks": [
+        {
+          "kind": "orb.studio"
+        },
+        {
+          "kind": "cad.viewer"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://whitepapers.exowatt.com/"
+          },
+          "title": "Whitepapers",
+          "icon": "book-open"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://whitepaper-studio.apps.exowatt.com/"
+          },
+          "title": "Whitepaper Studio",
+          "icon": "pen-tool"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://exowatt.atlassian.net/wiki/spaces/PW/overview"
+          },
+          "title": "Engineering Wiki",
+          "icon": "book-open"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://simulink-systemmodel-dashboard.apps.exowatt.com/"
+          },
+          "title": "System model (Simulink)",
+          "icon": "chart-line"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/orb"
+          },
+          "title": "orb",
+          "icon": "github",
+          "note": "OrbLang and the orb CLI"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/dodo-sim"
+          },
+          "title": "dodo-sim",
+          "icon": "github",
+          "note": "Isaac Sim and MuJoCo twins"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/omega-star"
+          },
+          "title": "omega-star",
+          "icon": "github",
+          "note": "This workspace"
+        }
+      ]
     },
     {
       "id": "deployment",
@@ -41,7 +251,88 @@
         "Enrollment → EMS",
         "Timeline"
       ],
-      "pinned": ["space.home", "deploy.timeline", "deploy.commission", "deploy.sites"]
+      "pinned": [
+        "space.home"
+      ],
+      "bookmarks": [
+        {
+          "kind": "deploy.timeline"
+        },
+        {
+          "kind": "deploy.commission"
+        },
+        {
+          "kind": "deploy.sites"
+        },
+        {
+          "kind": "emu.twin"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "http://localhost:5173/"
+          },
+          "title": "Site EMS (local)",
+          "icon": "monitor"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "http://10.0.0.12/"
+          },
+          "title": "EMS Management System",
+          "icon": "monitor"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://cloud-ems.dev.example.internal/"
+          },
+          "title": "Cloud EMS",
+          "icon": "cloud"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://site-simulator-manager.apps.exowatt.com/"
+          },
+          "title": "Orchestra",
+          "icon": "network"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/IS-Deployment"
+          },
+          "title": "IS-Deployment",
+          "icon": "github",
+          "note": "Autonomous P3 install in Isaac Sim"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://app.dev.example.internal/"
+          },
+          "title": "DEV",
+          "icon": "flask"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://app.staging.exowatt.com/"
+          },
+          "title": "STAGING",
+          "icon": "flask"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://app.exowatt.com/"
+          },
+          "title": "PROD",
+          "icon": "rocket"
+        }
+      ]
     },
     {
       "id": "operations",
@@ -51,19 +342,182 @@
       "icon": "activity",
       "color": "green",
       "summary": "O&M is about 60% of lifecycle labor value. Hive lens cleaning is the biggest single task.",
-      "goals": ["Define continued-ops goals"],
-      "pinned": ["space.home", "ops.board"]
+      "goals": [
+        "Define continued-ops goals"
+      ],
+      "pinned": [
+        "space.home"
+      ],
+      "bookmarks": [
+        {
+          "kind": "ops.board"
+        },
+        {
+          "kind": "emu.global"
+        },
+        {
+          "kind": "emu.twin"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://g-0000000000.grafana-workspace.us-east-1.amazonaws.com/d/cevhqpeqgi4n4e/lighthouse-pcu"
+          },
+          "title": "Grafana · Lighthouse PCU",
+          "icon": "chart-line"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://example-influxdb.us-east-1.timestream-influxdb.amazonaws.com:8086/"
+          },
+          "title": "InfluxDB",
+          "icon": "database",
+          "note": "Needs the tunnel"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://unifi.ui.com/"
+          },
+          "title": "UniFi Protect",
+          "icon": "shield"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://cloud-ems.dev.example.internal/"
+          },
+          "title": "Cloud EMS",
+          "icon": "cloud"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://console.aws.amazon.com/"
+          },
+          "title": "AWS console",
+          "icon": "cloud"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://app.exowatt.com/"
+          },
+          "title": "PROD",
+          "icon": "rocket"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/drone-inventory"
+          },
+          "title": "drone-inventory",
+          "icon": "github",
+          "note": "RFID inventory by drone"
+        }
+      ]
     },
     {
       "id": "dodo",
-      "name": "Dodo",
-      "short": "Dodo",
+      "name": "Simulations",
+      "short": "Sims",
       "lifecycle": null,
-      "icon": "bot",
+      "icon": "orbit",
       "color": "purple",
-      "summary": "The robots: DEXI-5 drones supervised by Jev, the Unitree Go2, and their sims.",
+      "summary": "Simulations of everything: the Isaac Sim line and P3 installs, DEXI-5 drone flight with Jev, the Unitree Go2, and the EMU twin.",
       "goals": [],
-      "pinned": ["space.home", "canvas"]
+      "pinned": [
+        "space.home"
+      ],
+      "bookmarks": [
+        {
+          "kind": "orb.studio"
+        },
+        {
+          "kind": "canvas",
+          "params": {
+            "doc": "dodo-board"
+          },
+          "title": "Dodo board"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/dodo-sim"
+          },
+          "title": "dodo-sim",
+          "icon": "github",
+          "note": "Isaac Sim and MuJoCo twins"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/drone-aircraft"
+          },
+          "title": "drone-aircraft",
+          "icon": "github"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/robot-dog"
+          },
+          "title": "robot-dog",
+          "icon": "github"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/dodo"
+          },
+          "title": "dodo",
+          "icon": "github"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://drone-simulator.apps.exowatt.com/"
+          },
+          "title": "Drone simulator",
+          "icon": "plane"
+        },
+        {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/omega-star"
+          },
+          "title": "omega-star",
+          "icon": "github",
+          "note": "This workspace"
+        }
+      ]
+    }
+  ],
+  "pinnedSites": [
+    {
+      "kind": "web",
+      "params": {
+        "url": "https://app.slack.com/client/T04RLDLMDB6"
+      },
+      "title": "Slack",
+      "icon": "message-square"
+    },
+    {
+      "kind": "web",
+      "params": {
+        "url": "https://mail.google.com/mail/u/0/#inbox"
+      },
+      "title": "Gmail",
+      "icon": "mail"
+    },
+    {
+      "kind": "web",
+      "params": {
+        "url": "https://calendar.google.com/calendar/u/0/r/week"
+      },
+      "title": "Calendar",
+      "icon": "calendar"
     }
   ]
 }

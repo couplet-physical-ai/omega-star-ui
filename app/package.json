@@ -5,16 +5,17 @@
   "type": "module",
   "description": "Omega Star: the ExoDyne workspace. Spaces for each lifecycle, our own pages in tabs.",
   "scripts": {
-    "predev": "node scripts/copy-occt.mjs",
+    "predev": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
     "dev": "vite --port 5288 --strictPort --host 127.0.0.1",
     "dev:web": "vite --port 5288 --strictPort --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
-    "predev:web": "node scripts/copy-occt.mjs",
-    "prebuild": "node scripts/copy-occt.mjs",
-    "pretest": "node scripts/copy-occt.mjs"
+    "predev:web": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "prebuild": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "pretest": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "build:webtab": "node scripts/build-webtab.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",
