@@ -2810,6 +2810,7 @@ dependencies = [
  "keyring",
  "omega-agent",
  "omega-core",
+ "omega-data",
  "omega-mcp",
  "serde",
  "serde_json",

@@ -23,10 +23,9 @@ use crate::Core;
 
 type Res<T> = Result<T, String>;
 
-/// What the commands reach: the agent, the Jev provider (already in the registry), the cloud.
+/// What the commands reach: the agent, the cloud (the Jev provider lives in the registry).
 pub struct AgentCore {
     pub agent: Arc<Agent>,
-    pub jev: Arc<JevProvider>,
     pub cloud: Arc<Cloud>,
     pub intel: Arc<Intel>,
     pub servers: Arc<Servers>,
@@ -189,7 +188,7 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<AgentCore> {
     let bridge = core.page_bridge();
 
     let jev = JevProvider::new(intel.clone(), bridge.clone(), drivers.clone(), host.clone());
-    tracker.registry().add(jev.clone());
+    tracker.registry().add(jev);
 
     let servers = Arc::new(Servers::new(dir));
     let tools: Arc<dyn ToolHost> = Arc::new(TrackerTools(tracker.clone()));
@@ -219,10 +218,10 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<AgentCore> {
     });
     // Dev only (`OMEGA_STAR_DEV_SEED=1`): `agent_seed` and `agent_pane` as MCP tools, so a script
     // can picture the pane without a model or a window to type in. Never on by default.
-    if std::env::var("OMEGA_STAR_DEV_SEED").map_or(false, |v| v == "1") {
+    if std::env::var("OMEGA_STAR_DEV_SEED").is_ok_and(|v| v == "1") {
         tracker.registry().add(Arc::new(DevSeed { agent: Arc::downgrade(&agent), app: app.clone() }));
     }
-    let out = Arc::new(AgentCore { agent, jev, cloud, intel, servers });
+    let out = Arc::new(AgentCore { agent, cloud, intel, servers });
     let a = out.agent.clone();
     tauri::async_runtime::spawn(async move {
         // Once the servers have answered, the pane's count is right.

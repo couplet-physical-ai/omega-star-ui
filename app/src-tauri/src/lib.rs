@@ -5,10 +5,14 @@
 //! [`Core`] also owns the settings (settings.json + the keychain, the `settings` event), the
 //! tool registry every agent goes through (session, settings, the page bridge, page tools),
 //! and the [`DriverTracker`] that wraps it (the `driver` event). See docs/agents.md.
+//!
+//! Omegastar (sign-in, the synced mirror, `os_*` commands and events) is [`omegastar`] over
+//! `crates/omega-data`. See docs/omegastar.md.
 
 mod agent;
 mod bridge;
 mod commands;
+mod omegastar;
 mod secrets;
 mod tools;
 
@@ -16,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
-use omega_core::settings::{known_secret, secret_flags, CloudSettings, SECRET_NAMES};
+use omega_core::settings::{known_secret, secret_flags, CloudSettings, OmegastarSettings, SECRET_NAMES};
 use omega_core::{apply, Catalog, Loaded, Op, OpError, Saver, Secrets, Session, Settings, SettingsStore, Store};
 use omega_mcp::{
     DriverTracker, McpConfig, McpServer, PageBridge, PageBridgeProvider, PageToolsProvider, SessionHost,
@@ -132,7 +136,8 @@ impl Core {
         self.secrets.clone()
     }
 
-    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`).
+    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`,
+    /// `omegastarToken`).
     pub fn secret(&self, name: &str) -> Option<String> {
         self.secrets.secret(name)
     }
@@ -168,10 +173,32 @@ impl Core {
         self.settings()
     }
 
+    /// Signing in to or out of Omegastar writes `omegastar` (not patchable from the UI or MCP).
+    pub fn set_omegastar(&self, omegastar: OmegastarSettings) -> Settings {
+        let (old, new) = {
+            let mut cur = self.settings.lock().unwrap();
+            let old = cur.clone();
+            cur.set_omegastar(omegastar);
+            (old, cur.clone())
+        };
+        self.settings_changed(&old, &new);
+        self.settings()
+    }
+
+    /// The Omegastar key, kept or forgotten by signing in and out (only omegastar.rs calls this).
+    fn set_omegastar_token(&self, value: Option<&str>) -> Result<(), String> {
+        self.secrets.set_secret(omega_data::TOKEN_SECRET, value)?;
+        self.emit_settings(&self.settings());
+        Ok(())
+    }
+
     /// `secret_set`: store or forget a secret, emit `settings`.
     pub fn set_secret(&self, name: &str, value: Option<&str>) -> Result<Settings, String> {
         if !known_secret(name) {
             return Err(format!("no secret {name}; secrets: {}", SECRET_NAMES.join(", ")));
+        }
+        if name == omega_data::TOKEN_SECRET {
+            return Err(format!("{name} is set by signing in to Omegastar (os_sign_in, or os_sign_in_key with a pasted key) and cleared by os_sign_out"));
         }
         self.secrets.set_secret(name, value)?;
         let s = self.settings();
@@ -337,6 +364,7 @@ pub fn run() {
             tauri::async_runtime::block_on(start_mcp(&core, &dir));
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
             app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
+            app.manage(omegastar::setup(app.handle(), &core, &dir)); // Omegastar: sign-in, the mirror
             app.manage(core);
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
@@ -387,6 +415,14 @@ pub fn run() {
             agent::cloud_unlink,
             agent::cloud_status,
             agent::cloud_refresh,
+            omegastar::os_status,
+            omegastar::os_sign_in,
+            omegastar::os_sign_in_key,
+            omegastar::os_sign_out,
+            omegastar::os_mirror,
+            omegastar::os_query,
+            omegastar::os_write,
+            omegastar::os_sync_now,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Omega Star");
@@ -400,6 +436,9 @@ pub fn run() {
                 if let Some(server) = core.mcp.lock().unwrap().take() {
                     server.shutdown();
                 }
+            }
+            if let Some(os) = app.try_state::<Arc<omega_data::OmegaData>>() {
+                os.shutdown();
             }
         }
     });
