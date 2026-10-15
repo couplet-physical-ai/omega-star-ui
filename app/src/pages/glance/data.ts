@@ -60,6 +60,7 @@ export interface RawEmsLink {
   id: string;
   serial_id: string;
   active: boolean;
+  ems_site_id?: string;
 }
 export interface RawInstall {
   serial_id: string;
@@ -107,6 +108,8 @@ export interface GlanceSnapshot {
   installs: RawInstall[];
   faults: RawFault[];
   connections: RawConnection[];
+  /** More runs exist than were read (the page cap): counts of them are lower bounds. */
+  connectionsTruncated?: boolean;
   agents: { id: string; name: string }[];
   audit: AuditWindow;
 }
@@ -147,7 +150,7 @@ export async function loadGlance(call: Call = omegastarCall, now = Date.now()): 
     list<RawInstall>("/api/v1/installed-assets"),
     list<RawFault>("/api/v1/faults", { status: "open" }),
     list<RawFault>("/api/v1/faults", { status: "acknowledged" }),
-    list<RawConnection>("/api/v1/connections"),
+    listPages<RawConnection>(call, "/api/v1/connections"),
     list<{ id: string; name: string }>("/api/v1/agents"),
     loadAudit(call, now),
   ]);
@@ -161,7 +164,8 @@ export async function loadGlance(call: Call = omegastarCall, now = Date.now()): 
     emsLinks,
     installs,
     faults: [...open, ...acked],
-    connections,
+    connections: connections.items,
+    connectionsTruncated: connections.truncated,
     agents,
     audit,
   };
@@ -344,7 +348,7 @@ export interface Attention {
 }
 
 /** At most three lines, each only when there is something to say. */
-export function attention(s: Pick<GlanceSnapshot, "faults" | "connections" | "sites">, us: Unit[], now: number): Attention[] {
+export function attention(s: Pick<GlanceSnapshot, "faults" | "connections" | "sites" | "connectionsTruncated">, us: Unit[], now: number): Attention[] {
   const out: Attention[] = [];
   const codes = new Map(s.sites.map((x) => [x.id, x.code]));
   const faults = [...s.faults].sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
@@ -365,7 +369,7 @@ export function attention(s: Pick<GlanceSnapshot, "faults" | "connections" | "si
     const sitesWith = new Set(pending.map((c) => c.site_id)).size;
     out.push({
       id: "specs",
-      text: `${plural(pending.length, "cable run")} waiting on electrical design for a cable spec`,
+      text: `${pending.length.toLocaleString("en-US")}${s.connectionsTruncated ? "+" : ""} cable run${pending.length === 1 ? "" : "s"} waiting on electrical design for a cable spec`,
       detail: sitesWith > 1 ? `across ${sitesWith} sites` : undefined,
       page: "deploy.connections",
     });
@@ -386,4 +390,20 @@ export function simLine(s: Pick<GlanceSnapshot, "faults" | "connections">, us: U
   if (simRecords === records) return `All data on this page is simulated${tags}.`;
   if (simRecords === 0) return null;
   return `${simRecords * 2 >= records ? "Mostly" : "Partly"} simulated: ${simUnits} of ${us.length.toLocaleString("en-US")} units are simulated parts${tags}.`;
+}
+
+// ---------- site live (the strip under the rail) ----------
+
+/** Units linked (EMS link, active) to sites no controller here answers for: "42 units link to SIM-EMU-…". */
+export function unreachableLinks(links: RawEmsLink[], reachable: string[]): { site: string; units: number }[] {
+  const by = new Map<string, number>();
+  for (const l of links) if (l.active && l.ems_site_id && !reachable.includes(l.ems_site_id)) by.set(l.ems_site_id, (by.get(l.ems_site_id) ?? 0) + 1);
+  return [...by].map(([site, units]) => ({ site, units })).sort((a, b) => b.units - a.units);
+}
+
+/** "site-exodyne-wiring · 12 of 12 units online · 296 kW · battery 100 % on average" */
+export function siteLiveLine(s: { site: string; units: number; online: number; kw: number; avgSoc: number | null }): string {
+  const parts = [`${s.online} of ${plural(s.units, "unit")} online`, `${s.kw.toLocaleString("en-US", { maximumFractionDigits: s.kw < 10 ? 1 : 0 })} kW`];
+  if (s.avgSoc !== null) parts.push(`battery ${Math.round(s.avgSoc)} % on average`);
+  return parts.join(" · ");
 }

@@ -121,3 +121,7 @@
 .wr-kit summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; }
 .wr-kit[open] summary svg { transform: rotate(90deg); }
 .wr-kit .wr-bom-table { margin: var(--s-2) 0; max-width: 520px; }
+.wr-node-open { cursor: pointer; }
+.wr-node-open rect { fill: var(--panel-2); stroke: var(--line-2); }
+.wr-node-open text { font-size: 9px; fill: var(--ink-2); text-anchor: middle; }
+.wr-node-open:hover rect { stroke: var(--accent); }

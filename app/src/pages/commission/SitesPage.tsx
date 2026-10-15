@@ -3,7 +3,7 @@
 // "Commission this unit" that opens the Commission page with its code.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, BookOpen, ChevronRight, Copy, MapPinned, RefreshCw, RotateCcw, ScanQrCode, Settings2 } from "lucide-react";
+import { AlertTriangle, BookOpen, ChevronRight, Copy, Cpu, MapPinned, RefreshCw, RotateCcw, ScanQrCode, Settings2 } from "lucide-react";
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import type { PageProps } from "../types";
@@ -296,7 +296,7 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
                               {isOpen && (
                                 <tr className="st-detail-row">
                                   <td colSpan={cols}>
-                                    <UnitDetail row={r} transport={t} onCommission={() => commission(r)} />
+                                    <UnitDetail row={r} transport={t} onCommission={() => commission(r)} onUnit={() => open({ kind: "deploy.unit", params: { serial: r.serial } })} />
                                   </td>
                                 </tr>
                               )}
@@ -331,7 +331,7 @@ function LastScan({ scan }: { scan: ProvisioningRow["lastScan"] }) {
   );
 }
 
-function UnitDetail({ row, transport, onCommission }: { row: ProvisioningRow; transport: ReturnType<typeof transportFor>; onCommission(): void }) {
+function UnitDetail({ row, transport, onCommission, onUnit }: { row: ProvisioningRow; transport: ReturnType<typeof transportFor>; onCommission(): void; onUnit(): void }) {
   const [label, setLabel] = useState<{ svg: string; source: string } | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
@@ -394,6 +394,11 @@ function UnitDetail({ row, transport, onCommission }: { row: ProvisioningRow; tr
           <button className="btn primary" disabled={!row.qr || row.status === "retired"} onClick={onCommission} aria-label={`Commission ${row.serial}`}>
             <ScanQrCode /> Commission this unit
           </button>
+          {row.serial !== "—" && (
+            <button className="btn" onClick={onUnit} aria-label={`Open unit ${row.serial}`}>
+              <Cpu /> Open unit
+            </button>
+          )}
           {row.qr && (
             <button className="btn ghost" onClick={() => void navigator.clipboard?.writeText(row.qr!).catch(() => {})}>
               <Copy /> Copy QR

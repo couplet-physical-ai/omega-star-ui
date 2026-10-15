@@ -184,3 +184,4 @@ div.ops-ref { margin: -2px 0 0 27px; }
 .ops-done-list .ops-src { width: 18px; height: 18px; }
 .ops-done-list .ops-src svg { width: 11px; height: 11px; }
 .ops-done-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.ops-unit { margin-right: auto; color: var(--ink-2); }

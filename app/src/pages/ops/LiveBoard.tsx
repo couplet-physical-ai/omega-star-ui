@@ -3,7 +3,7 @@
 // to a count). Cards lead with plain titles and a source icon; simulated work wears a small "sim"
 // tag, and many simulated builds fold into one card. Actions are Omegastar's lifecycle moves.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Bot, ChevronRight, Clock, FlaskConical, MapPin, RefreshCw, RotateCcw, Settings2, User, Wrench, Zap } from "lucide-react";
 import type { ConnectError } from "../../omega/connect";
 import type { Settings } from "../../omega/settings";
@@ -35,7 +35,10 @@ function ago(iso: string | null): string {
   return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export default function LiveBoard({ space, visible, settings }: PageProps & { settings: Settings | null }) {
+/** Opens the Unit page for a card's unit (the board's `open`, without threading it through every column). */
+const OpenUnit = createContext<(c: LiveCard) => void>(() => {});
+
+export default function LiveBoard({ space, visible, settings, open }: PageProps & { settings: Settings | null }) {
   const [cards, setCards] = useState<LiveCard[] | null>(null);
   const [error, setError] = useState<ConnectError | null>(null);
   const [loading, setLoading] = useState(false);
@@ -84,82 +87,93 @@ export default function LiveBoard({ space, visible, settings }: PageProps & { se
     }
   };
 
+  const openUnit = (c: LiveCard) => c.unit && open({ kind: "deploy.unit", params: c.unit });
   return (
-    <div className="page ops-board">
-      <div className="page-pad ops-pad">
-        <header className="page-head ops-head">
-          <div className="ops-head-text">
-            <div className="eyebrow">{space.name}</div>
-            <h1>O&amp;M board</h1>
-            <p className="sub">{cards ? boardSentence(shown) : "Faults and work orders from Omegastar."}</p>
-          </div>
-          <div className="ops-head-actions">
-            <span className="pill ok">Live · Omegastar {host}</span>
-            <button className="btn" onClick={() => setReloads((n) => n + 1)} aria-label="Refresh">
-              <RefreshCw className={loading ? "ops-spin" : undefined} /> Refresh
-            </button>
-          </div>
-        </header>
-
-        {error && (
-          <div className="ops-banner ops-live-error" role="alert">
-            <strong>{error.message}</strong>{" "}
-            <span className="muted">
-              {error.status ? `${error.status} · ` : ""}
-              {error.code}
-            </span>
-            {error.hint && <div>{error.hint}</div>}
-            <div className="ops-live-error-acts">
-              <button className="btn" onClick={() => setReloads((n) => n + 1)}>
-                <RotateCcw /> Retry
-              </button>
-              <button className="btn ghost" onClick={() => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }))}>
-                <Settings2 /> Settings › Connections
+    <OpenUnit.Provider value={openUnit}>
+      <div className="page ops-board">
+        <div className="page-pad ops-pad">
+          <header className="page-head ops-head">
+            <div className="ops-head-text">
+              <div className="eyebrow">{space.name}</div>
+              <h1>O&amp;M board</h1>
+              <p className="sub">{cards ? boardSentence(shown) : "Faults and work orders from Omegastar."}</p>
+            </div>
+            <div className="ops-head-actions">
+              <span className="pill ok">Live · Omegastar {host}</span>
+              <button className="btn" onClick={() => setReloads((n) => n + 1)} aria-label="Refresh">
+                <RefreshCw className={loading ? "ops-spin" : undefined} /> Refresh
               </button>
             </div>
-          </div>
-        )}
+          </header>
 
-        <div className="ops-filters">
-          <div className="ops-seg" role="group" aria-label="Show">
-            {(
-              [
-                ["", "All"],
-                ["fault", "Faults"],
-                ["work_order", "Work orders"],
-              ] as ["" | LiveCard["kind"], string][]
-            ).map(([v, label]) => (
-              <button key={v || "all"} className={`btn ghost${kind === v ? " on" : ""}`} aria-pressed={kind === v} onClick={() => setKind(v)}>
-                {label}
-              </button>
-            ))}
+          {error && (
+            <div className="ops-banner ops-live-error" role="alert">
+              <strong>{error.message}</strong>{" "}
+              <span className="muted">
+                {error.status ? `${error.status} · ` : ""}
+                {error.code}
+              </span>
+              {error.hint && <div>{error.hint}</div>}
+              <div className="ops-live-error-acts">
+                <button className="btn" onClick={() => setReloads((n) => n + 1)}>
+                  <RotateCcw /> Retry
+                </button>
+                <button className="btn ghost" onClick={() => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }))}>
+                  <Settings2 /> Settings › Connections
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="ops-filters">
+            <div className="ops-seg" role="group" aria-label="Show">
+              {(
+                [
+                  ["", "All"],
+                  ["fault", "Faults"],
+                  ["work_order", "Work orders"],
+                ] as ["" | LiveCard["kind"], string][]
+              ).map(([v, label]) => (
+                <button key={v || "all"} className={`btn ghost${kind === v ? " on" : ""}`} aria-pressed={kind === v} onClick={() => setKind(v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {sites.length > 1 && (
+              <label className="ops-filter">
+                <span className="eyebrow">Site</span>
+                <select className="field" aria-label="Filter by site" value={site} onChange={(e) => setSite(e.target.value)}>
+                  <option value="">All sites</option>
+                  {sites.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-          {sites.length > 1 && (
-            <label className="ops-filter">
-              <span className="eyebrow">Site</span>
-              <select className="field" aria-label="Filter by site" value={site} onChange={(e) => setSite(e.target.value)}>
-                <option value="">All sites</option>
-                {sites.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </label>
+
+          {cards === null && !error ? (
+            <div className="card muted">Loading faults and work orders…</div>
+          ) : (
+            <div className="ops-cols ops-cols-live">
+              <Column
+                title="Needs attention"
+                dot="planned"
+                cards={cols.attention}
+                empty="Nothing needs attention"
+                busy={busy}
+                actError={actError}
+                onAct={act}
+              />
+              <Column title="In progress" dot="in_progress" cards={cols.inProgress} empty="Nothing in progress" busy={busy} actError={actError} onAct={act} />
+              <Done cards={cols.done} />
+            </div>
           )}
         </div>
-
-        {cards === null && !error ? (
-          <div className="card muted">Loading faults and work orders…</div>
-        ) : (
-          <div className="ops-cols ops-cols-live">
-            <Column title="Needs attention" dot="planned" cards={cols.attention} empty="Nothing needs attention" busy={busy} actError={actError} onAct={act} />
-            <Column title="In progress" dot="in_progress" cards={cols.inProgress} empty="Nothing in progress" busy={busy} actError={actError} onAct={act} />
-            <Done cards={cols.done} />
-          </div>
-        )}
       </div>
-    </div>
+    </OpenUnit.Provider>
   );
 }
 
@@ -281,6 +295,7 @@ function SourceIcon({ card }: { card: LiveCard }) {
 }
 
 function Card({ card, busy, error, onAct }: { card: LiveCard; busy: boolean; error: ConnectError | null; onAct(a: LiveAction): void }) {
+  const openUnit = useContext(OpenUnit);
   return (
     <article
       className={`ops-card ops-live${card.status === "acknowledged" ? " acked" : ""}`}
@@ -315,8 +330,13 @@ function Card({ card, busy, error, onAct }: { card: LiveCard; busy: boolean; err
         )}
       </div>
       {card.ref && <div className="ops-ref">{card.ref}</div>}
-      {card.actions.length > 0 && (
+      {(card.actions.length > 0 || card.unit) && (
         <div className="ops-live-acts">
+          {card.unit && (
+            <button className="btn ghost ops-unit" onClick={() => openUnit(card)} aria-label={`Open the unit for ${card.title}`}>
+              Unit ↗
+            </button>
+          )}
           {card.actions.map((a) => (
             <button key={a.verb} className="btn" disabled={busy} onClick={() => onAct(a)} aria-label={`${a.label} ${card.title}`}>
               {a.label}

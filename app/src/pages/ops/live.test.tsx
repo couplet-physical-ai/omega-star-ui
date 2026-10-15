@@ -96,6 +96,7 @@ describe("faults and work orders → cards", () => {
 
 describe("the board's columns and words", () => {
   const card = (over: Partial<LiveCard>): LiveCard => ({
+    unit: null,
     id: "x",
     kind: "work_order",
     rawId: "x",

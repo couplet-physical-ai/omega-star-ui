@@ -43,7 +43,7 @@ const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const ids = (s: string | undefined) => new Set((s ?? "").split(",").filter(Boolean));
 const toggle = (set: Set<string>, id: string) => [...(set.has(id) ? [...set].filter((x) => x !== id) : [...set, id])].join(",");
 
-export default function WiringPage({ tab, space, setParams, visible }: PageProps) {
+export default function WiringPage({ tab, space, setParams, open, visible }: PageProps) {
   const [settings] = useSettings();
   const mode = wiringMode(settings);
   const call = mode === "live" ? omegastarCall : demoCall;
@@ -163,6 +163,7 @@ export default function WiringPage({ tab, space, setParams, visible }: PageProps
                     onSelect={select}
                     onToggle={(id) => setParams({ open: toggle(expanded, id) })}
                     onCollapse={() => setParams({ open: "" })}
+                    onUnit={(fl) => open({ kind: "deploy.unit", params: { fl } })}
                   />
                   {selected && <Inspector row={selected} onClose={() => setParams({ conn: "" })} />}
                   <RunsTable
@@ -272,9 +273,10 @@ interface DiagramProps {
   onSelect(id: string): void;
   onToggle(nodeId: string): void;
   onCollapse(): void;
+  onUnit(flId: string): void;
 }
 
-function Diagram({ graph, rows, all, plane, selected, onPlane, onSelect, onToggle, onCollapse }: DiagramProps) {
+function Diagram({ graph, rows, all, plane, selected, onPlane, onSelect, onToggle, onCollapse, onUnit }: DiagramProps) {
   const [tip, setTip] = useState<Tip | null>(null);
   const [node, setNode] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -346,7 +348,7 @@ function Diagram({ graph, rows, all, plane, selected, onPlane, onSelect, onToggl
             </g>
             <g className="wr-nodes">
               {graph.nodes.map((n) => (
-                <NodeBox key={n.id} n={n} dim={dim && !near.has(n.id)} onHover={setNode} onToggle={onToggle} />
+                <NodeBox key={n.id} n={n} dim={dim && !near.has(n.id)} onHover={setNode} onToggle={onToggle} onUnit={onUnit} />
               ))}
             </g>
           </svg>
@@ -358,7 +360,21 @@ function Diagram({ graph, rows, all, plane, selected, onPlane, onSelect, onToggl
   );
 }
 
-function NodeBox({ n, dim, onHover, onToggle }: { n: GNode; dim: boolean; onHover(id: string | null): void; onToggle(id: string): void }) {
+const isUnit = (n: GNode) => n.kind === "slot" || n.kind === "p3_slot";
+
+function NodeBox({
+  n,
+  dim,
+  onHover,
+  onToggle,
+  onUnit,
+}: {
+  n: GNode;
+  dim: boolean;
+  onHover(id: string | null): void;
+  onToggle(id: string): void;
+  onUnit(flId: string): void;
+}) {
   const badge = n.members > 1 ? `${n.members} units` : n.inner > 0 ? `${n.inner} run${n.inner === 1 ? "" : "s"}` : null;
   const clickable = n.expandable || n.expanded;
   const name = n.name.length > (badge ? 15 : 22) ? `${n.name.slice(0, badge ? 14 : 21)}…` : n.name;
@@ -368,7 +384,7 @@ function NodeBox({ n, dim, onHover, onToggle }: { n: GNode; dim: boolean; onHove
       transform={`translate(${n.x} ${n.y - NODE_H / 2})`}
       onMouseEnter={() => onHover(n.id)}
       onMouseLeave={() => onHover(null)}
-      onClick={() => clickable && onToggle(n.id)}
+      onClick={() => (clickable ? onToggle(n.id) : isUnit(n) && onUnit(n.id))}
     >
       <title>{`${n.name}\n${n.code}${n.expandable ? "\nClick to open" : n.expanded ? "\nClick to fold" : ""}`}</title>
       <rect width={NODE_W} height={NODE_H} rx={6} />
@@ -378,8 +394,17 @@ function NodeBox({ n, dim, onHover, onToggle }: { n: GNode; dim: boolean; onHove
       <text className="wr-node-code" x={9} y={26}>
         {n.short.length > 24 ? `${n.short.slice(0, 23)}…` : n.short}
       </text>
+      {isUnit(n) && (
+        <g className="wr-node-open" transform={`translate(${NODE_W - 16} 3)`} onClick={(e) => (e.stopPropagation(), onUnit(n.id))}>
+          <title>Open this unit</title>
+          <rect width={13} height={13} rx={3} />
+          <text x={6.5} y={10}>
+            ↗
+          </text>
+        </g>
+      )}
       {badge && (
-        <g transform={`translate(${NODE_W - 8} ${NODE_H / 2})`}>
+        <g transform={`translate(${NODE_W - (isUnit(n) ? 20 : 8)} ${NODE_H / 2 + 3})`}>
           <text className="wr-node-badge" textAnchor="end" y={4}>
             {badge}
             {n.expandable ? " ›" : ""}

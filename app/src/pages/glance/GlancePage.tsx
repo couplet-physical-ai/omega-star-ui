@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, Gauge, RefreshCw, RotateCcw, Settings2 } from "lucide-react";
 import { useSettings } from "../../shell/agent/store";
-import { asConnectError, type ConnectError } from "../../omega/connect";
+import { asConnectError, reachableEmsSites, type ConnectError } from "../../omega/connect";
+import { emsCall, siteLive, type SiteLive } from "../unit/data";
 import { omegastarHost } from "../sheets/inventory/omegastar";
 import { wiringMode } from "../wiring/data";
 import type { PageProps } from "../types";
@@ -17,7 +18,11 @@ import {
   lifecycleSentence,
   loadGlance,
   omegastarCall,
+  plural,
   simLine,
+  siteLiveLine,
+  unreachableLinks,
+  type RawEmsLink,
   stageCounts,
   units,
   type GlanceSnapshot,
@@ -79,6 +84,25 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
   const feeds = useMemo(() => (snap ? feedStats(snap.data, snap.now) : null), [snap]);
   const lines = useMemo(() => (snap ? attention(snap.data, us, snap.now) : []), [snap, us]);
   const sim = useMemo(() => (snap ? simLine(snap.data, us) : null), [snap, us]);
+  const [sites, setSites] = useState<{ live: (SiteLive | { site: string; error: string })[]; reachable: string[] } | null>(null);
+  useEffect(() => {
+    if (mode !== "live") return setSites(null);
+    let alive = true;
+    reachableEmsSites()
+      .then((ids) =>
+        Promise.all(ids.map((id) => siteLive(emsCall, id).catch((e) => ({ site: id, error: asConnectError(e).message })))).then((live) => ({
+          live,
+          reachable: ids,
+        })),
+      )
+      .then(
+        (s) => alive && setSites(s),
+        () => alive && setSites({ live: [], reachable: [] }),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [mode, reloads, conn]);
 
   return (
     <div className="page gl">
@@ -134,7 +158,15 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
           ) : (
             <>
               <Rail units={us} stage={stage} onStage={(s) => setParams({ stage: stage === s ? "" : (s ?? "") })} />
-              {stage && <StageUnits stage={stage} units={us.filter((u) => u.stage === stage)} onOpen={() => open({ kind: STAGE_PAGE[stage] })} />}
+              {stage && (
+                <StageUnits
+                  stage={stage}
+                  units={us.filter((u) => u.stage === stage)}
+                  onOpen={() => open({ kind: STAGE_PAGE[stage] })}
+                  onUnit={(u) => open({ kind: "deploy.unit", params: { serial: u.serial } })}
+                />
+              )}
+              {sites && <SiteStrip sites={sites} links={snap.data.emsLinks} onUnit={(system, ems) => open({ kind: "deploy.unit", params: { system, ems } })} />}
               {lines.length > 0 && (
                 <section className="card gl-attn" aria-label="Needs attention">
                   <h2>Needs attention</h2>
@@ -194,7 +226,7 @@ function Rail({ units: us, stage, onStage }: { units: Unit[]; stage: Stage | nul
   );
 }
 
-function StageUnits({ stage, units: us, onOpen }: { stage: Stage; units: Unit[]; onOpen(): void }) {
+function StageUnits({ stage, units: us, onOpen, onUnit }: { stage: Stage; units: Unit[]; onOpen(): void; onUnit(u: Unit): void }) {
   const s = STAGES.find((x) => x.id === stage)!;
   const shown = [...us].sort((a, b) => a.serial.localeCompare(b.serial, undefined, { numeric: true })).slice(0, 60);
   return (
@@ -213,9 +245,10 @@ function StageUnits({ stage, units: us, onOpen }: { stage: Stage; units: Unit[];
         <ul className="gl-unit-list">
           {shown.map((u) => (
             <li key={u.id}>
-              <span className="gl-unit-serial">{u.serial}</span>
-              <span className="muted">{u.site ? u.site.name : "no site yet"}</span>
-              {u.site && <span className="gl-code">{u.site.code}</span>}
+              <button className="gl-unit" onClick={() => onUnit(u)} title={`Open unit ${u.serial}`}>
+                <span className="gl-unit-serial">{u.serial}</span>
+                <span className="muted">{u.site ? u.site.name : "no site yet"}</span>
+              </button>
             </li>
           ))}
           {us.length > shown.length && <li className="muted">and {us.length - shown.length} more</li>}
@@ -274,6 +307,55 @@ function Feeds({ feeds, now, onOpen }: { feeds: ReturnType<typeof feedStats>; no
       </table>
       {feeds.others.length > 0 && <p className="gl-others muted">Also writing: {feeds.others.map((o) => `${o.name} (${o.lastHour})`).join(", ")}.</p>}
       {feeds.truncated && <p className="gl-others muted">The log moved faster than this page reads: counts with + are at least that many.</p>}
+    </section>
+  );
+}
+
+/** One line per site EMS this window reaches: units online, power, battery and the controller's policy in its own words. */
+function SiteStrip({
+  sites,
+  links,
+  onUnit,
+}: {
+  sites: { live: (SiteLive | { site: string; error: string })[]; reachable: string[] };
+  links: RawEmsLink[];
+  onUnit(system: string, ems: string): void;
+}) {
+  const away = unreachableLinks(links, sites.reachable);
+  if (!sites.live.length && !away.length) return null;
+  return (
+    <section className="card gl-sites" aria-label="Site live">
+      <h2>Site live</h2>
+      <ul>
+        {sites.live.map((s) =>
+          "error" in s ? (
+            <li key={s.site}>
+              <span className="gl-site-id">{s.site}</span>
+              <span className="muted">didn't answer: {s.error}</span>
+            </li>
+          ) : (
+            <li key={s.site}>
+              <span className="gl-site-id">{s.site}</span>
+              <span>{siteLiveLine(s)}</span>
+              {s.headline && <span className="gl-site-policy muted">{s.headline}</span>}
+              {s.systems.length > 0 && (
+                <span className="gl-site-units">
+                  {s.systems.map((id) => (
+                    <button key={id} className="gl-chip" onClick={() => onUnit(id, s.site)} title={`Open ${id}`}>
+                      {id.replace(/^p3-/, "")}
+                    </button>
+                  ))}
+                </span>
+              )}
+            </li>
+          ),
+        )}
+      </ul>
+      {away.map((a) => (
+        <p key={a.site} className="gl-others muted">
+          {plural(a.units, "unit")} link to {a.site}, which has no controller reachable from here.
+        </p>
+      ))}
     </section>
   );
 }

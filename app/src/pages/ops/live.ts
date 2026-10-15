@@ -83,6 +83,8 @@ export interface LiveCard {
   ref: string | null;
   /** Raised by a simulation (a scenario tag, source sim, or a simulated work order). */
   sim: boolean;
+  /** The unit it is about, for the Unit page: its serial id, else its slot. */
+  unit: { serial: string } | { fl: string } | null;
   column: Status;
   /** Omegastar's own status (open, acknowledged, closed; open, in_progress, complete). */
   status: string;
@@ -153,6 +155,7 @@ function faultCard(f: RawFault, s: LiveSnapshot): LiveCard {
     title: f.title,
     ref: f.code,
     sim: !!f.scenario || f.source === "sim",
+    unit: f.serial_id ? { serial: f.serial_id } : f.functional_location_id ? { fl: f.functional_location_id } : null,
     column: FAULT_COLUMN[f.status] ?? "planned",
     status: f.status,
     site: site?.code ?? null,
@@ -181,6 +184,7 @@ function workOrderCard(w: RawWorkOrder): LiveCard {
     rawId: w.id,
     title: workOrderTitle(w),
     ref: w.wo_number,
+    unit: w.serial_id ? { serial: w.serial_id } : null,
     sim: /simulated/i.test(w.notes) || /-SIM-/.test(w.wo_number),
     column: WO_COLUMN[w.status] ?? "planned",
     status: w.status,

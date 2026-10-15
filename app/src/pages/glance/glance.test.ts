@@ -202,6 +202,7 @@ describe("needs attention and the simulated line", () => {
     expect(a[0].detail).toBe("Newest: Lens soiling at SITE-A, 2 min ago");
     expect(a.map((x) => x.page)).toEqual(["ops.board", "deploy.sites", "deploy.connections"]);
     expect(attention({ ...s, faults: [], connections: [] }, [], DEMO_NOW)).toEqual([]);
+    expect(attention({ ...s, connectionsTruncated: true }, [], DEMO_NOW)[1].text).toBe("1+ cable run waiting on electrical design for a cable spec");
     expect(simLine(s, us)).toBe("Mostly simulated: 1 of 1 units are simulated parts (scenarios: dodo-sim/X04R1, x).");
     expect(simLine({ faults: [s.faults[1]], connections: [s.connections[0]] }, us)).toBe("All data on this page is simulated (scenarios: dodo-sim/X04R1, x).");
   });
