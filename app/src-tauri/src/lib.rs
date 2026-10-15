@@ -20,6 +20,7 @@ mod canvas_ws;
 mod commands;
 mod connections;
 mod deep_link;
+mod favicons; // site icons for web rows: favicon_for, the on-disk cache, what web tabs report
 mod omegastar;
 mod glass;
 mod secrets;
@@ -425,6 +426,8 @@ pub fn run() {
                 }
             });
             app.manage(core);
+            let icons = app.path().app_cache_dir().unwrap_or_else(|_| dir.join("cache")).join("favicons");
+            app.manage(favicons::Favicons::new(icons, Some(app.handle().clone()))); // site icons (favicon_for)
             app.manage(webtabs::WebTabs::new(app.handle().clone(), dir.clone())); // web tabs (child webviews)
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             app.manage(canvas_ws::CanvasSockets::new()); // canvas rooms (pages/canvas)
@@ -513,6 +516,7 @@ pub fn run() {
             webtabs::webtab_cover,
             webtabs::webtab_status,
             webtabs::webtab_op,
+            favicons::favicon_for,
             vault::vault_status,
             vault::vault_list,
             vault::vault_delete,

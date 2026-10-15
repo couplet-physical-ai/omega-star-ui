@@ -16,6 +16,8 @@ import {
   pagesFor, progress, removeGoal, ROBOTS, seedGoals, shortDate, SIM_BOXES, SO_FAR, toggleGoal, WHY_US,
   type GoalsDoc, type HomeLink,
 } from "./home";
+import { SiteIcon } from "../../shell/Favicon";
+import { siteKey } from "../../shell/favicons";
 import "./SpaceHome.css";
 
 export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
@@ -106,7 +108,13 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
                   {info.links.map((l) => (
                     <li key={l.label}>
                       <button className="home-link" onClick={() => openLink(l)} title={l.url}>
-                        {l.kind === "repo" ? <FolderGit2 size={16} aria-hidden /> : <Globe size={16} aria-hidden />}
+                        {!l.page && siteKey(l.url) ? (
+                          <SiteIcon url={l.url} label={l.label} size={16} className="home-link-site" />
+                        ) : l.kind === "repo" ? (
+                          <FolderGit2 size={16} aria-hidden />
+                        ) : (
+                          <Globe size={16} aria-hidden />
+                        )}
                         <span className="home-link-text">
                           <span className="home-link-label">{l.label}</span>
                           <span className="muted">{l.note}</span>

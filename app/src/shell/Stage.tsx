@@ -4,8 +4,7 @@ import type { Session, Space, Tab } from "../omega";
 import { pages } from "../pages/registry";
 import { asset } from "../omega/platform";
 import type { PageProps } from "../pages/types";
-import { Icon } from "./Icon";
-import { iconForTab } from "./pageMeta";
+import { TabGlyph } from "./Favicon";
 import { activeSpace, modKey } from "./session";
 import type { Actions } from "./actions";
 import "./stage.css";
@@ -172,7 +171,7 @@ export function Stage({ session, actions }: { session: Session; actions: Actions
           >
             {split && slot && (
               <div className="pane-head">
-                <Icon name={iconForTab(tab)} size={13} />
+                <TabGlyph tab={tab} size={13} className="pane-icon" />
                 <span className="pane-title">{tab.title}</span>
                 <button className="pane-x" title={`Close the split (${modKey}\\)`} aria-label="Close the split" onClick={() => actions.call("split_set", { space: sp.id })}>
                   <X size={13} />

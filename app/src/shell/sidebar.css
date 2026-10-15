@@ -142,8 +142,11 @@
   flex: none; width: 5px; height: 5px; border-radius: 50%; margin-right: 8px;
   background: color-mix(in srgb, var(--ink) 35%, transparent);
 }
-.tab.bm.site:not(.on):not(:hover) .ti { opacity: 0.75; }
-.ti.favicon { width: 15px; height: 15px; border-radius: 3px; object-fit: contain; flex: none; }
+.tab.bm.site:not(.on):not(:hover) .ti:not(.site-icon) { opacity: 0.75; }
+/* A real website's own icon (or its monogram, ./favicon.css): its true colours at full opacity.
+   Kept out of the dimming/tinting .ti rules (opacity 0.9 on rows, 0.75 on idle site bookmarks),
+   which let the row's tinted glass show through and made favicons look washed out and off-colour. */
+.tab .ti.site-icon { opacity: 1; }
 
 /* under the hairline: Copper's quiet New Tab / New Easel rows */
 .sidebar .below-line {
@@ -200,8 +203,8 @@
 }
 .split-mark::after { content: ""; position: absolute; left: 3.5px; top: -1px; bottom: -1px; width: 1.5px; background: currentColor; }
 .tab:hover .split-mark, .tab.on .split-mark { display: none; }
-.tab .ti { flex: none; opacity: 0.9; }
-.tab.on .ti { color: color-mix(in srgb, var(--tint) 75%, var(--ink)); opacity: 1; }
+.tab .ti:not(.site-icon) { flex: none; opacity: 0.9; }
+.tab.on .ti:not(.site-icon) { color: color-mix(in srgb, var(--tint) 75%, var(--ink)); opacity: 1; }
 .tab .tt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab .tx {
   width: 22px; height: 22px; flex: none; border-radius: var(--r-sm); border: 0; background: transparent;

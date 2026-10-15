@@ -3,7 +3,7 @@ import { ChevronDown, Plus, Search, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
-import { iconForTab } from "./pageMeta";
+import { TabGlyph } from "./Favicon";
 import { activeSpace, isMac, modKey, orderedTabs } from "./session";
 import type { Actions } from "./actions";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
@@ -26,7 +26,7 @@ const RowTab = memo(function RowTab({
       onAuxClick={(e) => e.button === 1 && actions.call("tab_close", { id: tab.id })}
       onContextMenu={(e) => onContextMenu(tab, e)}
     >
-      <Icon name={iconForTab(tab)} size={15} className="ti" />
+      <TabGlyph tab={tab} />
       <span className="tt">{tab.title}</span>
       <button
         className="tx"

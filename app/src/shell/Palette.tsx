@@ -10,6 +10,7 @@ import { ENTITIES, words } from "../pages/entity/kinds";
 import { openRecord } from "../pages/entity/open";
 import { useRecordSearch, type RecordHit } from "../pages/entity/search";
 import { Icon } from "./Icon";
+import { SiteIcon } from "./Favicon";
 import { iconForTab } from "./pageMeta";
 import { activeSpace, modKey } from "./session";
 import type { Actions, PaletteMode } from "./actions";
@@ -23,6 +24,8 @@ export interface Command {
   icon: string;
   /** Drawn instead of `icon` (records use their kind's icon). */
   iconNode?: ReactNode;
+  /** A real website's address: the row shows the site's own icon instead of `icon`. */
+  site?: string;
   group: "Tabs" | "Pages" | "Apps" | "Spaces" | "Commands" | "Records";
   run(): void;
 }
@@ -105,7 +108,7 @@ const Row = memo(function Row({
       onMouseMove={() => onHover(i)}
       onClick={() => onRun(c)}
     >
-      <span className="pal-icon">{c.iconNode ?? <Icon name={c.icon} size={15} />}</span>
+      <span className="pal-icon">{c.iconNode ?? (c.site ? <SiteIcon url={c.site} size={15} className="" /> : <Icon name={c.icon} size={15} />)}</span>
       <span className="pal-title">
         <Marked text={c.title} hits={hits} />
       </span>
@@ -303,6 +306,7 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
         title: t.title,
         hint: s.id === sp.id ? "Switch to tab" : s.name,
         icon: iconForTab(t),
+        site: t.page.kind === "web" ? t.page.params?.url : undefined,
         group: "Tabs",
         run: () => c("tab_select", { id }),
       });
