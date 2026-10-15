@@ -209,7 +209,7 @@ function WriteError({ message, onRetry, onDismiss }: { message: string; onRetry(
 function tuesdayNote(t: ReturnType<typeof useTuesdayStatus>, sample: boolean): string | null {
   if (sample) return null;
   if (!t?.enabled) return "Tuesday not connected: planned work appears once the server links it";
-  return t.identity === "delegated" ? null : "Tuesday is read-only here: status changes happen in Tuesday";
+  return t.identity === "delegated" ? null : "Tuesday cards are read-only here";
 }
 
 function SummaryStrip({ summary, tuesday, sample }: { summary: ReturnType<typeof summarise>; tuesday: ReturnType<typeof useTuesdayStatus>; sample: boolean }) {
@@ -293,7 +293,7 @@ function HealthyRow({ lane }: { lane: Lane }) {
     <div className="ops-lane healthy" role="row">
       <LaneHead lane={lane} />
       <div className="ops-healthy-note" role="cell">
-        <CircleCheck aria-hidden /> Healthy: no open faults or NCRs, nothing planned in Tuesday.
+        <CircleCheck aria-hidden /> Healthy · no open faults or NCRs, nothing planned.
       </div>
     </div>
   );

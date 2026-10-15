@@ -99,7 +99,7 @@ describe("OpsBoard", () => {
     render(<OpsBoard {...props()} />);
     await screen.findByText("Lens cleaning");
     expect(within(card(/Tuesday O&M/)).queryByRole("button", { name: "Start" })).toBeNull();
-    expect(await screen.findByText(/Tuesday is read-only here/)).toBeTruthy();
+    expect(await screen.findByText(/Tuesday cards are read-only here/)).toBeTruthy();
     cleanup();
     clearQueries();
     tuesday = { enabled: true, identity: "delegated", tuesday_web_url: "https://tuesday.test" };
