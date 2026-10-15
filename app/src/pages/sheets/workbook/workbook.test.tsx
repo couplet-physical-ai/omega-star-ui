@@ -120,7 +120,8 @@ describe("ManufacturingSheet", () => {
     const { container } = render(<ManufacturingSheet {...props} />);
     await screen.findByText("P3 build plan — Hondo phase 2");
     expect(screen.getByRole("tab", { name: /P3 build plan/ })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /Traveler/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /^Traveler/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Live: Traveler" })).toBeTruthy();
     // G5 = 1 × 12
     const nums = [...container.querySelectorAll(".gc-cell.num")].map((c) => c.textContent);
     expect(nums).toContain("$18,400.00");

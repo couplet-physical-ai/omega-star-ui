@@ -1,568 +1,295 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Plus, Trash2, X } from "lucide-react";
+// procurement.orders, Inbound & receiving: Omegastar lots by NetSuite PO reference, with Receive /
+// Release / Quarantine through the lot endpoints (optimistic). Purchasing stays in NetSuite / Zip.
+
+import { useCallback, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, Download, PackageCheck, Search } from "lucide-react";
+import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
+import { useLookup, useRow, useTable, type Lot, type Part } from "../../omega/data";
 import type { PageProps } from "../types";
-import { debounce, store } from "../../omega/store";
-import { useStoreReload } from "../../omega/storeEvents";
+import { DataTable, type Column } from "./live/DataTable";
+import { csvOf, entityPage, fmtDate, fmtQty, relTime } from "./live/format";
+import { LotPanel, StagePill } from "./orders/LotPanel";
+import { PoPanel } from "./orders/PoPanel";
 import {
-  ALL_STATUSES,
-  STAGES,
-  STATUS_LABEL,
-  advance,
-  canReject,
-  createRequest,
-  displayId,
-  fmtDate,
-  fmtStamp,
-  fmtUsd,
-  fmtUsdShort,
-  lineTotal,
-  matchesQuery,
-  nextStatus,
-  orderTotal,
-  reject,
-  rejectLabel,
-  sortOrders,
-  stageSummary,
-  validateRequest,
-  type FormErrors,
-  type Order,
-  type SortKey,
-  type Status,
+  ACTION_LABEL,
+  ACTIONS,
+  CHIP_STAGES,
+  countStages,
+  EXPORT_WIDTHS,
+  filterLots,
+  flatten,
+  groupByPo,
+  NO_FILTER,
+  STAGE_LABEL,
+  STAGE_TONE,
+  suppliersOf,
+  toTable,
+  type LotAction,
+  type OrdersFilter,
+  type OrdersRow,
+  type PoGroup,
 } from "./orders/model";
-import { SAMPLE_PROJECTS, SAMPLE_VENDORS, sampleOrders } from "./orders/sample";
+import { saveFile } from "./workbook/files";
+import { encodeCsv, tableToXlsx } from "./workbook/xlsx";
 import "./OrdersPage.css";
 
-const PILL: Record<Status, string> = {
-  pr: "",
-  approved: "warn",
-  po: "accent",
-  received: "ok",
-  closed: "",
-  rejected: "bad",
-};
+type Open = PageProps["open"];
+type LotRow = Extract<OrdersRow, { kind: "lot" }>;
+const lotOf = (r: OrdersRow) => (r as LotRow).lot;
+const byId = (p: Part) => p.id;
 
-function StatusPill({ status }: { status: Status }) {
-  return <span className={`pill ${PILL[status]}`.trim()}>{STATUS_LABEL[status]}</span>;
+function lotColumns(open: Open, parts: Map<string, Part>, act: (lot: Lot, a: LotAction) => void): Column<OrdersRow>[] {
+  return [
+    {
+      key: "lot",
+      label: "Lot",
+      width: "minmax(150px, 0.9fr)",
+      cell: (r) => (
+        <button type="button" className="lt-link mono ord-lot" onClick={(e) => (e.stopPropagation(), open(entityPage("lot", lotOf(r).id)))}>
+          {lotOf(r).lot_code}
+        </button>
+      ),
+    },
+    { key: "part", label: "Part", width: "minmax(220px, 1.5fr)", cell: (r) => <PartCell part={parts.get(lotOf(r).part_id)} open={open} /> },
+    { key: "supplier", label: "Supplier", width: "minmax(130px, 0.8fr)", cell: (r) => lotOf(r).supplier ?? <span className="muted">—</span> },
+    { key: "slot", label: "Supplier lot", width: "120px", cell: (r) => <span className="mono muted">{lotOf(r).supplier_lot ?? "—"}</span> },
+    { key: "qty", label: "Qty", width: "80px", num: true, cell: (r) => fmtQty(Number(lotOf(r).qty_received)) },
+    { key: "received", label: "Received", width: "110px", cell: (r) => <span className="muted">{fmtDate(lotOf(r).received_at)}</span> },
+    { key: "stage", label: "Stage", width: "112px", cell: (r) => <StagePill lot={lotOf(r)} /> },
+    { key: "act", label: "", width: "190px", cell: (r) => <RowActions lot={lotOf(r)} act={act} /> },
+  ];
 }
 
-/** Local wall-clock time as yyyy-mm-ddThh:mm:00 (matches the sample timestamps). */
-function nowIso(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
-}
-
-const COLUMNS: { key: SortKey; label: string; right?: boolean }[] = [
-  { key: "id", label: "ID" },
-  { key: "title", label: "Request" },
-  { key: "vendor", label: "Vendor" },
-  { key: "amount", label: "Amount", right: true },
-  { key: "requester", label: "Requester" },
-  { key: "needBy", label: "Need by" },
-  { key: "status", label: "Status" },
-];
-
-export default function OrdersPage({ tab, setParams }: PageProps) {
-  const storeKey = `procurement.orders/${tab.id}`;
-  const [orders, setOrders] = useState<Order[] | null>(null);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Status | "all">("all");
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "id", dir: -1 });
-  const [selected, setSelected] = useState<string | null>(tab.page.params?.selected ?? null);
-  const [creating, setCreating] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const [reload, setReload] = useState(0);
-
-  // load (seed when absent)
-  useEffect(() => {
-    let live = true;
-    store
-      .get<Order[]>(storeKey)
-      .catch(() => undefined)
-      .then((v) => {
-        if (live) setOrders(Array.isArray(v) && v.length > 0 ? v : sampleOrders());
-      });
-    return () => {
-      live = false;
-    };
-  }, [storeKey, reload]);
-
-  // debounced autosave, flushed on unmount
-  const save = useMemo(
-    () => debounce((list: Order[]) => void Promise.resolve(store.set(storeKey, list)).catch(() => undefined), 400),
-    [storeKey],
+function PartCell({ part, open }: { part: Part | undefined; open: Open }) {
+  if (!part) return <span className="muted">Unknown part</span>;
+  return (
+    <span className="ord-part">
+      <button type="button" className="lt-link mono" onClick={(e) => (e.stopPropagation(), open(entityPage("part", part.id)))}>
+        {part.part_number}
+      </button>
+      <span className="muted">{part.name}</span>
+    </span>
   );
-  useEffect(() => {
-    if (orders) save(orders);
-  }, [orders, save]);
-  useEffect(() => () => save.flush(), [save]);
-  // A page tool or another window changed the orders: drop our pending save and read them again.
-  useStoreReload(storeKey, () => {
-    save.cancel?.();
-    setReload((n) => n + 1);
-  });
+}
 
+function RowActions({ lot, act }: { lot: Lot; act: (lot: Lot, a: LotAction) => void }) {
+  return (
+    <span className="ord-row-acts">
+      {(ACTIONS[lot.status] ?? []).map((a) => (
+        <button key={a} type="button" className="btn ghost" onClick={(e) => (e.stopPropagation(), act(lot, a))}>
+          {ACTION_LABEL[a]}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function PoHeader({ g, collapsed, toggle }: { g: PoGroup; collapsed: boolean; toggle(): void }) {
+  return (
+    <>
+      <button type="button" className="btn icon ghost ord-chev" aria-label={collapsed ? `Expand ${g.key}` : `Collapse ${g.key}`} aria-expanded={!collapsed} onClick={(e) => (e.stopPropagation(), toggle())}>
+        {collapsed ? <ChevronRight aria-hidden /> : <ChevronDown aria-hidden />}
+      </button>
+      <b className="mono ord-po">{g.po ?? "No PO ref"}</b>
+      <span className="ord-sup">{g.suppliers.join(", ") || "—"}</span>
+      <span className="muted">
+        {g.lots.length} lot{g.lots.length === 1 ? "" : "s"}
+      </span>
+      <span className="ord-mix">
+        {CHIP_STAGES.filter((s) => g.counts[s]).map((s) => (
+          <span key={s}>
+            <span className={`lt-dot ${STAGE_TONE[s]}`} /> {g.counts[s]} {STAGE_LABEL[s].toLowerCase()}
+          </span>
+        ))}
+      </span>
+      <span className="spacer" />
+      <span className="muted">{relTime(g.lastAt)}</span>
+    </>
+  );
+}
+
+function useOrdersView(filter: OrdersFilter, collapsed: Set<string>) {
+  const lots = useTable("lots");
+  const parts = useLookup("parts", byId);
+  const searched = useMemo(() => filterLots(lots, { ...filter, stage: "" }, parts), [lots, filter, parts]);
+  const counts = useMemo(() => countStages(searched), [searched]);
+  const shown = useMemo(() => (filter.stage ? searched.filter((l) => l.status === filter.stage) : searched), [searched, filter.stage]);
+  const groups = useMemo(() => groupByPo(shown), [shown]);
+  const rows = useMemo(() => flatten(groups, collapsed), [groups, collapsed]);
+  const suppliers = useMemo(() => suppliersOf(lots), [lots]);
+  return { lots, parts, counts, shown, groups, rows, suppliers };
+}
+
+type Note = { text: string; bad?: boolean } | null;
+
+// With the side panel open the table drops what the panel shows, so it fits without scrolling.
+const PANEL_HIDES = ["slot", "received"];
+
+function useSelection(initial: string | null, setParams: PageProps["setParams"]) {
+  const [sel, setSel] = useState<string | null>(initial);
+  const [action, setAction] = useState<LotAction | null>(null);
   const select = useCallback(
-    (key: string | null) => {
-      setSelected(key);
-      setCreating(false);
-      setParams({ selected: key ?? "" });
+    (key: string | null, a: LotAction | null = null) => {
+      setSel(key);
+      setAction(a);
+      setParams({ sel: key ?? "" });
     },
     [setParams],
   );
+  const isPo = !!sel?.startsWith("po:");
+  return { sel, action, setAction, select, lotId: isPo ? null : sel, poKey: isPo ? sel : null };
+}
 
-  const closePanel = useCallback(() => {
-    setCreating(false);
-    select(null);
-  }, [select]);
+function useCollapsed() {
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const toggle = useCallback((key: string) => setCollapsed((c) => (c.has(key) ? new Set([...c].filter((k) => k !== key)) : new Set([...c, key]))), []);
+  return [collapsed, toggle] as const;
+}
 
-  const visibleRows = useMemo(() => {
-    if (!orders) return [];
-    const rows = orders.filter((o) => (filter === "all" || o.status === filter) && matchesQuery(o, query));
-    return sortOrders(rows, sort.key, sort.dir);
-  }, [orders, filter, query, sort]);
+export default function OrdersPage({ tab, setParams, open }: PageProps) {
+  const [filter, setFilter] = useState<OrdersFilter>(NO_FILTER);
+  const [collapsed, toggle] = useCollapsed();
+  const s = useSelection(tab.page.params?.sel || null, setParams);
+  const v = useOrdersView(filter, collapsed);
+  const selLot = useRow("lots", s.lotId);
+  const selGroup = s.poKey ? v.groups.find((g) => `po:${g.key}` === s.poKey) : undefined;
+  const { select } = s;
+  const act = useCallback((lot: Lot, a: LotAction) => select(lot.id, a), [select]);
+  const panel = !!(s.lotId || s.poKey);
+  const columns = useMemo(() => lotColumns(open, v.parts, act).filter((c) => !panel || !PANEL_HIDES.includes(c.key)), [open, v.parts, act, panel]);
 
-  const summary = useMemo(() => stageSummary(orders ?? []), [orders]);
-  const current = orders?.find((o) => o.key === selected) ?? null;
-  const panelOpen = creating || current !== null;
+  return (
+    <div className="page ord">
+      <Toolbar lots={v.shown} parts={v.parts} />
+      <SignInGate skeleton={<GateSkeleton rows={10} />}>
+        <div className="ord-body">
+          <Filters filter={filter} setFilter={setFilter} counts={v.counts} suppliers={v.suppliers} total={v.lots.length} />
+          <div className="lt-main">
+            <DataTable
+              label="Inbound lots"
+              rows={v.rows}
+              columns={columns}
+              rowKey={(r) => r.key}
+              selected={s.sel}
+              onSelect={(r) => select(r.key)}
+              onOpen={(r) => (r.kind === "lot" ? open(entityPage("lot", r.lot.id)) : toggle(r.group.key))}
+              groupRow={(r) => (r.kind === "po" ? <PoHeader g={r.group} collapsed={collapsed.has(r.group.key)} toggle={() => toggle(r.group.key)} /> : null)}
+              rowClass={(r) => (r.kind === "lot" ? `ord-lotrow st-${r.lot.status}` : "")}
+              minWidth={panel ? 900 : 1180}
+              empty={<Empty total={v.lots.length} clear={() => setFilter(NO_FILTER)} />}
+            />
+            {selLot && <LotPanel lot={selLot} action={s.action} setAction={s.setAction} open={open} onClose={() => select(null)} />}
+            {!selLot && selGroup && <PoPanel g={selGroup} parts={v.parts} onPick={(id) => select(id)} onClose={() => select(null)} />}
+          </div>
+          <Foot groups={v.groups} counts={countStages(v.shown)} lots={v.shown.length} />
+        </div>
+      </SignInGate>
+    </div>
+  );
+}
 
-  const onSort = (key: SortKey) =>
-    setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "amount" || key === "id" ? -1 : 1 }));
-
-  const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    if (visibleRows.length === 0) return;
-    e.preventDefault();
-    const i = visibleRows.findIndex((o) => o.key === selected);
-    const next = e.key === "ArrowDown" ? Math.min(visibleRows.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
-    const key = visibleRows[next].key;
-    select(key);
-    requestAnimationFrame(() =>
-      listRef.current?.querySelector<HTMLElement>(`[data-key="${key}"]`)?.scrollIntoView?.({ block: "nearest" }),
-    );
-  };
-
-  const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape" && panelOpen) {
-      e.stopPropagation();
-      closePanel();
+function Toolbar({ lots, parts }: { lots: Lot[]; parts: Map<string, Part> }) {
+  const gate = useOsGate();
+  const [note, setNote] = useState<Note>(null);
+  const exportAs = async (ext: "xlsx" | "csv") => {
+    const table = toTable(lots, parts);
+    try {
+      const name = `Inbound lots ${new Date().toISOString().slice(0, 10)}.${ext}`;
+      const where = await saveFile(name, ext === "csv" ? encodeCsv(csvOf(table)) : tableToXlsx("Inbound lots", table, EXPORT_WIDTHS));
+      if (where) setNote({ text: `Exported ${lots.length} lots to ${where}` });
+    } catch (e) {
+      setNote({ text: `Couldn't export: ${e instanceof Error ? e.message : String(e)}`, bad: true });
     }
   };
-
-  if (!orders) return <div className="page po po-loading" aria-busy="true" />;
-
-  const onAdvance = (key: string) => setOrders((l) => (l ? advance(l, key, nowIso()) : l));
-  const onReject = (key: string) => setOrders((l) => (l ? reject(l, key, nowIso()) : l));
-
   return (
-    <div className="page po" onKeyDown={onRootKey}>
-      <div className="toolbar">
-        <span className="title">Purchase orders</span>
-        <input
-          className="field po-search"
-          type="search"
-          placeholder="Search requests, vendors, parts"
-          aria-label="Search requests"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select
-          className="field po-select"
-          aria-label="Status filter"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value as Status | "all")}
-        >
-          <option value="all">All statuses</option>
-          {ALL_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
-        <span className="pill">Sample data — connect Zip / NetSuite</span>
-        <span className="spacer" />
-        <button
-          type="button"
-          className="btn primary"
-          onClick={() => {
-            setCreating(true);
-            setSelected(null);
-          }}
-        >
-          <Plus aria-hidden /> New request
-        </button>
-      </div>
-
-      <div className="po-pipeline" role="group" aria-label="Pipeline">
-        {summary
-          .filter((s) => s.status !== "rejected")
-          .map((s, i) => (
-            <div className="po-stage-wrap" key={s.status}>
-              {i > 0 && <ChevronRight className="po-sep" aria-hidden />}
-              <button
-                type="button"
-                className={`po-stage${filter === s.status ? " on" : ""}`}
-                aria-pressed={filter === s.status}
-                data-stage={s.status}
-                onClick={() => setFilter(filter === s.status ? "all" : s.status)}
-              >
-                <span className="eyebrow">{STATUS_LABEL[s.status]}</span>
-                <span className="po-stage-n">{s.count}</span>
-                <span className="po-stage-t muted">{fmtUsdShort(s.total)}</span>
-              </button>
-            </div>
-          ))}
-        <button
-          type="button"
-          className={`po-stage po-stage-rej${filter === "rejected" ? " on" : ""}`}
-          aria-pressed={filter === "rejected"}
-          data-stage="rejected"
-          onClick={() => setFilter(filter === "rejected" ? "all" : "rejected")}
-        >
-          <span className="eyebrow">Rejected</span>
-          <span className="po-stage-n">{summary.find((s) => s.status === "rejected")?.count ?? 0}</span>
-        </button>
-      </div>
-
-      <div className="po-main">
-        <div className="po-list" ref={listRef} tabIndex={0} onKeyDown={onListKey} aria-label="Requests">
-          {visibleRows.length === 0 ? (
-            <div className="empty">
-              <h2>No requests match</h2>
-              <p>Try a different search or status, or start a new request.</p>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setQuery("");
-                  setFilter("all");
-                }}
-              >
-                Clear filters
-              </button>
-            </div>
-          ) : (
-            <table className="table po-table">
-              <thead>
-                <tr>
-                  {COLUMNS.map((c) => (
-                    <th
-                      key={c.key}
-                      className={c.right ? "po-r" : undefined}
-                      aria-sort={sort.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-                    >
-                      <button type="button" className="po-th" onClick={() => onSort(c.key)}>
-                        {c.label}
-                        {sort.key === c.key && (sort.dir === 1 ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />)}
-                      </button>
-                    </th>
-                  ))}
-                  <th>Zip</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleRows.map((o) => (
-                  <tr
-                    key={o.key}
-                    data-key={o.key}
-                    className={o.key === selected ? "sel" : undefined}
-                    aria-selected={o.key === selected}
-                    onClick={() => select(o.key)}
-                  >
-                    <td className="mono po-nowrap">{displayId(o)}</td>
-                    <td className="po-title-cell">{o.title}</td>
-                    <td>{o.vendor}</td>
-                    <td className="po-r po-nowrap">{fmtUsd(orderTotal(o.lines))}</td>
-                    <td>{o.requester}</td>
-                    <td className="po-nowrap">{fmtDate(o.needBy)}</td>
-                    <td>
-                      <StatusPill status={o.status} />
-                    </td>
-                    <td className="muted" title="Zip link — not connected">
-                      —
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        {creating && (
-          <aside className="po-panel" aria-label="New request">
-            <NewRequestForm
-              onCancel={closePanel}
-              onSubmit={(req) => {
-                const created = createRequest(orders, req, nowIso());
-                setOrders([...orders, created]);
-                setFilter("all");
-                select(created.key);
-              }}
-            />
-          </aside>
-        )}
-        {!creating && current && (
-          <aside className="po-panel" aria-label="Request detail">
-            <Detail order={current} onClose={closePanel} onAdvance={onAdvance} onReject={onReject} />
-          </aside>
-        )}
-      </div>
+    <div className="toolbar">
+      <PackageCheck className="ord-icon" aria-hidden />
+      <span className="title">Inbound &amp; receiving</span>
+      <span className="muted ord-subtitle">Omegastar lots by NetSuite PO · purchasing and payment stay in NetSuite / Zip</span>
+      <div className="spacer" />
+      {note && <span className={"pill" + (note.bad ? " bad" : "")}>{note.text}</span>}
+      <button className="btn" disabled={!gate.signedIn} onClick={() => void exportAs("csv")} title="The lots in this view, as .csv">
+        <Download /> .csv
+      </button>
+      <button className="btn" disabled={!gate.signedIn} onClick={() => void exportAs("xlsx")} title="The lots in this view, as .xlsx">
+        <Download /> Export .xlsx
+      </button>
     </div>
   );
 }
 
-function Detail({
-  order: o,
-  onClose,
-  onAdvance,
-  onReject,
-}: {
-  order: Order;
-  onClose(): void;
-  onAdvance(key: string): void;
-  onReject(key: string): void;
-}) {
-  const next = nextStatus(o.status);
-  const total = orderTotal(o.lines);
-  const at = (s: Status) => o.history.find((h) => h.status === s)?.at;
-  const rejected = o.history.find((h) => h.status === "rejected");
+function Empty({ total, clear }: { total: number; clear(): void }) {
+  if (!total)
+    return (
+      <div className="empty">
+        <h2>Nothing inbound yet</h2>
+        <p>Lots registered against a NetSuite PO show up here as expected, then received, released or quarantined. This page updates live.</p>
+      </div>
+    );
   return (
-    <div className="po-detail">
-      <div className="po-panel-head">
-        <span className="mono po-id">{displayId(o)}</span>
-        <StatusPill status={o.status} />
-        <span className="spacer" />
-        <button type="button" className="btn icon ghost" aria-label="Close panel" onClick={onClose}>
-          <X aria-hidden />
-        </button>
-      </div>
-      <h2 className="po-h">{o.title}</h2>
-
-      <dl className="po-kv">
-        <dt>Vendor</dt>
-        <dd>{o.vendor}</dd>
-        <dt>Requester</dt>
-        <dd>{o.requester}</dd>
-        <dt>Cost center / project</dt>
-        <dd>{o.project}</dd>
-        <dt>Need by</dt>
-        <dd>{fmtDate(o.needBy)}</dd>
-        <dt>PR</dt>
-        <dd className="mono">{o.prId}</dd>
-        <dt>NetSuite PO no.</dt>
-        <dd className="mono">{o.netsuitePo ? `${o.netsuitePo} (placeholder)` : "Not issued yet"}</dd>
-        <dt>Zip request</dt>
-        <dd>
-          <a href="#" className="po-zip" aria-disabled="true" tabIndex={-1} onClick={(e) => e.preventDefault()}>
-            Zip link — not connected
-          </a>
-        </dd>
-      </dl>
-
-      <div className="eyebrow po-sec">Line items</div>
-      <table className="table po-lines">
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th className="po-r">Qty</th>
-            <th className="po-r">Unit</th>
-            <th className="po-r">Ext.</th>
-          </tr>
-        </thead>
-        <tbody>
-          {o.lines.map((l, i) => (
-            <tr key={i}>
-              <td>
-                <div className="mono po-part">{l.part}</div>
-                <div className="po-desc">{l.desc}</div>
-              </td>
-              <td className="po-r">{l.qty.toLocaleString("en-US")}</td>
-              <td className="po-r po-nowrap">{fmtUsd(l.unit)}</td>
-              <td className="po-r po-nowrap">{fmtUsd(lineTotal(l))}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={3} className="po-r">
-              <strong>Total</strong>
-            </td>
-            <td className="po-r po-nowrap" data-testid="po-total">
-              <strong>{fmtUsd(total)}</strong>
-            </td>
-          </tr>
-        </tfoot>
-      </table>
-
-      <div className="eyebrow po-sec">Status</div>
-      <ol className="po-timeline">
-        {STAGES.map((s) => {
-          const t = at(s);
-          const isCurrent = o.status === s;
-          return (
-            <li key={s} className={t ? "done" : undefined} aria-current={isCurrent ? "step" : undefined}>
-              <span className="po-dot">{t && <Check aria-hidden />}</span>
-              <span className="po-tl-name">{STATUS_LABEL[s]}</span>
-              <span className="muted po-tl-at">{t ? fmtStamp(t) : "—"}</span>
-            </li>
-          );
-        })}
-        {rejected && (
-          <li className="done rej">
-            <span className="po-dot">
-              <X aria-hidden />
-            </span>
-            <span className="po-tl-name">Rejected</span>
-            <span className="muted po-tl-at">{fmtStamp(rejected.at)}</span>
-          </li>
-        )}
-      </ol>
-
-      <div className="eyebrow po-sec">Notes</div>
-      <p className="po-notes muted">{o.notes || "No notes."}</p>
-
-      <div className="po-actions">
-        {next && (
-          <button type="button" className="btn primary" onClick={() => onAdvance(o.key)}>
-            Advance to {STATUS_LABEL[next]}
-          </button>
-        )}
-        {canReject(o.status) && (
-          <button type="button" className="btn" onClick={() => onReject(o.key)}>
-            {rejectLabel(o.status)}
-          </button>
-        )}
-        {!next && !canReject(o.status) && <span className="muted">No further actions.</span>}
-      </div>
-      <p className="muted po-fine">Status changes are saved locally only.</p>
+    <div className="empty">
+      <h2>No lots match</h2>
+      <p>Try another search, supplier or stage.</p>
+      <button className="btn" onClick={clear}>
+        Clear filters
+      </button>
     </div>
   );
 }
 
-interface DraftLine {
-  part: string;
-  desc: string;
-  qty: string;
-  unit: string;
-}
-const blankLine = (): DraftLine => ({ part: "", desc: "", qty: "1", unit: "" });
-
-function Field({ label, error, children }: { label: string; error?: string; children(id: string): ReactNode }) {
-  const id = useId();
-  return (
-    <div className="po-lbl">
-      <label htmlFor={id}>{label}</label>
-      {children(id)}
-      {error && <em className="po-err">{error}</em>}
-    </div>
-  );
+interface FiltersProps {
+  filter: OrdersFilter;
+  setFilter(f: OrdersFilter): void;
+  counts: Record<Lot["status"], number>;
+  suppliers: string[];
+  total: number;
 }
 
-function NewRequestForm({
-  onSubmit,
-  onCancel,
-}: {
-  onSubmit(req: Parameters<typeof createRequest>[1]): void;
-  onCancel(): void;
-}) {
-  const [f, setF] = useState({ vendor: "", title: "", requester: "", needBy: "", project: "", notes: "" });
-  const [lines, setLines] = useState<DraftLine[]>([blankLine()]);
-  const [errors, setErrors] = useState<FormErrors>({});
-
-  const parsed = lines.map((l) => ({ part: l.part, desc: l.desc, qty: Number(l.qty) || 0, unit: Number(l.unit) || 0 }));
-  const total = orderTotal(parsed);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
-  const setLine = (i: number, k: keyof DraftLine, v: string) =>
-    setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const real = parsed.filter((l) => l.part.trim() || l.desc.trim() || l.qty || l.unit);
-    const req = { ...f, lines: real };
-    const errs = validateRequest(req);
-    setErrors(errs);
-    if (Object.keys(errs).length === 0) onSubmit(req);
-  };
-
+function Filters({ filter, setFilter, counts, suppliers, total }: FiltersProps) {
   return (
-    <form className="po-form" onSubmit={submit} noValidate>
-      <div className="po-panel-head">
-        <strong>New request</strong>
-        <span className="spacer" />
-        <button type="button" className="btn icon ghost" aria-label="Close panel" onClick={onCancel}>
-          <X aria-hidden />
-        </button>
+    <div className="lt-filters">
+      <div className="lt-search">
+        <Search aria-hidden />
+        <input className="field" type="search" placeholder="Search PO, lot, part, supplier…" aria-label="Search lots" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} />
       </div>
-
-      <Field label="Vendor" error={errors.vendor}>
-        {(id) => <input id={id} className="field" list="po-vendors" value={f.vendor} onChange={set("vendor")} aria-invalid={!!errors.vendor} />}
-      </Field>
-      <datalist id="po-vendors">
-        {SAMPLE_VENDORS.map((v) => (
-          <option key={v} value={v} />
+      <select className="field" aria-label="Supplier" value={filter.supplier} onChange={(e) => setFilter({ ...filter, supplier: e.target.value })}>
+        <option value="">All suppliers</option>
+        {suppliers.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
         ))}
-      </datalist>
-      <Field label="Title" error={errors.title}>
-        {(id) => <input id={id} className="field" value={f.title} onChange={set("title")} aria-invalid={!!errors.title} />}
-      </Field>
-      <div className="po-row2">
-        <Field label="Requester" error={errors.requester}>
-          {(id) => <input id={id} className="field" value={f.requester} onChange={set("requester")} aria-invalid={!!errors.requester} />}
-        </Field>
-        <Field label="Need-by date" error={errors.needBy}>
-          {(id) => <input id={id} className="field" type="date" value={f.needBy} onChange={set("needBy")} aria-invalid={!!errors.needBy} />}
-        </Field>
-      </div>
-      <Field label="Project">
-        {(id) => <input id={id} className="field" list="po-projects" value={f.project} onChange={set("project")} />}
-      </Field>
-      <datalist id="po-projects">
-        {SAMPLE_PROJECTS.map((v) => (
-          <option key={v} value={v} />
-        ))}
-      </datalist>
-
-      <div className="eyebrow po-sec">Line items</div>
-      {lines.map((l, i) => (
-        <div className="po-line" key={i}>
-          <input className="field" placeholder="Part no." aria-label={`Part no. ${i + 1}`} value={l.part} onChange={(e) => setLine(i, "part", e.target.value)} />
-          <input className="field" placeholder="Description" aria-label={`Description ${i + 1}`} value={l.desc} onChange={(e) => setLine(i, "desc", e.target.value)} />
-          <input className="field po-num" type="number" min="0" step="any" placeholder="Qty" aria-label={`Qty ${i + 1}`} value={l.qty} onChange={(e) => setLine(i, "qty", e.target.value)} />
-          <input className="field po-num" type="number" min="0" step="any" placeholder="Unit $" aria-label={`Unit price ${i + 1}`} value={l.unit} onChange={(e) => setLine(i, "unit", e.target.value)} />
-          <button
-            type="button"
-            className="btn icon ghost"
-            aria-label={`Remove line ${i + 1}`}
-            disabled={lines.length === 1}
-            onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-          >
-            <Trash2 aria-hidden />
+      </select>
+      <div className="lt-chips" role="group" aria-label="Stage">
+        <button className={"lt-chip" + (filter.stage === "" ? " on" : "")} aria-pressed={filter.stage === ""} onClick={() => setFilter({ ...filter, stage: "" })}>
+          All <span className="muted">{total}</span>
+        </button>
+        {CHIP_STAGES.map((s) => (
+          <button key={s} className={"lt-chip" + (filter.stage === s ? " on" : "")} aria-pressed={filter.stage === s} onClick={() => setFilter({ ...filter, stage: s })}>
+            <span className={`lt-dot ${STAGE_TONE[s]}`} />
+            {STAGE_LABEL[s]} <span className="muted">{counts[s]}</span>
           </button>
-        </div>
-      ))}
-      {errors.lines && <em className="po-err">{errors.lines}</em>}
-      <div className="po-form-foot">
-        <button type="button" className="btn" onClick={() => setLines((ls) => [...ls, blankLine()])}>
-          <Plus aria-hidden /> Add line
-        </button>
-        <span className="spacer" />
-        <span className="muted">Total</span>
-        <strong data-testid="po-form-total">{fmtUsd(total)}</strong>
+        ))}
       </div>
+    </div>
+  );
+}
 
-      <Field label="Notes">
-        {(id) => <textarea id={id} className="field po-ta" rows={2} value={f.notes} onChange={set("notes")} />}
-      </Field>
+const plural = (n: number, word: string) => `${fmtQty(n)} ${word}${n === 1 ? "" : "s"}`;
 
-      <div className="po-actions">
-        <button type="submit" className="btn primary">
-          Create request
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </form>
+function Foot({ groups, counts, lots }: { groups: PoGroup[]; counts: Record<Lot["status"], number>; lots: number }) {
+  return (
+    <div className="lt-foot">
+      <span>
+        {plural(lots, "lot")} · {plural(groups.length, "PO")}
+      </span>
+      <span>
+        <span className="lt-dot pending" /> {counts.expected} expected · <span className="lt-dot warn" /> {counts.received} awaiting inspection · <span className="lt-dot bad" /> {counts.quarantined} quarantined
+      </span>
+      <span className="spacer" />
+      <span className="muted lt-hint">
+        Click a lot code to open it · <kbd>Enter</kbd> opens a lot or folds a PO
+      </span>
+    </div>
   );
 }

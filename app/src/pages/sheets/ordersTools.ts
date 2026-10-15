@@ -1,247 +1,216 @@
-// Page tools for Purchase orders (procurement.orders): list, get, create and move orders in a
-// tab's stored data ("procurement.orders/<tab id>"), with the page's sample fallback.
-//
-// `tab: TAB_ARG` is a getter in every schema: pages/tools.ts imports this module before its own
-// `export const TAB_ARG` runs (an import cycle), so reading it while this module evaluates
-// would throw.
+// Page tools for Inbound & receiving (procurement.orders): list POs, get a PO or lot, register an
+// expected lot, receive / release / quarantine. Purchasing and payment stay in NetSuite / Zip.
 
-import { store } from "../../omega/store";
-import { TAB_ARG, type PageTool } from "../tools";
+import { uuidv7, type Location, type Lot, type LotStatus, type Part, type StockLevel } from "../../omega/data";
+import { TAB_ARG, type PageTool, type ToolContext } from "../tools";
+import { liveMirror, runSteps } from "./live/osTools";
+import { step } from "./live/steps";
 import {
-  ALL_STATUSES,
-  STATUS_LABEL,
-  advance,
-  canReject,
-  createRequest,
-  displayId,
-  lineTotal,
-  matchesQuery,
-  nextStatus,
-  orderTotal,
-  reject,
-  sortOrders,
-  stageSummary,
-  validateRequest,
-  type NewRequest,
-  type Order,
-  type Status as OrderStatus,
+  ACTION_STATUS,
+  ACTIONS,
+  countStages,
+  defaultReceiveLocation,
+  filterLots,
+  groupByPo,
+  NO_PO,
+  poKey,
+  receiveWrites,
+  STAGES,
+  statusWrite,
+  type LotAction,
+  type PoGroup,
+  type WriteSpec,
 } from "./orders/model";
-import { sampleOrders } from "./orders/sample";
-import { limitOf, locked, optNumber, optString, readTab, writeTab } from "./toolKit";
+import { limitOf, optNumber, optString, type Args } from "./toolKit";
 
 const PO = "procurement.orders";
+// A getter: pages/tools.ts imports this module before its `TAB_ARG` is set (an import cycle),
+// so reading it while this module evaluates would throw.
+const tabArg = {
+  get tab() {
+    return TAB_ARG;
+  },
+};
 
-async function loadOrders(key: string): Promise<Order[]> {
-  const v = await store.get<Order[]>(key).catch(() => undefined);
-  return Array.isArray(v) && v.length > 0 ? v : sampleOrders();
+async function liveLots(ctx: ToolContext, args: Args) {
+  const t = await ctx.findTab(PO, optString(args, "tab"));
+  const m = await liveMirror("Inbound & receiving");
+  const parts = m.rows("parts") as readonly Part[];
+  return {
+    tab: t?.id ?? null,
+    lots: m.rows("lots") as readonly Lot[],
+    parts: new Map(parts.map((p) => [p.id, p])),
+    partList: parts,
+    levels: m.rows("stock_levels") as readonly StockLevel[],
+    locations: m.rows("locations") as readonly Location[],
+  };
+}
+type Live = Awaited<ReturnType<typeof liveLots>>;
+
+function stageArg(args: Args): LotStatus | "" {
+  const s = (optString(args, "status") ?? "").trim().toLowerCase();
+  if (s && !STAGES.includes(s as LotStatus)) throw new Error(`status must be one of ${STAGES.join(", ")}`);
+  return s as LotStatus | "";
 }
 
-/** Local wall-clock time as yyyy-mm-ddThh:mm:00 (as OrdersPage stamps history). */
-function nowIso(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
-}
-
-function parseOrderStatus(v: unknown, name = "status"): OrderStatus {
-  if (typeof v !== "string") throw new Error(`${name} must be a string`);
-  const s = v.trim().toLowerCase();
-  const hit = ALL_STATUSES.find((x) => x === s || STATUS_LABEL[x].toLowerCase() === s);
-  if (hit) return hit;
-  if (s === "cancelled" || s === "canceled") return "rejected";
-  throw new Error(`${name} must be one of ${ALL_STATUSES.map((x) => `${x} (${STATUS_LABEL[x]})`).join(", ")}`);
-}
-
-function findOrder(orders: Order[], id: unknown): Order {
-  if (typeof id !== "string" || !id.trim()) throw new Error("id (a PR or PO number, e.g. PR-2026-0012 or PO-2026-4405) is required");
-  const want = id.trim().toLowerCase();
-  const o = orders.find((x) => [x.key, x.prId, x.poId, x.netsuitePo].some((k) => k?.toLowerCase() === want));
-  if (!o) throw new Error(`No request ${id.trim()} (orders_list shows them)`);
-  return o;
-}
-
-const allowedNext = (s: OrderStatus): OrderStatus[] => [...(nextStatus(s) ? [nextStatus(s)!] : []), ...(canReject(s) ? ["rejected" as const] : [])];
-
-const orderRow = (o: Order) => ({
-  id: displayId(o),
-  pr: o.prId,
-  ...(o.poId ? { po: o.poId } : {}),
-  title: o.title,
-  vendor: o.vendor,
-  requester: o.requester,
-  project: o.project,
-  status: o.status,
-  total: orderTotal(o.lines),
-  needBy: o.needBy,
-  created: o.history[0]?.at ?? "",
-  updated: o.history[o.history.length - 1]?.at ?? "",
-  lines: o.lines.length,
+const lotOut = (l: Lot, parts: Map<string, Part>) => ({
+  id: l.id,
+  lot: l.lot_code,
+  po: l.netsuite_po_ref,
+  part: parts.get(l.part_id)?.part_number ?? null,
+  partName: parts.get(l.part_id)?.name ?? null,
+  supplier: l.supplier,
+  supplierLot: l.supplier_lot,
+  qty: Number(l.qty_received),
+  receivedAt: l.received_at,
+  status: l.status,
+  next: ACTIONS[l.status] ?? [],
 });
 
-const orderFull = (o: Order) => ({
-  id: displayId(o),
-  ...o,
-  lines: o.lines.map((l) => ({ ...l, total: lineTotal(l) })),
-  total: orderTotal(o.lines),
-  next: allowedNext(o.status),
-});
+const poOut = (g: PoGroup) => ({ po: g.po, suppliers: g.suppliers, lots: g.lots.length, stages: g.counts, qty: g.qty, lastAt: g.lastAt });
 
 const ordersList: PageTool = {
   name: "orders_list",
   description:
-    "Lists purchase requests / POs on the Purchase orders page, newest first: {id (PO number once issued, else PR), title, vendor, requester, project, status, total (USD), needBy, created, updated, lines (count)}, plus counts and totals per status. Statuses: pr, approved, po, received, closed, rejected.",
+    "Lists inbound NetSuite POs as Omegastar sees them: lots grouped by netsuite_po_ref, POs with open work (expected / received / quarantined lots) first. Filters: status (a lot stage), supplier, search (PO, lot, part, supplier). Returns {total, matched, counts, rows: [{po, suppliers, lots, stages, qty, lastAt}]}. Default 50, max 500. Needs Omegastar sign-in.",
   inputSchema: {
     type: "object",
     properties: {
-      get tab() {
-        return TAB_ARG; // lazy: see the note at the top
-      },
-      status: { type: "string", enum: ALL_STATUSES, description: "Only this status." },
-      search: { type: "string", description: "Words that must all appear in the id, title, vendor, requester, project or line parts." },
-      limit: { type: "integer", minimum: 1, maximum: 500, description: "Rows to return (default 50, max 500)." },
+      ...tabArg,
+      status: { type: "string", enum: STAGES, description: "Only lots in this stage." },
+      supplier: { type: "string", description: "Only lots from this supplier (exact, case-insensitive)." },
+      search: { type: "string", description: "Words matched against PO ref, lot code, part number / name, supplier and supplier lot." },
+      limit: { type: "integer", minimum: 1, maximum: 500, description: "POs to return (default 50, max 500)." },
     },
     additionalProperties: false,
   },
   acts: false,
   kinds: [PO],
   async run(args, ctx) {
-    const t = await readTab(ctx, PO, "Purchase orders", args);
-    const status = args.status === undefined || args.status === "" ? null : parseOrderStatus(args.status);
-    const search = optString(args, "search") ?? "";
     const limit = limitOf(args, 50, 500);
-    await store.sync();
-    const orders = await loadOrders(`${PO}/${t.id}`);
-    const rows = sortOrders(
-      orders.filter((o) => (!status || o.status === status) && matchesQuery(o, search)),
-      "id",
-      -1,
-    );
-    return {
-      tab: t.id,
-      total: orders.length,
-      matched: rows.length,
-      shown: Math.min(limit, rows.length),
-      stages: stageSummary(orders),
-      rows: rows.slice(0, limit).map(orderRow),
-    };
+    const stage = stageArg(args);
+    const live = await liveLots(ctx, args);
+    const want = optString(args, "supplier")?.trim().toLowerCase();
+    const supplier = want ? ([...new Set(live.lots.map((l) => l.supplier ?? ""))].find((s) => s.toLowerCase() === want) ?? want) : "";
+    const lots = filterLots(live.lots, { q: optString(args, "search") ?? "", stage, supplier }, live.parts);
+    const groups = groupByPo(lots);
+    return { tab: live.tab, total: groupByPo(live.lots).length, matched: groups.length, counts: countStages(lots), rows: groups.slice(0, limit).map(poOut) };
   },
 };
+
+/** A lot by id or lot code. */
+function findLot(live: Live, id: string): Lot | undefined {
+  const want = id.trim().toLowerCase();
+  return live.lots.find((l) => l.id === id.trim() || l.lot_code.toLowerCase() === want);
+}
 
 const ordersGet: PageTool = {
   name: "orders_get",
   description:
-    "One purchase request / PO with everything: vendor, requester, project, needBy, status and its history, lines [{part, desc, qty, unit, total}], total, notes, and `next` (the statuses orders_set_status accepts from here). `id` is its PR or PO number.",
+    "One inbound PO (by NetSuite PO ref, e.g. PO-4471) with all its lots, or one lot (by lot code or id) with its PO. Lots carry {lot, part, supplier, supplierLot, qty, receivedAt, status, next: the actions orders_set_status accepts}.",
   inputSchema: {
     type: "object",
-    properties: { get tab() {
-        return TAB_ARG; // lazy: see the note at the top
-      }, id: { type: "string", description: "PR or PO number, e.g. PR-2026-0012 or PO-2026-4405." } },
+    properties: { ...tabArg, id: { type: "string", description: "A NetSuite PO ref, a lot code or a lot id." } },
     required: ["id"],
     additionalProperties: false,
   },
   acts: false,
   kinds: [PO],
   async run(args, ctx) {
-    const t = await readTab(ctx, PO, "Purchase orders", args);
-    await store.sync();
-    const o = findOrder(await loadOrders(`${PO}/${t.id}`), args.id);
-    return { tab: t.id, order: orderFull(o) };
+    const id = optString(args, "id")?.trim();
+    if (!id) throw new Error("id (a NetSuite PO ref or a lot code) is required");
+    const live = await liveLots(ctx, args);
+    const g = groupByPo(live.lots).find((x) => x.key.toLowerCase() === id.toLowerCase());
+    if (g) return { tab: live.tab, order: { ...poOut(g), lotList: g.lots.map((l) => lotOut(l, live.parts)) } };
+    const lot = findLot(live, id);
+    if (!lot) throw new Error(`No PO or lot ${id} among Omegastar's active lots (orders_list shows them)`);
+    return { tab: live.tab, lot: lotOut(lot, live.parts), po: poKey(lot) === NO_PO ? null : poKey(lot) };
   },
 };
 
-function parseLines(v: unknown): NewRequest["lines"] {
-  if (!Array.isArray(v) || !v.length) throw new Error("lines must be a non-empty array of {part, desc?, qty, unit?}");
-  return v.map((l, i) => {
-    if (!l || typeof l !== "object") throw new Error(`lines[${i}] must be {part, desc?, qty, unit?}`);
-    const o = l as Record<string, unknown>;
-    const text = (k: string) => {
-      const x = o[k];
-      if (x === undefined || x === null) return "";
-      if (typeof x !== "string") throw new Error(`lines[${i}].${k} must be a string`);
-      return x;
-    };
-    return {
-      part: text("part"),
-      desc: text("desc"),
-      qty: optNumber(o.qty, `lines[${i}].qty`) ?? 0,
-      unit: optNumber(o.unit ?? o.unitCost, `lines[${i}].unit`) ?? 0,
-    };
-  });
+function newLotBody(args: Args, live: Live) {
+  const po = optString(args, "po")?.trim();
+  const pn = optString(args, "part")?.trim();
+  const qty = optNumber(args.qty, "qty");
+  if (!po) throw new Error("po (the NetSuite PO ref, e.g. PO-4471) is required");
+  if (!pn) throw new Error("part (a part number) is required");
+  if (qty === undefined || qty <= 0) throw new Error("qty (the expected quantity, above 0) is required");
+  const part = live.partList.find((p) => p.part_number.toLowerCase() === pn.toLowerCase());
+  if (!part) throw new Error(`Unknown part: ${pn} (inventory_query searches parts)`);
+  const s = (k: string) => optString(args, k)?.trim() || null;
+  return { id: uuidv7(), part_id: part.id, netsuite_po_ref: po, qty_received: qty, status: "expected", supplier: s("supplier"), supplier_lot: s("supplierLot"), lot_code: s("lotCode") };
 }
 
 const ordersCreate: PageTool = {
   name: "orders_create",
   description:
-    "Creates a purchase request (status pr) on the Purchase orders page, as its New request form does: vendor, title, requester and needBy (yyyy-mm-dd) are required, and at least one line {part and/or desc, qty > 0, unit (USD each, default 0)}. Returns the new request with its PR number.",
+    "Registers an expected lot against a NetSuite PO ref (the PO itself, its prices and payment are in NetSuite / Zip): {po, part, qty, supplier?, supplierLot?, lotCode?}. The lot shows as Expected on the page until received; Omegastar mints the lot code when none is given. Returns the lot.",
   inputSchema: {
     type: "object",
     properties: {
-      get tab() {
-        return TAB_ARG; // lazy: see the note at the top
-      },
-      vendor: { type: "string", description: "Vendor name." },
-      title: { type: "string", description: "Short title, e.g. \"HV11 lens panels for Hondo phase 2\"." },
-      requester: { type: "string", description: "Who is asking (a person's name)." },
-      needBy: { type: "string", description: "Need-by date, yyyy-mm-dd." },
-      project: { type: "string", description: "Cost center / project." },
-      lines: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            part: { type: "string", description: "Part number." },
-            desc: { type: "string", description: "Description." },
-            qty: { type: "number", exclusiveMinimum: 0 },
-            unit: { type: "number", minimum: 0, description: "Unit price, USD." },
-            unitCost: { type: "number", minimum: 0, description: "Same as unit." },
-          },
-          required: ["qty"],
-          additionalProperties: false,
-        },
-      },
-      notes: { type: "string" },
+      ...tabArg,
+      po: { type: "string", description: "NetSuite PO ref, e.g. PO-4471." },
+      part: { type: "string", description: "Part number, e.g. HIVE-LENS." },
+      qty: { type: "number", exclusiveMinimum: 0, description: "Quantity expected." },
+      supplier: { type: "string", description: "Supplier name." },
+      supplierLot: { type: "string", description: "The supplier's lot or batch number." },
+      lotCode: { type: "string", description: "Lot code to use (default: Omegastar mints one)." },
     },
-    required: ["vendor", "title", "requester", "needBy", "lines"],
+    required: ["po", "part", "qty"],
     additionalProperties: false,
   },
   acts: true,
   kinds: [PO],
   async run(args, ctx) {
-    const req: NewRequest = {
-      vendor: optString(args, "vendor") ?? "",
-      title: optString(args, "title") ?? "",
-      requester: optString(args, "requester") ?? "",
-      needBy: (optString(args, "needBy") ?? "").trim(),
-      project: optString(args, "project") ?? "",
-      lines: parseLines(args.lines),
-      notes: optString(args, "notes") ?? "",
-    };
-    const errs = validateRequest(req);
-    if (Object.keys(errs).length) throw new Error(Object.values(errs).join("; "));
-    const t = await writeTab(ctx, PO, args);
-    const key = `${PO}/${t.id}`;
-    return locked(key, async () => {
-      await store.sync();
-      const orders = await loadOrders(key);
-      const created = createRequest(orders, req, nowIso());
-      await store.set(key, [...orders, created], { origin: "tool" });
-      return { tab: t.id, order: orderFull(created) };
-    });
+    const live = await liveLots(ctx, args);
+    const body = newLotBody(args, live);
+    const now = new Date().toISOString();
+    const row = { ...body, lot_code: body.lot_code ?? "(new lot)", part_revision_id: null, received_at: null, attrs: {}, created_at: now, updated_at: now } as unknown as Lot;
+    const [created] = await runSteps([step("POST", "/lots", body, { type: "lots", row })]);
+    return { tab: live.tab, lot: lotOut((created as Lot | null) ?? row, live.parts) };
   },
 };
+
+const ACTION_WORDS: Record<string, LotAction> = { receive: "receive", received: "receive", release: "release", released: "release", quarantine: "quarantine", quarantined: "quarantine", hold: "quarantine" };
+
+function actionArg(args: Args, lot: Lot): LotAction {
+  const raw = (optString(args, "status") ?? "").trim().toLowerCase();
+  const a = ACTION_WORDS[raw];
+  if (!a) throw new Error("status must be receive, release or quarantine");
+  const can = ACTIONS[lot.status] ?? [];
+  if (!can.includes(a)) throw new Error(`${lot.lot_code} is ${lot.status}; it can ${can.length ? can.join(" or ") : "do nothing further here"}`);
+  return a;
+}
+
+function receiveLocation(args: Args, lot: Lot, live: Live): string {
+  const where = optString(args, "location")?.trim().toLowerCase();
+  if (!where) return defaultReceiveLocation(lot, live.levels, live.locations);
+  const loc = live.locations.find((l) => [l.code, l.name, l.id].some((x) => x.toLowerCase() === where));
+  if (!loc) throw new Error(`No location "${where}"; locations: ${live.locations.map((l) => l.code).join(", ")}`);
+  return loc.id;
+}
+
+function receiveSpecs(args: Args, lot: Lot, live: Live, now: string): WriteSpec[] {
+  const qty = optNumber(args.qty, "qty") ?? Number(lot.qty_received);
+  if (!(qty > 0)) throw new Error("qty (the quantity received, above 0) is required");
+  const locationId = receiveLocation(args, lot, live);
+  if (!locationId) throw new Error("location (where it was received) is required");
+  return receiveWrites(lot, { qty, locationId, note: optString(args, "note")?.trim() ?? "" }, uuidv7(), now);
+}
 
 const ordersSetStatus: PageTool = {
   name: "orders_set_status",
   description:
-    "Moves a purchase request one step along pr → approved → po (issues a PO number) → received → closed, or rejects/cancels it (from pr, approved or po), as the page's buttons do. `id` is its PR or PO number; orders_get's `next` lists what's allowed. Returns the order.",
+    "Moves a lot along expected → received → released / quarantined. receive (expected lots): records a receive stock move into location (default: where the part is stocked) for qty (default the expected qty), then marks it received. release / quarantine (with an optional note; give the reason for quarantine). Returns the lot.",
   inputSchema: {
     type: "object",
     properties: {
-      get tab() {
-        return TAB_ARG; // lazy: see the note at the top
-      },
-      id: { type: "string", description: "PR or PO number." },
-      status: { type: "string", enum: ALL_STATUSES, description: "The new status." },
+      ...tabArg,
+      id: { type: "string", description: "Lot code or lot id." },
+      status: { type: "string", enum: ["receive", "release", "quarantine"], description: "What to do with the lot." },
+      note: { type: "string", description: "Recorded with the status change (e.g. inspection result, reason for holding)." },
+      qty: { type: "number", exclusiveMinimum: 0, description: "receive: the quantity received (default: as expected)." },
+      location: { type: "string", description: "receive: location code to receive into." },
     },
     required: ["id", "status"],
     additionalProperties: false,
@@ -249,24 +218,17 @@ const ordersSetStatus: PageTool = {
   acts: true,
   kinds: [PO],
   async run(args, ctx) {
-    const status = parseOrderStatus(args.status);
-    if (typeof args.id !== "string" || !args.id.trim()) throw new Error("id (a PR or PO number) is required");
-    const t = await writeTab(ctx, PO, args);
-    const key = `${PO}/${t.id}`;
-    return locked(key, async () => {
-      await store.sync();
-      const orders = await loadOrders(key);
-      const o = findOrder(orders, args.id);
-      if (o.status === status) return { tab: t.id, unchanged: true, order: orderFull(o) };
-      const allowed = allowedNext(o.status);
-      if (!allowed.includes(status))
-        throw new Error(
-          `${displayId(o)} is ${STATUS_LABEL[o.status]}; it can go to ${allowed.length ? allowed.map((s) => `${s} (${STATUS_LABEL[s]})`).join(" or ") : "nothing further"}, not ${status}.`,
-        );
-      const next = status === "rejected" ? reject(orders, o.key, nowIso()) : advance(orders, o.key, nowIso());
-      await store.set(key, next, { origin: "tool" });
-      return { tab: t.id, order: orderFull(next.find((x) => x.key === o.key)!) };
-    });
+    const id = optString(args, "id")?.trim();
+    if (!id) throw new Error("id (a lot code) is required");
+    const live = await liveLots(ctx, args);
+    const lot = findLot(live, id);
+    if (!lot) throw new Error(`No lot ${id} among Omegastar's active lots (orders_get shows a PO's lots)`);
+    const action = actionArg(args, lot);
+    const now = new Date().toISOString();
+    const specs = action === "receive" ? receiveSpecs(args, lot, live, now) : [statusWrite(lot, ACTION_STATUS[action], optString(args, "note")?.trim() ?? "", now)];
+    await runSteps(specs.map((w) => step(w.method, w.path, w.body, w.lot ? { type: "lots", row: w.lot } : undefined)));
+    const after = specs[specs.length - 1].lot ?? lot;
+    return { tab: live.tab, writes: specs.length, lot: lotOut(after, live.parts) };
   },
 };
 

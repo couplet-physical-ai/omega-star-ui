@@ -1,427 +1,373 @@
-// inventory.sheet: parts on hand by location, as a typed table (not free-form cells): search,
-// filter, sort, edit On hand inline, import/export .xlsx. Rows are virtualized. Edits persist
-// in the page store under "inventory.sheet/<tab id>".
+// inventory.sheet: Omegastar stock (parts × stock levels × locations) from the local mirror,
+// with filters, a part panel (Adjust, scans, InvenTree beside it), export and count import.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowUp, Boxes, Download, RotateCcw, Search, Upload } from "lucide-react";
-import { debounce, store } from "../../omega/store";
-import { useStoreReload } from "../../omega/storeEvents";
+import { useCallback, useMemo, useState } from "react";
+import { Boxes, Download, Search, Upload } from "lucide-react";
+import { useOsGate, SignInGate, GateSkeleton } from "../../shell/SignInGate";
+import { useRow, useTable } from "../../omega/data";
 import type { PageProps } from "../types";
+import { DataTable, nextSort, sortRows, type Column, type SortState } from "./live/DataTable";
+import { csvOf, entityPage, fmtQty, relTime } from "./live/format";
+import { InventoryDetail } from "./inventory/InventoryDetail";
+import { CountImport } from "./inventory/CountImport";
 import {
-  available,
-  location,
-  mergeRows,
-  relTime,
-  sampleItems,
-  statusOf,
-  toRows,
-  view,
-  WAREHOUSES,
-  type Filter,
-  type Item,
-  type SortKey,
-  type Status,
-} from "./inventory/data";
+  byStatus,
+  classesOf,
+  countStatus,
+  defaultOrder,
+  locLabel,
+  locRows,
+  LOC_WIDTHS,
+  NO_FILTER,
+  partRowFor,
+  partRows,
+  PART_WIDTHS,
+  planCounts,
+  searchRows,
+  STOCK_STATUSES,
+  toTable,
+  type CountPlan,
+  type InvFilter,
+  type InvRow,
+  type InvView,
+  type LocRow,
+  type PartRow,
+  type StockStatus,
+} from "./inventory/model";
+import { useInvData } from "./inventory/useInvData";
 import { pickFile, saveFile } from "./workbook/files";
-import { readTable, tableToXlsx } from "./workbook/xlsx";
+import { encodeCsv, readTable, tableToXlsx } from "./workbook/xlsx";
 import "./InventoryPage.css";
 
-const ROW_H = 36;
+const STATUS_PILL: Record<StockStatus, string> = { OK: "ok", Low: "warn", Out: "bad" };
+const ROW_CLASS: Record<StockStatus, string> = { OK: "", Low: "low", Out: "zero" };
 
-interface Saved {
-  version: 1;
-  items: Item[];
+type Open = PageProps["open"];
+
+function partCols(open: Open): Column<InvRow>[] {
+  return [
+    {
+      key: "part",
+      label: "Part no.",
+      width: "150px",
+      sort: (r) => r.part.part_number,
+      cell: (r) => (
+        <button type="button" className="lt-link mono" onClick={() => open(entityPage("part", r.part.id))}>
+          {r.part.part_number}
+        </button>
+      ),
+    },
+    { key: "name", label: "Name", width: "minmax(200px, 1.4fr)", sort: (r) => r.part.name, cell: (r) => r.part.name, title: (r) => r.part.description || r.part.name },
+    { key: "class", label: "Class", width: "110px", sort: (r) => r.part.part_class, cell: (r) => <span className="muted">{r.part.part_class}</span> },
+  ];
 }
 
-interface Col {
-  key: SortKey;
-  label: string;
-  width: string;
-  num?: boolean;
-}
-
-const COLS: Col[] = [
-  { key: "part", label: "Part no.", width: "150px" },
-  { key: "desc", label: "Description", width: "minmax(220px, 1fr)" },
-  { key: "location", label: "Location", width: "190px" },
-  { key: "onHand", label: "On hand", width: "96px", num: true },
-  { key: "reserved", label: "Reserved", width: "88px", num: true },
-  { key: "available", label: "Available", width: "92px", num: true },
-  { key: "reorder", label: "Reorder pt", width: "92px", num: true },
-  { key: "status", label: "Status", width: "84px" },
-  { key: "rfidAt", label: "RFID last seen", width: "170px" },
-  { key: "source", label: "Source", width: "118px" },
+const qtyCols: Column<InvRow>[] = [
+  {
+    key: "qty",
+    label: "On hand",
+    width: "110px",
+    num: true,
+    sort: (r) => r.qty,
+    cell: (r) => (
+      <>
+        {fmtQty(r.qty)}
+        <span className="inv-uom">{r.uom}</span>
+      </>
+    ),
+  },
+  { key: "reorder", label: "Reorder pt", width: "92px", num: true, sort: (r) => r.reorder, cell: (r) => <span className="muted">{r.reorder === null ? "—" : fmtQty(r.reorder)}</span> },
+  { key: "status", label: "Status", width: "80px", sort: (r) => STOCK_STATUSES.indexOf(r.status), cell: (r) => <span className={`pill ${STATUS_PILL[r.status]}`}>{r.status}</span> },
+  { key: "updated", label: "Last change", width: "110px", sort: (r) => r.updatedAt, cell: (r) => <span className="muted">{relTime(r.updatedAt)}</span> },
 ];
-const TEMPLATE = COLS.map((c) => c.width).join(" ");
 
-const nf = new Intl.NumberFormat("en-US");
-const STATUS_CLASS: Record<Status, string> = { OK: "ok", Low: "warn", Out: "bad" };
+const CHIPS = 2;
 
-export default function InventoryPage({ tab }: PageProps) {
-  const key = `inventory.sheet/${tab.id}`;
-  const [items, setItems] = useState<Item[] | null>(null);
-  const [filter, setFilter] = useState<Filter>({ q: "", warehouse: "", status: "" });
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>({ key: "status", dir: 1 });
-  const [editing, setEditingState] = useState<{ part: string; value: string } | null>(null);
-  const editingNow = useRef(editing);
-  const setEditing = (e: { part: string; value: string } | null) => {
-    editingNow.current = e;
-    setEditingState(e);
-  };
-  const [selected, setSelected] = useState<string | null>(null);
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+function LocationsCell({ r }: { r: PartRow }) {
+  if (!r.locations.length) return <span className="muted">No stock records</span>;
+  return (
+    <span className="inv-locs">
+      {r.locations.slice(0, CHIPS).map((l) => (
+        <span key={l.locationId} className={"inv-loc" + (l.qty < 0 ? " neg" : "")} title={`${l.location?.name ?? ""}: ${fmtQty(l.qty)}`}>
+          <span className="mono">{locLabel(l.location, l.locationId)}</span> {fmtQty(l.qty)}
+        </span>
+      ))}
+      {r.locations.length > CHIPS && <span className="muted">+{r.locations.length - CHIPS}</span>}
+    </span>
+  );
+}
 
-  const save = useMemo(() => debounce((list: Item[]) => void store.set(key, { version: 1, items: list } satisfies Saved).catch(() => {}), 500), [key]);
-  useEffect(() => () => save.flush(), [save]);
-
-  // A page tool or another window changed the rows: drop our pending save and read them again.
-  const [reload, setReload] = useState(0);
-  useStoreReload(key, () => {
-    save.cancel?.();
-    setReload((n) => n + 1);
-  });
-
-  useEffect(() => {
-    let live = true;
-    store
-      .get<Saved>(key)
-      .catch(() => undefined)
-      .then((s) => live && setItems(s?.version === 1 && Array.isArray(s.items) ? s.items : sampleItems()));
-    return () => {
-      live = false;
+function columnsFor(view: InvView, open: Open): Column<InvRow>[] {
+  const [part, name, cls] = partCols(open);
+  if (view === "location") {
+    const loc: Column<InvRow> = {
+      key: "location",
+      label: "Location",
+      width: "minmax(180px, 1fr)",
+      sort: (r) => locLabel((r as LocRow).location, (r as LocRow).locationId),
+      cell: (r) => <LocCell r={r as LocRow} />,
     };
-  }, [key, reload]);
+    const lots: Column<InvRow> = { key: "levels", label: "Lots / serials", width: "110px", num: true, sort: (r) => r.levels.length, cell: (r) => r.levels.length };
+    return [part, name, loc, qtyCols[0], lots, ...qtyCols.slice(1)];
+  }
+  const trace: Column<InvRow> = { key: "trace", label: "Trace", width: "84px", sort: (r) => r.part.trace_level, cell: (r) => <span className="muted">{r.part.trace_level}</span> };
+  const locs: Column<InvRow> = { key: "locations", label: "Locations", width: "minmax(220px, 1.2fr)", sort: (r) => (r as PartRow).locations.length, cell: (r) => <LocationsCell r={r as PartRow} /> };
+  return [part, name, cls, trace, locs, ...qtyCols];
+}
 
-  const commitItems = (fn: (prev: Item[]) => Item[]) =>
-    setItems((prev) => {
-      if (!prev) return prev;
-      const next = fn(prev);
-      if (next !== prev) save(next);
-      return next;
-    });
+const LocCell = ({ r }: { r: LocRow }) => (
+  <span title={r.location?.name}>
+    <span className="mono">{locLabel(r.location, r.locationId)}</span> <span className="muted">{r.location?.name}</span>
+  </span>
+);
 
-  const flash = (text: string, bad = false) => {
+const partIdOf = (key: string | null) => (key ? key.split(":")[0] : null);
+
+// With the side panel open the table drops what the panel shows, so it fits without scrolling.
+const PANEL_HIDES = ["class", "trace", "updated"];
+const WIDTH: Record<InvView, [wide: number, narrow: number]> = { part: [1180, 860], location: [1000, 920] };
+
+function useInventoryView(filter: InvFilter, view: InvView, sort: SortState | null, open: Open) {
+  const data = useInvData();
+  const base = useMemo(() => partRows(data, filter.location), [data, filter.location]);
+  const rows = useMemo<InvRow[]>(() => (view === "location" ? locRows(base) : base), [base, view]);
+  const searched = useMemo(() => searchRows(rows, filter), [rows, filter]);
+  const counts = useMemo(() => countStatus(searched), [searched]);
+  const columns = useMemo(() => columnsFor(view, open), [view, open]);
+  const shown = useMemo(() => {
+    const list = byStatus(searched, filter.status);
+    return sort ? sortRows(list, columns.find((c) => c.key === sort.key), sort.dir) : defaultOrder(list);
+  }, [searched, filter.status, sort, columns]);
+  return { data, rows, shown, counts, columns };
+}
+
+export default function InventoryPage({ tab, setParams, open }: PageProps) {
+  const params = tab.page.params ?? {};
+  const [filter, setFilter] = useState<InvFilter>(NO_FILTER);
+  const [view, setView] = useState<InvView>(params.view === "location" ? "location" : "part");
+  const [sort, setSort] = useState<SortState | null>(null);
+  const [selKey, setSelKey] = useState<string | null>(params.sel || null);
+  const [itOpen, setItOpen] = useState(params.inventree === "1");
+  const [counting, setCounting] = useState<{ name: string; plan: CountPlan } | null>(null);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const gate = useOsGate();
+  const v = useInventoryView(filter, view, sort, open);
+  const lots = useTable("lots");
+  const selPart = useRow("parts", partIdOf(selKey));
+  const selRow = useMemo(() => (selPart ? partRowFor(selPart, v.data) : null), [selPart, v.data]);
+  const panel = !!(counting || selRow);
+
+  const flash = useCallback((text: string, bad = false) => {
     setNote({ text, bad });
-    setTimeout(() => setNote((n) => (n?.text === text ? null : n)), 4000);
+    setTimeout(() => setNote((n) => (n?.text === text ? null : n)), 5000);
+  }, []);
+  const select = (key: string | null) => {
+    setSelKey(key);
+    setCounting(null);
+    setParams({ sel: key ?? "" });
+  };
+  const switchView = (next: InvView) => {
+    setView(next);
+    setSort(null);
+    setSelKey(partIdOf(selKey));
+    setParams({ view: next, sel: partIdOf(selKey) ?? "" });
   };
 
-  const rows = useMemo(() => (items ? view(items, filter, sort) : []), [items, filter, sort]);
-  const counts = useMemo(() => {
-    const c = { OK: 0, Low: 0, Out: 0 } as Record<Status, number>;
-    for (const it of items ?? []) if (!filter.warehouse || it.warehouse === filter.warehouse) c[statusOf(it)]++;
-    return c;
-  }, [items, filter.warehouse]);
-
-  // ---------- virtual scroll ----------
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const tableRef = useRef<HTMLDivElement>(null);
-  const [scroll, setScroll] = useState({ top: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const measure = () => setScroll({ top: el.scrollTop, h: el.clientHeight });
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [items === null]);
-  const vh = scroll.h || 900;
-  const first = Math.max(0, Math.floor(scroll.top / ROW_H) - 5);
-  const last = Math.min(rows.length, Math.ceil((scroll.top + vh) / ROW_H) + 5);
-
-  const scrollToRow = (i: number) => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const top = i * ROW_H;
-    const bodyH = el.clientHeight - ROW_H; // minus the sticky header
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (top + ROW_H > el.scrollTop + bodyH) el.scrollTop = top + ROW_H - bodyH;
-  };
-
-  // ---------- editing ----------
-  const setOnHand = (part: string, raw: string): boolean => {
-    if (!items) return false;
-    const n = Number(raw.replace(/,/g, "").trim());
-    if (!Number.isFinite(n) || n < 0 || raw.trim() === "") {
-      flash("On hand must be a number ≥ 0.", true);
-      return false;
-    }
-    const v = Math.round(n * 1000) / 1000;
-    commitItems((list) => list.map((it) => (it.part === part ? (it.onHand === v ? it : { ...it, onHand: v, edited: true }) : it)));
-    return true;
-  };
-
-  const editRow = (i: number) => {
-    const it = rows[i];
-    if (!it) return;
-    setSelected(it.part);
-    setEditing({ part: it.part, value: String(it.onHand) });
-    scrollToRow(i);
-  };
-
-  const onEditKey = (e: KeyboardEvent<HTMLInputElement>, i: number) => {
-    if (!editing) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setEditing(null);
-      tableRef.current?.focus({ preventScroll: true });
-    } else if (e.key === "Enter" || e.key === "Tab" || e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      if (!setOnHand(editing.part, editing.value)) return;
-      const step = e.key === "ArrowUp" || (e.shiftKey && e.key !== "ArrowDown") ? -1 : 1;
-      if (i + step >= 0 && i + step < rows.length) editRow(i + step);
-      else {
-        setEditing(null);
-        tableRef.current?.focus({ preventScroll: true });
-      }
-    }
-  };
-
-  const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (editing || !rows.length) return;
-    const i = selected ? rows.findIndex((r) => r.part === selected) : -1;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const n = Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
-      setSelected(rows[n].part);
-      scrollToRow(n);
-    } else if ((e.key === "Enter" || e.key === "F2") && i >= 0) {
-      e.preventDefault();
-      editRow(i);
-    } else if (/^[0-9]$/.test(e.key) && i >= 0) {
-      e.preventDefault();
-      setEditing({ part: rows[i].part, value: e.key });
-    }
-  };
-
-  // ---------- files ----------
-  const exportXlsx = async () => {
+  const exportAs = async (ext: "xlsx" | "csv") => {
+    const table = toTable(v.shown, view);
+    const name = `Inventory ${new Date().toISOString().slice(0, 10)}.${ext}`;
     try {
-      const where = await saveFile(
-        `Inventory ${new Date().toISOString().slice(0, 10)}.xlsx`,
-        tableToXlsx("Inventory", toRows(rows), [130, 280, 130, 130, 80, 70, 70, 70, 90, 50, 60, 140, 110, 120]),
-      );
-      if (where) flash(`Exported ${rows.length} rows to ${where}`);
+      const bytes = ext === "csv" ? encodeCsv(csvOf(table)) : tableToXlsx("Inventory", table, view === "location" ? LOC_WIDTHS : PART_WIDTHS);
+      const where = await saveFile(name, bytes);
+      if (where) flash(`Exported ${v.shown.length} rows to ${where}`);
     } catch (e) {
       flash(`Couldn't export: ${e instanceof Error ? e.message : String(e)}`, true);
     }
   };
 
-  const importFile = async () => {
-    if (!items) return;
+  const importCounts = async () => {
     try {
       const f = await pickFile(["xlsx", "xls", "csv"]);
       if (!f) return;
-      const res = mergeRows(items, readTable(f.bytes, f.name));
-      commitItems(() => res.items);
-      flash(`${f.name}: ${res.updated} updated, ${res.added} added.`);
+      setCounting({ name: f.name, plan: planCounts(readTable(f.bytes, f.name), v.data, lots) });
     } catch (e) {
-      flash(`Couldn't import: ${e instanceof Error ? e.message : String(e)}`, true);
+      flash(`Couldn't read the file: ${e instanceof Error ? e.message : String(e)}`, true);
     }
   };
-
-  const reset = () => {
-    commitItems(() => sampleItems());
-    setEditing(null);
-    flash("Restored the sample data.");
-  };
-
-  const toggleSort = (k: SortKey) =>
-    setSort((s) => (s?.key === k ? (s.dir === 1 ? { key: k, dir: -1 } : null) : { key: k, dir: 1 }));
-
-  if (!items) return <div className="page inv" />;
-
-  const editedCount = items.filter((it) => it.edited).length;
-  const now = Date.now();
 
   return (
     <div className="page inv">
       <div className="toolbar">
         <Boxes className="inv-icon" aria-hidden />
         <span className="title">Inventory</span>
-        <span className="muted inv-sub">Parts on hand by location · NetSuite-shaped</span>
+        <span className="muted inv-sub">Omegastar stock · parts × locations</span>
         <div className="spacer" />
-        {note ? (
-          <span className={"pill" + (note.bad ? " bad" : "")}>{note.text}</span>
-        ) : (
-          <span className="pill" title="This MVP has no live integration; the rows are generated sample data.">
-            Sample data — connect NetSuite
-          </span>
-        )}
-        <button className="btn ghost icon" title="Restore the sample data" aria-label="Restore sample data" onClick={reset}>
-          <RotateCcw />
+        {note && <span className={"pill" + (note.bad ? " bad" : "")}>{note.text}</span>}
+        <button className="btn" disabled={!gate.signedIn} onClick={() => void importCounts()} title="Record cycle counts from an .xlsx or .csv (Part no., Location, Lot, Counted) as adjust stock moves; you review them first">
+          <Upload /> Import counts
         </button>
-        <button className="btn" onClick={importFile} title="Update on hand / reserved / reorder point from an .xlsx or .csv (matched on Part no.)">
-          <Upload /> Import
+        <button className="btn" disabled={!gate.signedIn} onClick={() => void exportAs("csv")} title="The rows in this view, as .csv">
+          <Download /> .csv
         </button>
-        <button className="btn primary" onClick={exportXlsx} title="The rows in this view, as .xlsx">
+        <button className="btn primary" disabled={!gate.signedIn} onClick={() => void exportAs("xlsx")} title="The rows in this view, as .xlsx">
           <Download /> Export .xlsx
         </button>
       </div>
-
-      <div className="inv-filters">
-        <div className="inv-search">
-          <Search aria-hidden />
-          <input
-            className="field"
-            type="search"
-            placeholder="Search part, description, bin…"
-            aria-label="Search inventory"
-            value={filter.q}
-            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
-          />
-        </div>
-        <select
-          className="field"
-          aria-label="Location"
-          value={filter.warehouse}
-          onChange={(e) => setFilter({ ...filter, warehouse: e.target.value })}
-        >
-          <option value="">All locations</option>
-          {WAREHOUSES.map((w) => (
-            <option key={w} value={w}>
-              {w}
-            </option>
-          ))}
-        </select>
-        <div className="inv-chips" role="group" aria-label="Status">
-          {(["", "OK", "Low", "Out"] as const).map((s) => (
-            <button
-              key={s || "all"}
-              className={"inv-chip" + (filter.status === s ? " on" : "")}
-              aria-pressed={filter.status === s}
-              onClick={() => setFilter({ ...filter, status: s })}
-            >
-              {s ? (
-                <>
-                  <span className={"inv-dot " + STATUS_CLASS[s]} />
-                  {s} <span className="muted">{counts[s]}</span>
-                </>
-              ) : (
-                "All"
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="inv-scroller" ref={scrollerRef} onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}>
-        <div className="inv-table" ref={tableRef} role="grid" aria-rowcount={rows.length + 1} tabIndex={0} onKeyDown={onListKey}>
-          <div className="inv-head" role="row" style={{ gridTemplateColumns: TEMPLATE }}>
-            {COLS.map((c) => (
-              <div
-                key={c.key}
-                role="columnheader"
-                aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-                className={"inv-th" + (c.num ? " num" : "") + (sort?.key === c.key ? " sorted" : "")}
-                onClick={() => toggleSort(c.key)}
-              >
-                {c.label}
-                {sort?.key === c.key && (sort.dir === 1 ? <ArrowUp /> : <ArrowDown />)}
-              </div>
-            ))}
+      <SignInGate skeleton={<GateSkeleton rows={12} />}>
+        <div className="inv-body">
+          <Filters data={v.data} filter={filter} setFilter={setFilter} counts={v.counts} view={view} setView={switchView} />
+          <div className="lt-main">
+            <DataTable
+              label="Inventory"
+              rows={v.shown}
+              columns={panel ? v.columns.filter((c) => !PANEL_HIDES.includes(c.key)) : v.columns}
+              rowKey={(r) => r.key}
+              selected={selKey}
+              onSelect={(r) => select(r.key)}
+              onOpen={(r) => open(entityPage("part", r.part.id))}
+              rowClass={(r) => ROW_CLASS[r.status]}
+              sort={sort}
+              onSort={(k) => setSort((s) => nextSort(s, k))}
+              minWidth={WIDTH[view][panel ? 1 : 0]}
+              empty={<Empty total={v.data.parts.length} clear={() => setFilter(NO_FILTER)} />}
+            />
+            {counting ? (
+              <CountImport name={counting.name} plan={counting.plan} onClose={() => setCounting(null)} onApplied={(n) => (setCounting(null), flash(`Recorded ${n} adjust moves.`))} />
+            ) : selRow ? (
+              <InventoryDetail row={selRow} open={open} onClose={() => select(null)} inventreeOpen={itOpen} setInventreeOpen={(o) => (setItOpen(o), setParams({ inventree: o ? "1" : "" }))} />
+            ) : null}
           </div>
-          {rows.length === 0 ? (
-            <div className="empty inv-empty">
-              <h2>No parts match</h2>
-              <p>Try another search, location or status.</p>
-              <button className="btn" onClick={() => setFilter({ q: "", warehouse: "", status: "" })}>
-                Clear filters
-              </button>
-            </div>
-          ) : (
-            <div className="inv-body" style={{ height: rows.length * ROW_H }}>
-              {rows.slice(first, last).map((it, k) => {
-                const i = first + k;
-                const st = statusOf(it);
-                const av = available(it);
-                const seen = Date.parse(it.rfidAt);
-                const isEditing = editing?.part === it.part;
-                return (
-                  <div
-                    key={it.part}
-                    role="row"
-                    aria-rowindex={i + 2}
-                    aria-selected={selected === it.part}
-                    className={"inv-row" + (selected === it.part ? " sel" : "")}
-                    style={{ top: i * ROW_H, gridTemplateColumns: TEMPLATE }}
-                    onClick={() => setSelected(it.part)}
-                  >
-                    <div role="gridcell" className="mono">{it.part}</div>
-                    <div role="gridcell" className="inv-desc" title={`${it.desc} — ${it.category}`}>
-                      {it.desc}
-                      <span className="muted"> · {it.category}</span>
-                    </div>
-                    <div role="gridcell" className="inv-loc" title={location(it)}>
-                      {it.warehouse} <span className="mono muted">{it.bin}</span>
-                    </div>
-                    <div role="gridcell" className="num inv-edit">
-                      {isEditing ? (
-                        <input
-                          className="inv-input"
-                          autoFocus
-                          inputMode="decimal"
-                          aria-label={`On hand for ${it.part}`}
-                          value={editing.value}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onChange={(e) => setEditing({ part: it.part, value: e.target.value })}
-                          onKeyDown={(e) => onEditKey(e, i)}
-                          onBlur={() => {
-                            // Clicking elsewhere saves; Enter/Esc already moved on.
-                            const cur = editingNow.current;
-                            if (cur?.part === it.part) {
-                              setOnHand(it.part, cur.value);
-                              setEditing(null);
-                            }
-                          }}
-                        />
-                      ) : (
-                        <button className="inv-cellbtn" title="Edit on hand" onClick={() => editRow(i)}>
-                          {nf.format(it.onHand)}
-                          <span className="inv-uom">{it.uom}</span>
-                        </button>
-                      )}
-                    </div>
-                    <div role="gridcell" className="num">{nf.format(it.reserved)}</div>
-                    <div role="gridcell" className={"num" + (av <= 0 ? " inv-neg" : "")}>{nf.format(av)}</div>
-                    <div role="gridcell" className="num muted">{nf.format(it.reorder)}</div>
-                    <div role="gridcell">
-                      <span className={"pill " + STATUS_CLASS[st]}>{st}</span>
-                    </div>
-                    <div role="gridcell" className="inv-rfid" title={seen > 0 ? `${new Date(seen).toLocaleString()} · ${it.rfidBy}` : "Never read"}>
-                      {seen > 0 ? (
-                        <>
-                          {relTime(it.rfidAt, now)} <span className="muted">· {it.rfidBy}</span>
-                        </>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </div>
-                    <div role="gridcell" className="inv-src">
-                      {it.source}
-                      {it.edited && <span className="inv-edited" title="Edited here; not synced to NetSuite" />}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <Foot shown={v.shown} total={v.rows.length} view={view} counts={v.counts} />
         </div>
+      </SignInGate>
+    </div>
+  );
+}
+
+function Empty({ total, clear }: { total: number; clear(): void }) {
+  if (!total)
+    return (
+      <div className="empty">
+        <h2>No parts in Omegastar yet</h2>
+        <p>Parts and their stock appear here as soon as they are added on the server; this page updates live.</p>
       </div>
-      <div className="inv-foot">
-        <span>
-          {nf.format(rows.length)} of {nf.format(items.length)} parts
-        </span>
-        <span>
-          <span className="inv-dot warn" /> {counts.Low} low · <span className="inv-dot bad" /> {counts.Out} out
-        </span>
-        {editedCount > 0 && <span>{editedCount} edited locally (not synced)</span>}
-        <span className="spacer" />
-        <span className="muted inv-hint">
-          Click an On hand value to edit · <kbd>Enter</kbd> saves and moves down · <kbd>Esc</kbd> cancels
-        </span>
+    );
+  return (
+    <div className="empty">
+      <h2>No parts match</h2>
+      <p>Try another search, location, class or status.</p>
+      <button className="btn" onClick={clear}>
+        Clear filters
+      </button>
+    </div>
+  );
+}
+
+interface FiltersProps {
+  data: ReturnType<typeof useInvData>;
+  filter: InvFilter;
+  setFilter(f: InvFilter): void;
+  counts: Record<StockStatus, number>;
+  view: InvView;
+  setView(v: InvView): void;
+}
+
+function Filters({ data, filter, setFilter, counts, view, setView }: FiltersProps) {
+  const classes = useMemo(() => classesOf(data.parts), [data.parts]);
+  const locations = useMemo(() => locationOptions(data.locations), [data.locations]);
+  return (
+    <div className="lt-filters">
+      <div className="lt-search">
+        <Search aria-hidden />
+        <input className="field" type="search" placeholder="Search part, name, location…" aria-label="Search inventory" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} />
       </div>
+      <select className="field" aria-label="Location" value={filter.location} onChange={(e) => setFilter({ ...filter, location: e.target.value })}>
+        <option value="">All locations</option>
+        {locations.map((l) => (
+          <option key={l.id} value={l.id}>
+            {"\u00a0\u00a0".repeat(l.depth)}
+            {l.code} — {l.name}
+          </option>
+        ))}
+      </select>
+      <select className="field" aria-label="Part class" value={filter.cls} onChange={(e) => setFilter({ ...filter, cls: e.target.value })}>
+        <option value="">All classes</option>
+        {classes.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+      <div className="lt-chips" role="group" aria-label="Stock status">
+        {(["", ...STOCK_STATUSES] as const).map((s) => (
+          <button key={s || "all"} className={"lt-chip" + (filter.status === s ? " on" : "")} aria-pressed={filter.status === s} onClick={() => setFilter({ ...filter, status: s })}>
+            {s ? (
+              <>
+                <span className={"lt-dot " + STATUS_PILL[s]} />
+                {s} <span className="muted">{counts[s]}</span>
+              </>
+            ) : (
+              "All"
+            )}
+          </button>
+        ))}
+      </div>
+      <span className="spacer" />
+      <div className="lt-seg" role="group" aria-label="Rows">
+        <button className={view === "part" ? "on" : ""} aria-pressed={view === "part"} onClick={() => setView("part")}>
+          By part
+        </button>
+        <button className={view === "location" ? "on" : ""} aria-pressed={view === "location"} onClick={() => setView("location")}>
+          By location
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface LocOption {
+  id: string;
+  code: string;
+  name: string;
+  depth: number;
+}
+
+/** Locations as a tree (warehouses, then their bins), for the filter. */
+export function locationOptions(locations: readonly { id: string; code: string; name: string; parent_id: string | null }[]): LocOption[] {
+  const kids = new Map<string | null, typeof locations[number][]>();
+  const ids = new Set(locations.map((l) => l.id));
+  for (const l of locations) {
+    const parent = l.parent_id && ids.has(l.parent_id) ? l.parent_id : null;
+    const list = kids.get(parent);
+    if (list) list.push(l);
+    else kids.set(parent, [l]);
+  }
+  const out: LocOption[] = [];
+  const walk = (parent: string | null, depth: number) => {
+    const list = [...(kids.get(parent) ?? [])].sort((a, b) => a.code.localeCompare(b.code));
+    for (const l of list) {
+      out.push({ id: l.id, code: l.code, name: l.name, depth });
+      if (depth < 8) walk(l.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+function Foot({ shown, total, view, counts }: { shown: InvRow[]; total: number; view: InvView; counts: Record<StockStatus, number> }) {
+  return (
+    <div className="lt-foot">
+      <span>
+        {fmtQty(shown.length)} of {fmtQty(total)} {view === "location" ? "part × location rows" : "parts"}
+      </span>
+      <span>
+        <span className="lt-dot bad" /> {counts.Out} out · <span className="lt-dot warn" /> {counts.Low} low
+      </span>
+      <span className="spacer" />
+      <span className="muted lt-hint">
+        Click a part no. to open it · <kbd>↑</kbd>
+        <kbd>↓</kbd> select · <kbd>Enter</kbd> opens · Low = at or under the part's reorder point
+      </span>
     </div>
   );
 }

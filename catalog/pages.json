@@ -3,9 +3,9 @@
   "pages": [
     { "kind": "space.home", "title": "Overview", "icon": "layout-dashboard", "description": "The space's lifecycle summary, goals, pages and apps.", "spaces": ["*"] },
     { "kind": "canvas", "title": "Canvas", "icon": "pen-tool", "description": "A Copper canvas: stickies, frames, arrows, images and live frames.", "spaces": ["*"] },
-    { "kind": "inventory.sheet", "title": "Inventory", "icon": "boxes", "description": "Parts on hand by location, with reorder points. NetSuite-shaped; imports and exports .xlsx and .csv.", "spaces": ["procurement"] },
-    { "kind": "procurement.orders", "title": "Purchase orders", "icon": "receipt", "description": "Purchase requests and POs, the Zip / NetSuite path, with status.", "spaces": ["procurement"] },
-    { "kind": "mfg.sheet", "title": "Manufacturing sheet", "icon": "sheet", "description": "A spreadsheet with formulas for build plans, BOM roll-ups and travelers. Imports and exports .xlsx.", "spaces": ["manufacturing"] },
+    { "kind": "inventory.sheet", "title": "Inventory", "icon": "boxes", "description": "Omegastar stock by part and location, live: low and zero stock, adjustments, latest scans, InvenTree alongside. Imports counts and exports .xlsx and .csv.", "spaces": ["procurement"] },
+    { "kind": "procurement.orders", "title": "Inbound & receiving", "icon": "receipt", "description": "Lots by NetSuite PO: expected, received, released or quarantined. Receive, release and quarantine here; purchasing stays in NetSuite / Zip.", "spaces": ["procurement"] },
+    { "kind": "mfg.sheet", "title": "Manufacturing sheet", "icon": "sheet", "description": "A local workbook with formulas for build plans, plus live Omegastar tabs: work orders, BOM roll-up and travelers. Imports and exports .xlsx.", "spaces": ["manufacturing"] },
     { "kind": "cad.viewer", "title": "CAD viewer", "icon": "box", "description": "Open STEP, IGES, STL or GLB. Orbit, measure, section. Runs OpenCascade in the page.", "spaces": ["manufacturing"] },
     { "kind": "orb.studio", "title": "Orb", "icon": "orbit", "description": "OrbLang files and the orb CLI: plan and apply the world graph into twins.", "spaces": ["manufacturing", "dodo"] },
     { "kind": "deploy.timeline", "title": "Deployment timeline", "icon": "calendar-range", "description": "Milestones from first flight to a 10 MW site.", "spaces": ["deployment"] },
