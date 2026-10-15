@@ -6,6 +6,7 @@ export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
 export type TextSize = "small" | "default" | "large";
 export type Corners = "square" | "default" | "round";
+export type Chrome = "galactic" | "space";
 export type ModelTier = "haiku" | "sonnet" | "opus";
 /** Where model access comes from: an OpenAI-compatible gateway (LiteLLM), an Anthropic API key, or keys from Copper Cloud. */
 export type Lane = "gateway" | "anthropic" | "cloud";
@@ -46,6 +47,8 @@ export interface Settings {
     glassTint: number;
     textSize: TextSize;
     corners: Corners;
+    /** The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or the space's colour. */
+    chrome: Chrome;
   };
   agent: {
     lane: Lane;
@@ -127,6 +130,7 @@ export const DEFAULT_SETTINGS: Settings = {
     glassTint: 50,
     textSize: "default",
     corners: "default",
+    chrome: "galactic",
   },
   agent: {
     lane: "gateway",
@@ -191,6 +195,7 @@ export const SETTINGS_SHAPE: Shape = {
     glassTint: { type: "int", min: 0, max: 100 },
     textSize: { type: "enum", values: ["small", "default", "large"] },
     corners: { type: "enum", values: ["square", "default", "round"] },
+    chrome: { type: "enum", values: ["galactic", "space"] },
   },
   agent: {
     lane: { type: "enum", values: ["gateway", "anthropic", "cloud"] },

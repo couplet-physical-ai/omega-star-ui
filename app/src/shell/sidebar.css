@@ -46,6 +46,17 @@
   box-shadow: 0 0 0 var(--hair) color-mix(in srgb, #fff 6%, transparent);
 }
 .spaces-manager::-webkit-scrollbar { display: none; }
+:root[data-chrome="galactic"] .spaces-manager {
+  background: var(--sm-grain-dark, none), rgba(255, 255, 255, 0.055);
+  box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(6px);
+}
+:root[data-chrome="galactic"] .tab.space-row:hover { background: rgba(255, 255, 255, 0.06); }
+:root[data-chrome="galactic"] .tab.space-row.on { background: rgba(255, 255, 255, 0.11); box-shadow: none; }
+:root[data-chrome="galactic"] .tab.on:not(.space-row) { background: rgba(255, 255, 255, 0.09); box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.08); }
+:root[data-chrome="galactic"] .tab:hover:not(.on) { background: rgba(255, 255, 255, 0.05); }
+:root[data-chrome="galactic"] .field-button { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
+:root[data-chrome="galactic"] .field-button:hover { background: rgba(255, 255, 255, 0.08); }
 .tab.space-row {
   height: auto; min-height: 22px; margin: 0; gap: 7px;
   padding: 3px 6px 3px 9px; border-radius: calc(var(--r-md) - 2px);

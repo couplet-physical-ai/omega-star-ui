@@ -14,6 +14,57 @@
   transition: background-color var(--dur-3) var(--ease);
 }
 
+/* Galactic chrome (Settings › Appearance › Chrome, the default): Raycast's black with a red nebula
+   low in the column, a faint glow of the space's colour, a scatter of stars and blueprint lines
+   (a minor grid every 24px, a major one every 120px). The chrome's text takes the dark inks in
+   either theme; the page keeps its own. With glass the ground thins to --glass-a over the blur. */
+:root[data-chrome="galactic"] .shell {
+  --gal-a: 100%;
+  --gal-ink: rgba(122, 162, 255, 0.075);
+  --gal-ink-2: rgba(122, 162, 255, 0.035);
+  --side-bg: color-mix(in srgb, #07080a var(--gal-a), transparent);
+  background-color: var(--side-bg);
+  background-image:
+    var(--grain, none),
+    linear-gradient(var(--gal-ink) 1px, transparent 1px),
+    linear-gradient(90deg, var(--gal-ink) 1px, transparent 1px),
+    linear-gradient(var(--gal-ink-2) 1px, transparent 1px),
+    linear-gradient(90deg, var(--gal-ink-2) 1px, transparent 1px),
+    radial-gradient(1.3px 1.3px at 31px 47px, rgba(255, 255, 255, 0.85), transparent 70%),
+    radial-gradient(1px 1px at 113px 19px, rgba(255, 255, 255, 0.55), transparent 70%),
+    radial-gradient(1px 1px at 71px 151px, rgba(255, 210, 210, 0.6), transparent 70%),
+    radial-gradient(0.8px 0.8px at 211px 97px, rgba(200, 215, 255, 0.55), transparent 70%),
+    radial-gradient(1.6px 1.6px at 157px 283px, rgba(255, 255, 255, 0.5), transparent 70%),
+    radial-gradient(140% 55% at 0% 100%, rgba(255, 99, 99, 0.30), transparent 62%),
+    radial-gradient(90% 40% at 30% 85%, rgba(255, 46, 78, 0.16), transparent 70%),
+    radial-gradient(70% 45% at 0% 35%, color-mix(in srgb, var(--tint) 20%, transparent), transparent 70%),
+    radial-gradient(80% 50% at 100% 0%, rgba(87, 120, 255, 0.13), transparent 62%),
+    radial-gradient(60% 30% at 80% 45%, rgba(138, 18, 35, 0.22), transparent 70%),
+    linear-gradient(180deg,
+      color-mix(in srgb, #0b0d17 var(--gal-a), transparent),
+      color-mix(in srgb, #07080a var(--gal-a), transparent) 55%,
+      color-mix(in srgb, #12070a var(--gal-a), transparent));
+  background-size:
+    auto, 120px 120px, 120px 120px, 24px 24px, 24px 24px,
+    173px 173px, 241px 241px, 211px 211px, 293px 331px, 359px 409px,
+    100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+}
+:root[data-chrome="galactic"][data-glass="on"] .shell { --gal-a: var(--glass-a, 60%); background-color: var(--side-bg); }
+:root[data-chrome="galactic"] .sidebar,
+:root[data-chrome="galactic"] .topbar,
+:root[data-chrome="galactic"] .drag-strip {
+  color-scheme: dark;
+  --ink: #f4f4f6;
+  --ink-2: #c2c7ca;
+  --ink-3: #8a8a90;
+  --panel: #17181c;
+  --panel-2: #1d1e23;
+  --line: #242728;
+  --hover: rgba(255, 255, 255, 0.06);
+  --press: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+
 /* macOS glass: the window is transparent over an NSVisualEffectView (src-tauri/src/glass.rs), so
    the chrome lets the blur through at --glass-a; the page, panels, menus and dialogs stay opaque. */
 :root[data-glass="on"], :root[data-glass="on"] body, :root[data-glass="on"] #root { background: transparent; }
