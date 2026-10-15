@@ -1,139 +1,100 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { clearQueries, mirror, OsError, setDataBackend, type Commissioning } from "../../omega/data";
+import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
+import { SIGNED_OUT } from "../../omega/data/types";
+import { skipSignIn, unskipSignIn } from "../../shell/signInSkip";
 import type { PageProps } from "../types";
-
-const mem = vi.hoisted(() => new Map<string, unknown>());
-vi.mock("../../omega/store", async (orig) => {
-  const actual = await orig<typeof import("../../omega/store")>();
-  return {
-    ...actual,
-    store: {
-      get: vi.fn(async (k: string) => mem.get(k)),
-      set: vi.fn(async (k: string, v: unknown) => void mem.set(k, structuredClone(v))),
-      delete: vi.fn(async (k: string) => void mem.delete(k)),
-      keys: vi.fn(async () => [...mem.keys()]),
-    },
-  };
-});
-
+import { ada, item, link, site, STAMP } from "../ops/testRows";
 import TimelinePage from "./TimelinePage";
 
-function props(params?: Record<string, string>): PageProps {
+let fake: FakeData;
+const comm: Commissioning = {
+  ...STAMP, id: "c1", serial_id: "ser-1", site_id: "s1", functional_location_id: null, ems_link_id: null, checklist: [], status: "complete",
+  completed_at: "2026-10-05T00:00:00Z", created_at: "2026-10-01T00:00:00Z",
+};
+
+function props(params: Record<string, string> = {}): PageProps {
   return {
-    tab: {
-      id: "t-1",
-      page: { kind: "deploy.timeline", params },
-      title: "Deployment timeline",
-      parent: null,
-      createdAt: "",
-      lastSeen: "",
-    },
-    space: {
-      id: "deployment",
-      name: "Deployment & Commissioning",
-      icon: "truck",
-      color: "blue",
-      lifecycle: "03",
-      pinned: [],
-      tabs: [],
-      activeTab: null,
-      split: null,
-    },
+    tab: { id: "t-1", page: { kind: "deploy.timeline", params }, title: "Deployment timeline", parent: null, createdAt: "", lastSeen: "" },
+    space: { id: "deploy", name: "Deploy", icon: "rocket", color: "blue", pinned: [], tabs: [], activeTab: null, split: null },
     setParams: vi.fn(),
     setTitle: vi.fn(),
     open: vi.fn(),
     visible: true,
-  };
+  } as unknown as PageProps;
 }
 
 beforeEach(() => {
-  mem.clear();
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 9, 14, 10, 0, 0));
+  mirror.dispose();
+  clearQueries();
+  unskipSignIn();
+  fake = fakeData({
+    status: signedInStatus({ account: { email: ada.email, name: ada.name, personId: ada.id } }),
+    mirror: {
+      seq: 1,
+      entities: {
+        sites: [site("s1", "SITE-A"), site("s2", "SITE-B")],
+        commissionings: [comm],
+        tuesday_links: [link("l1", "site", "s1", item(9, { title: "Grid tie-in", end_date: "2020-02-01" }))],
+        people: [ada],
+      },
+    },
+  });
+  fake.onQuery = (path) => {
+    if (path === "/tuesday/status") return { enabled: true, identity: "delegated" };
+    throw new OsError("no route", 404);
+  };
+  setDataBackend(fake);
 });
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
+  mirror.dispose();
+  setDataBackend(null);
 });
 
 describe("TimelinePage", () => {
-  it("renders the seed in both bands and the table", async () => {
+  it("draws a row per site with recorded and planned marks", async () => {
     render(<TimelinePage {...props()} />);
-    const sofar = await screen.findByRole("region", { name: "So far" });
-    const ahead = screen.getByRole("region", { name: "Road ahead" });
-    within(sofar).getByRole("button", { name: /First real DEXI-5 flight/ });
-    within(sofar).getByRole("button", { name: /Felipe's whiteboard/ });
-    within(ahead).getByRole("button", { name: /A 10 MW site/ });
-    expect(within(ahead).getAllByText("Q4")).toHaveLength(3);
-    expect(within(sofar).getAllByText("Today").length).toBe(1);
-    expect(screen.getAllByTestId("tl-row")).toHaveLength(14);
-    expect(screen.getAllByText("Proposed").length).toBeGreaterThanOrEqual(5);
+    const grid = await screen.findByRole("region", { name: /Timeline/ });
+    const comm = within(grid).getByRole("button", { name: /Commissioning · 1 Oct 2026 – 5 Oct 2026/ });
+    expect(comm.className).toContain("fact");
+    const plan = within(grid).getByRole("button", { name: /Grid tie-in/ });
+    expect(plan.className).toMatch(/plan.*overdue|overdue.*plan/);
+    expect(within(grid).getByText("Nothing recorded or planned yet")).toBeTruthy(); // SITE-B
+    expect(screen.getAllByTestId("tl-row")).toHaveLength(2);
+    expect(screen.queryByText("Sample data")).toBeNull();
   });
 
-  it("zoom Week shows only the so-far band and writes the param", async () => {
+  it("opens the entity or the Tuesday item", async () => {
+    const p = props();
+    render(<TimelinePage {...p} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Commissioning ·/ }));
+    expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "commissioning", id: "c1" } });
+    fireEvent.click(screen.getByRole("button", { name: /Grid tie-in/ }));
+    expect(p.open).toHaveBeenLastCalledWith({ kind: "app", params: { url: "https://tuesday.test/s/x/nodes/9" } });
+  });
+
+  it("zooms with the buttons and keys, and falls back to month for old params", async () => {
     const p = props({ zoom: "week" });
     render(<TimelinePage {...p} />);
-    await screen.findByRole("region", { name: "So far" });
-    expect(screen.queryByRole("region", { name: "Road ahead" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Month" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Quarter" }));
     expect(p.setParams).toHaveBeenCalledWith({ zoom: "quarter" });
+    const grid = await screen.findByRole("region", { name: /Timeline/ });
+    fireEvent.keyDown(grid, { key: "-" });
+    expect(p.setParams).toHaveBeenLastCalledWith({ zoom: "quarter" });
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(grid.scrollLeft).toBeGreaterThanOrEqual(0);
   });
 
-  it("loads a stored doc instead of the seed", async () => {
-    mem.set("deploy.timeline/t-1", { v: 1, milestones: [{ id: "a", title: "Stored one", start: "2027-03-01", status: "planned" }] });
+  it("asks to sign in, and shows labelled sample data after Continue without data", async () => {
+    fake.current = { ...SIGNED_OUT };
     render(<TimelinePage {...props()} />);
-    await screen.findByRole("button", { name: /Stored one/ });
-    expect(screen.getAllByTestId("tl-row")).toHaveLength(1);
-    expect(screen.queryByText("Omega Star")).toBeNull();
-  });
-
-  it("adds a milestone and saves it", async () => {
-    render(<TimelinePage {...props()} />);
-    await screen.findByRole("region", { name: "So far" });
-    fireEvent.click(screen.getByRole("button", { name: /Add milestone/ }));
-    const panel = screen.getByRole("complementary", { name: "New milestone" });
-    fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
-    within(panel).getByRole("alert");
-    const title = within(panel).getAllByRole("textbox")[0];
-    fireEvent.change(title, { target: { value: "First site walk" } });
-    const dates = panel.querySelectorAll('input[type="date"]');
-    expect((dates[0] as HTMLInputElement).value).toBe("2026-10-14");
-    fireEvent.change(dates[0], { target: { value: "2027-04-02" } });
-    fireEvent.change(within(panel).getByRole("combobox"), { target: { value: "planned" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
-    expect(screen.queryByRole("complementary")).toBeNull();
-    within(screen.getByRole("region", { name: "Road ahead" })).getByRole("button", { name: /First site walk/ });
-    expect(screen.getAllByTestId("tl-row")).toHaveLength(15);
-    await waitFor(() => {
-      const doc = mem.get("deploy.timeline/t-1") as { v: number; milestones: { title: string; start: string }[] };
-      expect(doc?.v).toBe(1);
-      expect(doc.milestones.find((m) => m.title === "First site walk")?.start).toBe("2027-04-02");
-    });
-  });
-
-  it("edits and deletes a milestone", async () => {
-    render(<TimelinePage {...props()} />);
-    const btn = await screen.findByRole("button", { name: /EPS27 design freeze/ });
-    fireEvent.click(btn);
-    const panel = screen.getByRole("complementary", { name: "Edit milestone" });
-    fireEvent.change(within(panel).getAllByRole("textbox")[0], { target: { value: "EPS27 freeze" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
-    await screen.findByRole("button", { name: /EPS27 freeze/ });
-
-    fireEvent.click(screen.getByRole("button", { name: /EPS27 freeze/ }));
-    const p2 = screen.getByRole("complementary", { name: "Edit milestone" });
-    fireEvent.click(within(p2).getByRole("button", { name: /Delete/ }));
-    await act(async () => {
-      fireEvent.click(within(p2).getByRole("button", { name: /Click again to delete/ }));
-    });
-    expect(screen.queryByRole("button", { name: /EPS27/ })).toBeNull();
-    expect(screen.getAllByTestId("tl-row")).toHaveLength(13);
-  });
-
-  it("tolerates a store that throws", async () => {
-    const { store } = await import("../../omega/store");
-    vi.mocked(store.get).mockRejectedValueOnce(new Error("no idb"));
-    render(<TimelinePage {...props()} />);
-    await screen.findByRole("button", { name: /Orb capture ships/ });
+    expect(await screen.findByText(/Sign in to Omegastar/)).toBeTruthy();
+    act(() => skipSignIn());
+    expect(await screen.findByText(/Sample data:/)).toBeTruthy();
+    expect(screen.getAllByText(/\(sample\)/).length).toBeGreaterThan(0);
+    expect(fake.calls.some((c) => c.path === "/tuesday/status")).toBe(false);
   });
 });

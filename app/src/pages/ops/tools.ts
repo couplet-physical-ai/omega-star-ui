@@ -1,177 +1,167 @@
-// Page tools for the O&M board (kind "ops.board"): list, add, move and update cards in a tab's
-// stored board. Same data and seed fallback as OpsBoard.tsx (the sample board until cleared).
+// Page tools for the O&M board (kind "ops.board"), on live Omegastar data: list the site lanes,
+// plan Tuesday work for a site, and move or update faults, NCRs and linked Tuesday items.
 
-import { store } from "../../omega/store";
-import type { Tab } from "../../omega/types";
-import { parseDay } from "../deploy/timeline";
-import { TAB_ARG, type PageTool, type ToolContext } from "../tools";
+import { uuidv7, type Fault, type LocalChange, type Ncr, type Site } from "../../omega/data";
+import { TAB_ARG, type PageTool, type ToolContext } from "../toolTypes";
 import {
-  groupByStatus,
-  isOverdue,
-  isRobotName,
-  moveCard,
-  newId,
-  normalise,
-  removeCard,
-  seedBoard,
-  storeKey,
-  STATUSES,
-  STATUS_LABEL,
+  actionRequest,
+  actionsFor,
+  buildCards,
+  buildLanes,
+  COLUMNS,
+  DISPOSITIONS,
+  filterCards,
+  moveAction,
+  NO_FILTER,
   summarise,
-  todayISO,
-  upsertCard,
-  type AssigneeKind,
-  type BoardData,
+  tuesdayPatch,
+  type Column,
+  type Filter,
+  type Lane,
   type OpsCard,
-  type Status,
+  type WriteReq,
 } from "./board";
+import { findSite, me, oneOf, optDay, optStr, readInput, requireTuesdayWrites, send, tuesdayStatus } from "./toolkit";
+import { tuesdayWritable, type SiteItem, type TuesdayStatus } from "./tuesday";
 
-// TAB_ARG note: pages/tools.ts imports this module before its own `export const TAB_ARG` runs
-// (an import cycle), so reading TAB_ARG while this module evaluates throws a TDZ ReferenceError.
-// The schemas read it through a getter, when they are listed.
 const KIND = "ops.board";
 const kinds = [KIND];
+const TUESDAY_STATUSES: TuesdayStatus[] = ["not_started", "in_progress", "blocked", "done"];
+const COLUMN_ARG = { type: "string", enum: COLUMNS };
+const CARD_ID = { type: "string", description: 'A card id from ops_list: a fault or NCR id, or a Tuesday item as "node:4211".' };
 
-const COLUMN_ARG = { type: "string", enum: STATUSES };
-const KIND_ARG = { type: "string", enum: ["human", "robot"], description: "human or robot (default: robot when the assignee is a known robot, e.g. DEXI-5 (Jev), Go2)." };
-const CARD_FIELDS = {
-  site: { type: "string", description: "Site name, e.g. Sample site A or Austin HQ." },
-  due: { type: "string", description: 'Due date "YYYY-MM-DD", or "" for none.' },
-  assignee: { type: "string", description: "A person or robot name." },
-  assigneeKind: KIND_ARG,
-  recurrence: { type: "string", description: 'Free text, e.g. "every 2 weeks"; "" for none.' },
-  hours: { type: ["number", "null"], minimum: 0, description: "Estimated hours of work; null for none." },
-};
-
-async function readTab(ctx: ToolContext, tab: unknown): Promise<Tab> {
-  const t = await ctx.findTab(KIND, optStr(tab, "tab"));
-  if (!t) throw new Error(`No O&M board tab is open; open one with omega_open_page {"kind": "${KIND}"}`);
-  return t;
+function cardOut(c: OpsCard, writable: boolean) {
+  return {
+    id: c.id, kind: c.kind, ref: c.ref, title: c.title, status: c.status, column: c.column, severity: c.severity,
+    age_days: c.ageDays, owner: c.owner, mine: c.mine, due: c.due, overdue: c.overdue, open: c.open, actions: actionsFor(c, writable),
+  };
 }
 
-async function load(tabId: string): Promise<BoardData> {
-  await store.sync();
-  return normalise(await store.get(storeKey(tabId))) ?? seedBoard();
+function laneOut(l: Lane, writable: boolean, limit: number) {
+  const s = l.site;
+  const columns = Object.fromEntries(COLUMNS.map((c) => [c, l.columns[c].slice(0, limit).map((x) => cardOut(x, writable))]));
+  const counts = Object.fromEntries(COLUMNS.map((c) => [c, l.columns[c].length]));
+  return { site: s && { id: s.id, code: s.code, name: s.name, status: s.status }, open: l.open, overdue: l.overdue, worst: l.worst, counts, columns };
 }
 
-async function save(tabId: string, data: BoardData) {
-  await store.set(storeKey(tabId), data, { origin: "tool" });
+function siteFilter(sites: readonly Site[], v: unknown): string {
+  if (v === undefined || v === null || v === "all") return "all";
+  return v === "none" ? "none" : findSite(sites, v).id;
 }
 
-function optStr(v: unknown, name: string): string | undefined {
-  if (v === undefined || v === null) return undefined;
-  if (typeof v !== "string") throw new Error(`${name} must be a string`);
-  return v;
+async function liveCards() {
+  const input = await readInput();
+  return { input, cards: buildCards(input, await me(), Date.now()) };
 }
 
-function column(v: unknown, name = "column"): Status | undefined {
-  if (v === undefined || v === null) return undefined;
-  if (!STATUSES.includes(v as Status)) throw new Error(`${name} must be one of ${STATUSES.join(", ")}`);
-  return v as Status;
-}
-
-function due(v: unknown): string | undefined {
-  const s = optStr(v, "due")?.trim();
-  if (s === undefined || s === "") return s;
-  if (parseDay(s) === null) throw new Error(`due must be a date "YYYY-MM-DD" or "" (got ${JSON.stringify(s)})`);
-  return s;
-}
-
-function hours(v: unknown): number | null | undefined {
-  if (v === undefined) return undefined;
-  if (v === null) return null;
-  if (typeof v !== "number" || !Number.isFinite(v) || v < 0) throw new Error("hours must be a number ≥ 0 (or null for none)");
-  return v;
-}
-
-function assigneeKind(v: unknown): AssigneeKind | undefined {
-  if (v === undefined || v === null) return undefined;
-  if (v !== "human" && v !== "robot") throw new Error("assigneeKind must be human or robot");
-  return v;
-}
-
-function index(v: unknown): number | undefined {
-  if (v === undefined || v === null) return undefined;
-  if (typeof v !== "number" || !Number.isInteger(v) || v < 0) throw new Error("index must be a whole number ≥ 0");
-  return v;
-}
-
-function find(cards: OpsCard[], id: unknown): OpsCard {
+/** The card(s) with this id; Tuesday items at several sites merge into one with every link. */
+function findCard(cards: OpsCard[], id: unknown): OpsCard {
   if (typeof id !== "string" || !id) throw new Error("id is required (a card id from ops_list)");
-  const c = cards.find((x) => x.id === id);
-  if (!c) throw new Error(`no card ${id} (see ops_list)`);
-  return c;
+  const hits = cards.filter((c) => c.id === id);
+  if (!hits.length) throw new Error(`no card ${id} on the board (see ops_list)`);
+  if (hits.length === 1 || !hits[0].tuesday) return hits[0];
+  const links = hits.flatMap((c) => c.tuesday!.links);
+  return { ...hits[0], tuesday: { ...hits[0].tuesday, links } };
 }
 
-/** Where a card sits: its column and its position in it. */
-function place(cards: OpsCard[], id: string) {
-  const c = cards.find((x) => x.id === id)!;
-  return { card: c, column: c.status, index: cards.filter((x) => x.status === c.status).findIndex((x) => x.id === id) };
+async function act(req: WriteReq, ctx: ToolContext, card: OpsCard) {
+  if (card.kind === "tuesday") await requireTuesdayWrites();
+  const result = await send(req, ctx);
+  return { ok: true, card: { id: card.id, kind: card.kind, ref: card.ref }, result };
+}
+
+function patchOf(args: Record<string, unknown>, fields: readonly string[]) {
+  const out: Record<string, unknown> = {};
+  for (const f of fields) if (args[f] !== undefined) out[f] = args[f];
+  return out;
+}
+
+const ENTITY_FIELDS = ["title", "severity", "description"] as const;
+
+function entityPatch(c: OpsCard, args: Record<string, unknown>): WriteReq | null {
+  const body = patchOf(args, ENTITY_FIELDS);
+  if (!Object.keys(body).length) return null;
+  const optimistic: LocalChange[] = c.fault
+    ? [{ type: "faults", row: { ...c.fault, ...body } as Fault }]
+    : [{ type: "ncrs", row: { ...c.ncr!, ...body } as Ncr }];
+  return { method: "PATCH", path: `/${c.fault ? "faults" : "ncrs"}/${c.id}`, body, optimistic };
+}
+
+function tuesdayUpdate(s: SiteItem, args: Record<string, unknown>): WriteReq | null {
+  const status = oneOf(args.status, "status", TUESDAY_STATUSES);
+  const owner = optStr(args.owner_email, "owner_email");
+  const due = optDay(args.due, "due");
+  if (due === null) throw new Error("due cannot be cleared from Omegastar; give a date or clear it in Tuesday");
+  const patch = { ...(status && { status }), ...(owner !== undefined && { owner_email: owner }), ...(due !== undefined && { end_date: due }) };
+  return Object.keys(patch).length ? tuesdayPatch(s, patch) : null;
 }
 
 export const opsTools: PageTool[] = [
   {
     name: "ops_list",
     description:
-      "Lists the O&M board: {tab, today, sample (true while it still holds the made-up sample cards), summary {open, overdue, robotHours, humanHours}, " +
-      "columns: [{column, label, cards: [{id, title, site, due, assignee, assigneeKind, status, recurrence?, hours?, overdue?}]}]}. " +
-      "Columns in order: planned, scheduled, in_progress, done; card order is the column order. Filter by column, site, assignee or a search over title, site and assignee.",
+      "Lists the O&M board from live Omegastar data: one lane per site with its open faults, NCRs and the Tuesday items linked to it " +
+      "(through the site, its installed assets, serials, commissionings, faults or NCRs), in columns new, in_work, planned, done (last 30 days). " +
+      "Returns {today, tuesday: {enabled, writable}, summary, lanes: [{site, open, overdue, worst, counts, columns: {<column>: [{id, kind, ref, title, status, severity, age_days, owner, mine, due, overdue, open, actions}]}}]}. " +
+      "Sites with nothing open are listed too (healthy). `open` is the page to open for a card (os.entity or the Tuesday item).",
     inputSchema: {
       type: "object",
       properties: {
-        get tab() { return TAB_ARG; }, // lazy: see TAB_ARG note above
+        tab: TAB_ARG,
+        site: { type: "string", description: 'Only this site (id, code or name), or "none" for cards with no site.' },
+        kind: { type: "string", enum: ["fault", "ncr", "tuesday"], description: "Only this kind of card." },
+        severity: { type: "string", enum: ["major", "critical"], description: "Only cards at least this severe." },
         column: { ...COLUMN_ARG, description: "Only this column." },
-        site: { type: "string", description: "Only cards at this site (exact name)." },
-        assignee: { type: "string", description: "Only cards for this assignee (case-insensitive substring)." },
-        search: { type: "string", description: "Text to look for in title, site or assignee." },
+        mine: { type: "boolean", description: "Only Tuesday items I own and faults/NCRs I last updated." },
+        search: { type: "string", description: "Text to look for in title, ref, owner or status." },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Cards per column per site (default 50)." },
       },
       additionalProperties: false,
     },
     acts: false,
     kinds,
-    async run(args, ctx) {
-      const t = await readTab(ctx, args.tab);
-      const col = column(args.column);
-      const site = optStr(args.site, "site")?.trim();
-      const who = optStr(args.assignee, "assignee")?.trim().toLowerCase();
-      const q = optStr(args.search, "search")?.trim().toLowerCase();
-      const data = await load(t.id);
-      const today = todayISO();
-      const cards = data.cards.filter(
-        (c) =>
-          (!site || c.site === site) &&
-          (!who || c.assignee.toLowerCase().includes(who)) &&
-          (!q || [c.title, c.site, c.assignee].some((s) => s.toLowerCase().includes(q))),
-      );
-      const g = groupByStatus(cards);
+    async run(args) {
+      const { input, cards } = await liveCards();
+      const t = await tuesdayStatus();
+      const writable = tuesdayWritable(t);
+      const col = oneOf(args.column, "column", COLUMNS);
+      const filter: Filter = {
+        ...NO_FILTER,
+        site: siteFilter(input.sites, args.site),
+        kind: oneOf(args.kind, "kind", ["fault", "ncr", "tuesday"] as const) ?? "all",
+        severity: oneOf(args.severity, "severity", ["major", "critical"] as const) ?? "all",
+        mine: args.mine === true,
+        search: optStr(args.search, "search") ?? "",
+      };
+      const visible = filterCards(cards, filter).filter((c) => !col || c.column === col);
+      const lanes = buildLanes(visible, input.sites, filter.site);
+      const limit = typeof args.limit === "number" ? args.limit : 50;
       return {
-        tab: t.id,
-        today,
-        sample: data.sample,
-        summary: summarise(cards, today),
-        columns: STATUSES.filter((s) => !col || s === col).map((s) => ({
-          column: s,
-          label: STATUS_LABEL[s],
-          cards: g[s].map((c) => (isOverdue(c, today) ? { ...c, overdue: true } : c)),
-        })),
+        today: new Date().toISOString().slice(0, 10),
+        tuesday: { enabled: !!t?.enabled, writable },
+        summary: summarise(visible),
+        lanes: lanes.map((l) => laneOut(l, writable, limit)),
       };
     },
   },
   {
     name: "ops_add",
     description:
-      "Adds a card (a task) to the O&M board and returns {tab, card, column, index}. column is planned (default), scheduled, in_progress or done; " +
-      "index puts it at that position in the column (default: the end).",
+      "Plans O&M work for a site: creates a Tuesday item as the signed-in person, linked to the site (relation tracks), so it shows in the site's lane and on the deployment timeline. " +
+      "Needs Tuesday writes enabled on the server (delegated mode). Returns the link with its item.",
     inputSchema: {
       type: "object",
       properties: {
-        get tab() { return TAB_ARG; }, // lazy: see TAB_ARG note above
-        title: { type: "string", description: "The task, e.g. Hive lens cleaning." },
-        column: { ...COLUMN_ARG, description: "Its column (status). Default planned." },
-        index: { type: "integer", minimum: 0, description: "Position in the column, 0 = top. Default: the end." },
-        ...CARD_FIELDS,
+        tab: TAB_ARG,
+        site: { type: "string", description: "The site (id, code or name)." },
+        title: { type: "string", description: "The work, e.g. Hive lens cleaning." },
+        due: { type: "string", description: 'Due date "YYYY-MM-DD".' },
+        owner_email: { type: "string", description: "Owner's email (default: you)." },
+        status: { type: "string", enum: TUESDAY_STATUSES, description: "Default not_started." },
+        group_id: { type: "integer", description: "Tuesday group to file it in (default: the server's)." },
+        description: { type: "string" },
       },
-      required: ["title"],
+      required: ["site", "title"],
       additionalProperties: false,
     },
     acts: true,
@@ -179,41 +169,33 @@ export const opsTools: PageTool[] = [
     async run(args, ctx) {
       const title = optStr(args.title, "title")?.trim();
       if (!title) throw new Error("title is required");
-      const status = column(args.column) ?? "planned";
-      const at = index(args.index);
-      const d = due(args.due) ?? "";
-      const h = hours(args.hours);
-      const assignee = optStr(args.assignee, "assignee")?.trim() ?? "";
-      const card: OpsCard = {
-        id: newId(),
+      const input = await readInput();
+      const site = findSite(input.sites, args.site);
+      await requireTuesdayWrites();
+      const body = {
+        id: uuidv7(),
         title,
-        site: optStr(args.site, "site")?.trim() ?? "",
-        due: d,
-        assignee,
-        assigneeKind: assigneeKind(args.assigneeKind) ?? (isRobotName(assignee) ? "robot" : "human"),
-        status,
+        ...patchOf(args, ["owner_email", "group_id", "description"]),
+        status: oneOf(args.status, "status", TUESDAY_STATUSES),
+        end_date: optDay(args.due, "due") ?? undefined,
       };
-      const rec = optStr(args.recurrence, "recurrence")?.trim();
-      if (rec) card.recurrence = rec;
-      if (typeof h === "number") card.hours = h;
-      const t = await ctx.ensureTab(KIND, optStr(args.tab, "tab"));
-      const data = await load(t.id);
-      const cards = moveCard([...data.cards, card], card.id, status, at);
-      await save(t.id, { ...data, cards });
-      return { tab: t.id, ...place(cards, card.id) };
+      return send({ method: "POST", path: `/sites/${site.id}/tuesday-item`, body }, ctx);
     },
   },
   {
     name: "ops_move",
     description:
-      "Moves a card to a column (planned, scheduled, in_progress, done), at index in that column (0 = top; default: the end). Returns {tab, card, column, index}.",
+      "Moves a card to a column through the real lifecycle: a fault to in_work = acknowledge, to done = close; an NCR to in_work = disposition " +
+      "(give disposition: use_as_is, rework, repair, scrap or return_to_vendor, and an optional note), to done = close (once dispositioned); " +
+      "a Tuesday item to planned / in_work / done sets its status (needs Tuesday writes). Returns {ok, card, result}.",
     inputSchema: {
       type: "object",
       properties: {
-        get tab() { return TAB_ARG; }, // lazy: see TAB_ARG note above
-        id: { type: "string", description: "The card id (from ops_list)." },
+        tab: TAB_ARG,
+        id: CARD_ID,
         column: { ...COLUMN_ARG, description: "The column to move it to." },
-        index: { type: "integer", minimum: 0, description: "Position in that column, 0 = top. Default: the end." },
+        disposition: { type: "string", enum: DISPOSITIONS, description: "For an NCR moved to in_work." },
+        note: { type: "string", description: "Disposition note." },
       },
       required: ["id", "column"],
       additionalProperties: false,
@@ -221,31 +203,32 @@ export const opsTools: PageTool[] = [
     acts: true,
     kinds,
     async run(args, ctx) {
-      const to = column(args.column);
-      if (!to) throw new Error(`column is required: one of ${STATUSES.join(", ")}`);
-      const at = index(args.index);
-      const t = await ctx.ensureTab(KIND, optStr(args.tab, "tab"));
-      const data = await load(t.id);
-      const c = find(data.cards, args.id);
-      const cards = moveCard(data.cards, c.id, to, at);
-      await save(t.id, { ...data, cards });
-      return { tab: t.id, ...place(cards, c.id) };
+      const to = oneOf(args.column, "column", COLUMNS) as Column | undefined;
+      if (!to) throw new Error(`column is required: one of ${COLUMNS.join(", ")}`);
+      const { cards } = await liveCards();
+      const card = findCard(cards, args.id);
+      const a = moveAction(card, to);
+      if (!a) throw new Error(`a ${card.kind} cannot move to ${to}`);
+      const extra = { disposition: optStr(args.disposition, "disposition"), note: optStr(args.note, "note") };
+      return act(actionRequest(card, a, extra), ctx, card);
     },
   },
   {
     name: "ops_update",
     description:
-      'Changes fields of one card (only the ones given) and returns {tab, card, column, index}; a new column moves it to the end of that column. Use due: "", recurrence: "" or hours: null to clear. ' +
-      "remove: true deletes the card instead (returns {tab, removed}).",
+      "Changes one card. Faults and NCRs: title, severity, description (PATCH). Tuesday items: status (not_started, in_progress, blocked, done), " +
+      'owner_email, due ("YYYY-MM-DD"), as the signed-in person. Returns {ok, card, result}.',
     inputSchema: {
       type: "object",
       properties: {
-        get tab() { return TAB_ARG; }, // lazy: see TAB_ARG note above
-        id: { type: "string", description: "The card id (from ops_list)." },
+        tab: TAB_ARG,
+        id: CARD_ID,
         title: { type: "string" },
-        column: { ...COLUMN_ARG, description: "Its new column (status)." },
-        ...CARD_FIELDS,
-        remove: { type: "boolean", description: "true to delete the card." },
+        severity: { type: "string", enum: ["info", "minor", "major", "critical"], description: "Faults: info..critical; NCRs: minor..critical." },
+        description: { type: "string" },
+        status: { type: "string", enum: TUESDAY_STATUSES, description: "Tuesday items only." },
+        owner_email: { type: "string", description: "Tuesday items only." },
+        due: { type: "string", description: 'Tuesday items only: "YYYY-MM-DD".' },
       },
       required: ["id"],
       additionalProperties: false,
@@ -253,42 +236,11 @@ export const opsTools: PageTool[] = [
     acts: true,
     kinds,
     async run(args, ctx) {
-      const title = optStr(args.title, "title");
-      if (title !== undefined && !title.trim()) throw new Error("title can't be empty (use remove: true to delete the card)");
-      const status = column(args.column);
-      const d = due(args.due);
-      const h = hours(args.hours);
-      const kind = assigneeKind(args.assigneeKind);
-      const assignee = optStr(args.assignee, "assignee")?.trim();
-      const site = optStr(args.site, "site")?.trim();
-      const rec = optStr(args.recurrence, "recurrence")?.trim();
-      const t = await ctx.ensureTab(KIND, optStr(args.tab, "tab"));
-      const data = await load(t.id);
-      const prev = find(data.cards, args.id);
-      if (args.remove === true) {
-        await save(t.id, { ...data, cards: removeCard(data.cards, prev.id) });
-        return { tab: t.id, removed: prev };
-      }
-      const card: OpsCard = { ...prev };
-      if (title !== undefined) card.title = title.trim();
-      if (site !== undefined) card.site = site;
-      if (d !== undefined) card.due = d;
-      if (assignee !== undefined) {
-        card.assignee = assignee;
-        // Like the edit dialog: a robot name flips the kind to robot; otherwise it stays.
-        if (isRobotName(assignee)) card.assigneeKind = "robot";
-      }
-      if (kind) card.assigneeKind = kind;
-      if (status) card.status = status;
-      if (rec !== undefined) {
-        if (rec) card.recurrence = rec;
-        else delete card.recurrence;
-      }
-      if (h === null) delete card.hours;
-      else if (h !== undefined) card.hours = h;
-      const cards = upsertCard(data.cards, card);
-      await save(t.id, { ...data, cards });
-      return { tab: t.id, ...place(cards, card.id) };
+      const { cards } = await liveCards();
+      const card = findCard(cards, args.id);
+      const req = card.tuesday ? tuesdayUpdate(card.tuesday, args) : entityPatch(card, args);
+      if (!req) throw new Error(card.tuesday ? "nothing to change: give status, owner_email or due" : "nothing to change: give title, severity or description");
+      return act(req, ctx, card);
     },
   },
 ];
