@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, LogOut, Settings } from "lucide-react";
 import { isDesktop } from "../../omega";
+import { isWebDeploy } from "../../omega/platform";
 import { openInWindow } from "../../pages/embed/embed";
 import { modKey } from "../session";
 import { canSignIn, initials, signIn, signOut, useAccount } from "./state";
@@ -136,6 +137,9 @@ export function AccountRow({ onSettings, extra }: { onSettings(): void; extra?: 
         <span>{a.signingIn ? "Finish signing in…" : "Sign in with Google"}</span>
       </button>
     );
+  } else if (isWebDeploy) {
+    // The web build has no Bingo sign-in; the Omegastar pill (`extra`) shows who is signed in.
+    left = null;
   } else {
     left = (
       <button className="account-signin" disabled title="Signing in to Bingo needs the Omega Star desktop app">

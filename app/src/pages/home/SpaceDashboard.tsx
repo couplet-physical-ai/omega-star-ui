@@ -10,7 +10,7 @@ import { Delayed, useOsGate } from "../../shell/SignInGate";
 import { clock, openAccountSettings, syncLabel, syncTone } from "../../shell/osFormat";
 import { openInWindow } from "../embed/embed";
 import {
-  ACTIVITY_DEPS, ACTIVITY_TYPES, activityFrom, activityRows, buildDash, dashKind, dueRows, entityLabels, isoDay, sparkBars, trendSummary,
+  ACTIVITY_DEPS, ACTIVITY_MAIN, ACTIVITY_TYPES, activityFrom, activityRows, buildDash, dashKind, dueRows, entityLabels, isoDay, sparkBars, trendSummary,
   type AuditEvent, type Namer, type Bar, type Breakdown, type DashKind, type DashList, type Target, type Tile, type Trend, type TuesdayItem,
 } from "./dash";
 import "../../shell/signin.css";
@@ -30,7 +30,7 @@ function useNow(ms = 60_000) {
 
 export function SpaceDashboard({ space, open }: { space: Pick<Space, "id" | "name">; open: Open }) {
   const gate = useOsGate();
-  if (gate.state === "signed-out" || gate.state === "skipped") return <SignedOut />;
+  if (gate.state === "signed-out") return <SignedOut />;
   if (!gate.show) return <Delayed><DashSkeleton /></Delayed>;
   return <Live kind={dashKind(space)} open={open} status={gate.status} />;
 }
@@ -248,7 +248,10 @@ function useNamer(labels: Map<string, string>): Namer {
 function Activity({ kind, open, now, labels }: { kind: DashKind; open: Open; now: number; labels: Map<string, string> }) {
   const { seq } = useOsStatus();
   const q = useQuery<{ items: AuditEvent[] }>("/audit", { after_seq: activityFrom(seq), limit: 200 }, { types: ACTIVITY_DEPS, maxAgeMs: 30_000, enabled: seq > 0 });
-  const events = useSticky(q.data?.items);
+  const recent = useSticky(q.data?.items);
+  const quiet = !!recent && !recent.some((e) => ACTIVITY_TYPES[kind].includes(e.entity_type));
+  const older = useQuery<{ items: AuditEvent[] }>(quiet ? "/audit" : null, { entity_type: ACTIVITY_MAIN[kind], limit: 6 }, { types: ACTIVITY_DEPS, maxAgeMs: 60_000 });
+  const events = quiet ? (older.data?.items ?? (older.loading ? undefined : recent)) : recent;
   const names = useNamer(labels);
   const rows = useMemo(() => activityRows(events ?? [], ACTIVITY_TYPES[kind], names, now), [events, kind, names, now]);
   if (!events) return null;

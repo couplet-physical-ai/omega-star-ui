@@ -37,6 +37,7 @@ const space = (id: string, name: string, tabs: string[] = []): Space => ({
   tabs,
   activeTab: null,
   split: null,
+  bookmarks: [],
 });
 
 function fakeCtx(): ToolContext {

@@ -1,7 +1,10 @@
 // The update pill's state, shared by every place it is drawn (the sidebar's foot, the toolbar
 // capsule in the row layout, the corner badge with the sidebar hidden) and Settings › Updates.
 // Copper's UpdatePill.swift, adapted: everything is read off Rust's UpdateStatus; nothing here
-// checks, downloads or relaunches on its own, and the relaunch is always its own click.
+// checks, downloads or relaunches on its own, and the relaunch is always its own click. With the
+// signed feed Rust downloads quietly, so the pill only appears once there is something to click:
+// Relaunch to Update (or Retry Update when the download failed). Homebrew's path (macOS, signed
+// out) still offers Update Omega Star first, since brew installs on the click.
 //
 // For screenshots without a release (and in a plain browser, where there is no Rust), a state can
 // be forced — `?updatePill=available|downloading|ready|installing|failed` (with `&p=0.42`,
@@ -26,13 +29,17 @@ export type CueKind = UpdateCue["kind"];
 export function cueOf(s: UpdateStatus | null): UpdateCue | null {
   if (!s || !s.supported) return null;
   const v = s.latest ?? s.installed ?? "";
-  if (s.phase === "restarting") return { kind: "installing", version: s.installed ?? v };
-  // Installed on disk and newer than this one: only the restart is left.
-  if (s.phase === "ready") return { kind: "ready", version: s.installed ?? v };
+  const got = s.staged ?? s.installed ?? v;
+  if (s.phase === "restarting") return { kind: "installing", version: got };
+  // Downloaded and verified (feed) or installed on disk (brew), newer than this one: only the relaunch is left.
+  if (s.phase === "ready") return { kind: "ready", version: got };
   if (!s.available || !s.latest) return null;
-  if (s.phase === "installing") return { kind: "downloading", version: s.latest, progress: s.progress };
+  const quiet = s.via === "feed";
+  if (s.phase === "installing") return quiet ? null : { kind: "downloading", version: s.latest, progress: s.progress };
   if (s.phase === "failed" && s.failedStep && s.failedStep !== "check")
-    return { kind: "failed", version: s.latest, why: s.error ?? "Homebrew stopped.", swap: s.failedStep === "restart" };
+    return { kind: "failed", version: s.latest, why: s.error ?? (quiet ? "The download stopped." : "Homebrew stopped."), swap: s.failedStep === "restart" };
+  // The feed downloads on its own: nothing to click until it is ready.
+  if (quiet) return null;
   // A failed re-check keeps a newer version that is already known (Copper does the same).
   return { kind: "available", version: s.latest };
 }
@@ -48,7 +55,7 @@ export function cueTitle(c: UpdateCue, compact = false): string {
       return pct ? `Updating… ${pct}` : "Updating…";
     }
     case "ready":
-      return "Restart to Update";
+      return "Relaunch to Update";
     case "installing":
       return "Restarting…";
     case "failed":
@@ -64,7 +71,7 @@ export function cueHelp(c: UpdateCue, current: string): string {
     case "downloading":
       return `Installing Omega Star ${c.version} with Homebrew${c.progress == null ? "" : ` — ${Math.floor(c.progress * 100)}%`}`;
     case "ready":
-      return `Omega Star ${c.version} is installed. Restart to Update quits this one and opens the new one — a few seconds; your tabs come back.`;
+      return `Omega Star ${c.version} is ready. Relaunch to Update quits this one and opens the new one — a few seconds; your tabs come back.`;
     case "installing":
       return `Restarting into Omega Star ${c.version}…`;
     case "failed":
@@ -172,17 +179,18 @@ export function forcedFromQuery(search: string): UpdateCue | null {
 export function fakeStatus(patch: Partial<UpdateStatus> | null): UpdateStatus {
   if (!patch) return WEB_STATUS;
   return {
-    ...WEB_STATUS, platform: "macos", supported: true, current: "0.2.0", source: "cask", installed: "0.2.0", brew: "/opt/homebrew/bin/brew", tapped: true,
+    ...WEB_STATUS, platform: "macos", supported: true, feed: true, via: "feed", current: "0.2.0", source: "cask", installed: "0.2.0", brew: "/opt/homebrew/bin/brew", tapped: true,
     checkedAt: new Date(Date.now() - 20 * 60_000).toISOString(), logFile: "~/Library/Logs/com.exowatt.omegastar/update.log", ...patch,
   };
 }
 
 const NOTES = "## What's Changed\n* Updates in Settings and the sidebar's update pill, through the Homebrew cask by @collin in https://github.com/Exowatt-ExoDyne/omega-star/pull/12\n* Appearance: glass, tint, tone, grain, text size and corners by @collin in https://github.com/Exowatt-ExoDyne/omega-star/pull/12\n\n**Full Changelog**: https://github.com/Exowatt-ExoDyne/omega-star/compare/v0.2.0...v0.3.0";
 
-/** `?updateFake=uptodate|available|installing|ready|failed|manual|checkfailed` (browser only). */
+/** `?updateFake=uptodate|available|installing|ready|failed|signedout|checkfailed|brew|manual` (browser only). */
 export function fakeFromQuery(search: string): UpdateStatus | null {
   const k = new URLSearchParams(search).get("updateFake");
-  const up = { available: true, latest: "0.3.0", notes: NOTES, releaseUrl: "https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v0.3.0" };
+  const up = { available: true, latest: "0.3.0", notes: NOTES, pubDate: "2026-10-20T18:00:00Z", releaseUrl: "https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v0.3.0" };
+  const brew = { via: "brew" as const, pubDate: null };
   switch (k) {
     case "uptodate":
       return fakeStatus({ latest: "0.2.0" });
@@ -191,13 +199,17 @@ export function fakeFromQuery(search: string): UpdateStatus | null {
     case "installing":
       return fakeStatus({ ...up, phase: "installing", progress: 0.42, step: "Downloading…" });
     case "ready":
-      return fakeStatus({ ...up, phase: "ready", installed: "0.3.0" });
+      return fakeStatus({ ...up, phase: "ready", staged: "0.3.0" });
     case "failed":
-      return fakeStatus({ ...up, phase: "failed", failedStep: "install", error: "Error: Download failed on Cask 'omega-star' with message: the GitHub token was refused (401)." });
-    case "manual":
-      return fakeStatus({ ...up, source: "manual", installed: null, tapped: false });
+      return fakeStatus({ ...up, phase: "failed", failedStep: "install", error: "Couldn't download 0.3.0: Download request failed with status: 403 Forbidden" });
+    case "signedout":
+      return fakeStatus({ signedOut: true, checkedAt: null });
     case "checkfailed":
-      return fakeStatus({ phase: "failed", failedStep: "check", error: "The Omega Star tap isn't set up — brew tap Exowatt-ExoDyne/omega-star", tapped: false, source: "manual", installed: null });
+      return fakeStatus({ phase: "failed", failedStep: "check", error: "Omegastar answered 502" });
+    case "brew":
+      return fakeStatus({ ...up, ...brew, feed: false, signedOut: true });
+    case "manual":
+      return fakeStatus({ ...up, ...brew, feed: false, source: "manual", installed: null, tapped: false });
     default:
       return null;
   }

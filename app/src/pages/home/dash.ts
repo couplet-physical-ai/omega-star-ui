@@ -5,6 +5,7 @@ import type {
   Commissioning, Fault, FaultSeverity, InstalledAsset, Lot, Ncr, Part, Site, StockLevel, WorkOrder,
 } from "../../omega/data/types";
 import type { PageRef } from "../../omega/types";
+import { isHiddenKind } from "../../omega/platform";
 import { ENTITY_TYPES } from "../../shell/deepLink";
 
 export type DashKind = "procurement" | "manufacturing" | "deployment" | "operations" | "generic";
@@ -362,7 +363,7 @@ function operations(t: Tables, now: number): Dash {
         trend: trend(t.faults.map((f) => f.occurred_at), now, "raised"),
       }),
       tile("serious", "Major or critical", serious.length, serious.length ? "need a plan" : "none active", page("ops.board"), { tone: serious.length ? "bad" : "" }),
-      tile("healthy", "Sites healthy", h.healthy, `of ${plural(h.operating, "operating site")}`, page("emu.global"), {
+      tile("healthy", "Sites healthy", h.healthy, `of ${plural(h.operating, "operating site")}`, page(isHiddenKind("emu.global") ? "deploy.timeline" : "emu.global"), {
         tone: h.operating && h.healthy === h.operating ? "ok" : h.operating ? "warn" : "",
       }),
       tile("ncrs", "Open NCRs at sites", siteNcrs.length, "field quality", page("ops.board")),
@@ -434,6 +435,11 @@ export const ACTIVITY_TYPES: Record<DashKind, string[]> = {
   deployment: ["site", "commissioning", "installed_asset", "ems_link"],
   operations: ["fault", "ncr", "site", "installed_asset"],
   generic: ["lot", "work_order", "serial", "ncr", "fault", "site", "commissioning", "installed_asset", "part"],
+};
+
+/** When the recent window has none of a dashboard's types, the newest of its main type fills in. */
+export const ACTIVITY_MAIN: Record<DashKind, string> = {
+  procurement: "lot", manufacturing: "work_order", deployment: "commissioning", operations: "fault", generic: "work_order",
 };
 
 /** Mirror types whose deltas mean new activity worth re-reading. */

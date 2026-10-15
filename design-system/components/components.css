@@ -598,6 +598,10 @@ table.table td.num, table.table th.num { font-variant-numeric: tabular-nums; tex
 .avatar.xs, .dc-avatar { width: 20px; height: 20px; font-size: 10px; }
 .avatar.sm { width: 24px; height: 24px; font-size: 10.5px; }
 .avatar.lg { width: 40px; height: 40px; font-size: 14px; }
+/* the Omega Star mark as an avatar (agent / app identity): red Ω-with-star on near-black */
+.avatar.logo { display: inline-block; box-sizing: border-box; padding: 3px; background: #07080a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.avatar.logo img { width: 100%; height: 100%; object-fit: contain; }
+.avatar.logo.lg { padding: 7px; }
 .avatar.xl { width: 56px; height: 56px; font-size: 19px; }
 .avatar.square { border-radius: var(--r-sm); }
 .avatar.neutral { background: var(--panel-2); color: var(--ink-2); }
@@ -609,10 +613,13 @@ table.table td.num, table.table th.num { font-variant-numeric: tabular-nums; tex
 .avatar-stack .avatar { box-shadow: 0 0 0 2px var(--panel); }
 .avatar-stack .avatar + .avatar { margin-left: -7px; }
 
-/* ======================================================================= brand: whoosh backgrounds */
-/* CSS-only Raycast-style red ribbons. The token (--whoosh-1, --whoosh-2, --whoosh-corner) is a
-   layered background-image; the classes add the soft blur on a pseudo-element so the content on
-   top stays crisp. Light themes get a pale variant from the same tokens. */
+/* ======================================================================= brand: whoosh backgrounds (astral clouds) */
+/* CSS-only astral clouds: soft red nebula masses plus a star field. The cloud token (--whoosh-1,
+   --whoosh-2, --whoosh-corner) is a stack of irregular radial gradients, painted on a blurred ::before so
+   it billows; the stars (--whoosh-stars, prime-sized tiles) sit crisp on ::after, masked so they crowd
+   into the cloud and thin out away from it, over a faint grain (--whoosh-grain) that hides gradient
+   banding. Content on top stays sharp. Light themes get pink clouds
+   and grey stars from the same tokens. */
 .bg-whoosh, .bg-whoosh-2, .bg-whoosh-corner {
   position: relative; isolation: isolate; overflow: hidden; background: var(--whoosh-base);
 }
@@ -623,17 +630,17 @@ table.table td.num, table.table th.num { font-variant-numeric: tabular-nums; tex
 }
 .bg-whoosh-2::before { background: var(--whoosh-2); }
 .bg-whoosh-corner::before { background: var(--whoosh-corner); }
-/* mirror so the glow sits top-left (e.g. under a left sidebar) */
-.bg-whoosh.flip::before, .bg-whoosh-2.flip::before, .bg-whoosh-corner.flip::before { transform: scaleX(-1); }
-/* a crisp sheen over the blurred glow: thin lit edges, as in the wallpapers */
-.bg-whoosh::after, .bg-whoosh-2::after {
+.bg-whoosh::after, .bg-whoosh-2::after, .bg-whoosh-corner::after {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: repeating-linear-gradient(40deg, transparent 0 46px, color-mix(in srgb, var(--rc-ember-glow) 22%, transparent) 46px 47px, transparent 47px 70px);
-  mask-image: radial-gradient(ellipse 55% 45% at 62% 30%, #000, transparent 75%);
-  -webkit-mask-image: radial-gradient(ellipse 55% 45% at 62% 30%, #000, transparent 75%);
-  opacity: 0.5; mix-blend-mode: screen;
+  background-image: var(--whoosh-stars), var(--whoosh-grain); background-size: var(--whoosh-stars-size), 160px 160px;
+  --stars-mask: radial-gradient(ellipse 60% 60% at 62% 33%, #000 20%, rgba(0, 0, 0, 0.3) 100%);
+  mask-image: var(--stars-mask); -webkit-mask-image: var(--stars-mask);
 }
-[data-theme="light"] .bg-whoosh::after, [data-theme="light"] .bg-whoosh-2::after { mix-blend-mode: normal; opacity: 0.35; }
+.bg-whoosh-2::after { --stars-mask: radial-gradient(ellipse 60% 55% at 52% 48%, #000 20%, rgba(0, 0, 0, 0.3) 100%); }
+.bg-whoosh-corner::after { --stars-mask: radial-gradient(ellipse 85% 90% at 100% 0%, #000 10%, rgba(0, 0, 0, 0.2) 85%); opacity: 0.85; }
+/* mirror so the cloud sits top-left (e.g. under a left sidebar) */
+.bg-whoosh.flip::before, .bg-whoosh-2.flip::before, .bg-whoosh-corner.flip::before,
+.bg-whoosh.flip::after, .bg-whoosh-2.flip::after, .bg-whoosh-corner.flip::after { transform: scaleX(-1); }
 /* SVG versions, for anywhere a single background-image is easier */
 .bg-whoosh-svg { background: #07080a url("../brand/whoosh-ember.svg") center / cover no-repeat; }
 [data-theme="light"] .bg-whoosh-svg { background: #f2f2f2 url("../brand/whoosh-light.svg") center / cover no-repeat; }

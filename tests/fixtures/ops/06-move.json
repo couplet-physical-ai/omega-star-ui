@@ -131,7 +131,8 @@
               "@manufacturing.pinned.0",
               "$0",
               "@manufacturing.pinned.1",
-              "@manufacturing.pinned.2"
+              "@manufacturing.pinned.2",
+              "@manufacturing.pinned.3"
             ],
             "tabs": [
               "$2"
@@ -155,7 +156,8 @@
               "$1",
               "@procurement.pinned.0",
               "@procurement.pinned.1",
-              "@procurement.pinned.2"
+              "@procurement.pinned.2",
+              "@procurement.pinned.3"
             ],
             "tabs": [],
             "activeTab": "$1"

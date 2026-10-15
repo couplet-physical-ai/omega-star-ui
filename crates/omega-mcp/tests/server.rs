@@ -93,8 +93,9 @@ async fn initialize_list_and_open_a_tab() {
     for n in ["omega_session", "omega_catalog", "omega_tab_open", "omega_tab_close", "omega_split_set", "omega_layout_set"] {
         assert!(names.contains(&n), "{n} missing from {names:?}");
     }
-    // The session ops, omega_open_page, and omega_driver_status.
-    assert_eq!(tools.len(), 17);
+    // The session ops (minus the hidden space_delete / session_reconcile), omega_open_page,
+    // omega_web_open, omega_easel_new, omega_easel_rename, and omega_driver_status.
+    assert_eq!(tools.len(), 23);
 
     let before = host.session();
     let call = rpc(

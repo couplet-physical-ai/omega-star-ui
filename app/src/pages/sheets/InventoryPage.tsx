@@ -42,6 +42,8 @@ import { pickFile, saveFile } from "./workbook/files";
 import { encodeCsv, readTable, tableToXlsx } from "./workbook/xlsx";
 import "./InventoryPage.css";
 
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 const STATUS_PILL: Record<StockStatus, string> = { OK: "ok", Low: "warn", Out: "bad" };
 const ROW_CLASS: Record<StockStatus, string> = { OK: "", Low: "low", Out: "zero" };
 
@@ -151,89 +153,84 @@ function useInventoryView(filter: InvFilter, view: InvView, sort: SortState | nu
   return { data, rows, shown, counts, columns };
 }
 
-export default function InventoryPage({ tab, setParams, open }: PageProps) {
-  const params = tab.page.params ?? {};
-  const [filter, setFilter] = useState<InvFilter>(NO_FILTER);
-  const [view, setView] = useState<InvView>(params.view === "location" ? "location" : "part");
-  const [sort, setSort] = useState<SortState | null>(null);
-  const [selKey, setSelKey] = useState<string | null>(params.sel || null);
-  const [itOpen, setItOpen] = useState(params.inventree === "1");
-  const [counting, setCounting] = useState<{ name: string; plan: CountPlan } | null>(null);
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const gate = useOsGate();
-  const v = useInventoryView(filter, view, sort, open);
-  const lots = useTable("lots");
-  const selPart = useRow("parts", partIdOf(selKey));
-  const selRow = useMemo(() => (selPart ? partRowFor(selPart, v.data) : null), [selPart, v.data]);
-  const panel = !!(counting || selRow);
-  const pending = usePendingRows();
-  const syncError = gate.signedIn && gate.status.online && gate.status.error ? parseOsError(gate.status.error) : null;
+type Ext = "xlsx" | "csv";
 
+/** Writes the shown rows; resolves to where they went (null: the save dialog was cancelled). */
+async function exportRows(ext: Ext, rows: InvRow[], view: InvView) {
+  const table = toTable(rows, view);
+  const name = "Inventory " + new Date().toISOString().slice(0, 10) + "." + ext;
+  const bytes = ext === "csv" ? encodeCsv(csvOf(table)) : tableToXlsx("Inventory", table, view === "location" ? LOC_WIDTHS : PART_WIDTHS);
+  return saveFile(name, bytes);
+}
+
+async function readCounts(d: Parameters<typeof planCounts>[1], lots: Parameters<typeof planCounts>[2]) {
+  const f = await pickFile(["xlsx", "xls", "csv"]);
+  return f ? { name: f.name, plan: planCounts(readTable(f.bytes, f.name), d, lots) } : null;
+}
+
+const viewParam = (v: string | undefined): InvView => (v === "location" ? "location" : "part");
+const orNull = (v: string | undefined) => v || null;
+const syncErrorOf = (g: OsGate) => (g.signedIn && g.status.online && g.status.error ? parseOsError(g.status.error) : null);
+const visibleColumns = (cols: Column<InvRow>[], panel: boolean) => (panel ? cols.filter((c) => !PANEL_HIDES.includes(c.key)) : cols);
+const rowClassOf = (r: InvRow, pending: (r: InvRow) => boolean) => ROW_CLASS[r.status] + (pending(r) ? " lt-pending" : "");
+
+function useFlash() {
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const flash = useCallback((text: string, bad = false) => {
     setNote({ text, bad });
     setTimeout(() => setNote((n) => (n?.text === text ? null : n)), 5000);
   }, []);
-  const select = (key: string | null) => {
+  return { note, flash };
+}
+
+/** The page's view state, mirrored into the tab's params so a reopened tab comes back the same. */
+function useInvState(params: Record<string, string>, setParams: PageProps["setParams"], flash: (text: string) => void) {
+  const [view, setView] = useState<InvView>(viewParam(params.view));
+  const [sort, setSort] = useState<SortState | null>(null);
+  const [selKey, setSelKey] = useState<string | null>(orNull(params.sel));
+  const [itOpen, setItOpen] = useState(params.inventree === "1");
+  const [counting, setCounting] = useState<{ name: string; plan: CountPlan } | null>(null);
+  function select(key: string | null) {
     setSelKey(key);
     setCounting(null);
     setParams({ sel: key ?? "" });
-  };
-  const switchView = (next: InvView) => {
+  }
+  function switchView(next: InvView) {
     setView(next);
     setSort(null);
     setSelKey(partIdOf(selKey));
     setParams({ view: next, sel: partIdOf(selKey) ?? "" });
-  };
+  }
+  function setInventree(o: boolean) {
+    setItOpen(o);
+    setParams({ inventree: o ? "1" : "" });
+  }
+  function applied(n: number) {
+    setCounting(null);
+    flash("Recorded " + n + " adjust moves.");
+  }
+  return { view, sort, setSort, selKey, itOpen, counting, setCounting, select, switchView, setInventree, applied };
+}
 
-  const exportAs = async (ext: "xlsx" | "csv") => {
-    const table = toTable(v.shown, view);
-    const name = `Inventory ${new Date().toISOString().slice(0, 10)}.${ext}`;
-    try {
-      const bytes = ext === "csv" ? encodeCsv(csvOf(table)) : tableToXlsx("Inventory", table, view === "location" ? LOC_WIDTHS : PART_WIDTHS);
-      const where = await saveFile(name, bytes);
-      if (where) flash(`Exported ${v.shown.length} rows to ${where}`);
-    } catch (e) {
-      flash(`Couldn't export: ${e instanceof Error ? e.message : String(e)}`, true);
-    }
-  };
-
-  const importCounts = async () => {
-    try {
-      const f = await pickFile(["xlsx", "xls", "csv"]);
-      if (!f) return;
-      setCounting({ name: f.name, plan: planCounts(readTable(f.bytes, f.name), v.data, lots) });
-    } catch (e) {
-      flash(`Couldn't read the file: ${e instanceof Error ? e.message : String(e)}`, true);
-    }
-  };
+export default function InventoryPage({ tab, setParams, open }: PageProps) {
+  const [filter, setFilter] = useState<InvFilter>(NO_FILTER);
+  const { note, flash } = useFlash();
+  const st = useInvState(tab.page.params ?? {}, setParams, flash);
+  const { view, sort, setSort, selKey, itOpen, counting, setCounting, select, switchView, setInventree, applied } = st;
+  const gate = useOsGate();
+  const v = useInventoryView(filter, view, sort, open);
+  const lots = useTable("lots");
+  const selPart = useRow("parts", partIdOf(selKey));
+  const selRow = useMemo(() => selPart && partRowFor(selPart, v.data), [selPart, v.data]);
+  const panel = !!counting || !!selRow;
+  const pending = usePendingRows();
+  const syncError = syncErrorOf(gate);
+  const exportAs = (ext: Ext) => exportRows(ext, v.shown, view).then((where) => where && flash("Exported " + v.shown.length + " rows to " + where), (e) => flash("Couldn’t export: " + errText(e), true));
+  const importCounts = () => readCounts(v.data, lots).then((c) => c && setCounting(c), (e) => flash("Couldn’t read the file: " + errText(e), true));
 
   return (
     <div className="page inv">
-      <div className="toolbar">
-        <Boxes className="inv-icon" aria-hidden />
-        <span className="title">Inventory</span>
-        <span className="muted inv-sub">Omegastar stock · parts × locations</span>
-        <div className="spacer" />
-        {note ? (
-          <span className={"pill" + (note.bad ? " bad" : "")} role="status" title={note.text}>
-            {note.text}
-          </span>
-        ) : (
-          <LivePill gate={gate} error={!!syncError} />
-        )}
-        <button className="btn ghost icon" disabled={!gate.signedIn} title="Read Omegastar again" aria-label="Refresh from Omegastar" onClick={() => void data.syncNow()}>
-          <RefreshCw className={gate.status.syncing ? "lt-spin" : undefined} />
-        </button>
-        <button className="btn" disabled={!gate.signedIn} onClick={() => void importCounts()} title="Record cycle counts from an .xlsx or .csv (Part no., Location, Lot, Counted) as adjust stock moves; you review them first">
-          <Upload /> Import counts
-        </button>
-        <button className="btn" disabled={!gate.signedIn} onClick={() => void exportAs("csv")} title="The rows in this view, as .csv">
-          <Download /> .csv
-        </button>
-        <button className="btn primary" disabled={!gate.signedIn} onClick={() => void exportAs("xlsx")} title="The rows in this view, as .xlsx">
-          <Download /> Export .xlsx
-        </button>
-      </div>
+      <InvToolbar note={note} gate={gate} syncError={!!syncError} onImport={() => void importCounts()} onExport={(ext) => void exportAs(ext)} />
       <SignInGate skeleton={<GateSkeleton rows={12} />}>
         <div className="inv-body">
           <Filters data={v.data} filter={filter} setFilter={setFilter} counts={v.counts} view={view} setView={switchView} />
@@ -242,22 +239,19 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
             <DataTable
               label="Inventory"
               rows={v.shown}
-              columns={panel ? v.columns.filter((c) => !PANEL_HIDES.includes(c.key)) : v.columns}
+              columns={visibleColumns(v.columns, panel)}
               rowKey={(r) => r.key}
               selected={selKey}
               onSelect={(r) => select(r.key)}
               onOpen={(r) => open(entityPage("part", r.part.id))}
-              rowClass={(r) => ROW_CLASS[r.status] + (pending(r) ? " lt-pending" : "")}
+              rowClass={(r) => rowClassOf(r, pending)}
               sort={sort}
               onSort={(k) => setSort((s) => nextSort(s, k))}
-              minWidth={WIDTH[view][panel ? 1 : 0]}
+              minWidth={WIDTH[view][+panel]}
               empty={<Empty total={v.data.parts.length} clear={() => setFilter(NO_FILTER)} />}
             />
-            {counting ? (
-              <CountImport name={counting.name} plan={counting.plan} onClose={() => setCounting(null)} onApplied={(n) => (setCounting(null), flash(`Recorded ${n} adjust moves.`))} />
-            ) : selRow ? (
-              <InventoryDetail row={selRow} open={open} onClose={() => select(null)} flash={flash} inventreeOpen={itOpen} setInventreeOpen={(o) => (setItOpen(o), setParams({ inventree: o ? "1" : "" }))} />
-            ) : null}
+            {counting && <CountImport name={counting.name} plan={counting.plan} onClose={() => setCounting(null)} onApplied={applied} />}
+            {!counting && selRow && <InventoryDetail row={selRow} open={open} onClose={() => select(null)} flash={flash} inventreeOpen={itOpen} setInventreeOpen={setInventree} />}
           </div>
           <Foot shown={v.shown} total={v.rows.length} view={view} counts={v.counts} stale={!!syncError} />
         </div>
@@ -266,7 +260,45 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
   );
 }
 
-/** Live · Omegastar <host>: green when the last sync answered, red with an error, quiet while syncing. */
+interface ToolbarProps {
+  note: { text: string; bad?: boolean } | null;
+  gate: OsGate;
+  syncError: boolean;
+  onImport: () => void;
+  onExport: (ext: Ext) => void;
+}
+
+function InvToolbar({ note, gate, syncError, onImport, onExport }: ToolbarProps) {
+  return (
+    <div className="toolbar">
+      <Boxes className="inv-icon" aria-hidden />
+      <span className="title">Inventory</span>
+      <span className="muted inv-sub">Omegastar stock · parts × locations</span>
+      <div className="spacer" />
+      {note ? (
+        <span className={"pill" + (note.bad ? " bad" : "")} role="status" title={note.text}>
+          {note.text}
+        </span>
+      ) : (
+        <LivePill gate={gate} error={syncError} />
+      )}
+      <button className="btn ghost icon" disabled={!gate.signedIn} title="Read Omegastar again" aria-label="Refresh from Omegastar" onClick={() => void data.syncNow()}>
+        <RefreshCw className={gate.status.syncing ? "lt-spin" : undefined} />
+      </button>
+      <button className="btn" disabled={!gate.signedIn} onClick={() => onImport()} title="Record cycle counts from an .xlsx or .csv (Part no., Location, Lot, Counted) as adjust stock moves; you review them first">
+        <Upload /> Import counts
+      </button>
+      <button className="btn" disabled={!gate.signedIn} onClick={() => onExport("csv")} title="The rows in this view, as .csv">
+        <Download /> .csv
+      </button>
+      <button className="btn primary" disabled={!gate.signedIn} onClick={() => onExport("xlsx")} title="The rows in this view, as .xlsx">
+        <Download /> Export .xlsx
+      </button>
+    </div>
+  );
+}
+
+/** Live · Omegastar (host): green when the last sync answered, red with an error, quiet while syncing. */
 function LivePill({ gate, error }: { gate: OsGate; error: boolean }) {
   if (!gate.signedIn) return null;
   const host = hostOf(gate.status.serverUrl);
@@ -402,7 +434,7 @@ function Foot({ shown, total, view, counts, stale }: { shown: InvRow[]; total: n
       <span className="spacer" />
       <span className="muted lt-hint">
         Click a part no. to open it · <kbd>↑</kbd>
-        <kbd>↓</kbd> select · <kbd>Enter</kbd> opens · Low = at or under the part's reorder point
+        <kbd>↓</kbd> select · <kbd>Enter</kbd> opens · Low = at or under the part’s reorder point
       </span>
     </div>
   );

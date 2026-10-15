@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { clearQueries, mirror, OsError, setDataBackend, type Commissioning } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
 import { SIGNED_OUT } from "../../omega/data/types";
-import { skipSignIn, unskipSignIn } from "../../shell/signInSkip";
 import type { PageProps } from "../types";
 import { ada, item, link, site, STAMP } from "../ops/testRows";
 import TimelinePage from "./TimelinePage";
@@ -17,7 +16,7 @@ const comm: Commissioning = {
 function props(params: Record<string, string> = {}): PageProps {
   return {
     tab: { id: "t-1", page: { kind: "deploy.timeline", params }, title: "Deployment timeline", parent: null, createdAt: "", lastSeen: "" },
-    space: { id: "deploy", name: "Deploy", icon: "rocket", color: "blue", pinned: [], tabs: [], activeTab: null, split: null },
+    space: { id: "deploy", name: "Deploy", icon: "rocket", color: "blue", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
     setParams: vi.fn(),
     setTitle: vi.fn(),
     open: vi.fn(),
@@ -28,7 +27,6 @@ function props(params: Record<string, string> = {}): PageProps {
 beforeEach(() => {
   mirror.dispose();
   clearQueries();
-  unskipSignIn();
   fake = fakeData({
     status: signedInStatus({ account: { email: ada.email, name: ada.name, personId: ada.id } }),
     mirror: {
@@ -88,13 +86,12 @@ describe("TimelinePage", () => {
     expect(grid.scrollLeft).toBeGreaterThanOrEqual(0);
   });
 
-  it("asks to sign in, and shows labelled sample data after Continue without data", async () => {
+  it("signed out: only the sign-in, no way past it and no made-up data", async () => {
     fake.current = { ...SIGNED_OUT };
     render(<TimelinePage {...props()} />);
     expect(await screen.findByText(/Sign in to Omegastar/)).toBeTruthy();
-    act(() => skipSignIn());
-    expect(await screen.findByText(/Sample data:/)).toBeTruthy();
-    expect(screen.getAllByText(/\(sample\)/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Continue without data/ })).toBeNull();
+    expect(screen.queryByText(/Sample data|\(sample\)/)).toBeNull();
     expect(fake.calls.some((c) => c.path === "/tuesday/status")).toBe(false);
   });
 });

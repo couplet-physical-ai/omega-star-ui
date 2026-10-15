@@ -5,6 +5,7 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { CornerDownLeft, Search } from "lucide-react";
 import { catalog, type Session } from "../omega";
 import { prefetchPage } from "../pages/registry";
+import { normalizeUrl } from "../pages/embed/embed";
 import { ENTITIES, words } from "../pages/entity/kinds";
 import { openRecord } from "../pages/entity/open";
 import { useRecordSearch, type RecordHit } from "../pages/entity/search";
@@ -137,15 +138,29 @@ export function recordCommand(h: RecordHit, session: Session): Command {
   };
 }
 
+/** What typed text opens as a web tab: a URL when it looks like one, else a Google search. */
+export function webCommands(query: string, openWeb: (url: string) => void): { url: Command | null; search: Command } {
+  const q = query.trim();
+  const looksLikeUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(q) || (/^[^\s]+\.[a-z]{2,}(\/|$|:)/i.test(q) && !/\s/.test(q)) || /^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(q);
+  const url = looksLikeUrl ? normalizeUrl(q) : null;
+  return {
+    url: url ? { id: "web:url", title: `Open ${url}`, hint: "Web tab", icon: "globe", group: "Pages", run: () => openWeb(url) } : null,
+    search: { id: "web:search", title: `Search Google for “${q}”`, hint: "Web tab", icon: "globe", group: "Pages", run: () => openWeb(`https://www.google.com/search?q=${encodeURIComponent(q)}`) },
+  };
+}
+
 export function Palette({
   mode,
   session,
   commands,
+  openWeb,
   onClose,
 }: {
   mode: PaletteMode;
   session: Session;
   commands: Command[];
+  /** Open a website in a web tab (typed URLs and searches in the "open" mode). */
+  openWeb?(url: string): void;
   onClose(): void;
 }) {
   const [query, setQuery] = useState("");
@@ -166,13 +181,18 @@ export function Palette({
       .map((x) => ({ ...x, s: x.s + groupBoost(x.c.group) }));
     if (query.trim()) {
       const best = scored.sort((a, b) => b.s - a.s).slice(0, 40);
-      return { list: best.map((x) => x.c), strong: best.filter((x) => x.s >= STRONG).length };
+      const strong = best.filter((x) => x.s >= STRONG).length;
+      const hits = best.map((x) => x.c);
+      if (mode !== "open" || !openWeb) return { list: hits, strong };
+      // Copper's field: a URL opens as a web tab (and leads, even above records); anything else can be searched.
+      const web = webCommands(query, openWeb);
+      return { list: [...(web.url ? [web.url] : []), ...hits, web.search], strong: strong + (web.url ? 1 : 0) };
     }
     // Empty field: grouped, in a stable order, with what this mode is for first.
     const first: Command["group"][] = mode === "open" ? ["Pages", "Apps", "Tabs"] : ["Tabs", "Spaces", "Commands"];
     const groups = [...first, ...ORDER.filter((g) => !first.includes(g))];
     return { list: groups.flatMap((g) => scored.filter((x) => x.c.group === g).map((x) => x.c)).slice(0, 60), strong: 0 };
-  }, [commands, query, mode]);
+  }, [commands, query, mode, openWeb]);
 
   // An exact code (a scan) leads; then the few strong page/tab/command matches, records, the rest.
   const results = useMemo(() => {

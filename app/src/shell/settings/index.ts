@@ -3,23 +3,25 @@
 // dialog frame (./SettingsDialog.tsx) draws the rail; each component draws only its body.
 // Ids are what `omega:open-settings` {section} opens ("look" is Appearance; "appearance" works too).
 
-import { Bot, Cable, Cloud, Info, Keyboard, Palette, RefreshCw, Sparkles, UserRound, Zap } from "lucide-react";
+import { Bot, Cable, Info, Keyboard, Palette, PanelsTopLeft, RefreshCw, Sparkles, UserRound, Zap } from "lucide-react";
 import { registerSettingsSection } from "../extensions";
 import { LookSection } from "./LookSection";
 import { KeyboardSection } from "./KeyboardSection";
+import { TabsSection } from "./TabsSection";
 import "./uiBridge";
 import { IntelligenceSection } from "./IntelligenceSection";
 import { AgentsSection } from "./AgentsSection";
 import { JevSection } from "./JevSection";
-import { CloudSection } from "./CloudSection";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { UpdatesSection } from "./UpdatesSection";
 import { AboutSection } from "./AboutSection";
 import { AccountSection } from "./AccountSection";
+import { WebAccountSection } from "./WebAccountSection";
+import { isWebDeploy } from "../../omega/platform";
 
 registerSettingsSection({
-  id: "account", aliases: ["bingo", "signin", "profile"], title: "Account", group: "General", order: 0, icon: UserRound, component: AccountSection,
-  blurb: "Who is signed in to Omega Star, through Bingo and your Google account, and to Omegastar.",
+  id: "account", aliases: ["bingo", "signin", "profile"], title: "Account", group: "General", order: 0, icon: UserRound, component: isWebDeploy ? WebAccountSection : AccountSection,
+  blurb: isWebDeploy ? "Who is signed in to Omegastar." : "Who is signed in to Omega Star, through Bingo and your Google account, and to Omegastar.",
   keywords: ["account", "sign in", "sign out", "log in", "google", "sso", "bingo", "profile", "picture", "avatar", "key", "omegastar", "sync", "mirror", "clear cache"],
 });
 registerSettingsSection({
@@ -33,14 +35,19 @@ registerSettingsSection({
   keywords: ["shortcuts", "keys", "hotkeys", "bindings"],
 });
 registerSettingsSection({
+  id: "tabs", aliases: ["archive"], title: "Tabs", group: "General", order: 30, icon: PanelsTopLeft, component: TabsSection,
+  blurb: "The Today archive: how long a tab under the line may go unseen before it is closed.",
+  keywords: ["tabs", "archive", "today", "sweep", "24 hours", "reopen", "web tabs", "easels"],
+});
+registerSettingsSection({
   id: "connections", title: "Connections", group: "Workspace", order: 10, icon: Cable, component: ConnectionsSection,
   blurb: "Omegastar, the site EMS, and how the Commission page scans.",
   keywords: ["omegastar", "site ems", "site-controller", "commission", "scan", "gps", "operator", "api key", "demo", "live"],
 });
 registerSettingsSection({
   id: "intelligence", aliases: ["model"], title: "Intelligence", group: "AI & agents", order: 10, icon: Sparkles, component: IntelligenceSection,
-  blurb: "The model behind the agent pane: the gateway, an Anthropic key, or Copper Cloud.",
-  keywords: ["ai", "model", "llm", "claude", "anthropic", "gateway", "litellm", "keys", "opus", "sonnet", "haiku"],
+  blurb: "The model behind the agent pane: keys from Omegastar, or your own Anthropic key.",
+  keywords: ["ai", "model", "llm", "claude", "anthropic", "gateway", "litellm", "keys", "omegastar", "opus", "sonnet", "haiku"],
 });
 registerSettingsSection({
   id: "agents", aliases: ["mcp"], title: "Agents", group: "AI & agents", order: 20, icon: Bot, component: AgentsSection,
@@ -53,17 +60,26 @@ registerSettingsSection({
   keywords: ["typesafe", "system one", "goal", "fast lane", "actions"],
 });
 registerSettingsSection({
-  id: "cloud", title: "Cloud", group: "Data & sync", order: 10, icon: Cloud, component: CloudSection,
-  blurb: "Pair with Copper Cloud for your org's model and Jev keys.",
-  keywords: ["copper cloud", "pair", "account", "sync", "org"],
-});
-registerSettingsSection({
   id: "updates", aliases: ["update"], title: "Updates", group: "Omega Star", order: 10, icon: RefreshCw, component: UpdatesSection,
-  blurb: "Which Omega Star you have, and getting the next one through Homebrew.",
-  keywords: ["update", "upgrade", "version", "release", "homebrew", "brew", "cask", "restart"],
+  blurb: "Which Omega Star you have, and getting the next one from Omegastar's signed feed.",
+  keywords: ["update", "upgrade", "version", "release", "homebrew", "brew", "cask", "restart", "relaunch", "download", "installer", "feed"],
 });
 registerSettingsSection({
   id: "about", title: "About", group: "Omega Star", order: 20, icon: Info, component: AboutSection,
   blurb: "Version, where it runs, and where to look for help.",
   keywords: ["version", "help", "source", "github", "reset", "start over"],
 });
+
+// ---- Passwords (crates/omega-vault, src-tauri/src/vault.rs): the section and the page-side
+// picker / save offer, which rides along as an overlay (drawn in a portal on document.body).
+import { KeyRound } from "lucide-react";
+import { registerOverlay } from "../extensions";
+import { PasswordsSection } from "./PasswordsSection";
+import { VaultLayer } from "../vault/VaultLayer";
+
+registerSettingsSection({
+  id: "passwords", aliases: ["vault", "logins", "bitwarden", "1password", "onepassword"], title: "Passwords", group: "Workspace", order: 20, icon: KeyRound, component: PasswordsSection,
+  blurb: "Saved logins in the keychain, Bitwarden or 1Password; imports from Copper and other managers; what agents may use.",
+  keywords: ["passwords", "logins", "keychain", "bitwarden", "1password", "vaultwarden", "two-step", "2fa", "totp", "import", "copper", "chrome", "safari", "csv", "autofill", "cards", "addresses", "agents", "sign in"],
+});
+registerOverlay({ id: "vault", component: VaultLayer });

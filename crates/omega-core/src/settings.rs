@@ -1,12 +1,11 @@
 //! Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-//! server, Copper Cloud, Omegastar (its URL and the sign-in) and the site-EMS connection the Commission page uses).
+//! server, Omegastar (its URL and the sign-in) and the site-EMS connection the Commission page uses).
 //! Mirrors `client/app/src/omega/settings.ts` exactly (camelCase JSON, the same
 //! defaults and limits), stored as `settings.json` beside `session.json`.
 //!
 //! * [`Settings::apply_patch`] is `settings_set`: a deep merge where unknown keys are refused,
-//!   values are type-checked, enums checked, numbers clamped and URLs checked. `version`,
-//!   `secrets` and `cloud` aren't patchable (cloud is set by pairing, through
-//!   [`Settings::set_cloud`]); of `omegastar` only `url` is (the sign-in is set through
+//!   values are type-checked, enums checked, numbers clamped and URLs checked. `version` and
+//!   `secrets` aren't patchable; of `omegastar` only `url` is (the sign-in is set through
 //!   [`Settings::set_omegastar`], and a new URL clears it).
 //! * Secrets never live here: they go to the OS keychain through a [`Secrets`] store; settings
 //!   only carry `secrets.<name>: bool`.
@@ -25,19 +24,15 @@ use crate::store::write_atomic;
 
 pub const SETTINGS_FILE: &str = "settings.json";
 
-/// The secrets settings know about (stored in the keychain, never returned).
-/// `omegastarToken` is the in-app sign-in's key; `omegastarKey` a pasted one (used when there is no token).
-pub const SECRET_NAMES: [&str; 10] = [
-    "gatewayKey",
+/// The secrets settings know about (stored in the keychain, never returned). `omegastarToken`
+/// is the SSO sign-in's key (it also fetches the model and Jev keys); `omegastarKey` a pasted one.
+pub const SECRET_NAMES: [&str; 6] = [
     "anthropicKey",
-    "jevKey",
-    "cloudSession",
-    "cloudInstanceKey",
     "omegastarToken",
     "omegastarKey",
     "siteEmsPassword",
     "siteEmsApiKey",
-    // The Bingo read key Settings › Account mints at sign-in (app/src-tauri/src/account.rs).
+    // The Bingo read key Settings › Account mints at sign-in (client/app/src-tauri/src/account.rs).
     "bingoKey",
 ];
 
@@ -94,13 +89,13 @@ pub enum ModelTier {
     Opus,
 }
 
-/// Where model access comes from.
+/// Where model access comes from: the gateway with Omegastar's router key, or this machine's
+/// Anthropic key.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Lane {
     Gateway,
     Anthropic,
-    Cloud,
 }
 
 /// How the site-EMS is signed in to.
@@ -230,6 +225,43 @@ pub struct CommissionSettings {
     pub gps: GpsDefault,
 }
 
+/// Copper's "Archive Today after": how long a today tab may go unseen before the sweep
+/// (`session_sweep`) closes it into the reopen list.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveAfter {
+    #[serde(rename = "12h")]
+    H12,
+    #[serde(rename = "24h")]
+    H24,
+    #[serde(rename = "48h")]
+    H48,
+    #[serde(rename = "7d")]
+    D7,
+    #[serde(rename = "never")]
+    Never,
+}
+
+impl ArchiveAfter {
+    /// The window in hours (0 for never), as `session_sweep`'s `maxAgeHours`.
+    pub fn hours(self) -> u32 {
+        match self {
+            ArchiveAfter::H12 => 12,
+            ArchiveAfter::H24 => 24,
+            ArchiveAfter::H48 => 48,
+            ArchiveAfter::D7 => 168,
+            ArchiveAfter::Never => 0,
+        }
+    }
+}
+
+/// Tabs: the Today archive (run at launch, every half hour and on space switch).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TabsSettings {
+    /// Default 24h; pinned pages, bookmarks and what's on screen are never archived.
+    pub archive_after: ArchiveAfter,
+}
+
 /// Updates through the Homebrew cask (macOS).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -240,17 +272,70 @@ pub struct UpdatesSettings {
     pub interval_hours: u32,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct CloudAccount {
-    pub email: String,
-    pub name: String,
+// ---- Passwords (Settings › Passwords; crates/omega-vault, docs/passwords.md) ----
+
+/// Where a save offer goes: Omega Star's own store in the OS keychain, or a connected manager
+/// (the keychain while that one is locked).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PasswordSaveTo {
+    Keychain,
+    Bitwarden,
+    Onepassword,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct CloudSettings {
-    pub url: Option<String>,
-    pub fingerprint: Option<String>,
-    pub account: Option<CloudAccount>,
+/// Whether agents may use saved accounts: `off`, only `shared` ones (shared one by one, or in
+/// a Bitwarden folder / 1Password vault named Agents), or `all` (but `omega-agent: deny`).
+/// A person's choice: agents can't patch it (see [`agent_may_patch`]).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PasswordAgentAccess {
+    Off,
+    Shared,
+    All,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordsSettings {
+    pub save_to: PasswordSaveTo,
+    /// Offer to save a password after a sign-in goes through.
+    pub offer_to_save: bool,
+    /// The picker also fills cards and addresses.
+    pub fill_everything: bool,
+    /// Keep Bitwarden's / 1Password's session in a 0600 file so they open with the app.
+    pub stay_unlocked: bool,
+    /// Minutes idle before Bitwarden locks, 0–1440 (0: never).
+    pub auto_lock_minutes: u32,
+    pub agent_access: PasswordAgentAccess,
+}
+
+impl Default for PasswordsSettings {
+    fn default() -> Self {
+        PasswordsSettings {
+            save_to: PasswordSaveTo::Keychain,
+            offer_to_save: true,
+            fill_everything: true,
+            stay_unlocked: true,
+            auto_lock_minutes: 0,
+            agent_access: PasswordAgentAccess::Off,
+        }
+    }
+}
+
+/// Settings only a person changes (Settings), never an agent (`omega_settings_set`).
+pub const AGENT_LOCKED: [(&str, &str); 1] = [("passwords", "agentAccess")];
+
+/// Refuse a patch from an agent that touches a person-only setting.
+pub fn agent_may_patch(patch: &Value) -> Result<(), SettingsError> {
+    for (group, key) in AGENT_LOCKED {
+        if patch.get(group).and_then(|g| g.get(key)).is_some() {
+            return Err(SettingsError(format!(
+                "{group}.{key}: only the person changes this, in Settings › Passwords (agents can't give themselves access to saved accounts)"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Who is signed in to Omegastar (from `/auth/me`; `keyId` to revoke the key on sign-out).
@@ -286,11 +371,7 @@ impl Default for OmegastarSettings {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretFlags {
-    pub gateway_key: bool,
     pub anthropic_key: bool,
-    pub jev_key: bool,
-    pub cloud_session: bool,
-    pub cloud_instance_key: bool,
     pub omegastar_token: bool,
     pub omegastar_key: bool,
     pub site_ems_password: bool,
@@ -301,11 +382,7 @@ pub struct SecretFlags {
 impl SecretFlags {
     pub fn set(&mut self, name: &str, on: bool) {
         match name {
-            "gatewayKey" => self.gateway_key = on,
             "anthropicKey" => self.anthropic_key = on,
-            "jevKey" => self.jev_key = on,
-            "cloudSession" => self.cloud_session = on,
-            "cloudInstanceKey" => self.cloud_instance_key = on,
             "omegastarToken" => self.omegastar_token = on,
             "omegastarKey" => self.omegastar_key = on,
             "siteEmsPassword" => self.site_ems_password = on,
@@ -328,7 +405,10 @@ pub struct Settings {
     pub site_ems: SiteEmsSettings,
     pub commission: CommissionSettings,
     pub updates: UpdatesSettings,
-    pub cloud: CloudSettings,
+    pub tabs: TabsSettings,
+    /// Saved logins (Settings › Passwords). Missing in an older settings.json: the defaults.
+    #[serde(default)]
+    pub passwords: PasswordsSettings,
     /// Which secrets are stored. Filled in from the keychain, never saved as truth.
     pub secrets: SecretFlags,
 }
@@ -375,7 +455,8 @@ impl Default for Settings {
             site_ems: SiteEmsSettings { url: None, auth: SiteAuth::Password, email: None, accept_self_signed: false },
             commission: CommissionSettings { mode: CommissionMode::Auto, operator: None, gps: GpsDefault::default() },
             updates: UpdatesSettings { auto_check: true, interval_hours: 6 },
-            cloud: CloudSettings::default(),
+            tabs: TabsSettings { archive_after: ArchiveAfter::H24 },
+            passwords: PasswordsSettings::default(),
             secrets: SecretFlags::default(),
         }
     }
@@ -443,7 +524,7 @@ pub fn patch_schema() -> Value {
                 "chrome": enum_of(&["galactic", "space"], "The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or space (the space's colour wash)."),
             }), "How the window looks."),
             "agent": object(json!({
-                "lane": enum_of(&["gateway", "anthropic", "cloud"], "Where model access comes from: the LiteLLM gateway, an Anthropic API key, or Copper Cloud."),
+                "lane": enum_of(&["gateway", "anthropic"], "Where model access comes from: the LiteLLM gateway with the key Omegastar provides, or this machine's Anthropic API key. Omegastar's key wins when it provides one."),
                 "model": enum_of(&["haiku", "sonnet", "opus"], "The model tier the agent pane uses."),
                 "modelNames": object(json!({
                     "gateway": tiers("Gateway"),
@@ -486,6 +567,17 @@ pub fn patch_schema() -> Value {
                 "autoCheck": boolean("Check the Homebrew cask for a newer Omega Star on launch and every intervalHours (macOS)."),
                 "intervalHours": int(1, 168, "Hours between automatic checks (clamped to 1–168)."),
             }), "Updates through the Homebrew cask (macOS). Use omega_update_status / omega_update_check / omega_update_install to act."),
+            "tabs": object(json!({
+                "archiveAfter": enum_of(&["12h", "24h", "48h", "7d", "never"], "Copper's Archive Today after: today's tabs nobody has looked at for this long are closed into the reopen list (at launch, every half hour, on space switch; omega_session_sweep runs it now). Pinned pages, bookmarks and what's on screen are never archived."),
+            }), "Tabs: the Today archive."),
+            "passwords": object(json!({
+                "saveTo": enum_of(&["keychain", "bitwarden", "onepassword"], "Where a save offer goes: Omega Star's store in the OS keychain, Bitwarden or 1Password (the keychain while that one is locked)."),
+                "offerToSave": boolean("Offer to save a password after a sign-in goes through."),
+                "fillEverything": boolean("The picker also fills cards and addresses (from Bitwarden / 1Password)."),
+                "stayUnlocked": boolean("Keep Bitwarden's and 1Password's session in a 0600 file so they open with the app; off: unlock once per launch."),
+                "autoLockMinutes": int(0, 1440, "Minutes idle before Bitwarden locks (0: never; clamped to 0–1440)."),
+                "agentAccess": enum_of(&["off", "shared", "all"], "Whether agents may use saved accounts (omega_sign_in, omega_autofill): off, only shared ones, or all. Only the person changes this, in Settings › Passwords; omega_settings_set refuses it."),
+            }), "Saved logins (Settings › Passwords). Values never come back; use omega_vault_status / omega_vault_list / omega_sign_in."),
         }),
         "A deep partial of the settings. Unknown keys are refused; numbers are clamped.",
     )
@@ -594,12 +686,11 @@ pub fn valid_url(s: &str) -> bool {
         && !s.chars().any(char::is_whitespace)
 }
 
-/// `version`, `secrets`, `cloud` and the sign-in half of `omegastar` aren't settings a patch sets.
+/// `version`, `secrets` and the sign-in half of `omegastar` aren't settings a patch sets.
 fn refuse_read_only(patch: &Value) -> Result<(), SettingsError> {
-    const READ_ONLY: [(&str, &str); 3] = [
+    const READ_ONLY: [(&str, &str); 2] = [
         ("version", "version isn't a setting"),
         ("secrets", "secrets are set with secret_set / omega_secret_set, one at a time"),
-        ("cloud", "cloud is set by pairing with Copper Cloud"),
     ];
     if let Some((k, why)) = READ_ONLY.iter().find(|(k, _)| patch.get(k).is_some()) {
         return Err(SettingsError(format!("{k}: {why}")));
@@ -658,8 +749,8 @@ impl Settings {
     }
 
     /// Settings from whatever JSON a file held: unknown keys and bad values dropped (a newer or
-    /// older build wrote them), the rest validated as for a patch; `cloud` and `omegastar` taken
-    /// if well-formed.
+    /// older build wrote them, like the old `cloud` block), the rest validated as for a patch;
+    /// `omegastar` taken if well-formed.
     pub fn from_json_lenient(raw: &Value) -> Settings {
         let mut s = Settings::default();
         let mut ignored = Vec::new();
@@ -671,18 +762,10 @@ impl Settings {
         if !ignored.is_empty() {
             tracing::warn!("settings.json: ignored {}", ignored.join("; "));
         }
-        if let Some(c) = raw.get("cloud").and_then(|c| serde_json::from_value::<CloudSettings>(c.clone()).ok()) {
-            s.cloud = c;
-        }
         if let Some(o) = raw.get("omegastar").and_then(|o| serde_json::from_value::<OmegastarSettings>(o.clone()).ok()) {
             s.omegastar = OmegastarSettings { url: if valid_url(&o.url) { o.url } else { OMEGASTAR_URL.into() }, ..o };
         }
         s
-    }
-
-    /// Set by pairing (not patchable from the UI or MCP).
-    pub fn set_cloud(&mut self, cloud: CloudSettings) {
-        self.cloud = cloud;
     }
 
     /// Set by signing in or out of Omegastar (not patchable from the UI or MCP).
@@ -810,9 +893,9 @@ mod tests {
         assert_eq!(v["agent"]["maxTurns"], 60);
         assert_eq!(v["jev"], json!({"enabled": true, "endpoint": "https://api.typesafe.ai/v1/systemone", "model": "jev-latest", "maxActions": 60, "maxSeconds": 180}));
         assert_eq!(v["mcp"], json!({"enabled": true, "port": 4124, "announce": true}));
-        assert_eq!(v["cloud"], json!({"url": null, "fingerprint": null, "account": null}));
+        assert!(v.get("cloud").is_none());
         assert_eq!(v["omegastar"], json!({"url": "https://omegastar.exowatt.com", "clientId": null, "account": null}));
-        assert_eq!(v["secrets"]["cloudInstanceKey"], false);
+        assert_eq!(v["secrets"].as_object().unwrap().len(), SECRET_NAMES.len());
         assert_eq!(v["siteEms"], json!({"url": null, "auth": "password", "email": null, "acceptSelfSigned": false}));
         assert_eq!(v["commission"], json!({"mode": "auto", "operator": null, "gps": {"lat": null, "lon": null}}));
         for n in ["omegastarToken", "omegastarKey", "siteEmsPassword", "siteEmsApiKey", "bingoKey"] {
@@ -879,8 +962,9 @@ mod tests {
             json!({"agent": {"maxTurns": "lots"}}),
             json!({"jev": {"enabled": "yes"}}),
             json!({"jev": {"model": "  "}}),
-            json!({"secrets": {"jevKey": true}}),
+            json!({"secrets": {"anthropicKey": true}}),
             json!({"cloud": {"url": "https://x"}}),
+            json!({"agent": {"lane": "cloud"}}),
             json!({"omegastar": {"account": null}}),
             json!({"omegastar": {"clientId": "c"}}),
             json!({"version": 2}),
@@ -905,12 +989,26 @@ mod tests {
                 }
             }
         }
-        for top in ["appearance", "agent", "jev", "mcp", "siteEms", "commission", "updates"] {
+        for top in ["appearance", "agent", "jev", "mcp", "siteEms", "commission", "updates", "tabs", "passwords"] {
             walk(&schema["properties"][top], &v[top], top);
         }
         assert!(schema["properties"]["secrets"].is_null());
         let os: Vec<&String> = schema["properties"]["omegastar"]["properties"].as_object().unwrap().keys().collect();
         assert_eq!(os, ["url"], "only the URL is patchable; the sign-in is not");
+    }
+
+    // The same cases as settings.test.ts › "appearance and updates" (its tabs lines).
+    #[test]
+    fn tabs_archive_after() {
+        let d = Settings::default();
+        assert_eq!(d.tabs.archive_after, ArchiveAfter::H24);
+        assert_eq!(d.tabs.archive_after.hours(), 24);
+        assert_eq!(d.apply_patch(&json!({"tabs": {"archiveAfter": "7d"}})).unwrap().tabs.archive_after, ArchiveAfter::D7);
+        assert_eq!(ArchiveAfter::D7.hours(), 168);
+        assert_eq!(d.apply_patch(&json!({"tabs": {"archiveAfter": "never"}})).unwrap().tabs.archive_after.hours(), 0);
+        assert!(d.apply_patch(&json!({"tabs": {"archiveAfter": "3d"}})).is_err());
+        assert!(d.apply_patch(&json!({"tabs": {"sleep": true}})).is_err());
+        assert_eq!(serde_json::to_value(&d).unwrap()["tabs"], json!({"archiveAfter": "24h"}));
     }
 
     // The same cases as settings.test.ts › "appearance and updates".
@@ -951,24 +1049,52 @@ mod tests {
         let st = SettingsStore::in_dir(dir.path());
         assert_eq!(st.load(), Settings::default());
         let mut s = Settings::default().apply_patch(&json!({"appearance": {"theme": "light"}, "mcp": {"port": 4200}})).unwrap();
-        s.secrets.jev_key = true;
-        s.set_cloud(CloudSettings { url: Some("https://cloud".into()), fingerprint: Some("ab".into()), account: None });
+        s.secrets.anthropic_key = true;
         st.save(&s).unwrap();
         let raw: Value = serde_json::from_slice(&std::fs::read(st.path()).unwrap()).unwrap();
         assert!(raw.get("secrets").is_none(), "secrets flags aren't saved");
         let back = st.load();
         assert_eq!(back.appearance.theme, Theme::Light);
         assert_eq!(back.mcp.port, 4200);
-        assert_eq!(back.cloud.url.as_deref(), Some("https://cloud"));
-        assert!(!back.secrets.jev_key);
+        assert!(!back.secrets.anthropic_key);
         omegastar_round_trips(&st);
         // A file from another build: unknown and bad values are dropped, the rest kept.
         std::fs::write(st.path(), r#"{"appearance": {"theme": "sepia", "density": "compact", "future": 1}, "later": {}}"#).unwrap();
         let l = st.load();
         assert_eq!(l.appearance.theme, Theme::System);
         assert_eq!(l.appearance.density, Density::Compact);
+        // One from the Copper Cloud days: its cloud block and lane are dropped, the rest kept.
+        let old = r#"{"agent": {"lane": "cloud", "maxTurns": 9}, "cloud": {"url": "https://c", "fingerprint": "ab"}}"#;
+        std::fs::write(st.path(), old).unwrap();
+        let l = st.load();
+        assert_eq!((l.agent.lane, l.agent.max_turns), (Lane::Gateway, 9));
         std::fs::write(st.path(), "not json").unwrap();
         assert_eq!(st.load(), Settings::default());
+    }
+
+    // The same cases as settings.test.ts › "passwords".
+    #[test]
+    fn passwords_defaults_patches_and_the_agent_lock() {
+        let d = Settings::default();
+        assert_eq!(
+            serde_json::to_value(&d).unwrap()["passwords"],
+            json!({"saveTo": "keychain", "offerToSave": true, "fillEverything": true, "stayUnlocked": true, "autoLockMinutes": 0, "agentAccess": "off"})
+        );
+        let n = d.apply_patch(&json!({"passwords": {"saveTo": "bitwarden", "autoLockMinutes": 9000, "agentAccess": "shared"}})).unwrap();
+        assert_eq!(n.passwords.save_to, PasswordSaveTo::Bitwarden);
+        assert_eq!(n.passwords.auto_lock_minutes, 1440, "clamped");
+        assert_eq!(n.passwords.agent_access, PasswordAgentAccess::Shared);
+        assert!(d.apply_patch(&json!({"passwords": {"saveTo": "lastpass"}})).is_err());
+        assert!(d.apply_patch(&json!({"passwords": {"agentAccess": "some"}})).is_err());
+        assert!(d.apply_patch(&json!({"passwords": {"masterPassword": "x"}})).is_err());
+        // Agents may change the rest, never agentAccess.
+        assert!(agent_may_patch(&json!({"passwords": {"saveTo": "keychain"}})).is_ok());
+        assert!(agent_may_patch(&json!({"passwords": {"agentAccess": "all"}})).is_err());
+        assert!(agent_may_patch(&json!({"appearance": {"theme": "dark"}})).is_ok());
+        // An older settings.json without passwords loads with the defaults.
+        let mut raw = serde_json::to_value(&d).unwrap();
+        raw.as_object_mut().unwrap().remove("passwords");
+        assert_eq!(serde_json::from_value::<Settings>(raw).unwrap().passwords, PasswordsSettings::default());
     }
 
     fn omegastar_round_trips(st: &SettingsStore) {
@@ -999,13 +1125,16 @@ mod tests {
     #[test]
     fn memory_secrets() {
         let m = MemorySecrets::default();
-        assert!(!m.has_secret("jevKey"));
-        m.set_secret("jevKey", Some("k")).unwrap();
-        assert_eq!(m.secret("jevKey").as_deref(), Some("k"));
-        assert!(secret_flags(&m).jev_key);
-        m.set_secret("jevKey", None).unwrap();
-        assert!(!secret_flags(&m).jev_key);
+        assert!(!m.has_secret("anthropicKey"));
+        m.set_secret("anthropicKey", Some("k")).unwrap();
+        assert_eq!(m.secret("anthropicKey").as_deref(), Some("k"));
+        assert!(secret_flags(&m).anthropic_key);
+        m.set_secret("anthropicKey", None).unwrap();
+        assert!(!secret_flags(&m).anthropic_key);
         assert!(known_secret("anthropicKey") && known_secret("omegastarToken") && !known_secret("password"));
+        for gone in ["gatewayKey", "jevKey", "cloudSession", "cloudInstanceKey"] {
+            assert!(!known_secret(gone), "{gone}");
+        }
         m.set_secret("omegastarToken", Some("os_x")).unwrap();
         assert!(secret_flags(&m).omegastar_token);
     }

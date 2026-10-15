@@ -94,7 +94,7 @@ struct State {
     usage: Vec<Value>,
 }
 
-/// The pane's state as the window draws it (`AgentState` in app/src/shell/agent/types.ts).
+/// The pane's state as the window draws it (`AgentState` in client/app/src/shell/agent/types.ts).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentState {
@@ -159,10 +159,10 @@ pub const ACT_NUDGE: &str = "You said you would do it but sent no tool call, so 
 pub const CANCELLED: &str = "Cancelled: the user pressed Stop before this tool call finished. It may or may not have taken effect; check the page before relying on it.";
 
 /// What the pane says when the budget is spent.
-pub fn stop_note(turns: u32, cloud: bool) -> String {
+pub fn stop_note(turns: u32, from_omegastar: bool) -> String {
     let rounds = if turns == 1 { "1 round".to_string() } else { format!("{turns} rounds") };
-    if cloud {
-        format!("Stopped after {rounds} of tool calls — ask again to continue. The limit is set by your Copper Cloud.")
+    if from_omegastar {
+        format!("Stopped after {rounds} of tool calls — ask again to continue. The limit is set by Omegastar.")
     } else {
         format!("Stopped after {rounds} of tool calls — ask again to continue, or raise the limit in Settings › Agents.")
     }
@@ -465,6 +465,7 @@ impl Agent {
         }
         let eff = self.intel.effective();
         if !eff.model_ready() {
+            self.intel.missing();
             self.update(|s| {
                 s.items.push(Item::new(ItemKind::User, text.clone()));
                 s.items.push(Item::note(format!("Not set up yet — {}", eff.setup_hint()), false));
@@ -527,7 +528,7 @@ impl Agent {
         let mut tools = model_tools(&self.registry.tools());
         tools.extend(self.servers.tools_for_model());
         let budget = eff.max_turns;
-        let cloud = eff.turn_source == "cloud";
+        let from_omegastar = eff.turn_source == crate::intelligence::OMEGASTAR;
         let mut cutoffs = 0u32;
         let mut nudged = false;
         for turn in 0..budget {
@@ -541,6 +542,9 @@ impl Agent {
                 Err(e) => {
                     if !self.live(ticket) {
                         return;
+                    }
+                    if model::key_refused(&e) {
+                        self.intel.missing();
                     }
                     self.update(|s| {
                         s.items.push(Item::note(e, false));
@@ -726,10 +730,10 @@ impl Agent {
             }
         }
         self.update(|s| {
-            s.items.push(Item::note(stop_note(budget, cloud), false));
+            s.items.push(Item::note(stop_note(budget, from_omegastar), false));
             s.status.clear();
         });
-        self.drivers.finish(&pane, "budget", &stop_note(budget, cloud));
+        self.drivers.finish(&pane, "budget", &stop_note(budget, from_omegastar));
     }
 
     /// Omega Star's own tools straight through the registry; a server's by prefix. Returns
@@ -790,6 +794,9 @@ impl Agent {
     /// Settings › Intelligence › Test: one short ask on the lane in force; the model's own name.
     pub async fn test(&self) -> Result<String, String> {
         let eff = self.intel.effective();
+        if !eff.model_ready() {
+            self.intel.missing();
+        }
         let reply = model::ask(&self.net, &eff, "Answer with the single word: ready.", "Are you there?", 20, std::time::Duration::from_secs(40)).await?;
         self.intel.note_answer(Some(&reply.model));
         self.announce();
@@ -934,7 +941,7 @@ mod tests {
         assert_eq!(doing("jev_run", &json!({ "goal": "make a PO" })), "Jev: make a PO");
         assert_eq!(doing("page_click", &json!({ "element": "Submit" })), "Clicking Submit");
         assert_eq!(summary(&json!({ "goal": "x", "ref": "e3" }), "### Head\n\n→ first line\nsecond"), "goal: x · ref: e3\n→ → first line");
-        assert!(stop_note(60, false).contains("Settings › Agents") && stop_note(100, true).contains("Copper Cloud"));
+        assert!(stop_note(60, false).contains("Settings › Agents") && stop_note(100, true).contains("Omegastar"));
         assert_eq!(stop_note(1, false), "Stopped after 1 round of tool calls — ask again to continue, or raise the limit in Settings › Agents.");
     }
 }

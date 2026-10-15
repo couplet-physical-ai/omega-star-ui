@@ -26,11 +26,6 @@
 .tl-key.now { width: 2px; height: 12px; border-radius: 1px; background: var(--accent); }
 
 .tl-body { height: 100%; overflow: auto; padding: var(--s-4) var(--s-6) var(--s-8); }
-.tl-banner {
-  margin-bottom: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--radius);
-  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--line-2));
-  background: color-mix(in srgb, var(--accent) 7%, var(--panel)); color: var(--ink-2); font-size: var(--fs);
-}
 .tl-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1) var(--s-5); margin-bottom: var(--s-3); font-size: var(--fs); color: var(--ink-2); }
 .tl-summary b { font-size: var(--fs-lg); font-weight: 650; color: var(--ink); margin-right: 2px; }
 .tl-summary .bad b { color: var(--bad); }
@@ -84,7 +79,7 @@
   position: absolute; height: 20px; padding: 0; margin: 0; display: flex; align-items: center; gap: 6px;
   border: 0; background: none; cursor: pointer; text-align: left; z-index: 1; border-radius: var(--r-sm); color: var(--ink);
 }
-.tl-mark[disabled] { cursor: default; }
+.tl-mark[disabled], .tl-mark.group { cursor: default; }
 .tl-mark.commissioning { --c: var(--accent); }
 .tl-mark.install { --c: color-mix(in srgb, var(--ink) 70%, var(--panel)); }
 .tl-mark.ems { --c: var(--ok); }

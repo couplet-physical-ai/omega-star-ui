@@ -1,4 +1,4 @@
-// Small controls the Intelligence, Agents, Jev and Cloud settings sections share. They use the
+// Small controls the Intelligence, Agents and Jev settings sections share. They use the
 // settings dialog's own markup (.row, .field, .btn, pre) and commit on Save, blur or Return.
 
 import { useEffect, useId, useState, type ReactNode } from "react";

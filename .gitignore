@@ -1,6 +1,8 @@
 /target
 /app/dist
+/app/dist-web
 /app/node_modules
 /app/src-tauri/gen
 /app/public/cad/occt-import-js.js
 /app/public/cad/occt-import-js.wasm
+/app/public/webtab.js

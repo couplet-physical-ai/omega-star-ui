@@ -1,6 +1,6 @@
 // Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-// server, Copper Cloud, Omegastar (URL + sign-in) and the site-EMS connection Commission uses). Rust keeps them (settings.json beside session.json); secrets never come
-// back, only whether they are set. Updates (the Homebrew cask) are here too. Same shape over MCP: omega_settings_get / omega_settings_set.
+// server, Omegastar (URL + sign-in) and the site-EMS connection Commission uses). Rust keeps them (settings.json beside session.json); secrets never come
+// back, only whether they are set. Updates (the signed feed, Homebrew on macOS) are here too. Same shape over MCP: omega_settings_get / omega_settings_set.
 
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
@@ -8,15 +8,11 @@ export type TextSize = "small" | "default" | "large";
 export type Corners = "square" | "default" | "round";
 export type Chrome = "galactic" | "space";
 export type ModelTier = "haiku" | "sonnet" | "opus";
-/** Where model access comes from: an OpenAI-compatible gateway (LiteLLM), an Anthropic API key, or keys from Copper Cloud. */
-export type Lane = "gateway" | "anthropic" | "cloud";
-/** `omegastarToken`: the in-app sign-in's key; `omegastarKey`: a pasted one, used when there is no token. */
+/** Where model access comes from: the gateway (LiteLLM) with the key Omegastar provides, or this machine's Anthropic key. */
+export type Lane = "gateway" | "anthropic";
+/** `omegastarToken`: the SSO sign-in's key (it also fetches the model and Jev keys); `omegastarKey`: a pasted one. */
 export type SecretName =
-  | "gatewayKey"
   | "anthropicKey"
-  | "jevKey"
-  | "cloudSession"
-  | "cloudInstanceKey"
   | "omegastarToken"
   | "omegastarKey"
   | "siteEmsPassword"
@@ -27,6 +23,16 @@ export type SecretName =
 export type SiteAuth = "password" | "apiKey";
 /** auto: live when Omegastar and the site-EMS are set up (desktop only), else the built-in demo. */
 export type CommissionMode = "auto" | "demo" | "live";
+/** Copper's "Archive Today after": how long a today tab may go unseen before it is closed into the reopen list. */
+export type ArchiveAfter = "12h" | "24h" | "48h" | "7d" | "never";
+export const ARCHIVE_AFTER: ArchiveAfter[] = ["12h", "24h", "48h", "7d", "never"];
+/** The window in hours (0 for never), as session_sweep's maxAgeHours. */
+export const archiveHours = (a: ArchiveAfter): number => ({ "12h": 12, "24h": 24, "48h": 48, "7d": 168, never: 0 })[a];
+
+/** Where a save offer goes (Settings › Passwords): Omega Star's store in the OS keychain, or a connected manager (the keychain while it's locked). */
+export type PasswordSaveTo = "keychain" | "bitwarden" | "onepassword";
+/** Whether agents may use saved accounts: off, only shared ones, or all (but omega-agent: deny). A person's choice; omega_settings_set refuses it. */
+export type PasswordAgentAccess = "off" | "shared" | "all";
 
 export interface Settings {
   version: 1;
@@ -93,16 +99,23 @@ export interface Settings {
     operator: string | null; // recorded as the scan's operator (an email)
     gps: { lat: number | null; lon: number | null }; // a default position for machines without location services
   };
-  /** Updates through the Homebrew cask (macOS): check on launch and every intervalHours. */
+  /** Updates (the signed feed; Homebrew on macOS while signed out): check on launch and every intervalHours. */
   updates: {
     autoCheck: boolean;
     intervalHours: number; // 1–168 (default 6)
   };
-  cloud: {
-    /** Read-only from the UI's point of view: set by pairing. */
-    url: string | null;
-    fingerprint: string | null;
-    account: { email: string; name: string } | null;
+  /** Tabs: the Today archive (session_sweep at launch, every half hour and on space switch). */
+  tabs: {
+    archiveAfter: ArchiveAfter; // default 24h; pinned pages, bookmarks and what's on screen are never archived
+  };
+  /** Saved logins (Settings › Passwords; crates/omega-vault, docs/passwords.md). */
+  passwords: {
+    saveTo: PasswordSaveTo; // default keychain
+    offerToSave: boolean; // offer to save after a sign-in goes through
+    fillEverything: boolean; // the picker also fills cards and addresses
+    stayUnlocked: boolean; // Bitwarden / 1Password open with the app (session in a 0600 file)
+    autoLockMinutes: number; // 0–1440, 0 = never
+    agentAccess: PasswordAgentAccess; // default off; agents can't change it
   };
   /** Read-only: which secrets are stored (in the OS keychain). */
   secrets: Record<SecretName, boolean>;
@@ -110,7 +123,7 @@ export interface Settings {
 
 /** A deep partial for settings_set; unknown keys are refused, values are validated and clamped by Rust. */
 export type SettingsPatch = {
-  [K in keyof Omit<Settings, "version" | "secrets" | "cloud" | "omegastar">]?: Partial<Settings[K]>;
+  [K in keyof Omit<Settings, "version" | "secrets" | "omegastar">]?: Partial<Settings[K]>;
 } & { omegastar?: { url?: string } };
 
 /** Production Omegastar. */
@@ -149,13 +162,10 @@ export const DEFAULT_SETTINGS: Settings = {
   siteEms: { url: null, auth: "password", email: null, acceptSelfSigned: false },
   commission: { mode: "auto", operator: null, gps: { lat: null, lon: null } },
   updates: { autoCheck: true, intervalHours: 6 },
-  cloud: { url: null, fingerprint: null, account: null },
+  tabs: { archiveAfter: "24h" },
+  passwords: { saveTo: "keychain", offerToSave: true, fillEverything: true, stayUnlocked: true, autoLockMinutes: 0, agentAccess: "off" },
   secrets: {
-    gatewayKey: false,
     anthropicKey: false,
-    jevKey: false,
-    cloudSession: false,
-    cloudInstanceKey: false,
     omegastarToken: false,
     omegastarKey: false,
     siteEmsPassword: false,
@@ -198,7 +208,7 @@ export const SETTINGS_SHAPE: Shape = {
     chrome: { type: "enum", values: ["galactic", "space"] },
   },
   agent: {
-    lane: { type: "enum", values: ["gateway", "anthropic", "cloud"] },
+    lane: { type: "enum", values: ["gateway", "anthropic"] },
     model: { type: "enum", values: ["haiku", "sonnet", "opus"] },
     modelNames: { gateway: tiers, anthropic: tiers },
     gatewayUrl: { type: "url" },
@@ -238,14 +248,24 @@ export const SETTINGS_SHAPE: Shape = {
     autoCheck: { type: "bool" },
     intervalHours: { type: "int", min: 1, max: 168 },
   },
+  tabs: {
+    archiveAfter: { type: "enum", values: ARCHIVE_AFTER },
+  },
+  passwords: {
+    saveTo: { type: "enum", values: ["keychain", "bitwarden", "onepassword"] },
+    offerToSave: { type: "bool" },
+    fillEverything: { type: "bool" },
+    stayUnlocked: { type: "bool" },
+    autoLockMinutes: { type: "int", min: 0, max: 1440 },
+    agentAccess: { type: "enum", values: ["off", "shared", "all"] },
+  },
 };
 
+/** Settings only a person changes (Rust's AGENT_LOCKED): omega_settings_set refuses them. */
+export const AGENT_LOCKED: [string, string][] = [["passwords", "agentAccess"]];
+
 export const SECRET_NAMES: SecretName[] = [
-  "gatewayKey",
   "anthropicKey",
-  "jevKey",
-  "cloudSession",
-  "cloudInstanceKey",
   "omegastarToken",
   "omegastarKey",
   "siteEmsPassword",
@@ -319,7 +339,6 @@ function merge(base: Record<string, unknown>, patch: Record<string, unknown>): R
 const READ_ONLY: [string, string][] = [
   ["version", "version isn't a setting"],
   ["secrets", "secrets are set with setSecret, one at a time"],
-  ["cloud", "cloud is set by pairing with Copper Cloud"],
 ];
 const SIGN_IN_ONLY = ["clientId", "account"];
 
@@ -367,8 +386,6 @@ export function settingsFrom(raw: unknown): Settings {
     return out;
   };
   s = merge(s as unknown as Record<string, unknown>, lenient(SETTINGS_SHAPE, raw)) as unknown as Settings;
-  const cloud = (raw as { cloud?: Settings["cloud"] }).cloud;
-  if (cloud && typeof cloud === "object") s.cloud = { url: cloud.url ?? null, fingerprint: cloud.fingerprint ?? null, account: cloud.account ?? null };
   const os = (raw as { omegastar?: Partial<Settings["omegastar"]> }).omegastar;
   if (os && typeof os === "object") {
     const url = typeof os.url === "string" && /^https?:\/\/[^/\s]/i.test(os.url) ? os.url : OMEGASTAR_URL;

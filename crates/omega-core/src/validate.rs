@@ -44,12 +44,26 @@ pub fn problems(s: &Session) -> Vec<String> {
             }
         }
     }
+    let bookmarks: BTreeSet<&str> = s.spaces.iter().flat_map(|sp| sp.bookmarks.iter().map(|b| b.id.as_str())).collect();
     for (key, tab) in &s.tabs_by_id {
         if !seen.contains(key.as_str()) {
             out.push(format!("tab {key} is in no space"));
         }
         if &tab.id != key {
             out.push(format!("tabsById key {key} holds tab {}", tab.id));
+        }
+        if let Some(b) = &tab.bookmark {
+            if !bookmarks.contains(b.as_str()) {
+                out.push(format!("tab {key} is from a bookmark {b} that is gone"));
+            }
+        }
+    }
+    let mut bm_ids = BTreeSet::new();
+    for sp in &s.spaces {
+        for b in &sp.bookmarks {
+            if !bm_ids.insert(b.id.as_str()) {
+                out.push(format!("bookmark {} appears twice", b.id));
+            }
         }
     }
     if !space_ids.contains(s.active_space.as_str()) {
@@ -90,6 +104,15 @@ pub fn repair(s: &mut Session) -> bool {
         }
     }
     s.tabs_by_id.retain(|id, _| seen.contains(id));
+    let mut bm_ids = BTreeSet::new();
+    for sp in &mut s.spaces {
+        sp.bookmarks.retain(|b| bm_ids.insert(b.id.clone()));
+    }
+    for t in s.tabs_by_id.values_mut() {
+        if t.bookmark.as_ref().is_some_and(|b| !bm_ids.contains(b)) {
+            t.bookmark = None;
+        }
+    }
     if !s.spaces.iter().any(|sp| sp.id == s.active_space) {
         if let Some(first) = s.spaces.first() {
             s.active_space = first.id.clone();

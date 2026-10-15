@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { catalog, isDesktop, omega } from "../../omega";
 import type { CatalogApp, CatalogPage } from "../../omega/types";
+import { asset } from "../../omega/platform";
 import { debounce, store } from "../../omega/store";
 import { useStoreReload } from "../../omega/storeEvents";
 import { Icon } from "../../shell/Icon";
@@ -36,7 +37,7 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
   const openLink = (l: HomeLink) => (l.page ? open({ kind: l.page }) : void openInWindow(l.url, l.label, isDesktop));
 
   // No lifecycle numbers on screen ("01", "02"…): the space's icon and short name say which it is.
-  const eyebrow = lifecycle ? cs?.short ?? "Lifecycle" : isDodo ? "ExoDyne · Simulations" : "Space";
+  const eyebrow = lifecycle ? cs?.short ?? "Lifecycle" : isDodo ? "ExoDyne · Simulations" : cs?.short ?? "Space";
   const p = goals.doc ? progress(goals.doc) : { done: 0, total: 0 };
 
   return (
@@ -190,7 +191,8 @@ const hostOf = (url: string) => {
 
 function LifecycleRail({ current }: { current: string }) {
   const steps = lifecycles(catalog);
-  const dodo = catalogSpace(catalog, "dodo");
+  // Spaces beside the lifecycle (R&D, Dodo): their own buttons after the rail.
+  const others = catalog.spaces.filter((s) => !s.lifecycle);
   const go = (id: string) => void omega.call("space_select", { id }).catch(() => {});
   return (
     <nav className="home-rail" aria-label="Lifecycle">
@@ -205,19 +207,22 @@ function LifecycleRail({ current }: { current: string }) {
           </li>
         ))}
       </ol>
-      {dodo && (
+      {others.map((s) => (
         <button
-          className={`home-rail-dodo${current === "dodo" ? " on" : ""}`}
-          data-color={dodo.color}
-          onClick={() => go("dodo")}
-          aria-current={current === "dodo" ? "page" : undefined}
+          key={s.id}
+          className={`home-rail-dodo${current === s.id ? " on" : ""}`}
+          data-color={s.color}
+          data-space={s.id}
+          onClick={() => go(s.id)}
+          aria-current={current === s.id ? "page" : undefined}
+          title={s.name}
         >
-          <Bot size={14} aria-hidden /> {dodo.short}
+          {s.id === "dodo" ? <Bot size={14} aria-hidden /> : <Icon name={s.icon} size={14} />} {s.short}
         </button>
-      )}
+      ))}
       <picture className="home-brand">
-        <source srcSet="/brand/exowatt-white.png" media="(prefers-color-scheme: dark)" />
-        <img src="/brand/exowatt-color.png" alt="Exowatt" />
+        <source srcSet={asset("/brand/exowatt-white.png")} media="(prefers-color-scheme: dark)" />
+        <img src={asset("/brand/exowatt-color.png")} alt="Exowatt" />
       </picture>
     </nav>
   );

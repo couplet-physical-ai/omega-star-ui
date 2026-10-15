@@ -9,7 +9,7 @@ import { countStages, defaultReceiveLocation, filterLots, flatten, groupByPo, NO
 
 const props = () => ({
   tab: { id: "t-po", page: { kind: "procurement.inbound" }, title: "Inbound & receiving", parent: null, createdAt: "", lastSeen: "" },
-  space: { id: "procurement", name: "Procurement & Inventory", icon: "package", color: "amber" as const, lifecycle: "01", pinned: [], tabs: [], activeTab: null, split: null },
+  space: { id: "procurement", name: "Procurement & Inventory", icon: "package", color: "amber" as const, lifecycle: "01", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
   setParams: vi.fn(),
   setTitle: vi.fn(),
   open: vi.fn(),
@@ -105,7 +105,7 @@ describe("InboundPage (Inbound & receiving)", () => {
     await waitFor(() => expect(g.querySelector('[data-key="l1"]')!.textContent).toContain("41pcs"));
     expect(g.querySelector('[data-key="l1"]')!.textContent).toContain("Lumen · LO-1");
     expect(g.querySelector('[data-key="l1"] a[href="https://inventree.test/part/7/"]')).toBeTruthy();
-    await waitFor(() => expect(g.querySelector('[data-key="l2"]')!.textContent).toContain("InvenTree unavailable"));
+    await waitFor(() => expect(g.querySelector('[data-key="l2"] [aria-label="InvenTree unavailable"]')).toBeTruthy());
     resetWarehouses();
   });
 

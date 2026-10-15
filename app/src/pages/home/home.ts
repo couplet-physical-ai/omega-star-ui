@@ -2,6 +2,7 @@
 // goal-list logic. Kept apart from the component so it can be read, edited and tested alone.
 
 import type { Catalog, CatalogApp, CatalogPage, CatalogSpace } from "../../omega/types";
+import { isHiddenKind } from "../../omega/platform";
 
 export const GH = "https://github.com/Exowatt-ExoDyne/";
 export const EMU_GLOBAL = "https://cloud-ems.dev.example.internal/emu";
@@ -28,6 +29,8 @@ export interface LifecycleInfo {
 
 const repo = (name: string, note: string): HomeLink => ({ label: name, note, url: GH + name, kind: "repo" });
 const emuGlobal: HomeLink = { label: "EMU Global", note: "The fleet twin across sites", url: EMU_GLOBAL, kind: "twin", page: "emu.global" };
+/** EMU Global, where this build has it (the web build leaves the EMU pages out). */
+const emu: HomeLink[] = isHiddenKind("emu.global") ? [] : [emuGlobal];
 const omegaStar = repo("omega-star", "This workspace");
 
 export const LIFECYCLE: Record<string, LifecycleInfo> = {
@@ -39,22 +42,28 @@ export const LIFECYCLE: Record<string, LifecycleInfo> = {
   },
   manufacturing: {
     owner: null,
-    now: "PhiMech / PhiCAD, Xit → ExoWalls and ExoLoop are running; next is simulating the solar sim and the arm.",
+    now: "PhiMech / PhiCAD, Xit → ExoWalls and ExoLoop are running on the line; next is a rough arm model in OrbLang.",
     work: ["PhiMech / PhiCAD", "Xit → ExoWalls", "ExoLoop"],
-    links: [repo("is-manufacturing", "Isaac Sim models of the line"), repo("orb", "OrbLang and the orb CLI"), omegaStar],
+    links: [repo("is-manufacturing", "Isaac Sim models of the line"), omegaStar],
+  },
+  rnd: {
+    owner: null,
+    now: "The solar sim and its curves (LabVIEW → MATLAB), the receiver / storage / PCU model, and OrbLang twins of everything.",
+    work: ["Solar sim curves", "System model (Simulink)", "OrbLang → Isaac Sim and MuJoCo"],
+    links: [repo("orb", "OrbLang and the orb CLI"), repo("dodo-sim", "Isaac Sim and MuJoCo twins"), omegaStar],
   },
   deployment: {
     owner: "Puranjay",
     now: "One scan of a P3's QR now records it in Omegastar and enrolls it in the site EMS (Commission, Sites). IS-Deployment models the autonomous P3 install in Isaac Sim.",
     work: ["Commission and Sites: one-scan P3 commissioning, Omegastar → site EMS", "IS-Deployment: Isaac Sim model of an autonomous P3 install"],
-    links: [repo("IS-Deployment", "Autonomous P3 install in Isaac Sim"), emuGlobal, omegaStar],
+    links: [repo("IS-Deployment", "Autonomous P3 install in Isaac Sim"), ...emu, omegaStar],
   },
   operations: {
     owner: null,
     now: "Nothing yet. Hive lens cleaning is the biggest single task, and the first place for a robot.",
     work: [],
     stat: { value: "≈60%", label: "of lifecycle labor value is O&M" },
-    links: [emuGlobal, repo("drone-inventory", "RFID inventory by drone"), omegaStar],
+    links: [...emu, repo("drone-inventory", "RFID inventory by drone"), omegaStar],
   },
   dodo: {
     owner: null,
@@ -77,7 +86,8 @@ const GOAL_LINKS: Record<string, GoalLink> = {
 };
 export function goalLink(text: string): GoalLink | null {
   const k = text.trim().toLowerCase().replace(/\s*(->|=>|→)\s*/g, " → ").replace(/\s+/g, " ");
-  return GOAL_LINKS[k] ?? null;
+  const link = GOAL_LINKS[k];
+  return link && !isHiddenKind(link.kind) ? link : null;
 }
 
 export interface Robot {
@@ -129,17 +139,18 @@ export const WHY_US = [
 
 export const catalogSpace = (c: Catalog, id: string): CatalogSpace | undefined => c.spaces.find((s) => s.id === id);
 
-/** Pages suggested for this space (not the overview itself, not the generic app page). */
+/** The generic kinds: the overview itself, an internal app's frame, a web tab (those come from bookmarks and the field). */
+const GENERIC = new Set(["space.home", "app", "web"]);
+
+/** Pages suggested for this space (not the overview itself, not the generic app or web page). */
 export function pagesFor(c: Catalog, spaceId: string): CatalogPage[] {
-  return c.pages.filter(
-    (p) => p.kind !== "space.home" && p.kind !== "app" && (p.spaces.includes(spaceId) || p.spaces.includes("*")),
-  );
+  return c.pages.filter((p) => !GENERIC.has(p.kind) && (p.spaces.includes(spaceId) || p.spaces.includes("*")));
 }
 
 /** Every other page (any page opens in any space). */
 export function otherPages(c: Catalog, spaceId: string): CatalogPage[] {
   const mine = new Set(pagesFor(c, spaceId).map((p) => p.kind));
-  return c.pages.filter((p) => p.kind !== "space.home" && p.kind !== "app" && !mine.has(p.kind));
+  return c.pages.filter((p) => !GENERIC.has(p.kind) && !mine.has(p.kind));
 }
 
 export const appsFor = (c: Catalog, spaceId: string): CatalogApp[] =>

@@ -22,11 +22,15 @@ omega-agent.workspace = true
 omega-data.workspace = true
 omega-update.workspace = true
 omega-account.workspace = true
+omega-vault.workspace = true
 # macos-private-api: a transparent window on macOS, for Settings › Appearance › Glass (src/glass.rs).
-tauri = { version = "2", features = ["macos-private-api"] }
+# unstable: Window::add_child, for the web tabs laid over the main window (src/webtabs.rs).
+tauri = { version = "2", features = ["macos-private-api", "unstable"] }
 tauri-plugin-dialog = "2"
 # omegastar://open/{type}/{id} links from the Omegastar web cards (src/deep_link.rs).
 tauri-plugin-deep-link = "2"
+# In-app updates from Omegastar's signed feed (src/updates.rs; docs/desktop/updates.md on the server).
+tauri-plugin-updater = "2"
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -37,6 +41,9 @@ chrono.workspace = true
 # Omegastar and site-EMS calls for the Commission and Sites pages (src/connections.rs). rustls
 # only, like omega-agent; a site's self-signed certificate is accepted only when Settings say so.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
+# Canvas rooms (src/canvas_ws.rs): the y-websocket relay to Omegastar, rustls like reqwest.
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
 # Secrets (API keys) in the OS keychain: Keychain on macOS, Credential Manager on Windows,
 # Secret Service on Linux (falls back to memory when there's none, e.g. a headless box).

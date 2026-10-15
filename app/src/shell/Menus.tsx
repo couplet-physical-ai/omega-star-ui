@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Session, Space, SpaceColor, Tab } from "../omega";
+import type { Bookmark, Session, Space, SpaceColor, Tab } from "../omega";
 import { Icon, SPACE_ICONS } from "./Icon";
 import { activeSpace, modKey } from "./session";
 import type { Actions } from "./actions";
@@ -68,8 +68,12 @@ export function tabMenu(session: Session, tab: Tab, actions: Actions, rename: (t
   const pinned = sp.pinned.includes(tab.id);
   const others = session.spaces.filter((s) => s.id !== sp.id);
   const active = sp.activeTab && sp.activeTab !== tab.id ? sp.activeTab : null;
+  const fromBookmark = tab.bookmark && sp.bookmarks.some((b) => b.id === tab.bookmark) ? tab.bookmark : null;
   return [
     { label: pinned ? "Unpin" : "Pin", icon: "star", keys: `${modKey}D`, run: () => actions.call("tab_pin", { id: tab.id, pinned: !pinned }) },
+    fromBookmark
+      ? { label: "Remove from bookmarks", icon: "bookmark", run: () => actions.call("bookmark_remove", { space: sp.id, id: fromBookmark }) }
+      : { label: "Add to bookmarks", icon: "bookmark", run: () => actions.call("bookmark_add", { space: sp.id, page: tab.page, title: tab.title }) },
     { label: "Rename…", icon: "pen-tool", run: () => rename(tab) },
     ...(active
       ? [{ label: "Split with the current tab", icon: "layout-dashboard", run: () => actions.call("split_set", { space: sp.id, left: active, right: tab.id }) } as MenuItem]
@@ -83,18 +87,23 @@ export function tabMenu(session: Session, tab: Tab, actions: Actions, rename: (t
   ];
 }
 
+/** Spaces come from the catalog (catalog/spaces.json): they can be renamed and recoloured, not made or deleted. */
 export function spaceMenu(session: Session, space: Space, actions: Actions, edit: (s: Space) => void): MenuEntry[] {
-  const others = session.spaces.filter((s) => s.id !== space.id);
+  void session;
+  void actions;
+  return [{ label: "Edit space…", icon: "pen-tool", run: () => edit(space) }];
+}
+
+/** A bookmark row's menu: open it (its one tab), close that tab, or remove the bookmark. */
+export function bookmarkMenu(session: Session, bookmark: Bookmark, space: Space, actions: Actions): MenuEntry[] {
+  const tab = [...space.pinned, ...space.tabs].map((id) => session.tabsById[id]).find((t) => t?.bookmark === bookmark.id);
+  const url = bookmark.page.params?.url;
   return [
-    { label: "Edit space…", icon: "pen-tool", run: () => edit(space) },
-    { label: "New space…", icon: "folder", run: () => actions.newSpace() },
-    ...(others.length
-      ? ([
-          "sep",
-          { label: "Delete, moving its tabs to " + others[0].name, icon: "circle", danger: true, run: () => actions.call("space_delete", { id: space.id, keepTabsIn: others[0].id }) },
-          { label: "Delete with its tabs", icon: "circle", danger: true, run: () => actions.call("space_delete", { id: space.id }) },
-        ] as MenuEntry[])
-      : []),
+    { label: tab ? "Show its tab" : "Open", icon: bookmark.icon ?? "bookmark", run: () => actions.call("bookmark_open", { id: bookmark.id, space: space.id }) },
+    ...(tab ? [{ label: "Close its tab", icon: "circle", run: () => actions.call("tab_close", { id: tab.id }) } as MenuItem] : []),
+    ...(url ? [{ label: "Copy address", icon: "globe", run: () => void navigator.clipboard?.writeText(url) } as MenuItem] : []),
+    "sep",
+    { label: "Remove from bookmarks", icon: "bookmark", danger: true, run: () => actions.call("bookmark_remove", { space: space.id, id: bookmark.id }) },
   ];
 }
 

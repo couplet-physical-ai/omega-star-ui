@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/omega-core", "crates/omega-mcp", "crates/omega-agent", "crates/omega-update", "crates/omega-account", "crates/omega-data", "app/src-tauri"]
+members = ["crates/omega-core", "crates/omega-mcp", "crates/omega-agent", "crates/omega-update", "crates/omega-account", "crates/omega-vault", "crates/omega-data", "app/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,7 @@ omega-mcp = { path = "crates/omega-mcp" }
 omega-agent = { path = "crates/omega-agent" }
 omega-update = { path = "crates/omega-update" }
 omega-account = { path = "crates/omega-account" }
+omega-vault = { path = "crates/omega-vault" }
 omega-data = { path = "crates/omega-data" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

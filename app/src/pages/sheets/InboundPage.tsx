@@ -45,16 +45,16 @@ function lotColumns(open: Open, parts: Map<string, Part>, act: (lot: Lot, a: Lot
     {
       key: "lot",
       label: "Lot",
-      width: "minmax(150px, 0.9fr)",
+      width: "minmax(210px, 1fr)",
       cell: (r) => (
         <button type="button" className="lt-link mono ord-lot" onClick={(e) => (e.stopPropagation(), open(entityPage("lot", lotOf(r).id)))}>
           {lotOf(r).lot_code}
         </button>
       ),
     },
-    { key: "part", label: "Part", width: "minmax(220px, 1.5fr)", cell: (r) => <PartCell part={parts.get(lotOf(r).part_id)} open={open} /> },
+    { key: "part", label: "Part", width: "minmax(200px, 1.3fr)", cell: (r) => <PartCell part={parts.get(lotOf(r).part_id)} open={open} /> },
     { key: "supplier", label: "Supplier", width: "minmax(130px, 0.8fr)", cell: (r) => lotOf(r).supplier ?? <span className="muted">—</span> },
-    { key: "slot", label: "Supplier lot", width: "120px", cell: (r) => <span className="mono muted">{lotOf(r).supplier_lot ?? "—"}</span> },
+    { key: "slot", label: "Supplier lot", width: "110px", cell: (r) => <span className="mono muted">{lotOf(r).supplier_lot ?? "—"}</span> },
     { key: "qty", label: "Qty", width: "80px", num: true, cell: (r) => fmtQty(Number(lotOf(r).qty_received)) },
     { key: "received", label: "Received", width: "110px", cell: (r) => <span className="muted">{fmtDate(lotOf(r).received_at)}</span> },
     { key: "stage", label: "Stage", width: "112px", cell: (r) => <StagePill lot={lotOf(r)} /> },

@@ -11,7 +11,7 @@
 use omega_core::settings::Theme;
 use omega_core::Settings;
 use tauri::utils::config::WindowConfig;
-use tauri::WebviewWindow;
+use tauri::Window;
 
 /// The material: the macOS sidebar's, following the window's active state (as Finder and Arc do).
 #[cfg(target_os = "macos")]
@@ -41,7 +41,7 @@ pub fn prepare(config: &mut WindowConfig, s: &Settings) {
 }
 
 /// Apply Settings › appearance (glass on/off, the theme) to the window, live.
-pub fn apply(window: &WebviewWindow, s: &Settings) {
+pub fn apply(window: &Window, s: &Settings) {
     if !SUPPORTED {
         return;
     }

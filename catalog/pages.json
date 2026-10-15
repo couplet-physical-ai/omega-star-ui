@@ -3,20 +3,21 @@
   "pages": [
     { "kind": "space.home", "title": "Overview", "icon": "layout-dashboard", "description": "The space's lifecycle summary, goals, pages and apps.", "spaces": ["*"] },
     { "kind": "canvas", "title": "Canvas", "icon": "pen-tool", "description": "A Copper canvas: stickies, frames, arrows, images and live frames.", "spaces": ["*"] },
+    { "kind": "web", "title": "Web page", "icon": "globe", "description": "A live website in a real browser view (signed in like Safari, one shared profile), not an iframe: params.url is the address. Agents read and drive it with the page_* tools like any page.", "spaces": ["*"] },
     { "kind": "inventory.sheet", "title": "Inventory", "icon": "boxes", "description": "Omegastar stock by part and location, live: low and zero stock, adjustments, latest scans, InvenTree alongside. Imports counts and exports .xlsx and .csv.", "spaces": ["procurement"] },
     { "kind": "procurement.orders", "title": "Purchase orders", "icon": "receipt", "description": "Purchase requests and POs, the Zip / NetSuite path, with status; each part line shows its InvenTree warehouse stock and suppliers.", "spaces": ["procurement"] },
     { "kind": "procurement.inbound", "title": "Inbound & receiving", "icon": "package-check", "description": "Lots by NetSuite PO: expected, received, released or quarantined, with each part's InvenTree warehouse stock. Receive, release and quarantine here; purchasing stays in NetSuite / Zip.", "spaces": ["procurement"] },
     { "kind": "mfg.sheet", "title": "Manufacturing sheet", "icon": "sheet", "description": "A local workbook with formulas for build plans, plus live Omegastar tabs: work orders, BOM roll-up and travelers. Imports and exports .xlsx.", "spaces": ["manufacturing"] },
-    { "kind": "cad.viewer", "title": "CAD viewer", "icon": "box", "description": "Open STEP, IGES, STL or GLB. Orbit, measure, section. Runs OpenCascade in the page.", "spaces": ["manufacturing"] },
-    { "kind": "orb.studio", "title": "Orb", "icon": "orbit", "description": "OrbLang files and the orb CLI: plan and apply the world graph into twins.", "spaces": ["manufacturing", "dodo"] },
+    { "kind": "cad.viewer", "title": "CAD viewer", "icon": "box", "description": "Open STEP, IGES, STL or GLB. Orbit, measure, section. Runs OpenCascade in the page.", "spaces": ["manufacturing", "rnd"] },
+    { "kind": "orb.studio", "title": "Orb", "icon": "orbit", "description": "OrbLang files and the orb CLI: plan and apply the world graph into twins.", "spaces": ["manufacturing", "rnd", "dodo"] },
     { "kind": "deploy.commission", "title": "Commission", "icon": "scan-qr-code", "description": "Scan a P3's QR: record it in Omegastar and enroll it in the site EMS, step by step. Demo mode without servers.", "spaces": ["deployment"] },
     { "kind": "deploy.sites", "title": "Sites", "icon": "map-pinned", "description": "Omegastar's sites and the P3 units provisioned at each: status, last scan, EMS ids, QR labels.", "spaces": ["deployment"] },
     { "kind": "deploy.timeline", "title": "Deployment timeline", "icon": "calendar-range", "description": "Each site's commissionings, installs and EMS go-live, with planned Tuesday milestones and what is overdue.", "spaces": ["deployment"] },
     { "kind": "emu.twin", "title": "EMU site twin", "icon": "map", "description": "Project EMU's browser client: the site twin, drawn on this machine's GPU.", "spaces": ["deployment", "operations"], "params": { "url": "http://127.0.0.1:8810/" } },
     { "kind": "emu.global", "title": "EMU Global", "icon": "globe", "description": "The fleet twin across sites.", "spaces": ["operations"], "params": { "url": "https://cloud-ems.dev.example.internal/emu" } },
     { "kind": "ops.board", "title": "O&M board", "icon": "wrench", "description": "Open faults, NCRs and planned Tuesday work for every site, by status.", "spaces": ["operations"] },
-    { "kind": "os.entity", "title": "Record", "icon": "package", "description": "One Omegastar record (part, revision, serial, lot, site, installed asset, NCR, fault, work order, commissioning, location or person) with its relations, linked Tuesday items and recent activity. Params: type, id.", "spaces": ["procurement", "manufacturing", "deployment", "operations"] },
-    { "kind": "tuesday.mine", "title": "My Tuesday", "icon": "list-ordered", "description": "Your Tuesday items by due date with the Omegastar records they track, and your Tuesday inbox.", "spaces": ["procurement", "manufacturing", "deployment", "operations"] },
+    { "kind": "os.entity", "title": "Record", "icon": "package", "description": "One Omegastar record (part, revision, serial, lot, site, installed asset, NCR, fault, work order, commissioning, location or person) with its relations, linked Tuesday items and recent activity. Params: type, id.", "spaces": ["procurement", "manufacturing", "rnd", "deployment", "operations"] },
+    { "kind": "tuesday.mine", "title": "My Tuesday", "icon": "list-ordered", "description": "Your Tuesday items by due date with the Omegastar records they track, and your Tuesday inbox.", "spaces": ["procurement", "manufacturing", "rnd", "deployment", "operations"] },
     { "kind": "app", "title": "Internal app", "icon": "app-window", "description": "An internal web app in a tab, signed in per space.", "spaces": ["*"] }
   ],
   "apps": [
@@ -28,8 +29,8 @@
     { "id": "sld-editor", "title": "SLD editor", "url": "https://sld-editor.apps.exowatt.com/", "icon": "zap", "description": "Single line diagrams on the EXW-SLD template.", "spaces": ["manufacturing", "deployment"] },
     { "id": "emu-bench", "title": "EMU Bench", "url": "https://emu-bench.apps.exowatt.com/", "icon": "gauge", "description": "Accelerated whole-site simulation runs.", "spaces": ["deployment", "operations"] },
     { "id": "orchestra", "title": "Orchestra", "url": "https://site-simulator-manager.apps.exowatt.com/", "icon": "network", "description": "The site simulator fleet and its 3D topology.", "spaces": ["deployment", "operations"] },
-    { "id": "simulink", "title": "System model", "url": "https://simulink-systemmodel-dashboard.apps.exowatt.com/", "icon": "line-chart", "description": "The receiver / storage / PCU Simulink model.", "spaces": ["manufacturing"] },
+    { "id": "simulink", "title": "System model", "url": "https://simulink-systemmodel-dashboard.apps.exowatt.com/", "icon": "line-chart", "description": "The receiver / storage / PCU Simulink model.", "spaces": ["manufacturing", "rnd"] },
     { "id": "drone-simulator", "title": "Drone simulator", "url": "https://drone-simulator.apps.exowatt.com/", "icon": "plane", "description": "Drone virtual twin with routes and RFID scan streams.", "spaces": ["dodo"] },
-    { "id": "phifactory", "title": "PhiFactory VR", "url": "https://phifactory-vr.apps.exowatt.com/", "icon": "glasses", "description": "The factory twin in three.js and WebXR.", "spaces": ["manufacturing", "dodo"] }
+    { "id": "phifactory", "title": "PhiFactory VR", "url": "https://phifactory-vr.apps.exowatt.com/", "icon": "glasses", "description": "The factory twin in three.js and WebXR.", "spaces": ["manufacturing", "rnd", "dodo"] }
   ]
 }

@@ -2,7 +2,7 @@
 // Rust versions in crates/omega-core; this copy backs the plain-browser fallback and the tests,
 // and is the reference the Rust side is checked against (tests/fixtures).
 
-import type { Catalog, OpArgs, Session, Space, Tab } from "./types";
+import type { Bookmark, Catalog, CatalogBookmark, OpArgs, PageRef, Session, Space, Tab } from "./types";
 
 export const CLOSED_LIMIT = 25;
 
@@ -40,17 +40,31 @@ export function locate(s: Session, tabId: string): { space: Space; pinned: boole
   return null;
 }
 
+/** The host of an http(s) URL without a leading "www." (a web tab's default title), or "" . */
+export function hostOf(url: string): string {
+  const at = url.indexOf("://");
+  if (at < 0) return "";
+  const rest = url.slice(at + 3);
+  const end = rest.search(/[/?#]/);
+  const host = (end < 0 ? rest : rest.slice(0, end)).toLowerCase();
+  return host.startsWith("www.") ? host.slice(4) : host;
+}
+
 function titleFor(catalog: Catalog, kind: string, params?: Record<string, string>): string {
   if (kind === "app" && params?.app) {
     const app = catalog.apps.find((a) => a.id === params.app);
     if (app) return app.title;
   }
+  if (kind === "web" && params?.url) {
+    const host = hostOf(params.url);
+    if (host) return host;
+  }
   return catalog.pages.find((p) => p.kind === kind)?.title ?? kind;
 }
 
-function makeTab(catalog: Catalog, page: Tab["page"], parent: string | null, title?: string): Tab {
+function makeTab(catalog: Catalog, page: Tab["page"], parent: string | null, title?: string, bookmark?: string): Tab {
   const t = now();
-  return {
+  const tab: Tab = {
     id: newId("t"),
     page: { kind: page.kind, params: { ...(page.params ?? {}) } },
     title: title ?? titleFor(catalog, page.kind, page.params),
@@ -58,18 +72,40 @@ function makeTab(catalog: Catalog, page: Tab["page"], parent: string | null, tit
     createdAt: t,
     lastSeen: t,
   };
+  if (bookmark) tab.bookmark = bookmark;
+  return tab;
+}
+
+/** A catalog page or site as a PageRef: the page's default params under the entry's own. */
+function pageOf(catalog: Catalog, e: CatalogBookmark): PageRef {
+  const def = catalog.pages.find((p) => p.kind === e.kind);
+  const params = { ...(def?.params ?? {}), ...(e.params ?? {}) };
+  if (e.kind === "web" && e.icon && !params.icon) params.icon = e.icon;
+  return { kind: e.kind, params };
+}
+
+function bookmarkOf(catalog: Catalog, e: CatalogBookmark): Bookmark {
+  const page = pageOf(catalog, e);
+  const b: Bookmark = { id: newId("b"), title: e.title ?? titleFor(catalog, e.kind, page.params), page };
+  if (e.icon) b.icon = e.icon;
+  return b;
+}
+
+/** The tabs pinned in a catalog space: its pinned page kinds, then the sites pinned everywhere. */
+function pinnedOf(catalog: Catalog, kinds: string[], tabsById: Record<string, Tab>): string[] {
+  const entries: CatalogBookmark[] = [...kinds.map((kind) => ({ kind })), ...catalog.pinnedSites];
+  return entries.map((e) => {
+    const tab = makeTab(catalog, pageOf(catalog, e), null, e.title);
+    tabsById[tab.id] = tab;
+    return tab.id;
+  });
 }
 
 /** A fresh session from the catalog: one space per catalog space, its pinned pages open. */
 export function initialSession(catalog: Catalog): Session {
   const tabsById: Record<string, Tab> = {};
   const spaces: Space[] = catalog.spaces.map((cs) => {
-    const pinned = cs.pinned.map((kind) => {
-      const def = catalog.pages.find((p) => p.kind === kind);
-      const tab = makeTab(catalog, { kind, params: { ...(def?.params ?? {}) } }, null);
-      tabsById[tab.id] = tab;
-      return tab.id;
-    });
+    const pinned = pinnedOf(catalog, cs.pinned, tabsById);
     return {
       id: cs.id,
       name: cs.name,
@@ -80,6 +116,7 @@ export function initialSession(catalog: Catalog): Session {
       tabs: [],
       activeTab: pinned[0] ?? null,
       split: null,
+      bookmarks: cs.bookmarks.map((e) => bookmarkOf(catalog, e)),
     };
   });
   return {
@@ -91,6 +128,86 @@ export function initialSession(catalog: Catalog): Session {
     tabsById,
     closed: [],
   };
+}
+
+/** A bookmark's page without the icon hint, for "is this site already bookmarked". */
+const pageKey = (p: PageRef) => {
+  const { icon: _icon, ...rest } = p.params ?? {};
+  void _icon;
+  return JSON.stringify([p.kind, Object.entries(rest).sort()]);
+};
+
+/**
+ * session_reconcile's work: the catalog is the source of spaces. A catalog space the session
+ * lacks is added where the catalog puts it (its pinned pages, the sites pinned everywhere, its
+ * bookmarks); spaces no longer in the catalog are folded into the first space (their tabs as
+ * today's tabs, their bookmarks after its own) rather than lost; `seed` names catalog spaces
+ * whose bookmarks and pinned sites must be (re)seeded (a session a build before bookmarks
+ * wrote: the store passes the spaces whose JSON had no `bookmarks` key). Names, colours, tabs
+ * and the active tab of a space the person has are kept.
+ */
+function reconcile(catalog: Catalog, s: Session, seed: string[]) {
+  const byId = new Map(s.spaces.map((sp) => [sp.id, sp]));
+  const spaces: Space[] = catalog.spaces.map((cs) => {
+    const have = byId.get(cs.id);
+    if (have) {
+      // A catalog rename / new icon / colour reaches everyone, unless the person set their own.
+      const custom = new Set(have.custom ?? []);
+      if (!custom.has("name")) have.name = cs.name;
+      if (!custom.has("icon")) have.icon = cs.icon;
+      if (!custom.has("color")) have.color = cs.color;
+      have.lifecycle = cs.lifecycle;
+      return have;
+    }
+    const pinned = pinnedOf(catalog, cs.pinned, s.tabsById);
+    return {
+      id: cs.id, name: cs.name, icon: cs.icon, color: cs.color, lifecycle: cs.lifecycle,
+      pinned, tabs: [], activeTab: pinned[0] ?? null, split: null,
+      bookmarks: cs.bookmarks.map((e) => bookmarkOf(catalog, e)),
+    };
+  });
+  const first = spaces[0];
+  for (const sp of s.spaces) {
+    if (catalog.spaces.some((cs) => cs.id === sp.id)) continue;
+    first.tabs.push(...sp.pinned, ...sp.tabs);
+    first.bookmarks.push(...sp.bookmarks);
+    if (s.activeSpace === sp.id) s.activeSpace = first.id;
+  }
+  for (const id of seed) {
+    const sp = spaces.find((x) => x.id === id);
+    const cs = catalog.spaces.find((c) => c.id === id);
+    if (!sp || !cs) continue;
+    const have = new Set(sp.bookmarks.map((b) => pageKey(b.page)));
+    for (const e of cs.bookmarks) {
+      const b = bookmarkOf(catalog, e);
+      if (!have.has(pageKey(b.page))) sp.bookmarks.push(b);
+    }
+    const pinnedUrls = new Set(sp.pinned.map((t) => s.tabsById[t]?.page.params?.url).filter(Boolean));
+    for (const site of catalog.pinnedSites) {
+      if (pinnedUrls.has(site.params?.url)) continue;
+      const tab = makeTab(catalog, pageOf(catalog, site), null, site.title);
+      s.tabsById[tab.id] = tab;
+      sp.pinned.push(tab.id);
+    }
+  }
+  s.spaces = spaces;
+  if (!s.spaces.some((x) => x.id === s.activeSpace)) s.activeSpace = first.id;
+}
+
+/**
+ * A stored session as this build's catalog wants it (the web fallback's load; Rust's store does
+ * the same): every space gets a `bookmarks` list, catalog spaces that never had one are seeded,
+ * and session_reconcile adds the catalog's spaces.
+ */
+export function migrate(catalog: Catalog, raw: Session): Session {
+  const s = clone(raw);
+  const seed: string[] = [];
+  for (const sp of s.spaces) {
+    if ((sp as Partial<Space>).bookmarks === undefined) seed.push(sp.id);
+    sp.bookmarks ??= [];
+  }
+  reconcile(catalog, s, seed);
+  return s;
 }
 
 function detach(s: Session, tabId: string) {
@@ -105,6 +222,36 @@ function detach(s: Session, tabId: string) {
 function neighbour(sp: Space, pinned: boolean, index: number): string | null {
   const list = pinned ? sp.pinned : sp.tabs;
   return list[index] ?? list[index - 1] ?? sp.tabs[sp.tabs.length - 1] ?? sp.pinned[0] ?? null;
+}
+
+/** Make `id` the tab in front: its space's active tab (the one it replaces was seen until now). */
+function show(s: Session, sp: Space, id: string) {
+  const prev = sp.activeTab;
+  if (prev && prev !== id && s.tabsById[prev]) s.tabsById[prev].lastSeen = now();
+  sp.activeTab = id;
+  s.activeSpace = sp.id;
+  s.tabsById[id].lastSeen = now();
+}
+
+/** tab_close's work: remember the tab in `closed`, relink its children, select the neighbour. */
+function closeTab(s: Session, id: string): boolean {
+  const tab = s.tabsById[id];
+  const loc = detach(s, id);
+  if (!tab || !loc) return false;
+  delete s.tabsById[id];
+  s.closed.unshift({ tab, space: loc.space.id, pinned: loc.pinned, index: loc.index });
+  s.closed.length = Math.min(s.closed.length, CLOSED_LIMIT);
+  // Children of a closed tab keep their place but lose the link.
+  for (const t of Object.values(s.tabsById)) if (t.parent === id) t.parent = tab.parent;
+  if (loc.space.activeTab === id) loc.space.activeTab = neighbour(loc.space, loc.pinned, loc.index);
+  fixSplit(loc.space);
+  return true;
+}
+
+function bookmarkIn(sp: Space, id: string): number {
+  const i = sp.bookmarks.findIndex((b) => b.id === id);
+  if (i < 0) throw new OpError(`no bookmark ${id} in space ${sp.id}`);
+  return i;
 }
 
 function fixSplit(sp: Space) {
@@ -144,24 +291,13 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
       const { id } = a as OpArgs["tab_select"];
       const loc = locate(s, id);
       if (!loc) throw new OpError(`no tab ${id}`);
-      loc.space.activeTab = id;
-      s.activeSpace = loc.space.id;
-      s.tabsById[id].lastSeen = now();
+      show(s, loc.space, id);
       return s;
     }
 
     case "tab_close": {
       const { id } = a as OpArgs["tab_close"];
-      const tab = s.tabsById[id];
-      const loc = detach(s, id);
-      if (!tab || !loc) throw new OpError(`no tab ${id}`);
-      delete s.tabsById[id];
-      s.closed.unshift({ tab, space: loc.space.id, pinned: loc.pinned, index: loc.index });
-      s.closed.length = Math.min(s.closed.length, CLOSED_LIMIT);
-      // Children of a closed tab keep their place but lose the link.
-      for (const t of Object.values(s.tabsById)) if (t.parent === id) t.parent = tab.parent;
-      if (loc.space.activeTab === id) loc.space.activeTab = neighbour(loc.space, loc.pinned, loc.index);
-      fixSplit(loc.space);
+      if (!closeTab(s, id)) throw new OpError(`no tab ${id}`);
       return s;
     }
 
@@ -219,34 +355,24 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
       return s;
     }
 
-    case "space_create": {
-      const args = a as OpArgs["space_create"];
-      const sp: Space = {
-        id: newId("s"),
-        name: args.name.trim() || "Untitled",
-        icon: args.icon ?? "folder",
-        color: args.color ?? "slate",
-        lifecycle: null,
-        pinned: [],
-        tabs: [],
-        activeTab: null,
-        split: null,
-      };
-      const home = makeTab(catalog, { kind: "space.home" }, null);
-      s.tabsById[home.id] = home;
-      sp.pinned.push(home.id);
-      sp.activeTab = home.id;
-      s.spaces.push(sp);
-      s.activeSpace = sp.id;
-      return s;
-    }
-
     case "space_update": {
       const args = a as OpArgs["space_update"];
       const sp = space(s, args.id);
-      if (args.name !== undefined) sp.name = args.name.trim() || sp.name;
-      if (args.icon !== undefined) sp.icon = args.icon;
-      if (args.color !== undefined) sp.color = args.color;
+      const custom = new Set(sp.custom ?? []);
+      if (args.name !== undefined && args.name.trim() && args.name.trim() !== sp.name) {
+        sp.name = args.name.trim();
+        custom.add("name");
+      }
+      if (args.icon !== undefined && args.icon !== sp.icon) {
+        sp.icon = args.icon;
+        custom.add("icon");
+      }
+      if (args.color !== undefined && args.color !== sp.color) {
+        sp.color = args.color;
+        custom.add("color");
+      }
+      // The person's own choices survive a catalog change (session_reconcile); the rest follow the catalog.
+      if (custom.size) sp.custom = (["name", "icon", "color"] as const).filter((k) => custom.has(k));
       return s;
     }
 
@@ -284,6 +410,83 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
       const args = a as OpArgs["layout_set"];
       if (args.layout) s.layout = args.layout;
       if (args.sidebarHidden !== undefined) s.sidebarHidden = args.sidebarHidden;
+      return s;
+    }
+
+    case "bookmark_add": {
+      const args = a as OpArgs["bookmark_add"];
+      if (!catalog.pages.some((p) => p.kind === args.page.kind)) throw new OpError(`unknown page kind ${args.page.kind}`);
+      const sp = space(s, args.space ?? s.activeSpace);
+      const page: PageRef = { kind: args.page.kind, params: { ...(args.page.params ?? {}) } };
+      const title = args.title?.trim() || titleFor(catalog, page.kind, page.params);
+      const b: Bookmark = { id: newId("b"), title, page };
+      if (args.icon) b.icon = args.icon;
+      const at = args.index === undefined ? sp.bookmarks.length : Math.max(0, Math.min(args.index, sp.bookmarks.length));
+      sp.bookmarks.splice(at, 0, b);
+      return s;
+    }
+
+    case "bookmark_remove": {
+      const { space: spaceId, id } = a as OpArgs["bookmark_remove"];
+      const sp = space(s, spaceId);
+      sp.bookmarks.splice(bookmarkIn(sp, id), 1);
+      // Its tab, if open, becomes an ordinary tab.
+      for (const t of Object.values(s.tabsById)) if (t.bookmark === id) delete t.bookmark;
+      return s;
+    }
+
+    case "bookmark_move": {
+      const args = a as OpArgs["bookmark_move"];
+      const sp = space(s, args.space);
+      const [b] = sp.bookmarks.splice(bookmarkIn(sp, args.id), 1);
+      sp.bookmarks.splice(Math.max(0, Math.min(args.index, sp.bookmarks.length)), 0, b);
+      return s;
+    }
+
+    case "bookmark_open": {
+      const args = a as OpArgs["bookmark_open"];
+      const sp = args.space ? space(s, args.space) : s.spaces.find((x) => x.bookmarks.some((b) => b.id === args.id));
+      if (!sp) throw new OpError(`no bookmark ${args.id}`);
+      const b = sp.bookmarks[bookmarkIn(sp, args.id)];
+      // One tab per bookmark: the tab opened from it is shown again rather than a second one.
+      let id = [...sp.pinned, ...sp.tabs].find((t) => s.tabsById[t]?.bookmark === b.id);
+      if (!id) {
+        const tab = makeTab(catalog, b.page, null, b.title, b.id);
+        s.tabsById[tab.id] = tab;
+        sp.tabs.push(tab.id);
+        id = tab.id;
+      }
+      if (args.activate !== false) show(s, sp, id);
+      return s;
+    }
+
+    case "session_reconcile": {
+      const args = a as OpArgs["session_reconcile"];
+      reconcile(catalog, s, args.seed ?? []);
+      return s;
+    }
+
+    case "session_sweep": {
+      const args = a as OpArgs["session_sweep"];
+      const hours = Number(args.maxAgeHours);
+      if (!(hours > 0)) return s;
+      const nowMs = args.now ? Date.parse(args.now) : Date.now();
+      if (Number.isNaN(nowMs)) throw new OpError(`bad time ${args.now}`);
+      const cutoff = nowMs - hours * 3_600_000;
+      // Never what is on screen: the active space's tab in front, or both sides of its split.
+      const front = space(s, s.activeSpace);
+      const keep = new Set([front.activeTab, front.split?.left, front.split?.right].filter(Boolean));
+      const stale: { id: string; seen: number }[] = [];
+      for (const sp of s.spaces)
+        for (const id of sp.tabs) {
+          const t = s.tabsById[id];
+          if (!t || keep.has(id)) continue;
+          const seen = Date.parse(t.lastSeen);
+          if (!Number.isNaN(seen) && seen < cutoff) stale.push({ id, seen });
+        }
+      // Oldest first, so the most recently seen ends up first in the reopen list.
+      stale.sort((x, y) => x.seen - y.seen || x.id.localeCompare(y.id));
+      for (const { id } of stale) closeTab(s, id);
       return s;
     }
   }

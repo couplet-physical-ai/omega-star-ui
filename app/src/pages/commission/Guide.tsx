@@ -24,7 +24,7 @@ function FlowDiagram() {
     { y: 366, from: 1, to: 0, label: "linked · checklist", back: true },
   ];
   const heads = ["Omega Star", "Omegastar", "Site EMS"];
-  const subs = ["this machine", "system of record", "site controller"];
+  const subs = ["this machine", "shared records", "site controller"];
   return (
     <figure className="cm-fig">
       <svg viewBox="0 0 570 392" role="img" aria-labelledby="cm-flow-t cm-flow-d">
@@ -117,7 +117,7 @@ export function CommissionGuide({ onClose }: { onClose(): void }) {
         </header>
         <div className="cm-guide-body">
           <p className="cm-lede">
-            Scanning the QR on a P3 does two things at once: it records the unit in Omegastar, our system of record, and enrolls it in the site's EMS so the site controller starts
+            Scanning the QR on a P3 does two things at once: it records the unit in Omegastar and enrolls it in the site's EMS so the site controller starts
             reading it. Every step is safe to repeat.
           </p>
 

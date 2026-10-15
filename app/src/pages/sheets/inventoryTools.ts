@@ -203,6 +203,20 @@ function planUpdate(u: InvUpdate, d: InvData, lots: readonly Lot[], parts: Map<s
 const lotLabel = (l: StockLevel, lots: Map<string, Lot>) => (l.lot_id ? (lots.get(l.lot_id)?.lot_code ?? l.lot_id) : l.serial_id ? `serial ${l.serial_id.slice(-6)}` : "");
 const whereOf = (l: StockLevel, d: InvData, lots: Map<string, Lot>) => [locLabel(d.locById.get(l.location_id) ?? null, l.location_id), lotLabel(l, lots)].filter(Boolean).join(" · ");
 
+async function applyPlan(p: Plan, at: string, moves: unknown[]) {
+  if (p.level) {
+    const r = await recordCount(p.level, p.u.onHand!, "agent count");
+    if (r.move) moves.push({ part: p.part.part_number, at, before: r.before, after: r.after, ...r.move });
+  }
+  if (p.u.reorder !== undefined) await setReorderPoint(p.part, p.u.reorder);
+}
+
+function planError(p: Plan, at: string, e: unknown, done: number): Error {
+  const where = at ? " at " + at : "";
+  const earlier = done === 1 ? " (1 earlier move was recorded)" : done > 1 ? " (" + done + " earlier moves were recorded)" : "";
+  return new Error(p.part.part_number + where + ": " + errorLine(e) + earlier);
+}
+
 /** Record the plans in order; a failure says which update and how many moves were already recorded. */
 async function applyPlans(plans: Plan[], d: InvData, lots: readonly Lot[]) {
   const byId = new Map(lots.map((l) => [l.id, l]));
@@ -210,14 +224,9 @@ async function applyPlans(plans: Plan[], d: InvData, lots: readonly Lot[]) {
   for (const p of plans) {
     const at = p.level ? whereOf(p.level, d, byId) : "";
     try {
-      if (p.level) {
-        const r = await recordCount(p.level, p.u.onHand!, "agent count");
-        if (r.move) moves.push({ part: p.part.part_number, at, before: r.before, after: r.after, ...r.move });
-      }
-      if (p.u.reorder !== undefined) await setReorderPoint(p.part, p.u.reorder);
+      await applyPlan(p, at, moves);
     } catch (e) {
-      const earlier = moves.length ? ` (${moves.length} earlier move${moves.length > 1 ? "s were" : " was"} recorded)` : "";
-      throw new Error(`${p.part.part_number}${at ? ` at ${at}` : ""}: ${errorLine(e)}${earlier}`);
+      throw planError(p, at, e, moves.length);
     }
   }
   return moves;

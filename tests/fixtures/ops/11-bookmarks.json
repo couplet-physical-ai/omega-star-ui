@@ -1,0 +1,342 @@
+{
+  "description": "Bookmarks: the catalog seeds each space's (its pages first, then live sites); bookmark_add (default title: the site's host; index), bookmark_open reuses one tab per bookmark, bookmark_move clamps, bookmark_remove frees the tab.",
+  "initial": "catalog",
+  "expectInitial": {
+    "spaces": {
+      "procurement": {
+        "bookmarks": {
+          "@procurement.bookmarks.0": {
+            "title": "Inventory",
+            "page": {
+              "kind": "inventory.sheet",
+              "params": {}
+            }
+          },
+          "@procurement.bookmarks.1": {
+            "title": "Purchase orders"
+          },
+          "@procurement.bookmarks.2": {
+            "title": "Zip",
+            "icon": "globe",
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://exowatt.zip.com/home",
+                "icon": "globe"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "op": "bookmark_add",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://www.example.com/docs?x=1"
+          }
+        }
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "bookmarks": {
+              "$0": {
+                "id": "$0",
+                "title": "example.com",
+                "icon": "$absent",
+                "page": {
+                  "kind": "web",
+                  "params": {
+                    "url": "https://www.example.com/docs?x=1"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "bookmark_add",
+      "args": {
+        "space": "dodo",
+        "page": {
+          "kind": "cad.viewer"
+        },
+        "title": "  My CAD ",
+        "icon": "box",
+        "index": 0
+      },
+      "expect": {
+        "spaces": {
+          "dodo": {
+            "bookmarks": [
+              {
+                "id": "$1",
+                "title": "My CAD",
+                "icon": "box"
+              },
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "bookmark_add",
+      "args": {
+        "page": {
+          "kind": "not.a.kind"
+        }
+      },
+      "error": true
+    },
+    {
+      "op": "bookmark_add",
+      "args": {
+        "space": "nope",
+        "page": {
+          "kind": "canvas"
+        }
+      },
+      "error": true
+    },
+    {
+      "op": "bookmark_open",
+      "args": {
+        "id": "$0"
+      },
+      "expect": {
+        "activeSpace": "procurement",
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$4"
+            ],
+            "activeTab": "$4"
+          }
+        },
+        "tabsById": {
+          "$4": {
+            "title": "example.com",
+            "bookmark": "$0",
+            "parent": null,
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://www.example.com/docs?x=1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "bookmark_open",
+      "args": {
+        "id": "$0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$4"
+            ],
+            "activeTab": "$4"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_select",
+      "args": {
+        "id": "@procurement.pinned.0"
+      }
+    },
+    {
+      "op": "bookmark_open",
+      "args": {
+        "id": "$0",
+        "activate": false
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$4"
+            ],
+            "activeTab": "@procurement.pinned.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "bookmark_open",
+      "args": {
+        "id": "@procurement.bookmarks.0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$4",
+              "$8"
+            ],
+            "activeTab": "$8"
+          }
+        },
+        "tabsById": {
+          "$8": {
+            "title": "Inventory",
+            "bookmark": "@procurement.bookmarks.0",
+            "page": {
+              "kind": "inventory.sheet"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "bookmark_open",
+      "args": {
+        "id": "@procurement.bookmarks.0",
+        "space": "dodo"
+      },
+      "error": true
+    },
+    {
+      "op": "bookmark_move",
+      "args": {
+        "space": "procurement",
+        "id": "$0",
+        "index": 0
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "bookmarks": [
+              {
+                "id": "$0"
+              },
+              {
+                "id": "@procurement.bookmarks.0"
+              },
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "bookmark_move",
+      "args": {
+        "space": "procurement",
+        "id": "$0",
+        "index": 99
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "bookmarks": [
+              {
+                "id": "@procurement.bookmarks.0"
+              },
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {
+                "id": "$0"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "bookmark_move",
+      "args": {
+        "space": "procurement",
+        "id": "nope",
+        "index": 0
+      },
+      "error": true
+    },
+    {
+      "op": "bookmark_remove",
+      "args": {
+        "space": "procurement",
+        "id": "$0"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "bookmarks": [
+              {
+                "id": "@procurement.bookmarks.0"
+              },
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {},
+              {}
+            ],
+            "tabs": [
+              "$4",
+              "$8"
+            ]
+          }
+        },
+        "tabsById": {
+          "$4": {
+            "bookmark": "$absent"
+          },
+          "$8": {
+            "bookmark": "@procurement.bookmarks.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "bookmark_remove",
+      "args": {
+        "space": "procurement",
+        "id": "$0"
+      },
+      "error": true
+    },
+    {
+      "op": "bookmark_open",
+      "args": {
+        "id": "$0"
+      },
+      "error": true
+    }
+  ]
+}

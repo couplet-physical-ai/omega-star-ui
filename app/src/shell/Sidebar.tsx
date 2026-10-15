@@ -1,21 +1,24 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from "react";
-import { PanelLeft, Search, X } from "lucide-react";
-import type { Session, Space, Tab } from "../omega";
+import { PanelLeft, PenTool, Plus, Search, X } from "lucide-react";
+import type { Bookmark, Session, Space, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
-import { iconForTab } from "./pageMeta";
+import { faviconForTab, iconForTab } from "./pageMeta";
 import { activeSpace, isMac, modKey, trailDepth } from "./session";
 import type { Actions } from "./actions";
 import { grainImage, motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
+import { isWebDeploy } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { AccountPill } from "./AccountPill";
 import "./sidebar.css";
 
 const DRAG = "application/x-omega-tab";
-type ListName = "pinned" | "tabs";
+/** A bookmark row being reordered (its id). */
+const DRAG_BM = "application/x-omega-bookmark";
+type ListName = "pinned" | "tabs" | "bookmarks";
 type Drop = { list: ListName; index: number } | null;
 
 interface Props {
@@ -23,17 +26,28 @@ interface Props {
   actions: Actions;
   onContextMenu(tab: Tab, e: MouseEvent): void;
   onSpaceMenu(space: Space, e: MouseEvent): void;
+  onBookmarkMenu?(bookmark: Bookmark, spaceId: string, e: MouseEvent): void;
 }
 
 /** Shared by every row, so rows can be memoised: all stable for the Sidebar's lifetime. */
 interface RowHandlers {
   actions: Actions;
   onContextMenu(tab: Tab, e: MouseEvent): void;
+  onBookmarkMenu?(bookmark: Bookmark, spaceId: string, e: MouseEvent): void;
   dragStart(id: string, e: DragEvent): void;
+  dragStartBookmark(id: string, e: DragEvent): void;
   dragOver(list: ListName, index: number, e: DragEvent): void;
 }
 
 const dropClass = (before: boolean, after: boolean) => `${before ? " drop-before" : ""}${after ? " drop-after" : ""}`;
+
+/** A row's icon: a web tab's favicon once the page gave one (a lucide icon until then, or if it fails). */
+function TabIcon({ tab, icon }: { tab?: Tab; icon?: string }) {
+  const [broken, setBroken] = useState(false);
+  const favicon = tab && !broken ? faviconForTab(tab) : null;
+  if (favicon) return <img className="ti favicon" src={favicon} alt="" width={15} height={15} draggable={false} onError={() => setBroken(true)} />;
+  return <Icon name={icon ?? (tab ? iconForTab(tab) : "circle")} size={15} className="ti" />;
+}
 
 /** A pinned page: a full-width row, like a bookmark; no close button (the menu can unpin it). */
 const PinRow = memo(function PinRow({
@@ -51,12 +65,55 @@ const PinRow = memo(function PinRow({
       onClick={() => h.actions.call("tab_select", { id: tab.id })}
       onContextMenu={(e) => h.onContextMenu(tab, e)}
     >
-      <Icon name={iconForTab(tab)} size={15} className="ti" />
+      <TabIcon tab={tab} />
       <span className="tt">{tab.title}</span>
       {split && <span className="split-mark" aria-label="In split view" />}
     </button>
   );
 });
+
+/**
+ * A bookmark: a full-width row like a pinned page (the space's pages first, then live sites).
+ * One tab per bookmark: clicking shows the tab opened from it, or opens it. Lit when that tab
+ * is the one in front. Drag to reorder.
+ */
+const BookmarkRow = memo(function BookmarkRow({
+  bookmark, spaceId, tab, index, on, dropBefore, dropAfter, h,
+}: { bookmark: Bookmark; spaceId: string; tab: Tab | undefined; index: number; on: boolean; dropBefore: boolean; dropAfter: boolean; h: RowHandlers }) {
+  const site = bookmark.page.kind === "web";
+  const url = bookmark.page.params?.url;
+  return (
+    <button
+      className={`tab bm${site ? " site" : " embed"}${on ? " on" : ""}${tab ? " open" : ""}${dropClass(dropBefore, dropAfter)}`}
+      title={url ? `${bookmark.title} · ${url}` : bookmark.title}
+      aria-current={on ? "page" : undefined}
+      data-bookmark={bookmark.id}
+      draggable
+      onDragStart={(e) => h.dragStartBookmark(bookmark.id, e)}
+      onDragOver={(e) => h.dragOver("bookmarks", index, e)}
+      onPointerEnter={() => prefetchPage(bookmark.page.kind)}
+      onClick={() => h.actions.call("bookmark_open", { id: bookmark.id, space: spaceId })}
+      onAuxClick={(e) => e.button === 1 && tab && h.actions.call("tab_close", { id: tab.id })}
+      onContextMenu={(e) => h.onBookmarkMenu?.(bookmark, spaceId, e)}
+    >
+      <TabIcon tab={tab} icon={bookmark.icon ?? (tab ? undefined : iconForTab({ page: bookmark.page } as Tab))} />
+      <span className="tt">{bookmark.title}</span>
+      {tab && !on && <span className="open-dot" aria-label="Open" />}
+    </button>
+  );
+});
+
+/** Under the hairline, Copper's quiet rows: New Tab (the ⌘T field) and New Easel (a fresh canvas). */
+function QuietRow({ icon, label, keys, onClick }: { icon: typeof Plus; label: string; keys?: string; onClick(): void }) {
+  const I = icon;
+  return (
+    <button className="tab quiet" onClick={onClick}>
+      <I size={15} className="ti" />
+      <span className="tt">{label}</span>
+      {keys && <kbd>{keys}</kbd>}
+    </button>
+  );
+}
 
 const TabRow = memo(function TabRow({
   tab, index, depth, on, split, dropBefore, dropAfter, h,
@@ -80,7 +137,7 @@ const TabRow = memo(function TabRow({
       onContextMenu={(e) => h.onContextMenu(tab, e)}
     >
       {depth > 0 && <span className="trail" style={{ left: 10 + (depth - 1) * 14 + 7 }} />}
-      <Icon name={iconForTab(tab)} size={15} className="ti" />
+      <TabIcon tab={tab} />
       <span className="tt">{tab.title}</span>
       {split && <span className="split-mark" aria-label="In split view" />}
       <button
@@ -178,13 +235,16 @@ function ResizeEdge() {
   );
 }
 
-export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props) {
+export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookmarkMenu }: Props) {
   const sp = activeSpace(session);
   const [drop, setDrop] = useState<Drop>(null);
   const [dragging, setDragging] = useState<string | null>(null);
 
   const pinned = sp.pinned.map((id) => session.tabsById[id]).filter(Boolean);
   const today = sp.tabs.map((id) => session.tabsById[id]).filter(Boolean);
+  // A bookmark's tab, if open in this space (one tab per bookmark).
+  const bookmarkTabs = new Map<string, Tab>();
+  for (const t of [...pinned, ...today]) if (t.bookmark) bookmarkTabs.set(t.bookmark, t);
 
   // Rows read the latest drop state through this, so their handlers stay stable.
   const dropRef = useRef<Drop>(null);
@@ -193,13 +253,22 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
   h.current ??= {
     actions,
     onContextMenu,
+    onBookmarkMenu,
     dragStart(id, e) {
       e.dataTransfer.setData(DRAG, id);
       e.dataTransfer.effectAllowed = "move";
       setDragging(id);
     },
+    dragStartBookmark(id, e) {
+      e.dataTransfer.setData(DRAG_BM, id);
+      e.dataTransfer.effectAllowed = "move";
+      setDragging(id);
+    },
     dragOver(list, index, e) {
-      if (!e.dataTransfer.types.includes(DRAG)) return;
+      // Tabs reorder among tabs (or become a bookmark when dropped on that section); bookmarks reorder among bookmarks.
+      const bm = e.dataTransfer.types.includes(DRAG_BM);
+      if (!bm && !e.dataTransfer.types.includes(DRAG)) return;
+      if (bm !== (list === "bookmarks")) return;
       e.preventDefault();
       e.stopPropagation();
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -211,10 +280,22 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
   };
   h.current.actions = actions;
   h.current.onContextMenu = onContextMenu;
+  h.current.onBookmarkMenu = onBookmarkMenu;
 
   const dropHere = (e: DragEvent) => {
     const id = e.dataTransfer.getData(DRAG);
-    if (id && drop) {
+    const bm = e.dataTransfer.getData(DRAG_BM);
+    if (bm && drop?.list === "bookmarks") {
+      e.preventDefault();
+      const from = sp.bookmarks.findIndex((b) => b.id === bm);
+      const index = from >= 0 && from < drop.index ? drop.index - 1 : drop.index;
+      actions.call("bookmark_move", { space: sp.id, id: bm, index });
+    } else if (id && drop?.list === "bookmarks") {
+      // A tab dropped among the bookmarks is saved there.
+      e.preventDefault();
+      const t = session.tabsById[id];
+      if (t) actions.call("bookmark_add", { space: sp.id, page: t.page, title: t.title, index: drop.index });
+    } else if (id && drop) {
       e.preventDefault();
       // Moving down within one list: the tab's own slot disappears first.
       const list = drop.list === "pinned" ? sp.pinned : sp.tabs;
@@ -265,6 +346,7 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
   const own = hasOwnWindowControls();
   const pinDrop = drop?.list === "pinned" ? drop.index : -1;
   const tabDrop = drop?.list === "tabs" ? drop.index : -1;
+  const bmDrop = drop?.list === "bookmarks" ? drop.index : -1;
 
 
   return (
@@ -314,6 +396,45 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
           </div>
         )}
 
+        {/* Bookmarks: the space's own pages (embeds) first, then its live sites. Full-width rows like pinned. */}
+        <div
+          className="bookmarks"
+          role="list"
+          aria-label="Bookmarks"
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes(DRAG_BM) || e.dataTransfer.types.includes(DRAG)) {
+              e.preventDefault();
+              if (bmDrop !== sp.bookmarks.length) setDrop({ list: "bookmarks", index: sp.bookmarks.length });
+            }
+          }}
+          onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}
+          onDrop={dropHere}
+        >
+          {sp.bookmarks.length > 0 && <div className="side-label">Bookmarks</div>}
+          {sp.bookmarks.map((b, i) => {
+            const tab = bookmarkTabs.get(b.id);
+            return (
+              <BookmarkRow
+                key={b.id}
+                bookmark={b}
+                spaceId={sp.id}
+                tab={tab}
+                index={i}
+                on={!!tab && sp.activeTab === tab.id}
+                dropBefore={bmDrop === i}
+                dropAfter={bmDrop === i + 1 && i === sp.bookmarks.length - 1}
+                h={h.current}
+              />
+            );
+          })}
+        </div>
+
+        {/* The hairline, then Copper's rows under it: New Tab (the ⌘T field) and New Easel. */}
+        <div className="below-line">
+          <QuietRow icon={Plus} label="New Tab" keys={`${modKey}T`} onClick={() => actions.palette("open")} />
+          <QuietRow icon={PenTool} label="New Easel" onClick={() => actions.newEasel()} />
+        </div>
+
         <div
           className="today"
           onDragOver={(e) => {
@@ -340,7 +461,7 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
         </div>
       </div>
 
-      <UpdatePillSlot color={sp.color} />
+      {!isWebDeploy && <UpdatePillSlot color={sp.color} />}
 
       <div className="side-foot">
         {/* The Spaces Manager: every space as a row, the active one lit. Spaces come from the catalog

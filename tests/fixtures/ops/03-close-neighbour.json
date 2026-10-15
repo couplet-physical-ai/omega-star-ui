@@ -123,7 +123,8 @@
           "procurement": {
             "pinned": [
               "@procurement.pinned.0",
-              "@procurement.pinned.2"
+              "@procurement.pinned.2",
+              "@procurement.pinned.3"
             ],
             "activeTab": "@procurement.pinned.0"
           }
@@ -158,9 +159,10 @@
         "spaces": {
           "procurement": {
             "pinned": [
-              "@procurement.pinned.0"
+              "@procurement.pinned.0",
+              "@procurement.pinned.3"
             ],
-            "activeTab": "@procurement.pinned.0"
+            "activeTab": "@procurement.pinned.3"
           }
         }
       }

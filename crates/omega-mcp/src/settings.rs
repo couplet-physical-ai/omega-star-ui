@@ -83,7 +83,7 @@ impl ToolProvider for SettingsProvider {
         vec![
             Tool::new(
                 "omega_settings_get",
-                "Omega Star's settings: appearance (theme, density, reduceMotion, sidebarWidth, tint, tone, grain, glass, glassTint, textSize, corners, chrome), agent (lane, model, model names, gateway URL, maxTurns, pageContext), jev, mcp (enabled, port, announce), omegastar (url), siteEms (url, auth, email, acceptSelfSigned), commission (mode, operator, gps), updates (autoCheck, intervalHours), cloud (read-only), and which secrets are stored (secrets.<name>: true/false; values are never returned).",
+                "Omega Star's settings: appearance (theme, density, reduceMotion, sidebarWidth, tint, tone, grain, glass, glassTint, textSize, corners, chrome), agent (lane, model, model names, gateway URL, maxTurns, pageContext), jev, mcp (enabled, port, announce), omegastar (url), siteEms (url, auth, email, acceptSelfSigned), commission (mode, operator, gps), updates (autoCheck, intervalHours), tabs (archiveAfter), passwords (saveTo, offerToSave, fillEverything, stayUnlocked, autoLockMinutes, agentAccess — agentAccess is the person's to change), and which secrets are stored (secrets.<name>: true/false; values are never returned).",
                 json!({}),
                 &[],
                 false,
@@ -96,7 +96,7 @@ impl ToolProvider for SettingsProvider {
             },
             Tool::new(
                 "omega_secret_set",
-                "Store a secret in the OS keychain (or forget it with value null): gatewayKey (LiteLLM gateway), anthropicKey, jevKey (TypeSafe), cloudSession, cloudInstanceKey, omegastarKey (a pasted Omegastar os_… key, used when nobody signed in), siteEmsPassword (the site login's password), siteEmsApiKey (a site exwk_… key), bingoKey (the Bingo read key made at sign-in; prefer omega_account_sign_in, and omega_account_sign_out to forget it). omegastarToken is refused here: it is set by signing in to Omegastar and cleared by signing out. Write-only: no tool returns secret values.",
+                "Store a secret in the OS keychain (or forget it with value null): anthropicKey (this machine's own Anthropic key; the gateway and Jev keys come from Omegastar, not from here), omegastarKey (a pasted Omegastar os_… key, used when nobody signed in), siteEmsPassword (the site login's password), siteEmsApiKey (a site exwk_… key), bingoKey (the Bingo read key made at sign-in; prefer omega_account_sign_in, and omega_account_sign_out to forget it). omegastarToken is refused here: it is set by signing in to Omegastar and cleared by signing out. Write-only: no tool returns secret values.",
                 json!({
                     "name": { "type": "string", "enum": SECRET_NAMES },
                     "value": { "type": ["string", "null"], "description": "The secret, or null to forget it." },
@@ -125,6 +125,9 @@ impl ToolProvider for SettingsProvider {
                 }
                 if patch.is_null() || patch.as_object().is_some_and(|o| o.is_empty()) {
                     ToolOutput::error("nothing to change: pass e.g. {\"appearance\": {\"theme\": \"dark\"}}")
+                } else if let Err(e) = omega_core::settings::agent_may_patch(&patch) {
+                    // Person-only settings (passwords.agentAccess): agents can't grant themselves access.
+                    ToolOutput::error(e.0)
                 } else {
                     match host.set_settings(&patch) {
                         Ok(s) => ToolOutput::json(&settings_json(&s, host.secrets_backend())),
@@ -156,5 +159,25 @@ impl ToolProvider for SettingsProvider {
             _ => return None,
         };
         Some(Box::pin(async move { out }))
+    }
+}
+
+#[cfg(test)]
+mod passwords_tests {
+    use super::*;
+    use crate::provider::CallerKind;
+
+    #[tokio::test]
+    async fn agents_cannot_grant_themselves_saved_accounts() {
+        let host = Arc::new(MemorySettings::default());
+        let p = SettingsProvider::new(host.clone());
+        let caller = Caller::new("t", "test", CallerKind::Mcp);
+        let out = p.call("omega_settings_set", json!({"passwords": {"agentAccess": "all"}}), &caller).unwrap().await;
+        assert!(out.is_error, "refused");
+        assert!(out.first_text().unwrap().contains("passwords.agentAccess"));
+        assert_eq!(host.settings().passwords.agent_access, omega_core::settings::PasswordAgentAccess::Off);
+        let out = p.call("omega_settings_set", json!({"passwords": {"offerToSave": false}}), &caller).unwrap().await;
+        assert!(!out.is_error);
+        assert!(!host.settings().passwords.offer_to_save);
     }
 }

@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { clearQueries, mirror, OsError, setDataBackend } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
 import { SIGNED_OUT } from "../../omega/data/types";
-import { skipSignIn, unskipSignIn } from "../../shell/signInSkip";
 import OpsBoard from "./OpsBoard";
 import type { PageProps } from "../types";
 import { ada, fault, item, link, ncr, site } from "./testRows";
@@ -22,7 +21,7 @@ const entities = () => ({
 function props(params: Record<string, string> = {}): PageProps {
   return {
     tab: { id: "t-1", page: { kind: "ops.board", params }, title: "O&M board", parent: null, createdAt: "", lastSeen: "" },
-    space: { id: "operations", name: "Continued Ops", icon: "activity", color: "green", pinned: [], tabs: [], activeTab: null, split: null },
+    space: { id: "operations", name: "Continued Ops", icon: "activity", color: "green", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
     setParams: vi.fn(),
     setTitle: vi.fn(),
     open: vi.fn(),
@@ -36,7 +35,6 @@ const writes = () => fake.calls.filter((c) => c.method !== "GET");
 beforeEach(() => {
   mirror.dispose();
   clearQueries();
-  unskipSignIn();
   tuesday = { enabled: true, identity: "service", tuesday_web_url: "https://tuesday.test" };
   fake = fakeData({ status: signedInStatus({ account: { email: ada.email, name: ada.name, personId: ada.id } }), mirror: { seq: 1, entities: entities() } });
   fake.onQuery = (path) => {
@@ -99,7 +97,7 @@ describe("OpsBoard", () => {
     render(<OpsBoard {...props()} />);
     await screen.findByText("Lens cleaning");
     expect(within(card(/Tuesday O&M/)).queryByRole("button", { name: "Start" })).toBeNull();
-    expect(await screen.findByText(/Tuesday is read-only here/)).toBeTruthy();
+    expect(await screen.findByText(/Tuesday cards are read-only here/)).toBeTruthy();
     cleanup();
     clearQueries();
     tuesday = { enabled: true, identity: "delegated", tuesday_web_url: "https://tuesday.test" };
@@ -135,13 +133,12 @@ describe("OpsBoard", () => {
     await waitFor(() => expect(writes()).toHaveLength(2));
   });
 
-  it("asks to sign in, and shows labelled sample data after Continue without data", async () => {
+  it("signed out: only the sign-in, no way past it and no made-up data", async () => {
     fake.current = { ...SIGNED_OUT };
     render(<OpsBoard {...props()} />);
     expect(await screen.findByText(/Sign in to Omegastar/)).toBeTruthy();
-    act(() => skipSignIn());
-    expect(await screen.findByText(/Sample data:/)).toBeTruthy();
-    expect(screen.getAllByText(/\(sample\)/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Continue without data/ })).toBeNull();
+    expect(screen.queryByText(/Sample data|\(sample\)/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Acknowledge" })).toBeNull();
     expect(fake.calls.some((c) => c.path === "/tuesday/status")).toBe(false);
   });

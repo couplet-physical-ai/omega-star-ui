@@ -1,8 +1,10 @@
-// The column: pinned pages as full-width rows, no New tab row, the Spaces Manager (every space as a
-// row) above the account row, and a two-finger swipe (horizontal wheel) moving one space per gesture.
+// The column: pinned pages as full-width rows, Bookmarks (the space's pages, then live sites), the
+// hairline with Copper's New Tab / New Easel rows under it, today's tabs, the Spaces Manager (every
+// space as a row) above the account row, and a two-finger swipe (horizontal wheel) moving one space
+// per gesture.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { initialSession } from "../omega/ops";
+import { apply, initialSession } from "../omega/ops";
 import { catalog } from "../omega";
 import type { Actions } from "./actions";
 import { Sidebar } from "./Sidebar";
@@ -15,11 +17,11 @@ const sidebarCss = readFileSync(resolve(__dirname, "sidebar.css"), "utf8");
 
 vi.mock("../pages/registry", () => ({ prefetchPage: () => {} }));
 
-function setup() {
-  const session = initialSession(catalog);
-  const actions: Actions = { call: vi.fn(async () => null), palette: vi.fn(), newSpace: vi.fn(), settings: vi.fn() };
-  const view = render(<Sidebar session={session} actions={actions} onContextMenu={() => {}} onSpaceMenu={() => {}} />);
-  return { session, actions, nav: view.container.querySelector("nav.sidebar")! };
+function setup(session = initialSession(catalog)) {
+  const actions: Actions = { call: vi.fn(async () => null), palette: vi.fn(), newEasel: vi.fn(), openWeb: vi.fn(), settings: vi.fn() };
+  const onBookmarkMenu = vi.fn();
+  const view = render(<Sidebar session={session} actions={actions} onContextMenu={() => {}} onSpaceMenu={() => {}} onBookmarkMenu={onBookmarkMenu} />);
+  return { session, actions, onBookmarkMenu, nav: view.container.querySelector("nav.sidebar")! };
 }
 
 /** One gesture: `n` wheel events 16 ms apart (fake timeStamps), as a trackpad sends with momentum. */
@@ -73,13 +75,63 @@ describe("Sidebar", () => {
     expect((sign as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("shows pinned pages as rows and no New tab row", () => {
-    const { session, nav } = setup();
+  it("sections run pinned → bookmarks (embeds, then sites) → the line with New Tab / New Easel → today", () => {
+    const { session, actions, nav } = setup();
     const sp = session.spaces[0];
-    const rows = nav.querySelectorAll(".pinned .tab.pin");
-    expect(rows).toHaveLength(sp.pinned.length);
-    expect([...rows].map((r) => r.textContent)).toEqual(sp.pinned.map((id) => session.tabsById[id].title));
-    expect(screen.queryByText("New tab")).toBeNull();
+    const body = nav.querySelector(".side-body")!;
+    expect([...body.children].map((c) => c.className)).toEqual(["field-button", "pinned", "bookmarks", "below-line", "today"]);
+    // Pinned: Overview, then the sites pinned everywhere (Slack, Gmail, Calendar) as web tabs.
+    const pins = nav.querySelectorAll(".pinned .tab.pin");
+    expect(pins).toHaveLength(sp.pinned.length);
+    expect([...pins].map((r) => r.textContent)).toEqual(["Overview", "Slack", "Gmail", "Calendar"]);
+    expect(sp.pinned.slice(1).map((id) => session.tabsById[id].page.kind)).toEqual(["web", "web", "web"]);
+    // Bookmarks: the space's own pages first, then at least five live sites.
+    const bms = [...nav.querySelectorAll(".bookmarks .tab.bm")];
+    expect(bms).toHaveLength(sp.bookmarks.length);
+    expect(bms.map((b) => b.textContent)).toEqual(sp.bookmarks.map((b) => b.title));
+    const kinds = bms.map((b) => (b.classList.contains("site") ? "site" : "embed"));
+    const firstSite = kinds.indexOf("site");
+    expect(firstSite).toBeGreaterThan(0);
+    expect(kinds.slice(firstSite).every((k) => k === "site")).toBe(true);
+    expect(kinds.filter((k) => k === "site").length).toBeGreaterThanOrEqual(5);
+    expect(nav.querySelector(".bookmarks .side-label")!.textContent).toBe("Bookmarks");
+    // Under the hairline: New Tab opens the field, New Easel makes a canvas.
+    const below = nav.querySelector(".below-line")!;
+    expect([...below.querySelectorAll(".tab.quiet .tt")].map((t) => t.textContent)).toEqual(["New Tab", "New Easel"]);
+    fireEvent.click(screen.getByRole("button", { name: /New Tab/ }));
+    expect(actions.palette).toHaveBeenCalledWith("open");
+    fireEvent.click(screen.getByRole("button", { name: /New Easel/ }));
+    expect(actions.newEasel).toHaveBeenCalled();
+    expect(nav.querySelector(".today")!.querySelectorAll(".tab")).toHaveLength(0);
+  });
+
+  it("a bookmark row opens its one tab, lights up when that tab is in front, and has a menu", () => {
+    const s0 = initialSession(catalog);
+    const sp0 = s0.spaces[0];
+    const bm = sp0.bookmarks[0];
+    const s1 = apply(catalog, s0, "bookmark_open", { id: bm.id, space: sp0.id });
+    const { session, actions, onBookmarkMenu, nav } = setup(s1);
+    const sp = session.spaces[0];
+    const row = nav.querySelector(`.bookmarks .tab.bm[data-bookmark="${bm.id}"]`)!;
+    expect(row.classList.contains("on")).toBe(true);
+    expect(row.getAttribute("aria-current")).toBe("page");
+    // The tab it opened sits in today's tabs, once.
+    const todayRows = [...nav.querySelectorAll(".today .tab")];
+    expect(todayRows).toHaveLength(1);
+    expect(todayRows[0].textContent).toContain(bm.title);
+    expect(session.tabsById[sp.tabs[0]].bookmark).toBe(bm.id);
+    fireEvent.click(row);
+    expect(actions.call).toHaveBeenLastCalledWith("bookmark_open", { id: bm.id, space: sp.id });
+    fireEvent.contextMenu(row);
+    expect(onBookmarkMenu).toHaveBeenCalledWith(bm, sp.id, expect.anything());
+    // A site row shows its address in the tooltip; a web tab's favicon replaces the icon once known.
+    const site = sp.bookmarks.find((b) => b.page.kind === "web")!;
+    expect(nav.querySelector(`[data-bookmark="${site.id}"]`)!.getAttribute("title")).toContain(site.page.params!.url);
+    const s2 = apply(catalog, s1, "tab_update", { id: sp.pinned[1], params: { favicon: "https://slack.com/favicon.ico" } });
+    cleanup();
+    const again = setup(s2);
+    const slack = [...again.nav.querySelectorAll(".pinned .tab.pin")][1];
+    expect(slack.querySelector("img.favicon")?.getAttribute("src")).toBe("https://slack.com/favicon.ico");
   });
 
   it("a second swipe during the first one's momentum switches again (no waiting for it to die down)", () => {

@@ -1,0 +1,8 @@
+.web-page { display: flex; flex-direction: column; height: 100%; background: var(--panel); }
+.web-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: var(--hair) solid var(--line); flex: none; }
+.web-bar .btn.icon { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; }
+.web-url { flex: 1; min-width: 0; height: 28px; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); }
+.web-url.bad { box-shadow: 0 0 0 1.5px var(--danger, #e11d48); }
+.web-body { position: relative; flex: 1; min-height: 0; background: #fff; }
+.web-frame { width: 100%; height: 100%; border: 0; display: block; }
+.web-under { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-sm); pointer-events: none; }

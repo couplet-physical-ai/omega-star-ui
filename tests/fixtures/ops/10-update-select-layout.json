@@ -1,35 +1,18 @@
 {
-  "description": "space_create/space_update trim names, tab_select switches space, tab_update merges params, layout_set sets either field.",
+  "description": "space_update trims names (spaces come from the catalog: there is no space_create), tab_select switches space, tab_update merges params, layout_set sets either field.",
   "initial": "catalog",
   "steps": [
     {
-      "op": "space_create",
-      "args": {
-        "name": "   ",
-        "color": "red",
-        "icon": "flask-conical"
-      },
-      "expect": {
-        "spaces": {
-          "$0": {
-            "name": "Untitled",
-            "color": "red",
-            "icon": "flask-conical"
-          }
-        }
-      }
-    },
-    {
       "op": "space_update",
       "args": {
-        "id": "$0",
+        "id": "manufacturing",
         "name": "  Lab  "
       },
       "expect": {
         "spaces": {
-          "$0": {
+          "manufacturing": {
             "name": "Lab",
-            "color": "red"
+            "color": "orange"
           }
         }
       }
@@ -37,16 +20,17 @@
     {
       "op": "space_update",
       "args": {
-        "id": "$0",
+        "id": "manufacturing",
         "name": "   ",
-        "color": "blue"
+        "color": "blue",
+        "icon": "flask"
       },
       "expect": {
         "spaces": {
-          "$0": {
+          "manufacturing": {
             "name": "Lab",
             "color": "blue",
-            "icon": "flask-conical"
+            "icon": "flask"
           }
         }
       }
@@ -134,7 +118,7 @@
           "@deployment.pinned.1": {
             "title": "Timeline",
             "page": {
-              "kind": "deploy.timeline",
+              "kind": "web",
               "params": {
                 "zoom": "2"
               }
@@ -188,13 +172,13 @@
               "@deployment.pinned.1",
               "@deployment.pinned.2",
               "@deployment.pinned.3",
-              "$12"
+              "$11"
             ],
             "activeTab": "@deployment.pinned.1"
           }
         },
         "tabsById": {
-          "$12": {
+          "$11": {
             "page": {
               "kind": "emu.twin",
               "params": {
@@ -208,14 +192,14 @@
     {
       "op": "tab_update",
       "args": {
-        "id": "$12",
+        "id": "$11",
         "params": {
           "view": "top"
         }
       },
       "expect": {
         "tabsById": {
-          "$12": {
+          "$11": {
             "page": {
               "params": {
                 "url": "http://127.0.0.1:8810/",

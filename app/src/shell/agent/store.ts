@@ -198,7 +198,7 @@ export function requestFocus(withPage = false) {
 }
 
 /**
- * Open Settings at a section ("intelligence" | "agents" | "jev" | "cloud").
+ * Open Settings at a section ("intelligence" | "agents" | "jev").
  *
  * There is no cross-module API for this yet. The settings dialog (owned by the shell) should
  * listen for the window CustomEvent "omega:open-settings" ({detail: {section}}) and call

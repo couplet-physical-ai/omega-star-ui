@@ -111,7 +111,7 @@ describe("mfg live model", () => {
 });
 
 const baseTab = { id: "t-mfg", page: { kind: "mfg.sheet" }, title: "Manufacturing sheet", parent: null, createdAt: "", lastSeen: "" };
-const space = { id: "manufacturing", name: "Manufacturing & R&D", icon: "sun", color: "orange" as const, lifecycle: "02", pinned: [], tabs: [], activeTab: null, split: null };
+const space = { id: "manufacturing", name: "Manufacturing & R&D", icon: "sun", color: "orange" as const, lifecycle: "02", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] };
 
 /** The page with its tab params kept in state, as the shell does. */
 function Host({ open, initial = {} }: { open: (p: unknown) => void; initial?: Record<string, string> }) {

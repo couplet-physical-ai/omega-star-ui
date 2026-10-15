@@ -31,8 +31,10 @@ function tailnetHost(env: Record<string, string | undefined>): string {
   throw new Error("dev:tailnet needs this machine's Tailscale IP: install/up tailscale or set OMEGA_DEV_HOST");
 }
 
-// Tauri serves the built files; `npm run dev` is what `tauri dev` points at.
+// Tauri serves the built files; `npm run dev` is what `tauri dev` points at. `--mode web` is the
+// production web app the Omegastar server serves at /app/ (omega/platform.ts › isWebDeploy).
 export default defineConfig(({ mode, command }) => {
+  const web = mode === "web";
   const env = { ...loadEnv(mode, process.cwd(), "OMEGASTAR_"), ...process.env };
   const url = (env.OMEGASTAR_URL || "http://localhost:8080").replace(/\/+$/, "");
   const key = env.OMEGASTAR_DEV_KEY || "";
@@ -41,6 +43,7 @@ export default defineConfig(({ mode, command }) => {
   // The page's own URL is omegadev://localhost/ (no port), so the client is told the port too.
   const port = Number(env.OMEGA_DEV_PORT || 5288);
   return {
+    base: web ? "/app/" : "/",
     plugins: [react(), omegastarDevProxy(url, key)],
     clearScreen: false,
     server: {
@@ -59,7 +62,7 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     envPrefix: ["VITE_", "TAURI_ENV_"],
-    build: { target: "es2022", outDir: "dist", sourcemap: true, chunkSizeWarningLimit: 4000 },
+    build: { target: "es2022", outDir: web ? "dist-web" : "dist", sourcemap: true, chunkSizeWarningLimit: 4000 },
     optimizeDeps: { entries: ["index.html"], exclude: ["occt-import-js"] },
     test: { environment: "jsdom" },
   };

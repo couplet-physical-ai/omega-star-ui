@@ -39,7 +39,7 @@ function boot() {
 }
 const props = (params?: Record<string, string>): PageProps => ({
   tab: { id: "t-9", page: { kind: "tuesday.mine", params }, title: "My Tuesday", parent: null, createdAt: "", lastSeen: "" },
-  space: { id: "operations", name: "Continued Ops", icon: "wrench", color: "blue", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null },
+  space: { id: "operations", name: "Continued Ops", icon: "wrench", color: "blue", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
   setParams: vi.fn(),
   setTitle: vi.fn(),
   open: vi.fn(),

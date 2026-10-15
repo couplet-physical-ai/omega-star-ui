@@ -11,6 +11,10 @@ use crate::SessionHost;
 
 pub const PREFIX: &str = "omega_";
 
+/// Ops that exist for the store and tests but aren't offered to agents: spaces come from the
+/// catalog (no creating or deleting them), and reconciling with it happens on load.
+pub const HIDDEN: [&str; 2] = ["space_delete", "session_reconcile"];
+
 /// One tool's definition.
 pub struct ToolDef {
     pub name: String,
@@ -133,21 +137,9 @@ pub fn defs() -> Vec<ToolDef> {
         ),
         def("space_select", "Switch to a space.", json!({ "id": space_id() }), &["id"]),
         def(
-            "space_create",
-            "Make a new space (with an Overview tab) and switch to it.",
-            json!({ "name": s("Its name."), "icon": s("A lucide icon name (default folder)."), "color": color() }),
-            &["name"],
-        ),
-        def(
             "space_update",
-            "Rename a space or change its icon or color.",
+            "Rename a space or change its icon or color. Spaces themselves come from the catalog (catalog/spaces.json): they can't be made or deleted.",
             json!({ "id": space_id(), "name": s("The new name."), "icon": s("A lucide icon name."), "color": color() }),
-            &["id"],
-        ),
-        def(
-            "space_delete",
-            "Delete a space and its tabs, or move its tabs into keepTabsIn first. The last space can't be deleted.",
-            json!({ "id": space_id(), "keepTabsIn": s("A space to move this space's tabs into.") }),
             &["id"],
         ),
         def(
@@ -164,6 +156,52 @@ pub fn defs() -> Vec<ToolDef> {
                 "sidebarHidden": b("Hide the sidebar."),
             }),
             &[],
+        ),
+        def(
+            "bookmark_add",
+            "Save a page or a site in a space's Bookmarks section (the rows between the pinned pages and today's tabs; omega_session lists them). A live site is page {kind: \"web\", params: {url}}; the title defaults to the site's host.",
+            json!({
+                "space": s("The space (default: the active one)."),
+                "page": {
+                    "type": "object",
+                    "properties": {
+                        "kind": s("A page kind from omega_catalog, e.g. web, inventory.sheet, canvas."),
+                        "params": params("Page params, e.g. {\"url\": \"https://…\"} for kind web."),
+                    },
+                    "required": ["kind"],
+                },
+                "title": s("The row's title."),
+                "icon": s("A lucide icon name (default: the page kind's)."),
+                "index": { "type": "integer", "description": "Where to put it (default: the end)." },
+            }),
+            &["page"],
+        ),
+        def(
+            "bookmark_remove",
+            "Remove a bookmark from a space (its open tab, if any, stays as an ordinary tab).",
+            json!({ "space": space_id(), "id": s("A bookmark id (b-…) from omega_session.") }),
+            &["space", "id"],
+        ),
+        def(
+            "bookmark_move",
+            "Reorder a space's bookmarks: move one to an index (clamped).",
+            json!({ "space": space_id(), "id": s("A bookmark id (b-…)."), "index": { "type": "integer" } }),
+            &["space", "id", "index"],
+        ),
+        def(
+            "bookmark_open",
+            "Open a bookmark: one tab per bookmark, so the tab opened from it earlier is shown again rather than a second one. Returns the session; createdTabs says when a tab was made.",
+            json!({ "id": s("A bookmark id (b-…) from omega_session."), "space": s("Its space (default: wherever it is)."), "activate": b("Show it (default true).") }),
+            &["id"],
+        ),
+        def(
+            "session_sweep",
+            "Copper's Today archive, now: close today's tabs (any space) nobody has looked at for maxAgeHours, into the reopen list. Pinned pages, bookmarks and what is on screen are never touched. The app runs it at launch, every half hour and on space switch with Settings › tabs.archiveAfter (12h/24h/48h/7d/never; omega_settings_set).",
+            json!({
+                "maxAgeHours": { "type": "integer", "minimum": 0, "description": "Hours a tab may go unseen (0 does nothing)." },
+                "now": s("RFC 3339 time to count from (default: now)."),
+            }),
+            &["maxAgeHours"],
         ),
     ]
 }
@@ -185,6 +223,21 @@ fn tab_line(s: &Session, id: &str) -> Value {
     if let Some(parent) = &t.parent {
         o.insert("parent".into(), parent.clone().into());
     }
+    if let Some(b) = &t.bookmark {
+        o.insert("bookmark".into(), b.clone().into());
+    }
+    Value::Object(o)
+}
+
+/// One bookmark row: id, title, kind, and the url for a site.
+fn bookmark_line(b: &omega_core::Bookmark) -> Value {
+    let mut o = Map::new();
+    o.insert("id".into(), b.id.clone().into());
+    o.insert("title".into(), b.title.clone().into());
+    o.insert("kind".into(), b.page.kind.clone().into());
+    if let Some(url) = b.page.params.as_ref().and_then(|p| p.get("url")) {
+        o.insert("url".into(), url.clone().into());
+    }
     Value::Object(o)
 }
 
@@ -200,6 +253,7 @@ pub fn summary(s: &Session) -> Value {
                 "activeTab": sp.active_tab,
                 "split": sp.split,
                 "pinned": sp.pinned.iter().map(|id| tab_line(s, id)).collect::<Vec<_>>(),
+                "bookmarks": sp.bookmarks.iter().map(bookmark_line).collect::<Vec<_>>(),
                 "tabs": sp.tabs.iter().map(|id| tab_line(s, id)).collect::<Vec<_>>(),
             })
         })
@@ -245,7 +299,7 @@ pub fn call(host: &dyn SessionHost, name: &str, args: Value) -> Result<Value, Ca
             }
         }
         "catalog" | "catalog_get" => Ok(text(&serde_json::to_value(host.catalog()).unwrap_or_default())),
-        op if Op::NAMES.contains(&op) => {
+        op if Op::NAMES.contains(&op) && !HIDDEN.contains(&op) => {
             let mut args = match args {
                 Value::Object(o) => o,
                 _ => Map::new(),
@@ -284,19 +338,24 @@ pub fn call(host: &dyn SessionHost, name: &str, args: Value) -> Result<Value, Ca
 #[cfg(test)]
 mod tests {
     use super::*;
+    use omega_core::Catalog;
 
     #[test]
     fn one_tool_per_op() {
         let names: Vec<String> = defs().into_iter().map(|d| d.name).collect();
         for op in Op::NAMES {
-            if op == "session_get" {
+            if op == "session_get" || HIDDEN.contains(&op) {
+                assert!(!names.contains(&format!("omega_{op}")), "{op} is not a tool");
                 continue;
             }
             assert!(names.contains(&format!("omega_{op}")), "{op}");
         }
         assert!(names.contains(&"omega_session".to_string()));
         assert!(names.contains(&"omega_catalog".to_string()));
-        assert_eq!(names.len(), Op::NAMES.len() - 1 + 2);
+        assert_eq!(names.len(), Op::NAMES.len() - 1 - HIDDEN.len() + 2);
+        let host = crate::MemoryHost::new(Catalog::builtin().clone());
+        assert!(matches!(call(&host, "omega_space_delete", json!({"id": "dodo"})), Err(CallError::UnknownTool(_))));
+        assert!(matches!(call(&host, "omega_session_reconcile", json!({})), Err(CallError::UnknownTool(_))));
         for d in defs() {
             let j = d.to_json();
             assert!(j["inputSchema"]["properties"]["reason"].is_object());

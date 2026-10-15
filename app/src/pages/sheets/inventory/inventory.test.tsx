@@ -9,7 +9,7 @@ import type { Location, Lot, Part, StockLevel } from "../../../omega/data";
 
 const props = () => ({
   tab: { id: "t-inv", page: { kind: "inventory.sheet" }, title: "Inventory", parent: null, createdAt: "", lastSeen: "" },
-  space: { id: "procurement", name: "Procurement & Inventory", icon: "package", color: "amber" as const, lifecycle: "01", pinned: [], tabs: [], activeTab: null, split: null },
+  space: { id: "procurement", name: "Procurement & Inventory", icon: "package", color: "amber" as const, lifecycle: "01", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
   setParams: vi.fn(),
   setTitle: vi.fn(),
   open: vi.fn(),

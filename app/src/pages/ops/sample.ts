@@ -1,4 +1,4 @@
-// Made-up rows for "Continue without data": only shown signed out, always labelled "Sample".
+// Made-up rows in the mirror's shape, for the board's and the timeline's tests.
 // Dates are relative to `now` so the board and the timeline always have something current.
 
 import type { Commissioning, EmsLink, Fault, FunctionalLocation, InstalledAsset, Ncr, Site } from "../../omega/data";

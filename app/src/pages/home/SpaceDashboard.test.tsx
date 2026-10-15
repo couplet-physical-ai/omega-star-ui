@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearQueries, mirror, setDataBackend, SIGNED_OUT } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
-import { unskipSignIn } from "../../shell/signInSkip";
 import { isoDay } from "./dash";
 import { SpaceDashboard } from "./SpaceDashboard";
 
@@ -33,7 +32,6 @@ function setup(tuesday: { enabled: boolean } | null) {
 beforeEach(() => {
   mirror.dispose();
   localStorage.clear();
-  unskipSignIn();
   clearQueries();
 });
 afterEach(() => {
@@ -81,6 +79,18 @@ describe("SpaceDashboard", () => {
     expect(open).toHaveBeenLastCalledWith({ kind: "os.entity", params: { type: "fault", id: "f1" } });
     expect(screen.getByText("Due in 2d")).toBeTruthy();
     expect(fake.calls.find((c) => c.path === "/tuesday/my-items")?.query).toEqual({ due_before: isoDay(Date.now(), 14) });
+  });
+
+  it("fills recent activity with the newest of the main type when the recent window has none", async () => {
+    setup({ enabled: false });
+    const base = fake.onQuery!;
+    fake.onQuery = (path, q) =>
+      path === "/audit" && q?.entity_type === "commissioning"
+        ? { items: [{ seq: 2, id: "e2", action: "commissioning.created", entity_type: "commissioning", entity_id: "c1", payload: null, person_id: null, agent_id: null, occurred_at: now }] }
+        : base(path, q);
+    render(<SpaceDashboard space={{ id: "deployment", name: "Deploy" }} open={vi.fn()} />);
+    expect(await screen.findByText("created", { selector: ".dash-act-text", exact: false })).toBeTruthy();
+    expect(screen.queryByText("Nothing recent here.")).toBeNull();
   });
 
   it("stays quiet when Tuesday is not on this server", async () => {
