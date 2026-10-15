@@ -55,8 +55,8 @@ registerSettingsSection({
 });
 registerSettingsSection({
   id: "updates", aliases: ["update"], title: "Updates", group: "Omega Star", order: 10, icon: RefreshCw, component: UpdatesSection,
-  blurb: "Which Omega Star you have, and getting the next one through Homebrew.",
-  keywords: ["update", "upgrade", "version", "release", "homebrew", "brew", "cask", "restart"],
+  blurb: "Which Omega Star you have, and getting the next one from Omegastar's signed feed.",
+  keywords: ["update", "upgrade", "version", "release", "homebrew", "brew", "cask", "restart", "relaunch", "download", "installer", "feed"],
 });
 registerSettingsSection({
   id: "about", title: "About", group: "Omega Star", order: 20, icon: Info, component: AboutSection,

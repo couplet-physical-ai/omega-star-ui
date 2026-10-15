@@ -1,6 +1,6 @@
 // Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
 // server, Omegastar (URL + sign-in) and the site-EMS connection Commission uses). Rust keeps them (settings.json beside session.json); secrets never come
-// back, only whether they are set. Updates (the Homebrew cask) are here too. Same shape over MCP: omega_settings_get / omega_settings_set.
+// back, only whether they are set. Updates (the signed feed, Homebrew on macOS) are here too. Same shape over MCP: omega_settings_get / omega_settings_set.
 
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
@@ -89,7 +89,7 @@ export interface Settings {
     operator: string | null; // recorded as the scan's operator (an email)
     gps: { lat: number | null; lon: number | null }; // a default position for machines without location services
   };
-  /** Updates through the Homebrew cask (macOS): check on launch and every intervalHours. */
+  /** Updates (the signed feed; Homebrew on macOS while signed out): check on launch and every intervalHours. */
   updates: {
     autoCheck: boolean;
     intervalHours: number; // 1–168 (default 6)

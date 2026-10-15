@@ -14,13 +14,13 @@ export function AboutSection() {
   const { status } = useUpdates();
   const version = status && status.platform !== "web" ? status.current : null;
   const where = omega.isDesktop ? `the desktop app${status?.platform && status.platform !== "web" ? ` on ${status.platform === "macos" ? "macOS" : status.platform === "windows" ? "Windows" : "Linux"}` : ""}` : "a browser";
-  const upd = status?.available && status.latest ? `Omega Star ${status.latest} is out` : status?.phase === "ready" ? "An update is installed — restart to use it" : "Updates";
+  const upd = status?.available && status.latest ? `Omega Star ${status.latest} is out` : status?.phase === "ready" ? "An update is ready — relaunch to use it" : "Updates";
   return (
     <div className="set-page" aria-label="About Omega Star">
       <Card title="Omega Star">
         <Line title={version ? `Omega Star ${version}` : "Omega Star"} sub={`The ExoDyne workspace, running in ${where}.`} />
         {!isWebDeploy && (
-          <Line title={upd} sub={status?.supported ? "Homebrew keeps it current — see Settings › Updates" : "Settings › Updates says where updates come from"}>
+          <Line title={upd} sub={status?.supported ? `${status.feed ? "Omegastar's signed feed" : "Homebrew"} keeps it current — see Settings › Updates` : "Settings › Updates says where updates come from"}>
             <button type="button" className={`btn${status?.available ? " primary" : ""}`} onClick={() => openSection("updates")}>
               {status?.available ? "Show" : "Updates…"}
             </button>

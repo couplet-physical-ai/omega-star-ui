@@ -32,7 +32,7 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 | Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `goals_set`) |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
-| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (download/upgrade through Homebrew only; there is deliberately no restart tool — the person clicks Restart to Update) |
+| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (downloads and verifies the signed feed's update, or upgrades through Homebrew; there is deliberately no restart tool — the person clicks Relaunch to Update) |
 | Account | `omega-account` (registered in `app/src-tauri/src/account.rs`) | `omega_account_status` (signedIn, name, email, signingIn, note, error — never the key), `omega_account_sign_in` (only opens the "Sign in to Bingo" window; the person signs in), `omega_account_sign_out` (forgets the key and profile, revokes the key on Bingo best-effort) |
 
 ## Settings
@@ -78,32 +78,83 @@ commission.gps.lat −90–90 and lon −180–180; URLs http(s). Nullable setti
 `siteEms.email`, `commission.operator`, `commission.gps.*`) take `null` or `""` to clear.
 In the browser fallback settings live in localStorage (`omega-star.settings.v1`).
 
-## Updates (the Homebrew cask)
+## Updates (Omegastar's signed feed; Homebrew on macOS)
 
-The cask `omega-star` in the private tap `Exowatt-ExoDyne/omega-star` is the update path (macOS
-only; Linux and Windows update from their deb/msi). `crates/omega-update` finds brew
-(`/opt/homebrew/bin/brew`, `/usr/local/bin/brew`, then PATH, with the login shell's PATH and
-GitHub token variables, since a GUI app gets neither), tells a cask install from a dmg/dev copy
-(`brew list --cask --versions`, the Caskroom), checks (`brew update`, then
-`brew info --json=v2 --cask exowatt-exodyne/omega-star/omega-star`, semver against the running
-version), installs (`brew upgrade --cask omega-star`, or `brew install --cask --force` to switch
-a dmg copy to the cask) with progress parsed from brew's lines, and relaunches only from a click:
-a detached `sh` waiter waits for the old pid (and for LaunchServices to drop it), then
-`open -n` the bundle (Copper's lesson, docs/updates.md there). Every step is a dated line in
-`update.log` (the app's log dir); `updates.json` beside settings.json keeps the last check and a
-pending restart, so the next launch says whether the update landed. Remind Me Later is per
-launch, in memory.
+**The feed is the update path on every OS.** Omegastar serves it (server repo:
+`docs/desktop/updates.md`): `GET /api/v1/client/updates/{target}/{arch}/{current_version}` answers
+`204` (up to date) or the signed offer, behind the same Bearer as the rest of the API.
+`app/src-tauri/src/updates.rs` implements `omega_update::Feed` with `tauri-plugin-updater`:
 
-Settings: `updates.autoCheck` (default on: ~30 s after launch, then every `updates.intervalHours`,
-default 6). The window gets the status as the `updates` event; commands `update_status`,
-`update_check`, `update_install`, `update_setup`, `update_restart`, `update_snooze {on}`,
-`update_open_log`. The pill (`app/src/shell/updates/`) sits full width at the sidebar's foot,
-as a capsule in the toolbar with tabs across the top, and as a corner badge with the sidebar
-hidden; right-click has What's New… (the GitHub release's notes via `gh`, when it is there),
-Remind Me Later and Settings…. For screenshots without a release: `?updatePill=available |
-downloading&p=0.42 | ready | installing | failed&why=…` forces the pill (clicks are rehearsed),
-and in a plain browser `?updateFake=uptodate | available | installing | ready | failed | manual |
-checkfailed` makes Settings › Updates show a Mac's states.
+- **Endpoint and Bearer.** The endpoint is rebuilt on every check from the Omegastar base URL the
+  data layer uses (Settings › Connections, `OMEGA_STAR_SERVER_URL`); `tauri.conf.json` only holds
+  the production default. The Bearer is the signed-in credential (`omegastarToken`, else
+  `omegastarKey`).
+- **Signed out.** No credential or a `401` skips the check quietly (`signedOut` in the status). It
+  never asks anyone to sign in, and it checks again right after the next sign-in.
+- **Errors.** Any other error is "couldn't check" (logged in `update.log`, `failedStep: check`).
+  The next tick retries.
+- **Download.** An offer is downloaded in the background right after the check (launch + ~30 s,
+  every `updates.intervalHours`, default 6, and Check now). It is verified against the minisign
+  public key in `tauri.conf.json` and kept in memory (`staged`; after a quit it is fetched
+  again).
+- **Install and relaunch.** Nothing installs or relaunches on its own. Relaunch to Update (the
+  pill or Settings › Updates → `update_restart`) installs the staged bytes, then
+  `AppHandle::request_restart`:
+  - Linux asks for a password (`pkexec dpkg -i`).
+  - Windows' MSI runs passive and quits the app (the session is saved first via `on_before_exit`).
+- **Which builds.** The feed is on in an installed bundle (a `.app` on macOS, a `.deb`/`.msi`
+  elsewhere) and off in a dev build. Override with `OMEGA_STAR_UPDATES_FEED=1|0`. Without it,
+  Linux and Windows don't update themselves.
+
+**Homebrew** (`crates/omega-update/src/brew.rs`) stays for macOS:
+
+- It is the fallback while signed out, if the tap is set up, and the setup path for a copy
+  without the feed.
+- The cask says `auto_updates true`. A plain `brew upgrade` leaves a feed-updated app alone,
+  while `brew upgrade --cask omega-star` (what the fallback runs) still works.
+- How it works: brew is found with the login shell's PATH and GitHub token. `brew update` and
+  `brew info --json=v2` check, `brew upgrade --cask` installs, and a detached `sh` waiter
+  relaunches after the click.
+
+**Status, files and commands.**
+
+- Every step is a dated line in `update.log` (the app's log dir).
+- `updates.json` beside settings.json keeps the last check (`via: feed | brew`) and a pending
+  relaunch, so the next launch says whether the update landed.
+- Remind Me Later is per launch, in memory.
+- The window gets the status as the `updates` event.
+- Commands: `update_status`, `update_check`, `update_install` (feed: download now; brew:
+  install), `update_setup` (brew), `update_restart`, `update_snooze {on}`, `update_open_log`,
+  `update_latest`, `update_download_installer`.
+  - `update_latest` is `GET /api/v1/client/updates/latest`: version, date, notes and this
+    computer's installer.
+  - `update_download_installer` fetches `installers[<os>-<arch>]` with the Bearer, follows the
+    302 to S3, and saves it to Downloads under a free name after checking SHA-256 and size.
+
+**The pill** (`app/src/shell/updates/`) sits full width at the sidebar's foot, as a capsule in the
+toolbar with tabs across the top, and as a corner badge with the sidebar hidden.
+
+- With the feed it stays hidden while the download runs. It shows only Relaunch to Update or Retry
+  Update; Settings › Updates shows the progress.
+- Right-click has What's New…, Remind Me Later and Settings….
+
+**Screenshots without a release.**
+
+- `?updatePill=available | downloading&p=0.42 | ready | installing | failed&why=…` forces the pill
+  (clicks are rehearsed).
+- In a plain browser, `?updateFake=uptodate | available | installing | ready | failed | signedout |
+  checkfailed | brew | manual` makes Settings › Updates show those states.
+
+**Releases.** `release.yml` signs the updater bundles (`TAURI_SIGNING_PRIVATE_KEY`,
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Its `publish-update` job then:
+
+1. uploads the release to `s3://$OMEGASTAR_ARTIFACTS_BUCKET/client/releases/<version>/` (repo
+   variables, the `AWS_RELEASE_ROLE_ARN` role via OIDC);
+2. writes `client/latest.json` last (`packaging/update-manifest.py`), never moving it to an older
+   version.
+
+The public key is in `tauri.conf.json`. If the private key is lost, installed apps can never
+update again.
 
 ## The page bridge (window side)
 

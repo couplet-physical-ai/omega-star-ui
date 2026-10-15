@@ -1,9 +1,9 @@
 // Arc's (and Copper's) update button: not a dialog, a button you cannot miss in the place you
 // already look. Full width at the sidebar's foot (between the rows and the space strip), a capsule
 // in the toolbar with the tabs across the top, a round badge in the window's bottom-left corner
-// with the sidebar hidden. One click does the step that is due (install with Homebrew, or
-// Restart to Update); right-click has What's New…, Remind Me Later and Settings…. Never restarts
-// without a click. See ./state.ts.
+// with the sidebar hidden. One click does the step that is due (Relaunch to Update once the
+// signed feed's download is verified; on Homebrew's path, install first); right-click has What's
+// New…, Remind Me Later and Settings…. Never relaunches without a click. See ./state.ts.
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, RotateCcw } from "lucide-react";
@@ -89,7 +89,7 @@ export function UpdatePillView({ cue, color, variant, current, notes }: { cue: U
   );
 }
 
-/** The release's notes (GitHub's generated "What's Changed"), as plain lines. */
+/** The release's notes (the feed's markdown, or GitHub's generated "What's Changed"), as plain lines. */
 export function WhatsNew({ version, notes, onClose }: { version: string; notes: string; onClose(): void }) {
   const { status, cue } = useUpdates();
   const lines = notes
