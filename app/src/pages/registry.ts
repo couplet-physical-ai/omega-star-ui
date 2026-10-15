@@ -20,6 +20,7 @@ const loaders: Record<string, () => Promise<Module>> = {
   "deploy.commission": () => import("./commission/CommissionPage"),
   "deploy.sites": () => import("./commission/SitesPage"),
   "deploy.connections": () => import("./wiring/WiringPage"),
+  "deploy.unit": () => import("./unit/UnitPage"),
   "emu.twin": () => import("./embed/EmbedPage"),
   "emu.global": () => import("./embed/EmbedPage"),
   "ops.board": () => import("./ops/OpsBoard"),
