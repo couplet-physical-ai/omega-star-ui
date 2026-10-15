@@ -79,7 +79,7 @@ describe("Sidebar", () => {
     fireEvent.click(gear);
     expect(actions.settings).toHaveBeenCalled();
     // Signed out of Omegastar (the app gate normally prevents it): Omegastar's own sign-in.
-    expect(within(row as HTMLElement).getByRole("button", { name: "Sign in with Exowatt" })).toBeTruthy();
+    expect(within(row as HTMLElement).getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
   });
 
   it("signed in to Omegastar: the account row shows the person with the sync dot, one account widget, no sign-in", async () => {

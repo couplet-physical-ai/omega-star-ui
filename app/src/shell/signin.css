@@ -91,3 +91,8 @@
 .os-counts div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: var(--hair) solid var(--line); }
 .os-counts dt { color: var(--ink-2); }
 .os-counts dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* "Sign in with Google": Google's own light button, whatever the accent. */
+.os-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; }
+.os-google:hover:not(:disabled) { background: #f4f6f8; color: #1f1f1f; }
+.os-google .google-g { flex: none; }

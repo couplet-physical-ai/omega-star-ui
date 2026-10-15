@@ -124,8 +124,11 @@ pub trait DataHost: Send + Sync + 'static {
     fn saved(&self) -> Saved;
     /// Write the `omegastar` settings block.
     fn save(&self, saved: Saved);
-    /// Open `url` in the system browser.
+    /// Open `url` (the authorize page) where the person signs in: the system browser, or the
+    /// desktop app's own sign-in window.
     fn open_url(&self, url: &str) -> Result<(), String>;
+    /// The sign-in ended (signed in, failed, cancelled or timed out): close what `open_url` opened.
+    fn sign_in_ended(&self) {}
 }
 
 /// The server to use: `OMEGA_STAR_SERVER_URL`, else the saved one, else production.

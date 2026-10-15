@@ -3,14 +3,14 @@
 // their name; email and sync state in the tooltip), on the far right the Settings gear. Clicking
 // the person opens a small menu: who, Open Bingo profile, Account settings, Sign out (Omegastar).
 // Signed out of Omegastar (the app gate normally prevents it), the left is Omegastar's own
-// "Sign in with Exowatt". There is no other sign-in here: Bingo only lends the picture
+// "Sign in with Google". There is no other sign-in here: Bingo only lends the picture
 // (Settings › Account), see ./identity.ts.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react";
 import { isDesktop } from "../../omega";
-import { asset } from "../../omega/platform";
+import { GoogleG } from "../SignInCard";
 import { data } from "../../omega/data";
 import { openInWindow } from "../../pages/embed/embed";
 import { openAccountSettings, SIGN_OUT_CONFIRM, syncLabel, syncTone } from "../osFormat";
@@ -123,7 +123,7 @@ export function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(
   );
 }
 
-/** Omegastar's own sign-in, compact: desktop opens the browser for Exowatt SSO, the web build its login page. */
+/** Omegastar's own sign-in, compact: desktop opens its Google sign-in window, the web build its login page. */
 function SignInButton() {
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -137,18 +137,18 @@ function SignInButton() {
     setError(null);
     void data
       .signIn()
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e) => (e as { code?: string })?.code !== "cancelled" && setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setWaiting(false));
   };
   return (
     <button
       type="button"
       className="account-signin"
-      title={error ?? (waiting ? "Waiting for your browser… (click to cancel)" : "Sign in to Omegastar with your @exowatt.com Google account")}
+      title={error ?? (waiting ? "Finish in the Google window… (click to cancel)" : "Sign in to Omegastar with your @exowatt.com Google account")}
       onClick={go}
     >
-      <img src={asset("/brand/mark-192.png")} alt="" width={16} height={16} draggable={false} />
-      <span>{waiting ? "Waiting for your browser…" : "Sign in with Exowatt"}</span>
+      <GoogleG />
+      <span>{waiting ? "Finish in the Google window…" : "Sign in with Google"}</span>
     </button>
   );
 }
@@ -163,12 +163,12 @@ export function AccountRow({ onSettings }: { onSettings(): void }) {
   useEffect(() => {
     if (!me.signedIn) setMenu(false);
   }, [me.signedIn]);
-  // The Bingo window rides the same Google SSO, so when its session is still good it finishes on
-  // its own; otherwise it's one sign-in. Tried once (never again after a close or a sign-out).
+  // The Bingo window rides the same Google SSO, so right after the Omegastar sign-in it usually
+  // finishes on its own. It stays hidden and gives up quietly otherwise. Tried once per install.
   useEffect(() => {
     if (!isDesktop || !me.signedIn || me.bingoLinked || localStorage.getItem(BINGO_AUTO)) return;
     localStorage.setItem(BINGO_AUTO, new Date().toISOString());
-    void connectBingo().catch(() => {});
+    void connectBingo(true).catch(() => {});
   }, [me.signedIn, me.bingoLinked]);
 
   const sync = syncLabel(me.status);

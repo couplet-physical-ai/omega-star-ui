@@ -22,6 +22,7 @@
 //! dead and otherwise tells the person to revoke it in Bingo › Keys.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -153,9 +154,18 @@ struct Windows {
     account: Mutex<Weak<Account>>,
 }
 
+/// The next [`Windows::open`] is the automatic one after the Omegastar sign-in: out of sight, and
+/// given up after [`QUIET_FOR`] (Google's session from that sign-in usually finishes it alone).
+static QUIET: AtomicBool = AtomicBool::new(false);
+const QUIET_FOR: Duration = Duration::from_secs(30);
+
 impl SignInWindow for Windows {
     fn open(&self) -> Result<(), String> {
+        let quiet = QUIET.swap(false, Ordering::SeqCst);
         if let Some(w) = self.app.get_webview_window(SIGNIN_LABEL) {
+            if quiet {
+                return Ok(());
+            }
             let _ = w.unminimize();
             let _ = w.show();
             return w.set_focus().map_err(|e| e.to_string());
@@ -167,6 +177,8 @@ impl SignInWindow for Windows {
             .inner_size(480.0, 640.0)
             .min_inner_size(380.0, 480.0)
             .center()
+            .visible(!quiet)
+            .focused(!quiet)
             .user_agent(SAFARI_UA)
             .on_page_load(move |w, p| {
                 if p.event() == PageLoadEvent::Finished && on_bingo(p.url()) {
@@ -177,6 +189,15 @@ impl SignInWindow for Windows {
             })
             .build()
             .map_err(|e| format!("couldn't open the sign-in window: {e}"))?;
+        if quiet {
+            let quiet_w = w.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(QUIET_FOR).await;
+                if !quiet_w.is_visible().unwrap_or(false) {
+                    let _ = quiet_w.close(); // still hidden: nobody asked to see it since
+                }
+            });
+        }
         let account = self.account.lock().unwrap().clone();
         w.on_window_event(move |e| {
             if matches!(e, WindowEvent::Destroyed) {
@@ -280,9 +301,10 @@ pub fn account_status(a: State<'_, Arc<Account>>) -> AccountStatus {
     a.status()
 }
 
-/// Opens the sign-in window (the person signs in there).
+/// Opens the sign-in window (the person signs in there); `quiet`: hidden, for the automatic try.
 #[tauri::command]
-pub fn account_sign_in(a: State<'_, Arc<Account>>) -> Res<AccountStatus> {
+pub fn account_sign_in(a: State<'_, Arc<Account>>, quiet: Option<bool>) -> Res<AccountStatus> {
+    QUIET.store(quiet.unwrap_or(false), Ordering::SeqCst);
     a.begin_sign_in()
 }
 

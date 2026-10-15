@@ -358,7 +358,7 @@ to save it, right-click for the menu), the hairline, Copper's **New Tab** (opens
 (green live, amber offline, grey signed out) and their name, with email and sync state in the
 tooltip, and a menu (name/email/sync, Open Bingo profile, Account settings, Sign out of
 Omegastar). Signed out of Omegastar (the app gate normally prevents it) it shows Omegastar's own
-**Sign in with Exowatt**. The Settings gear sits at the row's far right. In row layout the same
+**Sign in with Google**. The Settings gear sits at the row's far right. In row layout the same
 person and dot are the top bar's account pill, which opens the same menu.
 Below it, the **Spaces Manager** (`.spaces-manager`): the active space's title — just the title,
 wrapping rather than cut short, no lifecycle number and no icon — above the space chips (the chips

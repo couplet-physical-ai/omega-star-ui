@@ -23,6 +23,7 @@ use serde_json::{json, Value};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::signin;
 use crate::Core;
 
 type Res<T> = Result<T, CmdError>;
@@ -50,6 +51,8 @@ const MCP_MAX_BYTES: usize = 256 * 1024;
 struct OsHost {
     app: AppHandle,
     core: Weak<Core>,
+    /// The label of the open sign-in window, if any (a new attempt replaces it).
+    signin: Arc<Mutex<Option<String>>>,
 }
 
 impl DataHost for OsHost {
@@ -94,7 +97,11 @@ impl DataHost for OsHost {
     }
 
     fn open_url(&self, url: &str) -> Result<(), String> {
-        open_in_browser(url)
+        signin::open(&self.app, &self.signin, url)
+    }
+
+    fn sign_in_ended(&self) {
+        signin::close(&self.app, &self.signin);
     }
 }
 
@@ -128,24 +135,6 @@ fn from_saved(s: Saved) -> OmegastarSettings {
     }
 }
 
-/// The system browser, as agent.rs opens files (`rundll32` on Windows: `start` would split the URL at `&`).
-fn open_in_browser(url: &str) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let child = std::process::Command::new("open").arg(url).spawn();
-    #[cfg(target_os = "linux")]
-    let child = std::process::Command::new("xdg-open").arg(url).spawn();
-    #[cfg(target_os = "windows")]
-    let child = std::process::Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", url])
-        .spawn();
-    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-    let child: std::io::Result<std::process::Child> =
-        Err(std::io::Error::other("no browser opener on this platform"));
-    let mut child = child.map_err(|e| e.to_string())?;
-    std::thread::spawn(move || child.wait());
-    Ok(())
-}
-
 /// Build the client for the configured server, register the MCP tools and start (in the
 /// background: the cached mirror loads off-thread, then `os_reset`; never waits on the network).
 pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<OmegaData> {
@@ -154,6 +143,7 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<OmegaData> {
     let host: Arc<dyn DataHost> = Arc::new(OsHost {
         app: app.clone(),
         core: Arc::downgrade(core),
+        signin: Arc::default(),
     });
     let version = app.package_info().version.to_string();
     let data = OmegaData::new(host, dir, &server, &version);

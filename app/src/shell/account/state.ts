@@ -43,9 +43,10 @@ export function useAccount(): AccountStatus {
 /** Whether signing in can happen here (the desktop app, or a fake for screenshots). */
 export const canSignIn = () => isDesktop || faked;
 
-export async function signIn(): Promise<void> {
+/** `quiet`: the automatic try after the Omegastar sign-in, in a hidden window (desktop). */
+export async function signIn(quiet = false): Promise<void> {
   if (faked) return set(fakeFromQuery("?account=fake")!);
-  set(await accountApi.signIn());
+  set(await accountApi.signIn(quiet));
 }
 
 export async function signOut(): Promise<void> {

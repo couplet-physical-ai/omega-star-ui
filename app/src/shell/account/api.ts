@@ -75,7 +75,7 @@ const needsDesktop = () => Promise.reject(new Error("Signing in to Bingo needs t
 export const accountApi = {
   status: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_status") : Promise.resolve(SIGNED_OUT)),
   /** Opens "Sign in to Bingo"; the person signs in there and the `account` event follows. */
-  signIn: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_in") : needsDesktop()),
+  signIn: (quiet = false): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_in", { quiet }) : needsDesktop()),
   signOut: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_out") : Promise.resolve(SIGNED_OUT)),
   refresh: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_refresh") : Promise.resolve(SIGNED_OUT)),
   onStatus(fn: (s: AccountStatus) => void): () => void {
