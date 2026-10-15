@@ -1,10 +1,8 @@
-//! `omegastar://open/{type}/{id}` links (the "Open in Omega Star" button on an Omegastar entity
-//! card): focus the main window and hand the URL to the page as the `deep_link` event
-//! (`string[]`). The window validates and opens the tab (app/src/shell/deepLink.ts).
-//!
-//! A link that arrives before the window listens (a cold start) waits until the window calls
-//! `deep_link_take`. On Linux and Windows a second launch forwards its URL through the
-//! single-instance plugin and exits.
+//! `omegastar://open/{type}/{id}`, `omegastar://canvas/{id}` and `omegastar://canvas/join/{token}`: focus the window
+//! and emit the URL as `deep_link` (`string[]`); app/src/shell/deepLink.ts validates it and opens the tab.
+
+//! A cold-start link waits for the window's `deep_link_take`; on Linux and Windows a second launch
+//! forwards its URL through the single-instance plugin and exits.
 
 use std::sync::Mutex;
 
@@ -15,7 +13,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 pub const SCHEME: &str = "omegastar";
 /// More than this in one go is not a click.
 const MAX_URLS: usize = 8;
-/// Longer than this can't be `omegastar://open/{type}/{uuid}`.
+/// Longer than this can't be one of our links (the longest, a join link, is under 90).
 const MAX_LEN: usize = 256;
 
 /// Links held until the window listens (`ready`), then emitted as they come.
@@ -132,6 +130,9 @@ mod tests {
         ]);
         assert_eq!(got, [LINK, "OmegaStar://open/site/x"]);
         assert_eq!(ours(vec![LINK.to_string(); 20]).len(), MAX_URLS);
+        let join = format!("omegastar://canvas/join/{}", "A".repeat(43));
+        let canvas = "omegastar://canvas/0190a000-0000-7000-8000-00000000000a";
+        assert_eq!(ours([join.clone(), canvas.into()]), [join.as_str(), canvas]);
     }
 
     #[test]
