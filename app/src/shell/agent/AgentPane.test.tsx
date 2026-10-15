@@ -70,18 +70,19 @@ describe("AgentPane", () => {
     h.state = { ...EMPTY_STATE };
     await mount();
     const setup = screen.getByRole("group", { name: "Set up a model" });
-    for (const name of ["Add a gateway key", "Pair with Copper Cloud", "Use an Anthropic key"])
+    for (const name of ["Check model access", "Use an Anthropic key"])
       expect(within(setup).getByRole("button", { name })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     const box = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
     expect(box.disabled).toBe(true);
-    expect(box.placeholder).toBe("Add a gateway key or pair with Copper Cloud to start");
+    expect(box.placeholder).toBe("Waiting for a model key from Omegastar");
+    expect(document.body.textContent).not.toMatch(/Copper Cloud|Pair/);
 
     const opened = vi.fn((e: Event) => (e as CustomEvent).detail.section);
     window.addEventListener("omega:open-settings", opened);
-    fireEvent.click(screen.getByRole("button", { name: "Pair with Copper Cloud" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check model access" }));
     window.removeEventListener("omega:open-settings", opened);
-    expect(opened).toHaveReturnedWith("cloud");
+    expect(opened).toHaveReturnedWith("intelligence");
   });
 
   it("offers suggestions for the page kind when ready and empty", async () => {
@@ -190,6 +191,7 @@ describe("AgentPane", () => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Model: Sonnet" }));
     expect(screen.getByText("Sends sonnet · gateway")).toBeTruthy();
+    expect(screen.queryByText("Key from Omegastar")).toBeNull();
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Opus/ }));
     expect(agentApi.setSettings).toHaveBeenCalledWith({ agent: { model: "opus" } });
     expect(screen.getByRole("button", { name: "Model: Opus" })).toBeTruthy();

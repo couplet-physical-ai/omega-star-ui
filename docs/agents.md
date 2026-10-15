@@ -38,9 +38,9 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 ## Settings
 
 `app/src/omega/settings.ts` is the shape (Rust mirrors it in `omega-core/src/settings.rs`,
-stored as `settings.json` next to `session.json`). Secrets (`gatewayKey`, `anthropicKey`,
-`jevKey`, `cloudSession`, `cloudInstanceKey`, for the Commission page `omegastarKey`,
-`siteEmsPassword`, `siteEmsApiKey`, and the account's Bingo read key `bingoKey`) go to the OS keychain (`keyring` crate:
+stored as `settings.json` next to `session.json`). Secrets (`anthropicKey`, the Omegastar
+sign-in `omegastarToken`, for the Commission page `omegastarKey`, `siteEmsPassword`,
+`siteEmsApiKey`, and the account's Bingo read key `bingoKey`) go to the OS keychain (`keyring` crate:
 Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). They are never
 returned, only `secrets.<name>: bool`. The browser fallback keeps them in memory only.
 
@@ -229,16 +229,28 @@ tracker.on_stop(|caller| …)                           // cancel a run/question
   No temperature, no thinking block, `tool_choice: auto`. The model's text before a tool call is
   shown as the step's words. The `maxTurns` budget applies.
 - **The model lanes**:
-  - gateway: OpenAI-compatible, LiteLLM, floating aliases `haiku`/`sonnet`/`opus`
-  - Anthropic: the Messages API with an API key
-  - cloud: keys from Copper Cloud's `GET /v1/intelligence` after pairing with a
-    `copper-cloud://…#p=cp_…` code; the router key goes through the gateway lane and the Jev key
-    to TypeSafe
+  - gateway ("Omegastar" in Settings): OpenAI-compatible, LiteLLM, floating aliases
+    `haiku`/`sonnet`/`opus`, with the router key Omegastar provides
+  - Anthropic: the Messages API with your own key, used only while Omegastar provides none
+- **Keys from Omegastar** (`omega-agent/src/omegastar.rs`): with the Exowatt sign-in
+  (`omegastarToken`) it calls `GET {omegastar.url}/api/v1/intelligence` with
+  `Authorization: Bearer <token>` and gets `{jev: {key, endpoint, model} | null,
+  router: {key, url} | null, updated_at, agent}`. It asks at launch, on sign-in (and when the
+  server URL or token changes), every 30 minutes, and again (at most once a minute) whenever a
+  turn or a Jev run finds a key missing or the gateway answers 401/403. The answer is cached in
+  the data dir as `cloud-intelligence.json` (mode 0600, valid only for the same host and
+  person). A 401 signs out of Omegastar (the app gate comes back); 403 `sso_required`,
+  `person_required`, `exowatt_only` and 503 `sso_not_configured` clear the keys and show the
+  reason in Settings › Intelligence; a network error or other 5xx keeps the cached keys and
+  retries. No setting holds the gateway or Jev key, and the keys never reach the window, the
+  logs, events or MCP: `intelligence_status` reports what is provided (`router`, `jev`), when,
+  and the last outcome.
 - **Jev** (port of copper-linux `crates/copper-mcp/src/ultrafast.rs`): TypeSafe System One. The
   page side is `bridge/jev.ts`.
 - **Tauri commands**: `agent_ask {text, withPage}`, `agent_stop`, `agent_new_chat`,
-  `agent_chat_get`, `agent_servers_reload`, `cloud_pair {code}`, `cloud_unlink`.
-- **Events**: `agent` (the chat: messages and activity rows, streamed).
+  `agent_chat_get`, `agent_servers_reload`, `intelligence_status`, `intelligence_refresh`.
+- **Events**: `agent` (the chat: messages and activity rows, streamed), `intelligence` (the keys'
+  status, never a key).
 
 The window side lives in `app/src/shell/agent/`: the pane, the markdown, the activity rows, the
 driver pill, ring and cards, and the Intelligence, Agents and Jev settings sections. It

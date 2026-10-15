@@ -6,7 +6,7 @@ import { fakeData, signedInStatus, type FakeData } from "../omega/data/fake";
 import { SignInGate } from "./SignInGate";
 import { AccountSection } from "./settings/AccountSection";
 import { AccountPill } from "./AccountPill";
-import { unskipSignIn } from "./signInSkip";
+import { AppGate, appGateState } from "./AppGate";
 import { clock, initials } from "./osFormat";
 
 let fake: FakeData;
@@ -21,7 +21,6 @@ function setup(status = signedInStatus({ seq: 7 }), m: OsMirror = withData) {
 beforeEach(() => {
   mirror.dispose();
   localStorage.clear();
-  unskipSignIn();
 });
 afterEach(() => {
   cleanup();
@@ -59,33 +58,14 @@ describe("SignInGate", () => {
     expect(screen.getByRole("button", { name: "Sign in with Exowatt" })).toBeTruthy();
   });
 
-  it("an API key signs in; a bad one shows the error", async () => {
+  it("offers only the Exowatt sign-in: no API key, no skip", async () => {
     setup({ ...SIGNED_OUT });
     render(<SignInGate>{page}</SignInGate>);
-    fireEvent.click(await screen.findByRole("button", { name: /Use an API key/ }));
-    const field = screen.getByLabelText("API key");
-    fireEvent.change(field, { target: { value: "nope" } });
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Not an Omegastar key");
-    fireEvent.change(field, { target: { value: "os_good" } });
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByTestId("page")).toBeTruthy();
-  });
-
-  it("Continue without data shows the page with a signed-out banner, in every gate", async () => {
-    setup({ ...SIGNED_OUT });
-    render(
-      <>
-        <SignInGate>{page}</SignInGate>
-        <SignInGate>
-          <i>second</i>
-        </SignInGate>
-      </>,
-    );
-    fireEvent.click((await screen.findAllByRole("button", { name: "Continue without data" }))[0]);
-    expect(screen.getByTestId("page")).toBeTruthy();
-    expect(screen.getByText("second")).toBeTruthy();
-    expect(screen.getAllByText(/Signed out — no Omegastar data/)).toHaveLength(2);
+    await screen.findByRole("button", { name: "Sign in with Exowatt" });
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in with Exowatt"]);
+    expect(screen.queryByLabelText("API key")).toBeNull();
+    expect(screen.queryByText(/Continue without data/)).toBeNull();
+    expect(screen.queryByTestId("page")).toBeNull();
   });
 
   it("signed in with an empty mirror: nothing for 120 ms, then the skeleton, then the page", async () => {
@@ -131,6 +111,84 @@ describe("SignInGate", () => {
     act(() => fake.setStatus({ online: true }));
     expect(screen.queryByRole("status")).toBeNull();
     expect(mounts).toBe(1);
+  });
+});
+
+const app = <div data-testid="app">the app</div>;
+const noWayPast = () => {
+  expect(screen.queryByTestId("app")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Continue without data|skip|API key/i })).toBeNull();
+  expect(document.querySelector("input")).toBeNull();
+};
+
+describe("AppGate", () => {
+  it("shows only the sign-in until an Exowatt SSO sign-in; signing out comes back to it", async () => {
+    setup({ ...SIGNED_OUT, serverUrl: "https://omegastar.exowatt.com" });
+    render(<AppGate>{app}</AppGate>);
+    expect(await screen.findByRole("heading", { name: "Sign in to Omega Star" })).toBeTruthy();
+    noWayPast();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Exowatt" }));
+    expect(await screen.findByTestId("app")).toBeTruthy();
+    await act(async () => void (await fake.signOut()));
+    expect(screen.getByRole("heading", { name: "Sign in to Omega Star" })).toBeTruthy();
+    noWayPast();
+  });
+
+  it("shows nothing at all until the sign-in state is known", async () => {
+    setup();
+    fake.status = () => new Promise(() => {});
+    const r = render(<AppGate>{app}</AppGate>);
+    await act(async () => {});
+    expect(r.container.querySelector(".app-gate")).toBeTruthy();
+    expect(screen.queryByRole("heading")).toBeNull();
+    noWayPast();
+  });
+
+  it("blocks an account outside exowatt.com, with Sign out back to the card", async () => {
+    setup(signedInStatus({ account: { email: "ada@gmail.com", name: "Ada", personId: "p-ada" } }));
+    render(<AppGate>{app}</AppGate>);
+    expect(await screen.findByRole("heading", { name: "Use your Exowatt account" })).toBeTruthy();
+    expect(screen.getByText("ada@gmail.com")).toBeTruthy();
+    expect(screen.getByText(/isn't an Exowatt account/)).toBeTruthy();
+    noWayPast();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in to Omega Star" })).toBeTruthy();
+  });
+
+  it("a pasted key never opens it, even for an Exowatt account; the SSO sign-in does", async () => {
+    setup(signedInStatus({ via: "personal_key" }));
+    render(<AppGate>{app}</AppGate>);
+    expect(await screen.findByText(/signed in with a pasted key/)).toBeTruthy();
+    noWayPast();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Exowatt" }));
+    expect(await screen.findByTestId("app")).toBeTruthy();
+  });
+
+  it("says why the server signed it out", async () => {
+    setup({ ...SIGNED_OUT, error: "Omegastar refused the saved key (revoked or expired); sign in again" });
+    render(<AppGate>{app}</AppGate>);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/refused the saved key/);
+    noWayPast();
+  });
+
+  it("the rule: SSO via, an @exowatt.com email (any case); the dev proxy only in a browser", () => {
+    const as = (email: string, via: string | null) => signedInStatus({ via, account: { email, name: "", personId: "p" } });
+    expect(appGateState(as("ada@exowatt.com", "oauth_key"), true, true)).toBe("ok");
+    expect(appGateState(as(" Ada@Exowatt.COM ", "oauth"), true, true)).toBe("ok");
+    expect(appGateState(as("ada@exowatt.com", "dev"), true, false)).toBe("ok");
+    for (const [email, via] of [
+      ["ada@exowatt.com", "dev"],
+      ["ada@exowatt.com", "personal_key"],
+      ["ada@exowatt.com", "personal"],
+      ["ada@exowatt.com", null],
+      ["ada@exowatt.com.evil.io", "oauth_key"],
+      ["ada@notexowatt.com", "oauth_key"],
+      ["", "oauth_key"],
+    ] as const)
+      expect(appGateState(as(email, via), true, true), `${email} ${via}`).toBe("wrong-account");
+    expect(appGateState({ ...SIGNED_OUT }, true, true)).toBe("signed-out");
+    expect(appGateState({ ...signedInStatus(), account: null }, true, true)).toBe("signed-out");
+    expect(appGateState(signedInStatus(), false, true)).toBe("pending");
   });
 });
 

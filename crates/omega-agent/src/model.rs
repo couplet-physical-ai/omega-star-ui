@@ -311,13 +311,17 @@ pub async fn complete(net: &Net, eff: &Effective, system: &str, messages: &[Valu
             all.extend(messages.iter().cloned());
             gateway_complete(net, eff, &model, &all, tools, limit, marks).await
         }
-        Lane::Cloud => Err("Pair with Copper Cloud in Settings › Cloud, or pick another lane.".into()),
     }
+}
+
+/// The router refused Omegastar's key (rotated or revoked): time to ask Omegastar again.
+pub fn key_refused(error: &str) -> bool {
+    error.starts_with("router 401") || error.starts_with("router 403")
 }
 
 async fn gateway_complete(net: &Net, eff: &Effective, model: &str, messages: &[Value], tools: &[Value], limit: u32, marks: Marks) -> Result<Reply, String> {
     if !eff.gateway_ready() {
-        return Err("No gateway key — Settings › Intelligence".into());
+        return Err("No model key from Omegastar yet — Settings › Intelligence".into());
     }
     let url = format!("{}/v1/chat/completions", eff.gateway_url.trim_end_matches('/'));
     let headers = [("Authorization", format!("Bearer {}", eff.gateway_key))];
@@ -383,7 +387,6 @@ pub async fn ask(net: &Net, eff: &Effective, system: &str, user: &str, max_token
             let payload: Value = serde_json::from_slice(&data).map_err(|_| "router answered with no choices".to_string())?;
             chat_message_from_gateway(&payload)?
         }
-        Lane::Cloud => return Err("Pair with Copper Cloud in Settings › Cloud.".into()),
     };
     let text = text_of(reply.get("content"));
     Ok(Ask {
@@ -429,6 +432,12 @@ mod tests {
             json!({ "role": "tool", "tool_call_id": "c1", "content": "12 requests" }),
             json!({ "role": "user", "content": [{ "type": "text", "text": "Screenshot from the tool call above:" }, { "type": "image_url", "image_url": { "url": "data:image/png;base64,AAAA" } }] }),
         ]
+    }
+
+    #[test]
+    fn a_refused_router_key_asks_omegastar_again() {
+        assert!(key_refused("router 401: {\"error\":\"invalid key\"}") && key_refused("router 403: no"));
+        assert!(!key_refused("router 500: down") && !key_refused("Anthropic 401: bad"));
     }
 
     #[test]

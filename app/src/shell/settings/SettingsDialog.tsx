@@ -1,5 +1,5 @@
 // The Settings window, organised like Copper's: a rail on the left with a search field and the
-// sections under group headers (General, Workspace, AI & agents, Data & sync, Omega Star), each
+// sections under group headers (General, Workspace, AI & agents, Omega Star), each
 // with its icon; on the right the chosen section under its title and a line saying what it is
 // for. Sections register through ../extensions registerSettingsSection (see ./index.ts) with a
 // group, icon, blurb and search words. `omega:open-settings` {section} opens one by id or alias.
@@ -12,7 +12,7 @@ import { Scrim } from "../Menus";
 import "./settings.css";
 
 /** The rail's groups, in order (Copper: Browsing, AI & agents, Data & privacy, Copper). */
-export const SETTINGS_GROUPS = ["General", "Workspace", "AI & agents", "Data & sync", "Omega Star"] as const;
+export const SETTINGS_GROUPS = ["General", "Workspace", "AI & agents", "Omega Star"] as const;
 
 export interface SectionGroup {
   group: string;

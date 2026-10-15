@@ -32,7 +32,7 @@ export function AgentsSection() {
   }, [s?.mcp.port, s?.mcp.enabled]);
 
   if (!s) return null;
-  const fromCloud = chat.turnSource === "cloud";
+  const fromOmegastar = chat.turnSource === "omegastar";
   const act = (p: Promise<unknown>) => {
     setError(null);
     p.catch((e) => setError(e instanceof Error ? e.message : String(e)));
@@ -61,11 +61,11 @@ export function AgentsSection() {
 
       <NumberField
         label="Max turns"
-        value={fromCloud ? chat.maxTurns : s.agent.maxTurns}
+        value={fromOmegastar ? chat.maxTurns : s.agent.maxTurns}
         min={1}
         max={500}
-        disabled={fromCloud}
-        hint={fromCloud ? `Set by Copper Cloud: ${chat.maxTurns}` : "Tool-call rounds per question"}
+        disabled={fromOmegastar}
+        hint={fromOmegastar ? `Set by Omegastar: ${chat.maxTurns}` : "Tool-call rounds per question"}
         onCommit={(maxTurns) => patch({ agent: { maxTurns } })}
       />
 

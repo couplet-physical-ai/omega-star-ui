@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { CalendarRange, LocateFixed } from "lucide-react";
 import type { PageProps } from "../types";
-import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
+import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
 import { useOpsInput, useTuesdayStatus } from "../ops/data";
 import {
   buildMarks,
@@ -31,7 +31,6 @@ const zoomOf = (z: string | undefined): Zoom => (ZOOMS.includes(z as Zoom) ? (z 
 
 export default function TimelinePage({ tab, setParams, open }: PageProps) {
   const zoom = zoomOf(tab.page.params?.zoom);
-  const sample = useOsGate().state === "skipped";
   const scroller = useRef<HTMLDivElement>(null);
   const setZoom = (z: Zoom) => setParams({ zoom: z });
   return (
@@ -51,10 +50,9 @@ export default function TimelinePage({ tab, setParams, open }: PageProps) {
         </button>
         <div className="spacer" />
         <Legend />
-        {sample && <span className="pill accent">Sample data</span>}
       </div>
       <SignInGate skeleton={<GateSkeleton rows={8} />}>
-        <Body zoom={zoom} sample={sample} open={open} scroller={scroller} setZoom={setZoom} />
+        <Body zoom={zoom} open={open} scroller={scroller} setZoom={setZoom} />
       </SignInGate>
     </div>
   );
@@ -73,15 +71,14 @@ function Legend() {
 
 interface BodyProps {
   zoom: Zoom;
-  sample: boolean;
   open: PageProps["open"];
   scroller: React.RefObject<HTMLDivElement | null>;
   setZoom(z: Zoom): void;
 }
 
-function Body({ zoom, sample, open, scroller, setZoom }: BodyProps) {
-  const input = useOpsInput(sample);
-  const tuesday = useTuesdayStatus(!sample);
+function Body({ zoom, open, scroller, setZoom }: BodyProps) {
+  const input = useOpsInput();
+  const tuesday = useTuesdayStatus(true);
   const today = localDay();
   const built = useMemo(() => buildMarks(input, today), [input, today]);
   const rows = useMemo(() => siteRows(input.sites, built.marks), [input.sites, built.marks]);
@@ -89,8 +86,7 @@ function Body({ zoom, sample, open, scroller, setZoom }: BodyProps) {
   const go = (m: Mark) => m.open && open(m.open);
   return (
     <div className="tl-body">
-      {sample && <div className="tl-banner" role="note">Sample data: these sites and dates are made up. Sign in to see real deployments and Tuesday plans.</div>}
-      <Summary rows={rows} undated={built.undated.length} tuesdayOff={!sample && !tuesday?.enabled} />
+      <Summary rows={rows} undated={built.undated.length} tuesdayOff={!tuesday?.enabled} />
       {rows.length === 0 ? (
         <div className="empty tl-empty">
           <h2>No sites yet</h2>

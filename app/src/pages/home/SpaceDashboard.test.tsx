@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearQueries, mirror, setDataBackend, SIGNED_OUT } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
-import { unskipSignIn } from "../../shell/signInSkip";
 import { isoDay } from "./dash";
 import { SpaceDashboard } from "./SpaceDashboard";
 
@@ -33,7 +32,6 @@ function setup(tuesday: { enabled: boolean } | null) {
 beforeEach(() => {
   mirror.dispose();
   localStorage.clear();
-  unskipSignIn();
   clearQueries();
 });
 afterEach(() => {
