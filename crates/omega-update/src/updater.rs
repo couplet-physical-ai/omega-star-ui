@@ -9,6 +9,13 @@
 //! * Homebrew (`via: brew`, macOS): the fallback while signed out, or in a build without the feed.
 //!   Installing runs `brew upgrade --cask` (the bundle on disk is replaced), which ends in ready.
 //!
+//! Only release.yml's builds (the `release` channel, [`crate::provenance`]) check on a schedule,
+//! download in the background or show the pill, and only for a release that is newer by version
+//! *and* not older by commit. A `dev` build (CI, local) is never offered anything on its own: an
+//! explicit check only reports how it compares with the newest release (`lineage`), and
+//! [`Updater::install_anyway`] (Settings › Updates, behind a confirm) is the one way to replace
+//! it with the release.
+//!
 //! Nothing ever relaunches on its own: only the person's click on "Relaunch to Update"
 //! ([`Updater::restart`]) installs the staged feed update or starts brew's relaunch waiter.
 //! `updates.json` keeps the last check and a pending restart, so the next launch can say how
@@ -28,6 +35,7 @@ use serde_json::Value;
 
 use crate::brew::{self, BrewRunner, Source, CASK, FULL_TOKEN, TAP_REPO};
 use crate::feed::{Feed, FeedCheck, Offer};
+use crate::provenance::{self, may_offer, Ancestry, BuildInfo, Channel, Lineage, ReleaseProvenance};
 use crate::version::{is_newer, Version};
 
 /// The default restart target.
@@ -37,6 +45,7 @@ pub const RELEASE_URL_PREFIX: &str = "https://github.com/Exowatt-ExoDyne/omega-s
 
 pub const UNSUPPORTED: &str =
     "This build doesn't update itself (a development build): download the newest installer in Settings › Updates.";
+pub const DEV_OFF: &str = "This is a development build (not from release.yml), so it doesn't check, download or install updates on its own: Settings › Updates › Install release anyway replaces it with the release.";
 pub const NO_BREW: &str = "Homebrew isn't installed. Install it from https://brew.sh, then run the setup command.";
 pub const NOT_TAPPED: &str = "The Omega Star tap isn't set up. Use Set Up Updates, or run the setup command.";
 
@@ -182,6 +191,18 @@ pub struct UpdateStatus {
     pub log_file: String,
     pub setup_command: String,
     pub outcome: Option<Outcome>,
+    /// `release` (built by release.yml) or `dev` (CI, local): a dev build gets no automatic
+    /// checks, downloads or pill, only Install release anyway.
+    pub channel: Channel,
+    /// What this copy was built from: commit, its time, branch, CI run.
+    pub build: BuildInfo,
+    /// The latest release's commit relative to this build's (None: nothing offered yet).
+    pub lineage: Option<Lineage>,
+    /// The latest release's commit, when it (or GitHub) said.
+    pub latest_commit: Option<String>,
+    /// The person chose Install release anyway in this run: the release is offered whatever the
+    /// channel and lineage say.
+    pub overridden: bool,
 }
 
 #[derive(Clone)]
@@ -201,6 +222,8 @@ pub struct UpdaterConfig {
     pub notes: bool,
     /// The signed feed (None: a dev build; macOS falls back to Homebrew, elsewhere nothing).
     pub feed: Option<Arc<dyn Feed>>,
+    /// What this copy was built from (the app's build.rs stamp); its channel gates everything.
+    pub build: BuildInfo,
 }
 
 /// `updates.json`.
@@ -217,6 +240,8 @@ struct Saved {
     pending: Option<Pending>,
     via: Via,
     pub_date: Option<String>,
+    latest_commit: Option<String>,
+    latest_commit_time: Option<i64>,
 }
 
 /// Written just before a restart, settled by the next launch.
@@ -234,6 +259,8 @@ struct Inner {
     /// The version `st.notes` belongs to.
     notes_for: Option<String>,
     pending: Option<Pending>,
+    /// Where `st.latest` came from.
+    release: ReleaseProvenance,
 }
 
 type Sink = Arc<dyn Fn(&UpdateStatus) + Send + Sync>;
@@ -246,6 +273,7 @@ pub struct Updater {
     app_bundle: PathBuf,
     notes: bool,
     feed: Option<Arc<dyn Feed>>,
+    build: BuildInfo,
     brew_path: Option<PathBuf>,
     runner: Mutex<Option<BrewRunner>>,
     inner: Mutex<Inner>,
@@ -340,6 +368,16 @@ impl Updater {
         let current = cfg.current_version.trim().to_string();
         let latest = saved.latest.clone();
         let check_error = saved.failed_step == Some(FailedStep::Check);
+        let build = cfg.build.clone();
+        let release = ReleaseProvenance {
+            sha: saved.latest_commit.clone(),
+            commit_time: saved.latest_commit_time,
+            pub_date: saved.pub_date.clone(),
+        };
+        // Judged again against this build (the saved check may be from the copy before it).
+        let lineage =
+            latest.as_ref().filter(|l| !same_version(l, &current)).map(|_| provenance::lineage(&build, &release, None));
+        let dev = build.channel == Channel::Dev;
         let st = UpdateStatus {
             platform: cfg.platform,
             supported,
@@ -350,11 +388,14 @@ impl Updater {
             pub_date: saved.pub_date.clone(),
             current: current.clone(),
             source,
-            phase: ready_or_idle(installed.as_deref(), &current),
+            // brew installing a newer cask while this ran: ready. Never for a dev build.
+            phase: if dev { Phase::Idle } else { ready_or_idle(installed.as_deref(), &current) },
             installed,
             brew: brew_path.as_ref().map(|p| p.display().to_string()),
             tapped: prefix.as_deref().is_some_and(brew::tap_dir_exists),
-            available: latest.as_deref().is_some_and(|l| is_newer(l, &current)),
+            available: latest
+                .as_deref()
+                .is_some_and(|l| may_offer(&build, l, &current, lineage.unwrap_or(Lineage::Unknown), false)),
             release_url: latest.as_deref().map(release_url),
             notes: saved.notes.clone().filter(|_| saved.notes_for.is_some() && saved.notes_for == latest),
             latest,
@@ -368,6 +409,11 @@ impl Updater {
             log_file: cfg.log_file.display().to_string(),
             setup_command: brew::setup_command(),
             outcome: None,
+            channel: build.channel,
+            build: build.clone(),
+            lineage,
+            latest_commit: release.sha.clone(),
+            overridden: false,
         };
         let u = Updater {
             current,
@@ -377,21 +423,24 @@ impl Updater {
             app_bundle: cfg.app_bundle.unwrap_or_else(|| PathBuf::from(DEFAULT_APP_BUNDLE)),
             notes: cfg.notes,
             feed: cfg.feed,
+            build,
             brew_path,
             runner: Mutex::new(runner),
-            inner: Mutex::new(Inner { st, busy: false, notes_for: saved.notes_for, pending: None }),
+            inner: Mutex::new(Inner { st, busy: false, notes_for: saved.notes_for, pending: None, release }),
             sink: Mutex::new(None),
             log_lock: Mutex::new(()),
         };
         let s = u.status();
         u.log(format!(
-            "launch: Omega Star {} on {}; feed {}; source {}; brew {}; tapped {}",
+            "launch: Omega Star {} ({}) on {}; feed {}; source {}; brew {}; tapped {}{}",
             s.current,
+            u.build.describe(),
             s.platform.as_str(),
             if s.feed { "on" } else { "off" },
             s.source.as_str(),
             s.brew.as_deref().unwrap_or("not found"),
-            s.tapped
+            s.tapped,
+            if dev { "; a development build: no automatic checks, downloads or pill" } else { "" }
         ));
         u.settle(saved.pending);
         Arc::new(u)
@@ -403,6 +452,21 @@ impl Updater {
 
     pub fn supported(&self) -> bool {
         self.platform == Platform::Macos || self.feed.is_some()
+    }
+
+    /// Whether updates may happen without the person asking: a release build, or a dev build
+    /// after Install release anyway. False means no schedule, no background download, no pill.
+    pub fn automatic(&self) -> bool {
+        self.build.channel == Channel::Release || lock(&self.inner).st.overridden
+    }
+
+    pub fn build(&self) -> &BuildInfo {
+        &self.build
+    }
+
+    /// Where a release sits relative to this build (Settings › Updates' latest release).
+    pub fn lineage_of(&self, release: &ReleaseProvenance) -> Lineage {
+        provenance::lineage(&self.build, release, None)
     }
 
     /// Called with the status after every change (the window emits it as `updates`).
@@ -445,6 +509,10 @@ impl Updater {
         if !self.supported() {
             return self.refuse();
         }
+        if !self.automatic() {
+            self.log("install: a development build; not installing (Install release anyway does)");
+            return self.status();
+        }
         if self.status().via == Via::Feed {
             return self.stage().await;
         }
@@ -472,6 +540,9 @@ impl Updater {
     /// staged yet. Never installs and never relaunches.
     pub async fn stage(&self) -> UpdateStatus {
         let Some(feed) = self.feed.clone() else { return self.status() };
+        if !self.automatic() {
+            return self.status();
+        }
         let want = {
             let i = lock(&self.inner);
             let st = &i.st;
@@ -518,6 +589,56 @@ impl Updater {
         self.status()
     }
 
+    /// Install release anyway (Settings › Updates, after a confirm): replaces a dev build (or any
+    /// build) with the newest release whatever its version or commit. The feed is asked for the
+    /// newest release as if from 0.0.0 and it is downloaded and verified; signed out on a Mac,
+    /// Homebrew installs the cask (`brew install --cask --force`). Ends in ready, waiting for
+    /// Relaunch to Update: never relaunches.
+    pub async fn install_anyway(&self) -> UpdateStatus {
+        if !self.supported() {
+            return self.refuse();
+        }
+        self.change(|s| {
+            s.overridden = true;
+            s.snoozed = None;
+        });
+        self.log(format!(
+            "install anyway: replacing this build ({}) with the newest release, as asked",
+            self.build.describe()
+        ));
+        let mut brew = self.feed.is_none();
+        if let Some(feed) = self.feed.clone() {
+            let Some(busy) = self.begin(Phase::Checking, "Looking for the release…") else {
+                return self.status();
+            };
+            match feed.check_release().await {
+                Ok(FeedCheck::Offer(offer)) => {
+                    self.apply_feed(Some(offer));
+                    drop(busy);
+                    self.save();
+                    return self.stage().await;
+                }
+                Ok(FeedCheck::UpToDate) => self.fail(FailedStep::Check, "Omegastar has no release to install".into()),
+                Ok(FeedCheck::SignedOut) if self.platform == Platform::Macos => brew = true,
+                Ok(FeedCheck::SignedOut) => {
+                    self.fail(FailedStep::Check, "Sign in to Omegastar to install the release".into())
+                }
+                Err(e) => self.fail(FailedStep::Check, e),
+            }
+        }
+        if brew && self.platform == Platform::Macos {
+            let Some(_busy) = self.begin(Phase::Installing, "Installing the release with Homebrew…") else {
+                return self.status();
+            };
+            self.change(|s| s.via = Via::Brew);
+            if let Err(e) = self.setup_steps(false).await {
+                self.fail(FailedStep::Install, e);
+            }
+        }
+        self.save();
+        self.status()
+    }
+
     /// Remind Me Later: hides the prompt for the latest version until the next launch (or a
     /// newer version).
     pub fn snooze(&self) {
@@ -536,6 +657,9 @@ impl Updater {
     pub fn restart(&self, pid: u32) -> Result<Relaunch, String> {
         if !self.supported() {
             return Err(UNSUPPORTED.into());
+        }
+        if !self.automatic() {
+            return Err(DEV_OFF.into());
         }
         let (staged, to, phase) = {
             let i = lock(&self.inner);
@@ -613,6 +737,13 @@ impl Updater {
         loop {
             let Some(u) = me.upgrade() else { return };
             if !u.supported() {
+                return;
+            }
+            if !u.automatic() {
+                u.log(format!(
+                    "schedule: a development build ({}); no automatic checks or downloads",
+                    u.build.describe()
+                ));
                 return;
             }
             let (auto, hours) = policy();
@@ -723,6 +854,8 @@ impl Updater {
                 pending: i.pending.clone(),
                 via: i.st.via,
                 pub_date: i.st.pub_date.clone(),
+                latest_commit: i.release.sha.clone(),
+                latest_commit_time: i.release.commit_time,
             }
         };
         if let Err(e) = store(&self.data_dir, &saved) {
@@ -796,19 +929,26 @@ impl Updater {
     /// What the feed said: `None` is 204 (this copy is the newest).
     fn apply_feed(&self, offer: Option<Offer>) {
         let current = self.current.clone();
-        {
+        let release = offer.as_ref().map(Offer::provenance).unwrap_or_default();
+        let lineage = offer.as_ref().map(|_| provenance::lineage(&self.build, &release, None));
+        let refused = {
             let mut i = lock(&self.inner);
             let latest = offer.as_ref().map_or_else(|| current.clone(), |o| o.version.clone());
             if offer.is_some() {
                 i.notes_for = Some(latest.clone());
             }
+            i.release = release.clone();
             let st = &mut i.st;
+            st.lineage = lineage;
+            st.latest_commit = release.sha.clone();
+            let offered = offer.is_some()
+                && may_offer(&self.build, &latest, &current, lineage.unwrap_or(Lineage::Unknown), st.overridden);
             if st.staged.as_deref().is_some_and(|v| v != latest && offer.is_some()) {
                 st.staged = None;
             }
             st.via = Via::Feed;
             st.signed_out = false;
-            st.available = is_newer(&latest, &current);
+            st.available = offered;
             st.release_url = offer.as_ref().map(|o| release_url(&o.version));
             st.notes = offer.as_ref().and_then(|o| o.notes.clone());
             st.pub_date = offer.as_ref().and_then(|o| o.pub_date.clone());
@@ -820,9 +960,30 @@ impl Updater {
             if st.snoozed.as_deref().is_some_and(|s| is_newer(&latest, s)) {
                 st.snoozed = None;
             }
+            let refused = (offer.is_some() && !offered).then(|| latest.clone());
             st.latest = Some(latest);
+            refused
+        };
+        if let Some(v) = refused {
+            self.log(self.refusal(&v, &release, lineage));
         }
         self.emit();
+    }
+
+    /// The log line for a release that isn't offered to this build.
+    fn refusal(&self, version: &str, release: &ReleaseProvenance, lineage: Option<Lineage>) -> String {
+        let from = match (&release.sha, release.commit_time.and_then(provenance::rfc3339)) {
+            (Some(sha), Some(t)) => format!("commit {}, {t}", &sha[..sha.len().min(7)]),
+            (Some(sha), None) => format!("commit {}", &sha[..sha.len().min(7)]),
+            (None, _) => format!("published {}", release.pub_date.as_deref().unwrap_or("?")),
+        };
+        let why = match (self.build.channel, lineage) {
+            (Channel::Dev, _) => "a development build is never offered a release on its own",
+            (_, Some(Lineage::Older)) => "it is older than this build",
+            (_, Some(Lineage::Same)) => "it is this build's own commit",
+            _ => "it isn't a newer version",
+        };
+        format!("check: {version} ({from}) not offered to {}: {why}", self.build.describe())
     }
 
     /// The feed's download progress, as whole percents (so the sink isn't called for every chunk).
@@ -860,17 +1021,66 @@ impl Updater {
         };
         let out = self.run_logged(&runner, &["info", "--json=v2", "--cask", FULL_TOKEN], INFO_TIMEOUT).await?;
         let info = brew::parse_info(&out.stdout)?;
-        self.apply_info(&info, warning);
+        let (release, ancestry) = self.release_provenance(&runner, &info.version).await;
+        self.apply_info(&info, warning, release, ancestry);
         self.fetch_notes(&runner).await;
         Ok(())
     }
 
-    fn apply_info(&self, info: &brew::CaskInfo, warning: Option<String>) {
-        let current = self.current.clone();
+    /// The tag's commit (and how it relates to this build's) from GitHub with `gh`, when gh is
+    /// there (the same switch as the notes); unknown otherwise, and the version decides.
+    async fn release_provenance(&self, runner: &BrewRunner, version: &str) -> (ReleaseProvenance, Option<Ancestry>) {
+        let none = (ReleaseProvenance::default(), None);
+        if !self.notes {
+            return none;
+        }
+        let Some(gh) = runner.find_program("gh") else { return none };
+        let tag = format!("v{}", version.trim_start_matches('v'));
+        let commit = format!("repos/{TAP_REPO}/commits/{tag}");
+        let args = ["api", commit.as_str(), "--jq", ".sha + \" \" + .commit.committer.date"];
+        let mut release = ReleaseProvenance::default();
+        match runner.run_program(&gh, &args, NOTES_TIMEOUT).await {
+            Ok(out) if out.success() => {
+                let mut it = out.stdout.split_whitespace();
+                release.sha = provenance::hex_sha(it.next());
+                release.commit_time = it.next().and_then(provenance::parse_time);
+            }
+            Ok(out) => self.log(format!("provenance: gh api {commit}: {}", out.reason())),
+            Err(e) => self.log(format!("provenance: {e}")),
+        }
+        let Some(sha) = self.build.sha.as_deref() else { return (release, None) };
+        let compare = format!("repos/{TAP_REPO}/compare/{sha}...{tag}");
+        let ancestry = match runner.run_program(&gh, &["api", compare.as_str(), "--jq", ".status"], NOTES_TIMEOUT).await
         {
+            Ok(out) if out.success() => Ancestry::from_github(&out.stdout),
+            // This build's commit was never pushed (a local build): the times decide.
+            _ => None,
+        };
+        self.log(format!(
+            "provenance: {tag} is commit {} ({}); against this build: {ancestry:?}",
+            release.sha.as_deref().unwrap_or("?"),
+            release.commit_time.and_then(provenance::rfc3339).unwrap_or_else(|| "?".into())
+        ));
+        (release, ancestry)
+    }
+
+    fn apply_info(
+        &self,
+        info: &brew::CaskInfo,
+        warning: Option<String>,
+        release: ReleaseProvenance,
+        ancestry: Option<Ancestry>,
+    ) {
+        let current = self.current.clone();
+        let lineage = provenance::lineage(&self.build, &release, ancestry);
+        let refused = {
             let mut i = lock(&self.inner);
             let stale_notes = i.notes_for.as_deref() != Some(info.version.as_str());
+            i.release = release.clone();
             let st = &mut i.st;
+            let offered = may_offer(&self.build, &info.version, &current, lineage, st.overridden);
+            st.lineage = Some(lineage);
+            st.latest_commit = release.sha.clone();
             st.via = Via::Brew;
             st.staged = None;
             st.pub_date = None;
@@ -880,11 +1090,15 @@ impl Updater {
                 Some(v) => Source::Cask { version: v.clone() },
                 None => Source::Manual,
             };
-            st.available = is_newer(&info.version, &current);
+            st.available = offered;
             st.release_url = Some(release_url(&info.version));
             st.checked_at = Some(now_string());
             st.warning = warning;
-            st.phase = ready_or_idle(st.installed.as_deref(), &current);
+            st.phase = if self.build.channel == Channel::Dev && !st.overridden {
+                Phase::Idle
+            } else {
+                ready_or_idle(st.installed.as_deref(), &current)
+            };
             st.step = None;
             st.progress = None;
             if st.snoozed.as_deref().is_some_and(|s| is_newer(&info.version, s)) {
@@ -893,6 +1107,10 @@ impl Updater {
             if stale_notes {
                 st.notes = None;
             }
+            (is_newer(&info.version, &current) && !offered).then(|| info.version.clone())
+        };
+        if let Some(v) = refused {
+            self.log(self.refusal(&v, &release, Some(lineage)));
         }
         self.emit();
     }
@@ -949,7 +1167,8 @@ impl Updater {
     /// After brew succeeded: what's installed now decides ready (newer than this copy) or idle.
     async fn finish_install(&self, runner: &BrewRunner, need_newer: bool) -> Result<(), String> {
         let installed = runner.installed_version().await.ok_or("Homebrew finished, but omega-star isn't installed")?;
-        let newer = is_newer(&installed, &self.current);
+        // Install release anyway: whatever brew put there is what the person asked for.
+        let newer = is_newer(&installed, &self.current) || lock(&self.inner).st.overridden;
         self.log(format!("installed: omega-star {installed}{}", if newer { " (restart to use it)" } else { "" }));
         if need_newer && !newer {
             return Err(format!("Homebrew finished, but the installed version is still {installed}"));
@@ -1217,6 +1436,13 @@ mod tests {
             app_bundle: None,
             notes: false,
             feed: None,
+            build: BuildInfo::from_stamp(
+                Some("dev"),
+                Some("abcdef1234567890"),
+                Some("1791936000"),
+                Some("mvp"),
+                Some("42"),
+            ),
         });
         let v = serde_json::to_value(u.status()).unwrap();
         for k in [
@@ -1247,6 +1473,11 @@ mod tests {
             "logFile",
             "setupCommand",
             "outcome",
+            "channel",
+            "build",
+            "lineage",
+            "latestCommit",
+            "overridden",
         ] {
             assert!(v.get(k).is_some(), "missing {k} in {v}");
         }
@@ -1255,6 +1486,10 @@ mod tests {
         assert_eq!(v["phase"], "idle");
         assert_eq!(v["via"], "none");
         assert_eq!(v["supported"], false);
+        assert_eq!(v["channel"], "dev");
+        assert_eq!(v["build"]["sha"], "abcdef1234567890");
+        assert_eq!(v["build"]["committedAt"], "2026-10-14T00:00:00Z");
+        assert_eq!(v["build"]["branch"], "mvp");
         assert_eq!(release_url("v0.2.0"), "https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v0.2.0");
     }
 }

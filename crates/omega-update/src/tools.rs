@@ -6,7 +6,7 @@ use std::sync::Arc;
 use omega_mcp::{BoxFuture, Caller, Tool, ToolOutput, ToolProvider};
 use serde_json::{json, Value};
 
-use crate::updater::{Phase, UpdateStatus, Updater};
+use crate::updater::{Phase, UpdateStatus, Updater, DEV_OFF};
 
 pub struct UpdatesProvider {
     updater: Arc<Updater>,
@@ -35,6 +35,9 @@ async fn install(u: Arc<Updater>) -> ToolOutput {
             status_text(&before)
         ));
     }
+    if !u.automatic() {
+        return ToolOutput::error(format!("{DEV_OFF} Only the person can choose that: {}", status_text(&before)));
+    }
     if before.phase == Phase::Ready {
         return ToolOutput::json(&json!({
             "note": "The update is already downloaded (or installed); it takes effect when the person clicks Relaunch to Update.",
@@ -59,14 +62,14 @@ impl ToolProvider for UpdatesProvider {
         vec![
             Tool::new(
                 "omega_update_status",
-                "Omega Star's update status: this version (current), the newest release (latest, available, pubDate, notes) and where it came from (via: feed = Omegastar's signed feed, brew = the Homebrew tap on macOS), the feed's downloaded update waiting for a relaunch (staged), whether the feed check was skipped because nobody is signed in to Omegastar (signedOut), phase (idle, checking, installing, ready, restarting, failed), progress and step while downloading, error/failedStep/warning, checkedAt, how it was installed (source: cask, manual or unsupported), the log file and the Homebrew setup command.",
+                "Omega Star's update status: this version (current), the newest release (latest, available, pubDate, notes) and where it came from (via: feed = Omegastar's signed feed, brew = the Homebrew tap on macOS), the feed's downloaded update waiting for a relaunch (staged), whether the feed check was skipped because nobody is signed in to Omegastar (signedOut), phase (idle, checking, installing, ready, restarting, failed), progress and step while downloading, error/failedStep/warning, checkedAt, how it was installed (source: cask, manual or unsupported), the log file and the Homebrew setup command. Also what this copy was built from: channel (release = built by release.yml; dev = a CI or local build, which never checks, downloads or offers updates on its own), build (sha, commitTime, committedAt, branch, run), and how the latest release's commit compares with it (lineage: newer, older = this build is ahead of the release, same, unknown; latestCommit).",
                 json!({}),
                 &[],
                 false,
             ),
             Tool::new(
                 "omega_update_check",
-                "Check for a newer Omega Star: Omegastar's signed feed (as the signed-in person), or the Homebrew tap on macOS while nobody is signed in. Returns the update status; available is true when there is something newer. Changes nothing on disk (Omega Star downloads a feed update quietly afterwards on its own schedule).",
+                "Check for a newer Omega Star: Omegastar's signed feed (as the signed-in person), or the Homebrew tap on macOS while nobody is signed in. Returns the update status; available is true when there is something newer (by version, and not older by commit than this build). A dev build is never offered anything: the check only fills in latest and lineage. Changes nothing on disk (Omega Star downloads a feed update quietly afterwards on its own schedule).",
                 json!({}),
                 &[],
                 false,

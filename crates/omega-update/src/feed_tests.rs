@@ -1,5 +1,7 @@
 //! The updater over a scripted [`Feed`]: up to date (204), an offer that downloads, stages and
-//! waits for the click, a quiet 401, and a failed check that the next tick recovers from.
+//! waits for the click, a quiet 401, and a failed check that the next tick recovers from. Then
+//! provenance: a dev build is never offered anything on its own (only Install release anyway), and
+//! a release build is never offered a release cut from older code, whatever its version.
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -8,11 +10,25 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::feed::{Feed, FeedCheck, FeedFuture, Offer, Progress};
+use crate::provenance::{BuildInfo, Channel, Lineage};
 use crate::updater::{FailedStep, Phase, Platform, Relaunch, UpdateStatus, Updater, UpdaterConfig, Via, STATE_FILE};
+
+/// 2026-10-14T00:00:00Z: when the build under test was committed.
+const T: i64 = 1_791_936_000;
+const BUILD_SHA: &str = "1111111111111111111111111111111111111111";
+const REL_SHA: &str = "2222222222222222222222222222222222222222";
+
+fn stamp(channel: &str) -> BuildInfo {
+    BuildInfo::from_stamp(Some(channel), Some(BUILD_SHA), Some(&T.to_string()), Some("mvp"), Some("42"))
+}
 
 #[derive(Default)]
 struct Fake {
     checks: Mutex<VecDeque<Result<FeedCheck, String>>>,
+    /// check_release's answers (Install release anyway).
+    releases: Mutex<VecDeque<Result<FeedCheck, String>>>,
+    checked: AtomicUsize,
+    stages_run: AtomicUsize,
     stages: Mutex<VecDeque<Result<String, String>>>,
     installs: AtomicUsize,
     install_err: Mutex<Option<String>>,
@@ -26,11 +42,18 @@ impl Fake {
 
 impl Feed for Fake {
     fn check(&self) -> FeedFuture<'_, Result<FeedCheck, String>> {
+        self.checked.fetch_add(1, Ordering::SeqCst);
         let next = self.checks.lock().unwrap().pop_front().unwrap_or(Ok(FeedCheck::UpToDate));
         Box::pin(async move { next })
     }
 
+    fn check_release(&self) -> FeedFuture<'_, Result<FeedCheck, String>> {
+        let next = self.releases.lock().unwrap().pop_front().unwrap_or(Ok(FeedCheck::UpToDate));
+        Box::pin(async move { next })
+    }
+
     fn stage<'a>(&'a self, progress: Progress<'a>) -> FeedFuture<'a, Result<String, String>> {
+        self.stages_run.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move {
             for p in [None, Some(0.25), Some(0.5), Some(1.0)] {
                 progress(p);
@@ -51,6 +74,19 @@ fn offer(v: &str) -> FeedCheck {
         version: v.into(),
         notes: Some("Faster canvases. Settings › Updates.".into()),
         pub_date: Some("2026-10-20T18:00:00Z".into()),
+        commit: None,
+        commit_time: None,
+    })
+}
+
+/// An offer that says which commit it was built from.
+fn offer_from(v: &str, sha: &str, commit_time: i64) -> FeedCheck {
+    FeedCheck::Offer(Offer {
+        version: v.into(),
+        notes: None,
+        pub_date: Some("2026-10-20T18:00:00Z".into()),
+        commit: Some(sha.into()),
+        commit_time: Some(commit_time),
     })
 }
 
@@ -59,6 +95,16 @@ fn updater(
     current: &str,
     platform: Platform,
     feed: &Arc<Fake>,
+) -> (Arc<Updater>, Arc<Mutex<Vec<UpdateStatus>>>) {
+    built(dir, current, platform, feed, stamp("release"))
+}
+
+fn built(
+    dir: &Path,
+    current: &str,
+    platform: Platform,
+    feed: &Arc<Fake>,
+    build: BuildInfo,
 ) -> (Arc<Updater>, Arc<Mutex<Vec<UpdateStatus>>>) {
     let u = Updater::new(UpdaterConfig {
         current_version: current.into(),
@@ -69,6 +115,7 @@ fn updater(
         app_bundle: None,
         notes: false,
         feed: Some(feed.clone() as Arc<dyn Feed>),
+        build,
     });
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
@@ -251,9 +298,134 @@ async fn without_a_feed_linux_is_unsupported() {
         app_bundle: None,
         notes: false,
         feed: None,
+        build: stamp("release"),
     });
     let s = u.check().await;
     assert!(!s.supported && !s.feed);
     assert!(s.error.unwrap().contains("doesn't update itself"));
     assert!(u.restart(1).is_err());
+}
+
+// ---------- provenance ----------
+
+#[tokio::test]
+async fn a_dev_build_never_checks_downloads_or_shows_the_pill_on_its_own() {
+    let t = tempfile::tempdir().unwrap();
+    // The regression: a CI build of mvp still said 0.1.0, the feed offered v0.3.0 (cut from older
+    // code), and the app was replaced by it.
+    let feed = Fake::new(vec![Ok(offer_from("0.3.0", REL_SHA, T - 3 * 86_400))], vec![Ok("0.3.0".into())]);
+    let (u, _) = built(t.path(), "0.1.0", Platform::Macos, &feed, stamp("dev"));
+    let s = u.status();
+    assert_eq!((s.channel, s.overridden, s.available), (Channel::Dev, false, false));
+    assert!(!u.automatic());
+
+    // The schedule doesn't even check.
+    let run = tokio::spawn(Updater::run_schedule_with(
+        Arc::downgrade(&u),
+        || (true, 1),
+        Duration::ZERO,
+        Duration::from_millis(10),
+    ));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(run.is_finished(), "the schedule ends at once for a dev build");
+    assert_eq!(feed.checked.load(Ordering::SeqCst), 0);
+
+    // An explicit check (omega_update_check) says how it compares, and offers nothing.
+    let s = u.check().await;
+    assert_eq!((s.latest.as_deref(), s.lineage, s.available), (Some("0.3.0"), Some(Lineage::Older), false));
+    assert_eq!(s.latest_commit.as_deref(), Some(REL_SHA));
+    // Nothing downloads, installs or relaunches.
+    assert_eq!(u.stage().await.staged, None);
+    assert_eq!(u.install().await.phase, Phase::Idle);
+    assert_eq!(feed.stages_run.load(Ordering::SeqCst), 0);
+    assert!(u.restart(1).unwrap_err().contains("development build"));
+    assert_eq!(feed.installs.load(Ordering::SeqCst), 0);
+    let log = std::fs::read_to_string(t.path().join("update.log")).unwrap();
+    assert!(log.contains("a development build is never offered a release on its own"), "{log}");
+}
+
+#[tokio::test]
+async fn install_release_anyway_downloads_and_waits_for_the_click() {
+    let t = tempfile::tempdir().unwrap();
+    let feed = Fake::new(vec![], vec![Ok("0.3.0".into())]);
+    feed.releases.lock().unwrap().push_back(Ok(offer_from("0.3.0", REL_SHA, T - 86_400)));
+    // Ahead by version too (0.3.1 > 0.3.0): the feed's own check would say 204.
+    let (u, _) = built(t.path(), "0.3.1", Platform::Macos, &feed, stamp("dev"));
+    let s = u.install_anyway().await;
+    assert!(s.overridden);
+    assert_eq!((s.phase, s.staged.as_deref(), s.available), (Phase::Ready, Some("0.3.0"), true));
+    assert_eq!(s.lineage, Some(Lineage::Older));
+    assert_eq!(feed.installs.load(Ordering::SeqCst), 0, "never installs before the click");
+    assert_eq!(u.restart(7), Ok(Relaunch::Restart));
+    assert_eq!(feed.installs.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn install_release_anyway_says_when_there_is_none() {
+    let t = tempfile::tempdir().unwrap();
+    let feed = Fake::new(vec![], vec![]);
+    let (u, _) = built(t.path(), "0.3.1", Platform::Linux, &feed, stamp("dev"));
+    let s = u.install_anyway().await;
+    assert_eq!((s.phase, s.failed_step), (Phase::Failed, Some(FailedStep::Check)));
+    assert_eq!(s.error.as_deref(), Some("Omegastar has no release to install"));
+    feed.releases.lock().unwrap().push_back(Ok(FeedCheck::SignedOut));
+    let s = u.install_anyway().await;
+    assert_eq!(s.error.as_deref(), Some("Sign in to Omegastar to install the release"));
+}
+
+#[tokio::test]
+async fn a_release_build_is_never_offered_older_code() {
+    let t = tempfile::tempdir().unwrap();
+    let older = offer_from("0.3.1", REL_SHA, T - 60);
+    let same = offer_from("0.3.1", BUILD_SHA, T);
+    let newer = offer_from("0.3.1", REL_SHA, T + 60);
+    let feed = Fake::new(vec![Ok(older), Ok(same), Ok(newer)], vec![Ok("0.3.1".into())]);
+    let (u, _) = updater(t.path(), "0.3.0", Platform::Linux, &feed);
+    assert!(u.automatic());
+    let s = u.check().await;
+    assert_eq!((s.lineage, s.available), (Some(Lineage::Older), false));
+    assert_eq!(u.stage().await.staged, None, "not downloaded");
+    let s = u.check().await;
+    assert_eq!((s.lineage, s.available), (Some(Lineage::Same), false));
+    let s = u.check().await;
+    assert_eq!((s.lineage, s.available), (Some(Lineage::Newer), true));
+    assert_eq!(u.stage().await.staged.as_deref(), Some("0.3.1"));
+}
+
+#[tokio::test]
+async fn without_provenance_the_publish_date_decides() {
+    let t = tempfile::tempdir().unwrap();
+    let published = |d: &str| {
+        FeedCheck::Offer(Offer {
+            version: "0.4.0".into(),
+            notes: None,
+            pub_date: Some(d.into()),
+            commit: None,
+            commit_time: None,
+        })
+    };
+    // Published before this build's commit existed: older; after: the version decides.
+    let feed = Fake::new(vec![Ok(published("2026-10-10T00:00:00Z")), Ok(published("2026-10-20T00:00:00Z"))], vec![]);
+    let (u, _) = updater(t.path(), "0.3.0", Platform::Linux, &feed);
+    let s = u.check().await;
+    assert_eq!((s.lineage, s.available), (Some(Lineage::Older), false));
+    let s = u.check().await;
+    assert_eq!((s.lineage, s.available), (Some(Lineage::Unknown), true));
+}
+
+#[tokio::test]
+async fn a_saved_check_is_judged_again_for_this_build() {
+    let t = tempfile::tempdir().unwrap();
+    let feed = Fake::new(vec![Ok(offer_from("0.3.0", REL_SHA, T + 60))], vec![]);
+    let (u, _) = updater(t.path(), "0.2.0", Platform::Linux, &feed);
+    assert!(u.check().await.available);
+    drop(u);
+    // The same data dir under a dev build of 0.1.0: nothing to offer, no pill.
+    let (dev, _) = built(t.path(), "0.1.0", Platform::Linux, &feed, stamp("dev"));
+    let s = dev.status();
+    assert_eq!((s.latest.as_deref(), s.lineage, s.available), (Some("0.3.0"), Some(Lineage::Newer), false));
+    // And a release build made after that release's commit: older, not offered.
+    let late = BuildInfo::from_stamp(Some("release"), Some(BUILD_SHA), Some(&(T + 3600).to_string()), None, None);
+    let (rel, _) = built(t.path(), "0.2.0", Platform::Linux, &feed, late);
+    assert_eq!((rel.status().lineage, rel.status().available), (Some(Lineage::Older), false));
 }
