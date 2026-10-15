@@ -437,6 +437,11 @@ export const ACTIVITY_TYPES: Record<DashKind, string[]> = {
   generic: ["lot", "work_order", "serial", "ncr", "fault", "site", "commissioning", "installed_asset", "part"],
 };
 
+/** When the recent window has none of a dashboard's types, the newest of its main type fills in. */
+export const ACTIVITY_MAIN: Record<DashKind, string> = {
+  procurement: "lot", manufacturing: "work_order", deployment: "commissioning", operations: "fault", generic: "work_order",
+};
+
 /** Mirror types whose deltas mean new activity worth re-reading. */
 export const ACTIVITY_DEPS = ["lots", "work_orders", "ncrs", "faults", "sites", "commissionings", "installed_assets", "parts", "part_revisions", "stock_levels"];
 

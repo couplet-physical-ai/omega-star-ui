@@ -113,6 +113,9 @@ npm run tauri dev       # the desktop app
 npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (state stays in that browser)
 ```
 
+The production web app (<https://omegastar.exowatt.com/app/>, `npm run build:web`, deployed with
+`client/scripts/deploy-web.sh`) is a different build of the same code: see [`docs/web.md`](docs/web.md).
+
 `OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token),
 `OMEGA_STAR_MCP_PORT` moves the agent server off 4124, `OMEGA_STAR_SECRETS=memory` keeps keys in
 memory for the run (the OS keychain is never opened; set them with `omega_secret_set`), and

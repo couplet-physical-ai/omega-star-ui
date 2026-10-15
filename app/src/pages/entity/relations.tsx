@@ -57,6 +57,24 @@ function Rel<T extends Row>({ title, rows, cols, empty }: { title: string; rows:
   );
 }
 
+interface RelSpec {
+  title: string;
+  rows: readonly Row[];
+  cols: Col<never>[];
+  empty: string;
+}
+
+/** Relations with rows get a section each; the empty ones share one quiet line. */
+function Rels({ specs }: { specs: RelSpec[] }) {
+  const empty = specs.filter((r) => r.rows.length === 0);
+  return (
+    <>
+      {specs.filter((r) => r.rows.length > 0).map((r) => <Rel key={r.title} title={r.title} rows={r.rows} cols={r.cols as Col<Row>[]} empty={r.empty} />)}
+      {empty.length > 0 && <p className="ent-empty ent-none">None yet: {empty.map((r) => r.title).join(" · ")}</p>}
+    </>
+  );
+}
+
 const serialCols: Col<Serial>[] = [
   { label: "Serial", cell: (r) => <EntityChip type="serial" id={r.id} label={r.serial_no} /> },
   { label: "Status", cell: (r) => <StatusPill status={r.status} /> },
@@ -114,11 +132,15 @@ function SerialRelations({ row }: { row: Serial }) {
     <>
       <BuildTree serialId={row.id} />
       <WhereUsed serialId={row.id} />
-      <Rel title="Installed" rows={installs} cols={installedOfSerial} empty="Not installed at a site." />
-      <Rel title="Faults" rows={faults} cols={faultCols} empty="No open or recent faults." />
-      <Rel title="NCRs" rows={ncrs} cols={ncrCols} empty="No open or recent NCRs." />
-      <Rel title="Work orders" rows={wos} cols={workOrdersOfSerial} empty="No open or recent work orders." />
-      <Rel title="Commissioning" rows={cx} cols={commissioningOfSerial} empty="Not commissioned." />
+      <Rels
+        specs={[
+          { title: "Installed", rows: installs, cols: installedOfSerial as Col<never>[], empty: "Not installed at a site." },
+          { title: "Commissioning", rows: cx, cols: commissioningOfSerial as Col<never>[], empty: "Not commissioned." },
+          { title: "Faults", rows: faults, cols: faultCols as Col<never>[], empty: "No open or recent faults." },
+          { title: "NCRs", rows: ncrs, cols: ncrCols as Col<never>[], empty: "No open or recent NCRs." },
+          { title: "Work orders", rows: wos, cols: workOrdersOfSerial as Col<never>[], empty: "No open or recent work orders." },
+        ]}
+      />
       <SerialHistory serialId={row.id} />
     </>
   );

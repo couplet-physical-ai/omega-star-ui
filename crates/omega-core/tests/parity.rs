@@ -1,4 +1,4 @@
-//! Runs tests/fixtures/ops/*.json against the Rust ops. `app/src/omega/ops.parity.test.ts`
+//! Runs tests/fixtures/ops/*.json against the Rust ops. `client/app/src/omega/ops.parity.test.ts`
 //! runs the same files against ops.ts, so the two implementations can't drift.
 //!
 //! Fixture format:

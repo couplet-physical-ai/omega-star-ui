@@ -81,6 +81,18 @@ describe("SpaceDashboard", () => {
     expect(fake.calls.find((c) => c.path === "/tuesday/my-items")?.query).toEqual({ due_before: isoDay(Date.now(), 14) });
   });
 
+  it("fills recent activity with the newest of the main type when the recent window has none", async () => {
+    setup({ enabled: false });
+    const base = fake.onQuery!;
+    fake.onQuery = (path, q) =>
+      path === "/audit" && q?.entity_type === "commissioning"
+        ? { items: [{ seq: 2, id: "e2", action: "commissioning.created", entity_type: "commissioning", entity_id: "c1", payload: null, person_id: null, agent_id: null, occurred_at: now }] }
+        : base(path, q);
+    render(<SpaceDashboard space={{ id: "deployment", name: "Deploy" }} open={vi.fn()} />);
+    expect(await screen.findByText("created", { selector: ".dash-act-text", exact: false })).toBeTruthy();
+    expect(screen.queryByText("Nothing recent here.")).toBeNull();
+  });
+
   it("stays quiet when Tuesday is not on this server", async () => {
     setup(null);
     render(<SpaceDashboard space={{ id: "deployment", name: "Deployment" }} open={vi.fn()} />);

@@ -224,7 +224,7 @@ pub struct PageToolsSetArgs {
     tools: Vec<Value>,
 }
 
-/// The window's page tools (app/src/pages/tools.ts), served over MCP. Also says the bridge is up.
+/// The window's page tools (client/app/src/pages/tools.ts), served over MCP. Also says the bridge is up.
 #[tauri::command]
 pub fn page_tools_set(core: State<'_, Arc<Core>>, args: PageToolsSetArgs) -> usize {
     let n = core.page_tools.set_tools(&args.tools);

@@ -31,6 +31,7 @@ import {
   optString,
   readTab,
   writeTab,
+  type Args,
 } from "./toolKit";
 
 const PO = "procurement.orders";
@@ -55,9 +56,16 @@ function parseOrderStatus(v: unknown, name = "status"): OrderStatus {
   );
   if (hit) return hit;
   if (s === "cancelled" || s === "canceled") return "rejected";
-  throw new Error(
-    `${name} must be one of ${ALL_STATUSES.map((x) => `${x} (${STATUS_LABEL[x]})`).join(", ")}`,
-  );
+  throw new Error(name + " must be one of " + statusChoices());
+}
+
+const statusChoices = () => ALL_STATUSES.map((x) => x + " (" + STATUS_LABEL[x] + ")").join(", ");
+
+const str = (args: Args, k: string) => optString(args, k) ?? "";
+
+function newRequestOf(args: Args): NewRequest {
+  const [vendor, title, requester, project, notes] = ["vendor", "title", "requester", "project", "notes"].map((k) => str(args, k));
+  return { vendor, title, requester, needBy: str(args, "needBy").trim(), project, lines: parseLines(args.lines), notes };
 }
 
 function findOrder(orders: Order[], id: unknown): Order {
@@ -275,15 +283,7 @@ const ordersCreate: PageTool = {
   acts: true,
   kinds: [PO],
   async run(args, ctx) {
-    const req: NewRequest = {
-      vendor: optString(args, "vendor") ?? "",
-      title: optString(args, "title") ?? "",
-      requester: optString(args, "requester") ?? "",
-      needBy: (optString(args, "needBy") ?? "").trim(),
-      project: optString(args, "project") ?? "",
-      lines: parseLines(args.lines),
-      notes: optString(args, "notes") ?? "",
-    };
+    const req = newRequestOf(args);
     const errs = validateRequest(req);
     if (Object.keys(errs).length)
       throw new Error(Object.values(errs).join("; "));

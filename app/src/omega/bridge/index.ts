@@ -1,7 +1,7 @@
 // The page bridge, window side (docs/agents.md › The page bridge). Rust emits `page_request`
 // {id, op, args, tab}; we answer with invoke("page_response", {args: {id, ok, result?, error?}}).
 //
-// - op "tool": a page tool (app/src/pages/tools.ts) by name: {name, args}.
+// - op "tool": a page tool (client/app/src/pages/tools.ts) by name: {name, args}.
 // - any other op: one registered with registerPageOp. DOM ops (./dom.ts: snapshot, text,
 //   click, type, press, scroll, select, wait_for, screenshot) act on the target tab's pane in
 //   the stage, never the shell; Jev registers jev_observe / jev_act from ./jev.ts.

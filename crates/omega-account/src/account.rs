@@ -1,7 +1,7 @@
 //! The account: who is signed in to Omega Star, through Bingo.
 //!
 //! Signing in happens in a window of Bingo's own (the desktop app opens it; see
-//! app/src-tauri/src/account.rs): the person goes through Google SSO there, and the page hands back
+//! client/app/src-tauri/src/account.rs): the person goes through Google SSO there, and the page hands back
 //! a fresh read key it minted for this computer. [`Account::complete_sign_in`] checks that key
 //! against `/api/v1/me` before keeping anything, then stores it in the keychain (through
 //! [`KeyStore`], the `bingoKey` secret) and the profile in `account.json` beside the session.

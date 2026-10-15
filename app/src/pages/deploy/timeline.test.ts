@@ -4,6 +4,7 @@ import { sampleInput } from "../ops/sample";
 import { installed, item, link, ncr, NOW, site, STAMP } from "../ops/testRows";
 import {
   buildMarks,
+  clusterMarks,
   DAY,
   fmtDay,
   layoutRow,
@@ -110,6 +111,22 @@ describe("buildMarks", () => {
     const { marks } = buildMarks(sampleInput(NOW), localDay(new Date(NOW)));
     expect(marks.some((m) => m.plan)).toBe(true);
     expect(marks.some((m) => !m.plan)).toBe(true);
+  });
+});
+
+describe("clusterMarks", () => {
+  const pt = (id: string, day: string, p: Partial<Mark> = {}): Mark =>
+    ({ id, siteId: "s1", type: "install", plan: false, title: "Installed " + id, start: d(day), end: null, state: "done", status: "installed", owner: null, open: { kind: "x" }, ...p }) as Mark;
+
+  it("folds same-kind, same-state points on one day into one mark", () => {
+    const out = clusterMarks([pt("a", "2026-10-15"), pt("b", "2026-10-15"), pt("c", "2026-10-16"), pt("d", "2026-10-15", { state: "failed" })]);
+    expect(out.map((m) => [m.title, m.count ?? 1])).toEqual([["Install ×2", 2], ["Installed c", 1], ["Installed d", 1]]);
+    expect(out[0].open).toBeNull();
+  });
+
+  it("leaves ranges alone", () => {
+    const r = pt("r", "2026-10-01", { end: d("2026-10-20") });
+    expect(clusterMarks([r, { ...r, id: "r2" }])).toHaveLength(2);
   });
 });
 

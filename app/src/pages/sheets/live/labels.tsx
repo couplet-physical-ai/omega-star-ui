@@ -35,9 +35,12 @@ export function Tracking({ lotId, serialId }: { lotId: string | null; serialId: 
   return <span className="muted">untracked</span>;
 }
 
+/** A person's name, else their email's local part (some rows only have the email). */
+const personLabel = (p: { name?: string | null; email?: string | null } | null | undefined) => p?.name || p?.email?.split("@")[0] || undefined;
+
 /** A person's name, or an agent's (the person wins when both are set). */
 export function Who({ personId, agentId }: { personId: string | null; agentId?: string | null }) {
-  const person = useRow("people", personId)?.name;
+  const person = personLabel(useRow("people", personId));
   const agent = useRow("agents", agentId)?.name;
   const names = [agent, person].filter(Boolean).join(" for ");
   if (names) return <>{names}</>;

@@ -32,7 +32,7 @@ pub const SECRET_NAMES: [&str; 6] = [
     "omegastarKey",
     "siteEmsPassword",
     "siteEmsApiKey",
-    // The Bingo read key Settings › Account mints at sign-in (app/src-tauri/src/account.rs).
+    // The Bingo read key Settings › Account mints at sign-in (client/app/src-tauri/src/account.rs).
     "bingoKey",
 ];
 
