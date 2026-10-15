@@ -10,7 +10,7 @@ import { Icon } from "../../shell/Icon";
 import { openInWindow } from "../embed/embed";
 import type { PageProps } from "../types";
 import {
-  addGoal, appsFor, catalogSpace, editGoal, LIFECYCLE, lifecycles, normalizeGoals, otherApps, otherPages, OWNER_POOL,
+  addGoal, appsFor, catalogSpace, editGoal, goalLink, LIFECYCLE, lifecycles, normalizeGoals, otherApps, otherPages, OWNER_POOL,
   pagesFor, progress, removeGoal, ROBOTS, seedGoals, shortDate, SIM_BOXES, SO_FAR, toggleGoal, WHY_US,
   type GoalsDoc, type HomeLink,
 } from "./home";
@@ -77,7 +77,7 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
         {isDodo && <Robots />}
 
         <div className="home-grid">
-          <Goals goals={goals} empty={cs ? "No goals yet." : "What is this space for? Add a goal."} />
+          <Goals goals={goals} empty={cs ? "No goals yet." : "What is this space for? Add a goal."} onOpen={(kind, params) => open(params ? { kind, params } : { kind })} />
           <div className="home-side">
             {info && (
               <section className="card home-now">
@@ -259,7 +259,7 @@ function useGoals(spaceId: string, seed: string[]) {
   return { doc, update };
 }
 
-function Goals({ goals, empty }: { goals: ReturnType<typeof useGoals>; empty: string }) {
+function Goals({ goals, empty, onOpen }: { goals: ReturnType<typeof useGoals>; empty: string; onOpen(kind: string, params?: Record<string, string>): void }) {
   const { doc, update } = goals;
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -316,6 +316,12 @@ function Goals({ goals, empty }: { goals: ReturnType<typeof useGoals>; empty: st
                 <span className="home-goal-text" onDoubleClick={() => setEditing(g.id)}>
                   {g.text}
                 </span>
+              )}
+              {editing !== g.id && goalLink(g.text) && (
+                <button className="home-goal-link" onClick={() => onOpen(goalLink(g.text)!.kind, goalLink(g.text)!.params)}>
+                  {goalLink(g.text)!.label}
+                  <ArrowRight size={13} aria-hidden />
+                </button>
               )}
               <span className="home-goal-tools">
                 <button className="btn ghost icon" title="Rename" aria-label={`Rename ${g.text}`} onClick={() => setEditing(g.id)}>

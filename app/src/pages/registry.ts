@@ -16,6 +16,8 @@ const loaders: Record<string, () => Promise<Module>> = {
   "cad.viewer": () => import("./cad/CadViewer"),
   "orb.studio": () => import("./orb/OrbPage"),
   "deploy.timeline": () => import("./deploy/TimelinePage"),
+  "deploy.commission": () => import("./commission/CommissionPage"),
+  "deploy.sites": () => import("./commission/SitesPage"),
   "emu.twin": () => import("./embed/EmbedPage"),
   "emu.global": () => import("./embed/EmbedPage"),
   "ops.board": () => import("./ops/OpsBoard"),

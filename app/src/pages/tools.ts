@@ -15,6 +15,7 @@ import type { PageTool } from "./toolTypes";
 import { cadTools } from "./cad/tools";
 import { canvasTools } from "./canvas/tools";
 import { timelineTools } from "./deploy/tools";
+import { commissionTools, sitesTools } from "./commission/tools";
 import { homeTools } from "./home/tools";
 import { opsTools } from "./ops/tools";
 import { orbTools } from "./orb/tools";
@@ -23,6 +24,8 @@ import { sheetsTools } from "./sheets/tools";
 export const pageTools: PageTool[] = [
   ...sheetsTools,
   ...timelineTools,
+  ...commissionTools,
+  ...sitesTools,
   ...opsTools,
   ...homeTools,
   ...cadTools,

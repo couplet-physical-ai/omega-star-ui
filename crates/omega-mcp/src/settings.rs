@@ -83,7 +83,7 @@ impl ToolProvider for SettingsProvider {
         vec![
             Tool::new(
                 "omega_settings_get",
-                "Omega Star's settings: appearance (theme, density, reduceMotion, sidebarWidth), agent (lane, model, model names, gateway URL, maxTurns, pageContext), jev, mcp (enabled, port, announce), cloud (read-only), and which secrets are stored (secrets.<name>: true/false; values are never returned).",
+                "Omega Star's settings: appearance (theme, density, reduceMotion, sidebarWidth), agent (lane, model, model names, gateway URL, maxTurns, pageContext), jev, mcp (enabled, port, announce), omegastar (url), siteEms (url, auth, email, acceptSelfSigned), commission (mode, operator, gps), cloud (read-only), and which secrets are stored (secrets.<name>: true/false; values are never returned).",
                 json!({}),
                 &[],
                 false,
@@ -96,7 +96,7 @@ impl ToolProvider for SettingsProvider {
             },
             Tool::new(
                 "omega_secret_set",
-                "Store a secret in the OS keychain (or forget it with value null): gatewayKey (LiteLLM gateway), anthropicKey, jevKey (TypeSafe), cloudSession, cloudInstanceKey. Write-only: no tool returns secret values.",
+                "Store a secret in the OS keychain (or forget it with value null): gatewayKey (LiteLLM gateway), anthropicKey, jevKey (TypeSafe), cloudSession, cloudInstanceKey, omegastarKey (Omegastar os_… key), siteEmsPassword (the site login's password), siteEmsApiKey (a site exwk_… key). Write-only: no tool returns secret values.",
                 json!({
                     "name": { "type": "string", "enum": SECRET_NAMES },
                     "value": { "type": ["string", "null"], "description": "The secret, or null to forget it." },

@@ -9,6 +9,7 @@
 mod agent;
 mod bridge;
 mod commands;
+mod connections;
 mod secrets;
 mod tools;
 
@@ -132,7 +133,8 @@ impl Core {
         self.secrets.clone()
     }
 
-    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`).
+    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`,
+    /// `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`).
     pub fn secret(&self, name: &str) -> Option<String> {
         self.secrets.secret(name)
     }
@@ -338,6 +340,7 @@ pub fn run() {
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
             app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
             app.manage(core);
+            app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
@@ -375,6 +378,9 @@ pub fn run() {
             commands::driver_list,
             commands::driver_stop,
             commands::driver_resume,
+            connections::omegastar_request,
+            connections::site_ems_request,
+            connections::connections_reset,
             agent::agent_ask,
             agent::agent_stop,
             agent::agent_new_chat,

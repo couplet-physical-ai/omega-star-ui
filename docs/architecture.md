@@ -96,6 +96,9 @@ Page-specific Rust commands (not session ops):
 | `file_read` | `{path}` | bytes as base64, for pages that open local files the user picked |
 | `file_write` | `{path, base64}` | |
 | `mcp_info` | – | `{url, token}` so Settings can show how to connect an agent |
+| `omegastar_request` | `{method, path, body?}` | a call to Omegastar (see Connections) |
+| `site_ems_request` | `{method, path, body?}` | a call to the configured site's EMS (see Connections) |
+| `connections_reset` | – | forgets the cached site-EMS login |
 
 ## The bridge (`app/src/omega`)
 
@@ -132,6 +135,76 @@ Pages are web code (React + TypeScript). Heavy state (a sheet's cells, a model f
 the page's own storage (`app/src/omega/store.ts`, a keyed blob store: IndexedDB in the page,
 files under the app data dir later); `params` holds only small things like a file path or a
 camera.
+
+## Connections (Omegastar and a site's EMS)
+
+The Deployment space's Commission and Sites pages talk to two outside services. The webview can't
+call them itself (Omegastar sends no CORS headers, a site EMS is often `https://<ip>` with its own
+certificate, and keys stay in the keychain), so Rust carries the calls
+(`app/src-tauri/src/connections.rs`, pure helpers in `crates/omega-core/src/connect.rs`):
+
+| | Omegastar (system of record) | Site EMS (site-controller) |
+|---|---|---|
+| Settings | `omegastar.url` (default `https://omegastar.exowatt.com`) | `siteEms.url` (e.g. `https://203.0.113.17/site-api`), `siteEms.auth`, `siteEms.email`, `siteEms.acceptSelfSigned` |
+| Secret | `omegastarKey`, sent as `Authorization: Bearer` | `siteEmsPassword` (login), or `siteEmsApiKey` (`exwk_…`) as `X-API-Key` |
+| Login | – | `POST /api/v1/auth/login {email, password}` → `access_token`, cached in memory until `expires_at` (30 min if absent), signed in again once on a 401 |
+
+- Paths must start with `/api/v1/`. Methods are GET, POST, PUT, PATCH and DELETE.
+- Timeouts are 8 s to connect and 20 s overall.
+- Answers come back as `{status, body, contentType, ms}`.
+- Failures come back as `{status, code, message, hint, body?, ms}`:
+  - From Omegastar's `{error: {code, message, hint}}`, or from FastAPI's `detail` (a string, an
+    object, or a 422 list).
+  - Transport failures get the codes `timeout`, `tls`, `unreachable` and `network`, each with a
+    hint for that service.
+  - A missing URL or key gives `not_configured`.
+- Logs show the method, the path, the status and the time, never headers, bodies or keys.
+- `acceptSelfSigned` uses a separate client for that host only, and that client follows no
+  redirects.
+- In the browser fallback these calls fail with `needs_desktop`; the pages then run in demo mode.
+
+`commission.mode` is `auto | demo | live`. Auto means live once the desktop app has both URLs and
+keys, otherwise demo. `commission.operator` is shown for the scan; Omegastar records the key's
+actor as the operator. `commission.gps {lat, lon}` is the default position for desktops without
+location services.
+
+### Commission and Sites (`app/src/pages/commission/`)
+
+**`deploy.commission`** runs one scan as a stepper (`flow.ts`, a pure state machine).
+
+| Step | Call |
+|---|---|
+| Parse | `p3Qr.ts`: `exowatt://p3-v<maj>-<min>-<patch>-<yyyymmdd>-<SERIAL>`, offline |
+| Resolve | `GET /api/v1/p3/resolve?qr=` → `exowatt.p3-provisioning/v1` |
+| Locate | browser geolocation (sent as source `phone`), else Settings › default position (`manual`), else none (GPS-FIX stays open) |
+| Record scan | `POST /api/v1/provisionings/{id}/scan {qr, gps, device: {kind: "desktop", id, app}}` (Omegastar records the key's actor as the operator) |
+| Enroll | site EMS `GET /api/v1/enrollments/capabilities` (checks the site, protocol and contract first), then `POST /api/v1/enrollments` with the scanned doc → `exowatt.p3-enrollment-result/v1` |
+| Link back | `POST /api/v1/provisionings/{id}/enrolled` with that result, then `GET /api/v1/commissionings/{id}` and `GET /api/v1/provisionings/{id}` for the checklist and status |
+
+- Every step is safe to repeat. A failed step shows the server's message and hint, and offers
+  Retry from that step.
+- The site controller sends errors as FastAPI `detail` text. `explainSiteError` (`flow.ts`) names
+  the common ones: `endpoint_taken`, `wrong_site`, `unsupported_contract`,
+  `outside_site_network`, `system_id_taken`, `enrolled_as_other` and `ems_unavailable`. Each
+  gets a hint saying what to change and where.
+- "Step through" pauses before each call.
+- Runs persist per tab in the page store (`deploy.commission/<tabId>`): the current run and the
+  last 20.
+- The Payload disclosure shows every call as sent and received.
+- The camera button uses `getUserMedia` and the bundled `jsqr` (WKWebView has no
+  `BarcodeDetector`).
+- `app/src-tauri/Info.plist` carries the camera and location usage strings.
+
+**`deploy.sites`** lists `GET /api/v1/sites`, then a site's `GET /api/v1/provisionings?site_id=`
+(serials and functional locations fill in serial, slot and module). It has status and Sim/Real
+filters and a row per unit with its `qr.svg` label. "Commission this unit" opens Commission with
+`params.qr`.
+
+**Demo mode** (`demo.ts`) is an in-browser Omegastar and site EMS built from the PLAN.md
+examples, scenario `p3-qr-sim`. It has two sites and eight P3-QRSIM units, and each unit shows
+one path: clean, already enrolled, a timeout that a Retry clears, a 409 `endpoint_taken`, retired,
+PLC offline, wrong site, and unknown. Its state lives in localStorage
+`omega.commission.demo.v1`, and the page wears a Demo badge.
 
 ## MCP server
 

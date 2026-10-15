@@ -37,7 +37,8 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 
 `app/src/omega/settings.ts` is the shape (Rust mirrors it in `omega-core/src/settings.rs`,
 stored as `settings.json` next to `session.json`). Secrets (`gatewayKey`, `anthropicKey`,
-`jevKey`, `cloudSession`, `cloudInstanceKey`) go to the OS keychain (`keyring` crate:
+`jevKey`, `cloudSession`, `cloudInstanceKey`, and for the Commission page `omegastarKey`,
+`siteEmsPassword`, `siteEmsApiKey`) go to the OS keychain (`keyring` crate:
 Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). They are never
 returned, only `secrets.<name>: bool`. The browser fallback keeps them in memory only.
 
@@ -67,7 +68,9 @@ port), `mcp.announce` goes to the tracker, and `appearance` reaches the window t
 `settings` event (`app/src/shell/appearance.ts` applies it). No keychain (a headless Linux box
 without Secret Service): secrets are kept in memory for the run, with a warning in the log, and
 `omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
-maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535; URLs http(s).
+maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535,
+commission.gps.lat −90–90 and lon −180–180; URLs http(s). Nullable settings (`siteEms.url`,
+`siteEms.email`, `commission.operator`, `commission.gps.*`) take `null` or `""` to clear.
 In the browser fallback settings live in localStorage (`omega-star.settings.v1`).
 
 ## The page bridge (window side)
@@ -103,6 +106,24 @@ op `tool`, which may run a CLI) and fails fast if the window's bridge hasn't sta
   pending autosaves); pages reload with `useStoreReload(key, fn)` from `omega/storeEvents.ts`
   (changes from other windows arrive over a BroadcastChannel). The contract is
   `app/src/pages/toolTypes.ts`; the list `app/src/pages/tools.ts`.
+
+### Commission and Sites tools
+
+From `app/src/pages/commission/tools.ts`. They use the same flow as the page, against the same
+connections; in demo mode they use the demo servers. Every result says `mode: "demo" | "live"`.
+
+| Tool | Acts | Does |
+|---|---|---|
+| `commission_scan_qr {qr, tab?, stepThrough?}` | yes | runs a scan in a Commission tab (opening one if needed) and returns the report: outcome, each step's status and summary, the failed step's `{code, message, hint}`, the ids and the checklist |
+| `commission_continue {tab?, single?}` | yes | carries on the tab's run: retries the failed step (once its hint is dealt with) or takes the next step of a step-through run |
+| `commission_status {tab?}` | no | the mode and what live still needs, the current run and recent ones, the demo samples |
+| `sites_list` | no | the sites with their EMS site ids |
+| `sites_list_provisionings {site, status?, units?}` | no | a site's units (`units`: all, sim or real): serial, slot, endpoint, contract, status, last scan, EMS system, QR |
+| `sites_commission_unit {provisioningId \| serial, site?}` | yes | opens Commission with that unit's QR filled in, for a person to run |
+
+The pages label their controls (`aria-label`s on Commission, Camera, Retry from <step>, Step
+through, each sample, each unit row and "Commission <serial>"), so `page_snapshot` and Jev can
+drive them as well.
 
 ## Drivers (who is driving)
 

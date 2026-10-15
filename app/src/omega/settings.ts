@@ -1,5 +1,5 @@
 // Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-// server, Copper Cloud). Rust owns them (settings.json beside session.json); secrets never come
+// server, Copper Cloud, and the Omegastar / site-EMS connections the Commission page uses). Rust owns them (settings.json beside session.json); secrets never come
 // back, only whether they are set. Same shape over MCP: omega_settings_get / omega_settings_set.
 
 export type Theme = "system" | "light" | "dark";
@@ -7,7 +7,19 @@ export type Density = "comfortable" | "compact";
 export type ModelTier = "haiku" | "sonnet" | "opus";
 /** Where model access comes from: an OpenAI-compatible gateway (LiteLLM), an Anthropic API key, or keys from Copper Cloud. */
 export type Lane = "gateway" | "anthropic" | "cloud";
-export type SecretName = "gatewayKey" | "anthropicKey" | "jevKey" | "cloudSession" | "cloudInstanceKey";
+export type SecretName =
+  | "gatewayKey"
+  | "anthropicKey"
+  | "jevKey"
+  | "cloudSession"
+  | "cloudInstanceKey"
+  | "omegastarKey"
+  | "siteEmsPassword"
+  | "siteEmsApiKey";
+/** How the site-EMS is signed in to: email + the siteEmsPassword secret, or the siteEmsApiKey secret (exwk_…) as X-API-Key. */
+export type SiteAuth = "password" | "apiKey";
+/** auto: live when Omegastar and the site-EMS are set up (desktop only), else the built-in demo. */
+export type CommissionMode = "auto" | "demo" | "live";
 
 export interface Settings {
   version: 1;
@@ -37,6 +49,23 @@ export interface Settings {
     enabled: boolean;
     port: number; // 4124 (falls back up to +10)
     announce: boolean; // show the driver pill/ring for outside agents
+  };
+  /** Omegastar, the system of record (key: the omegastarKey secret, sent as a Bearer). */
+  omegastar: {
+    url: string; // default https://omegastar.exowatt.com
+  };
+  /** The site EMS (site-controller) units are enrolled in, e.g. https://203.0.113.17/site-api. */
+  siteEms: {
+    url: string | null;
+    auth: SiteAuth;
+    email: string | null; // the site login (auth: password)
+    acceptSelfSigned: boolean; // accept that host's self-signed certificate (redirects not followed)
+  };
+  /** One-scan commissioning (Deployment › Commission). */
+  commission: {
+    mode: CommissionMode;
+    operator: string | null; // recorded as the scan's operator (an email)
+    gps: { lat: number | null; lon: number | null }; // a default position for machines without location services
   };
   cloud: {
     /** Read-only from the UI's point of view: set by pairing. */
@@ -69,18 +98,32 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   jev: { enabled: true, endpoint: "https://api.typesafe.ai/v1/systemone", model: "jev-latest", maxActions: 60, maxSeconds: 180 },
   mcp: { enabled: true, port: 4124, announce: true },
+  omegastar: { url: "https://omegastar.exowatt.com" },
+  siteEms: { url: null, auth: "password", email: null, acceptSelfSigned: false },
+  commission: { mode: "auto", operator: null, gps: { lat: null, lon: null } },
   cloud: { url: null, fingerprint: null, account: null },
-  secrets: { gatewayKey: false, anthropicKey: false, jevKey: false, cloudSession: false, cloudInstanceKey: false },
+  secrets: {
+    gatewayKey: false,
+    anthropicKey: false,
+    jevKey: false,
+    cloudSession: false,
+    cloudInstanceKey: false,
+    omegastarKey: false,
+    siteEmsPassword: false,
+    siteEmsApiKey: false,
+  },
 };
 
 // ---------- validation (mirrors crates/omega-core/src/settings.rs: patch_schema / apply_patch) ----------
 
+/** `nullable`: null (or "" for strings) clears it, as Rust's `"type": [..., "null"]`. */
 type Leaf =
   | { type: "enum"; values: readonly string[] }
   | { type: "int"; min: number; max: number }
+  | { type: "num"; min: number; max: number; nullable?: boolean }
   | { type: "bool" }
-  | { type: "text" }
-  | { type: "url" };
+  | { type: "text"; nullable?: boolean }
+  | { type: "url"; nullable?: boolean };
 type Shape = { [k: string]: Leaf | Shape };
 
 const tiers: Shape = { haiku: { type: "text" }, sonnet: { type: "text" }, opus: { type: "text" } };
@@ -113,9 +156,35 @@ export const SETTINGS_SHAPE: Shape = {
     port: { type: "int", min: 1024, max: 65535 },
     announce: { type: "bool" },
   },
+  omegastar: {
+    url: { type: "url" },
+  },
+  siteEms: {
+    url: { type: "url", nullable: true },
+    auth: { type: "enum", values: ["password", "apiKey"] },
+    email: { type: "text", nullable: true },
+    acceptSelfSigned: { type: "bool" },
+  },
+  commission: {
+    mode: { type: "enum", values: ["auto", "demo", "live"] },
+    operator: { type: "text", nullable: true },
+    gps: {
+      lat: { type: "num", min: -90, max: 90, nullable: true },
+      lon: { type: "num", min: -180, max: 180, nullable: true },
+    },
+  },
 };
 
-export const SECRET_NAMES: SecretName[] = ["gatewayKey", "anthropicKey", "jevKey", "cloudSession", "cloudInstanceKey"];
+export const SECRET_NAMES: SecretName[] = [
+  "gatewayKey",
+  "anthropicKey",
+  "jevKey",
+  "cloudSession",
+  "cloudInstanceKey",
+  "omegastarKey",
+  "siteEmsPassword",
+  "siteEmsApiKey",
+];
 
 // No group in SETTINGS_SHAPE has a key called "type".
 const isLeaf = (s: Leaf | Shape): s is Leaf => typeof (s as Leaf).type === "string";
@@ -138,6 +207,10 @@ function check(shape: Shape, v: unknown, path: string, problems: string[]): Reco
       out[k] = check(s, val, p, problems);
       continue;
     }
+    if ("nullable" in s && s.nullable && (val === null || (s.type !== "num" && typeof val === "string" && !val.trim()))) {
+      out[k] = null;
+      continue;
+    }
     switch (s.type) {
       case "bool":
         if (typeof val !== "boolean") problems.push(`${p}: expected true or false`);
@@ -146,6 +219,10 @@ function check(shape: Shape, v: unknown, path: string, problems: string[]): Reco
       case "int":
         if (typeof val !== "number" || !Number.isFinite(val)) problems.push(`${p}: expected a number`);
         else out[k] = Math.min(s.max, Math.max(s.min, Math.round(val)));
+        break;
+      case "num":
+        if (typeof val !== "number" || !Number.isFinite(val)) problems.push(`${p}: expected a number`);
+        else out[k] = Math.min(s.max, Math.max(s.min, val));
         break;
       default: {
         if (typeof val !== "string") {
