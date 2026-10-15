@@ -158,7 +158,7 @@ const tab = omega.tab;                              // in a page: its own tab (v
 In a plain browser (`npm run dev:web`, or a page deployed to `*.apps.exowatt.com`) the bridge
 falls back to an in-page implementation of the same ops kept in `localStorage`, so the whole
 shell and every page run without Tauri. `tool_run` and file access report "needs the desktop
-app" there.
+app" there. The production web app at `omegastar.exowatt.com/app/` is described in [`web.md`](web.md).
 
 ## Pages
 
