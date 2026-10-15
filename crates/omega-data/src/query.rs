@@ -21,8 +21,10 @@ pub const MAX_BYTES: usize = 64 << 20;
 /// Invalidated by any delta (a path that names no known type, e.g. `/search`).
 const ANY: &str = "*";
 
-/// Types the sync feed can name (mirrored, plus `touched` on-demand types).
+/// Types the sync feed names: mirrored (in `upserts`/`removed`) and touched-only (docs/guides/sync.md).
 pub const KNOWN_TYPES: &[&str] = &[
+    "people",
+    "agents",
     "parts",
     "part_revisions",
     "bom_lines",
@@ -32,8 +34,6 @@ pub const KNOWN_TYPES: &[&str] = &[
     "qualifications",
     "sites",
     "functional_locations",
-    "people",
-    "agents",
     "stock_levels",
     "lots",
     "work_orders",
@@ -43,9 +43,7 @@ pub const KNOWN_TYPES: &[&str] = &[
     "ncrs",
     "ems_links",
     "documents",
-    "tuesday_links",
     "serials",
-    "genealogy_edges",
     "genealogy_events",
     "stock_moves",
     "scans",
@@ -113,10 +111,9 @@ pub fn deps(path: &str) -> Vec<String> {
     for seg in path.split('/').filter(|s| !s.is_empty()) {
         let snake = seg.replace('-', "_");
         let extra: &[&str] = match snake.as_str() {
-            "genealogy" => &["genealogy_events", "genealogy_edges", "serials"],
+            "genealogy" => &["genealogy_events", "serials"],
             "traveler" => &["step_executions", "measurements"],
             "stock" => &["stock_levels", "stock_moves"],
-            "tuesday" | "tuesday_item" | "tuesday_links" => &["tuesday_links"],
             s if KNOWN_TYPES.contains(&s) => &[],
             _ => continue,
         };
@@ -345,7 +342,7 @@ mod tests {
         assert_eq!(deps("/lots/0190/serials"), vec!["lots", "serials"]);
         assert_eq!(
             deps("/serials/abc/genealogy"),
-            vec!["genealogy_edges", "genealogy_events", "serials"]
+            vec!["genealogy_events", "serials"]
         );
         assert_eq!(deps("/stock-moves"), vec!["stock_moves"]);
         assert_eq!(deps("/search"), vec!["*"]);
