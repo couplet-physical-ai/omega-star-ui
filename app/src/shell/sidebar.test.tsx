@@ -41,7 +41,7 @@ describe("Sidebar", () => {
     const { session, actions, nav } = setup();
     const sm = nav.querySelector(".side-foot .spaces-manager")!;
     expect(sm.getAttribute("aria-label")).toBe("Spaces Manager");
-    const rows = [...sm.querySelectorAll(".space-row:not(.add)")];
+    const rows = [...sm.querySelectorAll(".space-row")];
     expect(rows.map((r) => r.textContent)).toEqual(session.spaces.map((s) => s.name));
     expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(session.spaces.map((_, i) => String(i === 0)));
     expect(rows[0].querySelector("svg")).toBeTruthy(); // the space's icon, not a number
@@ -49,8 +49,9 @@ describe("Sidebar", () => {
     expect(nav.textContent).not.toMatch(/\b0\d\b/); // no "01", "02"… anywhere in the column
     fireEvent.click(rows[2]);
     expect(actions.call).toHaveBeenLastCalledWith("space_select", { id: session.spaces[2].id });
-    fireEvent.click(within(sm as HTMLElement).getByRole("button", { name: "New space" }));
-    expect(actions.newSpace).toHaveBeenCalled();
+    // Spaces come from the catalog: no New space.
+    expect(within(sm as HTMLElement).queryByText("New space")).toBeNull();
+    expect(sm.querySelectorAll(".space-row")).toHaveLength(session.spaces.length);
     // Names wrap instead of being cut short with an ellipsis.
     const at = sidebarCss.indexOf(".tab.space-row .tt {");
     const rule = sidebarCss.slice(at, sidebarCss.indexOf("}", at));
