@@ -337,7 +337,11 @@ function SiteStrip({
             <li key={s.site}>
               <span className="gl-site-id">{s.site}</span>
               <span>{siteLiveLine(s)}</span>
-              {s.headline && <span className="gl-site-policy muted">{s.headline}</span>}
+              {(s.phrase ?? s.headline) && (
+                <span className="gl-site-policy" title={s.headline ?? undefined}>
+                  Policy: {s.phrase ?? s.headline}
+                </span>
+              )}
               {s.systems.length > 0 && (
                 <span className="gl-site-units">
                   {s.systems.map((id) => (

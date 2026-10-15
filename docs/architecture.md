@@ -255,7 +255,7 @@ times read from the capture). Nothing has a route of its own; it is summed up in
 |---|---|
 | The P3 lifecycle rail: planned, built, shipped, installed, commissioned, online | `GET /serials?part_id=` for the parts named in `catalog/feeds.json › p3Parts`, `GET /commissionings` (complete), `GET /ems-links` (active), `GET /installed-assets` (site). A complete commissioning with an active EMS link is Online; without one, Commissioned; otherwise the serial status decides (in_build counts as Planned, tested as Built; returned and retired are off the rail) |
 | What feeds Omega Star | `GET /audit/head`, then `GET /audit?after_seq=` read back from the head 200 rows at a time (five pages at once) until an hour is covered, at most 25 pages; `GET /agents` for names. `catalog/feeds.json` lists the workstreams and the rules that put an audit row in one: the first rule whose agent matches and whose other tests hold (entity types; any of site code prefix, scenario prefix, code prefix). `is-deployment-sim` is split: rows at an `X04R1-WIR-` site, with a `wiring-bench` scenario or an `X04R1-` code are Wiring as code; its connections Cable schedule; its stock moves Logistics; the rest Construction. Health: active under 15 min, idle under 2 h, quiet after |
-| Site live (one line per reachable site EMS) | `/systems/status` (units online, kW, average SOC) and `/site/power-flow` (the policy headline); each unit opens the Unit page. Units whose EMS link points at a site no controller here answers for are counted in one quiet line |
+| Site live (one line per reachable site EMS) | `/systems/status` (units online, kW, average SOC) and `/site/power-flow` (the policy decision in a few words, from its active rule or warm-up state; the full headline on hover); each unit opens the Unit page. Units whose EMS link points at a site no controller here answers for are counted in one quiet line |
 | Needs attention (at most three lines) | `GET /faults?status=open` and `acknowledged`, units Installed but not commissioned, `GET /connections` without a cable part |
 
 ### Unit (`app/src/pages/unit/`)
@@ -279,14 +279,29 @@ times read from the capture). Nothing has a route of its own; it is summed up in
   data from the controller)"), tiles (PCU, output, storage, each `HiveNN_*` hive, controller, plant
   sensors) whose raw signals open in a table with readable labels, and power and battery sparklines
   kept in memory for about six minutes.
+- **Words** come from the PLC's enums in `catalog/nebula_v1.json`, copied from the site-controller's
+  `nebula_v1/plc_tags.json` (a test compares them when that file is on the machine): `machine_status`
+  (SystemStatus), `ModeActual` ("Charging thermal storage while generating, 17.7 kW") and
+  `ModeSubState`, each hive's `State`, and the engine's `PCU_Engine_ControlState` (diagnostics
+  telemetry; `/metrics` `engine_status` is never filled for nebula, so an absent state reads "engine
+  state not reported", never "off").
+- **Illustrative values**: the simulator leaves hive az/el/state, engine telemetry and alarms at 0;
+  the `exodyne-ems-day` driver writes them, derived from sim power, SOC and the sun. The hive and
+  engine tiles of a unit the driver drives say "illustrative (sim driver)": the units listed in its
+  `driver-state.json` (dev proxy), else, where that file can't be read, the units on
+  `site-exodyne-local`, the only site it drives.
 - **Log**, newest first, filterable by source, read again every 30 s: Omega Star (serial audit,
   faults, scans, measurements, commissioning checklist), EMS (`/alarms?system_id=`, `/events` for this
-  system, `/logs?system_id=`), wiring (faults on the unit's slot from a wiring scenario) and commands.
+  system, `/logs?system_id=`), wiring (faults on the unit's slot from a wiring scenario), commands, and
+  the sim driver's journal (`/__dev/simlog`: each command it sent with its reason, and its scripted
+  misaims, trips and resets).
   `/logs` needs a key with `can_view_logs`; without one the page says so.
 
 ### The dev proxy (`app/devProxy.ts`, dev server only)
 
-`OMEGA_DEV_PROXY=1 npm run dev` mounts a middleware on the dev server: `/__dev/status` (on, the
+`OMEGA_DEV_PROXY=1 npm run dev` mounts a middleware on the dev server: `/__dev/simlog?system_id=` and
+`/__dev/sim/state` (the exodyne-ems-day driver's `events.jsonl` and `driver-state.json`, read-only,
+from `OMEGA_DEV_SIM_DIR`, default `~/projects/exodyne/.scratch/ems-day`), `/__dev/status` (on, the
 Omegastar host, the reachable ems_site_ids; never a key), `/__dev/omegastar/*` → the loopback
 Omegastar's `/api/v1/*`, `/__dev/ems/<ems_site_id>/*` → that site EMS's `/api/v1/*`. It reads
 `~/.config/exodyne/*.env` (KEY=VALUE, never executed): Omegastar from the file whose `OMEGASTAR_URL`
