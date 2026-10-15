@@ -10,7 +10,8 @@ import {
 import {
   bomCols, byFind, commissioningCols, faultCols, installedCols, lotCols, ncrCols, revisionCols, stockCols, usedInCols, without, workOrderCols,
 } from "./cols";
-import { AffectedUnits, BuildTree, SerialHistory, WhereUsed } from "./Genealogy";
+import { AffectedUnits, BuildTree, WhereUsed } from "./Genealogy";
+import { SerialTimeline } from "./SerialTimeline";
 import type { EntityType } from "./kinds";
 import { EntityChip, QueryTable, RefTable, Section, StatusPill, when, type Col } from "./parts";
 
@@ -141,7 +142,7 @@ function SerialRelations({ row }: { row: Serial }) {
           { title: "Work orders", rows: wos, cols: workOrdersOfSerial as Col<never>[], empty: "No open or recent work orders." },
         ]}
       />
-      <SerialHistory serialId={row.id} />
+      <SerialTimeline serialId={row.id} />
     </>
   );
 }

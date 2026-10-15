@@ -11,6 +11,7 @@ import {
   openDeepLink,
   openEntity,
   parseDeepLink,
+  webEntityLink,
 } from "./deepLink";
 
 const tauri = vi.hoisted(() => ({ emit: null as ((e: { payload: unknown }) => void) | null, queued: [] as string[] }));
@@ -68,6 +69,17 @@ describe("parseDeepLink", () => {
     // The longest link we take still fits deep_link.rs's limit.
     expect(`omegastar://canvas/join/${TOKEN}`.length).toBeLessThan(MAX_LINK);
   });
+  it("keeps a known anchor (#timeline) and drops any other fragment", () => {
+    expect(parseDeepLink(`omegastar://open/serial/${ID}#timeline`)).toEqual({ kind: "entity", type: "serial", id: ID, at: "timeline" });
+    expect(parseDeepLink(`omegastar://open/serial/${ID}/?from=card#TimeLine`)).toEqual({ kind: "entity", type: "serial", id: ID, at: "timeline" });
+    expect(parseDeepLink(`omegastar://open/serial/${ID}#activity`)).not.toHaveProperty("at");
+  });
+  it("reads the web app's /app/e/{type}/{id} path, with its anchor", () => {
+    expect(webEntityLink({ pathname: `/app/e/serial/${ID}`, hash: "#timeline" })).toEqual({ kind: "entity", type: "serial", id: ID, at: "timeline" });
+    expect(webEntityLink({ pathname: `/app/e/ncr/${ID}/`, hash: "" })).toEqual({ kind: "entity", type: "ncr", id: ID });
+    expect(webEntityLink({ pathname: "/app/", hash: "#timeline" })).toBeNull();
+    expect(webEntityLink({ pathname: `/app/e/blob/${ID}`, hash: "" })).toBeNull();
+  });
   it("ignores non-strings", () => {
     for (const v of [null, undefined, 42, {}, [`omegastar://open/ncr/${ID}`]]) expect(parseDeepLink(v)).toBeNull();
   });
@@ -105,6 +117,17 @@ describe("opening a link", () => {
     // The site tab lives in another space: the link opens here, where you are.
     await openEntity(session(), call, { type: "site", id: ID });
     expect(call).toHaveBeenCalledWith("tab_open", { page: { kind: "os.entity", params: { type: "site", id: ID } }, space: "operations" });
+  });
+});
+
+describe("anchored links", () => {
+  it("open a new tab with the anchor, or point the existing tab at it", async () => {
+    const call = vi.fn(async (_op: string, _args: unknown) => null);
+    await openEntity(session(), call, { type: "serial", id: ID, at: "timeline" });
+    expect(call).toHaveBeenCalledWith("tab_open", { page: { kind: "os.entity", params: { type: "serial", id: ID, at: "timeline" } }, space: "operations" });
+    call.mockClear();
+    await openEntity(session(), call, { type: "ncr", id: ID, at: "timeline" });
+    expect(call.mock.calls).toEqual([["tab_select", { id: "t-ncr" }], ["tab_update", { id: "t-ncr", params: { at: "timeline" } }]]);
   });
 });
 

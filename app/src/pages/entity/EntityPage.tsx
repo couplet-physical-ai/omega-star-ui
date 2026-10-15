@@ -1,10 +1,12 @@
 // os.entity: one Omegastar record (params {type, id}). Mirrored types render from the mirror
 // on the first frame; serials (and rows that left the mirror) come from a cached GET.
-// Header, key fields, relations that open more entity tabs, Tuesday, and the audit trail.
+// Header, key fields, relations that open more entity tabs, Tuesday, and the audit trail. A serial
+// also gets its lifecycle rail and timeline (params.at "timeline" scrolls to it, for #timeline links).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Gauge, Link as LinkIcon } from "lucide-react";
 import { useOsStatus, type Row } from "../../omega/data";
+import { useUnitState } from "../../omega/data/operating";
 import { isLinkable } from "../../omega/tuesday";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
 import type { PageProps } from "../types";
@@ -16,12 +18,15 @@ import { Finder } from "./Finder";
 import { openFromPage } from "./open";
 import { EntityNav, Fields, KindIcon, StatusPill, useEntityNav } from "./parts";
 import { emsUrlOf } from "./ems";
+import { LifecycleRail } from "./LifecycleRail";
 import { RELATIONS } from "./relations";
+import { TIMELINE_ANCHOR } from "./SerialTimeline";
+import { TrailProvider } from "./trail";
 import { useEntity } from "./useEntity";
 import "./entity.css";
 
 export default function EntityPage(props: PageProps) {
-  const { type, id } = props.tab.page.params ?? {};
+  const { type, id, at } = props.tab.page.params ?? {};
   const { open, setParams } = props;
   const spaceId = props.space.id;
   const nav = useMemo(
@@ -32,12 +37,14 @@ export default function EntityPage(props: PageProps) {
     [open, spaceId],
   );
   const valid = isEntityType(type) && !!id;
+  // A #timeline link asked to show the trail: scroll once, then forget it (so a revisit doesn't jump).
+  const focused = useCallback(() => setParams({ at: "" }), [setParams]);
   return (
     <div className="page ent-page">
       <EntityNav.Provider value={nav}>
         <SignInGate skeleton={<div className="page-pad"><GateSkeleton rows={10} /></div>}>
           {valid ? (
-            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} />
+            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} focus={at === TIMELINE_ANCHOR} onFocused={focused} />
           ) : (
             <Finder pick={(t, i) => setParams({ type: t, id: i })} />
           )}
@@ -63,14 +70,24 @@ interface ViewProps {
   id: string;
   title: string;
   setTitle(t: string): void;
+  /** Scroll to the serial's timeline once it is there. */
+  focus: boolean;
+  onFocused(): void;
 }
 
-function EntityView({ type, id, title, setTitle }: ViewProps) {
+function EntityView({ type, id, title, setTitle, focus, onFocused }: ViewProps) {
   const e = useEntity(type, id);
   const d = describe(type, e.row);
   useEffect(() => {
     if (d.code && d.code !== title) setTitle(d.code);
   }, [d.code, title, setTitle]);
+  if (e.row && type === "serial") {
+    return (
+      <TrailProvider serialId={id} focus={focus} onFocused={onFocused}>
+        <EntityBody type={type} id={id} row={e.row} />
+      </TrailProvider>
+    );
+  }
   if (e.row) return <EntityBody type={type} id={id} row={e.row} />;
   if (e.loading) return <div className="page-pad"><GateSkeleton rows={10} /></div>;
   const gone = e.error?.status === 404;
@@ -87,6 +104,7 @@ function EntityBody({ type, id, row }: { type: EntityType; id: string; row: Row 
       <Header type={type} id={id} code={d.code} title={d.title} status={d.status} ems={emsUrlOf(type, row)} />
       <div className="ent-grid">
         <div className="ent-main">
+          {type === "serial" && <LifecycleRail serialId={id} status={d.status} />}
           <section className="ent-section ent-details" aria-label="Details">
             <Fields fields={fieldsOf(type, row)} />
             {text && <p className="ent-desc">{text}</p>}
@@ -116,8 +134,16 @@ interface HeaderProps {
   ems: string | null;
 }
 
-function Header({ type, id, code, title, status, ems }: HeaderProps) {
+/** A serial shows where the unit stands (Operating, Commissioning, else its status) and whether EMS reads it. */
+function useShownStatus(type: EntityType, id: string, status: string | null) {
+  const serial = type === "serial";
+  const unit = useUnitState(serial ? id : null, serial ? status : null);
+  return serial ? { status: unit.state ?? status, online: unit.online } : { status, online: false };
+}
+
+function Header({ type, id, code, title, status: own, ems }: HeaderProps) {
   const serverUrl = useOsStatus().serverUrl;
+  const { status, online } = useShownStatus(type, id, own);
   const nav = useEntityNav();
   const def = ENTITIES[type];
   return (
@@ -136,6 +162,11 @@ function Header({ type, id, code, title, status, ems }: HeaderProps) {
         </h1>
       </div>
       <span className="spacer" />
+      {online && (
+        <span className="ent-ems-on" title="EMS-ONLINE passed and the EMS link is active">
+          <i aria-hidden /> EMS online
+        </span>
+      )}
       {ems && (
         <button type="button" className="btn ghost" onClick={() => nav.openUrl(ems)} title={ems}>
           <Gauge /> EMS

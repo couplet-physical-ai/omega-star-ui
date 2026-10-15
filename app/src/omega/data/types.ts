@@ -70,7 +70,9 @@ export interface Lot extends Stamped {
   status: LotStatus;
   attrs: Record<string, Json>;
 }
-export type SerialStatus = "planned" | "in_build" | "built" | "tested" | "shipped" | "installed" | "returned" | "retired";
+/** `in_transit`, `in_deployment` and `operating` arrive with the server's 0026 (PR #21); older servers never send them. */
+export type SerialStatus =
+  | "planned" | "in_build" | "built" | "tested" | "shipped" | "in_transit" | "in_deployment" | "installed" | "operating" | "returned" | "retired";
 /** Not mirrored: query `/serials` on demand (invalidated by `touched.serials`). */
 export interface Serial extends Stamped {
   id: Id;
@@ -273,13 +275,42 @@ export interface Person extends Stamped {
   source: PersonSource;
   synced_at: Iso | null;
 }
-export type AgentKind = "llm" | "robot" | "gateway" | "oauth_client" | "service";
+export type AgentKind = "llm" | "robot" | "gateway" | "oauth_client" | "service" | "sim";
 export interface Agent extends Stamped {
   id: Id;
   name: string;
   kind: AgentKind;
   owner_person_id: Id | null;
   meta: Record<string, Json>;
+}
+
+// ---- genealogy: GET /serials/{id}/history ----
+/** Who did it: a person, an agent ("sim" when the agent is a simulator), or the system. */
+export interface HistoryActor {
+  kind: "person" | "agent" | "sim" | "system";
+  id: Id | null;
+  name: string | null;
+  /** The person an agent acted for. */
+  on_behalf_of: string | null;
+}
+export interface HistoryProvenance {
+  source: string | null;
+  scenario: string | null;
+}
+/**
+ * One thing that happened to a serial. `key_id`, `actor` and `provenance` are newer (D4): an
+ * older server omits them, so readers fall back to `person_id` / `agent_id`.
+ */
+export interface HistoryItem {
+  at: Iso;
+  kind: string;
+  title: string;
+  ref: { kind: string; id: Id; code: string; title: string };
+  person_id?: Id | null;
+  agent_id?: Id | null;
+  key_id?: Id | null;
+  actor?: HistoryActor | null;
+  provenance?: HistoryProvenance | null;
 }
 
 /** Document metadata (blob store); the bytes are fetched on demand. */
