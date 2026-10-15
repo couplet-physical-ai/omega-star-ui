@@ -621,9 +621,12 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
 
         let tools = reg.tools();
         let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, ["omega_update_status", "omega_update_check", "omega_update_install"]);
+        assert_eq!(
+            names,
+            ["omega_update_status", "omega_update_check", "omega_update_install", "omega_update_setup", "omega_update_snooze"]
+        );
         let acts: Vec<bool> = tools.iter().map(|t| t.acts).collect();
-        assert_eq!(acts, [false, false, true]);
+        assert_eq!(acts, [false, false, true, true, true]);
         assert!(tools.iter().all(|t| t.input_schema["properties"]["reason"].is_object()));
         let install = reg.tool("omega_update_install").unwrap();
         assert!(install.description.contains("Relaunch to Update"));
@@ -654,6 +657,13 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         let again = reg.call("omega_update_install", json!({}), &caller()).await;
         assert!(!again.is_error);
         assert!(again.first_text().unwrap().contains("Relaunch to Update"));
+
+        // Remind Me Later, then show it again.
+        let sn = reg.call("omega_update_snooze", json!({"on": true}), &caller()).await;
+        assert_eq!(body(&sn)["snoozed"], "0.2.0");
+        let un = reg.call("omega_update_snooze", json!({"on": false}), &caller()).await;
+        assert_eq!(body(&un)["snoozed"], Value::Null);
+        assert!(reg.call("omega_update_snooze", json!({}), &caller()).await.is_error);
     }
 
     #[tokio::test]
@@ -667,5 +677,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert!(out.first_text().unwrap().contains("\"supported\":false"));
         let ck = reg.call("omega_update_check", json!({}), &caller()).await;
         assert_eq!(body(&ck)["error"], UNSUPPORTED);
+        let setup = reg.call("omega_update_setup", json!({}), &caller()).await;
+        assert!(setup.is_error, "Homebrew setup is macOS only");
     }
 }

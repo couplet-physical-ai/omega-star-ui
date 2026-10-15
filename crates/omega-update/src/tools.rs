@@ -1,5 +1,9 @@
-//! Updates over MCP: `omega_update_status`, `omega_update_check` and `omega_update_install`.
-//! There is deliberately no restart tool: relaunching is the person's own click.
+//! Updates over MCP: `omega_update_status`, `omega_update_check`, `omega_update_install`,
+//! `omega_update_setup` (Homebrew) and `omega_update_snooze` (Remind Me Later). The same calls as
+//! Settings › Updates and the pill: a check that finds a feed update downloads it in the
+//! background, as Check now does. There is deliberately no restart tool: relaunching is the
+//! person's own click. (The app adds `omega_update_latest` and `omega_update_download_installer`,
+//! which need its HTTP client: app/src-tauri/src/app_tools.rs.)
 
 use std::sync::Arc;
 
@@ -66,7 +70,7 @@ impl ToolProvider for UpdatesProvider {
             ),
             Tool::new(
                 "omega_update_check",
-                "Check for a newer Omega Star: Omegastar's signed feed (as the signed-in person), or the Homebrew tap on macOS while nobody is signed in. Returns the update status; available is true when there is something newer. Changes nothing on disk (Omega Star downloads a feed update quietly afterwards on its own schedule).",
+                "Check for a newer Omega Star now (Settings › Updates › Check now): Omegastar's signed feed (as the signed-in person), or the Homebrew tap on macOS while nobody is signed in. Returns the update status; available is true when there is something newer. As Check now, a feed update it finds is then downloaded and verified in the background (follow it with omega_update_status: phase installing, then ready with staged); nothing is installed or relaunched.",
                 json!({}),
                 &[],
                 false,
@@ -78,15 +82,53 @@ impl ToolProvider for UpdatesProvider {
                 &[],
                 true,
             ),
+            Tool::new(
+                "omega_update_setup",
+                "macOS: switch a copy installed by hand (a dmg or a dev build) to the Homebrew cask so it can update itself (brew tap, then brew install --cask --force omega-star), as Settings › Updates › Set Up Updates does. Refused on other systems (they update from the signed feed). Never relaunches. Can take minutes.",
+                json!({}),
+                &[],
+                true,
+            ),
+            Tool::new(
+                "omega_update_snooze",
+                "Remind Me Later (on: true) hides the update pill for the newest version until the next launch or a newer version; on: false shows it again. Returns the update status (snoozed).",
+                json!({ "on": { "type": "boolean", "description": "true: Remind Me Later; false: show the pill again." } }),
+                &["on"],
+                true,
+            ),
         ]
     }
 
-    fn call<'a>(&'a self, name: &'a str, _args: Value, _caller: &'a Caller) -> Option<BoxFuture<'a, ToolOutput>> {
+    fn call<'a>(&'a self, name: &'a str, args: Value, _caller: &'a Caller) -> Option<BoxFuture<'a, ToolOutput>> {
         let u = self.updater.clone();
         match name {
             "omega_update_status" => Some(Box::pin(async move { ToolOutput::json(&status_json(&u.status())) })),
-            "omega_update_check" => Some(Box::pin(async move { ToolOutput::json(&status_json(&u.check().await)) })),
+            "omega_update_check" => Some(Box::pin(async move {
+                let s = u.check().await;
+                // As Check now (update_check): a feed offer downloads in the background.
+                let bg = u.clone();
+                tokio::spawn(async move { bg.stage().await });
+                ToolOutput::json(&status_json(&s))
+            })),
             "omega_update_install" => Some(Box::pin(install(u))),
+            "omega_update_setup" => Some(Box::pin(async move {
+                if u.status().platform != crate::updater::Platform::Macos {
+                    return ToolOutput::error("Homebrew setup is for macOS; elsewhere Omega Star updates from Omegastar's signed feed.");
+                }
+                let s = u.setup().await;
+                if s.phase == Phase::Failed {
+                    return ToolOutput::error(format!("Setting up updates failed: {}", status_text(&s)));
+                }
+                ToolOutput::json(&status_json(&s))
+            })),
+            "omega_update_snooze" => Some(Box::pin(async move {
+                match args.get("on").and_then(Value::as_bool) {
+                    Some(true) => u.snooze(),
+                    Some(false) => u.unsnooze(),
+                    None => return ToolOutput::error("give on: true (Remind Me Later) or false (show it again)"),
+                }
+                ToolOutput::json(&status_json(&u.status()))
+            })),
             _ => None,
         }
     }
