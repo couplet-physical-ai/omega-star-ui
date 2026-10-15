@@ -10,3 +10,14 @@
 .settings-nav button.on { color: var(--ink); background: var(--hover, rgba(127, 127, 127, 0.12)); font-weight: 600; }
 .settings-section { overflow: auto; padding-right: 4px; }
 .settings-section > h3:first-child { margin-top: 4px; }
+
+/* Settings › Connections */
+.cx .cx-mode { margin-top: -2px; }
+.cx .cx-mode b { color: var(--ink); font-weight: 600; }
+.cx .cx-indent { margin-top: -4px; }
+.cx .cx-coords { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; }
+.cx .cx-coord { display: grid; gap: 3px; min-width: 0; }
+.cx .cx-coord label { font-size: var(--fs-xs); color: var(--ink-2); width: auto; }
+.cx .cx-coord .field { width: 100%; }
+.cx .cx-test { margin: -2px 0 8px; }
+.cx .cx-hint { display: block; margin-top: 2px; color: var(--ink-2); }

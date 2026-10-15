@@ -9,6 +9,7 @@
 mod agent;
 mod bridge;
 mod commands;
+mod connections;
 mod secrets;
 mod tools;
 
@@ -58,7 +59,7 @@ impl Core {
         }
         let settings_store = SettingsStore::in_dir(&dir);
         let settings = settings_store.load();
-        let secrets: Arc<dyn Secrets> = Arc::new(secrets::KeychainSecrets::open());
+        let secrets = secrets_store();
         let bridge = Arc::new(bridge::WindowBridge::new(app.clone()));
         let page_tools = Arc::new(PageToolsProvider::new(bridge.clone()));
         Arc::new_cyclic(|me: &Weak<Core>| {
@@ -132,7 +133,8 @@ impl Core {
         self.secrets.clone()
     }
 
-    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`).
+    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`,
+    /// `omegastarKey`, `siteEmsPassword`, `siteEmsApiKey`).
     pub fn secret(&self, name: &str) -> Option<String> {
         self.secrets.secret(name)
     }
@@ -272,6 +274,28 @@ fn data_dir(app: &AppHandle) -> PathBuf {
     app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("omega-star"))
 }
 
+/// `OMEGA_STAR_SECRETS=memory` (tests, a throwaway profile, a scripted run on a machine whose
+/// keychain must not be touched): secrets live in memory for this run and the OS keychain is
+/// never opened, not even probed. Otherwise the keychain (memory only when there is none).
+fn secrets_store() -> Arc<dyn Secrets> {
+    if secrets_in_memory(std::env::var("OMEGA_STAR_SECRETS").ok().as_deref()) {
+        tracing::info!("secrets: in memory for this run (OMEGA_STAR_SECRETS=memory); the OS keychain isn't opened");
+        return Arc::new(omega_core::settings::MemorySecrets::default());
+    }
+    Arc::new(secrets::KeychainSecrets::open())
+}
+
+fn secrets_in_memory(v: Option<&str>) -> bool {
+    v.is_some_and(|v| v.trim().eq_ignore_ascii_case("memory"))
+}
+
+/// `OMEGA_STAR_BACKGROUND=1` (scripted runs next to someone's work): start without taking
+/// focus. The app activates at launch only when no other app is active, and the main window
+/// opens unfocused (behind the active app's windows on macOS).
+fn background_launch(v: Option<&str>) -> bool {
+    v.is_some_and(|v| v.trim() == "1")
+}
+
 /// `OMEGA_STAR_MCP_PORT` overrides Settings › mcp.port.
 fn mcp_port(s: &Settings) -> u16 {
     std::env::var("OMEGA_STAR_MCP_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(s.mcp.port)
@@ -327,9 +351,16 @@ pub fn run() {
         )
         .try_init();
 
-    let app = tauri::Builder::default()
+    let background = background_launch(std::env::var("OMEGA_STAR_BACKGROUND").ok().as_deref());
+    if background {
+        tracing::info!("launch: in the background (OMEGA_STAR_BACKGROUND=1); the window opens unfocused");
+    }
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!background);
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let dir = data_dir(&handle);
             std::fs::create_dir_all(&dir)?;
@@ -338,10 +369,14 @@ pub fn run() {
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
             app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
             app.manage(core);
+            app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
-            if let Some(config) = config {
+            if let Some(mut config) = config {
+                if background {
+                    config.focus = false;
+                }
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
             }
             Ok(())
@@ -375,6 +410,9 @@ pub fn run() {
             commands::driver_list,
             commands::driver_stop,
             commands::driver_resume,
+            connections::omegastar_request,
+            connections::site_ems_request,
+            connections::connections_reset,
             agent::agent_ask,
             agent::agent_stop,
             agent::agent_new_chat,
@@ -403,4 +441,17 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{background_launch, secrets_in_memory};
+
+    #[test]
+    fn env_overrides() {
+        assert!(secrets_in_memory(Some("memory")) && secrets_in_memory(Some(" Memory ")));
+        assert!(!secrets_in_memory(None) && !secrets_in_memory(Some("")) && !secrets_in_memory(Some("keychain")));
+        assert!(background_launch(Some("1")));
+        assert!(!background_launch(None) && !background_launch(Some("0")) && !background_launch(Some("yes")));
+    }
 }

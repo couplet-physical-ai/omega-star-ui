@@ -8,7 +8,7 @@ import { agentApi } from "./api";
 import "./agent.css";
 
 /** A write-only key field: never shows the key; "Saved · replace" and Clear once one is stored. */
-export function SecretField({ label, name, saved }: { label: string; name: SecretName; saved: boolean }) {
+export function SecretField({ label, name, saved, placeholder = "Paste a key" }: { label: string; name: SecretName; saved: boolean; placeholder?: string }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export function SecretField({ label, name, saved }: { label: string; name: Secre
           type="password"
           autoComplete="off"
           spellCheck={false}
-          placeholder={saved ? "Saved · replace" : "Paste a key"}
+          placeholder={saved ? "Saved · replace" : placeholder}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && value.trim() && save(value.trim())}

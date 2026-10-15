@@ -1,5 +1,5 @@
 //! Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
-//! server, Copper Cloud). Mirrors `app/src/omega/settings.ts` exactly (camelCase JSON, the same
+//! server, Copper Cloud, and the Omegastar / site-EMS connections the Commission page uses). Mirrors `app/src/omega/settings.ts` exactly (camelCase JSON, the same
 //! defaults and limits), stored as `settings.json` beside `session.json`.
 //!
 //! * [`Settings::apply_patch`] is `settings_set`: a deep merge where unknown keys are refused,
@@ -24,7 +24,16 @@ use crate::store::write_atomic;
 pub const SETTINGS_FILE: &str = "settings.json";
 
 /// The secrets settings know about (stored in the keychain, never returned).
-pub const SECRET_NAMES: [&str; 5] = ["gatewayKey", "anthropicKey", "jevKey", "cloudSession", "cloudInstanceKey"];
+pub const SECRET_NAMES: [&str; 8] = [
+    "gatewayKey",
+    "anthropicKey",
+    "jevKey",
+    "cloudSession",
+    "cloudInstanceKey",
+    "omegastarKey",
+    "siteEmsPassword",
+    "siteEmsApiKey",
+];
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -56,6 +65,26 @@ pub enum Lane {
     Gateway,
     Anthropic,
     Cloud,
+}
+
+/// How the site-EMS is signed in to.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SiteAuth {
+    /// POST {url}/api/v1/auth/login with `email` + the `siteEmsPassword` secret → a bearer token.
+    Password,
+    /// The `siteEmsApiKey` secret (an `exwk_…` key) sent as `X-API-Key`.
+    ApiKey,
+}
+
+/// Where the Commission page's calls go: `auto` is live when both connections are set up, else
+/// the built-in demo (simulated Omegastar + site-EMS, scenario p3-qr-sim).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CommissionMode {
+    Auto,
+    Demo,
+    Live,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -125,6 +154,39 @@ pub struct McpSettings {
     pub announce: bool,
 }
 
+/// Omegastar, ExoDyne's system of record (key: the `omegastarKey` secret, sent as a Bearer).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct OmegastarSettings {
+    pub url: String,
+}
+
+/// A site's EMS (site-controller), e.g. `https://203.0.113.17/site-api`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteEmsSettings {
+    pub url: Option<String>,
+    pub auth: SiteAuth,
+    /// The site login (with `auth: password`).
+    pub email: Option<String>,
+    /// Accept a self-signed certificate from this one host (redirects are never followed).
+    pub accept_self_signed: bool,
+}
+
+/// A manual position for machines without location services (lat/lon in degrees).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct GpsDefault {
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CommissionSettings {
+    pub mode: CommissionMode,
+    /// Recorded as the scan's operator (an email).
+    pub operator: Option<String>,
+    pub gps: GpsDefault,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct CloudAccount {
     pub email: String,
@@ -146,6 +208,9 @@ pub struct SecretFlags {
     pub jev_key: bool,
     pub cloud_session: bool,
     pub cloud_instance_key: bool,
+    pub omegastar_key: bool,
+    pub site_ems_password: bool,
+    pub site_ems_api_key: bool,
 }
 
 impl SecretFlags {
@@ -156,6 +221,9 @@ impl SecretFlags {
             "jevKey" => self.jev_key = on,
             "cloudSession" => self.cloud_session = on,
             "cloudInstanceKey" => self.cloud_instance_key = on,
+            "omegastarKey" => self.omegastar_key = on,
+            "siteEmsPassword" => self.site_ems_password = on,
+            "siteEmsApiKey" => self.site_ems_api_key = on,
             _ => {}
         }
     }
@@ -169,6 +237,9 @@ pub struct Settings {
     pub agent: AgentSettings,
     pub jev: JevSettings,
     pub mcp: McpSettings,
+    pub omegastar: OmegastarSettings,
+    pub site_ems: SiteEmsSettings,
+    pub commission: CommissionSettings,
     pub cloud: CloudSettings,
     /// Which secrets are stored. Filled in from the keychain, never saved as truth.
     pub secrets: SecretFlags,
@@ -199,6 +270,9 @@ impl Default for Settings {
                 max_seconds: 180,
             },
             mcp: McpSettings { enabled: true, port: 4124, announce: true },
+            omegastar: OmegastarSettings { url: "https://omegastar.exowatt.com".into() },
+            site_ems: SiteEmsSettings { url: None, auth: SiteAuth::Password, email: None, accept_self_signed: false },
+            commission: CommissionSettings { mode: CommissionMode::Auto, operator: None, gps: GpsDefault::default() },
             cloud: CloudSettings::default(),
             secrets: SecretFlags::default(),
         }
@@ -221,6 +295,18 @@ fn text(description: &str) -> Value {
 }
 fn url(description: &str) -> Value {
     json!({ "type": "string", "format": "uri", "description": description })
+}
+/// An http(s) URL, or null for "not set".
+fn opt_url(description: &str) -> Value {
+    json!({ "type": ["string", "null"], "format": "uri", "description": description })
+}
+/// Any string (trimmed; may be empty), or null.
+fn opt_text(description: &str) -> Value {
+    json!({ "type": ["string", "null"], "description": description })
+}
+/// A number in [min, max] (clamped), or null.
+fn opt_number(min: f64, max: f64, description: &str) -> Value {
+    json!({ "type": ["number", "null"], "minimum": min, "maximum": max, "description": description })
 }
 fn object(properties: Value, description: &str) -> Value {
     json!({ "type": "object", "properties": properties, "additionalProperties": false, "description": description })
@@ -269,6 +355,23 @@ pub fn patch_schema() -> Value {
                 "port": int(1024, 65535, "The first port to try (the server falls back up to +10). Changing it restarts the server; OMEGA_STAR_MCP_PORT overrides it."),
                 "announce": boolean("Show the driver pill and ring while an outside agent drives."),
             }), "The MCP server."),
+            "omegastar": object(json!({
+                "url": url("Omegastar's base URL (http/https), e.g. https://omegastar.exowatt.com. Its key is the omegastarKey secret."),
+            }), "Omegastar, the system of record the Commission and Sites pages read and write."),
+            "siteEms": object(json!({
+                "url": opt_url("The site-EMS base URL, e.g. https://203.0.113.17/site-api (null: not set)."),
+                "auth": enum_of(&["password", "apiKey"], "password: sign in with email + the siteEmsPassword secret; apiKey: send the siteEmsApiKey secret (exwk_…) as X-API-Key."),
+                "email": opt_text("The site login email (auth: password)."),
+                "acceptSelfSigned": boolean("Accept a self-signed certificate from the site-EMS host (that host only; redirects are not followed)."),
+            }), "The site EMS (site-controller) the Commission page enrolls units in."),
+            "commission": object(json!({
+                "mode": enum_of(&["auto", "demo", "live"], "auto: live when Omegastar and the site-EMS are set up, else the built-in demo; demo: always simulated (scenario p3-qr-sim); live: always the real servers."),
+                "operator": opt_text("Recorded as the scan's operator (an email)."),
+                "gps": object(json!({
+                    "lat": opt_number(-90.0, 90.0, "Latitude in degrees (null: none)."),
+                    "lon": opt_number(-180.0, 180.0, "Longitude in degrees (null: none)."),
+                }), "A default position for machines without location services."),
+            }), "One-scan commissioning (Deployment › Commission)."),
         }),
         "A deep partial of the settings. Unknown keys are refused; numbers are clamped.",
     )
@@ -290,7 +393,18 @@ impl std::error::Error for SettingsError {}
 /// trimmed). `strict`: refuse unknown keys and bad values; else drop them (loading a file
 /// written by another build).
 fn check(schema: &Value, v: &Value, path: &str, strict: bool, out: &mut Vec<String>) -> Option<Value> {
-    let ty = schema.get("type").and_then(Value::as_str).unwrap_or("");
+    // `"type": "x"`, or `"type": ["x", "null"]` for a value that may be null.
+    let (ty, nullable) = match schema.get("type") {
+        Some(Value::Array(ts)) => (
+            ts.iter().filter_map(Value::as_str).find(|t| *t != "null").unwrap_or(""),
+            ts.iter().any(|t| t.as_str() == Some("null")),
+        ),
+        Some(t) => (t.as_str().unwrap_or(""), false),
+        None => ("", false),
+    };
+    if nullable && v.is_null() {
+        return Some(Value::Null);
+    }
     let bad = |out: &mut Vec<String>, why: String| {
         out.push(format!("{path}: {why}"));
         None
@@ -328,9 +442,18 @@ fn check(schema: &Value, v: &Value, path: &str, strict: bool, out: &mut Vec<Stri
             let max = schema.get("maximum").and_then(Value::as_i64).unwrap_or(i64::MAX);
             Some(json!((n.round() as i64).clamp(min, max)))
         }
+        "number" => {
+            let Some(n) = v.as_f64().filter(|n| n.is_finite()) else { return bad(out, "expected a number".into()) };
+            let min = schema.get("minimum").and_then(Value::as_f64).unwrap_or(f64::MIN);
+            let max = schema.get("maximum").and_then(Value::as_f64).unwrap_or(f64::MAX);
+            Some(json!(n.clamp(min, max)))
+        }
         "string" => {
             let Some(s) = v.as_str() else { return bad(out, "expected a string".into()) };
             let s = s.trim();
+            if nullable && s.is_empty() {
+                return Some(Value::Null); // "" clears a value that may be null
+            }
             if let Some(allowed) = schema.get("enum").and_then(Value::as_array) {
                 if !allowed.iter().any(|a| a.as_str() == Some(s)) {
                     let list: Vec<&str> = allowed.iter().filter_map(Value::as_str).collect();
@@ -543,6 +666,50 @@ mod tests {
         assert_eq!(v["mcp"], json!({"enabled": true, "port": 4124, "announce": true}));
         assert_eq!(v["cloud"], json!({"url": null, "fingerprint": null, "account": null}));
         assert_eq!(v["secrets"]["cloudInstanceKey"], false);
+        assert_eq!(v["omegastar"], json!({"url": "https://omegastar.exowatt.com"}));
+        assert_eq!(v["siteEms"], json!({"url": null, "auth": "password", "email": null, "acceptSelfSigned": false}));
+        assert_eq!(v["commission"], json!({"mode": "auto", "operator": null, "gps": {"lat": null, "lon": null}}));
+        for n in ["omegastarKey", "siteEmsPassword", "siteEmsApiKey"] {
+            assert_eq!(v["secrets"][n], false, "{n}");
+        }
+    }
+
+    #[test]
+    fn connections_take_nulls_numbers_and_urls() {
+        let s = Settings::default();
+        let n = s
+            .apply_patch(&json!({
+                "siteEms": {"url": " https://203.0.113.17/site-api ", "auth": "apiKey", "acceptSelfSigned": true},
+                "commission": {"mode": "demo", "operator": "farce@exowatt.com", "gps": {"lat": 30.2672, "lon": -197.5}},
+            }))
+            .unwrap();
+        assert_eq!(n.site_ems.url.as_deref(), Some("https://203.0.113.17/site-api"));
+        assert_eq!(n.site_ems.auth, SiteAuth::ApiKey);
+        assert!(n.site_ems.accept_self_signed);
+        assert_eq!(n.commission.mode, CommissionMode::Demo);
+        assert_eq!(n.commission.gps.lat, Some(30.2672), "fractions are kept");
+        assert_eq!(n.commission.gps.lon, Some(-180.0), "clamped");
+        // null and "" clear; the rest stays.
+        let c = n.apply_patch(&json!({"siteEms": {"url": null}, "commission": {"operator": "", "gps": {"lat": null}}})).unwrap();
+        assert_eq!(c.site_ems.url, None);
+        assert_eq!(c.commission.operator, None);
+        assert_eq!(c.commission.gps, GpsDefault { lat: None, lon: Some(-180.0) });
+        assert_eq!(c.site_ems.auth, SiteAuth::ApiKey);
+        for bad in [
+            json!({"siteEms": {"url": "ftp://site"}}),
+            json!({"siteEms": {"auth": "token"}}),
+            json!({"omegastar": {"url": null}}),
+            json!({"omegastar": {"key": "os_x"}}),
+            json!({"commission": {"gps": {"lat": "north"}}}),
+            json!({"commission": {"mode": "sim"}}),
+        ] {
+            assert!(s.apply_patch(&bad).is_err(), "{bad} should be refused");
+        }
+        // Round trip through a file.
+        let dir = tempfile::tempdir().unwrap();
+        let st = SettingsStore::in_dir(dir.path());
+        st.save(&n).unwrap();
+        assert_eq!(st.load(), n);
     }
 
     #[test]
@@ -590,7 +757,7 @@ mod tests {
                 }
             }
         }
-        for top in ["appearance", "agent", "jev", "mcp"] {
+        for top in ["appearance", "agent", "jev", "mcp", "omegastar", "siteEms", "commission"] {
             walk(&schema["properties"][top], &v[top], top);
         }
         assert!(schema["properties"]["secrets"].is_null());

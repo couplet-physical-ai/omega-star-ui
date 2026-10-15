@@ -3,8 +3,8 @@
 import {
   Activity, AppWindow, Bot, Box, Boxes, CalendarRange, ChartLine, Circle, Cuboid, Factory, Flag,
   Folder, FlaskConical, Glasses, Globe, Gauge, Hammer, Heart, LayoutDashboard, ListOrdered, Map,
-  Monitor, Moon, Network, Orbit, Rows3, Package, PenTool, Plane, Receipt, Rocket, Sheet, Stamp, Star, Sun, Truck, Wrench,
-  Zap, type LucideIcon,
+  MapPinned, Monitor, Moon, Network, Orbit, Rows3, Package, PenTool, Plane, Receipt, Rocket, ScanQrCode, Sheet, Stamp, Star, Sun,
+  Truck, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -12,8 +12,8 @@ const ICONS: Record<string, LucideIcon> = {
   "calendar-range": CalendarRange, "line-chart": ChartLine, "chart-line": ChartLine, circle: Circle,
   cuboid: Cuboid, factory: Factory, flag: Flag, folder: Folder, flask: FlaskConical, glasses: Glasses,
   globe: Globe, gauge: Gauge, hammer: Hammer, heart: Heart, "layout-dashboard": LayoutDashboard,
-  "list-ordered": ListOrdered, map: Map, monitor: Monitor, moon: Moon, rows: Rows3, network: Network, orbit: Orbit, package: Package,
-  "pen-tool": PenTool, plane: Plane, receipt: Receipt, rocket: Rocket, sheet: Sheet, stamp: Stamp,
+  "list-ordered": ListOrdered, map: Map, "map-pinned": MapPinned, monitor: Monitor, moon: Moon, rows: Rows3, network: Network, orbit: Orbit, package: Package,
+  "pen-tool": PenTool, plane: Plane, receipt: Receipt, rocket: Rocket, "scan-qr-code": ScanQrCode, sheet: Sheet, stamp: Stamp,
   star: Star, sun: Sun, truck: Truck, wrench: Wrench, zap: Zap,
 };
 
