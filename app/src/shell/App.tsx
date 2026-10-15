@@ -14,6 +14,8 @@ import { setAppearance, useAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
+import { isDesktop } from "../omega";
+import { listenDeepLinks, openEntity } from "./deepLink";
 
 // Dialogs nobody needs for the first paint load on first use.
 const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
@@ -69,6 +71,18 @@ export function App() {
     addEventListener("omega:open-settings", open);
     return () => removeEventListener("omega:open-settings", open);
   }, []);
+
+  // omegastar://open/{type}/{id}: open (or select) the entity's tab in the current space.
+  const linkState = useRef({ session, call });
+  linkState.current = { session, call };
+  const hasSession = !!session;
+  useEffect(() => {
+    if (!isDesktop || !hasSession) return;
+    return listenDeepLinks((l) => {
+      const { session, call } = linkState.current;
+      if (session) void openEntity(session, call, l);
+    });
+  }, [hasSession]);
 
   // The whole window wears the space's colour.
   useEffect(() => {

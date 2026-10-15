@@ -142,6 +142,8 @@ Errors reach the window as strings of the form `"<code>: <message> (<hint>)"`, f
 | `os_query` | `{path, query?, maxAgeMs?}` | The server's JSON for `GET /api/v1{path}` (see below) |
 | `os_write` | `{method, path, body?, idempotencyKey?, agent?}` | The server's JSON (`null` for an empty body) |
 | `os_sync_now` | – | – (polls now, ends a backoff wait) |
+| `os_sign_in_cancel` | – | – (a pending `os_sign_in` rejects with `cancelled`; the loopback listener closes) |
+| `os_clear_cache` | – | `OsStatus` (query cache and this account's mirror dropped, in memory and on disk; a fresh snapshot follows when signed in) |
 
 ### Events
 
@@ -201,6 +203,20 @@ sends an `Idempotency-Key`: the caller's, or a fresh UUIDv7. When an agent drive
 |---|---|
 | `omegastar_query` | `{path, query?, maxAgeMs?}`: the same read as `os_query`, as the signed-in person. It's read-only, and answers over 256 KB are cut with a note to page. |
 | `omegastar_status` | `OsStatus` |
+
+### Deep links (`omegastar://open/{type}/{id}`)
+
+The **Open in Omega Star** button on an Omegastar entity card (`https://omegastar.exowatt.com/e/{type}/{id}`)
+opens `omegastar://open/{type}/{id}`. The app registers the scheme with `tauri-plugin-deep-link`
+(`plugins.deep-link` in tauri.conf.json; packaged installs register it at install time, dev builds and
+AppImages at startup). On Linux and Windows a second launch hands its URL to the running app through
+`tauri-plugin-single-instance` and exits; macOS delivers it to the running app directly.
+
+Rust (`src-tauri/src/deep_link.rs`) keeps only `omegastar://` URLs, focuses the main window and emits
+`deep_link` (`string[]`). Links that arrive before the window listens wait for `deep_link_take`.
+`app/src/shell/deepLink.ts` accepts only a known singular `type` (`part, part_revision, serial, lot, site,
+installed_asset, ncr, fault, work_order, commissioning, location, person`) and a UUID `id`, then selects the
+current space's `os.entity` tab for that entity or opens one there. Anything else is ignored.
 
 ## Cache files
 

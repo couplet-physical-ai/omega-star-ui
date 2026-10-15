@@ -22,6 +22,8 @@ omega-agent.workspace = true
 omega-data.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+# omegastar://open/{type}/{id} links from the Omegastar web cards (src/deep_link.rs).
+tauri-plugin-deep-link = "2"
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -31,6 +33,10 @@ base64.workspace = true
 
 # Secrets (API keys) in the OS keychain: Keychain on macOS, Credential Manager on Windows,
 # Secret Service on Linux (falls back to memory when there's none, e.g. a headless box).
+# A second launch (a clicked link on Linux/Windows) hands its URL to the running app and exits.
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6", features = ["apple-native"] }
 

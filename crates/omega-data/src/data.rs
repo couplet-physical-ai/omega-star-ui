@@ -276,6 +276,24 @@ impl OmegaData {
         self.queries.clear();
     }
 
+    /// `os_clear_cache`: drop the query cache and this account's mirror (memory and disk), then
+    /// fetch a fresh snapshot if signed in. The key and the account stay.
+    pub fn clear_cache(self: &Arc<Self>) -> OsStatus {
+        self.stop_sync();
+        let (person, signed_in) = {
+            let st = self.state.lock().unwrap();
+            let person = st.account.as_ref().map(|a| a.person_id.clone());
+            (person, st.signed_in)
+        };
+        self.wipe_mirror(person.as_deref());
+        self.emit_reset();
+        if signed_in {
+            self.start_sync();
+        }
+        self.emit_status();
+        self.status()
+    }
+
     // ---------- signing in and out ----------
 
     /// `os_sign_in`: the browser flow; resolves when the browser comes back (or 5 minutes pass).

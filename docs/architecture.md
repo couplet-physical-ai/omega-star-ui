@@ -120,6 +120,8 @@ reads it and asks for writes.
 | `os_query` | `{path, query?, maxAgeMs?}` | cached `GET /api/v1{path}` |
 | `os_write` | `{method, path, body?, idempotencyKey?, agent?}` | a write with an `Idempotency-Key` |
 | `os_sync_now` | – | poll now |
+| `os_sign_in_cancel` | – | abort a pending browser sign-in |
+| `os_clear_cache` | – | drop the query cache and the mirror (memory + disk), re-sync |
 
 Events: `os_status`, `os_delta` `{seq, upserts, removed, touched}`, `os_reset` `{}` (re-read
 `os_mirror`). MCP: `omegastar_query`, `omegastar_status`. The `omegastar` settings block
