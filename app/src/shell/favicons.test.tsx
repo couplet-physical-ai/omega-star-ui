@@ -108,10 +108,12 @@ describe("favicons", () => {
     expect(resolver).toHaveBeenCalledTimes(3);
   });
 
-  it("every space's site urls, the active space's pinned sites first", () => {
+  it("every space's site urls, the active space's first", () => {
     const s = initialSession(catalog);
     const urls = sessionSiteUrls(s);
-    expect(urls.slice(0, 3).map((u) => siteKey(u))).toEqual(["https://app.slack.com", "https://mail.google.com", "https://calendar.google.com"]);
+    const active = s.spaces.find((x) => x.id === s.activeSpace)!;
+    const first = active.bookmarks.find((b) => b.page.kind === "web")!;
+    expect(urls[0]).toBe(first.page.params!.url);
     expect(urls.length).toBeGreaterThan(3);
     expect(urls.every((u) => /^https?:\/\//.test(u))).toBe(true);
     // Other spaces' bookmarks too (not just the active space's).
@@ -125,8 +127,8 @@ describe("sidebar site rows", () => {
   const show = (session = initialSession(catalog)) =>
     render(<Sidebar session={session} actions={actions()} onContextMenu={() => {}} onSpaceMenu={() => {}} />).container.querySelector("nav.sidebar")!;
 
-  it("never-opened site bookmarks and pinned sites show their real favicon or a monogram; our pages keep lucide icons", async () => {
-    __setFaviconResolverForTest(async (url) => (url.includes("monday.com") || url.includes("slack.com") ? PNG : null));
+  it("never-opened site bookmarks show their real favicon or a monogram; our pages keep lucide icons", async () => {
+    __setFaviconResolverForTest(async (url) => (url.includes("monday.com") ? PNG : null));
     const nav = show();
     await waitFor(() => expect(nav.querySelector(".favicon-wait")).toBeNull());
     const site = [...nav.querySelectorAll(".bookmarks .tab.bm.site")];
@@ -141,12 +143,6 @@ describe("sidebar site rows", () => {
     expect(monday.querySelector("img.site-icon")!.getAttribute("src")).toBe(PNG);
     const zip = site.find((r) => r.getAttribute("title")!.includes("zip.com"))!;
     expect(zip.querySelector(".monogram")!.textContent).toBe("Z");
-    // Pinned Slack / Gmail / Calendar are web tabs: their site icons too, before they ever load.
-    const pins = [...nav.querySelectorAll(".pinned .tab.pin")].filter((r) => /Slack|Gmail|Calendar/.test(r.textContent ?? ""));
-    expect(pins).toHaveLength(3);
-    for (const p of pins) expect(p.querySelector("svg")).toBeNull();
-    expect(pins[0].querySelector("img.site-icon")!.getAttribute("src")).toBe(PNG);
-    expect(pins[1].querySelector(".monogram")!.textContent).toBe("G");
   });
 
   it("a web tab in Today shows its site's icon by its current address", async () => {
@@ -158,10 +154,11 @@ describe("sidebar site rows", () => {
   });
 
   it("the palette's web tab rows carry their address for the site icon", () => {
-    const s = initialSession(catalog);
+    const s0 = initialSession(catalog);
+    const s = apply(catalog, s0, "tab_open", { page: { kind: "web", params: { url: "https://github.com/Exowatt-ExoDyne" } }, title: "GitHub" });
     const cmds = sessionCommands(s, vi.fn());
-    const slack = cmds.find((c) => c.group === "Tabs" && c.title === "Slack")!;
-    expect(siteKey(slack.site)).toBe("https://app.slack.com");
+    const gh = cmds.find((c) => c.group === "Tabs" && c.title === "GitHub")!;
+    expect(siteKey(gh.site)).toBe("https://github.com");
     expect(cmds.find((c) => c.group === "Pages")!.site).toBeUndefined();
   });
 
