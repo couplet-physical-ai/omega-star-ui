@@ -1,22 +1,28 @@
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { Space, SpaceColor, Tab } from "../omega";
 import { Palette, sessionCommands, type Command } from "./Palette";
 import { Menu, RenameDialog, SpaceDialog, spaceMenu, tabMenu, type MenuEntry } from "./Menus";
-import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { Stage } from "./Stage";
 import { TopBar } from "./TopBar";
+import { PanelLeft } from "lucide-react";
 import { activeSpace, isMac, modKey, orderedTabs, useSession } from "./session";
 import type { Actions, PaletteMode } from "./actions";
 import { useExtensions, type ShellContext } from "./extensions";
 import { SidePanel } from "./SidePanel";
-import "./features";
+import { setAppearance, useAppearance } from "./appearance";
+import { WindowControls, hasOwnWindowControls } from "./WindowControls";
+import { prefetchPage } from "../pages/registry";
+import { loadFeatures } from "./features";
+
+// Dialogs nobody needs for the first paint load on first use.
+const Settings = lazy(() => import("./Settings").then((m) => ({ default: m.Settings })));
 import "./app-shell.css";
 
 type Dialog =
   | { kind: "space"; space: Space | null }
   | { kind: "rename"; tab: Tab }
-  | { kind: "settings" }
+  | { kind: "settings"; section?: string }
   | null;
 
 export function App() {
@@ -28,6 +34,7 @@ export function App() {
   const [panel, setPanel] = useState<string | null>(null);
   const ext = useExtensions();
   const ctx: ShellContext | null = useMemo(() => (session ? { session, panel, setPanel } : null), [session, panel]);
+  const appearance = useAppearance(); // applies theme, density, motion and sidebar width to <html>
 
   const actions: Actions = useMemo(
     () => ({
@@ -41,23 +48,61 @@ export function App() {
 
   const sp = session ? activeSpace(session) : null;
 
+  // Startup timing: "omega:shell" is when the shell first commits with a session (read it with
+  // performance.getEntriesByName("omega:shell")).
+  const shellMarked = useRef(false);
+  useLayoutEffect(() => {
+    if (session && !shellMarked.current) {
+      shellMarked.current = true;
+      performance.mark?.("omega:shell");
+      // After this frame paints: the agent pane, Jev, settings sections and the rest.
+      requestAnimationFrame(() => setTimeout(loadFeatures, 0));
+    }
+  }, [session]);
+
+  // Features (the agent pane's setup buttons) open Settings at a section with this event.
+  useEffect(() => {
+    const open = (e: Event) => {
+      e.preventDefault();
+      setDialog({ kind: "settings", section: (e as CustomEvent<{ section?: string }>).detail?.section });
+    };
+    addEventListener("omega:open-settings", open);
+    return () => removeEventListener("omega:open-settings", open);
+  }, []);
+
   // The whole window wears the space's colour.
   useEffect(() => {
     if (sp) document.documentElement.dataset.color = sp.color;
   }, [sp?.color]);
 
+  // Once the shell is up and idle, fetch the code for this space's pinned pages, so the first
+  // switch to each is instant.
+  const pinnedKinds = session && sp ? sp.pinned.map((id) => session.tabsById[id]?.page.kind).join() : "";
+  useEffect(() => {
+    if (!pinnedKinds) return;
+    const idle = (window as { requestIdleCallback?: (f: () => void, o?: object) => number }).requestIdleCallback;
+    const go = () => pinnedKinds.split(",").forEach((k) => k && prefetchPage(k));
+    const h = idle ? idle(go, { timeout: 3000 }) : window.setTimeout(go, 1200);
+    return () => (idle ? (window as unknown as { cancelIdleCallback(h: number): void }).cancelIdleCallback(h) : clearTimeout(h));
+  }, [pinnedKinds]);
+
   useEffect(() => {
     if (sp?.activeTab) setMru((m) => [sp.activeTab!, ...m.filter((x) => x !== sp.activeTab)].slice(0, 20));
   }, [sp?.activeTab]);
 
+  // Keys: bound once; the handler reads the latest state through a ref, so a session event
+  // doesn't re-bind window listeners.
+  const keyState = useRef({ session, sp, call, mru, ctx, ext });
+  keyState.current = { session, sp, call, mru, ctx, ext };
   useEffect(() => {
-    if (!session || !sp) return;
-    const tabs = orderedTabs(session, sp).map((t) => t.id);
-    const cur = sp.activeTab;
-    const spaces = session.spaces;
-    const si = spaces.findIndex((s) => s.id === sp.id);
-
     const onKey = (e: KeyboardEvent) => {
+      const { session, sp, call, mru, ctx, ext } = keyState.current;
+      if (!session || !sp) return;
+      const tabs = orderedTabs(session, sp).map((t) => t.id);
+      const cur = sp.activeTab;
+      const spaces = session.spaces;
+      const si = spaces.findIndex((s) => s.id === sp.id);
+
       const claimed = ctx && ext.commands.find((c) => c.match?.(e));
       if (claimed && ctx) {
         e.preventDefault();
@@ -103,27 +148,34 @@ export function App() {
     };
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
-  }, [session, sp, call, mru, ctx, ext]);
+  }, []);
 
+  // Stable for the shell's life (rows are memoised on them); they read the latest session.
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const onTabMenu = useCallback(
     (tab: Tab, e: MouseEvent) => {
+      const session = sessionRef.current;
       if (!session) return;
       e.preventDefault();
       setMenu({ x: e.clientX, y: e.clientY, items: tabMenu(session, tab, actions, (t) => setDialog({ kind: "rename", tab: t })) });
     },
-    [session, actions],
+    [actions],
   );
   const onSpaceMenu = useCallback(
     (space: Space, e: MouseEvent) => {
+      const session = sessionRef.current;
       if (!session) return;
       e.preventDefault();
       setMenu({ x: e.clientX, y: e.clientY, items: spaceMenu(session, space, actions, (s) => setDialog({ kind: "space", space: s })) });
     },
-    [session, actions],
+    [actions],
   );
 
+  // Built only while the palette is open: with hundreds of tabs this is the costliest thing a
+  // session event could trigger, and nobody sees it with the palette closed.
   const commands: Command[] = useMemo(() => {
-    if (!session || !sp) return [];
+    if (!palette || !session || !sp) return [];
     const cur = sp.activeTab;
     return [
       ...sessionCommands(session, call),
@@ -139,13 +191,22 @@ export function App() {
             .map((t): Command => ({ id: `cmd:split:${t.id}`, title: `Split with ${t.title}`, icon: "layout-dashboard", group: "Commands", run: () => cur && call("split_set", { space: sp.id, left: cur, right: t.id }) }))),
       ...(cur ? [{ id: "cmd:pin", title: sp.pinned.includes(cur) ? "Unpin tab" : "Pin tab", keys: `${modKey}D`, icon: "star", group: "Commands", run: () => call("tab_pin", { id: cur, pinned: !sp.pinned.includes(cur) }) } as Command] : []),
       { id: "cmd:settings", title: "Settings", keys: `${modKey},`, icon: "wrench", group: "Commands", run: () => setDialog({ kind: "settings" }) },
+      ...(["system", "light", "dark"] as const)
+        .filter((t) => t !== appearance.theme)
+        .map((t): Command => ({ id: `cmd:theme:${t}`, title: t === "system" ? "Match the system theme" : t === "dark" ? "Dark theme" : "Light theme", hint: "Appearance", icon: t === "dark" ? "moon" : t === "light" ? "sun" : "monitor", group: "Commands", run: () => setAppearance({ theme: t }) })),
+      { id: "cmd:density", title: appearance.density === "compact" ? "Comfortable density" : "Compact density", hint: "Appearance", icon: "rows", group: "Commands", run: () => setAppearance({ density: appearance.density === "compact" ? "comfortable" : "compact" }) },
       ...ext.commands
         .filter((c) => !c.hidden)
         .map((c): Command => ({ id: `ext:${c.id}`, title: c.title, keys: c.keys, icon: c.icon, group: "Commands", run: () => ctx && c.run(ctx) })),
     ];
-  }, [session, sp, call, actions, ext, ctx]);
+  }, [palette, session, sp, call, actions, ext, ctx, appearance]);
 
-  if (!session || !sp) return <div className="boot">{error ?? ""}</div>;
+  if (!session || !sp)
+    return (
+      <div className="boot" data-tauri-drag-region>
+        {error ?? ""}
+      </div>
+    );
 
   const column = session.layout === "column";
   return (
@@ -153,15 +214,25 @@ export function App() {
       {column && !session.sidebarHidden && <Sidebar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} />}
       <div className="main">
         {!column && <TopBar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} />}
-        {column && session.sidebarHidden && <div className={`drag-strip ${isMac ? "mac" : ""}`} data-tauri-drag-region />}
+        {column && session.sidebarHidden && (
+          <div className={`drag-strip${isMac ? " mac" : ""}${hasOwnWindowControls() ? " own-controls" : ""}`} data-tauri-drag-region="deep">
+            <button className="side-icon-btn" title={`Show the sidebar (${modKey}S)`} aria-label="Show the sidebar" onClick={() => call("layout_set", { sidebarHidden: false })}>
+              <PanelLeft size={15} />
+            </button>
+            <span className="spacer" />
+            {hasOwnWindowControls() && <WindowControls />}
+          </div>
+        )}
         <div className="stage-row">
           <div className="stage-wrap">
             <Stage session={session} actions={actions} />
             {ctx && ext.overlays.length > 0 && (
               <div className="overlays">
-                {ext.overlays.map((o) => (
-                  <o.component key={o.id} ctx={ctx} />
-                ))}
+                <Suspense fallback={null}>
+                  {ext.overlays.map((o) => (
+                    <o.component key={o.id} ctx={ctx} />
+                  ))}
+                </Suspense>
               </div>
             )}
           </div>
@@ -192,10 +263,15 @@ export function App() {
           }}
         />
       )}
-      {dialog?.kind === "settings" && <Settings session={session} actions={actions} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "settings" && (
+        <Suspense fallback={null}>
+          <Settings session={session} actions={actions} section={dialog.section} onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
       {error && (
         <div className="toast" role="status">
-          {error}
+          <span className="toast-dot" aria-hidden />
+          <span className="toast-text">{error}</span>
           <button onClick={clearError}>Dismiss</button>
         </div>
       )}

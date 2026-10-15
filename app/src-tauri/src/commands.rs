@@ -9,10 +9,12 @@ use omega_core::ops::{
     IdArgs, LayoutSetArgs, NoArgs, SpaceCreateArgs, SpaceDeleteArgs, SpaceUpdateArgs, SplitSetArgs, TabMoveArgs,
     TabOpenArgs, TabPinArgs, TabUpdateArgs,
 };
-use omega_core::{Catalog, Op, Session};
+use omega_core::{Catalog, Op, Session, Settings};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
+use crate::bridge::PageResponse;
 use crate::tools::{self, ToolResult};
 use crate::Core;
 
@@ -164,6 +166,90 @@ pub async fn webview_open(app: AppHandle, args: WebviewOpenArgs) -> Res<String> 
         .build()
         .map_err(|e| e.to_string())?;
     Ok(label)
+}
+
+// ---------- settings (docs/agents.md › Settings) ----------
+
+#[tauri::command]
+pub fn settings_get(core: State<'_, Arc<Core>>) -> Settings {
+    core.settings()
+}
+
+#[derive(Deserialize)]
+pub struct SettingsSetArgs {
+    patch: Value,
+}
+
+/// Deep merge, validated and clamped, unknown keys refused; returns the new settings.
+#[tauri::command]
+pub async fn settings_set(core: State<'_, Arc<Core>>, args: SettingsSetArgs) -> Res<Settings> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.set_settings(&args.patch)).await.map_err(|e| e.to_string())?
+}
+
+#[derive(Deserialize)]
+pub struct SecretSetArgs {
+    name: String,
+    value: Option<String>,
+}
+
+/// Store a secret in the keychain (value null forgets it); returns the settings (secrets as flags).
+#[tauri::command]
+pub async fn secret_set(core: State<'_, Arc<Core>>, args: SecretSetArgs) -> Res<Settings> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.set_secret(&args.name, args.value.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+// ---------- the page bridge (docs/agents.md › The page bridge) ----------
+
+/// The window's answer to a `page_request`.
+#[tauri::command]
+pub fn page_response(core: State<'_, Arc<Core>>, args: PageResponse) {
+    let id = args.id.clone();
+    if !core.bridge.respond(args) {
+        tracing::debug!("page_response {id}: nobody waiting (timed out?)");
+    }
+}
+
+#[derive(Deserialize)]
+pub struct PageToolsSetArgs {
+    tools: Vec<Value>,
+}
+
+/// The window's page tools (app/src/pages/tools.ts), served over MCP. Also says the bridge is up.
+#[tauri::command]
+pub fn page_tools_set(core: State<'_, Arc<Core>>, args: PageToolsSetArgs) -> usize {
+    let n = core.page_tools.set_tools(&args.tools);
+    core.bridge.set_ready();
+    tracing::info!("page tools: {n} from the window");
+    n
+}
+
+// ---------- drivers (docs/agents.md › Drivers) ----------
+
+/// The `driver` event payload as it is now.
+#[tauri::command]
+pub fn driver_list(core: State<'_, Arc<Core>>) -> Value {
+    core.tracker.snapshot()
+}
+
+#[derive(Deserialize)]
+pub struct DriverArgs {
+    id: String,
+}
+
+/// The person's Stop: that driver's acting calls are refused for 30 s (a Jev run ends).
+#[tauri::command]
+pub fn driver_stop(core: State<'_, Arc<Core>>, args: DriverArgs) -> bool {
+    core.tracker.stop(&args.id)
+}
+
+/// Let a stopped driver back in early.
+#[tauri::command]
+pub fn driver_resume(core: State<'_, Arc<Core>>, args: DriverArgs) -> bool {
+    core.tracker.resume(&args.id)
 }
 
 #[cfg(test)]

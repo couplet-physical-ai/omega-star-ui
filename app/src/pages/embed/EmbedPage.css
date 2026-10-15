@@ -5,7 +5,7 @@
   background: var(--bg);
 }
 .embed-page { container-type: inline-size; }
-.embed-bar { gap: 8px; }
+.embed-bar { gap: 6px; }
 .embed-bar .title {
   margin-right: 4px;
   max-width: 220px;
@@ -18,7 +18,7 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: var(--tint);
   background: color-mix(in srgb, var(--tint) 14%, transparent);
   flex: none;
@@ -47,12 +47,13 @@
 }
 .embed-loading {
   position: absolute;
-  top: 10px;
-  right: 12px;
-  padding: 4px 10px;
+  top: var(--s-3);
+  right: var(--s-3);
+  padding: var(--s-1) 10px;
   border-radius: 999px;
-  font-size: 12px;
-  background: var(--panel);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  background: var(--elev);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   pointer-events: none;
@@ -62,34 +63,35 @@
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--s-6);
   overflow: auto;
 }
 .embed-card {
   max-width: 520px;
-  padding: 24px;
+  padding: var(--s-6);
+  background: var(--elev);
   box-shadow: var(--shadow);
   user-select: text;
 }
 .embed-card .eyebrow { display: inline-flex; align-items: center; gap: 6px; }
-.embed-card h2 { margin: 6px 0 8px; font-size: 18px; }
-.embed-card p { margin: 0 0 12px; }
+.embed-card h2 { margin: var(--s-2) 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.01em; }
+.embed-card p { margin: 0 0 var(--s-3); color: var(--ink-2); }
 .embed-cmd {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 10px 12px;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  padding: 10px var(--s-3);
   border-radius: var(--radius);
   background: var(--panel-2);
   border: 1px solid var(--line);
   color: var(--ink);
 }
-.embed-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.embed-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-1); }
 
 /* Narrow (a split, a small window): the pop-out button keeps its icon only. */
 @container (max-width: 620px) {
   .embed-pop-label { display: none; }
-  .embed-pop { width: 30px; padding: 0; justify-content: center; }
+  .embed-pop { width: var(--control-h); padding: 0; justify-content: center; }
   .embed-bar .title { max-width: 110px; }
 }

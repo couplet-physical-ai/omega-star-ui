@@ -16,5 +16,6 @@
   display: grid;
   place-items: center;
   pointer-events: none;
-  font-size: 13px;
+  font-size: var(--fs);
+  color: var(--ink-2);
 }

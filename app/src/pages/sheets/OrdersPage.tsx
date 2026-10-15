@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import type { PageProps } from "../types";
 import { debounce, store } from "../../omega/store";
+import { useStoreReload } from "../../omega/storeEvents";
 import {
   ALL_STATUSES,
   STAGES,
@@ -71,6 +72,7 @@ export default function OrdersPage({ tab, setParams }: PageProps) {
   const [selected, setSelected] = useState<string | null>(tab.page.params?.selected ?? null);
   const [creating, setCreating] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const [reload, setReload] = useState(0);
 
   // load (seed when absent)
   useEffect(() => {
@@ -84,7 +86,7 @@ export default function OrdersPage({ tab, setParams }: PageProps) {
     return () => {
       live = false;
     };
-  }, [storeKey]);
+  }, [storeKey, reload]);
 
   // debounced autosave, flushed on unmount
   const save = useMemo(
@@ -95,6 +97,11 @@ export default function OrdersPage({ tab, setParams }: PageProps) {
     if (orders) save(orders);
   }, [orders, save]);
   useEffect(() => () => save.flush(), [save]);
+  // A page tool or another window changed the orders: drop our pending save and read them again.
+  useStoreReload(storeKey, () => {
+    save.cancel?.();
+    setReload((n) => n + 1);
+  });
 
   const select = useCallback(
     (key: string | null) => {

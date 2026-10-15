@@ -191,8 +191,12 @@ export function initConfig(o: Pick<HostOptions, "docId" | "name" | "me" | "readO
  * Answers the page's messages. `loaded` must resolve (the log read from the store) before the
  * first "ready" is answered; messages that arrive earlier wait for it.
  */
+const appTheme = (): "light" | "dark" =>
+  typeof document !== "undefined" && document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+
 export function createCanvasHost(o: HostOptions, loaded: Promise<unknown>) {
   let initialised = false;
+  let followingTheme = false;
 
   async function onReady() {
     await loaded;
@@ -201,7 +205,20 @@ export function createCanvasHost(o: HostOptions, loaded: Promise<unknown>) {
     const { snapshot, updates } = o.log.doc;
     api.init(initConfig(o, snapshot));
     for (const u of updates) api.applyUpdate(u);
-    api.theme?.("system");
+    // Follow the app's theme (Settings › Look), not the OS's: the shell resolves it on <html>.
+    api.theme?.(appTheme());
+    if (!followingTheme) {
+      followingTheme = true;
+      const follow = () => {
+        const a = o.api();
+        if (a) a.theme?.(appTheme());
+        else {
+          removeEventListener("omega:theme", follow); // the canvas is gone
+          followingTheme = false;
+        }
+      };
+      addEventListener("omega:theme", follow);
+    }
     api.setStatus?.({ mode: "local" });
     initialised = true;
     // Fold the replayed updates into one snapshot so the next load is a single init.

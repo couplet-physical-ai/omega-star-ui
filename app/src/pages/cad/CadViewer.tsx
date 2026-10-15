@@ -20,13 +20,16 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { Box3, Matrix4, type Mesh, type Vector3 } from "three";
 import { omega } from "../../omega";
+import { useTabApi } from "../../omega/bridge";
 import { store } from "../../omega/store";
 import type { PageProps } from "../types";
 import { ACCEPT, baseName, detectFormat, dirName, EXTENSIONS, formatInfo } from "./formats";
 import { loadModel } from "./loaders";
 import { formatBox, formatMm, type Axis, type Measurement, type ViewName } from "./measure";
 import { buildSample, SAMPLE_NAME } from "./sample";
+import type { RawCadInfo, RawCadModel, RawCadNode } from "./tools";
 import { Viewer, type Projection, type TreeNode, type UpAxis } from "./viewer";
 import "./CadViewer.css";
 
@@ -72,6 +75,11 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
   upRef.current = upAxis;
   const [dragging, setDragging] = useState(false);
   const [now, setNow] = useState(Date.now());
+  // For page tools (cad_open / cad_info, ./tools.ts): what is shown, and the load in flight.
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  const modelRef = useRef<{ info: ModelInfo; mmPerUnit: number; path?: string } | null>(null);
+  const loadRef = useRef<{ path: string; p: Promise<string | null> } | null>(null);
 
   // ---------- the viewer ----------
   useEffect(() => {
@@ -88,9 +96,13 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
       return;
     }
     viewerRef.current = v;
+    // page_screenshot asks an idle render-on-demand viewer for a fresh frame (omega/bridge/dom.ts).
+    const onRender = () => v.requestRender();
+    host.addEventListener("omega:render", onRender);
     // Reopen what this tab showed last (here, so a remount with a fresh viewer reopens too).
     reopen.current();
     return () => {
+      host.removeEventListener("omega:render", onRender);
       abortRef.current?.abort();
       viewerRef.current = null;
       v.dispose();
@@ -119,6 +131,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
     const v = viewerRef.current;
     if (!v) return;
     v.setModel(obj, mmPerUnit, { upAxis: upRef.current });
+    modelRef.current = { info: next, mmPerUnit };
     setInfo(next);
     setTree(v.tree());
     setSelected(null);
@@ -129,7 +142,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
 
   // ---------- opening ----------
   const openBytes = useCallback(
-    async (bytes: Uint8Array, name: string, path?: string) => {
+    async (bytes: Uint8Array, name: string, path?: string): Promise<string | null> => {
       abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
@@ -141,7 +154,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
           onStage: (stage) => !ac.signal.aborted && setStatus({ kind: "loading", name: baseName(name), stage, started: Date.now() }),
           resolve: path && omega.isDesktop ? (rel) => omega.readFile(joinPath(dirName(path), rel)) : undefined,
         });
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted) return "the load was cancelled";
         showModel(m.object, m.mmPerUnit, {
           name: baseName(name),
           format: formatInfo(m.format).label,
@@ -149,32 +162,39 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
           triangles: m.stats.triangles,
           unitsAssumed: m.unitsAssumed,
         });
+        if (modelRef.current) modelRef.current.path = path;
         if (path) cb.current.setParams({ path, sample: "" });
         else {
           cb.current.setParams({ path: "", file: baseName(name), sample: "" });
           if (bytes.byteLength <= MAX_STORED) store.set(storeKey, { name: baseName(name), bytes }).catch(() => {});
         }
+        return null;
       } catch (e) {
-        if (ac.signal.aborted || (e as Error).name === "AbortError") return;
-        setStatus({
-          kind: "error",
-          name: baseName(name),
-          message: (e as Error).message + (fmt ? "" : ` Supported: ${EXTENSIONS.map((x) => "." + x).join(" ")}`),
-        });
+        if (ac.signal.aborted || (e as Error).name === "AbortError") return "the load was cancelled";
+        const message = (e as Error).message + (fmt ? "" : ` Supported: ${EXTENSIONS.map((x) => "." + x).join(" ")}`);
+        setStatus({ kind: "error", name: baseName(name), message });
+        return message;
       }
     },
     [showModel, storeKey],
   );
 
   const openPath = useCallback(
-    async (path: string) => {
+    (path: string) => {
       setStatus({ kind: "loading", name: baseName(path), stage: "Reading file…", started: Date.now() });
-      try {
-        const bytes = await omega.readFile(path);
-        await openBytes(bytes, path, path);
-      } catch (e) {
-        setStatus({ kind: "error", name: baseName(path), message: `Could not read ${path}: ${(e as Error).message}` });
-      }
+      const p = (async () => {
+        try {
+          const bytes = await omega.readFile(path);
+          return await openBytes(bytes, path, path);
+        } catch (e) {
+          const message = `Could not read ${path}: ${(e as Error).message}`;
+          setStatus({ kind: "error", name: baseName(path), message });
+          return message;
+        }
+      })();
+      loadRef.current = { path, p };
+      void p.finally(() => loadRef.current?.p === p && (loadRef.current = null));
+      return p;
     },
     [openBytes],
   );
@@ -192,6 +212,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
       }
     });
     showModel(obj, 1, { name: SAMPLE_NAME, format: "Procedural", meshes, triangles: Math.round(triangles), unitsAssumed: false });
+    if (modelRef.current) modelRef.current.path = undefined;
     cb.current.setParams({ sample: "1", path: "", file: "" });
   }, [showModel]);
 
@@ -223,6 +244,29 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
         .then((f) => f && openBytes(f.bytes, f.name))
         .catch(() => {});
   };
+
+  // ---------- page tools (./tools.ts) ----------
+  const describe = (status: RawCadInfo["status"] = statusRef.current.kind): RawCadInfo => {
+    const st = statusRef.current;
+    if (status === "loading" && st.kind === "loading") return { status, name: st.name, stage: st.stage };
+    const m = modelRef.current;
+    const v = viewerRef.current;
+    const model = m && v?.hasModel() ? modelReport(v, m.mmPerUnit, m.info, m.path) : null;
+    if (status === "error" && st.kind === "error") return { status, name: st.name, error: st.message, ...model };
+    return model ? { status: "ready", ...model } : { status: "empty" };
+  };
+  useTabApi(tab.id, "cad_info", () => describe());
+  useTabApi(tab.id, "cad_load", async (a) => {
+    const path = String((a as { path?: unknown } | null)?.path ?? "");
+    if (!path) throw new Error("path is required");
+    const cur = loadRef.current;
+    let err: string | null;
+    if (cur?.path === path) err = await cur.p; // already opening it (a new tab reopening its params)
+    else if (modelRef.current?.path === path && statusRef.current.kind === "ready") err = null;
+    else err = await openPath(path);
+    if (err) throw new Error(err);
+    return describe("ready");
+  });
 
   // ---------- drag and drop ----------
   const onDragOver = (e: DragEvent) => {
@@ -516,6 +560,43 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
       </div>
     </div>
   );
+}
+
+/** The model for page tools: sizes in mm in the model's axes (as the readout), with the tree. */
+function modelReport(v: Viewer, mmPerUnit: number, info: ModelInfo, path?: string): RawCadModel {
+  const t = v.tree();
+  const root = t ? v.object(t.id) : null;
+  const toModel = new Matrix4();
+  if (root?.parent) toModel.copy(root.parent.matrixWorld).invert(); // undo the Z-up turn
+  const mm = (p: Vector3): [number, number, number] => [p.x * mmPerUnit, p.y * mmPerUnit, p.z * mmPerUnit];
+  // Each node's box in scene units (hidden parts included), its children's folded in.
+  const walk = (n: TreeNode): { node: RawCadNode; box: Box3 } => {
+    const box = new Box3();
+    let triangles = 0;
+    const mesh = v.object(n.id) as Mesh | null;
+    if (mesh?.isMesh && mesh.geometry) {
+      const g = mesh.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (g.boundingBox) box.union(g.boundingBox.clone().applyMatrix4(new Matrix4().multiplyMatrices(toModel, mesh.matrixWorld)));
+      triangles = Math.round((g.index?.count ?? g.attributes.position?.count ?? 0) / 3);
+    }
+    const children = n.children.map(walk);
+    for (const c of children) box.union(c.box);
+    const node = { name: n.name, mesh: n.mesh, triangles, box: box.isEmpty() ? null : { min: mm(box.min), max: mm(box.max) }, children: children.map((c) => c.node) };
+    return { node, box };
+  };
+  const tree = t ? walk(t).node : null;
+  return {
+    name: info.name,
+    path,
+    format: info.format,
+    unitsAssumed: info.unitsAssumed,
+    meshes: info.meshes,
+    triangles: info.triangles,
+    box: tree?.box ?? null,
+    visibleSize: v.boxSizeMm(),
+    tree,
+  };
 }
 
 function cap(s: string) {

@@ -28,5 +28,16 @@ tracing-subscriber.workspace = true
 tokio.workspace = true
 base64.workspace = true
 
+# Secrets (API keys) in the OS keychain: Keychain on macOS, Credential Manager on Windows,
+# Secret Service on Linux (falls back to memory when there's none, e.g. a headless box).
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["linux-native", "sync-secret-service", "crypto-rust"] }
+
 [dev-dependencies]
 tempfile.workspace = true

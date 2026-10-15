@@ -4,12 +4,16 @@
 //! * `/mcp` needs `Authorization: Bearer <token>` (or `X-Omega-Token: <token>`).
 //!   POST carries JSON-RPC and is answered with JSON (never SSE); GET is 405 (no event
 //!   stream); DELETE (end of session) is 200.
+//! * `initialize` hands out an `Mcp-Session-Id` and remembers the client's `clientInfo.name`;
+//!   later requests carrying that header call tools as `Caller{id: session id, name, kind: Mcp}`
+//!   (that's the name on the driver pill).
 //! * A request with a browser `Origin` other than a local one is refused, so a web page can't
 //!   drive the workspace even if it guessed the token.
 
+use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -21,7 +25,9 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
-use crate::{rpc, SharedHost};
+use crate::drivers::DriverTracker;
+use crate::provider::{Caller, CallerKind};
+use crate::rpc;
 
 pub const DEFAULT_PORT: u16 = 4124;
 /// 4124, then the next ports up to 4134.
@@ -77,11 +83,17 @@ impl Drop for McpServer {
 }
 
 struct Shared {
-    host: SharedHost,
+    tracker: Arc<DriverTracker>,
     token: String,
     version: String,
     port: u16,
+    /// Mcp-Session-Id → the client's name (from initialize).
+    sessions: Mutex<HashMap<String, String>>,
 }
+
+/// Sessions kept at most (oldest forgotten first is not worth tracking: a client that comes
+/// back after a purge just shows as "MCP client").
+const MAX_SESSIONS: usize = 256;
 
 async fn bind(port: u16, tries: u16) -> io::Result<TcpListener> {
     if port == 0 {
@@ -100,11 +112,17 @@ async fn bind(port: u16, tries: u16) -> io::Result<TcpListener> {
     Err(last.unwrap_or_else(|| io::Error::other("no port to try")))
 }
 
-/// Bind and serve on the current tokio runtime.
-pub async fn start(host: SharedHost, config: McpConfig) -> io::Result<McpServer> {
+/// Bind and serve on the current tokio runtime. Tools are listed and called through `tracker`.
+pub async fn start(tracker: Arc<DriverTracker>, config: McpConfig) -> io::Result<McpServer> {
     let listener = bind(config.port, config.port_tries).await?;
     let port = listener.local_addr()?.port();
-    let shared = Arc::new(Shared { host, token: config.token.clone(), version: config.version, port });
+    let shared = Arc::new(Shared {
+        tracker,
+        token: config.token.clone(),
+        version: config.version,
+        port,
+        sessions: Mutex::new(HashMap::new()),
+    });
     let app = Router::new()
         .route("/", get(health))
         .route("/health", get(health))
@@ -192,7 +210,37 @@ async fn mcp_delete(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Re
     if let Err(r) = gate(&headers, &shared) {
         return r;
     }
+    if let Some(sid) = session_header(&headers) {
+        shared.sessions.lock().unwrap().remove(&sid);
+    }
     StatusCode::OK.into_response()
+}
+
+fn session_header(headers: &HeaderMap) -> Option<String> {
+    headers.get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+/// Who a request is from: its session's client, or an anonymous client.
+fn caller_for(shared: &Shared, sid: Option<&str>) -> Caller {
+    match sid {
+        Some(sid) => {
+            let name = shared.sessions.lock().unwrap().get(sid).cloned().unwrap_or_else(|| "MCP client".into());
+            Caller::new(sid, name, CallerKind::Mcp)
+        }
+        None => Caller::new("mcp", "MCP client", CallerKind::Mcp),
+    }
+}
+
+/// A friendlier name for well-known clients.
+fn display_name(client: &str) -> String {
+    match client {
+        "claude-code" => "Claude Code".into(),
+        "claude-ai" | "claude.ai" => "Claude".into(),
+        "codex" | "codex-mcp-client" => "Codex".into(),
+        "cursor" | "cursor-vscode" => "Cursor".into(),
+        "" | "?" => "MCP client".into(),
+        other => other.into(),
+    }
 }
 
 async fn mcp_post(State(shared): State<Arc<Shared>>, headers: HeaderMap, body: Bytes) -> Response {
@@ -202,22 +250,36 @@ async fn mcp_post(State(shared): State<Arc<Shared>>, headers: HeaderMap, body: B
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return (StatusCode::BAD_REQUEST, Json(rpc::error(&Value::Null, -32700, "Parse error"))).into_response();
     };
-    let is_initialize = parsed.get("method").and_then(Value::as_str) == Some("initialize");
-    // Ops are quick, but they take the session lock; keep them off the reactor.
-    let host = shared.host.clone();
-    let version = shared.version.clone();
-    let answer = tokio::task::spawn_blocking(move || rpc::handle_body(host.as_ref(), &version, &parsed))
-        .await
-        .unwrap_or_else(|_| Some(rpc::error(&Value::Null, -32603, "Internal error")));
+    // initialize (alone or in a batch) opens a session named after the client.
+    let init = match &parsed {
+        Value::Array(many) => many.iter().find(|m| m.get("method").and_then(Value::as_str) == Some("initialize")),
+        one => (one.get("method").and_then(Value::as_str) == Some("initialize")).then_some(one),
+    };
+    let mut sid = session_header(&headers);
+    let mut new_sid = None;
+    if let Some(init) = init {
+        let client = init.pointer("/params/clientInfo/name").and_then(Value::as_str).unwrap_or("");
+        let id = sid.clone().unwrap_or_else(|| hex::encode(rand::random::<[u8; 16]>()));
+        let mut sessions = shared.sessions.lock().unwrap();
+        if sessions.len() >= MAX_SESSIONS {
+            sessions.clear();
+        }
+        sessions.insert(id.clone(), display_name(client));
+        if sid.is_none() {
+            new_sid = Some(id.clone());
+        }
+        sid = Some(id);
+    }
+    let caller = caller_for(&shared, sid.as_deref());
+    let ctx = rpc::Ctx { tracker: &shared.tracker, version: &shared.version, caller: &caller };
+    let answer = rpc::handle_body(&ctx, &parsed).await;
     match answer {
         None => StatusCode::ACCEPTED.into_response(),
         Some(v) => {
             let mut r = Json(v).into_response();
             r.headers_mut().insert("cache-control", HeaderValue::from_static("no-store"));
-            if is_initialize && !headers.contains_key("mcp-session-id") {
-                if let Ok(sid) = HeaderValue::from_str(&hex::encode(rand::random::<[u8; 16]>())) {
-                    r.headers_mut().insert("mcp-session-id", sid);
-                }
+            if let Some(sid) = new_sid.and_then(|s| HeaderValue::from_str(&s).ok()) {
+                r.headers_mut().insert("mcp-session-id", sid);
             }
             r
         }

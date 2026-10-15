@@ -1,13 +1,18 @@
-import { useState, type DragEvent, type MouseEvent } from "react";
-import { Plus, Search, Settings, X } from "lucide-react";
-import type { Session, Space, Tab } from "../omega";
+import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { PanelLeft, Plus, Search, Settings, X } from "lucide-react";
+import type { Session, Space, SpaceColor, Tab } from "../omega";
+import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
 import { iconForTab } from "./pageMeta";
 import { activeSpace, isMac, modKey, trailDepth } from "./session";
 import type { Actions } from "./actions";
+import { motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./appearance";
+import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import "./sidebar.css";
 
 const DRAG = "application/x-omega-tab";
+type ListName = "pinned" | "tabs";
+type Drop = { list: ListName; index: number } | null;
 
 interface Props {
   session: Session;
@@ -16,24 +21,181 @@ interface Props {
   onSpaceMenu(space: Space, e: MouseEvent): void;
 }
 
+/** Shared by every row, so rows can be memoised: all stable for the Sidebar's lifetime. */
+interface RowHandlers {
+  actions: Actions;
+  onContextMenu(tab: Tab, e: MouseEvent): void;
+  dragStart(id: string, e: DragEvent): void;
+  dragOver(list: ListName, index: number, e: DragEvent): void;
+}
+
+const dropClass = (before: boolean, after: boolean) => `${before ? " drop-before" : ""}${after ? " drop-after" : ""}`;
+
+const PinTile = memo(function PinTile({
+  tab, index, on, split, dropBefore, dropAfter, h,
+}: { tab: Tab; index: number; on: boolean; split: boolean; dropBefore: boolean; dropAfter: boolean; h: RowHandlers }) {
+  return (
+    <button
+      className={`pin${on ? " on" : ""}${split ? " split" : ""}${dropClass(dropBefore, dropAfter)}`}
+      title={tab.title}
+      aria-label={tab.title}
+      aria-current={on ? "page" : undefined}
+      draggable
+      onDragStart={(e) => h.dragStart(tab.id, e)}
+      onDragOver={(e) => h.dragOver("pinned", index, e)}
+      onPointerEnter={() => prefetchPage(tab.page.kind)}
+      onClick={() => h.actions.call("tab_select", { id: tab.id })}
+      onAuxClick={(e) => e.button === 1 && h.actions.call("tab_close", { id: tab.id })}
+      onContextMenu={(e) => h.onContextMenu(tab, e)}
+    >
+      <Icon name={iconForTab(tab)} size={17} />
+    </button>
+  );
+});
+
+const TabRow = memo(function TabRow({
+  tab, index, depth, on, split, dropBefore, dropAfter, h,
+}: {
+  tab: Tab; index: number; depth: number; on: boolean; split: boolean; dropBefore: boolean; dropAfter: boolean; h: RowHandlers;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={-1}
+      aria-current={on ? "page" : undefined}
+      className={`tab${on ? " on" : ""}${split ? " split" : ""}${depth ? " child" : ""}${dropClass(dropBefore, dropAfter)}`}
+      style={depth ? { paddingLeft: 10 + depth * 14 } : undefined}
+      title={tab.title}
+      draggable
+      onDragStart={(e) => h.dragStart(tab.id, e)}
+      onDragOver={(e) => h.dragOver("tabs", index, e)}
+      onPointerEnter={() => prefetchPage(tab.page.kind)}
+      onClick={() => h.actions.call("tab_select", { id: tab.id })}
+      onAuxClick={(e) => e.button === 1 && h.actions.call("tab_close", { id: tab.id })}
+      onContextMenu={(e) => h.onContextMenu(tab, e)}
+    >
+      {depth > 0 && <span className="trail" style={{ left: 10 + (depth - 1) * 14 + 7 }} />}
+      <Icon name={iconForTab(tab)} size={15} className="ti" />
+      <span className="tt">{tab.title}</span>
+      {split && <span className="split-mark" aria-label="In split view" />}
+      <button
+        className="tx"
+        aria-label={`Close ${tab.title}`}
+        tabIndex={-1}
+        onClick={(e) => {
+          e.stopPropagation();
+          h.actions.call("tab_close", { id: tab.id });
+        }}
+      >
+        <X size={13} />
+      </button>
+    </div>
+  );
+});
+
+const SpaceChip = memo(function SpaceChip({
+  space, on, actions, onSpaceMenu,
+}: { space: Space; on: boolean; actions: Actions; onSpaceMenu(space: Space, e: MouseEvent): void }) {
+  return (
+    <button
+      role="tab"
+      aria-selected={on}
+      className={`chip${on ? " on" : ""}`}
+      data-color={space.color}
+      title={space.name}
+      onClick={() => actions.call("space_select", { id: space.id })}
+      onContextMenu={(e) => onSpaceMenu(space, e)}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(DRAG)) return;
+        e.preventDefault();
+        e.currentTarget.classList.add("drop-target");
+      }}
+      onDragLeave={(e) => e.currentTarget.classList.remove("drop-target")}
+      onDrop={(e) => {
+        e.currentTarget.classList.remove("drop-target");
+        const id = e.dataTransfer.getData(DRAG);
+        if (id) actions.call("tab_move", { id, space: space.id, index: space.tabs.length, pinned: false });
+      }}
+    >
+      <Icon name={space.icon} size={15} />
+    </button>
+  );
+});
+
+const CHIP = 28;
+const CHIP_GAP = 2;
+const SWATCH: Record<SpaceColor, string> = {
+  orange: "#ff7212", amber: "#f59e0b", green: "#22a06b", blue: "#3b82f6",
+  purple: "#8b5cf6", pink: "#ec4899", slate: "#64748b", red: "#e11d48",
+};
+
+/** The drag handle on the column's right edge: live width through a CSS variable, saved on release. */
+function ResizeEdge() {
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const last = useRef(0);
+  return (
+    <div
+      className="side-edge"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the sidebar"
+      title="Drag to resize · double-click to reset"
+      onPointerDown={(e) => {
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, w: getAppearance().sidebarWidth };
+        last.current = start.current.w;
+        document.documentElement.classList.add("is-resizing");
+      }}
+      onPointerMove={(e) => {
+        if (!start.current) return;
+        last.current = start.current.w + (e.clientX - start.current.x);
+        previewSidebarWidth(last.current);
+      }}
+      onPointerUp={() => {
+        if (!start.current) return;
+        start.current = null;
+        document.documentElement.classList.remove("is-resizing");
+        setAppearance({ sidebarWidth: last.current });
+      }}
+      onDoubleClick={() => setAppearance({ sidebarWidth: 248 })}
+    />
+  );
+}
+
 export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props) {
   const sp = activeSpace(session);
-  const [drop, setDrop] = useState<{ list: "pinned" | "tabs"; index: number } | null>(null);
+  const [drop, setDrop] = useState<Drop>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
 
   const pinned = sp.pinned.map((id) => session.tabsById[id]).filter(Boolean);
   const today = sp.tabs.map((id) => session.tabsById[id]).filter(Boolean);
 
-  const onDragStart = (tab: Tab) => (e: DragEvent) => {
-    e.dataTransfer.setData(DRAG, tab.id);
-    e.dataTransfer.effectAllowed = "move";
+  // Rows read the latest drop state through this, so their handlers stay stable.
+  const dropRef = useRef<Drop>(null);
+  dropRef.current = drop;
+  const h = useRef<RowHandlers>(null as unknown as RowHandlers);
+  h.current ??= {
+    actions,
+    onContextMenu,
+    dragStart(id, e) {
+      e.dataTransfer.setData(DRAG, id);
+      e.dataTransfer.effectAllowed = "move";
+      setDragging(id);
+    },
+    dragOver(list, index, e) {
+      if (!e.dataTransfer.types.includes(DRAG)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const after = list === "pinned" ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+      const next = index + (after ? 1 : 0);
+      const cur = dropRef.current;
+      if (!cur || cur.list !== list || cur.index !== next) setDrop({ list, index: next });
+    },
   };
-  const over = (list: "pinned" | "tabs", index: number) => (e: DragEvent) => {
-    if (!e.dataTransfer.types.includes(DRAG)) return;
-    e.preventDefault();
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const after = list === "pinned" ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
-    setDrop({ list, index: index + (after ? 1 : 0) });
-  };
+  h.current.actions = actions;
+  h.current.onContextMenu = onContextMenu;
+
   const dropHere = (e: DragEvent) => {
     const id = e.dataTransfer.getData(DRAG);
     if (id && drop) {
@@ -45,120 +207,127 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
       actions.call("tab_move", { id, space: sp.id, index, pinned: drop.list === "pinned" });
     }
     setDrop(null);
+    setDragging(null);
   };
+  const endDrag = useCallback(() => {
+    setDrop(null);
+    setDragging(null);
+  }, []);
+
+  // Copper/Arc: switching space slides the column in from the side of the chip you picked.
+  const si = session.spaces.findIndex((s) => s.id === sp.id);
+  const prev = useRef({ id: sp.id, index: si });
+  const [slide, setSlide] = useState<"" | "from-left" | "from-right">("");
+  useLayoutEffect(() => {
+    if (prev.current.id !== sp.id) {
+      setSlide(motionOK() ? (si > prev.current.index ? "from-right" : "from-left") : "");
+      prev.current = { id: sp.id, index: si };
+    }
+  }, [sp.id, si]);
+
+  const own = hasOwnWindowControls();
+  const pinDrop = drop?.list === "pinned" ? drop.index : -1;
+  const tabDrop = drop?.list === "tabs" ? drop.index : -1;
+
+  const title = (
+    <div className={`space-title${own ? "" : ` ${slide}`}`} key={sp.id} onContextMenu={(e) => onSpaceMenu(sp, e)} data-tauri-drag-region="deep">
+      {sp.lifecycle ? <span className="lifecycle">{sp.lifecycle}</span> : <span className="space-glyph"><Icon name={sp.icon} size={12} /></span>}
+      <span className="name">{sp.name}</span>
+    </div>
+  );
 
   return (
-    <nav className="sidebar" aria-label="Tabs" onDragEnd={() => setDrop(null)}>
-      <div className={`side-top ${isMac ? "mac" : ""}`} data-tauri-drag-region>
-        <div className="space-title" data-tauri-drag-region onContextMenu={(e) => onSpaceMenu(sp, e)}>
-          {sp.lifecycle && <span className="lifecycle">{sp.lifecycle}</span>}
-          <span className="name" data-tauri-drag-region>{sp.name}</span>
-        </div>
+    <nav
+      className={`sidebar${dragging ? " is-dragging" : ""}`}
+      aria-label="Tabs"
+      onDragEnd={endDrag}
+      style={{ ["--chip-x" as string]: `${Math.max(0, si) * (CHIP + CHIP_GAP)}px`, ["--chip-c" as string]: SWATCH[sp.color] }}
+    >
+      <div className={`side-top${isMac ? " mac" : ""}${own ? " own-controls" : ""}`} data-tauri-drag-region="deep">
+        {!own && title}
+        <span className="spacer" />
+        <button
+          className="side-icon-btn"
+          title={`Hide the sidebar (${modKey}S)`}
+          aria-label="Hide the sidebar"
+          onClick={() => actions.call("layout_set", { sidebarHidden: true })}
+        >
+          <PanelLeft size={15} />
+        </button>
+        {own && <WindowControls />}
       </div>
 
-      <button className="field-button" onClick={() => actions.palette("open")}>
-        <Search size={14} />
-        <span>Search or open a page</span>
-        <kbd>{modKey}T</kbd>
-      </button>
+      <div key={sp.id} className={`side-body ${slide}`} onAnimationEnd={() => setSlide("")}>
+        {own && title}
 
-      {pinned.length > 0 && (
-        <div className="pinned" onDragLeave={() => setDrop(null)} onDrop={dropHere}>
-          {pinned.map((tab, i) => (
-            <button
-              key={tab.id}
-              className={`pin ${sp.activeTab === tab.id ? "on" : ""} ${drop?.list === "pinned" && drop.index === i ? "drop-before" : ""} ${drop?.list === "pinned" && drop.index === i + 1 && i === pinned.length - 1 ? "drop-after" : ""}`}
-              title={tab.title}
-              draggable
-              onDragStart={onDragStart(tab)}
-              onDragOver={over("pinned", i)}
-              onClick={() => actions.call("tab_select", { id: tab.id })}
-              onAuxClick={(e) => e.button === 1 && actions.call("tab_close", { id: tab.id })}
-              onContextMenu={(e) => onContextMenu(tab, e)}
-            >
-              <Icon name={iconForTab(tab)} size={17} />
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div
-        className="today"
-        onDragOver={(e) => {
-          if (e.dataTransfer.types.includes(DRAG) && e.target === e.currentTarget) {
-            e.preventDefault();
-            setDrop({ list: "tabs", index: today.length });
-          }
-        }}
-        onDrop={dropHere}
-      >
-        {today.map((tab, i) => {
-          const depth = trailDepth(session, sp, tab);
-          return (
-            <div
-              key={tab.id}
-              role="button"
-              tabIndex={-1}
-              className={`tab ${sp.activeTab === tab.id ? "on" : ""} ${sp.split && (sp.split.left === tab.id || sp.split.right === tab.id) ? "split" : ""} ${drop?.list === "tabs" && drop.index === i ? "drop-before" : ""} ${drop?.list === "tabs" && drop.index === today.length && i === today.length - 1 ? "drop-after" : ""}`}
-              style={{ paddingLeft: 10 + depth * 14 }}
-              draggable
-              onDragStart={onDragStart(tab)}
-              onDragOver={over("tabs", i)}
-              onClick={() => actions.call("tab_select", { id: tab.id })}
-              onAuxClick={(e) => e.button === 1 && actions.call("tab_close", { id: tab.id })}
-              onContextMenu={(e) => onContextMenu(tab, e)}
-            >
-              {depth > 0 && <span className="trail" style={{ left: 10 + (depth - 1) * 14 + 6 }} />}
-              <Icon name={iconForTab(tab)} size={15} className="ti" />
-              <span className="tt">{tab.title}</span>
-              <button
-                className="tx"
-                aria-label={`Close ${tab.title}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  actions.call("tab_close", { id: tab.id });
-                }}
-              >
-                <X size={13} />
-              </button>
-            </div>
-          );
-        })}
-        <button className="tab new" onClick={() => actions.palette("open")}>
-          <Plus size={15} className="ti" />
-          <span className="tt">New tab</span>
+        <button className="field-button" onClick={() => actions.palette("open")}>
+          <Search size={14} />
+          <span>Search or open a page</span>
+          <kbd>{modKey}T</kbd>
         </button>
+
+        {pinned.length > 0 && (
+          <div className="pinned" onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)} onDrop={dropHere}>
+            {pinned.map((tab, i) => (
+              <PinTile
+                key={tab.id}
+                tab={tab}
+                index={i}
+                on={sp.activeTab === tab.id}
+                split={!!sp.split && (sp.split.left === tab.id || sp.split.right === tab.id)}
+                dropBefore={pinDrop === i}
+                dropAfter={pinDrop === i + 1 && i === pinned.length - 1}
+                h={h.current}
+              />
+            ))}
+          </div>
+        )}
+
+        <div
+          className="today"
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes(DRAG)) {
+              e.preventDefault();
+              if (tabDrop !== today.length) setDrop({ list: "tabs", index: today.length });
+            }
+          }}
+          onDrop={dropHere}
+        >
+          {today.map((tab, i) => (
+            <TabRow
+              key={tab.id}
+              tab={tab}
+              index={i}
+              depth={trailDepth(session, sp, tab)}
+              on={sp.activeTab === tab.id}
+              split={!!sp.split && (sp.split.left === tab.id || sp.split.right === tab.id)}
+              dropBefore={tabDrop === i}
+              dropAfter={tabDrop === today.length && i === today.length - 1}
+              h={h.current}
+            />
+          ))}
+          <button className="tab new" onClick={() => actions.palette("open")}>
+            <Plus size={15} className="ti" />
+            <span className="tt">New tab</span>
+          </button>
+        </div>
       </div>
 
       <div className="side-foot">
         <div className="chips" role="tablist" aria-label="Spaces">
+          <span className="chip-indicator" aria-hidden />
           {session.spaces.map((s) => (
-            <button
-              key={s.id}
-              role="tab"
-              aria-selected={s.id === sp.id}
-              className={`chip ${s.id === sp.id ? "on" : ""}`}
-              data-color={s.color}
-              title={s.name}
-              onClick={() => actions.call("space_select", { id: s.id })}
-              onContextMenu={(e) => onSpaceMenu(s, e)}
-              onDragOver={(e) => e.dataTransfer.types.includes(DRAG) && e.preventDefault()}
-              onDrop={(e) => {
-                const id = e.dataTransfer.getData(DRAG);
-                if (id) actions.call("tab_move", { id, space: s.id, index: s.tabs.length, pinned: false });
-              }}
-            >
-              <Icon name={s.icon} size={15} />
-            </button>
+            <SpaceChip key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
           ))}
-          <button className="chip add" title="New space" onClick={() => actions.newSpace()}>
+          <button className="chip add" title="New space" aria-label="New space" onClick={() => actions.newSpace()}>
             <Plus size={15} />
           </button>
         </div>
-        <button className="chip" title={`Settings (${modKey},)`} onClick={() => actions.settings()}>
+        <button className="chip" title={`Settings (${modKey},)`} aria-label="Settings" onClick={() => actions.settings()}>
           <Settings size={15} />
         </button>
       </div>
+      <ResizeEdge />
     </nav>
   );
 }

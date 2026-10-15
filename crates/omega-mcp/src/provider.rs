@@ -44,6 +44,51 @@ pub struct Tool {
     pub acts: bool,
 }
 
+/// The `reason` property every tool takes.
+pub fn reason_property() -> Value {
+    serde_json::json!({
+        "type": "string",
+        "description": "One short sentence: what you are doing and why. Shown to the person on the driver card; never acted on.",
+    })
+}
+
+/// `schema` with an optional `reason` string added to its properties (if it isn't there).
+pub fn with_reason(mut schema: Value) -> Value {
+    if !schema.is_object() {
+        schema = serde_json::json!({ "type": "object" });
+    }
+    let o = schema.as_object_mut().expect("an object");
+    o.entry("type").or_insert_with(|| "object".into());
+    let props = o.entry("properties").or_insert_with(|| serde_json::json!({}));
+    if let Some(p) = props.as_object_mut() {
+        p.entry("reason").or_insert_with(reason_property);
+    }
+    schema
+}
+
+impl Tool {
+    /// A tool with an object schema of `properties` (plus `reason`), `required`, and no other keys.
+    pub fn new(name: impl Into<String>, description: impl Into<String>, properties: Value, required: &[&str], acts: bool) -> Tool {
+        let schema = serde_json::json!({
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false,
+        });
+        Tool { name: name.into(), description: description.into(), input_schema: with_reason(schema), acts }
+    }
+
+    /// As listed in `tools/list` (with MCP annotations: read-only tools say so).
+    pub fn to_json(&self) -> Value {
+        serde_json::json!({
+            "name": self.name,
+            "description": self.description,
+            "inputSchema": self.input_schema,
+            "annotations": { "readOnlyHint": !self.acts },
+        })
+    }
+}
+
 /// What a tool answers: MCP content blocks (`{type:"text",text}` / `{type:"image",data,mimeType}`).
 #[derive(Debug, Clone)]
 pub struct ToolOutput {
@@ -67,6 +112,20 @@ impl ToolOutput {
             is_error: false,
         }
     }
+
+    /// The `tools/call` result: `{content, isError?}`.
+    pub fn to_result(&self) -> Value {
+        let mut v = serde_json::json!({ "content": self.content });
+        if self.is_error {
+            v["isError"] = true.into();
+        }
+        v
+    }
+
+    /// The text of the first text block (for logs and driver steps).
+    pub fn first_text(&self) -> Option<&str> {
+        self.content.iter().find_map(|c| c.get("text").and_then(Value::as_str))
+    }
 }
 
 pub trait ToolProvider: Send + Sync + 'static {
@@ -81,6 +140,19 @@ pub trait ToolProvider: Send + Sync + 'static {
 pub trait PageBridge: Send + Sync + 'static {
     /// `op` is one of the page ops in docs/agents.md; `tab` targets a tab (default: the active one).
     fn request<'a>(&'a self, op: &'a str, args: Value, tab: Option<String>) -> BoxFuture<'a, Result<Value, String>>;
+
+    /// The same, saying who asks (the window passes it to page tools, e.g. for a canvas's
+    /// author). Defaults to [`PageBridge::request`].
+    fn request_as<'a>(
+        &'a self,
+        op: &'a str,
+        args: Value,
+        tab: Option<String>,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Value, String>> {
+        let _ = caller;
+        self.request(op, args, tab)
+    }
 }
 
 /// Every provider, in order. Later registrations win on a name clash (none expected).
@@ -110,12 +182,42 @@ impl ToolRegistry {
     }
 
     pub async fn call(&self, name: &str, args: Value, caller: &Caller) -> ToolOutput {
+        match self.try_call(name, args, caller).await {
+            Some(out) => out,
+            None => ToolOutput::error(format!("no tool named {name}")),
+        }
+    }
+
+    /// Like [`ToolRegistry::call`], but `None` when no provider has the tool.
+    pub async fn try_call(&self, name: &str, args: Value, caller: &Caller) -> Option<ToolOutput> {
         let providers: Vec<_> = self.providers.read().unwrap().iter().rev().cloned().collect();
         for p in providers {
             if let Some(f) = p.call(name, args.clone(), caller) {
-                return f.await;
+                return Some(f.await);
             }
         }
-        ToolOutput::error(format!("no tool named {name}"))
+        None
+    }
+
+    /// The listed tool called `name`, if any.
+    pub fn tool(&self, name: &str) -> Option<Tool> {
+        let providers: Vec<_> = self.providers.read().unwrap().iter().rev().cloned().collect();
+        providers.iter().find_map(|p| p.tools().into_iter().find(|t| t.name == name))
+    }
+}
+
+impl Caller {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, kind: CallerKind) -> Caller {
+        Caller { id: id.into(), name: name.into(), kind }
+    }
+}
+
+impl CallerKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CallerKind::Mcp => "mcp",
+            CallerKind::Pane => "pane",
+            CallerKind::Jev => "jev",
+        }
     }
 }

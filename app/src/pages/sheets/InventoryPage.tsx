@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, Boxes, Download, RotateCcw, Search, Upload } from "lucide-react";
 import { debounce, store } from "../../omega/store";
+import { useStoreReload } from "../../omega/storeEvents";
 import type { PageProps } from "../types";
 import {
   available,
@@ -73,6 +74,13 @@ export default function InventoryPage({ tab }: PageProps) {
   const save = useMemo(() => debounce((list: Item[]) => void store.set(key, { version: 1, items: list } satisfies Saved).catch(() => {}), 500), [key]);
   useEffect(() => () => save.flush(), [save]);
 
+  // A page tool or another window changed the rows: drop our pending save and read them again.
+  const [reload, setReload] = useState(0);
+  useStoreReload(key, () => {
+    save.cancel?.();
+    setReload((n) => n + 1);
+  });
+
   useEffect(() => {
     let live = true;
     store
@@ -82,7 +90,7 @@ export default function InventoryPage({ tab }: PageProps) {
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, reload]);
 
   const commitItems = (fn: (prev: Item[]) => Item[]) =>
     setItems((prev) => {

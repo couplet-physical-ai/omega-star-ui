@@ -15,3 +15,22 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 tokio.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+base64.workspace = true
+hex.workspace = true
+# The model lanes, TypeSafe, Copper Cloud and mcp.json HTTP servers. rustls only: the cloud
+# client pins one certificate fingerprint and never consults the system trust store.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ring = "0.17"
+url = "2"
+regex = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rcgen = "0.13"

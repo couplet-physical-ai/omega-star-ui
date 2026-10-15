@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bold, ChevronDown, Download, FileSpreadsheet, Plus, Redo2, Undo2, Upload } from "lucide-react";
 import { debounce, store } from "../../omega/store";
+import { useStoreReload } from "../../omega/storeEvents";
 import type { PageProps } from "../types";
 import type { Engine } from "./formula";
 import { isError, shiftFormula } from "./formula";
@@ -49,6 +50,14 @@ export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
   const save = useMemo(() => debounce((d: WorkbookDoc) => void store.set(key, d).catch(() => {}), 500), [key]);
   useEffect(() => () => save.flush(), [save]);
 
+  // A page tool or another window changed the workbook: drop our pending save, read it again
+  // (the load below rebuilds the formula engine).
+  const [reload, setReload] = useState(0);
+  useStoreReload(key, () => {
+    save.cancel?.();
+    setReload((n) => n + 1);
+  });
+
   useEffect(() => {
     let live = true;
     store
@@ -63,7 +72,7 @@ export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, reload]);
 
   const update = useCallback(
     (fn: (d: WorkbookDoc) => WorkbookDoc) => {

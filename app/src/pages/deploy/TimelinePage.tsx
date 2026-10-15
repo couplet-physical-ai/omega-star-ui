@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange, Plus, Trash2, X } from "lucide-react";
 import { debounce, store } from "../../omega/store";
+import { useStoreReload } from "../../omega/storeEvents";
 import type { PageProps } from "../types";
 import {
   DAY,
@@ -63,8 +64,9 @@ export default function TimelinePage({ tab, space, setParams }: PageProps) {
   const [armDelete, setArmDelete] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const dirty = useRef(false);
+  const [reloads, setReloads] = useState(0);
 
-  // Load (seed when absent or unreadable).
+  // Load (seed when absent or unreadable); again when someone else (a page tool) changes it.
   useEffect(() => {
     let alive = true;
     Promise.resolve()
@@ -75,7 +77,7 @@ export default function TimelinePage({ tab, space, setParams }: PageProps) {
     return () => {
       alive = false;
     };
-  }, [key]);
+  }, [key, reloads]);
 
   // Autosave (debounced) after edits; flush on unmount.
   const save = useMemo(
@@ -92,6 +94,12 @@ export default function TimelinePage({ tab, space, setParams }: PageProps) {
     if (items && dirty.current) save(key, items);
   }, [items, key, save]);
   useEffect(() => () => save.flush(), [save]);
+  useStoreReload(key, () => {
+    // Their write wins: drop our pending autosave and don't echo the reload back.
+    save.cancel?.();
+    dirty.current = false;
+    setReloads((n) => n + 1);
+  });
 
   const update = (fn: (ms: Milestone[]) => Milestone[]) => {
     dirty.current = true;

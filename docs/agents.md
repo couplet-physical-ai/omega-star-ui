@@ -26,9 +26,9 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 
 | Provider | Lives in | Tools |
 |---|---|---|
-| Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (existing) |
+| Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (existing), `omega_open_page {kind \| app, space?}` |
 | Settings | `omega-mcp` + `omega-core/settings.rs` | `omega_settings_get`, `omega_settings_set`, `omega_secret_set`, `omega_secret_status` |
-| Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools` |
+| Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand) |
 | Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `goals_set`) |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
@@ -46,10 +46,36 @@ keys refused; returns the new settings), `secret_set {name, value: string | null
 `settings` (payload: Settings). Bridge: `omega.settings.get()`, `omega.settings.set(patch)`,
 `omega.settings.onChange(fn)`, `omega.settings.setSecret(name, value)`.
 
+**Rust API** (for `agent.rs`): `omega_core::settings` has `Settings` (the struct, `apply_patch`,
+`patch_schema()`), and the `Secrets` trait (`secret(name)`, `set_secret(name, Option<&str>)`,
+`has_secret`, `backend()`). The app's `Core` (`app/src-tauri/src/lib.rs`) offers:
+
+```rust
+core.settings() -> Settings                 // secrets as flags
+core.set_settings(&patch) -> Result<Settings, String>
+core.secret("anthropicKey") -> Option<String>
+core.secrets() -> Arc<dyn omega_core::Secrets>
+core.set_secret(name, Some(v) | None) -> Result<Settings, String>
+core.set_cloud(CloudSettings { url, fingerprint, account }) -> Settings   // pairing / unlink
+core.on_settings(|s: &Settings| …)          // after every change (also emitted as `settings`)
+core.tracker() -> Arc<DriverTracker>        // every tool call goes through it (see Drivers)
+core.page_bridge() -> Arc<dyn PageBridge>   // page ops: `text`, `jev_observe`, `jev_act`, …
+```
+
+Live: `mcp.enabled` / `mcp.port` restart the server (`OMEGA_STAR_MCP_PORT` still wins over the
+port), `mcp.announce` goes to the tracker, and `appearance` reaches the window through the
+`settings` event (`app/src/shell/appearance.ts` applies it). No keychain (a headless Linux box
+without Secret Service): secrets are kept in memory for the run, with a warning in the log, and
+`omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
+maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535; URLs http(s).
+In the browser fallback settings live in localStorage (`omega-star.settings.v1`).
+
 ## The page bridge (window side)
 
-Rust emits the Tauri event `page_request` `{id, op, args, tab}` and the window answers with
-`invoke("page_response", {args: {id, ok, result?, error?}})`. Rust waits 30 s at most.
+Rust emits the Tauri event `page_request` `{id, op, args, tab, caller}` and the window answers with
+`invoke("page_response", {args: {id, ok, result?, error?}})`. Rust waits 30 s at most (2 min for
+op `tool`, which may run a CLI) and fails fast if the window's bridge hasn't started. A tab's pane is
+`section.pane[data-tab-id]` in the Stage (`aria-hidden` when not shown).
 `app/src/omega/bridge/` runs it:
 
 - **DOM ops** act on the shown page (the tab's pane, never the shell): `snapshot` returns an
@@ -60,7 +86,11 @@ Rust emits the Tauri event `page_request` `{id, op, args, tab}` and the window a
     native value setters plus `input`/`change` events, and key events.
   - If `tab` is given and isn't shown, the bridge selects it first and waits for it to mount.
   - Same-origin iframes (canvas) are reachable; cross-origin app tabs aren't, and say so.
-- **Ops registered by features**: `registerPageOp(name, fn)` in `app/src/omega/bridge/index.ts`.
+- **Ops registered by features**: `registerPageOp(name, fn, {pane?})` in `app/src/omega/bridge/index.ts`
+  (`fn(args, {tab, pane, tools})`; `pane: false` for ops that don't need a tab's DOM).
+- **Functions an open page offers to tools**: `useTabApi(tab.id, name, fn)` / `exposeTabApi` (e.g.
+  the CAD viewer's `cad_info`, a canvas's `canvas_read` / `canvas_apply`); a tool reaches them with
+  `ctx.call(tabId, name, args)`, which shows the tab and waits for the page to offer it.
   Jev registers `jev_observe` and `jev_act` (the ultrafast page script: the indexed control table
   with a freshness marker, then guarded input) from `bridge/jev.ts`.
 - **Page tools**: each page kind may export tools from `app/src/pages/<kind>/tools.ts`, as
@@ -69,19 +99,39 @@ Rust emits the Tauri event `page_request` `{id, op, args, tab}` and the window a
   registered, the window reports the list with `invoke("page_tools_set", {args: {tools}})`.
   Rust lists them over MCP and forwards calls as `page_request {op: "tool", args: {name, args}}`.
   After a write, the store tells open pages to reload (`store.subscribe(prefix, fn)`).
+  Tools write with `store.set(key, value, {origin: "tool"})` after `await store.sync()` (flushes
+  pending autosaves); pages reload with `useStoreReload(key, fn)` from `omega/storeEvents.ts`
+  (changes from other windows arrive over a BroadcastChannel). The contract is
+  `app/src/pages/toolTypes.ts`; the list `app/src/pages/tools.ts`.
 
 ## Drivers (who is driving)
 
-Rust tracks drivers in the registry wrapper and emits the `driver` event:
-`{drivers: [{id, name, kind, state: "acting" | "thinking", since, goal?, reason?, steps: [{tool,
-reason?, element?, ok, error?, ms, at}]}]}`. A driver is live from its first acting call and
+Rust tracks drivers in the registry wrapper (`omega_mcp::DriverTracker`) and emits the `driver` event:
+`{drivers: [{id, name, kind: "mcp" | "pane" | "jev", state: "acting" | "thinking", since, goal?,
+reason?, announce, steps: [{tool, reason?, element?, ok, error?, ms, at}]}], stopped: [{id, until}],
+announce}` (times are Unix ms; `invoke("driver_list")` returns the same now). An MCP driver's
+`id` is its `Mcp-Session-Id` and its name the client's `clientInfo.name` ("Claude Code"). A driver is live from its first acting call and
 until 30 s after its last; Jev runs and pane questions are live while they run.
 
 The window draws the pill, the ring and the cards. `invoke("driver_stop", {args: {id}})` ends a
 Jev run before its next action. For an MCP client or the pane, it refuses acting calls for 30 s
 with: *Stopped by the user in Omega Star: they took the app back. Do not retry; tell them what
 you were doing and wait…* `invoke("driver_resume", {args: {id}})` lets it back in early.
-`announce: false` in settings hides the pill and ring for outside agents only.
+`announce: false` in settings hides the pill and ring for outside agents only (they're still
+tracked; their entries say `announce: false`).
+
+**Rust API** for the pane and Jev (`core.tracker()`):
+
+```rust
+tracker.tools() -> Vec<Tool>                          // the registry's tools + omega_driver_status
+tracker.call(name, args, &caller).await -> Option<ToolOutput>   // refuses after Stop; records steps
+tracker.begin(&caller, Some(goal))                    // a pane question / Jev run: live until end
+tracker.set_acting(&caller, true | false)             // Jev phases
+tracker.step(&caller, Step { tool, reason, element, ok, error, ms, at })   // steps outside the registry
+tracker.end(&caller)
+tracker.is_stopped(&caller.id) -> bool                // check before each Jev action
+tracker.on_stop(|caller| …)                           // cancel a run/question when the person stops it
+```
 
 ## The agent pane
 

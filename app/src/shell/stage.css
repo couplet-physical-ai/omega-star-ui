@@ -1,39 +1,92 @@
 .stage {
+  --split: 50%;
   position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
   background: var(--panel);
 }
+/* Hidden panes keep their layout and rendering state (content-visibility: hidden) instead of
+   display: none, so switching back to a mounted page doesn't lay the whole page out again. */
 .pane {
   position: absolute;
   inset: 0;
-  display: none;
+  display: flex;
   flex-direction: column;
   min-width: 0;
+  content-visibility: hidden;
+  visibility: hidden;
+  pointer-events: none;
 }
-.pane.shown { display: flex; }
-.is-split .pane.shown { top: 0; bottom: 0; border-top: 2px solid transparent; }
-.is-split .pane.shown.focus { border-top-color: var(--tint); }
+.pane.shown { content-visibility: visible; visibility: visible; pointer-events: auto; }
+@supports not (content-visibility: hidden) {
+  .pane { display: none; }
+  .pane.shown { display: flex; }
+}
+.is-split .pane.left { right: auto; width: calc(var(--split) - 4px); }
+.is-split .pane.right { left: calc(var(--split) + 4px); }
 .pane-head {
-  height: 28px; flex: none;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 4px 0 12px;
-  font-size: 12px; font-weight: 600; color: var(--ink-2);
-  background: var(--panel-2); border-bottom: 1px solid var(--line);
+  height: 30px; flex: none;
+  display: flex; align-items: center; gap: 7px;
+  padding: 0 4px 0 10px;
+  font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2);
+  background: var(--panel-2); border-bottom: var(--hair) solid var(--line);
+  transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
-.pane-head .btn.icon { width: 22px; height: 22px; }
+.pane-head svg { flex: none; opacity: 0.8; }
+.pane-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pane.focus .pane-head { color: var(--ink); background: color-mix(in srgb, var(--tint) 7%, var(--panel)); }
+.pane.focus .pane-head::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tint); flex: none; margin-right: -1px;
+}
+.pane-x {
+  width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-1) var(--ease);
+}
+.pane-head:hover .pane-x, .pane.focus .pane-x { opacity: 1; }
+.pane-x:hover { background: var(--press); color: var(--ink); }
 .pane-body { position: relative; flex: 1; min-height: 0; }
 .pane-body > * { height: 100%; }
+
+/* The split divider: an 8px gutter in the window's colour with a grab handle that shows on hover. */
 .divider {
-  position: absolute; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 2;
-  background: var(--line);
-  border-left: 2px solid var(--bg); border-right: 2px solid var(--bg);
+  position: absolute; top: 0; bottom: 0; left: calc(var(--split) - 4px); width: 8px; z-index: 2;
+  cursor: col-resize; background: var(--side-bg, var(--bg));
+  border-left: var(--hair) solid var(--line); border-right: var(--hair) solid var(--line);
 }
-.divider:hover { background: var(--accent); }
-.page-loading {
-  height: 100%;
-  background: linear-gradient(90deg, transparent, var(--hover), transparent) 0 0 / 50% 100% no-repeat;
-  animation: loading 1.1s linear infinite;
+.divider::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 32px; margin: -16px 0 0 -1.5px;
+  border-radius: 2px; background: color-mix(in srgb, var(--ink) 22%, transparent);
+  transition: background-color var(--dur-1) var(--ease), height var(--dur-2) var(--ease), margin var(--dur-2) var(--ease);
 }
-@keyframes loading { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+.divider:hover::after, .stage.is-dragging .divider::after { background: var(--accent); height: 48px; margin-top: -24px; }
+.stage.is-dragging { cursor: col-resize; user-select: none; }
+
+/* Loading a page's code: nothing for the first 150 ms (most loads are faster), then a thin bar. */
+.page-loading { position: relative; height: 100%; overflow: hidden; }
+.page-loading::before {
+  content: ""; position: absolute; left: 0; top: 0; height: 2px; width: 40%;
+  background: linear-gradient(90deg, transparent, var(--tint), transparent);
+  opacity: 0;
+  animation: loading 1.1s var(--ease-in-out) 150ms infinite, appear var(--dur-2) ease 150ms forwards;
+}
+@keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@keyframes appear { to { opacity: 1; } }
+:root[data-reduce-motion="true"] .page-loading::before { animation: appear 0ms 150ms forwards; width: 100%; opacity: 0.4; }
+
+/* Nothing open in this space */
+.stage-empty {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 40px;
+  background:
+    radial-gradient(60% 50% at 50% 38%, color-mix(in srgb, var(--tint) 6%, transparent), transparent 70%),
+    var(--panel);
+  animation: fade var(--dur-3) var(--ease);
+}
+.stage-empty-inner { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0; max-width: 380px; }
+.stage-mark { width: 44px; height: 44px; margin-bottom: 18px; opacity: 0.95; user-select: none; -webkit-user-drag: none; }
+.stage-empty h2 { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.015em; color: var(--ink); }
+.stage-empty p { margin: 8px 0 20px; color: var(--ink-2); font-size: var(--fs-md); }
+.stage-empty .btn { min-width: 200px; height: 34px; margin-top: 6px; justify-content: space-between; padding: 0 8px 0 14px; }
+.stage-empty .btn kbd { background: transparent; }
+.stage-empty .btn.primary kbd { border-color: color-mix(in srgb, #000 22%, transparent); color: color-mix(in srgb, #000 70%, transparent); }
+@keyframes fade { from { opacity: 0; } }

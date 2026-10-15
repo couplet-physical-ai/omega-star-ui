@@ -1,162 +1,249 @@
-/* The column: Copper's quiet sidebar, worn in the space's colour. */
+/* The column: Copper's quiet sidebar, worn in the space's colour. The active tab is a sheet of
+   paper lying on the column; everything else stays out of the way. */
 .sidebar {
-  --side-bg: color-mix(in srgb, var(--tint) 7%, var(--bg));
+  position: relative;
   width: var(--side-w, 248px);
   flex: none;
   display: flex;
   flex-direction: column;
-  background: var(--side-bg);
-  border-right: 1px solid var(--line);
   min-height: 0;
-  transition: background 0.25s ease;
+  background: transparent; /* the shell's tinted background shows through */
 }
 
+/* top row: traffic lights (macOS) or our window buttons (Windows, Linux) and the toggle */
 .side-top {
   height: 46px;
   display: flex;
   align-items: center;
-  padding: 0 14px;
+  gap: 6px;
+  padding: 0 8px 0 14px;
   flex: none;
 }
-.side-top.mac { padding-left: 84px; } /* room for the traffic lights */
+.side-top.mac { padding-left: 82px; } /* room for the traffic lights */
+.side-top.own-controls { height: 40px; padding: 0 6px 0 8px; }
+.side-top .spacer { flex: 1; align-self: stretch; min-width: 4px; }
+
+.side-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.from-right { animation: side-in-right var(--dur-3) var(--ease); }
+.from-left { animation: side-in-left var(--dur-3) var(--ease); }
+@keyframes side-in-right { from { transform: translateX(14px); opacity: 0.3; } }
+@keyframes side-in-left { from { transform: translateX(-14px); opacity: 0.3; } }
+
+/* space header */
 .space-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.side-body > .space-title { height: 30px; padding: 0 14px; margin: 0 0 8px; }
 .space-title .name {
-  font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-weight: 700; font-size: 13.5px; letter-spacing: -0.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.lifecycle {
-  font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em;
-  padding: 1px 6px; border-radius: 5px;
-  background: var(--tint); color: #000;
+.lifecycle, .space-glyph {
+  flex: none; display: inline-grid; place-items: center;
+  height: 18px; min-width: 22px; padding: 0 5px; border-radius: 5px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
+  background: var(--tint); color: var(--tint-ink);
+  transition: background-color var(--dur-3) var(--ease);
 }
+.space-glyph { padding: 0; min-width: 18px; }
 
+/* the one field */
 .field-button {
-  margin: 2px 10px 10px;
-  height: 34px;
+  margin: 0 10px 10px;
+  height: 34px; flex: none;
   display: flex; align-items: center; gap: 8px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--ink-3);
-  font-size: 13px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  color: var(--ink-2);
+  font-size: var(--fs);
   text-align: left;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-xs);
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
+.field-button svg { color: var(--ink-3); flex: none; }
 .field-button span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.field-button:hover { border-color: var(--line-2); color: var(--ink-2); }
+.field-button:hover { background: var(--panel); border-color: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: var(--shadow-sm); }
+.field-button:active { background: color-mix(in srgb, var(--ink) 3%, var(--panel)); }
+.field-button kbd { background: transparent; }
 
+/* pinned tiles */
 .pinned {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
   gap: 6px;
   padding: 0 10px 10px;
+  flex: none;
 }
 .pin {
-  height: 40px; border-radius: 9px;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel) 75%, transparent);
+  height: 40px; border-radius: var(--r-md);
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--panel) 50%, transparent);
   display: grid; place-items: center;
   color: var(--ink-2);
   position: relative;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
-.pin:hover { background: var(--panel); color: var(--ink); }
+.pin:hover { background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink); }
+.pin:active { transform: scale(0.97); }
 .pin.on {
   background: var(--panel);
   color: var(--ink);
-  border-color: color-mix(in srgb, var(--tint) 55%, var(--line));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 35%, transparent), 0 1px 2px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tint) 70%, transparent), var(--shadow-sm);
 }
+.pin.split:not(.on) { background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 35%, transparent); }
+:root[data-theme="dark"] .pin { background: color-mix(in srgb, #fff 4%, transparent); }
+:root[data-theme="dark"] .pin:hover { background: color-mix(in srgb, #fff 8%, transparent); }
+:root[data-theme="dark"] .pin.on { background: color-mix(in srgb, #fff 11%, var(--panel)); }
 
-.today {
+/* today's tabs */
+.sidebar .today {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 6px 10px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  margin: 0 4px;
+  overscroll-behavior: contain;
+  padding: 8px 8px 10px;
+  margin: 0 2px;
+  position: relative;
+}
+.sidebar .today::before { /* hairline between pinned and today */
+  content: ""; position: absolute; left: 10px; right: 10px; top: 0;
+  height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .tab {
   position: relative;
   width: 100%;
-  height: 32px;
+  height: var(--row-h);
   display: flex; align-items: center; gap: 9px;
-  padding: 0 6px 0 10px;
-  border-radius: 8px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius);
   border: 0;
   background: transparent;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--fs);
   text-align: left;
   margin-top: 1px;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
-.tab:hover { background: var(--hover); color: var(--ink); }
+.tab:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
 .tab.on {
   background: var(--panel);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), inset 3px 0 0 var(--tint);
+  box-shadow: var(--shadow-sm), 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 6%, transparent);
 }
-.tab.split:not(.on) { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tint) 45%, transparent); }
-.tab .ti { flex: none; opacity: 0.85; }
-.tab .tt { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:root[data-theme="dark"] .tab:hover { background: color-mix(in srgb, #fff 6%, transparent); }
+:root[data-theme="dark"] .tab.on { background: color-mix(in srgb, #fff 10%, var(--panel)); box-shadow: var(--shadow-sm); }
+.tab.split:not(.on) { background: color-mix(in srgb, var(--panel) 45%, transparent); color: var(--ink); }
+.split-mark {
+  flex: none; width: 12px; height: 9px; margin-right: 2px; border-radius: 2px;
+  border: 1.5px solid currentColor; opacity: 0.45; position: relative;
+}
+.split-mark::after { content: ""; position: absolute; left: 3.5px; top: -1px; bottom: -1px; width: 1.5px; background: currentColor; }
+.tab:hover .split-mark, .tab.on .split-mark { display: none; }
+.tab .ti { flex: none; opacity: 0.9; }
+.tab.on .ti { color: color-mix(in srgb, var(--tint) 75%, var(--ink)); opacity: 1; }
+.tab .tt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab .tx {
-  width: 22px; height: 22px; border-radius: 6px; border: 0; background: transparent;
+  width: 22px; height: 22px; flex: none; border-radius: var(--r-sm); border: 0; background: transparent;
   display: grid; place-items: center; color: var(--ink-3); opacity: 0;
+  transition: opacity var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
 .tab:hover .tx, .tab.on .tx { opacity: 1; }
 .tab .tx:hover { background: var(--press); color: var(--ink); }
-.tab.new { color: var(--ink-3); font-weight: 400; }
+.tab.new { color: var(--ink-2); font-weight: 400; }
+.tab.new:hover { color: var(--ink); }
+.tab.new .ti { opacity: 0.7; }
+
+/* trails: a tab opened from another hangs off it */
 .tab .trail {
-  position: absolute; top: -5px; height: 21px; width: 8px;
-  border-left: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2);
-  border-bottom-left-radius: 5px; pointer-events: none;
+  position: absolute; top: -9px; height: 25px; width: 8px;
+  border-left: 1.25px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-bottom: 1.25px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-bottom-left-radius: 6px; pointer-events: none;
 }
 
+/* drag and drop */
+.sidebar.is-dragging .tab:hover:not(.on) { background: transparent; }
 .drop-before::before, .drop-after::after {
   content: ""; position: absolute; background: var(--accent); border-radius: 2px; pointer-events: none;
 }
-.tab.drop-before::before { left: 8px; right: 8px; top: -2px; height: 2px; }
-.tab.drop-after::after { left: 8px; right: 8px; bottom: -2px; height: 2px; }
+.tab.drop-before::before { left: 6px; right: 6px; top: -2px; height: 2px; }
+.tab.drop-after::after { left: 6px; right: 6px; bottom: -2px; height: 2px; }
 .pin.drop-before::before { top: 6px; bottom: 6px; left: -4px; width: 2px; }
 .pin.drop-after::after { top: 6px; bottom: 6px; right: -4px; width: 2px; }
 
+/* foot: spaces and settings */
 .side-foot {
   flex: none;
   display: flex; align-items: center; gap: 4px;
-  padding: 8px 10px 10px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  padding: 8px 8px 10px 10px;
+  position: relative;
 }
-.chips { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.side-foot::before {
+  content: ""; position: absolute; left: 10px; right: 10px; top: 0;
+  height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.chips {
+  position: relative;
+  display: flex; gap: 2px; flex: 1; min-width: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.chips::-webkit-scrollbar { display: none; }
 .chip {
-  width: 28px; height: 28px; flex: none; border-radius: 8px; border: 0; background: transparent;
-  display: grid; place-items: center; color: var(--ink-3);
+  position: relative; z-index: 1;
+  width: 28px; height: 28px; flex: none; border-radius: var(--radius); border: 0; background: transparent;
+  display: grid; place-items: center; color: var(--ink-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
 }
-.chip:hover { background: var(--hover); color: var(--ink); }
-.chip.on { color: #000; }
-.chip.on[data-color="orange"] { background: #ff7212; }
-.chip.on[data-color="amber"] { background: #f59e0b; }
-.chip.on[data-color="green"] { background: #22a06b; }
-.chip.on[data-color="blue"] { background: #3b82f6; color: #fff; }
-.chip.on[data-color="purple"] { background: #8b5cf6; color: #fff; }
-.chip.on[data-color="pink"] { background: #ec4899; }
-.chip.on[data-color="slate"] { background: #64748b; color: #fff; }
-.chip.on[data-color="red"] { background: #e11d48; color: #fff; }
+.chip:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.chip:active { transform: scale(0.94); }
+.chip.on, .chip.on:hover { background: transparent; color: var(--tint-ink); }
+.chip.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .chip.add { color: var(--ink-3); }
+/* the active space's swatch slides between chips */
+.chip-indicator {
+  position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: var(--radius);
+  background: var(--chip-c, var(--tint));
+  transform: translateX(var(--chip-x, 0));
+  transition: transform var(--dur-3) var(--ease), background-color var(--dur-3) var(--ease);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--chip-c, var(--tint)) 40%, transparent);
+  pointer-events: none;
+}
+
+/* the right edge: drag to resize the column */
+.side-edge {
+  position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 4; cursor: col-resize;
+}
+.side-edge::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; border-radius: 1px;
+  background: transparent; transition: background-color var(--dur-1) var(--ease);
+}
+.side-edge:hover::after, html.is-resizing .side-edge::after { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 
 /* ---------- row layout: tabs across the top ---------- */
 .topbar {
   height: 44px; flex: none;
   display: flex; align-items: center; gap: 6px;
-  padding: 0 8px;
-  background: color-mix(in srgb, var(--tint) 7%, var(--bg));
-  border-bottom: 1px solid var(--line);
+  padding: 0 var(--gap, 8px);
 }
-.topbar.mac { padding-left: 84px; }
-.topbar .row-tabs { display: flex; gap: 3px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.topbar .tab { width: auto; max-width: 210px; min-width: 120px; margin: 0; }
-.topbar .tab.pinned-tab { min-width: 34px; max-width: 34px; padding: 0; justify-content: center; }
+:root[data-density="compact"] .topbar { height: 40px; }
+.topbar.mac { padding-left: 80px; }
+.topbar .row-tabs {
+  display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; align-self: stretch;
+  overflow-x: auto; scrollbar-width: none;
+}
+.topbar .row-tabs::-webkit-scrollbar { display: none; }
+.topbar .tab { width: auto; max-width: 210px; min-width: 120px; margin: 0; flex: 0 1 auto; height: 30px; }
+.topbar .tab.pinned-tab { min-width: 32px; max-width: 32px; width: 32px; padding: 0; justify-content: center; }
 .topbar .tab.pinned-tab .tt, .topbar .tab.pinned-tab .tx { display: none; }
+.topbar .new-tab { width: 30px; height: 30px; }
 .topbar .space-pill {
-  display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
-  border-radius: 8px; border: 0; background: var(--tint); color: #000; font-weight: 600; font-size: 12.5px;
-  white-space: nowrap;
+  display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px;
+  border-radius: var(--radius); border: 0; background: var(--tint); color: var(--tint-ink); font-weight: 600; font-size: 12.5px;
+  white-space: nowrap; flex: none; max-width: 240px;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--tint) 35%, transparent);
+  transition: background-color var(--dur-3) var(--ease), filter var(--dur-1) var(--ease);
 }
+.topbar .space-pill span { overflow: hidden; text-overflow: ellipsis; }
+.topbar .space-pill .caret { opacity: 0.7; }
+.topbar .space-pill:hover { filter: brightness(1.06); }
+:root[data-theme="dark"] .pin.split:not(.on) { background: color-mix(in srgb, #fff 8%, transparent); }

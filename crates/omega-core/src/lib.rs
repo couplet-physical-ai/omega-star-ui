@@ -3,10 +3,12 @@
 
 pub mod catalog;
 pub mod ops;
+pub mod settings;
 pub mod store;
 pub mod types;
 pub mod validate;
 
 pub use ops::{apply, initial_session, locate, new_id, now, Op, OpError, CLOSED_LIMIT};
+pub use settings::{MemorySecrets, Secrets, Settings, SettingsError, SettingsStore};
 pub use store::{Loaded, Saver, Store};
 pub use types::*;

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use omega_core::Catalog;
-use omega_mcp::{start, McpConfig, MemoryHost, SessionHost};
+use omega_mcp::{session_tracker, start, McpConfig, MemoryHost, SessionHost};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -52,7 +52,7 @@ async fn server() -> (Arc<MemoryHost>, omega_mcp::McpServer) {
     let host = Arc::new(MemoryHost::new(Catalog::builtin().clone()));
     let mut cfg = McpConfig::new(TOKEN);
     cfg.port = 0;
-    let srv = start(host.clone(), cfg).await.unwrap();
+    let srv = start(session_tracker(host.clone()), cfg).await.unwrap();
     (host, srv)
 }
 
@@ -93,7 +93,8 @@ async fn initialize_list_and_open_a_tab() {
     for n in ["omega_session", "omega_catalog", "omega_tab_open", "omega_tab_close", "omega_split_set", "omega_layout_set"] {
         assert!(names.contains(&n), "{n} missing from {names:?}");
     }
-    assert_eq!(tools.len(), 15);
+    // The session ops, omega_open_page, and omega_driver_status.
+    assert_eq!(tools.len(), 17);
 
     let before = host.session();
     let call = rpc(
@@ -183,7 +184,7 @@ async fn falls_back_to_the_next_port() {
     let mut cfg = McpConfig::new(TOKEN);
     cfg.port = busy;
     cfg.port_tries = 50;
-    match start(host, cfg).await {
+    match start(session_tracker(host), cfg).await {
         Ok(srv) => {
             assert!(srv.port > busy && srv.port < busy + 50);
             srv.shutdown();

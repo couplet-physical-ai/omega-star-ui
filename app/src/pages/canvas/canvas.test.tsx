@@ -133,7 +133,7 @@ describe("createCanvasHost", () => {
       readOnly: false,
     });
     expect(api.applyUpdate.mock.calls.map((c) => c[0])).toEqual(["u1", "u2"]);
-    expect(api.theme).toHaveBeenCalledWith("system");
+    expect(api.theme).toHaveBeenCalledWith("light"); // the app theme resolved on <html> (light when unset)
     expect(onReady).toHaveBeenCalled();
     await log.flush();
     expect(s.data.get("canvas/t-1")).toEqual({ v: 1, snapshot: "S1", updates: [] });

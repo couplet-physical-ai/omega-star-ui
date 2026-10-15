@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { exposeTabApi } from "../../omega/bridge";
 import { store } from "../../omega/store";
 import type { PageProps } from "../types";
 import { CanvasLog, createCanvasHost, injectHostShim, shimMessage, type CopperCanvasApi } from "./canvasHost";
@@ -14,6 +15,21 @@ function canvasSource(): Promise<string> {
   source.catch(() => (source = null));
   return source;
 }
+
+/** copperCanvas's agent API (Copper Canvas README › Window API): what canvas_read / canvas_apply use. */
+interface CanvasAgentApi {
+  read?(opts: unknown): unknown;
+  apply?(req: unknown): unknown;
+}
+
+const fromJson = (v: unknown) => {
+  if (typeof v !== "string") return v;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return v;
+  }
+};
 
 /** One canvas per tab: a different tab id is a different board, so it remounts. */
 export default function CanvasPage(props: PageProps) {
@@ -86,6 +102,24 @@ function CanvasFrame({ tab, open }: PageProps) {
     },
     [tab.id],
   );
+
+  // Page tools (./tools.ts) read and change the board through Copper's window API, once it
+  // has initialised; the board's own update messages then save the change.
+  useEffect(() => {
+    if (!ready) return;
+    const api = () => {
+      const a = (frame.current?.contentWindow as (Window & { copperCanvas?: CanvasAgentApi }) | null)?.copperCanvas;
+      if (!a || !hostRef.current?.initialised) throw new Error("the canvas isn't open any more");
+      if (typeof a.read !== "function" || typeof a.apply !== "function") throw new Error("this canvas build has no read/apply API");
+      return a;
+    };
+    const offs = [
+      // The window API answers JSON text (it's made for WKWebView's evaluateJavaScript).
+      exposeTabApi(tab.id, "canvas_read", (opts) => fromJson(api().read!(opts ?? {}))),
+      exposeTabApi(tab.id, "canvas_apply", (req) => fromJson(api().apply!(req))),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [ready, tab.id]);
 
   if (error)
     return (

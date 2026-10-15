@@ -1,0 +1,12 @@
+/* The Settings dialog frame: section list on the left, the section on the right. */
+.dialog.settings-dialog { width: min(820px, calc(100vw - 48px)); max-width: none; }
+.settings-body { display: grid; grid-template-columns: 160px 1fr; gap: 18px; min-height: 360px; max-height: min(64vh, 640px); }
+.settings-nav { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.settings-nav button {
+  text-align: left; border: 0; background: none; color: var(--ink-2); font: inherit;
+  padding: 6px 10px; border-radius: 6px; cursor: pointer;
+}
+.settings-nav button:hover { color: var(--ink); background: var(--hover, rgba(127, 127, 127, 0.08)); }
+.settings-nav button.on { color: var(--ink); background: var(--hover, rgba(127, 127, 127, 0.12)); font-weight: 600; }
+.settings-section { overflow: auto; padding-right: 4px; }
+.settings-section > h3:first-child { margin-top: 4px; }

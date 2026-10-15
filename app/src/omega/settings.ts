@@ -72,3 +72,140 @@ export const DEFAULT_SETTINGS: Settings = {
   cloud: { url: null, fingerprint: null, account: null },
   secrets: { gatewayKey: false, anthropicKey: false, jevKey: false, cloudSession: false, cloudInstanceKey: false },
 };
+
+// ---------- validation (mirrors crates/omega-core/src/settings.rs: patch_schema / apply_patch) ----------
+
+type Leaf =
+  | { type: "enum"; values: readonly string[] }
+  | { type: "int"; min: number; max: number }
+  | { type: "bool" }
+  | { type: "text" }
+  | { type: "url" };
+type Shape = { [k: string]: Leaf | Shape };
+
+const tiers: Shape = { haiku: { type: "text" }, sonnet: { type: "text" }, opus: { type: "text" } };
+
+/** Every patchable key with its type and range (the same as Rust's patch_schema). */
+export const SETTINGS_SHAPE: Shape = {
+  appearance: {
+    theme: { type: "enum", values: ["system", "light", "dark"] },
+    density: { type: "enum", values: ["comfortable", "compact"] },
+    reduceMotion: { type: "bool" },
+    sidebarWidth: { type: "int", min: 200, max: 420 },
+  },
+  agent: {
+    lane: { type: "enum", values: ["gateway", "anthropic", "cloud"] },
+    model: { type: "enum", values: ["haiku", "sonnet", "opus"] },
+    modelNames: { gateway: tiers, anthropic: tiers },
+    gatewayUrl: { type: "url" },
+    maxTurns: { type: "int", min: 1, max: 500 },
+    pageContext: { type: "bool" },
+  },
+  jev: {
+    enabled: { type: "bool" },
+    endpoint: { type: "url" },
+    model: { type: "text" },
+    maxActions: { type: "int", min: 1, max: 300 },
+    maxSeconds: { type: "int", min: 10, max: 1800 },
+  },
+  mcp: {
+    enabled: { type: "bool" },
+    port: { type: "int", min: 1024, max: 65535 },
+    announce: { type: "bool" },
+  },
+};
+
+export const SECRET_NAMES: SecretName[] = ["gatewayKey", "anthropicKey", "jevKey", "cloudSession", "cloudInstanceKey"];
+
+// No group in SETTINGS_SHAPE has a key called "type".
+const isLeaf = (s: Leaf | Shape): s is Leaf => typeof (s as Leaf).type === "string";
+const validUrl = (s: string) => /^https?:\/\/[^/\s][^\s]*$/i.test(s);
+
+function check(shape: Shape, v: unknown, path: string, problems: string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) {
+    problems.push(`${path || "patch"}: expected an object`);
+    return out;
+  }
+  for (const [k, val] of Object.entries(v)) {
+    const p = path ? `${path}.${k}` : k;
+    const s = shape[k];
+    if (!s) {
+      problems.push(`${p}: unknown setting (known here: ${Object.keys(shape).join(", ")})`);
+      continue;
+    }
+    if (!isLeaf(s)) {
+      out[k] = check(s, val, p, problems);
+      continue;
+    }
+    switch (s.type) {
+      case "bool":
+        if (typeof val !== "boolean") problems.push(`${p}: expected true or false`);
+        else out[k] = val;
+        break;
+      case "int":
+        if (typeof val !== "number" || !Number.isFinite(val)) problems.push(`${p}: expected a number`);
+        else out[k] = Math.min(s.max, Math.max(s.min, Math.round(val)));
+        break;
+      default: {
+        if (typeof val !== "string") {
+          problems.push(`${p}: expected a string`);
+          break;
+        }
+        const t = val.trim();
+        if (s.type === "enum" && !s.values.includes(t)) problems.push(`${p}: ${JSON.stringify(t)} isn't one of ${s.values.join(", ")}`);
+        else if (s.type === "url" && !validUrl(t)) problems.push(`${p}: ${JSON.stringify(t)} isn't an http(s) URL`);
+        else if (s.type === "text" && !t) problems.push(`${p}: can't be empty`);
+        else out[k] = t;
+      }
+    }
+  }
+  return out;
+}
+
+function merge(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
+    const b = out[k];
+    out[k] = v && typeof v === "object" && b && typeof b === "object" ? merge(b as Record<string, unknown>, v as Record<string, unknown>) : v;
+  }
+  return out;
+}
+
+/** settings_set in the browser: the same rules as Rust (unknown keys refused, numbers clamped). Throws on a bad patch. */
+export function applyPatch(s: Settings, patch: unknown): Settings {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error('a settings patch is an object, e.g. {"appearance": {"theme": "dark"}}');
+  for (const k of ["version", "secrets", "cloud"])
+    if (k in (patch as object)) throw new Error(`${k}: ${k === "secrets" ? "secrets are set with setSecret, one at a time" : k === "cloud" ? "cloud is set by pairing with Copper Cloud" : "version isn't a setting"}`);
+  const problems: string[] = [];
+  const clean = check(SETTINGS_SHAPE, patch, "", problems);
+  if (problems.length) throw new Error(problems.join("; "));
+  return merge(s as unknown as Record<string, unknown>, clean) as unknown as Settings;
+}
+
+/** Settings from stored JSON (another build may have written it): bad or unknown values dropped. */
+export function settingsFrom(raw: unknown): Settings {
+  let s = structuredClone(DEFAULT_SETTINGS);
+  if (!raw || typeof raw !== "object") return s;
+  const ignored: string[] = [];
+  const lenient = (shape: Shape, v: unknown): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    if (!v || typeof v !== "object") return out;
+    for (const [k, val] of Object.entries(v)) {
+      const sub = shape[k];
+      if (!sub) continue;
+      if (!isLeaf(sub)) out[k] = lenient(sub, val);
+      else {
+        const p: string[] = [];
+        const c = check({ [k]: sub }, { [k]: val }, "", p);
+        if (p.length) ignored.push(...p);
+        else out[k] = c[k];
+      }
+    }
+    return out;
+  };
+  s = merge(s as unknown as Record<string, unknown>, lenient(SETTINGS_SHAPE, raw)) as unknown as Settings;
+  const cloud = (raw as { cloud?: Settings["cloud"] }).cloud;
+  if (cloud && typeof cloud === "object") s.cloud = { url: cloud.url ?? null, fingerprint: cloud.fingerprint ?? null, account: cloud.account ?? null };
+  return s;
+}

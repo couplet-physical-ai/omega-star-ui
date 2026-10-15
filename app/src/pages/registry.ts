@@ -1,22 +1,50 @@
 // kind (catalog/pages.json) → component. Pages load lazily so a heavy one (CAD, sheets)
 // costs nothing until a tab shows it.
 
-import { lazy, type ComponentType, type LazyExoticComponent } from "react";
+import { createElement, lazy, useState, type ComponentType } from "react";
 import type { PageProps } from "./types";
 
-type Page = LazyExoticComponent<ComponentType<PageProps>>;
+type Page = ComponentType<PageProps>;
+type Module = { default: ComponentType<PageProps> };
 
-export const pages: Record<string, Page> = {
-  "space.home": lazy(() => import("./home/SpaceHome")),
-  canvas: lazy(() => import("./canvas/CanvasPage")),
-  "inventory.sheet": lazy(() => import("./sheets/InventoryPage")),
-  "procurement.orders": lazy(() => import("./sheets/OrdersPage")),
-  "mfg.sheet": lazy(() => import("./sheets/ManufacturingSheet")),
-  "cad.viewer": lazy(() => import("./cad/CadViewer")),
-  "orb.studio": lazy(() => import("./orb/OrbPage")),
-  "deploy.timeline": lazy(() => import("./deploy/TimelinePage")),
-  "emu.twin": lazy(() => import("./embed/EmbedPage")),
-  "emu.global": lazy(() => import("./embed/EmbedPage")),
-  "ops.board": lazy(() => import("./ops/OpsBoard")),
-  app: lazy(() => import("./embed/EmbedPage")),
+const loaders: Record<string, () => Promise<Module>> = {
+  "space.home": () => import("./home/SpaceHome"),
+  canvas: () => import("./canvas/CanvasPage"),
+  "inventory.sheet": () => import("./sheets/InventoryPage"),
+  "procurement.orders": () => import("./sheets/OrdersPage"),
+  "mfg.sheet": () => import("./sheets/ManufacturingSheet"),
+  "cad.viewer": () => import("./cad/CadViewer"),
+  "orb.studio": () => import("./orb/OrbPage"),
+  "deploy.timeline": () => import("./deploy/TimelinePage"),
+  "emu.twin": () => import("./embed/EmbedPage"),
+  "emu.global": () => import("./embed/EmbedPage"),
+  "ops.board": () => import("./ops/OpsBoard"),
+  app: () => import("./embed/EmbedPage"),
 };
+
+/** Like React.lazy, except that once the code is in (prefetched, or another tab loaded it) a
+ *  newly mounted page renders straight away instead of flashing the Suspense fallback. */
+function lazyPage(load: () => Promise<Module>): Page {
+  let loaded: ComponentType<PageProps> | null = null;
+  const start = () => load().then((m) => ((loaded = m.default), m));
+  const Lazy = lazy(start);
+  function LazyPage(props: PageProps) {
+    // Fixed at mount, so a page never swaps component (and loses its state) mid-life.
+    const [direct] = useState(() => loaded);
+    return createElement(direct ?? Lazy, props);
+  }
+  (LazyPage as { preload?: () => Promise<unknown> }).preload = start;
+  return LazyPage;
+}
+
+export const pages: Record<string, Page> = Object.fromEntries(Object.entries(loaders).map(([k, load]) => [k, lazyPage(load)]));
+
+/** Start loading a page's code early (hovering its tab, picking it in the palette). */
+export function prefetchPage(kind: string) {
+  if (prefetched.has(kind)) return;
+  const page = pages[kind] as { preload?: () => Promise<unknown> } | undefined;
+  if (!page?.preload) return;
+  prefetched.add(kind);
+  page.preload().catch(() => prefetched.delete(kind));
+}
+const prefetched = new Set<string>();

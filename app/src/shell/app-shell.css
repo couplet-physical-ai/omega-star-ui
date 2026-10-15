@@ -1,11 +1,81 @@
-.shell { display: flex; height: 100%; min-height: 0; }
+/* The window: the space's colour is worn by everything around the page (the column, the top
+   row, the gutters), and the page sits on it as one sheet of paper, as in Copper and Arc. */
+.shell {
+  --gap: 8px;
+  --side-bg: color-mix(in srgb, var(--tint) var(--side-mix), var(--bg));
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  background: var(--side-bg);
+  transition: background-color var(--dur-3) var(--ease);
+}
+:root[data-density="compact"] .shell { --gap: 6px; }
 .shell .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.drag-strip { height: 10px; flex: none; background: var(--panel); }
-.drag-strip.mac { height: 28px; }
-.boot { height: 100%; display: grid; place-items: center; color: var(--ink-3); }
-.stage-row { flex: 1; display: flex; min-height: 0; min-width: 0; }
-.stage-wrap { position: relative; flex: 1; display: flex; min-width: 0; min-height: 0; }
+
+.stage-row { flex: 1; display: flex; gap: var(--gap); min-height: 0; min-width: 0; padding: 0 var(--gap) var(--gap) 0; }
+.is-column .stage-row { padding-top: var(--gap); }
+.is-row .stage-row,
+.is-column .drag-strip + .stage-row { padding-left: var(--gap); padding-top: 0; }
+
+.stage-wrap {
+  position: relative; flex: 1; display: flex; min-width: 0; min-height: 0;
+  background: var(--panel);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  isolation: isolate;
+  contain: layout paint;
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 11%, transparent), var(--shadow-sm);
+}
+:root[data-theme="dark"] .stage-wrap { box-shadow: 0 0 0 1px color-mix(in srgb, #fff 7%, transparent), var(--shadow-sm); }
+
+/* Sidebar hidden: a slim strip keeps the window draggable and holds the show-sidebar button. */
+.drag-strip {
+  height: 38px; flex: none; display: flex; align-items: center; gap: 6px;
+  padding: 0 var(--gap);
+}
+.drag-strip.mac { padding-left: 84px; }
+.drag-strip .spacer { flex: 1; align-self: stretch; }
+
+.boot { height: 100%; display: grid; place-items: center; color: var(--ink-2); background: var(--bg); }
 .overlays { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
-.side-panel { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
-.side-panel-edge { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
-.side-panel-edge:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+.side-panel {
+  position: relative; flex: none; display: flex; flex-direction: column; min-height: 0;
+  background: var(--panel);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 11%, transparent), var(--shadow-sm);
+}
+:root[data-theme="dark"] .side-panel { box-shadow: 0 0 0 1px color-mix(in srgb, #fff 7%, transparent), var(--shadow-sm); }
+.side-panel-edge {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.side-panel-edge:hover, .side-panel-edge:active { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Small square icon buttons on the chrome (sidebar toggle). */
+.side-icon-btn {
+  width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.side-icon-btn:hover { background: var(--hover); color: var(--ink); }
+.side-icon-btn:active { background: var(--press); }
+
+/* Windows and Linux: our own minimise / maximise / close (no native title bar). */
+.win-controls { display: flex; align-items: center; gap: 2px; flex: none; margin-right: -2px; }
+.win-btn {
+  width: 30px; height: 26px; display: grid; place-items: center; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.win-btn svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.1; shape-rendering: geometricPrecision; }
+.win-btn:hover { background: var(--hover); color: var(--ink); }
+.win-btn:active { background: var(--press); }
+.win-btn.close:hover { background: #c42b1c; color: #fff; } /* the platform's close red, not a brand colour */
+.win-btn.close:active { background: #b22a1b; color: #fff; }
+
+/* While dragging a divider or the sidebar edge: no text selection, the resize cursor everywhere,
+   and pages don't eat the pointer (iframes would). */
+html.is-resizing, html.is-resizing * { cursor: col-resize !important; user-select: none !important; }
+html.is-resizing iframe, .stage.is-dragging iframe { pointer-events: none; }

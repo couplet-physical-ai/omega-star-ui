@@ -3,8 +3,25 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>Omega Star</title>
-    <link rel="icon" type="image/png" href="/favicon.png" />
+    <script>
+      // Before any stylesheet link, so it never waits on the font CSS.
+      // Resolve the theme, density and motion before the first paint, from the last appearance the
+      // shell saw (shell/appearance.ts keeps this copy), so the window never flashes the wrong theme.
+      (function () {
+        var a = {};
+        try { a = JSON.parse(localStorage.getItem("omega-star.appearance.v1") || "{}") || {}; } catch (e) {}
+        var d = document.documentElement;
+        var dark = a.theme === "dark" || (a.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        d.dataset.theme = dark ? "dark" : "light";
+        d.dataset.density = a.density === "compact" ? "compact" : "comfortable";
+        if (a.reduceMotion) d.dataset.reduceMotion = "true";
+        if (a.sidebarWidth) d.style.setProperty("--side-w", a.sidebarWidth + "px");
+        d.dataset.os = /Mac|iPhone|iPad/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "windows" : "linux";
+      })();
+    </script>
+    <link rel="icon" type="image/png" href="/favicon-64.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">

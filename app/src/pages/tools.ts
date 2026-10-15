@@ -1,0 +1,37 @@
+// Page tools: what agents can do to each page's own data (sheet cells, inventory rows, POs,
+// milestones, O&M cards, goals, CAD files, Orb, canvases), whether or not its tab is open.
+// Each page kind exports its tools from ./<kind>/tools.ts; this file collects them. The
+// window reports the list to Rust (page_tools_set) and Rust serves each one as an MCP tool,
+// forwarding calls back here as page_request {op: "tool"} (see omega/bridge/index.ts and
+// docs/agents.md).
+//
+// Data is per tab: a page's store key is "<kind>/<tab id>". A tool takes an optional `tab`
+// (a tab id from omega_session); without it, it works on the tab of that kind the person is
+// looking at, or the one they saw last. Writes go through store.set(key, value, {origin:
+// "tool"}) so the open page reloads, after store.sync() so nothing the person typed is lost.
+
+export * from "./toolTypes";
+import type { PageTool } from "./toolTypes";
+import { cadTools } from "./cad/tools";
+import { canvasTools } from "./canvas/tools";
+import { timelineTools } from "./deploy/tools";
+import { homeTools } from "./home/tools";
+import { opsTools } from "./ops/tools";
+import { orbTools } from "./orb/tools";
+import { sheetsTools } from "./sheets/tools";
+
+export const pageTools: PageTool[] = [
+  ...sheetsTools,
+  ...timelineTools,
+  ...opsTools,
+  ...homeTools,
+  ...cadTools,
+  ...orbTools,
+  ...canvasTools,
+];
+
+export const toolByName = (name: string) => pageTools.find((t) => t.name === name);
+
+/** What Rust gets (page_tools_set). */
+export const toolList = () =>
+  pageTools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, acts: t.acts, kinds: t.kinds }));

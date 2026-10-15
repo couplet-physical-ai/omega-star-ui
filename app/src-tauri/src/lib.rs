@@ -1,17 +1,31 @@
 //! Omega Star desktop app: the session (owned here, in Rust), the Tauri commands the bridge in
 //! `app/src/omega` calls, and the MCP server agents use. Both go through [`Core::apply`], which
 //! saves the session (debounced) and emits it to every window as the `session` event.
+//!
+//! [`Core`] also owns the settings (settings.json + the keychain, the `settings` event), the
+//! tool registry every agent goes through (session, settings, the page bridge, page tools),
+//! and the [`DriverTracker`] that wraps it (the `driver` event). See docs/agents.md.
 
+mod agent;
+mod bridge;
 mod commands;
+mod secrets;
 mod tools;
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
-use omega_core::{apply, Catalog, Loaded, Op, OpError, Saver, Session, Store};
-use omega_mcp::{McpConfig, McpServer, SessionHost};
+use omega_core::settings::{known_secret, secret_flags, CloudSettings, SECRET_NAMES};
+use omega_core::{apply, Catalog, Loaded, Op, OpError, Saver, Secrets, Session, Settings, SettingsStore, Store};
+use omega_mcp::{
+    DriverTracker, McpConfig, McpServer, PageBridge, PageBridgeProvider, PageToolsProvider, SessionHost,
+    SessionProvider, SettingsHost, SettingsProvider, ToolRegistry,
+};
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
+
+type SettingsListener = Box<dyn Fn(&Settings) + Send + Sync>;
 
 /// The one session, shared by the UI commands and the MCP server.
 pub struct Core {
@@ -19,7 +33,16 @@ pub struct Core {
     session: Mutex<Session>,
     saver: Saver,
     app: AppHandle,
+    dir: PathBuf,
+    me: Weak<Core>,
     mcp: Mutex<Option<McpServer>>,
+    settings: Mutex<Settings>,
+    settings_store: SettingsStore,
+    settings_listeners: RwLock<Vec<SettingsListener>>,
+    secrets: Arc<dyn Secrets>,
+    bridge: Arc<bridge::WindowBridge>,
+    page_tools: Arc<PageToolsProvider>,
+    tracker: Arc<DriverTracker>,
 }
 
 impl Core {
@@ -33,12 +56,42 @@ impl Core {
                 tracing::error!("saving {}: {e}", store.path().display());
             }
         }
-        Arc::new(Core {
-            catalog,
-            session: Mutex::new(session),
-            saver: Saver::spawn(store, Duration::from_millis(250)),
-            app,
-            mcp: Mutex::new(None),
+        let settings_store = SettingsStore::in_dir(&dir);
+        let settings = settings_store.load();
+        let secrets: Arc<dyn Secrets> = Arc::new(secrets::KeychainSecrets::open());
+        let bridge = Arc::new(bridge::WindowBridge::new(app.clone()));
+        let page_tools = Arc::new(PageToolsProvider::new(bridge.clone()));
+        Arc::new_cyclic(|me: &Weak<Core>| {
+            // Every tool agents (and the agent pane) see, in one registry.
+            let registry = ToolRegistry::new();
+            registry.add(Arc::new(SessionProvider::new(Arc::new(HostRef(me.clone())))));
+            registry.add(Arc::new(SettingsProvider::new(Arc::new(HostRef(me.clone())))));
+            registry.add(Arc::new(PageBridgeProvider::new(bridge.clone())));
+            registry.add(page_tools.clone());
+            let tracker = DriverTracker::new(registry);
+            tracker.set_announce(settings.mcp.announce);
+            let emitter = app.clone();
+            tracker.set_sink(move |payload| {
+                if let Err(e) = emitter.emit("driver", payload) {
+                    tracing::warn!("emitting driver: {e}");
+                }
+            });
+            Core {
+                catalog,
+                session: Mutex::new(session),
+                saver: Saver::spawn(store, Duration::from_millis(250)),
+                app,
+                dir,
+                me: me.clone(),
+                mcp: Mutex::new(None),
+                settings: Mutex::new(settings),
+                settings_store,
+                settings_listeners: RwLock::new(Vec::new()),
+                secrets,
+                bridge,
+                page_tools,
+                tracker,
+            }
         })
     }
 
@@ -61,6 +114,104 @@ impl Core {
     fn mcp_info(&self) -> Option<(String, String)> {
         self.mcp.lock().unwrap().as_ref().map(|s| (s.url(), s.token.clone()))
     }
+
+    // ---------- for the agent pane (crates/omega-agent via agent.rs) ----------
+
+    /// Every tool call goes through this: the registry plus who's driving.
+    pub fn tracker(&self) -> Arc<DriverTracker> {
+        self.tracker.clone()
+    }
+
+    /// The page bridge (page ops such as `text`, `jev_observe`, `jev_act`).
+    pub fn page_bridge(&self) -> Arc<dyn PageBridge> {
+        self.bridge.clone()
+    }
+
+    /// The keychain (or memory, when there is none).
+    pub fn secrets(&self) -> Arc<dyn Secrets> {
+        self.secrets.clone()
+    }
+
+    /// A secret by name (`gatewayKey`, `anthropicKey`, `jevKey`, `cloudSession`, `cloudInstanceKey`).
+    pub fn secret(&self, name: &str) -> Option<String> {
+        self.secrets.secret(name)
+    }
+
+    /// The settings, with `secrets` flags filled in.
+    pub fn settings(&self) -> Settings {
+        let mut s = self.settings.lock().unwrap().clone();
+        s.secrets = secret_flags(self.secrets.as_ref());
+        s
+    }
+
+    /// `settings_set`: validate, merge, save, apply live, emit `settings`.
+    pub fn set_settings(&self, patch: &Value) -> Result<Settings, String> {
+        let (old, new) = {
+            let mut cur = self.settings.lock().unwrap();
+            let next = cur.apply_patch(patch).map_err(|e| e.0)?;
+            let old = std::mem::replace(&mut *cur, next.clone());
+            (old, next)
+        };
+        self.settings_changed(&old, &new);
+        Ok(self.settings())
+    }
+
+    /// Pairing / unlinking with Copper Cloud writes `cloud` (not patchable from the UI or MCP).
+    pub fn set_cloud(&self, cloud: CloudSettings) -> Settings {
+        let (old, new) = {
+            let mut cur = self.settings.lock().unwrap();
+            let old = cur.clone();
+            cur.set_cloud(cloud);
+            (old, cur.clone())
+        };
+        self.settings_changed(&old, &new);
+        self.settings()
+    }
+
+    /// `secret_set`: store or forget a secret, emit `settings`.
+    pub fn set_secret(&self, name: &str, value: Option<&str>) -> Result<Settings, String> {
+        if !known_secret(name) {
+            return Err(format!("no secret {name}; secrets: {}", SECRET_NAMES.join(", ")));
+        }
+        self.secrets.set_secret(name, value)?;
+        let s = self.settings();
+        self.emit_settings(&s);
+        Ok(s)
+    }
+
+    /// Called with the new settings after every change (settings, cloud or secrets).
+    pub fn on_settings(&self, f: impl Fn(&Settings) + Send + Sync + 'static) {
+        self.settings_listeners.write().unwrap().push(Box::new(f));
+    }
+
+    fn emit_settings(&self, s: &Settings) {
+        if let Err(e) = self.app.emit("settings", s) {
+            tracing::warn!("emitting settings: {e}");
+        }
+        for l in self.settings_listeners.read().unwrap().iter() {
+            l(s);
+        }
+    }
+
+    fn settings_changed(&self, old: &Settings, new: &Settings) {
+        if old == new {
+            return;
+        }
+        if let Err(e) = self.settings_store.save(new) {
+            tracing::error!("saving {}: {e}", self.settings_store.path().display());
+        }
+        self.tracker.set_announce(new.mcp.announce);
+        if old.mcp.enabled != new.mcp.enabled || old.mcp.port != new.mcp.port {
+            if let Some(core) = self.me.upgrade() {
+                // After this call's answer has gone out (it may be an MCP call on this server).
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    restart_mcp(&core).await;
+                });
+            }
+        }
+        self.emit_settings(&self.settings());
+    }
 }
 
 impl SessionHost for Core {
@@ -77,6 +228,42 @@ impl SessionHost for Core {
     }
 }
 
+/// The providers hold Core weakly (Core holds them).
+struct HostRef(Weak<Core>);
+
+impl HostRef {
+    fn core(&self) -> Arc<Core> {
+        self.0.upgrade().expect("Omega Star's core is gone")
+    }
+}
+
+impl SessionHost for HostRef {
+    fn catalog(&self) -> &Catalog {
+        Catalog::builtin()
+    }
+    fn session(&self) -> Session {
+        self.core().session.lock().unwrap().clone()
+    }
+    fn apply(&self, op: Op) -> Result<Session, OpError> {
+        self.core().apply(op)
+    }
+}
+
+impl SettingsHost for HostRef {
+    fn settings(&self) -> Settings {
+        self.core().settings()
+    }
+    fn set_settings(&self, patch: &Value) -> Result<Settings, String> {
+        self.core().set_settings(patch)
+    }
+    fn set_secret(&self, name: &str, value: Option<&str>) -> Result<Settings, String> {
+        self.core().set_secret(name, value)
+    }
+    fn secrets_backend(&self) -> &'static str {
+        self.core().secrets.backend()
+    }
+}
+
 /// `OMEGA_STAR_DATA_DIR` (tests, a throwaway profile), else the platform app data dir.
 fn data_dir(app: &AppHandle) -> PathBuf {
     if let Some(d) = std::env::var_os("OMEGA_STAR_DATA_DIR").filter(|d| !d.is_empty()) {
@@ -85,7 +272,17 @@ fn data_dir(app: &AppHandle) -> PathBuf {
     app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("omega-star"))
 }
 
-fn start_mcp(core: &Arc<Core>, dir: &std::path::Path, version: String) {
+/// `OMEGA_STAR_MCP_PORT` overrides Settings › mcp.port.
+fn mcp_port(s: &Settings) -> u16 {
+    std::env::var("OMEGA_STAR_MCP_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(s.mcp.port)
+}
+
+async fn start_mcp(core: &Arc<Core>, dir: &Path) {
+    let settings = core.settings();
+    if !settings.mcp.enabled {
+        tracing::info!("agents: the MCP server is off (Settings › Agents)");
+        return;
+    }
     let token = match omega_mcp::load_or_create_token(dir) {
         Ok(t) => t,
         Err(e) => {
@@ -94,18 +291,31 @@ fn start_mcp(core: &Arc<Core>, dir: &std::path::Path, version: String) {
         }
     };
     let mut cfg = McpConfig::new(token);
-    cfg.version = version;
-    if let Some(p) = std::env::var("OMEGA_STAR_MCP_PORT").ok().and_then(|p| p.parse().ok()) {
-        cfg.port = p;
-    }
-    let host: Arc<dyn SessionHost> = core.clone();
-    match tauri::async_runtime::block_on(omega_mcp::start(host, cfg)) {
+    cfg.version = core.app.package_info().version.to_string();
+    cfg.port = mcp_port(&settings);
+    match omega_mcp::start(core.tracker.clone(), cfg).await {
         Ok(server) => {
             tracing::info!("agents: {} (token in {})", server.url(), dir.join(omega_mcp::TOKEN_FILE).display());
             *core.mcp.lock().unwrap() = Some(server);
         }
-        Err(e) => tracing::error!("MCP server: no free port from 4124 to 4134 ({e})"),
+        Err(e) => tracing::error!("MCP server: no free port from {} ({e})", cfg_port_note(&settings)),
     }
+}
+
+fn cfg_port_note(s: &Settings) -> String {
+    let p = mcp_port(s);
+    format!("{p} to {}", p.saturating_add(omega_mcp::PORT_TRIES - 1))
+}
+
+/// Settings › mcp changed: stop the server and start it again as the settings say.
+async fn restart_mcp(core: &Arc<Core>) {
+    let old = core.mcp.lock().unwrap().take();
+    if let Some(s) = old {
+        s.shutdown();
+        // Let the listener close before binding the same port again.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    start_mcp(core, &core.dir).await;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -124,7 +334,9 @@ pub fn run() {
             let dir = data_dir(&handle);
             std::fs::create_dir_all(&dir)?;
             let core = Core::new(handle, dir.clone());
-            start_mcp(&core, &dir, app.package_info().version.to_string());
+            tauri::async_runtime::block_on(start_mcp(&core, &dir));
+            tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
+            app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
             app.manage(core);
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
@@ -155,6 +367,26 @@ pub fn run() {
             commands::file_write,
             commands::mcp_info,
             commands::webview_open,
+            commands::settings_get,
+            commands::settings_set,
+            commands::secret_set,
+            commands::page_response,
+            commands::page_tools_set,
+            commands::driver_list,
+            commands::driver_stop,
+            commands::driver_resume,
+            agent::agent_ask,
+            agent::agent_stop,
+            agent::agent_new_chat,
+            agent::agent_chat_get,
+            agent::agent_servers_reload,
+            agent::agent_test,
+            agent::agent_open_mcp_json,
+            agent::agent_seed,
+            agent::cloud_pair,
+            agent::cloud_unlink,
+            agent::cloud_status,
+            agent::cloud_refresh,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Omega Star");

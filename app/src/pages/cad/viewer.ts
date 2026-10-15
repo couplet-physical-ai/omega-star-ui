@@ -168,6 +168,7 @@ export class Viewer {
     this.ro.observe(container);
     this.media = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
     this.media?.addEventListener("change", this.onTheme);
+    addEventListener("omega:theme", this.onTheme); // Settings › Look changed the theme
 
     r.domElement.addEventListener("pointerdown", this.onDown);
     r.domElement.addEventListener("pointerup", this.onUp);
@@ -743,6 +744,7 @@ export class Viewer {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.media?.removeEventListener("change", this.onTheme);
+    removeEventListener("omega:theme", this.onTheme);
     this.renderer.domElement.removeEventListener("pointerdown", this.onDown);
     this.renderer.domElement.removeEventListener("pointerup", this.onUp);
     this.clearMeasurements();

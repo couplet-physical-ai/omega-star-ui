@@ -5,16 +5,15 @@
   background: var(--panel);
   user-select: none;
 }
-.mfg .toolbar { flex: none; }
-.mfg-icon { width: 18px; height: 18px; color: var(--accent); flex: none; margin-left: 2px; }
-.mfg-title { font-weight: 600; font-size: 14px; max-width: 320px; min-width: 0; flex-shrink: 1; }
+.mfg .toolbar { flex: none; flex-wrap: nowrap; }
+.mfg-icon { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.mfg-title { font-weight: 600; font-size: var(--fs-md); max-width: 320px; min-width: 0; flex-shrink: 1; }
 .mfg-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mfg .toolbar { overflow: hidden; }
 .mfg .toolbar > .btn, .mfg .toolbar > select { flex-shrink: 0; }
 .mfg-bookname { width: 260px; font-weight: 600; }
-.mfg-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.mfg-sep { width: 1px; height: 18px; background: var(--line); margin: 0 var(--s-1); flex: none; }
 .mfg-fmt { width: 170px; padding-right: 4px; }
-.btn.mfg-on { background: var(--press); color: var(--accent); }
+.btn.mfg-on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--ink); }
 .mfg .toolbar .pill { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mfg-tabs {
@@ -23,8 +22,8 @@
   align-items: center;
   gap: 2px;
   height: 36px;
-  padding: 0 8px;
-  border-top: 1px solid var(--line);
+  padding: 0 var(--s-2);
+  border-top: var(--hair) solid var(--line);
   background: var(--panel-2);
 }
 .mfg-tabs .spacer { flex: 1; }
@@ -33,12 +32,13 @@
   display: flex;
   align-items: center;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: var(--ink-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
-.mfg-tab:hover { background: var(--hover); }
+.mfg-tab:hover { background: var(--hover); color: var(--ink); }
 .mfg-tab.on {
-  background: var(--panel);
+  background: var(--elev);
   color: var(--ink);
   box-shadow: inset 0 -2px 0 var(--accent), 0 0 0 1px var(--line);
   font-weight: 600;
@@ -48,7 +48,7 @@
   background: transparent;
   height: 100%;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 .mfg-tab.on .mfg-tabname { padding-right: 2px; }
@@ -60,12 +60,14 @@
   margin-right: 4px;
   display: grid;
   place-items: center;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   color: var(--ink-3);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .mfg-tabmenu:hover { background: var(--hover); color: var(--ink); }
+.mfg-tabmenu:active { background: var(--press); }
 .mfg-tabmenu svg { width: 13px; height: 13px; }
-.mfg-tabedit { height: 26px; width: 160px; font-size: 12.5px; }
+.mfg-tabedit { height: 26px; width: 160px; font-size: var(--fs-sm); }
 
 .mfg-menu {
   position: absolute;
@@ -73,11 +75,11 @@
   left: 0;
   z-index: 20;
   min-width: 180px;
-  padding: 4px;
-  background: var(--panel);
+  padding: var(--s-1);
+  background: var(--elev);
   border: 1px solid var(--line-2);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
 }
@@ -86,13 +88,15 @@
   background: transparent;
   text-align: left;
   padding: 6px 10px;
-  border-radius: 5px;
-  font-size: 13px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs);
+  transition: background-color var(--dur-1) var(--ease);
 }
 .mfg-menu button:hover { background: var(--hover); }
+.mfg-menu button:active { background: var(--press); }
 .mfg-menu button[disabled] { opacity: 0.45; }
 .mfg-menu button.danger { color: var(--bad); font-weight: 600; }
-.mfg-menu-note { padding: 6px 10px; font-size: 12px; color: var(--ink-2); max-width: 240px; }
+.mfg-menu-note { padding: 6px 10px; font-size: var(--fs-sm); color: var(--ink-2); max-width: 240px; }
 
-.mfg-status { display: flex; gap: 16px; color: var(--ink-2); font-size: 12px; padding-right: 4px; }
+.mfg-status { display: flex; gap: var(--s-4); color: var(--ink-2); font-size: var(--fs-sm); padding-right: var(--s-1); font-variant-numeric: tabular-nums; }
 .mfg-err { color: var(--bad); }

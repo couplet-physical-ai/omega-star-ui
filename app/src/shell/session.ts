@@ -8,8 +8,8 @@ export function useSession() {
 
   useEffect(() => {
     let alive = true;
-    const off = omega.onSession((s) => alive && setSession(s));
-    omega.session().then((s) => alive && setSession(s), (e) => alive && setError(String(e)));
+    const off = omega.onSession((s) => alive && setSession((prev) => share(prev, s)));
+    omega.session().then((s) => alive && setSession((prev) => share(prev, s)), (e) => alive && setError(String(e)));
     return () => {
       alive = false;
       off();
@@ -20,7 +20,7 @@ export function useSession() {
   const call = useCallback(async <O extends Op>(op: O, args: OpArgs[O]) => {
     try {
       const s = await omega.call(op, args);
-      setSession(s);
+      setSession((prev) => share(prev, s));
       return s;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -28,7 +28,65 @@ export function useSession() {
     }
   }, []);
 
-  return { session, call, error, clearError: () => setError(null) };
+  const clearError = useCallback(() => setError(null), []);
+  return { session, call, error, clearError };
+}
+
+/** Deep equality for JSON values (the session is plain JSON). */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) if (!same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  return true;
+}
+
+/**
+ * Structural sharing: every session event and op reply is a fresh object tree (JSON from Rust,
+ * a clone in the browser fallback). Keep the previous Tab and Space objects wherever they are
+ * unchanged, so memoised rows and pages skip re-rendering; return `prev` itself when nothing
+ * changed at all (the reply and the event for one op), so React bails out entirely.
+ */
+export function share(prev: Session | null, next: Session): Session {
+  if (!prev || prev === next) return next;
+  let tabsSame = Object.keys(prev.tabsById).length === Object.keys(next.tabsById).length;
+  const tabsById: Record<string, Tab> = {};
+  for (const id in next.tabsById) {
+    const p = prev.tabsById[id];
+    const n = next.tabsById[id];
+    if (p && same(p, n)) tabsById[id] = p;
+    else {
+      tabsById[id] = n;
+      tabsSame = false;
+    }
+  }
+  let spacesSame = prev.spaces.length === next.spaces.length;
+  const spaces = next.spaces.map((n, i) => {
+    const p = prev.spaces.find((x) => x.id === n.id);
+    if (p && same(p, n)) {
+      if (prev.spaces[i] !== p) spacesSame = false;
+      return p;
+    }
+    spacesSame = false;
+    return n;
+  });
+  const closed = same(prev.closed, next.closed) ? prev.closed : next.closed;
+  const out: Session = {
+    ...next,
+    tabsById: tabsSame ? prev.tabsById : tabsById,
+    spaces: spacesSame ? prev.spaces : spaces,
+    closed,
+  };
+  const keys = Object.keys(out) as (keyof Session)[];
+  if (keys.length === Object.keys(prev).length && keys.every((k) => out[k] === prev[k] || same(out[k], prev[k]))) return prev;
+  return out;
 }
 
 export const activeSpace = (s: Session): Space => s.spaces.find((x) => x.id === s.activeSpace) ?? s.spaces[0];

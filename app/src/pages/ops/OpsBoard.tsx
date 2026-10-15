@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { PageProps } from "../types";
 import { debounce, store } from "../../omega/store";
+import { useStoreReload } from "../../omega/storeEvents";
 import {
   STATUSES,
   STATUS_LABEL,
@@ -57,6 +58,8 @@ export default function OpsBoard({ tab, space }: PageProps) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<Status | null>(null);
   const loaded = useRef(false);
+  const [reloads, setReloads] = useState(0);
+  const reloading = useRef(false);
 
   const save = useMemo(
     () =>
@@ -68,7 +71,7 @@ export default function OpsBoard({ tab, space }: PageProps) {
     [],
   );
 
-  // load (seed when absent or unreadable)
+  // load (seed when absent or unreadable); again when someone else (a page tool) changes it
   useEffect(() => {
     let live = true;
     loaded.current = false;
@@ -86,13 +89,23 @@ export default function OpsBoard({ tab, space }: PageProps) {
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, reloads]);
 
-  // save on change
+  // save on change (not the data a reload just brought in: that would echo it back)
   useEffect(() => {
-    if (loaded.current && data) save(key, data);
+    if (!loaded.current || !data) return;
+    if (reloading.current) {
+      reloading.current = false;
+      return;
+    }
+    save(key, data);
   }, [data, key, save]);
   useEffect(() => () => save.flush(), [save]);
+  useStoreReload(key, () => {
+    save.cancel?.();
+    reloading.current = true;
+    setReloads((n) => n + 1);
+  });
 
   const cards = data?.cards ?? [];
   const visible = useMemo(() => filterCards(cards, { site, who }), [cards, site, who]);

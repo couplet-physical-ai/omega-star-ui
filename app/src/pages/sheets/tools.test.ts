@@ -1,0 +1,464 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+
+const mem = vi.hoisted(() => ({ data: new Map<string, unknown>(), sets: [] as { key: string; origin?: string }[], syncs: 0 }));
+
+vi.mock("../../omega/store", async (orig) => {
+  const real = await orig<typeof import("../../omega/store")>();
+  const { announce } = await import("../../omega/storeEvents");
+  const clone = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+  return {
+    ...real,
+    store: {
+      get: async (key: string) => clone(mem.data.get(key)),
+      set: async (key: string, value: unknown, opts: { origin?: string } = {}) => {
+        mem.data.set(key, clone(value));
+        mem.sets.push({ key, origin: opts.origin });
+        announce(key, opts.origin ?? null);
+      },
+      sync: async () => {
+        mem.syncs++;
+      },
+    },
+  };
+});
+
+const desk = vi.hoisted(() => ({ isDesktop: false, files: new Map<string, Uint8Array>() }));
+vi.mock("../../omega", () => ({
+  omega: {
+    get isDesktop() {
+      return desk.isDesktop;
+    },
+    writeFile: async (path: string, bytes: Uint8Array) => {
+      if (!desk.isDesktop) throw new Error("This needs the Omega Star desktop app.");
+      desk.files.set(path, bytes);
+    },
+  },
+}));
+
+// pages/tools.ts pulls in every page's tools; the sheets tools only need TAB_ARG from it.
+vi.mock("../tools", () => ({ TAB_ARG: { type: "string", description: "tab id" } }));
+
+import { sheetsTools } from "./tools";
+import ManufacturingSheet from "./ManufacturingSheet";
+import InventoryPage from "./InventoryPage";
+import OrdersPage from "./OrdersPage";
+import type { ToolContext } from "../tools";
+import type { Session, Tab } from "../../omega/types";
+import type { WorkbookDoc } from "./workbook/model";
+import { sampleItems, statusOf, type Item } from "./inventory/data";
+import { sampleOrders } from "./orders/sample";
+import type { Order } from "./orders/model";
+
+const tab = (id: string, kind: string): Tab => ({ id, page: { kind }, title: kind, parent: null, createdAt: "", lastSeen: "" });
+
+function fakeCtx(tabs: Tab[]) {
+  const opened: string[] = [];
+  const byId: Record<string, Tab> = Object.fromEntries(tabs.map((t) => [t.id, t]));
+  const kindsOf = (k: string | string[]) => (Array.isArray(k) ? k : [k]);
+  const ctx: ToolContext = {
+    async session() {
+      return { tabsById: byId } as unknown as Session;
+    },
+    async findTab(kinds, id) {
+      const want = kindsOf(kinds);
+      if (id) {
+        const t = byId[id];
+        if (!t) throw new Error(`no tab ${id}`);
+        if (!want.includes(t.page.kind)) throw new Error(`tab ${id} is a ${t.page.kind} page`);
+        return t;
+      }
+      return Object.values(byId).find((t) => want.includes(t.page.kind)) ?? null;
+    },
+    async ensureTab(kinds, id) {
+      const found = await ctx.findTab(kinds, id);
+      if (found) return found;
+      const t = tab(`t-new${opened.length}`, kindsOf(kinds)[0]);
+      byId[t.id] = t;
+      opened.push(t.id);
+      return t;
+    },
+    open: async () => {
+      throw new Error("not used");
+    },
+    show: async () => {
+      throw new Error("not used");
+    },
+    page: async () => undefined,
+    call: async () => undefined,
+  };
+  return { ctx, opened };
+}
+
+const tool = (name: string) => {
+  const t = sheetsTools.find((x) => x.name === name);
+  if (!t) throw new Error(`no tool ${name}`);
+  return t;
+};
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const run = (name: string, args: Record<string, unknown>, ctx: ToolContext) => tool(name).run(args, ctx) as Promise<any>;
+
+afterEach(cleanup);
+
+beforeEach(() => {
+  mem.data.clear();
+  mem.sets.length = 0;
+  mem.syncs = 0;
+  desk.isDesktop = false;
+  desk.files.clear();
+});
+
+describe("tool definitions", () => {
+  it("every tool has tab, no extra args, kinds, and a description", () => {
+    const names = new Set<string>();
+    for (const t of sheetsTools) {
+      expect(names.has(t.name)).toBe(false);
+      names.add(t.name);
+      expect(t.inputSchema.properties.tab).toEqual({ type: "string", description: "tab id" });
+      expect(t.inputSchema.properties.reason).toBeUndefined();
+      expect(t.inputSchema.additionalProperties).toBe(false);
+      expect(t.kinds.length).toBe(1);
+      expect(t.description.length).toBeGreaterThan(40);
+      // The schema survives JSON (what page_tools_set sends).
+      expect(JSON.parse(JSON.stringify(t.inputSchema)).properties.tab.type).toBe("string");
+    }
+    expect([...names]).toEqual([
+      "sheet_list",
+      "sheet_read",
+      "sheet_write",
+      "sheet_add_sheet",
+      "inventory_query",
+      "inventory_update",
+      "inventory_export",
+      "orders_list",
+      "orders_get",
+      "orders_create",
+      "orders_set_status",
+    ]);
+  });
+});
+
+describe("mfg.sheet tools", () => {
+  const mfg = tab("t-mfg", "mfg.sheet");
+
+  it("reads fail clearly when no tab is open", async () => {
+    const { ctx } = fakeCtx([]);
+    await expect(run("sheet_read", {}, ctx)).rejects.toThrow(/No Manufacturing sheet tab is open; open one with omega_open_page \{"kind": "mfg.sheet"\}/);
+    expect(await run("sheet_list", {}, ctx)).toMatchObject({ tabs: [] });
+  });
+
+  it("sheet_list shows the sample workbook when nothing is stored", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    const r = await run("sheet_list", {}, ctx);
+    expect(r.tabs).toHaveLength(1);
+    expect(r.tabs[0]).toMatchObject({ tab: "t-mfg", workbook: "P3 build plan", activeSheet: "P3 build plan", default: true });
+    expect(r.tabs[0].sheets.map((s: { name: string }) => s.name)).toEqual(["P3 build plan", "Traveler"]);
+    expect(r.tabs[0].sheets[0].range).toBe("A1:I32");
+    expect(r.tabs[0].sheets[0].cells).toBeGreaterThan(100);
+  });
+
+  it("sheet_read computes formulas and formats with the cell style", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    const r = await run("sheet_read", { range: "E5:I5" }, ctx);
+    expect(mem.syncs).toBe(1);
+    expect(r.sheet).toBe("P3 build plan");
+    expect(r.rows).toHaveLength(1);
+    const cells = Object.fromEntries(r.rows[0].cells.map((c: { a1: string }) => [c.a1, c]));
+    expect(cells.E5).toEqual({ a1: "E5", value: 1, display: "1" });
+    expect(cells.G5).toMatchObject({ value: 12, formula: "=E5*F5", display: "12" });
+    expect(cells.I5).toMatchObject({ value: 220800, formula: "=G5*H5", display: "$220,800.00" });
+    // Cross-sheet reference, sheet-qualified range.
+    const tr = await run("sheet_read", { range: "'Traveler'!E3" }, ctx);
+    expect(tr.sheet).toBe("Traveler");
+    expect(tr.rows[0].cells[0].formula).toBe("='P3 build plan'!I30");
+    expect(typeof tr.rows[0].cells[0].value).toBe("number");
+  });
+
+  it("sheet_read rejects bad ranges and sheets", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    await expect(run("sheet_read", { range: "A1:B2:C3" }, ctx)).rejects.toThrow(/Bad range/);
+    await expect(run("sheet_read", { sheet: "Nope" }, ctx)).rejects.toThrow(/No sheet "Nope".*"Traveler"/);
+  });
+
+  it("sheet_read caps at 2000 cells and says where to continue", async () => {
+    const cells: Record<string, string> = {};
+    for (let r = 1; r <= 300; r++) for (let c = 0; c < 10; c++) cells[`${"ABCDEFGHIJ"[c]}${r}`] = String(r * 10 + c);
+    const wb: WorkbookDoc = { version: 1, name: "Big", sheets: [{ id: "s1", name: "S", cells, styles: {}, colWidths: {} }], active: "s1" };
+    mem.data.set("mfg.sheet/t-mfg", wb);
+    const { ctx } = fakeCtx([mfg]);
+    const r = await run("sheet_read", {}, ctx);
+    expect(r.range).toBe("A1:J300");
+    expect(r.cells).toBe(2000);
+    expect(r.truncated).toBe(true);
+    expect(r.more).toBe("A201:J300");
+    const r2 = await run("sheet_read", { range: r.more }, ctx);
+    expect(r2.cells).toBe(1000);
+    expect(r2.truncated).toBeUndefined();
+  });
+
+  it("sheet_write recalculates, reports dependents, and saves as a tool", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    const r = await run("sheet_write", { cells: { I2: 10, J1: "note", D5: "" } }, ctx);
+    expect(r.tab).toBe("t-mfg");
+    expect(r.written).toEqual([
+      { a1: "I2", value: 10, display: "10" },
+      { a1: "J1", value: "note", display: "note" },
+      { a1: "D5", cleared: true },
+    ]);
+    const changed = Object.fromEntries(r.changed.map((c: { a1: string; sheet?: string }) => [(c.sheet ? c.sheet + "!" : "") + c.a1, c]));
+    expect(changed.F5).toMatchObject({ value: 10 });
+    expect(changed.I5).toMatchObject({ value: 184000 });
+    expect(changed["Traveler!E3"]).toBeDefined();
+    expect(mem.sets).toEqual([{ key: "mfg.sheet/t-mfg", origin: "tool" }]);
+    const saved = mem.data.get("mfg.sheet/t-mfg") as WorkbookDoc;
+    expect(saved.sheets[0].cells.I2).toBe("10");
+    expect(saved.sheets[0].cells.J1).toBe("note");
+    expect(saved.sheets[0].cells.D5).toBeUndefined();
+    expect(saved.sheets[1].name).toBe("Traveler");
+  });
+
+  it("sheet_write takes an array, formulas, and validates addresses", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    const r = await run(
+      "sheet_write",
+      {
+        sheet: "traveler",
+        cells: [
+          { a1: "$h$1", value: 2 },
+          { a1: "H2", value: "=H1*3" },
+          { a1: "H3", value: "=1/0" },
+        ],
+      },
+      ctx,
+    );
+    expect(r.sheet).toBe("Traveler");
+    expect(r.written).toEqual([
+      { a1: "H1", value: 2, display: "2" },
+      { a1: "H2", value: 6, formula: "=H1*3", display: "6" },
+      { a1: "H3", value: "#DIV/0!", formula: "=1/0", display: "#DIV/0!" },
+    ]);
+    await expect(run("sheet_write", { cells: { "1A": 3 } }, ctx)).rejects.toThrow(/Bad cell address "1A"/);
+    await expect(run("sheet_write", { cells: {} }, ctx)).rejects.toThrow(/empty/);
+    await expect(run("sheet_write", { cells: { A1: { x: 1 } } }, ctx)).rejects.toThrow(/A1: a value must be/);
+  });
+
+  it("writes open a tab in the background when none is open", async () => {
+    const { ctx, opened } = fakeCtx([]);
+    const r = await run("sheet_write", { cells: { A1: "hi" } }, ctx);
+    expect(opened).toEqual(["t-new0"]);
+    expect(r.tab).toBe("t-new0");
+    expect((mem.data.get("mfg.sheet/t-new0") as WorkbookDoc).sheets[0].cells.A1).toBe("hi");
+  });
+
+  it("parallel writes don't lose each other", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    await Promise.all([run("sheet_write", { cells: { K1: 1 } }, ctx), run("sheet_write", { cells: { K2: 2 } }, ctx)]);
+    const saved = mem.data.get("mfg.sheet/t-mfg") as WorkbookDoc;
+    expect(saved.sheets[0].cells.K1).toBe("1");
+    expect(saved.sheets[0].cells.K2).toBe("2");
+  });
+
+  it("sheet_add_sheet adds a uniquely named sheet and makes it active", async () => {
+    const { ctx } = fakeCtx([mfg]);
+    const a = await run("sheet_add_sheet", {}, ctx);
+    expect(a.sheet.name).toBe("Sheet 3");
+    expect(a.sheets).toEqual(["P3 build plan", "Traveler", "Sheet 3"]);
+    const b = await run("sheet_add_sheet", { name: "Costs" }, ctx);
+    expect(b.sheet.name).toBe("Costs");
+    const saved = mem.data.get("mfg.sheet/t-mfg") as WorkbookDoc;
+    expect(saved.active).toBe(b.sheet.id);
+    await expect(run("sheet_add_sheet", { name: "costs" }, ctx)).rejects.toThrow(/already a sheet/);
+    await expect(run("sheet_add_sheet", { name: "a/b" }, ctx)).rejects.toThrow(/1–31 characters/);
+    // The default sheet for reads and writes is now the new one.
+    const w = await run("sheet_write", { cells: { A1: 5 } }, ctx);
+    expect(w.sheet).toBe("Costs");
+  });
+});
+
+describe("inventory tools", () => {
+  const inv = tab("t-inv", "inventory.sheet");
+
+  it("inventory_query filters and sorts like the page, over the sample", async () => {
+    const { ctx } = fakeCtx([inv]);
+    const all = await run("inventory_query", { limit: 500 }, ctx);
+    expect(all.total).toBe(300);
+    expect(all.shown).toBe(300);
+    expect(all.rows[0].status).toBe("Out"); // default sort: status (Out, Low, OK)
+    const low = await run("inventory_query", { status: "Low", search: "lens", sort: "available", desc: true }, ctx);
+    expect(low.matched).toBeGreaterThan(0);
+    for (const r of low.rows) {
+      expect(r.status).toBe("Low");
+      expect(`${r.part} ${r.desc} ${r.category} ${r.location}`.toLowerCase()).toContain("lens");
+    }
+    const av = low.rows.map((r: { available: number }) => r.available);
+    expect(av).toEqual([...av].sort((a, b) => b - a));
+    const wh = await run("inventory_query", { location: "hondo wh-a", limit: 5 }, ctx);
+    expect(wh.shown).toBe(5);
+    for (const r of wh.rows) expect(r.location.startsWith("Hondo WH-A · ")).toBe(true);
+    await expect(run("inventory_query", { warehouse: "Mars" }, ctx)).rejects.toThrow(/No warehouse "Mars"/);
+    await expect(run("inventory_query", { status: "Gone" }, ctx)).rejects.toThrow(/status must be/);
+    await expect(run("inventory_query", { sort: "price" }, ctx)).rejects.toThrow(/sort must be/);
+  });
+
+  it("inventory_update validates, marks edited, saves as a tool", async () => {
+    const { ctx } = fakeCtx([inv]);
+    const items = sampleItems();
+    const a = items[0];
+    const b = items[1];
+    const r = await run("inventory_update", { part: a.part.toLowerCase(), onHand: 0 }, ctx);
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0]).toMatchObject({ part: a.part, onHand: 0, status: "Out", edited: true });
+    expect(mem.sets).toEqual([{ key: "inventory.sheet/t-inv", origin: "tool" }]);
+    const batch = await run("inventory_update", { updates: [{ part: a.part, onHand: 5000 }, { part: b.part, reorder: 3 }] }, ctx);
+    expect(batch.rows.map((x: { part: string }) => x.part)).toEqual([a.part, b.part]);
+    const saved = (mem.data.get("inventory.sheet/t-inv") as { version: 1; items: Item[] }).items;
+    expect(saved).toHaveLength(300);
+    expect(saved[0].onHand).toBe(5000);
+    expect(saved[1].reorder).toBe(3);
+    expect(statusOf(saved[0])).toBe("OK");
+    await expect(run("inventory_update", { part: a.part, onHand: -1 }, ctx)).rejects.toThrow(/≥ 0/);
+    await expect(run("inventory_update", { part: a.part }, ctx)).rejects.toThrow(/onHand and\/or reorder/);
+    await expect(run("inventory_update", { onHand: 3 }, ctx)).rejects.toThrow(/part/);
+    // All or nothing: one unknown part fails the batch.
+    mem.sets.length = 0;
+    await expect(run("inventory_update", { updates: [{ part: a.part, onHand: 1 }, { part: "NOPE-1", onHand: 1 }] }, ctx)).rejects.toThrow(/Unknown part: NOPE-1/);
+    expect(mem.sets).toHaveLength(0);
+  });
+
+  it("inventory_export returns CSV, or writes a file on desktop", async () => {
+    const { ctx } = fakeCtx([inv]);
+    const r = await run("inventory_export", { status: "Out" }, ctx);
+    const lines = r.csv.trim().split("\r\n");
+    expect(lines[0]).toBe(
+      "Part no.,Description,Category,Warehouse,Bin,On hand,Reserved,Available,Reorder point,UoM,Status,RFID last seen,RFID read by,Source",
+    );
+    expect(lines.length - 1).toBe(r.rows);
+    expect(r.rows).toBeGreaterThan(0);
+    await expect(run("inventory_export", { path: "/tmp/inv.xlsx" }, ctx)).rejects.toThrow(/needs the desktop app/);
+    await expect(run("inventory_export", { path: "/tmp/inv.pdf" }, ctx)).rejects.toThrow(/\.xlsx or \.csv/);
+    desk.isDesktop = true;
+    const x = await run("inventory_export", { path: "/tmp/inv.xlsx" }, ctx);
+    expect(x).toEqual({ tab: "t-inv", path: "/tmp/inv.xlsx", rows: 300 });
+    const bytes = desk.files.get("/tmp/inv.xlsx")!;
+    expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]); // a zip
+    await run("inventory_export", { path: "/tmp/inv.csv", search: "lens" }, ctx);
+    expect(new TextDecoder().decode(desk.files.get("/tmp/inv.csv")!)).toMatch(/^Part no\.,/);
+  });
+});
+
+describe("orders tools", () => {
+  const po = tab("t-po", "procurement.orders");
+
+  it("orders_list and orders_get read the sample", async () => {
+    const { ctx } = fakeCtx([po]);
+    const sample = sampleOrders();
+    const r = await run("orders_list", {}, ctx);
+    expect(r.total).toBe(sample.length);
+    expect(r.rows[0]).toHaveProperty("id");
+    expect(r.rows[0]).toHaveProperty("lines");
+    const pending = await run("orders_list", { status: "pr", limit: 500 }, ctx);
+    for (const o of pending.rows) expect(o.status).toBe("pr");
+    const g = await run("orders_get", { id: sample[0].prId.toLowerCase() }, ctx);
+    expect(g.order.prId).toBe(sample[0].prId);
+    expect(g.order.lines[0]).toHaveProperty("total");
+    await expect(run("orders_get", { id: "PR-1999-0001" }, ctx)).rejects.toThrow(/No request/);
+    await expect(run("orders_list", { status: "lost" }, ctx)).rejects.toThrow(/status must be one of/);
+  });
+
+  it("orders_create validates like the form and saves a new PR", async () => {
+    const { ctx } = fakeCtx([po]);
+    await expect(run("orders_create", { vendor: "", title: "x", requester: "y", needBy: "2026-11-01", lines: [{ part: "A", qty: 1 }] }, ctx)).rejects.toThrow(
+      /Vendor is required/,
+    );
+    await expect(run("orders_create", { vendor: "V", title: "x", requester: "y", needBy: "soon", lines: [{ part: "A", qty: 1 }] }, ctx)).rejects.toThrow(
+      /Need-by date/,
+    );
+    await expect(run("orders_create", { vendor: "V", title: "x", requester: "y", needBy: "2026-11-01", lines: [{ part: "A", qty: 0 }] }, ctx)).rejects.toThrow(
+      /quantity above 0/,
+    );
+    const r = await run(
+      "orders_create",
+      {
+        vendor: " Fresnel Optics Co. ",
+        title: "Lens panels",
+        requester: "J. Ortiz",
+        needBy: "2026-11-01",
+        project: "Hondo phase 2",
+        lines: [
+          { part: "HV11-LENS-040", desc: "Lens panel", qty: 40, unitCost: 212 },
+          { desc: "Freight", qty: 1, unit: 450 },
+        ],
+        notes: "rush",
+      },
+      ctx,
+    );
+    const sample = sampleOrders();
+    expect(r.order).toMatchObject({ status: "pr", vendor: "Fresnel Optics Co.", total: 40 * 212 + 450, notes: "rush" });
+    expect(r.order.prId).toMatch(/^PR-2026-\d{4}$/);
+    expect(sample.some((o) => o.prId === r.order.prId)).toBe(false);
+    const saved = mem.data.get("procurement.orders/t-po") as Order[];
+    expect(saved).toHaveLength(sample.length + 1);
+    expect(mem.sets).toEqual([{ key: "procurement.orders/t-po", origin: "tool" }]);
+  });
+
+  it("orders_set_status allows only the model's transitions", async () => {
+    const { ctx } = fakeCtx([po]);
+    const c = await run("orders_create", { vendor: "V", title: "T", requester: "R", needBy: "2026-11-01", lines: [{ part: "P", qty: 2, unit: 5 }] }, ctx);
+    const id = c.order.prId;
+    expect(c.order.next).toEqual(["approved", "rejected"]);
+    await expect(run("orders_set_status", { id, status: "received" }, ctx)).rejects.toThrow(/can go to approved \(Approved\) or rejected/);
+    const a = await run("orders_set_status", { id, status: "approved" }, ctx);
+    expect(a.order.status).toBe("approved");
+    const p = await run("orders_set_status", { id, status: "PO issued" }, ctx);
+    expect(p.order.status).toBe("po");
+    expect(p.order.id).toMatch(/^PO-2026-\d{4}$/);
+    expect(p.order.history.map((h: { status: string }) => h.status)).toEqual(["pr", "approved", "po"]);
+    // Found by its PO number now.
+    const same = await run("orders_set_status", { id: p.order.id, status: "po" }, ctx);
+    expect(same.unchanged).toBe(true);
+    const x = await run("orders_set_status", { id: p.order.id, status: "cancelled" }, ctx);
+    expect(x.order.status).toBe("rejected");
+    await expect(run("orders_set_status", { id, status: "approved" }, ctx)).rejects.toThrow(/nothing further/);
+  });
+});
+
+describe("open pages reload when a tool writes", () => {
+  const props = (t: Tab) => ({
+    tab: t,
+    space: { id: "s", name: "S", icon: "x", color: "amber" as const, lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null },
+    setParams: vi.fn(),
+    setTitle: vi.fn(),
+    open: vi.fn(),
+    visible: true,
+  });
+
+  it("the Manufacturing sheet shows recomputed values and new sheets", async () => {
+    const mfg = tab("t-mfg", "mfg.sheet");
+    const { ctx } = fakeCtx([mfg]);
+    render(createElement(ManufacturingSheet, props(mfg)));
+    await screen.findByText("P3 build plan — Hondo phase 2");
+    expect(screen.getAllByText("$220,800.00").length).toBeGreaterThan(0);
+    await run("sheet_write", { cells: { A1: "Edited by the agent", I2: 10 } }, ctx);
+    await screen.findByText("Edited by the agent");
+    await waitFor(() => expect(screen.getAllByText("$184,000.00").length).toBeGreaterThan(0));
+    await run("sheet_add_sheet", { name: "Costs" }, ctx);
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Costs/ })).toBeTruthy());
+  });
+
+  it("Inventory and Purchase orders reload", async () => {
+    const inv = tab("t-inv", "inventory.sheet");
+    const po = tab("t-po", "procurement.orders");
+    const { ctx } = fakeCtx([inv, po]);
+    render(createElement(InventoryPage, props(inv)));
+    await screen.findByText(/of 300 parts/);
+    expect(screen.queryByText(/edited locally/)).toBeNull();
+    await run("inventory_update", { part: sampleItems()[0].part, onHand: 123456 }, ctx);
+    await screen.findByText("1 edited locally (not synced)");
+    cleanup();
+    render(createElement(OrdersPage, props(po)));
+    await screen.findByText("Purchase orders");
+    await run("orders_create", { vendor: "V", title: "Agent-made request", requester: "R", needBy: "2026-11-01", lines: [{ part: "P", qty: 1, unit: 1 }] }, ctx);
+    await screen.findByText("Agent-made request");
+  });
+});

@@ -36,8 +36,19 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
   switch space, or run a command.
 - **Split view** (⌘\\): two tabs side by side, with a divider you can drag.
 - **Canvas**: Copper's whiteboard, offline, saved with the tab.
-- **Agents**: an MCP server on `127.0.0.1:4124` with the same operations as the UI, so Claude can
-  open, move and close tabs while you watch. Settings › Agents has the `claude mcp add` line.
+- **The agent pane** (⌘E, ⌘⇧E with the page in front): Claude (Haiku, Sonnet, Opus) through the
+  Exowatt gateway, an Anthropic key, or keys from Copper Cloud after pairing. It uses Omega Star's
+  own tools plus your MCP servers from `mcp.json`, with Copper's prompt caching and activity rows.
+- **Jev**: `jev_run` / `jev_step` / `jev_observe` / `jev_extract`. Hand over a goal and the
+  ultrafast loop (TypeSafe System One, as in Copper) works the page until DONE or BLOCKED.
+- **Who is driving**: a pill and a warm ring whenever an agent acts, a card per driver with its
+  steps (⌥⌘J), and Stop, which refuses that driver's next calls for 30 s.
+- **MCP for everything**: about 65 tools on `127.0.0.1:4124`. They cover the session (spaces,
+  tabs, split, layout, open any page or app), every setting (keys are write-only, kept in the OS
+  keychain), the page in front (`page_snapshot`, `page_click`, `page_type`, `page_screenshot`, …),
+  each page's own data (`sheet_read`/`sheet_write`, `inventory_query`, `orders_create`,
+  `timeline_add`, `ops_move`, `goals_set`, `cad_open`, `orb_plan`, `canvas_apply`, …), the shell's
+  commands, and Jev. Settings › Agents has the `claude mcp add` line. See [`docs/agents.md`](docs/agents.md).
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
 
 (⌘ is Ctrl on Windows and Linux. All shortcuts are in Settings.)
@@ -104,5 +115,8 @@ published anywhere.
 - Orb Studio's own UI as a page (its `Platform` layer already runs in a browser), and a
   `file_list` command so the Orb page can open a whole project folder.
 - Real Mac and Windows runs: CI builds both, but so far the app has only been run on Linux.
+- The agent pane and `jev_run` with live keys: tested against fake model and TypeSafe servers;
+  this VM has no keys.
+- Copper's agent links (FluxBots using the app) and voice.
 
 Canvas is Copper's (`app/public/canvas.html`, MIT, © Office Commun).

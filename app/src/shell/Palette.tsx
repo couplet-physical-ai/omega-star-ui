@@ -1,7 +1,8 @@
 // The one field (Ctrl/⌘T, ⌘K): open a page, jump to any tab in any space, switch space, run a command.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CornerDownLeft } from "lucide-react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CornerDownLeft, Search } from "lucide-react";
 import { catalog, type Session } from "../omega";
+import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
 import { iconForTab } from "./pageMeta";
 import { activeSpace, modKey } from "./session";
@@ -38,6 +39,76 @@ export function score(query: string, text: string): number {
   }
   return Math.max(1, 500 - gaps * 8 - (t.length - q.length));
 }
+
+/** Which letters of `text` the query matched, by the same rule as score(): the substring if
+ *  there is one, else the letters in order. Used to set the matched letters in bold. */
+export function matchIndices(query: string, text: string): number[] {
+  const q = query.toLowerCase().trim();
+  if (!q) return [];
+  const t = text.toLowerCase();
+  const at = t.indexOf(q);
+  if (at >= 0) return Array.from({ length: q.length }, (_, i) => at + i);
+  const out: number[] = [];
+  let ti = 0;
+  for (const ch of q) {
+    if (ch === " ") continue;
+    const i = t.indexOf(ch, ti);
+    if (i < 0) return [];
+    out.push(i);
+    ti = i + 1;
+  }
+  return out;
+}
+
+function Marked({ text, hits }: { text: string; hits: number[] }) {
+  if (!hits.length) return <>{text}</>;
+  const set = new Set(hits);
+  const parts: ReactNode[] = [];
+  let run = "";
+  let on = false;
+  const flush = (k: number) => {
+    if (run) parts.push(on ? <mark key={k}>{run}</mark> : run);
+    run = "";
+  };
+  for (let i = 0; i < text.length; i++) {
+    const hit = set.has(i);
+    if (hit !== on) {
+      flush(i);
+      on = hit;
+    }
+    run += text[i];
+  }
+  flush(text.length);
+  return <>{parts}</>;
+}
+
+const Row = memo(function Row({
+  c, i, on, query, onHover, onRun,
+}: { c: Command; i: number; on: boolean; query: string; onHover(i: number): void; onRun(c: Command): void }) {
+  // Highlight against the title only: the hint is context, not what you're matching.
+  const hits = useMemo(() => (query.trim() && score(query, c.title) > 0 ? matchIndices(query, c.title) : []), [query, c.title]);
+  return (
+    <div
+      data-i={i}
+      id={`pal-${i}`}
+      role="option"
+      aria-selected={on}
+      className={`pal-row${on ? " on" : ""}`}
+      onMouseMove={() => onHover(i)}
+      onClick={() => onRun(c)}
+    >
+      <span className="pal-icon">
+        <Icon name={c.icon} size={15} />
+      </span>
+      <span className="pal-title">
+        <Marked text={c.title} hits={hits} />
+      </span>
+      {c.hint && <span className="pal-hint">{c.hint}</span>}
+      {c.keys && <kbd>{c.keys}</kbd>}
+      <CornerDownLeft size={13} className="pal-enter" aria-hidden />
+    </div>
+  );
+});
 
 const ORDER: Command["group"][] = ["Tabs", "Pages", "Apps", "Spaces", "Commands"];
 
@@ -77,11 +148,22 @@ export function Palette({
     list.current?.querySelector<HTMLElement>(`[data-i="${sel}"]`)?.scrollIntoView({ block: "nearest" });
   }, [sel]);
 
-  const run = (c: Command | undefined) => {
-    if (!c) return;
-    onClose();
-    c.run();
-  };
+  // The page you're about to open starts loading while you decide.
+  useEffect(() => {
+    const id = results[sel]?.id;
+    if (id?.startsWith("page:")) prefetchPage(id.slice(5));
+  }, [results, sel]);
+
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const run = useMemo(
+    () => (c: Command | undefined) => {
+      if (!c) return;
+      closeRef.current();
+      c.run();
+    },
+    [],
+  );
 
   const sp = activeSpace(session);
   let lastGroup = "";
@@ -95,44 +177,38 @@ export function Palette({
       );
       lastGroup = c.group;
     }
-    rows.push(
-      <div
-        key={c.id}
-        data-i={i}
-        role="option"
-        aria-selected={i === sel}
-        className={`pal-row ${i === sel ? "on" : ""}`}
-        onMouseMove={() => setSel(i)}
-        onClick={() => run(c)}
-      >
-        <Icon name={c.icon} size={15} />
-        <span className="pal-title">{c.title}</span>
-        {c.hint && <span className="pal-hint">{c.hint}</span>}
-        {c.keys && <kbd>{c.keys}</kbd>}
-        {i === sel && <CornerDownLeft size={13} className="pal-enter" />}
-      </div>,
-    );
+    rows.push(<Row key={c.id} c={c} i={i} on={i === sel} query={query} onHover={setSel} onRun={run} />);
   });
 
   return (
     <div className="pal-scrim" onMouseDown={onClose}>
-      <div className="pal" role="dialog" aria-label="Open" onMouseDown={(e) => e.stopPropagation()}>
-        <input
-          ref={input}
-          className="pal-input"
-          placeholder={mode === "open" ? "Open a page, an app, or a tab…" : "Jump to a tab, a space, or a command…"}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") setSel((s) => Math.min(results.length - 1, s + 1));
-            else if (e.key === "ArrowUp") setSel((s) => Math.max(0, s - 1));
-            else if (e.key === "Enter") run(results[sel]);
-            else if (e.key === "Escape") onClose();
-            else return;
-            e.preventDefault();
-          }}
-        />
-        <div className="pal-list" ref={list} role="listbox">
+      <div className="pal" role="dialog" aria-label={mode === "open" ? "Open a page" : "Jump"} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="pal-field">
+          <Search size={17} className="pal-glass" aria-hidden />
+          <input
+            ref={input}
+            className="pal-input"
+            role="combobox"
+            aria-expanded
+            aria-controls="pal-list"
+            aria-activedescendant={results.length ? `pal-${sel}` : undefined}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder={mode === "open" ? "Open a page, an app, or a tab…" : "Jump to a tab, a space, or a command…"}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") setSel((s) => Math.min(results.length - 1, s + 1));
+              else if (e.key === "ArrowUp") setSel((s) => Math.max(0, s - 1));
+              else if (e.key === "Enter") run(results[sel]);
+              else if (e.key === "Escape") onClose();
+              else return;
+              e.preventDefault();
+            }}
+          />
+          <span className="pal-mode">{mode === "open" ? `New tab in ${sp.name}` : "Jump"}</span>
+        </div>
+        <div className="pal-list" id="pal-list" ref={list} role="listbox">
           {rows.length ? rows : <div className="pal-none">Nothing matches “{query}”.</div>}
         </div>
         <div className="pal-foot">
@@ -140,7 +216,8 @@ export function Palette({
           <span><kbd>↵</kbd> open</span>
           <span><kbd>esc</kbd> close</span>
           <span className="spacer" />
-          <span>{modKey}K tabs & commands · {modKey}T new tab</span>
+          <span><kbd>{modKey}K</kbd> tabs & commands</span>
+          <span><kbd>{modKey}T</kbd> new tab</span>
         </div>
       </div>
     </div>

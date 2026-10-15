@@ -5,6 +5,7 @@ import {
 import { catalog, isDesktop, omega } from "../../omega";
 import type { CatalogApp, CatalogPage } from "../../omega/types";
 import { debounce, store } from "../../omega/store";
+import { useStoreReload } from "../../omega/storeEvents";
 import { Icon } from "../../shell/Icon";
 import { openInWindow } from "../embed/embed";
 import type { PageProps } from "../types";
@@ -239,6 +240,14 @@ function useGoals(spaceId: string, seed: string[]) {
       save.flush();
     };
   }, [key, save]);
+  // Someone else (a page tool) changed the goals: drop our pending save and read them again.
+  useStoreReload(key, () => {
+    save.cancel?.();
+    store
+      .get(key)
+      .catch(() => undefined)
+      .then((raw) => setDoc(normalizeGoals(raw) ?? seedGoals(seedRef.current)));
+  });
 
   const update = (fn: (d: GoalsDoc) => GoalsDoc) =>
     setDoc((d) => {

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { extensions, type ShellContext } from "./extensions";
 
 /** The pane beside the stage (the agent's, ⌘E). Drag its left edge to resize. */
@@ -23,7 +23,9 @@ export function SidePanel({ id, ctx, onClose }: { id: string; ctx: ShellContext;
         }}
         onPointerUp={() => (start.current = null)}
       />
-      <Panel ctx={ctx} onClose={onClose} />
+      <Suspense fallback={<div className="page-loading" aria-busy="true" />}>
+        <Panel ctx={ctx} onClose={onClose} />
+      </Suspense>
     </aside>
   );
 }
