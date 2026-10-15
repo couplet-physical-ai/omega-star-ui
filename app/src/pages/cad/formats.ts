@@ -87,7 +87,8 @@ export function sniff(bytes: Uint8Array): CadFormat | null {
     if (84 + n * 50 === bytes.length) return "stl";
   }
   if (/^solid\b/.test(t) && /\bfacet\b/.test(head)) return "stl";
-  if (/^(#.*\n|\s*\n)*\s*(v|vn|vt|o|g|mtllib|f)\s/m.test(head) && /^v\s+-?[\d.]/m.test(head)) return "obj";
+  // Comment and blank lines, then a keyword; the alternatives can't both match a line (no backtracking blow-up).
+  if (/^(?:#[^\n]*\n|[ \t\r]*\n)*[ \t]*(?:v|vn|vt|o|g|mtllib|f)\s/m.test(head) && /^v\s+-?[\d.]/m.test(head)) return "obj";
   return null;
 }
 

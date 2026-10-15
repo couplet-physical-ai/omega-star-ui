@@ -56,6 +56,11 @@ describe("sniffing content", () => {
     expect(sniff(bytes("solid cube\n facet normal 0 0 1\n  outer loop\n"))).toBe("stl");
     expect(sniff(bytes("# made by hand\no Cube\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"))).toBe("obj");
     expect(sniff(bytes("hello world"))).toBeNull();
+    expect(sniff(bytes("\n\n  \r\n# c\nv 0 0 0\nf 1 1 1\n"))).toBe("obj");
+    // 2 KB of blank lines once backtracked exponentially (CodeQL js/redos).
+    const t0 = performance.now();
+    expect(sniff(bytes("\n".repeat(2047) + "x"))).toBeNull();
+    expect(performance.now() - t0).toBeLessThan(500);
   });
   it("trusts content over a wrong extension, and fills in a missing one", () => {
     expect(detectFormat("cube.txt", file("simple-basic-cube/cube.stp"))).toBe("step");
