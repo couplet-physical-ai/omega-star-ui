@@ -1,5 +1,7 @@
-//! The account over MCP: `omega_account_status`, `omega_account_sign_in` (only opens the window:
-//! signing in to Google is the person's) and `omega_account_sign_out`. No tool returns the key.
+//! The Bingo link over MCP: `omega_account_status`, `omega_account_sign_in` (only opens the window:
+//! signing in to Google is the person's) and `omega_account_sign_out`. Who is signed in to Omega
+//! Star is Omegastar's sign-in (omega-data); Bingo only lends the profile picture. No tool returns
+//! the key.
 
 use std::sync::Arc;
 
@@ -37,21 +39,21 @@ impl ToolProvider for AccountProvider {
         vec![
             Tool::new(
                 "omega_account_status",
-                "Who is signed in to Omega Star: signedIn, name and email from Bingo (Exowatt's people directory), signingIn (the sign-in window is open), note (e.g. why it was signed out), error (the last check failed, e.g. offline) and checkedAt. Never returns the key.",
+                "Whether Bingo (Exowatt's people directory) is connected on this computer. Omega Star's account is the Omegastar sign-in; Bingo is optional and only supplies that person's profile picture (used when its email matches). Returns signedIn (Bingo connected), name and email from Bingo, signingIn (the Bingo window is open), note (e.g. why it disconnected), error (the last check failed, e.g. offline) and checkedAt. Never returns the key.",
                 json!({}),
                 &[],
                 false,
             ),
             Tool::new(
                 "omega_account_sign_in",
-                "Open the \"Sign in to Bingo\" window so the person can sign in with Google SSO. It only opens the window: the person signs in there themselves, and Omega Star then keeps a read-only Bingo key for this computer in the keychain. Poll omega_account_status for signedIn. Desktop app only.",
+                "Connect Bingo for the profile picture (Settings › Account › Profile picture from Bingo): opens the \"Sign in to Bingo\" window so the person can sign in with Google SSO. It only opens the window: the person signs in there themselves, and Omega Star then keeps a read-only Bingo key for this computer in the keychain. Not the Omega Star sign-in (that is Omegastar's). Poll omega_account_status for signedIn. Desktop app only.",
                 json!({}),
                 &[],
                 true,
             ),
             Tool::new(
                 "omega_account_sign_out",
-                "Sign out of Bingo on this computer: forgets the profile and the key in the keychain at once, and revokes the key on Bingo in the background (best effort). Signing back in needs the person.",
+                "Disconnect Bingo on this computer (the avatar goes back to initials; the Omegastar sign-in is untouched): forgets the Bingo profile and the key in the keychain at once, and revokes the key on Bingo in the background (best effort). Connecting again needs the person.",
                 json!({}),
                 &[],
                 true,

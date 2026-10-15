@@ -238,7 +238,7 @@ describe("Settings › Account", () => {
 });
 
 describe("AccountPill", () => {
-  it("shows initials and the sync tone, and opens Settings › Account", async () => {
+  it("shows the person and the sync tone; signed in it opens the account menu, signed out Settings › Account", async () => {
     setup();
     const opened = vi.fn();
     addEventListener("omega:open-settings", (e) => opened((e as CustomEvent).detail));
@@ -248,6 +248,10 @@ describe("AccountPill", () => {
     expect(pill.querySelector(".os-dot.live")).toBeTruthy();
     act(() => fake.setStatus({ online: false }));
     expect(pill.querySelector(".os-dot.offline")).toBeTruthy();
+    fireEvent.click(pill);
+    expect(screen.getByRole("menu", { name: "Account" }).textContent).toContain("ada@exowatt.com");
+    fireEvent.click(pill);
+    expect(screen.queryByRole("menu")).toBeNull();
     act(() => fake.setStatus({ ...SIGNED_OUT }));
     expect(pill.querySelector(".os-dot.out")).toBeTruthy();
     fireEvent.click(pill);

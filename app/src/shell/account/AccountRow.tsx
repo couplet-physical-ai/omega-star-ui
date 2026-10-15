@@ -1,31 +1,26 @@
-// The account row, directly above the Spaces Manager: on the left the person signed in to Bingo
-// (a round picture, or initials on the space's colour, and their name), on the far right the
-// Settings gear. Signed out, the left is "Sign in with Google" (Bingo's SSO, in a window of its
-// own: app/src-tauri/src/account.rs). Clicking the person opens a small menu: who, their Bingo
-// profile, Sign out.
+// The account row, at the very bottom of the sidebar: on the left the person signed in to
+// Omegastar (a round picture or initials on the space's colour, Omegastar's sync dot on it, and
+// their name; email and sync state in the tooltip), on the far right the Settings gear. Clicking
+// the person opens a small menu: who, Open Bingo profile, Account settings, Sign out (Omegastar).
+// Signed out of Omegastar (the app gate normally prevents it), the left is Omegastar's own
+// "Sign in with Exowatt". There is no other sign-in here: Bingo only lends the picture
+// (Settings › Account), see ./identity.ts.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ExternalLink, LogOut, Settings } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react";
 import { isDesktop } from "../../omega";
-import { isWebDeploy } from "../../omega/platform";
+import { asset } from "../../omega/platform";
+import { data } from "../../omega/data";
 import { openInWindow } from "../../pages/embed/embed";
+import { openAccountSettings, SIGN_OUT_CONFIRM, syncLabel, syncTone } from "../osFormat";
 import { modKey } from "../session";
-import { canSignIn, initials, signIn, signOut, useAccount } from "./state";
+import { useIdentity, type Identity } from "./identity";
+import { initials } from "./state";
+import "../signin.css";
 import "./account.css";
 
-/** Google's "G", as on its sign-in buttons. */
-export function GoogleG({ size = 16 }: { size?: number }) {
-  return (
-    <svg className="google-g" width={size} height={size} viewBox="0 0 48 48" aria-hidden>
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    </svg>
-  );
-}
-
-/** Round: the Bingo picture, else initials on the space's colour. */
+/** Round: the picture, else initials on the space's colour. */
 export function Avatar({ name, email, picture, size = 26 }: { name: string | null; email: string | null; picture: string | null; size?: number }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [picture]);
@@ -39,18 +34,41 @@ export function Avatar({ name, email, picture, size = 26 }: { name: string | nul
   );
 }
 
-function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(): void }) {
-  const a = useAccount();
+/** The avatar with Omegastar's sync dot on its corner: green live, amber offline, grey signed out. */
+export function Face({ me, size = 26 }: { me: Identity; size?: number }) {
+  const tone = syncTone(me.status);
+  return (
+    <span className="account-face" aria-hidden>
+      {me.signedIn ? (
+        <Avatar name={me.name} email={me.email} picture={me.picture} size={size} />
+      ) : (
+        <span className="avatar initials out" style={{ width: size, height: size }}>
+          <UserRound size={Math.round(size * 0.55)} />
+        </span>
+      )}
+      <span className={`os-dot ${tone}${me.status.syncing ? " syncing" : ""}`} />
+    </span>
+  );
+}
+
+const signOutOfOmegastar = () => {
+  if (confirm(SIGN_OUT_CONFIRM)) void data.signOut().catch(() => {});
+};
+
+/** Opens away from the anchor's edge: upwards from the sidebar foot, downwards from the top bar.
+ *  Drawn on document.body, like the app's other menus, so it takes the page's theme rather than
+ *  the dark chrome's (galactic) colours. */
+export function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(): void }) {
+  const me = useIdentity();
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; bottom: number }>(() => {
-    const r = anchor.getBoundingClientRect();
-    return { left: r.left, bottom: innerHeight - r.top + 6 };
-  });
-  useLayoutEffect(() => {
+  const place = () => {
     const r = anchor.getBoundingClientRect();
     const w = ref.current?.getBoundingClientRect().width ?? 240;
-    setPos({ left: Math.max(8, Math.min(r.left, innerWidth - w - 8)), bottom: innerHeight - r.top + 6 });
-  }, [anchor]);
+    const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+    return r.top > innerHeight / 2 ? { left, bottom: innerHeight - r.top + 6 } : { left, top: r.bottom + 6 };
+  };
+  const [pos, setPos] = useState<{ left: number; bottom?: number; top?: number }>(place);
+  useLayoutEffect(() => setPos(place()), [anchor]);
   useEffect(() => {
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== "Escape") return;
@@ -71,89 +89,98 @@ function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(): void
     onClose();
     run();
   };
-  return (
-    <div className="menu account-menu" ref={ref} role="menu" aria-label="Account" style={{ left: pos.left, bottom: pos.bottom }}>
+  const tone = syncTone(me.status);
+  return createPortal(
+    <div className={`menu account-menu${pos.top !== undefined ? " down" : ""}`} ref={ref} role="menu" aria-label="Account" style={pos}>
       <div className="account-menu-head">
-        <Avatar name={a.name} email={a.email} picture={a.picture} size={36} />
+        <Avatar name={me.name} email={me.email} picture={me.picture} size={36} />
         <div className="account-menu-who">
-          <div className="account-menu-name">{a.name}</div>
-          <div className="account-menu-email">{a.email}</div>
+          <div className="account-menu-name">{me.name}</div>
+          <div className="account-menu-email">{me.email}</div>
+          <div className="account-menu-sync">
+            <span className={`os-dot ${tone}${me.status.syncing ? " syncing" : ""}`} aria-hidden />
+            Omegastar · {syncLabel(me.status)}
+          </div>
         </div>
       </div>
       <div className="menu-sep" />
-      {a.profileUrl && (
-        <button role="menuitem" className="menu-item" onClick={item(() => void openInWindow(a.profileUrl!, a.name ?? "Bingo", isDesktop))}>
+      {me.profileUrl && (
+        <button role="menuitem" className="menu-item" onClick={item(() => void openInWindow(me.profileUrl!, me.name ?? "Bingo", isDesktop))}>
           <ExternalLink size={14} aria-hidden />
           Open Bingo profile
         </button>
       )}
-      <button role="menuitem" className="menu-item" onClick={item(() => void signOut().catch(() => {}))}>
+      <button role="menuitem" className="menu-item" onClick={item(openAccountSettings)}>
+        <Settings size={14} aria-hidden />
+        Account settings
+      </button>
+      <button role="menuitem" className="menu-item" onClick={item(signOutOfOmegastar)}>
         <LogOut size={14} aria-hidden />
         Sign out
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-export function AccountRow({ onSettings, extra }: { onSettings(): void; extra?: ReactNode }) {
-  const a = useAccount();
+/** Omegastar's own sign-in, compact: desktop opens the browser for Exowatt SSO, the web build its login page. */
+function SignInButton() {
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = () => {
+    if (waiting) {
+      setWaiting(false);
+      void data.cancelSignIn();
+      return;
+    }
+    setWaiting(true);
+    setError(null);
+    void data
+      .signIn()
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setWaiting(false));
+  };
+  return (
+    <button
+      type="button"
+      className="account-signin"
+      title={error ?? (waiting ? "Waiting for your browser… (click to cancel)" : "Sign in to Omegastar with your @exowatt.com Google account")}
+      onClick={go}
+    >
+      <img src={asset("/brand/mark-192.png")} alt="" width={16} height={16} draggable={false} />
+      <span>{waiting ? "Waiting for your browser…" : "Sign in with Exowatt"}</span>
+    </button>
+  );
+}
+
+export function AccountRow({ onSettings }: { onSettings(): void }) {
+  const me = useIdentity();
   const who = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!a.signedIn) setMenu(false);
-  }, [a.signedIn]);
+    if (!me.signedIn) setMenu(false);
+  }, [me.signedIn]);
 
-  let left;
-  if (a.signedIn) {
-    left = (
-      <button
-        ref={who}
-        className={`account-who${menu ? " open" : ""}`}
-        title={[a.name, a.email].filter(Boolean).join(" · ")}
-        aria-label={`Account: ${a.name ?? a.email}`}
-        aria-haspopup="menu"
-        aria-expanded={menu}
-        onClick={() => setMenu((m) => !m)}
-      >
-        <Avatar name={a.name} email={a.email} picture={a.picture} />
-        <span className="account-name">{a.name ?? a.email}</span>
-      </button>
-    );
-  } else if (canSignIn()) {
-    const waiting = a.signingIn || busy;
-    left = (
-      <button
-        className="account-signin"
-        title={waiting ? "Finish signing in in the Bingo window" : "Sign in to Bingo, Exowatt's people directory, with your Google account"}
-        onClick={() => {
-          setBusy(true);
-          void signIn()
-            .catch(() => {})
-            .finally(() => setBusy(false));
-        }}
-      >
-        <GoogleG />
-        <span>{a.signingIn ? "Finish signing in…" : "Sign in with Google"}</span>
-      </button>
-    );
-  } else if (isWebDeploy) {
-    // The web build has no Bingo sign-in; the Omegastar pill (`extra`) shows who is signed in.
-    left = null;
-  } else {
-    left = (
-      <button className="account-signin" disabled title="Signing in to Bingo needs the Omega Star desktop app">
-        <GoogleG />
-        <span>Sign in (desktop app)</span>
-      </button>
-    );
-  }
-
+  const sync = syncLabel(me.status);
   return (
     <div className="account-row">
-      {left}
+      {me.signedIn ? (
+        <button
+          ref={who}
+          className={`account-who${menu ? " open" : ""}`}
+          title={[me.name, me.email, `Omegastar: ${sync}`].filter(Boolean).join(" · ")}
+          aria-label={`Account: ${me.name ?? me.email}, ${sync}`}
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          onClick={() => setMenu((m) => !m)}
+        >
+          <Face me={me} />
+          <span className="account-name">{me.name ?? me.email}</span>
+        </button>
+      ) : (
+        <SignInButton />
+      )}
       <span className="account-spacer" />
-      {extra}
       <button className="account-settings" title={`Settings (${modKey},)`} aria-label="Settings" onClick={onSettings}>
         <Settings size={17} />
       </button>

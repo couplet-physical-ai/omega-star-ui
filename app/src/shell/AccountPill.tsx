@@ -1,23 +1,36 @@
-// The account pill (top bar, sidebar foot): initials and a sync dot, green live, amber
-// offline, grey signed out. Click opens Settings › Account. Re-renders only on os_status.
+// The account pill in the top bar (tabs across the top; the sidebar's account row does the same
+// job in column layout): the person signed in to Omegastar (picture or initials) with the sync
+// dot, green live, amber offline, grey signed out. Signed in, it opens the account menu; signed
+// out, Settings › Account (with Omegastar's sign-in).
 
-import { memo } from "react";
-import { UserRound } from "lucide-react";
-import { useOsStatus } from "../omega/data";
-import { initials, openAccountSettings, syncLabel, syncTone } from "./osFormat";
+import { memo, useRef, useState } from "react";
+import { AccountMenu, Face } from "./account/AccountRow";
+import { useIdentity } from "./account/identity";
+import { openAccountSettings, syncLabel, syncTone } from "./osFormat";
 import "./signin.css";
 
 export const AccountPill = memo(function AccountPill() {
-  const s = useOsStatus();
-  const tone = syncTone(s);
-  const who = s.account ? s.account.name || s.account.email : "Omegastar";
-  const label = `${who}: ${syncLabel(s)}`;
+  const me = useIdentity();
+  const ref = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState(false);
+  const tone = syncTone(me.status);
+  const label = `${me.signedIn ? me.name || me.email : "Omegastar"}: ${syncLabel(me.status)}`;
+  const open = menu && me.signedIn && ref.current;
   return (
-    <button type="button" className={`os-pill ${tone}`} title={`${label} · Account settings`} aria-label={`Account, ${label}`} onClick={openAccountSettings}>
-      <span className="os-avatar" aria-hidden>
-        {s.account ? initials(s.account.name, s.account.email) : <UserRound size={13} />}
-      </span>
-      <span className={`os-dot ${tone}${s.syncing ? " syncing" : ""}`} aria-hidden />
-    </button>
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className={`os-pill ${tone}`}
+        title={me.signedIn ? [label, me.email].filter(Boolean).join(" · ") : `${label} · Account settings`}
+        aria-label={`Account, ${label}`}
+        aria-haspopup={me.signedIn ? "menu" : undefined}
+        aria-expanded={me.signedIn ? !!open : undefined}
+        onClick={() => (me.signedIn ? setMenu((m) => !m) : openAccountSettings())}
+      >
+        <Face me={me} size={22} />
+      </button>
+      {open && <AccountMenu anchor={ref.current!} onClose={() => setMenu(false)} />}
+    </>
   );
 });

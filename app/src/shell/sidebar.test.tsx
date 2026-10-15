@@ -3,13 +3,15 @@
 // space as a row) above the account row, and a two-finger swipe (horizontal wheel) moving one space
 // per gesture.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apply, initialSession } from "../omega/ops";
 import { catalog } from "../omega";
 import type { Actions } from "./actions";
 import { Sidebar } from "./Sidebar";
 import { __setAccountForTest } from "./account/state";
 import { SIGNED_OUT } from "./account/api";
+import { mirror, setDataBackend } from "../omega/data";
+import { fakeData, signedInStatus } from "../omega/data/fake";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -34,9 +36,15 @@ function swipe(nav: Element, dx: number, n: number, start: number) {
 }
 
 describe("Sidebar", () => {
+  beforeEach(() => {
+    mirror.dispose();
+    setDataBackend(fakeData());
+  });
   afterEach(() => {
     cleanup();
     __setAccountForTest(SIGNED_OUT, false);
+    mirror.dispose();
+    setDataBackend(null);
   });
 
   it("the Spaces Manager lists every space as a row, the active one lit, names wrapping", () => {
@@ -70,9 +78,18 @@ describe("Sidebar", () => {
     expect(row.lastElementChild).toBe(gear);
     fireEvent.click(gear);
     expect(actions.settings).toHaveBeenCalled();
-    // In a browser (no Rust): signing in needs the desktop app.
-    const sign = within(row as HTMLElement).getByRole("button", { name: /Sign in \(desktop app\)/ });
-    expect((sign as HTMLButtonElement).disabled).toBe(true);
+    // Signed out of Omegastar (the app gate normally prevents it): Omegastar's own sign-in.
+    expect(within(row as HTMLElement).getByRole("button", { name: "Sign in with Exowatt" })).toBeTruthy();
+  });
+
+  it("signed in to Omegastar: the account row shows the person with the sync dot, one account widget, no sign-in", async () => {
+    setDataBackend(fakeData({ status: signedInStatus(), mirror: { seq: 1, entities: {} } }));
+    const { nav } = setup();
+    const row = nav.querySelector(".side-foot .account-row")!;
+    const who = await within(row as HTMLElement).findByRole("button", { name: /Account: Ada Lovelace, Live/ });
+    expect(who.querySelector(".os-dot.live")).toBeTruthy();
+    expect(row.querySelectorAll(".account-who, .os-pill, .account-signin")).toHaveLength(1);
+    expect(row.textContent).not.toMatch(/Sign in|Google/);
   });
 
   it("sections run pinned → bookmarks (embeds, then sites) → the line with New Tab / New Easel → today", () => {

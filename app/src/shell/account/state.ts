@@ -1,5 +1,6 @@
-// The account's state, shared by the account row above the Spaces Manager and Settings › Account.
-// Everything is read off Rust's AccountStatus; in a browser it is signed out (or `?account=fake`).
+// The Bingo link's state (Settings › Account › Profile picture from Bingo; ./identity.ts borrows its
+// picture). Everything is read off Rust's AccountStatus; in a browser it is signed out (or
+// `?account=fake`).
 
 import { useSyncExternalStore } from "react";
 import { isDesktop } from "../../omega";

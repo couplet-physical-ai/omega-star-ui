@@ -354,22 +354,37 @@ The sidebar's body (`app/src/shell/Sidebar.tsx`), top to bottom: the field (⌘T
 pages, then at least five live sites, seeded from `catalog/spaces.json`; drag to reorder, drop a tab
 to save it, right-click for the menu), the hairline, Copper's **New Tab** (opens the field) and
 **New Easel** rows, then **today's tabs** (trails nest). The foot of the sidebar has two parts. On top, the **account row**
-(`app/src/shell/account/`): the signed-in person's round picture (or initials on the space's
-colour) and name, with their email in the tooltip and a menu (name/email, Open Bingo profile, Sign
-out); signed out, a "Sign in with Google" button. The Settings gear sits at the row's far right.
+(`app/src/shell/account/`): the person signed in to **Omegastar** (the app's one identity, see
+"Account" below): a round picture (or initials on the space's colour) carrying Omegastar's sync dot
+(green live, amber offline, grey signed out) and their name, with email and sync state in the
+tooltip, and a menu (name/email/sync, Open Bingo profile, Account settings, Sign out of
+Omegastar). Signed out of Omegastar (the app gate normally prevents it) it shows Omegastar's own
+**Sign in with Exowatt**. The Settings gear sits at the row's far right. In row layout the same
+person and dot are the top bar's account pill, which opens the same menu.
 Below it, the **Spaces Manager** (`.spaces-manager`): the active space's title — just the title,
 wrapping rather than cut short, no lifecycle number and no icon — above the space chips (the chips
 carry the icons). Lifecycle numbers ("01"…"04") are kept in the data (`lifecycle`, for tools) but
 are never drawn: the home rail and hero tile show the space's icon, eyebrows its short name.
 
-## Account (Bingo)
+## Account (Omegastar), and the picture from Bingo
 
-Who is signed in comes from **Bingo**, Exowatt's people directory
-(`https://bingo.apps.exowatt.com`, docs at `bingo.docs.exowatt.com`), behind the platform's Google
-SSO. `crates/omega-account` holds the logic (Bingo client, `account.json` profile, picture cache,
-MCP tools); `app/src-tauri/src/account.rs` holds the windows.
+There is one account: **Omegastar's** Exowatt Google SSO (`crates/omega-data`, `os_*` commands,
+`useOsStatus`; `docs/omegastar-ui.md` at the repo root), which is also the app's gate.
+`app/src/shell/account/identity.ts` (`useIdentity`) is what the account row, the top-bar pill and
+Settings › Account show: name and email from Omegastar (the name from the mirrored `people` row).
+Omegastar copies Bingo's people **without pictures**, so the picture comes from **Bingo**,
+Exowatt's people directory (`https://bingo.apps.exowatt.com`, docs at `bingo.docs.exowatt.com`),
+and only when Bingo is connected on this computer **for the same email**; otherwise initials.
+"Open Bingo profile" goes to `/people/<id>` (the connected Bingo profile, else the people row's
+`bingo_id`), else Bingo's directory searched by email (`/?q=<email>`).
 
-- **Sign in**: "Sign in to Bingo" (window `bingo-signin`, 480×640, desktop Safari user agent so
+Connecting Bingo is optional and lives in Settings › Account as one line, **Profile picture from
+Bingo** (Connect Bingo / Check now / Disconnect; desktop only, hidden in the web build). It is
+never a sign-in to Omega Star. `crates/omega-account` holds the logic (Bingo client,
+`account.json` profile, picture cache, MCP tools); `app/src-tauri/src/account.rs` holds the
+windows.
+
+- **Connect**: "Sign in to Bingo" (window `bingo-signin`, 480×640, desktop Safari user agent so
   Google allows OAuth) opens Bingo's own page. After SSO, a script run on each Bingo page load reads
   `GET /api/v1/me` with the page's session and mints a read key "Omega Star · <hostname>"
   (`POST /api/v1/api-keys {name, scopes: ["read"]}`), then hands it to Rust with
@@ -389,9 +404,9 @@ MCP tools); `app/src-tauri/src/account.rs` holds the windows.
   hidden window with no Tauri access sends the DELETE with the SSO session; if the key still works
   afterwards the person is told to revoke it under Bingo › Keys.
 - Window side: `account_status`, `account_sign_in`, `account_sign_out`, `account_refresh` and the
-  `account` event; Settings › Account (first in the rail). In a plain browser the row shows a
-  disabled "Sign in (desktop app)"; `?account=fake` (`&picture=0` for initials) fakes a signed-in
-  person for screenshots.
+  `account` event; the line in Settings › Account. In a plain browser Connect is disabled;
+  `?account=fake` (`&picture=0` for no picture, `&email=` to match the Omegastar account) fakes a
+  connected Bingo for screenshots.
 
 ## MCP server
 

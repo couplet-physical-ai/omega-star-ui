@@ -1,11 +1,16 @@
-// Settings › Account › Omegastar: the server this app reads, who is signed in and how, live sync
-// state (seq, last sync, rows per type), Sync now, Sign out and Clear cache.
+// Settings › Account › Omegastar: who is signed in (picture from Bingo when connected, else
+// initials; their Bingo page), the server this app reads and how it signed in, live sync state
+// (seq, last sync, rows per type), Sync now, Sign out and Clear cache.
 
 import { useState, type ReactNode } from "react";
+import { isDesktop } from "../../omega";
 import { data, useOsStatus, type OsStatus } from "../../omega/data";
+import { openInWindow } from "../../pages/embed/embed";
+import { Avatar } from "../account/AccountRow";
+import { useIdentity } from "../account/identity";
 import { Callout } from "../agent/SettingsKit";
 import { SignInCard } from "../SignInCard";
-import { clock, syncLabel, syncTone, viaLabel } from "../osFormat";
+import { clock, SIGN_OUT_CONFIRM, syncLabel, syncTone, viaLabel } from "../osFormat";
 import "../signin.css";
 
 const Row = ({ k, children }: { k: string; children: ReactNode }) => (
@@ -30,15 +35,32 @@ function Counts({ counts }: { counts: Record<string, number> }) {
   );
 }
 
+/** Who: the picture (from Bingo, when connected) or initials, the name and email, their Bingo page. */
+function Who() {
+  const me = useIdentity();
+  return (
+    <div className="set-account-who os-who-head">
+      <Avatar name={me.name} email={me.email} picture={me.picture} size={40} />
+      <span className="os-who-text">
+        <span className="set-account-name">{me.name || "—"}</span>
+        <span className="set-sub">{me.email}</span>
+      </span>
+      {me.profileUrl && (
+        <button type="button" className="btn ghost" onClick={() => void openInWindow(me.profileUrl!, me.name ?? "Bingo", isDesktop)}>
+          Open Bingo profile
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SignedIn({ s, run, busy }: { s: OsStatus; run(fn: () => Promise<unknown>): void; busy: boolean }) {
   const tone = syncTone(s);
   return (
     <>
+      <Who />
       <table className="table">
         <tbody>
-          <Row k="Account">
-            {s.account?.name || "—"} <span className="muted">{s.account?.email}</span>
-          </Row>
           <Row k="Server"><span className="mono">{s.serverUrl}</span></Row>
           <Row k="Signed in with">{viaLabel(s.via)}</Row>
           <Row k="Sync">
@@ -63,7 +85,7 @@ function SignedIn({ s, run, busy }: { s: OsStatus; run(fn: () => Promise<unknown
           type="button"
           className="btn ghost"
           disabled={busy}
-          onClick={() => confirm("Sign out of Omegastar on this machine? The key is revoked, and Omega Star waits at the sign-in until you sign in again.") && run(() => data.signOut())}
+          onClick={() => confirm(SIGN_OUT_CONFIRM) && run(() => data.signOut())}
         >
           Sign out
         </button>
