@@ -1,12 +1,17 @@
 // Omega Star app icon — SVG source generator (no dependencies).
 //   node gen-svg.mjs            rewrites omega-star.svg, omega-star-small.svg and variants/*.svg next to this file
-// The shipped icon is the "ember" variant; "night" and "nova" are kept as alternates in variants/.
+// The shipped icon is the design system's app tile ("raycast": the red mark on a near-black squircle
+// with a red nebula and stars). Its full-size art is client/design-system/brand/logo-tile.svg (owned by
+// brand/gen-astral.mjs there) and is copied as-is; its 16-32 px cut is generated here (no nebula or
+// stars, which vanish at that size). "ember" (the Exowatt-orange tile), "night" and "nova" are kept as
+// alternates in variants/.
 // Every *-small.svg is the 16-32 px cut: near full-bleed tile, heavier Omega with edges on the 16 px grid.
 // After editing, run ./build.sh to re-render the app icons.
 import fs from "node:fs";
 import path from "node:path";
 const here = path.dirname(new URL(import.meta.url).pathname);
-const SHIPPED = "ember";
+const SHIPPED = "raycast";
+const TILE = path.resolve(here, "../../design-system/brand/logo-tile.svg");
 const f = (n) => +n.toFixed(2);
 
 // macOS squircle: superellipse n=5 fitted to the 824 body on the 1024 grid.
@@ -64,7 +69,7 @@ function icon({ name, tile, mark, star: starFill, small = false, glow }) {
   const s = small ? star(512, 452, 136, 0.5) : star(512, 474, 116, 0.46);
   const sj = small ? 22 : 14; // corner rounding on the star
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Omega Star app icon — ${name}. Exowatt palette. Geometry only (no fonts). -->
+  <!-- Omega Star app icon — ${name}. ${name.startsWith("raycast") ? "Raycast" : "Exowatt"} palette. Geometry only (no fonts). -->
   <defs>
     ${tile.defs}
     ${mark.defs ?? ""}
@@ -127,7 +132,16 @@ const darkTile = `<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
     </linearGradient>
     <radialGradient id="warm" cx="0.5" cy="0.46" r="0.5"><stop offset="0" stop-color="#FF7212" stop-opacity="0.16"/><stop offset="1" stop-color="#FF7212" stop-opacity="0"/></radialGradient>`;
 
+const raycastTile = `<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1b1d"/><stop offset="1" stop-color="#07080a"/>
+    </linearGradient>
+    <radialGradient id="ember" cx="0.55" cy="0.42" r="0.6"><stop offset="0" stop-color="#FF2E4E" stop-opacity="0.22"/><stop offset="1" stop-color="#8A1223" stop-opacity="0"/></radialGradient>`;
+
 const variants = {
+  "raycast": { // the design system's app tile: near-black squircle, Raycast-red mark (small cut only; see TILE)
+    tile: { defs: raycastTile, fill: "url(#tile)", sheen: 0.06, rim: 0.28, extra: `<rect width="1024" height="1024" fill="url(#ember)"/>` },
+    mark: { fill: "#FF6363", shadow: 0.4 }, star: { fill: "#FF6363" },
+  },
   "ember": { // orange brand-gradient tile, white mark
     tile: { defs: brandGrad("tile", true), fill: "url(#tile)", sheen: 0.24, rim: 0.6,
       extra: `<radialGradient id="hot" cx="0.3" cy="0.12" r="0.75"><stop offset="0" stop-color="#FFB070" stop-opacity="0.55"/><stop offset="1" stop-color="#FFB070" stop-opacity="0"/></radialGradient><rect width="1024" height="1024" fill="url(#hot)"/>` },
@@ -145,7 +159,7 @@ const variants = {
 fs.mkdirSync(path.join(here, "variants"), { recursive: true });
 for (const [k, v] of Object.entries(variants)) {
   const base = k === SHIPPED ? path.join(here, "omega-star") : path.join(here, "variants", `omega-star-${k}`);
-  fs.writeFileSync(`${base}.svg`, icon({ name: k, ...v }));
+  fs.writeFileSync(`${base}.svg`, k === SHIPPED ? fs.readFileSync(TILE, "utf8") : icon({ name: k, ...v }));
   const sv = { ...v, small: true };
   if (v.mark.defs) sv.mark = { ...v.mark, defs: markGradSmall };
   fs.writeFileSync(`${base}-small.svg`, icon({ name: k + " (16-32 px)", ...sv }));

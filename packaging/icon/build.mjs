@@ -36,7 +36,13 @@ if (phase !== "post") {
   // Web favicon (browser tab, 16-32 css px) and the full-res copy.
   fs.writeFileSync(path.join(app, "public/favicon-64.png"), render(SMALL, 64));
   fs.writeFileSync(path.join(app, "public/favicon.png"), render(MAIN, 1024));
-  // In-app mark (settings header, empty stage): the tile cropped to its body, without the drop shadow.
+  // The design system's marks for the app UI (Settings header, sign-in, About, the empty stage), as SVG.
+  const ds = path.resolve(here, "../../design-system/brand");
+  for (const f of ["logo-mark.svg", "logo-mark-small.svg", "logo-lockup.svg", "logo-lockup-light.svg"])
+    fs.copyFileSync(path.join(ds, f), path.join(app, "public/brand", f));
+  fs.writeFileSync(path.join(app, "public/brand/logo-tile.svg"), fs.readFileSync(MAIN, "utf8")
+    .replace('viewBox="0 0 1024 1024" width="1024" height="1024"', 'viewBox="100 100 824 824" width="824" height="824"'));
+  // In-app mark as a PNG (anything that can't take an SVG): the tile cropped to its body, without the drop shadow.
   fs.writeFileSync(path.join(app, "public/brand/mark-192.png"), render(MAIN, 192, (s) =>
     s.replace('viewBox="0 0 1024 1024" width="1024" height="1024"', 'viewBox="100 100 824 824" width="824" height="824"')
      .replace('<g filter="url(#drop)">', "<g>")));
