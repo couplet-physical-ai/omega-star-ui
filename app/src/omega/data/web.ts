@@ -128,6 +128,12 @@ export function webData(base = WEB_BASE): DataBackend {
     set({ signedIn: true, account, via: data?.via ?? via, error: null, online: true });
   }
 
+  /** /auth/me has no display name; the mirrored people row does. */
+  function named(a: OsStatus["account"]): OsStatus["account"] {
+    const p = a?.personId ? (tables.get("people")?.get(a.personId) as { name?: string } | undefined) : undefined;
+    return a && p?.name ? { ...a, name: p.name } : a;
+  }
+
   async function snapshot(l: Loop) {
     set({ syncing: true });
     const headers: Record<string, string> = etag ? { "If-None-Match": etag } : {};
@@ -135,7 +141,7 @@ export function webData(base = WEB_BASE): DataBackend {
     if (data) {
       tables = fromEntities(data.entities ?? {});
       etag = res.headers.get("ETag");
-      set({ seq: data.seq, counts: countsOf(tables) });
+      set({ seq: data.seq, counts: countsOf(tables), account: named(status.account) });
       resetEv.emit();
     }
     needSnapshot = false;

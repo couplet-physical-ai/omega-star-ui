@@ -86,7 +86,7 @@
   background: color-mix(in srgb, var(--ink) 9%, var(--panel)); color: var(--ink);
 }
 .os-pill.out .os-avatar { color: var(--ink-3); }
-.os-pill .os-dot { position: absolute; right: 2px; bottom: 3px; width: 8px; height: 8px; border: 2px solid var(--side-bg, var(--bg)); box-sizing: content-box; box-shadow: none; }
+.os-pill .os-dot { position: absolute; right: 0; bottom: 1px; width: 7px; height: 7px; border: 2px solid var(--side-bg, var(--bg)); box-sizing: content-box; box-shadow: none; }
 .side-foot .os-pill { width: 28px; height: 28px; border-radius: var(--radius); }
 
 /* ---------- Settings › Account ---------- */

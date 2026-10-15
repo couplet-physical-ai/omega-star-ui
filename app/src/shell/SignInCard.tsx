@@ -67,7 +67,7 @@ export function SignInCard({ compact = false }: { compact?: boolean }) {
       {!compact && <h2>Sign in to Omegastar</h2>}
       <p className="muted">
         Parts, stock, builds, sites and faults come from the shared Omegastar at <span className="os-host">{host}</span>
-        {isDesktop ? "." : " (this dev server signs in with its OMEGASTAR_DEV_KEY)."}
+        {isDesktop ? "." : ", through this dev server's key."}
       </p>
       {waiting ? (
         <div className="os-wait" role="status">
