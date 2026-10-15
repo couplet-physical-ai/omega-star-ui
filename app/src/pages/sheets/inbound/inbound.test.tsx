@@ -105,7 +105,7 @@ describe("InboundPage (Inbound & receiving)", () => {
     await waitFor(() => expect(g.querySelector('[data-key="l1"]')!.textContent).toContain("41pcs"));
     expect(g.querySelector('[data-key="l1"]')!.textContent).toContain("Lumen · LO-1");
     expect(g.querySelector('[data-key="l1"] a[href="https://inventree.test/part/7/"]')).toBeTruthy();
-    await waitFor(() => expect(g.querySelector('[data-key="l2"]')!.textContent).toContain("InvenTree unavailable"));
+    await waitFor(() => expect(g.querySelector('[data-key="l2"] [aria-label="InvenTree unavailable"]')).toBeTruthy());
     resetWarehouses();
   });
 

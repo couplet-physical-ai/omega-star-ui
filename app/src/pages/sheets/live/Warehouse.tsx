@@ -11,16 +11,28 @@ export const WAREHOUSE_GROUP = "InvenTree (warehouse)";
 
 const supplierText = (s: ItSupplier) => [s.supplier, s.sku, s.mpn].filter(Boolean).join(" · ");
 
-/** What a cell says when there is no number: loading, not in InvenTree, unavailable, signed out. */
+const QUIET_TITLE: Record<Exclude<Warehouse["kind"], "ok">, string> = {
+  none: "Not in InvenTree",
+  "signed-out": "Sign in to Omegastar to see InvenTree",
+  unavailable: "InvenTree unavailable",
+};
+
+/** A cell with no number: one muted dash, the reason on hover (the rows stay quiet). */
 function Quiet({ w }: { w: Warehouse | null }) {
   if (!w) return <span className="it-wh-skel" aria-label="Loading InvenTree" />;
-  if (w.kind === "none") return <span className="muted it-wh-quiet">Not in InvenTree</span>;
-  if (w.kind === "signed-out") return <span className="muted it-wh-quiet" title="Sign in to Omegastar to see InvenTree">—</span>;
+  if (w.kind === "ok") return null;
+  const title = w.kind === "unavailable" ? w.why : QUIET_TITLE[w.kind];
   return (
-    <span className="muted it-wh-quiet" title={w.kind === "unavailable" ? w.why : undefined}>
-      InvenTree unavailable
+    <span className="muted it-wh-quiet" title={title} aria-label={QUIET_TITLE[w.kind]}>
+      —
     </span>
   );
+}
+
+/** The panel line spells the reason out once. */
+function QuietLine({ w }: { w: Warehouse | null }) {
+  if (!w || w.kind === "ok" || w.kind === "signed-out") return <Quiet w={w} />;
+  return <span className="muted it-wh-quiet">{QUIET_TITLE[w.kind]}</span>;
 }
 
 export function WarehouseQty({ part }: { part: PartRef | null }) {
@@ -36,7 +48,7 @@ export function WarehouseQty({ part }: { part: PartRef | null }) {
 
 export function WarehouseSuppliers({ part }: { part: PartRef | null }) {
   const w = useWarehouse(part);
-  if (w?.kind !== "ok") return w?.kind === "none" || !w ? <Quiet w={w} /> : <span className="muted">—</span>;
+  if (w?.kind !== "ok") return w ? null : <Quiet w={w} />;
   if (!w.suppliers.length) return <span className="muted">No supplier parts</span>;
   const all = w.suppliers.map(supplierText).filter(Boolean);
   return (
@@ -61,7 +73,7 @@ export function WarehouseLink({ part }: { part: PartRef | null }) {
 export function warehouseColumns<R>(refOf: (r: R) => PartRef | null): Column<R>[] {
   return [
     { key: "it-qty", group: WAREHOUSE_GROUP, label: "On hand", width: "96px", num: true, cell: (r) => <WarehouseQty part={refOf(r)} /> },
-    { key: "it-sup", group: WAREHOUSE_GROUP, label: "Supplier · SKU · MPN", width: "minmax(170px, 1fr)", cell: (r) => <WarehouseSuppliers part={refOf(r)} /> },
+    { key: "it-sup", group: WAREHOUSE_GROUP, label: "Supplier part", width: "minmax(150px, 1fr)", cell: (r) => <WarehouseSuppliers part={refOf(r)} /> },
     { key: "it-open", group: WAREHOUSE_GROUP, label: "", width: "40px", cell: (r) => <WarehouseLink part={refOf(r)} /> },
   ];
 }
@@ -90,7 +102,7 @@ export function WarehouseLine({ part }: { part: PartRef }) {
           )}
         </>
       ) : (
-        <Quiet w={w} />
+        <QuietLine w={w} />
       )}
     </div>
   );
