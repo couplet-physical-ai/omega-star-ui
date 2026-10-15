@@ -14,8 +14,11 @@ pages instead of a website. Each space is one part of the lifecycle (see
 ├─────────────────────────── Rust (app/src-tauri) ────────────────────────┤
 │  omega-core: session model, ops, persistence, catalog                   │
 │  omega-mcp:  MCP server on 127.0.0.1 for agents (same ops as the UI)    │
+│  omega-data: Omegastar sign-in, the synced mirror, cached reads, writes │
 │  tools:      allow-listed local CLIs (orb) for helper-backed pages      │
-└─────────────────────────────────────────────────────────────────────────┘
+└──────────────────────────────────┬──────────────────────────────────────┘
+                                   │ HTTPS (HTTP/2, zstd): OAuth, /api/v1, /sync
+                     Omegastar (https://omegastar.exowatt.com)
 ```
 
 Rust owns the state. The UI renders the session it is given and asks for changes; it never
@@ -97,6 +100,33 @@ Page-specific Rust commands (not session ops):
 | `file_write` | `{path, base64}` | |
 | `mcp_info` | – | `{url, token}` so Settings can show how to connect an agent |
 
+## Omegastar (the shared backend)
+
+Business data (parts, inventory, lots, serials, work orders, faults, people) lives in
+Omegastar, one server for everyone. `crates/omega-data` signs in from inside the app (OAuth 2.1
+with a loopback redirect; the key goes to the keychain as `omegastarToken`). It keeps a local
+mirror of the types pages render, loaded from disk at start (about 20 ms for 50k rows) and kept
+live by a long-poll on `/sync/changes`. Everything else comes from `os_query`, a
+stale-while-revalidate cache that deltas invalidate. Rust owns this state too: the window
+reads it and asks for writes.
+
+| Command | Args | Does |
+|---|---|---|
+| `os_status` | – | `OsStatus` (signed in, account, online, seq, counts, error) |
+| `os_sign_in` | – | browser sign-in; resolves when the browser comes back |
+| `os_sign_in_key` | `{key}` | sign in with a pasted `os_…` key |
+| `os_sign_out` | – | revoke the app's key, forget it, wipe the mirror |
+| `os_mirror` | – | `{seq, mirror, entities: {type: [rows]}}` as pre-built JSON |
+| `os_query` | `{path, query?, maxAgeMs?}` | cached `GET /api/v1{path}` |
+| `os_write` | `{method, path, body?, idempotencyKey?, agent?}` | a write with an `Idempotency-Key` |
+| `os_sync_now` | – | poll now |
+
+Events: `os_status`, `os_delta` `{seq, upserts, removed, touched}`, `os_reset` `{}` (re-read
+`os_mirror`). MCP: `omegastar_query`, `omegastar_status`. The `omegastar` settings block
+(`{url, clientId, account}`) is read-only; only signing in and out write it, and
+`OMEGA_STAR_SERVER_URL` overrides the server. The whole contract, sign-in flow, cache files
+and troubleshooting are in [omegastar.md](omegastar.md).
+
 ## The bridge (`app/src/omega`)
 
 Pages and the shell only talk to `omega` (`app/src/omega/index.ts`), never to Tauri directly:
@@ -137,13 +167,17 @@ camera.
 
 `omega-mcp` serves MCP over streamable HTTP on `127.0.0.1:4124/mcp` (Copper uses 4123), with a
 bearer token generated on first launch and kept in the app data dir (0600). Tools:
-`omega_session`, `omega_catalog`, and one `omega_<op>` per session op above. Every call is
-logged with the agent's `reason` argument, as in Copper.
+`omega_session`, `omega_catalog`, and one `omega_<op>` per session op above, plus
+`omegastar_query` and `omegastar_status` (read-only Omegastar, as the signed-in person).
+Every call is logged with the agent's `reason` argument, as in Copper.
 
 ## Why these choices
 
 - **Tauri v2, Rust core:** see the README. The engine differs per OS (WebView2 on Windows,
   WKWebView on macOS), so pages stick to WebGL2 and standard web APIs and are checked on both.
+- **A mirror, not request-per-render:** pages render Omegastar data from memory, so a tab
+  opens instantly and works offline. The mirror is the server's row JSON, kept verbatim, so
+  `os_mirror` and `os_delta` are copies rather than re-serialisation. See [omegastar.md](omegastar.md).
 - **React for pages:** the internal-apps template is React 19 + Vite, so a page can also ship
   as a `*.apps.exowatt.com` app.
 - **Canvas** is Copper's own `canvas.html` (MIT), hosted the way Copper hosts it.
