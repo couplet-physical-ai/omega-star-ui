@@ -12,6 +12,7 @@
 mod agent;
 mod bridge;
 mod commands;
+mod deep_link;
 mod omegastar;
 mod secrets;
 mod tools;
@@ -354,7 +355,12 @@ pub fn run() {
         )
         .try_init();
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // First: a second launch (a clicked omegastar:// link) hands its URL over and exits.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| deep_link::focus_main(app)));
+    let app = builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -372,6 +378,7 @@ pub fn run() {
             if let Some(config) = config {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
             }
+            deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -425,6 +432,7 @@ pub fn run() {
             omegastar::os_sync_now,
             omegastar::os_sign_in_cancel,
             omegastar::os_clear_cache,
+            deep_link::deep_link_take,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Omega Star");
