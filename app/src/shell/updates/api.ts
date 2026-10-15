@@ -8,6 +8,25 @@ import { isDesktop } from "../../omega";
 
 export type UpdatePhase = "idle" | "checking" | "installing" | "ready" | "restarting" | "failed";
 
+/** release: built by release.yml. dev: a CI or local build — no automatic checks, downloads or pill. */
+export type Channel = "release" | "dev";
+
+/** The latest release's commit relative to this build's: older means this build is ahead of it. */
+export type Lineage = "newer" | "older" | "same" | "unknown";
+
+/** What this copy was built from (src-tauri/build.rs stamps it; omega-update's BuildInfo). */
+export interface BuildInfo {
+  channel: Channel;
+  sha: string | null;
+  /** The commit's committer time, Unix seconds. */
+  commitTime: number | null;
+  /** The same, RFC 3339. */
+  committedAt: string | null;
+  branch: string | null;
+  /** The CI run that built it. */
+  run: string | null;
+}
+
 /** Exactly what omega-update's `UpdateStatus` serialises (and `omega_update_status` returns). */
 export interface UpdateStatus {
   platform: "macos" | "linux" | "windows" | "web";
@@ -49,6 +68,14 @@ export interface UpdateStatus {
   setupCommand: string;
   /** What the last restart left behind. */
   outcome: { ok: boolean; detail: string; at: string } | null;
+  /** dev: never offered anything on its own; only Install release anyway. */
+  channel: Channel;
+  build: BuildInfo;
+  /** The latest release's commit relative to this build's (null: nothing offered yet). */
+  lineage: Lineage | null;
+  latestCommit: string | null;
+  /** Install release anyway was chosen in this run. */
+  overridden: boolean;
 }
 
 export const SETUP_COMMAND = "brew tap Exowatt-ExoDyne/omega-star && brew install --cask --force omega-star";
@@ -82,6 +109,12 @@ export const WEB_STATUS: UpdateStatus = {
   logFile: "",
   setupCommand: SETUP_COMMAND,
   outcome: null,
+  // A browser runs whatever the server serves; nothing here updates, so the channel doesn't matter.
+  channel: "release",
+  build: { channel: "release", sha: null, commitTime: null, committedAt: null, branch: null, run: null },
+  lineage: null,
+  latestCommit: null,
+  overridden: false,
 };
 
 /** One file of a release (GET /api/v1/client/updates/latest). */
@@ -100,6 +133,9 @@ export interface LatestRelease {
   notes: string | null;
   platforms: Record<string, ReleaseFile>;
   installers: Record<string, ReleaseFile>;
+  /** The release tag's commit and its time (Unix seconds), when the release says. */
+  commit?: string | null;
+  commit_time?: number | null;
 }
 
 /** Settings › Updates' "Latest release" (Rust's LatestInfo). */
@@ -112,6 +148,8 @@ export interface LatestInfo {
   installer: ReleaseFile | null;
   signedOut: boolean;
   error: string | null;
+  /** The release's commit relative to this build's. */
+  lineage?: Lineage | null;
 }
 
 /** Where Download put the installer (its SHA-256 matched the release's). */
@@ -123,7 +161,7 @@ export interface SavedInstaller {
   size: number;
 }
 
-const WEB_LATEST: LatestInfo = { platformKey: null, release: null, installer: null, signedOut: false, error: null };
+const WEB_LATEST: LatestInfo = { platformKey: null, release: null, installer: null, signedOut: false, error: null, lineage: null };
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const core = await import("@tauri-apps/api/core");
@@ -139,6 +177,8 @@ export const updatesApi = {
   install: (): Promise<UpdateStatus> => (isDesktop ? invoke<UpdateStatus>("update_install") : web(WEB_STATUS)),
   /** Switch a manual install to the cask (brew tap + brew install --cask --force). */
   setup: (): Promise<UpdateStatus> => (isDesktop ? invoke<UpdateStatus>("update_setup") : web(WEB_STATUS)),
+  /** Install release anyway (after a confirm): a dev build gets the newest release, whatever it is. Never relaunches. */
+  installAnyway: (): Promise<UpdateStatus> => (isDesktop ? invoke<UpdateStatus>("update_install_anyway") : web(WEB_STATUS)),
   /** Relaunch to Update: only ever from a person's click. Installs the staged update and restarts. */
   restart: (): Promise<void> => (isDesktop ? invoke<void>("update_restart") : Promise.resolve()),
   snooze: (on: boolean): Promise<UpdateStatus> => (isDesktop ? invoke<UpdateStatus>("update_snooze", { args: { on } }) : web(WEB_STATUS)),

@@ -47,6 +47,15 @@ describe("cueOf", () => {
     expect(cueOf(mac({ phase: "ready", installed: "0.3.0", latest: "0.3.0", available: true }))).toEqual({ kind: "ready", version: "0.3.0" });
   });
 
+  it("never shows for a development build, unless Install release anyway was chosen", () => {
+    const dev = { channel: "dev" as const, build: { channel: "dev" as const, sha: "9d3e7b1", commitTime: null, committedAt: null, branch: "mvp", run: null } };
+    expect(cueOf(mac({ ...dev, available: true, latest: "0.3.0" }))).toBeNull();
+    expect(cueOf(mac({ ...dev, available: true, latest: "0.3.0", phase: "ready", installed: "0.3.0" }))).toBeNull();
+    expect(cueOf(mac({ ...dev, via: "feed", available: true, latest: "0.3.0", phase: "failed", failedStep: "install", error: "x" }))).toBeNull();
+    // Asked for: the walk is the usual one.
+    expect(cueOf(mac({ ...dev, overridden: true, via: "feed", available: true, latest: "0.3.0", phase: "ready", staged: "0.3.0" }))).toEqual({ kind: "ready", version: "0.3.0" });
+  });
+
   it("says each state in Copper's words, adapted", () => {
     const v = "0.3.0";
     expect(cueTitle({ kind: "available", version: v })).toBe("Update Omega Star");

@@ -162,8 +162,10 @@ client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for rel
   to the Mac, quits the app, installs `/Applications/Omega Star.app`, clears quarantine, launches it
   in the background (`--front` to bring it forward) and checks the process, the window and
   `omega_session` over MCP. The last line is `OK …` or `FAIL …`. `--dispatch` starts a run for a
-  commit that has none; `--download` just saves the package here. A CI build reports the last
-  release's version, so the in-app updater may offer that release over it: ignore it while testing.
+  commit that has none; `--download` just saves the package here. A CI build is a development
+  build (stamped with its commit, commit time, branch and run): it never checks for, downloads or
+  offers updates on its own, so a release cut from older code can't replace it. Settings › Updates
+  says how it compares with the newest release and has Install release anyway, behind a confirm.
 - **Release** (`release.sh vX.Y.Z`): from a clean `mvp` or `main` level with origin, sets the
   version in `client/Cargo.toml` (and `package.json`), commits, pushes, tags, pushes the tag and
   waits for [`release.yml`](../.github/workflows/release.yml), then prints the release URL.
