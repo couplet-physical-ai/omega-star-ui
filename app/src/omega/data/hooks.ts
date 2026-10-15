@@ -103,14 +103,15 @@ export function useWrite() {
 
   const send = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
     setState({ pending: true, error: null });
-    const undo = req.optimistic?.length ? mirror.local(req.optimistic) : null;
+    const local = req.optimistic?.length ? mirror.local(req.optimistic) : null;
     try {
       const out = await data.write<T>(req.method, req.path, req.body, req.opts);
+      local?.done();
       failed.current = null;
       setState({ pending: false, error: null });
       return out;
     } catch (e) {
-      undo?.();
+      local?.undo();
       const err = toOsError(e);
       failed.current = req;
       setState({ pending: false, error: err });

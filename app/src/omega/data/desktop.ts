@@ -30,7 +30,8 @@ const utf8 = new TextDecoder();
 
 /** os_mirror answers with raw JSON bytes (tauri::ipc::Response); tolerate a parsed value too. */
 export function decodeMirror(raw: unknown): OsMirror {
-  if (raw instanceof ArrayBuffer) return JSON.parse(utf8.decode(raw));
+  // toString, not instanceof: buffers can come from another realm (IPC, workers, jsdom).
+  if (Object.prototype.toString.call(raw) === "[object ArrayBuffer]") return JSON.parse(utf8.decode(raw as ArrayBuffer));
   if (ArrayBuffer.isView(raw)) return JSON.parse(utf8.decode(raw));
   if (Array.isArray(raw)) return JSON.parse(utf8.decode(Uint8Array.from(raw as number[])));
   if (typeof raw === "string") return JSON.parse(raw);

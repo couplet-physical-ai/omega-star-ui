@@ -4,18 +4,19 @@
 
 import { announceLocal, SERVER_PREFIX } from "../storeEvents";
 import { data } from "./client";
-import { applyDelta, countsOf, fromEntities, type Table, type Tables } from "./tables";
+import { applyDelta, countsOf, fromEntities, Table, tableOf, type Tables } from "./tables";
 import { SIGNED_OUT, type Id, type MirrorRows, type MirrorType, type OsDelta, type OsMirror, type OsStatus, type Row } from "./types";
 
 type Fn = () => void;
-const EMPTY: Table = new Map();
-const NO_ROWS: readonly Row[] = Object.freeze([]);
+const EMPTY = new Table();
 
 /** What the gate needs besides the status: has the status / the first mirror arrived. */
 export interface MirrorMeta {
   statusKnown: boolean;
   loaded: boolean;
 }
+
+type Pending = { type: string; id: Id; prev: Row | undefined; mine: Row | undefined };
 
 /** A local change made ahead of the server (optimistic writes). */
 export type LocalChange<K extends MirrorType = MirrorType> = { type: K; row: MirrorRows[K] } | { type: K; remove: Id };
@@ -27,12 +28,12 @@ export class MirrorStore {
   private tables: Tables = new Map();
   private versions = new Map<string, number>();
   private subs = new Map<string, Set<Fn>>();
-  private arrays = new Map<string, { v: number; rows: readonly Row[] }>();
   private statusSubs = new Set<Fn>();
   private buffered: OsDelta[] | null = null;
   private loading: Promise<void> | null = null;
   private started = false;
   private gen = 0;
+  private pending = new Set<Pending[]>();
   private offs: Fn[] = [];
 
   constructor(private readonly client = data) {}
@@ -53,6 +54,19 @@ export class MirrorStore {
   stop() {
     this.offs.splice(0).forEach((f) => f());
     this.started = false;
+  }
+
+  /** Forget everything and stop (tests, or swapping the backend). */
+  dispose() {
+    this.stop();
+    this.gen++;
+    this.tables = new Map();
+    this.buffered = null;
+    this.loading = null;
+    this.pending.clear();
+    this.seq = 0;
+    this.status = SIGNED_OUT;
+    this.meta = { statusKnown: false, loaded: false };
   }
 
   /** Resolves once the first mirror has landed (page tools await it). */
@@ -84,16 +98,8 @@ export class MirrorStore {
   table = (type: string): Table => this.tables.get(type) ?? EMPTY;
   row = (type: string, id: Id | null | undefined): Row | null => (id ? (this.table(type).get(id) ?? null) : null);
 
-  /** The rows of a type: the same array until the type changes. */
-  rows(type: string): readonly Row[] {
-    const v = this.version(type);
-    const hit = this.arrays.get(type);
-    if (hit && hit.v === v) return hit.rows;
-    const t = this.tables.get(type);
-    const rows = t?.size ? [...t.values()] : NO_ROWS;
-    this.arrays.set(type, { v, rows });
-    return rows;
-  }
+  /** The rows of a type: the same (read-only) array until the type changes. */
+  rows = (type: string): readonly Row[] => this.table(type).rows();
 
   subscribe(type: string, fn: Fn): Fn {
     let s = this.subs.get(type);
@@ -115,7 +121,9 @@ export class MirrorStore {
     this.tables = fromEntities(m.entities ?? {});
     this.seq = m.seq ?? 0;
     for (const t of this.tables.keys()) before.add(t);
+    for (const list of this.pending) this.overlay(list, before);
     this.drain(before);
+    indexWhenIdle(this.tables);
   }
 
   /** Replay the deltas queued during a load (those past the mirror's seq) and announce. */
@@ -136,39 +144,39 @@ export class MirrorStore {
     this.changed(changed);
   }
 
-  /** Apply local changes now; the returned undo puts back rows nobody has replaced since. */
-  local(changes: LocalChange[]): Fn {
-    const undo: { type: string; id: Id; prev: Row | undefined; mine: Row | undefined }[] = [];
+  /**
+   * Apply local changes now (optimistic writes). They survive a mirror reload until `done`;
+   * `undo` puts back rows nobody has replaced since.
+   */
+  local(changes: LocalChange[]): { undo: Fn; done: Fn } {
+    const list: Pending[] = changes.map((c) => ({ type: c.type, id: "row" in c ? c.row.id : c.remove, prev: undefined, mine: "row" in c ? c.row : undefined }));
     const touched = new Set<string>();
-    for (const c of changes) {
-      const t = this.tableFor(c.type);
-      const id = "row" in c ? c.row.id : c.remove;
-      const prev = t.get(id);
-      if ("row" in c) t.set(id, c.row);
-      else t.delete(id);
-      undo.push({ type: c.type, id, prev, mine: "row" in c ? c.row : undefined });
-      touched.add(c.type);
-    }
+    this.overlay(list, touched);
+    this.pending.add(list);
     this.changed(touched);
-    return () => this.undo(undo);
+    return { undo: () => (this.pending.delete(list), this.undo(list)), done: () => void this.pending.delete(list) };
   }
 
-  private undo(list: { type: string; id: Id; prev: Row | undefined; mine: Row | undefined }[]) {
+  private overlay(list: Pending[], touched: Set<string>) {
+    for (const u of list) {
+      const t = tableOf(this.tables, u.type);
+      u.prev = t.get(u.id);
+      if (u.mine) t.set(u.id, u.mine);
+      else t.delete(u.id);
+      touched.add(u.type);
+    }
+  }
+
+  private undo(list: Pending[]) {
     const touched = new Set<string>();
-    for (const u of list.reverse()) {
-      const t = this.tableFor(u.type);
+    for (const u of [...list].reverse()) {
+      const t = tableOf(this.tables, u.type);
       if (t.get(u.id) !== u.mine) continue; // the server (or another write) got there first
       if (u.prev) t.set(u.id, u.prev);
       else t.delete(u.id);
       touched.add(u.type);
     }
     this.changed(touched);
-  }
-
-  private tableFor(type: string): Table {
-    let t = this.tables.get(type);
-    if (!t) this.tables.set(type, (t = new Map()));
-    return t;
   }
 
   private applyDelta(d: OsDelta, into: Set<string>) {
@@ -191,6 +199,23 @@ export class MirrorStore {
     this.meta = { ...this.meta, ...patch };
     this.statusSubs.forEach((f) => f());
   }
+}
+
+type Deadline = { timeRemaining(): number };
+type Idle = (fn: (d: Deadline) => void, o?: { timeout: number }) => number;
+const INDEX_SLICE = 2000;
+
+/** Build the id indexes in idle time, in slices, so deltas stay O(changed) and no frame drops. */
+function indexWhenIdle(tables: Tables) {
+  const fallback: Idle = (fn) => setTimeout(() => fn({ timeRemaining: () => 8 }), 16) as unknown as number;
+  const idle: Idle = (globalThis as { requestIdleCallback?: Idle }).requestIdleCallback ?? fallback;
+  const queue = [...tables.values()];
+  const step = (d: Deadline) => {
+    do if (queue[0]?.indexSome(INDEX_SLICE)) queue.shift();
+    while (queue.length && d.timeRemaining() > 2);
+    if (queue.length) idle(step, { timeout: 2000 });
+  };
+  if (queue.length) idle(step, { timeout: 2000 });
 }
 
 /** The window's mirror. */

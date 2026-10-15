@@ -10,6 +10,7 @@ export const WEB_BASE = "/os-api";
 const SIGNED_IN_KEY = "omega-star.os-web.v1";
 const WAIT_S = 25;
 const MAX_BACKOFF_MS = 30_000;
+const MIN_POLL_MS = 1000;
 
 interface Me {
   person_id: string | null;
@@ -141,10 +142,14 @@ export function webData(base = WEB_BASE): DataBackend {
     set({ syncing: false, online: true, lastSyncAt: new Date().toISOString(), error: null });
   }
 
+  /** One /sync/changes call; true when the server says more is waiting. */
   async function poll(l: Loop, wait: number) {
     const q = queryString({ after: status.seq, wait });
+    const t0 = Date.now();
     const { data } = await http<Changes>("GET", `/sync/changes${q}`, { signal: l.signal });
     if (!data) return false;
+    // A proxy that answers a long-poll at once must not turn this into a busy loop.
+    if (wait && data.seq === status.seq && Date.now() - t0 < MIN_POLL_MS) await l.sleep(MIN_POLL_MS);
     const delta: OsDelta = { seq: data.seq, upserts: data.upserts, removed: data.removed, touched: data.touched };
     const changed = isEmptyDelta(delta) ? new Set<string>() : applyDelta(tables, delta);
     if (changed.size) cache.clear();
