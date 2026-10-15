@@ -28,23 +28,27 @@ export const linkEntityKey = (l: Pick<TuesdayLinkRow, "entity_type" | "entity_id
 
 const HIDDEN_TITLE = "Item you can't see in Tuesday";
 
+const NULLABLE = ["status", "owner_email", "end_date", "board", "level", "url", "merged_into", "updated_at"] as const;
+type Snapshot = Partial<TuesdayItem>;
+
+const snapshotOf = (l: TuesdayLinkRow | TuesdayLinkView): Snapshot => ("item" in l && l.item ? l.item : l.snapshot) ?? {};
+
+function titleOf(s: Snapshot, l: TuesdayLinkRow): string {
+  if (s.title) return s.title;
+  return s.state === "hidden" ? HIDDEN_TITLE : `Tuesday ${l.object_type} ${l.object_id}`;
+}
+
 /** The item of a mirror row or a LinkView, filled in so the UI never sees holes. */
 export function itemOf(l: TuesdayLinkRow | TuesdayLinkView): TuesdayItem {
-  const s = ("item" in l && l.item ? l.item : l.snapshot) ?? {};
+  const s = snapshotOf(l);
+  const blanks = Object.fromEntries(NULLABLE.map((k) => [k, s[k] ?? null])) as Pick<TuesdayItem, (typeof NULLABLE)[number]>;
   return {
+    ...blanks,
     kind: s.kind ?? l.object_type,
     id: s.id ?? l.object_id,
-    title: s.title || (s.state === "hidden" ? HIDDEN_TITLE : `Tuesday ${l.object_type} ${l.object_id}`),
-    status: s.status ?? null,
-    owner_email: s.owner_email ?? null,
-    end_date: s.end_date ?? null,
-    board: s.board ?? null,
-    level: s.level ?? null,
-    url: s.url ?? null,
+    title: titleOf(s, l),
     state: s.state || "ok",
-    merged_into: s.merged_into ?? null,
     space_slug: s.space_slug ?? l.space_slug,
-    updated_at: s.updated_at ?? null,
   };
 }
 

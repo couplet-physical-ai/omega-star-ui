@@ -97,7 +97,8 @@ const TONES: Record<string, "ok" | "warn" | "bad"> = {
 };
 /** "ok" | "warn" | "bad" | "" for a status or severity word. */
 export const toneOf = (status: string | null | undefined) => TONES[status ?? ""] ?? "";
-export const words = (s: string | null | undefined) => (s ? s.replace(/_/g, " ") : "");
+/** "in_progress" → "In progress" (sentence case, as the rest of the UI). */
+export const words = (s: string | null | undefined) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : "");
 
 /** D5: https://omegastar.exowatt.com/e/{type}/{id}. */
 export function canonicalUrl(serverUrl: string | null | undefined, type: string, id: string) {

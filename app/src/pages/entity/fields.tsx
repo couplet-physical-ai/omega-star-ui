@@ -2,13 +2,15 @@
 
 import { mirror, type Commissioning, type Fault, type InstalledAsset, type Location, type Lot, type Ncr, type Part, type PartRevision, type Person, type Row, type Serial, type Site, type WorkOrder } from "../../omega/data";
 import { words, type EntityType } from "./kinds";
-import { EntityChip, qty, when, type Field } from "./parts";
+import { EntityChip, qty, StatusPill, when, type Field } from "./parts";
 
 const named = (type: "functional_locations" | "stations", id: string | null) => {
   const r = mirror.row(type, id) as { code?: string; name?: string } | null;
   return r ? [r.code, r.name].filter(Boolean).join(" · ") : null;
 };
-const attrs = (a: Record<string, unknown> | undefined): Field[] => Object.entries(a ?? {}).slice(0, 8).map(([k, v]) => [words(k), typeof v === "string" ? v : JSON.stringify(v)]);
+const ACRONYMS = new Set(["coa", "po", "ems", "id", "ncr", "wo", "bom", "sku", "url", "pn", "sn", "fw"]);
+const label = (k: string) => words(k.split("_").map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : w)).join("_"));
+const attrs = (a: Record<string, unknown> | undefined): Field[] => Object.entries(a ?? {}).slice(0, 8).map(([k, v]) => [label(k), typeof v === "string" ? v : JSON.stringify(v)]);
 const revChip = (id: string | null) => <EntityChip type="part_revision" id={id} />;
 
 const part = (r: Part): Field[] => [
@@ -33,13 +35,14 @@ const installed = (r: InstalledAsset): Field[] => [
   ["Serial", <EntityChip type="serial" id={r.serial_id} />], ["Site", <EntityChip type="site" id={r.site_id} />],
   ["Position", named("functional_locations", r.functional_location_id)], ["Installed", when(r.valid_from, true)], ["Removed", when(r.valid_to, true)], ["Note", r.note],
 ];
+const severity = (s: string | null) => <StatusPill status={s} />;
 const ncr = (r: Ncr): Field[] => [
-  ["Severity", words(r.severity)], ["Disposition", r.disposition ? `${words(r.disposition)}${r.disposition_note ? ` — ${r.disposition_note}` : ""}` : null],
+  ["Severity", severity(r.severity)], ["Disposition", r.disposition ? `${words(r.disposition)}${r.disposition_note ? ` — ${r.disposition_note}` : ""}` : null],
   ["Serial", <EntityChip type="serial" id={r.serial_id} />], ["Lot", <EntityChip type="lot" id={r.lot_id} />], ["Revision", revChip(r.part_revision_id)],
   ["Fault", <EntityChip type="fault" id={r.fault_id} />], ["Site", <EntityChip type="site" id={r.site_id} />], ["Opened", when(r.created_at, true)], ["Closed", when(r.closed_at, true)],
 ];
 const fault = (r: Fault): Field[] => [
-  ["Severity", words(r.severity)], ["Source", words(r.source)], ["Serial", <EntityChip type="serial" id={r.serial_id} />], ["Site", <EntityChip type="site" id={r.site_id} />],
+  ["Severity", severity(r.severity)], ["Source", words(r.source)], ["Serial", <EntityChip type="serial" id={r.serial_id} />], ["Site", <EntityChip type="site" id={r.site_id} />],
   ["Position", named("functional_locations", r.functional_location_id)], ["Occurred", when(r.occurred_at, true)], ["Acknowledged", when(r.acknowledged_at, true)],
   ["Closed", when(r.closed_at, true)], ["EMS event", r.ems_event_ref && <span className="mono">{r.ems_event_ref}</span>], ["Photos", r.photo_blob_ids?.length || null],
 ];

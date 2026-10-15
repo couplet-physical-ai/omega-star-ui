@@ -8,7 +8,7 @@ import {
   type MirrorType,
 } from "../../omega/data";
 import {
-  bomCols, commissioningCols, faultCols, installedCols, lotCols, ncrCols, revisionCols, stockCols, usedInCols, workOrderCols,
+  bomCols, byFind, commissioningCols, faultCols, installedCols, lotCols, ncrCols, revisionCols, stockCols, usedInCols, without, workOrderCols,
 } from "./cols";
 import { AffectedUnits, BuildTree, SerialHistory, WhereUsed } from "./Genealogy";
 import type { EntityType } from "./kinds";
@@ -38,6 +38,14 @@ const by = {
 };
 
 const onHand = (levels: StockLevel[]) => levels.filter((l) => Number(l.qty) !== 0);
+const sortedBom = (lines: BomLine[]) => [...lines].sort(byFind);
+const stockAtPart = without(stockCols, "Part");
+const stockOfLot = without(stockCols, "Lot / serial");
+const stockAtLocation = without(stockCols, "Location");
+const installedAtSite = without(installedCols, "Site");
+const installedOfSerial = without(installedCols, "Serial");
+const workOrdersOfSerial = without(workOrderCols, "Serial");
+const commissioningOfSerial = without(commissioningCols, "Serial");
 /** Latest released revision, else the newest. */
 const currentRev = (revs: PartRevision[]) => [...revs].sort((a, b) => b.created_at.localeCompare(a.created_at)).find((r) => r.status === "released") ?? revs[0];
 
@@ -67,7 +75,7 @@ function Serials({ params, empty }: { params: Record<string, string | number>; e
 function PartRelations({ row }: { row: Part }) {
   const revs = useRelated("part_revisions", by.part, row.id);
   const cur = currentRev(revs);
-  const bom = useRelated("bom_lines", by.parentRev, cur?.id ?? null);
+  const bom = sortedBom(useRelated("bom_lines", by.parentRev, cur?.id ?? null));
   const usedIn = useRelated("bom_lines", by.childPart, row.id);
   const stock = onHand(useRelated("stock_levels", by.part, row.id));
   const lots = useRelated("lots", by.part, row.id);
@@ -75,7 +83,7 @@ function PartRelations({ row }: { row: Part }) {
     <>
       <Rel title="Revisions" rows={revs} cols={revisionCols} empty="No revisions yet." />
       <Rel title={cur ? `Bill of materials · rev ${cur.rev}` : "Bill of materials"} rows={bom} cols={bomCols} empty="No BOM lines." />
-      <Rel title="Stock on hand" rows={stock} cols={stockCols} empty="None on hand." />
+      <Rel title="Stock on hand" rows={stock} cols={stockAtPart} empty="None on hand." />
       <Rel title="Lots" rows={lots} cols={lotCols} empty="No open or recent lots." />
       <Serials params={{ part_id: row.id }} empty="No serials of this part." />
       <Rel title="Used in" rows={usedIn} cols={usedInCols} empty="Not used in any BOM." />
@@ -84,7 +92,7 @@ function PartRelations({ row }: { row: Part }) {
 }
 
 function RevisionRelations({ row }: { row: PartRevision }) {
-  const bom = useRelated("bom_lines", by.parentRev, row.id);
+  const bom = sortedBom(useRelated("bom_lines", by.parentRev, row.id));
   const wos = useRelated("work_orders", by.partRev, row.id);
   const lots = useRelated("lots", by.partRev, row.id);
   return (
@@ -106,11 +114,11 @@ function SerialRelations({ row }: { row: Serial }) {
     <>
       <BuildTree serialId={row.id} />
       <WhereUsed serialId={row.id} />
-      <Rel title="Installed" rows={installs} cols={installedCols} empty="Not installed at a site." />
+      <Rel title="Installed" rows={installs} cols={installedOfSerial} empty="Not installed at a site." />
       <Rel title="Faults" rows={faults} cols={faultCols} empty="No open or recent faults." />
       <Rel title="NCRs" rows={ncrs} cols={ncrCols} empty="No open or recent NCRs." />
-      <Rel title="Work orders" rows={wos} cols={workOrderCols} empty="No open or recent work orders." />
-      <Rel title="Commissioning" rows={cx} cols={commissioningCols} empty="Not commissioned." />
+      <Rel title="Work orders" rows={wos} cols={workOrdersOfSerial} empty="No open or recent work orders." />
+      <Rel title="Commissioning" rows={cx} cols={commissioningOfSerial} empty="Not commissioned." />
       <SerialHistory serialId={row.id} />
     </>
   );
@@ -123,7 +131,7 @@ function LotRelations({ row }: { row: Lot }) {
     <>
       <AffectedUnits lotId={row.id} />
       <Rel title="NCRs" rows={ncrs} cols={ncrCols} empty="No open or recent NCRs." />
-      <Rel title="Stock on hand" rows={stock} cols={stockCols} empty="None on hand." />
+      <Rel title="Stock on hand" rows={stock} cols={stockOfLot} empty="None on hand." />
       <Serials params={{ lot_id: row.id }} empty="No serials were made from this lot." />
     </>
   );
@@ -167,7 +175,7 @@ function SiteRelations({ row }: { row: Site }) {
   return (
     <>
       <SiteStats siteId={row.id} />
-      <Rel title="Installed assets" rows={sorted} cols={installedCols} empty="Nothing installed yet." />
+      <Rel title="Installed assets" rows={sorted} cols={installedAtSite} empty="Nothing installed yet." />
       <Rel title="Commissioning" rows={cx} cols={commissioningCols} empty="No open or recent commissioning." />
       <Rel title="Faults" rows={faults} cols={faultCols} empty="No open or recent faults." />
       <Rel title="NCRs" rows={ncrs} cols={ncrCols} empty="No open or recent NCRs." />
@@ -190,7 +198,7 @@ function NcrRelations({ row }: { row: Ncr }) {
   return (
     <>
       {row.lot_id && <AffectedUnits lotId={row.lot_id} title="Units with this lot" />}
-      {row.serial_id && <WhereUsed serialId={row.serial_id} />}
+      {row.serial_id && <WhereUsed serialId={row.serial_id} title="Affected units" />}
     </>
   );
 }
@@ -200,7 +208,7 @@ function FaultRelations({ row }: { row: Fault }) {
   return (
     <>
       <Rel title="NCRs from this fault" rows={ncrs} cols={ncrCols} empty="No NCR raised from this fault." />
-      {row.serial_id && <WhereUsed serialId={row.serial_id} />}
+      {row.serial_id && <WhereUsed serialId={row.serial_id} title="Affected units" />}
     </>
   );
 }
@@ -233,7 +241,7 @@ function LocationRelations({ row }: { row: Location }) {
   const stations = useRelated("stations", by.location, row.id);
   return (
     <>
-      <Rel title="Stock here" rows={stock} cols={stockCols} empty="Nothing on hand here." />
+      <Rel title="Stock here" rows={stock} cols={stockAtLocation} empty="Nothing on hand here." />
       <Rel title="Inside" rows={children} cols={locationCols} empty="No locations inside this one." />
       {stations.length > 0 && <Rel title="Stations" rows={stations} cols={stationCols} empty="" />}
     </>

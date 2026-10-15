@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { ExternalLink, Link2, MessageSquare, Plus, Unlink } from "lucide-react";
 import {
   canReadLinks, itemUrl, RELATION_LABEL, stateBadge, useTuesdayActions, useTuesdayLinks, useTuesdayStatus, type LinkableKind,
-  type TuesdayActions, type TuesdayLinkView, type TuesdayState,
+  type TuesdayActions, type TuesdayItem, type TuesdayLinkView, type TuesdayState,
 } from "../../omega/tuesday";
 import { entityTypeOf } from "../entity/kinds";
 import { EntityChip } from "../entity/parts";
@@ -31,23 +31,37 @@ export function TuesdayPanel({ kind, id, label, openUrl }: Props) {
   const links = useTuesdayLinks(kind, id);
   const actions = useTuesdayActions(kind, id);
   const [form, setForm] = useState<Form>(null);
-  const linkedIds = useMemo(() => new Set(links.links.map((l) => `${l.object_type}:${l.object_id}`)), [links.links]);
   const writable = tu.canWrite ? actions : null;
+  const count = links.links.length;
   return (
     <section className="ent-section tu-panel" aria-label="Tuesday">
       <header>
         <h2>Tuesday</h2>
-        {links.links.length > 0 && <span className="ent-count">{links.links.length}</span>}
+        {count > 0 && <span className="ent-count">{count}</span>}
         <span className="spacer" />
         {writable && <PanelButtons form={form} setForm={setForm} />}
       </header>
-      {form === "create" && writable && <CreateItem defaultTitle={label} actions={writable} onDone={() => setForm(null)} />}
-      {form === "link" && writable && <LinkExisting actions={writable} linkedIds={linkedIds} initialQuery={label.split(" · ")[0]} onDone={() => setForm(null)} />}
+      {writable && <PanelForm form={form} close={() => setForm(null)} actions={writable} links={links.links} label={label} />}
       <WriteError actions={actions} />
       <PanelBody tu={tu} links={links.links} loading={links.loading} error={links.error?.message ?? null} self={{ kind, id }} actions={writable} openUrl={openUrl} />
-      {tu.hint && links.links.length > 0 && <p className="tu-hint">{tu.hint}</p>}
+      {tu.hint && count > 0 && <p className="tu-hint">{tu.hint}</p>}
     </section>
   );
+}
+
+interface FormProps {
+  form: Form;
+  close(): void;
+  actions: TuesdayActions;
+  links: TuesdayLinkView[];
+  label: string;
+}
+
+function PanelForm({ form, close, actions, links, label }: FormProps) {
+  const linkedIds = useMemo(() => new Set(links.map((l) => `${l.object_type}:${l.object_id}`)), [links]);
+  if (form === "create") return <CreateItem defaultTitle={label} actions={actions} onDone={close} />;
+  if (form === "link") return <LinkExisting actions={actions} linkedIds={linkedIds} initialQuery={label.split(" · ")[0]} onDone={close} />;
+  return null;
 }
 
 function PanelButtons({ form, setForm }: { form: Form; setForm(f: Form): void }) {
@@ -112,32 +126,56 @@ function LinkCard({ link, self, actions, webUrl, openUrl }: CardProps) {
   const item = link.item;
   const badge = stateBadge(item.state);
   const url = itemUrl(item, webUrl);
-  const via = link.entity_type !== self.kind || link.entity_id !== self.id ? entityTypeOf(link.entity_type) : null;
-  const onPatch = actions ? (patch: Parameters<TuesdayActions["patchItem"]>[1]) => void actions.patchItem(item.id, patch).catch(() => {}) : null;
   const pending = link.object_id === 0;
+  const live = item.state === "ok" && !pending;
+  const onPatch = actions ? (patch: Parameters<TuesdayActions["patchItem"]>[1]) => void actions.patchItem(item.id, patch).catch(() => {}) : null;
+  const cls = ["tu-link-card", badge && `is-${item.state}`, pending && "is-pending"].filter(Boolean).join(" ");
   return (
-    <li className={`tu-link-card${badge ? ` is-${item.state}` : ""}${pending ? " is-pending" : ""}`}>
-      <div className="tu-link-head">
-        <button type="button" className="tu-title" disabled={!url} onClick={() => url && openUrl(url)} title={url ? "Open in Tuesday" : undefined}>
-          {item.title}
-        </button>
-        {badge && <span className={`pill ${badge.tone}`}>{badge.label}</span>}
-      </div>
-      <div className="tu-meta">
-        <StatusControl item={item} onPatch={onPatch} />
-        <OwnerControl item={item} onPatch={onPatch} />
-        <DueControl item={item} onPatch={onPatch} />
-        {item.board && <span className="tu-board">{item.board}</span>}
-      </div>
-      <div className="tu-foot">
-        <span className="tu-rel-label">{RELATION_LABEL[link.relation] ?? link.relation}</span>
-        {via && <EntityChip type={via} id={link.entity_id} />}
-        <span className="spacer" />
-        {!pending && <button type="button" className="btn ghost icon tu-icon" title="Comments" aria-label="Comments" aria-pressed={talk} onClick={() => setTalk(!talk)}><MessageSquare /></button>}
-        {url && <button type="button" className="btn ghost icon tu-icon" title="Open in Tuesday" aria-label="Open in Tuesday" onClick={() => openUrl(url)}><ExternalLink /></button>}
-        {actions && !pending && <button type="button" className="btn ghost icon tu-icon" title="Unlink" aria-label="Unlink" onClick={() => void actions.unlink(link).catch(() => {})}><Unlink /></button>}
-      </div>
-      {talk && item.state === "ok" && <Comments kind={item.kind} id={item.id} actions={actions} />}
+    <li className={cls}>
+      <CardHead item={item} url={url} openUrl={openUrl} />
+      {item.state === "ok" && (
+        <div className="tu-meta">
+          <StatusControl item={item} onPatch={onPatch} />
+          <OwnerControl item={item} onPatch={onPatch} />
+          <DueControl item={item} onPatch={onPatch} />
+        </div>
+      )}
+      <CardFoot link={link} self={self} url={url} live={live} talk={talk} setTalk={setTalk} actions={pending ? null : actions} openUrl={openUrl} />
+      {talk && live && <Comments kind={item.kind} id={item.id} actions={actions} />}
     </li>
+  );
+}
+
+function CardHead({ item, url, openUrl }: { item: TuesdayItem; url: string | null; openUrl(url: string): void }) {
+  const badge = stateBadge(item.state);
+  return (
+    <div className="tu-link-head">
+      <button type="button" className="tu-title" disabled={!url} onClick={() => url && openUrl(url)} title={url ? "Open in Tuesday" : undefined}>
+        {item.title}
+      </button>
+      {badge && <span className={`pill ${badge.tone}`}>{badge.label}</span>}
+    </div>
+  );
+}
+
+interface FootProps extends Omit<CardProps, "webUrl"> {
+  url: string | null;
+  live: boolean;
+  talk: boolean;
+  setTalk(on: boolean): void;
+}
+
+function CardFoot({ link, self, url, live, talk, setTalk, actions, openUrl }: FootProps) {
+  const via = link.entity_type !== self.kind || link.entity_id !== self.id ? entityTypeOf(link.entity_type) : null;
+  return (
+    <div className="tu-foot">
+      <span className="tu-rel-label">{RELATION_LABEL[link.relation] ?? link.relation}</span>
+      {link.item.board && <span className="tu-board">{link.item.board}</span>}
+      {via && <EntityChip type={via} id={link.entity_id} />}
+      <span className="spacer" />
+      {live && <button type="button" className="btn ghost icon tu-icon" title="Comments" aria-label="Comments" aria-pressed={talk} onClick={() => setTalk(!talk)}><MessageSquare /></button>}
+      {url && <button type="button" className="btn ghost icon tu-icon" title="Open in Tuesday" aria-label="Open in Tuesday" onClick={() => openUrl(url)}><ExternalLink /></button>}
+      {actions && <button type="button" className="btn ghost icon tu-icon" title="Unlink" aria-label="Unlink" onClick={() => void actions.unlink(link).catch(() => {})}><Unlink /></button>}
+    </div>
   );
 }

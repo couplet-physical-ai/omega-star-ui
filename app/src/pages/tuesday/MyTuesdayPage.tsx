@@ -58,14 +58,7 @@ function Mine({ show, setShow, openUrl }: MineProps) {
           <h1><span className="ent-code">My Tuesday</span></h1>
         </div>
         <span className="spacer" />
-        <div className="seg" role="radiogroup" aria-label="Show">
-          {(["open", "all"] as const).map((v) => (
-            <button key={v} type="button" role="radio" aria-checked={show === v} className={show === v ? "on" : ""} onClick={() => setShow(v)}>
-              {v === "open" ? "Open" : "All"}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="btn ghost icon" title="Refresh" aria-label="Refresh" onClick={invalidateTuesday}><RefreshCw /></button>
+        {usable && <ShowControls show={show} setShow={setShow} />}
         {tu.webUrl && <button type="button" className="btn" onClick={() => openUrl(tu.webUrl!)}><ExternalLink /> Open Tuesday</button>}
       </header>
       {usable ? <MineBody tu={tu} show={show} openUrl={openUrl} /> : <Unusable tu={tu} />}
@@ -73,11 +66,26 @@ function Mine({ show, setShow, openUrl }: MineProps) {
   );
 }
 
+function ShowControls({ show, setShow }: { show: Show; setShow(s: Show): void }) {
+  return (
+    <>
+      <div className="seg" role="radiogroup" aria-label="Show">
+        {(["open", "all"] as const).map((v) => (
+          <button key={v} type="button" role="radio" aria-checked={show === v} className={show === v ? "on" : ""} onClick={() => setShow(v)}>
+            {v === "open" ? "Open" : "All"}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="btn ghost icon" title="Refresh" aria-label="Refresh" onClick={invalidateTuesday}><RefreshCw /></button>
+    </>
+  );
+}
+
 function Unusable({ tu }: { tu: TuesdayState }) {
   if (tu.mode === "loading") return <GateSkeleton rows={6} />;
   return (
     <div className="ent-section tu-unusable">
-      <h2>Tuesday isn't available here</h2>
+      <h2>My Tuesday isn't available</h2>
       <p className="muted">{tu.hint}</p>
     </div>
   );

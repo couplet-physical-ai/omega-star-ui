@@ -3,6 +3,12 @@
 import { mirror, type BomLine, type Commissioning, type Fault, type InstalledAsset, type Lot, type Ncr, type PartRevision, type StockLevel, type WorkOrder } from "../../omega/data";
 import { EntityChip, qty, StatusPill, when, type Col } from "./parts";
 
+/** A column set minus the columns that repeat the page's own record. */
+export const without = <T,>(cols: Col<T>[], ...labels: string[]) => cols.filter((c) => !labels.includes(c.label));
+
+/** BOM lines in find-number order (10, 20, 100). */
+export const byFind = (a: BomLine, b: BomLine) => a.find_number.localeCompare(b.find_number, undefined, { numeric: true });
+
 const position = (id: string | null) => (mirror.row("functional_locations", id) as { code?: string } | null)?.code ?? "";
 
 export const revisionCols: Col<PartRevision>[] = [

@@ -12,12 +12,12 @@
 }
 .ent-head-text { min-width: 0; }
 .ent-eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
-.ent-eyebrow .pill { height: 20px; font-size: var(--fs-xs); text-transform: capitalize; }
+.ent-eyebrow .pill { height: 20px; font-size: var(--fs-xs); }
 .ent-head h1 {
   margin: 0; font-size: var(--fs-xl); line-height: 1.25; letter-spacing: -0.012em; font-weight: 700;
   display: flex; align-items: baseline; gap: 10px; min-width: 0;
 }
-.ent-code { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ent-code { white-space: nowrap; }
 .ent-title { font-weight: 500; color: var(--ink-2); font-size: var(--fs-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ent-copy svg, .ent-head .btn svg { width: 14px; height: 14px; }
 
@@ -45,7 +45,7 @@
 
 .ent-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 20px; margin: 0; }
 .ent-field { min-width: 0; }
-.ent-field dt { font-size: var(--fs-xs); color: var(--ink-2); margin-bottom: 2px; text-transform: capitalize; }
+.ent-field dt { font-size: var(--fs-xs); color: var(--ink-2); margin-bottom: 2px; }
 .ent-field dd { margin: 0; font-size: var(--fs); color: var(--ink); overflow-wrap: anywhere; }
 .ent-desc {
   margin: 14px 0 0; padding-top: 12px; border-top: var(--hair) solid var(--line);
@@ -61,7 +61,7 @@
 .ent-chip svg { color: var(--ink-2); flex: none; }
 .ent-chip:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
 .ent-chip:hover svg { color: var(--ink); }
-.ent-chip-code { font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.ent-chip-code { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .ent-chip-sub { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
 
 .ent-table-wrap { margin: 0 -16px -14px; max-height: 440px; overflow: auto; border-top: var(--hair) solid var(--line); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
@@ -69,7 +69,7 @@
 .ent-table td { padding: 5px 10px; vertical-align: middle; }
 .ent-table th:first-child, .ent-table td:first-child { padding-left: 16px; }
 .ent-table th:last-child, .ent-table td:last-child { padding-right: 16px; }
-.ent-table td .pill { height: 20px; font-size: var(--fs-xs); text-transform: capitalize; }
+.ent-table td .pill { height: 20px; font-size: var(--fs-xs); }
 .ent-table tr.ent-gone td { color: var(--ink-2); }
 .ent-table tr.ent-gone .ent-chip { opacity: 0.7; }
 .ent-clip { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
@@ -117,7 +117,9 @@
   padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--ink-2);
 }
 .ent-find-list li.on { background: var(--hover); color: var(--ink); }
-.ent-find-code { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ent-find-code { font-weight: 600; color: var(--ink); white-space: nowrap; }
 .ent-find-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ent-find-kind { font-size: var(--fs-xs); color: var(--ink-2); white-space: nowrap; }
 .ent-find-none { padding: 10px; color: var(--ink-2); font-size: var(--fs-sm); }
+.ent-field dd .pill { height: 20px; font-size: var(--fs-xs); }
+.ent-event-note { font-size: var(--fs-sm); color: var(--ink-2); margin-top: 1px; overflow-wrap: anywhere; }

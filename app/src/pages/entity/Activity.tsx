@@ -3,7 +3,7 @@
 
 import { useMemo } from "react";
 import { mirror, useQuery, type Page } from "../../omega/data";
-import { ENTITIES, type EntityType } from "./kinds";
+import { ENTITIES, words, type EntityType } from "./kinds";
 import { ago, Section, when } from "./parts";
 
 interface AuditEvent {
@@ -14,6 +14,7 @@ interface AuditEvent {
   occurred_at: string;
   person_id: string | null;
   agent_id: string | null;
+  payload?: Record<string, unknown> | null;
 }
 
 const SHOW = 12;
@@ -24,6 +25,14 @@ export function actionLabel(action: string, type: string): string {
   const verb = rest.join(" ").replace(/_/g, " ");
   const text = head === type ? verb : `${head.replace(/_/g, " ")} ${verb}`.trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "Status changed to Quarantined" when the payload says which, plus its note. */
+export function detail(e: AuditEvent, type: string): { title: string; note: string } {
+  const p = e.payload ?? {};
+  const status = typeof p.status === "string" && e.action.endsWith("status_changed") ? p.status : null;
+  const title = status ? `Status changed to ${words(status).toLowerCase()}` : actionLabel(e.action, type);
+  return { title, note: typeof p.note === "string" ? p.note : "" };
 }
 
 function who(e: AuditEvent): string {
@@ -39,19 +48,25 @@ export function Activity({ type, id }: { type: EntityType; id: string }) {
   const items = useMemo(() => [...(q.data?.items ?? [])].reverse().slice(0, SHOW), [q.data]);
   const body = !q.data && q.loading ? <div className="ent-loading" aria-busy="true" /> : items.length ? (
     <ol className="ent-events">
-      {items.map((e) => (
-        <li key={e.id} className="ent-event">
-          <span className="ent-event-dot" aria-hidden />
-          <div className="ent-event-body">
-            <div className="ent-event-title">{actionLabel(e.action, type)}</div>
-            <div className="ent-event-meta">
-              <span title={when(e.occurred_at, true)}>{ago(e.occurred_at)}</span>
-              <span>{who(e)}</span>
-            </div>
-          </div>
-        </li>
-      ))}
+      {items.map((e) => <Event key={e.id} e={e} type={type} />)}
     </ol>
   ) : <p className="ent-empty">{q.error ? `Couldn't load activity: ${q.error.message}` : "No recorded changes."}</p>;
   return <Section title="Activity">{body}</Section>;
+}
+
+function Event({ e, type }: { e: AuditEvent; type: string }) {
+  const d = detail(e, type);
+  return (
+    <li className="ent-event">
+      <span className="ent-event-dot" aria-hidden />
+      <div className="ent-event-body">
+        <div className="ent-event-title">{d.title}</div>
+        {d.note && <div className="ent-event-note">{d.note}</div>}
+        <div className="ent-event-meta">
+          <span title={when(e.occurred_at, true)}>{ago(e.occurred_at)}</span>
+          <span>{who(e)}</span>
+        </div>
+      </div>
+    </li>
+  );
 }

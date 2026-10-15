@@ -114,9 +114,9 @@ const usedCols: Col<UsedIn & { id: string }>[] = [
 const usedId = (r: UsedIn) => `${r.serial_id}:${r.depth}`;
 const affectedId = (r: AffectedUnit) => r.serial_id;
 
-export function WhereUsed({ serialId }: { serialId: string }) {
+export function WhereUsed({ serialId, title = "Built into" }: { serialId: string; title?: string }) {
   return (
-    <Section title="Built into">
+    <Section title={title}>
       <IdQueryTable path={`/serials/${serialId}/where-used`} idOf={usedId} cols={usedCols} empty="Not built into anything." />
     </Section>
   );

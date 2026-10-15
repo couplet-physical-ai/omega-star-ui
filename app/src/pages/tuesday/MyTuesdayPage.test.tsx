@@ -100,7 +100,7 @@ describe("tuesday.mine", () => {
     answers["/tuesday/status"] = new OsError("Not configured", 503, "integration_not_configured");
     boot();
     render(<MyTuesdayPage {...props()} />);
-    await screen.findByRole("heading", { name: "Tuesday isn't available here" });
+    await screen.findByRole("heading", { name: "My Tuesday isn't available" });
     expect(fake.calls.some((c) => c.path === "/tuesday/my-items")).toBe(false);
   });
 });
