@@ -28,9 +28,10 @@ cask "omega-star" do
   desc "ExoDyne workspace: lifecycle spaces, internal pages in tabs, MCP for agents"
   homepage "https://github.com/Exowatt-ExoDyne/omega-star"
 
-  # Why: no auto_updates and no livecheck. Homebrew is the update path (the app does
-  # not update itself), and a private repo has no feed brew could poll; the release
-  # workflow re-renders this file for every version.
+  # Why: the app updates itself from Omegastar's signed feed (in place, after a click),
+  # so a plain brew upgrade leaves it alone; brew upgrade --cask omega-star still works.
+  # No livecheck: a private repo has no feed brew could poll; the workflow re-renders this.
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: :monterey
 

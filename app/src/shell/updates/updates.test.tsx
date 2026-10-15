@@ -1,13 +1,26 @@
 // The update pill: its states from Rust's status, the labels and tooltips, the forced states for
-// screenshots, Remind Me Later, the colour's contrast, and where it is drawn.
+// screenshots, Remind Me Later, the colour's contrast, and where it is drawn; and the signed feed's
+// walk (204, offer → quiet download → staged → the click, a quiet 401, a failed check retried).
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WEB_STATUS, type UpdateStatus } from "./api";
+import { updatesApi, WEB_STATUS, type UpdateStatus } from "./api";
 import {
-  contrast, cueHelp, cueOf, cueTitle, force, forcedFromQuery, later, luminance, resetUpdatesForTests, shownCue, unsnooze, updateInk,
+  contrast, cueHelp, cueOf, cueTitle, force, forcedFromQuery, later, luminance, resetUpdatesForTests, setStatus, shownCue, unsnooze, updateInk,
 } from "./state";
 import { UpdateCorner, UpdatePillSlot, UpdateToolbarPill } from "./UpdatePill";
 import { SWATCH } from "../spaceColors";
+
+// The feed tests click as the desktop app does (the rest run as a browser).
+const desktop = vi.hoisted(() => ({ on: false }));
+vi.mock("../../omega", async (orig) => {
+  const m = await orig<typeof import("../../omega")>();
+  return {
+    ...m,
+    get isDesktop() {
+      return desktop.on;
+    },
+  };
+});
 
 const mac = (p: Partial<UpdateStatus> = {}): UpdateStatus => ({
   ...WEB_STATUS, platform: "macos", supported: true, current: "0.2.0", source: "cask", installed: "0.2.0", brew: "/opt/homebrew/bin/brew", tapped: true, ...p,
@@ -41,7 +54,7 @@ describe("cueOf", () => {
     expect(cueTitle({ kind: "downloading", version: v, progress: null })).toBe("Updating…");
     expect(cueTitle({ kind: "downloading", version: v, progress: 0.427 })).toBe("Updating… 42%");
     expect(cueTitle({ kind: "downloading", version: v, progress: 0.427 }, true)).toBe("42%");
-    expect(cueTitle({ kind: "ready", version: v })).toBe("Restart to Update");
+    expect(cueTitle({ kind: "ready", version: v })).toBe("Relaunch to Update");
     expect(cueTitle({ kind: "installing", version: v })).toBe("Restarting…");
     expect(cueTitle({ kind: "failed", version: v, why: "w", swap: false })).toBe("Retry Update");
     expect(cueHelp({ kind: "failed", version: v, why: "Error: the token was refused.", swap: false }, "0.2.0")).toContain("Error: the token was refused.");
@@ -68,11 +81,11 @@ describe("forced states (screenshots)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update Omega Star" }));
     expect(screen.getByRole("button").dataset.state).toBe("downloading");
     act(() => void vi.advanceTimersByTime(3000));
-    expect(screen.getByRole("button", { name: "Restart to Update" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Restart to Update" }));
+    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Relaunch to Update" }));
     expect(screen.getByRole("button", { name: "Restarting…" })).toBeTruthy();
     act(() => void vi.advanceTimersByTime(2000));
-    expect(screen.getByRole("button", { name: "Restart to Update" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
     vi.useRealTimers();
   });
 });
@@ -137,6 +150,94 @@ describe("the pill", () => {
     force(null);
     resetUpdatesForTests(mac({ available: true, latest: "0.3.0", snoozed: "0.3.0" }));
     expect(shownCue()).toBeNull();
+  });
+});
+
+/** What Rust's `updates` event carries through the feed's walk (crates/omega-update feed_tests.rs). */
+const feed = (p: Partial<UpdateStatus> = {}): UpdateStatus =>
+  mac({ platform: "linux", source: "unsupported", installed: null, brew: null, tapped: false, feed: true, via: "feed", ...p });
+const offered = { available: true, latest: "0.3.0", notes: "* Faster canvases", pubDate: "2026-10-20T18:00:00Z" };
+
+describe("the signed feed", () => {
+  let restart: ReturnType<typeof vi.spyOn>;
+  let install: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    desktop.on = true;
+    restart = vi.spyOn(updatesApi, "restart").mockResolvedValue();
+    install = vi.spyOn(updatesApi, "install").mockImplementation(async () => feed({ ...offered, phase: "installing" }));
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    desktop.on = false;
+  });
+  const pill = () => document.querySelector<HTMLButtonElement>(".upd-pill");
+
+  it("up to date (204): no pill", () => {
+    expect(cueOf(feed({ latest: "0.2.0", checkedAt: "2026-10-20T18:00:00Z" }))).toBeNull();
+  });
+
+  it("offer → downloading → staged: quiet until Relaunch to Update, which only a click runs", () => {
+    resetUpdatesForTests(feed({ phase: "checking" }));
+    render(<UpdatePillSlot color="orange" />);
+    expect(pill()).toBeNull();
+    // The offer: Rust downloads it on its own, so there's nothing to click yet.
+    act(() => setStatus(feed(offered)));
+    expect(cueOf(feed(offered))).toBeNull();
+    expect(pill()).toBeNull();
+    act(() => setStatus(feed({ ...offered, phase: "installing", progress: 0.4, step: "Downloading…" })));
+    expect(pill()).toBeNull();
+    // Downloaded and verified.
+    const staged = feed({ ...offered, phase: "ready", staged: "0.3.0" });
+    expect(cueOf(staged)).toEqual({ kind: "ready", version: "0.3.0" });
+    act(() => setStatus(staged));
+    expect(pill()?.textContent).toBe("Relaunch to Update");
+    expect(pill()?.getAttribute("title")).toContain("0.3.0 is ready");
+    expect(restart).not.toHaveBeenCalled();
+    // The click.
+    fireEvent.click(screen.getByRole("button", { name: "Relaunch to Update" }));
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(install).not.toHaveBeenCalled();
+    act(() => setStatus(feed({ ...offered, phase: "restarting", staged: "0.3.0" })));
+    expect(pill()?.textContent).toBe("Restarting…");
+  });
+
+  it("a re-check that fails keeps the staged update ready", () => {
+    expect(cueOf(feed({ ...offered, phase: "ready", staged: "0.3.0", failedStep: "check", error: "offline" }))).toEqual({ kind: "ready", version: "0.3.0" });
+  });
+
+  it("signed out (401 or no token): quiet — no pill, no error, no sign-in prompt", () => {
+    const s = feed({ signedOut: true });
+    expect(cueOf(s)).toBeNull();
+    resetUpdatesForTests(s);
+    render(<UpdatePillSlot color="orange" />);
+    expect(pill()).toBeNull();
+    expect(screen.queryByText(/sign in/i)).toBeNull();
+  });
+
+  it("a failed check shows nothing in the pill and the next tick recovers", () => {
+    resetUpdatesForTests(feed({ phase: "failed", failedStep: "check", error: "Omegastar answered 502" }));
+    render(<UpdatePillSlot color="orange" />);
+    expect(pill()).toBeNull();
+    act(() => setStatus(feed(offered)));
+    expect(pill()).toBeNull();
+    act(() => setStatus(feed({ ...offered, phase: "ready", staged: "0.3.0" })));
+    expect(pill()?.textContent).toBe("Relaunch to Update");
+  });
+
+  it("a failed download is Retry Update (downloads again); a failed install retries the relaunch", () => {
+    const failed = feed({ ...offered, phase: "failed", failedStep: "install", error: "Couldn't download 0.3.0: signature mismatch" });
+    expect(cueOf(failed)).toEqual({ kind: "failed", version: "0.3.0", why: "Couldn't download 0.3.0: signature mismatch", swap: false });
+    resetUpdatesForTests(failed);
+    render(<UpdatePillSlot color="orange" />);
+    fireEvent.click(screen.getByRole("button", { name: "Retry Update" }));
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(restart).not.toHaveBeenCalled();
+    cleanup();
+    resetUpdatesForTests(feed({ ...offered, phase: "failed", failedStep: "restart", staged: "0.3.0", error: "pkexec was dismissed" }));
+    render(<UpdatePillSlot color="orange" />);
+    fireEvent.click(screen.getByRole("button", { name: "Retry Update" }));
+    expect(restart).toHaveBeenCalledTimes(1);
   });
 });
 
