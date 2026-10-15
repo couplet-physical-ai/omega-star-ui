@@ -1,216 +1,180 @@
-// Pure model for the Purchase orders page: types, status flow, totals, id generation, formatting.
+// Inbound & receiving: Omegastar lots grouped by their NetSuite PO reference, through
+// expected → received → released / quarantined. Pure functions the page and page tools share.
+// Purchasing and payment happen in NetSuite / Zip; only the PO reference is kept on each lot.
 
-export type Status = "pr" | "approved" | "po" | "received" | "closed" | "rejected";
+import type { Location, Lot, LotStatus, Part, StockLevel } from "../../../omega/data";
 
-/** The pipeline, in order. "rejected" sits outside it. */
-export const STAGES: Status[] = ["pr", "approved", "po", "received", "closed"];
-export const ALL_STATUSES: Status[] = [...STAGES, "rejected"];
+export const STAGES: LotStatus[] = ["expected", "received", "quarantined", "released", "consumed", "scrapped"];
+/** The stages with a filter chip (consumed / scrapped show under All). */
+export const CHIP_STAGES: LotStatus[] = ["expected", "received", "quarantined", "released"];
 
-export const STATUS_LABEL: Record<Status, string> = {
-  pr: "PR",
-  approved: "Approved",
-  po: "PO issued",
+export const STAGE_LABEL: Record<LotStatus, string> = {
+  expected: "Expected",
   received: "Received",
-  closed: "Closed",
-  rejected: "Rejected",
+  quarantined: "Quarantined",
+  released: "Released",
+  consumed: "Consumed",
+  scrapped: "Scrapped",
 };
+export const STAGE_TONE: Record<LotStatus, string> = { expected: "pending", received: "warn", quarantined: "bad", released: "ok", consumed: "", scrapped: "" };
 
-export interface Line {
-  part: string;
-  desc: string;
-  qty: number;
-  unit: number;
-}
+export type LotAction = "receive" | "release" | "quarantine";
+export const ACTIONS: Record<LotStatus, LotAction[]> = {
+  expected: ["receive"],
+  received: ["release", "quarantine"],
+  quarantined: ["release"],
+  released: ["quarantine"],
+  consumed: [],
+  scrapped: [],
+};
+export const ACTION_LABEL: Record<LotAction, string> = { receive: "Receive", release: "Release", quarantine: "Quarantine" };
+export const ACTION_STATUS: Record<LotAction, LotStatus> = { receive: "received", release: "released", quarantine: "quarantined" };
 
-export interface HistoryEntry {
-  status: Status;
-  /** ISO timestamp */
-  at: string;
-}
+export const NO_PO = "(no PO)";
+export const poKey = (l: Lot) => l.netsuite_po_ref?.trim() || NO_PO;
 
-export interface Order {
-  /** Stable internal key (the PR id). */
+export interface PoGroup {
   key: string;
-  prId: string;
-  /** Set once the request becomes a PO. */
-  poId?: string;
-  title: string;
-  vendor: string;
-  requester: string;
-  project: string;
-  /** yyyy-mm-dd */
-  needBy: string;
-  status: Status;
-  lines: Line[];
-  history: HistoryEntry[];
-  netsuitePo?: string;
-  notes: string;
+  po: string | null;
+  suppliers: string[];
+  lots: Lot[];
+  counts: Record<LotStatus, number>;
+  qty: number;
+  lastAt: string | null;
 }
 
-export const YEAR = 2026;
+export type OrdersRow = { kind: "po"; key: string; group: PoGroup } | { kind: "lot"; key: string; lot: Lot; group: PoGroup };
 
-export function lineTotal(l: Pick<Line, "qty" | "unit">): number {
-  const q = Number.isFinite(l.qty) ? l.qty : 0;
-  const u = Number.isFinite(l.unit) ? l.unit : 0;
-  return Math.round(q * u * 100) / 100;
+export interface OrdersFilter {
+  q: string;
+  stage: LotStatus | "";
+  supplier: string;
 }
+export const NO_FILTER: OrdersFilter = { q: "", stage: "", supplier: "" };
 
-export function orderTotal(lines: Pick<Line, "qty" | "unit">[]): number {
-  return Math.round(lines.reduce((s, l) => s + lineTotal(l), 0) * 100) / 100;
-}
+const emptyCounts = (): Record<LotStatus, number> => ({ expected: 0, received: 0, quarantined: 0, released: 0, consumed: 0, scrapped: 0 });
+const lastOf = (l: Lot) => l.received_at && l.received_at > l.updated_at ? l.received_at : l.updated_at;
+const rank = (s: LotStatus) => STAGES.indexOf(s);
 
-/** Id shown in lists: the PO number once issued, else the PR number. */
-export function displayId(o: Pick<Order, "prId" | "poId" | "status">): string {
-  return o.poId && o.status !== "pr" && o.status !== "approved" ? o.poId : o.prId;
-}
-
-/** The next stage in the pipeline, or null for closed / rejected. */
-export function nextStatus(s: Status): Status | null {
-  const i = STAGES.indexOf(s);
-  return i < 0 || i === STAGES.length - 1 ? null : STAGES[i + 1];
-}
-
-/** Only requests that are still open to a decision can be rejected / cancelled. */
-export function canReject(s: Status): boolean {
-  return s === "pr" || s === "approved" || s === "po";
-}
-
-export function rejectLabel(s: Status): string {
-  return s === "po" ? "Cancel" : "Reject";
-}
-
-function numPart(id: string): number {
-  const m = /-(\d+)$/.exec(id);
-  return m ? parseInt(m[1], 10) : 0;
-}
-
-function fmtId(prefix: "PR" | "PO", n: number): string {
-  return `${prefix}-${YEAR}-${String(n).padStart(4, "0")}`;
-}
-
-export function nextPrId(orders: Pick<Order, "prId">[]): string {
-  return fmtId("PR", orders.reduce((m, o) => Math.max(m, numPart(o.prId)), 0) + 1);
-}
-
-export function nextPoId(orders: Pick<Order, "poId">[]): string {
-  return fmtId("PO", orders.reduce((m, o) => Math.max(m, o.poId ? numPart(o.poId) : 0), 4400) + 1);
-}
-
-/** Move an order one stage forward (issuing a PO number when it reaches "PO issued"). Local only. */
-export function advance(orders: Order[], key: string, now: string): Order[] {
-  return orders.map((o) => {
-    if (o.key !== key) return o;
-    const next = nextStatus(o.status);
-    if (!next) return o;
-    return {
-      ...o,
-      status: next,
-      poId: next === "po" ? (o.poId ?? nextPoId(orders)) : o.poId,
-      history: [...o.history, { status: next, at: now }],
-    };
+/** Lots that pass the filters (part number / name come from `parts`). */
+export function filterLots(lots: readonly Lot[], f: OrdersFilter, parts: Map<string, Part>): Lot[] {
+  const words = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return lots.filter((l) => {
+    if (f.stage && l.status !== f.stage) return false;
+    if (f.supplier && (l.supplier ?? "") !== f.supplier) return false;
+    if (!words.length) return true;
+    const p = parts.get(l.part_id);
+    const hay = [l.lot_code, l.netsuite_po_ref, l.supplier, l.supplier_lot, p?.part_number, p?.name].join("\u0001").toLowerCase();
+    return words.every((w) => hay.includes(w));
   });
 }
 
-export function reject(orders: Order[], key: string, now: string): Order[] {
-  return orders.map((o) =>
-    o.key === key && canReject(o.status)
-      ? { ...o, status: "rejected" as const, history: [...o.history, { status: "rejected" as const, at: now }] }
-      : o,
-  );
+export function countStages(lots: readonly Lot[]): Record<LotStatus, number> {
+  const c = emptyCounts();
+  for (const l of lots) c[l.status] = (c[l.status] ?? 0) + 1;
+  return c;
 }
 
-export interface NewRequest {
-  vendor: string;
-  title: string;
-  requester: string;
-  needBy: string;
-  project: string;
-  lines: Line[];
-  notes?: string;
+/** POs with open work first (expected, received or quarantined lots), lots without a PO last, then by latest activity. */
+export function groupByPo(lots: readonly Lot[]): PoGroup[] {
+  const m = new Map<string, PoGroup>();
+  for (const l of lots) addLot(m, l);
+  const groups = [...m.values()];
+  for (const g of groups) g.lots.sort((a, b) => rank(a.status) - rank(b.status) || a.lot_code.localeCompare(b.lot_code, undefined, { numeric: true }));
+  return groups.sort(byAttention);
 }
 
-export function createRequest(orders: Order[], req: NewRequest, now: string): Order {
-  const prId = nextPrId(orders);
-  return {
-    key: prId,
-    prId,
-    title: req.title.trim(),
-    vendor: req.vendor.trim(),
-    requester: req.requester.trim(),
-    project: req.project.trim(),
-    needBy: req.needBy,
-    status: "pr",
-    lines: req.lines.map((l) => ({ ...l, part: l.part.trim(), desc: l.desc.trim() })),
-    history: [{ status: "pr", at: now }],
-    notes: req.notes?.trim() ?? "",
-  };
+function addLot(m: Map<string, PoGroup>, l: Lot) {
+  const key = poKey(l);
+  let g = m.get(key);
+  if (!g) m.set(key, (g = { key, po: key === NO_PO ? null : key, suppliers: [], lots: [], counts: emptyCounts(), qty: 0, lastAt: null }));
+  g.lots.push(l);
+  g.counts[l.status]++;
+  g.qty += Number(l.qty_received) || 0;
+  if (l.supplier && !g.suppliers.includes(l.supplier)) g.suppliers.push(l.supplier);
+  const at = lastOf(l);
+  if (!g.lastAt || at > g.lastAt) g.lastAt = at;
 }
 
-export type FormErrors = Partial<Record<"vendor" | "title" | "requester" | "needBy" | "lines", string>>;
+const byAttention = (a: PoGroup, b: PoGroup) =>
+  Number(isOpen(b)) - Number(isOpen(a)) || Number(!a.po) - Number(!b.po) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "") || a.key.localeCompare(b.key);
 
-export function validateRequest(req: NewRequest): FormErrors {
-  const e: FormErrors = {};
-  if (!req.vendor.trim()) e.vendor = "Vendor is required";
-  if (!req.title.trim()) e.title = "Title is required";
-  if (!req.requester.trim()) e.requester = "Requester is required";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(req.needBy)) e.needBy = "Need-by date is required";
-  const real = req.lines.filter((l) => l.part.trim() || l.desc.trim() || l.qty || l.unit);
-  if (real.length === 0) e.lines = "Add at least one line item";
-  else if (real.some((l) => !(l.part.trim() || l.desc.trim()) || !(l.qty > 0) || !(l.unit >= 0)))
-    e.lines = "Each line needs a part or description and a quantity above 0";
-  return e;
+export const isOpen = (g: PoGroup) => g.counts.expected + g.counts.received + g.counts.quarantined > 0;
+
+/** Header row per PO, then its lots unless collapsed. */
+export function flatten(groups: readonly PoGroup[], collapsed: ReadonlySet<string>): OrdersRow[] {
+  const out: OrdersRow[] = [];
+  for (const g of groups) {
+    out.push({ kind: "po", key: `po:${g.key}`, group: g });
+    if (!collapsed.has(g.key)) for (const lot of g.lots) out.push({ kind: "lot", key: lot.id, lot, group: g });
+  }
+  return out;
 }
 
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-export const fmtUsd = (n: number) => usd.format(n);
-const usd0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-export const fmtUsdShort = (n: number) => usd0.format(n);
+export const suppliersOf = (lots: readonly Lot[]) => [...new Set(lots.map((l) => l.supplier).filter((s): s is string => !!s))].sort();
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "2026-10-03" or an ISO timestamp -> "Oct 3, 2026". Timezone-independent. */
-export function fmtDate(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!m) return iso;
-  return `${MONTHS[parseInt(m[2], 10) - 1]} ${parseInt(m[3], 10)}, ${m[1]}`;
-}
-export function fmtStamp(iso: string): string {
-  const m = /T(\d{2}):(\d{2})/.exec(iso);
-  return m ? `${fmtDate(iso)} ${m[1]}:${m[2]}` : fmtDate(iso);
+// ---------- writes ----------
+
+export interface ReceiveInput {
+  qty: number;
+  locationId: string;
+  note: string;
 }
 
-export type SortKey = "id" | "title" | "vendor" | "amount" | "requester" | "needBy" | "status";
-
-export function sortOrders(list: Order[], key: SortKey, dir: 1 | -1): Order[] {
-  const val = (o: Order): string | number => {
-    switch (key) {
-      case "id": return numPart(o.prId);
-      case "title": return o.title.toLowerCase();
-      case "vendor": return o.vendor.toLowerCase();
-      case "amount": return orderTotal(o.lines);
-      case "requester": return o.requester.toLowerCase();
-      case "needBy": return o.needBy;
-      case "status": return ALL_STATUSES.indexOf(o.status);
-    }
-  };
-  return [...list].sort((a, b) => {
-    const x = val(a), y = val(b);
-    const c = x < y ? -1 : x > y ? 1 : 0;
-    return (c || numPart(a.prId) - numPart(b.prId)) * (c ? dir : 1);
-  });
+/** Where a lot is usually received: a bin (or warehouse) already holding this part, else the first bin. */
+export function defaultReceiveLocation(lot: Lot, levels: readonly StockLevel[], locations: readonly Location[]): string {
+  const stocking = new Set(["bin", "warehouse"]);
+  const kindOf = new Map(locations.map((l) => [l.id, l.kind]));
+  const held = levels.find((l) => l.part_id === lot.part_id && Number(l.qty) > 0 && stocking.has(kindOf.get(l.location_id) ?? ""));
+  if (held) return held.location_id;
+  return (locations.find((l) => l.kind === "bin") ?? locations.find((l) => l.kind === "warehouse") ?? locations[0])?.id ?? "";
 }
 
-export function matchesQuery(o: Order, q: string): boolean {
-  const s = q.trim().toLowerCase();
-  if (!s) return true;
-  const hay = [o.prId, o.poId ?? "", o.title, o.vendor, o.requester, o.project, ...o.lines.flatMap((l) => [l.part, l.desc])]
-    .join(" ")
-    .toLowerCase();
-  return s.split(/\s+/).every((t) => hay.includes(t));
+/** Locations a lot can be received into: bins and warehouses first. */
+export function receiveLocations(locations: readonly Location[]): Location[] {
+  const order: Record<string, number> = { bin: 0, warehouse: 1, station: 2, site: 3, vehicle: 4 };
+  return [...locations].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || a.code.localeCompare(b.code));
 }
 
-export function stageSummary(orders: Order[]): { status: Status; count: number; total: number }[] {
-  return ALL_STATUSES.map((status) => {
-    const xs = orders.filter((o) => o.status === status);
-    return { status, count: xs.length, total: orderTotal(xs.flatMap((o) => o.lines)) };
-  });
+export interface WriteSpec {
+  method: "POST" | "PATCH";
+  path: string;
+  body: Record<string, unknown>;
+  lot?: Lot;
+}
+
+/** A receipt: the receive stock move, the status, then received_at / qty_received on the lot. */
+export function receiveWrites(lot: Lot, r: ReceiveInput, moveId: string, now: string): WriteSpec[] {
+  const ref = lot.netsuite_po_ref || lot.lot_code;
+  const received: Lot = { ...lot, status: "received", received_at: now, qty_received: r.qty, updated_at: now };
+  return [
+    { method: "POST", path: "/stock-moves", body: { id: moveId, kind: "receive", lot_id: lot.id, qty: r.qty, to_location_id: r.locationId, reference: ref, occurred_at: now } },
+    { method: "POST", path: `/lots/${lot.id}/status`, body: { status: "received", note: r.note || null }, lot: received },
+    { method: "PATCH", path: `/lots/${lot.id}`, body: { received_at: now, qty_received: r.qty }, lot: received },
+  ];
+}
+
+export function statusWrite(lot: Lot, status: LotStatus, note: string, now: string): WriteSpec {
+  return { method: "POST", path: `/lots/${lot.id}/status`, body: { status, note: note || null }, lot: { ...lot, status, updated_at: now } };
+}
+
+export function parseReceiveQty(raw: string): number | null {
+  const n = Number(raw.replace(/,/g, "").trim());
+  return raw.trim() && Number.isFinite(n) && n > 0 ? Math.round(n * 1000) / 1000 : null;
+}
+
+// ---------- export ----------
+
+const HEAD = ["PO ref", "Lot", "Part no.", "Part", "Supplier", "Supplier lot", "Qty", "Received at", "Stage"];
+export const EXPORT_WIDTHS = [110, 140, 140, 240, 160, 120, 70, 140, 90];
+
+export function toTable(lots: readonly Lot[], parts: Map<string, Part>): (string | number)[][] {
+  return [HEAD, ...lots.map((l) => lotLine(l, parts.get(l.part_id)))];
+}
+
+const txt = (v: string | null | undefined) => v ?? "";
+
+function lotLine(l: Lot, p: Part | undefined): (string | number)[] {
+  const qty = Number(l.qty_received) || 0;
+  return [txt(l.netsuite_po_ref), l.lot_code, txt(p?.part_number), txt(p?.name), txt(l.supplier), txt(l.supplier_lot), qty, txt(l.received_at), STAGE_LABEL[l.status] ?? l.status];
 }

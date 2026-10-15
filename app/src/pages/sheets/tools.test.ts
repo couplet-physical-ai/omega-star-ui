@@ -49,9 +49,7 @@ import type { Session, Tab } from "../../omega/types";
 import type { WorkbookDoc } from "./workbook/model";
 import { mirror, setDataBackend } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
-import { inventoryMirror } from "./live/fixtures";
-import { sampleOrders } from "./orders/sample";
-import type { Order } from "./orders/model";
+import { inventoryMirror, ordersMirror } from "./live/fixtures";
 
 const tab = (id: string, kind: string): Tab => ({ id, page: { kind }, title: kind, parent: null, createdAt: "", lastSeen: "" });
 
@@ -360,77 +358,77 @@ describe("inventory tools", () => {
 
 describe("orders tools", () => {
   const po = tab("t-po", "procurement.orders");
+  let fake: FakeData;
+  beforeEach(() => {
+    mirror.dispose();
+    fake = fakeData({ status: signedInStatus(), mirror: ordersMirror() });
+    fake.onWrite = (method, path, body) => (method === "POST" && path === "/lots" ? { ...(body as object), lot_code: "LOT-000042-C" } : null);
+    setDataBackend(fake);
+  });
+  afterEach(() => {
+    mirror.dispose();
+    setDataBackend(null);
+  });
+  const writes = () => fake.calls.filter((c) => c.method !== "GET");
 
-  it("orders_list and orders_get read the sample", async () => {
+  it("orders_list groups lots by NetSuite PO, open work first", async () => {
     const { ctx } = fakeCtx([po]);
-    const sample = sampleOrders();
     const r = await run("orders_list", {}, ctx);
-    expect(r.total).toBe(sample.length);
-    expect(r.rows[0]).toHaveProperty("id");
-    expect(r.rows[0]).toHaveProperty("lines");
-    const pending = await run("orders_list", { status: "pr", limit: 500 }, ctx);
-    for (const o of pending.rows) expect(o.status).toBe("pr");
-    const g = await run("orders_get", { id: sample[0].prId.toLowerCase() }, ctx);
-    expect(g.order.prId).toBe(sample[0].prId);
-    expect(g.order.lines[0]).toHaveProperty("total");
-    await expect(run("orders_get", { id: "PR-1999-0001" }, ctx)).rejects.toThrow(/No request/);
+    expect(r.total).toBe(4);
+    expect(r.rows.map((x: { po: string | null }) => x.po)).toEqual(["PO-1001", "PO-1002", "PO-1003", null]);
+    expect(r.rows[0]).toMatchObject({ suppliers: ["Lumen Optics"], lots: 2, qty: 48 });
+    const q = await run("orders_list", { status: "quarantined" }, ctx);
+    expect(q.rows).toEqual([expect.objectContaining({ po: "PO-1002", lots: 1, suppliers: ["Fastenal"] })]);
+    const s = await run("orders_list", { supplier: "lumen optics" }, ctx);
+    expect(s.rows.map((x: { po: string | null }) => x.po).sort()).toEqual(["PO-1001", null].sort());
     await expect(run("orders_list", { status: "lost" }, ctx)).rejects.toThrow(/status must be one of/);
   });
 
-  it("orders_create validates like the form and saves a new PR", async () => {
+  it("orders_get reads a PO or a lot", async () => {
     const { ctx } = fakeCtx([po]);
-    await expect(run("orders_create", { vendor: "", title: "x", requester: "y", needBy: "2026-11-01", lines: [{ part: "A", qty: 1 }] }, ctx)).rejects.toThrow(
-      /Vendor is required/,
-    );
-    await expect(run("orders_create", { vendor: "V", title: "x", requester: "y", needBy: "soon", lines: [{ part: "A", qty: 1 }] }, ctx)).rejects.toThrow(
-      /Need-by date/,
-    );
-    await expect(run("orders_create", { vendor: "V", title: "x", requester: "y", needBy: "2026-11-01", lines: [{ part: "A", qty: 0 }] }, ctx)).rejects.toThrow(
-      /quantity above 0/,
-    );
-    const r = await run(
-      "orders_create",
-      {
-        vendor: " Fresnel Optics Co. ",
-        title: "Lens panels",
-        requester: "J. Ortiz",
-        needBy: "2026-11-01",
-        project: "Hondo phase 2",
-        lines: [
-          { part: "HV11-LENS-040", desc: "Lens panel", qty: 40, unitCost: 212 },
-          { desc: "Freight", qty: 1, unit: 450 },
-        ],
-        notes: "rush",
-      },
-      ctx,
-    );
-    const sample = sampleOrders();
-    expect(r.order).toMatchObject({ status: "pr", vendor: "Fresnel Optics Co.", total: 40 * 212 + 450, notes: "rush" });
-    expect(r.order.prId).toMatch(/^PR-2026-\d{4}$/);
-    expect(sample.some((o) => o.prId === r.order.prId)).toBe(false);
-    const saved = mem.data.get("procurement.orders/t-po") as Order[];
-    expect(saved).toHaveLength(sample.length + 1);
-    expect(mem.sets).toEqual([{ key: "procurement.orders/t-po", origin: "tool" }]);
+    const g = await run("orders_get", { id: "po-1001" }, ctx);
+    expect(g.order).toMatchObject({ po: "PO-1001", lots: 2, stages: expect.objectContaining({ expected: 1, received: 1 }) });
+    expect(g.order.lotList.map((l: { lot: string; next: string[] }) => [l.lot, l.next])).toEqual([
+      ["LOT-A1", ["receive"]],
+      ["LOT-A2", ["release", "quarantine"]],
+    ]);
+    const l = await run("orders_get", { id: "lot-b2" }, ctx);
+    expect(l).toMatchObject({ po: "PO-1002", lot: { lot: "LOT-B2", part: "HW-BOLT-M8", status: "quarantined" } });
+    await expect(run("orders_get", { id: "PO-9" }, ctx)).rejects.toThrow(/No PO or lot PO-9/);
   });
 
-  it("orders_set_status allows only the model's transitions", async () => {
+  it("orders_create registers an expected lot against a PO", async () => {
     const { ctx } = fakeCtx([po]);
-    const c = await run("orders_create", { vendor: "V", title: "T", requester: "R", needBy: "2026-11-01", lines: [{ part: "P", qty: 2, unit: 5 }] }, ctx);
-    const id = c.order.prId;
-    expect(c.order.next).toEqual(["approved", "rejected"]);
-    await expect(run("orders_set_status", { id, status: "received" }, ctx)).rejects.toThrow(/can go to approved \(Approved\) or rejected/);
-    const a = await run("orders_set_status", { id, status: "approved" }, ctx);
-    expect(a.order.status).toBe("approved");
-    const p = await run("orders_set_status", { id, status: "PO issued" }, ctx);
-    expect(p.order.status).toBe("po");
-    expect(p.order.id).toMatch(/^PO-2026-\d{4}$/);
-    expect(p.order.history.map((h: { status: string }) => h.status)).toEqual(["pr", "approved", "po"]);
-    // Found by its PO number now.
-    const same = await run("orders_set_status", { id: p.order.id, status: "po" }, ctx);
-    expect(same.unchanged).toBe(true);
-    const x = await run("orders_set_status", { id: p.order.id, status: "cancelled" }, ctx);
-    expect(x.order.status).toBe("rejected");
-    await expect(run("orders_set_status", { id, status: "approved" }, ctx)).rejects.toThrow(/nothing further/);
+    await expect(run("orders_create", { po: "PO-7", part: "NOPE", qty: 1 }, ctx)).rejects.toThrow(/Unknown part: NOPE/);
+    await expect(run("orders_create", { po: "PO-7", part: "P3-LENS-01", qty: 0 }, ctx)).rejects.toThrow(/above 0/);
+    const r = await run("orders_create", { po: "PO-7", part: "p3-lens-01", qty: 30, supplier: "Lumen Optics" }, ctx);
+    expect(writes()).toEqual([expect.objectContaining({ method: "POST", path: "/lots" })]);
+    expect(writes()[0].body).toMatchObject({ part_id: "p-lens", netsuite_po_ref: "PO-7", qty_received: 30, status: "expected", supplier: "Lumen Optics", lot_code: null });
+    expect(r.lot).toMatchObject({ lot: "LOT-000042-C", po: "PO-7", status: "expected", next: ["receive"] });
+  });
+
+  it("orders_set_status receives (move, status, patch), releases and quarantines", async () => {
+    const { ctx } = fakeCtx([po]);
+    const r = await run("orders_set_status", { id: "LOT-A1", status: "receive", qty: 38, location: "A-02", note: "2 short" }, ctx);
+    expect(r).toMatchObject({ writes: 3, lot: { status: "received", qty: 38 } });
+    const [move, status, patch] = writes();
+    expect(move).toMatchObject({ method: "POST", path: "/stock-moves", body: { kind: "receive", lot_id: "l1", qty: 38, to_location_id: "L-a2", reference: "PO-1001" } });
+    expect(status).toMatchObject({ method: "POST", path: "/lots/l1/status", body: { status: "received", note: "2 short" } });
+    expect(patch).toMatchObject({ method: "PATCH", path: "/lots/l1", body: { qty_received: 38 } });
+    await run("orders_set_status", { id: "LOT-A2", status: "quarantine", note: "cracked" }, ctx);
+    expect(writes().at(-1)).toMatchObject({ path: "/lots/l2/status", body: { status: "quarantined", note: "cracked" } });
+    await expect(run("orders_set_status", { id: "LOT-C1", status: "release" }, ctx)).rejects.toThrow(/LOT-C1 is expected; it can receive/);
+    await expect(run("orders_set_status", { id: "LOT-B1", status: "lost" }, ctx)).rejects.toThrow(/receive, release or quarantine/);
+  });
+
+  it("a failed step says which one and rolls back", async () => {
+    fake.onWrite = (_m, path) => {
+      if (path.endsWith("/status")) throw new Error("conflict");
+      return null;
+    };
+    const { ctx } = fakeCtx([po]);
+    await expect(run("orders_set_status", { id: "LOT-A1", status: "receive" }, ctx)).rejects.toThrow(/Step 2 of 3 \(POST \/lots\/l1\/status\) failed: conflict/);
+    expect(mirror.row("lots", "l1")).toMatchObject({ status: "expected" });
   });
 });
 
@@ -474,12 +472,19 @@ describe("open pages reload when a tool writes", () => {
     setDataBackend(null);
   });
 
-  it("Purchase orders reload", async () => {
+  it("Inbound & receiving shows a tool's status change at once", async () => {
+    mirror.dispose();
+    const fake = fakeData({ status: signedInStatus(), mirror: ordersMirror() });
+    fake.onWrite = () => new Promise(() => {});
+    setDataBackend(fake);
     const po = tab("t-po", "procurement.orders");
     const { ctx } = fakeCtx([po]);
     render(createElement(OrdersPage, props(po)));
-    await screen.findByText("Purchase orders");
-    await run("orders_create", { vendor: "V", title: "Agent-made request", requester: "R", needBy: "2026-11-01", lines: [{ part: "P", qty: 1, unit: 1 }] }, ctx);
-    await screen.findByText("Agent-made request");
+    const grid = await screen.findByRole("grid", { name: "Inbound lots" });
+    await waitFor(() => expect(grid.querySelector('[data-key="l2"]')!.textContent).toContain("Received"));
+    void run("orders_set_status", { id: "LOT-A2", status: "release" }, ctx);
+    await waitFor(() => expect(grid.querySelector('[data-key="l2"]')!.textContent).toContain("Released"));
+    mirror.dispose();
+    setDataBackend(null);
   });
 });

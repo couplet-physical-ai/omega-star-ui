@@ -1,7 +1,7 @@
 // Page tools for the spreadsheet-style pages: the Manufacturing sheet (mfg.sheet), Inventory
-// (inventory.sheet) and Purchase orders (procurement.orders). They work on each tab's stored
-// data ("<kind>/<tab id>"), with the same sample fallback the page shows when nothing is
-// stored, and reuse the pages' own model helpers so results match what the person sees.
+// (inventory.sheet) and Inbound & receiving (procurement.orders). Inventory and Inbound read
+// and write Omegastar (the local mirror plus server writes) as their pages do; the
+// Manufacturing workbook is stored per tab ("mfg.sheet/<tab id>") and also shows live tabs.
 //
 // Each page's tools live in its own module (mfgTools, inventoryTools, ordersTools; shared
 // helpers in toolKit); this file keeps the combined list and order the MCP pins expect.
