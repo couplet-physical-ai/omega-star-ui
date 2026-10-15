@@ -91,6 +91,7 @@ function tuesdayUpdate(s: SiteItem, args: Record<string, unknown>): WriteReq | n
   const status = oneOf(args.status, "status", TUESDAY_STATUSES);
   const owner = optStr(args.owner_email, "owner_email");
   const due = optDay(args.due, "due");
+  if (due === null) throw new Error("due cannot be cleared from Omegastar; give a date or clear it in Tuesday");
   const patch = { ...(status && { status }), ...(owner !== undefined && { owner_email: owner }), ...(due !== undefined && { end_date: due }) };
   return Object.keys(patch).length ? tuesdayPatch(s, patch) : null;
 }
@@ -216,7 +217,7 @@ export const opsTools: PageTool[] = [
     name: "ops_update",
     description:
       "Changes one card. Faults and NCRs: title, severity, description (PATCH). Tuesday items: status (not_started, in_progress, blocked, done), " +
-      'owner_email, due ("YYYY-MM-DD", "" to clear), as the signed-in person. Returns {ok, card, result}.',
+      'owner_email, due ("YYYY-MM-DD"), as the signed-in person. Returns {ok, card, result}.',
     inputSchema: {
       type: "object",
       properties: {
@@ -227,7 +228,7 @@ export const opsTools: PageTool[] = [
         description: { type: "string" },
         status: { type: "string", enum: TUESDAY_STATUSES, description: "Tuesday items only." },
         owner_email: { type: "string", description: "Tuesday items only." },
-        due: { type: "string", description: 'Tuesday items only: "YYYY-MM-DD" or "" to clear.' },
+        due: { type: "string", description: 'Tuesday items only: "YYYY-MM-DD".' },
       },
       required: ["id"],
       additionalProperties: false,

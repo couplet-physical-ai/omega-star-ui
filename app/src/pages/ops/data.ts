@@ -13,6 +13,7 @@ export function useOpsInput(sample: boolean): SampleInput {
   const installed = useTable("installed_assets");
   const commissionings = useTable("commissionings");
   const emsLinks = useTable("ems_links");
+  const fls = useTable("functional_locations");
   const links = useTable("tuesday_links");
   const people = useTable("people");
   const agents = useTable("agents");
@@ -20,8 +21,8 @@ export function useOpsInput(sample: boolean): SampleInput {
     () =>
       sample
         ? sampleInput()
-        : { sites, faults, ncrs, installed, commissionings, emsLinks, links: links as unknown as LinkRow[], people, agents },
-    [sample, sites, faults, ncrs, installed, commissionings, emsLinks, links, people, agents],
+        : { sites, faults, ncrs, installed, commissionings, emsLinks, fls, links: links as unknown as LinkRow[], people, agents },
+    [sample, sites, faults, ncrs, installed, commissionings, emsLinks, fls, links, people, agents],
   );
 }
 

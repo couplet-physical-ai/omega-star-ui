@@ -91,12 +91,13 @@ describe("ops_move and ops_update", () => {
 
   it("patches faults and Tuesday items", async () => {
     await run("ops_update", { id: "f1", severity: "critical" });
-    await run("ops_update", { id: "node:7", due: "", owner_email: "bob@exowatt.com" });
+    await run("ops_update", { id: "node:7", due: "2026-11-01", owner_email: "bob@exowatt.com" });
     expect(writes().map((w) => [w.path, w.body])).toEqual([
       ["/faults/f1", { severity: "critical" }],
-      ["/tuesday/items/node/7", { owner_email: "bob@exowatt.com", end_date: null }],
+      ["/tuesday/items/node/7", { owner_email: "bob@exowatt.com", end_date: "2026-11-01" }],
     ]);
     await expect(run("ops_update", { id: "f1" })).rejects.toThrow(/nothing to change/);
+    await expect(run("ops_update", { id: "node:7", due: "" })).rejects.toThrow(/cannot be cleared/);
   });
 });
 

@@ -1,7 +1,7 @@
 // Made-up rows for "Continue without data": only shown signed out, always labelled "Sample".
 // Dates are relative to `now` so the board and the timeline always have something current.
 
-import type { Commissioning, EmsLink, Fault, InstalledAsset, Ncr, Site } from "../../omega/data";
+import type { Commissioning, EmsLink, Fault, FunctionalLocation, InstalledAsset, Ncr, Site } from "../../omega/data";
 import type { OpsInput } from "./board";
 import type { LinkRow, TuesdayItem } from "./tuesday";
 
@@ -11,6 +11,7 @@ const WHO = { person_id: null, agent_id: null };
 
 export interface SampleInput extends OpsInput {
   emsLinks: readonly EmsLink[];
+  fls: readonly FunctionalLocation[];
 }
 
 const iso = (now: number, days: number) => new Date(now + days * DAY).toISOString();
@@ -47,7 +48,7 @@ export function sampleInput(now: number = Date.now()): SampleInput {
     ...WHO, id: "sample-ia-1", functional_location_id: "sample-fl-1", site_id: a, serial_id: "sample-serial-1", valid_from: iso(now, -40), valid_to: null, note: "", recorded_at: iso(now, -40),
   };
   const comm: Commissioning = {
-    ...STAMP, created_at: iso(now, -35), id: "sample-comm-1", serial_id: "sample-serial-1", site_id: a, functional_location_id: null, ems_link_id: "sample-ems-1",
+    ...STAMP, created_at: iso(now, -35), id: "sample-comm-1", serial_id: "sample-serial-1", site_id: a, functional_location_id: "sample-fl-1", ems_link_id: "sample-ems-1",
     checklist: [], status: "complete", completed_at: iso(now, -28),
   };
   const ems: EmsLink = { ...STAMP, ...WHO, created_at: iso(now, -27), id: "sample-ems-1", serial_id: "sample-serial-1", ems_site_id: "sample", ems_system_id: "p3-01", tag_map: {}, active: true };
@@ -62,6 +63,7 @@ export function sampleInput(now: number = Date.now()): SampleInput {
     installed: [installed],
     commissionings: [comm],
     emsLinks: [ems],
+    fls: [{ ...STAMP, id: "sample-fl-1", site_id: a, code: "P3-01", name: "Sample pad 1", kind: "pad", parent_id: null }],
     links: [
       link("sample-link-1", ["site", a], { id: 1, title: "Hive lens cleaning (sample)", end_date: day(now, 3) }),
       link("sample-link-2", ["site", a], { id: 2, title: "Monthly receiver inspection (sample)", end_date: day(now, -2), status: "in_progress" }),

@@ -420,7 +420,7 @@ function ncrReq(r: Ncr, a: ActionId, x: ActionExtra, nowIso: string): WriteReq {
 }
 
 /** PATCH a Tuesday node as the signed-in person; every link row's snapshot follows at once. */
-export function tuesdayPatch(s: SiteItem, patch: { status?: TuesdayStatus; owner_email?: string; end_date?: string | null }): WriteReq {
+export function tuesdayPatch(s: SiteItem, patch: { status?: TuesdayStatus; owner_email?: string; end_date?: string }): WriteReq {
   if (s.item.kind !== "node") throw new Error("Only Tuesday store items (nodes) can be changed from Omegastar");
   const optimistic = s.links.map((l) => ({ type: "tuesday_links" as const, row: patchSnapshot(l, patch) }));
   return { method: "PATCH", path: `/tuesday/items/node/${s.item.id}`, body: patch, optimistic };

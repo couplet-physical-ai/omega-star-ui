@@ -22,6 +22,7 @@ export async function readInput(): Promise<SampleInput> {
     installed: rows("installed_assets"),
     commissionings: rows("commissionings"),
     emsLinks: rows<EmsLink>("ems_links"),
+    fls: rows("functional_locations"),
     links: rows<LinkRow>("tuesday_links"),
     people: rows("people"),
     agents: rows("agents"),
