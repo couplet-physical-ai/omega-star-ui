@@ -189,11 +189,12 @@ describe("AgentPane", () => {
   it("picks a model tier from the header menu", async () => {
     h.state = { ...EMPTY_STATE, ready: true };
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Model: Sonnet" }));
-    expect(screen.getByText("Sends sonnet · gateway")).toBeTruthy();
+    // Opus is the default tier.
+    fireEvent.click(screen.getByRole("button", { name: "Model: Opus" }));
+    expect(screen.getByText("Sends opus · gateway")).toBeTruthy();
     expect(screen.queryByText("Key from Omegastar")).toBeNull();
-    fireEvent.click(screen.getByRole("menuitemradio", { name: /Opus/ }));
-    expect(agentApi.setSettings).toHaveBeenCalledWith({ agent: { model: "opus" } });
-    expect(screen.getByRole("button", { name: "Model: Opus" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Sonnet/ }));
+    expect(agentApi.setSettings).toHaveBeenCalledWith({ agent: { model: "sonnet" } });
+    expect(screen.getByRole("button", { name: "Model: Sonnet" })).toBeTruthy();
   });
 });

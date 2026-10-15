@@ -434,7 +434,7 @@ impl Default for Settings {
             },
             agent: AgentSettings {
                 lane: Lane::Gateway,
-                model: ModelTier::Sonnet,
+                model: ModelTier::Opus,
                 model_names: ModelNames {
                     gateway: names("haiku", "sonnet", "opus"),
                     anthropic: names("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"),

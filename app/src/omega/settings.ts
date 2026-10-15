@@ -147,7 +147,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   agent: {
     lane: "gateway",
-    model: "sonnet",
+    model: "opus",
     modelNames: {
       gateway: { haiku: "haiku", sonnet: "sonnet", opus: "opus" },
       anthropic: { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" },
