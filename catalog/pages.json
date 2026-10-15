@@ -12,6 +12,8 @@
     { "kind": "emu.twin", "title": "EMU site twin", "icon": "map", "description": "Project EMU's browser client: the site twin, drawn on this machine's GPU.", "spaces": ["deployment", "operations"], "params": { "url": "http://127.0.0.1:8810/" } },
     { "kind": "emu.global", "title": "EMU Global", "icon": "globe", "description": "The fleet twin across sites.", "spaces": ["operations"], "params": { "url": "https://cloud-ems.dev.example.internal/emu" } },
     { "kind": "ops.board", "title": "O&M board", "icon": "wrench", "description": "Recurring operations work by site: lens cleaning, inspections, repairs.", "spaces": ["operations"] },
+    { "kind": "os.entity", "title": "Record", "icon": "package", "description": "One Omegastar record (part, revision, serial, lot, site, installed asset, NCR, fault, work order, commissioning, location or person) with its relations, linked Tuesday items and recent activity. Params: type, id.", "spaces": ["procurement", "manufacturing", "deployment", "operations"] },
+    { "kind": "tuesday.mine", "title": "My Tuesday", "icon": "list-ordered", "description": "Your Tuesday items by due date with the Omegastar records they track, and your Tuesday inbox.", "spaces": ["procurement", "manufacturing", "deployment", "operations"] },
     { "kind": "app", "title": "Internal app", "icon": "app-window", "description": "An internal web app in a tab, signed in per space.", "spaces": ["*"] }
   ],
   "apps": [
