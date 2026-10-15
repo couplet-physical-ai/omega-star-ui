@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/app.css";
+import { probeDevProxy } from "./omega/connect";
 import { App } from "./shell/App";
 
 // Pages handle their own context menus; everywhere else the webview's default menu is noise.
@@ -9,8 +10,11 @@ addEventListener("contextmenu", (e) => {
   if (!t.closest("input, textarea, [contenteditable], .page")) e.preventDefault();
 });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// On the dev server, find out first whether its proxy is on (pages read it while they render).
+void probeDevProxy().finally(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

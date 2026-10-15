@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { PageProps } from "../types";
 import { isDesktop } from "../../omega";
+import { devProxy } from "../../omega/connect";
 import { debounce, store } from "../../omega/store";
 import { useSettings } from "../../shell/agent/store";
 import LiveBoard from "./LiveBoard";
@@ -55,7 +56,7 @@ type Editing = { card: OpsCard; isNew: boolean } | null;
 /** Omegastar's faults and work orders once Settings › Connections has it, else the tab's own board. */
 export default function OpsBoard(props: PageProps) {
   const [settings] = useSettings();
-  if (!isDesktop && settings?.commission.mode !== "live") return <StoredBoard {...props} />;
+  if (!isDesktop && !devProxy() && settings?.commission.mode !== "live") return <StoredBoard {...props} />;
   if (!settings)
     return (
       <div className="page ops-board">

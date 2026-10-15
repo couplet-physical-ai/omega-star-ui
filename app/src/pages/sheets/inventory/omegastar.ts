@@ -4,7 +4,7 @@
 // quantity is recorded as an `adjust` stock move (a cycle count), never written over the number.
 
 import { isDesktop } from "../../../omega";
-import { asConnectError, request, type ConnectError, type Method, type Reply } from "../../../omega/connect";
+import { asConnectError, devProxy, request, type ConnectError, type Method, type Reply } from "../../../omega/connect";
 import type { Settings } from "../../../omega/settings";
 import { listItems, nextCursor } from "../../commission/contract";
 import type { Item } from "./data";
@@ -19,6 +19,8 @@ export const omegastarCall: Call = (method, path, body) => request("omegastar", 
 
 /** What live inventory still needs (empty = ready). */
 export function omegastarGaps(s: Settings | null): string[] {
+  // The dev server's proxy holds the URL and key (a browser on the devbox, OMEGA_DEV_PROXY=1).
+  if (devProxy()?.omegastar) return [];
   if (!s) return ["settings"];
   const gaps: string[] = [];
   if (!isDesktop) gaps.push("the desktop app");
@@ -36,6 +38,8 @@ export function inventorySource(s: Settings | null): InventorySource {
 }
 
 export function omegastarHost(s: Settings | null): string {
+  const d = devProxy();
+  if (d?.omegastar) return `${d.omegastar} (dev proxy)`;
   const url = s?.omegastar.url ?? "";
   try {
     return new URL(url).host;
