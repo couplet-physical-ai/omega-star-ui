@@ -68,6 +68,15 @@ pub enum TextSize {
     Large,
 }
 
+/// The chrome around the page (sidebar, top row, gutters): a dark galactic ground with
+/// blueprint lines in Raycast's red and black, or the space's own colour wash.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Chrome {
+    Galactic,
+    Space,
+}
+
 /// How round corners are drawn (rows, the page sheet, controls).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -134,6 +143,7 @@ pub struct Appearance {
     pub glass_tint: u32,
     pub text_size: TextSize,
     pub corners: Corners,
+    pub chrome: Chrome,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -340,6 +350,7 @@ impl Default for Settings {
                 glass_tint: 50,
                 text_size: TextSize::Default,
                 corners: Corners::Default,
+                chrome: Chrome::Galactic,
             },
             agent: AgentSettings {
                 lane: Lane::Gateway,
@@ -429,6 +440,7 @@ pub fn patch_schema() -> Value {
                 "glassTint": int(0, 100, "With glass: how much of the tinted ground lies over the blur, 0 (clearest) to 100 (nearly solid)."),
                 "textSize": enum_of(&["small", "default", "large"], "Text size across the shell and pages."),
                 "corners": enum_of(&["square", "default", "round"], "How round corners are drawn."),
+                "chrome": enum_of(&["galactic", "space"], "The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or space (the space's colour wash)."),
             }), "How the window looks."),
             "agent": object(json!({
                 "lane": enum_of(&["gateway", "anthropic", "cloud"], "Where model access comes from: the LiteLLM gateway, an Anthropic API key, or Copper Cloud."),
@@ -790,7 +802,7 @@ mod tests {
         assert_eq!(
             v["appearance"],
             json!({"theme": "system", "density": "comfortable", "reduceMotion": false, "sidebarWidth": 248,
-                   "tint": 50, "tone": 0, "grain": 0, "glass": true, "glassTint": 50, "textSize": "default", "corners": "default"})
+                   "tint": 50, "tone": 0, "grain": 0, "glass": true, "glassTint": 50, "textSize": "default", "corners": "default", "chrome": "galactic"})
         );
         assert_eq!(v["updates"], json!({"autoCheck": true, "intervalHours": 6}));
         assert_eq!(v["agent"]["modelNames"]["anthropic"]["opus"], "claude-opus-5-5");

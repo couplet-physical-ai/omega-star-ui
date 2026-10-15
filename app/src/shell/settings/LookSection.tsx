@@ -34,6 +34,9 @@ export function LookSection() {
       </Card>
 
       <Card title="Window">
+        <Line title="Chrome" sub="Around the page: galactic (Raycast black and red, blueprint lines) or the space's own colour">
+          <Seg label="Chrome" value={look.chrome} options={[["galactic", "Galactic"], ["space", "Space colour"]]} onChange={(chrome) => setAppearance({ chrome })} />
+        </Line>
         <Line
           title="Glass"
           sub={canGlass ? "A translucent, blurred window behind the sidebar and toolbar; the page stays solid" : "A translucent, blurred window — on macOS, in the desktop app"}
