@@ -94,7 +94,7 @@ function EmptyStage({ space, actions }: { space: Space; actions: Actions }) {
   return (
     <div className="stage-empty">
       <div className="stage-empty-inner">
-        <img className="stage-mark" src={asset("/brand/mark-192.png")} alt="" width={44} height={44} draggable={false} />
+        <img className="stage-mark" src={asset("/brand/logo-mark.svg")} alt="" width={52} height={51} draggable={false} />
         <h2>Nothing open in {space.name}</h2>
         <p>Open one of our pages or an internal app as a tab in this space.</p>
         <button className="btn primary" onClick={() => actions.palette("open")}>

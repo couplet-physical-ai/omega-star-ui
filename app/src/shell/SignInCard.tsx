@@ -48,7 +48,7 @@ export function SignInCard({ compact = false, title = "Sign in to Omegastar", le
 
   return (
     <div className={`os-signin${compact ? " compact" : ""}`} role="group" aria-label="Sign in to Omegastar">
-      {!compact && <img className="os-signin-mark" src={asset("/brand/mark-192.png")} alt="" draggable={false} />}
+      {!compact && <img className="os-signin-mark" src={asset("/brand/logo-tile.svg")} alt="" draggable={false} />}
       {!compact && <h2>{title}</h2>}
       {lead ?? (
         <p className="muted">
