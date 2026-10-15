@@ -1,0 +1,176 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearQueries, mirror, OsError, setDataBackend, type OsMirror, type QueryParams } from "../../omega/data";
+import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
+import type { TuesdayLinkRow, TuesdayStatus } from "../../omega/tuesday";
+import type { PageProps } from "../types";
+import EntityPage from "./EntityPage";
+import { mergeHits, resetSearchIndex, searchLocal } from "./search";
+import { canonicalUrl } from "./kinds";
+
+const SERIAL = "01a0e827-8820-798d-a6cc-dea10aac7eb2";
+const stamp = { created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-14T10:00:00Z" };
+const ENT: OsMirror["entities"] = {
+  parts: [{ id: "p1", part_number: "P3", name: "P3 power unit", part_class: "assembly", trace_level: "serial", attrs: {}, ...stamp } as never],
+  part_revisions: [{ id: "r1", part_id: "p1", rev: "B", status: "released", released_at: "2026-09-01T00:00:00Z", ...stamp } as never],
+  bom_lines: [],
+  lots: [{ id: "lot1", lot_code: "LOT-2026-0917", part_id: "p1", supplier: "Acme", status: "released", qty_received: 40, attrs: {}, ...stamp } as never],
+  sites: [{ id: "s1", code: "SITE-ALPINE", name: "Alpine", status: "operating", ems_site_id: "site-0057", ...stamp } as never],
+  ncrs: [{ id: "n1", ncr_number: "NCR-000001-S", title: "Cracked lens", description: "Lens cracked in transit.", severity: "major", status: "open", serial_id: SERIAL, lot_id: null, site_id: "s1", ...stamp } as never],
+  faults: [],
+  installed_assets: [{ id: "a1", site_id: "s1", serial_id: SERIAL, functional_location_id: null, valid_from: "2026-10-02T00:00:00Z", valid_to: null, ...stamp } as never],
+  commissionings: [],
+  work_orders: [],
+  stock_levels: [],
+  people: [{ id: "p-ada", email: "ada@exowatt.com", name: "Ada Lovelace", active: true, ...stamp } as never],
+};
+
+const tStatus = (identity: TuesdayStatus["identity"]): TuesdayStatus => ({
+  enabled: true, identity, server_identity: "service", tuesday_web_url: "https://tuesday.test", principal: null, service_spaces: [], circuit_open: false, error: null,
+});
+
+const tLink = (patch: Partial<TuesdayLinkRow> = {}): TuesdayLinkRow => ({
+  id: "tl1", entity_type: "ncr", entity_id: "n1", object_type: "node", object_id: 77, space_slug: "ops", relation: "tracks", aliased: false,
+  snapshot: { kind: "node", id: 77, title: "Replace lens on P3-000001", status: "in_progress", owner_email: "ada@exowatt.com", end_date: "2026-10-20", state: "ok", url: "https://tuesday.test/s/ops/nodes/77" },
+  snapshot_at: null, active: true, ...stamp, person_id: null, agent_id: null, ...patch,
+});
+
+let fake: FakeData;
+let answers: Record<string, unknown>;
+function boot(entities: OsMirror["entities"] = ENT) {
+  fake = fakeData({ status: signedInStatus(), mirror: { seq: 3, entities } });
+  fake.onQuery = (path: string, _q?: QueryParams) => {
+    const a = answers[path];
+    if (a instanceof Error) throw a;
+    return a ?? { items: [], next_cursor: null };
+  };
+  setDataBackend(fake);
+}
+
+function props(params?: Record<string, string>): PageProps {
+  return {
+    tab: { id: "t-1", page: { kind: "os.entity", params }, title: "Record", parent: null, createdAt: "", lastSeen: "" },
+    space: { id: "operations", name: "Continued Ops", icon: "wrench", color: "blue", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null },
+    setParams: vi.fn(),
+    setTitle: vi.fn(),
+    open: vi.fn(),
+    visible: true,
+  };
+}
+
+beforeEach(() => {
+  mirror.dispose();
+  clearQueries();
+  resetSearchIndex();
+  localStorage.clear();
+  answers = { "/tuesday/status": tStatus("service") };
+});
+afterEach(() => {
+  cleanup();
+  mirror.dispose();
+  setDataBackend(null);
+});
+
+describe("os.entity", () => {
+  it("renders a mirrored NCR without asking the server for it; chips open other records", async () => {
+    boot({ ...ENT, tuesday_links: [tLink() as never] });
+    const p = props({ type: "ncr", id: "n1" });
+    render(<EntityPage {...p} />);
+    const h1 = await screen.findByRole("heading", { level: 1 });
+    expect(h1.textContent).toContain("NCR-000001-S");
+    expect(h1.textContent).toContain("Cracked lens");
+    expect(screen.getByText("Lens cracked in transit.")).toBeTruthy();
+    await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("NCR-000001-S"));
+    expect(fake.calls.some((c) => c.path === "/ncrs/n1")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /SITE-ALPINE/ }));
+    await waitFor(() => expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "site", id: "s1" } }));
+
+    // Tuesday (service mode): the linked item, read-only, with the quiet hint.
+    const panel = screen.getByRole("region", { name: "Tuesday" });
+    within(panel).getByText("Replace lens on P3-000001");
+    await waitFor(() => within(panel).getByText(/Read-only here/));
+    expect(within(panel).queryByRole("button", { name: /Track/ })).toBeNull();
+    expect(within(panel).queryByRole("combobox", { name: "Status" })).toBeNull();
+  });
+
+  it("fetches a serial (never mirrored) with its genealogy, and copies the canonical link", async () => {
+    boot();
+    answers[`/serials/${SERIAL}`] = { id: SERIAL, serial_no: "P3-000001", part_id: "p1", part_revision_id: "r1", lot_id: "lot1", status: "installed", firmware: "1.4.2", attrs: {}, ...stamp };
+    answers[`/serials/${SERIAL}/trace`] = {
+      root: { kind: "serial", id: SERIAL, code: "P3-000001", title: "" }, as_of: null, truncated: false, next_cursor: null,
+      nodes: [{ depth: 1, edge_id: "e1", parent_serial_id: SERIAL, child_type: "serial", child_id: "h1", code: "P3H-000101", part_number: "P3H", position: "H1", qty: 1, valid_from: "2026-09-01T00:00:00Z", valid_to: null }],
+    };
+    const write = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+    const p = props({ type: "serial", id: SERIAL });
+    render(<EntityPage {...p} />);
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toContain("P3-000001");
+    await screen.findByRole("button", { name: /P3H-000101/ });
+    within(screen.getByRole("region", { name: "Installed" })).getByRole("button", { name: /SITE-ALPINE/ });
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(write).toHaveBeenCalledWith(`https://omegastar.test/e/serial/${SERIAL}`);
+    await screen.findByRole("button", { name: "Copied" });
+  });
+
+  it("says so when a record is gone", async () => {
+    boot();
+    answers["/ncrs/zzz"] = new OsError("not found", 404, "not_found");
+    render(<EntityPage {...props({ type: "ncr", id: "zzz" })} />);
+    await screen.findByRole("heading", { name: "No such ncr" });
+  });
+
+  it("a site rolls up its members' Tuesday links; delegated shows Track and Link", async () => {
+    boot({ ...ENT, tuesday_links: [tLink() as never, tLink({ id: "tl2", entity_type: "installed_asset", entity_id: "a1", snapshot: { title: "Asset item", state: "deleted" } }) as never] });
+    answers["/tuesday/status"] = tStatus("delegated");
+    answers["/tuesday/boards"] = { items: [{ id: 3, title: "Field ops", groups: [{ id: 30, title: "This week" }] }], default_group_id: 30 };
+    render(<EntityPage {...props({ type: "site", id: "s1" })} />);
+    const panel = await screen.findByRole("region", { name: "Tuesday" });
+    within(panel).getByText("Replace lens on P3-000001");
+    within(panel).getByText("Asset item");
+    within(panel).getByText("Deleted in Tuesday");
+    fireEvent.click(await within(panel).findByRole("button", { name: /Track/ }));
+    const form = within(panel).getByRole("form", { name: "Create a Tuesday item" });
+    expect((within(form).getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("SITE-ALPINE · Alpine");
+    await waitFor(() => expect((within(form).getByRole("combobox", { name: "Group" }) as HTMLSelectElement).value).toBe("30"));
+    expect(screen.getByRole("button", { name: /EMS/ }).getAttribute("title")).toContain("site-0057");
+  });
+
+  it("no Tuesday on the server: a tidy disabled state", async () => {
+    boot();
+    answers["/tuesday/status"] = new OsError("Not found", 404, "not_found");
+    render(<EntityPage {...props({ type: "lot", id: "lot1" })} />);
+    const panel = await screen.findByRole("region", { name: "Tuesday" });
+    await waitFor(() => within(panel).getByText("Tuesday isn't connected to this Omegastar server."));
+  });
+
+  it("without a record: a finder whose pick becomes this tab's record", async () => {
+    boot();
+    const p = props();
+    render(<EntityPage {...p} />);
+    const box = await screen.findByRole("combobox", { name: "Find a record" });
+    act(() => void fireEvent.change(box, { target: { value: "alpine" } }));
+    fireEvent.click(await screen.findByRole("option", { name: /SITE-ALPINE/ }));
+    expect(p.setParams).toHaveBeenCalledWith({ type: "site", id: "s1" });
+  });
+});
+
+describe("record search", () => {
+  it("finds mirror records by code, title and words; merges exact and server hits", async () => {
+    boot();
+    await act(() => mirror.ready());
+    expect(searchLocal("ncr-0000")[0]).toMatchObject({ type: "ncr", id: "n1", code: "NCR-000001-S" });
+    expect(searchLocal("cracked lens")[0]?.id).toBe("n1");
+    expect(searchLocal("acme")[0]?.code).toBe("LOT-2026-0917");
+    expect(searchLocal("x")).toEqual([]);
+    const merged = mergeHits(searchLocal("p3"), [{ kind: "serial", id: SERIAL, code: "P3-000001", title: "" }, { kind: "part", id: "p1", code: "P3", title: "" }, { kind: "tool", id: "t", code: "T", title: "" }], {
+      outcome: "exact", entity: { kind: "serial", id: SERIAL, code: "P3-000001", title: "" },
+    });
+    expect(merged.map((h) => `${h.source}:${h.code}`)).toEqual(["exact:P3-000001", "local:P3", "local:P3 rev B", "local:LOT-2026-0917"]);
+  });
+
+  it("canonical links drop the API suffix", () => {
+    expect(canonicalUrl("https://omegastar.exowatt.com/api/v1/", "lot", "x")).toBe("https://omegastar.exowatt.com/e/lot/x");
+    expect(canonicalUrl("", "lot", "x")).toBe("https://omegastar.exowatt.com/e/lot/x");
+  });
+});
