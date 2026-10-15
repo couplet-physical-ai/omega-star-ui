@@ -123,6 +123,9 @@ function useOrdersView(filter: OrdersFilter, collapsed: Set<string>) {
 
 type Note = { text: string; bad?: boolean } | null;
 
+// With the side panel open the table drops what the panel shows, so it fits without scrolling.
+const PANEL_HIDES = ["slot", "received"];
+
 function useSelection(initial: string | null, setParams: PageProps["setParams"]) {
   const [sel, setSel] = useState<string | null>(initial);
   const [action, setAction] = useState<LotAction | null>(null);
@@ -153,7 +156,8 @@ export default function OrdersPage({ tab, setParams, open }: PageProps) {
   const selGroup = s.poKey ? v.groups.find((g) => `po:${g.key}` === s.poKey) : undefined;
   const { select } = s;
   const act = useCallback((lot: Lot, a: LotAction) => select(lot.id, a), [select]);
-  const columns = useMemo(() => lotColumns(open, v.parts, act), [open, v.parts, act]);
+  const panel = !!(s.lotId || s.poKey);
+  const columns = useMemo(() => lotColumns(open, v.parts, act).filter((c) => !panel || !PANEL_HIDES.includes(c.key)), [open, v.parts, act, panel]);
 
   return (
     <div className="page ord">
@@ -172,7 +176,7 @@ export default function OrdersPage({ tab, setParams, open }: PageProps) {
               onOpen={(r) => (r.kind === "lot" ? open(entityPage("lot", r.lot.id)) : toggle(r.group.key))}
               groupRow={(r) => (r.kind === "po" ? <PoHeader g={r.group} collapsed={collapsed.has(r.group.key)} toggle={() => toggle(r.group.key)} /> : null)}
               rowClass={(r) => (r.kind === "lot" ? `ord-lotrow st-${r.lot.status}` : "")}
-              minWidth={1180}
+              minWidth={panel ? 900 : 1180}
               empty={<Empty total={v.lots.length} clear={() => setFilter(NO_FILTER)} />}
             />
             {selLot && <LotPanel lot={selLot} action={s.action} setAction={s.setAction} open={open} onClose={() => select(null)} />}

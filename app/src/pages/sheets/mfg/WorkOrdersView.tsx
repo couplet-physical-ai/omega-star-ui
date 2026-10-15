@@ -12,6 +12,8 @@ import { LiveBar, SearchBox, type ViewProps } from "./LiveView";
 import { countWos, filterWos, LIVE_NAME, travelerSummary, WO_LABEL, WO_STATUSES, WO_TONE, woRows, woTable, type StepExecution, type WoRow } from "./model";
 import { useMfgData } from "./useMfgData";
 
+// With the side panel open the table drops what the panel shows, so it fits without scrolling.
+const PANEL_HIDES = ["notes", "updated"];
 const STAGE_OF: Record<WorkOrderStatus, number> = { open: 0, in_progress: 1, complete: 2, cancelled: -1 };
 
 /** Open → started → complete as three segments, with how long it has been running. */
@@ -97,14 +99,14 @@ export function WorkOrdersView({ params, setParams, open, onSnapshot, flash }: V
         <DataTable
           label="Work orders"
           rows={v.rows}
-          columns={v.cols}
+          columns={sel ? v.cols.filter((c) => !PANEL_HIDES.includes(c.key)) : v.cols}
           rowKey={(r) => r.key}
           selected={params.wo || null}
           onSelect={(r) => setParams({ wo: r.key })}
           onOpen={(r) => open(entityPage("work_order", r.wo.id))}
           sort={v.sort}
           onSort={(k) => v.setSort((s) => nextSort(s, k))}
-          minWidth={1100}
+          minWidth={sel ? 880 : 1100}
           empty={<WoEmpty any={v.all.length > 0} />}
         />
         {sel && <WoPanel r={sel} open={open} onTraveler={() => setParams({ live: "traveler", wo: sel.key })} onClose={() => setParams({ wo: "" })} />}

@@ -45,6 +45,7 @@ function QualCell({ s }: { s: StepExecution }) {
 function columns(d: MfgData): Column<StepExecution>[] {
   return [
     { key: "step", label: "Step", width: "minmax(130px, 0.8fr)", cell: (s) => <b className="mono">{s.step_code}</b> },
+    { key: "serial", label: "Serial", width: "120px", cell: (s) => <span className="mono">{s.serial_id ? <SerialNo id={s.serial_id} /> : "—"}</span> },
     { key: "result", label: "Result", width: "72px", cell: (s) => <span className={`pill ${RESULT_TONE[s.result] ?? ""}`}>{s.result}</span> },
     { key: "by", label: "Performed by", width: "minmax(130px, 0.8fr)", cell: (s) => <Who personId={s.performed_by} /> },
     { key: "verified", label: "Verified by", width: "minmax(120px, 0.7fr)", cell: (s) => (s.verified_by ? <Who personId={s.verified_by} /> : <span className="muted">—</span>) },

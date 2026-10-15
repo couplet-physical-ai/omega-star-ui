@@ -125,6 +125,10 @@ const LocCell = ({ r }: { r: LocRow }) => (
 
 const partIdOf = (key: string | null) => (key ? key.split(":")[0] : null);
 
+// With the side panel open the table drops what the panel shows, so it fits without scrolling.
+const PANEL_HIDES = ["class", "trace", "updated"];
+const WIDTH: Record<InvView, [wide: number, narrow: number]> = { part: [1180, 860], location: [1000, 920] };
+
 function useInventoryView(filter: InvFilter, view: InvView, sort: SortState | null, open: Open) {
   const data = useInvData();
   const base = useMemo(() => partRows(data, filter.location), [data, filter.location]);
@@ -153,6 +157,7 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
   const lots = useTable("lots");
   const selPart = useRow("parts", partIdOf(selKey));
   const selRow = useMemo(() => (selPart ? partRowFor(selPart, v.data) : null), [selPart, v.data]);
+  const panel = !!(counting || selRow);
 
   const flash = useCallback((text: string, bad = false) => {
     setNote({ text, bad });
@@ -217,7 +222,7 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
             <DataTable
               label="Inventory"
               rows={v.shown}
-              columns={v.columns}
+              columns={panel ? v.columns.filter((c) => !PANEL_HIDES.includes(c.key)) : v.columns}
               rowKey={(r) => r.key}
               selected={selKey}
               onSelect={(r) => select(r.key)}
@@ -225,7 +230,7 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
               rowClass={(r) => ROW_CLASS[r.status]}
               sort={sort}
               onSort={(k) => setSort((s) => nextSort(s, k))}
-              minWidth={view === "location" ? 1000 : 1180}
+              minWidth={WIDTH[view][panel ? 1 : 0]}
               empty={<Empty total={v.data.parts.length} clear={() => setFilter(NO_FILTER)} />}
             />
             {counting ? (
