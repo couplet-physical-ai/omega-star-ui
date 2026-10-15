@@ -47,7 +47,9 @@ import OrdersPage from "./OrdersPage";
 import type { ToolContext } from "../tools";
 import type { Session, Tab } from "../../omega/types";
 import type { WorkbookDoc } from "./workbook/model";
-import { sampleItems, statusOf, type Item } from "./inventory/data";
+import { mirror, setDataBackend } from "../../omega/data";
+import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
+import { inventoryMirror } from "./live/fixtures";
 import { sampleOrders } from "./orders/sample";
 import type { Order } from "./orders/model";
 
@@ -278,72 +280,81 @@ describe("mfg.sheet tools", () => {
 
 describe("inventory tools", () => {
   const inv = tab("t-inv", "inventory.sheet");
+  let fake: FakeData;
+  beforeEach(() => {
+    mirror.dispose();
+    fake = fakeData({ status: signedInStatus(), mirror: inventoryMirror() });
+    setDataBackend(fake);
+  });
+  afterEach(() => {
+    mirror.dispose();
+    setDataBackend(null);
+  });
 
-  it("inventory_query filters and sorts like the page, over the sample", async () => {
+  it("needs Omegastar sign-in", async () => {
+    fake.current = { ...fake.current, signedIn: false };
     const { ctx } = fakeCtx([inv]);
-    const all = await run("inventory_query", { limit: 500 }, ctx);
-    expect(all.total).toBe(300);
-    expect(all.shown).toBe(300);
-    expect(all.rows[0].status).toBe("Out"); // default sort: status (Out, Low, OK)
-    const low = await run("inventory_query", { status: "Low", search: "lens", sort: "available", desc: true }, ctx);
-    expect(low.matched).toBeGreaterThan(0);
-    for (const r of low.rows) {
-      expect(r.status).toBe("Low");
-      expect(`${r.part} ${r.desc} ${r.category} ${r.location}`.toLowerCase()).toContain("lens");
-    }
-    const av = low.rows.map((r: { available: number }) => r.available);
-    expect(av).toEqual([...av].sort((a, b) => b - a));
-    const wh = await run("inventory_query", { location: "hondo wh-a", limit: 5 }, ctx);
-    expect(wh.shown).toBe(5);
-    for (const r of wh.rows) expect(r.location.startsWith("Hondo WH-A · ")).toBe(true);
-    await expect(run("inventory_query", { warehouse: "Mars" }, ctx)).rejects.toThrow(/No warehouse "Mars"/);
+    await expect(run("inventory_query", {}, ctx)).rejects.toThrow(/sign in to Omegastar/);
+  });
+
+  it("inventory_query filters and sorts like the page, over the mirror", async () => {
+    const { ctx } = fakeCtx([inv]);
+    const all = await run("inventory_query", {}, ctx);
+    expect(all).toMatchObject({ tab: "t-inv", total: 4, matched: 4, counts: { Out: 2, Low: 1, OK: 1 }, locations: ["WH-A", "A-01", "A-02", "LAB"] });
+    expect(all.rows.map((r: { status: string }) => r.status)).toEqual(["Out", "Out", "Low", "OK"]);
+    expect(all.rows[3]).toMatchObject({ part: "HW-BOLT-M8", onHand: 350, uom: "pcs", reorder: 100, locations: [{ location: "A-01", qty: 300 }, { location: "LAB", qty: 50 }] });
+    const low = await run("inventory_query", { status: "Low" }, ctx);
+    expect(low.rows.map((r: { part: string }) => r.part)).toEqual(["P3-LENS-01"]);
+    const wh = await run("inventory_query", { warehouse: "wh-a", view: "location", sort: "onHand", desc: true }, ctx);
+    expect(wh.rows.map((r: { part: string; location: string; onHand: number }) => [r.part, r.location, r.onHand])).toEqual([
+      ["HW-BOLT-M8", "A-01", 300],
+      ["P3-LENS-01", "A-01", 12],
+      ["P3-FRAME-02", "A-02", 0],
+    ]);
+    await expect(run("inventory_query", { location: "Mars" }, ctx)).rejects.toThrow(/No location "Mars"/);
     await expect(run("inventory_query", { status: "Gone" }, ctx)).rejects.toThrow(/status must be/);
     await expect(run("inventory_query", { sort: "price" }, ctx)).rejects.toThrow(/sort must be/);
   });
 
-  it("inventory_update validates, marks edited, saves as a tool", async () => {
+  it("inventory_update records adjust moves and reorder points, all or nothing", async () => {
     const { ctx } = fakeCtx([inv]);
-    const items = sampleItems();
-    const a = items[0];
-    const b = items[1];
-    const r = await run("inventory_update", { part: a.part.toLowerCase(), onHand: 0 }, ctx);
-    expect(r.rows).toHaveLength(1);
-    expect(r.rows[0]).toMatchObject({ part: a.part, onHand: 0, status: "Out", edited: true });
-    expect(mem.sets).toEqual([{ key: "inventory.sheet/t-inv", origin: "tool" }]);
-    const batch = await run("inventory_update", { updates: [{ part: a.part, onHand: 5000 }, { part: b.part, reorder: 3 }] }, ctx);
-    expect(batch.rows.map((x: { part: string }) => x.part)).toEqual([a.part, b.part]);
-    const saved = (mem.data.get("inventory.sheet/t-inv") as { version: 1; items: Item[] }).items;
-    expect(saved).toHaveLength(300);
-    expect(saved[0].onHand).toBe(5000);
-    expect(saved[1].reorder).toBe(3);
-    expect(statusOf(saved[0])).toBe("OK");
-    await expect(run("inventory_update", { part: a.part, onHand: -1 }, ctx)).rejects.toThrow(/≥ 0/);
-    await expect(run("inventory_update", { part: a.part }, ctx)).rejects.toThrow(/onHand and\/or reorder/);
+    const r = await run("inventory_update", { part: "p3-lens-01", onHand: 20, reorder: 5 }, ctx);
+    expect(r.writes).toBe(2);
+    const writes = fake.calls.filter((c) => c.method !== "GET");
+    expect(writes.map((c) => [c.method, c.path])).toEqual([
+      ["POST", "/stock-moves"],
+      ["PATCH", "/parts/p-lens"],
+    ]);
+    expect(writes[0].body).toMatchObject({ kind: "adjust", lot_id: "lot-lens-1", qty: 8, to_location_id: "L-a1", reference: "agent adjust" });
+    expect(writes[1].body).toEqual({ attrs: { uom: "ea", reorder_point: "5" } });
+    await expect(run("inventory_update", { part: "HW-BOLT-M8", onHand: 1 }, ctx)).rejects.toThrow(/2 stock records/);
+    const lab = await run("inventory_update", { part: "HW-BOLT-M8", location: "LAB", onHand: 45 }, ctx);
+    expect(fake.calls.at(-1)!.body).toMatchObject({ qty: 5, from_location_id: "L-lab" });
+    expect(lab.rows[0]).toMatchObject({ part: "HW-BOLT-M8" });
+    const n = fake.calls.length;
+    await expect(run("inventory_update", { updates: [{ part: "P3-LENS-01", onHand: 1 }, { part: "NOPE-1", onHand: 1 }] }, ctx)).rejects.toThrow(/Unknown part: NOPE-1/);
+    expect(fake.calls.slice(n).filter((c) => c.method !== "GET")).toEqual([]);
+    await expect(run("inventory_update", { part: "P3-LENS-01", onHand: -1 }, ctx)).rejects.toThrow(/≥ 0/);
+    await expect(run("inventory_update", { part: "P3-LENS-01" }, ctx)).rejects.toThrow(/onHand and\/or reorder/);
     await expect(run("inventory_update", { onHand: 3 }, ctx)).rejects.toThrow(/part/);
-    // All or nothing: one unknown part fails the batch.
-    mem.sets.length = 0;
-    await expect(run("inventory_update", { updates: [{ part: a.part, onHand: 1 }, { part: "NOPE-1", onHand: 1 }] }, ctx)).rejects.toThrow(/Unknown part: NOPE-1/);
-    expect(mem.sets).toHaveLength(0);
   });
 
   it("inventory_export returns CSV, or writes a file on desktop", async () => {
     const { ctx } = fakeCtx([inv]);
     const r = await run("inventory_export", { status: "Out" }, ctx);
     const lines = r.csv.trim().split("\r\n");
-    expect(lines[0]).toBe(
-      "Part no.,Description,Category,Warehouse,Bin,On hand,Reserved,Available,Reorder point,UoM,Status,RFID last seen,RFID read by,Source",
-    );
+    expect(lines[0]).toBe("Part no.,Name,Class,Trace,Locations,On hand,UoM,Reorder point,Status,Last change");
     expect(lines.length - 1).toBe(r.rows);
-    expect(r.rows).toBeGreaterThan(0);
+    expect(r.rows).toBe(2);
     await expect(run("inventory_export", { path: "/tmp/inv.xlsx" }, ctx)).rejects.toThrow(/needs the desktop app/);
     await expect(run("inventory_export", { path: "/tmp/inv.pdf" }, ctx)).rejects.toThrow(/\.xlsx or \.csv/);
     desk.isDesktop = true;
     const x = await run("inventory_export", { path: "/tmp/inv.xlsx" }, ctx);
-    expect(x).toEqual({ tab: "t-inv", path: "/tmp/inv.xlsx", rows: 300 });
+    expect(x).toEqual({ tab: "t-inv", path: "/tmp/inv.xlsx", rows: 4 });
     const bytes = desk.files.get("/tmp/inv.xlsx")!;
     expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]); // a zip
-    await run("inventory_export", { path: "/tmp/inv.csv", search: "lens" }, ctx);
-    expect(new TextDecoder().decode(desk.files.get("/tmp/inv.csv")!)).toMatch(/^Part no\.,/);
+    await run("inventory_export", { path: "/tmp/inv.csv", view: "location" }, ctx);
+    expect(new TextDecoder().decode(desk.files.get("/tmp/inv.csv")!)).toMatch(/^Part no\.,Name,Class,Location,/);
   });
 });
 
@@ -446,16 +457,26 @@ describe("open pages reload when a tool writes", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: /Costs/ })).toBeTruthy());
   });
 
-  it("Inventory and Purchase orders reload", async () => {
+  it("Inventory shows a tool's adjust at once (optimistic)", async () => {
+    mirror.dispose();
+    const fake = fakeData({ status: signedInStatus(), mirror: inventoryMirror() });
+    fake.onWrite = () => new Promise(() => {}); // the server never answers: only the local row shows it
+    setDataBackend(fake);
     const inv = tab("t-inv", "inventory.sheet");
-    const po = tab("t-po", "procurement.orders");
-    const { ctx } = fakeCtx([inv, po]);
+    const { ctx } = fakeCtx([inv]);
     render(createElement(InventoryPage, props(inv)));
-    await screen.findByText(/of 300 parts/);
-    expect(screen.queryByText(/edited locally/)).toBeNull();
-    await run("inventory_update", { part: sampleItems()[0].part, onHand: 123456 }, ctx);
-    await screen.findByText("1 edited locally (not synced)");
-    cleanup();
+    const grid = await screen.findByRole("grid", { name: "Inventory" });
+    await waitFor(() => expect(grid.querySelector('[data-key="p-lens"]')!.className).toContain("low"));
+    void run("inventory_update", { part: "P3-LENS-01", onHand: 30 }, ctx);
+    await waitFor(() => expect(grid.querySelector('[data-key="p-lens"]')!.className).not.toContain("low"));
+    expect(grid.querySelector('[data-key="p-lens"]')!.textContent).toContain("30");
+    mirror.dispose();
+    setDataBackend(null);
+  });
+
+  it("Purchase orders reload", async () => {
+    const po = tab("t-po", "procurement.orders");
+    const { ctx } = fakeCtx([po]);
     render(createElement(OrdersPage, props(po)));
     await screen.findByText("Purchase orders");
     await run("orders_create", { vendor: "V", title: "Agent-made request", requester: "R", needBy: "2026-11-01", lines: [{ part: "P", qty: 1, unit: 1 }] }, ctx);
