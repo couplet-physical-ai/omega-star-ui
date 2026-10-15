@@ -1,0 +1,209 @@
+<!-- @dsCard group="Data" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avatars · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .av-row { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-end; }
+  .av-row .ds-state { align-items: center; }
+  .dc-demo { max-width: 380px; }
+  .dc-demo .dc-head .avatar-stack { margin-left: 4px; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Avatars</h1>
+    <p><code>.avatar</code> is a 28px circle filled with <code>--tint</code> and set in 11px/700 <code>--tint-ink</code>; sizes <code>.xs</code> 20 · <code>.sm</code> 24 · default 28 · <code>.lg</code> 40 · <code>.xl</code> 56. Put an <code>img</code> inside for photos. Modifiers <code>.square</code> (<code>--r-sm</code>) and <code>.neutral</code> (<code>--panel-2</code> / <code>--ink-2</code>). <code>.avatar-wrap .presence</code> adds a 9px dot (<code>ok</code> · <code>.away</code> · <code>.off</code>) ringed in <code>--panel</code>; <code>.avatar-stack</code> overlaps by 7px with a 2px <code>--panel</code> ring. <code>.dc-avatar</code> is the 20px variant in drive cards.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 520px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Sizes</div>
+        <div class="av-row">
+          <span class="ds-state"><span class="avatar xs">CR</span><span class="ds-cap">.xs 20</span></span>
+          <span class="ds-state"><span class="avatar sm">CR</span><span class="ds-cap">.sm 24</span></span>
+          <span class="ds-state"><span class="avatar">CR</span><span class="ds-cap">28</span></span>
+          <span class="ds-state"><span class="avatar lg">CR</span><span class="ds-cap">.lg 40</span></span>
+          <span class="ds-state"><span class="avatar xl">CR</span><span class="ds-cap">.xl 56</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Initials on space tints <span class="ds-cap">[data-color] → --tint / --tint-ink</span></div>
+        <div class="av-row">
+          <span class="ds-state"><span class="avatar lg" data-color="red">AK</span><span class="ds-cap">red</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="orange">BL</span><span class="ds-cap">orange</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="amber">CM</span><span class="ds-cap">amber</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="green">DN</span><span class="ds-cap">green</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="blue">EO</span><span class="ds-cap">blue</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="purple">FP</span><span class="ds-cap">purple</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="pink">GQ</span><span class="ds-cap">pink</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="slate">HR</span><span class="ds-cap">slate</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Images, square, neutral</div>
+        <div class="av-row">
+          <span class="ds-state"><span class="avatar xl"><img alt="Ana" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF8884'/%3E%3Cstop offset='1' stop-color='%238A1223'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23151515'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23F2C6A0'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23F2C6A0'/%3E%3Cpath d='M17 30c0-11 7-18 15-18s15 7 15 18v16c-3 2-5 2-6 0V28c-3-3-6-4-9-4s-6 1-9 4v18c-1 2-3 2-6 0z' fill='%232B1A12'/%3E%3C/svg%3E"></span><span class="ds-cap">.xl img</span></span>
+          <span class="ds-state"><span class="avatar lg"><img alt="Ben" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357C1FF'/%3E%3Cstop offset='1' stop-color='%230A2A36'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23FF6363'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23C98E62'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23C98E62'/%3E%3Cpath d='M19 26c0-9 6-14 13-14s13 5 13 14c-3-4-7-6-13-6s-10 2-13 6z' fill='%231B1C1E'/%3E%3C/svg%3E"></span><span class="ds-cap">.lg img</span></span>
+          <span class="ds-state"><span class="avatar"><img alt="Chen" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFC533'/%3E%3Cstop offset='1' stop-color='%23FF8A4C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%232F3031'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23EBC09A'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23EBC09A'/%3E%3Ccircle cx='32' cy='11' r='6' fill='%23111214'/%3E%3Cpath d='M19 27c0-9 6-14 13-14s13 5 13 14c-4-3-8-5-13-5s-9 2-13 5z' fill='%23111214'/%3E%3C/svg%3E"></span><span class="ds-cap">img</span></span>
+          <span class="ds-state"><span class="avatar sm"><img alt="Dev" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239D7BFF'/%3E%3Cstop offset='1' stop-color='%233A0610'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%2359D499'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%238D5A3B'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%238D5A3B'/%3E%3Ccircle cx='21' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='26' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='32' cy='14' r='5' fill='%2307080A'/%3E%3Ccircle cx='38' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='43' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='19' cy='28' r='5' fill='%2307080A'/%3E%3Ccircle cx='45' cy='28' r='5' fill='%2307080A'/%3E%3C/svg%3E"></span><span class="ds-cap">.sm img</span></span>
+          <span class="ds-state"><span class="avatar lg square"><img alt="Dev" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239D7BFF'/%3E%3Cstop offset='1' stop-color='%233A0610'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%2359D499'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%238D5A3B'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%238D5A3B'/%3E%3Ccircle cx='21' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='26' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='32' cy='14' r='5' fill='%2307080A'/%3E%3Ccircle cx='38' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='43' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='19' cy='28' r='5' fill='%2307080A'/%3E%3Ccircle cx='45' cy='28' r='5' fill='%2307080A'/%3E%3C/svg%3E"></span><span class="ds-cap">.square img</span></span>
+          <span class="ds-state"><span class="avatar lg square" data-color="blue">OS</span><span class="ds-cap">.square</span></span>
+          <span class="ds-state"><span class="avatar lg neutral">?</span><span class="ds-cap">.neutral</span></span>
+          <span class="ds-state"><span class="avatar lg neutral"><svg class="ico" viewBox="0 0 24 24" style="width:18px;height:18px"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span><span class="ds-cap">.neutral icon</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Presence <span class="ds-cap">.avatar-wrap .presence</span></div>
+        <div class="av-row">
+          <span class="ds-state"><span class="avatar-wrap"><span class="avatar lg"><img alt="Ana" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF8884'/%3E%3Cstop offset='1' stop-color='%238A1223'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23151515'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23F2C6A0'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23F2C6A0'/%3E%3Cpath d='M17 30c0-11 7-18 15-18s15 7 15 18v16c-3 2-5 2-6 0V28c-3-3-6-4-9-4s-6 1-9 4v18c-1 2-3 2-6 0z' fill='%232B1A12'/%3E%3C/svg%3E"></span><i class="presence"></i></span><span class="ds-cap">online (--ok)</span></span>
+          <span class="ds-state"><span class="avatar-wrap"><span class="avatar lg" data-color="purple">FP</span><i class="presence away"></i></span><span class="ds-cap">.away (--warn)</span></span>
+          <span class="ds-state"><span class="avatar-wrap"><span class="avatar lg neutral">HR</span><i class="presence off"></i></span><span class="ds-cap">.off (--ink-3)</span></span>
+          <span class="ds-state"><span class="avatar-wrap"><span class="avatar"><img alt="Ben" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357C1FF'/%3E%3Cstop offset='1' stop-color='%230A2A36'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23FF6363'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23C98E62'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23C98E62'/%3E%3Cpath d='M19 26c0-9 6-14 13-14s13 5 13 14c-3-4-7-6-13-6s-10 2-13 6z' fill='%231B1C1E'/%3E%3C/svg%3E"></span><i class="presence"></i></span><span class="ds-cap">28 online</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Stack <span class="ds-cap">.avatar-stack · −7px overlap · +N as .neutral</span></div>
+        <div class="av-row">
+          <span class="avatar-stack">
+            <span class="avatar"><img alt="Ana" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF8884'/%3E%3Cstop offset='1' stop-color='%238A1223'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23151515'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23F2C6A0'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23F2C6A0'/%3E%3Cpath d='M17 30c0-11 7-18 15-18s15 7 15 18v16c-3 2-5 2-6 0V28c-3-3-6-4-9-4s-6 1-9 4v18c-1 2-3 2-6 0z' fill='%232B1A12'/%3E%3C/svg%3E"></span>
+            <span class="avatar"><img alt="Ben" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357C1FF'/%3E%3Cstop offset='1' stop-color='%230A2A36'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23FF6363'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23C98E62'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23C98E62'/%3E%3Cpath d='M19 26c0-9 6-14 13-14s13 5 13 14c-3-4-7-6-13-6s-10 2-13 6z' fill='%231B1C1E'/%3E%3C/svg%3E"></span>
+            <span class="avatar" data-color="green">DN</span>
+            <span class="avatar"><img alt="Chen" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFC533'/%3E%3Cstop offset='1' stop-color='%23FF8A4C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%232F3031'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23EBC09A'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23EBC09A'/%3E%3Ccircle cx='32' cy='11' r='6' fill='%23111214'/%3E%3Cpath d='M19 27c0-9 6-14 13-14s13 5 13 14c-4-3-8-5-13-5s-9 2-13 5z' fill='%23111214'/%3E%3C/svg%3E"></span>
+            <span class="avatar neutral">+4</span>
+          </span>
+          <span class="avatar-stack">
+            <span class="avatar sm" data-color="blue">EO</span>
+            <span class="avatar sm"><img alt="Dev" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239D7BFF'/%3E%3Cstop offset='1' stop-color='%233A0610'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%2359D499'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%238D5A3B'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%238D5A3B'/%3E%3Ccircle cx='21' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='26' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='32' cy='14' r='5' fill='%2307080A'/%3E%3Ccircle cx='38' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='43' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='19' cy='28' r='5' fill='%2307080A'/%3E%3Ccircle cx='45' cy='28' r='5' fill='%2307080A'/%3E%3C/svg%3E"></span>
+            <span class="avatar sm neutral">+12</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">In context <span class="ds-cap">.drive-card .dc-head · .dc-avatar</span></div>
+        <div class="drive-card live dc-demo" data-color="red">
+          <div class="dc-head">
+            <span class="avatar dc-avatar"><img alt="Ana" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF8884'/%3E%3Cstop offset='1' stop-color='%238A1223'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23151515'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23F2C6A0'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23F2C6A0'/%3E%3Cpath d='M17 30c0-11 7-18 15-18s15 7 15 18v16c-3 2-5 2-6 0V28c-3-3-6-4-9-4s-6 1-9 4v18c-1 2-3 2-6 0z' fill='%232B1A12'/%3E%3C/svg%3E"></span>
+            <div class="dc-who"><div class="dc-name">Ana Kowalski</div><div class="dc-byline">driving · Research space</div></div>
+            <span class="dc-dot breathing"></span><span class="dc-clock">04:12</span>
+          </div>
+          <div class="dc-goal">Compare three solar inverter datasheets and draft a summary table.</div>
+          <div class="dc-reason">Opened the second datasheet; extracting efficiency curves.</div>
+          <div class="dc-foot"><span class="avatar-stack"><span class="avatar xs" data-color="blue">EO</span><span class="avatar xs"><img alt="Dev" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239D7BFF'/%3E%3Cstop offset='1' stop-color='%233A0610'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%2359D499'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%238D5A3B'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%238D5A3B'/%3E%3Ccircle cx='21' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='26' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='32' cy='14' r='5' fill='%2307080A'/%3E%3Ccircle cx='38' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='43' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='19' cy='28' r='5' fill='%2307080A'/%3E%3Ccircle cx='45' cy='28' r='5' fill='%2307080A'/%3E%3C/svg%3E"></span></span>2 watching<span style="flex:1"></span><button class="dc-stop">Stop</button></div>
+        </div>
+        <div class="drive-card dc-demo" data-color="purple">
+          <div class="dc-head">
+            <span class="avatar dc-avatar">FP</span>
+            <div class="dc-who"><div class="dc-name">Agent · Planner</div><div class="dc-byline">idle · Design space</div></div>
+            <span class="dc-dot idle"></span><span class="dc-clock">12:40</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Sizes</div>
+        <div class="av-row">
+          <span class="ds-state"><span class="avatar xs">CR</span><span class="ds-cap">.xs 20</span></span>
+          <span class="ds-state"><span class="avatar sm">CR</span><span class="ds-cap">.sm 24</span></span>
+          <span class="ds-state"><span class="avatar">CR</span><span class="ds-cap">28</span></span>
+          <span class="ds-state"><span class="avatar lg">CR</span><span class="ds-cap">.lg 40</span></span>
+          <span class="ds-state"><span class="avatar xl">CR</span><span class="ds-cap">.xl 56</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Initials on space tints <span class="ds-cap">[data-color] → --tint / --tint-ink</span></div>
+        <div class="av-row">
+          <span class="ds-state"><span class="avatar lg" data-color="red">AK</span><span class="ds-cap">red</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="orange">BL</span><span class="ds-cap">orange</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="amber">CM</span><span class="ds-cap">amber</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="green">DN</span><span class="ds-cap">green</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="blue">EO</span><span class="ds-cap">blue</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="purple">FP</span><span class="ds-cap">purple</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="pink">GQ</span><span class="ds-cap">pink</span></span>
+          <span class="ds-state"><span class="avatar lg" data-color="slate">HR</span><span class="ds-cap">slate</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Images, square, neutral</div>
+        <div class="av-row">
+          <span class="ds-state"><span class="avatar xl"><img alt="Ana" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF8884'/%3E%3Cstop offset='1' stop-color='%238A1223'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23151515'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23F2C6A0'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23F2C6A0'/%3E%3Cpath d='M17 30c0-11 7-18 15-18s15 7 15 18v16c-3 2-5 2-6 0V28c-3-3-6-4-9-4s-6 1-9 4v18c-1 2-3 2-6 0z' fill='%232B1A12'/%3E%3C/svg%3E"></span><span class="ds-cap">.xl img</span></span>
+          <span class="ds-state"><span class="avatar lg"><img alt="Ben" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357C1FF'/%3E%3Cstop offset='1' stop-color='%230A2A36'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23FF6363'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23C98E62'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23C98E62'/%3E%3Cpath d='M19 26c0-9 6-14 13-14s13 5 13 14c-3-4-7-6-13-6s-10 2-13 6z' fill='%231B1C1E'/%3E%3C/svg%3E"></span><span class="ds-cap">.lg img</span></span>
+          <span class="ds-state"><span class="avatar"><img alt="Chen" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFC533'/%3E%3Cstop offset='1' stop-color='%23FF8A4C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%232F3031'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23EBC09A'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23EBC09A'/%3E%3Ccircle cx='32' cy='11' r='6' fill='%23111214'/%3E%3Cpath d='M19 27c0-9 6-14 13-14s13 5 13 14c-4-3-8-5-13-5s-9 2-13 5z' fill='%23111214'/%3E%3C/svg%3E"></span><span class="ds-cap">img</span></span>
+          <span class="ds-state"><span class="avatar sm"><img alt="Dev" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239D7BFF'/%3E%3Cstop offset='1' stop-color='%233A0610'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%2359D499'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%238D5A3B'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%238D5A3B'/%3E%3Ccircle cx='21' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='26' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='32' cy='14' r='5' fill='%2307080A'/%3E%3Ccircle cx='38' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='43' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='19' cy='28' r='5' fill='%2307080A'/%3E%3Ccircle cx='45' cy='28' r='5' fill='%2307080A'/%3E%3C/svg%3E"></span><span class="ds-cap">.sm img</span></span>
+          <span class="ds-state"><span class="avatar lg square"><img alt="Dev" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239D7BFF'/%3E%3Cstop offset='1' stop-color='%233A0610'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%2359D499'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%238D5A3B'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%238D5A3B'/%3E%3Ccircle cx='21' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='26' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='32' cy='14' r='5' fill='%2307080A'/%3E%3Ccircle cx='38' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='43' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='19' cy='28' r='5' fill='%2307080A'/%3E%3Ccircle cx='45' cy='28' r='5' fill='%2307080A'/%3E%3C/svg%3E"></span><span class="ds-cap">.square img</span></span>
+          <span class="ds-state"><span class="avatar lg square" data-color="blue">OS</span><span class="ds-cap">.square</span></span>
+          <span class="ds-state"><span class="avatar lg neutral">?</span><span class="ds-cap">.neutral</span></span>
+          <span class="ds-state"><span class="avatar lg neutral"><svg class="ico" viewBox="0 0 24 24" style="width:18px;height:18px"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span><span class="ds-cap">.neutral icon</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Presence <span class="ds-cap">.avatar-wrap .presence</span></div>
+        <div class="av-row">
+          <span class="ds-state"><span class="avatar-wrap"><span class="avatar lg"><img alt="Ana" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF8884'/%3E%3Cstop offset='1' stop-color='%238A1223'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23151515'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23F2C6A0'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23F2C6A0'/%3E%3Cpath d='M17 30c0-11 7-18 15-18s15 7 15 18v16c-3 2-5 2-6 0V28c-3-3-6-4-9-4s-6 1-9 4v18c-1 2-3 2-6 0z' fill='%232B1A12'/%3E%3C/svg%3E"></span><i class="presence"></i></span><span class="ds-cap">online (--ok)</span></span>
+          <span class="ds-state"><span class="avatar-wrap"><span class="avatar lg" data-color="purple">FP</span><i class="presence away"></i></span><span class="ds-cap">.away (--warn)</span></span>
+          <span class="ds-state"><span class="avatar-wrap"><span class="avatar lg neutral">HR</span><i class="presence off"></i></span><span class="ds-cap">.off (--ink-3)</span></span>
+          <span class="ds-state"><span class="avatar-wrap"><span class="avatar"><img alt="Ben" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357C1FF'/%3E%3Cstop offset='1' stop-color='%230A2A36'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23FF6363'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23C98E62'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23C98E62'/%3E%3Cpath d='M19 26c0-9 6-14 13-14s13 5 13 14c-3-4-7-6-13-6s-10 2-13 6z' fill='%231B1C1E'/%3E%3C/svg%3E"></span><i class="presence"></i></span><span class="ds-cap">28 online</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Stack <span class="ds-cap">.avatar-stack · −7px overlap · +N as .neutral</span></div>
+        <div class="av-row">
+          <span class="avatar-stack">
+            <span class="avatar"><img alt="Ana" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF8884'/%3E%3Cstop offset='1' stop-color='%238A1223'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23151515'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23F2C6A0'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23F2C6A0'/%3E%3Cpath d='M17 30c0-11 7-18 15-18s15 7 15 18v16c-3 2-5 2-6 0V28c-3-3-6-4-9-4s-6 1-9 4v18c-1 2-3 2-6 0z' fill='%232B1A12'/%3E%3C/svg%3E"></span>
+            <span class="avatar"><img alt="Ben" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357C1FF'/%3E%3Cstop offset='1' stop-color='%230A2A36'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23FF6363'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23C98E62'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23C98E62'/%3E%3Cpath d='M19 26c0-9 6-14 13-14s13 5 13 14c-3-4-7-6-13-6s-10 2-13 6z' fill='%231B1C1E'/%3E%3C/svg%3E"></span>
+            <span class="avatar" data-color="green">DN</span>
+            <span class="avatar"><img alt="Chen" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFC533'/%3E%3Cstop offset='1' stop-color='%23FF8A4C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%232F3031'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23EBC09A'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23EBC09A'/%3E%3Ccircle cx='32' cy='11' r='6' fill='%23111214'/%3E%3Cpath d='M19 27c0-9 6-14 13-14s13 5 13 14c-4-3-8-5-13-5s-9 2-13 5z' fill='%23111214'/%3E%3C/svg%3E"></span>
+            <span class="avatar neutral">+4</span>
+          </span>
+          <span class="avatar-stack">
+            <span class="avatar sm" data-color="blue">EO</span>
+            <span class="avatar sm"><img alt="Dev" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239D7BFF'/%3E%3Cstop offset='1' stop-color='%233A0610'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%2359D499'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%238D5A3B'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%238D5A3B'/%3E%3Ccircle cx='21' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='26' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='32' cy='14' r='5' fill='%2307080A'/%3E%3Ccircle cx='38' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='43' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='19' cy='28' r='5' fill='%2307080A'/%3E%3Ccircle cx='45' cy='28' r='5' fill='%2307080A'/%3E%3C/svg%3E"></span>
+            <span class="avatar sm neutral">+12</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">In context <span class="ds-cap">.drive-card .dc-head · .dc-avatar</span></div>
+        <div class="drive-card live dc-demo" data-color="red">
+          <div class="dc-head">
+            <span class="avatar dc-avatar"><img alt="Ana" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF8884'/%3E%3Cstop offset='1' stop-color='%238A1223'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%23151515'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%23F2C6A0'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%23F2C6A0'/%3E%3Cpath d='M17 30c0-11 7-18 15-18s15 7 15 18v16c-3 2-5 2-6 0V28c-3-3-6-4-9-4s-6 1-9 4v18c-1 2-3 2-6 0z' fill='%232B1A12'/%3E%3C/svg%3E"></span>
+            <div class="dc-who"><div class="dc-name">Ana Kowalski</div><div class="dc-byline">driving · Research space</div></div>
+            <span class="dc-dot breathing"></span><span class="dc-clock">04:12</span>
+          </div>
+          <div class="dc-goal">Compare three solar inverter datasheets and draft a summary table.</div>
+          <div class="dc-reason">Opened the second datasheet; extracting efficiency curves.</div>
+          <div class="dc-foot"><span class="avatar-stack"><span class="avatar xs" data-color="blue">EO</span><span class="avatar xs"><img alt="Dev" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239D7BFF'/%3E%3Cstop offset='1' stop-color='%233A0610'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url%28%23g%29'/%3E%3Cpath d='M10 64c2-12 11-18 22-18s20 6 22 18z' fill='%2359D499'/%3E%3Crect x='28' y='38' width='8' height='10' rx='3' fill='%238D5A3B'/%3E%3Ccircle cx='32' cy='29' r='12' fill='%238D5A3B'/%3E%3Ccircle cx='21' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='26' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='32' cy='14' r='5' fill='%2307080A'/%3E%3Ccircle cx='38' cy='16' r='5' fill='%2307080A'/%3E%3Ccircle cx='43' cy='22' r='5' fill='%2307080A'/%3E%3Ccircle cx='19' cy='28' r='5' fill='%2307080A'/%3E%3Ccircle cx='45' cy='28' r='5' fill='%2307080A'/%3E%3C/svg%3E"></span></span>2 watching<span style="flex:1"></span><button class="dc-stop">Stop</button></div>
+        </div>
+        <div class="drive-card dc-demo" data-color="purple">
+          <div class="dc-head">
+            <span class="avatar dc-avatar">FP</span>
+            <div class="dc-who"><div class="dc-name">Agent · Planner</div><div class="dc-byline">idle · Design space</div></div>
+            <span class="dc-dot idle"></span><span class="dc-clock">12:40</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

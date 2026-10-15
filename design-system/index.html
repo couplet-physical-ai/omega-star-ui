@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omega Star × Raycast · design system</title>
+<link rel="stylesheet" href="tokens/tokens.css">
+<link rel="stylesheet" href="components/components.css">
+<style>
+  body { background: var(--bg); }
+  .hero { height: 280px; display: grid; align-content: end; padding: 32px; border-radius: 0 0 18px 18px; }
+  .hero h1 { margin: 0; font-size: 40px; font-weight: 700; letter-spacing: -0.03em; }
+  .hero p { margin: 8px 0 0; color: var(--ink-2); max-width: 560px; }
+  .wrap { padding: 28px 32px 48px; display: grid; gap: 22px; max-width: 1180px; }
+  .group h2 { margin: 0 0 8px; }
+  .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .links a { display: flex; align-items: stretch; gap: 10px; color: var(--ink); text-decoration: none; }
+  .links a .card { flex: 1; padding: 12px 14px; }
+  .links a:hover .card { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .links small { display: block; color: var(--ink-2); font-size: var(--fs-sm); margin-top: 2px; }
+</style>
+</head>
+<body>
+  <header class="hero bg-whoosh">
+    <div>
+      <div class="eyebrow">Design system</div>
+      <h1>Omega Star × Raycast</h1>
+      <p>Components, theme, fonts and brand backgrounds. The app's own structure and metrics in Raycast's red and black. Tokens: <code class="mono">tokens/tokens.css</code> · components: <code class="mono">components/components.css</code>.</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="group"><h2 class="eyebrow">Foundations</h2><div class="links">
+      <a href="cards/colors.html"><div class="card"><b>Colors</b><small>surfaces, ink, accent, status, spaces</small></div></a>
+      <a href="cards/type.html"><div class="card"><b>Type</b><small>scale, weights, patterns</small></div></a>
+      <a href="cards/fonts.html"><div class="card"><b>Fonts</b><small>Inter + JetBrains Mono specimen</small></div></a>
+      <a href="cards/spacing.html"><div class="card"><b>Spacing</b><small>spacing, radii, shadows, sizes, motion</small></div></a>
+      <a href="cards/brand.html"><div class="card"><b>Brand whooshes</b><small>SVG + CSS red ribbons</small></div></a>
+    </div></section>
+    <section class="group"><h2 class="eyebrow">Controls</h2><div class="links">
+      <a href="cards/buttons.html"><div class="card"><b>Buttons</b><small>primary, default, ghost, icon, danger</small></div></a>
+      <a href="cards/fields.html"><div class="card"><b>Fields and controls</b><small>text, search, select, segmented, toggle, secret</small></div></a>
+      <a href="cards/kbd.html"><div class="card"><b>Keycaps</b><small>kbd and shortcuts</small></div></a>
+    </div></section>
+    <section class="group"><h2 class="eyebrow">Navigation</h2><div class="links">
+      <a href="cards/sidebar-tabs.html"><div class="card"><b>Sidebar tabs</b><small>pinned, today, active, split, child</small></div></a>
+      <a href="cards/space-chips.html"><div class="card"><b>Space chips</b><small>sliding indicator</small></div></a>
+      <a href="cards/toolbar.html"><div class="card"><b>Toolbar</b><small>toolbar, page head, topbar</small></div></a>
+      <a href="cards/menus.html"><div class="card"><b>Menus and palette</b><small>context menu, command palette</small></div></a>
+    </div></section>
+    <section class="group"><h2 class="eyebrow">Feedback</h2><div class="links">
+      <a href="cards/pills.html"><div class="card"><b>Pills and status</b><small>pills, badges, dots</small></div></a>
+      <a href="cards/feedback.html"><div class="card"><b>Toasts and callouts</b><small>toast, callout, notes</small></div></a>
+      <a href="cards/update-pill.html"><div class="card"><b>Update pill</b><small>all states and variants</small></div></a>
+      <a href="cards/empty.html"><div class="card"><b>Empty states</b><small>page, search, agent</small></div></a>
+    </div></section>
+    <section class="group"><h2 class="eyebrow">Layout and data</h2><div class="links">
+      <a href="cards/cards-panels.html"><div class="card"><b>Cards and panels</b><small>card, settings card, side panel, sheet</small></div></a>
+      <a href="cards/dialogs-settings.html"><div class="card"><b>Dialogs and settings</b><small>label + control + hint, settings window</small></div></a>
+      <a href="cards/table.html"><div class="card"><b>Table and grid</b><small>table.table, sheet grid</small></div></a>
+      <a href="cards/avatar.html"><div class="card"><b>Avatars</b><small>image, initials, presence</small></div></a>
+    </div></section>
+  </main>
+</body>
+</html>

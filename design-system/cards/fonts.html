@@ -1,0 +1,160 @@
+<!-- @dsCard group="Type" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fonts · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .spec { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 18px; align-items: start; padding: 16px; border-radius: var(--radius-lg); background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+  .spec-aa { font-size: 104px; line-height: 0.9; font-weight: 600; letter-spacing: -0.03em; color: var(--ink); }
+  .spec-aa.mono { font-family: var(--mono); font-size: 92px; letter-spacing: -0.04em; font-weight: 500; }
+  .spec-meta { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; }
+  .spec-name { font-size: 15px; font-weight: 700; }
+  .spec-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .glyphs { font-size: 18px; line-height: 1.5; letter-spacing: 0.02em; color: var(--ink); word-break: break-all; }
+  .glyphs.m { font-family: var(--mono); font-size: 15px; letter-spacing: 0; }
+  .wlines { display: flex; flex-direction: column; gap: 2px; }
+  .wlines div { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: baseline; gap: 10px; font-size: 17px; white-space: nowrap; overflow: hidden; }
+  .wlines .m { font-family: var(--mono); font-size: 14px; }
+  .pangram { font-size: 22px; line-height: 1.3; letter-spacing: -0.01em; color: var(--ink); }
+  .tnum { display: grid; grid-template-columns: repeat(2, max-content); gap: 0 24px; font-size: 15px; }
+  .tnum .t { font-variant-numeric: tabular-nums; text-align: right; }
+  .tnum .p { font-variant-numeric: proportional-nums; text-align: right; }
+  .code { margin: 0; padding: 12px 14px; border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line);
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: var(--ink); overflow-x: auto; white-space: pre; }
+  .code .c { color: var(--ink-3); }
+  .code .k { color: var(--accent-text); }
+  .code .s { color: var(--ok); }
+  .code .n { color: var(--info); }
+  .src { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+  .src code { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Fonts</h1>
+    <p><code>--font</code> Inter (UI) and <code>--mono</code> JetBrains Mono (code). Source: raycast.com's stylesheet sets <code>--main-font: var(--font-inter)</code> and <code>--monospace-font: var(--font-jetbrains-mono)</code> (Geist Mono also appears on some labels, kept as the next fallback). Both are SIL OFL 1.1 and bundled in <code>../fonts/</code> via <code>fonts.css</code>, so nothing loads from the network: the full Inter 4 variable font (<code>InterVariable.woff2</code>, wght 100–900, from rsms.me/inter, with <code>cv11</code>/<code>ss01</code> and the ⌘ ⇧ ⌥ ⌃ ↵ key symbols) and JetBrains Mono variable (wght 400–700, latin + latin-ext). Ligatures are turned off for token names (<code>font-variant-ligatures: none</code> on <code>code</code>, <code>.mono</code>).</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 600px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Inter <span class="ds-cap">--font · UI</span></div>
+        <div class="spec">
+          <div>
+            <div class="spec-aa">Aa</div>
+            <div class="spec-meta"><span class="spec-name">Inter</span><span class="ds-cap">Variable · 100–900</span><span class="ds-cap">cv11 · ss01 · tnum</span><span class="ds-cap">OFL-1.1 · Rasmus Andersson</span></div>
+          </div>
+          <div class="spec-body">
+            <div class="glyphs">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789<br>! ? . , : ; ' " ( ) [ ] { } / \ | @ # $ % &amp; * + − = &lt; &gt; ~ ^ _ · – — … € £</div>
+            <div class="wlines">
+              <div style="font-weight:400"><span class="ds-cap">400</span>Command palette, quick search</div>
+              <div style="font-weight:500"><span class="ds-cap">500</span>Command palette, quick search</div>
+              <div style="font-weight:600"><span class="ds-cap">600</span>Command palette, quick search</div>
+              <div style="font-weight:700"><span class="ds-cap">700</span>Command palette, quick search</div>
+            </div>
+            <div class="pangram">Sphinx of black quartz, judge my vow.</div>
+            <div class="ds-row" style="align-items:flex-start;gap:28px">
+              <div class="tnum">
+                <span class="ds-cap">tabular</span><span class="ds-cap">proportional</span>
+                <span class="t">1,111.11</span><span class="p">1,111.11</span>
+                <span class="t">  908.40</span><span class="p">908.40</span>
+                <span class="t">   72.05</span><span class="p">72.05</span>
+              </div>
+              <div class="src">Use <code>.num</code> (tabular-nums)<br>for any column of figures,<br>clocks and counters.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">JetBrains Mono <span class="ds-cap">--mono · code, ids, shortcuts in prose</span></div>
+        <div class="spec">
+          <div>
+            <div class="spec-aa mono">Aa</div>
+            <div class="spec-meta"><span class="spec-name">JetBrains Mono</span><span class="ds-cap">Variable · 400–700</span><span class="ds-cap">fallback: Geist Mono</span><span class="ds-cap">OFL-1.1 · JetBrains</span></div>
+          </div>
+          <div class="spec-body">
+            <div class="glyphs m">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 0O 1lI |<br>! ? . , : ; ' " ( ) [ ] { } / \ @ # $ % &amp; * + - = &lt; &gt; ~ ^ _ ` =&gt; != &lt;=</div>
+            <div class="wlines">
+              <div class="m" style="font-weight:400"><span class="ds-cap">400</span>const tab = space.open(url);</div>
+              <div class="m" style="font-weight:500"><span class="ds-cap">500</span>const tab = space.open(url);</div>
+              <div class="m" style="font-weight:600"><span class="ds-cap">600</span>const tab = space.open(url);</div>
+              <div class="m" style="font-weight:700"><span class="ds-cap">700</span>const tab = space.open(url);</div>
+            </div>
+<pre class="code"><span class="c">// tokens are plain custom properties</span>
+<span class="k">export function</span> <span class="n">applyTheme</span>(root: HTMLElement, theme = <span class="s">"dark"</span>) {
+  root.dataset.theme = theme;
+  root.style.setProperty(<span class="s">"--accent"</span>, <span class="s">"#FF6363"</span>);
+  <span class="k">return</span> getComputedStyle(root).getPropertyValue(<span class="s">"--panel"</span>);
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Inter <span class="ds-cap">--font · UI</span></div>
+        <div class="spec">
+          <div>
+            <div class="spec-aa">Aa</div>
+            <div class="spec-meta"><span class="spec-name">Inter</span><span class="ds-cap">Variable · 100–900</span><span class="ds-cap">cv11 · ss01 · tnum</span><span class="ds-cap">OFL-1.1 · Rasmus Andersson</span></div>
+          </div>
+          <div class="spec-body">
+            <div class="glyphs">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789<br>! ? . , : ; ' " ( ) [ ] { } / \ | @ # $ % &amp; * + − = &lt; &gt; ~ ^ _ · – — … € £</div>
+            <div class="wlines">
+              <div style="font-weight:400"><span class="ds-cap">400</span>Command palette, quick search</div>
+              <div style="font-weight:500"><span class="ds-cap">500</span>Command palette, quick search</div>
+              <div style="font-weight:600"><span class="ds-cap">600</span>Command palette, quick search</div>
+              <div style="font-weight:700"><span class="ds-cap">700</span>Command palette, quick search</div>
+            </div>
+            <div class="pangram">Sphinx of black quartz, judge my vow.</div>
+            <div class="ds-row" style="align-items:flex-start;gap:28px">
+              <div class="tnum">
+                <span class="ds-cap">tabular</span><span class="ds-cap">proportional</span>
+                <span class="t">1,111.11</span><span class="p">1,111.11</span>
+                <span class="t">  908.40</span><span class="p">908.40</span>
+                <span class="t">   72.05</span><span class="p">72.05</span>
+              </div>
+              <div class="src">Use <code>.num</code> (tabular-nums)<br>for any column of figures,<br>clocks and counters.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">JetBrains Mono <span class="ds-cap">--mono · code, ids, shortcuts in prose</span></div>
+        <div class="spec">
+          <div>
+            <div class="spec-aa mono">Aa</div>
+            <div class="spec-meta"><span class="spec-name">JetBrains Mono</span><span class="ds-cap">Variable · 400–700</span><span class="ds-cap">fallback: Geist Mono</span><span class="ds-cap">OFL-1.1 · JetBrains</span></div>
+          </div>
+          <div class="spec-body">
+            <div class="glyphs m">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 0O 1lI |<br>! ? . , : ; ' " ( ) [ ] { } / \ @ # $ % &amp; * + - = &lt; &gt; ~ ^ _ ` =&gt; != &lt;=</div>
+            <div class="wlines">
+              <div class="m" style="font-weight:400"><span class="ds-cap">400</span>const tab = space.open(url);</div>
+              <div class="m" style="font-weight:500"><span class="ds-cap">500</span>const tab = space.open(url);</div>
+              <div class="m" style="font-weight:600"><span class="ds-cap">600</span>const tab = space.open(url);</div>
+              <div class="m" style="font-weight:700"><span class="ds-cap">700</span>const tab = space.open(url);</div>
+            </div>
+<pre class="code"><span class="c">// tokens are plain custom properties</span>
+<span class="k">export function</span> <span class="n">applyTheme</span>(root: HTMLElement, theme = <span class="s">"dark"</span>) {
+  root.dataset.theme = theme;
+  root.style.setProperty(<span class="s">"--accent"</span>, <span class="s">"#FF6363"</span>);
+  <span class="k">return</span> getComputedStyle(root).getPropertyValue(<span class="s">"--panel"</span>);
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

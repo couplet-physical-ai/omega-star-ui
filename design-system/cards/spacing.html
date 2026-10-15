@@ -1,0 +1,217 @@
+<!-- @dsCard group="Spacing" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spacing · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .sp-scale { display: grid; grid-template-columns: 52px 34px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+  .sp-bar { height: 12px; border-radius: 2px; background: var(--accent); }
+  .sp-scale .ts-px { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+  .rad { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 14px 10px; }
+  .rad > div { display: flex; flex-direction: column; gap: 2px; }
+  .rad-box { height: 64px; margin-bottom: 6px; background: var(--panel); border: 1.5px solid var(--line-2); border-top-color: var(--accent); border-left-color: var(--accent); }
+  .rad .use, .tile .use, .sz .use, .mo .use { font-size: 11px; color: var(--ink-2); line-height: 1.35; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 18px; border-radius: var(--r-md); background: var(--bg); }
+  .tile { display: flex; flex-direction: column; gap: 3px; }
+  .tile-box { height: 64px; border-radius: var(--radius-lg); background: var(--panel); margin-bottom: 8px; }
+  .sz { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; }
+  .sz > div { display: flex; flex-direction: column; gap: 2px; }
+  .sz-demo { display: flex; align-items: flex-end; height: 50px; margin-bottom: 6px; }
+  .sz-h { width: 44px; background: var(--accent-soft); border-top: 1.5px solid var(--accent); border-bottom: 1.5px solid var(--accent); }
+  .sz-w { height: 22px; background: var(--accent-soft); border-left: 1.5px solid var(--accent); border-right: 1.5px solid var(--accent); }
+  .sz-hair { width: 100%; height: var(--hair); background: var(--ink); }
+  .mo { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .mo > div { display: flex; flex-direction: column; gap: 3px; }
+  .mo-track { position: relative; height: 26px; border-radius: var(--r-pill); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 6px; overflow: hidden; }
+  .mo-dot { position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent);
+    animation: mo-slide 2.4s infinite alternate; }
+  @keyframes mo-slide { 0%, 20% { left: 4px; } 80%, 100% { left: calc(100% - 22px); } }
+  .mo-hover { display: flex; gap: 8px; align-items: center; }
+  .mo-hover .btn { transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-2) var(--ease); }
+  .mo-hover .btn:hover { transform: translateY(-1px); }
+  .mods { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+  .mods .tab { width: 150px; }
+  @media (prefers-reduced-motion: reduce) { .mo-dot { animation: none; } }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Spacing, radii, elevation, sizes, motion</h1>
+    <p>4px grid <code>--s-1</code>…<code>--s-8</code>; radii from <code>--r-xs</code> 4 to <code>--r-xl</code> 14 and <code>--r-pill</code>; shadows <code>--shadow-xs</code>…<code>--shadow-lg</code>; layout sizes (<code>--toolbar-h</code>, <code>--control-h</code>, <code>--row-h</code>, <code>--chip</code>, <code>--side-w</code>, <code>--hair</code>); motion <code>--dur-1/2/3</code> with <code>--ease</code> / <code>--ease-in-out</code>, zeroed by <code>[data-reduce-motion]</code> and prefers-reduced-motion. Modifiers <code>[data-density]</code>, <code>[data-text]</code>, <code>[data-corners]</code> retune these on any subtree.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 600px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Spacing (4px grid)</div>
+        <div class="sp-scale">
+          <span class="ds-cap">--s-1</span><span class="ts-px">4</span><span class="sp-bar" style="width:var(--s-1)"></span>
+          <span class="ds-cap">--s-2</span><span class="ts-px">8</span><span class="sp-bar" style="width:var(--s-2)"></span>
+          <span class="ds-cap">--s-3</span><span class="ts-px">12</span><span class="sp-bar" style="width:var(--s-3)"></span>
+          <span class="ds-cap">--s-4</span><span class="ts-px">16</span><span class="sp-bar" style="width:var(--s-4)"></span>
+          <span class="ds-cap">--s-5</span><span class="ts-px">20</span><span class="sp-bar" style="width:var(--s-5)"></span>
+          <span class="ds-cap">--s-6</span><span class="ts-px">24</span><span class="sp-bar" style="width:var(--s-6)"></span>
+          <span class="ds-cap">--s-8</span><span class="ts-px">32</span><span class="sp-bar" style="width:var(--s-8)"></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Radii</div>
+        <div class="rad">
+          <div><div class="rad-box" style="border-radius:var(--r-xs)"></div><span class="ds-cap">--r-xs · 4</span><span class="use">kbd, small marks</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-sm)"></div><span class="ds-cap">--r-sm · 6</span><span class="use">menu items, seg buttons, icon buttons</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-btn)"></div><span class="ds-cap">--r-btn · 7</span><span class="use">.btn, .field</span></div>
+          <div><div class="rad-box" style="border-radius:var(--radius)"></div><span class="ds-cap">--radius · 8</span><span class="use">sidebar tabs, palette rows, seg</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-md)"></div><span class="ds-cap">--r-md · 10</span><span class="use">stage sheet, chips, menus, toasts</span></div>
+          <div><div class="rad-box" style="border-radius:var(--radius-lg)"></div><span class="ds-cap">--radius-lg · 12</span><span class="use">cards, empty-state mark</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-xl)"></div><span class="ds-cap">--r-xl · 14</span><span class="use">palette, dialog, drive card</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-pill)"></div><span class="ds-cap">--r-pill · 999</span><span class="use">pills, chips in agent pane</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Elevation <span class="ds-cap">--panel tiles on --bg</span></div>
+        <div class="tiles">
+          <div class="tile"><div class="tile-box" style="box-shadow:var(--shadow-xs)"></div><span class="ds-cap">--shadow-xs</span><span class="use">buttons, cards</span></div>
+          <div class="tile"><div class="tile-box" style="box-shadow:var(--shadow-sm)"></div><span class="ds-cap">--shadow-sm</span><span class="use">active tab, stage sheet</span></div>
+          <div class="tile"><div class="tile-box" style="box-shadow:var(--shadow)"></div><span class="ds-cap">--shadow</span><span class="use">popovers, corner pill</span></div>
+          <div class="tile"><div class="tile-box" style="box-shadow:var(--shadow-lg)"></div><span class="ds-cap">--shadow-lg</span><span class="use">menus, palette, dialogs</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Sizes</div>
+        <div class="sz">
+          <div><div class="sz-demo"><div class="sz-h" style="height:var(--toolbar-h)"></div></div><span class="ds-cap">--toolbar-h · 44 / 40</span><span class="use">page toolbar (regular / compact)</span></div>
+          <div><div class="sz-demo"><div class="sz-h" style="height:var(--control-h)"></div></div><span class="ds-cap">--control-h · 30 / 28</span><span class="use">.btn, .field</span></div>
+          <div><div class="sz-demo"><div class="sz-h" style="height:var(--row-h)"></div></div><span class="ds-cap">--row-h · 32 / 28</span><span class="use">sidebar .tab rows (34 at large text)</span></div>
+          <div><div class="sz-demo"><div class="sz-h" style="height:var(--chip);width:var(--chip)"></div></div><span class="ds-cap">--chip · 34</span><span class="use">space chips, .field-button</span></div>
+          <div><div class="sz-demo"><div class="sz-w" style="width:min(100%, calc(var(--side-w) / 2))"></div></div><span class="ds-cap">--side-w · 248</span><span class="use">sidebar width (shown at ½)</span></div>
+          <div><div class="sz-demo" style="align-items:center"><div class="sz-hair"></div></div><span class="ds-cap">--hair · 1 / 0.5 @2x</span><span class="use">hairline dividers</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Motion <span class="ds-cap">looping demo · hover the buttons</span></div>
+        <div class="mo">
+          <div><div class="mo-track"><i class="mo-dot" style="animation-timing-function:var(--ease)"></i></div><span class="ds-cap">--ease</span><span class="use">cubic-bezier(.2,.8,.2,1) · default for UI</span></div>
+          <div><div class="mo-track"><i class="mo-dot" style="animation-timing-function:var(--ease-in-out)"></i></div><span class="ds-cap">--ease-in-out</span><span class="use">cubic-bezier(.65,0,.35,1) · loops, sweeps, breathing</span></div>
+          <div><div class="mo-track"><i class="mo-dot" style="animation-timing-function:linear"></i></div><span class="ds-cap">linear</span><span class="use">reference · spinners only</span></div>
+        </div>
+        <div class="ds-row" style="margin-top:6px">
+          <span class="ds-cap">--dur-1 120ms</span><span class="use" style="font-size:11px;color:var(--ink-2)">hover colours</span>
+          <span class="ds-cap">· --dur-2 160ms</span><span class="use" style="font-size:11px;color:var(--ink-2)">switch, chip colour</span>
+          <span class="ds-cap">· --dur-3 200ms</span><span class="use" style="font-size:11px;color:var(--ink-2)">chip indicator slide, progress</span>
+        </div>
+        <div class="mo-hover"><button class="btn">Hover me</button><button class="btn primary">Hover me</button><span class="dc-dot breathing"></span><span class="ds-cap">.dc-dot.breathing</span><span class="ag-ring"></span><span class="ds-cap">.ag-ring</span></div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Modifiers</div>
+        <div class="mods">
+          <span class="ds-cap">default</span>
+          <div class="ds-row"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+          <span class="ds-cap">[data-density="compact"]</span>
+          <div class="ds-row" data-density="compact"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+          <span class="ds-cap">[data-text="large"]</span>
+          <div class="ds-row" data-text="large"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+          <span class="ds-cap">[data-corners="square"]</span>
+          <div class="ds-row" data-corners="square"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+          <span class="ds-cap">[data-corners="round"]</span>
+          <div class="ds-row" data-corners="round"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Spacing (4px grid)</div>
+        <div class="sp-scale">
+          <span class="ds-cap">--s-1</span><span class="ts-px">4</span><span class="sp-bar" style="width:var(--s-1)"></span>
+          <span class="ds-cap">--s-2</span><span class="ts-px">8</span><span class="sp-bar" style="width:var(--s-2)"></span>
+          <span class="ds-cap">--s-3</span><span class="ts-px">12</span><span class="sp-bar" style="width:var(--s-3)"></span>
+          <span class="ds-cap">--s-4</span><span class="ts-px">16</span><span class="sp-bar" style="width:var(--s-4)"></span>
+          <span class="ds-cap">--s-5</span><span class="ts-px">20</span><span class="sp-bar" style="width:var(--s-5)"></span>
+          <span class="ds-cap">--s-6</span><span class="ts-px">24</span><span class="sp-bar" style="width:var(--s-6)"></span>
+          <span class="ds-cap">--s-8</span><span class="ts-px">32</span><span class="sp-bar" style="width:var(--s-8)"></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Radii</div>
+        <div class="rad">
+          <div><div class="rad-box" style="border-radius:var(--r-xs)"></div><span class="ds-cap">--r-xs · 4</span><span class="use">kbd, small marks</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-sm)"></div><span class="ds-cap">--r-sm · 6</span><span class="use">menu items, seg buttons, icon buttons</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-btn)"></div><span class="ds-cap">--r-btn · 7</span><span class="use">.btn, .field</span></div>
+          <div><div class="rad-box" style="border-radius:var(--radius)"></div><span class="ds-cap">--radius · 8</span><span class="use">sidebar tabs, palette rows, seg</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-md)"></div><span class="ds-cap">--r-md · 10</span><span class="use">stage sheet, chips, menus, toasts</span></div>
+          <div><div class="rad-box" style="border-radius:var(--radius-lg)"></div><span class="ds-cap">--radius-lg · 12</span><span class="use">cards, empty-state mark</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-xl)"></div><span class="ds-cap">--r-xl · 14</span><span class="use">palette, dialog, drive card</span></div>
+          <div><div class="rad-box" style="border-radius:var(--r-pill)"></div><span class="ds-cap">--r-pill · 999</span><span class="use">pills, chips in agent pane</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Elevation <span class="ds-cap">--panel tiles on --bg</span></div>
+        <div class="tiles">
+          <div class="tile"><div class="tile-box" style="box-shadow:var(--shadow-xs)"></div><span class="ds-cap">--shadow-xs</span><span class="use">buttons, cards</span></div>
+          <div class="tile"><div class="tile-box" style="box-shadow:var(--shadow-sm)"></div><span class="ds-cap">--shadow-sm</span><span class="use">active tab, stage sheet</span></div>
+          <div class="tile"><div class="tile-box" style="box-shadow:var(--shadow)"></div><span class="ds-cap">--shadow</span><span class="use">popovers, corner pill</span></div>
+          <div class="tile"><div class="tile-box" style="box-shadow:var(--shadow-lg)"></div><span class="ds-cap">--shadow-lg</span><span class="use">menus, palette, dialogs</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Sizes</div>
+        <div class="sz">
+          <div><div class="sz-demo"><div class="sz-h" style="height:var(--toolbar-h)"></div></div><span class="ds-cap">--toolbar-h · 44 / 40</span><span class="use">page toolbar (regular / compact)</span></div>
+          <div><div class="sz-demo"><div class="sz-h" style="height:var(--control-h)"></div></div><span class="ds-cap">--control-h · 30 / 28</span><span class="use">.btn, .field</span></div>
+          <div><div class="sz-demo"><div class="sz-h" style="height:var(--row-h)"></div></div><span class="ds-cap">--row-h · 32 / 28</span><span class="use">sidebar .tab rows (34 at large text)</span></div>
+          <div><div class="sz-demo"><div class="sz-h" style="height:var(--chip);width:var(--chip)"></div></div><span class="ds-cap">--chip · 34</span><span class="use">space chips, .field-button</span></div>
+          <div><div class="sz-demo"><div class="sz-w" style="width:min(100%, calc(var(--side-w) / 2))"></div></div><span class="ds-cap">--side-w · 248</span><span class="use">sidebar width (shown at ½)</span></div>
+          <div><div class="sz-demo" style="align-items:center"><div class="sz-hair"></div></div><span class="ds-cap">--hair · 1 / 0.5 @2x</span><span class="use">hairline dividers</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Motion <span class="ds-cap">looping demo · hover the buttons</span></div>
+        <div class="mo">
+          <div><div class="mo-track"><i class="mo-dot" style="animation-timing-function:var(--ease)"></i></div><span class="ds-cap">--ease</span><span class="use">cubic-bezier(.2,.8,.2,1) · default for UI</span></div>
+          <div><div class="mo-track"><i class="mo-dot" style="animation-timing-function:var(--ease-in-out)"></i></div><span class="ds-cap">--ease-in-out</span><span class="use">cubic-bezier(.65,0,.35,1) · loops, sweeps, breathing</span></div>
+          <div><div class="mo-track"><i class="mo-dot" style="animation-timing-function:linear"></i></div><span class="ds-cap">linear</span><span class="use">reference · spinners only</span></div>
+        </div>
+        <div class="ds-row" style="margin-top:6px">
+          <span class="ds-cap">--dur-1 120ms</span><span class="use" style="font-size:11px;color:var(--ink-2)">hover colours</span>
+          <span class="ds-cap">· --dur-2 160ms</span><span class="use" style="font-size:11px;color:var(--ink-2)">switch, chip colour</span>
+          <span class="ds-cap">· --dur-3 200ms</span><span class="use" style="font-size:11px;color:var(--ink-2)">chip indicator slide, progress</span>
+        </div>
+        <div class="mo-hover"><button class="btn">Hover me</button><button class="btn primary">Hover me</button><span class="dc-dot breathing"></span><span class="ds-cap">.dc-dot.breathing</span><span class="ag-ring"></span><span class="ds-cap">.ag-ring</span></div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Modifiers</div>
+        <div class="mods">
+          <span class="ds-cap">default</span>
+          <div class="ds-row"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+          <span class="ds-cap">[data-density="compact"]</span>
+          <div class="ds-row" data-density="compact"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+          <span class="ds-cap">[data-text="large"]</span>
+          <div class="ds-row" data-text="large"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+          <span class="ds-cap">[data-corners="square"]</span>
+          <div class="ds-row" data-corners="square"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+          <span class="ds-cap">[data-corners="round"]</span>
+          <div class="ds-row" data-corners="round"><button class="btn">Button</button><button class="btn primary">Save</button><button class="tab on"><svg class="ti ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="tt">Active tab</span></button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!-- @dsCard group="Feedback" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toasts and callouts · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .ds-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+  .ds-callouts { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Toasts and callouts</h1>
+    <p><code>.toast</code> on <code>--elev</code> with <code>--shadow-lg</code>, radius 10px, a <code>.toast-dot</code> (<code>--bad</code> by default; <code>.ok</code> / <code>.warn</code> / <code>.accent</code>) and 26px quiet action buttons. In the app toasts sit <code>position: fixed</code> bottom-centre; here they render inline. <code>.ag-callout</code> is the inline banner: <code>--accent-soft</code> fill with a 28% red border and a 13px icon, plus <code>.ok</code> / <code>.warn</code> / <code>.info</code>. <code>.set-note</code> (12px <code>--ink-2</code>) and <code>.set-note.warn</code> sit under settings cards.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 560px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Toast</div>
+        <div class="ds-stack">
+          <div class="ds-state"><span class="ds-cap">error (default dot)</span>
+            <div class="toast" role="alert"><span class="toast-dot"></span><span class="toast-text">Couldn't sync PO-24117. The supplier API timed out.</span><button>Retry</button><button>Dismiss</button></div></div>
+          <div class="ds-state"><span class="ds-cap">error · button hover</span>
+            <div class="toast" role="alert"><span class="toast-dot"></span><span class="toast-text">Couldn't sync PO-24117. The supplier API timed out.</span><button class="is-hover">Retry</button><button>Dismiss</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.ok</span>
+            <div class="toast" role="status"><span class="toast-dot ok"></span><span class="toast-text">24 thermal modules received into Mojave-1.</span><button>Undo</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.warn</span>
+            <div class="toast" role="status"><span class="toast-dot warn"></span><span class="toast-text">Working offline. Changes will sync when you reconnect.</span><button>Dismiss</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.accent (info)</span>
+            <div class="toast" role="status"><span class="toast-dot accent"></span><span class="toast-text">Omega Star 1.8.0 is ready.</span><button>Restart</button><button>Later</button></div></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Callout</div>
+        <div class="ds-callouts">
+          <div class="ag-callout" role="alert"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>The agent needs an API key before it can answer. Add one in Settings › Intelligence.</span></div>
+          <div class="ag-callout ok"><svg class="ico" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><span>Connected to NetSuite. Orders refresh every 5 minutes.</span></div>
+          <div class="ag-callout warn"><svg class="ico" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg><span>3 line items are below reorder point. Review before the Friday cut-off.</span></div>
+          <div class="ag-callout info"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Drive mode can click and type for you. You can stop it at any time.</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Settings note</div>
+        <div class="set-card" style="max-width:520px">
+          <div class="set-line"><div class="set-text"><div class="set-title">Check for updates automatically</div><div class="set-sub">Daily, in the background</div></div><div class="set-ctl"><span class="set-switch"><input type="checkbox" role="switch" aria-label="Auto update" checked><span></span></span></div></div>
+        </div>
+        <p class="set-note">Updates install with Homebrew; Omega Star never restarts without a click.</p>
+        <p class="set-note warn">Homebrew wasn't found on this Mac, so updates can't install.</p>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Inline banner in a surface</div>
+        <div class="ds-surface" style="max-width:520px; display:flex; flex-direction:column; gap:12px">
+          <div style="display:flex; align-items:center; gap:8px"><strong style="font-size:var(--fs-md)">PO-24117</strong><span class="pill warn"><span class="dot"></span>Partially received</span></div>
+          <div class="ag-callout warn"><svg class="ico" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg><span>8 of 24 heat-exchanger plates are still in transit. Expected Oct 21.</span></div>
+          <div style="display:flex; gap:8px; justify-content:flex-end"><button class="btn ghost">View shipment</button><button class="btn primary">Receive remaining</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Toast</div>
+        <div class="ds-stack">
+          <div class="ds-state"><span class="ds-cap">error (default dot)</span>
+            <div class="toast" role="alert"><span class="toast-dot"></span><span class="toast-text">Couldn't sync PO-24117. The supplier API timed out.</span><button>Retry</button><button>Dismiss</button></div></div>
+          <div class="ds-state"><span class="ds-cap">error · button hover</span>
+            <div class="toast" role="alert"><span class="toast-dot"></span><span class="toast-text">Couldn't sync PO-24117. The supplier API timed out.</span><button class="is-hover">Retry</button><button>Dismiss</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.ok</span>
+            <div class="toast" role="status"><span class="toast-dot ok"></span><span class="toast-text">24 thermal modules received into Mojave-1.</span><button>Undo</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.warn</span>
+            <div class="toast" role="status"><span class="toast-dot warn"></span><span class="toast-text">Working offline. Changes will sync when you reconnect.</span><button>Dismiss</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.accent (info)</span>
+            <div class="toast" role="status"><span class="toast-dot accent"></span><span class="toast-text">Omega Star 1.8.0 is ready.</span><button>Restart</button><button>Later</button></div></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Callout</div>
+        <div class="ds-callouts">
+          <div class="ag-callout" role="alert"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>The agent needs an API key before it can answer. Add one in Settings › Intelligence.</span></div>
+          <div class="ag-callout ok"><svg class="ico" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg><span>Connected to NetSuite. Orders refresh every 5 minutes.</span></div>
+          <div class="ag-callout warn"><svg class="ico" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg><span>3 line items are below reorder point. Review before the Friday cut-off.</span></div>
+          <div class="ag-callout info"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Drive mode can click and type for you. You can stop it at any time.</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Settings note</div>
+        <div class="set-card" style="max-width:520px">
+          <div class="set-line"><div class="set-text"><div class="set-title">Check for updates automatically</div><div class="set-sub">Daily, in the background</div></div><div class="set-ctl"><span class="set-switch"><input type="checkbox" role="switch" aria-label="Auto update" checked><span></span></span></div></div>
+        </div>
+        <p class="set-note">Updates install with Homebrew; Omega Star never restarts without a click.</p>
+        <p class="set-note warn">Homebrew wasn't found on this Mac, so updates can't install.</p>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Inline banner in a surface</div>
+        <div class="ds-surface" style="max-width:520px; display:flex; flex-direction:column; gap:12px">
+          <div style="display:flex; align-items:center; gap:8px"><strong style="font-size:var(--fs-md)">PO-24117</strong><span class="pill warn"><span class="dot"></span>Partially received</span></div>
+          <div class="ag-callout warn"><svg class="ico" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg><span>8 of 24 heat-exchanger plates are still in transit. Expected Oct 21.</span></div>
+          <div style="display:flex; gap:8px; justify-content:flex-end"><button class="btn ghost">View shipment</button><button class="btn primary">Receive remaining</button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

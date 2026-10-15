@@ -1,0 +1,173 @@
+<!-- @dsCard group="Inputs" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keycaps · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .kc { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-end; }
+  .kc .ds-state { align-items: center; }
+  .side-demo { width: 248px; padding: 10px 0; border-radius: var(--r-md); background: color-mix(in srgb, var(--tint) var(--side-mix), var(--bg)); box-shadow: 0 0 0 1px var(--line); }
+  .side-demo .field-button { margin: 0 10px; width: calc(100% - 20px); }
+  .side-demo .field-button + .field-button { margin-top: 8px; }
+  .pal-demo { max-width: 460px; }
+  .keys { display: inline-flex; gap: 2px; flex: none; }
+  .keys kbd + kbd { margin-left: 0; }
+  .prose { font-size: var(--fs-md); line-height: 1.7; color: var(--ink); max-width: 520px; margin: 0; }
+  .prose kbd { vertical-align: 1px; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Keycaps</h1>
+    <p>Plain <code>kbd</code>: 18px tall, min-width 18, 0 5px padding, <code>--r-xs</code> 4px corner, 1px <code>--line-2</code> border with a 1.5px bottom edge, <code>--panel</code> fill, 11px <code>--ink-2</code> Inter (features off). Adjacent caps get 2px. Context rules: <code>.field-button kbd</code> drops the fill, <code>.pal-row kbd</code> pushes right, <code>.pal-foot kbd</code> adds 4px before its label; menus show shortcuts as plain <code>.menu-item .k</code> text, not caps.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 560px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Single keys</div>
+        <div class="kc">
+          <span class="ds-state"><kbd>⌘</kbd><span class="ds-cap">cmd</span></span>
+          <span class="ds-state"><kbd>⇧</kbd><span class="ds-cap">shift</span></span>
+          <span class="ds-state"><kbd>⌥</kbd><span class="ds-cap">opt</span></span>
+          <span class="ds-state"><kbd>⌃</kbd><span class="ds-cap">ctrl</span></span>
+          <span class="ds-state"><kbd>↵</kbd><span class="ds-cap">return</span></span>
+          <span class="ds-state"><kbd>Esc</kbd><span class="ds-cap">esc</span></span>
+          <span class="ds-state"><kbd>Tab</kbd><span class="ds-cap">tab</span></span>
+          <span class="ds-state"><kbd>K</kbd><span class="ds-cap">letter</span></span>
+          <span class="ds-state"><kbd>,</kbd><span class="ds-cap">comma</span></span>
+          <span class="ds-state"><kbd>/</kbd><span class="ds-cap">slash</span></span>
+          <span class="ds-state"><kbd>↑</kbd><span class="ds-cap">up</span></span>
+          <span class="ds-state"><kbd>↓</kbd><span class="ds-cap">down</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Combos <span class="ds-cap">one cap per key, kbd + kbd 2px</span></div>
+        <div class="kc">
+          <span class="ds-state"><span><kbd>⌘</kbd><kbd>K</kbd></span><span class="ds-cap">palette</span></span>
+          <span class="ds-state"><span><kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd></span><span class="ds-cap">commands</span></span>
+          <span class="ds-state"><span><kbd>⌘</kbd><kbd>E</kbd></span><span class="ds-cap">agent</span></span>
+          <span class="ds-state"><span><kbd>⌘</kbd><kbd>,</kbd></span><span class="ds-cap">settings</span></span>
+          <span class="ds-state"><span><kbd>⌥</kbd><kbd>⌘</kbd><kbd>S</kbd></span><span class="ds-cap">sidebar</span></span>
+          <span class="ds-state"><span><kbd>⌃</kbd><kbd>Tab</kbd></span><span class="ds-cap">next tab</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">In the sidebar field <span class="ds-cap">.field-button kbd (transparent fill)</span></div>
+        <div class="side-demo">
+          <button class="field-button"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or ask</span><kbd>⌘</kbd><kbd>K</kbd></button>
+          <button class="field-button is-hover"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or ask</span><kbd>⌘K</kbd></button>
+        </div>
+        <span class="ds-cap">default (split caps) · hover (single "⌘K" cap)</span>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">In a menu <span class="ds-cap">.menu-item .k, plain 11px text</span></div>
+        <div class="menu" style="width:260px">
+          <button class="menu-item"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New tab<span class="k">⌘T</span></button>
+          <button class="menu-item is-hover"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>Open in split view<span class="k">⌘⇧\</span></button>
+          <button class="menu-item"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Rename<span class="k">⌘E</span></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings<span class="k">⌘,</span></button>
+          <button class="menu-item danger"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>Close tab<span class="k">⌘W</span></button>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">In the palette <span class="ds-cap">.pal-row kbd · .pal-foot</span></div>
+        <div class="pal pal-demo">
+          <div class="pal-list">
+            <div class="pal-row on"><span class="pal-icon"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span><span class="pal-title">Open settings</span><span class="pal-hint">Preferences</span><span class="keys"><kbd>⌘</kbd><kbd>,</kbd></span></div>
+            <div class="pal-row"><span class="pal-icon"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="pal-title">New tab</span><span class="pal-hint">Current space</span><span class="keys"><kbd>⌘</kbd><kbd>T</kbd></span></div>
+          </div>
+          <div class="pal-foot"><span><kbd>↵</kbd>Open</span><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span class="spacer"></span><span><kbd>esc</kbd>Close</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Inline in prose</div>
+        <p class="prose">Press <kbd>⌘</kbd><kbd>K</kbd> to open the palette, type a few letters, then <kbd>↵</kbd> to jump. <kbd>Esc</kbd> closes it; <kbd>⌘</kbd><kbd>,</kbd> opens settings.</p>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Single keys</div>
+        <div class="kc">
+          <span class="ds-state"><kbd>⌘</kbd><span class="ds-cap">cmd</span></span>
+          <span class="ds-state"><kbd>⇧</kbd><span class="ds-cap">shift</span></span>
+          <span class="ds-state"><kbd>⌥</kbd><span class="ds-cap">opt</span></span>
+          <span class="ds-state"><kbd>⌃</kbd><span class="ds-cap">ctrl</span></span>
+          <span class="ds-state"><kbd>↵</kbd><span class="ds-cap">return</span></span>
+          <span class="ds-state"><kbd>Esc</kbd><span class="ds-cap">esc</span></span>
+          <span class="ds-state"><kbd>Tab</kbd><span class="ds-cap">tab</span></span>
+          <span class="ds-state"><kbd>K</kbd><span class="ds-cap">letter</span></span>
+          <span class="ds-state"><kbd>,</kbd><span class="ds-cap">comma</span></span>
+          <span class="ds-state"><kbd>/</kbd><span class="ds-cap">slash</span></span>
+          <span class="ds-state"><kbd>↑</kbd><span class="ds-cap">up</span></span>
+          <span class="ds-state"><kbd>↓</kbd><span class="ds-cap">down</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Combos <span class="ds-cap">one cap per key, kbd + kbd 2px</span></div>
+        <div class="kc">
+          <span class="ds-state"><span><kbd>⌘</kbd><kbd>K</kbd></span><span class="ds-cap">palette</span></span>
+          <span class="ds-state"><span><kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd></span><span class="ds-cap">commands</span></span>
+          <span class="ds-state"><span><kbd>⌘</kbd><kbd>E</kbd></span><span class="ds-cap">agent</span></span>
+          <span class="ds-state"><span><kbd>⌘</kbd><kbd>,</kbd></span><span class="ds-cap">settings</span></span>
+          <span class="ds-state"><span><kbd>⌥</kbd><kbd>⌘</kbd><kbd>S</kbd></span><span class="ds-cap">sidebar</span></span>
+          <span class="ds-state"><span><kbd>⌃</kbd><kbd>Tab</kbd></span><span class="ds-cap">next tab</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">In the sidebar field <span class="ds-cap">.field-button kbd (transparent fill)</span></div>
+        <div class="side-demo">
+          <button class="field-button"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or ask</span><kbd>⌘</kbd><kbd>K</kbd></button>
+          <button class="field-button is-hover"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or ask</span><kbd>⌘K</kbd></button>
+        </div>
+        <span class="ds-cap">default (split caps) · hover (single "⌘K" cap)</span>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">In a menu <span class="ds-cap">.menu-item .k, plain 11px text</span></div>
+        <div class="menu" style="width:260px">
+          <button class="menu-item"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New tab<span class="k">⌘T</span></button>
+          <button class="menu-item is-hover"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>Open in split view<span class="k">⌘⇧\</span></button>
+          <button class="menu-item"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Rename<span class="k">⌘E</span></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings<span class="k">⌘,</span></button>
+          <button class="menu-item danger"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>Close tab<span class="k">⌘W</span></button>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">In the palette <span class="ds-cap">.pal-row kbd · .pal-foot</span></div>
+        <div class="pal pal-demo">
+          <div class="pal-list">
+            <div class="pal-row on"><span class="pal-icon"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span><span class="pal-title">Open settings</span><span class="pal-hint">Preferences</span><span class="keys"><kbd>⌘</kbd><kbd>,</kbd></span></div>
+            <div class="pal-row"><span class="pal-icon"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="pal-title">New tab</span><span class="pal-hint">Current space</span><span class="keys"><kbd>⌘</kbd><kbd>T</kbd></span></div>
+          </div>
+          <div class="pal-foot"><span><kbd>↵</kbd>Open</span><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span class="spacer"></span><span><kbd>esc</kbd>Close</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Inline in prose</div>
+        <p class="prose">Press <kbd>⌘</kbd><kbd>K</kbd> to open the palette, type a few letters, then <kbd>↵</kbd> to jump. <kbd>Esc</kbd> closes it; <kbd>⌘</kbd><kbd>,</kbd> opens settings.</p>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

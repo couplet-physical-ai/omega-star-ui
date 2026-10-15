@@ -1,0 +1,150 @@
+<!-- @dsCard group="Feedback" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update pill · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .ds-side { width: 248px; border-radius: var(--r-md); display: flex; flex-direction: column; padding: 8px 0; gap: 2px; box-shadow: 0 0 0 1px var(--line); }
+  .ds-side .upd-slot { padding: 6px 10px 4px 12px; }
+  .ds-side .ds-cap { padding: 6px 12px 0; }
+  .upd-pill.is-installing, .upd-pill.is-downloading { cursor: progress; }
+  .ds-corner { display: flex; align-items: flex-end; gap: 14px; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Update pill</h1>
+    <p><code>.upd-pill</code>: the app's one-click update button. Fill <code>--upd-fill</code> (defaults to <code>--accent</code>, near-black <code>--upd-ink</code>; the app derives both from the space hue), 600 weight, tabular numbers. States: available, downloading (<code>.upd-bar</code> at a width, or <code>.upd-bar.indeterminate</code> sweeping), installing (cursor <code>progress</code>), ready, and failed (<code>.quiet</code>, chrome surface with a red mark). Variants: <code>.wide</code> (34px, sidebar foot), <code>.compact</code> (26px capsule in the toolbar), <code>.corner</code> (30px circle; label revealed on hover).</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 560px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-row" style="align-items:flex-start; gap:18px">
+        <div class="ds-sec">
+          <div class="ds-label">.wide in the sidebar</div>
+          <div class="shell ds-side">
+            <span class="ds-cap">available</span>
+            <div class="upd-slot"><button class="upd-pill wide is-available"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update available · 1.8.0</span></button></div>
+            <span class="ds-cap">available · hover</span>
+            <div class="upd-slot"><button class="upd-pill wide is-available is-hover"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update available · 1.8.0</span></button></div>
+            <span class="ds-cap">available · active</span>
+            <div class="upd-slot"><button class="upd-pill wide is-available is-active"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update available · 1.8.0</span></button></div>
+            <span class="ds-cap">downloading · 42%</span>
+            <div class="upd-slot"><button class="upd-pill wide is-downloading" aria-busy="true"><span class="upd-bar" style="width:42%"></span><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Downloading… 42%</span></button></div>
+            <span class="ds-cap">downloading · indeterminate</span>
+            <div class="upd-slot"><button class="upd-pill wide is-downloading" aria-busy="true"><span class="upd-bar indeterminate"></span><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Downloading…</span></button></div>
+            <span class="ds-cap">installing</span>
+            <div class="upd-slot"><button class="upd-pill wide is-installing" aria-busy="true"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Installing…</span></button></div>
+            <span class="ds-cap">ready</span>
+            <div class="upd-slot"><button class="upd-pill wide is-ready"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg><span class="upd-label">Restart to update</span></button></div>
+            <span class="ds-cap">failed (.quiet)</span>
+            <div class="upd-slot"><button class="upd-pill wide quiet is-failed"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="upd-label">Update failed · Retry</span></button></div>
+            <span class="ds-cap">blue space (--upd-fill)</span>
+            <div class="upd-slot" data-color="blue"><button class="upd-pill wide is-ready" style="--upd-fill:#57C1FF;--upd-ink:#151515"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg><span class="upd-label">Restart to update</span></button></div>
+          </div>
+        </div>
+
+        <div class="ds-sec" style="gap:16px">
+          <div class="ds-sec">
+            <div class="ds-label">.compact (toolbar)</div>
+            <div class="ds-row">
+              <button class="upd-pill compact is-available"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update</span></button>
+              <button class="upd-pill compact is-available is-hover"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update</span></button>
+              <button class="upd-pill compact is-downloading" aria-busy="true"><span class="upd-bar" style="width:42%"></span><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">42%</span></button>
+              <button class="upd-pill compact is-downloading" aria-busy="true"><span class="upd-bar indeterminate"></span><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Updating…</span></button>
+            </div>
+            <div class="ds-row">
+              <button class="upd-pill compact is-installing" aria-busy="true"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Installing…</span></button>
+              <button class="upd-pill compact is-ready"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg><span class="upd-label">Restart to update</span></button>
+              <button class="upd-pill compact quiet is-failed"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="upd-label">Retry</span></button>
+            </div>
+            <div class="toolbar" style="border-radius:var(--r-md); border:1px solid var(--line); max-width:360px">
+              <span class="title">Purchase orders</span><span class="spacer"></span>
+              <button class="upd-pill compact is-ready"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg><span class="upd-label">Restart to update</span></button>
+            </div>
+          </div>
+
+          <div class="ds-sec">
+            <div class="ds-label">.corner (sidebar hidden)</div>
+            <div class="ds-corner">
+              <div class="ds-state"><span class="ds-cap">collapsed</span><button class="upd-pill corner is-available" aria-label="Update Omega Star"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg><span class="upd-label">Update</span></button></div>
+              <div class="ds-state"><span class="ds-cap">hover</span><button class="upd-pill corner is-available is-hover"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg><span class="upd-label">Update</span></button></div>
+              <div class="ds-state"><span class="ds-cap">ready</span><button class="upd-pill corner is-ready" aria-label="Restart to update"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></svg><span class="upd-label">Restart to update</span></button></div>
+              <div class="ds-state"><span class="ds-cap">ready · hover</span><button class="upd-pill corner is-ready is-hover"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></svg><span class="upd-label">Restart to update</span></button></div>
+              <div class="ds-state"><span class="ds-cap">failed</span><button class="upd-pill corner quiet is-failed" aria-label="Retry update"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="upd-label">Retry</span></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-row" style="align-items:flex-start; gap:18px">
+        <div class="ds-sec">
+          <div class="ds-label">.wide in the sidebar</div>
+          <div class="shell ds-side">
+            <span class="ds-cap">available</span>
+            <div class="upd-slot"><button class="upd-pill wide is-available"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update available · 1.8.0</span></button></div>
+            <span class="ds-cap">available · hover</span>
+            <div class="upd-slot"><button class="upd-pill wide is-available is-hover"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update available · 1.8.0</span></button></div>
+            <span class="ds-cap">available · active</span>
+            <div class="upd-slot"><button class="upd-pill wide is-available is-active"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update available · 1.8.0</span></button></div>
+            <span class="ds-cap">downloading · 42%</span>
+            <div class="upd-slot"><button class="upd-pill wide is-downloading" aria-busy="true"><span class="upd-bar" style="width:42%"></span><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Downloading… 42%</span></button></div>
+            <span class="ds-cap">downloading · indeterminate</span>
+            <div class="upd-slot"><button class="upd-pill wide is-downloading" aria-busy="true"><span class="upd-bar indeterminate"></span><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Downloading…</span></button></div>
+            <span class="ds-cap">installing</span>
+            <div class="upd-slot"><button class="upd-pill wide is-installing" aria-busy="true"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Installing…</span></button></div>
+            <span class="ds-cap">ready</span>
+            <div class="upd-slot"><button class="upd-pill wide is-ready"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg><span class="upd-label">Restart to update</span></button></div>
+            <span class="ds-cap">failed (.quiet)</span>
+            <div class="upd-slot"><button class="upd-pill wide quiet is-failed"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="upd-label">Update failed · Retry</span></button></div>
+            <span class="ds-cap">blue space (--upd-fill)</span>
+            <div class="upd-slot" data-color="blue"><button class="upd-pill wide is-ready" style="--upd-fill:#57C1FF;--upd-ink:#151515"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg><span class="upd-label">Restart to update</span></button></div>
+          </div>
+        </div>
+
+        <div class="ds-sec" style="gap:16px">
+          <div class="ds-sec">
+            <div class="ds-label">.compact (toolbar)</div>
+            <div class="ds-row">
+              <button class="upd-pill compact is-available"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update</span></button>
+              <button class="upd-pill compact is-available is-hover"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Update</span></button>
+              <button class="upd-pill compact is-downloading" aria-busy="true"><span class="upd-bar" style="width:42%"></span><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">42%</span></button>
+              <button class="upd-pill compact is-downloading" aria-busy="true"><span class="upd-bar indeterminate"></span><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Updating…</span></button>
+            </div>
+            <div class="ds-row">
+              <button class="upd-pill compact is-installing" aria-busy="true"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12l4 4 4-4"/></svg><span class="upd-label">Installing…</span></button>
+              <button class="upd-pill compact is-ready"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg><span class="upd-label">Restart to update</span></button>
+              <button class="upd-pill compact quiet is-failed"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="upd-label">Retry</span></button>
+            </div>
+            <div class="toolbar" style="border-radius:var(--r-md); border:1px solid var(--line); max-width:360px">
+              <span class="title">Purchase orders</span><span class="spacer"></span>
+              <button class="upd-pill compact is-ready"><svg class="ico upd-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg><span class="upd-label">Restart to update</span></button>
+            </div>
+          </div>
+
+          <div class="ds-sec">
+            <div class="ds-label">.corner (sidebar hidden)</div>
+            <div class="ds-corner">
+              <div class="ds-state"><span class="ds-cap">collapsed</span><button class="upd-pill corner is-available" aria-label="Update Omega Star"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg><span class="upd-label">Update</span></button></div>
+              <div class="ds-state"><span class="ds-cap">hover</span><button class="upd-pill corner is-available is-hover"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg><span class="upd-label">Update</span></button></div>
+              <div class="ds-state"><span class="ds-cap">ready</span><button class="upd-pill corner is-ready" aria-label="Restart to update"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></svg><span class="upd-label">Restart to update</span></button></div>
+              <div class="ds-state"><span class="ds-cap">ready · hover</span><button class="upd-pill corner is-ready is-hover"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></svg><span class="upd-label">Restart to update</span></button></div>
+              <div class="ds-state"><span class="ds-cap">failed</span><button class="upd-pill corner quiet is-failed" aria-label="Retry update"><svg class="ico upd-mark" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="upd-label">Retry</span></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

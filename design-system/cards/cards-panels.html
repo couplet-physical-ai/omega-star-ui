@@ -1,0 +1,198 @@
+<!-- @dsCard group="Layout" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cards and panels · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .ds-cards3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .ds-stat { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: var(--tracking-tight); font-variant-numeric: tabular-nums; margin: 2px 0 8px; color: var(--ink); line-height: 1.1; }
+  .ds-shell { height: 300px; padding: 8px 8px 8px 0; border-radius: var(--r-md); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+  .ds-shell .sidebar { width: 180px; }
+  .ds-shell .pinned { padding-top: 6px; }
+  .ds-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  /* agent-pane style header (shell/agent/agent.css .ag-head) */
+  .ag-head { display: flex; align-items: center; gap: 8px; height: 42px; flex: none; padding: 0 8px 0 16px; border-bottom: var(--hair) solid var(--line); }
+  .ag-head .btn.icon { width: 26px; height: 26px; }
+  .ag-title { font-weight: 600; color: var(--ink); }
+  .ag-spacer { flex: 1; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Cards and panels</h1>
+    <p><code>.card</code>: <code>--panel</code>, 1px <code>--line</code>, radius 12px, 16px padding; <code>.interactive</code> lifts its border and shadow on hover, <code>.selected</code> adds a red border and 3px <code>--accent-soft</code> ring. <code>.grid-cards</code> auto-fills 200px columns. Settings use <code>.set-card-title</code> + <code>.set-card</code> of <code>.set-line</code> rows (48px min, hairline dividers). <code>.side-panel</code> and <code>.stage-wrap</code> are 10px-radius sheets that sit on the space-tinted <code>.shell</code>. <code>.drive-card</code> (radius 14px, tinted left rule; <code>.live</code> adds a red border) reports an agent run.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 600px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Card</div>
+        <div class="ds-cards3">
+          <div class="ds-state" style="align-items:stretch"><span class="ds-cap">default</span><div class="card"><h3>Mojave-1</h3><p>24 thermal modules · commissioning</p></div></div>
+          <div class="ds-state" style="align-items:stretch"><span class="ds-cap">.interactive · hover</span><div class="card interactive is-hover"><h3>Kern-3</h3><p>48 thermal modules · design review</p></div></div>
+          <div class="ds-state" style="align-items:stretch"><span class="ds-cap">.selected</span><div class="card selected"><h3>Imperial-2</h3><p>36 thermal modules · procurement</p></div></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">.grid-cards with stats</div>
+        <div class="grid-cards">
+          <div class="card"><p>Open purchase orders</p><div class="ds-stat">142</div><span class="pill info"><span class="dot"></span>18 in transit</span></div>
+          <div class="card"><p>Below reorder point</p><div class="ds-stat">7</div><span class="pill warn"><span class="dot"></span>3 critical</span></div>
+          <div class="card"><p>On-time receipts (30 d)</p><div class="ds-stat">96.4%</div><span class="pill ok"><span class="dot"></span>+2.1 pts</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Settings card</div>
+        <div style="max-width:520px">
+          <h4 class="set-card-title" style="margin-top:0">Appearance</h4>
+          <div class="set-card">
+            <div class="set-line"><div class="set-text"><div class="set-title">Theme</div><div class="set-sub">Dark follows Raycast's black</div></div><div class="set-ctl"><div class="seg"><button class="on">Dark</button><button>Light</button><button>System</button></div></div></div>
+            <div class="set-line"><div class="set-text"><div class="set-title">Compact density</div><div class="set-sub">28px controls and rows</div></div><div class="set-ctl"><span class="set-switch"><input type="checkbox" role="switch" aria-label="Compact"><span></span></span></div></div>
+            <div class="set-line"><div class="set-text"><div class="set-title">Reduce motion</div><div class="set-sub">Zeroes transitions</div></div><div class="set-ctl"><span class="set-switch"><input type="checkbox" role="switch" aria-label="Reduce motion" checked><span></span></span></div></div>
+            <div class="set-line"><div class="set-text"><div class="set-title">Reset layout</div><div class="set-sub">Sidebar width, pins and splits</div></div><div class="set-ctl"><button class="btn sm">Reset…</button></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Stage sheet and side panel on the shell</div>
+        <div class="shell ds-shell" data-color="red">
+          <aside class="sidebar">
+            <div class="pinned">
+              <button class="tab on"><svg class="ico ti" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg><span class="tt">Purchase orders</span></button>
+              <button class="tab"><svg class="ico ti" viewBox="0 0 24 24"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg><span class="tt">Inventory</span></button>
+              <button class="tab"><svg class="ico ti" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span class="tt">Sheets</span></button>
+            </div>
+          </aside>
+          <div class="stage-wrap">
+            <div class="toolbar"><span class="title">Purchase orders</span><span class="spacer"></span><button class="btn sm primary">New order</button></div>
+            <div class="ds-body">
+              <div class="card"><h3>PO-24117</h3><p>Heat-exchanger plates · 24 · Partially received</p></div>
+              <div class="card"><h3>PO-24118</h3><p>Thermal salt, 25 kg bags · 400 · Ordered</p></div>
+            </div>
+          </div>
+          <div class="side-panel" style="width:220px; margin-left:8px; flex:none">
+            <div class="ag-head"><span class="ag-title">Details</span><span class="ag-spacer"></span><button class="btn icon ghost" aria-label="Close"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+            <div class="ds-body" style="font-size:var(--fs)">
+              <div class="eyebrow">Supplier</div><div>Kaltra GmbH</div>
+              <div class="eyebrow">Status</div><div><span class="pill warn"><span class="dot"></span>Partial</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Drive card</div>
+        <div class="ds-row" style="align-items:flex-start">
+          <div class="ds-state" style="width:300px; align-items:stretch"><span class="ds-cap">.drive-card.live</span>
+            <section class="drive-card live" data-color="red">
+              <header class="dc-head"><span class="avatar dc-avatar">Ω</span><div class="dc-who"><div class="dc-name">Omega</div><div class="dc-byline">driving for Collin</div></div><span class="dc-clock">0:42</span><button class="dc-stop"><svg class="ico" viewBox="0 0 24 24" style="width:10px;height:10px"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Stop</button></header>
+              <div class="dc-goal">Draft a reorder for heat-exchanger plates</div>
+              <div class="dc-reason">Opening Inventory to read the current stock on HX-PL-220.</div>
+              <footer class="dc-foot"><span class="dc-dot breathing"></span><span>Thinking… · step 3</span></footer>
+            </section>
+          </div>
+          <div class="ds-state" style="width:300px; align-items:stretch"><span class="ds-cap">.drive-card (ended)</span>
+            <section class="drive-card" data-color="blue">
+              <header class="dc-head"><span class="avatar dc-avatar">JL</span><div class="dc-who"><div class="dc-name">Jev</div><div class="dc-byline">for Jordan Lee</div></div><span class="dc-clock">2:15</span></header>
+              <div class="dc-goal">Reconcile PO-24117 against the packing slip</div>
+              <footer class="dc-foot"><span class="dc-dot ok"></span><span>Done · 9 steps</span></footer>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Card</div>
+        <div class="ds-cards3">
+          <div class="ds-state" style="align-items:stretch"><span class="ds-cap">default</span><div class="card"><h3>Mojave-1</h3><p>24 thermal modules · commissioning</p></div></div>
+          <div class="ds-state" style="align-items:stretch"><span class="ds-cap">.interactive · hover</span><div class="card interactive is-hover"><h3>Kern-3</h3><p>48 thermal modules · design review</p></div></div>
+          <div class="ds-state" style="align-items:stretch"><span class="ds-cap">.selected</span><div class="card selected"><h3>Imperial-2</h3><p>36 thermal modules · procurement</p></div></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">.grid-cards with stats</div>
+        <div class="grid-cards">
+          <div class="card"><p>Open purchase orders</p><div class="ds-stat">142</div><span class="pill info"><span class="dot"></span>18 in transit</span></div>
+          <div class="card"><p>Below reorder point</p><div class="ds-stat">7</div><span class="pill warn"><span class="dot"></span>3 critical</span></div>
+          <div class="card"><p>On-time receipts (30 d)</p><div class="ds-stat">96.4%</div><span class="pill ok"><span class="dot"></span>+2.1 pts</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Settings card</div>
+        <div style="max-width:520px">
+          <h4 class="set-card-title" style="margin-top:0">Appearance</h4>
+          <div class="set-card">
+            <div class="set-line"><div class="set-text"><div class="set-title">Theme</div><div class="set-sub">Dark follows Raycast's black</div></div><div class="set-ctl"><div class="seg"><button class="on">Dark</button><button>Light</button><button>System</button></div></div></div>
+            <div class="set-line"><div class="set-text"><div class="set-title">Compact density</div><div class="set-sub">28px controls and rows</div></div><div class="set-ctl"><span class="set-switch"><input type="checkbox" role="switch" aria-label="Compact"><span></span></span></div></div>
+            <div class="set-line"><div class="set-text"><div class="set-title">Reduce motion</div><div class="set-sub">Zeroes transitions</div></div><div class="set-ctl"><span class="set-switch"><input type="checkbox" role="switch" aria-label="Reduce motion" checked><span></span></span></div></div>
+            <div class="set-line"><div class="set-text"><div class="set-title">Reset layout</div><div class="set-sub">Sidebar width, pins and splits</div></div><div class="set-ctl"><button class="btn sm">Reset…</button></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Stage sheet and side panel on the shell</div>
+        <div class="shell ds-shell" data-color="red">
+          <aside class="sidebar">
+            <div class="pinned">
+              <button class="tab on"><svg class="ico ti" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg><span class="tt">Purchase orders</span></button>
+              <button class="tab"><svg class="ico ti" viewBox="0 0 24 24"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg><span class="tt">Inventory</span></button>
+              <button class="tab"><svg class="ico ti" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span class="tt">Sheets</span></button>
+            </div>
+          </aside>
+          <div class="stage-wrap">
+            <div class="toolbar"><span class="title">Purchase orders</span><span class="spacer"></span><button class="btn sm primary">New order</button></div>
+            <div class="ds-body">
+              <div class="card"><h3>PO-24117</h3><p>Heat-exchanger plates · 24 · Partially received</p></div>
+              <div class="card"><h3>PO-24118</h3><p>Thermal salt, 25 kg bags · 400 · Ordered</p></div>
+            </div>
+          </div>
+          <div class="side-panel" style="width:220px; margin-left:8px; flex:none">
+            <div class="ag-head"><span class="ag-title">Details</span><span class="ag-spacer"></span><button class="btn icon ghost" aria-label="Close"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+            <div class="ds-body" style="font-size:var(--fs)">
+              <div class="eyebrow">Supplier</div><div>Kaltra GmbH</div>
+              <div class="eyebrow">Status</div><div><span class="pill warn"><span class="dot"></span>Partial</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Drive card</div>
+        <div class="ds-row" style="align-items:flex-start">
+          <div class="ds-state" style="width:300px; align-items:stretch"><span class="ds-cap">.drive-card.live</span>
+            <section class="drive-card live" data-color="red">
+              <header class="dc-head"><span class="avatar dc-avatar">Ω</span><div class="dc-who"><div class="dc-name">Omega</div><div class="dc-byline">driving for Collin</div></div><span class="dc-clock">0:42</span><button class="dc-stop"><svg class="ico" viewBox="0 0 24 24" style="width:10px;height:10px"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Stop</button></header>
+              <div class="dc-goal">Draft a reorder for heat-exchanger plates</div>
+              <div class="dc-reason">Opening Inventory to read the current stock on HX-PL-220.</div>
+              <footer class="dc-foot"><span class="dc-dot breathing"></span><span>Thinking… · step 3</span></footer>
+            </section>
+          </div>
+          <div class="ds-state" style="width:300px; align-items:stretch"><span class="ds-cap">.drive-card (ended)</span>
+            <section class="drive-card" data-color="blue">
+              <header class="dc-head"><span class="avatar dc-avatar">JL</span><div class="dc-who"><div class="dc-name">Jev</div><div class="dc-byline">for Jordan Lee</div></div><span class="dc-clock">2:15</span></header>
+              <div class="dc-goal">Reconcile PO-24117 against the packing slip</div>
+              <footer class="dc-foot"><span class="dc-dot ok"></span><span>Done · 9 steps</span></footer>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

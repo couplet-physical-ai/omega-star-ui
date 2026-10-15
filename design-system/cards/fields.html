@@ -1,0 +1,215 @@
+<!-- @dsCard group="Inputs" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fields and controls · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .ds-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px 14px; }
+  .ds-fields .field { width: 100%; }
+  .ds-col { display: flex; flex-direction: column; gap: 8px; }
+  .ds-dialog { box-shadow: none; max-width: none; padding: 6px 14px; }
+  .ds-dialog .ds-cap { display: block; margin-top: 12px; }
+  .ds-dialog .row { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Fields and controls</h1>
+    <p><code>.field</code> text / <code>textarea.field</code> (+ <code>.mono</code>) / <code>select.field</code> (chevron from <code>--chev</code>): 30px high, radius 7px, 13px text; focus is a red border plus a 3px <code>--accent-soft</code> ring, <code>.invalid</code> the same in <code>--bad</code>. The sidebar's <code>.field-button</code> (34px, radius 10px, keycaps; 228–240px wide in the sidebar), <code>.settings-search</code>, segmented <code>.seg</code> / bordered <code>.ag-seg</code>, <code>.set-switch</code> (34×20), <code>.ag-check</code>, <code>input.range</code> with <code>.val</code>, <code>.set-progress</code> (6px) and the write-only <code>.secret-row</code> in a <code>.dialog .row</code>.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 640px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Text field</div>
+        <div class="ds-fields">
+          <div class="ds-state"><span class="ds-cap">default · placeholder</span><input class="field" placeholder="Part number"></div>
+          <div class="ds-state"><span class="ds-cap">filled</span><input class="field" value="EXO-TS-4410"></div>
+          <div class="ds-state"><span class="ds-cap">hover</span><input class="field is-hover" placeholder="Part number"></div>
+          <div class="ds-state"><span class="ds-cap">focus</span><input class="field is-focus" value="EXO-TS-44"></div>
+          <div class="ds-state"><span class="ds-cap">invalid</span><input class="field invalid" value="EXO-??"></div>
+          <div class="ds-state"><span class="ds-cap">disabled</span><input class="field" value="Locked by sync" disabled></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Textarea, select, number</div>
+        <div class="ds-fields">
+          <div class="ds-state" style="grid-column: span 2"><span class="ds-cap">textarea</span><textarea class="field" style="width:100%" placeholder="Notes for the receiving dock…"></textarea></div>
+          <div class="ds-state" style="grid-column: span 2"><span class="ds-cap">textarea.mono</span><textarea class="field mono" style="width:100%">{ "site": "Mojave-1", "units": 24 }</textarea></div>
+          <div class="ds-state"><span class="ds-cap">select</span><select class="field"><option>Purchase orders</option><option>Inventory</option></select></div>
+          <div class="ds-state"><span class="ds-cap">select · focus</span><select class="field is-focus"><option>Inventory</option></select></div>
+          <div class="ds-state"><span class="ds-cap">number</span><input class="field" type="number" value="24" min="0" style="width:96px"></div>
+          <div class="ds-state"><span class="ds-cap">select · disabled</span><select class="field" disabled><option>Mojave-1</option></select></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Sidebar search (.field-button)</div>
+        <div class="ds-row" style="align-items:flex-start">
+          <div class="ds-state"><span class="ds-cap">default</span><button class="field-button" style="width:240px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search or jump to…</span><kbd>⌘</kbd><kbd>K</kbd></button></div>
+          <div class="ds-state"><span class="ds-cap">hover</span><button class="field-button is-hover" style="width:240px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search or jump to…</span><kbd>⌘</kbd><kbd>K</kbd></button></div>
+          <div class="ds-state"><span class="ds-cap">active</span><button class="field-button is-active" style="width:240px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search or jump to…</span><kbd>⌘</kbd><kbd>K</kbd></button></div>
+          <div class="ds-state"><span class="ds-cap">focus</span><button class="field-button is-focus" style="width:240px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search or jump to…</span><kbd>⌘</kbd><kbd>K</kbd></button></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Settings search</div>
+        <div class="ds-row">
+          <div class="ds-state"><span class="ds-cap">default</span><label class="settings-search" style="width:200px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input placeholder="Search settings"></label></div>
+          <div class="ds-state"><span class="ds-cap">focus-within</span><label class="settings-search is-focus" style="width:200px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input value="theme"></label></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Segmented</div>
+        <div class="ds-row">
+          <div class="ds-state"><span class="ds-cap">.seg</span><div class="seg" role="radiogroup"><button class="on" role="radio" aria-checked="true">Dark</button><button role="radio" aria-checked="false">Light</button><button role="radio" aria-checked="false">System</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.seg · hover / disabled</span><div class="seg" role="radiogroup"><button class="on" role="radio" aria-checked="true">Sidebar</button><button class="is-hover" role="radio" aria-checked="false">Tabs</button><button role="radio" aria-checked="false" disabled>Rows</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.ag-seg (aria-pressed)</span><div class="ag-seg"><button aria-pressed="true">Ask</button><button aria-pressed="false" class="is-hover">Edit</button><button aria-pressed="false">Drive</button></div></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Switch, checkbox</div>
+        <div class="ds-row" style="gap:18px">
+          <div class="ds-state"><span class="ds-cap">off</span><span class="set-switch"><input type="checkbox" role="switch" aria-label="Off"><span></span></span></div>
+          <div class="ds-state"><span class="ds-cap">on</span><span class="set-switch"><input type="checkbox" role="switch" aria-label="On" checked><span></span></span></div>
+          <div class="ds-state"><span class="ds-cap">focus</span><span class="set-switch is-focus"><input type="checkbox" role="switch" aria-label="Focus" checked><span></span></span></div>
+          <div class="ds-state"><span class="ds-cap">disabled on</span><span class="set-switch"><input type="checkbox" role="switch" aria-label="Disabled on" checked disabled><span></span></span></div>
+          <div class="ds-state"><span class="ds-cap">disabled off</span><span class="set-switch"><input type="checkbox" role="switch" aria-label="Disabled off" disabled><span></span></span></div>
+          <div class="ds-col">
+            <label class="ag-check"><input type="checkbox" checked> Ask before running tools</label>
+            <label class="ag-check"><input type="checkbox"> Include closed orders</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Range, progress</div>
+        <div class="set-card" style="max-width:520px">
+          <div class="set-line"><div class="set-text"><div class="set-title">Sidebar width</div><div class="set-sub">Range with its value beside it</div></div><div class="set-ctl"><input type="range" class="range" min="200" max="320" value="248"><span class="val">248 px</span></div></div>
+          <div class="set-line"><div class="set-text"><div class="set-title">Downloading 1.8.0</div><div class="set-sub">.set-progress at 40%</div></div><div class="set-ctl"><div class="set-progress"><span style="width:40%"></span></div></div></div>
+          <div class="set-line"><div class="set-text"><div class="set-title">Checking for updates</div><div class="set-sub">.set-progress.indeterminate</div></div><div class="set-ctl"><div class="set-progress indeterminate"><span></span></div></div></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Secret field (.dialog .row.secret-row)</div>
+        <div class="dialog ds-dialog">
+          <span class="ds-cap">empty</span>
+          <div class="row secret-row"><label>Anthropic key</label><input class="field" type="password" placeholder="Paste a key"><button class="btn" disabled>Save</button></div>
+          <span class="ds-cap">saved</span>
+          <div class="row secret-row"><label>Anthropic key</label><input class="field" type="password" placeholder="Saved · replace"><button class="btn" disabled>Save</button><button class="btn ghost">Clear</button></div>
+          <span class="ds-cap">typing</span>
+          <div class="row secret-row"><label>Anthropic key</label><input class="field is-focus" type="password" value="sk-ant-api03-xxxxxxxx"><button class="btn">Save</button><button class="btn ghost">Clear</button></div>
+          <span class="ds-cap">error</span>
+          <div class="row secret-row"><label>Anthropic key</label><input class="field invalid" type="password" value="sk-ant-bad"><button class="btn">Save</button><button class="btn ghost">Clear</button></div>
+          <div class="ag-callout" role="alert"><svg class="ico" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg><span>That key was rejected (401 invalid x-api-key). Check it was copied in full.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Text field</div>
+        <div class="ds-fields">
+          <div class="ds-state"><span class="ds-cap">default · placeholder</span><input class="field" placeholder="Part number"></div>
+          <div class="ds-state"><span class="ds-cap">filled</span><input class="field" value="EXO-TS-4410"></div>
+          <div class="ds-state"><span class="ds-cap">hover</span><input class="field is-hover" placeholder="Part number"></div>
+          <div class="ds-state"><span class="ds-cap">focus</span><input class="field is-focus" value="EXO-TS-44"></div>
+          <div class="ds-state"><span class="ds-cap">invalid</span><input class="field invalid" value="EXO-??"></div>
+          <div class="ds-state"><span class="ds-cap">disabled</span><input class="field" value="Locked by sync" disabled></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Textarea, select, number</div>
+        <div class="ds-fields">
+          <div class="ds-state" style="grid-column: span 2"><span class="ds-cap">textarea</span><textarea class="field" style="width:100%" placeholder="Notes for the receiving dock…"></textarea></div>
+          <div class="ds-state" style="grid-column: span 2"><span class="ds-cap">textarea.mono</span><textarea class="field mono" style="width:100%">{ "site": "Mojave-1", "units": 24 }</textarea></div>
+          <div class="ds-state"><span class="ds-cap">select</span><select class="field"><option>Purchase orders</option><option>Inventory</option></select></div>
+          <div class="ds-state"><span class="ds-cap">select · focus</span><select class="field is-focus"><option>Inventory</option></select></div>
+          <div class="ds-state"><span class="ds-cap">number</span><input class="field" type="number" value="24" min="0" style="width:96px"></div>
+          <div class="ds-state"><span class="ds-cap">select · disabled</span><select class="field" disabled><option>Mojave-1</option></select></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Sidebar search (.field-button)</div>
+        <div class="ds-row" style="align-items:flex-start">
+          <div class="ds-state"><span class="ds-cap">default</span><button class="field-button" style="width:240px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search or jump to…</span><kbd>⌘</kbd><kbd>K</kbd></button></div>
+          <div class="ds-state"><span class="ds-cap">hover</span><button class="field-button is-hover" style="width:240px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search or jump to…</span><kbd>⌘</kbd><kbd>K</kbd></button></div>
+          <div class="ds-state"><span class="ds-cap">active</span><button class="field-button is-active" style="width:240px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search or jump to…</span><kbd>⌘</kbd><kbd>K</kbd></button></div>
+          <div class="ds-state"><span class="ds-cap">focus</span><button class="field-button is-focus" style="width:240px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search or jump to…</span><kbd>⌘</kbd><kbd>K</kbd></button></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Settings search</div>
+        <div class="ds-row">
+          <div class="ds-state"><span class="ds-cap">default</span><label class="settings-search" style="width:200px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input placeholder="Search settings"></label></div>
+          <div class="ds-state"><span class="ds-cap">focus-within</span><label class="settings-search is-focus" style="width:200px"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input value="theme"></label></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Segmented</div>
+        <div class="ds-row">
+          <div class="ds-state"><span class="ds-cap">.seg</span><div class="seg" role="radiogroup"><button class="on" role="radio" aria-checked="true">Dark</button><button role="radio" aria-checked="false">Light</button><button role="radio" aria-checked="false">System</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.seg · hover / disabled</span><div class="seg" role="radiogroup"><button class="on" role="radio" aria-checked="true">Sidebar</button><button class="is-hover" role="radio" aria-checked="false">Tabs</button><button role="radio" aria-checked="false" disabled>Rows</button></div></div>
+          <div class="ds-state"><span class="ds-cap">.ag-seg (aria-pressed)</span><div class="ag-seg"><button aria-pressed="true">Ask</button><button aria-pressed="false" class="is-hover">Edit</button><button aria-pressed="false">Drive</button></div></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Switch, checkbox</div>
+        <div class="ds-row" style="gap:18px">
+          <div class="ds-state"><span class="ds-cap">off</span><span class="set-switch"><input type="checkbox" role="switch" aria-label="Off"><span></span></span></div>
+          <div class="ds-state"><span class="ds-cap">on</span><span class="set-switch"><input type="checkbox" role="switch" aria-label="On" checked><span></span></span></div>
+          <div class="ds-state"><span class="ds-cap">focus</span><span class="set-switch is-focus"><input type="checkbox" role="switch" aria-label="Focus" checked><span></span></span></div>
+          <div class="ds-state"><span class="ds-cap">disabled on</span><span class="set-switch"><input type="checkbox" role="switch" aria-label="Disabled on" checked disabled><span></span></span></div>
+          <div class="ds-state"><span class="ds-cap">disabled off</span><span class="set-switch"><input type="checkbox" role="switch" aria-label="Disabled off" disabled><span></span></span></div>
+          <div class="ds-col">
+            <label class="ag-check"><input type="checkbox" checked> Ask before running tools</label>
+            <label class="ag-check"><input type="checkbox"> Include closed orders</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Range, progress</div>
+        <div class="set-card" style="max-width:520px">
+          <div class="set-line"><div class="set-text"><div class="set-title">Sidebar width</div><div class="set-sub">Range with its value beside it</div></div><div class="set-ctl"><input type="range" class="range" min="200" max="320" value="248"><span class="val">248 px</span></div></div>
+          <div class="set-line"><div class="set-text"><div class="set-title">Downloading 1.8.0</div><div class="set-sub">.set-progress at 40%</div></div><div class="set-ctl"><div class="set-progress"><span style="width:40%"></span></div></div></div>
+          <div class="set-line"><div class="set-text"><div class="set-title">Checking for updates</div><div class="set-sub">.set-progress.indeterminate</div></div><div class="set-ctl"><div class="set-progress indeterminate"><span></span></div></div></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Secret field (.dialog .row.secret-row)</div>
+        <div class="dialog ds-dialog">
+          <span class="ds-cap">empty</span>
+          <div class="row secret-row"><label>Anthropic key</label><input class="field" type="password" placeholder="Paste a key"><button class="btn" disabled>Save</button></div>
+          <span class="ds-cap">saved</span>
+          <div class="row secret-row"><label>Anthropic key</label><input class="field" type="password" placeholder="Saved · replace"><button class="btn" disabled>Save</button><button class="btn ghost">Clear</button></div>
+          <span class="ds-cap">typing</span>
+          <div class="row secret-row"><label>Anthropic key</label><input class="field is-focus" type="password" value="sk-ant-api03-xxxxxxxx"><button class="btn">Save</button><button class="btn ghost">Clear</button></div>
+          <span class="ds-cap">error</span>
+          <div class="row secret-row"><label>Anthropic key</label><input class="field invalid" type="password" value="sk-ant-bad"><button class="btn">Save</button><button class="btn ghost">Clear</button></div>
+          <div class="ag-callout" role="alert"><svg class="ico" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg><span>That key was rejected (401 invalid x-api-key). Check it was copied in full.</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

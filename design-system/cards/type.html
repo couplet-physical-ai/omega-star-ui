@@ -1,0 +1,182 @@
+<!-- @dsCard group="Type" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .ts { display: grid; grid-template-columns: minmax(0, 1fr) 76px 34px 150px; align-items: baseline; gap: 4px 12px; }
+  .ts > * { padding: 8px 0; border-bottom: var(--hair) solid var(--line); min-width: 0; }
+  .ts .ts-h { padding: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+  .ts .ts-sample { color: var(--ink); line-height: var(--lh-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ts .ts-use { font-size: 12px; color: var(--ink-2); line-height: 1.35; }
+  .ts .ts-px { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+  .ts .ds-cap { color: var(--ink-2); }
+  .wt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .wt > div { display: flex; flex-direction: column; gap: 4px; }
+  .wt b { font-size: 26px; line-height: 1.1; letter-spacing: -0.01em; }
+  .pat { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 0 14px; align-items: center; }
+  .pat > * { padding: 10px 0; border-bottom: var(--hair) solid var(--line); min-width: 0; }
+  .pat > .ds-cap { line-height: 1.4; }
+  .th-caps { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--ink-2); }
+  .pat > .num-demo { justify-self: start; }
+  .num-demo { display: inline-grid; grid-template-columns: auto auto; gap: 0 18px; font-size: var(--fs); }
+  .num-demo .num { font-variant-numeric: tabular-nums; }
+  .num-demo .prop { font-variant-numeric: proportional-nums; text-align: right; }
+  .feat { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; font-size: 22px; }
+  .feat span { display: inline-flex; flex-direction: column; gap: 2px; }
+  .feat .off { font-feature-settings: normal; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Type</h1>
+    <p>Inter, set with <code>font-feature-settings: "cv11", "ss01"</code> (single-storey a, open digits). Scale <code>--fs-xs</code> 11 → <code>--fs-2xl</code> 24, plus <code>--fs-3xl</code> 32 for display. UI controls default to 13px (<code>--fs</code>), body base is 14px (<code>--fs-md</code>). Weights 400/500/600/700; line-height <code>--lh</code> 1.45, <code>--lh-tight</code> 1.2; headings track <code>--tracking-tight</code> −0.015em, caps <code>--tracking-caps</code> 0.06em.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 620px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Scale</div>
+        <div class="ts">
+          <span class="ts-h">Sample</span><span class="ts-h">Token</span><span class="ts-h" style="text-align:right">px</span><span class="ts-h">Typical use</span>
+          <span class="ts-sample" style="font-size:var(--fs-3xl);font-weight:700;letter-spacing:var(--tracking-tight)">Your workspace</span><span class="ds-cap">--fs-3xl</span><span class="ts-px">32</span><span class="ts-use">display, hero titles only</span>
+          <span class="ts-sample" style="font-size:var(--fs-2xl);font-weight:700;letter-spacing:var(--tracking-tight)">Spaces and tabs</span><span class="ds-cap">--fs-2xl</span><span class="ts-px">24</span><span class="ts-use">page h1 (.page-head)</span>
+          <span class="ts-sample" style="font-size:var(--fs-xl);font-weight:600;letter-spacing:-0.01em">Recent activity</span><span class="ds-cap">--fs-xl</span><span class="ts-px">20</span><span class="ts-use">section titles</span>
+          <span class="ts-sample" style="font-size:var(--fs-lg);font-weight:600">No tabs open yet</span><span class="ds-cap">--fs-lg</span><span class="ts-px">16</span><span class="ts-use">empty-state titles, palette input</span>
+          <span class="ts-sample" style="font-size:var(--fs-md)">The quick brown fox jumps over the lazy dog</span><span class="ds-cap">--fs-md</span><span class="ts-px">14</span><span class="ts-use">body base (body default)</span>
+          <span class="ts-sample" style="font-size:var(--fs)">Open in split view · Rename · Duplicate</span><span class="ds-cap">--fs</span><span class="ts-px">13</span><span class="ts-use">UI default: buttons, fields, tabs, menus</span>
+          <span class="ts-sample" style="font-size:var(--fs-sm)">Synced 2 minutes ago · 14 items</span><span class="ds-cap">--fs-sm</span><span class="ts-px">12</span><span class="ts-use">pills, hints, sub-lines</span>
+          <span class="ts-sample" style="font-size:var(--fs-xs);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--ink-2)">Pinned · ⌘K · Name</span><span class="ds-cap">--fs-xs</span><span class="ts-px">11</span><span class="ts-use">eyebrows, kbd, table heads</span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Weights</div>
+        <div class="wt">
+          <div><b style="font-weight:400">Aa Regular</b><span class="ds-cap">400 · --fw-regular · body, controls</span></div>
+          <div><b style="font-weight:500">Aa Medium</b><span class="ds-cap">500 · --fw-medium · settings titles</span></div>
+          <div><b style="font-weight:600">Aa Semibold</b><span class="ds-cap">600 · --fw-semibold · active tab, labels</span></div>
+          <div><b style="font-weight:700">Aa Bold</b><span class="ds-cap">700 · --fw-bold · h1, dialog h2</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Patterns</div>
+        <div class="pat">
+          <div class="page-head" style="margin:0"><div><h1>Research</h1><p class="sub">12 tabs · last opened today</p></div></div>
+          <span class="ds-cap">.page-head h1 (24/700, −0.015em) + .sub (ink-2)</span>
+
+          <div><span class="eyebrow">Workspace</span></div>
+          <span class="ds-cap">.eyebrow (11/600, 0.08em caps, ink-2)</span>
+
+          <div class="dialog" style="box-shadow:none;background:transparent;padding:10px 0;max-width:none;border-radius:0"><h2>Delete this space?</h2><p class="muted" style="margin:0;font-size:var(--fs)">Its 12 tabs move to Trash for 30 days.</p></div>
+          <span class="ds-cap">.dialog h2 (17/700, −0.01em) + p.muted</span>
+
+          <div><span class="th-caps">Name</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="th-caps">Owner</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="th-caps">Updated</span></div>
+          <span class="ds-cap">table.table th (11/600, 0.06em caps)</span>
+
+          <div style="font-size:var(--fs)">Primary text · <span class="muted">.muted secondary</span> · <span class="faint">.faint hint</span></div>
+          <span class="ds-cap">--ink / .muted --ink-2 / .faint --ink-3</span>
+
+          <div><span class="mono">git checkout -b raycast-skin</span></div>
+          <span class="ds-cap">.mono (JetBrains Mono 12.5)</span>
+
+          <div style="font-size:var(--fs)">Read the <a href="#">design notes</a> before shipping.</div>
+          <span class="ds-cap">a / .link (--accent-text)</span>
+
+          <div class="num-demo">
+            <span class="num">1,204.50</span><span class="prop">1,204.50</span>
+            <span class="num">311.11</span><span class="prop">311.11</span>
+            <span class="num">87.09</span><span class="prop">87.09</span>
+          </div>
+          <span class="ds-cap">.num tabular-nums (left) vs proportional (right)</span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Features <span class="ds-cap">cv11 + ss01 on (left, single-storey a, open digits) · off (right)</span></div>
+        <div class="feat">
+          <span>a 0 1 4 6 9 ilI<small class="ds-cap">cv11 ss01</small></span>
+          <span class="off">a 0 1 4 6 9 ilI<small class="ds-cap">normal</small></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Scale</div>
+        <div class="ts">
+          <span class="ts-h">Sample</span><span class="ts-h">Token</span><span class="ts-h" style="text-align:right">px</span><span class="ts-h">Typical use</span>
+          <span class="ts-sample" style="font-size:var(--fs-3xl);font-weight:700;letter-spacing:var(--tracking-tight)">Your workspace</span><span class="ds-cap">--fs-3xl</span><span class="ts-px">32</span><span class="ts-use">display, hero titles only</span>
+          <span class="ts-sample" style="font-size:var(--fs-2xl);font-weight:700;letter-spacing:var(--tracking-tight)">Spaces and tabs</span><span class="ds-cap">--fs-2xl</span><span class="ts-px">24</span><span class="ts-use">page h1 (.page-head)</span>
+          <span class="ts-sample" style="font-size:var(--fs-xl);font-weight:600;letter-spacing:-0.01em">Recent activity</span><span class="ds-cap">--fs-xl</span><span class="ts-px">20</span><span class="ts-use">section titles</span>
+          <span class="ts-sample" style="font-size:var(--fs-lg);font-weight:600">No tabs open yet</span><span class="ds-cap">--fs-lg</span><span class="ts-px">16</span><span class="ts-use">empty-state titles, palette input</span>
+          <span class="ts-sample" style="font-size:var(--fs-md)">The quick brown fox jumps over the lazy dog</span><span class="ds-cap">--fs-md</span><span class="ts-px">14</span><span class="ts-use">body base (body default)</span>
+          <span class="ts-sample" style="font-size:var(--fs)">Open in split view · Rename · Duplicate</span><span class="ds-cap">--fs</span><span class="ts-px">13</span><span class="ts-use">UI default: buttons, fields, tabs, menus</span>
+          <span class="ts-sample" style="font-size:var(--fs-sm)">Synced 2 minutes ago · 14 items</span><span class="ds-cap">--fs-sm</span><span class="ts-px">12</span><span class="ts-use">pills, hints, sub-lines</span>
+          <span class="ts-sample" style="font-size:var(--fs-xs);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--ink-2)">Pinned · ⌘K · Name</span><span class="ds-cap">--fs-xs</span><span class="ts-px">11</span><span class="ts-use">eyebrows, kbd, table heads</span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Weights</div>
+        <div class="wt">
+          <div><b style="font-weight:400">Aa Regular</b><span class="ds-cap">400 · --fw-regular · body, controls</span></div>
+          <div><b style="font-weight:500">Aa Medium</b><span class="ds-cap">500 · --fw-medium · settings titles</span></div>
+          <div><b style="font-weight:600">Aa Semibold</b><span class="ds-cap">600 · --fw-semibold · active tab, labels</span></div>
+          <div><b style="font-weight:700">Aa Bold</b><span class="ds-cap">700 · --fw-bold · h1, dialog h2</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Patterns</div>
+        <div class="pat">
+          <div class="page-head" style="margin:0"><div><h1>Research</h1><p class="sub">12 tabs · last opened today</p></div></div>
+          <span class="ds-cap">.page-head h1 (24/700, −0.015em) + .sub (ink-2)</span>
+
+          <div><span class="eyebrow">Workspace</span></div>
+          <span class="ds-cap">.eyebrow (11/600, 0.08em caps, ink-2)</span>
+
+          <div class="dialog" style="box-shadow:none;background:transparent;padding:10px 0;max-width:none;border-radius:0"><h2>Delete this space?</h2><p class="muted" style="margin:0;font-size:var(--fs)">Its 12 tabs move to Trash for 30 days.</p></div>
+          <span class="ds-cap">.dialog h2 (17/700, −0.01em) + p.muted</span>
+
+          <div><span class="th-caps">Name</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="th-caps">Owner</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="th-caps">Updated</span></div>
+          <span class="ds-cap">table.table th (11/600, 0.06em caps)</span>
+
+          <div style="font-size:var(--fs)">Primary text · <span class="muted">.muted secondary</span> · <span class="faint">.faint hint</span></div>
+          <span class="ds-cap">--ink / .muted --ink-2 / .faint --ink-3</span>
+
+          <div><span class="mono">git checkout -b raycast-skin</span></div>
+          <span class="ds-cap">.mono (JetBrains Mono 12.5)</span>
+
+          <div style="font-size:var(--fs)">Read the <a href="#">design notes</a> before shipping.</div>
+          <span class="ds-cap">a / .link (--accent-text)</span>
+
+          <div class="num-demo">
+            <span class="num">1,204.50</span><span class="prop">1,204.50</span>
+            <span class="num">311.11</span><span class="prop">311.11</span>
+            <span class="num">87.09</span><span class="prop">87.09</span>
+          </div>
+          <span class="ds-cap">.num tabular-nums (left) vs proportional (right)</span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Features <span class="ds-cap">cv11 + ss01 on (left, single-storey a, open digits) · off (right)</span></div>
+        <div class="feat">
+          <span>a 0 1 4 6 9 ilI<small class="ds-cap">cv11 ss01</small></span>
+          <span class="off">a 0 1 4 6 9 ilI<small class="ds-cap">normal</small></span>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

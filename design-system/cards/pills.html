@@ -1,0 +1,169 @@
+<!-- @dsCard group="Feedback" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pills, badges and status · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .ds-tints { display: flex; flex-wrap: wrap; gap: 14px; }
+  .ds-tint { display: flex; align-items: center; gap: 6px; }
+  .ds-dots { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  .ds-dots > span { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Pills, badges and status</h1>
+    <p><code>.pill</code> 22px capsule, 12px text, on <code>--panel-2</code>; tones <code>.ok</code> / <code>.warn</code> / <code>.bad</code> / <code>.info</code> are 8% tint fills with a 30% border and an optional <code>.dot</code>; <code>.pill.accent</code> is solid red with near-black ink. <code>.lifecycle</code> / <code>.space-glyph</code> (20px, radius 6px) take the space's <code>--tint</code> from <code>[data-color]</code>. <code>.badge</code> counts (18px), agent chips <code>.ag-model</code> / <code>.ag-chip</code>, status dots <code>.dc-dot</code> (7px, <code>.breathing</code>), the <code>.ag-ring</code> spinner and the palette's <code>.pal-mode</code> tag.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 560px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+      <div class="ds-sec">
+        <div class="ds-label">Pill</div>
+        <div class="ds-row">
+          <span class="pill">Draft</span>
+          <span class="pill ok">Received</span>
+          <span class="pill warn">Backordered</span>
+          <span class="pill bad">Rejected</span>
+          <span class="pill info">In transit</span>
+          <span class="pill accent">New</span>
+        </div>
+        <div class="ds-row">
+          <span class="pill"><span class="dot"></span>Idle</span>
+          <span class="pill ok"><span class="dot"></span>Online</span>
+          <span class="pill warn"><span class="dot"></span>Degraded</span>
+          <span class="pill bad"><span class="dot"></span>Offline</span>
+          <span class="pill info"><span class="dot"></span>Syncing</span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Lifecycle and space glyph (--tint per [data-color])</div>
+        <div class="ds-tints">
+          <span class="ds-tint" data-color="red"><span class="space-glyph">O</span><span class="lifecycle">P1</span><span class="ds-cap">red</span></span>
+          <span class="ds-tint" data-color="orange"><span class="space-glyph">S</span><span class="lifecycle">v2</span><span class="ds-cap">orange</span></span>
+          <span class="ds-tint" data-color="green"><span class="space-glyph">M</span><span class="lifecycle">GA</span><span class="ds-cap">green</span></span>
+          <span class="ds-tint" data-color="blue"><span class="space-glyph">E</span><span class="lifecycle">β</span><span class="ds-cap">blue</span></span>
+          <span class="ds-tint" data-color="purple"><span class="space-glyph">R</span><span class="lifecycle">P3</span><span class="ds-cap">purple</span></span>
+          <span class="ds-tint" data-color="slate"><span class="space-glyph">X</span><span class="lifecycle">v0</span><span class="ds-cap">slate</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Count badge</div>
+        <div class="ds-row">
+          <span class="badge">3</span>
+          <span class="badge">12</span>
+          <span class="badge">99+</span>
+          <span class="badge quiet">4</span>
+          <span class="badge quiet">128</span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Agent chips</div>
+        <div class="ds-row">
+          <div class="ds-state"><span class="ds-cap">.ag-model</span><button class="ag-model">Opus 5.5<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="m6 9 6 6 6-6"/></svg></button></div>
+          <div class="ds-state"><span class="ds-cap">hover</span><button class="ag-model is-hover">Opus 5.5<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="m6 9 6 6 6-6"/></svg></button></div>
+          <div class="ds-state"><span class="ds-cap">.ag-chip</span><button class="ag-chip">2.4k tok</button></div>
+          <div class="ds-state"><span class="ds-cap">hover</span><button class="ag-chip is-hover">2.4k tok</button></div>
+          <div class="ds-state"><span class="ds-cap">.ag-chip</span><button class="ag-chip">$0.18</button></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Status dots, spinner, palette mode</div>
+        <div class="ds-dots">
+          <span><i class="dc-dot"></i>accent</span>
+          <span><i class="dc-dot ok"></i>ok</span>
+          <span><i class="dc-dot warn"></i>warn</span>
+          <span><i class="dc-dot bad"></i>bad</span>
+          <span><i class="dc-dot idle"></i>idle</span>
+          <span><i class="dc-dot breathing"></i>breathing</span>
+          <span><i class="ag-ring"></i>Thinking…</span>
+          <span class="pal-mode">Commands</span>
+          <span class="pal-mode">Ask Omega</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+      <div class="ds-sec">
+        <div class="ds-label">Pill</div>
+        <div class="ds-row">
+          <span class="pill">Draft</span>
+          <span class="pill ok">Received</span>
+          <span class="pill warn">Backordered</span>
+          <span class="pill bad">Rejected</span>
+          <span class="pill info">In transit</span>
+          <span class="pill accent">New</span>
+        </div>
+        <div class="ds-row">
+          <span class="pill"><span class="dot"></span>Idle</span>
+          <span class="pill ok"><span class="dot"></span>Online</span>
+          <span class="pill warn"><span class="dot"></span>Degraded</span>
+          <span class="pill bad"><span class="dot"></span>Offline</span>
+          <span class="pill info"><span class="dot"></span>Syncing</span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Lifecycle and space glyph (--tint per [data-color])</div>
+        <div class="ds-tints">
+          <span class="ds-tint" data-color="red"><span class="space-glyph">O</span><span class="lifecycle">P1</span><span class="ds-cap">red</span></span>
+          <span class="ds-tint" data-color="orange"><span class="space-glyph">S</span><span class="lifecycle">v2</span><span class="ds-cap">orange</span></span>
+          <span class="ds-tint" data-color="green"><span class="space-glyph">M</span><span class="lifecycle">GA</span><span class="ds-cap">green</span></span>
+          <span class="ds-tint" data-color="blue"><span class="space-glyph">E</span><span class="lifecycle">β</span><span class="ds-cap">blue</span></span>
+          <span class="ds-tint" data-color="purple"><span class="space-glyph">R</span><span class="lifecycle">P3</span><span class="ds-cap">purple</span></span>
+          <span class="ds-tint" data-color="slate"><span class="space-glyph">X</span><span class="lifecycle">v0</span><span class="ds-cap">slate</span></span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Count badge</div>
+        <div class="ds-row">
+          <span class="badge">3</span>
+          <span class="badge">12</span>
+          <span class="badge">99+</span>
+          <span class="badge quiet">4</span>
+          <span class="badge quiet">128</span>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Agent chips</div>
+        <div class="ds-row">
+          <div class="ds-state"><span class="ds-cap">.ag-model</span><button class="ag-model">Opus 5.5<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="m6 9 6 6 6-6"/></svg></button></div>
+          <div class="ds-state"><span class="ds-cap">hover</span><button class="ag-model is-hover">Opus 5.5<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="m6 9 6 6 6-6"/></svg></button></div>
+          <div class="ds-state"><span class="ds-cap">.ag-chip</span><button class="ag-chip">2.4k tok</button></div>
+          <div class="ds-state"><span class="ds-cap">hover</span><button class="ag-chip is-hover">2.4k tok</button></div>
+          <div class="ds-state"><span class="ds-cap">.ag-chip</span><button class="ag-chip">$0.18</button></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Status dots, spinner, palette mode</div>
+        <div class="ds-dots">
+          <span><i class="dc-dot"></i>accent</span>
+          <span><i class="dc-dot ok"></i>ok</span>
+          <span><i class="dc-dot warn"></i>warn</span>
+          <span><i class="dc-dot bad"></i>bad</span>
+          <span><i class="dc-dot idle"></i>idle</span>
+          <span><i class="dc-dot breathing"></i>breathing</span>
+          <span><i class="ag-ring"></i>Thinking…</span>
+          <span class="pal-mode">Commands</span>
+          <span class="pal-mode">Ask Omega</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
