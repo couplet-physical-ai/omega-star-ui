@@ -1,6 +1,5 @@
-// Inventory from the Omegastar mirror: parts × stock levels × locations, as rows per part or
-// per part and location, with filters, status (Out / Low / OK), export tables, cycle-count
-// import plans and the adjust stock move. Pure functions: the page and the page tools share them.
+// Inventory rows from the Omegastar mirror (per part or per part × location), filters, status,
+// export tables, count-import plans and adjust moves. Pure functions the page and tools share.
 
 import type { Location, Lot, Part, StockLevel } from "../../../omega/data";
 import { numAttr, textAttr } from "../live/format";

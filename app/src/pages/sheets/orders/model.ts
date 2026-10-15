@@ -1,6 +1,5 @@
-// Inbound & receiving: Omegastar lots grouped by their NetSuite PO reference, through
-// expected → received → released / quarantined. Pure functions the page and page tools share.
-// Purchasing and payment happen in NetSuite / Zip; only the PO reference is kept on each lot.
+// Inbound & receiving: Omegastar lots grouped by NetSuite PO reference, expected → received →
+// released / quarantined. Pure functions the page and page tools share.
 
 import type { Location, Lot, LotStatus, Part, StockLevel } from "../../../omega/data";
 

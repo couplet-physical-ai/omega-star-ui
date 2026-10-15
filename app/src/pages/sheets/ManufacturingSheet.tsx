@@ -1,8 +1,5 @@
-// mfg.sheet: a general-purpose workbook (build plans, BOM roll-ups, travelers) with formulas,
-// several sheets, and .xlsx/.csv in and out. The workbook lives in the page store under
-// "mfg.sheet/<tab id>"; the tab's title follows the workbook's name. Beside the workbook's
-// sheets are live tabs (Work orders, BOM, Traveler) read from Omegastar; "Copy to sheet"
-// snapshots one into the workbook.
+// mfg.sheet: a local formula workbook ("mfg.sheet/<tab id>", .xlsx/.csv in and out) beside
+// live Omegastar tabs (Work orders, BOM, Traveler) that "Copy to sheet" snapshots into it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bold, ChevronDown, Download, FileSpreadsheet, Plus, Redo2, Undo2, Upload } from "lucide-react";

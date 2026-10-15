@@ -1,6 +1,5 @@
-// Several server writes in order (a receipt is a stock move, then a status, then a patch), each
-// optimistic through useWrite. A failure stops the run; retry resumes at the failed write with
-// the same Idempotency-Keys, so nothing is applied twice.
+// Several server writes in order, each optimistic; a failure stops the run and retry resumes at
+// the failed write with the same Idempotency-Keys, so nothing is applied twice.
 
 import { useCallback, useRef, useState } from "react";
 import { uuidv7, useWrite, type LocalChange, type OsError, type WriteMethod } from "../../../omega/data";

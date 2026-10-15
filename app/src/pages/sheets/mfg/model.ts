@@ -1,6 +1,5 @@
-// The Manufacturing sheet's live tabs, from Omegastar: work orders, a multi-level BOM roll-up
-// (bom_lines × part_revisions × parts) and a work order's traveler (step executions with
-// performer, verifier, tool calibration and qualification snapshots). Pure functions.
+// The Manufacturing sheet's live tabs: work orders, a multi-level BOM roll-up and a work order's
+// traveler (steps with performer, verifier, calibration and qualification snapshots). Pure.
 
 import type { BomLine, Json, Part, PartRevision, Person, Station, StockLevel, Tool, WorkOrder, WorkOrderStatus } from "../../../omega/data";
 import { parseLiteral } from "../formula";

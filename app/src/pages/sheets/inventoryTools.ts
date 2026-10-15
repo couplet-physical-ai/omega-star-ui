@@ -1,8 +1,5 @@
-// Page tools for Inventory (inventory.sheet), over Omegastar's mirror like the page: query,
+// Page tools for Inventory (inventory.sheet) over Omegastar's mirror, like the page: query,
 // update (an adjust stock move / the reorder point) and export.
-//
-// `tab: TAB_ARG` is a getter in every schema: pages/tools.ts imports this module before its own
-// `export const TAB_ARG` runs (an import cycle), so reading it while this module evaluates throws.
 
 import { omega } from "../../omega";
 import { uuidv7, type Location, type Lot, type Part, type StockLevel } from "../../omega/data";
@@ -34,9 +31,11 @@ import { compareValues, csvOf } from "./live/format";
 import { limitOf, optNumber, optString, type Args } from "./toolKit";
 
 const INV = "inventory.sheet";
+// A getter: pages/tools.ts imports this module before its `TAB_ARG` is set (an import cycle),
+// so reading it while this module evaluates would throw.
 const tabArg = {
   get tab() {
-    return TAB_ARG; // lazy: see the note at the top
+    return TAB_ARG;
   },
 };
 

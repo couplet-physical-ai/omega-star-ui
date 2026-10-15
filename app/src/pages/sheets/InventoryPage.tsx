@@ -1,7 +1,5 @@
-// inventory.sheet: Omegastar stock from the local mirror — parts × stock levels × locations,
-// per part or per part and location, with search, filters, low/zero highlight, a part panel
-// (stock per lot/serial, Adjust = a stock move, latest scans, InvenTree beside it), .xlsx/.csv
-// export and a cycle-count import. First paint comes from the mirror; nothing waits on the network.
+// inventory.sheet: Omegastar stock (parts × stock levels × locations) from the local mirror,
+// with filters, a part panel (Adjust, scans, InvenTree beside it), export and count import.
 
 import { useCallback, useMemo, useState } from "react";
 import { Boxes, Download, Search, Upload } from "lucide-react";

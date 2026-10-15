@@ -1,6 +1,5 @@
-// procurement.orders — Inbound & receiving: Omegastar lots grouped by NetSuite PO reference,
-// expected → received → released / quarantined, with Receive / Release / Quarantine through the
-// lot endpoints (optimistic). Purchasing and payment happen in NetSuite / Zip, beside this page.
+// procurement.orders, Inbound & receiving: Omegastar lots by NetSuite PO reference, with Receive /
+// Release / Quarantine through the lot endpoints (optimistic). Purchasing stays in NetSuite / Zip.
 
 import { useCallback, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Download, PackageCheck, Search } from "lucide-react";

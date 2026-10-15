@@ -1,10 +1,5 @@
-// Page tools for the Manufacturing sheet (mfg.sheet): read, write and add sheets in a tab's
-// stored workbook ("mfg.sheet/<tab id>"), with the page's sample fallback and model helpers.
-// The live tabs (Work orders, BOM, Traveler) read from Omegastar and are read-only.
-//
-// `tab: TAB_ARG` is a getter in every schema: pages/tools.ts imports this module before its own
-// `export const TAB_ARG` runs (an import cycle), so reading it while this module evaluates
-// would throw.
+// Page tools for the Manufacturing sheet (mfg.sheet): read, write and add sheets in a tab's stored
+// workbook; the live tabs (Work orders, BOM, Traveler) read Omegastar and are read-only.
 
 import { store } from "../../omega/store";
 import { TAB_ARG, type PageTool, type ToolContext } from "../tools";
@@ -16,9 +11,11 @@ import { locked, optNumber, optString, readTab, writeTab, type Args } from "./to
 import type { Tab } from "../../omega/types";
 
 const MFG = "mfg.sheet";
+// A getter: pages/tools.ts imports this module before its `TAB_ARG` is set (an import cycle),
+// so reading it while this module evaluates would throw.
 const tabArg = {
   get tab() {
-    return TAB_ARG; // lazy: see the note at the top
+    return TAB_ARG;
   },
 };
 
