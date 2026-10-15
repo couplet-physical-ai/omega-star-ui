@@ -1,0 +1,190 @@
+name: release
+
+# A v<major>.<minor>.<patch> tag builds the installers, publishes them as a GitHub release of
+# this private repo, and re-renders the cask in the private tap Exowatt-ExoDyne/homebrew-omega-star
+# so `brew upgrade --cask omega-star` picks the version up. The tag is the version: it is merged
+# into tauri.conf.json at build time, so cutting a release needs no version-bump commit.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish (for example v0.1.0)
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - id: meta
+        env:
+          INPUT_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_TAG#v}"
+          # Plain X.Y.Z only: the Windows MSI bundler rejects anything else.
+          if [[ "$INPUT_TAG" != v* || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tags look like v0.1.0, got: $INPUT_TAG" >&2
+            exit 2
+          fi
+          echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest # Apple silicon (aarch64)
+            name: macos-arm64
+            bundles: --bundles dmg
+          - os: windows-latest
+            name: windows-x64
+            bundles: --bundles msi,nsis
+          - os: ubuntu-24.04
+            name: linux-x64
+            bundles: --bundles deb
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Linux packages for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libxdo-dev build-essential curl wget file patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: npm ci
+        working-directory: app
+        run: npm ci
+
+      - name: Build the app
+        working-directory: app
+        shell: bash
+        run: npx tauri build ${{ matrix.bundles }} --config "{\"version\":\"$VERSION\"}"
+
+      # Release assets get stable, space-free names; the cask URL depends on the macOS one.
+      - name: Collect release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/assets"
+          mkdir -p "$out"
+          b=target/release/bundle
+          stem="omega-star-$VERSION"
+          case "${{ matrix.name }}" in
+            macos-arm64) cp "$b"/dmg/*.dmg "$out/$stem-macos-arm64.dmg" ;;
+            windows-x64)
+              cp "$b"/msi/*.msi "$out/$stem-windows-x64.msi"
+              cp "$b"/nsis/*.exe "$out/$stem-windows-x64-setup.exe" ;;
+            linux-x64) cp "$b"/deb/*.deb "$out/$stem-linux-amd64.deb" ;;
+          esac
+          ls -l "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: ${{ runner.temp }}/assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    outputs:
+      dmg_sha256: ${{ steps.sums.outputs.dmg_sha256 }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+      - id: sums
+        run: |
+          set -euo pipefail
+          cd assets
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          dmg="omega-star-$VERSION-macos-arm64.dmg"
+          test -f "$dmg"
+          echo "dmg_sha256=$(sha256sum "$dmg" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Create or update the release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" assets/* -R "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" assets/* -R "$GITHUB_REPOSITORY" --title "Omega Star $VERSION" --generate-notes --verify-tag
+          fi
+
+  bump-tap:
+    needs: [prepare, publish]
+    runs-on: ubuntu-24.04
+    env:
+      TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SHA256: ${{ needs.publish.outputs.dmg_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - name: Render and push the cask
+        if: ${{ env.TAP_DEPLOY_KEY != '' }}
+        run: |
+          set -euo pipefail
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$TAP_DEPLOY_KEY" > "$key"
+          chmod 600 "$key"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          tap="$RUNNER_TEMP/homebrew-omega-star"
+          git clone git@github.com:Exowatt-ExoDyne/homebrew-omega-star.git "$tap"
+          packaging/render-cask.sh "$VERSION" "$SHA256" "$tap"
+          cd "$tap"
+          git config user.name omega-star-release-bot
+          git config user.email omega-star-release-bot@users.noreply.github.com
+          git add Casks/omega-star.rb
+          if git diff --cached --quiet; then
+            echo "Tap already at $VERSION"
+            exit 0
+          fi
+          git commit -m "omega-star $VERSION"
+          git push origin HEAD:main
+      - name: Warn when the deploy key is missing
+        if: ${{ env.TAP_DEPLOY_KEY == '' }}
+        run: echo "::warning::TAP_DEPLOY_KEY is not set; released without bumping the tap"

@@ -102,8 +102,35 @@ cargo test --workspace
 ```
 
 Builds for macOS (`.app`, `.dmg`), Windows (`.msi`, setup `.exe`) and Linux (`.deb`) come out of
-[`.github/workflows/build.yml`](.github/workflows/build.yml) as workflow artifacts. Nothing is
-published anywhere.
+[`.github/workflows/build.yml`](.github/workflows/build.yml) as workflow artifacts.
+
+## Install
+
+macOS (Apple silicon) installs and updates through the private tap
+[Exowatt-ExoDyne/homebrew-omega-star](https://github.com/Exowatt-ExoDyne/homebrew-omega-star):
+
+```sh
+export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # the releases are private; keep this in ~/.zshrc
+brew tap exowatt-exodyne/omega-star https://github.com/Exowatt-ExoDyne/homebrew-omega-star.git
+brew trust exowatt-exodyne/omega-star || true
+brew install --cask omega-star
+brew upgrade --cask omega-star                        # later, for new versions
+```
+
+Windows (`.msi`, setup `.exe`) and Linux (`.deb`) installers are on the same
+[releases](https://github.com/Exowatt-ExoDyne/omega-star/releases). Builds are unsigned: the cask
+clears the macOS quarantine flag for you; on Windows, SmartScreen asks once (More info › Run anyway).
+
+## Release
+
+Push a `v<major>.<minor>.<patch>` tag: [`.github/workflows/release.yml`](.github/workflows/release.yml)
+builds the three platforms with that version, publishes a GitHub release of this (private) repo,
+and pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the
+tap with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
+
+```sh
+git tag v0.1.1 && git push origin v0.1.1
+```
 
 ## Next
 
