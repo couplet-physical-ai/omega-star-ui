@@ -3,6 +3,16 @@
 //! Secret Service), they're kept in memory for this run, with a warning. Values are cached in
 //! memory after the first read, so settings can say which are stored without asking the
 //! keychain every time.
+//!
+//! On macOS each item's access list trusts the app that made it, by its designated requirement.
+//! A build signed ad hoc has a requirement of its own (its cdhash), so every new build made the
+//! keychain ask "Omega Star wants to use your confidential information…" for each secret before
+//! the window opened; CI and release builds are now signed with one certificate (see
+//! client/packaging/macos/README.md), so the requirement stays the same across updates. When the
+//! person does refuse (Deny), a read counts as absent for this run (it is not asked again, nothing
+//! is deleted, and the next launch asks again), and a write that the item refuses replaces the
+//! item with a fresh one this app owns; only when that fails too does that one secret live in
+//! memory for the run.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -20,6 +30,16 @@ pub struct KeychainSecrets {
 
 fn entry(name: &str) -> Result<keyring::Entry, keyring::Error> {
     keyring::Entry::new(SERVICE, name)
+}
+
+/// Delete `name`'s item and add it again with `value` (the new item's access list trusts this app).
+fn replace(name: &str, value: &str) -> Result<(), keyring::Error> {
+    let e = entry(name)?;
+    match e.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => {}
+        Err(err) => return Err(err),
+    }
+    e.set_password(value)
 }
 
 impl KeychainSecrets {
@@ -61,8 +81,10 @@ impl KeychainSecrets {
             Ok(v) => Some(v),
             Err(keyring::Error::NoEntry) => None,
             Err(e) => {
-                tracing::warn!("secrets: reading {name}: {e}");
-                return None;
+                // Refused (Deny on the keychain's prompt) or unreadable: absent for this run, kept
+                // in the keychain, and not asked again until the next launch.
+                tracing::warn!("secrets: reading {name}: {e}; treated as absent until Omega Star restarts");
+                None
             }
         };
         self.cache.lock().unwrap().insert(name.to_string(), v.clone());
@@ -87,8 +109,14 @@ impl Secrets for KeychainSecrets {
             });
             match r {
                 Ok(()) => {}
-                Err(keyring::Error::PlatformFailure(e)) => self.fall_back(&e.to_string()),
                 Err(keyring::Error::NoStorageAccess(e)) => self.fall_back(&e.to_string()),
+                // This one item refused (its access list trusts another build): a fresh item
+                // that this app owns, else this secret alone in memory for the run.
+                Err(keyring::Error::PlatformFailure(e)) => match value.map(|v| replace(name, v)) {
+                    Some(Ok(())) => tracing::info!("secrets: {name} replaced with an item this build owns ({e})"),
+                    Some(Err(e2)) => tracing::warn!("secrets: the keychain refused {name} ({e}; {e2}); kept in memory until Omega Star quits"),
+                    None => tracing::warn!("secrets: the keychain refused removing {name}: {e}"),
+                },
                 Err(e) => return Err(format!("the keychain refused {name}: {e}")),
             }
         }
