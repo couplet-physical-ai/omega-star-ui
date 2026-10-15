@@ -10,7 +10,7 @@ import { ENTITIES, words } from "../pages/entity/kinds";
 import { openRecord } from "../pages/entity/open";
 import { useRecordSearch, type RecordHit } from "../pages/entity/search";
 import { Icon } from "./Icon";
-import { SiteIcon } from "./Favicon";
+import { SiteIcon, siteOfTab } from "./Favicon";
 import { iconForTab } from "./pageMeta";
 import { activeSpace, modKey } from "./session";
 import type { Actions, PaletteMode } from "./actions";
@@ -306,7 +306,7 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
         title: t.title,
         hint: s.id === sp.id ? "Switch to tab" : s.name,
         icon: iconForTab(t),
-        site: t.page.kind === "web" ? t.page.params?.url : undefined,
+        site: siteOfTab(t),
         group: "Tabs",
         run: () => c("tab_select", { id }),
       });
@@ -328,6 +328,7 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
       title: a.title,
       hint: a.description,
       icon: a.icon,
+      site: a.url,
       group: "Apps",
       run: () => c("tab_open", { page: { kind: "app", params: { app: a.id, url: a.url } }, space: sp.id }),
     });

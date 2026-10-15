@@ -4,7 +4,7 @@ import type { Bookmark, Session, Space, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
 import { iconForTab } from "./pageMeta";
-import { SiteIcon, TabGlyph } from "./Favicon";
+import { SiteIcon, TabGlyph, siteOfTab } from "./Favicon";
 import { siteKey } from "./favicons";
 import { activeSpace, isMac, modKey, trailDepth } from "./session";
 import type { Actions } from "./actions";
@@ -86,6 +86,8 @@ const BookmarkRow = memo(function BookmarkRow({
 }: { bookmark: Bookmark; spaceId: string; tab: Tab | undefined; index: number; on: boolean; dropBefore: boolean; dropAfter: boolean; h: RowHandlers }) {
   const site = bookmark.page.kind === "web";
   const url = bookmark.page.params?.url;
+  // A live site (a web bookmark, or an app's): its own icon, never a lucide one.
+  const siteUrl = siteOfTab(bookmark);
   return (
     <button
       className={`tab bm${site ? " site" : " embed"}${on ? " on" : ""}${tab ? " open" : ""}${dropClass(dropBefore, dropAfter)}`}
@@ -100,7 +102,7 @@ const BookmarkRow = memo(function BookmarkRow({
       onAuxClick={(e) => e.button === 1 && tab && h.actions.call("tab_close", { id: tab.id })}
       onContextMenu={(e) => h.onBookmarkMenu?.(bookmark, spaceId, e)}
     >
-      <TabIcon tab={tab} url={site ? url : undefined} label={bookmark.title} icon={bookmark.icon ?? (tab ? undefined : iconForTab({ page: bookmark.page } as Tab))} />
+      <TabIcon tab={tab} url={siteUrl} label={bookmark.title} icon={bookmark.icon ?? (tab ? undefined : iconForTab({ page: bookmark.page } as Tab))} />
       <span className="tt">{bookmark.title}</span>
       {tab && !on && <span className="open-dot" aria-label="Open" />}
     </button>
