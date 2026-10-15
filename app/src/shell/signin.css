@@ -78,19 +78,14 @@
 }
 .os-pill:hover { background: var(--hover); }
 .os-pill:focus-visible { box-shadow: var(--focus); outline: none; }
-.os-avatar {
-  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.02em; line-height: 1;
-  background: color-mix(in srgb, var(--ink) 9%, var(--panel)); color: var(--ink);
-}
-.os-pill.out .os-avatar { color: var(--ink-3); }
-.os-pill .os-dot { position: absolute; right: 0; bottom: 1px; width: 7px; height: 7px; border: 2px solid var(--side-bg, var(--bg)); box-sizing: content-box; box-shadow: none; }
-.side-foot .os-pill { width: 34px; height: 34px; border-radius: var(--r-md); }
-.side-foot .os-pill:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.side-foot .os-avatar { width: 24px; height: 24px; }
-.side-foot .os-pill .os-dot { right: 4px; bottom: 4px; }
+.os-pill .account-face .os-dot { border-color: var(--bg); }
 
 /* ---------- Settings › Account ---------- */
+.os-account .os-who-head { margin: 2px 0 12px; }
+.os-who-head > .os-who-text { display: flex; flex-direction: column; min-width: 0; }
+.os-who-head .set-sub { font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.os-account + .set-line { border-top: var(--hair) solid var(--line); }
+.os-who-head > .btn { margin-left: auto; }
 .os-account .os-sync { display: inline-flex; align-items: center; gap: 6px; }
 .os-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 16px; margin: 4px 0 12px; font-size: var(--fs-sm); }
 .os-counts div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: var(--hair) solid var(--line); }

@@ -1,7 +1,8 @@
-// How the account row and Settings › Account reach Rust (app/src-tauri/src/account.rs over
-// crates/omega-account): the account_* commands and the `account` event. In a plain browser there
-// is no Rust: the row offers a disabled "Sign in (desktop app)", unless `?account=fake` asks for a
-// made-up signed-in person (for screenshots; `&picture=0` shows the initials).
+// The optional Bingo link (it lends the Omegastar account its profile picture, ./identity.ts) and
+// how it reaches Rust (app/src-tauri/src/account.rs over crates/omega-account): the account_*
+// commands and the `account` event. In a plain browser there is no Rust: Connect is disabled,
+// unless `?account=fake` asks for a made-up connected Bingo (for screenshots; `&picture=0` without
+// a picture, `&email=` to match the Omegastar account).
 
 import { isDesktop } from "../../omega";
 

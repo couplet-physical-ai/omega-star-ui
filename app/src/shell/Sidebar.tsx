@@ -12,7 +12,6 @@ import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
 import { isWebDeploy } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
-import { AccountPill } from "./AccountPill";
 import "./sidebar.css";
 
 const DRAG = "application/x-omega-tab";
@@ -483,8 +482,8 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
             <SpaceRow key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
           ))}
         </section>
-        {/* At the very bottom: who is signed in (Bingo), Omegastar's sync pill, and Settings on the far right. */}
-        <AccountRow onSettings={() => actions.settings()} extra={<AccountPill />} />
+        {/* At the very bottom: who is signed in to Omegastar (with its sync dot), and Settings on the far right. */}
+        <AccountRow onSettings={() => actions.settings()} />
       </div>
       <ResizeEdge />
     </nav>
