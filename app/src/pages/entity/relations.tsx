@@ -11,6 +11,7 @@ import {
   bomCols, byFind, commissioningCols, faultCols, installedCols, lotCols, ncrCols, revisionCols, stockCols, usedInCols, without, workOrderCols,
 } from "./cols";
 import { AffectedUnits, BuildTree, WhereUsed } from "./Genealogy";
+import { SerialJourney } from "./Journey";
 import { SerialTimeline } from "./SerialTimeline";
 import type { EntityType } from "./kinds";
 import { EntityChip, QueryTable, RefTable, Section, StatusPill, when, type Col } from "./parts";
@@ -131,6 +132,7 @@ function SerialRelations({ row }: { row: Serial }) {
   const cx = useRelated("commissionings", by.serial, row.id);
   return (
     <>
+      <SerialJourney serialId={row.id} />
       <BuildTree serialId={row.id} />
       <WhereUsed serialId={row.id} />
       <Rels
