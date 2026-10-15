@@ -9,6 +9,7 @@ const EXPECTED = [
   "timeline_list", "timeline_add", "timeline_update", "timeline_delete",
   "commission_scan_qr", "commission_continue", "commission_status",
   "sites_list", "sites_list_provisionings", "sites_commission_unit",
+  "connections_list",
   "ops_list", "ops_add", "ops_move", "ops_update",
   "goals_list", "goals_add", "goals_set",
   "cad_open", "cad_info",
@@ -35,7 +36,7 @@ describe("page tools", () => {
   it("act only when they change something", () => {
     const reads = pageTools.filter((t) => !t.acts).map((t) => t.name).sort();
     expect(reads).toEqual([
-      "cad_info", "canvas_read", "commission_status", "goals_list", "inventory_query", "ops_list", "orb_plan", "orders_get", "orders_list",
+      "cad_info", "canvas_read", "commission_status", "connections_list", "goals_list", "inventory_query", "ops_list", "orb_plan", "orders_get", "orders_list",
       "sheet_list", "sheet_read", "sites_list", "sites_list_provisionings", "timeline_list",
     ]);
   });

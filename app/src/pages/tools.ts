@@ -20,12 +20,14 @@ import { homeTools } from "./home/tools";
 import { opsTools } from "./ops/tools";
 import { orbTools } from "./orb/tools";
 import { sheetsTools } from "./sheets/tools";
+import { wiringTools } from "./wiring/tools";
 
 export const pageTools: PageTool[] = [
   ...sheetsTools,
   ...timelineTools,
   ...commissionTools,
   ...sitesTools,
+  ...wiringTools,
   ...opsTools,
   ...homeTools,
   ...cadTools,

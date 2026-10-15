@@ -245,6 +245,31 @@ Omegastar). Without them, or in a browser, it shows the generated sample (`data.
 - A failed read shows the error's message, code and hint with Retry and Settings › Connections.
 - The page and its tools share one in-memory copy, so a tool's count shows on an open page.
 
+### Wiring & cables (`app/src/pages/wiring/`)
+
+**`deploy.connections`** reads one site's cable runs once Settings › Connections has Omegastar's URL
+and key (`commission.mode` applies as for Inventory). It opens on the site of the newest run
+(`GET /api/v1/connections?limit=1`).
+
+| Reads (paged by `next_cursor`, 200 a page) | Used for |
+|---|---|
+| `GET /api/v1/sites` | the site picker |
+| `GET /api/v1/connections?site_id=` | the runs: from/to functional location and port, `cable_class`, `status`, `length_m`, `source_status`, `cable_part_id`, `scenario`, `route` (`simulated`, `spec_id`, `spec_pending`, `trench_codes`) |
+| `GET /api/v1/functional-locations?site_id=` | from/to codes and kinds (the diagram's columns) |
+| `GET /api/v1/sites/{id}/bom` | the roll-up: connection lines (per cable part, or per class while the spec is open), the site kit's released lines, slots by expected part; a 404 (older server) hides it |
+
+- Chips count runs and metres per class (`control`, `lv_power`, `fibre`, `dc_power`, `mv_power`,
+  `ground`; one colour and one dash each, light and dark) and per status (planned → pulled →
+  terminated → tested); a chip filters the diagram and the table.
+- The diagram (`graph.ts`, pure) puts functional locations in columns by kind (grid & site,
+  distribution, network, units, unit equipment, ground), sorted by code so siblings sit together;
+  hover shows a run, a click selects it (also from the table) and opens its facts.
+- Honesty: the strip above the chips says how many runs are simulated, their scenario tags and the
+  `source_status` of their lengths. A run without `cable_part_id` shows "spec pending (electrical
+  design)", never a part.
+- Demo mode (`demo.ts`) answers the same GETs from `fixtures/omegastar-local.json`, a capture of the
+  devbox server's two simulated sites (≤ 60 runs each), wearing a Demo badge.
+
 ## The sidebar's foot: the account row and the Spaces Manager
 
 The foot of the sidebar (`app/src/shell/Sidebar.tsx`) has two parts. On top, the **account row**

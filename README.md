@@ -18,7 +18,7 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 |---|---|---|
 | 01 | **Procurement & Inventory** | Overview · Inventory · Purchase orders |
 | 02 | **Manufacturing & R&D** | Overview · Manufacturing sheet · CAD viewer · Orb |
-| 03 | **Deployment & Commissioning** | Overview · Deployment timeline · EMU site twin · Commission · Sites |
+| 03 | **Deployment & Commissioning** | Overview · Deployment timeline · EMU site twin · Commission · Sites · Wiring & cables |
 | 04 | **Continued Ops** | Overview · O&M board · EMU Global |
 | | **Dodo** | Overview · Canvas |
 
@@ -69,6 +69,10 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
   them (or in a browser) it shows the sample data as before. `inventory_query`,
   `inventory_update` and `inventory_export` use the same source. See
   [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
+- **Wiring & cables** (Deployment): a site's cable runs from Omegastar (`deploy.connections`) as a
+  node-link diagram coloured by class, a sortable table and the site BOM roll-up. Every run shows its
+  `source_status`, scenario tag and whether it was simulated; a run with no cable part says "spec
+  pending (electrical design)". Without Omegastar it shows a capture of two simulated sites.
 - **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
   requests (sample data) and says so.
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
