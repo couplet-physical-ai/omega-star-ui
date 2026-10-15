@@ -1,12 +1,12 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from "react";
-import { PanelLeft, Plus, Search, X } from "lucide-react";
+import { PanelLeft, Search, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
 import { iconForTab } from "./pageMeta";
 import { activeSpace, isMac, modKey, trailDepth } from "./session";
 import type { Actions } from "./actions";
-import { motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./appearance";
+import { grainImage, motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
@@ -123,11 +123,15 @@ const SpaceRow = memo(function SpaceRow({
         if (id) actions.call("tab_move", { id, space: space.id, index: space.tabs.length, pinned: false });
       }}
     >
-      <Icon name={space.icon} size={15} className="ti" />
+      <Icon name={space.icon} size={13} className="ti" />
       <span className="tt">{space.name}</span>
     </button>
   );
 });
+
+/** The Spaces Manager's own fine grain, whatever the window's grain setting. */
+const SM_GRAIN = grainImage(55);
+const SM_GRAIN_DARK = grainImage(18);
 
 /** Horizontal scroll (a two-finger trackpad swipe) past this many px switches space; one per gesture. */
 const SWIPE_PX = 60;
@@ -338,15 +342,18 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
       <UpdatePillSlot color={sp.color} />
 
       <div className="side-foot">
-        {/* The Spaces Manager: every space as a row (the active one lit), then New space. */}
-        <section className="spaces-manager" role="tablist" aria-label="Spaces Manager" aria-orientation="vertical">
+        {/* The Spaces Manager: every space as a row, the active one lit. Spaces come from the catalog
+            (new ones arrive with releases), so there is no New space. */}
+        <section
+          className="spaces-manager"
+          role="tablist"
+          aria-label="Spaces Manager"
+          aria-orientation="vertical"
+          style={{ ["--sm-grain" as string]: SM_GRAIN, ["--sm-grain-dark" as string]: SM_GRAIN_DARK }}
+        >
           {session.spaces.map((s) => (
             <SpaceRow key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
           ))}
-          <button className="tab space-row add" onClick={() => actions.newSpace()}>
-            <Plus size={15} className="ti" />
-            <span className="tt">New space</span>
-          </button>
         </section>
         {/* At the very bottom: who is signed in (Bingo), Omegastar's sync pill, and Settings on the far right. */}
         <AccountRow onSettings={() => actions.settings()} extra={<AccountPill />} />

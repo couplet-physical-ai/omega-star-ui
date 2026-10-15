@@ -29,24 +29,45 @@
 @keyframes side-in-right { from { transform: translateX(14px); opacity: 0.3; } }
 @keyframes side-in-left { from { transform: translateX(-14px); opacity: 0.3; } }
 
-/* The Spaces Manager (above the account row at the foot): every space as a row like a tab, its
-   icon and name; names wrap rather than being cut short. The active space is lit in its colour. */
+/* The Spaces Manager (above the account row at the foot): a light, grainy card of compact rows,
+   each space's icon and name; names wrap rather than being cut short. The active one is lit in its
+   colour. */
 .spaces-manager {
-  display: flex; flex-direction: column; min-width: 0;
+  display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  padding: 3px; border-radius: var(--r-md);
+  background:
+    var(--sm-grain, none),
+    color-mix(in srgb, var(--panel) 58%, transparent);
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 7%, transparent);
   max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
 }
+:root[data-theme="dark"] .spaces-manager {
+  background: var(--sm-grain-dark, none), color-mix(in srgb, #fff 7%, transparent);
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, #fff 6%, transparent);
+}
 .spaces-manager::-webkit-scrollbar { display: none; }
-.tab.space-row { height: auto; min-height: var(--row-h); padding-top: 5px; padding-bottom: 5px; align-items: flex-start; }
-.tab.space-row .ti { margin-top: 2px; }
-.tab.space-row .tt { white-space: normal; overflow-wrap: break-word; line-height: 1.35; }
-.tab.space-row.on .ti { color: var(--space-c, var(--tint)); }
+.tab.space-row {
+  height: auto; min-height: 22px; margin: 0; gap: 7px;
+  padding: 3px 6px 3px 9px; border-radius: calc(var(--r-md) - 2px);
+  font-size: 12px; line-height: 1.25; letter-spacing: -0.005em; font-weight: 500;
+  align-items: flex-start; color: var(--ink-2);
+}
+.tab.space-row .ti { margin-top: 1px; opacity: 0.8; }
+.tab.space-row .tt { white-space: normal; overflow-wrap: break-word; line-height: 1.25; }
+.tab.space-row:hover { background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.tab.space-row.on {
+  font-weight: 600; color: var(--ink);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 6%, transparent);
+}
+:root[data-theme="dark"] .tab.space-row:hover { background: color-mix(in srgb, #fff 6%, transparent); }
+:root[data-theme="dark"] .tab.space-row.on { background: color-mix(in srgb, #fff 12%, transparent); box-shadow: none; }
+.tab.space-row.on .ti { color: var(--space-c, var(--tint)); opacity: 1; }
 .tab.space-row.on::before {
-  content: ""; position: absolute; left: 3px; top: 7px; bottom: 7px; width: 3px; border-radius: 2px;
+  content: ""; position: absolute; left: 3px; top: 5px; bottom: 5px; width: 2.5px; border-radius: 2px;
   background: var(--space-c, var(--tint));
 }
 .tab.space-row.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.tab.space-row.add { color: var(--ink-3); font-weight: 400; }
-.tab.space-row.add:hover { color: var(--ink); }
 
 /* the one field */
 .field-button {
