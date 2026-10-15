@@ -7,6 +7,8 @@ export type Density = "comfortable" | "compact";
 export type TextSize = "small" | "default" | "large";
 export type Corners = "square" | "default" | "round";
 export type Chrome = "galactic" | "space";
+/** The UI accent: Raycast red (the design system's) or Exowatt orange. */
+export type Accent = "red" | "orange";
 export type ModelTier = "haiku" | "sonnet" | "opus";
 /** Where model access comes from: the gateway (LiteLLM) with the key Omegastar provides, or this machine's Anthropic key. */
 export type Lane = "gateway" | "anthropic";
@@ -55,6 +57,8 @@ export interface Settings {
     corners: Corners;
     /** The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or the space's colour. */
     chrome: Chrome;
+    /** The accent on buttons, focus, selection and highlights: Raycast red (default) or Exowatt orange. */
+    accent: Accent;
   };
   agent: {
     lane: Lane;
@@ -144,6 +148,7 @@ export const DEFAULT_SETTINGS: Settings = {
     textSize: "default",
     corners: "default",
     chrome: "galactic",
+    accent: "red",
   },
   agent: {
     lane: "gateway",
@@ -206,6 +211,7 @@ export const SETTINGS_SHAPE: Shape = {
     textSize: { type: "enum", values: ["small", "default", "large"] },
     corners: { type: "enum", values: ["square", "default", "round"] },
     chrome: { type: "enum", values: ["galactic", "space"] },
+    accent: { type: "enum", values: ["red", "orange"] },
   },
   agent: {
     lane: { type: "enum", values: ["gateway", "anthropic"] },

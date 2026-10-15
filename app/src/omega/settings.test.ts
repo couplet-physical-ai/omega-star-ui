@@ -64,18 +64,20 @@ describe("settings patches", () => {
   // The same cases as settings.rs › appearance_and_updates_take_ranges_and_enums.
   it("appearance and updates", () => {
     const n = applyPatch(DEFAULT_SETTINGS, {
-      appearance: { tint: 140, tone: -300, grain: 12.6, glass: false, glassTint: -5, textSize: "large", corners: "round" },
+      appearance: { tint: 140, tone: -300, grain: 12.6, glass: false, glassTint: -5, textSize: "large", corners: "round", accent: "orange" },
       updates: { autoCheck: false, intervalHours: 0 },
     });
     expect([n.appearance.tint, n.appearance.tone, n.appearance.grain, n.appearance.glassTint]).toEqual([100, -100, 13, 0]);
     expect(n.appearance.glass).toBe(false);
     expect(n.appearance.textSize).toBe("large");
     expect(n.appearance.corners).toBe("round");
+    expect(n.appearance.accent).toBe("orange");
     expect(n.updates).toEqual({ autoCheck: false, intervalHours: 1 });
     expect(applyPatch(n, { updates: { intervalHours: 1000 } }).updates.intervalHours).toBe(168);
     for (const bad of [
       { appearance: { textSize: "huge" } },
       { appearance: { corners: 3 } },
+      { appearance: { accent: "blue" } },
       { appearance: { glass: "on" } },
       { updates: { autoCheck: 1 } },
       { updates: { channel: "beta" } },
@@ -84,6 +86,7 @@ describe("settings patches", () => {
     const old = settingsFrom({ appearance: { theme: "dark", sidebarWidth: 300 } });
     expect(old.appearance.theme).toBe("dark");
     expect(old.appearance.glass).toBe(true);
+    expect(old.appearance.accent).toBe("red");
     expect(old.updates.intervalHours).toBe(6);
     expect(DEFAULT_SETTINGS.updates).toEqual({ autoCheck: true, intervalHours: 6 });
     // The same cases as settings.rs › tabs_archive_after.

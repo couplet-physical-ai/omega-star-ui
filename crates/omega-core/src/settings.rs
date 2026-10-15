@@ -72,6 +72,15 @@ pub enum Chrome {
     Space,
 }
 
+/// The UI accent (buttons, focus, selection, highlights): the design system's Raycast red, or
+/// Exowatt orange.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Accent {
+    Red,
+    Orange,
+}
+
 /// How round corners are drawn (rows, the page sheet, controls).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -139,6 +148,7 @@ pub struct Appearance {
     pub text_size: TextSize,
     pub corners: Corners,
     pub chrome: Chrome,
+    pub accent: Accent,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -431,6 +441,7 @@ impl Default for Settings {
                 text_size: TextSize::Default,
                 corners: Corners::Default,
                 chrome: Chrome::Galactic,
+                accent: Accent::Red,
             },
             agent: AgentSettings {
                 lane: Lane::Gateway,
@@ -522,6 +533,7 @@ pub fn patch_schema() -> Value {
                 "textSize": enum_of(&["small", "default", "large"], "Text size across the shell and pages."),
                 "corners": enum_of(&["square", "default", "round"], "How round corners are drawn."),
                 "chrome": enum_of(&["galactic", "space"], "The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or space (the space's colour wash)."),
+                "accent": enum_of(&["red", "orange"], "The accent on buttons, focus, selection and highlights: red (Raycast red, the default) or orange (Exowatt orange)."),
             }), "How the window looks."),
             "agent": object(json!({
                 "lane": enum_of(&["gateway", "anthropic"], "Where model access comes from: the LiteLLM gateway with the key Omegastar provides, or this machine's Anthropic API key. Omegastar's key wins when it provides one."),
@@ -885,7 +897,7 @@ mod tests {
         assert_eq!(
             v["appearance"],
             json!({"theme": "system", "density": "comfortable", "reduceMotion": false, "sidebarWidth": 248,
-                   "tint": 50, "tone": 0, "grain": 0, "glass": true, "glassTint": 50, "textSize": "default", "corners": "default", "chrome": "galactic"})
+                   "tint": 50, "tone": 0, "grain": 0, "glass": true, "glassTint": 50, "textSize": "default", "corners": "default", "chrome": "galactic", "accent": "red"})
         );
         assert_eq!(v["updates"], json!({"autoCheck": true, "intervalHours": 6}));
         assert_eq!(v["agent"]["modelNames"]["anthropic"]["opus"], "claude-opus-5-5");
@@ -1017,7 +1029,7 @@ mod tests {
         let s = Settings::default();
         let n = s
             .apply_patch(&json!({
-                "appearance": {"tint": 140, "tone": -300, "grain": 12.6, "glass": false, "glassTint": -5, "textSize": "large", "corners": "round"},
+                "appearance": {"tint": 140, "tone": -300, "grain": 12.6, "glass": false, "glassTint": -5, "textSize": "large", "corners": "round", "accent": "orange"},
                 "updates": {"autoCheck": false, "intervalHours": 0},
             }))
             .unwrap();
@@ -1025,11 +1037,13 @@ mod tests {
         assert!(!n.appearance.glass);
         assert_eq!(n.appearance.text_size, TextSize::Large);
         assert_eq!(n.appearance.corners, Corners::Round);
+        assert_eq!(n.appearance.accent, Accent::Orange);
         assert_eq!(n.updates, UpdatesSettings { auto_check: false, interval_hours: 1 });
         assert_eq!(n.apply_patch(&json!({"updates": {"intervalHours": 1000}})).unwrap().updates.interval_hours, 168);
         for bad in [
             json!({"appearance": {"textSize": "huge"}}),
             json!({"appearance": {"corners": 3}}),
+            json!({"appearance": {"accent": "blue"}}),
             json!({"appearance": {"glass": "on"}}),
             json!({"updates": {"autoCheck": 1}}),
             json!({"updates": {"channel": "beta"}}),
@@ -1040,6 +1054,7 @@ mod tests {
         let old = Settings::from_json_lenient(&json!({"appearance": {"theme": "dark", "sidebarWidth": 300}}));
         assert_eq!(old.appearance.theme, Theme::Dark);
         assert!(old.appearance.glass);
+        assert_eq!(old.appearance.accent, Accent::Red);
         assert_eq!(old.updates.interval_hours, 6);
     }
 
