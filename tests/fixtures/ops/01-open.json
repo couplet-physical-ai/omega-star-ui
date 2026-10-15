@@ -29,11 +29,10 @@
         }
       },
       "@deployment.pinned.2": {
+        "title": "Commission",
         "page": {
-          "kind": "emu.twin",
-          "params": {
-            "url": "http://127.0.0.1:8810/"
-          }
+          "kind": "deploy.commission",
+          "params": {}
         }
       }
     }
@@ -203,6 +202,46 @@
               "$7"
             ],
             "activeTab": "$7"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "emu.twin",
+          "params": {
+            "url": "http://127.0.0.1:8810/"
+          }
+        },
+        "space": "deployment",
+        "pinned": true
+      },
+      "expect": {
+        "activeSpace": "deployment",
+        "spaces": {
+          "deployment": {
+            "pinned": [
+              "@deployment.pinned.0",
+              "@deployment.pinned.1",
+              "@deployment.pinned.2",
+              "@deployment.pinned.3",
+              "$8"
+            ],
+            "activeTab": "$8"
+          }
+        },
+        "tabsById": {
+          "$8": {
+            "title": "EMU site twin",
+            "parent": null,
+            "page": {
+              "kind": "emu.twin",
+              "params": {
+                "url": "http://127.0.0.1:8810/"
+              }
+            }
           }
         }
       }

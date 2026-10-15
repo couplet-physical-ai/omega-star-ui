@@ -25,7 +25,7 @@
         "LabVIEW → MATLAB for solar sim curves",
         "Rough arm model in OrbLang"
       ],
-      "pinned": ["space.home", "mfg.sheet", "cad.viewer", "orb.studio"]
+      "pinned": ["space.home", "mfg.sheet", "cad.viewer"]
     },
     {
       "id": "deployment",
@@ -41,7 +41,7 @@
         "Enrollment → EMS",
         "Timeline"
       ],
-      "pinned": ["space.home", "deploy.timeline", "emu.twin", "deploy.commission", "deploy.sites"]
+      "pinned": ["space.home", "deploy.timeline", "deploy.commission", "deploy.sites"]
     },
     {
       "id": "operations",
@@ -52,7 +52,7 @@
       "color": "green",
       "summary": "O&M is about 60% of lifecycle labor value. Hive lens cleaning is the biggest single task.",
       "goals": ["Define continued-ops goals"],
-      "pinned": ["space.home", "ops.board", "emu.global"]
+      "pinned": ["space.home", "ops.board"]
     },
     {
       "id": "dodo",

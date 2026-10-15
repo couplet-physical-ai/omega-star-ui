@@ -167,16 +167,55 @@
       }
     },
     {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "emu.twin",
+          "params": {
+            "url": "http://127.0.0.1:8810/"
+          }
+        },
+        "space": "deployment",
+        "pinned": true,
+        "activate": false
+      },
+      "expect": {
+        "activeSpace": "deployment",
+        "spaces": {
+          "deployment": {
+            "pinned": [
+              "@deployment.pinned.0",
+              "@deployment.pinned.1",
+              "@deployment.pinned.2",
+              "@deployment.pinned.3",
+              "$12"
+            ],
+            "activeTab": "@deployment.pinned.1"
+          }
+        },
+        "tabsById": {
+          "$12": {
+            "page": {
+              "kind": "emu.twin",
+              "params": {
+                "url": "http://127.0.0.1:8810/"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "op": "tab_update",
       "args": {
-        "id": "@deployment.pinned.2",
+        "id": "$12",
         "params": {
           "view": "top"
         }
       },
       "expect": {
         "tabsById": {
-          "@deployment.pinned.2": {
+          "$12": {
             "page": {
               "params": {
                 "url": "http://127.0.0.1:8810/",
