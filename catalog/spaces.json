@@ -10,7 +10,7 @@
       "color": "amber",
       "summary": "NetSuite inventory, tied into the controller DB so robots know what we have.",
       "goals": ["Tie into Zip / PRs / POs", "Global Resource DB"],
-      "pinned": ["space.home", "inventory.sheet", "procurement.orders"]
+      "pinned": ["exodyne.glance", "space.home", "inventory.sheet", "procurement.orders"]
     },
     {
       "id": "manufacturing",
@@ -25,7 +25,7 @@
         "LabVIEW → MATLAB for solar sim curves",
         "Rough arm model in OrbLang"
       ],
-      "pinned": ["space.home", "mfg.sheet", "cad.viewer"]
+      "pinned": ["exodyne.glance", "space.home", "mfg.sheet", "cad.viewer"]
     },
     {
       "id": "deployment",
@@ -41,7 +41,7 @@
         "Enrollment → EMS",
         "Timeline"
       ],
-      "pinned": ["space.home", "deploy.timeline", "deploy.commission", "deploy.sites", "deploy.connections"]
+      "pinned": ["exodyne.glance", "space.home", "deploy.timeline", "deploy.commission", "deploy.sites", "deploy.connections"]
     },
     {
       "id": "operations",
@@ -52,7 +52,7 @@
       "color": "green",
       "summary": "O&M is about 60% of lifecycle labor value. Hive lens cleaning is the biggest single task.",
       "goals": ["Define continued-ops goals"],
-      "pinned": ["space.home", "ops.board"]
+      "pinned": ["exodyne.glance", "space.home", "ops.board"]
     },
     {
       "id": "dodo",
@@ -63,7 +63,7 @@
       "color": "purple",
       "summary": "The robots: DEXI-5 drones supervised by Jev, the Unitree Go2, and their sims.",
       "goals": [],
-      "pinned": ["space.home", "canvas"]
+      "pinned": ["exodyne.glance", "space.home", "canvas"]
     }
   ]
 }

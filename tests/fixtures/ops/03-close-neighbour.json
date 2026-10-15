@@ -116,14 +116,15 @@
     {
       "op": "tab_close",
       "args": {
-        "id": "@procurement.pinned.1"
+        "id": "@procurement.pinned.2"
       },
       "expect": {
         "spaces": {
           "procurement": {
             "pinned": [
               "@procurement.pinned.0",
-              "@procurement.pinned.2"
+              "@procurement.pinned.1",
+              "@procurement.pinned.3"
             ],
             "activeTab": "@procurement.pinned.0"
           }
@@ -131,11 +132,11 @@
         "closed": [
           {
             "tab": {
-              "id": "@procurement.pinned.1"
+              "id": "@procurement.pinned.2"
             },
             "space": "procurement",
             "pinned": true,
-            "index": 1
+            "index": 2
           },
           {},
           {},
@@ -146,21 +147,22 @@
     {
       "op": "tab_select",
       "args": {
-        "id": "@procurement.pinned.2"
+        "id": "@procurement.pinned.3"
       }
     },
     {
       "op": "tab_close",
       "args": {
-        "id": "@procurement.pinned.2"
+        "id": "@procurement.pinned.3"
       },
       "expect": {
         "spaces": {
           "procurement": {
             "pinned": [
-              "@procurement.pinned.0"
+              "@procurement.pinned.0",
+              "@procurement.pinned.1"
             ],
-            "activeTab": "@procurement.pinned.0"
+            "activeTab": "@procurement.pinned.1"
           }
         }
       }

@@ -20,7 +20,7 @@
       }
     },
     "tabsById": {
-      "@procurement.pinned.0": {
+      "@procurement.pinned.1": {
         "title": "Overview",
         "parent": null,
         "page": {
@@ -28,7 +28,7 @@
           "params": {}
         }
       },
-      "@deployment.pinned.2": {
+      "@deployment.pinned.3": {
         "title": "Commission",
         "page": {
           "kind": "deploy.commission",
@@ -164,6 +164,7 @@
               "@procurement.pinned.0",
               "@procurement.pinned.1",
               "@procurement.pinned.2",
+              "@procurement.pinned.3",
               "$5"
             ],
             "tabs": [
@@ -228,6 +229,7 @@
               "@deployment.pinned.2",
               "@deployment.pinned.3",
               "@deployment.pinned.4",
+              "@deployment.pinned.5",
               "$8"
             ],
             "activeTab": "$8"

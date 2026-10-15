@@ -2,6 +2,7 @@
   "$comment": "Every page Omega Star can open in a tab. A tab holds {kind, params}; the app maps kind to a component, omega-core and the MCP server use this list to validate and describe. 'spaces' is where the page is suggested first; any page opens in any space. kind 'app' embeds an internal web app; its entries are listed under 'apps'.",
   "pages": [
     { "kind": "space.home", "title": "Overview", "icon": "layout-dashboard", "description": "The space's lifecycle summary, goals, pages and apps.", "spaces": ["*"] },
+    { "kind": "exodyne.glance", "title": "At a glance", "icon": "gauge", "description": "How everything fits: the P3 lifecycle (planned to online), what each workstream is writing to Omegastar right now, and what needs attention. Demo data without Omegastar.", "spaces": ["*"] },
     { "kind": "canvas", "title": "Canvas", "icon": "pen-tool", "description": "A Copper canvas: stickies, frames, arrows, images and live frames.", "spaces": ["*"] },
     { "kind": "inventory.sheet", "title": "Inventory", "icon": "boxes", "description": "Parts on hand by location, with reorder points. NetSuite-shaped; imports and exports .xlsx and .csv.", "spaces": ["procurement"] },
     { "kind": "procurement.orders", "title": "Purchase orders", "icon": "receipt", "description": "Purchase requests and POs, the Zip / NetSuite path, with status.", "spaces": ["procurement"] },

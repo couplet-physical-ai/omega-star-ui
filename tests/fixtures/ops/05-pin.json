@@ -31,6 +31,7 @@
               "@procurement.pinned.0",
               "@procurement.pinned.1",
               "@procurement.pinned.2",
+              "@procurement.pinned.3",
               "$0"
             ],
             "tabs": [
@@ -54,6 +55,7 @@
               "@procurement.pinned.0",
               "@procurement.pinned.1",
               "@procurement.pinned.2",
+              "@procurement.pinned.3",
               "$0"
             ],
             "tabs": [
@@ -75,7 +77,8 @@
             "pinned": [
               "@procurement.pinned.0",
               "@procurement.pinned.1",
-              "@procurement.pinned.2"
+              "@procurement.pinned.2",
+              "@procurement.pinned.3"
             ],
             "tabs": [
               "$1",
@@ -88,20 +91,21 @@
     {
       "op": "tab_pin",
       "args": {
-        "id": "@procurement.pinned.0",
+        "id": "@procurement.pinned.1",
         "pinned": false
       },
       "expect": {
         "spaces": {
           "procurement": {
             "pinned": [
-              "@procurement.pinned.1",
-              "@procurement.pinned.2"
+              "@procurement.pinned.0",
+              "@procurement.pinned.2",
+              "@procurement.pinned.3"
             ],
             "tabs": [
               "$1",
               "$0",
-              "@procurement.pinned.0"
+              "@procurement.pinned.1"
             ],
             "activeTab": "$1"
           }

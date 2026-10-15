@@ -1,0 +1,69 @@
+/* At a glance (exodyne.glance). Theme variables only, so light and dark both hold. One column of
+   cards, the lifecycle rail first; numbers in tabular figures, codes small and mono. */
+
+.page.gl { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.gl-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.gl .gl-ico { color: var(--tint); flex: none; }
+.gl-pad { max-width: 1120px; display: flex; flex-direction: column; gap: var(--s-4); }
+.gl-pad > .page-head { margin-bottom: 0; }
+.gl h2 { margin: 0 0 var(--s-3); font-size: var(--fs-md); font-weight: 600; }
+.gl-note { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }
+.gl-code { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.gl-spin { animation: gl-spin 0.8s linear infinite; }
+@keyframes gl-spin { to { transform: rotate(360deg); } }
+:root[data-reduce-motion="true"] .gl-spin { animation: none; }
+
+.gl-error { padding: var(--s-3) var(--s-4); border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--line)); background: color-mix(in srgb, var(--bad) 6%, var(--panel)); }
+.gl-error p { margin: 4px 0 0; color: var(--ink-2); }
+.gl-error-acts { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+
+/* hero: the lifecycle rail */
+.gl-lead { margin: 0 0 var(--s-4); font-size: var(--fs-lg); line-height: 1.4; color: var(--ink); }
+.gl-rail { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
+.gl-stage-wrap { display: flex; align-items: stretch; min-width: 0; }
+.gl-chev { align-self: center; color: var(--ink-3); flex: none; margin: 0 2px; }
+.gl-stage {
+  flex: 1; min-width: 0; display: grid; gap: 4px; text-align: left; padding: 10px 12px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--ink);
+  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.gl-stage:hover { border-color: var(--line-2); }
+.gl-stage.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.gl-stage.none { color: var(--ink-3); }
+.gl-stage-n { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.gl-stage-label { font-size: var(--fs-sm); color: var(--ink-2); }
+.gl-stage-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.gl-stage-bar i { display: block; height: 100%; border-radius: 2px; background: var(--ok); }
+@container (max-width: 720px) { .gl-rail { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: var(--s-2); } }
+
+/* a stage, opened */
+.gl-units-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.gl-units-head h2 .muted { font-weight: 400; font-size: var(--fs-sm); }
+.gl-unit-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px var(--s-4); font-size: var(--fs-sm); }
+.gl-unit-list li { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-unit-serial { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+
+/* needs attention */
+.gl-attn ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.gl-row-link {
+  width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding: 8px 10px; margin: 0 -10px;
+  border: 0; border-radius: var(--radius); background: none; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+}
+.gl-row-link:hover { background: var(--hover); }
+.gl-attn-text b { font-weight: 600; }
+.gl-see { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--ink-2); }
+
+/* what feeds Omega Star */
+.gl-feed-table td { vertical-align: top; }
+.gl-feed-table th { background: var(--panel-2); }
+.gl-feed-table th.num { text-align: right; }
+.gl-feed-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.gl-feed-what { display: block; margin: 2px 0 0 16px; font-size: var(--fs-sm); color: var(--ink-2); }
+.gl-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--line-2); }
+.gl-dot[data-h="active"] { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
+.gl-dot[data-h="idle"] { background: var(--warn); }
+.gl-c-see { width: 92px; text-align: right; }
+.gl-see-btn { height: 26px; font-size: var(--fs-sm); color: var(--ink-2); }
+.gl-others { margin: var(--s-2) 0 0; font-size: var(--fs-sm); }
+.gl-sim { margin: 0; font-size: var(--fs-sm); text-align: center; }
+.gl-hero { container-type: inline-size; }
