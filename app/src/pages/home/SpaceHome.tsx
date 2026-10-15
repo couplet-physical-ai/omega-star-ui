@@ -36,7 +36,7 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
   const openLink = (l: HomeLink) => (l.page ? open({ kind: l.page }) : void openInWindow(l.url, l.label, isDesktop));
 
   // No lifecycle numbers on screen ("01", "02"…): the space's icon and short name say which it is.
-  const eyebrow = lifecycle ? cs?.short ?? "Lifecycle" : isDodo ? "ExoDyne · Robots" : "Space";
+  const eyebrow = lifecycle ? cs?.short ?? "Lifecycle" : isDodo ? "ExoDyne · Simulations" : "Space";
   const p = goals.doc ? progress(goals.doc) : { done: 0, total: 0 };
 
   return (
@@ -413,7 +413,7 @@ function Description({ value, onSave }: { value: string; onSave(v: string): void
   );
 }
 
-// ---------- Dodo ----------
+// ---------- Simulations (id dodo) ----------
 
 function Robots() {
   return (

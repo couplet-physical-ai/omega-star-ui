@@ -36,7 +36,7 @@
 .settings-nav button {
   display: flex; align-items: center; gap: 9px; height: 30px;
   text-align: left; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: var(--fs);
-  padding: 0 10px; border-radius: var(--r-sm); cursor: default;
+  padding: 0 10px; border-radius: var(--r-sm); cursor: pointer;
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .settings-nav button svg { flex: none; color: var(--ink-3); }

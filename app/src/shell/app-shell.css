@@ -20,31 +20,53 @@
    either theme; the page keeps its own. With glass the ground thins to --glass-a over the blur. */
 :root[data-chrome="galactic"] .shell {
   --gal-a: 100%;
-  --gal-ink: rgba(122, 162, 255, 0.075);
-  --gal-ink-2: rgba(122, 162, 255, 0.035);
+  --gal-ink: rgba(122, 162, 255, 0.055);
+  --gal-ink-2: rgba(122, 162, 255, 0.022);
   --side-bg: color-mix(in srgb, #07080a var(--gal-a), transparent);
   background-color: var(--side-bg);
   background-image:
     var(--grain, none),
+    radial-gradient(80% 50% at 100% 0%, rgba(87, 120, 255, 0.04), transparent 62%),
+    linear-gradient(180deg,
+      color-mix(in srgb, #050608 var(--gal-a), transparent),
+      color-mix(in srgb, #07080a var(--gal-a), transparent) 55%,
+      color-mix(in srgb, #080405 var(--gal-a), transparent));
+  background-size:
+    auto, 100% 100%, 100% 100%;
+}
+/* The sky (GalaxySky): per-space stars and clouds above the ground and under the blueprint lines
+   and the chrome; switching space turns the old sky away and the new one in. */
+:root[data-chrome="galactic"] .shell { position: relative; isolation: isolate; }
+.gal-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; perspective: 1100px; }
+.gal-sky::after { /* blueprint lines: a minor grid every 24px, a major one every 120px, above the sky */
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  background-image:
     linear-gradient(var(--gal-ink) 1px, transparent 1px),
     linear-gradient(90deg, var(--gal-ink) 1px, transparent 1px),
     linear-gradient(var(--gal-ink-2) 1px, transparent 1px),
-    linear-gradient(90deg, var(--gal-ink-2) 1px, transparent 1px),
-    var(--gal-stars, none),
-    var(--gal-clouds, none),
-    radial-gradient(70% 45% at 0% 35%, color-mix(in srgb, var(--tint) 18%, transparent), transparent 70%),
-    radial-gradient(80% 50% at 100% 0%, rgba(87, 120, 255, 0.10), transparent 62%),
-    linear-gradient(180deg,
-      color-mix(in srgb, #0b0d17 var(--gal-a), transparent),
-      color-mix(in srgb, #07080a var(--gal-a), transparent) 55%,
-      color-mix(in srgb, #12070a var(--gal-a), transparent));
-  background-size:
-    auto, 120px 120px, 120px 120px, 24px 24px, 24px 24px,
-    520px 1100px, 520px 100%,
-    100% 100%, 100% 100%, 100% 100%;
-  background-repeat: repeat, repeat, repeat, repeat, repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat;
-  background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, left bottom, 0 0, 0 0, 0 0;
+    linear-gradient(90deg, var(--gal-ink-2) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
 }
+.gal-layer {
+  position: absolute; inset: -4% -6%;
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-size: 520px 1100px, 520px 100%, 100% 100%;
+  background-position: 0 0, left bottom, 0 0;
+  opacity: 0.7;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+:root[data-glass="on"] .gal-layer { opacity: 0.6; }
+.gal-layer.in-next { animation: sky-in-next 560ms var(--ease) both; }
+.gal-layer.in-prev { animation: sky-in-prev 560ms var(--ease) both; }
+.gal-layer.out-next { animation: sky-out-next 560ms var(--ease) both; }
+.gal-layer.out-prev { animation: sky-out-prev 560ms var(--ease) both; }
+@keyframes sky-in-next { from { transform: translateX(18%) rotateY(-16deg) scale(1.06); opacity: 0; } }
+@keyframes sky-in-prev { from { transform: translateX(-18%) rotateY(16deg) scale(1.06); opacity: 0; } }
+@keyframes sky-out-next { to { transform: translateX(-18%) rotateY(16deg) scale(1.06); opacity: 0; } }
+@keyframes sky-out-prev { to { transform: translateX(18%) rotateY(-16deg) scale(1.06); opacity: 0; } }
+
 :root[data-chrome="galactic"][data-glass="on"] .shell { --gal-a: var(--glass-a, 60%); background-color: var(--side-bg); }
 :root[data-chrome="galactic"] .sidebar,
 :root[data-chrome="galactic"] .topbar,

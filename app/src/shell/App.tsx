@@ -17,6 +17,7 @@ import { loadFeatures } from "./features";
 import { isDesktop } from "../omega";
 import { listenDeepLinks, openEntity } from "./deepLink";
 import { UpdateCorner } from "./updates/UpdatePill";
+import { GalaxySky } from "./GalaxySky";
 
 // Dialogs nobody needs for the first paint load on first use.
 const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
@@ -226,6 +227,7 @@ export function App() {
   const column = session.layout === "column";
   return (
     <div className={`shell ${column ? "is-column" : "is-row"}`}>
+      {sp && appearance.chrome === "galactic" && <GalaxySky space={sp} index={session!.spaces.findIndex((x) => x.id === sp.id)} />}
       {column && !session.sidebarHidden && <Sidebar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} />}
       <div className="main">
         {!column && <TopBar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} />}

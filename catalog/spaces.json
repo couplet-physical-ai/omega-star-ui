@@ -1,5 +1,5 @@
 {
-  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus Dodo (the robots). Read by omega-core (include_str!) and the app. Edit here, not in code.",
+  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus Simulations (id dodo: the robots and every sim). Read by omega-core (include_str!) and the app. Edit here, not in code.",
   "spaces": [
     {
       "id": "procurement",
@@ -56,12 +56,12 @@
     },
     {
       "id": "dodo",
-      "name": "Dodo",
-      "short": "Dodo",
+      "name": "Simulations",
+      "short": "Sims",
       "lifecycle": null,
-      "icon": "bot",
+      "icon": "orbit",
       "color": "purple",
-      "summary": "The robots: DEXI-5 drones supervised by Jev, the Unitree Go2, and their sims.",
+      "summary": "Simulations of everything: the Isaac Sim line and P3 installs, DEXI-5 drone flight with Jev, the Unitree Go2, and the EMU twin.",
       "goals": [],
       "pinned": ["space.home", "canvas"]
     }

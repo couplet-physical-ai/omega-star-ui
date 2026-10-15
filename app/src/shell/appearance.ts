@@ -4,7 +4,6 @@
 // until then, and in a plain browser without it, keeps the values in localStorage. A copy of the
 // last values always goes to localStorage so index.html can set the theme before the first paint.
 
-import { CLOUDS, STARS } from "./galaxy";
 import { useSyncExternalStore } from "react";
 import { isDesktop, omega } from "../omega";
 import { DEFAULT_SETTINGS, type Settings, type SettingsPatch } from "../omega/settings";
@@ -145,10 +144,7 @@ function apply() {
   st.setProperty("--tone-c", current.tone < 0 ? "#000" : "#fff");
   st.setProperty("--tone-p", `${Math.abs(current.tone) * 0.4}%`);
   st.setProperty("--grain", grainImage(current.grain));
-  if (current.chrome === "galactic" && !st.getPropertyValue("--gal-stars")) {
-    st.setProperty("--gal-stars", STARS);
-    st.setProperty("--gal-clouds", CLOUDS);
-  }
+
   st.setProperty("--glass-a", `${Math.round(glassAlpha(current.glassTint) * 100)}%`);
   // Pages that draw with CSS colours on a canvas (CAD) redraw on this.
   if (changed) window.dispatchEvent(new Event("omega:theme"));

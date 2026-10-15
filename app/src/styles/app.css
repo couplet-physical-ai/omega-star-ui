@@ -176,7 +176,12 @@ body {
   -webkit-user-select: none;
 }
 input, textarea, select, button { font: inherit; color: inherit; }
-button { cursor: default; }
+/* Everything clickable shows the hand; disabled controls don't. */
+button,
+[role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
+[role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="link"], [role="treeitem"],
+a[href], summary, select, label[for], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"] { cursor: pointer; }
+button:disabled, [aria-disabled="true"], select:disabled, input:disabled { cursor: default; }
 :focus-visible { outline: none; box-shadow: var(--focus); }
 ::selection { background: color-mix(in srgb, var(--ex-orange) 28%, transparent); }
 ::placeholder { color: var(--ink-3); opacity: 1; }
