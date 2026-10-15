@@ -50,6 +50,24 @@ pub enum Density {
     Compact,
 }
 
+/// Text size across the shell and pages.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TextSize {
+    Small,
+    Default,
+    Large,
+}
+
+/// How round corners are drawn (rows, the page sheet, controls).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Corners {
+    Square,
+    Default,
+    Round,
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ModelTier {
@@ -95,6 +113,18 @@ pub struct Appearance {
     pub reduce_motion: bool,
     /// px, 200–420
     pub sidebar_width: u32,
+    /// How strongly the space's colour washes the chrome, 0–100 (50: the default wash).
+    pub tint: u32,
+    /// Dark to bright, -100–100: the chrome toned towards black or white.
+    pub tone: i32,
+    /// Film grain over the chrome, 0–100.
+    pub grain: u32,
+    /// macOS: a translucent, blurred window (vibrancy) behind the sidebar and chrome.
+    pub glass: bool,
+    /// With glass: how much of the tinted ground lies over the blur, 0–100.
+    pub glass_tint: u32,
+    pub text_size: TextSize,
+    pub corners: Corners,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -187,6 +217,16 @@ pub struct CommissionSettings {
     pub gps: GpsDefault,
 }
 
+/// Updates through the Homebrew cask (macOS).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatesSettings {
+    /// Check on launch (after ~30 s) and every `interval_hours`.
+    pub auto_check: bool,
+    /// 1–168
+    pub interval_hours: u32,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct CloudAccount {
     pub email: String,
@@ -240,6 +280,7 @@ pub struct Settings {
     pub omegastar: OmegastarSettings,
     pub site_ems: SiteEmsSettings,
     pub commission: CommissionSettings,
+    pub updates: UpdatesSettings,
     pub cloud: CloudSettings,
     /// Which secrets are stored. Filled in from the keychain, never saved as truth.
     pub secrets: SecretFlags,
@@ -250,7 +291,19 @@ impl Default for Settings {
         let names = |h: &str, s: &str, o: &str| TierNames { haiku: h.into(), sonnet: s.into(), opus: o.into() };
         Settings {
             version: 1,
-            appearance: Appearance { theme: Theme::System, density: Density::Comfortable, reduce_motion: false, sidebar_width: 248 },
+            appearance: Appearance {
+                theme: Theme::System,
+                density: Density::Comfortable,
+                reduce_motion: false,
+                sidebar_width: 248,
+                tint: 50,
+                tone: 0,
+                grain: 0,
+                glass: true,
+                glass_tint: 50,
+                text_size: TextSize::Default,
+                corners: Corners::Default,
+            },
             agent: AgentSettings {
                 lane: Lane::Gateway,
                 model: ModelTier::Sonnet,
@@ -273,6 +326,7 @@ impl Default for Settings {
             omegastar: OmegastarSettings { url: "https://omegastar.exowatt.com".into() },
             site_ems: SiteEmsSettings { url: None, auth: SiteAuth::Password, email: None, accept_self_signed: false },
             commission: CommissionSettings { mode: CommissionMode::Auto, operator: None, gps: GpsDefault::default() },
+            updates: UpdatesSettings { auto_check: true, interval_hours: 6 },
             cloud: CloudSettings::default(),
             secrets: SecretFlags::default(),
         }
@@ -331,6 +385,13 @@ pub fn patch_schema() -> Value {
                 "density": enum_of(&["comfortable", "compact"], "Row and control spacing."),
                 "reduceMotion": boolean("Turn off animations."),
                 "sidebarWidth": int(200, 420, "Sidebar width in px (clamped to 200–420)."),
+                "tint": int(0, 100, "How strongly the space's colour washes the chrome around the page, 0–100 (50: the default)."),
+                "tone": int(-100, 100, "Dark to bright, -100–100: tone the chrome towards black (below 0) or white (above)."),
+                "grain": int(0, 100, "Film grain over the chrome, 0–100."),
+                "glass": boolean("macOS: a translucent, blurred window behind the sidebar and chrome (the page stays opaque). No effect elsewhere."),
+                "glassTint": int(0, 100, "With glass: how much of the tinted ground lies over the blur, 0 (clearest) to 100 (nearly solid)."),
+                "textSize": enum_of(&["small", "default", "large"], "Text size across the shell and pages."),
+                "corners": enum_of(&["square", "default", "round"], "How round corners are drawn."),
             }), "How the window looks."),
             "agent": object(json!({
                 "lane": enum_of(&["gateway", "anthropic", "cloud"], "Where model access comes from: the LiteLLM gateway, an Anthropic API key, or Copper Cloud."),
@@ -372,6 +433,10 @@ pub fn patch_schema() -> Value {
                     "lon": opt_number(-180.0, 180.0, "Longitude in degrees (null: none)."),
                 }), "A default position for machines without location services."),
             }), "One-scan commissioning (Deployment › Commission)."),
+            "updates": object(json!({
+                "autoCheck": boolean("Check the Homebrew cask for a newer Omega Star on launch and every intervalHours (macOS)."),
+                "intervalHours": int(1, 168, "Hours between automatic checks (clamped to 1–168)."),
+            }), "Updates through the Homebrew cask (macOS). Use omega_update_status / omega_update_check / omega_update_install to act."),
         }),
         "A deep partial of the settings. Unknown keys are refused; numbers are clamped.",
     )
@@ -658,7 +723,12 @@ mod tests {
     fn defaults_match_the_typescript_shape() {
         let v = serde_json::to_value(Settings::default()).unwrap();
         assert_eq!(v["version"], 1);
-        assert_eq!(v["appearance"], json!({"theme": "system", "density": "comfortable", "reduceMotion": false, "sidebarWidth": 248}));
+        assert_eq!(
+            v["appearance"],
+            json!({"theme": "system", "density": "comfortable", "reduceMotion": false, "sidebarWidth": 248,
+                   "tint": 50, "tone": 0, "grain": 0, "glass": true, "glassTint": 50, "textSize": "default", "corners": "default"})
+        );
+        assert_eq!(v["updates"], json!({"autoCheck": true, "intervalHours": 6}));
         assert_eq!(v["agent"]["modelNames"]["anthropic"]["opus"], "claude-opus-5-5");
         assert_eq!(v["agent"]["gatewayUrl"], "https://llm.dev.example.internal");
         assert_eq!(v["agent"]["maxTurns"], 60);
@@ -757,10 +827,42 @@ mod tests {
                 }
             }
         }
-        for top in ["appearance", "agent", "jev", "mcp", "omegastar", "siteEms", "commission"] {
+        for top in ["appearance", "agent", "jev", "mcp", "omegastar", "siteEms", "commission", "updates"] {
             walk(&schema["properties"][top], &v[top], top);
         }
         assert!(schema["properties"]["secrets"].is_null());
+    }
+
+    // The same cases as settings.test.ts › "appearance and updates".
+    #[test]
+    fn appearance_and_updates_take_ranges_and_enums() {
+        let s = Settings::default();
+        let n = s
+            .apply_patch(&json!({
+                "appearance": {"tint": 140, "tone": -300, "grain": 12.6, "glass": false, "glassTint": -5, "textSize": "large", "corners": "round"},
+                "updates": {"autoCheck": false, "intervalHours": 0},
+            }))
+            .unwrap();
+        assert_eq!((n.appearance.tint, n.appearance.tone, n.appearance.grain, n.appearance.glass_tint), (100, -100, 13, 0));
+        assert!(!n.appearance.glass);
+        assert_eq!(n.appearance.text_size, TextSize::Large);
+        assert_eq!(n.appearance.corners, Corners::Round);
+        assert_eq!(n.updates, UpdatesSettings { auto_check: false, interval_hours: 1 });
+        assert_eq!(n.apply_patch(&json!({"updates": {"intervalHours": 1000}})).unwrap().updates.interval_hours, 168);
+        for bad in [
+            json!({"appearance": {"textSize": "huge"}}),
+            json!({"appearance": {"corners": 3}}),
+            json!({"appearance": {"glass": "on"}}),
+            json!({"updates": {"autoCheck": 1}}),
+            json!({"updates": {"channel": "beta"}}),
+        ] {
+            assert!(s.apply_patch(&bad).is_err(), "{bad} should be refused");
+        }
+        // A settings.json from before these keys existed loads with their defaults.
+        let old = Settings::from_json_lenient(&json!({"appearance": {"theme": "dark", "sidebarWidth": 300}}));
+        assert_eq!(old.appearance.theme, Theme::Dark);
+        assert!(old.appearance.glass);
+        assert_eq!(old.updates.interval_hours, 6);
     }
 
     #[test]

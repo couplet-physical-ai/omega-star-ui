@@ -1,9 +1,11 @@
 // Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
 // server, Copper Cloud, and the Omegastar / site-EMS connections the Commission page uses). Rust owns them (settings.json beside session.json); secrets never come
-// back, only whether they are set. Same shape over MCP: omega_settings_get / omega_settings_set.
+// back, only whether they are set. Updates (the Homebrew cask) are here too. Same shape over MCP: omega_settings_get / omega_settings_set.
 
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
+export type TextSize = "small" | "default" | "large";
+export type Corners = "square" | "default" | "round";
 export type ModelTier = "haiku" | "sonnet" | "opus";
 /** Where model access comes from: an OpenAI-compatible gateway (LiteLLM), an Anthropic API key, or keys from Copper Cloud. */
 export type Lane = "gateway" | "anthropic" | "cloud";
@@ -28,6 +30,18 @@ export interface Settings {
     density: Density;
     reduceMotion: boolean;
     sidebarWidth: number; // px, 200–420
+    /** How strongly the space's colour washes the chrome around the page, 0–100 (50 is the default wash). */
+    tint: number;
+    /** Dark to bright, -100–100: the chrome toned towards black (below 0) or white (above). */
+    tone: number;
+    /** Film grain over the chrome, 0–100. */
+    grain: number;
+    /** macOS: a translucent, blurred window behind the sidebar and the chrome (the page stays opaque). */
+    glass: boolean;
+    /** With glass: how much of the tinted ground lies over the blur, 0 (clearest) – 100 (nearly solid). */
+    glassTint: number;
+    textSize: TextSize;
+    corners: Corners;
   };
   agent: {
     lane: Lane;
@@ -67,6 +81,11 @@ export interface Settings {
     operator: string | null; // recorded as the scan's operator (an email)
     gps: { lat: number | null; lon: number | null }; // a default position for machines without location services
   };
+  /** Updates through the Homebrew cask (macOS): check on launch and every intervalHours. */
+  updates: {
+    autoCheck: boolean;
+    intervalHours: number; // 1–168 (default 6)
+  };
   cloud: {
     /** Read-only from the UI's point of view: set by pairing. */
     url: string | null;
@@ -84,7 +103,19 @@ export type SettingsPatch = {
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
-  appearance: { theme: "system", density: "comfortable", reduceMotion: false, sidebarWidth: 248 },
+  appearance: {
+    theme: "system",
+    density: "comfortable",
+    reduceMotion: false,
+    sidebarWidth: 248,
+    tint: 50,
+    tone: 0,
+    grain: 0,
+    glass: true,
+    glassTint: 50,
+    textSize: "default",
+    corners: "default",
+  },
   agent: {
     lane: "gateway",
     model: "sonnet",
@@ -101,6 +132,7 @@ export const DEFAULT_SETTINGS: Settings = {
   omegastar: { url: "https://omegastar.exowatt.com" },
   siteEms: { url: null, auth: "password", email: null, acceptSelfSigned: false },
   commission: { mode: "auto", operator: null, gps: { lat: null, lon: null } },
+  updates: { autoCheck: true, intervalHours: 6 },
   cloud: { url: null, fingerprint: null, account: null },
   secrets: {
     gatewayKey: false,
@@ -135,6 +167,13 @@ export const SETTINGS_SHAPE: Shape = {
     density: { type: "enum", values: ["comfortable", "compact"] },
     reduceMotion: { type: "bool" },
     sidebarWidth: { type: "int", min: 200, max: 420 },
+    tint: { type: "int", min: 0, max: 100 },
+    tone: { type: "int", min: -100, max: 100 },
+    grain: { type: "int", min: 0, max: 100 },
+    glass: { type: "bool" },
+    glassTint: { type: "int", min: 0, max: 100 },
+    textSize: { type: "enum", values: ["small", "default", "large"] },
+    corners: { type: "enum", values: ["square", "default", "round"] },
   },
   agent: {
     lane: { type: "enum", values: ["gateway", "anthropic", "cloud"] },
@@ -172,6 +211,10 @@ export const SETTINGS_SHAPE: Shape = {
       lat: { type: "num", min: -90, max: 90, nullable: true },
       lon: { type: "num", min: -180, max: 180, nullable: true },
     },
+  },
+  updates: {
+    autoCheck: { type: "bool" },
+    intervalHours: { type: "int", min: 1, max: 168 },
   },
 };
 

@@ -1,6 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from "react";
 import { PanelLeft, Plus, Search, Settings, X } from "lucide-react";
-import type { Session, Space, SpaceColor, Tab } from "../omega";
+import type { Session, Space, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
 import { iconForTab } from "./pageMeta";
@@ -8,6 +8,8 @@ import { activeSpace, isMac, modKey, trailDepth } from "./session";
 import type { Actions } from "./actions";
 import { motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
+import { SWATCH } from "./spaceColors";
+import { UpdatePillSlot } from "./updates/UpdatePill";
 import "./sidebar.css";
 
 const DRAG = "application/x-omega-tab";
@@ -129,10 +131,6 @@ const CHIP_GAP = 4;
 const SWIPE_PX = 60;
 /** A pause this long between wheel events ends a gesture (momentum events arrive closer together). */
 const SWIPE_GAP_MS = 220;
-const SWATCH: Record<SpaceColor, string> = {
-  orange: "#ff7212", amber: "#f59e0b", green: "#22a06b", blue: "#3b82f6",
-  purple: "#8b5cf6", pink: "#ec4899", slate: "#64748b", red: "#e11d48",
-};
 
 /** The drag handle on the column's right edge: live width through a CSS variable, saved on release. */
 function ResizeEdge() {
@@ -320,6 +318,8 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu }: Props)
           ))}
         </div>
       </div>
+
+      <UpdatePillSlot color={sp.color} />
 
       <div className="side-foot">
         <div className="foot-row">

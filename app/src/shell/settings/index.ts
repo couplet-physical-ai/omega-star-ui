@@ -1,6 +1,9 @@
-// Settings sections register here (Look, Intelligence, Agents, Jev, Connections, Cloud, Keyboard). See docs/agents.md.
-// The dialog frame renders registered sections in `order`; each component draws only its body.
+// Settings sections register here, with the group they sit under in the rail, an icon, a line
+// saying what each is for, and the other words people search for (Copper's SettingsIndex). The
+// dialog frame (./SettingsDialog.tsx) draws the rail; each component draws only its body.
+// Ids are what `omega:open-settings` {section} opens ("look" is Appearance; "appearance" works too).
 
+import { Bot, Cable, Cloud, Info, Keyboard, Palette, RefreshCw, Sparkles, Zap } from "lucide-react";
 import { registerSettingsSection } from "../extensions";
 import { LookSection } from "./LookSection";
 import { KeyboardSection } from "./KeyboardSection";
@@ -10,11 +13,51 @@ import { AgentsSection } from "./AgentsSection";
 import { JevSection } from "./JevSection";
 import { CloudSection } from "./CloudSection";
 import { ConnectionsSection } from "./ConnectionsSection";
+import { UpdatesSection } from "./UpdatesSection";
+import { AboutSection } from "./AboutSection";
 
-registerSettingsSection({ id: "look", title: "Look", order: 10, component: LookSection });
-registerSettingsSection({ id: "keyboard", title: "Keyboard", order: 90, component: KeyboardSection });
-registerSettingsSection({ id: "intelligence", title: "Intelligence", order: 20, component: IntelligenceSection });
-registerSettingsSection({ id: "agents", title: "Agents", order: 30, component: AgentsSection });
-registerSettingsSection({ id: "jev", title: "Jev", order: 40, component: JevSection });
-registerSettingsSection({ id: "connections", title: "Connections", order: 45, component: ConnectionsSection });
-registerSettingsSection({ id: "cloud", title: "Cloud", order: 50, component: CloudSection });
+registerSettingsSection({
+  id: "look", aliases: ["appearance", "theme"], title: "Appearance", group: "General", order: 10, icon: Palette, component: LookSection,
+  blurb: "Theme, glass, the space's colour around the page, text size, corners and motion.",
+  keywords: ["theme", "dark mode", "light mode", "glass", "translucent", "vibrancy", "blur", "tint", "colour", "color", "tone", "grain", "density", "compact", "font", "text size", "corners", "radius", "sidebar width", "tabs across the top", "motion", "animation"],
+});
+registerSettingsSection({
+  id: "keyboard", aliases: ["shortcuts"], title: "Keyboard", group: "General", order: 20, icon: Keyboard, component: KeyboardSection,
+  blurb: "Every shortcut, the shell's and each feature's.",
+  keywords: ["shortcuts", "keys", "hotkeys", "bindings"],
+});
+registerSettingsSection({
+  id: "connections", title: "Connections", group: "Workspace", order: 10, icon: Cable, component: ConnectionsSection,
+  blurb: "Omegastar, the site EMS, and how the Commission page scans.",
+  keywords: ["omegastar", "site ems", "site-controller", "commission", "scan", "gps", "operator", "api key", "demo", "live"],
+});
+registerSettingsSection({
+  id: "intelligence", aliases: ["model"], title: "Intelligence", group: "AI & agents", order: 10, icon: Sparkles, component: IntelligenceSection,
+  blurb: "The model behind the agent pane: the gateway, an Anthropic key, or Copper Cloud.",
+  keywords: ["ai", "model", "llm", "claude", "anthropic", "gateway", "litellm", "keys", "opus", "sonnet", "haiku"],
+});
+registerSettingsSection({
+  id: "agents", aliases: ["mcp"], title: "Agents", group: "AI & agents", order: 20, icon: Bot, component: AgentsSection,
+  blurb: "Let agents on this computer use Omega Star over MCP, and add your own MCP servers.",
+  keywords: ["mcp", "server", "port", "claude code", "token", "pill", "ring", "mcp.json", "automation"],
+});
+registerSettingsSection({
+  id: "jev", title: "Jev", group: "AI & agents", order: 30, icon: Zap, component: JevSection,
+  blurb: "Hand Omega Star a whole goal: Jev works the page until it is done.",
+  keywords: ["typesafe", "system one", "goal", "fast lane", "actions"],
+});
+registerSettingsSection({
+  id: "cloud", title: "Cloud", group: "Data & sync", order: 10, icon: Cloud, component: CloudSection,
+  blurb: "Pair with Copper Cloud for your org's model and Jev keys.",
+  keywords: ["copper cloud", "pair", "account", "sync", "org"],
+});
+registerSettingsSection({
+  id: "updates", aliases: ["update"], title: "Updates", group: "Omega Star", order: 10, icon: RefreshCw, component: UpdatesSection,
+  blurb: "Which Omega Star you have, and getting the next one through Homebrew.",
+  keywords: ["update", "upgrade", "version", "release", "homebrew", "brew", "cask", "restart"],
+});
+registerSettingsSection({
+  id: "about", title: "About", group: "Omega Star", order: 20, icon: Info, component: AboutSection,
+  blurb: "Version, where it runs, and where to look for help.",
+  keywords: ["version", "help", "source", "github", "reset", "start over"],
+});

@@ -32,6 +32,7 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 | Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `goals_set`) |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
+| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (download/upgrade through Homebrew only; there is deliberately no restart tool — the person clicks Restart to Update) |
 
 ## Settings
 
@@ -70,10 +71,38 @@ secrets in memory for the run and never opens the keychain, not even to probe it
 throwaway profile, scripted runs: set them with `omega_secret_set`). No keychain (a headless Linux
 box without Secret Service): secrets are kept in memory for the run, with a warning in the log.
 Either way `omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
+appearance.tint/grain/glassTint 0–100, appearance.tone −100–100, updates.intervalHours 1–168,
 maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535,
 commission.gps.lat −90–90 and lon −180–180; URLs http(s). Nullable settings (`siteEms.url`,
 `siteEms.email`, `commission.operator`, `commission.gps.*`) take `null` or `""` to clear.
 In the browser fallback settings live in localStorage (`omega-star.settings.v1`).
+
+## Updates (the Homebrew cask)
+
+The cask `omega-star` in the private tap `Exowatt-ExoDyne/omega-star` is the update path (macOS
+only; Linux and Windows update from their deb/msi). `crates/omega-update` finds brew
+(`/opt/homebrew/bin/brew`, `/usr/local/bin/brew`, then PATH, with the login shell's PATH and
+GitHub token variables, since a GUI app gets neither), tells a cask install from a dmg/dev copy
+(`brew list --cask --versions`, the Caskroom), checks (`brew update`, then
+`brew info --json=v2 --cask exowatt-exodyne/omega-star/omega-star`, semver against the running
+version), installs (`brew upgrade --cask omega-star`, or `brew install --cask --force` to switch
+a dmg copy to the cask) with progress parsed from brew's lines, and relaunches only from a click:
+a detached `sh` waiter waits for the old pid (and for LaunchServices to drop it), then
+`open -n` the bundle (Copper's lesson, docs/updates.md there). Every step is a dated line in
+`update.log` (the app's log dir); `updates.json` beside settings.json keeps the last check and a
+pending restart, so the next launch says whether the update landed. Remind Me Later is per
+launch, in memory.
+
+Settings: `updates.autoCheck` (default on: ~30 s after launch, then every `updates.intervalHours`,
+default 6). The window gets the status as the `updates` event; commands `update_status`,
+`update_check`, `update_install`, `update_setup`, `update_restart`, `update_snooze {on}`,
+`update_open_log`. The pill (`app/src/shell/updates/`) sits full width at the sidebar's foot,
+as a capsule in the toolbar with tabs across the top, and as a corner badge with the sidebar
+hidden; right-click has What's New… (the GitHub release's notes via `gh`, when it is there),
+Remind Me Later and Settings…. For screenshots without a release: `?updatePill=available |
+downloading&p=0.42 | ready | installing | failed&why=…` forces the pill (clicks are rehearsed),
+and in a plain browser `?updateFake=uptodate | available | installing | ready | failed | manual |
+checkfailed` makes Settings › Updates show a Mac's states.
 
 ## The page bridge (window side)
 

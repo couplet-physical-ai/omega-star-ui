@@ -19,6 +19,10 @@
         if (a.reduceMotion) d.dataset.reduceMotion = "true";
         if (a.sidebarWidth) d.style.setProperty("--side-w", a.sidebarWidth + "px");
         d.dataset.os = /Mac|iPhone|iPad/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "windows" : "linux";
+        if (a.textSize === "small" || a.textSize === "large") d.dataset.text = a.textSize;
+        if (a.corners === "square" || a.corners === "round") d.dataset.corners = a.corners;
+        // macOS glass (on unless turned off): transparent from the first paint, so the vibrancy shows.
+        if (a.glass !== false && d.dataset.os === "mac" && "__TAURI_INTERNALS__" in window) d.dataset.glass = "on";
       })();
     </script>
     <link rel="icon" type="image/png" href="/favicon-64.png" />

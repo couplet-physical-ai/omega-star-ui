@@ -2733,6 +2733,7 @@ dependencies = [
  "omega-agent",
  "omega-core",
  "omega-mcp",
+ "omega-update",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -2743,6 +2744,19 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "omega-update"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "omega-mcp",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

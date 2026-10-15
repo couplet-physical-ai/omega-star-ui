@@ -6,7 +6,7 @@ describe("settings patches", () => {
   it("merge, clamp and trim", () => {
     const s = DEFAULT_SETTINGS;
     let n = applyPatch(s, { appearance: { theme: "dark", sidebarWidth: 9000 } });
-    expect(n.appearance).toEqual({ theme: "dark", density: "comfortable", reduceMotion: false, sidebarWidth: 420 });
+    expect(n.appearance).toEqual({ ...DEFAULT_SETTINGS.appearance, theme: "dark", sidebarWidth: 420 });
     n = applyPatch(n, { agent: { maxTurns: 0, modelNames: { gateway: { opus: " big " } } } });
     expect(n.agent.maxTurns).toBe(1);
     expect(n.agent.modelNames.gateway).toEqual({ haiku: "haiku", sonnet: "sonnet", opus: "big" });
@@ -56,6 +56,33 @@ describe("settings patches", () => {
       expect(() => applyPatch(DEFAULT_SETTINGS, bad), JSON.stringify(bad)).toThrow();
     expect(DEFAULT_SETTINGS.omegastar.url).toBe("https://omegastar.exowatt.com");
     expect(Object.keys(DEFAULT_SETTINGS.secrets)).toEqual(expect.arrayContaining(["omegastarKey", "siteEmsPassword", "siteEmsApiKey"]));
+  });
+
+  // The same cases as settings.rs › appearance_and_updates_take_ranges_and_enums.
+  it("appearance and updates", () => {
+    const n = applyPatch(DEFAULT_SETTINGS, {
+      appearance: { tint: 140, tone: -300, grain: 12.6, glass: false, glassTint: -5, textSize: "large", corners: "round" },
+      updates: { autoCheck: false, intervalHours: 0 },
+    });
+    expect([n.appearance.tint, n.appearance.tone, n.appearance.grain, n.appearance.glassTint]).toEqual([100, -100, 13, 0]);
+    expect(n.appearance.glass).toBe(false);
+    expect(n.appearance.textSize).toBe("large");
+    expect(n.appearance.corners).toBe("round");
+    expect(n.updates).toEqual({ autoCheck: false, intervalHours: 1 });
+    expect(applyPatch(n, { updates: { intervalHours: 1000 } }).updates.intervalHours).toBe(168);
+    for (const bad of [
+      { appearance: { textSize: "huge" } },
+      { appearance: { corners: 3 } },
+      { appearance: { glass: "on" } },
+      { updates: { autoCheck: 1 } },
+      { updates: { channel: "beta" } },
+    ])
+      expect(() => applyPatch(DEFAULT_SETTINGS, bad), JSON.stringify(bad)).toThrow();
+    const old = settingsFrom({ appearance: { theme: "dark", sidebarWidth: 300 } });
+    expect(old.appearance.theme).toBe("dark");
+    expect(old.appearance.glass).toBe(true);
+    expect(old.updates.intervalHours).toBe(6);
+    expect(DEFAULT_SETTINGS.updates).toEqual({ autoCheck: true, intervalHours: 6 });
   });
 
   it("load leniently", () => {

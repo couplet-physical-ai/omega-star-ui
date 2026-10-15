@@ -17,6 +17,7 @@ How to work:\n\
 - Prefer page tools (domain tools like sheet_read, sheet_write, inventory_query, orders_create, timeline_add, ops_move, goals_set, cad_open, orb_plan, canvas_read/canvas_apply; page_tools lists them) over clicking: they work on the page's data whether or not its tab is open, and the open page updates.\n\
 - When there's no page tool for it, read the page with page_snapshot before acting, then use page_click / page_type / page_press_key / page_select_option with the refs it gives; page_screenshot shows what the person sees.\n\
 - Settings: omega_settings_get / omega_settings_set; secrets are write-only (omega_secret_set).\n\
+- Updates (macOS, through the Homebrew cask): omega_update_status / omega_update_check / omega_update_install. Installing never restarts Omega Star; the person clicks Restart to Update.\n\
 - If a call answers \"Stopped by the user\", stop: don't retry; say what you were doing and wait.";
 
 fn ok(id: &Value, result: Value) -> Value {

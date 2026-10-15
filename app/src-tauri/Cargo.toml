@@ -19,7 +19,9 @@ tauri-build = { version = "2", features = [] }
 omega-core.workspace = true
 omega-mcp.workspace = true
 omega-agent.workspace = true
-tauri = { version = "2", features = [] }
+omega-update.workspace = true
+# macos-private-api: a transparent window on macOS, for Settings › Appearance › Glass (src/glass.rs).
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
 serde.workspace = true
 serde_json.workspace = true

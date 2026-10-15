@@ -5,13 +5,18 @@
 //! [`Core`] also owns the settings (settings.json + the keychain, the `settings` event), the
 //! tool registry every agent goes through (session, settings, the page bridge, page tools),
 //! and the [`DriverTracker`] that wraps it (the `driver` event). See docs/agents.md.
+//!
+//! Updates (the Homebrew cask, the `updates` event, `update_*` commands) are in updates.rs;
+//! Settings › Appearance › Glass (macOS vibrancy behind a transparent window) in glass.rs.
 
 mod agent;
 mod bridge;
 mod commands;
 mod connections;
+mod glass;
 mod secrets;
 mod tools;
+mod updates;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, Weak};
@@ -368,6 +373,21 @@ pub fn run() {
             tauri::async_runtime::block_on(start_mcp(&core, &dir));
             tauri::async_runtime::spawn(DriverTracker::run_sweeper(Arc::downgrade(&core.tracker)));
             app.manage(agent::setup(app.handle(), &core, &dir)); // the agent pane, Jev, Copper Cloud
+            app.manage(updates::setup(app.handle(), &core, &dir)); // the Homebrew cask, the update pill
+            let settings = core.settings();
+            // Settings › Appearance › Glass and the theme reach the window live (src/glass.rs).
+            let handle = app.handle().clone();
+            let last = std::sync::Mutex::new((settings.appearance.glass, settings.appearance.theme));
+            core.on_settings(move |s| {
+                let now = (s.appearance.glass, s.appearance.theme);
+                let mut l = last.lock().unwrap();
+                if *l != now {
+                    *l = now;
+                    if let Some(w) = handle.get_webview_window("main") {
+                        glass::apply(&w, s);
+                    }
+                }
+            });
             app.manage(core);
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             // The main window is made here, after the state exists, so the page's first
@@ -377,7 +397,9 @@ pub fn run() {
                 if background {
                     config.focus = false;
                 }
-                tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+                glass::prepare(&mut config, &settings);
+                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+                glass::apply(&window, &settings);
             }
             Ok(())
         })
@@ -413,6 +435,13 @@ pub fn run() {
             connections::omegastar_request,
             connections::site_ems_request,
             connections::connections_reset,
+            updates::update_status,
+            updates::update_check,
+            updates::update_install,
+            updates::update_setup,
+            updates::update_restart,
+            updates::update_snooze,
+            updates::update_open_log,
             agent::agent_ask,
             agent::agent_stop,
             agent::agent_new_chat,

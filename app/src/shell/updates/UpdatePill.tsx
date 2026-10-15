@@ -1,0 +1,169 @@
+// Arc's (and Copper's) update button: not a dialog, a button you cannot miss in the place you
+// already look. Full width at the sidebar's foot (between the rows and the space strip), a capsule
+// in the toolbar with the tabs across the top, a round badge in the window's bottom-left corner
+// with the sidebar hidden. One click does the step that is due (install with Homebrew, or
+// Restart to Update); right-click has What's New…, Remind Me Later and Settings…. Never restarts
+// without a click. See ./state.ts.
+
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, RotateCcw } from "lucide-react";
+import type { SpaceColor } from "../../omega";
+import { Menu, Scrim, type MenuEntry } from "../Menus";
+import { SWATCH } from "../spaceColors";
+import { useAppearance } from "../appearance";
+import { cueHelp, cueTitle, firstAppearance, later, press, updateInk, useUpdates, type UpdateCue } from "./state";
+import "./updates.css";
+
+type Variant = "wide" | "compact" | "corner";
+
+export const openUpdateSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "updates" }, cancelable: true }));
+
+function Mark({ cue, bare }: { cue: UpdateCue; bare: boolean }) {
+  const size = bare ? 15 : 16;
+  if (cue.kind === "failed") return <RotateCcw size={size} aria-hidden className="upd-mark" />;
+  if (cue.kind === "ready") return bare ? <ArrowUp size={size} aria-hidden className="upd-mark" /> : <ArrowUpCircle size={size} aria-hidden className="upd-mark" />;
+  return bare ? <ArrowDown size={size} aria-hidden className="upd-mark" /> : <ArrowDownCircle size={size} aria-hidden className="upd-mark" />;
+}
+
+export function UpdatePillView({ cue, color, variant, current, notes }: { cue: UpdateCue; color: SpaceColor; variant: Variant; current: string; notes: string | null }) {
+  const look = useAppearance();
+  const dark = typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
+  const ink = updateInk(SWATCH[color] ?? SWATCH.orange, dark);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const { notesAsked } = useUpdates();
+  const asked = useRef(notesAsked);
+  useEffect(() => {
+    if (notesAsked !== asked.current) {
+      asked.current = notesAsked;
+      setNotesOpen(true);
+    }
+  }, [notesAsked]);
+
+  // The entrance (a band of light, the arrow's hop) once per version and step in a run; under
+  // reduce motion it only fades in (styles zero the animation).
+  const [intro, setIntro] = useState(false);
+  useEffect(() => {
+    if ((cue.kind === "available" || cue.kind === "ready") && firstAppearance(cue)) setIntro(true);
+  }, [cue.kind, cue.version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const quiet = cue.kind === "failed";
+  const title = cueTitle(cue, variant !== "wide");
+  const help = cueHelp(cue, current);
+  const busy = cue.kind === "downloading" || cue.kind === "installing";
+  const items: MenuEntry[] = [
+    ...(busy ? [] : [{ label: cueTitle(cue), run: press }]),
+    ...(notes ? [{ label: "What's New…", run: () => setNotesOpen(true) }] : []),
+    { label: "Remind Me Later", run: later },
+    "sep",
+    { label: "Settings…", run: openUpdateSettings },
+  ];
+  const onContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY });
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`upd-pill ${variant} is-${cue.kind}${quiet ? " quiet" : ""}${intro && !look.reduceMotion ? " intro" : ""}`}
+        style={quiet ? undefined : ({ ["--upd-fill" as string]: ink.fill, ["--upd-ink" as string]: ink.label } as CSSProperties)}
+        title={help}
+        aria-label={cueTitle(cue)}
+        aria-busy={busy || undefined}
+        data-state={cue.kind}
+        onClick={press}
+        onContextMenu={onContextMenu}
+        onAnimationEnd={(e) => e.animationName === "upd-sheen" && setIntro(false)}
+      >
+        {cue.kind === "downloading" && (
+          <span className={`upd-bar${cue.progress == null ? " indeterminate" : ""}`} style={cue.progress == null ? undefined : { width: `${Math.round(cue.progress * 100)}%` }} aria-hidden />
+        )}
+        <Mark cue={cue} bare={variant === "corner"} />
+        <span className="upd-label">{title}</span>
+      </button>
+      {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
+      {notesOpen && notes && <WhatsNew version={cue.version} notes={notes} onClose={() => setNotesOpen(false)} />}
+    </>
+  );
+}
+
+/** The release's notes (GitHub's generated "What's Changed"), as plain lines. */
+export function WhatsNew({ version, notes, onClose }: { version: string; notes: string; onClose(): void }) {
+  const { status, cue } = useUpdates();
+  const lines = notes
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .filter((l, i, a) => l || (i > 0 && a[i - 1]));
+  return (
+    <Scrim onClose={onClose}>
+      <div className="dialog upd-notes" role="dialog" aria-label={`What's new in Omega Star ${version}`}>
+        <h2>What's new in Omega Star {version}</h2>
+        <div className="upd-notes-body">
+          {lines.map((l, i) =>
+            /^#{1,6}\s/.test(l) ? (
+              <h3 key={i}>{l.replace(/^#+\s*/, "")}</h3>
+            ) : /^\s*[*-]\s/.test(l) ? (
+              <p key={i} className="li">
+                {l.replace(/^\s*[*-]\s/, "")}
+              </p>
+            ) : (
+              <p key={i}>{l.replace(/\*\*/g, "")}</p>
+            ),
+          )}
+        </div>
+        <div className="actions">
+          {status?.releaseUrl && (
+            <a className="btn ghost" href={status.releaseUrl} target="_blank" rel="noreferrer">
+              Full release
+            </a>
+          )}
+          <button className="btn" onClick={onClose}>
+            Close
+          </button>
+          {cue && cue.kind !== "downloading" && cue.kind !== "installing" && (
+            <button
+              className="btn primary"
+              onClick={() => {
+                onClose();
+                press();
+              }}
+            >
+              {cueTitle(cue)}
+            </button>
+          )}
+        </div>
+      </div>
+    </Scrim>
+  );
+}
+
+/** The sidebar's wide pill, between the rows and the foot. Takes no room while there is nothing to say. */
+export function UpdatePillSlot({ color }: { color: SpaceColor }) {
+  const { cue, status } = useUpdates();
+  if (!cue) return null;
+  return (
+    <div className="upd-slot">
+      <UpdatePillView cue={cue} color={color} variant="wide" current={status?.current ?? ""} notes={status?.notes ?? null} />
+    </div>
+  );
+}
+
+/** The toolbar's capsule (tabs across the top). Nothing at all is drawn while there is no update. */
+export function UpdateToolbarPill({ color }: { color: SpaceColor }) {
+  const { cue, status } = useUpdates();
+  if (!cue) return null;
+  return <UpdatePillView cue={cue} color={color} variant="compact" current={status?.current ?? ""} notes={status?.notes ?? null} />;
+}
+
+/** The hidden sidebar's badge in the window's bottom-left corner; spells out its label under the pointer. */
+export function UpdateCorner({ color }: { color: SpaceColor }) {
+  const { cue, status } = useUpdates();
+  if (!cue) return null;
+  return (
+    <div className="upd-corner">
+      <UpdatePillView cue={cue} color={color} variant="corner" current={status?.current ?? ""} notes={status?.notes ?? null} />
+    </div>
+  );
+}

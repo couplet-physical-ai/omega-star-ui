@@ -1,0 +1,71 @@
+/* The update pill (UpdatePill.tsx). Its fill is the space's hue deepened until the words read at
+   about 5:1 (--upd-fill / --upd-ink, from state.ts › updateInk), opaque on purpose so glass, grain
+   or a tone behind it can't take its contrast. Failed is quiet: the chrome's own surface with an
+   orange mark. */
+.upd-pill {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  border: 0; cursor: default;
+  background: var(--upd-fill, var(--tint)); color: var(--upd-ink, #fff);
+  font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--upd-fill, #000) 35%, transparent), inset 0 0 0 1px color-mix(in srgb, #fff 12%, transparent);
+  transition: filter var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), background-color var(--dur-3) var(--ease);
+  animation: upd-in var(--dur-3) var(--ease);
+}
+.upd-pill:hover { filter: brightness(1.08); }
+.upd-pill:active { transform: scale(0.98); }
+.upd-pill .upd-label, .upd-pill .upd-mark { position: relative; z-index: 1; }
+.upd-pill .upd-label { overflow: hidden; text-overflow: ellipsis; }
+.upd-pill .upd-mark { flex: none; }
+.upd-pill.quiet {
+  background: color-mix(in srgb, var(--panel) 70%, transparent); color: var(--ink);
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.upd-pill.quiet .upd-mark { color: var(--accent); }
+.upd-pill.is-installing, .upd-pill.is-downloading { cursor: progress; }
+
+.upd-pill.wide { width: 100%; height: 34px; border-radius: var(--r-md); padding: 0 12px; font-size: 13px; }
+.upd-pill.compact { height: 26px; border-radius: 13px; padding: 0 10px 0 8px; font-size: 12px; gap: 5px; flex: none; }
+.upd-pill.corner { height: 30px; min-width: 30px; border-radius: 15px; padding: 0; font-size: 12px; gap: 0; box-shadow: var(--shadow); }
+.upd-pill.corner .upd-label { max-width: 0; opacity: 0; transition: max-width var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease); }
+.upd-pill.corner:hover, .upd-pill.corner:focus-visible { padding: 0 12px 0 8px; gap: 5px; }
+.upd-pill.corner:hover .upd-label, .upd-pill.corner:focus-visible .upd-label { max-width: 200px; opacity: 1; }
+
+/* downloading: a bar fills the pill; a sweeping band until brew says how far */
+.upd-bar {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 0;
+  background: color-mix(in srgb, #fff 22%, transparent);
+  transition: width var(--dur-3) var(--ease);
+}
+.upd-pill.quiet .upd-bar { background: var(--accent-soft); }
+.upd-bar.indeterminate { width: 35%; animation: upd-sweep 1.3s var(--ease-in-out) infinite; }
+@keyframes upd-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+/* the entrance: once per version and step in a run */
+@keyframes upd-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } }
+.upd-pill.intro::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, #fff 40%, transparent) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: upd-sheen 900ms var(--ease) 250ms 1 forwards;
+}
+.upd-pill.intro .upd-mark { animation: upd-hop 520ms var(--ease) 300ms 2; }
+@keyframes upd-sheen { to { transform: translateX(120%); } }
+@keyframes upd-hop { 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .upd-pill, .upd-pill .upd-mark, .upd-pill::after, .upd-bar.indeterminate { animation: none !important; }
+  .upd-pill { transition: opacity var(--dur-2) ease-out; }
+}
+:root[data-reduce-motion="true"] .upd-bar.indeterminate { animation: none !important; width: 100%; opacity: 0.5; }
+
+/* where it lives */
+.upd-slot { flex: none; padding: 6px 10px 4px 12px; }
+.upd-corner { position: fixed; left: 12px; bottom: 12px; z-index: 30; }
+
+/* What's New */
+.dialog.upd-notes { width: min(560px, calc(100vw - 48px)); }
+.upd-notes-body { max-height: 46vh; overflow: auto; font-size: var(--fs); color: var(--ink-2); }
+.upd-notes-body h3 { margin: 4px 0 8px; padding: 0; border: 0; }
+.upd-notes-body p { margin: 4px 0; overflow-wrap: anywhere; }
+.upd-notes-body p.li { padding-left: 14px; position: relative; }
+.upd-notes-body p.li::before { content: "•"; position: absolute; left: 2px; color: var(--ink-3); }
