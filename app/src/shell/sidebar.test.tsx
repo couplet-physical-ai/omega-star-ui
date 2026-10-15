@@ -79,7 +79,11 @@ describe("Sidebar", () => {
     const { session, actions, nav } = setup();
     const sp = session.spaces[0];
     const body = nav.querySelector(".side-body")!;
-    expect([...body.children].map((c) => c.className)).toEqual(["field-button", "pinned", "bookmarks", "below-line", "today"]);
+    expect([...body.children].map((c) => c.className)).toEqual(["field-button", "side-scroll"]);
+    // The list sits centred in a scroller (auto margins), growing outward as it gets longer.
+    const list = body.querySelector(".side-scroll > .side-list")!;
+    expect([...list.children].map((c) => c.className)).toEqual(["pinned", "bookmarks", "below-line", "today"]);
+    expect(sidebarCss).toMatch(/\.side-list \{ margin-block: auto;/);
     // Pinned: Overview, then the sites pinned everywhere (Slack, Gmail, Calendar) as web tabs.
     const pins = nav.querySelectorAll(".pinned .tab.pin");
     expect(pins).toHaveLength(sp.pinned.length);

@@ -379,85 +379,91 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
           <kbd>{modKey}T</kbd>
         </button>
 
-        {pinned.length > 0 && (
-          <div className="pinned" onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)} onDrop={dropHere}>
-            {pinned.map((tab, i) => (
-              <PinRow
-                key={tab.id}
-                tab={tab}
-                index={i}
-                on={sp.activeTab === tab.id}
-                split={!!sp.split && (sp.split.left === tab.id || sp.split.right === tab.id)}
-                dropBefore={pinDrop === i}
-                dropAfter={pinDrop === i + 1 && i === pinned.length - 1}
-                h={h.current}
-              />
-            ))}
+        {/* The tab list sits centred in the column and grows outward as it gets longer; once it's
+            taller than the column it scrolls (auto margins collapse to 0 and it starts at the top). */}
+        <div className="side-scroll">
+          <div className="side-list">
+            {pinned.length > 0 && (
+              <div className="pinned" onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)} onDrop={dropHere}>
+                {pinned.map((tab, i) => (
+                  <PinRow
+                    key={tab.id}
+                    tab={tab}
+                    index={i}
+                    on={sp.activeTab === tab.id}
+                    split={!!sp.split && (sp.split.left === tab.id || sp.split.right === tab.id)}
+                    dropBefore={pinDrop === i}
+                    dropAfter={pinDrop === i + 1 && i === pinned.length - 1}
+                    h={h.current}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Bookmarks: the space's own pages (embeds) first, then its live sites. Full-width rows like pinned. */}
+            <div
+              className="bookmarks"
+              role="list"
+              aria-label="Bookmarks"
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes(DRAG_BM) || e.dataTransfer.types.includes(DRAG)) {
+                  e.preventDefault();
+                  if (bmDrop !== sp.bookmarks.length) setDrop({ list: "bookmarks", index: sp.bookmarks.length });
+                }
+              }}
+              onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}
+              onDrop={dropHere}
+            >
+              {sp.bookmarks.length > 0 && <div className="side-label">Bookmarks</div>}
+              {sp.bookmarks.map((b, i) => {
+                const tab = bookmarkTabs.get(b.id);
+                return (
+                  <BookmarkRow
+                    key={b.id}
+                    bookmark={b}
+                    spaceId={sp.id}
+                    tab={tab}
+                    index={i}
+                    on={!!tab && sp.activeTab === tab.id}
+                    dropBefore={bmDrop === i}
+                    dropAfter={bmDrop === i + 1 && i === sp.bookmarks.length - 1}
+                    h={h.current}
+                  />
+                );
+              })}
+            </div>
+
+            {/* The hairline, then Copper's rows under it: New Tab (the ⌘T field) and New Easel. */}
+            <div className="below-line">
+              <QuietRow icon={Plus} label="New Tab" keys={`${modKey}T`} onClick={() => actions.palette("open")} />
+              <QuietRow icon={PenTool} label="New Easel" onClick={() => actions.newEasel()} />
+            </div>
+
+            <div
+              className="today"
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes(DRAG)) {
+                  e.preventDefault();
+                  if (tabDrop !== today.length) setDrop({ list: "tabs", index: today.length });
+                }
+              }}
+              onDrop={dropHere}
+            >
+              {today.map((tab, i) => (
+                <TabRow
+                  key={tab.id}
+                  tab={tab}
+                  index={i}
+                  depth={trailDepth(session, sp, tab)}
+                  on={sp.activeTab === tab.id}
+                  split={!!sp.split && (sp.split.left === tab.id || sp.split.right === tab.id)}
+                  dropBefore={tabDrop === i}
+                  dropAfter={tabDrop === today.length && i === today.length - 1}
+                  h={h.current}
+                />
+              ))}
+            </div>
           </div>
-        )}
-
-        {/* Bookmarks: the space's own pages (embeds) first, then its live sites. Full-width rows like pinned. */}
-        <div
-          className="bookmarks"
-          role="list"
-          aria-label="Bookmarks"
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes(DRAG_BM) || e.dataTransfer.types.includes(DRAG)) {
-              e.preventDefault();
-              if (bmDrop !== sp.bookmarks.length) setDrop({ list: "bookmarks", index: sp.bookmarks.length });
-            }
-          }}
-          onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}
-          onDrop={dropHere}
-        >
-          {sp.bookmarks.length > 0 && <div className="side-label">Bookmarks</div>}
-          {sp.bookmarks.map((b, i) => {
-            const tab = bookmarkTabs.get(b.id);
-            return (
-              <BookmarkRow
-                key={b.id}
-                bookmark={b}
-                spaceId={sp.id}
-                tab={tab}
-                index={i}
-                on={!!tab && sp.activeTab === tab.id}
-                dropBefore={bmDrop === i}
-                dropAfter={bmDrop === i + 1 && i === sp.bookmarks.length - 1}
-                h={h.current}
-              />
-            );
-          })}
-        </div>
-
-        {/* The hairline, then Copper's rows under it: New Tab (the ⌘T field) and New Easel. */}
-        <div className="below-line">
-          <QuietRow icon={Plus} label="New Tab" keys={`${modKey}T`} onClick={() => actions.palette("open")} />
-          <QuietRow icon={PenTool} label="New Easel" onClick={() => actions.newEasel()} />
-        </div>
-
-        <div
-          className="today"
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes(DRAG)) {
-              e.preventDefault();
-              if (tabDrop !== today.length) setDrop({ list: "tabs", index: today.length });
-            }
-          }}
-          onDrop={dropHere}
-        >
-          {today.map((tab, i) => (
-            <TabRow
-              key={tab.id}
-              tab={tab}
-              index={i}
-              depth={trailDepth(session, sp, tab)}
-              on={sp.activeTab === tab.id}
-              split={!!sp.split && (sp.split.left === tab.id || sp.split.right === tab.id)}
-              dropBefore={tabDrop === i}
-              dropAfter={tabDrop === today.length && i === today.length - 1}
-              h={h.current}
-            />
-          ))}
         </div>
       </div>
 
