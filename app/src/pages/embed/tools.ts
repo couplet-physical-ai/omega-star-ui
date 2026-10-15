@@ -4,6 +4,7 @@
 // web tab (omega_web_open), where page_* and Jev work.
 
 import { catalog, isDesktop, omega } from "../../omega";
+import { shownPane } from "../../omega/bridge";
 import { TAB_ARG, type PageTool, type ToolContext } from "../toolTypes";
 import { normalizeUrl, openInWindow, resolveTarget } from "./embed";
 
@@ -18,8 +19,9 @@ async function embedTab(ctx: ToolContext, tab: unknown) {
   return t;
 }
 
-/** What the open page says (phase: probing | down | loading | loaded | refused), if it is mounted. */
+/** What the page says (phase: probing | down | loading | loaded | refused) while it is on screen; a read never switches tabs. */
 async function live(ctx: ToolContext, id: string): Promise<{ phase?: string } | null> {
+  if (typeof document === "undefined" || !shownPane(id)) return null;
   try {
     return (await Promise.race([ctx.call(id, "embed_state"), new Promise((r) => setTimeout(() => r(null), 3000))])) as { phase?: string } | null;
   } catch {
@@ -31,7 +33,7 @@ export const embedTools: PageTool[] = [
   {
     name: "embed_info",
     description:
-      "An embed tab (EMU twin, EMU Global, an internal app): {tab, kind, app, title, url, defaultUrl, phase} where phase is probing, down (nothing answers at a local address), loading, loaded or refused (the site won't be framed: use popout, or omega_web_open to drive it). " +
+      "An embed tab (EMU twin, EMU Global, an internal app): {tab, kind, app, title, url, defaultUrl, phase} where phase (while it is on screen; null otherwise) is probing, down (nothing answers at a local address), loading, loaded or refused (the site won't be framed: use popout, or omega_web_open to drive it). " +
       "The framed site is another origin: read or drive it as a web tab (omega_web_open {url}).",
     inputSchema: { type: "object", properties: { tab: TAB_ARG }, additionalProperties: false },
     acts: false,
