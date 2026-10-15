@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from "react";
 import { data, OsError, useOsStatus } from "../omega/data";
 import { hostOf } from "./osFormat";
+import { asset, isWebDeploy } from "../omega/platform";
 import "./signin.css";
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -47,12 +48,12 @@ export function SignInCard({ compact = false, title = "Sign in to Omegastar", le
 
   return (
     <div className={`os-signin${compact ? " compact" : ""}`} role="group" aria-label="Sign in to Omegastar">
-      {!compact && <img className="os-signin-mark" src="/brand/mark-192.png" alt="" draggable={false} />}
+      {!compact && <img className="os-signin-mark" src={asset("/brand/mark-192.png")} alt="" draggable={false} />}
       {!compact && <h2>{title}</h2>}
       {lead ?? (
         <p className="muted">
           Use your @exowatt.com Google account. Parts, stock, builds, sites and faults come from the shared Omegastar at <span className="os-host">{host}</span>
-          {isDesktop ? "." : ", through this dev server's key."}
+          {isDesktop || isWebDeploy ? "." : ", through this dev server's key."}
         </p>
       )}
       {waiting ? (

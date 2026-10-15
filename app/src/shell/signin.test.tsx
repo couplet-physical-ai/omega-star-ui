@@ -176,6 +176,8 @@ describe("AppGate", () => {
     expect(appGateState(as("ada@exowatt.com", "oauth_key"), true, true)).toBe("ok");
     expect(appGateState(as(" Ada@Exowatt.COM ", "oauth"), true, true)).toBe("ok");
     expect(appGateState(as("ada@exowatt.com", "dev"), true, false)).toBe("ok");
+    expect(appGateState(as("ada@exowatt.com", "session"), true, false), "web build: Google SSO cookie session").toBe("ok");
+    expect(appGateState(as("ada@gmail.com", "session"), true, false)).toBe("wrong-account");
     for (const [email, via] of [
       ["ada@exowatt.com", "dev"],
       ["ada@exowatt.com", "personal_key"],

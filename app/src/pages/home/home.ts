@@ -2,6 +2,7 @@
 // goal-list logic. Kept apart from the component so it can be read, edited and tested alone.
 
 import type { Catalog, CatalogApp, CatalogPage, CatalogSpace } from "../../omega/types";
+import { isHiddenKind } from "../../omega/platform";
 
 export const GH = "https://github.com/Exowatt-ExoDyne/";
 export const EMU_GLOBAL = "https://cloud-ems.dev.example.internal/emu";
@@ -28,6 +29,8 @@ export interface LifecycleInfo {
 
 const repo = (name: string, note: string): HomeLink => ({ label: name, note, url: GH + name, kind: "repo" });
 const emuGlobal: HomeLink = { label: "EMU Global", note: "The fleet twin across sites", url: EMU_GLOBAL, kind: "twin", page: "emu.global" };
+/** EMU Global, where this build has it (the web build leaves the EMU pages out). */
+const emu: HomeLink[] = isHiddenKind("emu.global") ? [] : [emuGlobal];
 const omegaStar = repo("omega-star", "This workspace");
 
 export const LIFECYCLE: Record<string, LifecycleInfo> = {
@@ -47,14 +50,14 @@ export const LIFECYCLE: Record<string, LifecycleInfo> = {
     owner: "Puranjay",
     now: "One scan of a P3's QR now records it in Omegastar and enrolls it in the site EMS (Commission, Sites). IS-Deployment models the autonomous P3 install in Isaac Sim.",
     work: ["Commission and Sites: one-scan P3 commissioning, Omegastar → site EMS", "IS-Deployment: Isaac Sim model of an autonomous P3 install"],
-    links: [repo("IS-Deployment", "Autonomous P3 install in Isaac Sim"), emuGlobal, omegaStar],
+    links: [repo("IS-Deployment", "Autonomous P3 install in Isaac Sim"), ...emu, omegaStar],
   },
   operations: {
     owner: null,
     now: "Nothing yet. Hive lens cleaning is the biggest single task, and the first place for a robot.",
     work: [],
     stat: { value: "≈60%", label: "of lifecycle labor value is O&M" },
-    links: [emuGlobal, repo("drone-inventory", "RFID inventory by drone"), omegaStar],
+    links: [...emu, repo("drone-inventory", "RFID inventory by drone"), omegaStar],
   },
   dodo: {
     owner: null,
@@ -77,7 +80,8 @@ const GOAL_LINKS: Record<string, GoalLink> = {
 };
 export function goalLink(text: string): GoalLink | null {
   const k = text.trim().toLowerCase().replace(/\s*(->|=>|→)\s*/g, " → ").replace(/\s+/g, " ");
-  return GOAL_LINKS[k] ?? null;
+  const link = GOAL_LINKS[k];
+  return link && !isHiddenKind(link.kind) ? link : null;
 }
 
 export interface Robot {

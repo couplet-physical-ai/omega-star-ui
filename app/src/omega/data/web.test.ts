@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "@testing-library/react";
-import { webData } from "./web";
+import { loginUrl, webData } from "./web";
 import type { OsDelta, OsStatus } from "./types";
 
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string> } | "hang";
@@ -17,7 +17,7 @@ function mockFetch() {
       return new Promise((_r, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
     const status = reply.status ?? 200;
     const text = reply.body === undefined ? "" : JSON.stringify(reply.body);
-    return Promise.resolve(new Response(status === 304 ? null : text, { status, headers: reply.headers }));
+    return Promise.resolve(new Response(status === 304 || status === 204 ? null : text, { status, headers: reply.headers }));
   });
 }
 
@@ -119,5 +119,73 @@ describe("web backend: snapshot, then the long-poll loop", () => {
     const w = seen.at(-1)!;
     expect(w.init.body).toBe('{"kind":"adjust"}');
     expect(w.init.headers).toMatchObject({ "X-Agent": "claude", "Content-Type": "application/json", "Idempotency-Key": expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7/) });
+  });
+});
+
+describe("web build (deployed at /app/): same-origin /api/v1 with the SSO cookie", () => {
+  const nav = () => ({ assign: vi.fn(), reload: vi.fn() });
+  function api(meStatus = 200, changes: Reply = "hang"): Handler {
+    return (url) => {
+      const u = new URL(url, "http://x");
+      if (u.pathname === "/api/v1/auth/me") return meStatus === 200 ? { body: { ...me, via: "session" } } : { status: meStatus, body: { error: { code: "unauthorized", message: "sign in" } } };
+      if (u.pathname === "/api/v1/sync/snapshot") return { body: snapshot, headers: { ETag: '"3"' } };
+      if (u.pathname === "/api/v1/sync/changes") return changes;
+      if (u.pathname === "/auth/logout") return { status: 204 };
+      return { status: 404, body: { error: { code: "not_found", message: `no ${u.pathname}` } } };
+    };
+  }
+
+  it("is signed in at boot by /api/v1/auth/me (no dev proxy, no key, the remembered flag ignored)", async () => {
+    route = api();
+    const b = webData("/api/v1", { deployed: true, nav: nav() });
+    const s = await b.status();
+    expect(s).toMatchObject({ signedIn: true, via: "session", serverUrl: window.location.origin, account: { email: "ada@exowatt.com", personId: "p1" } });
+    expect(seen[0].url).toBe("/api/v1/auth/me");
+    expect(seen.some((x) => x.url.includes("__dev") || x.url.startsWith("/os-api"))).toBe(false);
+    await waitFor(() => expect(changesUrls().length + seen.filter((x) => x.url === "/api/v1/sync/snapshot").length).toBeGreaterThan(0));
+    for (const x of seen) {
+      expect(x.init.headers ?? {}, x.url).not.toHaveProperty("Authorization");
+      expect(x.init.credentials, x.url).toBe("same-origin");
+    }
+    expect(localStorage.getItem("omega-star.os-web.v1")).toBeNull();
+    await b.signOut();
+  });
+
+  it("a 401 from /auth/me is signed out, quietly; signIn goes to the server's login with this page as next", async () => {
+    route = api(401);
+    const n = nav();
+    window.history.replaceState(null, "", "/app/inventory?view=parts#row-3");
+    const b = webData("/api/v1", { deployed: true, nav: n });
+    expect(await b.status()).toMatchObject({ signedIn: false, error: null });
+    await b.signIn();
+    expect(n.assign).toHaveBeenCalledWith("/auth/login?next=%2Fapp%2Finventory%3Fview%3Dparts");
+    expect(loginUrl({ pathname: "/app/", search: "" })).toBe("/auth/login?next=%2Fapp%2F");
+    await expect(b.signInWithKey("os_secret")).rejects.toThrow(/desktop app/);
+    expect(seen.some((x) => JSON.stringify(x.init.headers ?? {}).includes("os_secret"))).toBe(false);
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("a 401 anywhere later signs out (the session expired)", async () => {
+    route = api();
+    const b = webData("/api/v1", { deployed: true, nav: nav() });
+    expect((await b.status()).signedIn).toBe(true);
+    route = (url) => ({ status: 401, body: { error: { code: "unauthorized", message: `expired ${url}` } } });
+    await expect(b.query("/parts")).rejects.toMatchObject({ status: 401 });
+    expect(seen.some((x) => x.url === "/api/v1/parts")).toBe(true);
+    const s = await b.status();
+    expect(s.signedIn).toBe(false);
+    expect(s.error).toMatch(/session ended/);
+  });
+
+  it("signOut posts the server's /auth/logout, then reloads", async () => {
+    route = api();
+    const n = nav();
+    const b = webData("/api/v1", { deployed: true, nav: n });
+    await b.status();
+    await b.signOut();
+    const out = seen.find((x) => x.url === "/auth/logout");
+    expect(out?.init).toMatchObject({ method: "POST", credentials: "same-origin" });
+    expect(n.reload).toHaveBeenCalledTimes(1);
+    expect((await b.status()).signedIn).toBe(false);
   });
 });

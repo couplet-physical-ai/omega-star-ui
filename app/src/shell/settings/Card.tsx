@@ -12,7 +12,9 @@ export function Card({ title, children, id }: { title?: string; children: ReactN
   );
 }
 
-export function Line({ title, sub, children, off, labelFor }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; off?: boolean; labelFor?: string }) {
+/** `hidden` leaves the line out (a setting this build doesn't have). */
+export function Line({ title, sub, children, off, labelFor, hidden }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; off?: boolean; labelFor?: string; hidden?: boolean }) {
+  if (hidden) return null;
   return (
     <div className={`set-line${off ? " off" : ""}`}>
       <div className="set-text">

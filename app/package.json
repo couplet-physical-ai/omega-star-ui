@@ -9,11 +9,13 @@
     "dev": "vite --port 5288 --strictPort --host 127.0.0.1",
     "dev:web": "vite --port 5288 --strictPort --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
+    "build:web": "vite build --mode web",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
     "predev:web": "node scripts/copy-occt.mjs",
     "prebuild": "node scripts/copy-occt.mjs",
+    "prebuild:web": "node scripts/copy-occt.mjs",
     "pretest": "node scripts/copy-occt.mjs"
   },
   "dependencies": {

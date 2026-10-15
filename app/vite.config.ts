@@ -15,12 +15,15 @@ function omegastarDevProxy(url: string, key: string): Plugin {
   };
 }
 
-// Tauri serves the built files; `npm run dev` is what `tauri dev` points at.
+// Tauri serves the built files; `npm run dev` is what `tauri dev` points at. `--mode web` is the
+// production web app the Omegastar server serves at /app/ (omega/platform.ts › isWebDeploy).
 export default defineConfig(({ mode }) => {
+  const web = mode === "web";
   const env = { ...loadEnv(mode, process.cwd(), "OMEGASTAR_"), ...process.env };
   const url = (env.OMEGASTAR_URL || "http://localhost:8080").replace(/\/+$/, "");
   const key = env.OMEGASTAR_DEV_KEY || "";
   return {
+    base: web ? "/app/" : "/",
     plugins: [react(), omegastarDevProxy(url, key)],
     clearScreen: false,
     server: {
@@ -38,7 +41,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     envPrefix: ["VITE_", "TAURI_ENV_"],
-    build: { target: "es2022", outDir: "dist", sourcemap: true, chunkSizeWarningLimit: 4000 },
+    build: { target: "es2022", outDir: web ? "dist-web" : "dist", sourcemap: true, chunkSizeWarningLimit: 4000 },
     optimizeDeps: { entries: ["index.html"], exclude: ["occt-import-js"] },
     test: { environment: "jsdom" },
   };

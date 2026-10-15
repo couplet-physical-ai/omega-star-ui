@@ -10,8 +10,8 @@ import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import "./signin.css";
 
 export const EXOWATT_DOMAIN = "@exowatt.com";
-/** How Omegastar names a sign-in made through its SSO (the app's OAuth key). */
-const SSO_VIAS = ["oauth", "oauth_key", "oauthkey"];
+/** How Omegastar names an SSO sign-in: the app's OAuth key, or the web build's Google SSO cookie session. */
+const SSO_VIAS = ["oauth", "oauth_key", "oauthkey", "session"];
 /** The browser dev build signs in with the dev proxy's key (vite.config.ts), never on desktop. */
 const DEV_VIA = "dev";
 
