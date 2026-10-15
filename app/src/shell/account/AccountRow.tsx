@@ -149,7 +149,7 @@ export function AccountRow({ onSettings }: { onSettings(): void }) {
     <div className="account-row">
       {left}
       <span className="account-spacer" />
-      <button className="chip account-settings" title={`Settings (${modKey},)`} aria-label="Settings" onClick={onSettings}>
+      <button className="account-settings" title={`Settings (${modKey},)`} aria-label="Settings" onClick={onSettings}>
         <Settings size={17} />
       </button>
       {menu && who.current && <AccountMenu anchor={who.current} onClose={() => setMenu(false)} />}

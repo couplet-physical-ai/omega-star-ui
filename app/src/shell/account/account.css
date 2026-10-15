@@ -30,7 +30,7 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .avatar.initials {
-  background: var(--chip-c, var(--tint)); color: var(--tint-ink);
+  background: var(--space-c, var(--tint)); color: var(--tint-ink);
   font-weight: 700; letter-spacing: 0.01em; line-height: 1; user-select: none;
   transition: background-color var(--dur-3) var(--ease);
 }
@@ -42,3 +42,12 @@
 .account-menu-name { font-weight: 650; font-size: var(--fs); overflow-wrap: anywhere; }
 .account-menu-email { color: var(--ink-2); font-size: var(--fs-sm, 12px); overflow-wrap: anywhere; }
 .account-menu .avatar.initials { background: var(--tint); }
+
+/* Settings, at the row's far right */
+.account-settings {
+  width: 30px; height: 30px; flex: none; border-radius: var(--r-md); border: 0; background: transparent;
+  display: grid; place-items: center; color: var(--ink-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.account-settings:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.account-settings:active { background: var(--press); }
