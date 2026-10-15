@@ -5,7 +5,7 @@
   background: var(--panel);
 }
 .inv .toolbar { flex: none; flex-wrap: nowrap; }
-.inv-icon { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.inv-icon { width: 18px; height: 18px; color: var(--accent-text); flex: none; }
 .inv-sub { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .inv .toolbar .pill { white-space: nowrap; max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
 .page.inv > .os-gate, .page.inv > .os-gate-card { flex: 1; min-height: 0; }

@@ -30,7 +30,7 @@
 }
 .ag-pop-item:hover { background: var(--hover); }
 .ag-pop-item.plain { color: var(--ink-2); }
-.ag-pop-check { width: 14px; flex: none; color: var(--accent); padding-top: 1px; }
+.ag-pop-check { width: 14px; flex: none; color: var(--accent-text); padding-top: 1px; }
 .ag-pop-title { font-weight: 600; color: var(--ink); }
 .ag-pop-blurb { display: block; color: var(--ink-2); font-size: var(--fs-sm); }
 .ag-pop-sep { height: 1px; background: var(--line); margin: 6px 2px; }
@@ -65,7 +65,7 @@
 .ag-md pre code { background: none; padding: 0; }
 .ag-md blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 2.5px solid var(--line-2); color: var(--ink-2); }
 .ag-md hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
-.ag-md a { color: var(--accent); text-decoration: none; }
+.ag-md a { color: var(--accent-text); text-decoration: none; }
 .ag-md a:hover { text-decoration: underline; }
 .ag-md table { border-collapse: collapse; margin: 0 0 8px; font-size: var(--fs-sm); }
 .ag-md th, .ag-md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
@@ -79,7 +79,7 @@
   background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--ink); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere;
 }
-.ag-callout svg { color: var(--accent); flex: none; margin-top: 2px; }
+.ag-callout svg { color: var(--accent-text); flex: none; margin-top: 2px; }
 
 .ag-jump {
   position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 5px;

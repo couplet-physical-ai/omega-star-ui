@@ -1,13 +1,13 @@
 /* The space overview. Colours come from app.css tokens; --tint is the space's own colour
    (set here from the space too, so the page is right even in a split or a fresh window). */
-.home[data-color="orange"], .home [data-color="orange"] { --tint: #ff7212; --tint-ink: #000; }
-.home[data-color="amber"],  .home [data-color="amber"]  { --tint: #f59e0b; --tint-ink: #000; }
-.home[data-color="green"],  .home [data-color="green"]  { --tint: #22a06b; --tint-ink: #000; }
-.home[data-color="blue"],   .home [data-color="blue"]   { --tint: #3b82f6; --tint-ink: #fff; }
-.home[data-color="purple"], .home [data-color="purple"] { --tint: #8b5cf6; --tint-ink: #fff; }
-.home[data-color="pink"],   .home [data-color="pink"]   { --tint: #ec4899; --tint-ink: #000; }
-.home[data-color="slate"],  .home [data-color="slate"]  { --tint: #64748b; --tint-ink: #fff; }
-.home[data-color="red"],    .home [data-color="red"]    { --tint: #e11d48; --tint-ink: #fff; }
+.home[data-color="red"],    .home [data-color="red"]    { --tint: #ff6363; --tint-ink: #151515; }
+.home[data-color="orange"], .home [data-color="orange"] { --tint: #ff8a4c; --tint-ink: #151515; }
+.home[data-color="amber"],  .home [data-color="amber"]  { --tint: #ffc533; --tint-ink: #151515; }
+.home[data-color="green"],  .home [data-color="green"]  { --tint: #59d499; --tint-ink: #151515; }
+.home[data-color="blue"],   .home [data-color="blue"]   { --tint: #57c1ff; --tint-ink: #151515; }
+.home[data-color="purple"], .home [data-color="purple"] { --tint: #9d7bff; --tint-ink: #151515; }
+.home[data-color="pink"],   .home [data-color="pink"]   { --tint: #ff6fb5; --tint-ink: #151515; }
+.home[data-color="slate"],  .home [data-color="slate"]  { --tint: #78787c; --tint-ink: #ffffff; }
 
 .home-pad { margin: 0 auto; padding-top: var(--s-5); }
 .home-h { margin: 0 0 var(--s-3); font-size: var(--fs); font-weight: 600; color: var(--ink); }
@@ -34,7 +34,7 @@
 .home-rail li button:active, .home-rail-dodo:active { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }
 .home-rail-icon {
   display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px;
-  color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, transparent);
+  color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); background: color-mix(in srgb, var(--tint) 14%, transparent);
 }
 .home-rail li.on button {
   color: var(--ink); font-weight: 600;
@@ -43,7 +43,7 @@
 }
 .home-rail li.on .home-rail-icon { background: var(--tint); color: var(--tint-ink); }
 .home-rail-dodo { padding: 0 var(--s-3); }
-.home-rail-dodo svg { color: var(--tint); }
+.home-rail-dodo svg { color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); }
 .home-rail-dodo.on {
   color: var(--ink); font-weight: 600;
   border-color: color-mix(in srgb, var(--tint) 55%, transparent);
@@ -76,7 +76,7 @@
 }
 .home-badge {
   flex: none; display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--r-xl);
-  color: var(--tint);
+  color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink));
   background: color-mix(in srgb, var(--tint) 13%, var(--panel));
   border: 1px solid color-mix(in srgb, var(--tint) 35%, transparent);
 }
@@ -162,7 +162,7 @@
 .home-tile:active { transform: translateY(1px); }
 .home-tile-icon {
   grid-row: span 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-md);
-  color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, transparent);
+  color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); background: color-mix(in srgb, var(--tint) 13%, transparent);
 }
 .home-tile-title { font-weight: 600; font-size: var(--fs-md); padding-right: var(--s-5); }
 .home-tile-desc { font-size: var(--fs-sm); line-height: 1.4; }
@@ -171,7 +171,7 @@
   position: absolute; top: var(--s-4); right: var(--s-3); color: var(--ink-3); opacity: 0;
   transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
-.home-tile:hover .home-tile-go { opacity: 1; transform: translateX(2px); color: var(--tint); }
+.home-tile:hover .home-tile-go { opacity: 1; transform: translateX(2px); color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); }
 
 /* ---------- Dodo ---------- */
 .home-robots { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }

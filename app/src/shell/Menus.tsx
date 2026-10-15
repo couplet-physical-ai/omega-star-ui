@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import type { Bookmark, Session, Space, SpaceColor, Tab } from "../omega";
 import { Icon, SPACE_ICONS } from "./Icon";
 import { activeSpace, modKey } from "./session";
+import { SWATCH } from "./spaceColors";
 import type { Actions } from "./actions";
 
 export interface MenuItem {
@@ -108,10 +109,6 @@ export function bookmarkMenu(session: Session, bookmark: Bookmark, space: Space,
 }
 
 const COLORS: SpaceColor[] = ["orange", "amber", "green", "blue", "purple", "pink", "slate", "red"];
-const SWATCH: Record<SpaceColor, string> = {
-  orange: "#ff7212", amber: "#f59e0b", green: "#22a06b", blue: "#3b82f6",
-  purple: "#8b5cf6", pink: "#ec4899", slate: "#64748b", red: "#e11d48",
-};
 
 /** New space or Edit space: name, icon, colour. */
 export function SpaceDialog({

@@ -29,7 +29,7 @@
 .lt-th.can:active { background: var(--press); }
 .lt-th.num { justify-content: flex-end; }
 .lt-th.sorted { color: var(--ink); }
-.lt-th svg { width: 12px; height: 12px; color: var(--accent); flex: none; }
+.lt-th svg { width: 12px; height: 12px; color: var(--accent-text); flex: none; }
 
 .lt-body { position: relative; }
 .lt-row {
@@ -74,7 +74,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lt-link:hover { color: var(--accent); text-decoration-color: currentColor; }
+.lt-link:hover { color: var(--accent-text); text-decoration-color: currentColor; }
 .lt-link:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 2px; }
 .lt-link.mono { font-family: var(--mono); font-size: var(--fs-sm); }
 

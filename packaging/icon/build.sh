@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates every Omega Star app icon from the SVG sources in this folder:
-#   src-tauri/icons/* (icns, ico, pngs, Square*Logo), public/favicon*.png, public/brand/mark-192.png.
+#   src-tauri/icons/* (icns, ico, pngs, Square*Logo), public/favicon*.png, public/brand/mark-192.png,
+#   and the in-app SVG marks in public/brand (logo-tile.svg cropped, plus the design system's logo-mark*/lockup*).
 # Edit geometry/colours in gen-svg.mjs (then `node gen-svg.mjs`), or edit omega-star*.svg directly, then run:
 #   client/packaging/icon/build.sh
 set -euo pipefail

@@ -1,5 +1,5 @@
 // Settings › Appearance: tabs down the side or across the top (the session), and everything in
-// Settings › appearance (applied live by ../appearance.ts): theme, macOS glass and how much of the
+// Settings › appearance (applied live by ../appearance.ts): theme, accent, macOS glass and how much of the
 // space's colour lies over it, the chrome's colour wash, tone and grain, density, text size,
 // corners, the sidebar's width and motion. Copper's General › Appearance plus its space Look
 // adjustments (intensity, tone, grain), applied to the whole window.
@@ -26,6 +26,9 @@ export function LookSection() {
       <Card title="Theme">
         <Line title="Appearance" sub="Light, dark, or whatever the system is doing — pages follow it too">
           <Seg label="Theme" value={look.theme} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} onChange={(theme) => setAppearance({ theme })} />
+        </Line>
+        <Line title="Accent" sub="Buttons, focus and highlights: Raycast red, or Exowatt orange as before">
+          <Seg label="Accent" value={look.accent} options={[["red", "Raycast red"], ["orange", "Exowatt orange"]]} onChange={(accent) => setAppearance({ accent })} />
         </Line>
         {session && (
           <Line title="Tabs" sub="Down the side in a sidebar, or across the top">

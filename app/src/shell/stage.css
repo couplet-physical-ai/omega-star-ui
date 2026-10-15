@@ -74,16 +74,29 @@
 @keyframes appear { to { opacity: 1; } }
 :root[data-reduce-motion="true"] .page-loading::before { animation: appear 0ms 150ms forwards; width: 100%; opacity: 0.4; }
 
-/* Nothing open in this space */
+/* Nothing open in this space: the design system's astral cloud (public/brand/whoosh-*.svg, Ember on
+   dark, Light on light) under a soft fade of the page colour where the words sit, so stars never run
+   through the text. With the Exowatt-orange accent it stays the plain page with a glow of the tint. */
 .stage-empty {
+  --cloud: url("/brand/whoosh-ember.svg");
+  --cloud-ground: #07080a;
   position: absolute; inset: 0; display: grid; place-items: center; padding: 40px;
+  background:
+    radial-gradient(closest-side, color-mix(in srgb, var(--panel) 90%, transparent), color-mix(in srgb, var(--panel) 72%, transparent) 55%, transparent)
+      center / min(820px, 100%) min(560px, 100%) no-repeat,
+    var(--cloud) center / cover no-repeat,
+    var(--cloud-ground);
+  animation: fade var(--dur-3) var(--ease);
+}
+:root[data-theme="light"] .stage-empty { --cloud: url("/brand/whoosh-light.svg"); --cloud-ground: #f2f2f2; }
+:root[data-accent="orange"] .stage-empty {
   background:
     radial-gradient(60% 50% at 50% 38%, color-mix(in srgb, var(--tint) 6%, transparent), transparent 70%),
     var(--panel);
-  animation: fade var(--dur-3) var(--ease);
 }
 .stage-empty-inner { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0; max-width: 380px; }
-.stage-mark { width: 44px; height: 44px; margin-bottom: 18px; opacity: 0.95; user-select: none; -webkit-user-drag: none; }
+.stage-mark { width: 52px; height: auto; margin-bottom: 18px; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--rc-red) 35%, transparent)); }
+:root[data-accent="orange"] .stage-mark { width: 44px; filter: none; }
 .stage-empty h2 { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.015em; color: var(--ink); }
 .stage-empty p { margin: 8px 0 20px; color: var(--ink-2); font-size: var(--fs-md); }
 .stage-empty .btn { min-width: 200px; height: 34px; margin-top: 6px; justify-content: space-between; padding: 0 8px 0 14px; }

@@ -37,7 +37,7 @@
   position: absolute; top: var(--s-3); right: var(--s-3); color: var(--ink-3); opacity: 0;
   transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
-.dash-tile:hover .dash-go, .dash-tile:focus-visible .dash-go { opacity: 1; transform: translateX(2px); color: var(--tint); }
+.dash-tile:hover .dash-go, .dash-tile:focus-visible .dash-go { opacity: 1; transform: translateX(2px); color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); }
 
 .dash-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ink-3); }
 .dash-dot.ok { background: var(--ok); }
