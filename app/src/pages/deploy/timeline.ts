@@ -59,6 +59,8 @@ export interface Mark {
   owner: string | null;
   open: OpenTarget | null;
   item?: SiteItem;
+  /** A cluster: this many same-kind, same-state point marks on one day, drawn as one. */
+  count?: number;
 }
 
 export type TimelineInput = Pick<SampleInput, "sites" | "commissionings" | "installed" | "emsLinks" | "links" | "faults" | "ncrs" | "fls">;
@@ -180,6 +182,39 @@ export function siteRows(sites: readonly Site[], marks: readonly Mark[]): SiteRo
     });
 }
 
+/** Shorter spans draw as a point: a 1-day bar is too thin to see or click. */
+const MIN_RANGE_DAYS = 2;
+const isPoint = (m: Mark) => m.end === null || m.end - m.start < MIN_RANGE_DAYS * DAY;
+const clusterKey = (m: Mark) => [m.type, m.state, m.plan, Math.floor(m.start / DAY)].join(":");
+
+function clusterOf(ms: Mark[]): Mark {
+  const m = ms[0];
+  if (ms.length === 1) return m;
+  return { ...m, id: "group:" + m.siteId + ":" + clusterKey(m), title: TYPE_LABEL[m.type] + " ×" + ms.length, open: null, item: undefined, count: ms.length };
+}
+
+/** Same-kind, same-state point marks on one day collapse into one (a batch of 12 installs is one dot). */
+export function clusterMarks(marks: readonly Mark[]): Mark[] {
+  const groups = new Map<string, Mark[]>();
+  const out: (Mark | Mark[])[] = [];
+  for (const m of marks) {
+    if (!isPoint(m)) {
+      out.push(m);
+      continue;
+    }
+    const g = groups.get(clusterKey(m));
+    if (g) g.push(m);
+    else {
+      const fresh = [m];
+      groups.set(clusterKey(m), fresh);
+      out.push(fresh);
+    }
+  }
+  return out.map((g) => (Array.isArray(g) ? clusterOf(g) : g));
+}
+
+
+
 // ---------- scale ----------
 
 export type Zoom = "month" | "quarter";
@@ -281,9 +316,6 @@ export const LABEL_MAX = 220;
 /** Rough width of a 12px label (no DOM measuring, so layout is pure). */
 export const labelWidth = (title: string) => Math.min(LABEL_MAX, Math.ceil(title.length * 6.6) + 8);
 const MARKER = 12;
-/** Shorter spans draw as a point: a 1-day bar is too thin to see or click. */
-const MIN_RANGE_DAYS = 2;
-
 export interface Placed {
   m: Mark;
   range: boolean;

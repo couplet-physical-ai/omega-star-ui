@@ -84,7 +84,7 @@
   position: absolute; height: 20px; padding: 0; margin: 0; display: flex; align-items: center; gap: 6px;
   border: 0; background: none; cursor: pointer; text-align: left; z-index: 1; border-radius: var(--r-sm); color: var(--ink);
 }
-.tl-mark[disabled] { cursor: default; }
+.tl-mark[disabled], .tl-mark.group { cursor: default; }
 .tl-mark.commissioning { --c: var(--accent); }
 .tl-mark.install { --c: color-mix(in srgb, var(--ink) 70%, var(--panel)); }
 .tl-mark.ems { --c: var(--ok); }

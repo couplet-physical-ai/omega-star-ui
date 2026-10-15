@@ -6,6 +6,7 @@ import { useOpsInput, useTuesdayStatus } from "../ops/data";
 import {
   buildMarks,
   DAY,
+  clusterMarks,
   layoutRow,
   localDay,
   markRange,
@@ -202,7 +203,7 @@ function Grid({ scale }: { scale: Scale }) {
 }
 
 function Row({ row, scale, onPick }: { row: SiteRow; scale: Scale; onPick(m: Mark): void }) {
-  const { placed, lanes } = useMemo(() => layoutRow(row.marks, scale), [row.marks, scale]);
+  const { placed, lanes } = useMemo(() => layoutRow(clusterMarks(row.marks), scale), [row.marks, scale]);
   const s = row.site;
   return (
     <div className="tl-row" style={{ height: Math.max(ROW_MIN, lanes * LANE + 14) }}>
@@ -229,10 +230,10 @@ function markTitle(m: Mark): string {
 
 function MarkButton({ p, onPick }: { p: ReturnType<typeof layoutRow>["placed"][number]; onPick(m: Mark): void }) {
   const m = p.m;
-  const cls = `tl-mark ${m.type} ${m.state} ${m.plan ? "plan" : "fact"} ${p.range ? "range" : "point"}`;
+  const cls = `tl-mark ${m.type} ${m.state} ${m.plan ? "plan" : "fact"} ${p.range ? "range" : "point"}${m.count ? " group" : ""}`;
   const style = { left: LEFT + (p.range ? p.x0 : p.x0 - 6), top: 7 + p.lane * LANE, "--w": `${p.x1 - p.x0}px` } as CSSProperties;
   return (
-    <button className={cls} style={style} title={markTitle(m)} aria-label={markTitle(m)} disabled={!m.open} onClick={() => onPick(m)}>
+    <button className={cls} style={style} title={markTitle(m)} aria-label={markTitle(m)} disabled={!m.open && !m.count} onClick={() => onPick(m)}>
       {p.range ? <span className="tl-bar" /> : <span className="tl-dot" />}
       <span className="tl-label">{m.title}</span>
     </button>
