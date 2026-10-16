@@ -5,6 +5,8 @@ import type { MediaBlob } from "./media";
 
 export const SURVEY_KIND = "survey-video";
 export const SURVEY_LIDAR_KIND = "survey-lidar";
+/** Omegastar's indexed kind for every non-video survey file (migration 0031); body `sensor_kind` decides. */
+export const SURVEY_ARTIFACT_KIND = "survey-artifact";
 export const SURVEY_SCHEMA = "exowatt.survey-native-document/1";
 
 export interface SurveyFrame {
@@ -106,8 +108,8 @@ function validSource(s: Record<string, unknown>): boolean {
 }
 
 function envelopeMatches(doc: Record<string, unknown>, site: string, sensor: Sensor): boolean {
-  const kind = sensor === "video" ? SURVEY_KIND : SURVEY_LIDAR_KIND;
-  return (doc.kind == null || doc.kind === kind) && (doc.schema == null || doc.schema === SURVEY_SCHEMA)
+  const kinds = sensor === "video" ? [SURVEY_KIND] : [SURVEY_LIDAR_KIND, SURVEY_ARTIFACT_KIND];
+  return (doc.kind == null || kinds.includes(doc.kind as string)) && (doc.schema == null || doc.schema === SURVEY_SCHEMA)
     && doc.entity_type === "site" && doc.entity_id === site;
 }
 

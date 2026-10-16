@@ -90,7 +90,7 @@ fn survey_media(doc: &Document, body: &Value, blob: Option<&str>) -> Result<Medi
     require(blob.map_or(true, |b| b == own), "survey documents expose only their own blob")?;
     let item = &body["artifact"];
     let mime = match (doc.kind.as_deref(), item["sensor_kind"].as_str(), item["content_type"].as_str()) {
-        (None | Some("survey-lidar"), Some("lidar"), Some("text/csv")) => "text/csv",
+        (None | Some("survey-lidar" | "survey-artifact"), Some("lidar"), Some("text/csv")) => "text/csv",
         (None | Some("survey-video"), None | Some("video"), Some("video/mp4")) => "video/mp4",
         _ => return Err(ApiError::invalid("unsupported survey artifact kind, sensor or MIME")),
     };

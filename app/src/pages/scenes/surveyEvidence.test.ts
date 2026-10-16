@@ -100,6 +100,18 @@ describe("survey recordings on a site", () => {
     expect(parseSurveyDocument({ ...legacy[0], body: "{}" }, SITE)).toBeNull();
   });
 
+  it("reads Omegastar's indexed survey-artifact kind for LiDAR and still skips poses", async () => {
+    const lidar = { ...lidarDoc(), kind: "survey-artifact" };
+    const poses = { ...withBody((b) => { b.artifact.sensor_kind = "poses"; }), id: uuid(125), kind: "survey-artifact" };
+    const found = await discoverSurvey(SITE, new AbortController().signal, async (path) => path === "/documents"
+      ? { items: [surveyDocs[0], poses, lidar], next_cursor: null }
+      : blobFor(path.endsWith(lidar.blob_id) ? lidar : surveyDocs[0]));
+    expect(found).toMatchObject({ refused: 0, truncated: false });
+    expect(found.videos).toHaveLength(1);
+    expect(found.lidars.map((l) => l.documentId)).toEqual([lidar.id]);
+    expect(parseSurveyDocument({ ...surveyDocs[0], kind: "survey-artifact" }, SITE)).toBeNull();
+  });
+
   it("sorts capture chronology ahead of arbitrary run labels and ties by document id", async () => {
     const late = { ...withBody((b) => {
       b.source.source_run_id = "A-older-lexicographically";
