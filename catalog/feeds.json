@@ -1,0 +1,24 @@
+{
+  "$comment": "What feeds Omega Star: the workstreams that write to Omegastar, in the order the At a glance page lists them, and how an audit row is put in one. A row goes to the first rule whose agent matches and whose other tests (entity types; any of site code prefix, scenario prefix, code prefix) all hold. Agents in no rule are counted as other writers. Edit here, not in code.",
+  "workstreams": [
+    { "id": "manufacturing", "name": "Manufacturing line sim", "writes": "Builds P3 units on the simulated line: work orders, build steps, serials, lots and stock.", "page": "inventory.sheet" },
+    { "id": "construction", "name": "Construction sim", "writes": "Lays out the site and installs units into their slots.", "page": "deploy.sites" },
+    { "id": "cables", "name": "Cable schedule", "writes": "Plans the power and control cable runs between units.", "page": "deploy.connections" },
+    { "id": "wiring", "name": "Wiring as code", "writes": "Plans a whole site's wiring (power, network, control, ground) from the wiring model.", "page": "deploy.connections" },
+    { "id": "logistics", "name": "Logistics", "writes": "Moves units and kits from the factory to site.", "page": "inventory.sheet" },
+    { "id": "dodo", "name": "Dodo robots", "writes": "Drone inspections: RFID sightings, measurements and the faults they find.", "page": "ops.board" },
+    { "id": "ems", "name": "Site EMS", "writes": "Links units to the site EMS and reports its faults.", "page": "ops.board" },
+    { "id": "orb", "name": "Orb twin (commissioning)", "writes": "Commissions installed units: checklist items, completions and EMS links.", "page": "deploy.sites" }
+  ],
+  "rules": [
+    { "agents": ["is-deployment-sim"], "anyOf": { "sitePrefix": "X04R1-WIR-", "scenarioPrefix": "wiring-bench", "codePrefix": "X04R1-" }, "to": "wiring" },
+    { "agents": ["is-deployment-sim"], "entities": ["connection"], "to": "cables" },
+    { "agents": ["is-deployment-sim"], "entities": ["stock_move", "shipment"], "to": "logistics" },
+    { "agents": ["is-deployment-sim"], "to": "construction" },
+    { "agents": ["is-manufacturing-sim"], "to": "manufacturing" },
+    { "agents": ["dodo-sim", "dexi-5-01"], "to": "dodo" },
+    { "agents": ["ems-sim", "ems-bridge"], "to": "ems" },
+    { "agents": ["orb-omegastar", "commissioner-sim"], "to": "orb" }
+  ],
+  "p3Parts": ["P3-UNIT", "SIM-P3"]
+}

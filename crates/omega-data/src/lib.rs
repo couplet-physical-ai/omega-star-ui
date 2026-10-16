@@ -17,6 +17,8 @@ pub mod auth;
 mod data;
 pub mod mirror;
 pub mod query;
+pub mod survey;
+mod survey_http;
 mod sync;
 
 use std::collections::BTreeMap;

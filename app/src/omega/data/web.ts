@@ -4,7 +4,7 @@
 // The web build (`deployed`, served by Omegastar at /app/) calls /api/v1 on its own origin
 // instead: the server's os_session cookie signs every call, and sign-in/out are its pages.
 
-import { normPath, OsError, queryString, toOsError, uuidv7, type DataBackend, type QueryOpts, type Unsub } from "./backend";
+import { normPath, OsError, queryString, toOsError, uuidv7, type DataBackend, type QueryOpts, type WriteOpts, type Unsub } from "./backend";
 import { applyDelta, countsOf, fromEntities, isEmptyDelta, toEntities, type Tables } from "./tables";
 import { SIGNED_OUT, type OsDelta, type OsMirror, type OsStatus, type QueryParams } from "./types";
 
@@ -125,12 +125,12 @@ export function webData(base = WEB_BASE, opts: WebOpts = {}): DataBackend {
     statusEv.emit(status);
   };
 
-  async function http<T>(method: string, path: string, init: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal } = {}) {
+  async function http<T>(method: string, path: string, init: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; cache?: RequestCache } = {}) {
     const headers: Record<string, string> = { Accept: "application/json", ...init.headers };
     if (key && !deployed) headers.Authorization = `Bearer ${key}`;
     if (init.body !== undefined) headers["Content-Type"] = "application/json";
     const body = init.body === undefined ? undefined : JSON.stringify(init.body);
-    const res = await fetch(base + path, { method, headers, body, signal: init.signal, credentials: "same-origin" });
+    const res = await fetch(base + path, { method, headers, body, signal: init.signal, cache: init.cache, credentials: "same-origin" });
     if (res.status === 304) return { res, data: null as T | null };
     const text = await res.text();
     const data = text ? parseBody(text) : null;
@@ -263,10 +263,12 @@ export function webData(base = WEB_BASE, opts: WebOpts = {}): DataBackend {
   }
 
   async function query<T>(path: string, q?: QueryParams, opts?: QueryOpts): Promise<T> {
+    opts?.signal?.throwIfAborted();
     const url = normPath(path) + queryString(q);
     const hit = cache.get(url);
-    if (hit && opts?.maxAgeMs && Date.now() - hit.at < opts.maxAgeMs) return hit.value as T;
-    const { data } = await http<T>("GET", url);
+    if (!opts?.networkOnly && hit && opts?.maxAgeMs && Date.now() - hit.at < opts.maxAgeMs) return hit.value as T;
+    const { data } = await http<T>("GET", url, { signal: opts?.signal, cache: opts?.networkOnly ? "no-store" : undefined });
+    opts?.signal?.throwIfAborted();
     cache.set(url, { at: Date.now(), value: data });
     return data as T;
   }
@@ -287,10 +289,10 @@ export function webData(base = WEB_BASE, opts: WebOpts = {}): DataBackend {
     onDelta: deltaEv.add,
     onReset: (fn) => resetEv.add(() => fn()),
     query,
-    write: async <T>(method: string, path: string, body?: unknown, opts: { idempotencyKey?: string; agent?: string } = {}) => {
+    write: async <T>(method: string, path: string, body?: unknown, opts: WriteOpts = {}) => {
       const headers: Record<string, string> = { "Idempotency-Key": opts.idempotencyKey ?? uuidv7() };
       if (opts.agent) headers["X-Agent"] = opts.agent;
-      return (await http<T>(method, normPath(path), { body, headers })).data as T;
+      return (await http<T>(method, normPath(path), { body, headers, signal: opts.signal })).data as T;
     },
     syncNow: async () => (status.signedIn ? (loop ? loop.wake() : start()) : undefined),
     clearCache: async () => {

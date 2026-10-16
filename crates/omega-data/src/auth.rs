@@ -140,7 +140,9 @@ pub fn authorize_url(
         .append_pair("code_challenge", &pkce.challenge)
         .append_pair("code_challenge_method", "S256")
         .append_pair("state", state)
-        .append_pair("scope", SCOPE);
+        .append_pair("scope", SCOPE)
+        // A fresh Google sign-in instead of Omegastar's MCP-client consent page (server: authorize.rs).
+        .append_pair("prompt", "login");
     Ok(url.into())
 }
 

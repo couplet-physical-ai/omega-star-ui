@@ -1,0 +1,5986 @@
+{
+ "note": "Captured from the devbox loopback Omegastar on 2026-10-15 (GET /api/v1/sites, /connections?site_id=, /functional-locations?site_id=, /sites/{id}/bom). Trimmed to <= 60 connections per site; FLs are the ends and their parents; the BOM's connection lines are re-rolled from the kept runs (kit lines and slots as captured). All runs are simulated and illustrative, as on the server.",
+ "sites": [
+  {
+   "id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "SITE-SIM-MIDEAST-01",
+   "name": "Simulated deployment (mideast-deployment-sim)",
+   "ems_site_id": "SIM-EMU-mideast-deployment",
+   "address": "simulated site: no real location",
+   "lat": null,
+   "lon": null,
+   "status": "constructing",
+   "created_at": "2026-10-15T03:50:24.311314Z",
+   "updated_at": "2026-10-15T09:58:47.779797Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-WIR-BENCH-01",
+   "name": "Wiring-as-code bench (wiring-bench/X04R1, simulated)",
+   "ems_site_id": "site-exodyne-wiring",
+   "address": "simulated site: no real location (exowatt-wiring@1)",
+   "lat": null,
+   "lon": null,
+   "status": "planned",
+   "created_at": "2026-10-15T14:34:06.093661Z",
+   "updated_at": "2026-10-15T14:34:06.093661Z"
+  }
+ ],
+ "connections": [
+  {
+   "id": "01a201a0-1c80-7f83-a0b8-e928835d2bb3",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-3:control",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7a49-a82c-71ffa577ed1a",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 16.853,
+   "route": {
+    "conduit_m": 13.05,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-3"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      137.4,
+      -4.0
+     ],
+     [
+      137.4,
+      6.05
+     ],
+     [
+      135.6,
+      6.05
+     ],
+     [
+      135.6,
+      7.25
+     ]
+    ],
+    "route_m": 13.05,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.635918Z",
+   "updated_at": "2026-10-15T06:38:10.635918Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7f3c-8aab-a24bdea56a84",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-0:power",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7310-a088-ca2c5b4c4d4c",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-0"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      15.6,
+      -4.0
+     ],
+     [
+      15.6,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.033474Z",
+   "updated_at": "2026-10-15T06:38:10.033474Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7f0d-beb9-0d5ea0dfc756",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-4:control",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-725a-8332-519d00322501",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 16.59,
+   "route": {
+    "conduit_m": 12.8,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-4"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      142.35,
+      -4.0
+     ],
+     [
+      142.35,
+      6.05
+     ],
+     [
+      140.8,
+      6.05
+     ],
+     [
+      140.8,
+      7.25
+     ]
+    ],
+    "route_m": 12.8,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.654962Z",
+   "updated_at": "2026-10-15T06:38:10.654962Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7ebc-8ae2-7e20c4a75068",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:PCU-0:export",
+   "from_functional_location_id": "01a201a0-1c80-753e-9f34-1fb67c594ecf",
+   "from_port": "",
+   "to_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "to_port": "tap",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 4.935,
+   "route": {
+    "conduit_m": 1.7,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:PCU-0",
+     "unit:bx0:by0:r0:c1:tap"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      25.2,
+      -5.7
+     ],
+     [
+      25.2,
+      -4.0
+     ]
+    ],
+    "route_m": 1.7,
+    "simulated": true,
+    "spec_id": "spec:pcu-export",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.161780Z",
+   "updated_at": "2026-10-15T06:38:10.161780Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7e86-9132-6ea47a81ddc9",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-1:power",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7b8d-966f-6c0e699e2df8",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-1"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      140.8,
+      -4.0
+     ],
+     [
+      140.8,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.588758Z",
+   "updated_at": "2026-10-15T06:38:10.588758Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7e2c-960d-14cd01e0c664",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-4:control",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-749c-92f8-266a4e89de52",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 16.59,
+   "route": {
+    "conduit_m": 12.8,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-4"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      2.35,
+      -4.0
+     ],
+     [
+      2.35,
+      6.05
+     ],
+     [
+      0.8,
+      6.05
+     ],
+     [
+      0.8,
+      7.25
+     ]
+    ],
+    "route_m": 12.8,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.992600Z",
+   "updated_at": "2026-10-15T06:38:09.992600Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7e20-bd92-866175d26deb",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-1:power",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7de6-b9b4-bb0fed1eea46",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-1"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      0.8,
+      -4.0
+     ],
+     [
+      0.8,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.927306Z",
+   "updated_at": "2026-10-15T06:38:09.927306Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7e1b-b0f9-7a3fa413e567",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-2:power",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7418-a4e7-70aa96c8b738",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-2"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      26.0,
+      -4.0
+     ],
+     [
+      26.0,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.077083Z",
+   "updated_at": "2026-10-15T06:38:10.077083Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7e05-8370-6dcaecabf890",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-3:control",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7588-b9ee-d055b4975138",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 16.853,
+   "route": {
+    "conduit_m": 13.05,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-3"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      17.4,
+      -4.0
+     ],
+     [
+      17.4,
+      6.05
+     ],
+     [
+      15.6,
+      6.05
+     ],
+     [
+      15.6,
+      7.25
+     ]
+    ],
+    "route_m": 13.05,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.111460Z",
+   "updated_at": "2026-10-15T06:38:10.111460Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7dc8-b30c-5cd18e6bc382",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-0:power",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7a1b-a784-3337223e716f",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-0"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      95.6,
+      -4.0
+     ],
+     [
+      95.6,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.296975Z",
+   "updated_at": "2026-10-15T06:38:10.296975Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7d57-9660-9c439d3b6257",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-1:control",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7de6-b9b4-bb0fed1eea46",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-1"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      0.8,
+      -4.0
+     ],
+     [
+      0.8,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.935225Z",
+   "updated_at": "2026-10-15T06:38:09.935225Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7d35-98d9-8b879411612c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-0:control",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7e4d-a51e-23608ffab10d",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-0"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      -4.4,
+      -4.0
+     ],
+     [
+      -4.4,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.914302Z",
+   "updated_at": "2026-10-15T06:38:09.914302Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7cab-921d-edd3b84d7517",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-1:power",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-73f6-90bb-a2e01187cfad",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-1"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      20.8,
+      -4.0
+     ],
+     [
+      20.8,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.056315Z",
+   "updated_at": "2026-10-15T06:38:10.056315Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7c61-aff8-ea04b21fa74e",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-2:control",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7905-98cb-560d302e738c",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-2"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      146.0,
+      -4.0
+     ],
+     [
+      146.0,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.616809Z",
+   "updated_at": "2026-10-15T06:38:10.616809Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7c4b-990a-b806cea7ad13",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-0:control",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7a1b-a784-3337223e716f",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-0"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      95.6,
+      -4.0
+     ],
+     [
+      95.6,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.305433Z",
+   "updated_at": "2026-10-15T06:38:10.305433Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7c45-a446-dd27b2ba670a",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-5:power",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7087-b94e-44995e715837",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 18.27,
+   "route": {
+    "conduit_m": 14.4,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-5"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      22.85,
+      -4.0
+     ],
+     [
+      22.85,
+      6.05
+     ],
+     [
+      26.0,
+      6.05
+     ],
+     [
+      26.0,
+      7.25
+     ]
+    ],
+    "route_m": 14.4,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.140402Z",
+   "updated_at": "2026-10-15T06:38:10.140402Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7bcc-b4ee-e043470d56e2",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c6:PCU-0:export",
+   "from_functional_location_id": "01a201a0-1c80-70af-93e4-419dc3c79714",
+   "from_port": "",
+   "to_functional_location_id": "01a201a0-1c80-7417-a6f6-366f752cd06f",
+   "to_port": "tap",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 4.935,
+   "route": {
+    "conduit_m": 1.7,
+    "endpoints": [
+     "unit:bx0:by0:r0:c6:PCU-0",
+     "unit:bx0:by0:r0:c6:tap"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      125.2,
+      -5.7
+     ],
+     [
+      125.2,
+      -4.0
+     ]
+    ],
+    "route_m": 1.7,
+    "simulated": true,
+    "spec_id": "spec:pcu-export",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.552569Z",
+   "updated_at": "2026-10-15T06:38:10.552569Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7bcc-a0bd-324c4a49f879",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-4:power",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-749c-92f8-266a4e89de52",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 16.59,
+   "route": {
+    "conduit_m": 12.8,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-4"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      2.35,
+      -4.0
+     ],
+     [
+      2.35,
+      6.05
+     ],
+     [
+      0.8,
+      6.05
+     ],
+     [
+      0.8,
+      7.25
+     ]
+    ],
+    "route_m": 12.8,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.983897Z",
+   "updated_at": "2026-10-15T06:38:09.983897Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7b7b-b29a-17d1d9a74b3c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-5:power",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7f35-9cca-25a2b20d9961",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 18.27,
+   "route": {
+    "conduit_m": 14.4,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-5"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      2.85,
+      -4.0
+     ],
+     [
+      2.85,
+      6.05
+     ],
+     [
+      6.0,
+      6.05
+     ],
+     [
+      6.0,
+      7.25
+     ]
+    ],
+    "route_m": 14.4,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.003326Z",
+   "updated_at": "2026-10-15T06:38:10.003326Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7b73-bff7-5490f77b5a38",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:PCU-0:export",
+   "from_functional_location_id": "01a201a0-1c80-7481-a874-a6f225474bc6",
+   "from_port": "",
+   "to_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "to_port": "tap",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 4.935,
+   "route": {
+    "conduit_m": 1.7,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:PCU-0",
+     "unit:bx0:by0:r0:c0:tap"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      5.2,
+      -5.7
+     ],
+     [
+      5.2,
+      -4.0
+     ]
+    ],
+    "route_m": 1.7,
+    "simulated": true,
+    "spec_id": "spec:pcu-export",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.024626Z",
+   "updated_at": "2026-10-15T06:38:10.024626Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7b1c-b242-4f71d25b635c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-1:control",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-73f6-90bb-a2e01187cfad",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-1"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      20.8,
+      -4.0
+     ],
+     [
+      20.8,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.067504Z",
+   "updated_at": "2026-10-15T06:38:10.067504Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7afb-b2ae-6a96632e59bb",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-3:control",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7b61-ae10-a7452b62224d",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 16.853,
+   "route": {
+    "conduit_m": 13.05,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-3"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      97.4,
+      -4.0
+     ],
+     [
+      97.4,
+      6.05
+     ],
+     [
+      95.6,
+      6.05
+     ],
+     [
+      95.6,
+      7.25
+     ]
+    ],
+    "route_m": 13.05,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.365355Z",
+   "updated_at": "2026-10-15T06:38:10.365355Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7a81-8cbb-b1388135a947",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-4:power",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-725a-8332-519d00322501",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 16.59,
+   "route": {
+    "conduit_m": 12.8,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-4"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      142.35,
+      -4.0
+     ],
+     [
+      142.35,
+      6.05
+     ],
+     [
+      140.8,
+      6.05
+     ],
+     [
+      140.8,
+      7.25
+     ]
+    ],
+    "route_m": 12.8,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.645377Z",
+   "updated_at": "2026-10-15T06:38:10.645377Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7a33-bba7-1939a63c1fbb",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-3:power",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-72ef-9255-a70aeb787ad4",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 16.853,
+   "route": {
+    "conduit_m": 13.05,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-3"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      -2.6,
+      -4.0
+     ],
+     [
+      -2.6,
+      6.05
+     ],
+     [
+      -4.4,
+      6.05
+     ],
+     [
+      -4.4,
+      7.25
+     ]
+    ],
+    "route_m": 13.05,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.964516Z",
+   "updated_at": "2026-10-15T06:38:09.964516Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-793d-8ee1-fd044017cd08",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-5:power",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7ce9-8f2b-f813e8c9bd5d",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 18.27,
+   "route": {
+    "conduit_m": 14.4,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-5"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      142.85,
+      -4.0
+     ],
+     [
+      142.85,
+      6.05
+     ],
+     [
+      146.0,
+      6.05
+     ],
+     [
+      146.0,
+      7.25
+     ]
+    ],
+    "route_m": 14.4,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.666247Z",
+   "updated_at": "2026-10-15T06:38:10.666247Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-78df-84ca-6868eb65a3ec",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-0:power",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7727-9af5-a73b41b03255",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-0"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      135.6,
+      -4.0
+     ],
+     [
+      135.6,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.568778Z",
+   "updated_at": "2026-10-15T06:38:10.568778Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-78aa-901b-47894a5edf77",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:PCU-0:export",
+   "from_functional_location_id": "01a201a0-1c80-7e7c-9e54-c15d2086043c",
+   "from_port": "",
+   "to_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "to_port": "tap",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 4.935,
+   "route": {
+    "conduit_m": 1.7,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:PCU-0",
+     "unit:bx0:by0:r0:c5:tap"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      105.2,
+      -5.7
+     ],
+     [
+      105.2,
+      -4.0
+     ]
+    ],
+    "route_m": 1.7,
+    "simulated": true,
+    "spec_id": "spec:pcu-export",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.422444Z",
+   "updated_at": "2026-10-15T06:38:10.422444Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7897-abe9-28e7762aa59c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-5:control",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7efd-a183-224a5f3bfd2b",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 18.27,
+   "route": {
+    "conduit_m": 14.4,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-5"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      102.85,
+      -4.0
+     ],
+     [
+      102.85,
+      6.05
+     ],
+     [
+      106.0,
+      6.05
+     ],
+     [
+      106.0,
+      7.25
+     ]
+    ],
+    "route_m": 14.4,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.409674Z",
+   "updated_at": "2026-10-15T06:38:10.409674Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-786e-98aa-13ada925d838",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-1:control",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7b8d-966f-6c0e699e2df8",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-1"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      140.8,
+      -4.0
+     ],
+     [
+      140.8,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.598957Z",
+   "updated_at": "2026-10-15T06:38:10.598957Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-784d-9feb-39df67eca3ff",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-2:power",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7b42-90f1-8289a9a4b20b",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-2"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      106.0,
+      -4.0
+     ],
+     [
+      106.0,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.329684Z",
+   "updated_at": "2026-10-15T06:38:10.329684Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7831-8188-4e996f65f289",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-1:control",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7e80-be77-cc62529ce900",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-1"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      100.8,
+      -4.0
+     ],
+     [
+      100.8,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.321229Z",
+   "updated_at": "2026-10-15T06:38:10.321229Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-781f-a2f7-f363fecc6e29",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-4:control",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7ffe-8615-9bfcfe5fce35",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 16.59,
+   "route": {
+    "conduit_m": 12.8,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-4"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      22.35,
+      -4.0
+     ],
+     [
+      22.35,
+      6.05
+     ],
+     [
+      20.8,
+      6.05
+     ],
+     [
+      20.8,
+      7.25
+     ]
+    ],
+    "route_m": 12.8,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.133096Z",
+   "updated_at": "2026-10-15T06:38:10.133096Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7808-8606-4f82177be23c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:PCU-0:export",
+   "from_functional_location_id": "01a201a0-1c80-779b-b8a1-f928840fe75a",
+   "from_port": "",
+   "to_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "to_port": "tap",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 4.935,
+   "route": {
+    "conduit_m": 1.7,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:PCU-0",
+     "unit:bx0:by0:r0:c7:tap"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      145.2,
+      -5.7
+     ],
+     [
+      145.2,
+      -4.0
+     ]
+    ],
+    "route_m": 1.7,
+    "simulated": true,
+    "spec_id": "spec:pcu-export",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.689566Z",
+   "updated_at": "2026-10-15T06:38:10.689566Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7799-a55d-2733c3ed9d25",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-3:power",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7a49-a82c-71ffa577ed1a",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 16.853,
+   "route": {
+    "conduit_m": 13.05,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-3"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      137.4,
+      -4.0
+     ],
+     [
+      137.4,
+      6.05
+     ],
+     [
+      135.6,
+      6.05
+     ],
+     [
+      135.6,
+      7.25
+     ]
+    ],
+    "route_m": 13.05,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.626132Z",
+   "updated_at": "2026-10-15T06:38:10.626132Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-76fc-accb-841de1f5a8ff",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-5:control",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7087-b94e-44995e715837",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 18.27,
+   "route": {
+    "conduit_m": 14.4,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-5"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      22.85,
+      -4.0
+     ],
+     [
+      22.85,
+      6.05
+     ],
+     [
+      26.0,
+      6.05
+     ],
+     [
+      26.0,
+      7.25
+     ]
+    ],
+    "route_m": 14.4,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.151077Z",
+   "updated_at": "2026-10-15T06:38:10.151077Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-76d4-ad8a-d8641b320453",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-5:power",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7efd-a183-224a5f3bfd2b",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 18.27,
+   "route": {
+    "conduit_m": 14.4,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-5"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      102.85,
+      -4.0
+     ],
+     [
+      102.85,
+      6.05
+     ],
+     [
+      106.0,
+      6.05
+     ],
+     [
+      106.0,
+      7.25
+     ]
+    ],
+    "route_m": 14.4,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.400780Z",
+   "updated_at": "2026-10-15T06:38:10.400780Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-76bb-8e3e-ed8e2d86f022",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-4:power",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7deb-a13f-752146e227e6",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 16.59,
+   "route": {
+    "conduit_m": 12.8,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-4"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      102.35,
+      -4.0
+     ],
+     [
+      102.35,
+      6.05
+     ],
+     [
+      100.8,
+      6.05
+     ],
+     [
+      100.8,
+      7.25
+     ]
+    ],
+    "route_m": 12.8,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.374802Z",
+   "updated_at": "2026-10-15T06:38:10.374802Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7516-9276-e570c27264d8",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-3:power",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7b61-ae10-a7452b62224d",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 16.853,
+   "route": {
+    "conduit_m": 13.05,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-3"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      97.4,
+      -4.0
+     ],
+     [
+      97.4,
+      6.05
+     ],
+     [
+      95.6,
+      6.05
+     ],
+     [
+      95.6,
+      7.25
+     ]
+    ],
+    "route_m": 13.05,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.348781Z",
+   "updated_at": "2026-10-15T06:38:10.348781Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-74b4-93a8-70e1cb271788",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-4:power",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7ffe-8615-9bfcfe5fce35",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 16.59,
+   "route": {
+    "conduit_m": 12.8,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-4"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      22.35,
+      -4.0
+     ],
+     [
+      22.35,
+      6.05
+     ],
+     [
+      20.8,
+      6.05
+     ],
+     [
+      20.8,
+      7.25
+     ]
+    ],
+    "route_m": 12.8,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.122989Z",
+   "updated_at": "2026-10-15T06:38:10.122989Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7434-8d68-7690c7554437",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-2:power",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7905-98cb-560d302e738c",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-2"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      146.0,
+      -4.0
+     ],
+     [
+      146.0,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.608075Z",
+   "updated_at": "2026-10-15T06:38:10.608075Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7434-8ac8-d96e9ce53c8c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c4:PCU-0:export",
+   "from_functional_location_id": "01a201a0-1c80-7c21-a7c5-3b56221713b5",
+   "from_port": "",
+   "to_functional_location_id": "01a201a0-1c80-7c60-a146-d145b4880d80",
+   "to_port": "tap",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 4.935,
+   "route": {
+    "conduit_m": 1.7,
+    "endpoints": [
+     "unit:bx0:by0:r0:c4:PCU-0",
+     "unit:bx0:by0:r0:c4:tap"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      85.2,
+      -5.7
+     ],
+     [
+      85.2,
+      -4.0
+     ]
+    ],
+    "route_m": 1.7,
+    "simulated": true,
+    "spec_id": "spec:pcu-export",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.287064Z",
+   "updated_at": "2026-10-15T06:38:10.287064Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-73fb-aa9d-c53e05a4009d",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-1:power",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7e80-be77-cc62529ce900",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-1"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      100.8,
+      -4.0
+     ],
+     [
+      100.8,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.314919Z",
+   "updated_at": "2026-10-15T06:38:10.314919Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-73bf-a5b9-0fca03b73f95",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-0:control",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7310-a088-ca2c5b4c4d4c",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-0"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      15.6,
+      -4.0
+     ],
+     [
+      15.6,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.043862Z",
+   "updated_at": "2026-10-15T06:38:10.043862Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-73b0-b32c-ea86565bd7eb",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:block:bx0:by0:trunk",
+   "from_functional_location_id": "01a201a0-1c80-737b-be0b-bdcc21ba0139",
+   "from_port": "combiner",
+   "to_functional_location_id": "01a201a0-1c80-753d-b317-2b9ebc1b3437",
+   "to_port": "substation",
+   "cable_part_id": null,
+   "cable_class": "mv_power",
+   "length_m": 273.0,
+   "route": {
+    "conduit_m": 0.0,
+    "endpoints": [
+     "block:bx0:by0:combiner",
+     "site:substation"
+    ],
+    "family": "trunk",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      150.0,
+      67.5
+     ],
+     [
+      154.0,
+      67.5
+     ],
+     [
+      154.0,
+      152.5
+     ],
+     [
+      -14.0,
+      152.5
+     ]
+    ],
+    "route_m": 257.0,
+    "simulated": true,
+    "spec_id": "spec:block-trunk",
+    "spec_part_number": null,
+    "spec_pending": "Kevin Norman / Power Systems + NEI (collection)",
+    "terminations": 2,
+    "trench_codes": [
+     "trench:x154.0:0",
+     "trench:y67.5:0",
+     "trench:y152.5:0"
+    ]
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.720779Z",
+   "updated_at": "2026-10-15T06:38:10.720779Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7235-ba50-cb97b236d02f",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-2:control",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7418-a4e7-70aa96c8b738",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-2"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      26.0,
+      -4.0
+     ],
+     [
+      26.0,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.084482Z",
+   "updated_at": "2026-10-15T06:38:10.084482Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7229-bf07-0b4912fcc073",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-0:control",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7727-9af5-a73b41b03255",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-0"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      135.6,
+      -4.0
+     ],
+     [
+      135.6,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.580843Z",
+   "updated_at": "2026-10-15T06:38:10.580843Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-71f8-b2b1-4a2d7184f723",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c7:Hive-5:control",
+   "from_functional_location_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7ce9-8f2b-f813e8c9bd5d",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 18.27,
+   "route": {
+    "conduit_m": 14.4,
+    "endpoints": [
+     "unit:bx0:by0:r0:c7:tap",
+     "unit:bx0:by0:r0:c7:Hive-5"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      142.85,
+      -4.0
+     ],
+     [
+      142.85,
+      6.05
+     ],
+     [
+      146.0,
+      6.05
+     ],
+     [
+      146.0,
+      7.25
+     ]
+    ],
+    "route_m": 14.4,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.679543Z",
+   "updated_at": "2026-10-15T06:38:10.679543Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-719d-a4ea-c3f5f6b6547a",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-4:control",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7deb-a13f-752146e227e6",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 16.59,
+   "route": {
+    "conduit_m": 12.8,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-4"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      102.35,
+      -4.0
+     ],
+     [
+      102.35,
+      6.05
+     ],
+     [
+      100.8,
+      6.05
+     ],
+     [
+      100.8,
+      7.25
+     ]
+    ],
+    "route_m": 12.8,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.386309Z",
+   "updated_at": "2026-10-15T06:38:10.386309Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7194-9703-7a207feef70e",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-2:power",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7c04-9e33-c593561ec6f1",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-2"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      6.0,
+      -4.0
+     ],
+     [
+      6.0,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.944279Z",
+   "updated_at": "2026-10-15T06:38:09.944279Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7167-a523-5792a468d25b",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c5:Hive-2:control",
+   "from_functional_location_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7b42-90f1-8289a9a4b20b",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c5:Hive-2"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      106.0,
+      -4.0
+     ],
+     [
+      106.0,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.338473Z",
+   "updated_at": "2026-10-15T06:38:10.338473Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-714f-837f-5356f85cece5",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-5:control",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7f35-9cca-25a2b20d9961",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 18.27,
+   "route": {
+    "conduit_m": 14.4,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-5"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      2.85,
+      -4.0
+     ],
+     [
+      2.85,
+      6.05
+     ],
+     [
+      6.0,
+      6.05
+     ],
+     [
+      6.0,
+      7.25
+     ]
+    ],
+    "route_m": 14.4,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.016142Z",
+   "updated_at": "2026-10-15T06:38:10.016142Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7126-8630-e67a7d52b981",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c1:Hive-3:power",
+   "from_functional_location_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7588-b9ee-d055b4975138",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 16.853,
+   "route": {
+    "conduit_m": 13.05,
+    "endpoints": [
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c1:Hive-3"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      17.4,
+      -4.0
+     ],
+     [
+      17.4,
+      6.05
+     ],
+     [
+      15.6,
+      6.05
+     ],
+     [
+      15.6,
+      7.25
+     ]
+    ],
+    "route_m": 13.05,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.101638Z",
+   "updated_at": "2026-10-15T06:38:10.101638Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-70fe-96f6-22540f816f28",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-2:control",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7c04-9e33-c593561ec6f1",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-2"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      6.0,
+      -4.0
+     ],
+     [
+      6.0,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.953453Z",
+   "updated_at": "2026-10-15T06:38:09.953453Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-7094-88b5-ae29132d7ea5",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-3:control",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-72ef-9255-a70aeb787ad4",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 16.853,
+   "route": {
+    "conduit_m": 13.05,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-3"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      -2.6,
+      -4.0
+     ],
+     [
+      -2.6,
+      6.05
+     ],
+     [
+      -4.4,
+      6.05
+     ],
+     [
+      -4.4,
+      7.25
+     ]
+    ],
+    "route_m": 13.05,
+    "simulated": true,
+    "spec_id": "spec:hive-control",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.973320Z",
+   "updated_at": "2026-10-15T06:38:09.973320Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-703a-b681-5f5e5bd03ea4",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:block:bx0:by0:feeder:r0",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-737b-be0b-bdcc21ba0139",
+   "to_port": "combiner",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 229.005,
+   "route": {
+    "conduit_m": 0.0,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c1:tap",
+     "unit:bx0:by0:r0:c2:tap",
+     "unit:bx0:by0:r0:c3:tap",
+     "unit:bx0:by0:r0:c4:tap",
+     "unit:bx0:by0:r0:c5:tap",
+     "unit:bx0:by0:r0:c6:tap",
+     "unit:bx0:by0:r0:c7:tap",
+     "block:bx0:by0:combiner"
+    ],
+    "family": "feeder",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      6.4,
+      -4.0
+     ],
+     [
+      26.4,
+      -4.0
+     ],
+     [
+      46.4,
+      -4.0
+     ],
+     [
+      66.4,
+      -4.0
+     ],
+     [
+      86.4,
+      -4.0
+     ],
+     [
+      106.4,
+      -4.0
+     ],
+     [
+      126.4,
+      -4.0
+     ],
+     [
+      146.4,
+      -4.0
+     ],
+     [
+      150.0,
+      -4.0
+     ],
+     [
+      150.0,
+      67.5
+     ]
+    ],
+    "route_m": 215.1,
+    "simulated": true,
+    "spec_id": "spec:row-feeder",
+    "spec_part_number": null,
+    "spec_pending": "Kevin Norman / Power Systems + NEI (collection)",
+    "terminations": 9,
+    "trench_codes": [
+     "trench:x150.0:0",
+     "trench:y-4.0:0"
+    ]
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:10.697581Z",
+   "updated_at": "2026-10-15T06:38:10.697581Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a201a0-1c80-702f-8cfd-04d699a9f437",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "run:unit:bx0:by0:r0:c0:Hive-0:power",
+   "from_functional_location_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "from_port": "tap",
+   "to_functional_location_id": "01a201a0-1c80-7e4d-a51e-23608ffab10d",
+   "to_port": "",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 8.138,
+   "route": {
+    "conduit_m": 4.75,
+    "endpoints": [
+     "unit:bx0:by0:r0:c0:tap",
+     "unit:bx0:by0:r0:c0:Hive-0"
+    ],
+    "family": "intra_unit",
+    "frame": "IS-Deployment field frame (20 m pitch), metres",
+    "polyline_m": [
+     [
+      -4.4,
+      -4.0
+     ],
+     [
+      -4.4,
+      0.75
+     ]
+    ],
+    "route_m": 4.75,
+    "simulated": true,
+    "spec_id": "spec:hive-power",
+    "spec_part_number": null,
+    "spec_pending": "Ines Radovanovic-Rivas (unit terminations)",
+    "terminations": 2,
+    "trench_codes": []
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "mideast-deployment-sim",
+   "created_at": "2026-10-15T06:38:09.904383Z",
+   "updated_at": "2026-10-15T06:38:09.904383Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7ffc-a7da-a7254b4d40b3",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-M02:aux",
+   "from_functional_location_id": "01a13cdb-cc00-734a-a500-edf9ec14e826",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-71ee-8d9f-795b25dd89f8",
+   "to_port": "aux_in",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 13.12,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-M02:aux",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.681216Z",
+   "updated_at": "2026-10-15T14:34:06.681216Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7f9c-ae9d-8ae33d2f80b5",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-M02:pe",
+   "from_functional_location_id": "01a13cdb-cc00-71ee-8d9f-795b25dd89f8",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 25.2,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-M02:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.702706Z",
+   "updated_at": "2026-10-15T14:34:06.702706Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7f84-9d8d-37e095380b0e",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-CSW:pwr",
+   "from_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "from_port": "p2_aux",
+   "to_functional_location_id": "01a13cdb-cc00-784f-889d-cc618216979e",
+   "to_port": "pwr",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 7.35,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-CSW:pwr",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.600038Z",
+   "updated_at": "2026-10-15T14:34:06.600038Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7f4e-8c8a-9166dcb1ce96",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-CSW:pe",
+   "from_functional_location_id": "01a13cdb-cc00-784f-889d-cc618216979e",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 11.55,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-CSW:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.592410Z",
+   "updated_at": "2026-10-15T14:34:06.592410Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7ee6-a4dc-08ad9b3b4f52",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-XFMR:pe",
+   "from_functional_location_id": "01a13cdb-cc00-78bd-9466-066074a764cf",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7f87-ae22-4d87886c8540",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 13.65,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-ring"
+    ],
+    "trenches": {
+     "trench:B01-ring": "B01 ring / collection trench"
+    },
+    "wiring_connection": "c:B01-XFMR:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.201425Z",
+   "updated_at": "2026-10-15T14:34:07.201425Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7ede-8f48-05306239b421",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-POI:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7e91-8cab-064bd4dd2a3e",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7147-a8dc-9d2eb47f5632",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 24.15,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-POI:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.296426Z",
+   "updated_at": "2026-10-15T14:34:07.296426Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7e7a-8f33-ab1ab504d079",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-ACC:in",
+   "from_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "from_port": "p2_aux",
+   "to_functional_location_id": "01a13cdb-cc00-7278-a863-b647bcbaa458",
+   "to_port": "in",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 48.83,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2",
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench",
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-ACC:in",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.746375Z",
+   "updated_at": "2026-10-15T14:34:06.746375Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7e4b-b2bf-d0294a12d7eb",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-DCC:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7d23-8138-21fb77b4774b",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 23.62,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-DCC:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.648478Z",
+   "updated_at": "2026-10-15T14:34:06.648478Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7d71-bb5f-18b815381110",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-DCC:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7b30-8dbd-078c0e0733b1",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 45.68,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-DCC:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.765262Z",
+   "updated_at": "2026-10-15T14:34:06.765262Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7d33-9bfd-54fbc4b829db",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-NSW:pwr",
+   "from_functional_location_id": "01a13cdb-cc00-734a-a500-edf9ec14e826",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-7786-96c9-e6eef351d0af",
+   "to_port": "pwr",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 6.3,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-NSW:pwr",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.740643Z",
+   "updated_at": "2026-10-15T14:34:06.740643Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7d09-b74c-4cdb6abdf62d",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-EB:dc",
+   "from_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "from_port": "p3_buffer",
+   "to_functional_location_id": "01a13cdb-cc00-7781-b798-4a1aad843dc5",
+   "to_port": "dc",
+   "cable_part_id": null,
+   "cable_class": "dc_power",
+   "length_m": 9.45,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_dc",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:dc-800-feeder",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-EB:dc",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.609248Z",
+   "updated_at": "2026-10-15T14:34:06.609248Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7cf6-a1b4-af2266158e75",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-M01:aux",
+   "from_functional_location_id": "01a13cdb-cc00-7278-a863-b647bcbaa458",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-71ab-ba55-8628dcac443a",
+   "to_port": "aux_in",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 18.38,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-M01:aux",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.771699Z",
+   "updated_at": "2026-10-15T14:34:06.771699Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7ce0-bc95-1e8a531ce8a9",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-M01:net",
+   "from_functional_location_id": "01a13cdb-cc00-71ab-ba55-8628dcac443a",
+   "from_port": "net",
+   "to_functional_location_id": "01a13cdb-cc00-7001-aeb7-d5ec94ba653f",
+   "to_port": "access",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 21.53,
+   "route": {
+    "carries": [
+     "ot-modules"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-M01:net",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.783085Z",
+   "updated_at": "2026-10-15T14:34:06.783085Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7cbd-9b83-8d7726ac3bb7",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-ACC:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7278-a863-b647bcbaa458",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 48.83,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-ACC:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.752266Z",
+   "updated_at": "2026-10-15T14:34:06.752266Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7c66-8ce1-4116d9fdbd9f",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-M01:dc",
+   "from_functional_location_id": "01a13cdb-cc00-71ab-ba55-8628dcac443a",
+   "from_port": "dc_out",
+   "to_functional_location_id": "01a13cdb-cc00-7b30-8dbd-078c0e0733b1",
+   "to_port": "in",
+   "cable_part_id": null,
+   "cable_class": "dc_power",
+   "length_m": 15.23,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_dc",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:p3-dc-800",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-M01:dc",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.777315Z",
+   "updated_at": "2026-10-15T14:34:06.777315Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7c40-88aa-95860d08e445",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-GW:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7e9d-a383-1bfd5351e3f8",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7147-a8dc-9d2eb47f5632",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 34.65,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-GW:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.237859Z",
+   "updated_at": "2026-10-15T14:34:07.237859Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7b6f-b8a6-25e42468eb23",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-GW:lan",
+   "from_functional_location_id": "01a13cdb-cc00-7e9d-a383-1bfd5351e3f8",
+   "from_port": "lan",
+   "to_functional_location_id": "01a13cdb-cc00-7dbb-8056-d68bc159abf5",
+   "to_port": "wan",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 13.65,
+   "route": {
+    "carries": [
+     "wan"
+    ],
+    "length_source_status": "illustrative",
+    "mapping_note": "copper ethernet (spec:cu-eth) recorded as control: no copper-network class",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:cu-eth",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-GW:lan",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.231999Z",
+   "updated_at": "2026-10-15T14:34:07.231999Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7b1b-a6e5-d7ed24a48e42",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-M01:aux",
+   "from_functional_location_id": "01a13cdb-cc00-734a-a500-edf9ec14e826",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-7dbf-8bcf-5d26b014f1b1",
+   "to_port": "aux_in",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 18.38,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-M01:aux",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.654852Z",
+   "updated_at": "2026-10-15T14:34:06.654852Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7ad1-a4b4-636e93094a25",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-POI:ACC",
+   "from_functional_location_id": "01a13cdb-cc00-7e91-8cab-064bd4dd2a3e",
+   "from_port": "aux",
+   "to_functional_location_id": "01a13cdb-cc00-704b-92b0-dd273aca8dd0",
+   "to_port": "in",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 24.15,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-POI:ACC",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.278451Z",
+   "updated_at": "2026-10-15T14:34:07.278451Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7a68-b9a5-e270acf05302",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01:ring0",
+   "from_functional_location_id": "01a13cdb-cc00-784f-889d-cc618216979e",
+   "from_port": "ring_b",
+   "to_functional_location_id": "01a13cdb-cc00-7786-96c9-e6eef351d0af",
+   "to_port": "ring_a",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 25.73,
+   "route": {
+    "carries": [
+     "ot-modules",
+     "ot-power"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "ring": "B01-SB01-ring",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01:ring0",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.881903Z",
+   "updated_at": "2026-10-15T14:34:06.881903Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7a10-9d61-e2ba78da2c09",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-IPC:pwr",
+   "from_functional_location_id": "01a13cdb-cc00-704b-92b0-dd273aca8dd0",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-7c0e-a4bf-d862db136766",
+   "to_port": "pwr",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 24.15,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-IPC:pwr",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.261391Z",
+   "updated_at": "2026-10-15T14:34:07.261391Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-79e8-9fbf-4a6c6cb3e71c",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-DCC:out",
+   "from_functional_location_id": "01a13cdb-cc00-7b30-8dbd-078c0e0733b1",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "to_port": "p1_dc",
+   "cable_part_id": null,
+   "cable_class": "dc_power",
+   "length_m": 45.68,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_dc",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:dc-800-feeder",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2",
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench",
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-DCC:out",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.758482Z",
+   "updated_at": "2026-10-15T14:34:06.758482Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-79df-bad2-6ac1aaf91f00",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-M02:net",
+   "from_functional_location_id": "01a13cdb-cc00-71ee-8d9f-795b25dd89f8",
+   "from_port": "net",
+   "to_functional_location_id": "01a13cdb-cc00-7786-96c9-e6eef351d0af",
+   "to_port": "access",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 16.28,
+   "route": {
+    "carries": [
+     "ot-modules"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-M02:net",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.693139Z",
+   "updated_at": "2026-10-15T14:34:06.693139Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7968-926d-2d160b84b715",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-EB:net",
+   "from_functional_location_id": "01a13cdb-cc00-7781-b798-4a1aad843dc5",
+   "from_port": "net",
+   "to_functional_location_id": "01a13cdb-cc00-784f-889d-cc618216979e",
+   "to_port": "access",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 13.65,
+   "route": {
+    "carries": [
+     "ot-power"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-EB:net",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.616602Z",
+   "updated_at": "2026-10-15T14:34:06.616602Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7950-95dd-4da6267e96d9",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-L3:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7dbb-8056-d68bc159abf5",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7147-a8dc-9d2eb47f5632",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 34.65,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-L3:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.266785Z",
+   "updated_at": "2026-10-15T14:34:07.266785Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-794f-8f56-27e0a6213d54",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-GW:pwr",
+   "from_functional_location_id": "01a13cdb-cc00-704b-92b0-dd273aca8dd0",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-7e9d-a383-1bfd5351e3f8",
+   "to_port": "pwr",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 24.15,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-GW:pwr",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.243819Z",
+   "updated_at": "2026-10-15T14:34:07.243819Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7916-85a7-47f7ab2f6e19",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-M01:dc",
+   "from_functional_location_id": "01a13cdb-cc00-7dbf-8bcf-5d26b014f1b1",
+   "from_port": "dc_out",
+   "to_functional_location_id": "01a13cdb-cc00-7d23-8138-21fb77b4774b",
+   "to_port": "in",
+   "cable_part_id": null,
+   "cable_class": "dc_power",
+   "length_m": 15.23,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_dc",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:p3-dc-800",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-M01:dc",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.661325Z",
+   "updated_at": "2026-10-15T14:34:06.661325Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-78ea-95fe-84d4e868aa75",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-NSW:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7786-96c9-e6eef351d0af",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 29.93,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-NSW:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.734422Z",
+   "updated_at": "2026-10-15T14:34:06.734422Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-78e9-955b-8603be7a104c",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01:ring0",
+   "from_functional_location_id": "01a13cdb-cc00-7dbb-8056-d68bc159abf5",
+   "from_port": "ring",
+   "to_functional_location_id": "01a13cdb-cc00-784f-889d-cc618216979e",
+   "to_port": "up_a",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 70.35,
+   "route": {
+    "carries": [
+     "ot-modules",
+     "ot-power"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "ring": "B01-ring",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-ring"
+    ],
+    "trenches": {
+     "trench:B01-ring": "B01 ring / collection trench"
+    },
+    "wiring_connection": "c:B01:ring0",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.208679Z",
+   "updated_at": "2026-10-15T14:34:07.208679Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-78b5-a8b5-9378704e9a5f",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-M02:dc",
+   "from_functional_location_id": "01a13cdb-cc00-7c2c-b2f2-9b9aace26e47",
+   "from_port": "dc_out",
+   "to_functional_location_id": "01a13cdb-cc00-7b30-8dbd-078c0e0733b1",
+   "to_port": "in",
+   "cable_part_id": null,
+   "cable_class": "dc_power",
+   "length_m": 9.97,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_dc",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:p3-dc-800",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-M02:dc",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.802088Z",
+   "updated_at": "2026-10-15T14:34:06.802088Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-78ae-a358-09b64723cb94",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-L3:pwr",
+   "from_functional_location_id": "01a13cdb-cc00-704b-92b0-dd273aca8dd0",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-7dbb-8056-d68bc159abf5",
+   "to_port": "pwr",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 34.65,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-L3:pwr",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.272275Z",
+   "updated_at": "2026-10-15T14:34:07.272275Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-77fa-ab67-a34a414d845d",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-ACC:in",
+   "from_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "from_port": "p2_aux",
+   "to_functional_location_id": "01a13cdb-cc00-734a-a500-edf9ec14e826",
+   "to_port": "in",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 26.78,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1",
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench",
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-ACC:in",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.630329Z",
+   "updated_at": "2026-10-15T14:34:06.630329Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7719-9105-b3e5f4531e22",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-ACC:pe",
+   "from_functional_location_id": "01a13cdb-cc00-704b-92b0-dd273aca8dd0",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7147-a8dc-9d2eb47f5632",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 13.65,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-ACC:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.226102Z",
+   "updated_at": "2026-10-15T14:34:07.226102Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-76b7-81ff-8313ce024e39",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-GG:site",
+   "from_functional_location_id": "01a13cdb-cc00-7f87-ae22-4d87886c8540",
+   "from_port": "bond",
+   "to_functional_location_id": "01a13cdb-cc00-7147-a8dc-9d2eb47f5632",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 66.15,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-ring",
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:B01-ring": "B01 ring / collection trench",
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:B01-GG:site",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.580460Z",
+   "updated_at": "2026-10-15T14:34:06.580460Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7660-b20a-8a0b12f2f9e0",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-PR:net",
+   "from_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "from_port": "net",
+   "to_functional_location_id": "01a13cdb-cc00-784f-889d-cc618216979e",
+   "to_port": "access",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 7.35,
+   "route": {
+    "carries": [
+     "ot-power"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-PR:net",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.870199Z",
+   "updated_at": "2026-10-15T14:34:06.870199Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7625-92ba-ba7d0bb2e885",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-POI:GRID",
+   "from_functional_location_id": "01a13cdb-cc00-7e91-8cab-064bd4dd2a3e",
+   "from_port": "grid",
+   "to_functional_location_id": "01a13cdb-cc00-7cac-be51-9e184712bc3e",
+   "to_port": "poi",
+   "cable_part_id": null,
+   "cable_class": "mv_power",
+   "length_m": 24.15,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:mv",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-POI:GRID",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.284963Z",
+   "updated_at": "2026-10-15T14:34:07.284963Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-75ff-839e-be7d7f9c2a46",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-GG:block",
+   "from_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "from_port": "bond",
+   "to_functional_location_id": "01a13cdb-cc00-7f87-ae22-4d87886c8540",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 17.85,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main",
+     "X04R1-trench:B01-ring"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench",
+     "trench:B01-ring": "B01 ring / collection trench"
+    },
+    "wiring_connection": "c:B01-SB01-GG:block",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.864415Z",
+   "updated_at": "2026-10-15T14:34:06.864415Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-75e2-89be-6a996193bdb4",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-M01:net",
+   "from_functional_location_id": "01a13cdb-cc00-7dbf-8bcf-5d26b014f1b1",
+   "from_port": "net",
+   "to_functional_location_id": "01a13cdb-cc00-7786-96c9-e6eef351d0af",
+   "to_port": "access",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 21.53,
+   "route": {
+    "carries": [
+     "ot-modules"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-M01:net",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.667458Z",
+   "updated_at": "2026-10-15T14:34:06.667458Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-75b7-8e6e-547457c5b5b0",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-POI:net",
+   "from_functional_location_id": "01a13cdb-cc00-7e91-8cab-064bd4dd2a3e",
+   "from_port": "net",
+   "to_functional_location_id": "01a13cdb-cc00-7dbb-8056-d68bc159abf5",
+   "to_port": "lan",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 55.65,
+   "route": {
+    "carries": [
+     "ot-power"
+    ],
+    "length_source_status": "illustrative",
+    "mapping_note": "copper ethernet (spec:cu-eth) recorded as control: no copper-network class",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:cu-eth",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-POI:net",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.290552Z",
+   "updated_at": "2026-10-15T14:34:07.290552Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-75a5-81a8-52f089c5ba44",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-XFMR:hv",
+   "from_functional_location_id": "01a13cdb-cc00-78bd-9466-066074a764cf",
+   "from_port": "hv",
+   "to_functional_location_id": "01a13cdb-cc00-7e91-8cab-064bd4dd2a3e",
+   "to_port": "line",
+   "cable_part_id": null,
+   "cable_class": "mv_power",
+   "length_m": 87.15,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:mv",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-ring",
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:B01-ring": "B01 ring / collection trench",
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:B01-XFMR:hv",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.195423Z",
+   "updated_at": "2026-10-15T14:34:07.195423Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7559-801a-043f4b4b1ee1",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-M02:dc",
+   "from_functional_location_id": "01a13cdb-cc00-71ee-8d9f-795b25dd89f8",
+   "from_port": "dc_out",
+   "to_functional_location_id": "01a13cdb-cc00-7d23-8138-21fb77b4774b",
+   "to_port": "in",
+   "cable_part_id": null,
+   "cable_class": "dc_power",
+   "length_m": 9.97,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_dc",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:p3-dc-800",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-M02:dc",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.687256Z",
+   "updated_at": "2026-10-15T14:34:06.687256Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-74d1-8f6f-5350bc67d721",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-IPC:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7c0e-a4bf-d862db136766",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7147-a8dc-9d2eb47f5632",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 24.15,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-IPC:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.255333Z",
+   "updated_at": "2026-10-15T14:34:07.255333Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7472-8e8a-f8f7cfd29951",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-M01:pe",
+   "from_functional_location_id": "01a13cdb-cc00-71ab-ba55-8628dcac443a",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 42.0,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-M01:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.789173Z",
+   "updated_at": "2026-10-15T14:34:06.789173Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7445-b075-f62a0743f4e7",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-M01:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7dbf-8bcf-5d26b014f1b1",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 19.95,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-M01:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.673601Z",
+   "updated_at": "2026-10-15T14:34:06.673601Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-73ea-9db9-8dac60e0bb0e",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:SITE-IPC:net",
+   "from_functional_location_id": "01a13cdb-cc00-7c0e-a4bf-d862db136766",
+   "from_port": "net",
+   "to_functional_location_id": "01a13cdb-cc00-7dbb-8056-d68bc159abf5",
+   "to_port": "lan",
+   "cable_part_id": null,
+   "cable_class": "control",
+   "length_m": 13.65,
+   "route": {
+    "carries": [
+     "ems"
+    ],
+    "length_source_status": "illustrative",
+    "mapping_note": "copper ethernet (spec:cu-eth) recorded as control: no copper-network class",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:cu-eth",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:site"
+    ],
+    "trenches": {
+     "trench:site": "Site equipment trench"
+    },
+    "wiring_connection": "c:SITE-IPC:net",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.249487Z",
+   "updated_at": "2026-10-15T14:34:07.249487Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-73c0-a10f-92abe54cf37a",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-ACC:pe",
+   "from_functional_location_id": "01a13cdb-cc00-734a-a500-edf9ec14e826",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 26.78,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-ACC:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.636803Z",
+   "updated_at": "2026-10-15T14:34:06.636803Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7335-a6a2-7af71958610a",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-EB:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7781-b798-4a1aad843dc5",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 9.45,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-EB:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.623234Z",
+   "updated_at": "2026-10-15T14:34:06.623234Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-72fe-83f7-2bb6bbe5161b",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-M02:aux",
+   "from_functional_location_id": "01a13cdb-cc00-7278-a863-b647bcbaa458",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-7c2c-b2f2-9b9aace26e47",
+   "to_port": "aux_in",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 13.12,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-M02:aux",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.796062Z",
+   "updated_at": "2026-10-15T14:34:06.796062Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-72d4-8e31-4ff77584e861",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01:ring1",
+   "from_functional_location_id": "01a13cdb-cc00-7786-96c9-e6eef351d0af",
+   "from_port": "ring_b",
+   "to_functional_location_id": "01a13cdb-cc00-7001-aeb7-d5ec94ba653f",
+   "to_port": "ring_a",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 25.2,
+   "route": {
+    "carries": [
+     "ot-modules",
+     "ot-power"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "ring": "B01-SB01-ring",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01:ring1",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.887641Z",
+   "updated_at": "2026-10-15T14:34:06.887641Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7285-890e-5b7c6bad0006",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G1-DCC:out",
+   "from_functional_location_id": "01a13cdb-cc00-7d23-8138-21fb77b4774b",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "to_port": "p1_dc",
+   "cable_part_id": null,
+   "cable_class": "dc_power",
+   "length_m": 23.62,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_dc",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:dc-800-feeder",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G1",
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G1": "B01-SB01-G1 module trench",
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-G1-DCC:out",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.642588Z",
+   "updated_at": "2026-10-15T14:34:06.642588Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7225-a5fb-2ec59cf9784a",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-M02:net",
+   "from_functional_location_id": "01a13cdb-cc00-7c2c-b2f2-9b9aace26e47",
+   "from_port": "net",
+   "to_functional_location_id": "01a13cdb-cc00-7001-aeb7-d5ec94ba653f",
+   "to_port": "access",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 16.28,
+   "route": {
+    "carries": [
+     "ot-modules"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-M02:net",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.808250Z",
+   "updated_at": "2026-10-15T14:34:06.808250Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-713c-b200-e0fee542c373",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-PR:pe",
+   "from_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 15.75,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01-PR:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.875780Z",
+   "updated_at": "2026-10-15T14:34:06.875780Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-70cd-b7aa-86ca62bc7655",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-NSW:pwr",
+   "from_functional_location_id": "01a13cdb-cc00-7278-a863-b647bcbaa458",
+   "from_port": "out",
+   "to_functional_location_id": "01a13cdb-cc00-7001-aeb7-d5ec94ba653f",
+   "to_port": "pwr",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 6.3,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:aux-480",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-NSW:pwr",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.857681Z",
+   "updated_at": "2026-10-15T14:34:06.857681Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-70c3-89bd-7ced12084553",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-M02:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7c2c-b2f2-9b9aace26e47",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 47.25,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-M02:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.815128Z",
+   "updated_at": "2026-10-15T14:34:06.815128Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-70aa-8016-32592b89b201",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-net:B01-acbus:B01-SB01-PR",
+   "from_functional_location_id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "from_port": "p4_ac",
+   "to_functional_location_id": "01a13cdb-cc00-78bd-9466-066074a764cf",
+   "to_port": "lv",
+   "cable_part_id": null,
+   "cable_class": "lv_power",
+   "length_m": 17.85,
+   "route": {
+    "length_source_status": "illustrative",
+    "note": "member of bus B01-acbus (B01 AC collection bus)",
+    "plane": "power_ac",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": null,
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [],
+    "trenches": {},
+    "wiring_connection": "net:B01-acbus:B01-SB01-PR",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:07.305230Z",
+   "updated_at": "2026-10-15T14:34:07.305230Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-705c-8cb3-eaf8b6f2e748",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01-G2-NSW:pe",
+   "from_functional_location_id": "01a13cdb-cc00-7001-aeb7-d5ec94ba653f",
+   "from_port": "pe",
+   "to_functional_location_id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "to_port": "bond",
+   "cable_part_id": null,
+   "cable_class": "ground",
+   "length_m": 51.98,
+   "route": {
+    "length_source_status": "illustrative",
+    "plane": "ground",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:gnd-bond",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-G2"
+    ],
+    "trenches": {
+     "trench:B01-SB01-G2": "B01-SB01-G2 module trench"
+    },
+    "wiring_connection": "c:B01-SB01-G2-NSW:pe",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.848466Z",
+   "updated_at": "2026-10-15T14:34:06.848466Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  },
+  {
+   "id": "01a13cdb-cc00-7052-92b6-077e61c5b38b",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-c:B01-SB01:ring2",
+   "from_functional_location_id": "01a13cdb-cc00-7001-aeb7-d5ec94ba653f",
+   "from_port": "ring_b",
+   "to_functional_location_id": "01a13cdb-cc00-784f-889d-cc618216979e",
+   "to_port": "ring_a",
+   "cable_part_id": null,
+   "cable_class": "fibre",
+   "length_m": 47.77,
+   "route": {
+    "carries": [
+     "ot-modules",
+     "ot-power"
+    ],
+    "length_source_status": "illustrative",
+    "plane": "network",
+    "ring": "B01-SB01-ring",
+    "scenario": "wiring-bench/X04R1",
+    "simulated": true,
+    "spec_id": "spec:fibre-sm",
+    "spec_pending": "cable specs unresolved (illustrative wiring-as-code model)",
+    "trench_codes": [
+     "X04R1-trench:B01-SB01-main"
+    ],
+    "trenches": {
+     "trench:B01-SB01-main": "B01-SB01 combiner/router trench"
+    },
+    "wiring_connection": "c:B01-SB01:ring2",
+    "wiring_hash": "sha256:c15394ad5978311184a23a53e8c7197fcebfdae8a25c3d315cdcb90f22a6d11d"
+   },
+   "source_status": "illustrative",
+   "status": "planned",
+   "lot_id": null,
+   "test_blob_id": null,
+   "scenario": "wiring-bench/X04R1",
+   "created_at": "2026-10-15T14:34:06.894005Z",
+   "updated_at": "2026-10-15T14:34:06.894005Z",
+   "person_id": "01a13d9c-7582-766b-853a-a4655808c1e0",
+   "agent_id": "01a13d9f-569c-7e5a-bfab-b11ec7c75132"
+  }
+ ],
+ "functional_locations": [
+  {
+   "id": "01a201a0-1c80-7ffe-8615-9bfcfe5fce35",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C1/HIVE-5",
+   "name": "HIVE-5 position of B00-R0-C1",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.402857Z",
+   "updated_at": "2026-10-15T03:50:24.402857Z"
+  },
+  {
+   "id": "01a201a0-1c80-7f35-9cca-25a2b20d9961",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C0/HIVE-6",
+   "name": "HIVE-6 position of B00-R0-C0",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.367093Z",
+   "updated_at": "2026-10-15T03:50:24.367093Z"
+  },
+  {
+   "id": "01a201a0-1c80-7efd-a183-224a5f3bfd2b",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C5/HIVE-6",
+   "name": "HIVE-6 position of B00-R0-C5",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.485524Z",
+   "updated_at": "2026-10-15T03:50:24.485524Z"
+  },
+  {
+   "id": "01a201a0-1c80-7e80-be77-cc62529ce900",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C5/HIVE-2",
+   "name": "HIVE-2 position of B00-R0-C5",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.468516Z",
+   "updated_at": "2026-10-15T03:50:24.468516Z"
+  },
+  {
+   "id": "01a201a0-1c80-7e7c-9e54-c15d2086043c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C5/PCU",
+   "name": "PCU position of B00-R0-C5",
+   "kind": "pcu",
+   "parent_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.459972Z",
+   "updated_at": "2026-10-15T03:50:24.459972Z"
+  },
+  {
+   "id": "01a201a0-1c80-7e4d-a51e-23608ffab10d",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C0/HIVE-1",
+   "name": "HIVE-1 position of B00-R0-C0",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.344658Z",
+   "updated_at": "2026-10-15T03:50:24.344658Z"
+  },
+  {
+   "id": "01a201a0-1c80-7deb-a13f-752146e227e6",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C5/HIVE-5",
+   "name": "HIVE-5 position of B00-R0-C5",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.481232Z",
+   "updated_at": "2026-10-15T03:50:24.481232Z"
+  },
+  {
+   "id": "01a201a0-1c80-7de6-b9b4-bb0fed1eea46",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C0/HIVE-2",
+   "name": "HIVE-2 position of B00-R0-C0",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.349386Z",
+   "updated_at": "2026-10-15T03:50:24.349386Z"
+  },
+  {
+   "id": "01a201a0-1c80-7ce9-8f2b-f813e8c9bd5d",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C7/HIVE-6",
+   "name": "HIVE-6 position of B00-R0-C7",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.563728Z",
+   "updated_at": "2026-10-15T03:50:24.563728Z"
+  },
+  {
+   "id": "01a201a0-1c80-7cba-b97d-b8bf1af1e189",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0",
+   "name": "Row B00-R0",
+   "kind": "row",
+   "parent_id": "01a201a0-1c80-737b-be0b-bdcc21ba0139",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.324786Z",
+   "updated_at": "2026-10-15T03:50:24.324786Z"
+  },
+  {
+   "id": "01a201a0-1c80-7c60-a146-d145b4880d80",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C4",
+   "name": "P3 slot B00-R0-C4 (unit:bx0:by0:r0:c4)",
+   "kind": "slot",
+   "parent_id": "01a201a0-1c80-7cba-b97d-b8bf1af1e189",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T03:50:24.411348Z",
+   "updated_at": "2026-10-15T06:38:10.752489Z"
+  },
+  {
+   "id": "01a201a0-1c80-7c21-a7c5-3b56221713b5",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C4/PCU",
+   "name": "PCU position of B00-R0-C4",
+   "kind": "pcu",
+   "parent_id": "01a201a0-1c80-7c60-a146-d145b4880d80",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.419868Z",
+   "updated_at": "2026-10-15T03:50:24.419868Z"
+  },
+  {
+   "id": "01a201a0-1c80-7c04-9e33-c593561ec6f1",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C0/HIVE-3",
+   "name": "HIVE-3 position of B00-R0-C0",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.353680Z",
+   "updated_at": "2026-10-15T03:50:24.353680Z"
+  },
+  {
+   "id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C0",
+   "name": "P3 slot B00-R0-C0 (unit:bx0:by0:r0:c0)",
+   "kind": "slot",
+   "parent_id": "01a201a0-1c80-7cba-b97d-b8bf1af1e189",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T03:50:24.330895Z",
+   "updated_at": "2026-10-15T06:38:10.731927Z"
+  },
+  {
+   "id": "01a201a0-1c80-7b8d-966f-6c0e699e2df8",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C7/HIVE-2",
+   "name": "HIVE-2 position of B00-R0-C7",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.546105Z",
+   "updated_at": "2026-10-15T03:50:24.546105Z"
+  },
+  {
+   "id": "01a201a0-1c80-7b61-ae10-a7452b62224d",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C5/HIVE-4",
+   "name": "HIVE-4 position of B00-R0-C5",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.476864Z",
+   "updated_at": "2026-10-15T03:50:24.476864Z"
+  },
+  {
+   "id": "01a201a0-1c80-7b42-90f1-8289a9a4b20b",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C5/HIVE-3",
+   "name": "HIVE-3 position of B00-R0-C5",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.472571Z",
+   "updated_at": "2026-10-15T03:50:24.472571Z"
+  },
+  {
+   "id": "01a201a0-1c80-7a49-a82c-71ffa577ed1a",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C7/HIVE-4",
+   "name": "HIVE-4 position of B00-R0-C7",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.554941Z",
+   "updated_at": "2026-10-15T03:50:24.554941Z"
+  },
+  {
+   "id": "01a201a0-1c80-7a1b-a784-3337223e716f",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C5/HIVE-1",
+   "name": "HIVE-1 position of B00-R0-C5",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.464374Z",
+   "updated_at": "2026-10-15T03:50:24.464374Z"
+  },
+  {
+   "id": "01a201a0-1c80-7905-98cb-560d302e738c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C7/HIVE-3",
+   "name": "HIVE-3 position of B00-R0-C7",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.550423Z",
+   "updated_at": "2026-10-15T03:50:24.550423Z"
+  },
+  {
+   "id": "01a201a0-1c80-779b-b8a1-f928840fe75a",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C7/PCU",
+   "name": "PCU position of B00-R0-C7",
+   "kind": "pcu",
+   "parent_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.537204Z",
+   "updated_at": "2026-10-15T03:50:24.537204Z"
+  },
+  {
+   "id": "01a201a0-1c80-7727-9af5-a73b41b03255",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C7/HIVE-1",
+   "name": "HIVE-1 position of B00-R0-C7",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.541683Z",
+   "updated_at": "2026-10-15T03:50:24.541683Z"
+  },
+  {
+   "id": "01a201a0-1c80-7588-b9ee-d055b4975138",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C1/HIVE-4",
+   "name": "HIVE-4 position of B00-R0-C1",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.398720Z",
+   "updated_at": "2026-10-15T03:50:24.398720Z"
+  },
+  {
+   "id": "01a201a0-1c80-753e-9f34-1fb67c594ecf",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C1/PCU",
+   "name": "PCU position of B00-R0-C1",
+   "kind": "pcu",
+   "parent_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.380804Z",
+   "updated_at": "2026-10-15T03:50:24.380804Z"
+  },
+  {
+   "id": "01a201a0-1c80-753d-b317-2b9ebc1b3437",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "SUBSTATION",
+   "name": "Site substation (simulated endpoint of the block trunks; location not designed)",
+   "kind": "substation",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T06:38:10.708488Z",
+   "updated_at": "2026-10-15T06:38:10.708488Z"
+  },
+  {
+   "id": "01a201a0-1c80-749c-92f8-266a4e89de52",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C0/HIVE-5",
+   "name": "HIVE-5 position of B00-R0-C0",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.362553Z",
+   "updated_at": "2026-10-15T03:50:24.362553Z"
+  },
+  {
+   "id": "01a201a0-1c80-7481-a874-a6f225474bc6",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C0/PCU",
+   "name": "PCU position of B00-R0-C0",
+   "kind": "pcu",
+   "parent_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.340337Z",
+   "updated_at": "2026-10-15T03:50:24.340337Z"
+  },
+  {
+   "id": "01a201a0-1c80-7418-a4e7-70aa96c8b738",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C1/HIVE-3",
+   "name": "HIVE-3 position of B00-R0-C1",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.394591Z",
+   "updated_at": "2026-10-15T03:50:24.394591Z"
+  },
+  {
+   "id": "01a201a0-1c80-7417-a6f6-366f752cd06f",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C6",
+   "name": "P3 slot B00-R0-C6 (unit:bx0:by0:r0:c6)",
+   "kind": "slot",
+   "parent_id": "01a201a0-1c80-7cba-b97d-b8bf1af1e189",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T03:50:24.489663Z",
+   "updated_at": "2026-10-15T06:38:10.773956Z"
+  },
+  {
+   "id": "01a201a0-1c80-73f6-90bb-a2e01187cfad",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C1/HIVE-2",
+   "name": "HIVE-2 position of B00-R0-C1",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.390349Z",
+   "updated_at": "2026-10-15T03:50:24.390349Z"
+  },
+  {
+   "id": "01a201a0-1c80-73ee-8c30-d507e17af1f4",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C5",
+   "name": "P3 slot B00-R0-C5 (unit:bx0:by0:r0:c5)",
+   "kind": "slot",
+   "parent_id": "01a201a0-1c80-7cba-b97d-b8bf1af1e189",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T03:50:24.451307Z",
+   "updated_at": "2026-10-15T06:38:10.764365Z"
+  },
+  {
+   "id": "01a201a0-1c80-737b-be0b-bdcc21ba0139",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00",
+   "name": "Block B00",
+   "kind": "block",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.318326Z",
+   "updated_at": "2026-10-15T03:50:24.318326Z"
+  },
+  {
+   "id": "01a201a0-1c80-7310-a088-ca2c5b4c4d4c",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C1/HIVE-1",
+   "name": "HIVE-1 position of B00-R0-C1",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.386226Z",
+   "updated_at": "2026-10-15T03:50:24.386226Z"
+  },
+  {
+   "id": "01a201a0-1c80-72ef-9255-a70aeb787ad4",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C0/HIVE-4",
+   "name": "HIVE-4 position of B00-R0-C0",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7b9a-93dc-c2cc3a316420",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.358263Z",
+   "updated_at": "2026-10-15T03:50:24.358263Z"
+  },
+  {
+   "id": "01a201a0-1c80-725a-8332-519d00322501",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C7/HIVE-5",
+   "name": "HIVE-5 position of B00-R0-C7",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.559304Z",
+   "updated_at": "2026-10-15T03:50:24.559304Z"
+  },
+  {
+   "id": "01a201a0-1c80-720c-a066-edfa4022ba8b",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C7",
+   "name": "P3 slot B00-R0-C7 (unit:bx0:by0:r0:c7)",
+   "kind": "slot",
+   "parent_id": "01a201a0-1c80-7cba-b97d-b8bf1af1e189",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T03:50:24.528312Z",
+   "updated_at": "2026-10-15T06:38:10.784764Z"
+  },
+  {
+   "id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C1",
+   "name": "P3 slot B00-R0-C1 (unit:bx0:by0:r0:c1)",
+   "kind": "slot",
+   "parent_id": "01a201a0-1c80-7cba-b97d-b8bf1af1e189",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T03:50:24.371567Z",
+   "updated_at": "2026-10-15T06:38:10.739904Z"
+  },
+  {
+   "id": "01a201a0-1c80-70af-93e4-419dc3c79714",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C6/PCU",
+   "name": "PCU position of B00-R0-C6",
+   "kind": "pcu",
+   "parent_id": "01a201a0-1c80-7417-a6f6-366f752cd06f",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.498328Z",
+   "updated_at": "2026-10-15T03:50:24.498328Z"
+  },
+  {
+   "id": "01a201a0-1c80-7087-b94e-44995e715837",
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "code": "B00-R0-C1/HIVE-6",
+   "name": "HIVE-6 position of B00-R0-C1",
+   "kind": "hive",
+   "parent_id": "01a201a0-1c80-7208-8c71-d5446167d553",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T03:50:24.406977Z",
+   "updated_at": "2026-10-15T03:50:24.406977Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7f87-ae22-4d87886c8540",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-GG",
+   "name": "B01-GG: Ground grid (simulated, wiring-as-code)",
+   "kind": "ground_grid",
+   "parent_id": "01a13cdb-cc00-7c0c-b66d-65f905662061",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.161572Z",
+   "updated_at": "2026-10-15T14:34:06.161572Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01",
+   "name": "B01-SB01: 200 kW sub-block 1 (simulated, wiring-as-code)",
+   "kind": "subblock",
+   "parent_id": "01a13cdb-cc00-7c0c-b66d-65f905662061",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.166519Z",
+   "updated_at": "2026-10-15T14:34:06.166519Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7e9d-a383-1bfd5351e3f8",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-SITE-GW",
+   "name": "SITE-GW: Backhaul gateway (secure tunnel; fibre/cellular/satellite unresolved) (simulated, wiring-as-code)",
+   "kind": "backhaul",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.141225Z",
+   "updated_at": "2026-10-15T14:34:06.141225Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7e91-8cab-064bd4dd2a3e",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-SITE-POI",
+   "name": "SITE-POI: POI revenue meter (simulated, wiring-as-code)",
+   "kind": "meter",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.156930Z",
+   "updated_at": "2026-10-15T14:34:06.156930Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7dbf-8bcf-5d26b014f1b1",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G1-M01",
+   "name": "B01-SB01-G1-M01: P3 module (PCU + PEC, 800 Vdc out) (simulated, wiring-as-code)",
+   "kind": "p3_slot",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T14:34:06.202656Z",
+   "updated_at": "2026-10-15T14:34:06.202656Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7dbb-8056-d68bc159abf5",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-SITE-L3",
+   "name": "SITE-L3: Site L3 switch (dual PSU, dual supervisor, SFP fibre, MRP) (simulated, wiring-as-code)",
+   "kind": "net_switch",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.151765Z",
+   "updated_at": "2026-10-15T14:34:06.151765Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7d23-8138-21fb77b4774b",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G1-DCC",
+   "name": "B01-SB01-G1-DCC: DC combiner (800 Vdc bus) (simulated, wiring-as-code)",
+   "kind": "dc_combiner",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.196694Z",
+   "updated_at": "2026-10-15T14:34:06.196694Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7cac-be51-9e184712bc3e",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-GRID",
+   "name": "GRID: Utility grid (simulated, wiring-as-code)",
+   "kind": "grid_poi",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.124133Z",
+   "updated_at": "2026-10-15T14:34:06.124133Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7c2c-b2f2-9b9aace26e47",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G2-M02",
+   "name": "B01-SB01-G2-M02: P3 module (PCU + PEC, 800 Vdc out) (simulated, wiring-as-code)",
+   "kind": "p3_slot",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T14:34:06.339002Z",
+   "updated_at": "2026-10-15T14:34:06.339002Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7c0e-a4bf-d862db136766",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-SITE-IPC",
+   "name": "SITE-IPC: Site controller IPC (site-ems, historian, DNP3, IEEE 2030.5) (simulated, wiring-as-code)",
+   "kind": "site_controller",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.146286Z",
+   "updated_at": "2026-10-15T14:34:06.146286Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7c0c-b66d-65f905662061",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01",
+   "name": "B01: 2 MW block 1 (simulated, wiring-as-code)",
+   "kind": "block",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.118212Z",
+   "updated_at": "2026-10-15T14:34:06.118212Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7b30-8dbd-078c0e0733b1",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G2-DCC",
+   "name": "B01-SB01-G2-DCC: DC combiner (800 Vdc bus) (simulated, wiring-as-code)",
+   "kind": "dc_combiner",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.327432Z",
+   "updated_at": "2026-10-15T14:34:06.327432Z"
+  },
+  {
+   "id": "01a13cdb-cc00-78bd-9466-066074a764cf",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-XFMR",
+   "name": "B01-XFMR: Block step-up transformer (MV level unresolved) (simulated, wiring-as-code)",
+   "kind": "transformer",
+   "parent_id": "01a13cdb-cc00-7c0c-b66d-65f905662061",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.176460Z",
+   "updated_at": "2026-10-15T14:34:06.176460Z"
+  },
+  {
+   "id": "01a13cdb-cc00-784f-889d-cc618216979e",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-CSW",
+   "name": "B01-SB01-CSW: Sub-block core switch (simulated, wiring-as-code)",
+   "kind": "net_switch",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.181290Z",
+   "updated_at": "2026-10-15T14:34:06.181290Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7786-96c9-e6eef351d0af",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G1-NSW",
+   "name": "B01-SB01-G1-NSW: Network combiner switch (simulated, wiring-as-code)",
+   "kind": "net_switch",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.311016Z",
+   "updated_at": "2026-10-15T14:34:06.311016Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7781-b798-4a1aad843dc5",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-EB",
+   "name": "B01-SB01-EB: Energy buffer (~240 kW modular) (simulated, wiring-as-code)",
+   "kind": "energy_buffer",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.186209Z",
+   "updated_at": "2026-10-15T14:34:06.186209Z"
+  },
+  {
+   "id": "01a13cdb-cc00-734a-a500-edf9ec14e826",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G1-ACC",
+   "name": "B01-SB01-G1-ACC: AC aux combiner (480 Vac 3P) (simulated, wiring-as-code)",
+   "kind": "ac_combiner",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.191475Z",
+   "updated_at": "2026-10-15T14:34:06.191475Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7278-a863-b647bcbaa458",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G2-ACC",
+   "name": "B01-SB01-G2-ACC: AC aux combiner (480 Vac 3P) (simulated, wiring-as-code)",
+   "kind": "ac_combiner",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.318867Z",
+   "updated_at": "2026-10-15T14:34:06.318867Z"
+  },
+  {
+   "id": "01a13cdb-cc00-71ee-8d9f-795b25dd89f8",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G1-M02",
+   "name": "B01-SB01-G1-M02: P3 module (PCU + PEC, 800 Vdc out) (simulated, wiring-as-code)",
+   "kind": "p3_slot",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T14:34:06.210860Z",
+   "updated_at": "2026-10-15T14:34:06.210860Z"
+  },
+  {
+   "id": "01a13cdb-cc00-71ab-ba55-8628dcac443a",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G2-M01",
+   "name": "B01-SB01-G2-M01: P3 module (PCU + PEC, 800 Vdc out) (simulated, wiring-as-code)",
+   "kind": "p3_slot",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+   "created_at": "2026-10-15T14:34:06.333731Z",
+   "updated_at": "2026-10-15T14:34:06.333731Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7163-b6c5-6af76aa7faac",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-GG",
+   "name": "B01-SB01-GG: Ground grid (simulated, wiring-as-code)",
+   "kind": "ground_grid",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.360875Z",
+   "updated_at": "2026-10-15T14:34:06.360875Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7147-a8dc-9d2eb47f5632",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-SITE-GG",
+   "name": "SITE-GG: Ground grid (simulated, wiring-as-code)",
+   "kind": "ground_grid",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.135735Z",
+   "updated_at": "2026-10-15T14:34:06.135735Z"
+  },
+  {
+   "id": "01a13cdb-cc00-70bf-98bd-947ce659a7be",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-PR",
+   "name": "B01-SB01-PR: Power router (multiport SST, 6 x 200 kW) (simulated, wiring-as-code)",
+   "kind": "power_router",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.366447Z",
+   "updated_at": "2026-10-15T14:34:06.366447Z"
+  },
+  {
+   "id": "01a13cdb-cc00-704b-92b0-dd273aca8dd0",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-SITE-ACC",
+   "name": "SITE-ACC: Site station-service aux (simulated, wiring-as-code)",
+   "kind": "ac_combiner",
+   "parent_id": null,
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.129804Z",
+   "updated_at": "2026-10-15T14:34:06.129804Z"
+  },
+  {
+   "id": "01a13cdb-cc00-7001-aeb7-d5ec94ba653f",
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "code": "X04R1-B01-SB01-G2-NSW",
+   "name": "B01-SB01-G2-NSW: Network combiner switch (simulated, wiring-as-code)",
+   "kind": "net_switch",
+   "parent_id": "01a13cdb-cc00-7ec6-952c-3265a61274fe",
+   "expected_part_id": null,
+   "created_at": "2026-10-15T14:34:06.354795Z",
+   "updated_at": "2026-10-15T14:34:06.354795Z"
+  }
+ ],
+ "boms": {
+  "01a201a0-1c80-73ba-b099-5da8da9b51e6": {
+   "site_id": "01a201a0-1c80-73ba-b099-5da8da9b51e6",
+   "site_code": "SITE-SIM-MIDEAST-01",
+   "as_of": "2026-10-15T17:29:27.213355183Z",
+   "kit_revision_id": "01a201a0-1c80-7a1f-b44a-067cd5a9942b",
+   "lines": [
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "control",
+     "runs": 24,
+     "qty": 304.508,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    },
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "lv_power",
+     "runs": 31,
+     "qty": 563.123,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    },
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "mv_power",
+     "runs": 1,
+     "qty": 273.0,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    },
+    {
+     "source": "kit_bom_line",
+     "part_id": "01a201a0-1c80-791f-b1e8-e255ed7f6377",
+     "part_number": "SIM-CBL-BLOCK-TRUNK",
+     "cable_class": null,
+     "runs": 0,
+     "qty": 7165.2,
+     "uom": "m",
+     "pulled_m": 0.0,
+     "source_status": null
+    },
+    {
+     "source": "kit_bom_line",
+     "part_id": "01a201a0-1c80-7ee5-ba19-4894d7dbb9c5",
+     "part_number": "SIM-CBL-HIVE-CONTROL",
+     "cable_class": null,
+     "runs": 0,
+     "qty": 43848.8,
+     "uom": "m",
+     "pulled_m": 0.0,
+     "source_status": null
+    },
+    {
+     "source": "kit_bom_line",
+     "part_id": "01a201a0-1c80-7cb8-a48d-7d98c1c5c79b",
+     "part_number": "SIM-CBL-HIVE-POWER",
+     "cable_class": null,
+     "runs": 0,
+     "qty": 43848.8,
+     "uom": "m",
+     "pulled_m": 0.0,
+     "source_status": null
+    },
+    {
+     "source": "kit_bom_line",
+     "part_id": "01a201a0-1c80-7026-aba5-0aaf4462d803",
+     "part_number": "SIM-CBL-PCU-EXPORT",
+     "cable_class": null,
+     "runs": 0,
+     "qty": 2842.6,
+     "uom": "m",
+     "pulled_m": 0.0,
+     "source_status": null
+    },
+    {
+     "source": "kit_bom_line",
+     "part_id": "01a201a0-1c80-7347-bec4-a4dbb77012ad",
+     "part_number": "SIM-CBL-ROW-FEEDER",
+     "cable_class": null,
+     "runs": 0,
+     "qty": 14144.8,
+     "uom": "m",
+     "pulled_m": 0.0,
+     "source_status": null
+    },
+    {
+     "source": "kit_bom_line",
+     "part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+     "part_number": "SIM-P3",
+     "cable_class": null,
+     "runs": 0,
+     "qty": 576.0,
+     "uom": "ea",
+     "pulled_m": 0.0,
+     "source_status": null
+    }
+   ],
+   "slots": [
+    {
+     "part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+     "part_number": "SIM-P3",
+     "planned": 6,
+     "installed": 6,
+     "mismatched": 0
+    }
+   ]
+  },
+  "01a13cdb-cc00-7636-aecd-96012a4d6dd1": {
+   "site_id": "01a13cdb-cc00-7636-aecd-96012a4d6dd1",
+   "site_code": "X04R1-WIR-BENCH-01",
+   "as_of": "2026-10-15T17:29:27.310608196Z",
+   "kit_revision_id": null,
+   "lines": [
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "control",
+     "runs": 3,
+     "qty": 82.95,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    },
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "dc_power",
+     "runs": 7,
+     "qty": 129.15,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    },
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "fibre",
+     "runs": 10,
+     "qty": 265.67,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    },
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "ground",
+     "runs": 21,
+     "qty": 626.87,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    },
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "lv_power",
+     "runs": 14,
+     "qty": 283.51,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    },
+    {
+     "source": "connection",
+     "part_id": null,
+     "part_number": null,
+     "cable_class": "mv_power",
+     "runs": 2,
+     "qty": 111.3,
+     "uom": "m",
+     "pulled_m": 0,
+     "source_status": "illustrative"
+    }
+   ],
+   "slots": [
+    {
+     "part_id": "01a05bfb-7000-77ef-b59d-fc59cfdf0578",
+     "part_number": "SIM-P3",
+     "planned": 12,
+     "installed": 0,
+     "mismatched": 0
+    }
+   ]
+  }
+ }
+}

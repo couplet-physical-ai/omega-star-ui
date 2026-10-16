@@ -26,7 +26,6 @@ mod deep_link;
 mod dev_ui;
 mod favicons; // site icons for web rows: favicon_for, the on-disk cache, what web tabs report
 mod omegastar;
-mod signin; // Omegastar's Google SSO in a window of its own (omegastar.rs opens it)
 mod glass;
 mod secrets;
 mod tools;
@@ -580,6 +579,7 @@ pub fn run() {
             omegastar::os_sign_out,
             omegastar::os_mirror,
             omegastar::os_query,
+            omegastar::os_survey_media,
             omegastar::os_write,
             omegastar::os_sync_now,
             omegastar::os_sign_in_cancel,

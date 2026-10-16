@@ -77,6 +77,7 @@ pub struct OmegastarKeys {
     host: Arc<dyn AgentHost>,
     dir: PathBuf,
     http: reqwest::Client,
+    direct_http: reqwest::Client,
     state: Mutex<KeysState>,
     retry: Mutex<Duration>,
     wake: Notify,
@@ -84,12 +85,43 @@ pub struct OmegastarKeys {
     refused: Mutex<Option<Refused>>,
 }
 
-fn http_client() -> reqwest::Client {
-    reqwest::Client::builder()
+fn http_client(direct: bool) -> reqwest::Client {
+    let mut client = reqwest::Client::builder()
         .user_agent(crate::USER_AGENT)
         .connect_timeout(REQUEST_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none());
+    if direct {
+        client = client.no_proxy();
+    }
+    client
         .build()
-        .unwrap_or_default()
+        .expect("Omegastar HTTP client configuration is valid")
+}
+
+fn loopback(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain("localhost")) => true,
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        _ => false,
+    }
+}
+
+fn credential_origin(url: &url::Url) -> bool {
+    let origin_only = url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.host().is_some();
+    origin_only && (url.scheme() == "https" || (url.scheme() == "http" && loopback(url)))
+}
+
+fn intelligence_url(base: &str) -> Option<url::Url> {
+    let url = url::Url::parse(base).ok()?;
+    if !credential_origin(&url) {
+        return None;
+    }
+    url::Url::parse(&format!("{}{PATH}", url.as_str().trim_end_matches('/'))).ok()
 }
 
 fn host_of(base: &str) -> String {
@@ -123,7 +155,8 @@ impl OmegastarKeys {
             intel,
             host,
             dir: dir.to_path_buf(),
-            http: http_client(),
+            http: http_client(false),
+            direct_http: http_client(true),
             state: Mutex::new(KeysState { outcome: "never".into(), ..KeysState::default() }),
             retry: Mutex::new(RETRY),
             wake: Notify::new(),
@@ -143,7 +176,7 @@ impl OmegastarKeys {
     /// The cache is only good for the server and person signed in now.
     fn load_cache(&self) {
         let _ = std::fs::remove_file(self.dir.join(LEGACY_DEVICE_FILE));
-        let who = self.who();
+        let who = self.who().filter(|w| intelligence_url(&w.base).is_some());
         self.state.lock().unwrap().seen = self.fingerprint();
         let cached = self.read_cache();
         let fits = |c: &Cached, w: &Who| c.provided.host.as_deref() == Some(w.host.as_str()) && c.person_id == w.person;
@@ -217,11 +250,14 @@ impl OmegastarKeys {
             self.settle("signed out".into(), None, false);
             return None;
         };
+        let Some(url) = intelligence_url(&who.base) else {
+            self.settle("refused insecure Omegastar URL".into(), None, false);
+            return None;
+        };
         let asked_as = self.fingerprint();
         self.state.lock().unwrap().last_asked = Some(Instant::now());
-        let url = format!("{}{PATH}", who.base);
-        let sent = self
-            .http
+        let http = if url.scheme() == "http" { &self.direct_http } else { &self.http };
+        let sent = http
             .get(url)
             .bearer_auth(&who.token)
             .header("Accept", "application/json")
@@ -377,5 +413,43 @@ mod tests {
         };
         let v = serde_json::to_value(&c).unwrap();
         assert_eq!((v["personId"].as_str(), v["routerKey"].as_str()), (Some("p1"), Some("sk")));
+    }
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn credential_origins_require_tls_except_loopback() {
+        for origin in [
+            "https://service.example",
+            "https://service.example:18444",
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://[::1]:8080",
+        ] {
+            assert!(intelligence_url(origin).is_some(), "expected a protected origin or isolated loopback");
+        }
+        for origin in [
+            "http://service.example",
+            "http://0.0.0.0",
+            "http://127.0.0.1.example",
+            "http://localhost.example",
+            "ftp://service.example",
+            "https://user@service.example",
+            "https://service.example?next=other",
+            "https://service.example#fragment",
+            "invalid",
+        ] {
+            assert!(intelligence_url(origin).is_none(), "unsafe credential origin was accepted");
+        }
+    }
+
+    #[test]
+    fn credential_endpoint_preserves_a_configured_prefix() {
+        let url = intelligence_url("https://service.example/omegastar/").unwrap();
+        assert_eq!(url.path(), "/omegastar/api/v1/intelligence");
+        assert!(url.query().is_none() && url.fragment().is_none());
     }
 }

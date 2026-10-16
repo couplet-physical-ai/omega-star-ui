@@ -91,7 +91,7 @@ export function describe(type: EntityType, row: Row | null): Described {
 
 const TONES: Record<string, "ok" | "warn" | "bad"> = {
   released: "ok", operating: "ok", complete: "ok", built: "ok", tested: "ok", installed: "ok", shipped: "ok", closed: "ok", pass: "ok", done: "ok",
-  open: "warn", in_progress: "warn", in_build: "warn", constructing: "warn", commissioning: "warn", review: "warn", acknowledged: "warn",
+  open: "warn", in_progress: "warn", in_build: "warn", in_transit: "warn", in_deployment: "warn", constructing: "warn", commissioning: "warn", review: "warn", acknowledged: "warn",
   expected: "warn", draft: "warn", minor: "warn", major: "bad",
   quarantined: "bad", scrapped: "bad", failed: "bad", fail: "bad", critical: "bad", obsolete: "bad", returned: "bad", decommissioned: "bad", blocked: "bad",
 };

@@ -24,6 +24,9 @@
           "kind": "procurement.orders"
         },
         {
+          "kind": "exodyne.glance"
+        },
+        {
           "kind": "web",
           "params": {
             "url": "https://exowatt.zip.com/home"
@@ -102,6 +105,9 @@
         },
         {
           "kind": "cad.viewer"
+        },
+        {
+          "kind": "exodyne.glance"
         },
         {
           "kind": "web",
@@ -194,6 +200,9 @@
         },
         {
           "kind": "cad.viewer"
+        },
+        {
+          "kind": "exodyne.glance"
         },
         {
           "kind": "web",
@@ -334,7 +343,8 @@
         "Timeline"
       ],
       "pinned": [
-        "space.home"
+        "space.home",
+        "deploy.demo"
       ],
       "bookmarks": [
         {
@@ -347,7 +357,16 @@
           "kind": "deploy.sites"
         },
         {
+          "kind": "deploy.connections"
+        },
+        {
           "kind": "emu.twin"
+        },
+        {
+          "kind": "exodyne.scenes"
+        },
+        {
+          "kind": "exodyne.glance"
         },
         {
           "kind": "web",
@@ -441,6 +460,9 @@
           "kind": "emu.twin"
         },
         {
+          "kind": "exodyne.glance"
+        },
+        {
           "kind": "web",
           "params": {
             "url": "https://g-0000000000.grafana-workspace.us-east-1.amazonaws.com/d/cevhqpeqgi4n4e/lighthouse-pcu"
@@ -522,6 +544,12 @@
             "doc": "dodo-board"
           },
           "title": "Dodo board"
+        },
+        {
+          "kind": "exodyne.scenes"
+        },
+        {
+          "kind": "exodyne.glance"
         },
         {
           "kind": "web",

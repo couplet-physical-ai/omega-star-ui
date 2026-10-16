@@ -747,9 +747,28 @@ impl OmegaData {
         query: Option<&Value>,
         max_age: Option<Duration>,
     ) -> Result<Arc<String>, ApiError> {
+        self.query_policy(path, query, max_age, false).await
+    }
+
+    /// A network read without stale or offline cache fallback, for evidence revalidation.
+    pub async fn query_network(&self, path: &str, query: Option<&Value>) -> Result<Arc<String>, ApiError> {
+        self.query_policy(path, query, None, true).await
+    }
+
+    async fn query_policy(
+        &self,
+        path: &str,
+        query: Option<&Value>,
+        max_age: Option<Duration>,
+        network_only: bool,
+    ) -> Result<Arc<String>, ApiError> {
         let (path, mut pairs) = api::v1_path(path)?;
         pairs.extend(api::query_pairs(query));
-        let r = self.queries.get(&path, &pairs, max_age).await;
+        let r = if network_only {
+            self.queries.get_network(&path, &pairs).await
+        } else {
+            self.queries.get(&path, &pairs, max_age).await
+        };
         if let Err(e) = &r {
             self.note_error(e);
         }

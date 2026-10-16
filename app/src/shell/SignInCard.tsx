@@ -1,6 +1,6 @@
-// The sign-in card: one "Sign in with Google" button (Omegastar's Google SSO, in a window of
-// the app's own that closes itself, src-tauri/src/signin.rs; in a plain browser, the dev server's
-// key). No other way in: the app gate (./AppGate.tsx), pages and Settings use it.
+// The sign-in card: one "Sign in with Google" button (Omegastar's Google SSO in the default
+// browser, where Google's session already is; Omegastar's consent page is skipped, prompt=login;
+// in a plain browser, the dev server's key). No other way in: the app gate (./AppGate.tsx), pages and Settings use it.
 
 import { useState, type ReactNode } from "react";
 import { data, OsError, useOsStatus } from "../omega/data";
@@ -74,7 +74,7 @@ export function SignInCard({ compact = false, title = "Sign in to Omegastar", le
       {waiting ? (
         <div className="os-wait" role="status">
           <span className="os-spinner" aria-hidden />
-          <span>{isDesktop ? "Finish in the Google window…" : "Signing in…"}</span>
+          <span>{isDesktop ? "Finish in your browser…" : "Signing in…"}</span>
           <button type="button" className="btn ghost" onClick={cancel}>
             Cancel
           </button>

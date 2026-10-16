@@ -25,6 +25,17 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
 editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
 
+**ExoDyne scenes** in Deployment and Simulations reviews the canvas one scene at a
+time using existing shell cards, video/evidence and native serial timeline tabs.
+It preserves person SSO, reads the local review adapter in development, and loads
+accepted survey cameras from native site documents through person authentication.
+Other packaged/hosted scene media stays pending. See
+[`docs/scene-review.md`](docs/scene-review.md) for scope, transport and validation.
+
+**Commissioning demo** in Deployment pairs an iPad controller with the presentation display:
+real camera QR scans, saved shared registration, simulated EMS checks, the CAD-derived P3 model
+and recorded Isaac scenes. See [`docs/p3-commissioning-demo.md`](docs/p3-commissioning-demo.md).
+
 ## What it does
 
 - **Spaces** with a name, icon and colour the whole window wears. Ctrl+Alt+← / → or the chips at
@@ -69,6 +80,19 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
   them (or in a browser) it shows the sample data as before. `inventory_query`,
   `inventory_update` and `inventory_export` use the same source. See
   [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
+- **Unit** (Deployment, Continued Ops; opened from At a glance, Sites, Wiring and a serial's page): one P3
+  in plain English: where it is, one sentence on what it is doing now from its site-EMS controller
+  (polled every 4 s while shown, with power and battery sparklines), its components (PCU, output,
+  storage, each hive, the controller, its cables) with their raw signals a click away, what the
+  controller and the site policy are doing, and one log across Omega Star, the EMS, wiring and
+  commands. Read-only.
+- **At a glance** (a bookmark in every space): the P3 lifecycle from planned to online, what each
+  workstream is writing to Omegastar right now (from the audit log, mapped in
+  [`catalog/feeds.json`](catalog/feeds.json)), and at most three things that need attention.
+- **Wiring & cables** (Deployment): a site's cable runs from Omegastar (`deploy.connections`) as a
+  one-sentence summary, a bundled diagram (a unit's runs fold into the unit) with plane tabs, the
+  runs grouped by unit and the cable to buy. Caveats (simulated, illustrative lengths, specs waiting
+  on electrical design) are said once. Without Omegastar it shows a capture of two simulated sites.
 - **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
   requests (sample data) and says so.
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
@@ -112,6 +136,18 @@ npm install
 npm run tauri dev       # the desktop app
 npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (state stays in that browser)
 ```
+
+**Live pages in a browser (devbox only).** `OMEGA_DEV_PROXY=1 npm run dev` adds a dev-server proxy
+(`app/devProxy.ts`): the page calls `/__dev/omegastar/*` and `/__dev/ems/<ems_site_id>/*`, and the
+dev server forwards them to the loopback Omegastar (127.0.0.1:8080) and the loopback site-EMS
+controllers it finds in `~/.config/exodyne/*.env`, adding their keys itself. Keys never reach the
+page; targets must be loopback; only GETs pass (`OMEGA_DEV_PROXY_WRITES=1` lets writes through to
+Omegastar, never to an EMS). Then At a glance, Wiring & cables and the Unit page run live in the browser
+(pages on `omega/data` use the `/os-api` proxy with `OMEGASTAR_DEV_KEY` instead): tunnel :5288 from your laptop (`ssh -L 5288:127.0.0.1:5288 …`).
+Every `/__dev/` route requires a real loopback socket peer, including status and sim logs; forwarded
+headers cannot grant access. Remote tailnet clients must use the SSH local forward above. Upstream
+redirects are refused so service keys stay on the configured loopback target. Without the variable,
+or in a build, nothing changes.
 
 The production web app (<https://omegastar.exowatt.com/app/>, `npm run build:web`, deployed with
 `client/scripts/deploy-web.sh`) is a different build of the same code: see [`docs/web.md`](docs/web.md).
