@@ -23,6 +23,7 @@ import { listenDeepLinks, openDeepLink, webEntityLink } from "./deepLink";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
 import { demoRoute } from "../pages/p3demo/presentation";
+import { openDemoRoute } from "../pages/p3demo/routing";
 
 // Dialogs nobody needs for the first paint load on first use.
 const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
@@ -91,14 +92,10 @@ export function App() {
   useEffect(() => {
     if (isDesktop || !hasSession || demoOpened.current) return;
     const route = demoRoute(window.location.search);
-    if (!route) return;
+    const restored = linkState.current.session;
+    if (!route || !restored) return;
     demoOpened.current = true;
-    const params = { view: route.view, ...(route.session ? { session: route.session } : {}) };
-    void (async () => {
-      await call("space_select", { id: "deployment" });
-      if (route.view === "controller") await call("layout_set", { sidebarHidden: true });
-      await call("tab_open", { page: { kind: "deploy.demo", params }, space: "deployment" });
-    })();
+    void openDemoRoute(restored, call, route);
   }, [hasSession, call]);
   useEffect(() => {
     if (!isDesktop || !hasSession) return;

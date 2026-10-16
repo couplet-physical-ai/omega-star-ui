@@ -39,6 +39,11 @@ request ID, generation and expected unit stage. The server persists state and ac
 atomically, preventing duplicate progression and stale actions after reset. Reconnection reads
 the saved session; it does not manufacture successful steps locally.
 
+Unconfirmed requests are saved in tab-local browser storage under their server, signed-in
+person and session. Refreshing or signing in again preserves the exact request for safe replay
+before another write. Other controller tabs keep their own pending requests; no credentials or
+camera frames enter this recovery journal.
+
 Real camera scans and screen synchronization are live. EMS records, acknowledgments, positions
 and commissioning receipts remain demo data. The page never calls site EMS or PLC endpoints.
 Existing live desktop commissioning remains a separate page.
@@ -64,7 +69,7 @@ reads a key from the browser. With the isolated API on 8087 and authenticated Vi
 
 ```sh
 python client/scripts/record-p3-demo.py --base-url http://127.0.0.1:5293 \
-  --backend-url http://127.0.0.1:8087 --out /tmp/omega-p3-demo-recording
+  --backend-url http://127.0.0.1:8087 --isolated-test-data --out /tmp/omega-p3-demo-recording
 ```
 
 The output includes the split-screen MP4, six-label PDF, screenshots and a JSON acceptance

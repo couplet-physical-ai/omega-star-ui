@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { data } from "../../omega/data/client";
 import { toOsError, uuidv7 } from "../../omega/data/backend";
+import { actionSignature, receiptStore, SESSION_PATH, terminalReceiptFailure, type PendingWrite, type ReceiptStore } from "./receipts";
 
 export type Stage = "planned" | "registered" | "enrolled" | "online" | "commissioned";
 
@@ -43,11 +44,9 @@ export interface DemoSession {
 
 export type DemoAction = { type: "scan"; qr: string } | { type: "advance"; serial: string; expectedStage: Stage } | { type: "reset" };
 
-const PATH = "/p3-demo/sessions";
+const PATH = SESSION_PATH;
 const POLL_MS = 1000;
 const TIMEOUT_MS = 12_000;
-const MAX_PENDING = 16;
-interface PendingWrite { path: string; body: object; requestId: string; signature: string }
 const available = () => document.visibilityState !== "hidden" && navigator.onLine !== false;
 const message = (e: unknown) => {
   const error = toOsError(e);
@@ -72,7 +71,6 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
   const alive = useRef(true);
   const writing = useRef(false);
   const writeController = useRef<AbortController | null>(null);
-  const receipts = useRef(new Map<string, PendingWrite>());
   const refreshRef = useRef<() => Promise<void>>(async () => {});
   const revalidateRef = useRef<() => Promise<DemoSession | null>>(async () => null);
   selectedId.current = id;
@@ -187,14 +185,23 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
     setBusy(true);
     setWriteError(null);
     const key = path === PATH ? "create" : expectedId!;
+    let store: ReceiptStore | null = null;
+    let activeReceipt: PendingWrite | null = null;
     const controller = new AbortController();
     writeController.current = controller;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
     const send = async (pendingWrite: PendingWrite) => {
+      await store!.verifyOwner();
+      controller.signal.throwIfAborted();
+      activeReceipt = pendingWrite;
       timeout = setTimeout(() => { timedOut = true; controller.abort(); }, TIMEOUT_MS);
       try {
-        return await data.write<{ session: DemoSession }>("POST", pendingWrite.path, pendingWrite.body, { idempotencyKey: pendingWrite.requestId, signal: controller.signal });
+        const reply = await data.write<{ session: DemoSession }>("POST", pendingWrite.path, pendingWrite.body, { idempotencyKey: pendingWrite.requestId, signal: controller.signal });
+        await store!.verifyOwner();
+        store!.remove(pendingWrite);
+        activeReceipt = null;
+        return reply;
       } finally { clearTimeout(timeout); }
     };
     const sameSelection = () => alive.current && selectedId.current === expectedId;
@@ -205,32 +212,38 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
       }
     };
     const recoverPending = async (): Promise<DemoSession | null> => {
-      const previous = receipts.current.get(key);
-      if (!previous) return null;
+      const pending = store!.list();
+      if (!pending.length) return null;
       if (expectedId && !(await revalidateRef.current())) throw new Error("The previous action is awaiting confirmation. Reconnect before retrying.");
-      controller.signal.throwIfAborted();
-      const recovered = await send(previous);
-      receipts.current.delete(key);
-      apply(recovered.session);
-      return previous.signature === signature ? recovered.session : null;
+      let matching = false;
+      let recovered: DemoSession | null = null;
+      for (const previous of pending) {
+        const reply = await send(previous);
+        apply(reply.session);
+        recovered = reply.session;
+        matching = matching || previous.signature === signature;
+      }
+      return matching ? recovered : null;
     };
     const sendNew = async () => {
       controller.signal.throwIfAborted();
-      if (receipts.current.size >= MAX_PENDING) throw new Error("Reconnect an earlier demo session to confirm its pending action before starting another.");
       const requestId = uuidv7();
       const receipt = { path, body: path === PATH ? body : { ...body, requestId }, requestId, signature };
-      receipts.current.set(key, receipt);
+      store!.save(receipt);
+      activeReceipt = receipt;
       const reply = await send(receipt);
-      receipts.current.delete(key);
       apply(reply.session);
       return reply.session;
     };
     const reportFailure = async (e: unknown) => {
       const status = toOsError(e).status;
-      if (status >= 400 && status < 500) receipts.current.delete(key);
+      if (activeReceipt && terminalReceiptFailure(status)) {
+        store!.remove(activeReceipt);
+        activeReceipt = null;
+      }
       if (!sameSelection()) return;
       if (status === 409) await revalidateRef.current();
-      const uncertain = receipts.current.has(key);
+      const uncertain = Boolean(activeReceipt);
       const detail = timedOut ? "The action timed out before confirmation." : message(e);
       if (sameSelection()) setWriteError(uncertain ? `${detail} Its outcome is not yet confirmed. Reconnect and retry; the same request will be checked safely.` : detail);
     };
@@ -241,6 +254,8 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
       if (alive.current) setBusy(false);
     };
     try {
+      store = await receiptStore(key);
+      controller.signal.throwIfAborted();
       const recovered = await recoverPending();
       if (recovered) return recovered;
       return await sendNew();
@@ -256,7 +271,7 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
   const act = useCallback((action: DemoAction) => {
     const snapshot = current.current;
     if (!snapshot || snapshot.id !== selectedId.current) return Promise.reject(new Error("Open a shared demo session first."));
-    return write(`${PATH}/${encodeURIComponent(snapshot.id)}/actions`, { ...action, generation: snapshot.generation }, snapshot.id, JSON.stringify(action));
+    return write(`${PATH}/${encodeURIComponent(snapshot.id)}/actions`, { ...action, generation: snapshot.generation }, snapshot.id, actionSignature(action));
   }, [write]);
 
   return { session, loading, error: writeError || readError, connected, busy, create, act, refresh };

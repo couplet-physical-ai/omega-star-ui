@@ -1,7 +1,7 @@
 import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDataBackend } from "../../omega/data/client";
-import { fakeData, type FakeData } from "../../omega/data/fake";
+import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
 import { OsError } from "../../omega/data/backend";
 import { webData } from "../../omega/data/web";
 import { useDemoSession, type DemoSession } from "./session";
@@ -27,7 +27,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
-  fake = fakeData();
+  localStorage.clear();
+  sessionStorage.clear();
+  fake = fakeData({ status: signedInStatus() });
   fake.onQuery = async () => ({ session: snapshot() });
   setDataBackend(fake);
 });
@@ -154,7 +156,9 @@ describe("shared demo session", () => {
         signal.addEventListener("abort", () => stream.error(new DOMException("Aborted", "AbortError")), { once: true });
       } }), { headers: { "Content-Type": "application/json" } });
     }));
-    setDataBackend(webData("/api/v1", { deployed: true }));
+    const backend = webData("/api/v1", { deployed: true });
+    vi.spyOn(backend, "status").mockResolvedValue(signedInStatus({ via: "session" }));
+    setDataBackend(backend);
     const { result } = renderHook(() => useDemoSession("session-a", true));
     await flush();
     let first!: Promise<DemoSession>;
