@@ -98,6 +98,14 @@ describe("ExoDyne scenes from Omegastar", () => {
     await waitFor(() => expect(screen.getByText(/1 scene document was not readable/)).toBeTruthy());
   });
 
+  it("survives a shell setTitle that returns a value (the effect must not return it)", async () => {
+    const p = { ...props(), setTitle: vi.fn(() => false) as unknown as PageProps["setTitle"] };
+    render(<SceneReviewPage {...p} />);
+    await screen.findAllByText(/manufacturing/i);
+    cleanup();
+    expect(p.setTitle).toHaveBeenCalled();
+  });
+
   it("gives agents the same scenes through the page tool", async () => {
     const out = (await scenesTools[0].run({}, undefined as never)) as { scenes: { id: string; clips: unknown[] }[] };
     expect(out.scenes.map((s) => [s.id, s.clips.length])).toEqual([["manufacturing", 1], ["arrival", 2], ["survey", 0]]);

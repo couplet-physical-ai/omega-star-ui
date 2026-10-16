@@ -140,7 +140,7 @@ function LiveCanvas({ p, info, onInfo }: { p: Props; info: CanvasInfo; onInfo(i:
   const meId = p.identity.me?.id ?? null;
   const { setTitle } = page;
 
-  useEffect(() => setTitle(info.name), [info.name, setTitle]);
+  useEffect(() => { setTitle(info.name); }, [info.name, setTitle]);
 
   const onPageMessage = (m: PageMessage) => {
     if (m.type === "share") return setPanel("people");

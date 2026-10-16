@@ -25,7 +25,7 @@ function Review({ tab, setParams, setTitle, open, visible }: PageProps) {
   const selection = selectStory(scenes, params.story, params.scene);
   const { scene } = selection;
   const title = scene ? `ExoDyne · ${scene.title}` : "ExoDyne scenes";
-  useEffect(() => setTitle(title), [title, setTitle]);
+  useEffect(() => { setTitle(title); }, [title, setTitle]);
   const nav = useMemo(() => ({ open: (type: string, id: string) => open({ kind: "os.entity", params: { type, id } }), openUrl: () => {} }), [open]);
   const pick = (next: Scene) => setParams({ story: next.story.id, scene: next.id });
   const pickStory = (id: string) => {
