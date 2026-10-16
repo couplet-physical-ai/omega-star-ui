@@ -57,3 +57,16 @@ grants; shared-state tests cover poll serialization, stale responses, reset and 
 Browser acceptance should use two separate contexts against an isolated native `_test` backend
 and drive the actual QR decoder with a labeled virtual camera feed. A physical iPad camera
 acceptance remains distinct from that automated check.
+
+`client/scripts/record-p3-demo.py` reproduces that acceptance and records the native app with its
+independent controller. It accepts only loopback URLs, checks the selected backend, and never
+reads a key from the browser. With the isolated API on 8087 and authenticated Vite on 5293:
+
+```sh
+python client/scripts/record-p3-demo.py --base-url http://127.0.0.1:5293 \
+  --backend-url http://127.0.0.1:8087 --out /tmp/omega-p3-demo-recording
+```
+
+The output includes the split-screen MP4, six-label PDF, screenshots and a JSON acceptance
+receipt. Its camera input is emulated; the real capture and decoder path still runs. Saved
+receipts describe that distinction and the source alignment used for the recording.

@@ -10,11 +10,10 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
-import time
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 import uuid
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -84,6 +83,31 @@ def save(page, path):
     page.screenshot(path=str(path), animations="disabled")
 
 
+def matching_frame(video, reference, box):
+    x, y, width, height = [round(box[key]) for key in ("x", "y", "width", "height")]
+    target = Image.open(reference).convert("RGB").crop((x, y, x + width, y + height)).resize((96, 160), Image.Resampling.BILINEAR)
+    pixels = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(video), "-vf",
+        f"crop={width}:{height}:{x}:{y},fps=4,scale=96:160:flags=bilinear", "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+    ])
+    size = 96 * 160 * 3
+    scores = []
+    for index in range(len(pixels) // size):
+        frame = Image.frombytes("RGB", (96, 160), pixels[index * size:(index + 1) * size])
+        score = sum(ImageStat.Stat(ImageChops.difference(frame, target)).mean) / 3
+        scores.append((score, index / 4))
+    best = min(score for score, _ in scores)
+    assert best < 12, "The captured recording must match the native UI reference."
+    return min(at for score, at in scores if score < best + .6)
+
+
+def banner_picture(path):
+    picture = Image.new("RGB", (2000, 70), "#101415")
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 24)
+    ImageDraw.Draw(picture).text((1000, 35), "Omega Star  •  camera input emulated  •  EMS simulated  •  Isaac prerecorded", font=font, fill="white", anchor="mm")
+    picture.save(path)
+
+
 class Recording:
     def __init__(self, args, browser):
         self.args = args
@@ -92,7 +116,6 @@ class Recording:
         self.errors = []
         self.requests = []
         self.contexts = []
-        self.loading_cut = None
         self.proof = {
             "scope": "native Omega Star app; loopback servers; generated verified test person; isolated _test database",
             "camera": "Chromium emulated video input through real getUserMedia and QR decoder; no physical iPad optics tested",
@@ -140,9 +163,7 @@ class Recording:
     def startup(self):
         self.display_context = self.context(1440, 1080, "display", record=True)
         self.tablet_context = self.context(1024, 1366, "tablet", touch=True, record=True)
-        self.display_started = time.monotonic()
         self.display = self.page(self.display_context)
-        self.tablet_started = time.monotonic()
         self.tablet = self.page(self.tablet_context)
         info = self.display.request.get(self.args.base_url + "/os-api/__dev").json()
         assert loopback_url(info["serverUrl"]) == self.args.backend_url, "Vite must point to the explicitly selected isolated test backend."
@@ -163,9 +184,10 @@ class Recording:
         self.verify_clip("crane.mp4")
         main_scroll(self.display)
         main_scroll(self.tablet)
+        self.display_record_box = self.display.locator(".p3d-record").bounding_box()
+        self.tablet_record_box = self.tablet.locator(".p3d-record").bounding_box()
         save(self.display, self.out / "02-native-display-ready.png")
         save(self.tablet, self.out / "03-ipad-ready.png")
-        self.record_from = time.monotonic()
         print("Independent display and iPad ready", flush=True)
 
     def url(self, view):
@@ -216,12 +238,8 @@ class Recording:
         save(self.tablet, self.out / "08-ipad-commissioned.png")
 
     def model_and_pair(self):
-        load_started = time.monotonic()
         self.display.get_by_role("button", name="3D model", exact=True).click()
         expect(self.display.get_by_role("button", name="Reset view", exact=True)).to_be_visible(timeout=90_000)
-        load_ready = time.monotonic()
-        if load_ready - load_started > 4:
-            self.loading_cut = (load_started + 1, load_ready - .5)
         canvas = self.display.locator(".p3-model__viewport canvas")
         box = canvas.bounding_box()
         assert box and box["width"] > 100
@@ -239,11 +257,11 @@ class Recording:
         expect(self.display.get_by_role("dialog", name="Pair your iPad")).to_be_visible()
         link = self.display.locator(".p3d-link-label input").input_value()
         assert link == self.controller_url
+        self.pair_box = self.display.get_by_role("dialog", name="Pair your iPad").bounding_box()
         save(self.display, self.out / "10-pair-ipad.png")
         self.display.wait_for_timeout(2200)
         self.display.get_by_role("button", name="Close dialog", exact=True).click()
         self.display.wait_for_timeout(1500)
-        self.record_to = time.monotonic()
 
     def same_browser(self):
         self.display.get_by_role("button", name="Pair iPad", exact=True).first.click()
@@ -350,25 +368,24 @@ class Recording:
         (self.out / "failed-acceptance.json").write_text(json.dumps(self.proof, indent=2) + "\n")
 
     def compose(self, scratch):
-        duration = self.record_to - self.record_from
-        edit = f"trim=duration={duration},setpts=PTS-STARTPTS"
-        removed = 0
-        if self.loading_cut:
-            start, end = [moment - self.record_from for moment in self.loading_cut]
-            edit += f",select='not(between(t,{start},{end}))',setpts=N/25/TB"
-            removed = end - start
-        banner = scratch / "banner.txt"
-        banner.write_text("Omega Star  •  camera input emulated  •  EMS simulated  •  Isaac prerecorded")
-        filters = f"[0:v]scale=1280:960,setsar=1[d];[1:v]scale=720:960,setsar=1[t];[d][t]hstack=inputs=2:shortest=1,{edit},pad=2000:1030:0:70:color=0x101415,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile='{banner}':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=25[v]"
+        registered = matching_frame(self.display_video, self.out / "05-registration-shared.png", self.display_record_box)
+        tablet_registered = matching_frame(self.tablet_video, self.out / "06-ipad-registered.png", self.tablet_record_box)
+        paired = matching_frame(self.display_video, self.out / "10-pair-ipad.png", self.pair_box)
+        display_start, tablet_start = max(0, registered - 6), max(0, tablet_registered - 6)
+        duration = paired + 3 - display_start
+        assert paired > registered, "The pairing tail must follow the commissioning steps."
+        banner = scratch / "banner.png"
+        banner_picture(banner)
+        filters = "[0:v]scale=1280:960,setsar=1[d];[1:v]scale=720:960,setsar=1[t];[d][t]hstack=inputs=2:shortest=1,pad=2000:1030:0:70:color=0x101415[stack];[stack][2:v]overlay=0:0:shortest=1[v]"
         target = self.out / "omega-star-p3-interactive-walkthrough.mp4"
         subprocess.run([
             "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-            "-ss", str(max(0, self.record_from - self.display_started)), "-i", str(self.display_video),
-            "-ss", str(max(0, self.record_from - self.tablet_started)), "-i", str(self.tablet_video),
-            "-filter_complex", filters, "-map", "[v]", "-t", str(duration - removed), "-an", "-r", "25",
+            "-ss", str(display_start), "-i", str(self.display_video),
+            "-ss", str(tablet_start), "-i", str(self.tablet_video), "-loop", "1", "-i", str(banner),
+            "-filter_complex", filters, "-map", "[v]", "-t", str(duration), "-an", "-r", "25",
             "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-threads", "2", str(target),
         ], check=True)
-        self.proof["video"] = {"path": str(target), "duration_seconds": round(duration - removed, 2), "source_duration_seconds": round(duration, 2), "model_loading_wait_removed_seconds": round(removed, 2), "resolution": "2000x1030", "layout": "native desktop shell and independent iPad-sized controller"}
+        self.proof["video"] = {"path": str(target), "duration_seconds": duration, "source_alignment": "Independent recordings aligned at their matching registration screenshots", "display_registration_source_seconds": registered, "tablet_registration_source_seconds": tablet_registered, "pairing_source_seconds": paired, "resolution": "2000x1030", "layout": "native desktop shell and independent iPad-sized controller"}
         (self.out / "browser-acceptance.json").write_text(json.dumps(self.proof, indent=2) + "\n")
         print(json.dumps({"video": str(target), "acceptance": str(self.out / "browser-acceptance.json"), "session_id": self.session_id}), flush=True)
 
