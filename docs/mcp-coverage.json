@@ -647,6 +647,7 @@
     "update_status": "omega_update_status",
     "update_check": "omega_update_check",
     "update_install": "omega_update_install",
+    "update_install_anyway": "person-only: installs a release over a development build ahead of it (a deliberate downgrade); the person confirms it in Settings › Updates",
     "update_setup": "omega_update_setup",
     "update_snooze": "omega_update_snooze",
     "update_latest": "omega_update_latest",
