@@ -43,6 +43,7 @@ export function PairCard({ url, onClose }: { url: string; onClose(): void }) {
         <ol>
           <li>Open the iPad's Camera and point it at this code.</li>
           <li>Tap the link: Commission opens in Safari with its camera on. Sign in with your Exowatt Google account if asked.</li>
+          <li>Allow Camera and Location when Safari asks: the position is the scan's GPS-FIX, which completes the commissioning.</li>
           <li>Scan the P3's label. Scans are recorded under that person and show here, on At a glance and on the unit's page.</li>
         </ol>
         <div className="cm-pair-url">
