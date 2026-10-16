@@ -4,7 +4,9 @@
 // checks, downloads or relaunches on its own, and the relaunch is always its own click. With the
 // signed feed Rust downloads quietly, so the pill only appears once there is something to click:
 // Relaunch to Update (or Retry Update when the download failed). Homebrew's path (macOS, signed
-// out) still offers Update Omega Star first, since brew installs on the click.
+// out) still offers Update Omega Star first, since brew installs on the click. A development
+// build (CI or local, not release.yml) never shows the pill: it is never offered anything on its
+// own, only Install release anyway in Settings › Updates (after which the pill walks as usual).
 //
 // For screenshots without a release (and in a plain browser, where there is no Rust), a state can
 // be forced — `?updatePill=available|downloading|ready|installing|failed` (with `&p=0.42`,
@@ -28,6 +30,7 @@ export type CueKind = UpdateCue["kind"];
 /** The pill's state from Rust's status, or null when there is nothing to do. */
 export function cueOf(s: UpdateStatus | null): UpdateCue | null {
   if (!s || !s.supported) return null;
+  if (s.channel === "dev" && !s.overridden) return null;
   const v = s.latest ?? s.installed ?? "";
   const got = s.staged ?? s.installed ?? v;
   if (s.phase === "restarting") return { kind: "installing", version: got };
@@ -180,13 +183,17 @@ export function fakeStatus(patch: Partial<UpdateStatus> | null): UpdateStatus {
   if (!patch) return WEB_STATUS;
   return {
     ...WEB_STATUS, platform: "macos", supported: true, feed: true, via: "feed", current: "0.2.0", source: "cask", installed: "0.2.0", brew: "/opt/homebrew/bin/brew", tapped: true,
-    checkedAt: new Date(Date.now() - 20 * 60_000).toISOString(), logFile: "~/Library/Logs/com.exowatt.omegastar/update.log", ...patch,
+    checkedAt: new Date(Date.now() - 20 * 60_000).toISOString(), logFile: "~/Library/Logs/com.exowatt.omegastar/update.log",
+    channel: "release", build: { channel: "release", sha: "4f1c2a9e0b7d", commitTime: 1791000000, committedAt: "2026-10-03T06:40:00Z", branch: null, run: null }, ...patch,
   };
 }
 
 const NOTES = "## What's Changed\n* Updates in Settings and the sidebar's update pill, through the Homebrew cask by @collin in https://github.com/Exowatt-ExoDyne/omega-star/pull/12\n* Appearance: glass, tint, tone, grain, text size and corners by @collin in https://github.com/Exowatt-ExoDyne/omega-star/pull/12\n\n**Full Changelog**: https://github.com/Exowatt-ExoDyne/omega-star/compare/v0.2.0...v0.3.0";
 
-/** `?updateFake=uptodate|available|installing|ready|failed|signedout|checkfailed|brew|manual` (browser only). */
+/** A CI build of mvp, two days after the newest release's commit. */
+const DEV_BUILD = { channel: "dev" as const, sha: "9d3e7b15c2a4f06e8b1d", commitTime: 1791936000, committedAt: "2026-10-14T00:00:00Z", branch: "mvp", run: "18522941022" };
+
+/** `?updateFake=uptodate|available|installing|ready|failed|signedout|checkfailed|brew|manual|dev|devbehind` (browser only). */
 export function fakeFromQuery(search: string): UpdateStatus | null {
   const k = new URLSearchParams(search).get("updateFake");
   const up = { available: true, latest: "0.3.0", notes: NOTES, pubDate: "2026-10-20T18:00:00Z", releaseUrl: "https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v0.3.0" };
@@ -210,6 +217,10 @@ export function fakeFromQuery(search: string): UpdateStatus | null {
       return fakeStatus({ ...up, ...brew, feed: false, signedOut: true });
     case "manual":
       return fakeStatus({ ...up, ...brew, feed: false, source: "manual", installed: null, tapped: false });
+    case "dev":
+      return fakeStatus({ channel: "dev", build: DEV_BUILD, current: "0.3.1", latest: "0.3.0", lineage: "older", available: false });
+    case "devbehind":
+      return fakeStatus({ channel: "dev", build: DEV_BUILD, current: "0.1.0", latest: "0.3.0", lineage: "newer", available: false });
     default:
       return null;
   }

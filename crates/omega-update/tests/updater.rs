@@ -4,7 +4,19 @@
 use std::path::Path;
 
 use omega_update::updater::UNSUPPORTED;
-use omega_update::{Phase, Platform, Updater, UpdaterConfig};
+use omega_update::{BuildInfo, Phase, Platform, Updater, UpdaterConfig};
+
+const BUILD_SHA: &str = "1111111111111111111111111111111111111111";
+
+/// A release.yml build, committed 2026-10-14T00:00:00Z.
+fn release_build() -> BuildInfo {
+    BuildInfo::from_stamp(Some("release"), Some(BUILD_SHA), Some("1791936000"), None, None)
+}
+
+/// A CI build of mvp from the same commit.
+fn dev_build() -> BuildInfo {
+    BuildInfo::from_stamp(Some("dev"), Some(BUILD_SHA), Some("1791936000"), Some("mvp"), Some("42"))
+}
 
 fn config(dir: &Path, platform: Platform, current: &str) -> UpdaterConfig {
     UpdaterConfig {
@@ -16,6 +28,7 @@ fn config(dir: &Path, platform: Platform, current: &str) -> UpdaterConfig {
         app_bundle: None,
         notes: false,
         feed: None,
+        build: release_build(),
     }
 }
 
@@ -112,8 +125,14 @@ echo "Error: Unknown command: $1" >&2
 exit 1
 "#;
 
+    /// `gh api …/commits/vX` answers `<sha> <date>` (the jq'd line), `gh api …/compare/…` a status
+    /// (state/commit and state/compare override them), `gh release view` the notes.
     const GH: &str = r###"#!/bin/sh
 echo "$*" >> '@STATE@/gh.log'
+case "$1 $2" in
+  "api repos/"*/commits/*) cat '@STATE@/commit' 2>/dev/null || echo "2222222222222222222222222222222222222222 2026-10-20T00:00:00Z"; exit 0 ;;
+  "api repos/"*/compare/*) cat '@STATE@/compare' 2>/dev/null || echo ahead; exit 0 ;;
+esac
 printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\n"}'
 "###;
 
@@ -254,7 +273,13 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
     async fn the_feed_comes_first_and_brew_is_the_fallback_while_signed_out() {
         use omega_update::{FeedCheck, Offer, Via};
         let f = Fake::new(Some("0.1.0"), "0.2.0");
-        let offer = FeedCheck::Offer(Offer { version: "0.3.0".into(), notes: None, pub_date: None });
+        let offer = FeedCheck::Offer(Offer {
+            version: "0.3.0".into(),
+            notes: None,
+            pub_date: None,
+            commit: None,
+            commit_time: None,
+        });
         let feed: Arc<dyn omega_update::Feed> = Arc::new(Says(offer));
         let u = Updater::new(UpdaterConfig { feed: Some(feed), ..f.config("0.1.0") });
         let s = u.check().await;
@@ -467,7 +492,17 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         let s = u.check().await;
         let notes = s.notes.clone().expect("notes from the fake gh");
         assert!(notes.contains("Faster sync"), "{notes}");
-        assert_eq!(f.calls("gh.log"), ["release view v0.2.0 -R Exowatt-ExoDyne/omega-star --json body"]);
+        assert_eq!(
+            f.calls("gh.log"),
+            [
+                "api repos/Exowatt-ExoDyne/omega-star/commits/v0.2.0 --jq .sha + \" \" + .commit.committer.date"
+                    .to_string(),
+                format!("api repos/Exowatt-ExoDyne/omega-star/compare/{BUILD_SHA}...v0.2.0 --jq .status"),
+                "release view v0.2.0 -R Exowatt-ExoDyne/omega-star --json body".to_string(),
+            ]
+        );
+        assert_eq!(s.lineage, Some(omega_update::Lineage::Newer));
+        assert_eq!(s.latest_commit.as_deref(), Some("2222222222222222222222222222222222222222"));
         drop(u);
 
         let again = f.updater("0.1.0").status();
@@ -477,6 +512,57 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert_eq!(again.notes, s.notes);
         assert_eq!(again.outcome, None);
         assert!(!f.dir.path().join("data/updates.json.tmp").exists());
+    }
+
+    // ---------- provenance on Homebrew's path ----------
+
+    #[tokio::test]
+    async fn a_release_build_isnt_offered_a_cask_cut_from_older_code() {
+        let f = Fake::new(Some("0.1.0"), "0.2.0");
+        f.script("gh", GH);
+        // GitHub says the v0.2.0 tag is an ancestor of this build's commit.
+        f.write("commit", "2222222222222222222222222222222222222222 2026-10-01T00:00:00Z");
+        f.write("compare", "behind");
+        let u = Updater::new(UpdaterConfig { notes: true, ..f.config("0.1.0") });
+        let s = u.check().await;
+        assert_eq!((s.lineage, s.available, s.phase), (Some(omega_update::Lineage::Older), false, Phase::Idle));
+        let s = u.install().await;
+        assert_eq!(s.phase, Phase::Idle);
+        assert!(!f.brew_calls().iter().any(|c| c.starts_with("upgrade") || c.starts_with("install")));
+        assert!(f.log().contains("not offered to release 1111111"), "{}", f.log());
+        // No notes fetched for a release that isn't offered.
+        assert!(!f.calls("gh.log").iter().any(|c| c.starts_with("release view")));
+    }
+
+    #[tokio::test]
+    async fn a_dev_build_never_installs_or_relaunches_through_brew() {
+        // brew already has a newer cask on disk: a release build would say Relaunch to Update.
+        let f = Fake::new(Some("0.2.0"), "0.2.0");
+        let u = Updater::new(UpdaterConfig { build: dev_build(), ..f.config("0.1.0") });
+        assert!(!u.automatic());
+        let s = u.check().await;
+        assert_eq!((s.phase, s.available, s.installed.as_deref()), (Phase::Idle, false, Some("0.2.0")));
+        assert_eq!(u.install().await.phase, Phase::Idle);
+        assert!(u.restart(1).is_err());
+        assert!(!f.brew_calls().iter().any(|c| c.starts_with("upgrade") || c.starts_with("install")));
+        // The MCP tool says why, and that only the person can choose otherwise.
+        let reg = ToolRegistry::new();
+        reg.add(Arc::new(UpdatesProvider::new(u.clone())));
+        let out = reg.call("omega_update_install", json!({}), &caller()).await;
+        assert!(out.is_error);
+        assert!(out.first_text().unwrap().contains("development build"), "{:?}", out.first_text());
+    }
+
+    #[tokio::test]
+    async fn install_release_anyway_through_brew_waits_for_the_click() {
+        let f = Fake::new(Some("0.1.0"), "0.2.0");
+        // Ahead of the release by version too.
+        let u = Updater::new(UpdaterConfig { build: dev_build(), ..f.config("0.3.1") });
+        let s = u.install_anyway().await;
+        assert!(s.overridden);
+        assert_eq!((s.phase, s.installed.as_deref()), (Phase::Ready, Some("0.2.0")), "{s:?}");
+        assert!(f.brew_calls().contains(&"install --cask --force omega-star".to_string()));
+        assert!(f.log().contains("install anyway: replacing this build (dev 1111111"), "{}", f.log());
     }
 
     fn write_pending(f: &Fake) {

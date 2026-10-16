@@ -32,7 +32,7 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 | Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`; Omegastar's canvases `canvas_list` … `canvas_upload`; records `record_*`; Tuesday `tuesday_*`; web tabs `web_info`, `web_navigate`; embeds `embed_info`, `embed_navigate`). Every page kind has some |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
-| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check` (as Check now: a feed offer then downloads in the background), `omega_update_install` (downloads and verifies the signed feed's update, or upgrades through Homebrew; there is deliberately no restart tool — the person clicks Relaunch to Update), `omega_update_setup` (Homebrew, macOS), `omega_update_snooze` (Remind Me Later) |
+| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check` (as Check now: a feed offer then downloads in the background; a development build only reports), `omega_update_install` (downloads and verifies the signed feed's update, or upgrades through Homebrew; refused in a development build; there is deliberately no restart tool — the person clicks Relaunch to Update), `omega_update_setup` (Homebrew, macOS), `omega_update_snooze` (Remind Me Later) |
 | Account (Bingo picture) | `omega-account` (registered in `app/src-tauri/src/account.rs`) | Bingo for the Omegastar account (its picture and Bingo page), connected on its own from the Omegastar sign-in: no second sign-in. `omega_account_status` (Bingo connected: signedIn, name, email, connecting, signingIn, note, error — never the key), `omega_account_sign_in` (connect again after a disconnect; the "Sign in to Bingo" window only if Bingo won't hand out a key), `omega_account_sign_out` (disconnects and keeps it off: forgets the key and profile; Omegastar untouched) |
 | Passwords | `omega-vault` (registered in `app/src-tauri/src/vault.rs`) | `omega_vault_status` (sources, locked/unlocked, counts, `agentAccess` — no values), `omega_vault_list {tab?, host?, query?}` (site + username of the accounts agents may use), `omega_sign_in {tab?, account?, what?: password\|otp, submit?}` and `omega_autofill {tab?, kind: card\|identity, name?, submit?}` (fill in-process; never return a password, code, card number or address), `omega_vault_connect_copper` (Settings' *Use Copper's* Bitwarden: Copper's sign-in copied into Omega Star's; state and counts only). Fills and lists only while Settings › Passwords › Agents (`passwords.agentAccess`) allows it, which `omega_settings_set` refuses to change. See [passwords.md](passwords.md) |
 | The panels' buttons | `app/src-tauri/src/app_tools.rs` (`AppTools`) | Omegastar: `omegastar_status` and `omegastar_query` (omegastar.rs), `omegastar_sign_in` (opens Omegastar's Google sign-in; the person finishes it), `omegastar_sign_in_cancel`, `omegastar_sign_out`, `omegastar_sync`, `omegastar_clear_cache`; releases: `omega_update_latest`, `omega_update_download_installer`; `omega_account_refresh`; Settings › Intelligence: `omega_intelligence_status`, `omega_intelligence_refresh`, `omega_agent_test`; Settings › Agents: `omega_agent_servers`, `omega_agent_servers_reload`; the pane: `omega_agent_chat`, `omega_agent_ask` (outside agents only), `omega_agent_stop`, `omega_agent_new_chat` |
@@ -152,6 +152,36 @@ In the browser fallback settings live in localStorage (`omega-star.settings.v1`)
   elsewhere) and off in a dev build. Override with `OMEGA_STAR_UPDATES_FEED=1|0`. Without it,
   Linux and Windows don't update themselves.
 
+**Provenance decides, not the version** (`crates/omega-update/src/provenance.rs`). CI builds of a
+branch carry whatever version Cargo.toml says, which once let v0.3.0 (cut from older code) replace
+a build of `mvp` that was days ahead of it.
+
+- **Never a downgrade.** `app/src-tauri/build.rs` embeds the build's commit time
+  (`OMEGA_BUILD_COMMIT_TIME`); release.yml writes `commit` and `commit_time` into latest.json
+  (`packaging/update-manifest.py`). The feed check skips any release whose `commit_time` is at or
+  before this build's (`older_than_this_build` in `updates.rs`), whatever the versions say.
+- **The rest of the stamp.** build.rs also stamps the commit SHA, the branch and the CI run
+  (`OMEGA_STAR_BUILD_SHA`, `_BRANCH`, `_RUN`; client.yml sets them, else the checkout's `git`, else
+  GitHub Actions' variables). It is in `omega_update_status` (`build`), Settings › Updates and
+  Settings › About.
+- **Channels.** `release` is only what release.yml builds (`OMEGA_STAR_CHANNEL=release`, or GitHub
+  Actions running the `release` workflow). Everything else is `dev`: client.yml's CI builds,
+  `tauri dev`, a local `tauri build`. `OMEGA_STAR_UPDATE_CHANNEL=release|dev` at launch overrides
+  it (to try the updater from a dev build).
+- **A dev build** never checks on a schedule or after sign-in, never downloads in the background,
+  never installs, never relaunches and never shows the pill, even when a genuinely newer release is
+  out. An explicit check (`omega_update_check`) only fills in `latest` and `lineage`. Settings ›
+  Updates says "Development build (9d3e7b1, Oct 14, 2026) — ahead of release v0.3.0; updates off"
+  and has **Install release anyway** behind a confirm (`update_install_anyway`). That asks the
+  feed as `0.0.0` (bypassing the never-downgrade rule, as asked), or signed out on a Mac runs
+  `brew install --cask --force`, then waits for Relaunch to Update like any update.
+- **Homebrew's path** applies the same rule: the tag's commit and how it relates to this build's
+  (`compare` status) come from GitHub via `gh`; a release that is older or the same commit is not
+  offered. Without `gh`, the version decides.
+- **`lineage`** (in the status and `update_latest`): `newer`, `older` (this build is ahead),
+  `same` or `unknown`, from the SHAs, the ancestry, the commit times, or for a release without
+  them its publish date.
+
 **Homebrew** (`crates/omega-update/src/brew.rs`) stays for macOS:
 
 - It is the fallback while signed out, if the tap is set up, and the setup path for a copy
@@ -171,7 +201,7 @@ In the browser fallback settings live in localStorage (`omega-star.settings.v1`)
 - The window gets the status as the `updates` event.
 - Commands: `update_status`, `update_check`, `update_install` (feed: download now; brew:
   install), `update_setup` (brew), `update_restart`, `update_snooze {on}`, `update_open_log`,
-  `update_latest`, `update_download_installer`.
+  `update_latest` (with `lineage`), `update_download_installer`, `update_install_anyway`.
   - `update_latest` is `GET /api/v1/client/updates/latest`: version, date, notes and this
     computer's installer.
   - `update_download_installer` fetches `installers[<os>-<arch>]` with the Bearer, follows the
@@ -189,7 +219,7 @@ toolbar with tabs across the top, and as a corner badge with the sidebar hidden.
 - `?updatePill=available | downloading&p=0.42 | ready | installing | failed&why=…` forces the pill
   (clicks are rehearsed).
 - In a plain browser, `?updateFake=uptodate | available | installing | ready | failed | signedout |
-  checkfailed | brew | manual` makes Settings › Updates show those states.
+  checkfailed | brew | manual | dev | devbehind` makes Settings › Updates show those states.
 
 **Releases.** `release.yml` signs the updater bundles (`TAURI_SIGNING_PRIVATE_KEY`,
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Its `publish-update` job then:

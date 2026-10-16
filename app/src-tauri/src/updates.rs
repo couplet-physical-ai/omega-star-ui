@@ -10,13 +10,22 @@
 //! * Homebrew (macOS): crates/omega-update's fallback while signed out, and the only path in a
 //!   build without the feed (`OMEGA_STAR_UPDATES_FEED=0`, or a dev build not inside a bundle).
 //!
+//! * Provenance: build.rs stamps the commit time (`OMEGA_BUILD_COMMIT_TIME`: a release whose commit
+//!   is at or before it is never offered, [`older_than_this_build`]) and the SHA, branch, CI run and
+//!   channel ([`build_info`]). Only release.yml's builds (`release`) check on a schedule, download in
+//!   the background or show the pill; a
+//!   CI or local build (`dev`) does none of that — Settings › Updates says how it compares with the
+//!   newest release and offers Install release anyway (`update_install_anyway`), behind a confirm.
+//!   `OMEGA_STAR_UPDATE_CHANNEL=release|dev` at launch overrides the stamp.
+//!
 //! The status goes to every window as the `updates` event (the sidebar's update pill and Settings ›
 //! Updates read it); agents get `omega_update_status` / `omega_update_check` /
 //! `omega_update_install` in the shared registry. There is deliberately no restart tool: Omega Star
 //! never relaunches without a person's click (Relaunch to Update → `update_restart`).
 //!
 //! Commands: `update_status`, `update_check`, `update_install`, `update_setup`, `update_restart`,
-//! `update_snooze`, `update_open_log`, `update_latest`, `update_download_installer`.
+//! `update_snooze`, `update_open_log`, `update_latest`, `update_download_installer`,
+//! `update_install_anyway`.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -25,9 +34,10 @@ use std::time::Duration;
 
 use omega_data::OmegaData;
 use omega_update::feed::{self, Checksum};
+use omega_update::provenance::read_release;
 use omega_update::{
-    Feed, FeedCheck, FeedFuture, LatestInfo, Offer, Platform, Progress, Relaunch, ReleaseFile, UpdateStatus, Updater,
-    UpdaterConfig, UpdatesProvider,
+    BuildInfo, Feed, FeedCheck, FeedFuture, LatestInfo, Offer, Platform, Progress, Relaunch, ReleaseFile, UpdateStatus,
+    Updater, UpdaterConfig, UpdatesProvider,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, Url};
@@ -42,6 +52,24 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// `OMEGA_STAR_UPDATES_FEED=1` turns the feed on in a dev build, `0` off in a release.
 const FEED_ENV: &str = "OMEGA_STAR_UPDATES_FEED";
+/// `OMEGA_STAR_UPDATE_CHANNEL=release` treats a dev build as a release (to try the updater), `dev`
+/// the other way round.
+const CHANNEL_ENV: &str = "OMEGA_STAR_UPDATE_CHANNEL";
+
+/// What build.rs stamped into this binary, and the launch-time channel override.
+pub fn build_info() -> BuildInfo {
+    BuildInfo::from_stamp(
+        option_env!("OMEGA_STAR_CHANNEL"),
+        option_env!("OMEGA_STAR_BUILD_SHA"),
+        Some(BUILD_COMMIT_TIME),
+        option_env!("OMEGA_STAR_BUILD_BRANCH"),
+        option_env!("OMEGA_STAR_BUILD_RUN"),
+    )
+    .with_channel_override(std::env::var(CHANNEL_ENV).ok().as_deref())
+}
+
+/// What Install release anyway asks the feed as: older than any release, so the server offers the newest.
+const ANY_VERSION: &str = "0.0.0";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -67,8 +95,13 @@ fn feed_enabled(env: Option<&str>) -> bool {
 
 /// The plugin's endpoint on `base`; the plugin fills in the `{{…}}` parts.
 pub fn feed_endpoint(base: &str) -> String {
+    feed_endpoint_as(base, "{{current_version}}")
+}
+
+/// The endpoint asking as `version` (Install release anyway asks as [`ANY_VERSION`]).
+fn feed_endpoint_as(base: &str, version: &str) -> String {
     format!(
-        "{}/api/v1/client/updates/{{{{target}}}}/{{{{arch}}}}/{{{{current_version}}}}?bundle_type={{{{bundle_type}}}}",
+        "{}/api/v1/client/updates/{{{{target}}}}/{{{{arch}}}}/{version}?bundle_type={{{{bundle_type}}}}",
         base.trim_end_matches('/')
     )
 }
@@ -106,11 +139,14 @@ struct TauriFeed {
 }
 
 impl TauriFeed {
-    fn updater(&self, base: &str, token: &str) -> Res<tauri_plugin_updater::Updater> {
-        let url = Url::parse(&feed_endpoint(base)).map_err(|e| format!("bad Omegastar URL {base}: {e}"))?;
+    /// `any`: Install release anyway — ask as 0.0.0 and take whatever version comes back.
+    fn updater(&self, base: &str, token: &str, any: bool) -> Res<tauri_plugin_updater::Updater> {
+        let endpoint = if any { feed_endpoint_as(base, ANY_VERSION) } else { feed_endpoint(base) };
+        let url = Url::parse(&endpoint).map_err(|e| format!("bad Omegastar URL {base}: {e}"))?;
         let core = self.core.clone();
-        self.app
-            .updater_builder()
+        let builder = self.app.updater_builder();
+        let builder = if any { builder.version_comparator(|_, _| true) } else { builder };
+        builder
             .endpoints(vec![url])
             .map_err(|e| e.to_string())?
             .header("Authorization", format!("Bearer {token}"))
@@ -127,10 +163,10 @@ impl TauriFeed {
     }
 
     /// The plugin turns every non-2xx into "release not found": ask once more for the status.
-    async fn probe(&self, base: &str, token: &str) -> Res<FeedCheck> {
+    async fn probe(&self, base: &str, token: &str, any: bool) -> Res<FeedCheck> {
         let key = feed::platform_key().ok_or("this computer isn't a shipped platform")?;
         let (os, arch) = key.split_once('-').unwrap_or((key.as_str(), ""));
-        let version = self.app.package_info().version.to_string();
+        let version = if any { ANY_VERSION.to_string() } else { self.app.package_info().version.to_string() };
         let url = format!("{base}/api/v1/client/updates/{os}/{arch}/{version}");
         let res = http()?
             .get(url)
@@ -159,37 +195,55 @@ fn older_than(raw: &serde_json::Value, mine: i64) -> bool {
     mine > 0 && theirs.is_some_and(|t| t <= mine)
 }
 
+/// The feed's answer as an offer, with the release's commit and its time when the manifest has
+/// them (release.yml writes `commit` / `commit_time`).
 fn offer_of(u: &Update) -> Offer {
-    let date = u.raw_json.get("pub_date").and_then(serde_json::Value::as_str);
-    Offer { version: u.version.clone(), notes: u.body.clone(), pub_date: date.map(str::to_string) }
+    let prov = read_release(&u.raw_json);
+    Offer {
+        version: u.version.clone(),
+        notes: u.body.clone(),
+        pub_date: prov.pub_date,
+        commit: prov.sha,
+        commit_time: prov.commit_time,
+    }
+}
+
+impl TauriFeed {
+    async fn ask(&self, any: bool) -> Result<FeedCheck, String> {
+        let (base, Some(token)) = creds(&self.app, self.core.upgrade().as_ref()) else {
+            return Ok(FeedCheck::SignedOut);
+        };
+        let updater = self.updater(&base, &token, any)?;
+        match updater.check().await {
+            Ok(None) => {
+                *lock(&self.offered) = None;
+                Ok(FeedCheck::UpToDate)
+            }
+            // Never a downgrade (Felipe's rule): a release whose commit is at or before this build's
+            // is up to date. Install release anyway (`any`) is the person's explicit exception.
+            Ok(Some(u)) if !any && older_than_this_build(&u.raw_json) => {
+                tracing::info!("updates: {} is older than this build; never a downgrade", u.version);
+                *lock(&self.offered) = None;
+                Ok(FeedCheck::UpToDate)
+            }
+            Ok(Some(u)) => {
+                let offer = offer_of(&u);
+                *lock(&self.offered) = Some(u);
+                Ok(FeedCheck::Offer(offer))
+            }
+            Err(tauri_plugin_updater::Error::ReleaseNotFound) => self.probe(&base, &token, any).await,
+            Err(e) => Err(e.to_string()),
+        }
+    }
 }
 
 impl Feed for TauriFeed {
     fn check(&self) -> FeedFuture<'_, Result<FeedCheck, String>> {
-        Box::pin(async move {
-            let (base, Some(token)) = creds(&self.app, self.core.upgrade().as_ref()) else {
-                return Ok(FeedCheck::SignedOut);
-            };
-            let updater = self.updater(&base, &token)?;
-            match updater.check().await {
-                Ok(None) => {
-                    *lock(&self.offered) = None;
-                    Ok(FeedCheck::UpToDate)
-                }
-                Ok(Some(u)) if older_than_this_build(&u.raw_json) => {
-                    tracing::info!("updates: {} is older than this build; never a downgrade", u.version);
-                    *lock(&self.offered) = None;
-                    Ok(FeedCheck::UpToDate)
-                }
-                Ok(Some(u)) => {
-                    let offer = offer_of(&u);
-                    *lock(&self.offered) = Some(u);
-                    Ok(FeedCheck::Offer(offer))
-                }
-                Err(tauri_plugin_updater::Error::ReleaseNotFound) => self.probe(&base, &token).await,
-                Err(e) => Err(e.to_string()),
-            }
-        })
+        Box::pin(self.ask(false))
+    }
+
+    fn check_release(&self) -> FeedFuture<'_, Result<FeedCheck, String>> {
+        Box::pin(self.ask(true))
     }
 
     fn stage<'a>(&'a self, progress: Progress<'a>) -> FeedFuture<'a, Result<String, String>> {
@@ -244,6 +298,7 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<Updater> {
         app_bundle: app_bundle(),
         notes: true,
         feed,
+        build: build_info(),
     });
     let emitter = app.clone();
     updater.set_sink(move |s: &UpdateStatus| {
@@ -273,7 +328,8 @@ fn follow_sign_in(core: &Arc<Core>, updater: &Arc<Updater>) {
     core.on_settings(move |s| {
         let now = has(s);
         let signed_in = !std::mem::replace(&mut *lock(&was), now) && now;
-        let Some(u) = u.upgrade().filter(|u| signed_in && u.status().signed_out) else { return };
+        // A dev build never checks on its own (crates/omega-update/src/provenance.rs).
+        let Some(u) = u.upgrade().filter(|u| signed_in && u.status().signed_out && u.automatic()) else { return };
         tauri::async_runtime::spawn(async move {
             u.check().await;
             u.stage().await;
@@ -293,9 +349,21 @@ pub fn update_status(u: State<'_, Arc<Updater>>) -> UpdateStatus {
 pub async fn update_check(u: State<'_, Arc<Updater>>) -> Res<UpdateStatus> {
     let u = u.inner().clone();
     let s = u.check().await;
-    let bg = u.clone();
-    tauri::async_runtime::spawn(async move { bg.stage().await });
+    // A release build downloads what it was offered; a dev build never does (stage() says no).
+    if u.automatic() {
+        let bg = u.clone();
+        tauri::async_runtime::spawn(async move { bg.stage().await });
+    }
     Ok(s)
+}
+
+/// Settings › Updates › Install release anyway (after the person confirmed): replace this build
+/// with the newest release whatever its version or commit. Downloads and verifies it (or brew
+/// installs it, signed out on a Mac), then waits for Relaunch to Update. Never relaunches.
+#[tauri::command]
+pub async fn update_install_anyway(u: State<'_, Arc<Updater>>) -> Res<UpdateStatus> {
+    let u = u.inner().clone();
+    Ok(u.install_anyway().await)
 }
 
 /// The feed: download and verify. Homebrew: download and install. Never relaunches.
@@ -400,10 +468,13 @@ pub(crate) async fn latest(app: &AppHandle, core: &Arc<Core>) -> (LatestInfo, Op
     (info, Some(token))
 }
 
-/// Settings › Updates: the newest release (version, date, notes, this computer's installer).
+/// Settings › Updates: the newest release (version, date, notes, this computer's installer) and
+/// how its commit compares with this build's.
 #[tauri::command]
-pub async fn update_latest(app: AppHandle, core: State<'_, Arc<Core>>) -> Res<LatestInfo> {
-    Ok(latest(&app, core.inner()).await.0)
+pub async fn update_latest(app: AppHandle, core: State<'_, Arc<Core>>, u: State<'_, Arc<Updater>>) -> Res<LatestInfo> {
+    let mut info = latest(&app, core.inner()).await.0;
+    info.lineage = info.release.as_ref().map(|r| u.lineage_of(&r.provenance()));
+    Ok(info)
 }
 
 /// Where Download put the installer.
@@ -537,6 +608,25 @@ mod tests {
         use base64::Engine as _;
         let key = base64::engine::general_purpose::STANDARD.decode(up["pubkey"].as_str().unwrap()).unwrap();
         assert!(String::from_utf8_lossy(&key).starts_with("untrusted comment: minisign public key"));
+    }
+
+    #[test]
+    fn install_anyway_asks_as_the_oldest_version() {
+        let u = Url::parse(&feed_endpoint_as("https://omegastar.exowatt.com", ANY_VERSION)).unwrap();
+        assert_eq!(u.path(), "/api/v1/client/updates/%7B%7Btarget%7D%7D/%7B%7Barch%7D%7D/0.0.0");
+    }
+
+    #[test]
+    fn this_build_is_stamped() {
+        let b = build_info();
+        // Tests build like any local build: dev, unless CI said otherwise; the commit from git.
+        if std::env::var(CHANNEL_ENV).is_err() && option_env!("OMEGA_STAR_CHANNEL") != Some("release") {
+            assert_eq!(b.channel, omega_update::Channel::Dev);
+        }
+        if let Some(sha) = &b.sha {
+            assert!(sha.len() >= 7 && sha.bytes().all(|c| c.is_ascii_hexdigit()), "{sha}");
+            assert!(b.commit_time.is_some(), "a commit has a time");
+        }
     }
 
     #[test]

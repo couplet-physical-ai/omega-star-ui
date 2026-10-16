@@ -4,8 +4,9 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { extensions, type ExtSettingsSection } from "../extensions";
 import { groupSections, matchSections, resolveSection, SettingsDialog, SETTINGS_GROUPS } from "./SettingsDialog";
-import { UpdatesSection, ago, firstNote, latestLine } from "./UpdatesSection";
-import { updatesApi, WEB_STATUS, type LatestInfo, type UpdateStatus } from "../updates/api";
+import { UpdatesSection, ago, anywayConfirm, buildLabel, day, devLine, firstNote, latestLine, lineagePhrase } from "./UpdatesSection";
+import { AboutSection } from "./AboutSection";
+import { updatesApi, WEB_STATUS, type BuildInfo, type LatestInfo, type UpdateStatus } from "../updates/api";
 import { resetUpdatesForTests } from "../updates/state";
 import { glassAlpha, grainImage, sideMix } from "../appearance";
 
@@ -220,6 +221,100 @@ describe("Settings › Updates", () => {
     expect(latestLine(mac({ available: true, latest: "0.3.0", staged: "0.3.0", phase: "ready" }))).toBe("Omega Star 0.3.0 is downloaded and ready");
     expect(latestLine(mac({ phase: "failed", error: "offline", failedStep: "check" }))).toBe("Couldn't check: offline");
     expect(firstNote("## What's Changed\n* Desktop: Deployment by @astherath in https://github.com/x/y/pull/11\n\n**Full Changelog**: …")).toBe("Desktop: Deployment");
+  });
+});
+
+describe("Settings › Updates in a development build", () => {
+  const DEV: BuildInfo = { channel: "dev", sha: "9d3e7b15c2a4f06e8b1d", commitTime: 1791979200, committedAt: "2026-10-14T12:00:00Z", branch: "mvp", run: "42" };
+  const when = day(DEV.committedAt);
+  const devMac = (p: Partial<UpdateStatus> = {}) => mac({ feed: true, via: "feed", channel: "dev", build: DEV, current: "0.3.1", ...p });
+  const release = (lineage: LatestInfo["lineage"]): LatestInfo => ({
+    platformKey: "darwin-aarch64", signedOut: false, error: null, installer: null, lineage,
+    release: { version: "0.3.0", pub_date: "2026-10-10T18:00:00Z", notes: null, platforms: {}, installers: {} },
+  });
+  const show = (s: UpdateStatus) => {
+    resetUpdatesForTests(s);
+    return render(<UpdatesSection />);
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("ahead of the release: says so, updates off, no Check now, automatic checks off", async () => {
+    vi.spyOn(updatesApi, "latest").mockResolvedValue(release("older"));
+    show(devMac());
+    expect(await screen.findByText(`Development build (9d3e7b1, ${when}) — ahead of release v0.3.0; updates off`)).toBeTruthy();
+    expect(screen.getByText(/You have Omega Star 0.3.1 \(from mvp, CI run 42\)/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Relaunch to Update" })).toBeNull();
+    const auto = screen.getByRole("switch", { name: "Check for updates automatically" }) as HTMLInputElement;
+    expect(auto.disabled).toBe(true);
+    expect(auto.checked).toBe(false);
+    expect(screen.getByText(/Off in development builds/)).toBeTruthy();
+    // The release list says it too.
+    expect(screen.getByText(/older than this build/)).toBeTruthy();
+  });
+
+  it("behind the release, the same commit, or nothing known", async () => {
+    vi.spyOn(updatesApi, "latest").mockResolvedValue(release("newer"));
+    const v = show(devMac({ current: "0.1.0" }));
+    expect(await screen.findByText(`Development build (9d3e7b1, ${when}) — behind release v0.3.0; updates off`)).toBeTruthy();
+    v.unmount();
+    vi.spyOn(updatesApi, "latest").mockResolvedValue({ platformKey: null, release: null, installer: null, signedOut: true, error: null });
+    show(devMac());
+    expect(await screen.findByText("The release list is for signed-in Omegastar accounts.")).toBeTruthy();
+    expect(screen.getByText(`Development build (9d3e7b1, ${when}) — updates off`)).toBeTruthy();
+    cleanup();
+    // Signed out, but an explicit check (omega_update_check) found where the release stands.
+    show(devMac({ latest: "0.3.0", lineage: "same" }));
+    expect(await screen.findByText(`Development build (9d3e7b1, ${when}) — the same commit as release v0.3.0; updates off`)).toBeTruthy();
+  });
+
+  it("Install release anyway only after the confirm, and never relaunches by itself", async () => {
+    vi.spyOn(updatesApi, "latest").mockResolvedValue(release("older"));
+    const anyway = vi.spyOn(updatesApi, "installAnyway").mockResolvedValue(devMac({ overridden: true, phase: "ready", staged: "0.3.0", latest: "0.3.0", available: true }));
+    const restart = vi.spyOn(updatesApi, "restart").mockResolvedValue();
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    show(devMac());
+    await screen.findByText(/ahead of release v0.3.0/);
+    fireEvent.click(screen.getByRole("button", { name: "Install release anyway" }));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0][0]).toContain("older than this build");
+    expect(anyway).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Install release anyway" })));
+    expect(anyway).toHaveBeenCalledTimes(1);
+    // Now it walks like any update: ready, waiting for the click.
+    expect(await screen.findByText(`Development build (9d3e7b1, ${when}) — installing the release, as you asked`)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it("a dev build that can't update itself still says what it is, without the button", async () => {
+    vi.spyOn(updatesApi, "latest").mockResolvedValue(release("older"));
+    show(devMac({ platform: "linux", supported: false, feed: false, source: "unsupported" }));
+    expect(await screen.findByText(/ahead of release v0.3.0; updates off/)).toBeTruthy();
+    expect(screen.getByText(/can't install a release itself/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Install release anyway" })).toBeNull();
+  });
+
+  it("About says what the build is and that updates are off", () => {
+    vi.spyOn(updatesApi, "latest").mockResolvedValue(release("older"));
+    resetUpdatesForTests(devMac());
+    render(<AboutSection />);
+    expect(screen.getByText(new RegExp(`Development build \\(9d3e7b1, ${when}\\) from mvp, CI run 42\\.`))).toBeTruthy();
+    expect(screen.getByText("Updates are off in development builds")).toBeTruthy();
+  });
+
+  it("words", () => {
+    expect(buildLabel({ ...DEV, channel: "release", committedAt: null })).toBe("Release build (9d3e7b1)");
+    expect(buildLabel({ ...DEV, sha: null, committedAt: null })).toBe("Development build");
+    expect(lineagePhrase("0.3.0", "older")).toBe("ahead of release v0.3.0");
+    expect(lineagePhrase("v0.3.0", "newer")).toBe("behind release v0.3.0");
+    expect(lineagePhrase("0.3.0", "unknown")).toBe("release v0.3.0 is out (couldn't tell which is newer)");
+    expect(devLine(DEV, { version: "0.3.0", lineage: "older" })).toBe(`Development build (9d3e7b1, ${when}) — ahead of release v0.3.0; updates off`);
+    expect(anywayConfirm(DEV, { version: "0.3.0", lineage: "newer" })).toContain("The release is newer than this build.");
+    expect(anywayConfirm(DEV, null)).toMatch(/^Replace this development build \(9d3e7b1, .+\) with the newest release\?/);
+    expect(anywayConfirm(DEV, null)).toContain("nothing changes until you click Relaunch to Update");
   });
 });
 
