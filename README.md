@@ -32,9 +32,10 @@ Available → In use → Released usage alongside survey video, matching LiDAR p
 CSV downloads. These are explicitly recorded simulation events, not live fleet status or vehicle
 commands. With nothing uploaded it says so. See [`docs/scene-review.md`](docs/scene-review.md).
 
-**Commissioning demo** in Deployment pairs an iPad controller with the presentation display:
-real camera QR scans, saved shared registration, simulated EMS checks, the CAD-derived P3 model
-and recorded Isaac scenes. See [`docs/p3-commissioning-demo.md`](docs/p3-commissioning-demo.md).
+**P3 Commissioning** (an app in Deployment, pinned there as Commission) scans a P3's QR label on
+an iPad or this screen. Omegastar records the scan through the P3 QR connector and the site relay
+enrolls the unit in its site EMS; At a glance, Sites, Unit, Journey and the serial's history follow
+it live. See [`docs/web.md`](docs/web.md) › Commissioning on the web.
 
 ## What it does
 

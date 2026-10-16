@@ -1,12 +1,15 @@
 // A small camera panel that reads a QR: getUserMedia for the picture, BarcodeDetector when the
-// webview has it (WebKit doesn't), else jsQR on a downscaled frame a few times a second. When
-// there's no camera, or access is refused, it says so and the input still takes a USB scanner
-// or a paste.
+// browser has it (WebKit, so iPad Safari and the macOS webview, doesn't), else jsQR on a downscaled
+// frame a few times a second. The camera stops once a code is read, when the page is hidden and
+// on close. With no camera, or access refused, it says how to fix that; a photo of the label, a
+// USB scanner or a paste still work.
 
 import { useEffect, useRef, useState } from "react";
-import { CameraOff, X } from "lucide-react";
+import { Camera, CameraOff, ImagePlus, RefreshCw, X } from "lucide-react";
+import { isDesktop } from "../../omega";
 
-type State = { kind: "starting" } | { kind: "scanning" } | { kind: "error"; title: string; detail: string };
+type State = { kind: "starting" } | { kind: "scanning" } | { kind: "paused" } | { kind: "error"; title: string; detail: string };
+type Decode = typeof import("jsqr").default;
 
 interface Detector {
   detect(source: CanvasImageSource): Promise<{ rawValue: string }[]>;
@@ -21,112 +24,203 @@ function nativeDetector(): Detector | null {
   }
 }
 
-function describe(e: unknown): { title: string; detail: string } {
+const REFUSED = isDesktop
+  ? "Allow Omega Star in System Settings › Privacy & Security › Camera, then try again. A USB scanner or a paste works meanwhile."
+  : "On an iPad: tap aA (or the page menu) › Website Settings › Camera › Allow, then try again. If it stays blocked, check Settings › Apps › Safari › Camera. A photo of the label works meanwhile.";
+
+export function describe(e: unknown): { title: string; detail: string } {
   const name = (e as { name?: string })?.name ?? "";
-  if (name === "NotAllowedError" || name === "SecurityError")
-    return { title: "Camera access was refused", detail: "Allow Omega Star in System Settings › Privacy & Security › Camera, then try again. A USB scanner or a paste works meanwhile." };
+  if (name === "NotAllowedError" || name === "SecurityError") return { title: "Camera access was refused", detail: REFUSED };
   if (name === "NotFoundError" || name === "OverconstrainedError")
-    return { title: "No camera found", detail: "Plug in a camera, or scan with a USB scanner (it types the code and presses Enter) or paste it." };
-  if (name === "NotReadableError") return { title: "The camera is busy", detail: "Another app is using it. Close that app and try again." };
-  return { title: "The camera didn't start", detail: e instanceof Error ? e.message : "Use a USB scanner or paste the code." };
+    return { title: "No camera found", detail: "Use a device with a camera, choose a photo of the label, or scan with a USB scanner (it types the code and presses Enter)." };
+  if (name === "NotReadableError") return { title: "The camera is busy", detail: "Another app or call is using it. Close that, then try again." };
+  return { title: "The camera didn't start", detail: e instanceof Error ? e.message : "Try again, choose a photo of the label, or paste the code." };
 }
+
+/** One frame (or photo), downscaled, through jsQR. */
+function readFrame(source: CanvasImageSource, w: number, h: number, canvas: HTMLCanvasElement, decode: Decode, max = 960): string | null {
+  if (!w || !h) return null;
+  const scale = Math.min(1, max / Math.max(w, h));
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return decode(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" })?.data ?? null;
+}
+
+const loadImage = (url: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("That photo couldn't be opened. Choose a JPEG or PNG of the label."));
+    img.src = url;
+  });
+
+const NO_CAMERA = {
+  kind: "error" as const,
+  title: "No camera here",
+  detail: isDesktop
+    ? "This window can't use a camera. Scan with a USB scanner (it types the code and presses Enter) or paste the code."
+    : "The camera needs this page over HTTPS. Open Omega Star's own address, then allow Camera. A photo of the label also works.",
+};
 
 export function CameraPanel({ onCode, onClose }: { onCode(code: string): void; onClose(): void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<State>({ kind: "starting" });
+  const [attempt, setAttempt] = useState(0);
+  const [photo, setPhoto] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const done = useRef(false);
+  const found = useRef(onCode);
+  found.current = onCode;
+
+  const accept = (code: string) => {
+    if (done.current || !code) return;
+    done.current = true;
+    found.current(code);
+  };
 
   useEffect(() => {
     let stream: MediaStream | null = null;
-    let raf = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let alive = true;
     const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    const native = nativeDetector();
-    let jsqr: typeof import("jsqr").default | null = null;
-    let last = 0;
+    let native = nativeDetector();
+    let decode: Decode | null = null;
 
-    const found = (code: string) => {
-      if (done.current || !code) return;
-      done.current = true;
-      onCode(code);
+    const release = () => {
+      clearTimeout(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      if (video.current) video.current.srcObject = null;
     };
 
-    const tick = async (t: number) => {
-      if (!alive) return;
-      const v = video.current;
-      if (v && v.readyState >= 2 && t - last > 140) {
-        last = t;
+    const read = async (v: HTMLVideoElement): Promise<string | null> => {
+      if (native) {
         try {
-          if (native) {
-            const hits = await native.detect(v);
-            if (hits[0]?.rawValue) found(hits[0].rawValue);
-          } else if (ctx && jsqr) {
-            const scale = Math.min(1, 640 / (v.videoWidth || 640));
-            canvas.width = Math.round((v.videoWidth || 640) * scale);
-            canvas.height = Math.round((v.videoHeight || 480) * scale);
-            ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-            const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const hit = jsqr(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
-            if (hit?.data) found(hit.data);
+          return (await native.detect(v))[0]?.rawValue ?? null;
+        } catch {
+          native = null; // a detector that can't read this stream: jsQR from now on
+        }
+      }
+      decode ??= (await import("jsqr")).default;
+      return readFrame(v, v.videoWidth, v.videoHeight, canvas, decode);
+    };
+
+    const tick = async () => {
+      if (!alive || done.current) return;
+      const v = video.current;
+      if (v && v.readyState >= 2) {
+        try {
+          const code = await read(v);
+          if (code && alive) {
+            release();
+            accept(code);
+            return;
           }
         } catch {
           /* a bad frame; try the next */
         }
       }
-      if (!done.current) raf = requestAnimationFrame(tick);
+      if (alive && !done.current) timer = setTimeout(() => void tick(), 160);
     };
 
-    (async () => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setState({ kind: "error", title: "No camera here", detail: "This window can't use a camera. Scan with a USB scanner (it types the code and presses Enter) or paste the code." });
-        return;
-      }
+    const start = async () => {
+      if (document.visibilityState === "hidden") return setState({ kind: "paused" });
+      if (!navigator.mediaDevices?.getUserMedia) return setState(NO_CAMERA);
+      setState({ kind: "starting" });
       try {
-        if (!native) jsqr = (await import("jsqr")).default;
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-        if (!alive) return stream.getTracks().forEach((t) => t.stop());
-        const v = video.current!;
-        v.srcObject = stream;
+        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        if (!alive) return s.getTracks().forEach((t) => t.stop());
+        stream = s;
+        const v = video.current;
+        if (!v) return release();
+        v.srcObject = s;
         await v.play().catch(() => {});
         setState({ kind: "scanning" });
-        raf = requestAnimationFrame(tick);
+        void tick();
       } catch (e) {
+        release();
         if (alive) setState({ kind: "error", ...describe(e) });
       }
-    })();
+    };
 
+    // Leaving the page (another app, the lock screen) hands the camera back.
+    const onVisibility = () => {
+      if (document.visibilityState !== "hidden" || !stream) return;
+      release();
+      setState({ kind: "paused" });
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    done.current = false;
+    void start();
     return () => {
       alive = false;
-      cancelAnimationFrame(raf);
-      stream?.getTracks().forEach((t) => t.stop());
+      release();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [onCode]);
+  }, [attempt]);
 
+  const fromPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setPhoto({ busy: true, error: null });
+    const url = URL.createObjectURL(file);
+    try {
+      const [img, decode] = await Promise.all([loadImage(url), import("jsqr").then((m) => m.default)]);
+      const code = readFrame(img, img.naturalWidth, img.naturalHeight, document.createElement("canvas"), decode, 1600);
+      if (!code) throw new Error("No QR code found in that photo. Take it closer, with the whole label in view.");
+      setPhoto({ busy: false, error: null });
+      accept(code);
+    } catch (e) {
+      setPhoto({ busy: false, error: e instanceof Error ? e.message : "The photo couldn't be read." });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const showVideo = state.kind === "starting" || state.kind === "scanning";
   return (
     <div className="cm-cam" role="region" aria-label="Camera">
       <div className="cm-cam-view" data-state={state.kind}>
-        {state.kind === "error" ? (
+        <video ref={video} muted playsInline autoPlay aria-label="Camera picture" hidden={!showVideo} />
+        {showVideo && <span className="cm-cam-frame" aria-hidden />}
+        {(state.kind === "error" || state.kind === "paused") && (
           <div className="cm-cam-msg">
             <CameraOff size={18} aria-hidden />
-            <strong>{state.title}</strong>
-            <span>{state.detail}</span>
+            <strong>{state.kind === "paused" ? "Camera paused" : state.title}</strong>
+            <span>{state.kind === "paused" ? "The camera stops while this page is in the background." : state.detail}</span>
+            <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>
+              {state.kind === "paused" ? <Camera /> : <RefreshCw />} {state.kind === "paused" ? "Resume the camera" : "Try again"}
+            </button>
           </div>
-        ) : (
-          <>
-            <video ref={video} muted playsInline aria-label="Camera picture" />
-            <span className="cm-cam-frame" aria-hidden />
-          </>
         )}
       </div>
       <div className="cm-cam-foot">
         <span className="muted">
-          {state.kind === "starting" ? "Starting the camera…" : state.kind === "scanning" ? "Hold the label inside the frame." : "Camera unavailable"}
+          {state.kind === "starting" ? "Starting the camera…" : state.kind === "scanning" ? "Hold the label inside the frame." : "Camera off"}
         </span>
+        <label className="btn ghost cm-cam-photo">
+          <ImagePlus /> {photo.busy ? "Reading…" : "Photo of the label"}
+          <input
+            type="file"
+            accept="image/*"
+            disabled={photo.busy}
+            onChange={(e) => {
+              void fromPhoto(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
         <button type="button" className="btn ghost" onClick={onClose} aria-label="Close the camera">
           <X /> Close
         </button>
       </div>
+      {photo.error && (
+        <p className="cm-cam-photo-error" role="alert">
+          {photo.error}
+        </p>
+      )}
     </div>
   );
 }

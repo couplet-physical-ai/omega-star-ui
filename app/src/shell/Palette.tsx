@@ -328,9 +328,9 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
       title: a.title,
       hint: a.description,
       icon: a.icon,
-      site: a.url,
+      site: a.page ? undefined : a.url,
       group: "Apps",
-      run: () => c("tab_open", { page: { kind: "app", params: { app: a.id, url: a.url } }, space: sp.id }),
+      run: () => c("tab_open", { page: a.page ? { kind: a.page } : { kind: "app", params: { app: a.id, url: a.url } }, space: sp.id }),
     });
   session.spaces.forEach((s, i) =>
     out.push({

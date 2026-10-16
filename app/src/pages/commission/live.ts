@@ -113,7 +113,8 @@ export interface RunOptions {
 /** Start a new run for `qr` (parse first, then the rest unless single). */
 export async function start(tabId: string, qr: string, o: RunOptions): Promise<Run> {
   await load(tabId);
-  return drive(tabId, newRun(qr, o.mode), o.deps ?? depsFor(o.mode, o.settings), !!o.single);
+  const deps = o.deps ?? depsFor(o.mode, o.settings);
+  return drive(tabId, newRun(qr, o.mode, new Date(), !!deps.relay), deps, !!o.single);
 }
 
 /** Carry on the current run: retry a failed step, or take the next one. */
@@ -121,7 +122,7 @@ export async function resume(tabId: string, o: Omit<RunOptions, "mode">): Promis
   const doc = await load(tabId);
   if (!doc.current) throw Object.assign(new Error("Nothing to continue: scan a QR first"), { code: "no_run" });
   const cur = doc.current;
-  return drive(tabId, cur, o.deps ?? depsFor(cur.mode, o.settings), !!o.single);
+  return drive(tabId, cur, o.deps ?? depsFor(cur.mode, o.settings, !!cur.relay), !!o.single);
 }
 
 /** Run again from `step` (that step and the ones after it are reset). */
@@ -129,7 +130,7 @@ export async function rerunFrom(tabId: string, step: StepId, o: Omit<RunOptions,
   const doc = await load(tabId);
   if (!doc.current) throw Object.assign(new Error("Nothing to re-run"), { code: "no_run" });
   const run = resetFrom(doc.current, step);
-  return drive(tabId, run, o.deps ?? depsFor(run.mode, o.settings), !!o.single);
+  return drive(tabId, run, o.deps ?? depsFor(run.mode, o.settings, !!run.relay), !!o.single);
 }
 
 /** Put the page back to its empty state (history stays). */

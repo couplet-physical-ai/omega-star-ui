@@ -212,9 +212,15 @@ impl SessionProvider {
                 let ids: Vec<&str> = catalog.apps.iter().map(|a| a.id.as_str()).collect();
                 return ToolOutput::error(format!("no app {app:?}; apps: {}", ids.join(", ")));
             };
-            params.insert("app".into(), a.id.clone());
-            params.insert("url".into(), a.url.clone());
-            ("app".to_string(), a.title.clone())
+            match &a.page {
+                // An app built into Omega Star is its own page, not an embedded site.
+                Some(kind) => (kind.clone(), a.title.clone()),
+                None => {
+                    params.insert("app".into(), a.id.clone());
+                    params.insert("url".into(), a.url.clone());
+                    ("app".to_string(), a.title.clone())
+                }
+            }
         } else if let Some(kind) = args.get("kind").and_then(Value::as_str) {
             let Some(p) = catalog.pages.iter().find(|p| want(kind, &p.kind, &p.title)) else {
                 let kinds: Vec<&str> = catalog.pages.iter().map(|p| p.kind.as_str()).collect();

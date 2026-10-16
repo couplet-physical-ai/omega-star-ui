@@ -1,6 +1,7 @@
 // omegastar:// links: open/{type}/{id} (an Omegastar entity card), canvas/{id} and canvas/join/{token}.
 // Rust (src-tauri deep_link.rs) focuses the window and emits `deep_link`; this opens the tab. Never Copper.
 // The web app takes /app/e/{type}/{id}. A fragment (#timeline) is accepted and ignored: a link lands at the top.
+// It also takes /app/?open={kind} for a few pages (page/{kind}): a paired iPad lands on Commission, camera on.
 // Links wait here (memory + sessionStorage) until the shell is up and signed in, then App opens them.
 
 import type { Op, OpArgs, PageRef, Session } from "../omega/types";
@@ -17,11 +18,12 @@ export interface EntityLink {
   id: string;
 }
 
-/** What a link names: an entity, a canvas, or a canvas share link to join. */
+/** What a link names: an entity, a canvas, a canvas share link to join, or one of the WEB_PAGES. */
 export type DeepLink =
   | ({ kind: "entity" } & EntityLink)
   | { kind: "canvas"; id: string }
-  | { kind: "canvasJoin"; token: string };
+  | { kind: "canvasJoin"; token: string }
+  | { kind: "page"; page: PageRef };
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const TAIL = "\\/?(?:[?#].*)?$";
@@ -29,6 +31,7 @@ const LINK = new RegExp(`^omegastar:\\/\\/open\\/([a-z_]+)\\/(${UUID})${TAIL}`, 
 const CANVAS = new RegExp(`^omegastar:\\/\\/canvas\\/(${UUID})${TAIL}`, "i");
 // A share-link token is 43 base64url characters (the server's 32 random bytes); its case matters.
 const JOIN = new RegExp(`^omegastar:\\/\\/canvas\\/join\\/([A-Za-z0-9_-]{43})${TAIL}`, "i");
+const PAGE = new RegExp(`^omegastar:\\/\\/page\\/([a-z]+\\.[a-z]+)(?:\\?([a-z=&0-9]*))?$`);
 const TYPES = new Set<string>(ENTITY_TYPES);
 /** Longer than this can't be one of our links (deep_link.rs drops them too). */
 export const MAX_LINK = 256;
@@ -46,11 +49,26 @@ function parseCanvas(raw: string): DeepLink | null {
   return m ? { kind: "canvas", id: m[1].toLowerCase() } : null;
 }
 
+/** Pages a link may open by kind (`omegastar://page/{kind}`, `/app/?open={kind}`), with the switches each takes. */
+const WEB_PAGES: Record<string, readonly string[]> = { "deploy.commission": ["camera"], "deploy.sites": [], "exodyne.glance": [] };
+
+/** One of WEB_PAGES with only its own switches (each "1"), or null. */
+function pageLink(kind: string, q: URLSearchParams): DeepLink | null {
+  if (!Object.hasOwn(WEB_PAGES, kind)) return null;
+  const on = WEB_PAGES[kind].filter((k) => q.get(k) === "1");
+  return { kind: "page", page: on.length ? { kind, params: Object.fromEntries(on.map((k) => [k, "1"])) } : { kind } };
+}
+
+function parsePage(raw: string): DeepLink | null {
+  const m = PAGE.exec(raw);
+  return m ? pageLink(m[1], new URLSearchParams(m[2] ?? "")) : null;
+}
+
 /** What a link names, or null for anything that isn't exactly one of our links. */
 export function parseDeepLink(raw: unknown): DeepLink | null {
   if (typeof raw !== "string" || raw.length > MAX_LINK) return null;
   const s = raw.trim();
-  return parseEntity(s) ?? parseCanvas(s);
+  return parseEntity(s) ?? parseCanvas(s) ?? parsePage(s);
 }
 
 export const entityPage = (l: EntityLink): PageRef => ({ kind: "os.entity", params: { type: l.type, id: l.id } });
@@ -62,6 +80,16 @@ export function webEntityLink(loc: { pathname: string; hash?: string }): DeepLin
   const m = WEB_ENTITY.exec(loc.pathname);
   return m ? parseEntity(`omegastar://open/${m[1]}/${m[2]}`) : null;
 }
+
+/** The web app opened at `/app/?open={kind}`: the page it names, or null. */
+export function webPageLink(loc: { search: string }): DeepLink | null {
+  const q = new URLSearchParams(loc.search);
+  return pageLink(q.get("open") ?? "", q);
+}
+
+/** The address that opens `kind` in the web app at `appBase` (".../app/"). */
+export const webPageUrl = (appBase: string, kind: string, params: Record<string, string> = {}) =>
+  `${appBase.replace(/\/?$/, "/")}?${new URLSearchParams({ open: kind, ...params })}`;
 
 function findTab(s: Session, hit: (p: PageRef) => boolean): string | null {
   const sp = s.spaces.find((x) => x.id === s.activeSpace);
@@ -119,6 +147,14 @@ export function openCanvasJoin(s: Session, call: Call, token: string) {
   return call("tab_open", { page: { kind: "canvas", params: { join: offerJoin(token) } }, space: s.activeSpace });
 }
 
+/** Select the active space's tab of this kind (with the link's params), or open one there. */
+export async function openPage(s: Session, call: Call, page: PageRef) {
+  const tab = findTab(s, (p) => p.kind === page.kind);
+  if (!tab) return call("tab_open", { page, space: s.activeSpace });
+  const done = await call("tab_select", { id: tab });
+  return page.params ? call("tab_update", { id: tab, params: page.params }) : done;
+}
+
 /** Route a link by what it names. */
 export function openDeepLink(s: Session, call: Call, l: DeepLink) {
   switch (l.kind) {
@@ -128,6 +164,8 @@ export function openDeepLink(s: Session, call: Call, l: DeepLink) {
       return openCanvas(s, call, l.id);
     case "canvasJoin":
       return openCanvasJoin(s, call, l.token);
+    case "page":
+      return openPage(s, call, l.page);
   }
 }
 
@@ -165,8 +203,12 @@ let pending: DeepLink[] = [];
 const wakers = new Set<() => void>();
 let started = false;
 
+const pageKey = (p: PageRef) => `omegastar://page/${p.kind}${p.params ? `?${new URLSearchParams(p.params)}` : ""}`;
 const linkKey = (l: DeepLink) =>
-  l.kind === "entity" ? `omegastar://open/${l.type}/${l.id}` : l.kind === "canvas" ? `omegastar://canvas/${l.id}` : `omegastar://canvas/join/${l.token}`;
+  l.kind === "entity" ? `omegastar://open/${l.type}/${l.id}`
+  : l.kind === "canvas" ? `omegastar://canvas/${l.id}`
+  : l.kind === "page" ? pageKey(l.page)
+  : `omegastar://canvas/join/${l.token}`;
 
 function storage(): Storage | null {
   try {
@@ -225,11 +267,11 @@ export function drainLinks(open: (l: DeepLink) => unknown): () => void {
 }
 
 /** At boot, before the sign-in gate: start catching links so none is lost while nobody is signed in. */
-export function startDeepLinks(opts: { desktop: boolean; web: boolean; loc?: { pathname: string } }) {
+export function startDeepLinks(opts: { desktop: boolean; web: boolean; loc?: { pathname: string; search?: string } }) {
   if (started) return;
   started = true;
   for (const l of restore()) stashLink(l);
-  const here = opts.web && opts.loc ? webEntityLink(opts.loc) : null;
+  const here = opts.web && opts.loc ? (webEntityLink(opts.loc) ?? webPageLink({ search: opts.loc.search ?? "" })) : null;
   if (here) stashLink(here);
   if (opts.desktop) listenDeepLinks((l) => stashLink(l));
 }
