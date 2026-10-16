@@ -77,7 +77,7 @@ describe("native survey UI", () => {
   it("preserves the native source across the app's StrictMode ref replay and clears it on detach", async () => {
     const view = render(<StrictMode><NativeSurvey visible /></StrictMode>);
     const player = await screen.findByLabelText("Native recorded survey simulation");
-    expect(vi.mocked(HTMLMediaElement.prototype.pause).mock.contexts).toContain(player);
+    await waitFor(() => expect(vi.mocked(HTMLMediaElement.prototype.pause).mock.contexts).toContain(player));
     expect(player.getAttribute("src")).toBe(`/api/v1/blobs/${blobIds[0]}/content`);
     view.unmount();
     expect(player.getAttribute("src")).toBeNull();
