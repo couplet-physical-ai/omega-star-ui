@@ -32,7 +32,8 @@ The client is now on OmegaStar **`main`**: the former `mvp` branch was promoted 
 transit and commissioning features. No second client branch or iframe is required.
 
 A source merge is not a web deployment. Release the web bundle through the approved
-[web delivery process](web.md#deploy); the browser then reads the main instance's same-origin
+[hosted web delivery process](../../docs/operations/web-delivery.md), using an eligible merged
+source and its protected smoke/rollback receipts; the browser reads the main instance's same-origin
 `/api/v1` with its existing SSO session. Backend deployment alone does not install a web bundle.
 The evidence document must also exist in that instance: neither a browser test fixture nor a
 loopback publication populates main OmegaStar. Missing evidence is shown honestly without
@@ -52,6 +53,18 @@ existing `X04R1` wiring scenario/site at `http://127.0.0.1:8080`; the site must 
 the local simulated deploy producer key without exposing it in the page. Neither command operates
 hardware or changes cable lifecycle, inventory, commissioning or EMS state. This integration does
 not authorize production publishing.
+
+From the wiring repository, check main readiness without writes:
+
+```sh
+bin/wiring omegastar-evidence-preflight /path/to/wiring.json \
+  --base-url https://omegastar.exowatt.com:18444 \
+  --env-file ~/.config/exodyne/omegastar-main.env \
+  --out /tmp/wiring-main-readiness.json
+```
+
+It checks the existing simulator identity, site, and exact document content, reports absent
+sites/documents, and never creates them. A successful local apply is not main publication.
 
 The producer recomputes the summary from the validated wiring graph, not potentially stale sibling
 `power.json` or `bom.json` files. Identical evidence is idempotent; changed content creates another
