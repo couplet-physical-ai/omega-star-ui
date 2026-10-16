@@ -73,7 +73,7 @@ export interface ShipmentTracking {
 }
 
 /** Sync types whose changes can move a shipment, its fixes or its units. */
-export const TRANSIT_TYPES = ["shipments", "vehicle_positions", "serials", "stock_moves"];
+export const TRANSIT_TYPES = ["shipments", "vehicle_positions", "serials", "stock_moves", "sites", "locations"];
 
 /** A server or proxy can answer something else; only draw a tracking row. */
 export const isTracking = (d: unknown): d is ShipmentTracking => {

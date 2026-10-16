@@ -36,7 +36,7 @@ export function TrackingBlock({ t, onOpen }: { t: ShipmentTracking | null | unde
       </div>
       <div className="jr-track-head muted">
         <span>Last fix {fix ? `${fix.lat.toFixed(4)}, ${fix.lon.toFixed(4)} · ${utc(fix.occurred_at)} (${fixAge(t, now)})` : "none yet"}</span>
-        <span>· {t.fix_count} fixes · ETA from {methodInfo(t.eta.method).hint.toLowerCase()}</span>
+        <span>· {t.fix_count} fixes · ETA: {methodInfo(t.eta.method).label}</span>
         {onOpen && <button type="button" className="btn ghost" onClick={() => onOpen(t.shipment.id)}>Open in Transit</button>}
       </div>
     </div>
