@@ -25,6 +25,7 @@ const EXPECTED = [
   "web_info", "web_navigate",
   "embed_info", "embed_navigate",
   "glance_summary", "changewatch_list", "journey_get", "journey_open", "unit_get", "scenes_evidence", "survey_evidence",
+  "transit_list", "transit_get", "transit_open",
 ];
 
 describe("page tools", () => {
@@ -49,7 +50,7 @@ describe("page tools", () => {
       "cad_info", "canvas_list", "canvas_members", "canvas_mentions", "canvas_people", "canvas_read", "changewatch_list", "commission_status", "connections_list", "easel_list", "embed_info", "glance_summary", "goals_list",
       "inbound_get", "inbound_list", "inventory_query", "journey_get", "ops_list", "orb_plan", "orders_get", "orders_list", "record_get", "record_search", "scenes_evidence",
       "sheet_list", "sheet_read", "sites_list", "sites_list_provisionings", "survey_evidence", "timeline_list",
-      "tuesday_inbox", "tuesday_item", "tuesday_links", "tuesday_my_items", "tuesday_search", "unit_get", "web_info",
+      "transit_get", "transit_list", "tuesday_inbox", "tuesday_item", "tuesday_links", "tuesday_my_items", "tuesday_search", "unit_get", "web_info",
     ]);
   });
 });

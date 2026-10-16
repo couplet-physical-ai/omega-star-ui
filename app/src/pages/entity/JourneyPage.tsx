@@ -24,7 +24,11 @@ export default function JourneyPage(props: PageProps) {
   const { open, setParams, setTitle } = props;
   const spaceId = props.space.id;
   const nav = useMemo(
-    () => ({ open: (t: EntityType, i: string) => void openFromPage(spaceId, t, i, open), openUrl: (url: string) => open({ kind: "app", params: { url } }) }),
+    () => ({
+      open: (t: EntityType, i: string) => void openFromPage(spaceId, t, i, open),
+      openUrl: (url: string) => open({ kind: "app", params: { url } }),
+      openTransit: (shipment: string) => open({ kind: "deploy.transit", params: { shipment } }),
+    }),
     [open, spaceId],
   );
   useEffect(() => {

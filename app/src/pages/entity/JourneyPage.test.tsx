@@ -6,6 +6,7 @@ import type { PageProps } from "../types";
 import JourneyPage from "./JourneyPage";
 import fixture from "./journey.fixture.json";
 import rich from "./journey.p3-0007.fixture.json";
+import { trackingRow } from "../transit/testRows";
 
 let answers: Record<string, unknown>;
 function boot() {
@@ -57,6 +58,36 @@ describe("mfg.journey", () => {
     expect(screen.getAllByText(/tech_/).length).toBeGreaterThan(0);
     screen.getByText("Black box");
     expect(p.setTitle).toHaveBeenCalledWith("Journey · P3-SIM-0001");
+  });
+
+  it("shows the in-transit unit's GPS tracking (ETA, method, progress, last fix) and opens it in Transit", async () => {
+    boot();
+    const tracking = trackingRow({ shipment: { reference: "BOL-SIM-0001" } });
+    answers["/serials/P3-SIM-0001/journey"] = { ...fixture, in_transit: { ...fixture.in_transit, tracking } };
+    const p = props({ serial: "P3-SIM-0001" });
+    render(<JourneyPage {...p} />);
+    const card = within(await screen.findByLabelText("Tracking"));
+    card.getByText("GPS pace");
+    card.getByText("30 min late");
+    card.getByText(/Nov 22, 12:30:00 UTC/);
+    expect(card.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("46");
+    card.getByText(/Last fix 30.2900, -100.8800/);
+    fireEvent.click(card.getByRole("button", { name: "Open in Transit" }));
+    expect(p.open).toHaveBeenCalledWith({ kind: "deploy.transit", params: { shipment: tracking.shipment.id } });
+  });
+
+  it("says when an in-transit unit has no tracked shipment, and stays quiet on servers without tracking", async () => {
+    boot();
+    answers["/serials/P3-SIM-0001/journey"] = { ...fixture, in_transit: { ...fixture.in_transit, tracking: null } };
+    render(<JourneyPage {...props({ serial: "P3-SIM-0001" })} />);
+    await screen.findByText(/no tracked shipment for this truck/);
+    cleanup();
+    clearQueries();
+    answers["/serials/P3-SIM-0001/journey"] = fixture;
+    render(<JourneyPage {...props({ serial: "P3-SIM-0001" })} />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByText(/no tracked shipment/)).toBeNull();
+    expect(screen.queryByLabelText("Tracking")).toBeNull();
   });
 
   it("lists P3s in transit to pick from, skipping sub-units", async () => {

@@ -1,9 +1,11 @@
 // A P3's journey from GET /serials/{id}/journey (Omegastar PR #21): raw lots → sub-assemblies →
 // black box → P3 + lens panels → shipped → in transit → deployment site → operating. Read-only.
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "../../omega/data";
-import { EntityChip, Section, StatusPill } from "./parts";
+import { TrackingBlock } from "../transit/TrackingBlock";
+import type { ShipmentTracking } from "../transit/model";
+import { EntityChip, Section, StatusPill, useEntityNav } from "./parts";
 import {
   BomSection, crewText, DeploymentSection, dur, PeopleSection, span, TestsSection, TimelineSection, utc,
   type BomLine, type CrewMember, type Deployment, type JourneyMove, type JourneyTest, type JourneyWorker, type TimelineEvent,
@@ -68,7 +70,8 @@ export interface Journey {
   journey_status: string;
   status_since: string | null;
   classification: string | null;
-  in_transit: { since: string | null; vehicle: string | null; reference: string | null; source: string } | null;
+  /** `tracking`: the shipment's last fix and ETA (Omegastar #54); absent on older servers. */
+  in_transit: { since: string | null; vehicle: string | null; reference: string | null; source: string; tracking?: ShipmentTracking | null } | null;
   stages: JourneyStage[];
   units: JourneyUnit[];
   steps: JourneyStep[];
@@ -87,6 +90,8 @@ export const JOURNEY_TYPES = [
   "serials", "stock_moves", "genealogy_edges", "genealogy_events", "step_executions", "installed_assets", "scans", "lots",
   "provisionings", "commissionings", "ems_links",
 ];
+/** Only a unit on the road follows GPS fixes, so other journeys don't refetch on every fix. */
+export const JOURNEY_TRANSIT_TYPES = [...JOURNEY_TYPES, "shipments", "vehicle_positions", "sites"];
 
 const ROLE_ORDER: Record<string, number> = { subassembly: 0, black_box: 1, lens_panel: 2, p3: 3 };
 const ROLE_LABEL: Record<string, string> = { subassembly: "Sub-assembly", black_box: "Black box", lens_panel: "Lens panel", p3: "P3 final assembly" };
@@ -95,7 +100,12 @@ const ROLE_LABEL: Record<string, string> = { subassembly: "Sub-assembly", black_
 export const isJourney = (d: unknown): d is Journey => Array.isArray((d as Journey | undefined)?.stages);
 
 export function useJourney(serialId: string | null) {
-  return useQuery<Journey>(serialId ? `/serials/${encodeURIComponent(serialId)}/journey` : null, undefined, { types: JOURNEY_TYPES, maxAgeMs: 5000 });
+  const [moving, setMoving] = useState(false);
+  const types = moving ? JOURNEY_TRANSIT_TYPES : JOURNEY_TYPES;
+  const q = useQuery<Journey>(serialId ? `/serials/${encodeURIComponent(serialId)}/journey` : null, undefined, { types, maxAgeMs: 5000 });
+  const inTransit = isJourney(q.data) && !!q.data.in_transit;
+  useEffect(() => setMoving(inTransit), [inTransit]);
+  return q;
 }
 
 /** The nine stages as one rail; section 2 starts at "In transit". */
@@ -115,6 +125,7 @@ export function StageRail({ stages }: { stages: readonly JourneyStage[] }) {
 }
 
 function TransitCard({ j }: { j: Journey }) {
+  const nav = useEntityNav();
   const t = j.in_transit;
   if (!t) return null;
   return (
@@ -124,6 +135,7 @@ function TransitCard({ j }: { j: Journey }) {
       {t.vehicle && <span>· {t.vehicle}</span>}
       {t.reference && <span className="mono">· {t.reference}</span>}
       <span className="muted">· {t.source === "status" ? "status in_transit" : "ship move, not yet on site"}</span>
+      <TrackingBlock t={t.tracking} onOpen={nav.openTransit} />
     </div>
   );
 }
