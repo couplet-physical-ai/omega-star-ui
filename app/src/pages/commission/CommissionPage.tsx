@@ -13,13 +13,12 @@ import { webPageUrl } from "../../shell/deepLink";
 import type { PageRef } from "../../omega/types";
 import type { PageProps } from "../types";
 import { CameraPanel } from "./CameraPanel";
-import { demo } from "./demo";
 import { fmtMs, nextStep, openItems, outcome, shortId, stepsFor, stepInfo, failedStep, type Run, type StepId, type StepState, type Exchange } from "./flow";
 import { CommissionGuide } from "./Guide";
 import { clear, rerunFrom, resume, start, useCommission } from "./live";
 import { parseP3Qr } from "./p3Qr";
 import { PairCard } from "./Pair";
-import { effectiveMode, liveGaps, viaRelay } from "./runtime";
+import { liveGaps, viaRelay } from "./runtime";
 import "./commission.css";
 
 const SETTINGS_CODES = new Set(["not_configured", "unauthorized", "auth_failed", "tls", "needs_desktop", "forbidden"]);
@@ -40,10 +39,9 @@ function pairUrl(omegastarUrl: string | undefined): string | null {
 
 export default function CommissionPage({ tab, space, setParams, open }: PageProps) {
   const [settings] = useSettings();
-  const mode = effectiveMode(settings);
   const gaps = liveGaps(settings);
-  const relay = mode === "live" && viaRelay();
-  const pairing = mode === "live" ? pairUrl(settings?.omegastar.url) : null;
+  const relay = viaRelay();
+  const pairing = pairUrl(settings?.omegastar.url);
   const [pair, setPair] = useState(false);
   const stepMode = tab.page.params?.step === "1";
   const { doc, busy } = useCommission(tab.id);
@@ -90,7 +88,7 @@ export default function CommissionPage({ tab, space, setParams, open }: PageProp
     setCamera(false);
     try {
       if (run && parseP3Qr(code).ok && parseP3Qr(code).qr === run.qr && nextStep(run) && !opts.code) await resume(tab.id, { settings, single: opts.single ?? stepMode });
-      else await start(tab.id, code, { mode, settings, single: opts.single ?? stepMode });
+      else await start(tab.id, code, { mode: "live", settings, single: opts.single ?? stepMode });
     } finally {
       refocus();
     }
@@ -135,7 +133,9 @@ export default function CommissionPage({ tab, space, setParams, open }: PageProp
             <Tablet /> iPad
           </button>
         )}
-        <ModeBadge mode={mode} host={omegastarHost(settings)} relay={relay} />
+        <span className={`pill ${gaps.length ? "warn" : "ok"} cm-mode`} title={relay ? "The site relay enrolls scanned units" : undefined}>
+          {gaps.length ? "Not set up" : `Live · ${omegastarHost(settings)}`}
+        </span>
         <button className="btn ghost" onClick={() => setGuide(true)} aria-label="Open the guide">
           <BookOpen /> Guide
         </button>
@@ -166,24 +166,20 @@ export default function CommissionPage({ tab, space, setParams, open }: PageProp
               </span>
             </div>
           )}
-          {mode === "demo" && (
+          {gaps.length > 0 && (
             <div className="cm-demo-note">
               <span className="cm-dot" aria-hidden />
               <span>
-                <b>Demo mode.</b> Simulated Omegastar and site EMS, scenario <code>p3-qr-sim</code>; nothing leaves this machine.
-                {!isDesktop && !viaRelay() ? (
-                  <> Live runs in the desktop app or the Omega Star web app.</>
+                {!isDesktop ? (
+                  <>Commissioning runs in the Omega Star web app (omegastar.exowatt.com/app) or the desktop app.</>
                 ) : (
-                  gaps.length > 0 &&
-                  settings?.commission.mode !== "demo" && (
-                    <>
-                      {" "}To go live, add the {gaps.slice(0, 3).join(", ")} in{" "}
-                      <button className="cm-link" onClick={openSettings}>
-                        Settings › Connections
-                      </button>
-                      .
-                    </>
-                  )
+                  <>
+                    To commission, add the {gaps.slice(0, 3).join(", ")} in{" "}
+                    <button className="cm-link" onClick={openSettings}>
+                      Settings › Connections
+                    </button>
+                    .
+                  </>
                 )}
               </span>
             </div>
@@ -244,17 +240,6 @@ export default function CommissionPage({ tab, space, setParams, open }: PageProp
               </span>
             )}
           </div>
-          {mode === "demo" && (
-            <div className="cm-samples" aria-label="Sample codes">
-              <span className="cm-samples-label">Samples</span>
-              {demo.samples().map((s) => (
-                <button key={s.serial} type="button" className="cm-sample" onClick={() => (setQr(s.qr), input.current?.focus())} title={s.qr} aria-label={`Use sample ${s.serial}: ${s.note}`}>
-                  <span className="mono">{s.serial}</span>
-                  <span className="muted">{s.note}</span>
-                </button>
-              ))}
-            </div>
-          )}
           {camera && <CameraPanel onCode={onCode} onClose={() => setCamera(false)} />}
         </section>
 
@@ -268,7 +253,7 @@ export default function CommissionPage({ tab, space, setParams, open }: PageProp
               <ResultCard
                 run={run}
                 busy={busy}
-                live={mode === "live"}
+                live
                 onOpen={(page) => open(page)}
                 onNew={() => (clear(tab.id), setQr(""), input.current?.focus())}
               />
@@ -289,20 +274,6 @@ export default function CommissionPage({ tab, space, setParams, open }: PageProp
         />
       )}
     </div>
-  );
-}
-
-function ModeBadge({ mode, host, relay }: { mode: "demo" | "live"; host: string; relay: boolean }) {
-  if (mode === "demo")
-    return (
-      <span className="pill warn cm-mode" title="Simulated Omegastar and site EMS">
-        Demo
-      </span>
-    );
-  return (
-    <span className="pill ok cm-mode" title={relay ? `Live: ${host}; the site relay enrolls` : `Live: ${host}`}>
-      Live · {host}
-    </span>
   );
 }
 

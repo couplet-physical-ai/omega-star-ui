@@ -11,11 +11,10 @@ import { hasOmegastarKey } from "../../omega/settings";
 import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
 import { unitState, useUnitIndex, type UnitIndex } from "../../omega/data/operating";
 import type { PageProps } from "../types";
-import { PROVISIONING_STATUSES, SIM_SCENARIO, type ProvisioningRow, type Site } from "./contract";
-import { demo } from "./demo";
+import { PROVISIONING_STATUSES, type ProvisioningRow, type Site } from "./contract";
 import { fmtGps } from "./flow";
 import { CommissionGuide } from "./Guide";
-import { effectiveMode, transportFor } from "./runtime";
+import { liveTransport } from "./runtime";
 import { labelSvg, loadProvisionings, loadSites } from "./sitesData";
 import "./commission.css";
 import "./sites.css";
@@ -79,10 +78,9 @@ export function StatusChip({ status }: { status: string }) {
 
 export default function SitesPage({ tab, space, setParams, open, visible }: PageProps) {
   const [settings] = useSettings();
-  const mode = effectiveMode(settings);
-  const t = useMemo(() => transportFor(mode), [mode]);
+  const t = liveTransport;
   // A key or URL saved in Settings › Connections: load again (instead of showing "isn't set up" until Retry).
-  const conn = mode === "live" ? `${settings?.omegastar.url ?? ""}|${hasOmegastarKey(settings)}` : "demo";
+  const conn = `${settings?.omegastar.url ?? ""}|${hasOmegastarKey(settings)}`;
   const p = tab.page.params ?? {};
   const units = (["all", "sim", "real"].includes(p.units) ? p.units : "all") as Units;
   const statusF = p.status || "";
@@ -96,9 +94,8 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
   const site = sites?.find((s) => s.id === siteId) ?? null;
   const expanded = p.unit || "";
 
-  // Units change when one is scanned or enrolled: follow the demo, or Omegastar while the tab is on screen.
-  useEffect(() => (mode === "demo" ? demo.subscribe(() => setReloads((n) => n + 1)) : undefined), [mode]);
-  useEffect(() => (mode === "live" && visible ? followTypes(COMMISSIONING_TYPES, () => setReloads((n) => n + 1)) : undefined), [mode, visible]);
+  // Units change when one is scanned or enrolled: follow Omegastar while the tab is on screen.
+  useEffect(() => (visible ? followTypes(COMMISSIONING_TYPES, () => setReloads((n) => n + 1)) : undefined), [visible]);
   // Coming back to the tab refreshes (another tab may have commissioned something).
   const seen = useRef(false);
   useEffect(() => {
@@ -133,7 +130,7 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
 
   const unitIndex = useUnitIndex();
   const operating = useMemo(() => operatingRows(rows ?? [], unitIndex), [rows, unitIndex]);
-  const byUnits = (rows ?? []).filter((r) => (units === "sim" ? r.scenario === SIM_SCENARIO || !!r.scenario : units === "real" ? !r.scenario : true));
+  const byUnits = (rows ?? []).filter((r) => (units === "sim" ? !!r.scenario : units === "real" ? !r.scenario : true));
   const counts = Object.fromEntries(PROVISIONING_STATUSES.map((s) => [s, byUnits.filter((r) => r.status === s).length]));
   const operatingCount = byUnits.filter((r) => operating.has(r.id)).length;
   const shown = statusF === OPERATING ? byUnits.filter((r) => operating.has(r.id)) : statusF ? byUnits.filter((r) => r.status === statusF) : byUnits;
@@ -153,13 +150,7 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
         <MapPinned size={16} className="cm-ico" />
         <span className="title">Sites</span>
         <div className="spacer" />
-        {mode === "demo" ? (
-          <span className="pill warn cm-mode" title="Simulated Omegastar">
-            Demo
-          </span>
-        ) : (
-          <span className="pill ok cm-mode">Live</span>
-        )}
+        <span className="pill ok cm-mode">Live</span>
         <button className="btn ghost" onClick={() => setReloads((n) => n + 1)} aria-label="Refresh">
           <RefreshCw className={loading ? "cm-spin" : undefined} /> Refresh
         </button>
@@ -257,7 +248,7 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
                     </div>
                     <div className="cm-seg st-seg" role="group" aria-label="Units">
                       {UNITS.map((u) => (
-                        <button key={u.id} className={`btn ghost${units === u.id ? " on" : ""}`} aria-pressed={units === u.id} onClick={() => setParams({ units: u.id === "all" ? "" : u.id, unit: "" })} title={u.id === "sim" ? `scenario ${SIM_SCENARIO}` : undefined}>
+                        <button key={u.id} className={`btn ghost${units === u.id ? " on" : ""}`} aria-pressed={units === u.id} onClick={() => setParams({ units: u.id === "all" ? "" : u.id, unit: "" })} title={u.id === "sim" ? "Units with a scenario tag (simulated)" : undefined}>
                           {u.label}
                         </button>
                       ))}
@@ -371,7 +362,7 @@ function LastScan({ scan }: { scan: ProvisioningRow["lastScan"] }) {
   );
 }
 
-function UnitDetail({ row, transport, onCommission, onUnit }: { row: ProvisioningRow; transport: ReturnType<typeof transportFor>; onCommission(): void; onUnit(): void }) {
+function UnitDetail({ row, transport, onCommission, onUnit }: { row: ProvisioningRow; transport: typeof liveTransport; onCommission(): void; onUnit(): void }) {
   const [label, setLabel] = useState<{ svg: string; source: string } | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;

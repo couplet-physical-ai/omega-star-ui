@@ -22,7 +22,6 @@ const loaders: Record<string, () => Promise<Module>> = {
   "orb.studio": () => import("./orb/OrbPage"),
   "deploy.timeline": () => import("./deploy/TimelinePage"),
   "exodyne.scenes": () => import("./scenes/SceneReviewPage"),
-  "deploy.demo": () => import("./p3demo/P3DemoPage"),
   "deploy.commission": () => import("./commission/CommissionPage"),
   "deploy.sites": () => import("./commission/SitesPage"),
   "deploy.connections": () => import("./wiring/WiringPage"),

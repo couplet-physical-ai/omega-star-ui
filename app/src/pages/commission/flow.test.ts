@@ -3,7 +3,7 @@ import { ConnectError, type Reply } from "../../omega/connect";
 import { demo, demoTransport, localQrSvg } from "./demo";
 import { advance, commissioned, explainSiteError, failedStep, newRun, nextStep, openItems, outcome, relayedResult, resetFrom, stepsFor, summary, type Deps, type Run, type Transport } from "./flow";
 import { readProvisioningRow, listItems, checkSchema, readLinkSummary } from "./contract";
-import { liveGaps, effectiveMode, locate, GEO_MS_WITH_DEFAULT } from "./runtime";
+import { liveGaps, locate, GEO_MS_WITH_DEFAULT } from "./runtime";
 import { DEFAULT_SETTINGS } from "../../omega/settings";
 
 const fix = { lat: 30.26731, lon: -97.74296, accuracy_m: 5, captured_at: "2026-10-15T14:02:11Z", source: "manual" as const };
@@ -304,12 +304,9 @@ describe("Sites data (demo)", () => {
   });
 });
 
-describe("mode", () => {
-  it("is demo until everything live is set up (and never live in a browser)", () => {
-    expect(effectiveMode(DEFAULT_SETTINGS)).toBe("demo");
+describe("what live needs", () => {
+  it("lists the desktop's missing connections (a plain browser has no live path)", () => {
     expect(liveGaps(DEFAULT_SETTINGS)).toEqual(expect.arrayContaining(["the desktop app", "Omegastar sign-in or key", "site-EMS URL"]));
-    const forced = { ...DEFAULT_SETTINGS, commission: { ...DEFAULT_SETTINGS.commission, mode: "live" as const } };
-    expect(effectiveMode(forced)).toBe("live");
     const apiKey = { ...DEFAULT_SETTINGS, siteEms: { ...DEFAULT_SETTINGS.siteEms, auth: "apiKey" as const } };
     expect(liveGaps(apiKey)).toContain("site API key");
   });

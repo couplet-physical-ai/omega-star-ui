@@ -27,7 +27,6 @@ import { changewatchTools } from "./changewatch/tools";
 import { journeyTools } from "./entity/journeyTools";
 import { unitTools } from "./unit/tools";
 import { scenesTools } from "./scenes/tools";
-import { p3demoTools } from "./p3demo/tools";
 import { timelineTools } from "./deploy/tools";
 import { commissionTools, sitesTools } from "./commission/tools";
 import { homeTools } from "./home/tools";
@@ -57,7 +56,6 @@ export const pageTools: PageTool[] = [
   ...journeyTools,
   ...unitTools,
   ...scenesTools,
-  ...p3demoTools,
 ].filter((t) => !t.kinds.some(isHiddenKind)); // the web build's hidden pages offer no tools
 
 export const toolByName = (name: string) => pageTools.find((t) => t.name === name);

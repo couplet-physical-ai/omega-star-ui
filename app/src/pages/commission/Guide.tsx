@@ -1,6 +1,6 @@
 // "One-scan commissioning": the in-app guide, a drawer on the Commission and Sites pages (and
 // what the Deployment overview's "Enrollment → EMS" goal opens). How the flow works, what to set
-// up, demo mode, and what each error means.
+// up, the web app's site relay, and what each error means.
 
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
@@ -95,7 +95,7 @@ const TROUBLE: { code: string; what: string; fix: string }[] = [
   { code: "ems_unavailable (503)", what: "The site EMS is starting, or its database is off.", fix: "Wait a minute, then Retry." },
   { code: "schema_major", what: "A server answered with a newer contract than this app reads.", fix: "Update Omega Star." },
   { code: "relay_pending", what: "In the web app: the site relay hasn't enrolled the scanned unit yet.", fix: "The scan is saved. Retry from Enroll to keep waiting; if it stays, the relay next to the site controller isn't running." },
-  { code: "needs_desktop", what: "Live mode in a plain browser that isn't the Omega Star web app.", fix: "Open Omega Star's web app or the desktop app, or switch Settings › Connections › Mode to Demo." },
+  { code: "needs_desktop", what: "Live mode in a plain browser that isn't the Omega Star web app.", fix: "Open Omega Star's web app (omegastar.exowatt.com/app) or the desktop app." },
 ];
 
 export function CommissionGuide({ onClose }: { onClose(): void }) {
@@ -161,8 +161,6 @@ export function CommissionGuide({ onClose }: { onClose(): void }) {
             <dd>Your email, recorded with each scan (Omegastar prefers the key owner's email when it has one).</dd>
             <dt>Default position</dt>
             <dd>Latitude and longitude for machines without location services, e.g. a desktop in the site office.</dd>
-            <dt>Mode</dt>
-            <dd>Auto goes live once both connections are set up. Demo always uses the simulated servers; Live always the real ones.</dd>
           </dl>
           <p>
             <button className="btn" onClick={openSettings}>
@@ -180,11 +178,10 @@ export function CommissionGuide({ onClose }: { onClose(): void }) {
             </li>
           </ul>
 
-          <h3>Demo mode</h3>
+          <h3>In the web app (iPad)</h3>
           <p>
-            With no connections (or Mode: Demo), a built-in Omegastar and site EMS answer with sim units tagged <code>p3-qr-sim</code> at Austin Lighthouse - Nucleus. Nothing
-            leaves this machine. The sample codes show a clean run, a replay, a timeout that a Retry fixes, an endpoint conflict, a PLC slow to come online and a wrong-site
-            guard.
+            A browser can't reach a site EMS, so after the scan the site relay next to the site controller enrolls the unit and the page waits on Omegastar for it (up to
+            three minutes; Retry from Enroll keeps waiting). Allow Location when asked: the scan's position is GPS-FIX. Units on simulated sites carry their scenario tag.
           </p>
 
           <h3>Troubleshooting</h3>

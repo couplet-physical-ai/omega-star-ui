@@ -14,9 +14,16 @@ vi.mock("../../omega/store", async (orig) => ({
 }));
 // pages/tools.ts pulls in every kind's tools (an import cycle); only TAB_ARG is needed.
 vi.mock("../tools", () => ({ TAB_ARG: { type: "string" } }));
+// The tools run live only; here "live" is ./demo.ts's simulated Omegastar and site EMS.
+const sim = vi.hoisted(() => ({ call: null as null | ((...a: unknown[]) => Promise<unknown>) }));
+vi.mock("../../omega/connect", async (orig) => ({
+  ...(await orig<typeof import("../../omega/connect")>()),
+  request: (...a: unknown[]) => sim.call!(...a),
+}));
 
 const { commissionTools, within } = await import("./tools");
 const { demo, demoTransport } = await import("./demo");
+sim.call = (...a: unknown[]) => (demoTransport.call as (...x: unknown[]) => Promise<unknown>)(...a);
 const { start } = await import("./live");
 const { outcome } = await import("./flow");
 
@@ -47,12 +54,14 @@ const fix = { lat: 30.2672, lon: -97.7431, accuracy_m: null, captured_at: "2026-
 beforeEach(() => {
   mem.clear();
   localStorage.clear();
+  const at = { coords: { latitude: 30.2672, longitude: -97.7431, accuracy: 5 }, timestamp: Date.now() };
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: (ok: (p: typeof at) => void) => ok(at) } });
   demo.setLatency(0);
   demo.reset();
 });
 
 describe("commission tools", () => {
-  it("scan a QR on the tab and report it (demo)", async () => {
+  it("scan a QR on the tab and report it (simulated servers)", async () => {
     const out = (await tool("commission_scan_qr").run({ qr: "exowatt://p3-v0-5-1-20261015-P3-SIM-0101" }, ctx([tab("t1")]))) as Record<string, unknown>;
     expect(out).toMatchObject({ tab: "t1", outcome: "done", commissioned: true, openItems: [], next: null, emsSystemId: "p3-p3-sim-0101" });
   });
