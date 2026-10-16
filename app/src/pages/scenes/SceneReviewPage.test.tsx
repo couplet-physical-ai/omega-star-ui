@@ -54,7 +54,7 @@ describe("native scene review", () => {
     fireEvent.click(screen.getByRole("button", { name: /Next scene/ }));
     expect(p.setParams).toHaveBeenCalledWith({ scene: "survey" });
     fireEvent.click(await screen.findByRole("button", { name: "Open native serial timeline" }));
-    expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: serialId, at: "timeline" } });
+    expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: serialId } });
     expect(fake.calls.filter((c) => c.method !== "GET")).toEqual([]);
     expect(fetcher.mock.calls.every(([, opts]) => opts.method === "GET" && opts.credentials === "omit")).toBe(true);
   });

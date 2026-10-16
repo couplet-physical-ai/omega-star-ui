@@ -1,7 +1,8 @@
-// Opening a record: show its tab when this space already has one, else open a new os.entity tab.
+// Opening a record: show its tab when this space already has one (back at its top), else open a new os.entity tab.
 
 import { omega, type PageRef, type Session } from "../../omega";
 import type { EntityType } from "./kinds";
+import { askTop } from "./pinTop";
 
 export const entityPage = (type: EntityType, id: string): PageRef => ({ kind: "os.entity", params: { type, id } });
 
@@ -19,7 +20,10 @@ export function findEntityTab(s: Session, spaceId: string, type: string, id: str
 /** From the palette (no parent): reuse a tab of this record in the active space, or open one titled by its code. */
 export async function openRecord(s: Session, type: EntityType, id: string, title?: string) {
   const existing = findEntityTab(s, s.activeSpace, type, id);
-  if (existing) return omega.call("tab_select", { id: existing });
+  if (existing) {
+    askTop(existing);
+    return omega.call("tab_select", { id: existing });
+  }
   return omega.call("tab_open", { page: entityPage(type, id), space: s.activeSpace, title: title || undefined });
 }
 
@@ -27,7 +31,10 @@ export async function openRecord(s: Session, type: EntityType, id: string, title
 export async function openFromPage(spaceId: string, type: EntityType, id: string, open: (p: PageRef) => void) {
   try {
     const existing = findEntityTab(await omega.session(), spaceId, type, id);
-    if (existing) return void (await omega.call("tab_select", { id: existing }));
+    if (existing) {
+      askTop(existing);
+      return void (await omega.call("tab_select", { id: existing }));
+    }
   } catch {
     // fall through: a new tab is always fine
   }

@@ -1,8 +1,10 @@
 // omegastar:// links: open/{type}/{id} (an Omegastar entity card), canvas/{id} and canvas/join/{token}.
 // Rust (src-tauri deep_link.rs) focuses the window and emits `deep_link`; this opens the tab. Never Copper.
-// An entity link may end in a known anchor (#timeline: a serial's trail); the web app takes /app/e/{type}/{id}.
+// The web app takes /app/e/{type}/{id}. A fragment (#timeline) is accepted and ignored: a link lands at the top.
+// Links wait here (memory + sessionStorage) until the shell is up and signed in, then App opens them.
 
 import type { Op, OpArgs, PageRef, Session } from "../omega/types";
+import { askTop } from "../pages/entity/pinTop";
 
 /** Entity kinds the `os.entity` page shows (singular, as the server's `/e/{type}/{id}` cards). */
 export const ENTITY_TYPES = [
@@ -10,14 +12,9 @@ export const ENTITY_TYPES = [
   "ncr", "fault", "work_order", "commissioning", "location", "person",
 ] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
-/** Places on an entity page a link can point at (the `#…` of `/e/serial/{id}#timeline`). */
-export const ENTITY_ANCHORS = ["timeline"] as const;
-export type EntityAnchor = (typeof ENTITY_ANCHORS)[number];
 export interface EntityLink {
   type: EntityType;
   id: string;
-  /** Scroll here once the page is up. */
-  at?: EntityAnchor;
 }
 
 /** What a link names: an entity, a canvas, or a canvas share link to join. */
@@ -33,17 +30,13 @@ const CANVAS = new RegExp(`^omegastar:\\/\\/canvas\\/(${UUID})${TAIL}`, "i");
 // A share-link token is 43 base64url characters (the server's 32 random bytes); its case matters.
 const JOIN = new RegExp(`^omegastar:\\/\\/canvas\\/join\\/([A-Za-z0-9_-]{43})${TAIL}`, "i");
 const TYPES = new Set<string>(ENTITY_TYPES);
-const ANCHORS = new Set<string>(ENTITY_ANCHORS);
-const FRAGMENT = /#([a-z_-]+)$/i;
 /** Longer than this can't be one of our links (deep_link.rs drops them too). */
 export const MAX_LINK = 256;
 
 function parseEntity(raw: string): DeepLink | null {
   const m = LINK.exec(raw);
   if (!m || !TYPES.has(m[1])) return null;
-  const at = FRAGMENT.exec(raw)?.[1].toLowerCase();
-  const link: DeepLink = { kind: "entity", type: m[1] as EntityType, id: m[2].toLowerCase() };
-  return at && ANCHORS.has(at) ? { ...link, at: at as EntityAnchor } : link;
+  return { kind: "entity", type: m[1] as EntityType, id: m[2].toLowerCase() };
 }
 
 function parseCanvas(raw: string): DeepLink | null {
@@ -60,14 +53,14 @@ export function parseDeepLink(raw: unknown): DeepLink | null {
   return parseEntity(s) ?? parseCanvas(s);
 }
 
-export const entityPage = (l: EntityLink): PageRef => ({ kind: "os.entity", params: l.at ? { type: l.type, id: l.id, at: l.at } : { type: l.type, id: l.id } });
+export const entityPage = (l: EntityLink): PageRef => ({ kind: "os.entity", params: { type: l.type, id: l.id } });
 
 const WEB_ENTITY = new RegExp(`^(?:/app)?/e/([a-z_]+)/(${UUID})/?$`, "i");
 
-/** The web app opened at `/app/e/{type}/{id}` (optionally `#timeline`): the entity link it names. */
-export function webEntityLink(loc: { pathname: string; hash: string }): DeepLink | null {
+/** The web app opened at `/app/e/{type}/{id}` (any `#…` ignored): the entity link it names. */
+export function webEntityLink(loc: { pathname: string; hash?: string }): DeepLink | null {
   const m = WEB_ENTITY.exec(loc.pathname);
-  return m ? parseEntity(`omegastar://open/${m[1]}/${m[2]}${loc.hash}`) : null;
+  return m ? parseEntity(`omegastar://open/${m[1]}/${m[2]}`) : null;
 }
 
 function findTab(s: Session, hit: (p: PageRef) => boolean): string | null {
@@ -91,12 +84,12 @@ export function findCanvasTab(s: Session, id: string): string | null {
 
 type Call = <O extends Op>(op: O, args: OpArgs[O]) => Promise<unknown>;
 
-/** Select the entity's tab in the current space, or open one there. */
-export async function openEntity(s: Session, call: Call, l: EntityLink) {
+/** Select the entity's tab in the current space (back at its top), or open one there. */
+export function openEntity(s: Session, call: Call, l: EntityLink) {
   const tab = findEntityTab(s, l);
   if (!tab) return call("tab_open", { page: entityPage(l), space: s.activeSpace });
-  const done = await call("tab_select", { id: tab });
-  return l.at ? call("tab_update", { id: tab, params: { at: l.at } }) : done;
+  askTop(tab);
+  return call("tab_select", { id: tab });
 }
 
 /** Select the canvas's tab in the current space, or open one there. */
@@ -160,4 +153,91 @@ export function listenDeepLinks(onLink: (l: DeepLink) => void): () => void {
     dead = true;
     off?.();
   };
+}
+
+// Links that wait for the shell: memory, plus sessionStorage so a reload or the web sign-in round
+// trip keeps them. Join links stay in memory only (their token never touches storage).
+const PENDING_KEY = "omega-star.pending-links.v1";
+/** A stored link older than this is no longer the one someone just clicked. */
+export const PENDING_TTL_MS = 15 * 60_000;
+const MAX_PENDING = 8;
+let pending: DeepLink[] = [];
+const wakers = new Set<() => void>();
+let started = false;
+
+const linkKey = (l: DeepLink) =>
+  l.kind === "entity" ? `omegastar://open/${l.type}/${l.id}` : l.kind === "canvas" ? `omegastar://canvas/${l.id}` : `omegastar://canvas/join/${l.token}`;
+
+function storage(): Storage | null {
+  try {
+    return typeof sessionStorage === "undefined" ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function persist() {
+  const keep = pending.filter((l) => l.kind !== "canvasJoin").map(linkKey);
+  try {
+    if (keep.length) storage()?.setItem(PENDING_KEY, JSON.stringify({ at: Date.now(), links: keep }));
+    else storage()?.removeItem(PENDING_KEY);
+  } catch {
+    /* storage full or off: memory only */
+  }
+}
+
+function restore(): DeepLink[] {
+  try {
+    const saved = JSON.parse(storage()?.getItem(PENDING_KEY) ?? "null") as { at?: number; links?: unknown } | null;
+    storage()?.removeItem(PENDING_KEY);
+    if (!saved || !Array.isArray(saved.links) || !(Date.now() - (saved.at ?? 0) < PENDING_TTL_MS)) return [];
+    return saved.links.map(parseDeepLink).filter((l): l is DeepLink => !!l);
+  } catch {
+    return [];
+  }
+}
+
+/** Hold a link until the shell can open it (signed in, session loaded); the same link twice opens once. */
+export function stashLink(l: DeepLink, wake = true) {
+  const key = linkKey(l);
+  pending = [...pending.filter((x) => linkKey(x) !== key), l].slice(-MAX_PENDING);
+  persist();
+  if (wake) for (const w of wakers) w();
+}
+
+/** The links waiting, oldest first; taking them clears memory and storage. */
+export function takeLinks(): DeepLink[] {
+  const out = pending;
+  pending = [];
+  persist();
+  return out;
+}
+
+/** App, once signed in with a session: open what waits now and whatever arrives later. Returns stop. */
+export function drainLinks(open: (l: DeepLink) => unknown): () => void {
+  let chain = Promise.resolve();
+  const drain = () => {
+    for (const l of takeLinks()) chain = chain.then(() => open(l)).then(() => {}, () => {});
+  };
+  wakers.add(drain);
+  drain();
+  return () => void wakers.delete(drain);
+}
+
+/** At boot, before the sign-in gate: start catching links so none is lost while nobody is signed in. */
+export function startDeepLinks(opts: { desktop: boolean; web: boolean; loc?: { pathname: string } }) {
+  if (started) return;
+  started = true;
+  for (const l of restore()) stashLink(l);
+  const here = opts.web && opts.loc ? webEntityLink(opts.loc) : null;
+  if (here) stashLink(here);
+  if (opts.desktop) listenDeepLinks((l) => stashLink(l));
+}
+
+/** Tests: forget every waiting link and start again. */
+export function resetDeepLinks() {
+  pending = [];
+  wakers.clear();
+  started = false;
+  persist();
 }

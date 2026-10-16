@@ -12,7 +12,7 @@ import { PHASES, phaseOf, statusOf, type Phase } from "./lifecycle";
 import { EntityChip, when } from "./parts";
 import { itemKey, TrailProvider, useTrail, type Trail } from "./trail";
 
-/** The id `#timeline` links scroll to. */
+/** The fragment a timeline link carries; opening one lands at the top of the serial (no jump). */
 export const TIMELINE_ANCHOR = "timeline";
 
 /** Fold-heavy first pages load on until this many plain rows show… */
@@ -299,7 +299,7 @@ function TimelineView({ t }: { t: Trail }) {
       </>
     );
   return (
-    <section className="ent-section ent-trail" id={TIMELINE_ANCHOR} ref={t.anchor} aria-label="Timeline">
+    <section className="ent-section ent-trail" ref={t.anchor} aria-label="Timeline">
       <header>
         <h2>Timeline</h2>
         {!t.loading && items.length > 0 && <span className="ent-count">{total}</span>}

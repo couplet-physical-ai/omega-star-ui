@@ -1,7 +1,8 @@
 /* os.entity: header, two columns (record | Tuesday + activity), titled sections of facts,
    chips and compact tables. Uses the shared tokens; both themes come from app.css. */
 
-.ent-page { container-type: inline-size; }
+/* No scroll anchoring: rows loading above the fold must never drag a freshly opened record off its top. */
+.ent-page { container-type: inline-size; overflow-anchor: none; }
 .ent-pad { max-width: 1320px; padding-top: 22px; }
 
 .ent-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; min-width: 0; }

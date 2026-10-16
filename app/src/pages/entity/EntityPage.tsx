@@ -1,9 +1,9 @@
 // os.entity: one Omegastar record (params {type, id}). Mirrored types render from the mirror
 // on the first frame; serials (and rows that left the mirror) come from a cached GET.
 // Header, key fields, relations that open more entity tabs, Tuesday, and the audit trail. A serial
-// also gets its lifecycle rail and timeline (params.at "timeline" scrolls to it, for #timeline links).
+// also gets its lifecycle rail and timeline. A link always lands at the top (pinTop.ts), never mid-page.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Gauge, Link as LinkIcon, Radio } from "lucide-react";
 import { useOsStatus, type Row } from "../../omega/data";
 import { ReplayRoot } from "../../omega/replay/ReplayRoot";
@@ -22,14 +22,15 @@ import { openFromPage } from "./open";
 import { EntityNav, Fields, KindIcon, StatusPill, useEntityNav } from "./parts";
 import { emsUrlOf } from "./ems";
 import { LifecycleRail } from "./LifecycleRail";
+import { usePinTop } from "./pinTop";
 import { RELATIONS } from "./relations";
-import { TIMELINE_ANCHOR } from "./SerialTimeline";
 import { TrailProvider } from "./trail";
 import { useEntity } from "./useEntity";
 import "./entity.css";
 
 export default function EntityPage(props: PageProps) {
-  const { type, id, at } = props.tab.page.params ?? {};
+  // params.at (old #timeline links) is ignored: opening a record never scrolls it.
+  const { type, id } = props.tab.page.params ?? {};
   const { open, setParams } = props;
   const spaceId = props.space.id;
   const nav = useMemo(
@@ -43,14 +44,14 @@ export default function EntityPage(props: PageProps) {
   const valid = isEntityType(type) && !!id;
   // ?asOf / ?replay / ?present (omega/replay): a serial rendered as of an instant, read-only.
   const replay = useMemo(() => (valid && type === "serial" ? replayParamsFor(type, id, props.tab.page.params) : null), [valid, type, id, props.tab.page.params]);
-  // A #timeline link asked to show the trail: scroll once, then forget it (so a revisit doesn't jump).
-  const focused = useCallback(() => setParams({ at: "" }), [setParams]);
+  const scroller = useRef<HTMLDivElement>(null);
+  usePinTop(props.tab.id, props.visible, scroller);
   return (
-    <div className="page ent-page">
+    <div className="page ent-page" ref={scroller}>
       <EntityNav.Provider value={nav}>
         <SignInGate skeleton={<div className="page-pad"><GateSkeleton rows={10} /></div>}>
           {valid ? (
-            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} focus={at === TIMELINE_ANCHOR} onFocused={focused} replay={replay} />
+            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} replay={replay} />
           ) : (
             <Finder pick={(t, i) => setParams({ type: t, id: i })} />
           )}
@@ -76,13 +77,10 @@ interface ViewProps {
   id: string;
   title: string;
   setTitle(t: string): void;
-  /** Scroll to the serial's timeline once it is there. */
-  focus: boolean;
-  onFocused(): void;
   replay?: ReplayParams | null;
 }
 
-function EntityView({ type, id, title, setTitle, focus, onFocused, replay }: ViewProps) {
+function EntityView({ type, id, title, setTitle, replay }: ViewProps) {
   const e = useEntity(type, id);
   const d = describe(type, e.row);
   useEffect(() => {
@@ -97,7 +95,7 @@ function EntityView({ type, id, title, setTitle, focus, onFocused, replay }: Vie
   }
   if (e.row && type === "serial") {
     return (
-      <TrailProvider serialId={id} focus={focus} onFocused={onFocused}>
+      <TrailProvider serialId={id}>
         <EntityBody type={type} id={id} row={e.row} />
       </TrailProvider>
     );

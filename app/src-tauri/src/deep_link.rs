@@ -4,6 +4,8 @@
 //! A cold-start link waits for the window's `deep_link_take`; on Linux and Windows a second launch
 //! forwards its URL through the single-instance plugin and exits.
 
+//! A reload holds links again until the new page takes them; the page keeps them until sign-in.
+
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
@@ -41,6 +43,11 @@ impl DeepLinks {
         g.0 = true;
         std::mem::take(&mut g.1)
     }
+
+    /// The page is (re)loading and listens to nothing: hold links until it takes them.
+    fn unready(&self) {
+        self.0.lock().unwrap().0 = false;
+    }
 }
 
 /// Our scheme only, short, at most [`MAX_URLS`].
@@ -55,7 +62,8 @@ pub fn ours<I: IntoIterator<Item = String>>(urls: I) -> Vec<String> {
         .collect()
 }
 
-/// Register the handler, pick up a launch URL and listen for more. Call in `setup`.
+/// Register the handler, pick up a launch URL and listen for more. Call in `setup`, before the
+/// main window exists, so the page's first `deep_link_take` always finds the state.
 pub fn setup<R: Runtime>(app: &AppHandle<R>) {
     app.manage(DeepLinks::default());
     register_scheme(app);
@@ -97,7 +105,14 @@ fn deliver<R: Runtime>(app: &AppHandle<R>, urls: impl IntoIterator<Item = String
     });
 }
 
-/// Bring the main window forward (a second launch or a clicked link).
+/// The main webview started loading a page (a reload included): links wait for its `deep_link_take`.
+pub fn page_loading<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(links) = app.try_state::<DeepLinks>() {
+        links.unready();
+    }
+}
+
+/// Bring the main window forward (a second launch or a clicked link); no window yet is fine.
 pub fn focus_main<R: Runtime>(app: &AppHandle<R>) {
     let Some(w) = app.get_webview_window("main") else {
         return;
@@ -146,6 +161,19 @@ mod tests {
         assert!(links.offer(vec!["c".into()], |u| sent.extend(u)));
         assert_eq!(sent, ["c"]);
         assert!(links.take().is_empty());
+    }
+
+    #[test]
+    fn a_reload_holds_links_until_the_new_page_takes_them() {
+        let links = DeepLinks::default();
+        assert!(links.take().is_empty());
+        links.unready();
+        let mut sent = Vec::new();
+        assert!(!links.offer(vec!["a".into()], |u| sent.extend(u)));
+        assert!(sent.is_empty());
+        assert_eq!(links.take(), ["a"]);
+        assert!(links.offer(vec!["b".into()], |u| sent.extend(u)));
+        assert_eq!(sent, ["b"]);
     }
 
     #[test]

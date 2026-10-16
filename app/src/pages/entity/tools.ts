@@ -9,6 +9,7 @@ import { omega } from "../../omega";
 import { TAB_ARG, type PageTool } from "../toolTypes";
 import { describe, ENTITIES, ENTITY_TYPES, entityTypeOf, isEntityType, type EntityType } from "./kinds";
 import { entityPage, findEntityTab } from "./open";
+import { askTop } from "./pinTop";
 import { mergeHits, searchLocal } from "./search";
 
 const kinds = ["os.entity"];
@@ -126,6 +127,7 @@ export const recordTools: PageTool[] = [
       if (!s.spaces.some((x) => x.id === space)) throw new Error(`no space ${space} (see omega_session)`);
       const existing = findEntityTab(s, space, type, id);
       if (existing) {
+        askTop(existing);
         await omega.call("tab_select", { id: existing });
         return { tab: existing, created: false };
       }

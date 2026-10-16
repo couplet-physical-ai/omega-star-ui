@@ -449,6 +449,8 @@ pub fn run() {
             app.manage(webtabs::WebTabs::new(app.handle().clone(), dir.clone())); // web tabs (child webviews)
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             app.manage(canvas_ws::CanvasSockets::new()); // canvas rooms (pages/canvas)
+            // Before the window: a launch link is held, and the page's `deep_link_take` finds the state.
+            deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
@@ -468,14 +470,18 @@ pub fn run() {
                     (None, Some(_)) => Some(dev_ui::badge_js("DEV UI refused (not loopback or Tailscale) · bundled UI", true)),
                     (None, None) => None,
                 };
-                let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+                let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                    .on_page_load(|w, p| {
+                        if p.event() == tauri::webview::PageLoadEvent::Started {
+                            deep_link::page_loading(w.app_handle());
+                        }
+                    });
                 if let Some(js) = badge {
                     builder = builder.initialization_script(js);
                 }
                 let window = builder.build()?;
                 glass::apply(&window.as_ref().window(), &settings);
             }
-            deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

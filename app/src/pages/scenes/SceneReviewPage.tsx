@@ -128,7 +128,7 @@ function NativeRecord({ evidence, serial, setSerial, open, visible }: Omit<BodyP
     {query.error && <p className="scene-warning">Native GET unavailable: {query.error.message}</p>}
     {query.data && !exact && <p className="scene-warning">Native identity differs from the requested X04R1 serial; record link remains pending.</p>}
     {main && exact && <p>Native serial status: <StatusPill status={String(query.data?.status)} />{query.stale ? " · stale; revalidating" : ""}</p>}
-    {main && id && exact && <button className="btn" onClick={() => open({ kind: "os.entity", params: { type: "serial", id, at: "timeline" } })}>Open native serial timeline</button>}
+    {main && id && exact && <button className="btn" onClick={() => open({ kind: "os.entity", params: { type: "serial", id } })}>Open native serial timeline</button>}
     <p className="muted scene-note">Six historical installs are separate from current paused construction. Derived commissioned/Operating and SIM-EMU references do not prove native in_deployment or hosted EMS operating acceptance.</p>
   </Section></section>;
 }

@@ -19,7 +19,7 @@ import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { isWebDeploy } from "../omega/platform";
 import { isDesktop } from "../omega";
-import { listenDeepLinks, openDeepLink, webEntityLink } from "./deepLink";
+import { drainLinks, openDeepLink, stashLink, webEntityLink } from "./deepLink";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
 import { demoRoute } from "../pages/p3demo/presentation";
@@ -84,7 +84,8 @@ export function App() {
     return () => removeEventListener("omega:open-settings", open);
   }, []);
 
-  // omegastar://open/{type}/{id} and omegastar://canvas/…: open (or select) the tab in the current space.
+  // omegastar://… links (desktop) and /app/e/{type}/{id} (web) wait in deepLink.ts from boot; the shell
+  // only mounts signed in, so here each opens (or selects, at its top) its tab in the current space.
   const linkState = useRef({ session, call });
   linkState.current = { session, call };
   const hasSession = !!session;
@@ -98,21 +99,15 @@ export function App() {
     void openDemoRoute(restored, call, route);
   }, [hasSession, call]);
   useEffect(() => {
-    if (!isDesktop || !hasSession) return;
-    return listenDeepLinks((l) => {
+    if (!hasSession) return;
+    const stop = drainLinks((l) => {
       const { session, call } = linkState.current;
-      if (session) void openDeepLink(session, call, l);
+      // Signed out between arriving and opening: it waits for the next sign-in.
+      return session ? openDeepLink(session, call, l) : stashLink(l, false);
     });
-  }, [hasSession]);
-
-  // The web app opened at /app/e/{type}/{id}[#timeline]: open that record, then settle the URL back on /app/.
-  useEffect(() => {
-    if (!isWebDeploy || !hasSession) return;
-    const l = webEntityLink(window.location);
-    const { session, call } = linkState.current;
-    if (!l || !session) return;
-    void openDeepLink(session, call, l);
-    history.replaceState(history.state, "", import.meta.env.BASE_URL);
+    // The web app opened at /app/e/{type}/{id}: that record is open now; settle the URL back on /app/.
+    if (isWebDeploy && webEntityLink(window.location)) history.replaceState(history.state, "", import.meta.env.BASE_URL);
+    return stop;
   }, [hasSession]);
 
   // The whole window wears the space's colour.
