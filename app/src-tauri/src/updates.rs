@@ -369,7 +369,7 @@ pub fn update_open_log(u: State<'_, Arc<Updater>>) -> Res<String> {
 }
 
 /// `GET /api/v1/client/updates/latest`, read (never an Err: signed out, none yet and errors are fields).
-async fn latest(app: &AppHandle, core: &Arc<Core>) -> (LatestInfo, Option<String>) {
+pub(crate) async fn latest(app: &AppHandle, core: &Arc<Core>) -> (LatestInfo, Option<String>) {
     let key = feed::platform_key();
     let (base, token) = creds(app, Some(core));
     let Some(token) = token else {
@@ -421,7 +421,12 @@ pub struct SavedInstaller {
 /// drops it), saved to Downloads and checked against the release's SHA-256 and size.
 #[tauri::command]
 pub async fn update_download_installer(app: AppHandle, core: State<'_, Arc<Core>>) -> Res<SavedInstaller> {
-    let (info, token) = latest(&app, core.inner()).await;
+    download_installer(&app, core.inner()).await
+}
+
+/// What Download does (also `omega_update_download_installer`, app_tools.rs).
+pub(crate) async fn download_installer(app: &AppHandle, core: &Arc<Core>) -> Res<SavedInstaller> {
+    let (info, token) = latest(app, core).await;
     if info.signed_out {
         return Err("Sign in to Omegastar first: releases are for signed-in people".into());
     }

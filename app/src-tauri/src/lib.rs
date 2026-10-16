@@ -17,6 +17,7 @@
 
 mod account;
 mod agent;
+mod app_tools; // MCP tools for the panels' own buttons (Omegastar sign-in, releases, the agent pane)
 mod bridge;
 mod canvas_ws;
 mod commands;
@@ -426,6 +427,7 @@ pub fn run() {
             app.manage(updates::setup(app.handle(), &core, &dir)); // the signed feed (+ brew), the update pill
             app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
             app.manage(vault::setup(app.handle(), &core, &dir)); // saved logins (Settings › Passwords)
+            core.tracker().registry().add(Arc::new(app_tools::AppTools::new(app.handle().clone())));
             let settings = core.settings();
             // Settings › Appearance › Glass and the theme reach the window live (src/glass.rs).
             let handle = app.handle().clone();

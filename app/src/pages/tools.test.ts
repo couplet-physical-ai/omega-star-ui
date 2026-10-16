@@ -16,6 +16,15 @@ const EXPECTED = [
   "cad_open", "cad_info",
   "orb_plan", "orb_apply",
   "canvas_read", "canvas_apply", "easel_list", "easel_delete",
+  "canvas_list", "canvas_open", "canvas_create", "canvas_rename", "canvas_delete", "canvas_members", "canvas_invite",
+  "canvas_invite_revoke", "canvas_member_remove", "canvas_share_link", "canvas_join", "canvas_invite_respond",
+  "canvas_people", "canvas_mentions", "canvas_mentions_read", "canvas_upload",
+  "record_search", "record_get", "record_open",
+  "tuesday_my_items", "tuesday_inbox", "tuesday_search", "tuesday_item", "tuesday_links",
+  "tuesday_update", "tuesday_comment", "tuesday_mark_read", "tuesday_link", "tuesday_create_item", "tuesday_unlink",
+  "web_info", "web_navigate",
+  "embed_info", "embed_navigate",
+  "glance_summary", "journey_get", "journey_open", "unit_get", "scenes_evidence", "p3demo_session", "p3demo_start", "p3demo_act",
 ];
 
 describe("page tools", () => {
@@ -37,8 +46,10 @@ describe("page tools", () => {
   it("act only when they change something", () => {
     const reads = pageTools.filter((t) => !t.acts).map((t) => t.name).sort();
     expect(reads).toEqual([
-      "cad_info", "canvas_read", "commission_status", "connections_list", "easel_list", "goals_list", "inbound_get", "inbound_list", "inventory_query", "ops_list", "orb_plan", "orders_get", "orders_list",
+      "cad_info", "canvas_list", "canvas_members", "canvas_mentions", "canvas_people", "canvas_read", "commission_status", "connections_list", "easel_list", "embed_info", "glance_summary", "goals_list",
+      "inbound_get", "inbound_list", "inventory_query", "journey_get", "ops_list", "orb_plan", "orders_get", "orders_list", "p3demo_session", "record_get", "record_search", "scenes_evidence",
       "sheet_list", "sheet_read", "sites_list", "sites_list_provisionings", "timeline_list",
+      "tuesday_inbox", "tuesday_item", "tuesday_links", "tuesday_my_items", "tuesday_search", "unit_get", "web_info",
     ]);
   });
 });
