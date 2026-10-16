@@ -3,6 +3,7 @@
   "pages": [
     { "kind": "space.home", "title": "Overview", "icon": "layout-dashboard", "description": "The space's lifecycle summary, goals, pages and apps.", "spaces": ["*"] },
     { "kind": "exodyne.glance", "title": "At a glance", "icon": "gauge", "description": "How everything fits: the P3 lifecycle (planned to online), what each workstream is writing to Omegastar right now, and what needs attention, read live from Omegastar. Signed out, it asks you to sign in.", "spaces": ["*"] },
+    { "kind": "changewatch", "title": "ChangeWatch", "icon": "activity", "description": "Every change of state across Omegastar, live: adds, edits, removals and events from people, agents and sims, newest first, with filters, burst grouping and pause. A row opens its record. Live from Omegastar; signed out, it asks you to sign in.", "spaces": ["*"] },
     { "kind": "canvas", "title": "Canvas", "icon": "pen-tool", "description": "A Copper canvas: stickies, frames, arrows, images and live frames.", "spaces": ["*"] },
     { "kind": "web", "title": "Web page", "icon": "globe", "description": "A live website in a real browser view (signed in like Safari, one shared profile), not an iframe: params.url is the address. Agents read and drive it with the page_* tools like any page.", "spaces": ["*"] },
     { "kind": "inventory.sheet", "title": "Inventory", "icon": "boxes", "description": "Omegastar stock by part and location, live: low and zero stock, adjustments, latest scans, InvenTree alongside. Imports counts and exports .xlsx and .csv.", "spaces": ["procurement"] },

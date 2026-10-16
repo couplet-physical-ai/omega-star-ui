@@ -451,6 +451,7 @@ agent.
 | Pages | Tuesday writes: status/owner/due, comment, mark read, link, create, unlink | `tuesday_update`, `tuesday_comment`, `tuesday_mark_read`, `tuesday_link`, `tuesday_create_item`, `tuesday_unlink` | covered |
 | Pages | Embeds (emu.twin, emu.global, app): state, address, reload, home, pop out | `embed_info`, `embed_navigate` | covered (the framed site is another origin; drive it as a web tab (omega_web_open)) |
 | Pages | At a glance (exodyne.glance): lifecycle, workstream feeds, what needs someone | `glance_summary` | covered |
+| Pages | ChangeWatch (changewatch): every change across Omegastar, live, filtered (op, record, actor, people vs sims, scenario, search) | `changewatch_list` | covered |
 | Pages | Journey (mfg.journey): one P3 from parts to operating; open it on a serial | `journey_get`, `journey_open` | covered |
 | Pages | Unit (deploy.unit): one P3 in Omegastar and on its site EMS controller (read-only page) | `unit_get` | covered |
 | Pages | Scene review (exodyne.scenes): the evidence manifest | `scenes_evidence` | covered |

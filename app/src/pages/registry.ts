@@ -11,6 +11,7 @@ type Module = { default: ComponentType<PageProps> };
 const loaders: Record<string, () => Promise<Module>> = {
   "space.home": () => import("./home/SpaceHome"),
   "exodyne.glance": () => import("./glance/GlancePage"),
+  changewatch: () => import("./changewatch/ChangeWatchPage"),
   canvas: () => import("./canvas/CanvasPage"),
   "inventory.sheet": () => import("./sheets/InventoryPage"),
   "procurement.orders": () => import("./sheets/OrdersPage"),

@@ -56,10 +56,15 @@ export default defineConfig(({ mode, command }) => {
           target: url,
           changeOrigin: true,
           rewrite: (p: string) => p.replace(/^\/os-api/, "/api/v1"),
-          configure: (proxy: { on(ev: "proxyReq", fn: (req: { getHeader(n: string): unknown; setHeader(n: string, v: string): void }) => void): void }) =>
-            proxy.on("proxyReq", (req) => {
+          // WebSockets too (ChangeWatch's /os-api/changewatch/ws), with the same dev key.
+          ws: true,
+          configure: (proxy: { on(ev: "proxyReq" | "proxyReqWs", fn: (req: { getHeader(n: string): unknown; setHeader(n: string, v: string): void }) => void): void }) => {
+            const auth = (req: { getHeader(n: string): unknown; setHeader(n: string, v: string): void }) => {
               if (key && !req.getHeader("authorization")) req.setHeader("Authorization", `Bearer ${key}`);
-            }),
+            };
+            proxy.on("proxyReq", auth);
+            proxy.on("proxyReqWs", auth);
+          },
         },
       },
     },

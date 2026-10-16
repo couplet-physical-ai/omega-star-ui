@@ -20,6 +20,7 @@ mod agent;
 mod app_tools; // MCP tools for the panels' own buttons (Omegastar sign-in, releases, the agent pane)
 mod bridge;
 mod canvas_ws;
+mod changewatch_ws;
 mod commands;
 mod connections;
 mod deep_link;
@@ -449,6 +450,7 @@ pub fn run() {
             app.manage(webtabs::WebTabs::new(app.handle().clone(), dir.clone())); // web tabs (child webviews)
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             app.manage(canvas_ws::CanvasSockets::new()); // canvas rooms (pages/canvas)
+            app.manage(changewatch_ws::ChangeWatchSockets::new()); // the live change feed (pages/changewatch)
             // Before the window: a launch link is held, and the page's `deep_link_take` finds the state.
             deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
             // The main window is made here, after the state exists, so the page's first
@@ -524,6 +526,9 @@ pub fn run() {
             canvas_ws::canvas_ws_open,
             canvas_ws::canvas_ws_send,
             canvas_ws::canvas_ws_close,
+            changewatch_ws::changewatch_ws_open,
+            changewatch_ws::changewatch_ws_send,
+            changewatch_ws::changewatch_ws_close,
             updates::update_status,
             updates::update_check,
             updates::update_install,

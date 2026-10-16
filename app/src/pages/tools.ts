@@ -23,6 +23,7 @@ import { recordTools } from "./entity/tools";
 import { tuesdayTools } from "./tuesday/tools";
 import { webTools } from "./web/tools";
 import { glanceTools } from "./glance/tools";
+import { changewatchTools } from "./changewatch/tools";
 import { journeyTools } from "./entity/journeyTools";
 import { unitTools } from "./unit/tools";
 import { scenesTools } from "./scenes/tools";
@@ -52,6 +53,7 @@ export const pageTools: PageTool[] = [
   ...webTools,
   ...embedTools,
   ...glanceTools,
+  ...changewatchTools,
   ...journeyTools,
   ...unitTools,
   ...scenesTools,

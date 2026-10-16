@@ -361,6 +361,14 @@
     },
     {
       "area": "Pages",
+      "capability": "ChangeWatch (changewatch): every change across Omegastar, live, filtered (op, record, actor, people vs sims, scenario, search)",
+      "tools": [
+        "changewatch_list"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
       "capability": "Journey (mfg.journey): one P3 from parts to operating; open it on a serial",
       "tools": [
         "journey_get",
@@ -643,6 +651,9 @@
     "canvas_ws_open": "internal: an open board's live room (canvas_read, canvas_apply)",
     "canvas_ws_send": "internal: an open board's live room (canvas_read, canvas_apply)",
     "canvas_ws_close": "internal: an open board's live room (canvas_read, canvas_apply)",
+    "changewatch_ws_open": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
+    "changewatch_ws_send": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
+    "changewatch_ws_close": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
     "update_status": "omega_update_status",
     "update_check": "omega_update_check",
     "update_install": "omega_update_install",
@@ -886,6 +897,9 @@
     ],
     "exodyne.glance": [
       "glance_summary"
+    ],
+    "changewatch": [
+      "changewatch_list"
     ],
     "mfg.journey": [
       "journey_get",

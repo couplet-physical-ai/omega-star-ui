@@ -22,6 +22,9 @@
           "kind": "exodyne.glance"
         },
         {
+          "kind": "changewatch"
+        },
+        {
           "kind": "web",
           "params": {
             "url": "https://exowatt.zip.com/home"
@@ -99,6 +102,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",
@@ -189,6 +195,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",
@@ -348,6 +357,9 @@
           "kind": "exodyne.glance"
         },
         {
+          "kind": "changewatch"
+        },
+        {
           "kind": "web",
           "params": {
             "url": "http://localhost:5173/"
@@ -438,6 +450,9 @@
           "kind": "exodyne.glance"
         },
         {
+          "kind": "changewatch"
+        },
+        {
           "kind": "web",
           "params": {
             "url": "https://g-0000000000.grafana-workspace.us-east-1.amazonaws.com/d/cevhqpeqgi4n4e/lighthouse-pcu"
@@ -523,6 +538,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",
