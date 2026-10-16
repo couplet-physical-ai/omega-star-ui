@@ -40,7 +40,7 @@ function pairUrl(omegastarUrl: string | undefined): string | null {
 export default function CommissionPage({ tab, space, setParams, open }: PageProps) {
   const [settings] = useSettings();
   const gaps = liveGaps(settings);
-  const relay = viaRelay();
+  const relay = viaRelay(settings);
   const pairing = pairUrl(settings?.omegastar.url);
   const [pair, setPair] = useState(false);
   const stepMode = tab.page.params?.step === "1";

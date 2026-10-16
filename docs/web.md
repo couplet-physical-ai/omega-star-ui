@@ -62,6 +62,9 @@ Commission and Sites are in the web build. A browser reaches Omegastar but never
 3. The page waits on `GET /provisionings/{id}` for that result (`RELAY_WAIT`, up to 3 min) and reads
    the checklist back. Retry from Enroll keeps waiting; it never calls the site.
 
+The desktop app does the same when Settings › Connections has Omegastar but no site EMS; with a site
+EMS set up it enrolls the unit itself, as before.
+
 The Commission page's **iPad** button shows a code for `/app/?open=deploy.commission&camera=1`, which
 survives the sign-in redirect and opens the page with the camera on. At a glance, Sites and Unit
 follow `/sync/changes` while on screen, so every scan and enrollment shows up without Refresh.

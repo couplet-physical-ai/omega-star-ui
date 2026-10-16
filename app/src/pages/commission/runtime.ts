@@ -14,19 +14,21 @@ export const APP = "omega-star/0.1.0";
 export const liveTransport: Transport = { mode: "live", call: request };
 
 /**
- * A browser reaches Omegastar (the hosted app's session, or the dev proxy) but never the site EMS:
- * there the site relay enrolls a scanned unit and the page waits on Omegastar for it.
+ * Where the site relay enrolls a scanned unit and the page waits on Omegastar for it: a browser
+ * (the hosted app's session, or the dev proxy) never reaches a site EMS, and a desktop with no
+ * site EMS in Settings › Connections doesn't either.
  */
-export const viaRelay = (): boolean => !isDesktop && (isWebDeploy || !!devProxy()?.omegastar);
+export const viaRelay = (s?: Settings | null): boolean => (isDesktop ? !!s && !s.siteEms.url : isWebDeploy || !!devProxy()?.omegastar);
 
 /** Is everything the live flow needs set up? Lists what's missing. */
 export function liveGaps(s: Settings | null): string[] {
-  if (viaRelay()) return [];
+  if (!isDesktop && viaRelay(s)) return [];
   if (!s) return ["settings"];
   const gaps: string[] = [];
   if (!isDesktop) gaps.push("the desktop app");
   if (!s.omegastar.url) gaps.push("Omegastar URL");
   if (!hasOmegastarKey(s)) gaps.push("Omegastar sign-in or key");
+  if (viaRelay(s)) return gaps;
   if (!s.siteEms.url) gaps.push("site-EMS URL");
   if (s.siteEms.auth === "password") {
     if (!s.siteEms.email) gaps.push("site login email");
@@ -106,7 +108,7 @@ export async function locate(_run: Run, s: Settings | null, opts: { geoMs?: numb
   return { fix: null, note: "No position: location services are off and Settings has no default" };
 }
 
-export function depsFor(mode: Mode, s: Settings | null, relay = mode === "live" && viaRelay()): Deps {
+export function depsFor(mode: Mode, s: Settings | null, relay = mode === "live" && viaRelay(s)): Deps {
   return {
     transport: liveTransport,
     locate: (run) => locate(run, s),
