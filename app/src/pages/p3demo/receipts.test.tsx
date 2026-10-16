@@ -29,6 +29,74 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("new actions after receipt recovery", () => {
+  it("recovers an uncommitted reset before sending a different scan with the new generation", async () => {
+    let server = snapshot();
+    fake.onQuery = async () => ({ session: server });
+    fake.onWrite = async (_method, _path, _body, opts) => untilAborted(opts!.signal!);
+    const first = renderHook(() => useDemoSession("session-a", true));
+    await flush();
+    await act(async () => { void first.result.current.act({ type: "reset" }).catch(() => {}); });
+    const original = fake.calls.find((call) => call.method === "POST")!;
+    first.unmount();
+    await flush();
+    let resets = 0;
+    let scans = 0;
+    fake.onWrite = async (_method, _path, body) => {
+      const action = body as { type: string; generation: number };
+      if (action.generation !== server.generation) throw new OsError("Stale generation", 409);
+      if (action.type === "reset") {
+        expect(body).toEqual(original.body);
+        resets++;
+        server = snapshot({ generation: 2, revision: 1 });
+      } else {
+        scans++;
+        server = snapshot({ generation: 2, revision: 2 });
+      }
+      return { session: server };
+    };
+    const reloaded = renderHook(() => useDemoSession("session-a", true));
+    await flush();
+    await act(async () => { await reloaded.result.current.act({ type: "scan", qr: "new-unit-label" }); });
+    const posts = fake.calls.filter((call) => call.method === "POST");
+    expect(posts).toHaveLength(3);
+    expect(posts[1].body).toEqual(original.body);
+    expect(posts[2].body).toMatchObject({ type: "scan", qr: "new-unit-label", generation: 2 });
+    expect(resets).toBe(1);
+    expect(scans).toBe(1);
+    expect(reloaded.result.current.session).toMatchObject({ generation: 2, revision: 2 });
+    expect(reloaded.result.current.error).toBeNull();
+    expect(receiptKeys()).toHaveLength(0);
+  });
+
+  it("preserves an advance's explicit expected stage after recovering a reset", async () => {
+    let server = snapshot();
+    fake.onQuery = async () => ({ session: server });
+    fake.onWrite = async (_method, _path, _body, opts) => untilAborted(opts!.signal!);
+    const first = renderHook(() => useDemoSession("session-a", true));
+    await flush();
+    await act(async () => { void first.result.current.act({ type: "reset" }).catch(() => {}); });
+    const original = fake.calls.find((call) => call.method === "POST")!;
+    first.unmount();
+    await flush();
+    fake.onWrite = async (_method, _path, body) => {
+      if ((body as { type: string }).type === "reset") {
+        expect(body).toEqual(original.body);
+        server = snapshot({ generation: 2 });
+        return { session: server };
+      }
+      expect(body).toMatchObject({ type: "advance", generation: 2, expectedStage: "online" });
+      throw new OsError("Unit stage changed after the reset", 409, "stage_conflict");
+    };
+    const reloaded = renderHook(() => useDemoSession("session-a", true));
+    await flush();
+    await act(async () => { await expect(reloaded.result.current.act({ type: "advance", serial: "P3-DEMO-0001", expectedStage: "online" })).rejects.toThrow("Unit stage changed"); });
+    expect(reloaded.result.current.session?.generation).toBe(2);
+    expect(receiptKeys()).toHaveLength(0);
+  });
+
+});
+
 describe("durable uncertain demo writes", () => {
   it("replays a lost reset after remount without clearing later paired registrations", async () => {
     let server = snapshot();

@@ -225,10 +225,17 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
       }
       return matching ? recovered : null;
     };
+    const newRequestBody = (requestId: string) => {
+      if (path === PATH) return body;
+      if (!sameSelection()) throw new Error("The selected demo session changed. Reopen it before continuing.");
+      const snapshot = current.current;
+      if (!snapshot || snapshot.id !== expectedId) throw new Error("Open a shared demo session first.");
+      return { ...body, generation: snapshot.generation, requestId };
+    };
     const sendNew = async () => {
       controller.signal.throwIfAborted();
       const requestId = uuidv7();
-      const receipt = { path, body: path === PATH ? body : { ...body, requestId }, requestId, signature };
+      const receipt = { path, body: newRequestBody(requestId), requestId, signature };
       store!.save(receipt);
       activeReceipt = receipt;
       const reply = await send(receipt);
@@ -271,7 +278,7 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
   const act = useCallback((action: DemoAction) => {
     const snapshot = current.current;
     if (!snapshot || snapshot.id !== selectedId.current) return Promise.reject(new Error("Open a shared demo session first."));
-    return write(`${PATH}/${encodeURIComponent(snapshot.id)}/actions`, { ...action, generation: snapshot.generation }, snapshot.id, actionSignature(action));
+    return write(`${PATH}/${encodeURIComponent(snapshot.id)}/actions`, action, snapshot.id, actionSignature(action));
   }, [write]);
 
   return { session, loading, error: writeError || readError, connected, busy, create, act, refresh };
