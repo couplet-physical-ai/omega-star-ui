@@ -25,6 +25,19 @@ a specification are counted explicitly as excluded from the design cable quantit
 Every model remains labelled simulated,
 even if a source value carries a measured or engineering status.
 
+## Release target and live connection
+
+The client is now on OmegaStar **`main`**: the former `mvp` branch was promoted by PR #1
+(`931fca8`, 2026-10-16). Wiring changes target `main` directly and preserve its vehicle/survey,
+transit and commissioning features. No second client branch or iframe is required.
+
+A source merge is not a web deployment. Release the web bundle through the approved
+[web delivery process](web.md#deploy); the browser then reads the main instance's same-origin
+`/api/v1` with its existing SSO session. Backend deployment alone does not install a web bundle.
+The evidence document must also exist in that instance: neither a browser test fixture nor a
+loopback publication populates main OmegaStar. Missing evidence is shown honestly without
+hiding recorded cables or inventing design values.
+
 ## Publish from wiring
 
 Use the wiring repository's `omegastar-evidence` command:

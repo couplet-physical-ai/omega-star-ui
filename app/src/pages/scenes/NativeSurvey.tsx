@@ -4,46 +4,79 @@ import { toOsError, useOsStatus } from "../../omega/data";
 import { Fields, Section } from "../entity/parts";
 import { classLabel, type SceneEntity } from "./evidence";
 import { MediaPlayer } from "./MediaPlayer";
-import { discoverSurvey, type SurveyVideo } from "./surveyEvidence";
+import { discoverSurvey, type SurveyArtifact, type SurveyDiscovery, type SurveyLidar, type SurveyVideo } from "./surveyEvidence";
+import { VehicleUsage } from "./VehicleUsage";
+import { LidarArtifact } from "./LidarArtifact";
+import "./survey.css";
 
-type State = { videos?: SurveyVideo[]; refused?: number; error?: string };
+type State = { key: string; found?: SurveyDiscovery; error?: string };
 
-/** The recorded survey cameras Omegastar holds for a site linked to the scene. */
+/** Survey evidence belongs to its site, whether opened as a record or through a scene. */
 export function NativeSurvey({ site, visible }: { site: SceneEntity; visible: boolean }) {
   const status = useOsStatus();
-  const [state, setState] = useState<State>({});
+  const [state, setState] = useState<State>({ key: "" });
   const [nonce, setNonce] = useState(0);
-  const identity = `${status.serverUrl}:${status.account?.personId ?? ""}`;
+  const identity = `${status.serverUrl}:${status.account?.personId ?? ""}:${status.signedIn}`;
+  const key = `${identity}:${site.id}:${nonce}`;
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !status.signedIn) return;
     const ctl = new AbortController();
-    setState({});
-    discoverSurvey(site.id, ctl.signal).then((found) => { if (!ctl.signal.aborted) setState(found); })
-      .catch((error) => { if (!ctl.signal.aborted) setState({ error: toOsError(error).message }); });
+    setState({ key });
+    discoverSurvey(site.id, ctl.signal).then((found) => { if (!ctl.signal.aborted) setState({ key, found }); })
+      .catch((error) => { if (!ctl.signal.aborted) setState({ key, error: toOsError(error).message }); });
     return () => ctl.abort();
-  }, [site.id, visible, identity, nonce]);
+  }, [site.id, visible, key, status.signedIn]);
+  if (!visible || !status.signedIn) return null;
+  const current = state.key === key ? state : { key };
+  const { found, error } = current;
   const name = site.code ?? site.id;
-  const refresh = <button className="btn ghost" onClick={() => setNonce((n) => n + 1)}><RotateCw size={14} /> Refresh</button>;
-  return <section className="card"><Section title={`Survey recordings · ${name}`} aside={refresh}>
-    {!state.videos && !state.error && <p className="muted" role="status">Reading this site's survey documents…</p>}
-    {state.error && <p className="scene-warning" role="status">Survey documents unavailable: {state.error}</p>}
-    {state.videos?.length === 0 && <p className="muted">No survey recordings for {name} in Omegastar yet. A recorded survey run is stored as survey-video documents on its site.</p>}
-    {!!state.refused && <p className="scene-warning" role="status">{state.refused} survey document{state.refused === 1 ? "" : "s"} skipped: not a playable camera, or the stored blob differs from the hash the document declares.</p>}
-    {!!state.videos?.length && <SurveyPlayer videos={state.videos} visible={visible} />}
+  const refresh = <button className="btn ghost" aria-label="Refresh survey data" onClick={() => setNonce((n) => n + 1)}><RotateCw size={14} /> Refresh</button>;
+  return <section className="card survey-panel"><Section title={`Survey recordings · ${name}`} aside={refresh}>
+    <p className="muted">Vehicles &amp; survey data · video and LiDAR from this site's recorded survey runs.</p>
+    {!found && !error && <p className="muted" role="status">Reading this site's survey documents…</p>}
+    {error && <p className="scene-warning" role="alert">Survey documents unavailable: {error}</p>}
+    {found && found.videos.length + found.lidars.length === 0 && <p className="muted">No survey recordings for {name} in Omegastar yet. Recorded surveys use site-linked native survey documents with video or LiDAR artifacts.</p>}
+    {!!found?.refused && <p className="scene-warning" role="status">{found.refused} survey document{found.refused === 1 ? "" : "s"} skipped: invalid site/sensor metadata, or the stored blob differs from its declared hash, size or type.</p>}
+    {found?.truncated && <p className="scene-warning" role="status">Survey results are partial: the document listing reached its safety limit or repeated a cursor.</p>}
+    {found && found.videos.length + found.lidars.length > 0 && <SurveyPlayer key={key} found={found} visible={visible} />}
   </Section></section>;
 }
 
-function SurveyPlayer({ videos, visible }: { videos: SurveyVideo[]; visible: boolean }) {
-  const [selected, setSelected] = useState(videos[0].documentId);
-  const video = videos.find((v) => v.documentId === selected) ?? videos[0];
-  return <div className="scene-media">
-    <label>Camera <select className="field" aria-label="Survey camera" value={video.documentId} onChange={(e) => setSelected(e.target.value)}>
-      {videos.map((v) => <option key={v.documentId} value={v.documentId}>{v.label} · {v.runId || "unnamed run"}</option>)}
+function sameCapture(a: SurveyArtifact, b: SurveyArtifact): boolean {
+  return a.robotId === b.robotId && a.runId === b.runId && a.sourceSiteId === b.sourceSiteId
+    && a.capturedAt === b.capturedAt && a.captureEndedAt === b.captureEndedAt
+    && a.receiptSha256 === b.receiptSha256;
+}
+
+function SurveyPlayer({ found, visible }: { found: SurveyDiscovery; visible: boolean }) {
+  const options: (SurveyVideo | SurveyLidar)[] = [...found.videos,
+    ...found.lidars.filter((lidar) => !found.videos.some((video) => sameCapture(lidar, video)))];
+  const [selected, setSelected] = useState(options[0].documentId);
+  const artifact = options.find((v) => v.documentId === selected) ?? options[0];
+  const lidars = found.lidars.filter((lidar) => sameCapture(lidar, artifact));
+  return <div className="survey-media">
+    <label className="survey-picker">Vehicle / capture <select className="field" aria-label="Survey camera" value={artifact.documentId} onChange={(e) => setSelected(e.target.value)}>
+      {options.map((v) => <option key={v.documentId} value={v.documentId}>{v.label} · {v.runId || "unnamed run"}</option>)}
     </select></label>
-    <MediaPlayer key={video.documentId} documentId={video.documentId} blob={video} label={`Survey recording: ${video.label}`} visible={visible} />
-    <Fields fields={[["Recording", classLabel(video.provenance || "recorded")], ["Run", video.runId], ["Captured", video.capturedAt?.replace("T", " ")],
-      ["Artifact", video.path], ["Document", video.documentId]]} />
-    {video.limitations.length > 0 && <details><summary>Limitations recorded with this run ({video.limitations.length})</summary>
-      <ul>{video.limitations.map((l) => <li key={l}>{l}</li>)}</ul></details>}
+    <SurveyCapture key={artifact.documentId} artifact={artifact} lidars={lidars} visible={visible} />
   </div>;
+}
+
+function SurveyCapture({ artifact, lidars, visible }: { artifact: SurveyVideo | SurveyLidar; lidars: SurveyLidar[]; visible: boolean }) {
+  const [seconds, setSeconds] = useState(0);
+  return <>
+    <div className="survey-source"><strong>{classLabel(artifact.provenance)}</strong> · {artifact.runId}</div>
+    <VehicleUsage artifact={artifact} seconds={seconds} />
+    {artifact.sensorKind === "video" ? <MediaPlayer documentId={artifact.documentId} blob={artifact} label={`Survey recording: ${artifact.label}`} visible={visible} onTime={setSeconds} /> :
+      <p className="muted">No matching video for this LiDAR capture in Omegastar.</p>}
+    <Fields fields={[["Recording", classLabel(artifact.provenance)], ["Run", artifact.runId], ["Captured", artifact.capturedAt.replace("T", " ")],
+      ["Capture ended", artifact.captureEndedAt.replace("T", " ")], ["Artifact", artifact.path], ["Document", artifact.documentId]]} />
+    {lidars.length === 0 && <p className="muted">No matching LiDAR uploaded for this vehicle and capture.</p>}
+    {lidars.map((lidar) => <LidarArtifact key={lidar.documentId} artifact={lidar} visible={visible} />)}
+    <details><summary>Coordinate frame &amp; source limitations ({artifact.limitations.length})</summary>
+      <Fields fields={[["Frame", artifact.frame.id], ["Definition", artifact.frame.definition], ["Axes", artifact.frame.axes],
+        ["Units", artifact.frame.units], ["Transform", artifact.frame.transformStatus], ["Anchor", artifact.frame.anchorStatus], ["Source site", artifact.sourceSiteId]]} />
+      <ul>{artifact.limitations.map((l, i) => <li key={i}>{l}</li>)}</ul>
+    </details>
+  </>;
 }

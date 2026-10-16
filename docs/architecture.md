@@ -255,11 +255,10 @@ certificate, and keys stay in the keychain), so Rust carries the calls
   headers, bodies or keys.
 - `acceptSelfSigned` uses a separate client for that host only, and that client follows no
   redirects.
-- In the browser fallback these calls fail with `needs_desktop`; Commission and Sites then run in
-  demo mode, and every other page shows a sign-in state (never bundled data).
+- In a plain browser these calls fail with `needs_desktop`; every page shows a sign-in state (never
+  bundled data). The web app reaches Omegastar only: Commission scans there and the site relay enrolls.
 
-`commission.mode` is `auto | demo | live` and applies to Commission and Sites only. Auto means live once the desktop app has both URLs and
-credentials (for Omegastar, the sign-in or a key), otherwise demo. `commission.operator` is shown for the scan; Omegastar records the key's
+`commission.mode` is kept in settings for compatibility and ignored: Commission and Sites are live only. `commission.operator` is shown for the scan; Omegastar records the key's
 actor as the operator. `commission.gps {lat, lon}` is the default position for desktops without
 location services.
 
@@ -302,11 +301,10 @@ location services.
 filters and a row per unit with its `qr.svg` label. "Commission this unit" opens Commission with
 `params.qr`.
 
-**Demo mode** (`demo.ts`) is an in-browser Omegastar and site EMS built from the PLAN.md
-examples, scenario `p3-qr-sim`. It has two sites and eight P3-QRSIM units, and each unit shows
-one path: clean, already enrolled, a timeout that a Retry clears, a 409 `endpoint_taken`, retired,
-a PLC slow to come online (online on the second check), wrong site, and unknown. Its state lives in localStorage
-`omega.commission.demo.v1`, and the page wears a Demo badge.
+`demo.ts` is the tests' simulated Omegastar and site EMS (never shown in the app), built from the
+PLAN.md examples, scenario `p3-qr-sim`. It has two sites and eight P3-QRSIM units, and each unit
+shows one path: clean, already enrolled, a timeout that a Retry clears, a 409 `endpoint_taken`,
+retired, a PLC slow to come online (online on the second check), wrong site, and unknown.
 
 ### Procurement pages (`app/src/pages/sheets/`)
 

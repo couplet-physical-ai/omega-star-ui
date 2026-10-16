@@ -129,15 +129,15 @@ async fn streamed_bytes_verify_hash_size_and_refuse_oversize() {
             .route("/large", get(|| async { Body::from("this is too large") })),
     )
     .await;
-    let video = test_video("3ec858441f817e2ab9adc8be6055bbab79225c0d3b28a9a4bac9cf6951b564e5", 11);
+    let media = test_media("3ec858441f817e2ab9adc8be6055bbab79225c0d3b28a9a4bac9cf6951b564e5", 11);
     let response = client(false).unwrap().get(format!("{base}/bytes")).send().await.unwrap();
     // An incorrect hash is rejected even when the byte count matches.
-    assert!(verified(response, &video).await.is_err());
+    assert!(verified(response, &media).await.is_err());
     let response = client(false).unwrap().get(format!("{base}/large")).send().await.unwrap();
     assert!(bounded(response, 4).await.is_err());
     let response = client(false).unwrap().get(format!("{base}/bytes")).send().await.unwrap();
-    let video = test_video(&hex::encode(Sha256::digest(b"video bytes")), 11);
-    assert_eq!(verified(response, &video).await.unwrap(), &b"video bytes"[..]);
+    let media = test_media(&hex::encode(Sha256::digest(b"video bytes")), 11);
+    assert_eq!(verified(response, &media).await.unwrap(), &b"video bytes"[..]);
     task.abort();
 }
 
@@ -190,8 +190,8 @@ fn configured_origin_cannot_smuggle_a_path_host_or_query() {
     }
 }
 
-fn test_video(sha: &str, size: u64) -> Video {
-    Video { blob_id: uuid::Uuid::now_v7().to_string(), sha: sha.into(), size }
+fn test_media(sha: &str, size: u64) -> Media {
+    Media { blob_id: uuid::Uuid::now_v7().to_string(), sha: sha.into(), size, content_type: "video/mp4".into() }
 }
 
 #[tokio::test]
@@ -205,6 +205,77 @@ async fn full_reader_plays_a_scene_clip_over_authenticated_http() {
     let api = Api::new(&base, "test");
     api.set_token(Some("os_test_only_not_a_real_key".into()));
     assert_eq!(load(&api, &document.id, Some(&ids[0]), "person").await.unwrap(), bytes);
+    assert!(load(&api, &document.id, None, "person").await.is_err());
+    task.abort();
+}
+
+#[tokio::test]
+async fn full_reader_preserves_survey_video_playback() {
+    let bytes = Bytes::from_static(b"recorded video bytes");
+    let mut document = survey::tests::fixture(0);
+    let mut body: serde_json::Value = serde_json::from_str(&document.body).unwrap();
+    body["artifact"]["sha256"] = json!(hex::encode(Sha256::digest(&bytes)));
+    body["artifact"]["size_bytes"] = json!(bytes.len());
+    document.body = body.to_string();
+    let media = survey::validate_document(&document, &document.id, None).unwrap();
+    let (base, task) = server(fixture_router(document.clone(), survey::tests::blob(&media), bytes.clone())).await;
+    let api = Api::new(&base, "test");
+    api.set_token(Some("os_test_only_not_a_real_key".into()));
+    assert_eq!(load(&api, &document.id, None, "person").await.unwrap(), bytes);
+    task.abort();
+}
+
+#[tokio::test]
+async fn full_reader_downloads_only_the_own_authenticated_lidar_csv() {
+    let bytes = Bytes::from_static(b"x,y,z\n0,1,2\n");
+    let sha = hex::encode(Sha256::digest(&bytes));
+    let document = survey::tests::lidar(&sha, bytes.len() as u64);
+    let media = survey::validate_document(&document, &document.id, None).unwrap();
+    let router = fixture_router(document.clone(), survey::tests::blob(&media), bytes.clone());
+    let (base, task) = server(router).await;
+    let api = Api::new(&base, "test");
+    api.set_token(Some("os_test_only_not_a_real_key".into()));
+    assert_eq!(load(&api, &document.id, None, "person").await.unwrap(), bytes);
+    assert_eq!(load(&api, &document.id, Some(&media.blob_id), "person").await.unwrap(), bytes);
+    assert!(load(&api, &document.id, Some(&uuid::Uuid::now_v7().to_string()), "person").await.is_err());
+    assert!(load(&api, &document.id, None, "another-person").await.is_err());
+    api.set_token(None);
+    assert!(load(&api, &document.id, None, "person").await.is_err());
+    task.abort();
+}
+
+#[tokio::test]
+async fn full_reader_accepts_published_legacy_lidar_envelope() {
+    let bytes = Bytes::from_static(b"t_s,x_m,y_m,z_m,ground\n0,1,2,3,1\n");
+    let sha = hex::encode(Sha256::digest(&bytes));
+    let mut document = survey::tests::lidar(&sha, bytes.len() as u64);
+    document.schema = None;
+    document.kind = None;
+    let media = survey::validate_document(&document, &document.id, None).unwrap();
+    let (base, task) = server(fixture_router(document.clone(), survey::tests::blob(&media), bytes.clone())).await;
+    let api = Api::new(&base, "test");
+    api.set_token(Some("os_test_only_not_a_real_key".into()));
+    assert_eq!(load(&api, &document.id, None, "person").await.unwrap(), bytes);
+    task.abort();
+}
+
+#[tokio::test]
+async fn full_reader_refuses_lidar_mime_and_download_hash_mismatch() {
+    let bytes = Bytes::from_static(b"x,y,z\n0,1,2\n");
+    let sha = hex::encode(Sha256::digest(&bytes));
+    let document = survey::tests::lidar(&sha, bytes.len() as u64);
+    let media = survey::validate_document(&document, &document.id, None).unwrap();
+    let mut mismatched = survey::tests::blob(&media);
+    mismatched.content_type = "text/html".into();
+    let (base, task) = server(fixture_router(document.clone(), mismatched, bytes.clone())).await;
+    let api = Api::new(&base, "test");
+    api.set_token(Some("os_test_only_not_a_real_key".into()));
+    assert!(load(&api, &document.id, None, "person").await.is_err());
+    task.abort();
+    let tampered = Bytes::from_static(b"x,y,z\n0,1,3\n");
+    let (base, task) = server(fixture_router(document.clone(), survey::tests::blob(&media), tampered)).await;
+    let api = Api::new(&base, "test");
+    api.set_token(Some("os_test_only_not_a_real_key".into()));
     assert!(load(&api, &document.id, None, "person").await.is_err());
     task.abort();
 }
@@ -230,7 +301,9 @@ fn fixture_router(document: Document, blob: Blob, bytes: Bytes) -> Router {
     let doc_path = format!("/api/v1/documents/{}", document.id);
     let blob_path = format!("/api/v1/blobs/{}", blob.id);
     let content_path = format!("{blob_path}/content");
-    let document = serde_json::to_value(document).unwrap();
+    let mut document = serde_json::to_value(document).unwrap();
+    document.as_object_mut().unwrap().retain(|_, value| !value.is_null());
+    let mime = header::HeaderValue::from_str(&blob.content_type).unwrap();
     let blob = serde_json::to_value(blob).unwrap();
     Router::new()
         .route(
@@ -258,9 +331,10 @@ fn fixture_router(document: Document, blob: Blob, bytes: Bytes) -> Router {
             &content_path,
             get(move |headers: HeaderMap| {
                 let bytes = bytes.clone();
+                let mime = mime.clone();
                 async move {
                     assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), "Bearer os_test_only_not_a_real_key");
-                    ([(header::CONTENT_TYPE, "video/mp4")], bytes)
+                    ([(header::CONTENT_TYPE, mime)], bytes)
                 }
             }),
         )

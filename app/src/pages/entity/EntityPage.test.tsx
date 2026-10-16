@@ -103,6 +103,15 @@ afterEach(() => {
 });
 
 describe("os.entity", () => {
+  it("shows site survey data directly on the site record, without a scene document", async () => {
+    const id = "019a0000-0000-7000-8000-00000000a001";
+    boot({ ...ENT, sites: [{ ...ENT.sites![0], id }] });
+    render(<EntityPage {...props({ type: "site", id })} />);
+    await screen.findByText(/No survey recordings for SITE-ALPINE in Omegastar yet/);
+    expect(fake.calls.some((call) => call.path === "/documents" && call.query?.entity_id === id && call.query.kind === undefined)).toBe(true);
+    expect(fake.calls.some((call) => call.query?.kind === "scene-evidence")).toBe(false);
+  });
+
   it("renders a mirrored NCR without asking the server for it; chips open other records", async () => {
     boot({ ...ENT, tuesday_links: [tLink() as never] });
     const p = props({ type: "ncr", id: "n1" });

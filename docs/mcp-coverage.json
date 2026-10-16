@@ -386,19 +386,10 @@
     },
     {
       "area": "Pages",
-      "capability": "Scene review (exodyne.scenes): the evidence manifest",
+      "capability": "Scene review and site survey: evidence, video/LiDAR metadata and recorded vehicle use",
       "tools": [
-        "scenes_evidence"
-      ],
-      "status": "covered"
-    },
-    {
-      "area": "Pages",
-      "capability": "P3 commissioning demo (deploy.demo): session, start, scan / advance / reset",
-      "tools": [
-        "p3demo_session",
-        "p3demo_start",
-        "p3demo_act"
+        "scenes_evidence",
+        "survey_evidence"
       ],
       "status": "covered"
     },
@@ -720,7 +711,7 @@
     "os_sign_in_cancel": "omegastar_sign_in_cancel",
     "os_clear_cache": "omegastar_clear_cache",
     "deep_link_take": "omega_open_link",
-    "os_survey_media": "internal: a scene clip or survey camera video for the scene review player (scenes_evidence lists the scenes)"
+    "os_survey_media": "internal: verified scene video or site survey video/LiDAR bytes (scenes_evidence and survey_evidence list metadata)"
   },
   "paletteCommands": {
     "cmd:new-easel": "omega_easel_new",
@@ -888,7 +879,8 @@
       "record_search",
       "record_get",
       "record_open",
-      "tuesday_links"
+      "tuesday_links",
+      "survey_evidence"
     ],
     "tuesday.mine": [
       "tuesday_my_items",
@@ -909,12 +901,8 @@
       "unit_get"
     ],
     "exodyne.scenes": [
-      "scenes_evidence"
-    ],
-    "deploy.demo": [
-      "p3demo_session",
-      "p3demo_start",
-      "p3demo_act"
+      "scenes_evidence",
+      "survey_evidence"
     ],
     "deploy.connections": [
       "connections_list"

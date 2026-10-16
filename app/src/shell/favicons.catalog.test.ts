@@ -1,4 +1,4 @@
-// Every live site the catalog ships (each space's web bookmarks, the pinned sites, the apps) has its
+// Every live site the catalog ships (each space's web bookmarks, the pinned sites, the external apps) has its
 // real favicon bundled in public/favicons, or is listed in the manifest's `missing` with a reason.
 // And the folder holds only what the manifest names, each file a real image and small.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -21,7 +21,8 @@ function catalogSites(): [string, string][] {
   };
   for (const sp of spacesJson.spaces as CatalogSpace[]) for (const b of sp.bookmarks ?? []) web(`spaces.${sp.id}`, b);
   for (const b of ((spacesJson as { pinnedSites?: CatalogBookmark[] }).pinnedSites ?? [])) web("pinnedSites", b);
-  for (const a of pagesJson.apps as CatalogApp[]) out.push([`apps.${a.id}`, a.url]);
+  // An app built into Omega Star (`page`) shows its own icon, not a site's.
+  for (const a of pagesJson.apps as CatalogApp[]) if (!a.page) out.push([`apps.${a.id}`, a.url]);
   return out.filter(([, u]) => siteKey(u));
 }
 

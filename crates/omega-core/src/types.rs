@@ -187,6 +187,9 @@ pub struct CatalogPage {
 pub struct CatalogApp {
     pub id: String,
     pub title: String,
+    /// Built into Omega Star: open this page kind instead of embedding `url`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
     pub url: String,
     pub icon: String,
     pub description: String,

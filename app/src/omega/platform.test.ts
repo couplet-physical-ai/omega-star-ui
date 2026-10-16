@@ -11,7 +11,9 @@ const full: Catalog = {
   pinnedSites: (spacesJson as { pinnedSites?: Catalog["pinnedSites"] }).pinnedSites ?? [],
   retiredPinnedSites: (spacesJson as { retiredPinnedSites?: string[] }).retiredPinnedSites ?? [],
 };
-const HIDDEN = ["deploy.commission", "deploy.sites", "emu.twin", "emu.global", "orb.studio"];
+const HIDDEN = ["emu.twin", "emu.global", "orb.studio"];
+/** In the web build too: Commission scans through the site relay, Sites reads Omegastar. */
+const WEB_DEPLOY_PAGES = ["deploy.commission", "deploy.sites"];
 
 /** The modules as the web build (`vite --mode web`, base /app/) evaluates them. */
 async function asWebBuild() {
@@ -33,7 +35,7 @@ afterEach(() => {
 });
 
 describe("the web build's catalog", () => {
-  it("drops the EMS pages and Orb, from the pages and from every space's pins", () => {
+  it("drops the EMU twins and Orb, from the pages and from every space's pins", () => {
     expect([...WEB_HIDDEN_KINDS].sort()).toEqual([...HIDDEN].sort());
     const c = webCatalog(full);
     const kinds = c.pages.map((p) => p.kind);
@@ -42,9 +44,9 @@ describe("the web build's catalog", () => {
     for (const s of c.spaces) for (const k of s.pinned) expect(HIDDEN, `${s.id} pins ${k}`).not.toContain(k);
     for (const s of c.spaces) for (const b of s.bookmarks ?? []) expect(HIDDEN, `${s.id} bookmarks ${b.kind}`).not.toContain(b.kind);
     const deploy = c.spaces.find((s) => s.id === "deployment")!;
-    expect(deploy.pinned).toEqual(["space.home", "deploy.demo"]);
-    expect(kinds).toContain("deploy.demo");
-    expect(deploy.bookmarks?.map((b) => b.kind)).toContain("deploy.timeline");
+    expect(deploy.pinned).toEqual(["space.home", "deploy.commission"]);
+    expect(deploy.bookmarks?.map((b) => b.kind)).toEqual(expect.arrayContaining(["deploy.timeline", ...WEB_DEPLOY_PAGES]));
+    expect(kinds).toEqual(expect.arrayContaining(WEB_DEPLOY_PAGES));
     expect(c.apps).toEqual(full.apps);
   });
 
@@ -64,11 +66,12 @@ describe("the web build's catalog", () => {
       expect(registry.pages[k], k).toBeUndefined();
     }
     expect(registry.pages["inventory.sheet"]).toBeDefined();
+    for (const k of WEB_DEPLOY_PAGES) expect(registry.pages[k], k).toBeDefined();
     const names = tools.pageTools.map((t) => t.name);
-    for (const n of ["commission_scan_qr", "sites_list", "orb_plan", "orb_apply"]) expect(names).not.toContain(n);
-    expect(names).toContain("inventory_query");
-    expect(home.goalLink("Enrollment → EMS")).toBeNull();
+    for (const n of ["orb_plan", "orb_apply"]) expect(names).not.toContain(n);
+    for (const n of ["inventory_query", "commission_scan_qr", "sites_list"]) expect(names).toContain(n);
+    expect(home.goalLink("Enrollment → EMS")?.kind).toBe("deploy.commission");
     // A hidden kind can't be opened from a palette entry, a tool or an agent either.
-    await expect(omega.omega.open({ kind: "deploy.commission" })).rejects.toThrow(/unknown page kind/);
+    await expect(omega.omega.open({ kind: "orb.studio" })).rejects.toThrow(/unknown page kind/);
   });
 });

@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::survey::{self, require, Blob, Document, Video};
+use crate::survey::{self, require, Blob, Document, Media};
 use crate::{Api, ApiError};
 
 const MAX_JSON: u64 = 1024 * 1024;
@@ -45,9 +45,9 @@ pub(crate) async fn load(api: &Api, id: &str, blob: Option<&str>, person: &str) 
     survey::uuid(id)?;
     let reader = Reader::new(api)?;
     reader.person(person).await?;
-    let (blob, video) = reader.artifact(id, blob).await?;
+    let (blob, media) = reader.artifact(id, blob).await?;
     let response = reader.content(&blob).await?;
-    let bytes = verified(response, &video).await?;
+    let bytes = verified(response, &media).await?;
     reader.current()?;
     Ok(bytes)
 }
@@ -91,12 +91,12 @@ fn clean_origin(url: &Url) -> bool {
 }
 
 impl<'a> Reader<'a> {
-    async fn artifact(&self, id: &str, blob: Option<&str>) -> Result<(Blob, Video), ApiError> {
+    async fn artifact(&self, id: &str, blob: Option<&str>) -> Result<(Blob, Media), ApiError> {
         let doc: Document = self.json(&format!("documents/{id}")).await?;
-        let video = survey::validate_document(&doc, id, blob)?;
-        let blob: Blob = self.json(&format!("blobs/{}", video.blob_id)).await?;
-        survey::validate_blob(&blob, &video)?;
-        Ok((blob, video))
+        let media = survey::validate_document(&doc, id, blob)?;
+        let blob: Blob = self.json(&format!("blobs/{}", media.blob_id)).await?;
+        survey::validate_blob(&blob, &media)?;
+        Ok((blob, media))
     }
     fn new(api: &'a Api) -> Result<Self, ApiError> {
         let base = api.base();
@@ -214,11 +214,11 @@ async fn bounded(mut response: Response, limit: u64) -> Result<Bytes, ApiError> 
     Ok(bytes.into())
 }
 
-async fn verified(response: Response, video: &Video) -> Result<Bytes, ApiError> {
+async fn verified(response: Response, media: &Media) -> Result<Bytes, ApiError> {
     status_ok(&response)?;
-    let body = bounded(response, video.size.min(survey::MAX_VIDEO)).await?;
+    let body = bounded(response, media.size.min(survey::MAX_MEDIA)).await?;
     require(
-        body.len() as u64 == video.size && hex::encode(Sha256::digest(&body)) == video.sha,
+        body.len() as u64 == media.size && hex::encode(Sha256::digest(&body)) == media.sha,
         "media download size or SHA256 verification failed",
     )?;
     Ok(body)

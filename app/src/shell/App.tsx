@@ -18,12 +18,9 @@ import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { isWebDeploy } from "../omega/platform";
-import { isDesktop } from "../omega";
-import { drainLinks, openDeepLink, stashLink, webEntityLink } from "./deepLink";
+import { drainLinks, openDeepLink, stashLink, webEntityLink, webPageLink } from "./deepLink";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
-import { demoRoute } from "../pages/p3demo/presentation";
-import { openDemoRoute } from "../pages/p3demo/routing";
 
 // Dialogs nobody needs for the first paint load on first use.
 const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
@@ -89,15 +86,6 @@ export function App() {
   const linkState = useRef({ session, call });
   linkState.current = { session, call };
   const hasSession = !!session;
-  const demoOpened = useRef(false);
-  useEffect(() => {
-    if (isDesktop || !hasSession || demoOpened.current) return;
-    const route = demoRoute(window.location.search);
-    const restored = linkState.current.session;
-    if (!route || !restored) return;
-    demoOpened.current = true;
-    void openDemoRoute(restored, call, route);
-  }, [hasSession, call]);
   useEffect(() => {
     if (!hasSession) return;
     const stop = drainLinks((l) => {
@@ -105,8 +93,8 @@ export function App() {
       // Signed out between arriving and opening: it waits for the next sign-in.
       return session ? openDeepLink(session, call, l) : stashLink(l, false);
     });
-    // The web app opened at /app/e/{type}/{id}: that record is open now; settle the URL back on /app/.
-    if (isWebDeploy && webEntityLink(window.location)) history.replaceState(history.state, "", import.meta.env.BASE_URL);
+    // The web app opened at /app/e/{type}/{id} or /app/?open={kind}: it is open now; settle the URL back on /app/.
+    if (isWebDeploy && (webEntityLink(window.location) || webPageLink(window.location))) history.replaceState(history.state, "", import.meta.env.BASE_URL);
     return stop;
   }, [hasSession]);
 

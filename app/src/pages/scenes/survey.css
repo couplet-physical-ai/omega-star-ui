@@ -1,0 +1,24 @@
+.survey-panel { margin-top: 18px; min-width: 0; }
+.survey-panel > .ent-section { padding: var(--s-3); }
+.survey-panel p { line-height: 1.6; }
+.survey-panel h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; margin: 0; }
+.survey-panel details { margin: 16px 0; font-size: var(--fs-sm); }
+.survey-panel details ul { padding-left: 18px; line-height: 1.6; }
+.survey-panel .ent-fields dd, .survey-facts dd { overflow-wrap: anywhere; }
+.survey-picker { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 16px 0; }
+.survey-picker select { flex: 1; min-width: 0; max-width: 100%; }
+.survey-source { font-size: var(--fs-sm); color: var(--ink-3); overflow-wrap: anywhere; }
+.survey-media video { display: block; width: 100%; aspect-ratio: 16/9; max-height: 500px; background: #08090b; }
+.survey-usage { margin: 16px 0; padding: 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+.survey-usage-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.survey-use-state { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: var(--fs-sm); white-space: nowrap; }
+.survey-use-state.on { color: var(--accent); border-color: var(--accent); }
+.survey-caveat { font-size: var(--fs-sm); color: var(--ink-3); }
+.survey-events { display: flex; gap: 8px; list-style: none; padding: 0; margin-bottom: 0; }
+.survey-events li { display: flex; flex: 1; flex-direction: column; gap: 5px; font-size: var(--fs-sm); border-left: 2px solid var(--line); padding-left: 10px; }
+.survey-events time { color: var(--ink-3); font-size: 11px; overflow-wrap: anywhere; }
+.survey-lidar { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
+.survey-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; }
+.survey-facts dt { color: var(--ink-3); }
+.survey-facts dd { margin: 0; }
+@media (max-width: 600px) { .survey-events { flex-direction: column; gap: 14px; } .survey-picker { align-items: stretch; flex-direction: column; } }
