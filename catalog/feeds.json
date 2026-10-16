@@ -23,5 +23,5 @@
     { "agents": ["ems-sim", "ems-bridge"], "to": "ems" },
     { "agents": ["orb-omegastar", "commissioner-sim"], "to": "orb" }
   ],
-  "p3Parts": ["P3-UNIT", "SIM-P3"]
+  "p3Parts": ["P3-UNIT", "SIM-P3", "P3-QRSIM-ASSY", "X04R1-P3-QRSIM-ASSY"]
 }
