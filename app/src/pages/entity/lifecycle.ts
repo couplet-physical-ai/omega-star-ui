@@ -32,7 +32,7 @@ const KIND_PHASE: Record<string, Phase> = {
 };
 
 /** Serial statuses by the stage they belong to (in_transit, in_deployment, operating are PR #21's). */
-const STATUS_STAGE: Record<string, StageId> = {
+export const STATUS_STAGE: Record<string, StageId> = {
   planned: "procure", in_build: "build", built: "build", tested: "build", shipped: "ship", in_transit: "ship",
   in_deployment: "deploy", installed: "deploy", operating: "operate",
 };

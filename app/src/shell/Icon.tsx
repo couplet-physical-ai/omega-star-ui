@@ -1,7 +1,7 @@
 // Catalog and spaces name icons by their lucide name ("calendar-range"). Only the icons we use
 // are imported, so the bundle doesn't carry all of lucide.
 import {
-  Activity, AppWindow, BookOpen, Bookmark, Bot, Box, Boxes, Calendar, CalendarRange, ChartLine, Circle, ClipboardList, Cloud, Cuboid, Database, Factory, Flag,
+  Activity, AppWindow, BookOpen, Bookmark, Bot, Box, Boxes, Cable, Calendar, CalendarRange, Cpu, ChartLine, Circle, ClipboardList, Cloud, Cuboid, Database, Factory, Flag,
   Folder, FlaskConical, Glasses, Globe, Gauge, Hammer, Heart, Kanban, LayoutDashboard, ListOrdered, Mail, Map,
   MapPinned, MessageSquare, Monitor, Moon, Network, Orbit, Rows3, Package, PackageCheck, PenTool, Plane, Plus, Receipt, Rocket, ScanQrCode, Sheet, Shield, Stamp, Star, Sun,
   Truck, Wrench, Zap, type LucideIcon,
@@ -15,7 +15,7 @@ const GithubMark: LucideIcon = ((props: { size?: number | string; className?: st
 )) as unknown as LucideIcon;
 
 const ICONS: Record<string, LucideIcon> = {
-  activity: Activity, "app-window": AppWindow, bot: Bot, box: Box, boxes: Boxes,
+  activity: Activity, "app-window": AppWindow, bot: Bot, box: Box, boxes: Boxes, cable: Cable, cpu: Cpu,
   "calendar-range": CalendarRange, "line-chart": ChartLine, "chart-line": ChartLine, circle: Circle,
   cuboid: Cuboid, factory: Factory, flag: Flag, folder: Folder, flask: FlaskConical, glasses: Glasses,
   globe: Globe, gauge: Gauge, hammer: Hammer, heart: Heart, "layout-dashboard": LayoutDashboard,

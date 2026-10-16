@@ -1,0 +1,127 @@
+/* Deployment › Wiring & cables. Shares the Sites page's frame (commission.css, sites.css); theme
+   variables only. Each cable class has one colour (the data-viz palette's first six slots, in that
+   order, stepped for light and dark) and one dash, so classes stay apart without colour too. */
+
+.wr [data-cls="control"]  { --cls: #2a78d6; --dash: 2 3; }
+.wr [data-cls="lv_power"] { --cls: #eb6834; --dash: none; }
+.wr [data-cls="fibre"]    { --cls: #1baf7a; --dash: 7 3 2 3; }
+.wr [data-cls="dc_power"] { --cls: #eda100; --dash: 9 4; }
+.wr [data-cls="mv_power"] { --cls: #e87ba4; --dash: none; --w: 2.6; }
+.wr [data-cls="ground"]   { --cls: #008300; --dash: 4 4; }
+:root[data-theme="dark"] .wr [data-cls="control"]  { --cls: #3987e5; }
+:root[data-theme="dark"] .wr [data-cls="lv_power"] { --cls: #d95926; }
+:root[data-theme="dark"] .wr [data-cls="fibre"]    { --cls: #199e70; }
+:root[data-theme="dark"] .wr [data-cls="dc_power"] { --cls: #c98500; }
+:root[data-theme="dark"] .wr [data-cls="mv_power"] { --cls: #d55181; }
+:root[data-theme="dark"] .wr [data-cls="ground"]   { --cls: #008300; }
+
+/* lifecycle: one hue, light to dark, as runs move toward tested */
+.wr [data-s="planned"]    { --st: var(--line-2); }
+.wr [data-s="pulled"]     { --st: color-mix(in srgb, var(--ok) 45%, var(--panel)); }
+.wr [data-s="terminated"] { --st: color-mix(in srgb, var(--ok) 72%, var(--panel)); }
+.wr [data-s="tested"]     { --st: var(--ok); }
+.wr [data-s="removed"]    { --st: var(--line); }
+
+.wr-pad { max-width: 1320px; display: flex; flex-direction: column; gap: var(--s-4); }
+.wr-pad > .page-head, .wr-pad > .st-sites { margin-bottom: 0; }
+.wr-quiet { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.45; }
+.wr-code { display: block; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); font-weight: 400; overflow-wrap: anywhere; }
+.wr-card-head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-3); }
+.wr h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+.wr .wr-bom > h2 { margin-bottom: var(--s-2); }
+.wr-card-head .muted { font-size: var(--fs-sm); }
+.wr-card-head .btn.icon { margin-left: auto; }
+.wr-swatch { width: 9px; height: 9px; border-radius: 3px; background: var(--cls, var(--ink-3)); flex: none; display: inline-block; }
+
+/* site picker: name first, code under it */
+.wr-sites { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.wr-sites .st-site { padding: 10px 12px; }
+
+/* the lead: one sentence, one bar, the caveats once */
+.wr-lead { display: grid; gap: 10px; }
+.wr-sentence { margin: 0; font-size: var(--fs-lg); line-height: 1.4; color: var(--ink); }
+.wr-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); gap: 2px; }
+.wr-bar i { display: block; height: 100%; background: var(--st); }
+.wr-bar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--fs-sm); color: var(--ink); font-variant-numeric: tabular-nums; }
+.wr-bar-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.wr-bar-legend > span.zero { color: var(--ink-3); }
+.wr-bar-legend i { width: 8px; height: 8px; border-radius: 2px; background: var(--st); }
+.wr-arrow { color: var(--ink-3); margin-right: 4px; }
+
+/* diagram */
+.wr-planes { margin-left: 0; }
+.wr-n { color: var(--ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+.wr-hint { font-size: var(--fs-sm); }
+.wr-collapse { margin-left: auto; }
+.wr-graph-card { padding-bottom: var(--s-3); }
+.wr-graph-frame { position: relative; }
+.wr-graph { overflow: auto; max-height: 72vh; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); padding: 8px; }
+.wr-graph svg { display: block; }
+.wr-col { font-size: 11px; font-weight: 600; fill: var(--ink-2); letter-spacing: 0.02em; text-transform: uppercase; }
+.wr-line { fill: none; stroke: var(--cls, var(--ink-3)); stroke-width: var(--w, 1.6); stroke-dasharray: var(--dash, none); stroke-linecap: round; }
+.wr-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; pointer-events: stroke; }
+.wr-edge { transition: opacity var(--dur-1) var(--ease); }
+.wr-edge.dim { opacity: 0.12; }
+.wr-edge.lit .wr-line { stroke-width: calc(var(--w, 1.6) + 1.2); }
+.wr-badge rect { fill: var(--panel); stroke: var(--cls); stroke-width: 1.2; }
+.wr-badge text { font-size: 10px; font-weight: 600; fill: var(--ink); text-anchor: middle; font-variant-numeric: tabular-nums; pointer-events: none; }
+.wr-badge { pointer-events: none; }
+.wr-node rect { fill: var(--panel); stroke: var(--line-2); stroke-width: 1; }
+:root[data-theme="dark"] .wr-node rect { fill: var(--elev); }
+.wr-node.can { cursor: pointer; }
+.wr-node.can rect { stroke-dasharray: none; }
+.wr-node.can:hover rect, .wr-node:hover rect { stroke: var(--ink-2); }
+.wr-node.open rect { stroke: var(--accent); }
+.wr-node-name { font-size: 11.5px; font-weight: 600; fill: var(--ink); pointer-events: none; }
+.wr-node-code { font-family: var(--mono); font-size: 9.5px; fill: var(--ink-3); pointer-events: none; }
+.wr-node-badge { font-size: 10.5px; fill: var(--ink-2); font-variant-numeric: tabular-nums; pointer-events: none; }
+.wr-node { transition: opacity var(--dur-1) var(--ease); }
+.wr-node.dim { opacity: 0.35; }
+.wr-tip {
+  position: absolute; z-index: 2; pointer-events: none; max-width: 340px; display: grid; gap: 3px;
+  padding: 8px 10px; border-radius: var(--radius); background: var(--elev); border: 1px solid var(--line-2);
+  box-shadow: var(--shadow); font-size: var(--fs-sm); color: var(--ink);
+}
+.wr-tip-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.wr-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: var(--s-3); font-size: var(--fs-sm); color: var(--ink-2); }
+.wr-legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* inspector */
+.wr-facts { max-width: none; }
+.wr-facts dd .wr-code { margin-top: 2px; }
+
+/* runs, grouped by unit */
+.wr-table-card, .wr-bom { padding-bottom: var(--s-2); }
+.wr-table { table-layout: fixed; }
+.wr-table th { background: var(--panel-2); }
+.wr-table td { vertical-align: middle; padding-top: 7px; padding-bottom: 7px; }
+.wr-table th.wr-c-cls { width: 200px; }
+.wr-table th.wr-c-len { width: 100px; text-align: right; }
+.wr-table th.wr-c-st { width: 120px; }
+.wr-c-x { width: 32px; padding-left: 10px !important; padding-right: 0 !important; color: var(--ink-3); }
+.wr-group { cursor: pointer; }
+.wr-group td { background: var(--panel); }
+.wr-group:hover td { background: var(--hover); }
+.wr-group .wr-chev { transition: transform var(--dur-1) var(--ease); }
+.wr-group.open .wr-chev { transform: rotate(90deg); }
+.wr-group-name { font-weight: 600; }
+.wr-mix { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.wr-cls { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.wr-row { cursor: pointer; }
+.wr-row td { background: color-mix(in srgb, var(--panel-2) 55%, var(--panel)); font-size: var(--fs-sm); }
+.wr-row.sel td { background: var(--accent-soft) !important; }
+.wr-ends { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wr-exc { display: inline-block; margin-left: 8px; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink-2); }
+.wr-pending { display: block; color: var(--ink-2); font-size: var(--fs-sm); }
+
+/* cable to buy */
+.wr-bom-table th { background: var(--panel-2); }
+.wr-bom-table th.num { text-align: right; }
+.wr-kit { margin-top: var(--s-3); font-size: var(--fs-sm); color: var(--ink-2); }
+.wr-kit summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; }
+.wr-kit[open] summary svg { transform: rotate(90deg); }
+.wr-kit .wr-bom-table { margin: var(--s-2) 0; max-width: 520px; }
+.wr-node-open { cursor: pointer; }
+.wr-node-open rect { fill: var(--panel-2); stroke: var(--line-2); }
+.wr-node-open text { font-size: 9px; fill: var(--ink-2); text-anchor: middle; }
+.wr-node-open:hover rect { stroke: var(--accent); }

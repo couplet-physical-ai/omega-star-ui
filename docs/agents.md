@@ -267,6 +267,15 @@ The pages label their controls (`aria-label`s on Commission, Camera, Retry from 
 through, each sample, each unit row and "Commission <serial>"), so `page_snapshot` and Jev can
 drive them as well.
 
+### Wiring tools
+
+From `app/src/pages/wiring/tools.ts`, read-only, from the same source as the page (Omegastar, else the
+demo capture; the result says `mode`).
+
+| Tool | Acts | Does |
+|---|---|---|
+| `connections_list {site?, class?, status?, limit?}` | no | a site's runs (from/to code and port, class, status, `lengthM`, `sourceStatus`, cable or "spec pending (electrical design)", scenario, simulated), the summary by class and status, and the site BOM |
+
 ### Inventory, Purchase orders and Inbound tools
 
 From `app/src/pages/sheets/` (`inventoryTools.ts`, `ordersTools.ts`, `inboundTools.ts`).

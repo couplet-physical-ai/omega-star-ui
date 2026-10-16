@@ -4,7 +4,7 @@
 // also gets its lifecycle rail and timeline (params.at "timeline" scrolls to it, for #timeline links).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Gauge, Link as LinkIcon } from "lucide-react";
+import { Check, Gauge, Link as LinkIcon, Radio } from "lucide-react";
 import { useOsStatus, type Row } from "../../omega/data";
 import { useUnitState } from "../../omega/data/operating";
 import { isLinkable } from "../../omega/tuesday";
@@ -33,6 +33,7 @@ export default function EntityPage(props: PageProps) {
     () => ({
       open: (t: EntityType, i: string) => void openFromPage(spaceId, t, i, open),
       openUrl: (url: string) => open({ kind: "app", params: { url } }),
+      openUnit: (serialId: string) => open({ kind: "deploy.unit", params: { serial: serialId } }),
     }),
     [open, spaceId],
   );
@@ -170,6 +171,11 @@ function Header({ type, id, code, title, status: own, ems }: HeaderProps) {
       {ems && (
         <button type="button" className="btn ghost" onClick={() => nav.openUrl(ems)} title={ems}>
           <Gauge /> EMS
+        </button>
+      )}
+      {type === "serial" && nav.openUnit && (
+        <button type="button" className="btn ghost" onClick={() => nav.openUnit?.(id)} title="What the unit is doing now on its site EMS (Unit page)">
+          <Radio /> Live (EMS)
         </button>
       )}
       <CopyLink url={canonicalUrl(serverUrl, type, id)} />

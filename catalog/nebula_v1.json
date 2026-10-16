@@ -1,0 +1,163 @@
+{
+  "$comment": "The nebula_v1 PLC enums the Unit page reads, copied verbatim from the site-controller's src/lib/adapters/der_systems/nebula_v1/plc_tags.json \"enums\" (contract section in each; ModeSubState from its tag description \"0=NORMAL, 1=DEGRADED\"). 'words' is ours: what a person reads for each value. When plc_tags.json changes, copy the enums again; a test compares them when that file is on the machine.",
+  "enums": {
+    "SystemStatus": {
+      "section": "6.1",
+      "values": {
+        "0": "INITIALIZING",
+        "1": "STANDBY",
+        "2": "OPERATING",
+        "3": "DEGRADED",
+        "4": "FAULTED",
+        "5": "STOPPED"
+      }
+    },
+    "OperatingMode": {
+      "section": "6.2",
+      "values": {
+        "0": "AUTO",
+        "1": "MANUAL"
+      }
+    },
+    "OpticalIntent": {
+      "section": "6.3",
+      "values": {
+        "0": "TRACK",
+        "1": "STOW"
+      }
+    },
+    "Manual_Mode": {
+      "section": "6.4",
+      "values": {
+        "0": "ALIGN",
+        "1": "CHARGE",
+        "2": "DISCHARGE",
+        "3": "SIMULTANEOUS",
+        "4": "MAINTENANCE",
+        "5": "THERMOCLINE_RESET",
+        "6": "STOP"
+      }
+    },
+    "Diag_ModeActual": {
+      "section": "6.7",
+      "values": {
+        "0": "INITIALIZING",
+        "1": "STANDBY",
+        "2": "PRE_HEAT",
+        "3": "ALIGNMENT",
+        "4": "CHARGE",
+        "5": "SIMULTANEOUS",
+        "6": "DISCHARGE",
+        "7": "THERMOCLINE_RESET",
+        "8": "MAINTENANCE",
+        "9": "HOT_STOP",
+        "10": "COLD_STOP",
+        "11": "FAULT"
+      }
+    },
+    "Diag_Hive_State": {
+      "section": "6.8",
+      "values": {
+        "0": "STOWED",
+        "1": "ALIGNING",
+        "2": "ALIGNED",
+        "3": "ALIGNMENT_FAILED",
+        "4": "ACQUIRING",
+        "5": "SETTLING",
+        "6": "VERIFYING",
+        "7": "TRACKING",
+        "8": "OFF_TARGET",
+        "9": "REALIGN_REQUIRED"
+      }
+    },
+    "PCU_Engine_ControlState": {
+      "section": "6.9",
+      "values": {
+        "0": "Stopped",
+        "1": "Head",
+        "2": "Mains",
+        "3": "Bypass",
+        "4": "Mains Close",
+        "5": "Running",
+        "6": "Overrun",
+        "7": "Shutdown",
+        "8": "Immediate-stop"
+      }
+    },
+    "ModeSubState": {
+      "section": "6.7",
+      "values": {
+        "0": "NORMAL",
+        "1": "DEGRADED"
+      }
+    }
+  },
+  "words": {
+    "SystemStatus": {
+      "INITIALIZING": "initializing",
+      "STANDBY": "on standby",
+      "OPERATING": "operating",
+      "DEGRADED": "degraded",
+      "FAULTED": "faulted",
+      "STOPPED": "stopped"
+    },
+    "Diag_ModeActual": {
+      "INITIALIZING": "starting up",
+      "STANDBY": "ready, idle",
+      "PRE_HEAT": "pre-heating",
+      "ALIGNMENT": "aligning hives",
+      "CHARGE": "charging thermal storage",
+      "SIMULTANEOUS": "charging thermal storage while generating",
+      "DISCHARGE": "generating from thermal storage",
+      "THERMOCLINE_RESET": "resetting the thermocline",
+      "MAINTENANCE": "in maintenance",
+      "HOT_STOP": "hot stop",
+      "COLD_STOP": "cold stop",
+      "FAULT": "in fault"
+    },
+    "ModeSubState": {
+      "NORMAL": "",
+      "DEGRADED": "degraded"
+    },
+    "Diag_Hive_State": {
+      "STOWED": "stowed",
+      "ALIGNING": "aligning",
+      "ALIGNED": "aligned",
+      "ALIGNMENT_FAILED": "alignment failed",
+      "ACQUIRING": "acquiring the sun",
+      "SETTLING": "settling",
+      "VERIFYING": "verifying its aim",
+      "TRACKING": "tracking the sun",
+      "OFF_TARGET": "off target",
+      "REALIGN_REQUIRED": "needs realigning"
+    },
+    "PCU_Engine_ControlState": {
+      "Stopped": "stopped",
+      "Head": "pre-heating",
+      "Mains": "synchronising",
+      "Bypass": "bypass",
+      "Mains Close": "closing onto the mains",
+      "Running": "running",
+      "Overrun": "coasting down",
+      "Shutdown": "shutting down",
+      "Immediate-stop": "immediate stop"
+    },
+    "Manual_Mode": {
+      "ALIGN": "align",
+      "CHARGE": "charge",
+      "DISCHARGE": "discharge",
+      "SIMULTANEOUS": "charge and generate",
+      "MAINTENANCE": "maintenance",
+      "THERMOCLINE_RESET": "thermocline reset",
+      "STOP": "stop"
+    },
+    "OperatingMode": {
+      "AUTO": "auto",
+      "MANUAL": "manual"
+    },
+    "OpticalIntent": {
+      "TRACK": "track the sun",
+      "STOW": "stow"
+    }
+  }
+}

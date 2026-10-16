@@ -7,7 +7,8 @@ import { describe, ENTITIES, toneOf, words, type EntityType } from "./kinds";
 import { useEntity } from "./useEntity";
 
 export type OpenEntity = (type: EntityType, id: string) => void;
-export const EntityNav = createContext<{ open: OpenEntity; openUrl(url: string, title?: string): void }>({ open: () => {}, openUrl: () => {} });
+/** `openUnit`: the serial's live EMS view (deploy.unit), where the page offers it. */
+export const EntityNav = createContext<{ open: OpenEntity; openUrl(url: string, title?: string): void; openUnit?(serialId: string): void }>({ open: () => {}, openUrl: () => {} });
 export const useEntityNav = () => useContext(EntityNav);
 
 export function KindIcon({ type, size = 14 }: { type: EntityType; size?: number }) {

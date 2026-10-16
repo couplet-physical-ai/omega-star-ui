@@ -10,6 +10,7 @@ type Module = { default: ComponentType<PageProps> };
 
 const loaders: Record<string, () => Promise<Module>> = {
   "space.home": () => import("./home/SpaceHome"),
+  "exodyne.glance": () => import("./glance/GlancePage"),
   canvas: () => import("./canvas/CanvasPage"),
   "inventory.sheet": () => import("./sheets/InventoryPage"),
   "procurement.orders": () => import("./sheets/OrdersPage"),
@@ -22,6 +23,8 @@ const loaders: Record<string, () => Promise<Module>> = {
   "exodyne.scenes": () => import("./scenes/SceneReviewPage"),
   "deploy.commission": () => import("./commission/CommissionPage"),
   "deploy.sites": () => import("./commission/SitesPage"),
+  "deploy.connections": () => import("./wiring/WiringPage"),
+  "deploy.unit": () => import("./unit/UnitPage"),
   "emu.twin": () => import("./embed/EmbedPage"),
   "emu.global": () => import("./embed/EmbedPage"),
   "ops.board": () => import("./ops/OpsBoard"),

@@ -40,6 +40,7 @@ pub const PAGE_TOOLS: &[&str] = &[
     "timeline_list", "timeline_add", "timeline_update", "timeline_delete",
     "commission_scan_qr", "commission_continue", "commission_status",
     "sites_list", "sites_list_provisionings", "sites_commission_unit",
+    "connections_list",
     "ops_list", "ops_add", "ops_move", "ops_update",
     "goals_list", "goals_add", "goals_set",
     "cad_open", "cad_info",
