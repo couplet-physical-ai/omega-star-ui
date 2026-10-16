@@ -44,7 +44,7 @@ export interface Trail {
   anchor(el: HTMLElement | null): void;
 }
 
-const TrailContext = createContext<Trail | null>(null);
+export const TrailContext = createContext<Trail | null>(null);
 export const useTrail = () => useContext(TrailContext);
 
 interface Chain {

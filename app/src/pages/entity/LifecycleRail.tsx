@@ -6,7 +6,7 @@
 import { memo, useMemo } from "react";
 import { ArrowDown, Check } from "lucide-react";
 import type { HistoryItem } from "../../omega/data";
-import { useUnitState } from "../../omega/data/operating";
+import { useItemsAt, useUnitStateAt } from "../../omega/replay/context";
 import { useTrace } from "./Genealogy";
 import { railItems, railOf, type StageView } from "./lifecycle";
 import { when } from "./parts";
@@ -64,9 +64,9 @@ function useTreeDates(serialId: string): { lotAt: string | null; builtAt: string
 
 export function LifecycleRail({ serialId, status }: { serialId: string; status: string | null }) {
   const trail = useTrail();
-  const unit = useUnitState(serialId, status);
+  const unit = useUnitStateAt(serialId, status);
   const { lotAt, builtAt } = useTreeDates(serialId);
-  const milestones = useMilestones(serialId);
+  const milestones = useItemsAt(useMilestones(serialId), serialId);
   const loaded = trail?.serialId === serialId ? trail.items : NONE;
   const items = useMemo(() => railItems(milestones, loaded), [milestones, loaded]);
   const stages = useMemo(
