@@ -353,6 +353,57 @@
     },
     {
       "area": "Pages",
+      "capability": "At a glance (exodyne.glance): lifecycle, workstream feeds, what needs someone",
+      "tools": [
+        "glance_summary"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Journey (mfg.journey): one P3 from parts to operating; open it on a serial",
+      "tools": [
+        "journey_get",
+        "journey_open"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Unit (deploy.unit): one P3 in Omegastar and on its site EMS controller (read-only page)",
+      "tools": [
+        "unit_get"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Scene review (exodyne.scenes): the evidence manifest",
+      "tools": [
+        "scenes_evidence"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "P3 commissioning demo (deploy.demo): session, start, scan / advance / reset",
+      "tools": [
+        "p3demo_session",
+        "p3demo_start",
+        "p3demo_act"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Wiring & cables (deploy.connections): a site's cable runs and BOM",
+      "tools": [
+        "connections_list"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
       "capability": "Omegastar reads beyond a page (any /api/v1 GET)",
       "tools": [
         "omegastar_query"
@@ -658,7 +709,8 @@
     "os_sync_now": "omegastar_sync",
     "os_sign_in_cancel": "omegastar_sign_in_cancel",
     "os_clear_cache": "omegastar_clear_cache",
-    "deep_link_take": "omega_open_link"
+    "deep_link_take": "omega_open_link",
+    "os_survey_media": "internal: the scene review's survey video bytes for the player (scenes_evidence lists the evidence)"
   },
   "paletteCommands": {
     "cmd:new-easel": "omega_easel_new",
@@ -832,6 +884,27 @@
       "tuesday_my_items",
       "tuesday_inbox",
       "tuesday_update"
+    ],
+    "exodyne.glance": [
+      "glance_summary"
+    ],
+    "mfg.journey": [
+      "journey_get",
+      "journey_open"
+    ],
+    "deploy.unit": [
+      "unit_get"
+    ],
+    "exodyne.scenes": [
+      "scenes_evidence"
+    ],
+    "deploy.demo": [
+      "p3demo_session",
+      "p3demo_start",
+      "p3demo_act"
+    ],
+    "deploy.connections": [
+      "connections_list"
     ],
     "app": [
       "embed_info",
