@@ -12,27 +12,50 @@ import { demoAppBase, demoUrl, LABELS, NEXT, STAGES, time } from "./presentation
 import { QrCode } from "./QrCode";
 import "./demo.css";
 
+type DemoLive = ReturnType<typeof useDemoSession>;
+type DemoControls = ReturnType<typeof useDemoControls>;
+type DemoPanel = "pair" | "labels" | null;
+
 export default function P3DemoPage({ tab, visible, setParams, setTitle }: PageProps) {
-  const id = tab.page.params?.session;
   const controller = tab.page.params?.view === "controller";
-  const live = useDemoSession(id, visible);
+  const live = useDemoSession(tab.page.params?.session, visible);
+  const { unit, select } = useSelectedUnit(live.session);
+  const root = useRef<HTMLDivElement>(null);
+  const status = useOsStatus();
+  const webBase = demoAppBase(location.origin, import.meta.env.BASE_URL, isDesktop ? status.serverUrl : undefined);
+  const controls = useDemoControls(live, unit, visible, setParams, webBase);
+  useEffect(() => { setTitle(controller ? "P3 · iPad controller" : "P3 · Commissioning demo"); }, [controller, setTitle]);
+  return <div ref={root} className={`page p3d${controller ? " p3d-controller" : ""}`}>
+    <div className="p3d-wrap">
+      <DemoHeader session={live.session} connected={live.connected} />
+      <DemoNotice error={live.error} notice={controls.notice} refresh={live.refresh} />
+      <DemoBody live={live} unit={unit} controller={controller} visible={visible} controls={controls} webBase={webBase} select={select} account={accountName(status)} onFullscreen={() => void root.current?.requestFullscreen?.()} />
+    </div>
+    <DemoModal session={live.session} controls={controls} />
+  </div>;
+}
+
+function accountName(status: ReturnType<typeof useOsStatus>) {
+  return status.account?.name || status.account?.email;
+}
+
+function useSelectedUnit(session: DemoSession | null) {
   const [selected, select] = useState("P3-DEMO-0001");
-  const [panel, setPanel] = useState<"pair" | "labels" | null>(null);
+  const latest = session?.events.at(-1);
+  useEffect(() => { if (latest?.serial) select(latest.serial); }, [latest?.id, latest?.serial]);
+  const unit = session?.units.find((candidate) => candidate.serial === selected) ?? session?.units[0];
+  return { unit, select };
+}
+
+function useDemoControls(live: DemoLive, unit: DemoUnit | undefined, visible: boolean, setParams: PageProps["setParams"], webBase: string) {
+  const [panel, setPanel] = useState<DemoPanel>(null);
   const [camera, setCamera] = useState(false);
   const [notice, setNotice] = useState("");
   const [resetting, setResetting] = useState(false);
   const [copy, setCopy] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const status = useOsStatus();
-  const webBase = demoAppBase(location.origin, import.meta.env.BASE_URL, isDesktop ? status.serverUrl : undefined);
-  const session = live.session;
-  const latest = session?.events.at(-1);
-
-  useEffect(() => { setTitle(controller ? "P3 · iPad controller" : "P3 · Commissioning demo"); }, [controller, setTitle]);
-  useEffect(() => { if (latest?.serial) select(latest.serial); }, [latest?.id, latest?.serial]);
+  const pair = live.session ? demoUrl(live.session.id, "controller", webBase) : "";
   useEffect(() => { if (!visible) setCamera(false); }, [visible]);
-  useEffect(() => { setResetting(false); setCamera(false); }, [session?.generation]);
-
+  useEffect(() => { setResetting(false); setCamera(false); }, [live.session?.generation]);
   const enter = async () => {
     try {
       const created = await live.create();
@@ -45,7 +68,6 @@ export default function P3DemoPage({ tab, visible, setParams, setTitle }: PagePr
     setNotice("");
     void live.act({ type: "scan", qr: qr.trim() }).then(() => setNotice("QR accepted. The display has the latest registration.")).catch(() => {});
   }, [live.act]);
-  const unit = session?.units.find((u) => u.serial === selected) ?? session?.units[0];
   const advance = async () => {
     if (!unit) return;
     setNotice("");
@@ -55,37 +77,92 @@ export default function P3DemoPage({ tab, visible, setParams, setTitle }: PagePr
     if (!resetting) return setResetting(true);
     await live.act({ type: "reset" }).then(() => setResetting(false)).catch(() => {});
   };
-  const pair = session ? demoUrl(session.id, "controller", webBase) : "";
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(pair); setCopy(true); setTimeout(() => setCopy(false), 2000); }
     catch { setNotice("Select and copy the controller link in the pairing panel."); }
   };
+  return { panel, setPanel, camera, setCamera, notice, resetting, setResetting, copy, pair, enter, scan, advance, reset, copyLink };
+}
 
-  return <div ref={root} className={`page p3d${controller ? " p3d-controller" : ""}`}>
-    <div className="p3d-wrap">
-      <header className="p3d-header">
-        <div className="p3d-brand"><img src={asset("/brand/exowatt-white.png")} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /><span>DEPLOYMENT LAB <i>/</i> P3</span></div>
-        <div className="p3d-header-actions"><span className="p3d-badge"><span /> Interactive demo</span>{session && <span className={`p3d-sync${live.connected ? " online" : ""}`} role="status"><Radio size={13} />{live.connected ? "Screens synced" : "Reconnecting"}</span>}</div>
-      </header>
-      {(live.error || notice) && <div className={`p3d-notice${live.error ? " error" : ""}`} role={live.error ? "alert" : "status"}>{live.error || notice}{live.error && <button onClick={live.refresh}>Refresh</button>}</div>}
-      {!session || !unit ? <Landing loading={live.loading || live.busy} onStart={() => void enter()} visible={visible} /> : <>
-        <div className="p3d-title-row"><div><div className="p3d-eyebrow">{controller ? "IPAD CONTROLLER" : "EXOWATT FIELD EXPERIENCE"} <span>•</span> DEMO SITE 01</div><h1>{controller ? "The next move is yours." : "From one scan to online."}</h1><p>{controller ? "Scan the P3 label. Advance each check. Watch the display respond." : "A real camera. A shared session. The P3 journey, brought to life."}</p></div>
-          <div className="p3d-actions">{!controller && <><button className="p3d-btn" onClick={() => setPanel("labels")}><Printer size={16} /> QR labels</button><button className="p3d-btn primary" onClick={() => setPanel("pair")}><Smartphone size={17} /> Pair iPad</button><button className="p3d-icon-btn" title="Present fullscreen" aria-label="Present fullscreen" onClick={() => void root.current?.requestFullscreen?.()}><Maximize2 size={17} /></button></>}{controller && <a className="p3d-btn" href={demoUrl(session.id, "display", webBase)} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Display</a>}</div>
-        </div>
-        {!controller && <Metrics session={session} />}
-        <div className="p3d-main-grid">
-          <div className="p3d-stage-column">{controller ? <section className="p3d-card p3d-control-card"><div className="p3d-section-label"><ScanLine size={17} /> FIELD ACTION</div><h2>{unit.stage === "planned" ? "Start with the label." : LABELS[unit.stage]}</h2><p>Use the iPad’s rear camera to read a printed demo P3 label.</p>{camera ? <CameraScanner onCode={scan} onClose={() => setCamera(false)} /> : <button className="p3d-camera-launch" disabled={live.busy || !live.connected} onClick={() => setCamera(true)}><span><Camera size={30} /></span><strong>Scan P3 QR code</strong><small>Open the real camera</small></button>}<ManualScan onScan={scan} disabled={live.busy || !live.connected} /><div className="p3d-control-divider" /><UnitIdentity unit={unit} /><StageAction unit={unit} busy={live.busy} disabled={!live.connected} onAdvance={() => void advance()} /></section> : <StagePlayer unit={unit} visible={visible} />}
-            <section className="p3d-card p3d-fleet"><div className="p3d-section-head"><div><span className="p3d-section-label">SITE MANIFEST</span><h2>Six units. One shared view.</h2></div><span className="p3d-muted">Select a P3</span></div><div className="p3d-unit-grid">{session.units.map((u) => <button key={u.serial} className={`p3d-unit${unit.serial === u.serial ? " selected" : ""}`} onClick={() => select(u.serial)} aria-pressed={unit.serial === u.serial}><span className="p3d-unit-top"><Box size={19} /><b>{u.slot}</b><i data-stage={u.stage} /></span><strong>{u.serial.replace("P3-DEMO-", "P3 · ")}</strong><span>{LABELS[u.stage]}</span></button>)}</div></section>
-          </div>
-          <aside className="p3d-details-column"><section className="p3d-card p3d-record"><div className="p3d-section-label"><Link2 size={16} /> SHARED REGISTRATION</div><UnitIdentity unit={unit} /><Progress unit={unit} /><dl><div><dt>Site</dt><dd>Demo site 01</dd></div><div><dt>Placement</dt><dd>Slot {unit.slot}</dd></div><div><dt>EMS identity</dt><dd>{STAGES.indexOf(unit.stage) >= 2 ? `DEMO-EMS-${unit.slot}` : "Awaiting enrollment"}</dd></div><div><dt>Commissioning</dt><dd>{unit.stage === "commissioned" ? `DEMO-COMMISSION-${unit.slot}` : "Checks in progress"}</dd></div></dl><div className="p3d-record-note"><span />{unit.stage === "planned" ? "Waiting for a QR scan from the iPad." : `Updated at ${time(session.updatedAt)} · revision ${session.revision}`}</div></section>
-            <Activity session={session} />
-          </aside>
-        </div>
-        <footer className="p3d-footer"><div><span className="p3d-badge subtle">Demo EMS</span><span>Camera scans and screen updates are live. EMS responses are simulated. Isaac scenes are prerecorded.</span></div><div className="p3d-reset"><span>{status.account?.name || status.account?.email} · {session.id.slice(-8)}</span><button className="p3d-text-btn" disabled={live.busy} onClick={() => void reset()}><RotateCcw size={13} />{resetting ? "Confirm reset" : "Reset demo"}</button>{resetting && <button className="p3d-text-btn" onClick={() => setResetting(false)}>Cancel</button>}</div></footer>
-      </>}
+function DemoHeader({ session, connected }: { session: DemoSession | null; connected: boolean }) {
+  return <header className="p3d-header">
+    <div className="p3d-brand"><img src={asset("/brand/exowatt-white.png")} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /><span>DEPLOYMENT LAB <i>/</i> P3</span></div>
+    <div className="p3d-header-actions"><span className="p3d-badge"><span /> Interactive demo</span>{session && <span className={`p3d-sync${connected ? " online" : ""}`} role="status"><Radio size={13} />{connected ? "Screens synced" : "Reconnecting"}</span>}</div>
+  </header>;
+}
+
+function DemoNotice({ error, notice, refresh }: { error: string | null; notice: string; refresh(): Promise<void> }) {
+  if (!error && !notice) return null;
+  return <div className={`p3d-notice${error ? " error" : ""}`} role={error ? "alert" : "status"}>{error || notice}{error && <button onClick={refresh}>Refresh</button>}</div>;
+}
+
+interface DemoBodyProps {
+  live: DemoLive;
+  unit: DemoUnit | undefined;
+  controller: boolean;
+  visible: boolean;
+  controls: DemoControls;
+  webBase: string;
+  select(serial: string): void;
+  account: string | undefined;
+  onFullscreen(): void;
+}
+
+function DemoBody(props: DemoBodyProps) {
+  const { live, unit, controls, visible } = props;
+  if (!live.session || !unit) return <Landing loading={live.loading || live.busy} onStart={() => void controls.enter()} visible={visible} />;
+  return <SessionContent {...props} session={live.session} unit={unit} />;
+}
+
+function SessionContent({ session, unit, controller, visible, live, controls, webBase, select, account, onFullscreen }: DemoBodyProps & { session: DemoSession; unit: DemoUnit }) {
+  return <>
+    <DemoToolbar session={session} controller={controller} webBase={webBase} controls={controls} onFullscreen={onFullscreen} />
+    {!controller && <Metrics session={session} />}
+    <div className="p3d-main-grid">
+      <div className="p3d-stage-column">
+        {controller ? <ControllerCard unit={unit} live={live} controls={controls} /> : <StagePlayer unit={unit} visible={visible} />}
+        <Fleet session={session} selected={unit} select={select} />
+      </div>
+      <aside className="p3d-details-column"><RegistrationCard session={session} unit={unit} /><Activity session={session} /></aside>
     </div>
-    {session && panel && <div className="p3d-modal-backdrop" onClick={() => setPanel(null)}><section className={`p3d-modal${panel === "labels" ? " p3d-label-modal" : ""}`} role="dialog" aria-modal="true" aria-label={panel === "pair" ? "Pair your iPad" : "P3 QR labels"} onClick={(e) => e.stopPropagation()}><button className="p3d-icon-btn p3d-modal-close" aria-label="Close dialog" onClick={() => setPanel(null)}><X size={20} /></button>{panel === "pair" ? <><span className="p3d-section-label">TWO SCREENS. ONE EXPERIENCE.</span><h2>Put the demo in your hands.</h2><p>Scan this link with the iPad camera, open Safari, and sign in to Omega Star with the same Exowatt account as this display.</p><div className="p3d-pair-qr"><QrCode value={pair} label="Open the iPad controller" size={220} /><div><span className="p3d-badge"><span /> Session ready</span><h3>Then scan a P3 label.</h3><p>The controller registers the unit and advances the EMS checks. This display follows every action.</p><button className="p3d-btn" onClick={() => { setPanel("labels"); }}><Printer size={16} /> Show unit labels <ChevronRight size={15} /></button></div></div><label className="p3d-link-label">CONTROLLER LINK<input readOnly value={pair} onFocus={(e) => e.target.select()} /></label><div className="p3d-modal-actions"><button className="p3d-btn" onClick={() => void copyLink()}><Copy size={16} />{copy ? "Copied" : "Copy link"}</button><a className="p3d-btn primary" href={pair} target="_blank" rel="noreferrer">Open controller <ArrowRight size={16} /></a></div><p className="p3d-small">Keep both devices on a network that can reach Omega Star. Camera access requires HTTPS and permission in Safari.</p></> : <><span className="p3d-section-label">PRINT · PLACE · SCAN</span><h2>P3 demo labels</h2><p>Print these labels or show them on another screen. Scanning registers the selected unit; later checks use the controller buttons.</p><div className="p3d-labels">{session.units.map((u) => <div key={u.serial} className="p3d-print-label"><QrCode value={u.qr} label={`QR for ${u.serial}`} size={160} /><b>{u.serial}</b><span>DEMO SITE 01 · SLOT {u.slot}</span><small>{u.qr}</small></div>)}</div><div className="p3d-modal-actions"><button className="p3d-btn primary" onClick={() => window.print()}><Printer size={16} /> Print labels</button><button className="p3d-btn" onClick={() => setPanel("pair")}><Smartphone size={16} /> Pair iPad</button></div></>}</section></div>}
+    <DemoFooter session={session} account={account} busy={live.busy} controls={controls} />
+  </>;
+}
+
+function DemoToolbar({ session, controller, webBase, controls, onFullscreen }: { session: DemoSession; controller: boolean; webBase: string; controls: DemoControls; onFullscreen(): void }) {
+  return <div className="p3d-title-row"><div><div className="p3d-eyebrow">{controller ? "IPAD CONTROLLER" : "EXOWATT FIELD EXPERIENCE"} <span>•</span> DEMO SITE 01</div><h1>{controller ? "The next move is yours." : "From one scan to online."}</h1><p>{controller ? "Scan the P3 label. Advance each check. Watch the display respond." : "A real camera. A shared session. The P3 journey, brought to life."}</p></div>
+    <div className="p3d-actions">{!controller && <><button className="p3d-btn" onClick={() => controls.setPanel("labels")}><Printer size={16} /> QR labels</button><button className="p3d-btn primary" onClick={() => controls.setPanel("pair")}><Smartphone size={17} /> Pair iPad</button><button className="p3d-icon-btn" title="Present fullscreen" aria-label="Present fullscreen" onClick={onFullscreen}><Maximize2 size={17} /></button></>}{controller && <a className="p3d-btn" href={demoUrl(session.id, "display", webBase)} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Display</a>}</div>
   </div>;
+}
+
+function ControllerCard({ unit, live, controls }: { unit: DemoUnit; live: DemoLive; controls: DemoControls }) {
+  return <section className="p3d-card p3d-control-card"><div className="p3d-section-label"><ScanLine size={17} /> FIELD ACTION</div><h2>{unit.stage === "planned" ? "Start with the label." : LABELS[unit.stage]}</h2><p>Use the iPad’s rear camera to read a printed demo P3 label.</p>{controls.camera ? <CameraScanner onCode={controls.scan} onClose={() => controls.setCamera(false)} /> : <button className="p3d-camera-launch" disabled={live.busy || !live.connected} onClick={() => controls.setCamera(true)}><span><Camera size={30} /></span><strong>Scan P3 QR code</strong><small>Open the real camera</small></button>}<ManualScan onScan={controls.scan} disabled={live.busy || !live.connected} /><div className="p3d-control-divider" /><UnitIdentity unit={unit} /><StageAction unit={unit} busy={live.busy} disabled={!live.connected} onAdvance={() => void controls.advance()} /></section>;
+}
+
+function Fleet({ session, selected, select }: { session: DemoSession; selected: DemoUnit; select(serial: string): void }) {
+  return <section className="p3d-card p3d-fleet"><div className="p3d-section-head"><div><span className="p3d-section-label">SITE MANIFEST</span><h2>Six units. One shared view.</h2></div><span className="p3d-muted">Select a P3</span></div><div className="p3d-unit-grid">{session.units.map((unit) => <button key={unit.serial} className={`p3d-unit${selected.serial === unit.serial ? " selected" : ""}`} onClick={() => select(unit.serial)} aria-pressed={selected.serial === unit.serial}><span className="p3d-unit-top"><Box size={19} /><b>{unit.slot}</b><i data-stage={unit.stage} /></span><strong>{unit.serial.replace("P3-DEMO-", "P3 · ")}</strong><span>{LABELS[unit.stage]}</span></button>)}</div></section>;
+}
+
+function RegistrationCard({ session, unit }: { session: DemoSession; unit: DemoUnit }) {
+  return <section className="p3d-card p3d-record"><div className="p3d-section-label"><Link2 size={16} /> SHARED REGISTRATION</div><UnitIdentity unit={unit} /><Progress unit={unit} /><dl><div><dt>Site</dt><dd>Demo site 01</dd></div><div><dt>Placement</dt><dd>Slot {unit.slot}</dd></div><div><dt>EMS identity</dt><dd>{STAGES.indexOf(unit.stage) >= 2 ? `DEMO-EMS-${unit.slot}` : "Awaiting enrollment"}</dd></div><div><dt>Commissioning</dt><dd>{unit.stage === "commissioned" ? `DEMO-COMMISSION-${unit.slot}` : "Checks in progress"}</dd></div></dl><div className="p3d-record-note"><span />{unit.stage === "planned" ? "Waiting for a QR scan from the iPad." : `Updated at ${time(session.updatedAt)} · revision ${session.revision}`}</div></section>;
+}
+
+function DemoFooter({ session, account, busy, controls }: { session: DemoSession; account: string | undefined; busy: boolean; controls: DemoControls }) {
+  return <footer className="p3d-footer"><div><span className="p3d-badge subtle">Demo EMS</span><span>Camera scans and screen updates are live. EMS responses are simulated. Isaac scenes are prerecorded.</span></div><div className="p3d-reset"><span>{account} · {session.id.slice(-8)}</span><button className="p3d-text-btn" disabled={busy} onClick={() => void controls.reset()}><RotateCcw size={13} />{controls.resetting ? "Confirm reset" : "Reset demo"}</button>{controls.resetting && <button className="p3d-text-btn" onClick={() => controls.setResetting(false)}>Cancel</button>}</div></footer>;
+}
+
+function DemoModal({ session, controls }: { session: DemoSession | null; controls: DemoControls }) {
+  const panel = controls.panel;
+  if (!session || !panel) return null;
+  return <div className="p3d-modal-backdrop" onClick={() => controls.setPanel(null)}><section className={`p3d-modal${panel === "labels" ? " p3d-label-modal" : ""}`} role="dialog" aria-modal="true" aria-label={panel === "pair" ? "Pair your iPad" : "P3 QR labels"} onClick={(e) => e.stopPropagation()}><button className="p3d-icon-btn p3d-modal-close" aria-label="Close dialog" onClick={() => controls.setPanel(null)}><X size={20} /></button>{panel === "pair" ? <PairPanel controls={controls} /> : <LabelPanel session={session} controls={controls} />}</section></div>;
+}
+
+function PairPanel({ controls }: { controls: DemoControls }) {
+  return <><span className="p3d-section-label">TWO SCREENS. ONE EXPERIENCE.</span><h2>Put the demo in your hands.</h2><p>Scan this link with the iPad camera, open Safari, and sign in to Omega Star with the same Exowatt account as this display.</p><div className="p3d-pair-qr"><QrCode value={controls.pair} label="Open the iPad controller" size={220} /><div><span className="p3d-badge"><span /> Session ready</span><h3>Then scan a P3 label.</h3><p>The controller registers the unit and advances the EMS checks. This display follows every action.</p><button className="p3d-btn" onClick={() => controls.setPanel("labels")}><Printer size={16} /> Show unit labels <ChevronRight size={15} /></button></div></div><label className="p3d-link-label">CONTROLLER LINK<input readOnly value={controls.pair} onFocus={(e) => e.target.select()} /></label><div className="p3d-modal-actions"><button className="p3d-btn" onClick={() => void controls.copyLink()}><Copy size={16} />{controls.copy ? "Copied" : "Copy link"}</button><a className="p3d-btn primary" href={controls.pair} target="_blank" rel="noreferrer">Open controller <ArrowRight size={16} /></a></div><p className="p3d-small">Keep both devices on a network that can reach Omega Star. Camera access requires HTTPS and permission in Safari.</p></>;
+}
+
+function LabelPanel({ session, controls }: { session: DemoSession; controls: DemoControls }) {
+  return <><span className="p3d-section-label">PRINT · PLACE · SCAN</span><h2>P3 demo labels</h2><p>Print these labels or show them on another screen. Scanning registers the selected unit; later checks use the controller buttons.</p><div className="p3d-labels">{session.units.map((unit) => <div key={unit.serial} className="p3d-print-label"><QrCode value={unit.qr} label={`QR for ${unit.serial}`} size={160} /><b>{unit.serial}</b><span>DEMO SITE 01 · SLOT {unit.slot}</span><small>{unit.qr}</small></div>)}</div><div className="p3d-modal-actions"><button className="p3d-btn primary" onClick={() => window.print()}><Printer size={16} /> Print labels</button><button className="p3d-btn" onClick={() => controls.setPanel("pair")}><Smartphone size={16} /> Pair iPad</button></div></>;
 }
 
 function Landing({ loading, onStart, visible }: { loading: boolean; onStart(): void; visible: boolean }) {
@@ -119,7 +196,14 @@ function UnitIdentity({ unit }: { unit: DemoUnit }) {
 
 function Progress({ unit }: { unit: DemoUnit }) {
   const current = STAGES.indexOf(unit.stage);
-  return <ol className="p3d-progress">{STAGES.map((stage, i) => <li key={stage} data-state={i < current ? "done" : i === current ? "current" : "pending"}><span>{i < current || stage === "commissioned" && current === 4 ? <Check size={13} /> : i + 1}</span><div><strong>{LABELS[stage]}</strong><small>{["Printed QR label", "Serial + slot matched", "Demo EMS identity linked", "Demo connection verified", "Checklist complete"][i]}</small></div></li>)}</ol>;
+  return <ol className="p3d-progress">{STAGES.map((stage, i) => <ProgressStep key={stage} stage={stage} index={i} current={current} />)}</ol>;
+}
+
+function ProgressStep({ stage, index, current }: { stage: DemoUnit["stage"]; index: number; current: number }) {
+  const state = index < current ? "done" : index === current ? "current" : "pending";
+  const complete = state === "done" || stage === "commissioned" && current === 4;
+  const detail = ["Printed QR label", "Serial + slot matched", "Demo EMS identity linked", "Demo connection verified", "Checklist complete"][index];
+  return <li data-state={state}><span>{complete ? <Check size={13} /> : index + 1}</span><div><strong>{LABELS[stage]}</strong><small>{detail}</small></div></li>;
 }
 
 function StageAction({ unit, busy, disabled, onAdvance }: { unit: DemoUnit; busy: boolean; disabled: boolean; onAdvance(): void }) {

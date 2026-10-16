@@ -187,7 +187,6 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
     setBusy(true);
     setWriteError(null);
     const key = path === PATH ? "create" : expectedId!;
-    let receipt = receipts.current.get(key);
     const controller = new AbortController();
     writeController.current = controller;
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -198,45 +197,58 @@ export function useDemoSession(id: string | undefined, visible: boolean) {
         return await data.write<{ session: DemoSession }>("POST", pendingWrite.path, pendingWrite.body, { idempotencyKey: pendingWrite.requestId, signal: controller.signal });
       } finally { clearTimeout(timeout); }
     };
+    const sameSelection = () => alive.current && selectedId.current === expectedId;
     const apply = (next: DemoSession) => {
-      if (alive.current && selectedId.current === expectedId) {
+      if (sameSelection()) {
         accept(next);
         setConnected(available());
       }
     };
-    try {
-      if (receipt) {
-        if (expectedId && !(await revalidateRef.current())) throw new Error("The previous action is awaiting confirmation. Reconnect before retrying.");
-        controller.signal.throwIfAborted();
-        const recovered = await send(receipt);
-        receipts.current.delete(key);
-        apply(recovered.session);
-        if (receipt.signature === signature) return recovered.session;
-      }
+    const recoverPending = async (): Promise<DemoSession | null> => {
+      const previous = receipts.current.get(key);
+      if (!previous) return null;
+      if (expectedId && !(await revalidateRef.current())) throw new Error("The previous action is awaiting confirmation. Reconnect before retrying.");
+      controller.signal.throwIfAborted();
+      const recovered = await send(previous);
+      receipts.current.delete(key);
+      apply(recovered.session);
+      return previous.signature === signature ? recovered.session : null;
+    };
+    const sendNew = async () => {
       controller.signal.throwIfAborted();
       if (receipts.current.size >= MAX_PENDING) throw new Error("Reconnect an earlier demo session to confirm its pending action before starting another.");
       const requestId = uuidv7();
-      receipt = { path, body: path === PATH ? body : { ...body, requestId }, requestId, signature };
+      const receipt = { path, body: path === PATH ? body : { ...body, requestId }, requestId, signature };
       receipts.current.set(key, receipt);
       const reply = await send(receipt);
       receipts.current.delete(key);
       apply(reply.session);
       return reply.session;
-    } catch (e) {
+    };
+    const reportFailure = async (e: unknown) => {
       const status = toOsError(e).status;
       if (status >= 400 && status < 500) receipts.current.delete(key);
-      if (alive.current && selectedId.current === expectedId) {
-        if (status === 409) await revalidateRef.current();
-        const uncertain = receipts.current.has(key);
-        const detail = timedOut ? "The action timed out before confirmation." : message(e);
-        if (alive.current && selectedId.current === expectedId) setWriteError(uncertain ? `${detail} Its outcome is not yet confirmed. Reconnect and retry; the same request will be checked safely.` : detail);
-      }
-      throw e;
-    } finally {
+      if (!sameSelection()) return;
+      if (status === 409) await revalidateRef.current();
+      const uncertain = receipts.current.has(key);
+      const detail = timedOut ? "The action timed out before confirmation." : message(e);
+      if (sameSelection()) setWriteError(uncertain ? `${detail} Its outcome is not yet confirmed. Reconnect and retry; the same request will be checked safely.` : detail);
+    };
+    const finish = () => {
       clearTimeout(timeout);
       if (writeController.current === controller) writeController.current = null;
       writing.current = false;
       if (alive.current) setBusy(false);
+    };
+    try {
+      const recovered = await recoverPending();
+      if (recovered) return recovered;
+      return await sendNew();
+    } catch (e) {
+      await reportFailure(e);
+      throw e;
+    } finally {
+      finish();
     }
   }, [accept]);
 
