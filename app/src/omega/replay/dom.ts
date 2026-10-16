@@ -51,33 +51,40 @@ export function flash(el: Element, cls: string) {
 
 const ignored = (n: Node | null) => !!(n instanceof Element ? n : n?.parentElement)?.closest("[data-replay-ignore]");
 
-function onAdded(n: Node) {
-  if (n instanceof Element) {
-    if (n.matches(ENTER)) return flash(n, "omega-enter");
-    const inner = n.querySelector(ENTER);
-    if (inner) return flash(n, "omega-enter");
-  }
+/** The element an added node flashes, and how (null: nothing to show). */
+function onAdded(n: Node): Element | null {
+  if (n instanceof Element && (n.matches(ENTER) || n.querySelector(ENTER))) return flash(n, "omega-enter"), n;
   const host = (n instanceof Element ? n : n.parentElement)?.closest(PULSE);
-  if (host) flash(host, "omega-pulse");
+  return host ? (flash(host, "omega-pulse"), host) : null;
 }
 
-/** Pulse / slide in whatever one batch of mutations changed. */
-export function pulseMutations(list: readonly MutationRecord[]) {
+/** Pulse / slide in whatever one batch of mutations changed; returns the elements flashed. */
+export function pulseMutations(list: readonly MutationRecord[]): Element[] {
   const done = new Set<Node>();
+  const out: Element[] = [];
+  const add = (el: Element | null) => void (el && out.push(el));
   for (const m of list) {
     if (ignored(m.target)) continue;
     if (m.type === "childList") {
-      m.addedNodes.forEach((n) => !done.has(n) && (done.add(n), onAdded(n)));
+      m.addedNodes.forEach((n) => !done.has(n) && n.isConnected && (done.add(n), add(onAdded(n))));
       continue;
     }
     const el = (m.target instanceof Element ? m.target : m.target.parentElement)?.closest(PULSE);
-    if (el && !done.has(el)) done.add(el), flash(el, "omega-pulse");
+    if (el && !done.has(el)) done.add(el), flash(el, "omega-pulse"), out.push(el);
   }
+  return out;
+}
+
+/** The present-card names around flashed elements (the nearest card each). */
+export function cardsOf(els: readonly Element[]): string[] {
+  return els.map((el) => el.closest("[data-present-card]")?.getAttribute("data-present-card")).filter((c): c is string => !!c);
 }
 
 export interface Watch {
-  /** Pulse changes for the next `ms` (called when the instant moves). */
+  /** Pulse changes for the next `ms` (called when the instant moves); clears `changed`. */
   arm(ms: number): void;
+  /** Card names pulsed since the last arm, in order. */
+  changed(): string[];
   stop(): void;
 }
 
@@ -94,6 +101,7 @@ export function relevant(m: MutationRecord): boolean {
 /** Keep cards tagged (and focused in present mode); pulse changes while armed. */
 export function watch(root: HTMLElement, opts: { present: boolean; focus: readonly string[] }): Watch {
   let until = 0;
+  const changed = new Set<string>();
   const sync = () => {
     tagCards(root);
     if (opts.present) applyFocus(root, opts.focus);
@@ -101,8 +109,12 @@ export function watch(root: HTMLElement, opts: { present: boolean; focus: readon
   sync();
   const obs = new MutationObserver((list) => {
     sync();
-    if (performance.now() <= until) pulseMutations(list.filter(relevant));
+    if (performance.now() <= until) cardsOf(pulseMutations(list.filter(relevant))).forEach((c) => changed.add(c));
   });
   obs.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "data-state", "data-current"] });
-  return { arm: (ms) => void (until = performance.now() + ms), stop: () => obs.disconnect() };
+  const arm = (ms: number) => {
+    changed.clear();
+    until = performance.now() + ms;
+  };
+  return { arm, changed: () => [...changed], stop: () => obs.disconnect() };
 }

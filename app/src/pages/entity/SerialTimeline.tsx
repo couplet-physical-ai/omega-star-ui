@@ -6,6 +6,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, ChevronRight, Link as LinkIcon, Link2, QrCode, UserRound } from "lucide-react";
 import { mirror, useOsStatus, useTypeVersion, type Agent, type HistoryItem, type Person } from "../../omega/data";
+import { useNow } from "../../omega/replay/clock";
 import { dedupeStatus, groupCycles, groupLabel, liveOf, rowsShown, spanText, type CycleGroup, type TimelineEntry } from "./cycles";
 import { canonicalUrl, entityTypeOf, words } from "./kinds";
 import { PHASES, phaseOf, statusOf, type Phase } from "./lifecycle";
@@ -108,6 +109,7 @@ function Provenance({ h }: { h: HistoryItem }) {
 /** `names` changes when people or agents do, so memoized rows pick up names that arrive later. */
 const TimelineRow = memo(function TimelineRow({ h, self }: { h: HistoryItem; self: string; names: number }) {
   const at = when(h.at, true);
+  const now = useNow();
   return (
     <li className="ent-event ent-tl">
       <span className="ent-event-dot" aria-hidden />
@@ -122,7 +124,7 @@ const TimelineRow = memo(function TimelineRow({ h, self }: { h: HistoryItem; sel
         </div>
       </div>
       <time className="ent-tl-when" dateTime={h.at} title={at}>
-        <span>{relative(h.at)}</span>
+        <span>{relative(h.at, now)}</span>
         <span className="ent-tl-abs">{at}</span>
       </time>
     </li>
@@ -156,6 +158,7 @@ const GroupRow = memo(function GroupRow({ g, self, names, open, more, toggle }: 
   const label = groupLabel(g, more);
   const span = spanText(g.oldest, g.newest);
   const flip = () => toggle(g.key);
+  const now = useNow();
   return (
     <li className="ent-event ent-tl ent-tl-group" data-open={open || undefined}>
       <span className="ent-event-dot" aria-hidden />
@@ -172,7 +175,7 @@ const GroupRow = memo(function GroupRow({ g, self, names, open, more, toggle }: 
         </div>
       </div>
       <time className="ent-tl-when" dateTime={g.newest} title={span}>
-        <span>{relative(g.newest)}</span>
+        <span>{relative(g.newest, now)}</span>
       </time>
       {open && (
         <div className="ent-tl-sub">

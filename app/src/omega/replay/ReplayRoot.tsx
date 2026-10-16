@@ -2,12 +2,13 @@
 // out for a film (?present=1). Loads the whole history once, cuts every surface at the instant
 // through AsOfContext and the shared trail, and exposes window.__omegaReplay for a recorder.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { data, mirror, useQuery, type HistoryItem, type Page } from "../data";
 import { GENEALOGY, TREE_PARAMS, tracePath, type Trace } from "../../pages/entity/Genealogy";
 import type { Phase } from "../../pages/entity/lifecycle";
 import { historyPath, MORE_LIMIT, TrailContext, TrailProvider, type Trail } from "../../pages/entity/trail";
 import { historyAsOf, instantsBetween } from "./asOf";
+import { useDisplayZone } from "./clock";
 import { AsOfContext, type AsOf } from "./context";
 import { watch, type Watch } from "./dom";
 import { asOfLabel, effectiveAt, lastAtOrBefore, windowOf, type ReplayApi, type ReplayState } from "./engine";
@@ -83,11 +84,11 @@ function useReplayTrail(serialId: string, full: Full, items: readonly HistoryIte
   );
 }
 
-function Tag({ t, playing }: { t: number; playing: boolean }) {
+function Tag({ t, playing, tz }: { t: number; playing: boolean; tz: string | null }) {
   return (
     <div className="omega-asof-tag" data-replay-ignore role="status" aria-label="Replay time">
       <span className="omega-asof-dot" data-playing={playing || undefined} aria-hidden />
-      As of {asOfLabel(t)} · replay
+      As of {asOfLabel(t, tz)} · replay
     </div>
   );
 }
@@ -125,6 +126,7 @@ function PresentRoot({ serialId, params, children }: RootProps) {
 
 /** A serial as of an instant (?asOf), replayed (?replay=1), or just presented (?present=1). */
 export function ReplayRoot(props: RootProps) {
+  useDisplayZone(props.params.tz);
   return props.params.asOf || props.params.replay ? <AsOfRoot {...props} /> : <PresentRoot {...props} />;
 }
 
@@ -153,18 +155,12 @@ function AsOfRoot({ serialId, params, children }: RootProps) {
     if (!ready) setClock((c) => ({ ...c, t: span.start }));
   }, [ready, span.start]);
 
-  useAutoplay(params, ready, setClock);
-  useStepper(params, clock, stepMs, span.end, setClock);
-  const api = useApi(params, { ready, clock, at, steps, stepMs, span }, setClock);
-
   const root = useRef<HTMLDivElement | null>(null);
   const watcher = useWatch(root, params);
-  const first = useRef(true);
-  useEffect(() => {
-    if (!ready) return;
-    if (first.current) first.current = false;
-    else watcher.current?.arm(PULSE_MS);
-  }, [at, ready]);
+  useAutoplay(params, ready, setClock);
+  useStepper(params, clock, stepMs, span.end, setClock);
+  const api = useApi(params, { ready, clock, at, instants, steps, stepMs, span, watcher }, setClock);
+  useArm(watcher, at, ready);
   useEffect(() => {
     if (ready) api.rendered(isoOf(at));
   }, [api, at, ready]);
@@ -174,12 +170,25 @@ function AsOfRoot({ serialId, params, children }: RootProps) {
       <AsOfContext.Provider value={asOf}>
         <TrailContext.Provider value={trail}>{children}</TrailContext.Provider>
       </AsOfContext.Provider>
-      {params.tag && <Tag t={clock.t} playing={clock.playing} />}
+      {params.tag && <Tag t={clock.t} playing={clock.playing} tz={params.tz} />}
     </div>
   );
 }
 
 type SetClock = (f: (c: Clock) => Clock) => void;
+
+/** Arm the pulse inside the commit (a layout effect): a passive effect runs after the observer has already seen the DOM change. */
+function useArm(watcher: { current: Watch | null }, at: number, ready: boolean) {
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (!ready) return;
+    if (first.current) first.current = false;
+    else watcher.current?.arm(PULSE_MS);
+  }, [watcher, at, ready]);
+}
+
+/** Two frames: React has committed and the browser has painted. */
+const painted = (f: () => void) => requestAnimationFrame(() => requestAnimationFrame(f));
 
 function useAutoplay(params: ReplayParams, ready: boolean, setClock: SetClock) {
   const started = useRef(false);
@@ -217,9 +226,12 @@ interface Snapshot {
   ready: boolean;
   clock: Clock;
   at: number;
+  /** Every real instant (ms, ascending): `at` for any clock is derived from these, as the render does. */
+  instants: readonly number[];
   steps: string[];
   stepMs: readonly number[];
   span: { start: number; end: number };
+  watcher: { current: Watch | null };
 }
 
 /** window.__omegaReplay: deterministic control for a recorder. */
@@ -232,9 +244,10 @@ function useApi(params: ReplayParams, snap: Snapshot, setClock: SetClock) {
     const state = (): ReplayState => {
       const s = cur.current;
       return {
-        ready: s.ready, asOf: isoOf(s.clock.t), at: isoOf(s.at), renderedAt: rendered.current, playing: s.clock.playing,
+        ready: s.ready, asOf: isoOf(s.clock.t), at: isoOf(effectiveAt(s.instants, s.clock.t)), renderedAt: rendered.current, playing: s.clock.playing,
         index: lastAtOrBefore(s.stepMs, s.clock.t), steps: s.steps, from: isoOf(s.span.start), to: isoOf(s.span.end),
         done: lastAtOrBefore(s.stepMs, s.clock.t) >= s.stepMs.length - 1, mode: params.speed ? "speed" : "step",
+        changed: s.watcher.current?.changed() ?? [],
       };
     };
     const go = (t: number, playing?: boolean) => {
@@ -256,13 +269,13 @@ function useApi(params: ReplayParams, snap: Snapshot, setClock: SetClock) {
       pause: () => go(cur.current.clock.t, false),
       state,
       settled: () => new Promise((res) => {
-        const check = () => (rendered.current === state().at ? res(state()) : waiters.current.push(check));
+        const shown = () => cur.current.ready && rendered.current === state().at;
+        const check = () => (shown() ? painted(() => (shown() ? res(state()) : check())) : void waiters.current.push(check));
         check();
       }),
       rendered: (iso) => {
         rendered.current = iso;
-        const w = waiters.current.splice(0);
-        requestAnimationFrame(() => w.forEach((f) => f()));
+        waiters.current.splice(0).forEach((f) => f());
       },
     };
     return out;

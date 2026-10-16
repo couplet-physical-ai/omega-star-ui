@@ -44,9 +44,9 @@ export function effectiveAt(instants: readonly number[], t: number): number {
 
 const DATE: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "UTC" };
 
-/** "15 Oct 2026, 07:30:00 UTC". */
-export function asOfLabel(t: number): string {
-  return Number.isNaN(t) ? "" : `${new Date(t).toLocaleString("en-GB", DATE)} UTC`;
+/** "15 Oct 2026, 07:30:00 UTC" (or in &tz=, named). */
+export function asOfLabel(t: number, tz?: string | null): string {
+  return Number.isNaN(t) ? "" : `${new Date(t).toLocaleString("en-GB", { ...DATE, timeZone: tz || "UTC" })} ${tz || "UTC"}`;
 }
 
 export interface ReplayState {
@@ -66,6 +66,8 @@ export interface ReplayState {
   to: string;
   done: boolean;
   mode: "step" | "speed";
+  /** data-present-card names pulsed (or slid in) since the instant last moved. */
+  changed: string[];
 }
 
 export interface ReplayApi {
@@ -75,7 +77,7 @@ export interface ReplayApi {
   play(): ReplayState;
   pause(): ReplayState;
   state(): ReplayState;
-  /** Resolves once the page shows the current instant. */
+  /** Resolves once the page has committed and painted the current instant (renderedAt === at). */
   settled(): Promise<ReplayState>;
 }
 

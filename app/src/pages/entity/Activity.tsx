@@ -3,6 +3,7 @@
 
 import { useMemo } from "react";
 import { mirror, useQuery, type Page } from "../../omega/data";
+import { useNow } from "../../omega/replay/clock";
 import { ENTITIES, words, type EntityType } from "./kinds";
 import { ago, Section, when } from "./parts";
 
@@ -56,6 +57,7 @@ export function Activity({ type, id }: { type: EntityType; id: string }) {
 
 function Event({ e, type }: { e: AuditEvent; type: string }) {
   const d = detail(e, type);
+  const now = useNow();
   return (
     <li className="ent-event">
       <span className="ent-event-dot" aria-hidden />
@@ -63,7 +65,7 @@ function Event({ e, type }: { e: AuditEvent; type: string }) {
         <div className="ent-event-title">{d.title}</div>
         {d.note && <div className="ent-event-note">{d.note}</div>}
         <div className="ent-event-meta">
-          <span title={when(e.occurred_at, true)}>{ago(e.occurred_at)}</span>
+          <span title={when(e.occurred_at, true)}>{ago(e.occurred_at, now)}</span>
           <span>{who(e)}</span>
         </div>
       </div>

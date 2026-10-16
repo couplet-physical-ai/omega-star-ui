@@ -23,6 +23,8 @@ export interface ReplayParams {
   scale: number;
   /** Show the small "As of … · replay" tag. */
   tag: boolean;
+  /** &tz=: the IANA zone every date on the page formats in ("UTC"); null: the browser's. */
+  tz: string | null;
 }
 
 export interface ReplayTarget {
@@ -45,6 +47,16 @@ const num = (v: string | null): number | null => {
   const n = v === null || v === "" ? NaN : Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
+/** An IANA zone the browser knows ("UTC", "America/Chicago"), else null. */
+export function validZone(tz: string | null | undefined): string | null {
+  if (!tz) return null;
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+}
+
 const flag = (v: string | null) => v === "1" || v === "true" || v === "yes";
 const list = (v: string | null) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
@@ -70,6 +82,7 @@ export function parseReplayParams(src: Source): ReplayParams | null {
     theme: theme === "dark" || theme === "light" ? theme : null,
     scale: num(src.get("scale")) ?? DEFAULT_SCALE,
     tag: src.get("tag") !== "0",
+    tz: validZone(src.get("tz")),
   };
 }
 

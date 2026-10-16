@@ -4,6 +4,10 @@ import { clearQueries, mirror, setDataBackend, type OsMirror, type QueryParams }
 import { fakeData, signedInStatus, type FakeData } from "../data/fake";
 import EntityPage from "../../pages/entity/EntityPage";
 import type { PageProps } from "../../pages/types";
+import { spanText } from "../../pages/entity/cycles";
+import { when } from "../../pages/entity/parts";
+import { displayZone, setDisplayZone } from "./clock";
+import { parseReplayParams } from "./params";
 import { HERO, heroCommissioning, heroHistory, heroInstall, heroLink, heroLots, heroTrace } from "./heroEvents";
 
 const stamp = { created_at: "2026-10-14T12:00:00Z", updated_at: "2026-10-15T12:40:26Z" };
@@ -117,5 +121,69 @@ describe("serial page as of an instant", () => {
     expect(rail.style.order).toBe("1");
     expect(container.querySelector('[data-present-card="builtfrom"]')?.hasAttribute("data-present-on")).toBe(false);
     expect(screen.queryByText(/· replay/)).toBeNull();
+  });
+
+  it("relative times count from the as-of instant, not the wall clock", async () => {
+    boot();
+    const { container } = render(<EntityPage {...props({ type: "serial", id: HERO, asOf: "2026-10-15T07:30:00Z", autoplay: "0" })} />);
+    await waitFor(() => expect(pill(container)).toBe("Shipped"));
+    const rel = () => [...container.querySelectorAll(".ent-tl-when > span:first-child")].map((e) => e.textContent);
+    await waitFor(() => expect(rel()).toContain("32 min ago"));
+    expect(rel()).toContain("just now");
+    expect(rel().some((t) => /mo ago|yr ago/.test(t ?? ""))).toBe(false);
+
+    act(() => void window.__omegaReplay!.seek("2026-10-15T10:19:24Z"));
+    await waitFor(() => expect(rel()).toContain("3 h ago"));
+  });
+
+  it("&tz= formats every date on the page in that zone (default: the browser's)", async () => {
+    expect(parseReplayParams(new URLSearchParams("replay=1&tz=UTC"))?.tz).toBe("UTC");
+    expect(parseReplayParams(new URLSearchParams("replay=1&tz=Nowhere/Else"))?.tz).toBeNull();
+    expect(parseReplayParams(new URLSearchParams("replay=1"))?.tz).toBeNull();
+
+    boot();
+    const { container, unmount } = render(<EntityPage {...props({ type: "serial", id: HERO, asOf: "2026-10-15T07:30:00Z", autoplay: "0", tz: "Asia/Tokyo" })} />);
+    await waitFor(() => expect(pill(container)).toBe("Shipped"));
+    expect(displayZone()).toBe("Asia/Tokyo");
+    const abs = () => [...container.querySelectorAll(".ent-tl-abs")].map((e) => e.textContent ?? "");
+    await waitFor(() => expect(abs().some((t) => /(04:30\sPM|16:30)/.test(t))).toBe(true));
+    screen.getByText(/As of 15 Oct 2026, 16:30:00 Asia\/Tokyo · replay/);
+    unmount();
+    expect(displayZone()).toBeUndefined();
+
+    setDisplayZone("UTC");
+    expect(when("2026-10-15T07:30:00Z", true)).toMatch(/07:30/);
+    expect(spanText("2026-10-15T14:00:00Z", "2026-10-15T16:00:00Z")).not.toContain(" – ");
+    setDisplayZone("Asia/Tokyo");
+    expect(spanText("2026-10-15T14:00:00Z", "2026-10-15T16:00:00Z")).toContain(" – ");
+    setDisplayZone(null);
+  });
+
+  it("settled() waits for the new instant to be committed and painted; the change pulses and is listed", async () => {
+    boot();
+    const { container } = render(<EntityPage {...props({ type: "serial", id: HERO, asOf: "2026-10-15T07:30:00Z", autoplay: "0" })} />);
+    await waitFor(() => expect(pill(container)).toBe("Shipped"));
+    const api = window.__omegaReplay!;
+    await waitFor(() => expect(api.state().renderedAt).toBe("2026-10-15T07:30:00.000Z"));
+
+    // Outside act, as a recorder drives it: React renders on its own schedule.
+    const s0 = api.seek("2026-10-15T10:19:24Z");
+    expect(s0).toMatchObject({ asOf: "2026-10-15T10:19:24.000Z", at: "2026-10-15T10:19:24.000Z", renderedAt: "2026-10-15T07:30:00.000Z" });
+    const s1 = await api.settled();
+    expect(s1).toMatchObject({ asOf: "2026-10-15T10:19:24.000Z", at: "2026-10-15T10:19:24.000Z", renderedAt: "2026-10-15T10:19:24.000Z" });
+    expect(pill(container)).toBe("Installed");
+    expect(container.querySelector(".ent-eyebrow .pill")!.classList.contains("omega-pulse")).toBe(true);
+    expect(s1.changed).toContain("pill");
+    expect(s1.changed).toContain("installed");
+
+    const n = api.next();
+    expect(n.at).toBe("2026-10-15T12:39:40.000Z");
+    const s2 = await api.settled();
+    expect(s2.renderedAt).toBe("2026-10-15T12:39:40.000Z");
+    expect(pill(container)).toBe("Commissioning");
+    expect(container.querySelector('[data-present-card="commissioning"]')!.classList.contains("omega-enter")).toBe(true);
+    expect(s2.changed).toContain("commissioning");
+    expect(s2.changed).not.toContain("installed");
+    expect(container.querySelector('[data-present-card="timeline"] li.ent-event.omega-enter')).toBeTruthy();
   });
 });
