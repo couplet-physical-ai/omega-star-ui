@@ -26,6 +26,7 @@
     { "kind": "app", "title": "Internal app", "icon": "app-window", "description": "An internal web app in a tab, signed in per space.", "spaces": ["*"] }
   ],
   "apps": [
+    { "id": "p3-commissioning", "title": "P3 Commissioning", "page": "deploy.commission", "url": "https://omegastar.exowatt.com/app/?open=deploy.commission", "icon": "scan-qr-code", "description": "Scan a P3's QR label with an iPad or this screen: Omegastar records it, the site relay enrolls it in the site EMS, and At a glance and the unit's page follow it live. Built into Omega Star.", "spaces": ["deployment", "operations"] },
     { "id": "gate", "title": "Gate", "url": "https://gate.apps.exowatt.com/", "icon": "stamp", "description": "Windchill → drawing approval → fabrication outputs.", "spaces": ["manufacturing"] },
     { "id": "forge", "title": "Forge", "url": "https://forge.apps.exowatt.com/", "icon": "hammer", "description": "Measures CAD, draws deterministically, emits Part Records.", "spaces": ["manufacturing"] },
     { "id": "floor", "title": "Floor", "url": "https://floor.apps.exowatt.com/", "icon": "factory", "description": "Shop-floor work instructions.", "spaces": ["manufacturing"] },

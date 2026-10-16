@@ -35,7 +35,7 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
   const [allApps, setAllApps] = useState(false);
 
   const openPage = (p: CatalogPage) => open({ kind: p.kind });
-  const openApp = (a: CatalogApp) => open({ kind: "app", params: { app: a.id, url: a.url } });
+  const openApp = (a: CatalogApp) => open(a.page ? { kind: a.page } : { kind: "app", params: { app: a.id, url: a.url } });
   const openLink = (l: HomeLink) => (l.page ? open({ kind: l.page }) : void openInWindow(l.url, l.label, isDesktop));
 
   // No lifecycle numbers on screen ("01", "02"…): the space's icon and short name say which it is.
@@ -169,11 +169,11 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
               {(allApps ? [...apps, ...moreApps] : apps).map((a) => (
                 <button key={a.id} className="card home-tile" onClick={() => openApp(a)}>
                   <span className="home-tile-icon">
-                    {siteKey(a.url) ? <SiteIcon url={a.url} label={a.title} size={18} className="home-tile-site" /> : <Icon name={a.icon} size={18} />}
+                    {!a.page && siteKey(a.url) ? <SiteIcon url={a.url} label={a.title} size={18} className="home-tile-site" /> : <Icon name={a.icon} size={18} />}
                   </span>
                   <span className="home-tile-title">{a.title}</span>
                   <span className="home-tile-desc muted">{a.description}</span>
-                  <span className="home-tile-host mono">{hostOf(a.url)}</span>
+                  <span className="home-tile-host mono">{a.page ? "Omega Star" : hostOf(a.url)}</span>
                   <ArrowRight size={15} className="home-tile-go" aria-hidden />
                 </button>
               ))}

@@ -105,6 +105,8 @@ export interface CatalogPage {
 export interface CatalogApp {
   id: string;
   title: string;
+  /** Built into Omega Star: opens this page kind instead of embedding `url` (its address on the web app). */
+  page?: string;
   url: string;
   icon: string;
   description: string;

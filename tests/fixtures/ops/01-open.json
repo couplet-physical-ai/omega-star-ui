@@ -222,6 +222,7 @@
           "deployment": {
             "pinned": [
               "@deployment.pinned.0",
+              "@deployment.pinned.1",
               "$8"
             ],
             "activeTab": "$8"

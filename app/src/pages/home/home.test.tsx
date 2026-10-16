@@ -137,6 +137,16 @@ describe("SpaceHome", () => {
     expect(goalLink("Vehicle logistics")).toBeNull();
   });
 
+  it("opens P3 Commissioning, an app built into Omega Star, as its own page", async () => {
+    const { default: SpaceHome } = await import("./SpaceHome");
+    const p = props({ id: "deployment", name: "Deployment & Commissioning", color: "blue", lifecycle: "03" });
+    render(<SpaceHome {...p} />);
+    const tile = await screen.findByRole("button", { name: /P3 Commissioning/ });
+    expect(tile.textContent).toContain("Omega Star");
+    fireEvent.click(tile);
+    expect(p.open).toHaveBeenCalledWith({ kind: "deploy.commission" });
+  });
+
   it("shows the robots on Simulations", async () => {
     const { default: SpaceHome } = await import("./SpaceHome");
     render(<SpaceHome {...props({ id: "dodo", name: "Simulations", color: "purple", icon: "orbit" })} />);
