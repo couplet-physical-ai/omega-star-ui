@@ -22,3 +22,5 @@
 .survey-facts dt { color: var(--ink-3); }
 .survey-facts dd { margin: 0; }
 @media (max-width: 600px) { .survey-events { flex-direction: column; gap: 14px; } .survey-picker { align-items: stretch; flex-direction: column; } }
+.survey-vehicles { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.survey-vehicles > li { padding-top: 12px; border-top: 1px solid var(--line); }

@@ -6,15 +6,19 @@ import { classLabel, type SceneEntity } from "./evidence";
 import { MediaPlayer } from "./MediaPlayer";
 import { discoverSurvey, type SurveyArtifact, type SurveyDiscovery, type SurveyLidar, type SurveyVideo } from "./surveyEvidence";
 import { VehicleUsage } from "./VehicleUsage";
+import { NativeVehicles } from "./NativeVehicles";
+import { siteVehicles, type SiteVehicles } from "./vehicleRecords";
 import { LidarArtifact } from "./LidarArtifact";
 import "./survey.css";
 
 type State = { key: string; found?: SurveyDiscovery; error?: string };
+type Vehicles = { key: string; found?: SiteVehicles; error?: string };
 
 /** Survey evidence belongs to its site, whether opened as a record or through a scene. */
 export function NativeSurvey({ site, visible }: { site: SceneEntity; visible: boolean }) {
   const status = useOsStatus();
   const [state, setState] = useState<State>({ key: "" });
+  const [vehicles, setVehicles] = useState<Vehicles>({ key: "" });
   const [nonce, setNonce] = useState(0);
   const identity = `${status.serverUrl}:${status.account?.personId ?? ""}:${status.signedIn}`;
   const key = `${identity}:${site.id}:${nonce}`;
@@ -24,6 +28,9 @@ export function NativeSurvey({ site, visible }: { site: SceneEntity; visible: bo
     setState({ key });
     discoverSurvey(site.id, ctl.signal).then((found) => { if (!ctl.signal.aborted) setState({ key, found }); })
       .catch((error) => { if (!ctl.signal.aborted) setState({ key, error: toOsError(error).message }); });
+    setVehicles({ key });
+    siteVehicles(site.id, ctl.signal).then((found) => { if (!ctl.signal.aborted) setVehicles({ key, found }); })
+      .catch((error) => { if (!ctl.signal.aborted) setVehicles({ key, error: toOsError(error).message }); });
     return () => ctl.abort();
   }, [site.id, visible, key, status.signedIn]);
   if (!visible || !status.signedIn) return null;
@@ -33,6 +40,8 @@ export function NativeSurvey({ site, visible }: { site: SceneEntity; visible: bo
   const refresh = <button className="btn ghost" aria-label="Refresh survey data" onClick={() => setNonce((n) => n + 1)}><RotateCw size={14} /> Refresh</button>;
   return <section className="card survey-panel"><Section title={`Survey recordings · ${name}`} aside={refresh}>
     <p className="muted">Vehicles &amp; survey data · video and LiDAR from this site's recorded survey runs.</p>
+    {vehicles.key === key && vehicles.found && <NativeVehicles found={vehicles.found} />}
+    {vehicles.key === key && vehicles.error && <p className="scene-warning" role="alert">Vehicle records unavailable: {vehicles.error}</p>}
     {!found && !error && <p className="muted" role="status">Reading this site's survey documents…</p>}
     {error && <p className="scene-warning" role="alert">Survey documents unavailable: {error}</p>}
     {found && found.videos.length + found.lidars.length === 0 && <p className="muted">No survey recordings for {name} in Omegastar yet. Recorded surveys use site-linked native survey documents with video or LiDAR artifacts.</p>}
