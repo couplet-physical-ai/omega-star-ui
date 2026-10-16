@@ -2,6 +2,7 @@
 
 import { mirror, type Commissioning, type Fault, type InstalledAsset, type Location, type Lot, type Ncr, type Part, type PartRevision, type Person, type Row, type Serial, type Site, type WorkOrder } from "../../omega/data";
 import { words, type EntityType } from "./kinds";
+import type { RawConnection } from "../wiring/data";
 import { EntityChip, qty, StatusPill, when, type Field } from "./parts";
 
 const named = (type: "functional_locations" | "stations", id: string | null) => {
@@ -58,9 +59,21 @@ const commissioning = (r: Commissioning): Field[] => [
 const location = (r: Location): Field[] => [["Kind", words(r.kind)], ["Inside", <EntityChip type="location" id={r.parent_id} />]];
 const person = (r: Person): Field[] => [["Email", r.email], ["Department", r.department], ["Source", words(r.source)], ["Active", r.active ? "Yes" : "No"]];
 
+const connection = (r: RawConnection): Field[] => [
+  ["Site", <EntityChip type="site" id={r.site_id} />], ["Cable part", <EntityChip type="part" id={r.cable_part_id} />],
+  ["From", named("functional_locations", r.from_functional_location_id) ?? r.from_functional_location_id], ["From port", r.from_port],
+  ["To", named("functional_locations", r.to_functional_location_id) ?? r.to_functional_location_id], ["To port", r.to_port],
+  ["Length", `${r.length_m} m (${r.source_status})`], ["Lot", <EntityChip type="lot" id={r.lot_id} />],
+  ["Test evidence blob", r.test_blob_id], ["Scenario", r.scenario], ["Updated", when(r.updated_at ?? null, true)],
+];
+const document = (r: Row & { entity_type?: string; entity_id?: string; blob_id?: string; created_at?: string }): Field[] => [
+  ["Entity", r.entity_type], ["Site", r.entity_type === "site" ? <EntityChip type="site" id={r.entity_id} /> : r.entity_id],
+  ["Blob", r.blob_id], ["Published", when(r.created_at ?? null, true)],
+];
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const FIELDS: Record<EntityType, (r: any) => Field[]> = {
-  part, part_revision: partRevision, serial, lot, site, installed_asset: installed, ncr, fault, work_order: workOrder, commissioning, location, person,
+  part, part_revision: partRevision, serial, lot, site, installed_asset: installed, ncr, fault, work_order: workOrder, commissioning, location, person, connection, document,
 };
 
 export const fieldsOf = (type: EntityType, row: Row): Field[] => FIELDS[type](row);

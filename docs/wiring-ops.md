@@ -19,7 +19,10 @@ recorded cable lifecycle and materials next to evidence from
 Design evidence is deliberately **not** another inventory ledger or live EMS telemetry feed. Its
 quantities must not be added to the recorded site BOM: the scopes overlap. It is **not a released
 procurement BOM**, and cannot certify electrical design, protection, network policy or commissioning.
-Unknown losses stay unknown rather than turning into zero. Every model remains labelled simulated,
+Unknown losses stay unknown rather than turning into zero. Cable lengths retain their own weakest
+source status, separate from specification status and any known part number. Connections missing
+a specification are counted explicitly as excluded from the design cable quantities.
+Every model remains labelled simulated,
 even if a source value carries a measured or engineering status.
 
 ## Publish from wiring
@@ -49,6 +52,11 @@ fields, finite nonnegative quantities, array limits and UTF-8 size before displa
 valid evidence is selected by **publication timestamp**, not content-derived UUID order. History is
 bounded to ten pages; any truncation or rejected wiring evidence is disclosed. Unavailable or older
 servers do not hide the site's cable records.
+
+The reader also recomputes the document's deterministic UUID from the exact stored body bytes,
+using WebCrypto SHA-256. A patched body—even whitespace-only—fails identity validation rather
+than appearing aligned merely because its graph hash was retained. Publish a new canonical
+snapshot instead of editing a document in place. The producer enforces the same bytes on replay.
 
 The evidence hash is compared to recorded runs from the same scenario:
 

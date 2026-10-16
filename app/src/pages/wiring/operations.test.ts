@@ -1,13 +1,30 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll, afterAll, vi } from "vitest";
+import { installCrypto } from "./__tests__/evidenceId";
+beforeAll(installCrypto);
+afterAll(() => vi.unstubAllGlobals());
 import { ConnectError } from "../../omega/connect";
 import { loadWiring, toRows, type Call, type RawConnection } from "./data";
 import { inPlane } from "./graph";
 import fixture from "./__tests__/fixtures/omegastar-local.json";
 import { fakeCall } from "./__tests__/fakeOmegastar";
+import { loadEvidence, evidenceAlignment } from "./evidence";
+import producerEnvelope from "./__tests__/fixtures/wiring-evidence-v1.json";
 
 const site = fixture.sites[0];
 
 describe("Network cable operations integration", () => {
+  it("reads the Python producer's actual v1 envelope without translation", async () => {
+    const bound = { id: "01a13cdb-cc00-7636-aecd-96012a4d6dd1", code: "X04R1-WIR-BENCH-01" };
+    const call: Call = async () => ({ status: 200, contentType: "application/json", ms: 0, body: { items: [{ ...producerEnvelope, entity_id: bound.id, created_at: "2026-10-16T12:00:00Z" }], next_cursor: null } });
+    const result = await loadEvidence(bound, call);
+    expect(result.rejected).toBe(0);
+    expect(result.error).toBeNull();
+    expect(result.evidence?.network.connections).toBe(29);
+    expect(result.evidence?.bom.cables).toHaveLength(8);
+    expect(result.evidence?.power.available && result.evidence.power.poi_w.value).toBe(19921.08);
+    const row = { ...fixture.connections[0], scenario: result.evidence!.scenario, route: { wiring_hash: result.evidence!.wiring_hash } };
+    expect(evidenceAlignment(result.evidence!, [row, { ...row, status: "removed", route: { wiring_hash: `sha256:${"b".repeat(64)}` } }]).status).toBe("aligned");
+  });
   it("keeps copper Ethernet in the network plane without rewriting its catalog class", () => {
     const rows = toRows({ connections: [
       { ...fixture.connections[0], cable_class: "control", route: { plane: "network" }, lot_id: "lot-1", test_blob_id: "blob-1" },

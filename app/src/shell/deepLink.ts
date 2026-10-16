@@ -9,7 +9,7 @@ import { askTop } from "../pages/entity/pinTop";
 /** Entity kinds the `os.entity` page shows (singular, as the server's `/e/{type}/{id}` cards). */
 export const ENTITY_TYPES = [
   "part", "part_revision", "serial", "lot", "site", "installed_asset",
-  "ncr", "fault", "work_order", "commissioning", "location", "person",
+  "ncr", "fault", "work_order", "commissioning", "location", "person", "connection", "document",
 ] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 export interface EntityLink {

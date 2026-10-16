@@ -28,8 +28,9 @@ export interface WiringEvidence {
   network: { connections: number; endpoints: number; rings: number; note: string };
   bom: {
     note: string;
+    unspecified_connections: number;
     equipment: { type: string; label: string; count: number; source_status: EvidenceSourceStatus }[];
-    cables: { spec_id: string; description: string; plane: EvidencePlane; count: number; length_m: number; length_unknown: number; spec_status: EvidenceSourceStatus }[];
+    cables: { spec_id: string; description: string; plane: EvidencePlane; part_number: string | null; count: number; length_m: number; length_unknown: number; length_source_status: EvidenceSourceStatus; spec_status: EvidenceSourceStatus }[];
   };
 }
 export interface EvidenceLoad {
@@ -109,6 +110,7 @@ function power(v: unknown): EvidencePower {
   const m = object(p.modules);
   const total = number(m.total, true);
   requireValue([m.energised, m.exporting, m.curtailed].every((value) => count(value) && value <= total));
+  requireValue(number(m.exporting) + number(m.curtailed) <= number(m.energised));
   return {
     available: true, note, poi_w: quantity(p.poi_w),
     modules: { total: number(m.total, true), energised: number(m.energised, true), exporting: number(m.exporting, true), curtailed: number(m.curtailed, true) },
@@ -131,12 +133,13 @@ function cable(v: unknown): WiringEvidence["bom"]["cables"][number] {
   requireValue(number(c.length_unknown, true) <= number(c.count, true));
   return {
     spec_id: string(c.spec_id), description: string(c.description, 512), plane: choice(c.plane, PLANES),
-    count: number(c.count, true), length_m: number(c.length_m), length_unknown: number(c.length_unknown, true), spec_status: choice(c.spec_status, SOURCES),
+    part_number: c.part_number === null ? null : string(c.part_number),
+    count: number(c.count, true), length_m: number(c.length_m), length_unknown: number(c.length_unknown, true), length_source_status: choice(c.length_source_status, SOURCES), spec_status: choice(c.spec_status, SOURCES),
   };
 }
 function bom(v: unknown): WiringEvidence["bom"] {
   const b = object(v);
-  return { note: string(b.note, 4096), equipment: array(b.equipment, equipment), cables: array(b.cables, cable) };
+  return { note: string(b.note, 4096), unspecified_connections: number(b.unspecified_connections, true), equipment: array(b.equipment, equipment), cables: array(b.cables, cable) };
 }
 function readEvidence(b: Record<string, unknown>, site: Site): WiringEvidence {
   requireValue(boundedJson(b));
@@ -188,7 +191,7 @@ const wiringContract = (v: unknown): boolean => typeof v === "string" && v.start
 const wiringTitle = (v: unknown): boolean => typeof v === "string" && v.startsWith("Wiring evidence");
 
 // Unrelated site documents are ignored; documents claiming to be wiring evidence are never silently substituted.
-function readDocument(v: unknown, site: Site): Candidate | null | false {
+async function readDocument(v: unknown, site: Site): Promise<Candidate | null | false> {
   if (!record(v)) return false;
   let claimsEvidence = wiringTitle(v.title);
   try {
@@ -196,10 +199,23 @@ function readDocument(v: unknown, site: Site): Candidate | null | false {
     if (!record(body)) return claimsEvidence ? false : null;
     claimsEvidence = claimsEvidence || wiringContract(body.contract);
     if (body.contract !== CONTRACT) return claimsEvidence ? false : null;
-    return publication(v, body, site);
+    const candidate = publication(v, body, site);
+    requireValue(await evidenceDocumentId(v.body as string) === (v.id as string).toLowerCase());
+    return candidate;
   } catch {
     return claimsEvidence ? false : null;
   }
+}
+// Match the producer's content UUID byte-for-byte; graph alignment alone cannot detect a patched body.
+export async function evidenceDocumentId(body: string): Promise<string> {
+  const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const content = hex(await digest(body));
+  const suffix = (await digest(`exowatt-wiring/v1/evidence/${content}`)).slice(0, 10);
+  suffix[0] = 0x70 | (suffix[0] & 0x0f);
+  suffix[2] = 0x80 | (suffix[2] & 0x3f);
+  const id = `01a13cdbcc00${hex(suffix)}`;
+  return `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`;
 }
 function checkedCall(call: Call): Call {
   return async (method, path, body) => {
@@ -226,11 +242,12 @@ function readError(v: unknown): string {
 export async function loadEvidence(site: Site, call: Call): Promise<EvidenceLoad> {
   try {
     requireValue(text(site.id, 256) && text(site.code, 256));
+    if (!globalThis.crypto?.subtle) throw new Error("Secure WebCrypto is required to verify evidence; use HTTPS or loopback.");
     const page = await listPages<unknown>(checkedCall(call), "/api/v1/documents", { entity_type: "site", entity_id: site.id }, MAX_PAGES);
     let latest: Candidate | null = null;
     let rejected = 0;
     for (const item of page.items) {
-      const candidate = readDocument(item, site);
+      const candidate = await readDocument(item, site);
       if (candidate === false) rejected++;
       else if (candidate && newer(candidate, latest)) latest = candidate;
     }

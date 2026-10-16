@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll, afterAll, vi } from "vitest";
+import { contentId, installCrypto } from "./__tests__/evidenceId";
+beforeAll(installCrypto);
+afterAll(() => vi.unstubAllGlobals());
 import type { Call } from "../../omega/osRest";
 import type { RawConnection } from "./data";
 import { evidenceAlignment, loadEvidence, type WiringEvidence, type WiringVariant } from "./evidence";
@@ -20,16 +23,17 @@ function evidence(variant: WiringVariant = "bench"): WiringEvidence {
     },
     network: { connections: 29, endpoints: 17, rings: 3, note: "Offline topology; not live reachability" },
     bom: {
-      note: "Illustrative design roll-up; not procurement",
+      note: "Illustrative design roll-up; not procurement", unspecified_connections: 0,
       equipment: [{ type: "p3_module", label: "P3 module", count: 12, source_status: "illustrative" }],
-      cables: [{ spec_id: "spec:cu-eth", description: "Copper Ethernet", plane: "network", count: 3, length_m: 83, length_unknown: 0, spec_status: "unresolved" }],
+      cables: [{ spec_id: "spec:cu-eth", description: "Copper Ethernet", plane: "network", part_number: null, length_source_status: "illustrative", count: 3, length_m: 83, length_unknown: 0, spec_status: "unresolved" }],
     },
   };
 }
 function document(body: unknown = evidence(), n = 1, created_at = "2026-10-16T11:00:00Z") {
+  const raw = JSON.stringify(n === 1 ? body : { ...body as object, test_revision: n });
   return {
-    id: uuid(n), title: "Wiring evidence · X04R1-WIR-BENCH-01 · bench", entity_type: "site",
-    entity_id: SITE.id, blob_id: null, body: JSON.stringify(body), created_at,
+    id: contentId(raw), title: "Wiring evidence · X04R1-WIR-BENCH-01 · bench", entity_type: "site",
+    entity_id: SITE.id, blob_id: null, body: raw, created_at,
   };
 }
 function fake(pages: unknown[] = [{ items: [], next_cursor: null }]) {
@@ -63,7 +67,7 @@ describe("authenticated site-scoped wiring evidence", () => {
   it("returns the full typed summary and server publication metadata", async () => {
     const body = evidence();
     const result = await loadDoc(document(body));
-    expect(result).toEqual({ evidence: { ...body, documentId: uuid(1), publishedAt: "2026-10-16T11:00:00Z" }, error: null, rejected: 0, truncated: false });
+    expect(result).toEqual({ evidence: { ...body, documentId: document(body).id, publishedAt: "2026-10-16T11:00:00Z" }, error: null, rejected: 0, truncated: false });
     expect(result.evidence?.power).toMatchObject({ losses: [{ w: { value: null, source_status: "unresolved" } }] });
   });
 
@@ -79,7 +83,7 @@ describe("authenticated site-scoped wiring evidence", () => {
     const site = { id: "site&id=other#fragment", code: SITE.code };
     const doc = { ...document(), entity_id: site.id };
     const { call, requests } = fake([{ items: [], next_cursor: cursor }, { items: [doc], next_cursor: null }]);
-    expect((await loadEvidence(site, call)).evidence?.documentId).toBe(uuid(1));
+    expect((await loadEvidence(site, call)).evidence?.documentId).toBe(document().id);
     expect(requests).toHaveLength(2);
     for (const request of requests) {
       expect(request.method).toBe("GET");
@@ -99,17 +103,26 @@ describe("authenticated site-scoped wiring evidence", () => {
       { items: [document(evidence(), 9, "2026-10-16T10:59:59Z"), document(set(evidence(), "network.rings", -1), 10, "2026-10-16T12:00:00Z")], next_cursor: "next" },
       { items: [document(evidence(), 1, "2026-10-16T11:00:00Z")], next_cursor: null },
     ]);
-    expect(await loadEvidence(SITE, call)).toMatchObject({ evidence: { documentId: uuid(1) }, rejected: 1, truncated: false });
+    expect(await loadEvidence(SITE, call)).toMatchObject({ evidence: { documentId: document().id }, rejected: 1, truncated: false });
   });
 
   it("breaks equal publication-time ties by id and handles offset timestamps", async () => {
     const { call } = fake([{ items: [document(evidence(), 9, "2026-10-16T13:00:00+02:00"), document(evidence(), 2, "2026-10-16T11:00:00Z")], next_cursor: null }]);
-    expect((await loadEvidence(SITE, call)).evidence?.documentId).toBe(uuid(9));
+    expect((await loadEvidence(SITE, call)).evidence?.documentId).toBe([document(evidence(), 9).id, document(evidence(), 2).id].sort().at(-1));
   });
 
   it("preserves sub-millisecond publication ordering before the id tie-break", async () => {
     const { call } = fake([{ items: [document(evidence(), 9, "2026-10-16T11:00:00.000001Z"), document(evidence(), 2, "2026-10-16T11:00:00.000002Z")], next_cursor: null }]);
-    expect((await loadEvidence(SITE, call)).evidence?.documentId).toBe(uuid(2));
+    expect((await loadEvidence(SITE, call)).evidence?.documentId).toBe(document(evidence(), 2).id);
+  });
+
+  it("rejects a patched body even when its schema and wiring hash still match", async () => {
+    const original = document();
+    const changed = structuredClone(evidence());
+    if (changed.power.available) changed.power.poi_w.value = 99999999;
+    expect(await loadDoc({ ...original, body: JSON.stringify(changed) })).toMatchObject({ evidence: null, rejected: 1 });
+    expect(await loadDoc({ ...original, body: original.body + " " })).toMatchObject({ evidence: null, rejected: 1 });
+    expect(await loadDoc(document(set(evidence(), "power.modules.energised", 0)))).toMatchObject({ evidence: null, rejected: 1 });
   });
 
   it("ignores ordinary documents but counts malformed or unknown-version evidence", async () => {
@@ -130,7 +143,7 @@ describe("authenticated site-scoped wiring evidence", () => {
 
   it("does not report truncation if the tenth page ends the list", async () => {
     const pages = Array.from({ length: 10 }, (_, index) => ({ items: index === 9 ? [document()] : [], next_cursor: index === 9 ? null : `page-${index + 1}` }));
-    expect(await loadEvidence(SITE, fake(pages).call)).toMatchObject({ evidence: { documentId: uuid(1) }, truncated: false });
+    expect(await loadEvidence(SITE, fake(pages).call)).toMatchObject({ evidence: { documentId: document().id }, truncated: false });
   });
 
   it.each([404, 401, 500, 0])("fails gracefully when Call rejects (%s), leaving baseline data independent", async (status) => {
@@ -233,6 +246,7 @@ describe("full frozen contract validation and bounds", () => {
     expect(padding).toBeGreaterThan(0);
     expect(padding).toBeLessThanOrEqual(4096);
     const exact = { ...document(), body: JSON.stringify({ ...body, pad: "x".repeat(padding) }) };
+    exact.id = contentId(exact.body);
     expect(new TextEncoder().encode(exact.body)).toHaveLength(256 * 1024);
     expect(await loadDoc(exact)).toMatchObject({ rejected: 0, evidence: expect.any(Object) });
     const over = { ...exact, body: exact.body.replace('"pad":"x', '"pad":"é') };
@@ -242,7 +256,7 @@ describe("full frozen contract validation and bounds", () => {
 
   it("ignores safe extra keys without returning arbitrary URLs or other extra content", async () => {
     const body = { ...evidence(), future: { note: "future", source_url: "https://evil.example", count: 1 }, power: { ...evidence().power, future: true } };
-    expect((await loadDoc(document(body))).evidence).toEqual({ ...evidence(), documentId: uuid(1), publishedAt: "2026-10-16T11:00:00Z" });
+    expect((await loadDoc(document(body))).evidence).toEqual({ ...evidence(), documentId: document(body).id, publishedAt: "2026-10-16T11:00:00Z" });
   });
 
   it.each([{ extra: Array(1001).fill(null) }, { extra: -1 }, { extra: "x".repeat(4097) }, { extra: { a: { b: { c: { d: { e: { f: { g: { h: { i: 1 } } } } } } } } } }])("rejects unbounded or invalid quantities in unknown fields", async (extra) => {

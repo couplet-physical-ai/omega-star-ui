@@ -46,6 +46,7 @@ export function EvidenceCard({ load, connections, onRecord }: {
         </div>
         <div><FileText size={18} aria-hidden /><h3>Design materials</h3><strong>{count(e.bom.cables.length)} cable specifications</strong>
           <p>{count(e.bom.equipment.length)} equipment types · quantities below</p>
+          {e.bom.unspecified_connections > 0 && <p className="wr-evidence-warning">{count(e.bom.unspecified_connections)} connections have no cable specification and are excluded from cable quantities.</p>}
         </div>
       </div>
       <p className="wr-quiet">{e.power.note} {e.network.note}</p>
@@ -67,7 +68,7 @@ export function EvidenceCard({ load, connections, onRecord }: {
         </table></div>
         <div className="wr-evidence-table"><table className="table" aria-label="Design cable BoM">
           <thead><tr><th>Cable specification</th><th>Plane</th><th>Runs</th><th>Known length</th><th>Spec status</th></tr></thead>
-          <tbody>{e.bom.cables.map((item, i) => <tr key={i}><td>{item.description}<span className="wr-code">{item.spec_id}</span></td><td>{item.plane}</td><td>{count(item.count)}</td><td>{fmtM(item.length_m)}{item.length_unknown > 0 && <span className="wr-code">+ {count(item.length_unknown)} unknown lengths</span>}</td><td>{item.spec_status}</td></tr>)}</tbody>
+          <tbody>{e.bom.cables.map((item, i) => <tr key={i}><td>{item.description}<span className="wr-code">{item.spec_id}{item.part_number ? ` · ${item.part_number}` : ""}</span></td><td>{item.plane}</td><td>{count(item.count)}</td><td>{fmtM(item.length_m)}<span className="wr-code">{item.length_source_status}</span>{item.length_unknown > 0 && <span className="wr-code">+ {count(item.length_unknown)} unknown lengths</span>}</td><td>{item.spec_status}</td></tr>)}</tbody>
         </table></div>
       </details>
       <div className="wr-evidence-source">
