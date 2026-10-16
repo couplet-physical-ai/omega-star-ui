@@ -54,7 +54,7 @@
   function labelOf(el) {
     if (el.id) {
       try {
-        var l = el.ownerDocument.querySelector('label[for="' + el.id.replace(/"/g, '\\"') + '"]');
+        var l = el.ownerDocument.querySelector('label[for="' + el.id.replace(/["\\]/g, "\\$&") + '"]');
         if (l) return l.textContent || "";
       } catch (e) {}
     }
