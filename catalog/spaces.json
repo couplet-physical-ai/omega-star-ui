@@ -350,6 +350,9 @@
           "kind": "emu.twin"
         },
         {
+          "kind": "exodyne.scenes"
+        },
+        {
           "kind": "web",
           "params": {
             "url": "http://localhost:5173/"
@@ -522,6 +525,9 @@
             "doc": "dodo-board"
           },
           "title": "Dodo board"
+        },
+        {
+          "kind": "exodyne.scenes"
         },
         {
           "kind": "web",

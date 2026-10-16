@@ -25,6 +25,12 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
 editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
 
+**ExoDyne scenes** in Deployment and Simulations reviews the canvas one scene at a
+time using existing shell cards, video/evidence and native serial timeline tabs.
+It preserves person SSO and reads the existing local review adapter in development;
+packaged/hosted media transport stays explicitly pending. See
+[`docs/scene-review.md`](docs/scene-review.md) for scope, transport and validation.
+
 ## What it does
 
 - **Spaces** with a name, icon and colour the whole window wears. Ctrl+Alt+← / → or the chips at
