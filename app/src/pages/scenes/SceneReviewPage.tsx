@@ -5,6 +5,7 @@ import type { PageProps } from "../types";
 import { EntityChip, EntityNav, Fields, Section } from "../entity/parts";
 import { isEntityType } from "../entity/kinds";
 import { classLabel, useScenes, type Scene, type SceneMedia } from "./evidence";
+import type { OsError } from "../../omega/data";
 import { MediaPlayer } from "./MediaPlayer";
 import { NativeSurvey } from "./NativeSurvey";
 import "../entity/entity.css";
@@ -21,37 +22,79 @@ export default function SceneReviewPage(props: PageProps) {
 function Review({ tab, setParams, setTitle, open, visible }: PageProps) {
   const { scenes, invalid, more, loaded, error } = useScenes();
   const params = tab.page.params ?? {};
-  const index = Math.max(0, scenes.findIndex((s) => s.id === params.scene));
-  const scene = scenes[index];
+  const selection = selectStory(scenes, params.story, params.scene);
+  const { scene } = selection;
   const title = scene ? `ExoDyne · ${scene.title}` : "ExoDyne scenes";
   useEffect(() => setTitle(title), [title, setTitle]);
   const nav = useMemo(() => ({ open: (type: string, id: string) => open({ kind: "os.entity", params: { type, id } }), openUrl: () => {} }), [open]);
-  const pick = (id: string) => setParams({ scene: id });
+  const pick = (next: Scene) => setParams({ story: next.story.id, scene: next.id });
+  const pickStory = (id: string) => {
+    const first = scenes.find((s) => s.story.id === id);
+    if (first) pick(first);
+  };
   return <EntityNav.Provider value={nav}>
     <div className="toolbar"><span className="title">ExoDyne scenes</span><span className="spacer" />
-      {scene && <span className="muted">{scene.story.title}</span>}</div>
-    {error && <div className="page-pad"><div className="card scene-warning" role="status"><b>Scene documents unavailable</b><p>{error.message}</p>{error.hint && <p className="muted">{error.hint}</p>}</div></div>}
-    {!loaded && !error && <div className="page-pad"><GateSkeleton rows={4} /></div>}
-    {loaded && scenes.length === 0 && <Empty invalid={invalid} />}
-    {scene && <div className="scene-layout">
+      <StoryPicker selection={selection} pick={pickStory} /></div>
+    <SceneStatus error={error} loaded={loaded} total={scenes.length} selected={!!scene} invalid={invalid} more={more} />
+    <SceneLayout selection={selection} pick={pick} visible={visible} invalid={invalid} more={more} />
+  </EntityNav.Provider>;
+}
+
+function selectStory(scenes: Scene[], requestedStory?: string, selectedScene?: string) {
+  const stories = Array.from(new Map(scenes.map((s) => [s.story.id, s.story])).values());
+  const storyId = requestedStory || scenes.find((s) => s.id === selectedScene)?.story.id || stories[0]?.id;
+  const storyScenes = scenes.filter((s) => s.story.id === storyId);
+  const index = Math.max(0, storyScenes.findIndex((s) => s.id === selectedScene));
+  return { stories, storyId, storyScenes, index, scene: storyScenes[index] };
+}
+
+type StorySelection = ReturnType<typeof selectStory>;
+
+function StoryPicker({ selection: { stories, storyId, scene }, pick }: { selection: StorySelection; pick: (id: string) => void }) {
+  if (!stories.length) return null;
+  return <><span className="muted">Story</span>
+    <select className="field" aria-label="Story" value={storyId} onChange={(e) => pick(e.target.value)}>
+      {!scene && <option value={storyId} disabled>Unavailable story</option>}
+      {stories.map((story) => <option key={story.id} value={story.id}>{story.title}</option>)}
+    </select>
+  </>;
+}
+
+function SceneStatus({ error, loaded, total, selected, invalid, more }: {
+  error: OsError | null; loaded: boolean; total: number; selected: boolean; invalid: number; more: boolean;
+}) {
+  if (error) return <div className="page-pad"><div className="card scene-warning" role="status"><b>Scene documents unavailable</b><p>{error.message}</p>{error.hint && <p className="muted">{error.hint}</p>}</div></div>;
+  if (!loaded) return <div className="page-pad"><GateSkeleton rows={4} /></div>;
+  if (total === 0) return <Empty invalid={invalid} />;
+  if (selected) return null;
+  return <div className="page-pad"><div className="card scene-empty" role="status">
+    <h2>Story unavailable</h2><p>No scenes for the selected story are available in the loaded documents. Choose another story.</p>
+    {more && <p className="muted">Only the newest 200 scene documents are loaded.</p>}
+  </div></div>;
+}
+
+function SceneLayout({ selection: { scene, index, storyScenes }, pick, visible, invalid, more }: {
+  selection: StorySelection; pick: (scene: Scene) => void; visible: boolean; invalid: number; more: boolean;
+}) {
+  if (!scene) return null;
+  return <div className="scene-layout">
       <nav className="scene-list" aria-label="Scenes">
-        {scenes.map((s, i) => <button className={`btn ghost${i === index ? " on" : ""}`} key={s.id}
-          aria-current={i === index ? "step" : undefined} onClick={() => pick(s.id)}><small>{String(s.order).padStart(2, "0")}</small>{s.title}</button>)}
+        {storyScenes.map((s, i) => <button className={`btn ghost${i === index ? " on" : ""}`} key={s.id}
+          aria-current={i === index ? "step" : undefined} onClick={() => pick(s)}><small>{String(s.order).padStart(2, "0")}</small>{s.title}</button>)}
       </nav>
       <div className="scene-body">
-        <div className="scene-heading"><div className="eyebrow">Scene {index + 1} / {scenes.length}</div><h1>{scene.title}</h1></div>
+        <div className="scene-heading"><div className="eyebrow">Scene {index + 1} / {storyScenes.length}</div><h1>{scene.title}</h1></div>
         <Clips key={scene.documentId} scene={scene} visible={visible} />
-        {scene.entities.length > 0 && <Linked scene={scene} visible={visible} />}
+        {scene.entities.length > 0 && <Linked key={scene.documentId} scene={scene} visible={visible} />}
         <div className="scene-pager">
-          <button className="btn" disabled={index === 0} onClick={() => pick(scenes[index - 1].id)}><ArrowLeft size={14} /> Previous scene</button>
-          <button className="btn" disabled={index === scenes.length - 1} onClick={() => pick(scenes[index + 1].id)}>Next scene <ArrowRight size={14} /></button>
+          <button className="btn" disabled={index === 0} onClick={() => pick(storyScenes[index - 1])}><ArrowLeft size={14} /> Previous scene</button>
+          <button className="btn" disabled={index === storyScenes.length - 1} onClick={() => pick(storyScenes[index + 1])}>Next scene <ArrowRight size={14} /></button>
         </div>
         <p className="muted scene-note">Omegastar document {scene.documentId}{scene.updatedAt ? ` · updated ${stamp(scene.updatedAt)}` : ""}.{" "}
           {scene.story.source}{invalid > 0 ? ` ${invalid} scene document${invalid === 1 ? " was" : "s were"} not readable and are not shown.` : ""}
           {more ? " Showing the newest 200 scene documents." : ""}</p>
       </div>
-    </div>}
-  </EntityNav.Provider>;
+    </div>;
 }
 
 function Empty({ invalid }: { invalid: number }) {

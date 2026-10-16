@@ -4,12 +4,20 @@ Open **ExoDyne scenes** (page kind `exodyne.scenes`) from Deployment or Simulati
 page palette. Everything on the page is read from Omegastar; the client holds no scene list,
 clip, pinned id or local adapter.
 
+Use **Story** to choose a sequence. Its scene list, position count and Previous/Next buttons stay within that
+story, even when other stories have the same scene numbers. Switching stories opens its first available scene
+and unmounts the previous scene's media. The tab remembers both the story and scene.
+
+A scene-only deep link selects that scene's story; an explicit `story` parameter takes priority. With neither,
+the first available story is selected. An unavailable story is stated explicitly and offers the available
+stories, without playing another sequence. An unavailable scene within a known story opens its first scene.
+
 ## Where the data comes from
 
 - **Scenes:** `GET /api/v1/documents?kind=scene-evidence`. One document per scene, schema
   `exowatt.scene-evidence/1`: the scene's id, title and order, its recorded clips (blob id,
   SHA-256, size, content type, label, classification, provenance) and linked records. The page
-  lists them in story order; a scene uploaded twice shows its newest document; a document that is
+  lists each selected story's scenes in order; a scene uploaded twice shows its newest document; a document that is
   not a valid scene is counted ("not readable"), never shown.
 - **Clips:** the blob of each clip. The hosted `/app/` streams `/api/v1/blobs/{id}/content` with
   the session cookie; `npm run dev:web` streams `/os-api/blobs/{id}/content` through the Vite proxy
