@@ -7,6 +7,7 @@ import { NativeSurvey } from "./NativeSurvey";
 import { loadSurveyFile } from "./surveyArtifact";
 import { SITE, surveyBlob, surveyDocs, uuid } from "./testScenes";
 import { scenesTools } from "./tools";
+import { eventRow, vehicleRow } from "./nativeVehicles.test";
 
 vi.mock("./surveyArtifact", () => ({ loadSurveyFile: vi.fn() }));
 const lidarBody = JSON.parse(surveyDocs[0].body);
@@ -49,6 +50,25 @@ describe("site vehicles and survey evidence", () => {
     await screen.findByRole("img", { name: /LiDAR XY plan view/ });
     expect(screen.getByRole("link", { name: "Download verified CSV" }).getAttribute("href")).toBe("blob:lidar");
     expect(fake.calls.every((call) => call.method === "GET")).toBe(true);
+  });
+
+  it("shows Omegastar's own vehicle status beside the recorded timeline", async () => {
+    const base = fake.onQuery;
+    fake.onQuery = (path, query) => {
+      if (path === "/vehicles") return { items: [vehicleRow(1, "in_use")], next_cursor: null };
+      if (path === "/vehicle-events") return { items: [eventRow(1, 1, "in_use", "2026-10-15T22:37:02Z")], next_cursor: null };
+      return base(path, query);
+    };
+    render(<NativeSurvey site={site} visible />);
+    expect((await screen.findByLabelText("Omegastar status of X04R1-VEH-1")).textContent).toBe("In use");
+    expect(screen.getByText(/not a physical fleet or telemetry feed/)).toBeTruthy();
+    await screen.findByLabelText("Survey recording: dexi-5-sim camera");
+    expect(fake.calls.every((call) => call.method === "GET")).toBe(true);
+  });
+
+  it("says when the server has no vehicle records instead of showing an empty fleet", async () => {
+    render(<NativeSurvey site={site} visible />);
+    expect(await screen.findByText(/has no vehicle records yet/)).toBeTruthy();
   });
 
   it("resets recorded vehicle time when retrying a failed video", async () => {
@@ -103,7 +123,8 @@ describe("site vehicles and survey evidence", () => {
     await screen.findByLabelText("Survey recording: dexi-5-sim camera");
     fake.onQuery = () => { throw new Error("Network unavailable"); };
     fireEvent.click(screen.getByRole("button", { name: "Refresh survey data" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Network unavailable"));
+    await waitFor(() => expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+      "Vehicle records unavailable: Network unavailable", "Survey documents unavailable: Network unavailable"]));
     expect(screen.queryByLabelText("Survey recording: dexi-5-sim camera")).toBeNull();
   });
 

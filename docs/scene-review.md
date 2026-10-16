@@ -48,6 +48,14 @@ required; missing or corrupt usage is Unknown. Opening or playing a survey never
 vehicle, changes inventory serial status, or claims that a physical aircraft is in use. This is
 why the panel is not a second editable fleet ledger.
 
+**Omegastar vehicle status, when the server has it.** Above the recordings, the panel lists the
+site's vehicles from Omegastar's own records (`GET /vehicles?site_id=` and `/vehicle-events`,
+omega-star proposal 0007): current status (Available / In use / Retired), since when, and recent
+events. The panel only reads these; the reviewed `orb-omegastar vehicle-usage` producer writes them.
+Simulated vehicles (`attrs.simulated`) are labelled as replayed from the recorded survey, not a
+physical fleet. A server without the routes (404) shows "no vehicle records yet" and keeps the
+recorded timeline below; other failures are shown as errors, never as an empty fleet.
+
 **LiDAR is loaded on request.** Load LiDAR preview reads at most 64 MiB, verifies declared size and
 SHA-256, and shows a bounded representative XY point sample with height colors, point/invalid-row
 counts, time range and coordinate extents. The parser yields while reading large CSVs. Its CSV
