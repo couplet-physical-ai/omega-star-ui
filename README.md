@@ -94,6 +94,15 @@ it live. See [`docs/web.md`](docs/web.md) › Commissioning on the web.
   one-sentence summary, a bundled diagram (a unit's runs fold into the unit) with plane tabs, the
   runs grouped by unit and the cable to buy. Caveats (simulated, illustrative lengths, specs waiting
   on electrical design) are said once. Without Omegastar it shows a capture of two simulated sites.
+- **Transit** (Deployment, pinned there; the P3 Transit app in Deployment and Continued Ops): every truck
+  carrying P3s from Omegastar's fleet board (`GET /tracking/shipments`), live (planned and in transit by
+  default; filter by status and scenario). Each row has the bill of lading, truck, destination, ETA (UTC
+  and relative), how the ETA was found (GPS pace, GPS speed, or "Plan · no GPS"), late or early against the
+  plan, progress, km to go, the last fix's age and the units on board. A shipment opens its trail on a plain
+  SVG plot (origin, fixes, last position and heading, destination and geofence; no map tiles), the ETA
+  panel, the units (to their journey or Unit page) and the fixes. Simulated trips are labelled with their
+  scenario and their times are sim time, never compared with this clock. The P3 journey's In transit card
+  shows the same tracking. See [`../docs/guides/transit-tracking.md`](../docs/guides/transit-tracking.md).
 - **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
   requests (sample data) and says so.
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.

@@ -313,6 +313,7 @@ describe("web page links", () => {
   it("opens an allowed page with its own switches only", () => {
     expect(webPageLink({ search: "?open=deploy.commission&camera=1" })).toEqual(commission);
     expect(webPageLink({ search: "?open=deploy.sites&camera=1" })).toEqual({ kind: "page", page: { kind: "deploy.sites" } });
+    expect(webPageLink({ search: "?open=deploy.transit&shipment=x" })).toEqual({ kind: "page", page: { kind: "deploy.transit" } });
     expect(webPageLink({ search: "?open=orb.studio" })).toBeNull();
     expect(webPageLink({ search: "?open=toString" })).toBeNull();
     expect(webPageLink({ search: "" })).toBeNull();

@@ -1,0 +1,100 @@
+/* Transit (deploy.transit) and the journey's tracking block. Theme variables only, so light and
+   dark both hold; numbers in tabular figures, codes small and mono. */
+
+.page.tr { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.tr > .toolbar { flex: none; }
+.tr > .os-gate, .tr > .os-gate-card { flex: 1 1 0; min-height: 0; height: auto; }
+.tr .tr-ico { color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); flex: none; }
+.tr-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.tr-pad { max-width: 1320px; display: flex; flex-direction: column; gap: var(--s-4); }
+.tr-pad > .page-head { margin-bottom: 0; }
+.tr-tool-note { font-size: var(--fs-xs); white-space: nowrap; }
+.tr-note { margin: 0; font-size: var(--fs-sm); }
+
+.tr-seg {
+  display: inline-flex; gap: 2px; padding: 2px; margin-left: var(--s-2); flex: none;
+  border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--panel-2);
+}
+.tr-seg .btn { height: 22px; padding: 0 10px; font-size: var(--fs-sm); color: var(--ink-2); border-radius: var(--r-sm); }
+.tr-seg .btn:hover { color: var(--ink); }
+.tr-seg .btn.on { background: var(--elev); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line-2), var(--shadow-xs); }
+.tr-select { height: 26px; margin-left: var(--s-2); max-width: 220px; font-size: var(--fs-sm); }
+
+.tr-summary { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; font-size: var(--fs-sm); color: var(--ink-2); }
+.tr-summary b { color: var(--ink); font-size: var(--fs-md); margin-right: 3px; }
+.tr-summary .bad, .tr-summary .bad b { color: var(--bad); }
+.tr-summary .warn, .tr-summary .warn b { color: var(--warn); }
+.tr-empty { padding: var(--s-6) 0; }
+
+.tr-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
+.tr-table td { vertical-align: top; font-size: var(--fs-sm); }
+.tr-table .mono.muted, .tr-table div.muted { font-size: 11px; }
+.tr-row.sim td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--warn) 60%, transparent); }
+.tr-link { border: 0; background: none; padding: 0; color: var(--accent-text, var(--accent)); font-weight: 600; text-align: left; cursor: pointer; }
+.tr-link:hover { text-decoration: underline; }
+.tr-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.tr-tags .pill, .tr-sim, .tr-scenario { height: 18px; font-size: 11px; padding: 0 6px; }
+.tr-units { display: flex; flex-wrap: wrap; gap: 4px; }
+.tr-eta { display: inline-grid; gap: 1px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-eta .muted { font-size: var(--fs-xs); }
+
+.tr-badge {
+  display: inline-block; padding: 1px 7px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap;
+  border: 1px dashed var(--line-2); color: var(--ink-2); background: var(--panel-2);
+}
+.tr-badge.gps { border-style: solid; }
+.tr-badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 8%, var(--panel)); }
+.tr-badge.info { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, transparent); background: color-mix(in srgb, var(--info) 8%, var(--panel)); }
+.tr-badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 8%, var(--panel)); }
+.tr-badge.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); background: color-mix(in srgb, var(--bad) 8%, var(--panel)); }
+.tr-late { font-size: var(--fs-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tr-late.ok { color: var(--ok); }
+.tr-late.warn { color: var(--warn); }
+.tr-late.bad { color: var(--bad); font-weight: 600; }
+
+.tr-progress { position: relative; display: inline-flex; align-items: center; width: 100px; height: 8px; border-radius: 4px; background: var(--line); }
+.tr-progress i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.tr-progress b { position: absolute; left: calc(100% + 6px); font-size: var(--fs-xs); font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tr-table .tr-progress { margin-right: 34px; }
+
+/* one shipment */
+.tr-detail { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+@container (max-width: 900px) { .tr-detail { grid-template-columns: minmax(0, 1fr); } }
+.tr-eta-panel { display: grid; gap: var(--s-3); }
+.tr-eta-panel .tr-progress { width: calc(100% - 40px); }
+.tr-eta-big { display: grid; gap: 6px; }
+.tr-eta-big .tr-eta > span:first-child { font-size: var(--fs-xl, 20px); font-weight: 700; letter-spacing: -0.01em; }
+.tr-hint { margin: 0; font-size: var(--fs-xs); }
+.tr-kv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; }
+.tr-kv dt { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); font-weight: 700; }
+.tr-kv dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tr-acts { white-space: nowrap; text-align: right; }
+
+.tr-map { margin: 0; display: grid; gap: 6px; }
+.tr-map svg { width: 100%; height: auto; display: block; }
+.tr-map-bg { fill: var(--panel-2); stroke: var(--line); }
+.tr-fence { fill: color-mix(in srgb, var(--ok) 12%, transparent); stroke: var(--ok); stroke-dasharray: 4 3; }
+.tr-togo { stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.tr-trail { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.tr-fix { fill: var(--accent); opacity: 0.55; }
+.tr-origin { fill: var(--panel); stroke: var(--ink-2); stroke-width: 2; }
+.tr-dest path { fill: var(--ok); stroke: var(--panel); stroke-width: 1.5; }
+.tr-dest text, .tr-north, .tr-scale text { font-size: 11px; fill: var(--ink-2); font-family: var(--mono); }
+.tr-last circle { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.tr-last .tr-last-halo { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: none; }
+.tr-last path { fill: var(--accent); }
+.tr-scale path { fill: none; stroke: var(--ink-2); stroke-width: 1.5; }
+.tr-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-xs); }
+.tr-key { display: inline-block; width: 10px; height: 10px; margin-right: 3px; vertical-align: -1px; border-radius: 2px; }
+.tr-key.origin { border: 2px solid var(--ink-2); }
+.tr-key.trail { height: 3px; vertical-align: 2px; background: var(--accent); }
+.tr-key.last { border-radius: 50%; background: var(--accent); }
+.tr-key.dest { border-radius: 50% 50% 50% 0; background: var(--ok); transform: rotate(-45deg); }
+.tr-key.togo { height: 0; border-top: 2px dashed var(--ink-3); vertical-align: 3px; }
+
+/* the journey's in-transit card */
+.jr-track { display: grid; gap: 8px; width: 100%; }
+.jr-track-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.jr-track-head .tr-eta { display: inline-flex; gap: 6px; }
+.jr-track .tr-progress { width: 160px; }
+.jr-track-none { margin: 0; width: 100%; }

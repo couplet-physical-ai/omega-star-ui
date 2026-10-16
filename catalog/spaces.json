@@ -332,7 +332,8 @@
       "color": "blue",
       "pinned": [
         "space.home",
-        "deploy.commission"
+        "deploy.commission",
+        "deploy.transit"
       ],
       "bookmarks": [
         {
@@ -340,6 +341,9 @@
         },
         {
           "kind": "deploy.commission"
+        },
+        {
+          "kind": "deploy.transit"
         },
         {
           "kind": "deploy.sites"

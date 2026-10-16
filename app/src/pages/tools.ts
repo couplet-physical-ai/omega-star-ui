@@ -26,6 +26,7 @@ import { glanceTools } from "./glance/tools";
 import { changewatchTools } from "./changewatch/tools";
 import { journeyTools } from "./entity/journeyTools";
 import { unitTools } from "./unit/tools";
+import { transitTools } from "./transit/tools";
 import { scenesTools } from "./scenes/tools";
 import { timelineTools } from "./deploy/tools";
 import { commissionTools, sitesTools } from "./commission/tools";
@@ -55,6 +56,7 @@ export const pageTools: PageTool[] = [
   ...changewatchTools,
   ...journeyTools,
   ...unitTools,
+  ...transitTools,
   ...scenesTools,
 ].filter((t) => !t.kinds.some(isHiddenKind)); // the web build's hidden pages offer no tools
 

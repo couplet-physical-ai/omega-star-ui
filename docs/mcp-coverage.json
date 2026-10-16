@@ -403,6 +403,16 @@
     },
     {
       "area": "Pages",
+      "capability": "Transit (deploy.transit): P3 shipments on the road, GPS trail, ETA and how it was found",
+      "tools": [
+        "transit_list",
+        "transit_get",
+        "transit_open"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
       "capability": "Omegastar reads beyond a page (any /api/v1 GET)",
       "tools": [
         "omegastar_query"
@@ -906,6 +916,11 @@
     ],
     "deploy.connections": [
       "connections_list"
+    ],
+    "deploy.transit": [
+      "transit_list",
+      "transit_get",
+      "transit_open"
     ],
     "app": [
       "embed_info",

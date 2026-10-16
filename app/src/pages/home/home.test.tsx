@@ -239,6 +239,16 @@ describe("SpaceHome", () => {
     expect(p.open).toHaveBeenCalledWith({ kind: "deploy.commission" });
   });
 
+  it("opens P3 Transit, built into Omega Star, as the Transit page", async () => {
+    const { default: SpaceHome } = await import("./SpaceHome");
+    const p = props({ id: "deployment", name: "Deployment & Commissioning", color: "blue", lifecycle: "03" });
+    render(<SpaceHome {...p} />);
+    const tile = await screen.findByRole("button", { name: /P3 Transit/ });
+    expect(tile.textContent).toContain("Omega Star");
+    fireEvent.click(tile);
+    expect(p.open).toHaveBeenCalledWith({ kind: "deploy.transit" });
+  });
+
   it("Simulations: machines with their heartbeat status, and milestones", async () => {
     const fresh = new Date(Date.now() - 2 * 60_000).toISOString();
     signedIn({

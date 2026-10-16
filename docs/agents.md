@@ -305,6 +305,17 @@ demo capture; the result says `mode`).
 |---|---|---|
 | `connections_list {site?, class?, status?, limit?}` | no | a site's runs (from/to code and port, class, status, `lengthM`, `sourceStatus`, cable or "spec pending (electrical design)", scenario, simulated), the summary by class and status, and the site BOM |
 
+### Transit tools
+
+From `app/src/pages/transit/tools.ts`, from the same reads as the page (`GET /tracking/shipments` and
+`GET /shipments/{id}/tracking`, live from Omegastar; signed out, they refuse rather than guess).
+
+| Tool | Acts | Does |
+|---|---|---|
+| `transit_list {status?, scenario?, reference?}` | no | the fleet board (default live: planned + in_transit): per shipment the BOL, truck, destination, ETA and `eta_method` with `eta_from` in words (`planned` = no usable GPS), late/early against the plan, km to go, progress, last fix, units, scenario, simulated |
+| `transit_get {shipment, trail?}` | no | one shipment's tracking with its trail (newest `trail` fixes, oldest first) and the same summary |
+| `transit_open {shipment?, tab?, space?}` | yes | shows the Transit page on a shipment, or the fleet board |
+
 ### Inventory, Purchase orders and Inbound tools
 
 From `app/src/pages/sheets/` (`inventoryTools.ts`, `ordersTools.ts`, `inboundTools.ts`).
@@ -457,6 +468,7 @@ agent.
 | Pages | Scene review (exodyne.scenes): the evidence manifest | `scenes_evidence` | covered |
 | Pages | Site surveys (os.entity, exodyne.scenes): video/LiDAR metadata and modeled recorded vehicle use at capture-relative seconds; never live fleet status | `survey_evidence` (`site`, optional `seconds`) | covered |
 | Pages | Wiring & cables (deploy.connections): a site's cable runs and BOM | `connections_list` | covered |
+| Pages | Transit (deploy.transit): P3 shipments on the road, GPS trail, ETA and how it was found | `transit_list`, `transit_get`, `transit_open` | covered |
 | Pages | Omegastar reads beyond a page (any /api/v1 GET) | `omegastar_query` | covered |
 | Shell | Palette and keyboard commands (Settings, the field, ⌘K, the agent pane, the driver timeline, new chat, Escape) | `omega_commands`, `omega_command_run` | covered |
 | Shell | Who is driving: drivers and their steps | `omega_driver_status` | covered |

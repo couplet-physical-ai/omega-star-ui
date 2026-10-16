@@ -50,7 +50,7 @@ function parseCanvas(raw: string): DeepLink | null {
 }
 
 /** Pages a link may open by kind (`omegastar://page/{kind}`, `/app/?open={kind}`), with the switches each takes. */
-const WEB_PAGES: Record<string, readonly string[]> = { "deploy.commission": ["camera"], "deploy.sites": [], "exodyne.glance": [] };
+const WEB_PAGES: Record<string, readonly string[]> = { "deploy.commission": ["camera"], "deploy.sites": [], "deploy.transit": [], "exodyne.glance": [] };
 
 /** One of WEB_PAGES with only its own switches (each "1"), or null. */
 function pageLink(kind: string, q: URLSearchParams): DeepLink | null {
