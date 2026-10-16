@@ -3,7 +3,9 @@
 
 import { useMemo } from "react";
 import { useQuery } from "../../omega/data";
-import { EntityChip, Section, StatusPill } from "./parts";
+import { TrackingBlock } from "../transit/TrackingBlock";
+import type { ShipmentTracking } from "../transit/model";
+import { EntityChip, Section, StatusPill, useEntityNav } from "./parts";
 import {
   BomSection, crewText, DeploymentSection, dur, PeopleSection, span, TestsSection, TimelineSection, utc,
   type BomLine, type CrewMember, type Deployment, type JourneyMove, type JourneyTest, type JourneyWorker, type TimelineEvent,
@@ -68,7 +70,8 @@ export interface Journey {
   journey_status: string;
   status_since: string | null;
   classification: string | null;
-  in_transit: { since: string | null; vehicle: string | null; reference: string | null; source: string } | null;
+  /** `tracking`: the shipment's last fix and ETA (Omegastar #54); absent on older servers. */
+  in_transit: { since: string | null; vehicle: string | null; reference: string | null; source: string; tracking?: ShipmentTracking | null } | null;
   stages: JourneyStage[];
   units: JourneyUnit[];
   steps: JourneyStep[];
@@ -85,7 +88,7 @@ export interface Journey {
 /** Any of these changing can move a stage, so the query refetches on their sync events. */
 export const JOURNEY_TYPES = [
   "serials", "stock_moves", "genealogy_edges", "genealogy_events", "step_executions", "installed_assets", "scans", "lots",
-  "provisionings", "commissionings", "ems_links",
+  "provisionings", "commissionings", "ems_links", "shipments", "vehicle_positions",
 ];
 
 const ROLE_ORDER: Record<string, number> = { subassembly: 0, black_box: 1, lens_panel: 2, p3: 3 };
@@ -115,6 +118,7 @@ export function StageRail({ stages }: { stages: readonly JourneyStage[] }) {
 }
 
 function TransitCard({ j }: { j: Journey }) {
+  const nav = useEntityNav();
   const t = j.in_transit;
   if (!t) return null;
   return (
@@ -124,6 +128,7 @@ function TransitCard({ j }: { j: Journey }) {
       {t.vehicle && <span>· {t.vehicle}</span>}
       {t.reference && <span className="mono">· {t.reference}</span>}
       <span className="muted">· {t.source === "status" ? "status in_transit" : "ship move, not yet on site"}</span>
+      <TrackingBlock t={t.tracking} onOpen={nav.openTransit} />
     </div>
   );
 }

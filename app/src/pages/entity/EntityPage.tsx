@@ -39,6 +39,7 @@ export default function EntityPage(props: PageProps) {
       open: (t: EntityType, i: string) => void openFromPage(spaceId, t, i, open),
       openUrl: (url: string) => open({ kind: "app", params: { url } }),
       openUnit: (serialId: string) => open({ kind: "deploy.unit", params: { serial: serialId } }),
+      openTransit: (shipment: string) => open({ kind: "deploy.transit", params: { shipment } }),
     }),
     [open, spaceId],
   );
