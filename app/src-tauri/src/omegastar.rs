@@ -321,12 +321,21 @@ pub async fn os_query(
     path: String,
     query: Option<Value>,
     max_age_ms: Option<u64>,
+    network_only: Option<bool>,
 ) -> Res<Response> {
-    let body = os
-        .query(&path, query.as_ref(), max_age_ms.map(Duration::from_millis))
-        .await
-        .map_err(err)?;
+    let body = if network_only.unwrap_or(false) {
+        os.query_network(&path, query.as_ref()).await
+    } else {
+        os.query(&path, query.as_ref(), max_age_ms.map(Duration::from_millis)).await
+    }
+    .map_err(err)?;
     Ok(Response::new(body.as_str().to_owned()))
+}
+
+#[tauri::command]
+pub async fn os_survey_media(os: State<'_, Arc<OmegaData>>, document_id: String) -> Res<Response> {
+    let bytes = os.survey_media(&document_id).await.map_err(err)?;
+    Ok(Response::new(bytes.to_vec()))
 }
 
 #[tauri::command]

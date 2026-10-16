@@ -15,6 +15,9 @@ use tokio::sync::OnceCell;
 
 use crate::api::{Api, ApiError};
 
+#[cfg(test)]
+mod network_tests;
+
 pub const DEFAULT_MAX_AGE: Duration = Duration::from_secs(30);
 pub const MAX_ENTRIES: usize = 512;
 pub const MAX_BYTES: usize = 64 << 20;
@@ -165,6 +168,11 @@ impl Queries {
                 other => other,
             },
         }
+    }
+
+    /// A successful fetch is required; cached bodies never stand in after a failed GET.
+    pub async fn get_network(&self, path: &str, query: &[(String, String)]) -> Result<Arc<String>, ApiError> {
+        self.fetch(&cache_key(path, query), path, query).await
     }
 
     /// Mark every entry that depends on one of `types` (a delta's) as needing a fetch.

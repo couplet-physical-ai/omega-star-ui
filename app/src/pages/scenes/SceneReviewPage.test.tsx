@@ -90,6 +90,15 @@ describe("native scene review", () => {
     view.rerender(<SceneReviewPage {...p} visible={false} />);
     expect(signal.aborted).toBe(true);
   });
+  it("offers native survey independently when the local scene adapter is unavailable", async () => {
+    fetcher.mockRejectedValue(new Error("local adapter unavailable"));
+    render(<SceneReviewPage {...props({ scene: "survey" })} />);
+    await screen.findByText("Native survey evidence · actual OmegaStar");
+    await screen.findByText(/Native survey unavailable/);
+    expect(screen.getByText(/other scene media remains pending in this build/)).toBeTruthy();
+    expect(fake.calls.some((call) => call.path === "/documents")).toBe(true);
+    expect(fake.calls.every((call) => call.method === "GET")).toBe(true);
+  });
   it("rejects the hosted SPA's HTML fallback and unsupported manifest schemas", async () => {
     await expect(loadEvidence(new AbortController().signal, vi.fn().mockResolvedValue(new Response("<html></html>", { headers: { "Content-Type": "text/html" } })))).rejects.toThrow(/not a JSON manifest/);
     await expect(loadEvidence(new AbortController().signal, vi.fn().mockResolvedValue(answer({ schema: "other" })))).rejects.toThrow(/unsupported manifest/);

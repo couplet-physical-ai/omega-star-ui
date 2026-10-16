@@ -15,7 +15,7 @@ separate. Each scene has Previous/Next, delivered video choices, source/evidence
 the scoped record or missing proof, owner/status and next acceptance. Refresh
 updates acceptance without replacing the playing video. Polling stops when hidden.
 
-## Two sources
+## Evidence sources
 
 The existing review adapter on devbox `127.0.0.1:8300` owns the evidence manifest
 at `/api/story`. It consumes the live tracker; it owns reconciliation. Its dated
@@ -43,10 +43,30 @@ IPv4), ignoring forwarded headers. Remote requests are refused even when another
 launch mode exposes Vite on all interfaces or Tailscale. The existing SSH relay
 uses a loopback peer. Authenticated remote evidence transport remains follow-up work.
 
-That middleware is **development only**. Packaged desktop and hosted `/app/` show
-explicit media-transport-pending state until the owner supplies an authenticated
-transport. No server route, production deployment, connection config or SSO
-exception is introduced here. The interim review remains
+That middleware is **development only**. Other scene media in packaged desktop
+and hosted `/app/` stays explicitly pending. The survey scene independently reads
+native evidence through the existing person connection, even without a local
+manifest. It discovers bounded site-document pages, GETs both full camera bodies
+and their blob metadata with cache age zero, and binds the exact accepted X04R1
+source, scenario, receipt, logical identity, body SHA and content address.
+
+Hosted survey media uses same-origin `/api/v1/blobs/{validated-id}/content` with
+the existing session cookie. Desktop requests `os_survey_media({documentId})`;
+Rust validates the person, accepted document, blob metadata, bounded bytes and
+content hash before returning binary IPC. JavaScript verifies size/hash again
+and owns a temporary Blob URL. Replacement, hiding, sign-out, expiry, errors and
+unmount revoke it; a late canceled result is also released. Native metadata
+refreshes every 60 seconds and expires after 120 seconds. A failed refresh or
+60-second read deadline removes playable content. Successful refresh preserves
+the active player. No key or bearer token enters this media adapter.
+
+The survey remains `recorded_simulation`: kinematic replay, simulated controls,
+placeholder anchor and no field transform. Publishing evidence does not establish
+native vehicle In use, measured survey accuracy or OS3 completion. Actual hosted
+and packaged playback/seek require a person-session smoke after publication and
+deployment; fixture acceptance does not establish that result. No server route,
+production deployment, connection config or SSO exception is introduced here.
+The interim review remains
 <http://127.0.0.1:18300/story?review=sensor#orb> on the existing Mac tunnel.
 
 ## Reuse and owner coordination

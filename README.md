@@ -27,8 +27,9 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 
 **ExoDyne scenes** in Deployment and Simulations reviews the canvas one scene at a
 time using existing shell cards, video/evidence and native serial timeline tabs.
-It preserves person SSO and reads the existing local review adapter in development;
-packaged/hosted media transport stays explicitly pending. See
+It preserves person SSO, reads the local review adapter in development, and loads
+accepted survey cameras from native site documents through person authentication.
+Other packaged/hosted scene media stays pending. See
 [`docs/scene-review.md`](docs/scene-review.md) for scope, transport and validation.
 
 ## What it does

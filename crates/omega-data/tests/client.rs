@@ -346,6 +346,10 @@ async fn queries_are_cached_deduped_and_invalidated_by_deltas() {
         .unwrap();
     assert_eq!(mock.hits.parts_get.load(Ordering::SeqCst), 4);
 
+    d.query_network("/parts", Some(&q)).await.unwrap();
+    assert_eq!(mock.hits.parts_get.load(Ordering::SeqCst), 5);
+    assert!(d.query_network("https://elsewhere.example/x", None).await.is_err());
+
     let e = d.query("/nope", None, None).await.unwrap_err();
     assert_eq!(e.status, 404);
     assert!(d

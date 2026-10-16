@@ -5,6 +5,7 @@ import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
 import type { PageProps } from "../types";
 import { Fields, Section, StatusPill } from "../entity/parts";
 import { assetUrl, isMain, SCENE_ORDER, scopedUnits, useEvidence, type Evidence, type Scene } from "./evidence";
+import { NativeSurvey } from "./NativeSurvey";
 import "../entity/entity.css";
 import "./scenes.css";
 
@@ -38,7 +39,9 @@ function Review({ tab, setParams, setTitle, open, visible }: PageProps) {
       </nav>
       <div className="scene-body">
         <div className="scene-heading"><div className="eyebrow">Scene {index + 1} / {scenes.length} · canvas review</div><h1>{title}</h1></div>
-        {evidence.error && <div className="card scene-warning" role="status"><b>Current evidence unavailable</b><p>{evidence.error}</p><p>Retained evidence, if any, remains dated. No current acceptance or hosted integration is inferred.</p></div>}
+        {evidence.error && scenes[index].id !== "survey" && <div className="card scene-warning" role="status"><b>Current evidence unavailable</b><p>{evidence.error}</p><p>Retained evidence, if any, remains dated. No current acceptance or hosted integration is inferred.</p></div>}
+        {scenes[index].id === "survey" && <NativeSurvey visible={visible} />}
+        {evidence.error && scenes[index].id === "survey" && <p className="muted">The local scene adapter is unavailable. Native survey documents above use the existing OmegaStar person session; other scene media remains pending in this build.</p>}
         {!evidence.data && !evidence.error && <p className="muted">Reading the existing scene adapter…</p>}
         {evidence.data && scene && <SceneBody scene={scene} evidence={evidence.data} failed={!!evidence.error}
           serial={params.serial} setSerial={(serial) => setParams({ serial })} open={open} visible={visible} />}

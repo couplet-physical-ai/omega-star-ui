@@ -577,6 +577,7 @@ pub fn run() {
             omegastar::os_sign_out,
             omegastar::os_mirror,
             omegastar::os_query,
+            omegastar::os_survey_media,
             omegastar::os_write,
             omegastar::os_sync_now,
             omegastar::os_sign_in_cancel,
