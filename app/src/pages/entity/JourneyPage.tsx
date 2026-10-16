@@ -27,7 +27,9 @@ export default function JourneyPage(props: PageProps) {
     () => ({ open: (t: EntityType, i: string) => void openFromPage(spaceId, t, i, open), openUrl: (url: string) => open({ kind: "app", params: { url } }) }),
     [open, spaceId],
   );
-  useEffect(() => setTitle(serial ? `Journey · ${serial}` : "P3 journey"), [serial, setTitle]);
+  useEffect(() => {
+    setTitle(serial ? `Journey · ${serial}` : "P3 journey");
+  }, [serial, setTitle]);
   return (
     <div className="page ent-page">
       <EntityNav.Provider value={nav}>
