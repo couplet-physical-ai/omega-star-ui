@@ -27,8 +27,10 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 
 **ExoDyne scenes** in Deployment and Simulations lists the scenes Omegastar holds as
 `scene-evidence` documents and plays their recorded clips (blobs) with the signed-in
-person's session; a scene's linked site also shows that site's survey recordings. With
-nothing uploaded it says so. See [`docs/scene-review.md`](docs/scene-review.md).
+person's session. Site records and scene-linked sites show **Vehicles & survey data**: recorded
+Available → In use → Released usage alongside survey video, matching LiDAR previews and verified
+CSV downloads. These are explicitly recorded simulation events, not live fleet status or vehicle
+commands. With nothing uploaded it says so. See [`docs/scene-review.md`](docs/scene-review.md).
 
 **P3 Commissioning** (an app in Deployment, pinned there as Commission) scans a P3's QR label on
 an iPad or this screen. Omegastar records the scan through the P3 QR connector and the site relay

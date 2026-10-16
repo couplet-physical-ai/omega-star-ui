@@ -8,7 +8,9 @@ const problem = (error: unknown) => {
 };
 
 /** One recorded clip from Omegastar; nothing loads while the tab is hidden. */
-export function MediaPlayer({ documentId, blob, label, visible }: { documentId: string; blob: MediaBlob; label: string; visible: boolean }) {
+export function MediaPlayer({ documentId, blob, label, visible, onTime }: {
+  documentId: string; blob: MediaBlob; label: string; visible: boolean; onTime?: (seconds: number) => void;
+}) {
   const [media, setMedia] = useState<{ url?: string; error?: string }>({});
   const [attempt, setAttempt] = useState(0);
   const desktop = isDesktop();
@@ -32,9 +34,12 @@ export function MediaPlayer({ documentId, blob, label, visible }: { documentId: 
   if (!visible) return null;
   return <>
     {media.url && <video key={media.url} controls playsInline preload="metadata" src={media.url} aria-label={label}
+      onLoadedMetadata={(event) => onTime?.(event.currentTarget.currentTime)}
+      onTimeUpdate={(event) => onTime?.(event.currentTarget.currentTime)}
+      onEnded={(event) => onTime?.(event.currentTarget.duration)}
       onError={() => setMedia({ error: "The clip could not load from Omegastar; check the sign-in and retry." })} />}
     {media.error && <p className="scene-warning" role="status">{media.error}{" "}
-      <button className="btn ghost" onClick={() => setAttempt((n) => n + 1)}>Retry</button></p>}
+      <button className="btn ghost" onClick={() => { onTime?.(0); setAttempt((n) => n + 1); }}>Retry</button></p>}
     {!media.url && !media.error && <p className="muted" role="status">Loading the clip…</p>}
   </>;
 }

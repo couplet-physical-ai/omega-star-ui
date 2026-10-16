@@ -14,6 +14,7 @@ import { isLinkable } from "../../omega/tuesday";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
 import type { PageProps } from "../types";
 import { TuesdayPanel } from "../tuesday/TuesdayPanel";
+import { NativeSurvey } from "../scenes/NativeSurvey";
 import { Activity } from "./Activity";
 import { fieldsOf, longText } from "./fields";
 import { canonicalUrl, describe, ENTITIES, isEntityType, type EntityType } from "./kinds";
@@ -51,7 +52,7 @@ export default function EntityPage(props: PageProps) {
       <EntityNav.Provider value={nav}>
         <SignInGate skeleton={<div className="page-pad"><GateSkeleton rows={10} /></div>}>
           {valid ? (
-            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} replay={replay} />
+            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} replay={replay} visible={props.visible} />
           ) : (
             <Finder pick={(t, i) => setParams({ type: t, id: i })} />
           )}
@@ -78,9 +79,10 @@ interface ViewProps {
   title: string;
   setTitle(t: string): void;
   replay?: ReplayParams | null;
+  visible: boolean;
 }
 
-function EntityView({ type, id, title, setTitle, replay }: ViewProps) {
+function EntityView({ type, id, title, setTitle, replay, visible }: ViewProps) {
   const e = useEntity(type, id);
   const d = describe(type, e.row);
   useEffect(() => {
@@ -100,13 +102,13 @@ function EntityView({ type, id, title, setTitle, replay }: ViewProps) {
       </TrailProvider>
     );
   }
-  if (e.row) return <EntityBody type={type} id={id} row={e.row} />;
+  if (e.row) return <EntityBody type={type} id={id} row={e.row} visible={visible} />;
   if (e.loading) return <div className="page-pad"><GateSkeleton rows={10} /></div>;
   const gone = e.error?.status === 404;
   return <Missing what={gone ? `No such ${ENTITIES[type].label.toLowerCase()}` : "Couldn't load this record"} detail={gone ? "It may have been removed, or you can't see it." : e.error?.message} />;
 }
 
-function EntityBody({ type, id, row }: { type: EntityType; id: string; row: Row }) {
+function EntityBody({ type, id, row, visible = false }: { type: EntityType; id: string; row: Row; visible?: boolean }) {
   const d = describe(type, row);
   const Relations = RELATIONS[type];
   const text = longText(row);
@@ -128,6 +130,7 @@ function EntityBody({ type, id, row }: { type: EntityType; id: string; row: Row 
             </section>
           )}
           <Relations row={row} />
+          {type === "site" && <NativeSurvey site={{ type: "site", id, code: d.code }} visible={visible} />}
         </div>
         <aside className="ent-side">
           {!asOf && isLinkable(type) && <TuesdayFor {...nav} label={[d.code, d.title].filter(Boolean).join(" · ")} />}
