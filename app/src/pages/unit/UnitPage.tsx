@@ -8,8 +8,8 @@ import { ChevronRight, Cpu, RefreshCw, Settings2 } from "lucide-react";
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
-import { omegastarHost } from "../../omega/osRest";
-import { CLASS_LABEL, fmtM, wiringMode } from "../wiring/data";
+import { omegastarHost, omegastarReady, signInLine } from "../../omega/osRest";
+import { CLASS_LABEL, fmtM } from "../wiring/data";
 import { nameOf } from "../wiring/graph";
 import type { PageProps } from "../types";
 import { conventionSystemId, emsCall, emsLog, loadUnitRecord, omegastarCall, omegastarLog, pollLive, simDriven, type LogResult, type UnitRecord } from "./data";
@@ -36,7 +36,7 @@ const POLL_MS = 4_000;
 /** About six minutes of readings at one every 4 s. */
 const KEEP = 90;
 const PAGE = 40;
-const openSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }));
+const openSettings = (section = "connections") => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section } }));
 const time = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -55,7 +55,7 @@ interface Point {
 
 export default function UnitPage({ tab, setParams, setTitle, open, visible }: PageProps) {
   const [settings] = useSettings();
-  const live = wiringMode(settings) === "live";
+  const live = omegastarReady(settings);
   const p = tab.page.params ?? {};
   // A unit opened by its controller id alone (from the site strip) is looked up by its serial.
   const serial = p.serial || (p.system ? p.system.replace(/^p3-/, "").toUpperCase() : "");
@@ -148,13 +148,13 @@ export default function UnitPage({ tab, setParams, setTitle, open, visible }: Pa
         <div className="page-pad un-pad">
           {!live ? (
             <div className="card un-empty">
-              <h2>This page reads live systems only</h2>
-              <p className="muted">
-                It needs Omegastar (Settings › Connections) and the unit's site EMS: open it in the desktop app, or on the devbox's dev server with
-                OMEGA_DEV_PROXY=1.
-              </p>
-              <button className="btn" onClick={openSettings}>
-                <Settings2 /> Settings › Connections
+              <h2>Not connected to Omegastar</h2>
+              <p className="muted">{settings ? signInLine(settings) : "Reading settings…"} The unit's live state also needs its site EMS.</p>
+              <button className="btn" onClick={() => openSettings("account")}>
+                <Settings2 /> Sign in (Settings › Account)
+              </button>
+              <button className="btn ghost" onClick={() => openSettings()}>
+                Settings › Connections
               </button>
             </div>
           ) : !serial && !p.fl ? (

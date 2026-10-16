@@ -1,7 +1,13 @@
 //! The account in the app: wires `crates/omega-account` (Bingo profile, key, refresh, MCP tools)
 //! to the keychain, the window (`account` event, `account_*` commands) and the two Bingo windows.
 //!
-//! Signing in: [`Windows::open`] opens "Sign in to Bingo" (label `bingo-signin`) at Bingo's own
+//! One login: Bingo follows the Omegastar sign-in ([`setup`] hands every Omegastar status to
+//! `Account::follow` through omegastar.rs's `IdentityHook`). Signed in there, Omega Star gets a
+//! read-only key from Bingo's agent-key endpoint and reads the person by the Omegastar email: no
+//! window, no second Google sign-in. Signed out there, the Bingo profile goes too.
+//!
+//! The fallback, only from an explicit "Connect Bingo" when Bingo won't hand out a key that way:
+//! [`Windows::open`] opens "Sign in to Bingo" (label `bingo-signin`) at Bingo's own
 //! origin with a desktop Safari user agent (Google refuses OAuth in webviews that don't look like a
 //! browser; Copper does the same). The person goes through Google SSO there. When a page of
 //! `https://bingo.apps.exowatt.com` finishes loading, [`SIGNIN_JS`] runs in it: it asks Bingo for
@@ -22,7 +28,6 @@
 //! dead and otherwise tells the person to revoke it in Bingo › Keys.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -154,18 +159,9 @@ struct Windows {
     account: Mutex<Weak<Account>>,
 }
 
-/// The next [`Windows::open`] is the automatic one after the Omegastar sign-in: out of sight, and
-/// given up after [`QUIET_FOR`] (Google's session from that sign-in usually finishes it alone).
-static QUIET: AtomicBool = AtomicBool::new(false);
-const QUIET_FOR: Duration = Duration::from_secs(30);
-
 impl SignInWindow for Windows {
     fn open(&self) -> Result<(), String> {
-        let quiet = QUIET.swap(false, Ordering::SeqCst);
         if let Some(w) = self.app.get_webview_window(SIGNIN_LABEL) {
-            if quiet {
-                return Ok(());
-            }
             let _ = w.unminimize();
             let _ = w.show();
             return w.set_focus().map_err(|e| e.to_string());
@@ -177,8 +173,6 @@ impl SignInWindow for Windows {
             .inner_size(480.0, 640.0)
             .min_inner_size(380.0, 480.0)
             .center()
-            .visible(!quiet)
-            .focused(!quiet)
             .user_agent(SAFARI_UA)
             .on_page_load(move |w, p| {
                 if p.event() == PageLoadEvent::Finished && on_bingo(p.url()) {
@@ -189,15 +183,6 @@ impl SignInWindow for Windows {
             })
             .build()
             .map_err(|e| format!("couldn't open the sign-in window: {e}"))?;
-        if quiet {
-            let quiet_w = w.clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(QUIET_FOR).await;
-                if !quiet_w.is_visible().unwrap_or(false) {
-                    let _ = quiet_w.close(); // still hidden: nobody asked to see it since
-                }
-            });
-        }
         let account = self.account.lock().unwrap().clone();
         w.on_window_event(move |e| {
             if matches!(e, WindowEvent::Destroyed) {
@@ -251,6 +236,7 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<Account> {
         data_dir: dir.to_path_buf(),
         bingo_url: BINGO_URL.to_string(),
         keys: Arc::new(CoreKeys(Arc::downgrade(core))),
+        key_name: key_name(),
     });
     account.set_window(Arc::new(Windows { app: app.clone(), account: Mutex::new(Arc::downgrade(&account)) }));
     let emitter = app.clone();
@@ -274,6 +260,18 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<Account> {
         }
     });
     tauri::async_runtime::spawn(Account::run_schedule(Arc::downgrade(&account)));
+    // One login: Bingo follows the Omegastar sign-in.
+    if let Some(hook) = app.try_state::<Arc<crate::omegastar::IdentityHook>>() {
+        let weak = Arc::downgrade(&account);
+        hook.follow(move |os| {
+            let Some(a) = weak.upgrade() else { return };
+            if a.follow(os) {
+                tauri::async_runtime::spawn(async move {
+                    a.connect().await;
+                });
+            }
+        });
+    }
     account
 }
 
@@ -301,11 +299,15 @@ pub fn account_status(a: State<'_, Arc<Account>>) -> AccountStatus {
     a.status()
 }
 
-/// Opens the sign-in window (the person signs in there); `quiet`: hidden, for the automatic try.
+/// "Connect Bingo": from the Omegastar sign-in, no window; the window only as a fallback.
+/// `quiet` (the automatic try): never a window.
 #[tauri::command]
-pub fn account_sign_in(a: State<'_, Arc<Account>>, quiet: Option<bool>) -> Res<AccountStatus> {
-    QUIET.store(quiet.unwrap_or(false), Ordering::SeqCst);
-    a.begin_sign_in()
+pub async fn account_sign_in(a: State<'_, Arc<Account>>, quiet: Option<bool>) -> Res<AccountStatus> {
+    let a = a.inner().clone();
+    if quiet.unwrap_or(false) {
+        return Ok(a.connect().await);
+    }
+    a.sign_in().await
 }
 
 #[tauri::command]

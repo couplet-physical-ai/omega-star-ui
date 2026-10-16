@@ -11,6 +11,7 @@ type Module = { default: ComponentType<PageProps> };
 const loaders: Record<string, () => Promise<Module>> = {
   "space.home": () => import("./home/SpaceHome"),
   "exodyne.glance": () => import("./glance/GlancePage"),
+  changewatch: () => import("./changewatch/ChangeWatchPage"),
   canvas: () => import("./canvas/CanvasPage"),
   "inventory.sheet": () => import("./sheets/InventoryPage"),
   "procurement.orders": () => import("./sheets/OrdersPage"),
@@ -21,6 +22,7 @@ const loaders: Record<string, () => Promise<Module>> = {
   "orb.studio": () => import("./orb/OrbPage"),
   "deploy.timeline": () => import("./deploy/TimelinePage"),
   "exodyne.scenes": () => import("./scenes/SceneReviewPage"),
+  "deploy.demo": () => import("./p3demo/P3DemoPage"),
   "deploy.commission": () => import("./commission/CommissionPage"),
   "deploy.sites": () => import("./commission/SitesPage"),
   "deploy.connections": () => import("./wiring/WiringPage"),

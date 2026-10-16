@@ -28,13 +28,14 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 |---|---|---|
 | Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (every session op but the hidden `space_delete` / `session_reconcile`: tabs, spaces, split, layout, and the bookmarks `omega_bookmark_add / _remove / _move / _open`, `omega_session_sweep`), `omega_open_page {kind \| app, space?}`, `omega_web_open {url, space?, title?, new?}` (a website in a web tab), `omega_easel_new {name?, space?}` and `omega_easel_rename {tab, name}` |
 | Settings | `omega-mcp` + `omega-core/settings.rs` | `omega_settings_get`, `omega_settings_set`, `omega_secret_set`, `omega_secret_status` |
-| Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand) |
-| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`) |
+| Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand); `omega_open_link` (an omegastar:// or /c/ link, as a click) and `omega_connection_test` (Settings › Connections › Test), shell ops in `shell/settings/uiBridge.tsx` |
+| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`; Omegastar's canvases `canvas_list` … `canvas_upload`; records `record_*`; Tuesday `tuesday_*`; web tabs `web_info`, `web_navigate`; embeds `embed_info`, `embed_navigate`). Every page kind has some |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
-| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (downloads and verifies the signed feed's update, or upgrades through Homebrew; there is deliberately no restart tool — the person clicks Relaunch to Update) |
-| Account (Bingo picture) | `omega-account` (registered in `app/src-tauri/src/account.rs`) | The optional Bingo link that supplies the Omegastar account's profile picture; who is signed in to Omega Star is Omegastar's sign-in. `omega_account_status` (Bingo connected: signedIn, name, email, signingIn, note, error — never the key), `omega_account_sign_in` (only opens the "Sign in to Bingo" window; the person signs in), `omega_account_sign_out` (disconnects: forgets the key and profile, revokes the key on Bingo best-effort; Omegastar untouched) |
+| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check` (as Check now: a feed offer then downloads in the background; a development build only reports), `omega_update_install` (downloads and verifies the signed feed's update, or upgrades through Homebrew; refused in a development build; there is deliberately no restart tool — the person clicks Relaunch to Update), `omega_update_setup` (Homebrew, macOS), `omega_update_snooze` (Remind Me Later) |
+| Account (Bingo picture) | `omega-account` (registered in `app/src-tauri/src/account.rs`) | Bingo for the Omegastar account (its picture and Bingo page), connected on its own from the Omegastar sign-in: no second sign-in. `omega_account_status` (Bingo connected: signedIn, name, email, connecting, signingIn, note, error — never the key), `omega_account_sign_in` (connect again after a disconnect; the "Sign in to Bingo" window only if Bingo won't hand out a key), `omega_account_sign_out` (disconnects and keeps it off: forgets the key and profile; Omegastar untouched) |
 | Passwords | `omega-vault` (registered in `app/src-tauri/src/vault.rs`) | `omega_vault_status` (sources, locked/unlocked, counts, `agentAccess` — no values), `omega_vault_list {tab?, host?, query?}` (site + username of the accounts agents may use), `omega_sign_in {tab?, account?, what?: password\|otp, submit?}` and `omega_autofill {tab?, kind: card\|identity, name?, submit?}` (fill in-process; never return a password, code, card number or address), `omega_vault_connect_copper` (Settings' *Use Copper's* Bitwarden: Copper's sign-in copied into Omega Star's; state and counts only). Fills and lists only while Settings › Passwords › Agents (`passwords.agentAccess`) allows it, which `omega_settings_set` refuses to change. See [passwords.md](passwords.md) |
+| The panels' buttons | `app/src-tauri/src/app_tools.rs` (`AppTools`) | Omegastar: `omegastar_status` and `omegastar_query` (omegastar.rs), `omegastar_sign_in` (opens Omegastar's Google sign-in; the person finishes it), `omegastar_sign_in_cancel`, `omegastar_sign_out`, `omegastar_sync`, `omegastar_clear_cache`; releases: `omega_update_latest`, `omega_update_download_installer`; `omega_account_refresh`; Settings › Intelligence: `omega_intelligence_status`, `omega_intelligence_refresh`, `omega_agent_test`; Settings › Agents: `omega_agent_servers`, `omega_agent_servers_reload`; the pane: `omega_agent_chat`, `omega_agent_ask` (outside agents only), `omega_agent_stop`, `omega_agent_new_chat` |
 
 ## Web tabs, bookmarks and easels (what "access everything" means)
 
@@ -151,6 +152,36 @@ In the browser fallback settings live in localStorage (`omega-star.settings.v1`)
   elsewhere) and off in a dev build. Override with `OMEGA_STAR_UPDATES_FEED=1|0`. Without it,
   Linux and Windows don't update themselves.
 
+**Provenance decides, not the version** (`crates/omega-update/src/provenance.rs`). CI builds of a
+branch carry whatever version Cargo.toml says, which once let v0.3.0 (cut from older code) replace
+a build of `mvp` that was days ahead of it.
+
+- **Never a downgrade.** `app/src-tauri/build.rs` embeds the build's commit time
+  (`OMEGA_BUILD_COMMIT_TIME`); release.yml writes `commit` and `commit_time` into latest.json
+  (`packaging/update-manifest.py`). The feed check skips any release whose `commit_time` is at or
+  before this build's (`older_than_this_build` in `updates.rs`), whatever the versions say.
+- **The rest of the stamp.** build.rs also stamps the commit SHA, the branch and the CI run
+  (`OMEGA_STAR_BUILD_SHA`, `_BRANCH`, `_RUN`; client.yml sets them, else the checkout's `git`, else
+  GitHub Actions' variables). It is in `omega_update_status` (`build`), Settings › Updates and
+  Settings › About.
+- **Channels.** `release` is only what release.yml builds (`OMEGA_STAR_CHANNEL=release`, or GitHub
+  Actions running the `release` workflow). Everything else is `dev`: client.yml's CI builds,
+  `tauri dev`, a local `tauri build`. `OMEGA_STAR_UPDATE_CHANNEL=release|dev` at launch overrides
+  it (to try the updater from a dev build).
+- **A dev build** never checks on a schedule or after sign-in, never downloads in the background,
+  never installs, never relaunches and never shows the pill, even when a genuinely newer release is
+  out. An explicit check (`omega_update_check`) only fills in `latest` and `lineage`. Settings ›
+  Updates says "Development build (9d3e7b1, Oct 14, 2026) — ahead of release v0.3.0; updates off"
+  and has **Install release anyway** behind a confirm (`update_install_anyway`). That asks the
+  feed as `0.0.0` (bypassing the never-downgrade rule, as asked), or signed out on a Mac runs
+  `brew install --cask --force`, then waits for Relaunch to Update like any update.
+- **Homebrew's path** applies the same rule: the tag's commit and how it relates to this build's
+  (`compare` status) come from GitHub via `gh`; a release that is older or the same commit is not
+  offered. Without `gh`, the version decides.
+- **`lineage`** (in the status and `update_latest`): `newer`, `older` (this build is ahead),
+  `same` or `unknown`, from the SHAs, the ancestry, the commit times, or for a release without
+  them its publish date.
+
 **Homebrew** (`crates/omega-update/src/brew.rs`) stays for macOS:
 
 - It is the fallback while signed out, if the tap is set up, and the setup path for a copy
@@ -170,7 +201,7 @@ In the browser fallback settings live in localStorage (`omega-star.settings.v1`)
 - The window gets the status as the `updates` event.
 - Commands: `update_status`, `update_check`, `update_install` (feed: download now; brew:
   install), `update_setup` (brew), `update_restart`, `update_snooze {on}`, `update_open_log`,
-  `update_latest`, `update_download_installer`.
+  `update_latest` (with `lineage`), `update_download_installer`, `update_install_anyway`.
   - `update_latest` is `GET /api/v1/client/updates/latest`: version, date, notes and this
     computer's installer.
   - `update_download_installer` fetches `installers[<os>-<arch>]` with the Bearer, follows the
@@ -183,12 +214,10 @@ toolbar with tabs across the top, and as a corner badge with the sidebar hidden.
   Update; Settings › Updates shows the progress.
 - Right-click has What's New…, Remind Me Later and Settings….
 
-**Screenshots without a release.**
+**Screenshots without a release (dev server only).**
 
 - `?updatePill=available | downloading&p=0.42 | ready | installing | failed&why=…` forces the pill
-  (clicks are rehearsed).
-- In a plain browser, `?updateFake=uptodate | available | installing | ready | failed | signedout |
-  checkfailed | brew | manual` makes Settings › Updates show those states.
+  (clicks are rehearsed). It is compiled out of release and web builds (`import.meta.env.DEV`).
 
 **Releases.** `release.yml` signs the updater bundles (`TAURI_SIGNING_PRIVATE_KEY`,
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Its `publish-update` job then:
@@ -279,19 +308,20 @@ demo capture; the result says `mode`).
 ### Inventory, Purchase orders and Inbound tools
 
 From `app/src/pages/sheets/` (`inventoryTools.ts`, `ordersTools.ts`, `inboundTools.ts`).
-Inventory and Inbound read the Omegastar mirror (any tab, or none, sees the same rows) and need
-Omegastar (a sign-in or a pasted key); Inventory results say `source: "omegastar"` and `server`
-(the host). Purchase orders are local requests stored per tab.
+Inventory, Purchase orders and Inbound read the Omegastar mirror (any tab, or none, sees the same
+rows) and need Omegastar (a sign-in or a pasted key); Inventory and Purchase orders results say
+`source: "omegastar"` and `server` (the host). Purchase-order writes go to Omegastar as the calling
+agent (`X-Agent`) with an Idempotency-Key; orders imported from Ramp or InvenTree are read-only.
 
 | Tool | Acts | Does |
 |---|---|---|
 | `inventory_query {search?, status?, location?, class?, view?, sort?, desc?, limit?}` | no | the rows as the page filters and sorts them, with `warehouses`; location rows carry `warehouse` and `countable`; `location` may be a bin code or a warehouse (its bins included) |
 | `inventory_update {part, onHand?, reorder?, location?, lot?}` or `{updates: [...]}` | yes | **`onHand` is a count, recorded as an `adjust` stock move** for the difference from Omegastar's quantity now (read fresh), never written over it; a part in several places needs `location` (bin or warehouse) and/or `lot`. `reorder` PATCHes the part's `attrs.reorder_point`, keeping the other attrs. Every update is checked first, then recorded one by one; the result lists the `moves` with `before` and `after`. A failure says which update, the server's code and hint, and how many moves were already recorded |
 | `inventory_export {path?, …filters}` | yes | the export table as CSV, or an .xlsx/.csv file |
-| `orders_list {status?, search?, limit?}` | no | Purchase orders: requests / POs, newest first, with counts and totals per status |
-| `orders_get {id}` | no | one request by PR or PO number, its lines, history and the statuses it can move to |
-| `orders_create {vendor, title, requester, needBy, lines, project?, notes?}` | yes | a new purchase request (status `pr`), validated like the page's form |
-| `orders_set_status {id, status}` | yes | one step along pr → approved → po → received → closed, or rejected |
+| `orders_list {status?, search?, limit?}` | no | Omegastar's purchase orders, newest first, with `source` (omegastar, ramp, inventree), counts and USD totals per status |
+| `orders_get {id}` | no | one order by PO number, Ramp PO id or uuid: its lines (null qty/price = the source does not say), link and the statuses it can move to (`next`, empty for imports) |
+| `orders_create {vendor, title, lines, requester?, needBy?, project?, notes?}` | yes | `POST /purchase-orders`: a request (status `requested`) validated like the page's form; Omegastar assigns the PO number |
+| `orders_set_status {id, status, note?}` | yes | `POST /purchase-orders/{id}/status`: requested → approved → ordered → received → closed (or ordered → closed), rejected / cancelled while open; Omegastar orders only |
 | `inbound_list {status?, supplier?, search?, limit?}` | no | Inbound & receiving: Omegastar lots grouped by NetSuite PO, open work first |
 | `inbound_get {id}` | no | one PO (by NetSuite PO ref) with its lots, or one lot (code or id) with its PO and allowed actions |
 | `inbound_expect {po, part, qty, supplier?, supplierLot?, lotCode?}` | yes | registers an expected lot against a PO |
@@ -362,6 +392,98 @@ tracker.on_stop(|caller| …)                           // cancel a run/question
 The window side lives in `app/src/shell/agent/`: the pane, the markdown, the activity rows, the
 driver pill, ring and cards, and the Intelligence, Agents and Jev settings sections. It
 registers through `app/src/shell/extensions.ts`.
+
+## Coverage
+
+Everything a person can do in Omega Star, and the tool that does it for an agent. The
+machine-readable map is [`mcp-coverage.json`](mcp-coverage.json): the capabilities below, every
+Tauri command (a tool, or `internal:` / `person-only:` / `dev-only:` with why), every palette
+command, every Settings section and every page kind. CI keeps it honest:
+
+- `crates/omega-mcp/tests/coverage.rs`: every command in `lib.rs`'s `generate_handler!` is in the
+  map; every tool any provider defines (omega-mcp, the window's page tools, omega-update,
+  omega-account, omega-vault, Jev, `app/src-tauri`) is in the map and in this table; every page
+  kind in the catalog has page tools of its own; every key of the settings is in
+  `patch_schema()` (so `omega_settings_set` takes it), each section is in `omega_settings_get`'s
+  description, each secret in `omega_secret_set`'s, and `passwords.agentAccess` stays refused.
+- `app/src/mcpCoverage.test.ts`: every palette command (`App.tsx`, `Palette.tsx`), every
+  registered keyboard command and Settings section, every page component kind, every settings
+  key in `settings.ts` and every session op the UI calls is mapped to a tool that exists.
+
+Reads and acts stay apart: tools that change something have `acts: true` (`readOnlyHint: false`;
+the driver ring shows, Stop refuses them). Secrets are write-only; vault values never reach an
+agent.
+
+| Area | Capability | Tools | Status |
+|---|---|---|---|
+| Session | Read the session (spaces, pinned/today's tabs, bookmarks, splits) and the catalog | `omega_session`, `omega_catalog` | covered |
+| Session | Open a page or internal app by catalog id (⌘T, ⌘K Pages/Apps) | `omega_open_page`, `omega_tab_open` | covered |
+| Session | Show, close, reopen, pin, move, rename tabs (sidebar, tab menu, ⌘W, ⌘⇧T, ⌘D) | `omega_tab_select`, `omega_tab_close`, `omega_tab_reopen`, `omega_tab_pin`, `omega_tab_move`, `omega_tab_update` | covered |
+| Session | Switch and edit spaces (catalog-driven: no create/delete) | `omega_space_select`, `omega_space_update` | covered (space_delete and session_reconcile stay internal: spaces come from catalog/spaces.json) |
+| Session | Split two tabs, tabs down the side or across the top, hide the sidebar | `omega_split_set`, `omega_layout_set` | covered |
+| Session | Bookmarks: add, remove, reorder, open (one tab per bookmark) | `omega_bookmark_add`, `omega_bookmark_remove`, `omega_bookmark_move`, `omega_bookmark_open` | covered |
+| Session | The Today archive (Archive Today after: 12h/24h/48h/7d/never) | `omega_session_sweep`, `omega_settings_set` | covered |
+| Session | Open one of our links (omegastar://open, canvas, canvas join; the server's /c/ links) | `omega_open_link` | covered |
+| Web tabs | Open a website in a web tab (⌘T with a URL or a search) | `omega_web_open` | covered |
+| Web tabs | Read and drive the site (snapshot, text, click, type, keys, scroll, select, screenshot, wait) and Jev | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for` | covered |
+| Web tabs | Toolbar: back, forward, reload, stop, go to an address; where the tab is | `web_navigate`, `web_info` | covered |
+| Web tabs | Sign in and autofill from saved accounts (gated by passwords.agentAccess) | `omega_sign_in`, `omega_autofill` | covered |
+| Canvases | Easels on this machine: new, rename, list, delete | `omega_easel_new`, `omega_easel_rename`, `easel_list`, `easel_delete` | covered |
+| Canvases | Draw on a board (read, add/update/move/resize/delete/connect, clear with confirm) | `canvas_read`, `canvas_apply` | covered |
+| Canvases | Omegastar canvases: list, open, create, rename, delete | `canvas_list`, `canvas_open`, `canvas_create`, `canvas_rename`, `canvas_delete` | covered |
+| Canvases | Share: members, invite (email or person), revoke invites, remove members, share links | `canvas_members`, `canvas_invite`, `canvas_invite_revoke`, `canvas_member_remove`, `canvas_share_link`, `canvas_people` | covered |
+| Canvases | Join a share link; accept or decline an invitation; upload a board kept on this device | `canvas_join`, `canvas_invite_respond`, `canvas_upload` | covered |
+| Canvases | Mentions (the canvas bell): read, mark read | `canvas_mentions`, `canvas_mentions_read` | covered |
+| Pages | Any page: read and act on its DOM; what each page offers | `page_tools` | covered |
+| Pages | Overview (space.home): goals | `goals_list`, `goals_add`, `goals_set` | covered |
+| Pages | Manufacturing sheet (mfg.sheet): sheets, cells, new sheet | `sheet_list`, `sheet_read`, `sheet_write`, `sheet_add_sheet` | covered |
+| Pages | Inventory (inventory.sheet): query, count (adjust moves), reorder points, export | `inventory_query`, `inventory_update`, `inventory_export` | covered |
+| Pages | Purchase orders (procurement.orders) | `orders_list`, `orders_get`, `orders_create`, `orders_set_status` | covered |
+| Pages | Inbound & receiving (procurement.inbound) | `inbound_list`, `inbound_get`, `inbound_expect`, `inbound_set_status` | covered |
+| Pages | Deployment timeline (deploy.timeline) | `timeline_list`, `timeline_add`, `timeline_update`, `timeline_delete` | covered |
+| Pages | Commission (deploy.commission): scan a QR, continue, status | `commission_scan_qr`, `commission_continue`, `commission_status` | covered |
+| Pages | Sites (deploy.sites): sites, units, commission a unit | `sites_list`, `sites_list_provisionings`, `sites_commission_unit` | covered |
+| Pages | O&M board (ops.board) | `ops_list`, `ops_add`, `ops_move`, `ops_update` | covered |
+| Pages | CAD viewer (cad.viewer): open a file, model info | `cad_open`, `cad_info` | covered |
+| Pages | Orb (orb.studio): plan, apply | `orb_plan`, `orb_apply` | covered |
+| Pages | Records (os.entity): find (⌘K Records), read, open | `record_search`, `record_get`, `record_open` | covered |
+| Pages | My Tuesday (tuesday.mine) and a record's Tuesday panel: items, inbox, search, links | `tuesday_my_items`, `tuesday_inbox`, `tuesday_search`, `tuesday_item`, `tuesday_links` | covered |
+| Pages | Tuesday writes: status/owner/due, comment, mark read, link, create, unlink | `tuesday_update`, `tuesday_comment`, `tuesday_mark_read`, `tuesday_link`, `tuesday_create_item`, `tuesday_unlink` | covered |
+| Pages | Embeds (emu.twin, emu.global, app): state, address, reload, home, pop out | `embed_info`, `embed_navigate` | covered (the framed site is another origin; drive it as a web tab (omega_web_open)) |
+| Pages | At a glance (exodyne.glance): lifecycle, workstream feeds, what needs someone | `glance_summary` | covered |
+| Pages | ChangeWatch (changewatch): every change across Omegastar, live, filtered (op, record, actor, people vs sims, scenario, search) | `changewatch_list` | covered |
+| Pages | Journey (mfg.journey): one P3 from parts to operating; open it on a serial | `journey_get`, `journey_open` | covered |
+| Pages | Unit (deploy.unit): one P3 in Omegastar and on its site EMS controller (read-only page) | `unit_get` | covered |
+| Pages | Scene review (exodyne.scenes): the evidence manifest | `scenes_evidence` | covered |
+| Pages | P3 commissioning demo (deploy.demo): session, start, scan / advance / reset | `p3demo_session`, `p3demo_start`, `p3demo_act` | covered |
+| Pages | Wiring & cables (deploy.connections): a site's cable runs and BOM | `connections_list` | covered |
+| Pages | Omegastar reads beyond a page (any /api/v1 GET) | `omegastar_query` | covered |
+| Shell | Palette and keyboard commands (Settings, the field, ⌘K, the agent pane, the driver timeline, new chat, Escape) | `omega_commands`, `omega_command_run` | covered |
+| Shell | Who is driving: drivers and their steps | `omega_driver_status` | covered |
+| Shell | Stop / let back in a driver (the driver card) | — | person-only (Stop is the person taking the app back; an agent can't stop or resume another) |
+| Shell | Error toast | — | n/a (it repeats a failed op's error, which the tool call already returns) |
+| Settings | Every settings key: appearance (theme, density, motion, sidebar width, tint, tone, grain, glass, text size, corners, chrome, accent), agent, jev, mcp, omegastar, siteEms, commission, updates, tabs, passwords | `omega_settings_get`, `omega_settings_set` | covered (passwords.agentAccess is the person's: omega_settings_set refuses it) |
+| Settings | Secrets (write-only): anthropicKey, omegastarKey, siteEmsPassword, siteEmsApiKey, bingoKey | `omega_secret_set`, `omega_secret_status` | covered (omegastarToken only via the Omegastar sign-in) |
+| Settings | Connections › Test (Omegastar, the site EMS) | `omega_connection_test` | covered |
+| Settings | Intelligence: what Omegastar provides, check now, test the model | `omega_intelligence_status`, `omega_intelligence_refresh`, `omega_agent_test` | covered |
+| Settings | Agents: the pane's MCP servers (mcp.json), reload | `omega_agent_servers`, `omega_agent_servers_reload` | covered (Open mcp.json (the editor) stays the person's) |
+| Account | Omegastar: status, sign in (opens the Google sign-in; the person finishes it), cancel, sign out, sync now, clear the local copy | `omegastar_status`, `omegastar_sign_in`, `omegastar_sign_in_cancel`, `omegastar_sign_out`, `omegastar_sync`, `omegastar_clear_cache` | covered |
+| Account | Bingo picture: status, connect (opens the window), refresh, disconnect | `omega_account_status`, `omega_account_sign_in`, `omega_account_refresh`, `omega_account_sign_out` | covered |
+| Updates | Status, check now (feed or Homebrew; a feed offer then downloads), install/stage | `omega_update_status`, `omega_update_check`, `omega_update_install` | covered |
+| Updates | Set up Homebrew updates (macOS), Remind Me Later | `omega_update_setup`, `omega_update_snooze` | covered |
+| Updates | Latest release (notes, installer) and Download the installer | `omega_update_latest`, `omega_update_download_installer` | covered |
+| Updates | Relaunch to Update | — | person-only (relaunching is the person's click on the pill) |
+| Passwords | Vault status and the accounts agents may use | `omega_vault_status`, `omega_vault_list` | covered |
+| Passwords | Use Copper's Bitwarden sign-in (Settings › Passwords › Bitwarden › Use Copper's) | `omega_vault_connect_copper` | covered |
+| Passwords | Save, delete, share, import passwords; unlock Bitwarden / 1Password; copy a password | — | person-only (secrets never reach agents; agentAccess gates sign-in/autofill only) |
+| Agent pane | Ask the pane, read its chat, stop it, new chat | `omega_agent_ask`, `omega_agent_chat`, `omega_agent_stop`, `omega_agent_new_chat` | covered |
+| Jev | Hand over a goal; one step; observe; extract (while Settings › Jev is on) | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` | covered |
+| Dev | Open the agent pane from a script (OMEGA_STAR_DEV_SEED=1 only) | `agent_pane` | dev-only |
+
+Not offered on purpose: relaunching for an update, stopping or resuming another driver, managing
+saved passwords (save, delete, share, import, unlock Bitwarden or 1Password, copy a password),
+opening `mcp.json` or `update.log` in an editor, and a generic Omegastar write (writes go through
+the page tools that own them). Favicons need nothing: `omega_session` shows each tab's.
 
 ## Who works on which files (while this is being built)
 

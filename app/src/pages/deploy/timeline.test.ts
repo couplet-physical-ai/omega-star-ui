@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Commissioning, EmsLink, FunctionalLocation } from "../../omega/data";
-import { sampleInput } from "../ops/sample";
+import { fixtureInput } from "../ops/testInput";
 import { installed, item, link, ncr, NOW, site, STAMP } from "../ops/testRows";
 import {
   buildMarks,
@@ -107,8 +107,8 @@ describe("buildMarks", () => {
     expect(rows.map((r) => [r.site.code, r.marks.length, r.overdue])).toEqual([["SITE-A", 1, 1], ["SITE-B", 0, 0]]);
   });
 
-  it("has facts and plans for the sample", () => {
-    const { marks } = buildMarks(sampleInput(NOW), localDay(new Date(NOW)));
+  it("has facts and plans for a two-site dataset", () => {
+    const { marks } = buildMarks(fixtureInput(NOW), localDay(new Date(NOW)));
     expect(marks.some((m) => m.plan)).toBe(true);
     expect(marks.some((m) => !m.plan)).toBe(true);
   });

@@ -1,31 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowRight, Check, ChevronRight, FolderGit2, Globe, Pencil, Plane, Bot, Plus, Server, Trash2,
-} from "lucide-react";
-import { catalog, isDesktop, omega } from "../../omega";
+import { useMemo, useState } from "react";
+import { ArrowRight, Bot, Pencil } from "lucide-react";
+import { catalog, omega } from "../../omega";
 import type { CatalogApp, CatalogPage } from "../../omega/types";
 import { asset } from "../../omega/platform";
-import { debounce, store } from "../../omega/store";
-import { useStoreReload } from "../../omega/storeEvents";
 import { Icon } from "../../shell/Icon";
-import { openInWindow } from "../embed/embed";
-import { SpaceDashboard } from "./SpaceDashboard";
-import type { PageProps } from "../types";
-import {
-  addGoal, appsFor, catalogSpace, editGoal, goalLink, LIFECYCLE, lifecycles, normalizeGoals, otherApps, otherPages, OWNER_POOL,
-  pagesFor, progress, removeGoal, ROBOTS, seedGoals, shortDate, SIM_BOXES, SO_FAR, toggleGoal, WHY_US,
-  type GoalsDoc, type HomeLink,
-} from "./home";
 import { SiteIcon } from "../../shell/Favicon";
 import { siteKey } from "../../shell/favicons";
+import type { PageProps } from "../types";
+import { SpaceDashboard } from "./SpaceDashboard";
+import { appsFor, catalogSpace, lifecycles, otherApps, otherPages, pagesFor, personName, progress } from "./home";
+import {
+  Goals, Links, Machines, Milestones, TextEditor, WhereItStands, useNow, useProfileSave, useSpaceContent, type SpaceContent,
+} from "./SpaceContent";
 import "./SpaceHome.css";
 
 export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
   const cs = catalogSpace(catalog, space.id);
-  const info = LIFECYCLE[space.id];
   const lifecycle = space.lifecycle ?? cs?.lifecycle ?? null;
   const isDodo = space.id === "dodo";
-  const goals = useGoals(space.id, cs?.goals ?? []);
+  const content = useSpaceContent(space.id);
+  const { gate, profile, machines, milestones } = content;
+  const live = gate.show;
+  const now = useNow();
 
   const pages = useMemo(() => pagesFor(catalog, space.id), [space.id]);
   const apps = useMemo(() => appsFor(catalog, space.id), [space.id]);
@@ -36,11 +32,9 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
 
   const openPage = (p: CatalogPage) => open({ kind: p.kind });
   const openApp = (a: CatalogApp) => open(a.page ? { kind: a.page } : { kind: "app", params: { app: a.id, url: a.url } });
-  const openLink = (l: HomeLink) => (l.page ? open({ kind: l.page }) : void openInWindow(l.url, l.label, isDesktop));
 
   // No lifecycle numbers on screen ("01", "02"…): the space's icon and short name say which it is.
   const eyebrow = lifecycle ? cs?.short ?? "Lifecycle" : isDodo ? "ExoDyne · Simulations" : cs?.short ?? "Space";
-  const p = goals.doc ? progress(goals.doc) : { done: 0, total: 0 };
 
   return (
     <div className="page home" data-color={space.color}>
@@ -55,81 +49,30 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
             <div className="eyebrow">{eyebrow}</div>
             <h1>{space.name}</h1>
             {cs ? (
-              <p className="home-summary">{cs.summary}</p>
+              <Summary spaceId={space.id} content={content} />
             ) : (
               <Description value={tab.page.params?.description ?? ""} onSave={(description) => setParams({ description })} />
             )}
-            <div className="home-meta">
-              {info && (
-                <span className="pill" title={info.owner ? undefined : `To be decided: ${OWNER_POOL}`}>
-                  Owner · {info.owner ?? "TBD"}
-                </span>
-              )}
-              {p.total > 0 && (
-                <span className={`pill${p.done === p.total ? " ok" : ""}`}>
-                  {p.done} of {p.total} goals done
-                </span>
-              )}
-              {info?.stat && (
-                <span className="pill home-stat">
-                  <b>{info.stat.value}</b> {info.stat.label}
-                </span>
-              )}
-            </div>
+            <HeroMeta content={content} />
           </div>
         </header>
 
         <SpaceDashboard space={space} open={open} />
 
-        {isDodo && <Robots />}
+        {/* Simulations is the robots' space: it says when none report yet; elsewhere machines show only if any do. */}
+        {live && (machines.length > 0 || isDodo) && <Machines machines={machines} now={now} />}
 
         <div className="home-grid">
-          <Goals goals={goals} empty={cs ? "No goals yet." : "What is this space for? Add a goal."} onOpen={(kind, params) => open(params ? { kind, params } : { kind })} />
-          <div className="home-side">
-            {info && (
-              <section className="card home-now">
-                <h2 className="home-h">Where it stands</h2>
-                <p>{info.now}</p>
-                {info.work.length > 0 && (
-                  <div className="home-chips">
-                    {info.work.map((w) => (
-                      <span key={w} className="home-chip">
-                        {w}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-            {info && info.links.length > 0 && (
-              <section className="card home-links">
-                <h2 className="home-h">Repos &amp; boards</h2>
-                <ul>
-                  {info.links.map((l) => (
-                    <li key={l.label}>
-                      <button className="home-link" onClick={() => openLink(l)} title={l.url}>
-                        {!l.page && siteKey(l.url) ? (
-                          <SiteIcon url={l.url} label={l.label} size={16} className="home-link-site" />
-                        ) : l.kind === "repo" ? (
-                          <FolderGit2 size={16} aria-hidden />
-                        ) : (
-                          <Globe size={16} aria-hidden />
-                        )}
-                        <span className="home-link-text">
-                          <span className="home-link-label">{l.label}</span>
-                          <span className="muted">{l.note}</span>
-                        </span>
-                        <ChevronRight size={15} className="home-link-go" aria-hidden />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
+          <Goals spaceId={space.id} content={content} onOpen={(kind, params) => open(params ? { kind, params } : { kind })} />
+          {live && (
+            <div className="home-side">
+              <WhereItStands spaceId={space.id} profile={profile} />
+              {profile && profile.links.length > 0 && <Links links={profile.links} />}
+            </div>
+          )}
         </div>
 
-        {isDodo && <SoFar />}
+        {live && milestones.length > 0 && <Milestones items={milestones} />}
 
         <section className="home-section">
           <div className="home-section-head">
@@ -180,8 +123,6 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
             </div>
           </section>
         )}
-
-        {isDodo && <WhyUs />}
       </div>
     </div>
   );
@@ -194,6 +135,32 @@ const hostOf = (url: string) => {
     return url;
   }
 };
+
+// ---------- the hero: summary and pills from the space's profile in Omegastar ----------
+
+/** A catalog space's summary is its profile's (editable once signed in); nothing stands in for it. */
+function Summary({ spaceId, content }: { spaceId: string; content: SpaceContent }) {
+  const { save } = useProfileSave(spaceId, content.profile);
+  const summary = content.profile?.summary ?? "";
+  if (!content.gate.show) return null;
+  return <Description value={summary} onSave={(v) => v !== summary && void save({ summary: v })} />;
+}
+
+function HeroMeta({ content }: { content: SpaceContent }) {
+  const owner = personName(content.people, content.profile?.owner_person_id ?? null);
+  const p = progress(content.goals);
+  if (!owner && p.total === 0) return null;
+  return (
+    <div className="home-meta">
+      {owner && <span className="pill">Owner · {owner}</span>}
+      {p.total > 0 && (
+        <span className={`pill${p.done === p.total ? " ok" : ""}`}>
+          {p.done} of {p.total} goals done
+        </span>
+      )}
+    </div>
+  );
+}
 
 // ---------- the lifecycle rail ----------
 
@@ -236,181 +203,22 @@ function LifecycleRail({ current }: { current: string }) {
   );
 }
 
-// ---------- goals ----------
-
-function useGoals(spaceId: string, seed: string[]) {
-  const key = `space.home/${spaceId}`;
-  const [doc, setDoc] = useState<GoalsDoc | null>(null);
-  const seedRef = useRef(seed);
-  seedRef.current = seed;
-  const save = useMemo(() => debounce((d: GoalsDoc) => void store.set(key, d).catch(() => {}), 300), [key]);
-
-  useEffect(() => {
-    let dead = false;
-    setDoc(null);
-    store
-      .get(key)
-      .catch(() => undefined)
-      .then((raw) => !dead && setDoc(normalizeGoals(raw) ?? seedGoals(seedRef.current)));
-    return () => {
-      dead = true;
-      save.flush();
-    };
-  }, [key, save]);
-  // Someone else (a page tool) changed the goals: drop our pending save and read them again.
-  useStoreReload(key, () => {
-    save.cancel?.();
-    store
-      .get(key)
-      .catch(() => undefined)
-      .then((raw) => setDoc(normalizeGoals(raw) ?? seedGoals(seedRef.current)));
-  });
-
-  const update = (fn: (d: GoalsDoc) => GoalsDoc) =>
-    setDoc((d) => {
-      if (!d) return d;
-      const next = fn(d);
-      if (next !== d) save(next);
-      return next;
-    });
-  return { doc, update };
-}
-
-function Goals({ goals, empty, onOpen }: { goals: ReturnType<typeof useGoals>; empty: string; onOpen(kind: string, params?: Record<string, string>): void }) {
-  const { doc, update } = goals;
-  const [draft, setDraft] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
-  const p = doc ? progress(doc) : { done: 0, total: 0 };
-
-  return (
-    <section className="card home-goals">
-      <div className="home-section-head">
-        <h2 className="home-h">Goals</h2>
-        {p.total > 0 && (
-          <span className="muted home-goals-count">
-            {p.done}/{p.total}
-          </span>
-        )}
-      </div>
-      {p.total > 0 && (
-        <div className="home-progress" aria-hidden>
-          <span style={{ width: `${(100 * p.done) / p.total}%` }} />
-        </div>
-      )}
-      {doc === null ? (
-        <p className="muted">Loading…</p>
-      ) : (
-        <ul className="home-goal-list">
-          {doc.goals.length === 0 && <li className="muted home-none">{empty}</li>}
-          {doc.goals.map((g) => (
-            <li key={g.id} className={`home-goal${g.done ? " done" : ""}`}>
-              <button
-                className="home-check"
-                role="checkbox"
-                aria-checked={g.done}
-                aria-label={g.text}
-                onClick={() => update((d) => toggleGoal(d, g.id))}
-              >
-                {g.done && <Check size={13} strokeWidth={3} />}
-              </button>
-              {editing === g.id ? (
-                <input
-                  className="field home-goal-edit"
-                  autoFocus
-                  defaultValue={g.text}
-                  aria-label="Goal"
-                  onBlur={(e) => {
-                    const v = e.currentTarget.value;
-                    update((d) => editGoal(d, g.id, v));
-                    setEditing(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                    if (e.key === "Escape") setEditing(null);
-                  }}
-                />
-              ) : (
-                <span className="home-goal-text" onDoubleClick={() => setEditing(g.id)}>
-                  {g.text}
-                </span>
-              )}
-              {editing !== g.id && goalLink(g.text) && (
-                <button className="home-goal-link" onClick={() => onOpen(goalLink(g.text)!.kind, goalLink(g.text)!.params)}>
-                  {goalLink(g.text)!.label}
-                  <ArrowRight size={13} aria-hidden />
-                </button>
-              )}
-              <span className="home-goal-tools">
-                <button className="btn ghost icon" title="Rename" aria-label={`Rename ${g.text}`} onClick={() => setEditing(g.id)}>
-                  <Pencil />
-                </button>
-                <button className="btn ghost icon" title="Remove" aria-label={`Remove ${g.text}`} onClick={() => update((d) => removeGoal(d, g.id))}>
-                  <Trash2 />
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="home-goal-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          update((d) => addGoal(d, draft));
-          setDraft("");
-        }}
-      >
-        <Plus size={15} aria-hidden className="muted" />
-        <input className="field" placeholder="Add a goal" aria-label="Add a goal" value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <button className="btn" type="submit" disabled={!draft.trim() || !doc}>
-          Add
-        </button>
-      </form>
-    </section>
-  );
-}
-
-// ---------- a user space's description ----------
+// ---------- a description: a user space's (tab params) or a catalog space's summary ----------
 
 function Description({ value, onSave }: { value: string; onSave(v: string): void }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
   if (editing)
     return (
-      <form
-        className="home-desc-edit"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSave(draft.trim());
+      <TextEditor
+        value={value}
+        label="Description"
+        placeholder="What this space is for"
+        onCancel={() => setEditing(false)}
+        onSave={(v) => {
+          onSave(v);
           setEditing(false);
         }}
-      >
-        <textarea
-          className="field"
-          autoFocus
-          rows={3}
-          value={draft}
-          aria-label="Description"
-          placeholder="What this space is for"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setDraft(value);
-              setEditing(false);
-            }
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
-          }}
-        />
-        <div className="home-desc-actions">
-          <button className="btn primary" type="submit">
-            Save
-          </button>
-          <button className="btn ghost" type="button" onClick={() => (setDraft(value), setEditing(false))}>
-            Cancel
-          </button>
-        </div>
-      </form>
+      />
     );
   return value ? (
     <p className="home-summary home-desc" onDoubleClick={() => setEditing(true)}>
@@ -423,83 +231,5 @@ function Description({ value, onSave }: { value: string; onSave(v: string): void
     <button className="btn ghost home-desc-add" onClick={() => setEditing(true)}>
       <Pencil /> Add a description
     </button>
-  );
-}
-
-// ---------- Simulations (id dodo) ----------
-
-function Robots() {
-  return (
-    <section className="home-section">
-      <h2 className="home-h">Robots &amp; sims</h2>
-      <div className="home-robots">
-        {ROBOTS.map((r) => (
-          <div key={r.name} className="card home-robot">
-            <div className="home-robot-head">
-              <span className="home-tile-icon">{r.icon === "plane" ? <Plane size={18} /> : <Bot size={18} />}</span>
-              <div>
-                <div className="home-tile-title">{r.name}</div>
-                <div className="muted">{r.role}</div>
-              </div>
-              <span className={`pill${r.status.tone ? ` ${r.status.tone}` : ""}`}>{r.status.label}</span>
-            </div>
-            <p className="muted">{r.detail}</p>
-          </div>
-        ))}
-        <div className="card home-robot">
-          <div className="home-robot-head">
-            <span className="home-tile-icon">
-              <Server size={18} />
-            </span>
-            <div>
-              <div className="home-tile-title">Sim boxes</div>
-              <div className="muted">Live since {SIM_BOXES[0].since}</div>
-            </div>
-          </div>
-          <ul className="home-boxes">
-            {SIM_BOXES.map((b) => (
-              <li key={b.name}>
-                <span className="home-dot" aria-hidden />
-                <span className="mono">{b.name}</span>
-                <span className="muted">{b.detail}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function SoFar() {
-  return (
-    <section className="home-section card home-sofar">
-      <h2 className="home-h">So far</h2>
-      <ol>
-        {SO_FAR.map((m) => (
-          <li key={m.date}>
-            <span className="home-sofar-date mono">{shortDate(m.date)}</span>
-            <span className="home-sofar-mark" aria-hidden />
-            <span>{m.text}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-function WhyUs() {
-  return (
-    <section className="home-section">
-      <h2 className="home-h">Why us</h2>
-      <div className="home-why">
-        {WHY_US.map((w) => (
-          <div key={w.title} className="home-why-item">
-            <div className="home-why-title">{w.title}</div>
-            <div className="muted">{w.text}</div>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }

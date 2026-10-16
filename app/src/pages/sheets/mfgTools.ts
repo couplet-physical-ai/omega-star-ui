@@ -4,7 +4,7 @@
 import { store } from "../../omega/store";
 import { TAB_ARG, type PageTool, type ToolContext } from "../tools";
 import { fromA1, isError, MAX_COLS, MAX_ROWS, nameToCol, type Engine, type Value } from "./formula";
-import { buildEngine, newSheet, sampleWorkbook, toA1, uniqueSheetName, validSheetName, viewOf, type SheetDoc, type WorkbookDoc } from "./workbook/model";
+import { buildEngine, newSheet, emptyWorkbook, toA1, uniqueSheetName, validSheetName, viewOf, type SheetDoc, type WorkbookDoc } from "./workbook/model";
 import { liveSheet, liveSummary, type LiveArgs } from "./mfg/liveSheets";
 import { LIVE_NAME, liveKindOf, type LiveKind, type Table } from "./mfg/model";
 import { locked, optNumber, optString, readTab, writeTab, type Args } from "./toolKit";
@@ -21,7 +21,7 @@ const tabArg = {
 
 async function loadWorkbook(key: string): Promise<WorkbookDoc> {
   const d = await store.get<WorkbookDoc>(key).catch(() => undefined);
-  return d && d.version === 1 && d.sheets?.length ? d : sampleWorkbook();
+  return d && d.version === 1 && d.sheets?.length ? d : emptyWorkbook();
 }
 
 interface Rect {

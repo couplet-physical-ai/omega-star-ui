@@ -8,11 +8,6 @@
       "lifecycle": "01",
       "icon": "package",
       "color": "amber",
-      "summary": "NetSuite inventory, tied into the controller DB so robots know what we have.",
-      "goals": [
-        "Tie into Zip / PRs / POs",
-        "Global Resource DB"
-      ],
       "pinned": [
         "space.home"
       ],
@@ -25,6 +20,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",
@@ -92,10 +90,6 @@
       "lifecycle": "02",
       "icon": "sun",
       "color": "orange",
-      "summary": "The line: PhiMech / PhiCAD enclosures, Xit → ExoWalls and ExoLoop, build plans, travelers and shop-floor instructions.",
-      "goals": [
-        "Rough arm model in OrbLang"
-      ],
       "pinned": [
         "space.home"
       ],
@@ -108,6 +102,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",
@@ -186,11 +183,6 @@
       "lifecycle": null,
       "icon": "flask",
       "color": "pink",
-      "summary": "Research: the solar sim and its curves, the receiver / storage / PCU model, OrbLang twins, whitepapers.",
-      "goals": [
-        "Model of solar sim for Isaac Sim",
-        "LabVIEW → MATLAB for solar sim curves"
-      ],
       "pinned": [
         "space.home"
       ],
@@ -203,6 +195,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",
@@ -335,13 +330,6 @@
       "lifecycle": "03",
       "icon": "truck",
       "color": "blue",
-      "summary": "Vehicle logistics, site planning, enrollment into the EMS, and the timeline.",
-      "goals": [
-        "Vehicle logistics",
-        "Site planning: network cables, power lines",
-        "Enrollment → EMS",
-        "Timeline"
-      ],
       "pinned": [
         "space.home",
         "deploy.commission"
@@ -367,6 +355,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",
@@ -442,10 +433,6 @@
       "lifecycle": "04",
       "icon": "activity",
       "color": "green",
-      "summary": "O&M is about 60% of lifecycle labor value. Hive lens cleaning is the biggest single task.",
-      "goals": [
-        "Define continued-ops goals"
-      ],
       "pinned": [
         "space.home"
       ],
@@ -461,6 +448,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",
@@ -529,8 +519,6 @@
       "lifecycle": null,
       "icon": "orbit",
       "color": "purple",
-      "summary": "Simulations of everything: the Isaac Sim line and P3 installs, DEXI-5 drone flight with Jev, the Unitree Go2, and the EMU twin.",
-      "goals": [],
       "pinned": [
         "space.home"
       ],
@@ -550,6 +538,9 @@
         },
         {
           "kind": "exodyne.glance"
+        },
+        {
+          "kind": "changewatch"
         },
         {
           "kind": "web",

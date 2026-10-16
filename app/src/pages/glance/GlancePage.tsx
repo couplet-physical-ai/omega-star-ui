@@ -1,6 +1,6 @@
 // At a glance: one page for how everything fits. The P3 lifecycle rail (click a stage for its
 // units), what is feeding Omega Star right now, and at most three things that need someone. It
-// reads Omegastar once Settings › Connections has it, else a capture of the devbox server.
+// reads Omegastar live only; signed out it says so and shows nothing else.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, Gauge, RefreshCw, RotateCcw, Settings2 } from "lucide-react";
@@ -8,8 +8,7 @@ import { useSettings } from "../../shell/agent/store";
 import { asConnectError, reachableEmsSites, type ConnectError } from "../../omega/connect";
 import { emsCall, siteLive, type SiteLive } from "../unit/data";
 import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
-import { omegastarHost } from "../../omega/osRest";
-import { wiringMode } from "../wiring/data";
+import { omegastarHost, omegastarReady, signInLine } from "../../omega/osRest";
 import type { PageProps } from "../types";
 import {
   STAGES,
@@ -30,10 +29,9 @@ import {
   type Stage,
   type Unit,
 } from "./data";
-import { DEMO_NOW, demoCall } from "./demo";
 import "./glance.css";
 
-const openSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }));
+const openSettings = (section = "connections") => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section } }));
 const PAGE_TITLE: Record<string, string> = {
   "inventory.sheet": "Inventory",
   "deploy.sites": "Sites",
@@ -53,9 +51,9 @@ const STAGE_PAGE: Record<Stage, string> = {
 
 export default function GlancePage({ tab, space, setParams, open, visible }: PageProps) {
   const [settings] = useSettings();
-  const mode = wiringMode(settings);
-  const call = mode === "live" ? omegastarCall : demoCall;
-  const conn = mode === "live" ? `${settings?.omegastar.url ?? ""}|${settings?.secrets.omegastarKey ?? false}` : "demo";
+  const ready = omegastarReady(settings);
+  const call = omegastarCall;
+  const conn = `${ready}|${settings?.omegastar.url ?? ""}|${settings?.secrets.omegastarKey ?? false}|${settings?.secrets.omegastarToken ?? false}`;
   const [snap, setSnap] = useState<{ data: GlanceSnapshot; now: number } | null>(null);
   const [error, setError] = useState<ConnectError | null>(null);
   const [loading, setLoading] = useState(false);
@@ -69,11 +67,12 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
   }, [visible]);
 
   // Live and on screen: a scan, an enrollment or a fault anywhere refreshes the page.
-  useEffect(() => (mode === "live" && visible ? followTypes([...COMMISSIONING_TYPES, "faults"], () => setReloads((n) => n + 1)) : undefined), [mode, visible]);
+  useEffect(() => (ready && visible ? followTypes([...COMMISSIONING_TYPES, "faults"], () => setReloads((n) => n + 1)) : undefined), [ready, visible]);
 
   useEffect(() => {
+    if (!ready) return setSnap(null);
     let alive = true;
-    const now = mode === "live" ? Date.now() : DEMO_NOW;
+    const now = Date.now();
     setLoading(true);
     loadGlance(call, now).then(
       (data) => alive && (setSnap({ data, now }), setError(null), setLoading(false)),
@@ -82,7 +81,7 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
     return () => {
       alive = false;
     };
-  }, [call, mode, reloads, conn]);
+  }, [call, ready, reloads, conn]);
 
   const us = useMemo(() => (snap ? units(snap.data) : []), [snap]);
   const feeds = useMemo(() => (snap ? feedStats(snap.data, snap.now) : null), [snap]);
@@ -90,7 +89,7 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
   const sim = useMemo(() => (snap ? simLine(snap.data, us) : null), [snap, us]);
   const [sites, setSites] = useState<{ live: (SiteLive | { site: string; error: string })[]; reachable: string[] } | null>(null);
   useEffect(() => {
-    if (mode !== "live") return setSites(null);
+    if (!ready) return setSites(null);
     let alive = true;
     reachableEmsSites()
       .then((ids) =>
@@ -106,7 +105,7 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
     return () => {
       alive = false;
     };
-  }, [mode, reloads, conn]);
+  }, [ready, reloads, conn]);
 
   return (
     <div className="page gl">
@@ -114,13 +113,7 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
         <Gauge size={16} className="gl-ico" />
         <span className="title">At a glance</span>
         <div className="spacer" />
-        {mode === "demo" ? (
-          <span className="pill warn" title="A capture of the devbox Omegastar, not a live read">
-            Demo
-          </span>
-        ) : (
-          <span className="pill ok">Live · Omegastar {omegastarHost(settings)}</span>
-        )}
+        {ready ? <span className="pill ok">Live · Omegastar {omegastarHost(settings)}</span> : <span className="pill warn">Needs Omegastar</span>}
         <button className="btn ghost" onClick={() => setReloads((n) => n + 1)} aria-label="Refresh">
           <RefreshCw className={loading ? "gl-spin" : undefined} /> Refresh
         </button>
@@ -135,14 +128,22 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
             </div>
           </div>
 
-          {mode === "demo" && snap && (
-            <p className="gl-note" role="note">
-              Demo: a capture of the devbox Omegastar from{" "}
-              {new Date(snap.now).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}; times read from then.
-            </p>
+          {!ready && settings && (
+            <div className="gl-error" role="status">
+              <strong>Not connected to Omegastar</strong>
+              <p>{signInLine(settings)}</p>
+              <div className="gl-error-acts">
+                <button className="btn" onClick={() => openSettings("account")}>
+                  <Settings2 /> Sign in (Settings › Account)
+                </button>
+                <button className="btn ghost" onClick={() => openSettings()}>
+                  Settings › Connections
+                </button>
+              </div>
+            </div>
           )}
 
-          {error && (
+          {ready && error && (
             <div className="gl-error" role="alert">
               <strong>{error.message}</strong>
               {error.hint && <p>{error.hint}</p>}
@@ -150,14 +151,14 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
                 <button className="btn" onClick={() => setReloads((n) => n + 1)}>
                   <RotateCcw /> Retry
                 </button>
-                <button className="btn ghost" onClick={openSettings}>
+                <button className="btn ghost" onClick={() => openSettings()}>
                   <Settings2 /> Settings › Connections
                 </button>
               </div>
             </div>
           )}
 
-          {!snap ? (
+          {!ready ? null : !snap ? (
             !error && <div className="card muted">Reading Omegastar…</div>
           ) : (
             <>

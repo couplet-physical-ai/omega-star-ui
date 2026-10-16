@@ -3,6 +3,7 @@
 // so a run that spans a page boundary is one group.
 
 import type { HistoryItem } from "../../omega/data";
+import { displayZone } from "../../omega/replay/clock";
 import { itemKey } from "./lifecycle";
 
 /** Kinds a QR provisioning or commissioning cycle writes. */
@@ -135,9 +136,12 @@ const timeFmt: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit"
 export function spanText(oldest: string, newest: string): string {
   const [a, b] = [new Date(oldest), new Date(newest)];
   if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return "";
-  const day = (d: Date) => d.toLocaleDateString([], { ...dayFmt, year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
-  const time = (d: Date) => d.toLocaleTimeString([], timeFmt);
-  return a.toDateString() === b.toDateString() ? `${day(a)} ${time(a)}–${time(b)}` : `${day(a)} ${time(a)} – ${day(b)} ${time(b)}`;
+  const timeZone = displayZone();
+  const ymd = (d: Date) => d.toLocaleDateString("en-CA", { timeZone });
+  const thisYear = ymd(new Date()).slice(0, 4);
+  const day = (d: Date) => d.toLocaleDateString([], { ...dayFmt, timeZone, year: ymd(d).startsWith(thisYear) ? undefined : "numeric" });
+  const time = (d: Date) => d.toLocaleTimeString([], { ...timeFmt, timeZone });
+  return ymd(a) === ymd(b) ? `${day(a)} ${time(a)}–${time(b)}` : `${day(a)} ${time(a)} – ${day(b)} ${time(b)}`;
 }
 
 /** Plain rows on screen (groups count as none): what the first screen has to read. */

@@ -1,16 +1,17 @@
 // Settings › Passwords in its states (no CLIs, signed out with Copper's sign-in to reuse, a
 // two-step code pending, locked, unlocked with logins), the agent switch, and the picker / save
-// offer drawn from Rust's events (browser demo). Nothing here holds a real secret.
+// offer drawn from Rust's events (test fakes in ./fake.ts). Nothing here holds a real secret.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PasswordsSection, promptLine } from "../settings/PasswordsSection";
-import { EMPTY_STATUS, fakeFromQuery, type CopperInfo, type Listed, type VaultStatus } from "./api";
+import { EMPTY_STATUS, type CopperInfo, type Listed, type VaultStatus } from "./api";
+import { fakePopups, fakeVault } from "./fake";
 import { resetVaultForTests } from "./state";
 import { VaultLayer } from "./VaultLayer";
 
 afterEach(cleanup);
 
-const demo = fakeFromQuery("?vault=demo")!;
+const demo = fakeVault("demo");
 const bw = (p: Partial<VaultStatus["bitwarden"]>): VaultStatus => ({ ...EMPTY_STATUS, bitwarden: { ...EMPTY_STATUS.bitwarden, cli: "/opt/homebrew/bin/bw", ...p } });
 
 async function show(status: VaultStatus, logins: Listed[] = [], copper: CopperInfo | null = demo.copper) {
@@ -105,8 +106,7 @@ describe("Settings › Passwords", () => {
 
 describe("the picker and the save offer", () => {
   it("lists usernames for the site and offers to unlock what's locked", async () => {
-    history.pushState(null, "", "/?vault=demo&vaultPop=picker");
-    render(<VaultLayer />);
+    render(<VaultLayer initial={fakePopups("picker")} />);
     const list = await screen.findByRole("listbox", { name: "Saved logins for github.com" });
     expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual([
       "jev-bot@example.comgithub.com · Bitwarden",
@@ -115,16 +115,13 @@ describe("the picker and the save offer", () => {
     expect(within(list).getByText("Unlock 1Password…")).toBeTruthy();
     fireEvent.click(within(list).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("listbox")).toBeNull();
-    history.pushState(null, "", "/");
   });
 
   it("offers to save after a sign-in", async () => {
-    history.pushState(null, "", "/?vault=demo&vaultPop=offer");
-    render(<VaultLayer />);
+    render(<VaultLayer initial={fakePopups("offer")} />);
     const offer = await screen.findByRole("dialog", { name: "Save password" });
     expect(offer.textContent).toContain("purchasing@example.com");
     expect(within(offer).getByRole("button", { name: "Save to Bitwarden" })).toBeTruthy();
     expect(within(offer).getByRole("button", { name: "Never for this site" })).toBeTruthy();
-    history.pushState(null, "", "/");
   });
 });

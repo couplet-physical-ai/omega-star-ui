@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "../omega/types";
 import {
+  drainLinks,
   dropJoin,
   ENTITY_TYPES,
   findCanvasTab,
@@ -11,16 +12,23 @@ import {
   openDeepLink,
   openEntity,
   parseDeepLink,
+  PENDING_TTL_MS,
+  resetDeepLinks,
+  startDeepLinks,
+  stashLink,
   webEntityLink,
   webPageLink,
   webPageUrl,
+  type DeepLink,
 } from "./deepLink";
 
-const tauri = vi.hoisted(() => ({ emit: null as ((e: { payload: unknown }) => void) | null, queued: [] as string[] }));
+const tauri = vi.hoisted(() => ({ emit: null as ((e: { payload: unknown }) => void) | null, queued: [] as string[], taken: 0 }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: async (_: string, fn: (e: { payload: unknown }) => void) => ((tauri.emit = fn), () => {}),
 }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => tauri.queued }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => (tauri.taken++, tauri.queued.splice(0)) }));
+const pin = vi.hoisted(() => ({ askTop: vi.fn() }));
+vi.mock("../pages/entity/pinTop", () => pin);
 
 const ID = "0190a000-0000-7000-8000-00000000000a";
 const TOKEN = "Ab3_-xYz0123456789abcdefghijklmnopqrstuvwxy"; // 43 base64url characters
@@ -71,13 +79,14 @@ describe("parseDeepLink", () => {
     // The longest link we take still fits deep_link.rs's limit.
     expect(`omegastar://canvas/join/${TOKEN}`.length).toBeLessThan(MAX_LINK);
   });
-  it("keeps a known anchor (#timeline) and drops any other fragment", () => {
-    expect(parseDeepLink(`omegastar://open/serial/${ID}#timeline`)).toEqual({ kind: "entity", type: "serial", id: ID, at: "timeline" });
-    expect(parseDeepLink(`omegastar://open/serial/${ID}/?from=card#TimeLine`)).toEqual({ kind: "entity", type: "serial", id: ID, at: "timeline" });
-    expect(parseDeepLink(`omegastar://open/serial/${ID}#activity`)).not.toHaveProperty("at");
+  it("accepts a #timeline (or any) fragment and ignores it: the link names the record, nothing to scroll to", () => {
+    const serial = { kind: "entity", type: "serial", id: ID };
+    expect(parseDeepLink(`omegastar://open/serial/${ID}#timeline`)).toEqual(serial);
+    expect(parseDeepLink(`omegastar://open/serial/${ID}/?from=card#TimeLine`)).toEqual(serial);
+    expect(parseDeepLink(`omegastar://open/serial/${ID}#activity`)).toEqual(serial);
   });
-  it("reads the web app's /app/e/{type}/{id} path, with its anchor", () => {
-    expect(webEntityLink({ pathname: `/app/e/serial/${ID}`, hash: "#timeline" })).toEqual({ kind: "entity", type: "serial", id: ID, at: "timeline" });
+  it("reads the web app's /app/e/{type}/{id} path, ignoring its fragment", () => {
+    expect(webEntityLink({ pathname: `/app/e/serial/${ID}`, hash: "#timeline" })).toEqual({ kind: "entity", type: "serial", id: ID });
     expect(webEntityLink({ pathname: `/app/e/ncr/${ID}/`, hash: "" })).toEqual({ kind: "entity", type: "ncr", id: ID });
     expect(webEntityLink({ pathname: "/app/", hash: "#timeline" })).toBeNull();
     expect(webEntityLink({ pathname: `/app/e/blob/${ID}`, hash: "" })).toBeNull();
@@ -108,28 +117,28 @@ const session = (): Session => ({
 } as unknown as Session);
 
 describe("opening a link", () => {
-  it("selects the current space's tab for that entity", async () => {
-    const call = vi.fn(async () => null);
+  beforeEach(() => pin.askTop.mockClear());
+  it("selects the current space's tab for that entity, back at its top, and changes nothing else", async () => {
+    const call = vi.fn(async (_op: string, _args: unknown) => null);
     expect(findEntityTab(session(), { type: "ncr", id: ID })).toBe("t-ncr");
     await openEntity(session(), call, { type: "ncr", id: ID });
-    expect(call).toHaveBeenCalledWith("tab_select", { id: "t-ncr" });
+    expect(call.mock.calls).toEqual([["tab_select", { id: "t-ncr" }]]);
+    expect(pin.askTop).toHaveBeenCalledWith("t-ncr");
   });
   it("opens a new os.entity tab in the current space otherwise", async () => {
     const call = vi.fn(async () => null);
     // The site tab lives in another space: the link opens here, where you are.
     await openEntity(session(), call, { type: "site", id: ID });
     expect(call).toHaveBeenCalledWith("tab_open", { page: { kind: "os.entity", params: { type: "site", id: ID } }, space: "operations" });
+    expect(pin.askTop).not.toHaveBeenCalled();
   });
-});
-
-describe("anchored links", () => {
-  it("open a new tab with the anchor, or point the existing tab at it", async () => {
+  it("a #timeline link opens the plain record page: no anchor param, no tab_update", async () => {
     const call = vi.fn(async (_op: string, _args: unknown) => null);
-    await openEntity(session(), call, { type: "serial", id: ID, at: "timeline" });
-    expect(call).toHaveBeenCalledWith("tab_open", { page: { kind: "os.entity", params: { type: "serial", id: ID, at: "timeline" } }, space: "operations" });
+    await openDeepLink(session(), call, parseDeepLink(`omegastar://open/serial/${ID}#timeline`)!);
+    expect(call.mock.calls).toEqual([["tab_open", { page: { kind: "os.entity", params: { type: "serial", id: ID } }, space: "operations" }]]);
     call.mockClear();
-    await openEntity(session(), call, { type: "ncr", id: ID, at: "timeline" });
-    expect(call.mock.calls).toEqual([["tab_select", { id: "t-ncr" }], ["tab_update", { id: "t-ncr", params: { at: "timeline" } }]]);
+    await openDeepLink(session(), call, parseDeepLink(`omegastar://open/ncr/${ID}#timeline`)!);
+    expect(call.mock.calls).toEqual([["tab_select", { id: "t-ncr" }]]);
   });
 });
 
@@ -190,17 +199,140 @@ describe("listenDeepLinks", () => {
   });
 });
 
+describe("links wait for the signed-in shell", () => {
+  const SERIAL = `omegastar://open/serial/${ID}`;
+  const serial: DeepLink = { kind: "entity", type: "serial", id: ID };
+  const KEY = "omega-star.pending-links.v1";
+  const opened = () => {
+    const got: DeepLink[] = [];
+    return { got, open: (l: DeepLink) => void got.push(l) };
+  };
+  beforeEach(() => {
+    resetDeepLinks();
+    sessionStorage.clear();
+    tauri.emit = null;
+    tauri.queued = [];
+    tauri.taken = 0;
+  });
+  afterEach(() => resetDeepLinks());
+
+  it("cold start: the URL that launched the app opens once the shell drains, not before", async () => {
+    tauri.queued = [`${SERIAL}#timeline`];
+    startDeepLinks({ desktop: true, web: false });
+    await vi.waitFor(() => expect(tauri.taken).toBe(1));
+    // Rust's deep_link_take handed it over at boot; it waits here for the shell.
+    expect(JSON.parse(sessionStorage.getItem(KEY)!).links).toEqual([SERIAL]);
+    const app = opened();
+    const stop = drainLinks(app.open);
+    await vi.waitFor(() => expect(app.got).toEqual([serial]));
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    stop();
+  });
+
+  it("app already running and signed in: a forwarded URL opens right away", async () => {
+    startDeepLinks({ desktop: true, web: false });
+    await vi.waitFor(() => expect(tauri.emit).not.toBeNull());
+    const app = opened();
+    const stop = drainLinks(app.open);
+    tauri.emit!({ payload: [SERIAL, "https://nope"] });
+    await vi.waitFor(() => expect(app.got).toEqual([serial]));
+    tauri.emit!({ payload: [`omegastar://canvas/${ID}`] });
+    await vi.waitFor(() => expect(app.got).toEqual([serial, { kind: "canvas", id: ID }]));
+    stop();
+  });
+
+  it("signed out: the link is stashed, opens right after sign-in, then is cleared", async () => {
+    startDeepLinks({ desktop: true, web: false });
+    await vi.waitFor(() => expect(tauri.emit).not.toBeNull());
+    // The shell isn't mounted (AppGate shows the sign-in card): nobody drains.
+    tauri.emit!({ payload: [SERIAL] });
+    tauri.emit!({ payload: [SERIAL] });
+    expect(JSON.parse(sessionStorage.getItem(KEY)!).links).toEqual([SERIAL]);
+    // Signed in: the shell mounts and drains; the same link twice opens once.
+    const app = opened();
+    let stop = drainLinks(app.open);
+    await vi.waitFor(() => expect(app.got).toEqual([serial]));
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    stop();
+    // Signed out and in again: nothing left to reopen.
+    const again = opened();
+    stop = drainLinks(again.open);
+    await Promise.resolve();
+    expect(again.got).toEqual([]);
+    stop();
+  });
+
+  it("join tokens wait in memory only, never in storage", async () => {
+    const token = "Ab3_-xYz0123456789abcdefghijklmnopqrstuvwxy";
+    stashLink({ kind: "canvasJoin", token });
+    stashLink(serial);
+    expect(sessionStorage.getItem(KEY)).not.toContain(token);
+    const app = opened();
+    drainLinks(app.open)();
+    await vi.waitFor(() => expect(app.got).toEqual([{ kind: "canvasJoin", token }, serial]));
+  });
+
+  it("web: /app/e/serial/{id} survives the sign-in round trip and opens once", async () => {
+    const loc = { pathname: `/app/e/serial/${ID}`, hash: "#timeline" };
+    startDeepLinks({ desktop: false, web: true, loc });
+    expect(JSON.parse(sessionStorage.getItem(KEY)!).links).toEqual([SERIAL]);
+    // /auth/login?next=… and back: a fresh page load, the link in storage and in the path.
+    resetDeepLinks();
+    sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), links: [SERIAL] }));
+    startDeepLinks({ desktop: false, web: true, loc });
+    const app = opened();
+    drainLinks(app.open)();
+    await vi.waitFor(() => expect(app.got).toEqual([serial]));
+    // The login dropped the path (next=/app/): storage alone still opens it.
+    resetDeepLinks();
+    sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), links: [SERIAL] }));
+    startDeepLinks({ desktop: false, web: true, loc: { pathname: "/app/" } });
+    const back = opened();
+    drainLinks(back.open)();
+    await vi.waitFor(() => expect(back.got).toEqual([serial]));
+  });
+
+  it("a stored link from long ago is dropped", async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now() - PENDING_TTL_MS - 1, links: [SERIAL] }));
+    startDeepLinks({ desktop: false, web: true, loc: { pathname: "/app/" } });
+    const app = opened();
+    drainLinks(app.open)();
+    await Promise.resolve();
+    expect(app.got).toEqual([]);
+  });
+});
+
 describe("web page links", () => {
+  const commission: DeepLink = { kind: "page", page: { kind: "deploy.commission", params: { camera: "1" } } };
+  beforeEach(() => {
+    resetDeepLinks();
+    sessionStorage.clear();
+  });
+  afterEach(() => resetDeepLinks());
+
   it("opens an allowed page with its own switches only", () => {
-    expect(webPageLink({ search: "?open=deploy.commission&camera=1" })).toEqual({ kind: "page", page: { kind: "deploy.commission", params: { camera: "1" } } });
+    expect(webPageLink({ search: "?open=deploy.commission&camera=1" })).toEqual(commission);
     expect(webPageLink({ search: "?open=deploy.sites&camera=1" })).toEqual({ kind: "page", page: { kind: "deploy.sites" } });
     expect(webPageLink({ search: "?open=orb.studio" })).toBeNull();
     expect(webPageLink({ search: "?open=toString" })).toBeNull();
     expect(webPageLink({ search: "" })).toBeNull();
+    expect(parseDeepLink("omegastar://page/deploy.commission?camera=1")).toEqual(commission);
+    expect(parseDeepLink("omegastar://page/orb.studio")).toBeNull();
   });
 
   it("builds the pairing address under the app's base", () => {
     expect(webPageUrl("https://omegastar.exowatt.com/app/", "deploy.commission", { camera: "1" })).toBe("https://omegastar.exowatt.com/app/?open=deploy.commission&camera=1");
     expect(webPageUrl("https://h/app", "deploy.sites")).toBe("https://h/app/?open=deploy.sites");
+  });
+
+  it("waits through the sign-in round trip like an entity link", async () => {
+    startDeepLinks({ desktop: false, web: true, loc: { pathname: "/app/", search: "?open=deploy.commission&camera=1" } });
+    // The sign-in reloads the page: only storage carries the link across.
+    resetDeepLinks();
+    sessionStorage.setItem("omega-star.pending-links.v1", JSON.stringify({ at: Date.now(), links: ["omegastar://page/deploy.commission?camera=1"] }));
+    startDeepLinks({ desktop: false, web: true, loc: { pathname: "/app/", search: "" } });
+    const got: DeepLink[] = [];
+    drainLinks((l) => void got.push(l))();
+    await vi.waitFor(() => expect(got).toEqual([commission]));
   });
 });

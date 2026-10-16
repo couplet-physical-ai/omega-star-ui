@@ -16,8 +16,8 @@ async fn server(app: Router) -> (String, tokio::task::JoinHandle<()>) {
 #[test]
 fn redirect_is_https_and_matches_the_native_bucket_and_exact_key() {
     let doc = survey::tests::fixture(0);
-    let video = survey::validate_document(&doc, &doc.id).unwrap();
-    let blob = survey::tests::blob(&doc, video);
+    let video = survey::validate_document(&doc, &doc.id, None).unwrap();
+    let blob = survey::tests::blob(&video);
     let good = format!("https://{}.s3.us-east-1.amazonaws.com/{}?X-Amz-Signature=private", blob.bucket, blob.key);
     assert!(storage_url(&good, &blob).is_ok());
     for bad in [
@@ -129,15 +129,14 @@ async fn streamed_bytes_verify_hash_size_and_refuse_oversize() {
             .route("/large", get(|| async { Body::from("this is too large") })),
     )
     .await;
-    let video = Video::test("3ec858441f817e2ab9adc8be6055bbab79225c0d3b28a9a4bac9cf6951b564e5", 11);
+    let video = test_video("3ec858441f817e2ab9adc8be6055bbab79225c0d3b28a9a4bac9cf6951b564e5", 11);
     let response = client(false).unwrap().get(format!("{base}/bytes")).send().await.unwrap();
     // An incorrect hash is rejected even when the byte count matches.
     assert!(verified(response, &video).await.is_err());
     let response = client(false).unwrap().get(format!("{base}/large")).send().await.unwrap();
     assert!(bounded(response, 4).await.is_err());
     let response = client(false).unwrap().get(format!("{base}/bytes")).send().await.unwrap();
-    let good = Box::leak(hex::encode(Sha256::digest(b"video bytes")).into_boxed_str());
-    let video = Video::test(good, 11);
+    let video = test_video(&hex::encode(Sha256::digest(b"video bytes")), 11);
     assert_eq!(verified(response, &video).await.unwrap(), &b"video bytes"[..]);
     task.abort();
 }
@@ -191,20 +190,38 @@ fn configured_origin_cannot_smuggle_a_path_host_or_query() {
     }
 }
 
+fn test_video(sha: &str, size: u64) -> Video {
+    Video { blob_id: uuid::Uuid::now_v7().to_string(), sha: sha.into(), size }
+}
+
 #[tokio::test]
-#[ignore = "requires the immutable accepted camera file via OMEGA_SURVEY_FIXTURE_VIDEO"]
-async fn full_reader_verifies_the_accepted_recorded_video_over_authenticated_http() {
-    let path = std::env::var("OMEGA_SURVEY_FIXTURE_VIDEO").expect("set accepted robot-0 video path");
-    let bytes = Bytes::from(std::fs::read(path).unwrap());
-    let document = survey::tests::fixture(0);
-    let id = document.id.clone();
-    let artifact = survey::validate_document(&document, &id).unwrap();
-    let blob = survey::tests::blob(&document, artifact);
-    let router = fixture_router(document, blob, bytes.clone());
+async fn full_reader_plays_a_scene_clip_over_authenticated_http() {
+    let bytes = Bytes::from_static(b"recorded scene clip bytes");
+    let sha = hex::encode(Sha256::digest(&bytes));
+    let (document, ids) = survey::tests::scene(&[(&sha, bytes.len() as u64)]);
+    let video = survey::validate_document(&document, &document.id, Some(&ids[0])).unwrap();
+    let router = fixture_router(document.clone(), survey::tests::blob(&video), bytes.clone());
     let (base, task) = server(router).await;
     let api = Api::new(&base, "test");
     api.set_token(Some("os_test_only_not_a_real_key".into()));
-    let actual = load(&api, &id, "person").await.unwrap();
+    assert_eq!(load(&api, &document.id, Some(&ids[0]), "person").await.unwrap(), bytes);
+    assert!(load(&api, &document.id, None, "person").await.is_err());
+    task.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires the recorded camera file via OMEGA_SURVEY_FIXTURE_VIDEO"]
+async fn full_reader_verifies_the_recorded_survey_video_over_authenticated_http() {
+    let path = std::env::var("OMEGA_SURVEY_FIXTURE_VIDEO").expect("set the robot-0 video path");
+    let bytes = Bytes::from(std::fs::read(path).unwrap());
+    let document = survey::tests::fixture(0);
+    let id = document.id.clone();
+    let video = survey::validate_document(&document, &id, None).unwrap();
+    let router = fixture_router(document, survey::tests::blob(&video), bytes.clone());
+    let (base, task) = server(router).await;
+    let api = Api::new(&base, "test");
+    api.set_token(Some("os_test_only_not_a_real_key".into()));
+    let actual = load(&api, &id, None, "person").await.unwrap();
     assert_eq!(actual, bytes);
     task.abort();
 }

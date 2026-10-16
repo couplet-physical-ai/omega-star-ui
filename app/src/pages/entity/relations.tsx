@@ -13,6 +13,7 @@ import {
 import { AffectedUnits, BuildTree, WhereUsed } from "./Genealogy";
 import { SerialJourney } from "./Journey";
 import { SerialTimeline } from "./SerialTimeline";
+import { useAsOf, useCommissioningsAt, useInstallsAt } from "../../omega/replay/context";
 import type { EntityType } from "./kinds";
 import { EntityChip, QueryTable, RefTable, Section, StatusPill, when, type Col } from "./parts";
 
@@ -125,23 +126,28 @@ function RevisionRelations({ row }: { row: PartRevision }) {
 }
 
 function SerialRelations({ row }: { row: Serial }) {
-  const installs = useRelated("installed_assets", by.serial, row.id);
+  // Replay (?asOf): installs and commissioning as they stood then; what can't be rebuilt is left out.
+  const asOf = !!useAsOf(row.id);
+  const installs = useInstallsAt(useRelated("installed_assets", by.serial, row.id), row.id);
   const wos = useRelated("work_orders", by.serial, row.id);
   const faults = useRelated("faults", by.serial, row.id);
   const ncrs = useRelated("ncrs", by.serial, row.id);
-  const cx = useRelated("commissionings", by.serial, row.id);
+  const cx = useCommissioningsAt(useRelated("commissionings", by.serial, row.id), row.id);
+  const now = asOf ? [] : [
+    { title: "Faults", rows: faults, cols: faultCols as Col<never>[], empty: "No open or recent faults." },
+    { title: "NCRs", rows: ncrs, cols: ncrCols as Col<never>[], empty: "No open or recent NCRs." },
+    { title: "Work orders", rows: wos, cols: workOrdersOfSerial as Col<never>[], empty: "No open or recent work orders." },
+  ];
   return (
     <>
-      <SerialJourney serialId={row.id} />
+      {!asOf && <SerialJourney serialId={row.id} />}
       <BuildTree serialId={row.id} />
-      <WhereUsed serialId={row.id} />
+      {!asOf && <WhereUsed serialId={row.id} />}
       <Rels
         specs={[
           { title: "Installed", rows: installs, cols: installedOfSerial as Col<never>[], empty: "Not installed at a site." },
           { title: "Commissioning", rows: cx, cols: commissioningOfSerial as Col<never>[], empty: "Not commissioned." },
-          { title: "Faults", rows: faults, cols: faultCols as Col<never>[], empty: "No open or recent faults." },
-          { title: "NCRs", rows: ncrs, cols: ncrCols as Col<never>[], empty: "No open or recent NCRs." },
-          { title: "Work orders", rows: wos, cols: workOrdersOfSerial as Col<never>[], empty: "No open or recent work orders." },
+          ...now,
         ]}
       />
       <SerialTimeline serialId={row.id} />

@@ -149,7 +149,7 @@ export const hostOf = (url: string | null | undefined): string => {
 const SUGGESTIONS: Record<string, string[]> = {
   "procurement.orders": [
     "Which requests are waiting for approval?",
-    "Create a purchase request for 10 Fresnel lens panels from Acme",
+    "Which POs are still waiting to be received?",
     "Sum up the open POs by vendor",
   ],
   "procurement.inbound": ["What's expected this week?", "Which lots are quarantined, and why?", "How much of this PO's part is in the warehouse?"],

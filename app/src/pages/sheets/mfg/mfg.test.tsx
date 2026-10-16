@@ -146,7 +146,7 @@ describe("ManufacturingSheet live tabs", () => {
 
   async function openLive(name: string, open = vi.fn(), initial?: Record<string, string>) {
     render(<Host open={open} initial={initial} />);
-    await screen.findByText("P3 build plan — Hondo phase 2");
+    await screen.findByRole("tab", { name: /^Sheet 1/ });
     fireEvent.click(within(screen.getByRole("tab", { name: `Live: ${name}` })).getByRole("button"));
     return open;
   }
@@ -214,8 +214,9 @@ describe("ManufacturingSheet live tabs", () => {
     fake.current = { ...fake.current, signedIn: false };
     await openLive("BOM");
     expect(await screen.findByRole("button", { name: /sign in/i })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("tab", { name: /^P3 build plan/ })).getAllByRole("button")[0]);
-    expect(await screen.findByText("P3 build plan — Hondo phase 2")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("tab", { name: /^Sheet 1/ })).getAllByRole("button")[0]);
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^Sheet 1/ }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getByLabelText("Cell address")).toBeTruthy();
   });
 
   it("100k work orders render only the visible window", async () => {

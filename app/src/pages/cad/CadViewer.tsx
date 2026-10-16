@@ -15,7 +15,6 @@ import {
   Maximize2,
   Ruler,
   Scissors,
-  Sparkles,
   Spline,
   X,
 } from "lucide-react";
@@ -28,7 +27,6 @@ import type { PageProps } from "../types";
 import { ACCEPT, baseName, detectFormat, dirName, EXTENSIONS, formatInfo } from "./formats";
 import { loadModel } from "./loaders";
 import { formatBox, formatMm, type Axis, type Measurement, type ViewName } from "./measure";
-import { buildSample, SAMPLE_NAME } from "./sample";
 import type { RawCadInfo, RawCadModel, RawCadNode } from "./tools";
 import { Viewer, type Projection, type TreeNode, type UpAxis } from "./viewer";
 import "./CadViewer.css";
@@ -163,9 +161,9 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
           unitsAssumed: m.unitsAssumed,
         });
         if (modelRef.current) modelRef.current.path = path;
-        if (path) cb.current.setParams({ path, sample: "" });
+        if (path) cb.current.setParams({ path });
         else {
-          cb.current.setParams({ path: "", file: baseName(name), sample: "" });
+          cb.current.setParams({ path: "", file: baseName(name) });
           if (bytes.byteLength <= MAX_STORED) store.set(storeKey, { name: baseName(name), bytes }).catch(() => {});
         }
         return null;
@@ -199,23 +197,6 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
     [openBytes],
   );
 
-  const openSample = useCallback(() => {
-    abortRef.current?.abort();
-    const obj = buildSample();
-    let meshes = 0;
-    let triangles = 0;
-    obj.traverse((o) => {
-      const m = o as import("three").Mesh;
-      if (m.isMesh) {
-        meshes++;
-        triangles += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3;
-      }
-    });
-    showModel(obj, 1, { name: SAMPLE_NAME, format: "Procedural", meshes, triangles: Math.round(triangles), unitsAssumed: false });
-    if (modelRef.current) modelRef.current.path = undefined;
-    cb.current.setParams({ sample: "1", path: "", file: "" });
-  }, [showModel]);
-
   const pick = useCallback(async () => {
     if (omega.isDesktop) {
       try {
@@ -237,7 +218,6 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
   const reopen = useRef(() => {});
   reopen.current = () => {
     if (params.path && omega.isDesktop) void openPath(params.path);
-    else if (params.sample === "1") openSample();
     else if (params.file)
       store
         .get<{ name: string; bytes: Uint8Array }>(storeKey)
@@ -333,9 +313,6 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
       <div className="toolbar cad-toolbar">
         <button className="btn" onClick={pick} title="Open a STEP, IGES, BREP, STL, glTF or OBJ file">
           <FolderOpen /> Open…
-        </button>
-        <button className="btn ghost" onClick={openSample} title="A procedural sample assembly">
-          <Sparkles /> Sample
         </button>
         <input ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(e) => e.target.files?.[0] && openFile(e.target.files[0]).finally(() => (e.target.value = ""))} />
         {info && (
@@ -433,9 +410,6 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
                 <div className="cad-empty-actions">
                   <button className="btn primary" onClick={pick}>
                     <FolderOpen /> Open file…
-                  </button>
-                  <button className="btn" onClick={openSample}>
-                    <Sparkles /> Open sample
                   </button>
                 </div>
                 <p className="muted cad-hint mono">{EXTENSIONS.map((x) => "." + x).join("  ")}</p>

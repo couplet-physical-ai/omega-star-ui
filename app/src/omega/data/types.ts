@@ -313,6 +313,58 @@ export interface HistoryItem {
   provenance?: HistoryProvenance | null;
 }
 
+// ---- workspace: a space's Overview content (omega-star src/areas/workspace) ----
+export type GoalStatus = "open" | "done";
+export interface SpaceGoal extends Stamped {
+  id: Id;
+  /** A catalog space id, e.g. "deployment". */
+  space_id: string;
+  title: string;
+  status: GoalStatus;
+  owner_person_id: Id | null;
+  /** "YYYY-MM-DD" */
+  due_on: string | null;
+  position: number;
+}
+export interface ProfileLink {
+  label: string;
+  url: string;
+  note: string;
+}
+export interface SpaceProfile extends Stamped {
+  id: Id;
+  space_id: string;
+  owner_person_id: Id | null;
+  summary: string;
+  where_it_stands: string;
+  links: ProfileLink[];
+}
+export type MilestoneStatus = "planned" | "done";
+export interface Milestone extends Stamped {
+  id: Id;
+  space_id: string;
+  /** "YYYY-MM-DD" */
+  date: string;
+  title: string;
+  status: MilestoneStatus;
+  url: string | null;
+}
+export type MachineKind = "robot" | "sim_host";
+/** What the last heartbeat said; "unknown" until the first one. */
+export type MachineStatus = "unknown" | "online" | "busy" | "fault" | "offline";
+export interface Machine extends Stamped {
+  id: Id;
+  name: string;
+  kind: MachineKind;
+  space_id: string | null;
+  description: string;
+  host: string | null;
+  agent_id: Id | null;
+  status: MachineStatus;
+  last_heartbeat_at: Iso | null;
+  attrs: Record<string, Json>;
+}
+
 /** Document metadata (blob store); the bytes are fetched on demand. */
 export interface DocumentMeta {
   id: Id;
@@ -323,6 +375,61 @@ export interface DocumentMeta {
 export interface TuesdayLink {
   id: Id;
   [k: string]: Json;
+}
+
+// ---- procurement (vendors, purchase orders and their lines; created here or imported) ----
+export type ProcurementSource = "omegastar" | "ramp" | "inventree";
+export type PurchaseOrderStatus = "requested" | "approved" | "ordered" | "received" | "closed" | "rejected" | "cancelled";
+export interface Vendor extends Stamped, Attributed {
+  id: Id;
+  name: string;
+  legal_name: string | null;
+  source: ProcurementSource;
+  ramp_vendor_id: string | null;
+  inventree_company_id: number | null;
+  netsuite_vendor_id: string | null;
+  active: boolean;
+  attrs: Record<string, Json>;
+}
+export interface PurchaseOrder extends Stamped, Attributed {
+  id: Id;
+  /** The issuing system's number, or minted here (PO-000042-X); null when the source has none. */
+  po_number: string | null;
+  title: string;
+  vendor_id: Id | null;
+  status: PurchaseOrderStatus;
+  requester_person_id: Id | null;
+  requester_name: string | null;
+  project: string;
+  category: string;
+  currency: string;
+  /** null = unknown (unpriced lines, or an import without amounts). */
+  total: number | null;
+  /** yyyy-mm-dd: need-by date, or the vendor's promise date on an import. */
+  due_date: string | null;
+  ordered_at: Iso | null;
+  source: ProcurementSource;
+  ramp_po_id: string | null;
+  inventree_po_id: number | null;
+  netsuite_po_ref: string | null;
+  external_url: string | null;
+  notes: string;
+  attrs: Record<string, Json>;
+}
+export interface PurchaseOrderLine extends Stamped, Attributed {
+  id: Id;
+  purchase_order_id: Id;
+  line_no: number;
+  part_id: Id | null;
+  sku: string;
+  description: string;
+  /** null = the source does not say. */
+  qty: number | null;
+  unit_price: number | null;
+  received_qty: number | null;
+  ramp_line_id: string | null;
+  inventree_line_id: number | null;
+  inventree_part_id: number | null;
 }
 
 /** Every mirrored type (snake_case = the sync feed's key) and its row. */
@@ -348,6 +455,13 @@ export interface MirrorRows {
   ems_links: EmsLink;
   documents: DocumentMeta;
   tuesday_links: TuesdayLink;
+  vendors: Vendor;
+  purchase_orders: PurchaseOrder;
+  purchase_order_lines: PurchaseOrderLine;
+  space_goals: SpaceGoal;
+  space_profiles: SpaceProfile;
+  milestones: Milestone;
+  machines: Machine;
 }
 export type MirrorType = keyof MirrorRows;
 

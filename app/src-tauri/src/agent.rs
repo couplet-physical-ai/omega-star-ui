@@ -1,7 +1,7 @@
 //! The agent pane, Jev and Omegastar's keys in the app: wires `crates/omega-agent` to [`Core`]
 //! (settings, the keychain, the page bridge, the driver tracker) and exposes the Tauri commands
 //! docs/agents.md names: `agent_ask`, `agent_stop`, `agent_new_chat`, `agent_chat_get`,
-//! `agent_servers_reload` (plus `agent_seed` for pictures, `agent_test` for Settings ›
+//! `agent_servers_reload` (plus `agent_test` for Settings ›
 //! Intelligence › Test, `agent_open_mcp_json`, `intelligence_status`, `intelligence_refresh`).
 
 use std::path::Path;
@@ -211,10 +211,10 @@ pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<AgentCore> {
         k2.start();
         s2.reload().await;
     });
-    // Dev only (`OMEGA_STAR_DEV_SEED=1`): `agent_seed` and `agent_pane` as MCP tools, so a script
-    // can picture the pane without a model or a window to type in. Never on by default.
+    // Dev only (`OMEGA_STAR_DEV_SEED=1`): `agent_pane` as an MCP tool, so a script can open the
+    // pane without a window to type in. Never on by default.
     if std::env::var("OMEGA_STAR_DEV_SEED").is_ok_and(|v| v == "1") {
-        tracker.registry().add(Arc::new(DevSeed { agent: Arc::downgrade(&agent), app: app.clone() }));
+        tracker.registry().add(Arc::new(DevPane { app: app.clone() }));
     }
     let out = Arc::new(AgentCore { agent, keys, intel, servers });
     let a = out.agent.clone();
@@ -251,27 +251,18 @@ fn follow_keys(app: &AppHandle, core: &Arc<Core>, keys: &Arc<OmegastarKeys>, age
 }
 
 /// Dev-only MCP tools (see [`setup`]).
-struct DevSeed {
-    agent: Weak<Agent>,
+struct DevPane {
     app: AppHandle,
 }
 
-impl omega_mcp::ToolProvider for DevSeed {
+impl omega_mcp::ToolProvider for DevPane {
     fn tools(&self) -> Vec<Tool> {
         vec![
-            Tool::new("agent_seed", "Dev only: fill the agent pane with a made-up conversation (chat | running | jev | driver | cutoff | empty).", json!({ "scenario": { "type": "string" } }), &["scenario"], false),
             Tool::new("agent_pane", "Dev only: open or close the agent pane, or the settings dialog at a section.", json!({ "open": { "type": "boolean" }, "settings": { "type": "string", "description": "intelligence | agents | jev" } }), &[], false),
         ]
     }
     fn call<'a>(&'a self, name: &'a str, args: Value, _caller: &'a Caller) -> Option<BoxFuture<'a, ToolOutput>> {
         match name {
-            "agent_seed" => Some(Box::pin(async move {
-                let Some(agent) = self.agent.upgrade() else { return ToolOutput::error("gone") };
-                match agent.seed(args.get("scenario").and_then(Value::as_str).unwrap_or("chat")) {
-                    Ok(()) => ToolOutput::text("seeded"),
-                    Err(e) => ToolOutput::error(e),
-                }
-            })),
             "agent_pane" => Some(Box::pin(async move {
                 let _ = self.app.emit("agent_dev", json!({ "open": args.get("open"), "settings": args.get("settings") }));
                 ToolOutput::text("ok")
@@ -338,18 +329,6 @@ pub async fn agent_open_mcp_json(ac: State<'_, Arc<AgentCore>>) -> Res<String> {
     #[cfg(target_os = "windows")]
     let _ = std::process::Command::new("cmd").args(["/C", "start", "", &shown]).spawn();
     Ok(shown)
-}
-
-#[derive(Deserialize)]
-pub struct SeedArgs {
-    scenario: String,
-}
-
-/// Dev only: a made-up conversation (chat | running | jev | driver | cutoff | empty).
-#[tauri::command]
-pub async fn agent_seed(ac: State<'_, Arc<AgentCore>>, args: SeedArgs) -> Res<AgentState> {
-    ac.agent.seed(&args.scenario)?;
-    Ok(ac.agent.state())
 }
 
 /// What Omegastar provides and when (never a key), for Settings › Intelligence.

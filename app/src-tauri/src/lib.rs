@@ -17,8 +17,10 @@
 
 mod account;
 mod agent;
+mod app_tools; // MCP tools for the panels' own buttons (Omegastar sign-in, releases, the agent pane)
 mod bridge;
 mod canvas_ws;
+mod changewatch_ws;
 mod commands;
 mod connections;
 mod deep_link;
@@ -426,6 +428,7 @@ pub fn run() {
             app.manage(updates::setup(app.handle(), &core, &dir)); // the signed feed (+ brew), the update pill
             app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
             app.manage(vault::setup(app.handle(), &core, &dir)); // saved logins (Settings › Passwords)
+            core.tracker().registry().add(Arc::new(app_tools::AppTools::new(app.handle().clone())));
             let settings = core.settings();
             // Settings › Appearance › Glass and the theme reach the window live (src/glass.rs).
             let handle = app.handle().clone();
@@ -447,6 +450,9 @@ pub fn run() {
             app.manage(webtabs::WebTabs::new(app.handle().clone(), dir.clone())); // web tabs (child webviews)
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             app.manage(canvas_ws::CanvasSockets::new()); // canvas rooms (pages/canvas)
+            app.manage(changewatch_ws::ChangeWatchSockets::new()); // the live change feed (pages/changewatch)
+            // Before the window: a launch link is held, and the page's `deep_link_take` finds the state.
+            deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
@@ -466,14 +472,18 @@ pub fn run() {
                     (None, Some(_)) => Some(dev_ui::badge_js("DEV UI refused (not loopback or Tailscale) · bundled UI", true)),
                     (None, None) => None,
                 };
-                let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+                let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                    .on_page_load(|w, p| {
+                        if p.event() == tauri::webview::PageLoadEvent::Started {
+                            deep_link::page_loading(w.app_handle());
+                        }
+                    });
                 if let Some(js) = badge {
                     builder = builder.initialization_script(js);
                 }
                 let window = builder.build()?;
                 glass::apply(&window.as_ref().window(), &settings);
             }
-            deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -516,6 +526,9 @@ pub fn run() {
             canvas_ws::canvas_ws_open,
             canvas_ws::canvas_ws_send,
             canvas_ws::canvas_ws_close,
+            changewatch_ws::changewatch_ws_open,
+            changewatch_ws::changewatch_ws_send,
+            changewatch_ws::changewatch_ws_close,
             updates::update_status,
             updates::update_check,
             updates::update_install,
@@ -525,6 +538,7 @@ pub fn run() {
             updates::update_open_log,
             updates::update_latest,
             updates::update_download_installer,
+            updates::update_install_anyway,
             account::account_status,
             account::account_sign_in,
             account::account_sign_out,
@@ -536,7 +550,6 @@ pub fn run() {
             agent::agent_servers_reload,
             agent::agent_test,
             agent::agent_open_mcp_json,
-            agent::agent_seed,
             agent::intelligence_status,
             agent::intelligence_refresh,
             webtabs::webtab_script_set,

@@ -155,6 +155,22 @@ fn defs() -> Vec<Def> {
             acts: true,
         },
         Def {
+            name: "omega_open_link",
+            op: "open_link",
+            description: "Open one of our links as a click on it would (a link in Slack or mail, the omegastar:// scheme): omegastar://open/{type}/{id} shows that Omegastar record (os.entity) in the active space, omegastar://canvas/{id} that canvas, omegastar://canvas/join/{token} (or <server>/c/join/{token}) a canvas share link to join; <server>/c/{id} a canvas. An open tab of it is shown instead of a second one. Returns {opened, tab, created}. Websites: omega_web_open.",
+            properties: json!({ "url": { "type": "string", "description": "The link, e.g. omegastar://open/part/0190…" } }),
+            required: &["url"],
+            acts: true,
+        },
+        Def {
+            name: "omega_connection_test",
+            op: "connection_test",
+            description: "Settings › Connections › Test: ask Omegastar (GET /api/v1/sites?limit=1, as the signed-in person) or the site EMS (a fresh sign-in, then its enrollment capabilities) whether it answers. Returns {target, ok, ms, emsSiteId?, contracts?} or {ok: false, status, error, hint}. Set the addresses with omega_settings_set (omegastar.url, siteEms.*) and the site secrets with omega_secret_set.",
+            properties: json!({ "target": { "type": "string", "enum": ["omegastar", "siteEms"] } }),
+            required: &["target"],
+            acts: false,
+        },
+        Def {
             name: "page_wait_for",
             op: "wait_for",
             description: "Wait until text appears (text) or goes (textGone) on the page, or a selector matches, or just ms milliseconds. timeout: ms (default 10000, at most 30000).",

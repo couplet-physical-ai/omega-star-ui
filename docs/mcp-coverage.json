@@ -1,0 +1,927 @@
+{
+  "$comment": "Omega Star's MCP coverage: every user-facing capability → its tools (docs/agents.md › Coverage). Checked by crates/omega-mcp/tests/coverage.rs (Tauri commands, tools, page kinds, settings, the docs) and app/src/mcpCoverage.test.ts (palette commands, settings sections, page kinds, settings keys, session ops the UI calls). A new capability without a tool, or a tool missing here, fails CI. Values: a tool name, or 'internal: …' / 'person-only: …' / 'dev-only: …' with why.",
+  "capabilities": [
+    {
+      "area": "Session",
+      "capability": "Read the session (spaces, pinned/today's tabs, bookmarks, splits) and the catalog",
+      "tools": [
+        "omega_session",
+        "omega_catalog"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Session",
+      "capability": "Open a page or internal app by catalog id (⌘T, ⌘K Pages/Apps)",
+      "tools": [
+        "omega_open_page",
+        "omega_tab_open"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Session",
+      "capability": "Show, close, reopen, pin, move, rename tabs (sidebar, tab menu, ⌘W, ⌘⇧T, ⌘D)",
+      "tools": [
+        "omega_tab_select",
+        "omega_tab_close",
+        "omega_tab_reopen",
+        "omega_tab_pin",
+        "omega_tab_move",
+        "omega_tab_update"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Session",
+      "capability": "Switch and edit spaces (catalog-driven: no create/delete)",
+      "tools": [
+        "omega_space_select",
+        "omega_space_update"
+      ],
+      "status": "covered",
+      "note": "space_delete and session_reconcile stay internal: spaces come from catalog/spaces.json"
+    },
+    {
+      "area": "Session",
+      "capability": "Split two tabs, tabs down the side or across the top, hide the sidebar",
+      "tools": [
+        "omega_split_set",
+        "omega_layout_set"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Session",
+      "capability": "Bookmarks: add, remove, reorder, open (one tab per bookmark)",
+      "tools": [
+        "omega_bookmark_add",
+        "omega_bookmark_remove",
+        "omega_bookmark_move",
+        "omega_bookmark_open"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Session",
+      "capability": "The Today archive (Archive Today after: 12h/24h/48h/7d/never)",
+      "tools": [
+        "omega_session_sweep",
+        "omega_settings_set"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Session",
+      "capability": "Open one of our links (omegastar://open, canvas, canvas join; the server's /c/ links)",
+      "tools": [
+        "omega_open_link"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Web tabs",
+      "capability": "Open a website in a web tab (⌘T with a URL or a search)",
+      "tools": [
+        "omega_web_open"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Web tabs",
+      "capability": "Read and drive the site (snapshot, text, click, type, keys, scroll, select, screenshot, wait) and Jev",
+      "tools": [
+        "page_snapshot",
+        "page_text",
+        "page_click",
+        "page_type",
+        "page_press_key",
+        "page_scroll",
+        "page_select_option",
+        "page_screenshot",
+        "page_wait_for"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Web tabs",
+      "capability": "Toolbar: back, forward, reload, stop, go to an address; where the tab is",
+      "tools": [
+        "web_navigate",
+        "web_info"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Web tabs",
+      "capability": "Sign in and autofill from saved accounts (gated by passwords.agentAccess)",
+      "tools": [
+        "omega_sign_in",
+        "omega_autofill"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Canvases",
+      "capability": "Easels on this machine: new, rename, list, delete",
+      "tools": [
+        "omega_easel_new",
+        "omega_easel_rename",
+        "easel_list",
+        "easel_delete"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Canvases",
+      "capability": "Draw on a board (read, add/update/move/resize/delete/connect, clear with confirm)",
+      "tools": [
+        "canvas_read",
+        "canvas_apply"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Canvases",
+      "capability": "Omegastar canvases: list, open, create, rename, delete",
+      "tools": [
+        "canvas_list",
+        "canvas_open",
+        "canvas_create",
+        "canvas_rename",
+        "canvas_delete"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Canvases",
+      "capability": "Share: members, invite (email or person), revoke invites, remove members, share links",
+      "tools": [
+        "canvas_members",
+        "canvas_invite",
+        "canvas_invite_revoke",
+        "canvas_member_remove",
+        "canvas_share_link",
+        "canvas_people"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Canvases",
+      "capability": "Join a share link; accept or decline an invitation; upload a board kept on this device",
+      "tools": [
+        "canvas_join",
+        "canvas_invite_respond",
+        "canvas_upload"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Canvases",
+      "capability": "Mentions (the canvas bell): read, mark read",
+      "tools": [
+        "canvas_mentions",
+        "canvas_mentions_read"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Any page: read and act on its DOM; what each page offers",
+      "tools": [
+        "page_tools"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Overview (space.home): goals",
+      "tools": [
+        "goals_list",
+        "goals_add",
+        "goals_set"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Manufacturing sheet (mfg.sheet): sheets, cells, new sheet",
+      "tools": [
+        "sheet_list",
+        "sheet_read",
+        "sheet_write",
+        "sheet_add_sheet"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Inventory (inventory.sheet): query, count (adjust moves), reorder points, export",
+      "tools": [
+        "inventory_query",
+        "inventory_update",
+        "inventory_export"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Purchase orders (procurement.orders)",
+      "tools": [
+        "orders_list",
+        "orders_get",
+        "orders_create",
+        "orders_set_status"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Inbound & receiving (procurement.inbound)",
+      "tools": [
+        "inbound_list",
+        "inbound_get",
+        "inbound_expect",
+        "inbound_set_status"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Deployment timeline (deploy.timeline)",
+      "tools": [
+        "timeline_list",
+        "timeline_add",
+        "timeline_update",
+        "timeline_delete"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Commission (deploy.commission): scan a QR, continue, status",
+      "tools": [
+        "commission_scan_qr",
+        "commission_continue",
+        "commission_status"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Sites (deploy.sites): sites, units, commission a unit",
+      "tools": [
+        "sites_list",
+        "sites_list_provisionings",
+        "sites_commission_unit"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "O&M board (ops.board)",
+      "tools": [
+        "ops_list",
+        "ops_add",
+        "ops_move",
+        "ops_update"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "CAD viewer (cad.viewer): open a file, model info",
+      "tools": [
+        "cad_open",
+        "cad_info"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Orb (orb.studio): plan, apply",
+      "tools": [
+        "orb_plan",
+        "orb_apply"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Records (os.entity): find (⌘K Records), read, open",
+      "tools": [
+        "record_search",
+        "record_get",
+        "record_open"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "My Tuesday (tuesday.mine) and a record's Tuesday panel: items, inbox, search, links",
+      "tools": [
+        "tuesday_my_items",
+        "tuesday_inbox",
+        "tuesday_search",
+        "tuesday_item",
+        "tuesday_links"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Tuesday writes: status/owner/due, comment, mark read, link, create, unlink",
+      "tools": [
+        "tuesday_update",
+        "tuesday_comment",
+        "tuesday_mark_read",
+        "tuesday_link",
+        "tuesday_create_item",
+        "tuesday_unlink"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Embeds (emu.twin, emu.global, app): state, address, reload, home, pop out",
+      "tools": [
+        "embed_info",
+        "embed_navigate"
+      ],
+      "status": "covered",
+      "note": "the framed site is another origin; drive it as a web tab (omega_web_open)"
+    },
+    {
+      "area": "Pages",
+      "capability": "At a glance (exodyne.glance): lifecycle, workstream feeds, what needs someone",
+      "tools": [
+        "glance_summary"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "ChangeWatch (changewatch): every change across Omegastar, live, filtered (op, record, actor, people vs sims, scenario, search)",
+      "tools": [
+        "changewatch_list"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Journey (mfg.journey): one P3 from parts to operating; open it on a serial",
+      "tools": [
+        "journey_get",
+        "journey_open"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Unit (deploy.unit): one P3 in Omegastar and on its site EMS controller (read-only page)",
+      "tools": [
+        "unit_get"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Scene review (exodyne.scenes): the evidence manifest",
+      "tools": [
+        "scenes_evidence"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "P3 commissioning demo (deploy.demo): session, start, scan / advance / reset",
+      "tools": [
+        "p3demo_session",
+        "p3demo_start",
+        "p3demo_act"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Wiring & cables (deploy.connections): a site's cable runs and BOM",
+      "tools": [
+        "connections_list"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
+      "capability": "Omegastar reads beyond a page (any /api/v1 GET)",
+      "tools": [
+        "omegastar_query"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Shell",
+      "capability": "Palette and keyboard commands (Settings, the field, ⌘K, the agent pane, the driver timeline, new chat, Escape)",
+      "tools": [
+        "omega_commands",
+        "omega_command_run"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Shell",
+      "capability": "Who is driving: drivers and their steps",
+      "tools": [
+        "omega_driver_status"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Shell",
+      "capability": "Stop / let back in a driver (the driver card)",
+      "tools": [],
+      "status": "person-only",
+      "note": "Stop is the person taking the app back; an agent can't stop or resume another"
+    },
+    {
+      "area": "Shell",
+      "capability": "Error toast",
+      "tools": [],
+      "status": "n/a",
+      "note": "it repeats a failed op's error, which the tool call already returns"
+    },
+    {
+      "area": "Settings",
+      "capability": "Every settings key: appearance (theme, density, motion, sidebar width, tint, tone, grain, glass, text size, corners, chrome, accent), agent, jev, mcp, omegastar, siteEms, commission, updates, tabs, passwords",
+      "tools": [
+        "omega_settings_get",
+        "omega_settings_set"
+      ],
+      "status": "covered",
+      "note": "passwords.agentAccess is the person's: omega_settings_set refuses it"
+    },
+    {
+      "area": "Settings",
+      "capability": "Secrets (write-only): anthropicKey, omegastarKey, siteEmsPassword, siteEmsApiKey, bingoKey",
+      "tools": [
+        "omega_secret_set",
+        "omega_secret_status"
+      ],
+      "status": "covered",
+      "note": "omegastarToken only via the Omegastar sign-in"
+    },
+    {
+      "area": "Settings",
+      "capability": "Connections › Test (Omegastar, the site EMS)",
+      "tools": [
+        "omega_connection_test"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Settings",
+      "capability": "Intelligence: what Omegastar provides, check now, test the model",
+      "tools": [
+        "omega_intelligence_status",
+        "omega_intelligence_refresh",
+        "omega_agent_test"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Settings",
+      "capability": "Agents: the pane's MCP servers (mcp.json), reload",
+      "tools": [
+        "omega_agent_servers",
+        "omega_agent_servers_reload"
+      ],
+      "status": "covered",
+      "note": "Open mcp.json (the editor) stays the person's"
+    },
+    {
+      "area": "Account",
+      "capability": "Omegastar: status, sign in (opens the Google sign-in; the person finishes it), cancel, sign out, sync now, clear the local copy",
+      "tools": [
+        "omegastar_status",
+        "omegastar_sign_in",
+        "omegastar_sign_in_cancel",
+        "omegastar_sign_out",
+        "omegastar_sync",
+        "omegastar_clear_cache"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Account",
+      "capability": "Bingo picture: status, connect (opens the window), refresh, disconnect",
+      "tools": [
+        "omega_account_status",
+        "omega_account_sign_in",
+        "omega_account_refresh",
+        "omega_account_sign_out"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Updates",
+      "capability": "Status, check now (feed or Homebrew; a feed offer then downloads), install/stage",
+      "tools": [
+        "omega_update_status",
+        "omega_update_check",
+        "omega_update_install"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Updates",
+      "capability": "Set up Homebrew updates (macOS), Remind Me Later",
+      "tools": [
+        "omega_update_setup",
+        "omega_update_snooze"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Updates",
+      "capability": "Latest release (notes, installer) and Download the installer",
+      "tools": [
+        "omega_update_latest",
+        "omega_update_download_installer"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Updates",
+      "capability": "Relaunch to Update",
+      "tools": [],
+      "status": "person-only",
+      "note": "relaunching is the person's click on the pill"
+    },
+    {
+      "area": "Passwords",
+      "capability": "Vault status and the accounts agents may use",
+      "tools": [
+        "omega_vault_status",
+        "omega_vault_list"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Passwords",
+      "capability": "Use Copper's Bitwarden sign-in (Settings › Passwords › Bitwarden › Use Copper's)",
+      "tools": [
+        "omega_vault_connect_copper"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Passwords",
+      "capability": "Save, delete, share, import passwords; unlock Bitwarden / 1Password; copy a password",
+      "tools": [],
+      "status": "person-only",
+      "note": "secrets never reach agents; agentAccess gates sign-in/autofill only"
+    },
+    {
+      "area": "Agent pane",
+      "capability": "Ask the pane, read its chat, stop it, new chat",
+      "tools": [
+        "omega_agent_ask",
+        "omega_agent_chat",
+        "omega_agent_stop",
+        "omega_agent_new_chat"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Jev",
+      "capability": "Hand over a goal; one step; observe; extract (while Settings › Jev is on)",
+      "tools": [
+        "jev_run",
+        "jev_step",
+        "jev_observe",
+        "jev_extract"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Dev",
+      "capability": "Open the agent pane from a script (OMEGA_STAR_DEV_SEED=1 only)",
+      "tools": [
+        "agent_pane"
+      ],
+      "status": "dev-only"
+    }
+  ],
+  "tauriCommands": {
+    "tab_open": "omega_tab_open",
+    "tab_select": "omega_tab_select",
+    "tab_close": "omega_tab_close",
+    "tab_reopen": "omega_tab_reopen",
+    "tab_pin": "omega_tab_pin",
+    "tab_move": "omega_tab_move",
+    "tab_update": "omega_tab_update",
+    "space_select": "omega_space_select",
+    "space_update": "omega_space_update",
+    "split_set": "omega_split_set",
+    "layout_set": "omega_layout_set",
+    "bookmark_add": "omega_bookmark_add",
+    "bookmark_remove": "omega_bookmark_remove",
+    "bookmark_move": "omega_bookmark_move",
+    "bookmark_open": "omega_bookmark_open",
+    "session_sweep": "omega_session_sweep",
+    "session_get": "omega_session",
+    "catalog_get": "omega_catalog",
+    "space_delete": "internal: spaces come from the catalog (the store and tests use it)",
+    "session_reconcile": "internal: runs on load against the catalog",
+    "tool_run": "internal: the CLI behind page tools (orb_plan, orb_apply)",
+    "file_read": "internal: pages' file access (cad_open, inventory_export use it)",
+    "file_write": "internal: pages' file access (cad_open, inventory_export use it)",
+    "mcp_info": "internal: Settings › Agents shows how to connect; an agent is already connected",
+    "webview_open": "embed_navigate",
+    "settings_get": "omega_settings_get",
+    "settings_set": "omega_settings_set",
+    "secret_set": "omega_secret_set",
+    "page_response": "internal: the page bridge itself",
+    "page_tools_set": "internal: the page bridge itself",
+    "driver_list": "omega_driver_status",
+    "driver_stop": "person-only: Stop on the driver card is the person taking the app back",
+    "driver_resume": "person-only: Stop on the driver card is the person taking the app back",
+    "omegastar_request": "internal: the pages' server calls (their page tools; reads: omegastar_query)",
+    "site_ems_request": "internal: the pages' server calls (their page tools; reads: omegastar_query)",
+    "connections_reset": "omega_connection_test",
+    "canvas_ws_open": "internal: an open board's live room (canvas_read, canvas_apply)",
+    "canvas_ws_send": "internal: an open board's live room (canvas_read, canvas_apply)",
+    "canvas_ws_close": "internal: an open board's live room (canvas_read, canvas_apply)",
+    "changewatch_ws_open": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
+    "changewatch_ws_send": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
+    "changewatch_ws_close": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
+    "update_status": "omega_update_status",
+    "update_check": "omega_update_check",
+    "update_install": "omega_update_install",
+    "update_install_anyway": "person-only: installs a release over a development build ahead of it (a deliberate downgrade); the person confirms it in Settings › Updates",
+    "update_setup": "omega_update_setup",
+    "update_snooze": "omega_update_snooze",
+    "update_latest": "omega_update_latest",
+    "update_download_installer": "omega_update_download_installer",
+    "update_restart": "person-only: Relaunch to Update is the person's click",
+    "update_open_log": "person-only: opens update.log in the system's viewer (its path is omega_update_status logFile)",
+    "account_status": "omega_account_status",
+    "account_sign_in": "omega_account_sign_in",
+    "account_sign_out": "omega_account_sign_out",
+    "account_refresh": "omega_account_refresh",
+    "agent_ask": "omega_agent_ask",
+    "agent_stop": "omega_agent_stop",
+    "agent_new_chat": "omega_agent_new_chat",
+    "agent_chat_get": "omega_agent_chat",
+    "agent_servers_reload": "omega_agent_servers_reload",
+    "agent_test": "omega_agent_test",
+    "agent_open_mcp_json": "person-only: opens mcp.json in the editor (omega_agent_servers lists the servers)",
+    "intelligence_status": "omega_intelligence_status",
+    "intelligence_refresh": "omega_intelligence_refresh",
+    "webtab_script_set": "internal: web tab plumbing (the page places and hides its webview)",
+    "webtab_place": "internal: web tab plumbing (the page places and hides its webview)",
+    "webtab_hide": "internal: web tab plumbing (the page places and hides its webview)",
+    "webtab_close": "internal: web tab plumbing (the page places and hides its webview)",
+    "webtab_cover": "internal: web tab plumbing (the page places and hides its webview)",
+    "webtab_nav": "web_navigate",
+    "webtab_status": "web_info",
+    "webtab_op": "page_snapshot",
+    "vault_status": "omega_vault_status",
+    "vault_list": "omega_vault_list",
+    "vault_fill": "omega_sign_in",
+    "vault_page_event": "internal: the sign-in watcher in web pages",
+    "vault_copper_bitwarden": "omega_vault_connect_copper",
+    "favicon_for": "internal: web rows' icons (omega_session shows each tab's favicon; no tool needed)",
+    "vault_delete": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_share": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_never": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_save": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_copy_password": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_offer_answer": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_import": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_copper_info": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_copper_keychain": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_bw_server": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_bw_login": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_bw_code": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_bw_apikey": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_bw_unlock": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_bw_action": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_op_signin": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_op_action": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "vault_op_save_vault": "person-only: managing saved passwords and unlocking Bitwarden / 1Password (agents only sign in and autofill, gated by passwords.agentAccess)",
+    "os_status": "omegastar_status",
+    "os_sign_in": "omegastar_sign_in",
+    "os_sign_in_key": "omega_secret_set",
+    "os_sign_out": "omegastar_sign_out",
+    "os_mirror": "internal: the window's mirror load (reads: record_get, omegastar_query)",
+    "os_query": "omegastar_query",
+    "os_write": "internal: page tools write through it (inventory_update, inbound_*, ops_*, timeline_*, tuesday_*)",
+    "os_sync_now": "omegastar_sync",
+    "os_sign_in_cancel": "omegastar_sign_in_cancel",
+    "os_clear_cache": "omegastar_clear_cache",
+    "deep_link_take": "omega_open_link",
+    "os_survey_media": "internal: a scene clip or survey camera video for the scene review player (scenes_evidence lists the scenes)"
+  },
+  "paletteCommands": {
+    "cmd:new-easel": "omega_easel_new",
+    "cmd:edit-space": "omega_space_update",
+    "cmd:reopen": "omega_tab_reopen",
+    "cmd:layout": "omega_layout_set",
+    "cmd:sidebar": "omega_layout_set",
+    "cmd:unsplit": "omega_split_set",
+    "cmd:split": "omega_split_set",
+    "cmd:pin": "omega_tab_pin",
+    "cmd:settings": "omega_command_run",
+    "cmd:theme": "omega_settings_set",
+    "cmd:density": "omega_settings_set",
+    "ext": "omega_command_run",
+    "rec": "record_open",
+    "web:url": "omega_web_open",
+    "web:search": "omega_web_open",
+    "tab": "omega_tab_select",
+    "page": "omega_open_page",
+    "app": "omega_open_page",
+    "space": "omega_space_select"
+  },
+  "settingsSections": {
+    "account": [
+      "omegastar_status",
+      "omegastar_sign_in",
+      "omegastar_sign_out",
+      "omegastar_sync",
+      "omegastar_clear_cache",
+      "omega_account_status",
+      "omega_account_sign_in",
+      "omega_account_refresh",
+      "omega_account_sign_out"
+    ],
+    "look": [
+      "omega_settings_set"
+    ],
+    "keyboard": [
+      "omega_commands"
+    ],
+    "tabs": [
+      "omega_settings_set",
+      "omega_session_sweep"
+    ],
+    "connections": [
+      "omega_settings_set",
+      "omega_secret_set",
+      "omega_connection_test"
+    ],
+    "intelligence": [
+      "omega_settings_set",
+      "omega_secret_set",
+      "omega_intelligence_status",
+      "omega_intelligence_refresh",
+      "omega_agent_test"
+    ],
+    "agents": [
+      "omega_settings_set",
+      "omega_agent_servers",
+      "omega_agent_servers_reload"
+    ],
+    "jev": [
+      "omega_settings_set",
+      "jev_run"
+    ],
+    "updates": [
+      "omega_settings_set",
+      "omega_update_status",
+      "omega_update_check",
+      "omega_update_install",
+      "omega_update_setup",
+      "omega_update_snooze",
+      "omega_update_latest",
+      "omega_update_download_installer"
+    ],
+    "about": [
+      "omega_update_status"
+    ],
+    "passwords": [
+      "omega_settings_set",
+      "omega_vault_status",
+      "omega_vault_list",
+      "omega_vault_connect_copper"
+    ]
+  },
+  "pageKinds": {
+    "space.home": [
+      "goals_list",
+      "goals_add",
+      "goals_set"
+    ],
+    "canvas": [
+      "canvas_read",
+      "canvas_apply",
+      "canvas_list",
+      "canvas_open",
+      "easel_list"
+    ],
+    "web": [
+      "web_info",
+      "web_navigate"
+    ],
+    "inventory.sheet": [
+      "inventory_query",
+      "inventory_update",
+      "inventory_export"
+    ],
+    "procurement.orders": [
+      "orders_list",
+      "orders_get",
+      "orders_create",
+      "orders_set_status"
+    ],
+    "procurement.inbound": [
+      "inbound_list",
+      "inbound_get",
+      "inbound_expect",
+      "inbound_set_status"
+    ],
+    "mfg.sheet": [
+      "sheet_list",
+      "sheet_read",
+      "sheet_write",
+      "sheet_add_sheet"
+    ],
+    "cad.viewer": [
+      "cad_open",
+      "cad_info"
+    ],
+    "orb.studio": [
+      "orb_plan",
+      "orb_apply"
+    ],
+    "deploy.commission": [
+      "commission_scan_qr",
+      "commission_continue",
+      "commission_status"
+    ],
+    "deploy.sites": [
+      "sites_list",
+      "sites_list_provisionings",
+      "sites_commission_unit"
+    ],
+    "deploy.timeline": [
+      "timeline_list",
+      "timeline_add",
+      "timeline_update",
+      "timeline_delete"
+    ],
+    "emu.twin": [
+      "embed_info",
+      "embed_navigate"
+    ],
+    "emu.global": [
+      "embed_info",
+      "embed_navigate"
+    ],
+    "ops.board": [
+      "ops_list",
+      "ops_add",
+      "ops_move",
+      "ops_update"
+    ],
+    "os.entity": [
+      "record_search",
+      "record_get",
+      "record_open",
+      "tuesday_links"
+    ],
+    "tuesday.mine": [
+      "tuesday_my_items",
+      "tuesday_inbox",
+      "tuesday_update"
+    ],
+    "exodyne.glance": [
+      "glance_summary"
+    ],
+    "changewatch": [
+      "changewatch_list"
+    ],
+    "mfg.journey": [
+      "journey_get",
+      "journey_open"
+    ],
+    "deploy.unit": [
+      "unit_get"
+    ],
+    "exodyne.scenes": [
+      "scenes_evidence"
+    ],
+    "deploy.demo": [
+      "p3demo_session",
+      "p3demo_start",
+      "p3demo_act"
+    ],
+    "deploy.connections": [
+      "connections_list"
+    ],
+    "app": [
+      "embed_info",
+      "embed_navigate"
+    ]
+  }
+}

@@ -27,7 +27,7 @@ export function Finder({ pick }: { pick(type: EntityType, id: string): void }) {
           className="field"
           type="search"
           aria-label="Find a record"
-          placeholder="P3-000123, LOT-2026-0917, SITE-ALPINE…"
+          placeholder="Serial, lot, part, site or NCR…"
           autoFocus
           value={q}
           onChange={(e) => (setQ(e.target.value), setSel(0))}

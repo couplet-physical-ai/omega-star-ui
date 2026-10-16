@@ -1,62 +1,36 @@
-//! Read-only playback of the two accepted X04R1 recorded survey videos.
+//! Read-only desktop playback of a document's video blob (survey cameras, scene clips): the document
+//! must declare the blob's SHA-256 and size, and the bytes are checked against both.
 
 use bytes::Bytes;
 use serde::Deserialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{ApiError, OmegaData};
 
-pub const SITE: &str = "01a201a0-1c80-7357-8f71-9ba7554ee99d";
-pub const RUN: &str = "SURVEY-SIM3-ISAAC-20261015T213105Z";
-pub const RECEIPT: &str = "b6ceb6ba7522801c73667e576bee60468daf0738094157c2e0f42677939b15d8";
 pub const MAX_VIDEO: u64 = 64 * 1024 * 1024;
-const RECORDED_MS: u64 = 1_792_104_059_000;
+pub const SURVEY_SCHEMA: &str = "exowatt.survey-native-document/1";
+pub const SCENE_SCHEMA: &str = "exowatt.scene-evidence/1";
 
-// Pins bind the accepted immutable document bodies, including every source limitation.
-const VIDEOS: &[Video] = &[
-    Video {
-        body_sha: "818218209c1c60cb7df308446764062190e38dab0d863a6363e5d8ce83ba2f5a",
-        sha: "8fdf99dc0c221704eb5c57ae2efcb45c7f5f769d6c77bbea94fbbbdf0257c199",
-        size: 58_431_522,
-        path: "bundle/artifacts/robot-0/video.mp4",
-    },
-    Video {
-        body_sha: "b3b25058a847ef802fef55307513c42d3e798d947c0f270debfa4135f3ed592d",
-        sha: "cc84b000bee96c141506c8991ab27d8abb195c11b3d5e1b0942fbf10b05416c5",
-        size: 36_531_097,
-        path: "bundle/artifacts/robot-1/video.mp4",
-    },
-];
-
+/// What the document says its blob is.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Video {
-    body_sha: &'static str,
-    pub sha: &'static str,
+    pub blob_id: String,
+    pub sha: String,
     pub size: u64,
-    path: &'static str,
-}
-
-#[cfg(test)]
-impl Video {
-    pub(crate) fn test(sha: &'static str, size: u64) -> Self {
-        Self { body_sha: "", sha, size, path: "" }
-    }
 }
 
 #[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
+#[cfg_attr(test, derive(serde::Serialize, Clone))]
 pub(crate) struct Document {
     pub id: String,
     pub body: String,
-    pub blob_id: String,
-    entity_type: String,
-    entity_id: String,
-    title: String,
+    pub blob_id: Option<String>,
+    pub schema: Option<String>,
 }
 
 #[derive(Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
+#[cfg_attr(test, derive(serde::Serialize, Clone))]
 pub(crate) struct Blob {
     pub id: String,
     pub sha256: String,
@@ -68,12 +42,13 @@ pub(crate) struct Blob {
 }
 
 impl OmegaData {
-    /// The existing signed-in person, configured server and Rust-held key; no caller URL or key.
-    pub async fn survey_media(&self, document_id: &str) -> Result<Bytes, ApiError> {
+    /// The signed-in person's bytes of one blob a document declares (`blob_id` names a scene clip;
+    /// a survey document plays its own blob). Uses the configured server and the Rust-held key.
+    pub async fn document_media(&self, document_id: &str, blob_id: Option<&str>) -> Result<Bytes, ApiError> {
         let status = self.status();
-        require(status.signed_in, "sign in before reading survey media")?;
+        require(status.signed_in, "sign in before reading recorded media")?;
         let person = status.account.ok_or_else(ApiError::signed_out)?.person_id;
-        crate::survey_http::load(&self.api, document_id, &person).await
+        crate::survey_http::load(&self.api, document_id, blob_id, &person).await
     }
 }
 
@@ -86,68 +61,62 @@ pub(crate) fn require(ok: bool, message: &str) -> Result<(), ApiError> {
 }
 
 pub(crate) fn uuid(raw: &str) -> Result<Uuid, ApiError> {
-    let id = Uuid::parse_str(raw).map_err(|_| ApiError::invalid("invalid survey UUID"))?;
-    require(id.to_string() == raw && id.get_version_num() == 7, "survey ID must be a canonical UUIDv7")?;
+    let id = Uuid::parse_str(raw).map_err(|_| ApiError::invalid("invalid media UUID"))?;
+    require(id.to_string() == raw && id.get_version_num() == 7, "media IDs must be canonical UUIDv7s")?;
     Ok(id)
 }
 
-fn logical_id(hash: &[u8]) -> String {
-    let mut bytes = [0u8; 16];
-    bytes[..6].copy_from_slice(&RECORDED_MS.to_be_bytes()[2..]);
-    bytes[6..].copy_from_slice(&hash[..10]);
-    bytes[6] = 0x70 | (bytes[6] & 15);
-    bytes[8] = 0x80 | (bytes[8] & 63);
-    Uuid::from_bytes(bytes).to_string()
-}
-
-pub(crate) fn validate_document(doc: &Document, requested: &str) -> Result<&'static Video, ApiError> {
+/// The blob `requested` names in `doc` (a survey camera's own blob, or one of a scene's clips).
+pub(crate) fn validate_document(doc: &Document, requested: &str, blob: Option<&str>) -> Result<Video, ApiError> {
     uuid(requested)?;
-    uuid(&doc.blob_id)?;
-    require(
-        doc.id == requested && doc.entity_type == "site" && doc.entity_id == SITE,
-        "survey document is not bound to the requested X04R1 site",
-    )?;
-    let digest = Sha256::digest(doc.body.as_bytes());
-    let hash = hex::encode(digest);
-    let video = VIDEOS
-        .iter()
-        .find(|v| v.body_sha == hash)
-        .ok_or_else(|| ApiError::invalid("survey body differs from the accepted immutable evidence"))?;
-    require(doc.id == logical_id(&digest), "survey document logical identity mismatch")?;
-    validate_body(doc, video)?;
-    Ok(video)
-}
-
-fn validate_body(doc: &Document, video: &Video) -> Result<(), ApiError> {
+    require(doc.id == requested, "media document GET returned another identity")?;
     let body: Value = serde_json::from_str(&doc.body)?;
-    require(
-        body["schema"] == "exowatt.survey-native-document/1"
-            && body["target"]["site_id"] == SITE
-            && body["source"]["source_run_id"] == RUN
-            && body["source"]["receipt_sha256"] == RECEIPT
-            && body["source"]["provenance"] == "recorded_simulation"
-            && body["artifact"]["path"] == video.path,
-        "survey source binding mismatch",
-    )?;
-    require(
-        doc.title == format!("X04R1 recorded simulation survey: {} ({RUN})", video.path),
-        "survey document title does not match its logical artifact",
-    )
+    require(body["schema"].as_str() == doc.schema.as_deref(), "media document body names another schema")?;
+    match doc.schema.as_deref() {
+        Some(SURVEY_SCHEMA) => survey_video(doc, &body, blob),
+        Some(SCENE_SCHEMA) => scene_video(&body, blob),
+        _ => Err(ApiError::invalid("this document holds no playable recorded media")),
+    }
 }
 
-pub(crate) fn validate_blob(blob: &Blob, doc: &Document, video: &Video) -> Result<(), ApiError> {
+fn survey_video(doc: &Document, body: &Value, blob: Option<&str>) -> Result<Video, ApiError> {
+    let own = doc.blob_id.as_deref().ok_or_else(|| ApiError::invalid("survey document has no blob"))?;
+    require(blob.map_or(true, |b| b == own), "survey documents play only their own blob")?;
+    require(body["artifact"]["content_type"] == "video/mp4", "survey artifact is not a video")?;
+    declared(own, &body["artifact"])
+}
+
+fn scene_video(body: &Value, blob: Option<&str>) -> Result<Video, ApiError> {
+    let blob = blob.ok_or_else(|| ApiError::invalid("scene media needs the clip's blob id"))?;
+    let media = body["media"].as_array().and_then(|m| m.iter().find(|item| item["blob_id"] == blob));
+    let media = media.ok_or_else(|| ApiError::invalid("the scene document does not list this clip"))?;
+    require(media["content_type"].as_str().is_some_and(|t| t.starts_with("video/")), "scene clip is not a video")?;
+    declared(blob, media)
+}
+
+fn declared(blob_id: &str, item: &Value) -> Result<Video, ApiError> {
+    uuid(blob_id)?;
+    let sha = item["sha256"].as_str().filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    let size = item["size_bytes"].as_u64().filter(|s| *s > 0 && *s <= MAX_VIDEO);
+    match (sha, size) {
+        (Some(sha), Some(size)) => Ok(Video { blob_id: blob_id.into(), sha: sha.to_ascii_lowercase(), size }),
+        _ => Err(ApiError::invalid("the document declares no valid SHA-256 and size (at most 64 MiB) for its media")),
+    }
+}
+
+pub(crate) fn validate_blob(blob: &Blob, video: &Video) -> Result<(), ApiError> {
     require(
-        blob.id == doc.blob_id && blob.kind == "blob" && blob.content_type == "video/mp4",
-        "survey blob identity or type mismatch",
+        blob.id == video.blob_id && blob.kind == "blob" && blob.content_type.starts_with("video/"),
+        "media blob identity or type mismatch",
     )?;
     require(
-        blob.sha256 == video.sha && blob.size_bytes == video.size && blob.size_bytes <= MAX_VIDEO,
-        "survey blob hash or size differs from the accepted artifact",
+        blob.sha256 == video.sha && blob.size_bytes == video.size,
+        "media blob hash or size differs from what the document declares",
     )?;
     let sha = &blob.sha256;
     require(
         blob.key == format!("sha256/{}/{}/{sha}", &sha[..2], &sha[2..4]),
-        "survey blob storage key differs from its content address",
+        "media blob storage key differs from its content address",
     )
 }
 

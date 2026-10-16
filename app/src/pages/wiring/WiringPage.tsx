@@ -8,7 +8,7 @@ import { ArrowRight, Cable, ChevronRight, RefreshCw, RotateCcw, Settings2, X } f
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import type { Site } from "../commission/contract";
-import { omegastarHost } from "../../omega/osRest";
+import { omegastarHost, omegastarReady, signInLine } from "../../omega/osRest";
 import type { PageProps } from "../types";
 import {
   CLASS_LABEL,
@@ -27,28 +27,26 @@ import {
   progress,
   sortRows,
   toRows,
-  wiringMode,
   wiringSentence,
   type ConnectionRow,
   type WiringData,
 } from "./data";
-import { demoCall } from "./demo";
 import { NODE_H, NODE_W, PLANES, defaultPlane, inPlane, layout, type GEdge, type GNode, type Graph, type Plane } from "./graph";
 import "../commission/commission.css";
 import "../commission/sites.css";
 import "./wiring.css";
 
-const openSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }));
+const openSettings = (section = "connections") => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section } }));
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const ids = (s: string | undefined) => new Set((s ?? "").split(",").filter(Boolean));
 const toggle = (set: Set<string>, id: string) => [...(set.has(id) ? [...set].filter((x) => x !== id) : [...set, id])].join(",");
 
 export default function WiringPage({ tab, space, setParams, open, visible }: PageProps) {
   const [settings] = useSettings();
-  const mode = wiringMode(settings);
-  const call = mode === "live" ? omegastarCall : demoCall;
-  // A URL or key saved in Settings › Connections loads again, as on Sites.
-  const conn = mode === "live" ? `${settings?.omegastar.url ?? ""}|${settings?.secrets.omegastarKey ?? false}` : "demo";
+  const ready = omegastarReady(settings);
+  const call = omegastarCall;
+  // A URL, key or sign-in saved in Settings loads again, as on Sites.
+  const conn = `${ready}|${settings?.omegastar.url ?? ""}|${settings?.secrets.omegastarKey ?? false}|${settings?.secrets.omegastarToken ?? false}`;
   const p = tab.page.params ?? {};
   const [sites, setSites] = useState<Site[] | null>(null);
   const [wired, setWired] = useState<string | null>(null);
@@ -66,6 +64,7 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
   }, [visible]);
 
   useEffect(() => {
+    if (!ready) return setSites(null);
     let alive = true;
     setError(null);
     Promise.all([loadSites(call), newestWiredSite(call).catch(() => null)]).then(
@@ -78,7 +77,7 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
   }, [call, reloads, conn]);
 
   useEffect(() => {
-    if (!site) return;
+    if (!ready || !site) return;
     let alive = true;
     setLoading(true);
     loadWiring(site, call).then(
@@ -88,7 +87,7 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
     return () => {
       alive = false;
     };
-  }, [call, site, reloads, conn]);
+  }, [call, ready, site, reloads, conn]);
 
   const current = data && data.site.id === siteId ? data : null;
   const rows = useMemo(() => (current ? toRows(current) : []), [current]);
@@ -106,12 +105,10 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
         <Cable size={16} className="cm-ico" />
         <span className="title">Wiring &amp; cables</span>
         <div className="spacer" />
-        {mode === "demo" ? (
-          <span className="pill warn cm-mode" title="A capture of the devbox Omegastar, not a live read">
-            Demo
-          </span>
-        ) : (
+        {ready ? (
           <span className="pill ok cm-mode">Live · Omegastar {omegastarHost(settings)}</span>
+        ) : (
+          <span className="pill warn cm-mode">Needs Omegastar</span>
         )}
         <button className="btn ghost" onClick={() => setReloads((n) => n + 1)} aria-label="Refresh">
           <RefreshCw className={loading ? "cm-spin" : undefined} /> Refresh
@@ -128,12 +125,11 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
             </div>
           </div>
 
-          {mode === "demo" && (
-            <p className="wr-quiet">Demo: a capture of the devbox Omegastar. Add its URL and key in Settings › Connections to read your own.</p>
-          )}
           {error && <ErrorBox error={error} onRetry={() => setReloads((n) => n + 1)} />}
 
-          {sites === null ? (
+          {!ready ? (
+            settings && <SignIn line={signInLine(settings)} />
+          ) : sites === null ? (
             <div className="card muted">Loading sites…</div>
           ) : sites.length === 0 && !error ? (
             <div className="card st-empty">
@@ -200,8 +196,26 @@ function ErrorBox({ error, onRetry }: { error: ConnectError; onRetry(): void }) 
         <button className="btn" onClick={onRetry}>
           <RotateCcw /> Retry
         </button>
-        <button className="btn ghost" onClick={openSettings}>
+        <button className="btn ghost" onClick={() => openSettings()}>
           <Settings2 /> Settings › Connections
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Not signed in (or no key): say so; the page has no other source than Omegastar. */
+function SignIn({ line }: { line: string }) {
+  return (
+    <div className="card st-empty" role="status">
+      <h2>Not connected to Omegastar</h2>
+      <p className="muted">{line}</p>
+      <div className="cm-error-actions">
+        <button className="btn" onClick={() => openSettings("account")}>
+          <Settings2 /> Sign in (Settings › Account)
+        </button>
+        <button className="btn ghost" onClick={() => openSettings()}>
+          Settings › Connections
         </button>
       </div>
     </div>

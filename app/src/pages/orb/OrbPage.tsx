@@ -1,7 +1,7 @@
 // Orb page (orb.studio): a light Orb Studio. A project's .orb files, an OrbLang editor, and the
 // orb CLI's plan / apply shown as a Terraform-style plan, the files each seam wrote, and the
-// world graph in 3D. Without the CLI (a browser, or orb not installed) it shows how to install
-// it and a real plan captured from the Orb repo's go2-office example.
+// world graph in 3D. Without the CLI (a browser, or orb not installed) it says so and shows how
+// to install it.
 
 import {
   CircleAlert,
@@ -35,23 +35,7 @@ import {
 import { OrbEditor, type OrbEditorHandle } from "./OrbEditor";
 import { WorldPreview } from "./WorldPreview";
 import type { IrWorld } from "./world";
-import samplePlanText from "./fixtures/plan-changes.txt?raw";
-import sampleApplyJsonl from "./fixtures/apply-changes.jsonl?raw";
-import sampleIr from "./fixtures/ir-go2-office.json";
-import go2Orb from "./sample/go2.orb?raw";
-import lifecycleOrb from "./sample/lifecycle.orb?raw";
-import officeOrb from "./sample/office.orb?raw";
-import partsOrb from "./sample/parts.orb?raw";
 import "./OrbPage.css";
-
-const SAMPLE_FILES: Record<string, string> = {
-  "office.orb": officeOrb,
-  "go2.orb": go2Orb,
-  "parts.orb": partsOrb,
-  "lifecycle.orb": lifecycleOrb,
-};
-const SAMPLE_NAME = "go2-office";
-const SAMPLE_IR = sampleIr as unknown as IrWorld;
 
 /** From the Orb README › Install (Apple-silicon Macs, macOS 12+). */
 export const INSTALL_LINES = [
@@ -64,9 +48,8 @@ export const INSTALL_LINES = [
 const CURL_LINE =
   'curl -fsSL -H "Authorization: token $(gh auth token)" https://raw.githubusercontent.com/Exowatt-Labs/orb/main/packaging/install.sh | bash';
 
-type Project = { kind: "sample" } | { kind: "disk"; dir: string; files: string[] };
+type Project = { kind: "disk"; dir: string; files: string[] };
 type Pane = "plan" | "apply" | "world" | "log";
-type Source = "cli" | "sample";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -86,18 +69,17 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   const [seam, setSeam] = useState(params.seam ?? "");
   const [running, setRunning] = useState<null | "plan" | "apply">(null);
   const [startedAt, setStartedAt] = useState(0);
-  const [plan, setPlan] = useState<{ plan: Plan; source: Source } | null>(null);
-  const [apply, setApply] = useState<{ run: RunSummary; source: Source } | null>(null);
-  const [ir, setIr] = useState<{ world: IrWorld; source: Source } | null>(null);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [apply, setApply] = useState<RunSummary | null>(null);
+  const [ir, setIr] = useState<IrWorld | null>(null);
   const [log, setLog] = useState("");
   const [cli, setCli] = useState<"unknown" | "ok" | "missing">(omega.isDesktop ? "unknown" : "missing");
   const [pane, setPane] = useState<Pane>("plan");
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  const files = project?.kind === "disk" ? project.files : project?.kind === "sample" ? Object.keys(SAMPLE_FILES) : [];
-  const readOnly = project?.kind !== "disk";
-  const name = project?.kind === "disk" ? baseName(project.dir) : project ? SAMPLE_NAME : "";
+  const files = project?.files ?? [];
+  const name = project ? baseName(project.dir) : "";
   const dirty = Object.entries(buffers).filter(([, b]) => b.text !== b.saved).map(([f]) => f);
 
   useEffect(() => {
@@ -113,17 +95,6 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   }, [notice]);
 
   // ---------- projects ----------
-  const openSample = useCallback(() => {
-    setProject({ kind: "sample" });
-    setBuffers(Object.fromEntries(Object.entries(SAMPLE_FILES).map(([f, t]) => [f, { text: t, saved: t }])));
-    setActive("office.orb");
-    setPlan(null);
-    setApply(null);
-    setIr({ world: SAMPLE_IR, source: "sample" });
-    cb.current.setTitle(`Orb · ${SAMPLE_NAME}`);
-    if (omega.isDesktop) cb.current.setParams({ dir: "", files: "" });
-  }, []);
-
   const loadDisk = useCallback(async (dir: string, names: string[]) => {
     const next: Record<string, { text: string; saved: string }> = {};
     const failed: string[] = [];
@@ -155,7 +126,7 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
         directory: false,
         title: "Select the project's .orb files",
         filters: [{ name: "OrbLang", extensions: ["orb"] }],
-        defaultPath: project?.kind === "disk" ? project.dir : undefined,
+        defaultPath: project?.dir,
       });
       const paths = (Array.isArray(picked) ? picked : picked ? [picked] : []) as string[];
       if (!paths.length) return;
@@ -170,7 +141,7 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   // ---------- editing ----------
   const save = useCallback(
     async (only?: string) => {
-      if (project?.kind !== "disk") return 0;
+      if (!project) return 0;
       const targets = only ? [only] : dirty;
       for (const f of targets) {
         const b = buffers[f];
@@ -201,38 +172,17 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   };
 
   // ---------- running orb ----------
-  const showSample = useCallback((what: "plan" | "apply") => {
-    if (what === "plan") {
-      setPlan({ plan: parsePlanText(samplePlanText), source: "sample" });
-      setLog(samplePlanText);
-    } else {
-      const ev = parseEvents(sampleApplyJsonl);
-      setApply({ run: summarize(ev, 0), source: "sample" });
-      setPlan({ plan: summarize(ev, 0).plan!, source: "sample" });
-      setLog(sampleApplyJsonl);
-    }
-    setIr({ world: SAMPLE_IR, source: "sample" });
-    setPane(what);
-  }, []);
-
   // Reopen what this tab had.
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
     if (omega.isDesktop && params.dir) void loadDisk(params.dir, (params.files ?? "").split("\n").filter(Boolean));
-    else if (!omega.isDesktop) {
-      openSample();
-      showSample("plan"); // no CLI in a browser: show what a plan looks like
-    }
-  }, [loadDisk, openSample, showSample, params.dir, params.files]);
+  }, [loadDisk, params.dir, params.files]);
 
   const run = useCallback(
     async (what: "plan" | "apply") => {
-      if (!omega.isDesktop || project?.kind !== "disk" || cli === "missing") {
-        showSample(what);
-        return;
-      }
+      if (!omega.isDesktop || !project) return;
       const dir = project.dir;
       setRunning(what);
       setStartedAt(Date.now());
@@ -246,24 +196,23 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
         const r = await omega.tool("orb", args, dir);
         if (isToolMissing(null, r)) {
           setCli("missing");
-          showSample(what);
           return;
         }
         setCli("ok");
         setLog(`$ orb ${args.join(" ")}\n${r.stdout}${r.stderr ? "\n" + r.stderr : ""}\n(exit ${r.code})`);
-        if (what === "plan") setPlan({ plan: parsePlanText(`${r.stdout}\n${r.stderr}`), source: "cli" });
+        if (what === "plan") setPlan(parsePlanText(`${r.stdout}\n${r.stderr}`));
         else {
           const ev = parseEvents(r.stdout);
           const s = summarize(ev, r.code);
           if (!ev.length && r.code !== 0) s.error = { stage: "apply", message: r.stderr.trim() || `orb exited with ${r.code}` };
-          setApply({ run: s, source: "cli" });
-          if (s.plan) setPlan({ plan: s.plan, source: "cli" });
+          setApply(s);
+          if (s.plan) setPlan(s.plan);
         }
         // the world graph for the 3D view (cheap: orb ir only compiles)
         const g = await omega.tool("orb", ["ir", "."], dir);
         if (g.code === 0) {
           try {
-            setIr({ world: JSON.parse(g.stdout) as IrWorld, source: "cli" });
+            setIr(JSON.parse(g.stdout) as IrWorld);
           } catch {
             /* not JSON: leave the last one */
           }
@@ -271,7 +220,6 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
       } catch (e) {
         if (isToolMissing(e)) {
           setCli("missing");
-          showSample(what);
         } else {
           setLog(String((e as Error).message ?? e));
           setNotice({ text: `orb ${what} failed: ${(e as Error).message}`, bad: true });
@@ -280,16 +228,16 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
         setRunning(null);
       }
     },
-    [project, cli, dirty, save, seam, showSample],
+    [project, dirty, save, seam],
   );
 
   const openOutput = (file: string) => {
-    if (project?.kind !== "disk") return;
+    if (!project) return;
     open({ kind: "cad.viewer", params: { path: join(project.dir, file) } });
   };
 
   const errorLines = useMemo(() => {
-    const ds = [...(plan?.plan.errors ?? []), ...(apply?.run.error ? [apply.run.error] : [])];
+    const ds = [...(plan?.errors ?? []), ...(apply?.error ? [apply.error] : [])];
     return ds.filter((d) => d.location && baseName(d.location.file) === active).map((d) => d.location!.line);
   }, [plan, apply, active]);
 
@@ -302,13 +250,12 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
         <Orbit className="orb-logo" />
         <span className="title">Orb</span>
         {project && <span className="pill">{name}</span>}
-        {readOnly && project && <span className="pill">sample · read-only</span>}
         {omega.isDesktop && (
           <button className="btn ghost" onClick={pickProject} title="Pick the .orb files of a project folder">
             <FolderOpen /> Open project…
           </button>
         )}
-        {project?.kind === "disk" && (
+        {project && (
           <button className="btn ghost icon" onClick={() => loadDisk(project.dir, project.files)} title="Reload from disk">
             <RotateCcw />
           </button>
@@ -343,19 +290,19 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
         <div className="empty">
           <div className="orb-start">
             <Orbit className="orb-start-icon" />
-            <h2>Open an Orb project</h2>
+            <h2>{omega.isDesktop ? "Open an Orb project" : "Orb projects open in the desktop app"}</h2>
             <p className="muted">
               Pick the <span className="mono">.orb</span> files in a project folder (for example <span className="mono">~/Orb/my-room</span>). Plan and Apply run the{" "}
               <span className="mono">orb</span> CLI in that folder.
             </p>
-            <div className="orb-start-actions">
-              <button className="btn primary" onClick={pickProject}>
-                <FolderOpen /> Open project…
-              </button>
-              <button className="btn" onClick={openSample}>
-                Open the sample (go2-office)
-              </button>
-            </div>
+            {omega.isDesktop && (
+              <div className="orb-start-actions">
+                <button className="btn primary" onClick={pickProject}>
+                  <FolderOpen /> Open project…
+                </button>
+              </div>
+            )}
+            {(cli === "missing" || !omega.isDesktop) && <InstallCard desktop={omega.isDesktop} />}
           </div>
         </div>
       ) : (
@@ -363,30 +310,27 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
           <aside className="orb-files">
             <div className="eyebrow orb-side-head">Files</div>
             {files.map((f) => (
-              <button key={f} className={"orb-file" + (f === active ? " on" : "")} onClick={() => setActive(f)} title={project.kind === "disk" ? join(project.dir, f) : f}>
+              <button key={f} className={"orb-file" + (f === active ? " on" : "")} onClick={() => setActive(f)} title={join(project.dir, f)}>
                 <FileCode />
                 <span className="orb-file-name">{f}</span>
                 {buffers[f] && buffers[f].text !== buffers[f].saved && <span className="orb-dirty" title="Unsaved" />}
               </button>
             ))}
-            {project.kind === "disk" && <div className="orb-dir mono">{project.dir}</div>}
+            <div className="orb-dir mono">{project.dir}</div>
           </aside>
 
           <section className="orb-center">
             <div className="orb-editor-head">
               <span className="mono">{active}</span>
               <span className="spacer" />
-              {!readOnly && (
-                <button className="btn ghost orb-mini" disabled={!buf || buf.text === buf.saved} onClick={onSave} title="Save (Ctrl/Cmd+S)">
-                  <Save /> Save
-                </button>
-              )}
+              <button className="btn ghost orb-mini" disabled={!buf || buf.text === buf.saved} onClick={onSave} title="Save (Ctrl/Cmd+S)">
+                <Save /> Save
+              </button>
             </div>
             {buf ? (
               <OrbEditor
                 ref={editor}
                 value={buf.text}
-                readOnly={readOnly}
                 marks={errorLines}
                 onSave={onSave}
                 onChange={(text) => setBuffers((all) => ({ ...all, [active]: { ...all[active], text } }))}
@@ -413,12 +357,12 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
                   <LoaderCircle className="spin" /> orb {running} running… <span className="mono">{((now - startedAt) / 1000).toFixed(1)} s</span>
                 </div>
               )}
-              {pane === "plan" && !running && <PlanView plan={plan?.plan ?? null} source={plan?.source} onJump={goTo} />}
+              {pane === "plan" && !running && <PlanView plan={plan} onJump={goTo} />}
               {pane === "apply" && !running && (
-                <ApplyView run={apply?.run ?? null} source={apply?.source} canOpen={project.kind === "disk" && omega.isDesktop} onOpen={openOutput} onJump={goTo} />
+                <ApplyView run={apply} canOpen={omega.isDesktop} onOpen={openOutput} onJump={goTo} />
               )}
               {pane === "world" && (
-                <WorldPreview ir={ir?.world ?? null} visible={visible && pane === "world"} label={ir?.source === "sample" ? "sample world graph (orb ir)" : "orb ir"} />
+                <WorldPreview ir={ir} visible={visible && pane === "world"} label="orb ir" />
               )}
               {pane === "log" && !running && (log ? <pre className="orb-log mono">{log}</pre> : <div className="empty">Nothing run yet.</div>)}
             </div>
@@ -429,17 +373,7 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   );
 }
 
-function SourceNote({ source }: { source?: Source }) {
-  if (source !== "sample") return null;
-  return (
-    <div className="orb-sample-note muted">
-      Sample output: real <span className="mono">orb</span> output for the Orb repo's <span className="mono">examples/go2-office</span>, after moving the bench, re-weighing
-      the hip and retiring the spare calf.
-    </div>
-  );
-}
-
-function PlanView({ plan, source, onJump }: { plan: Plan | null; source?: Source; onJump(d: Diagnostic): void }) {
+function PlanView({ plan, onJump }: { plan: Plan | null; onJump(d: Diagnostic): void }) {
   if (!plan)
     return (
       <div className="empty">
@@ -453,7 +387,6 @@ function PlanView({ plan, source, onJump }: { plan: Plan | null; source?: Source
   const c = plan.counts;
   return (
     <div className="orb-plan">
-      <SourceNote source={source} />
       {plan.errors.length > 0 && (
         <div className="orb-errors">
           {plan.errors.map((d, i) => (
@@ -553,8 +486,8 @@ function Diag({ d, onJump, warn }: { d: Diagnostic; onJump(d: Diagnostic): void;
   );
 }
 
-function ApplyView(props: { run: RunSummary | null; source?: Source; canOpen: boolean; onOpen(f: string): void; onJump(d: Diagnostic): void }) {
-  const { run, source } = props;
+function ApplyView(props: { run: RunSummary | null; canOpen: boolean; onOpen(f: string): void; onJump(d: Diagnostic): void }) {
+  const { run } = props;
   const [openSeam, setOpenSeam] = useState<string | null>(null);
   if (!run)
     return (
@@ -569,7 +502,6 @@ function ApplyView(props: { run: RunSummary | null; source?: Source; canOpen: bo
     );
   return (
     <div className="orb-plan">
-      <SourceNote source={source} />
       <div className="orb-counts">
         <span className={"pill " + (run.ok ? "ok" : "bad")}>{run.ok ? "Apply complete" : "Apply failed"}</span>
         {run.elapsed !== undefined && <span className="pill mono">{run.elapsed.toFixed(2)} s</span>}
@@ -630,7 +562,7 @@ function InstallCard({ desktop }: { desktop: boolean }) {
   return (
     <div className="card orb-install">
       <div className="orb-install-head">
-        <Terminal /> <b>{desktop ? "The orb CLI isn't installed" : "Plan and Apply need the Omega Star desktop app"}</b>
+        <Terminal /> <b>{desktop ? "Orb Studio not installed" : "Plan and Apply need the Omega Star desktop app"}</b>
       </div>
       <p className="muted">
         {desktop ? "Install Orb Studio and the orb CLI with Homebrew (Apple-silicon Mac, macOS 12+; the tap is private, so give Homebrew a GitHub token once):" : "In the desktop app, Plan and Apply run the orb CLI in your project folder. To install it:"}
@@ -644,7 +576,7 @@ function InstallCard({ desktop }: { desktop: boolean }) {
           Without Homebrew: <span className="mono orb-curl">{CURL_LINE}</span>
         </span>
       </div>
-      <p className="muted orb-note">Then check with <span className="mono">orb --version</span> and <span className="mono">orb doctor</span>. Below: a sample plan so you can see what you'd get.</p>
+      <p className="muted orb-note">Then check with <span className="mono">orb --version</span> and <span className="mono">orb doctor</span>.</p>
     </div>
   );
 }

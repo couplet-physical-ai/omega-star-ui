@@ -3,6 +3,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { useQuery, type Row } from "../../omega/data";
+import { displayZone } from "../../omega/replay/clock";
 import { describe, ENTITIES, toneOf, words, type EntityType } from "./kinds";
 import { useEntity } from "./useEntity";
 
@@ -116,7 +117,7 @@ const timeFmt: Intl.DateTimeFormatOptions = { ...dateFmt, hour: "2-digit", minut
 export function when(iso: unknown, withTime = false): string {
   if (typeof iso !== "string" || !iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString([], withTime ? timeFmt : dateFmt);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString([], { ...(withTime ? timeFmt : dateFmt), timeZone: displayZone() });
 }
 
 /** "3 h ago", "2 d ago", else the date. */

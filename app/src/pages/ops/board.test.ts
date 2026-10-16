@@ -13,7 +13,7 @@ import {
   type OpsCard,
   type OpsInput,
 } from "./board";
-import { sampleInput } from "./sample";
+import { fixtureInput } from "./testInput";
 import type { LinkRow } from "./tuesday";
 import { ada, at, DAY, fault, installed, item, link, ncr, NOW, site } from "./testRows";
 
@@ -150,8 +150,8 @@ describe("lanes, filters and summary", () => {
     expect(summarise(cs)).toEqual({ faults: 1, ncrs: 1, planned: 1, overdue: 1, critical: 1 });
   });
 
-  it("builds a sample board for signed-out mode", () => {
-    const s = sampleInput(NOW);
+  it("builds one lane per site from a two-site dataset", () => {
+    const s = fixtureInput(NOW);
     const lanes = buildLanes(buildCards(s, ME, NOW), s.sites);
     expect(lanes).toHaveLength(2);
     expect(lanes.every((l) => l.open > 0)).toBe(true);

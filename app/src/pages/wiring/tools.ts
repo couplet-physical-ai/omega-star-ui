@@ -1,10 +1,10 @@
 // Page tool for Deployment › Wiring & cables ("deploy.connections"): a site's cable runs, their
-// summary and the site BOM, read the way the page reads them (Omegastar when Settings › Connections
-// has it, else the captured demo). Read-only: runs are planned into Omegastar by their producers.
+// summary and the site BOM, read live from Omegastar the way the page reads them. Read-only: runs
+// are planned into Omegastar by their producers.
 
 import { agentApi } from "../../shell/agent/api";
 import type { Site } from "../commission/contract";
-import { omegastarHost } from "../../omega/osRest";
+import { omegastarGaps, omegastarHost } from "../../omega/osRest";
 import type { PageTool } from "../toolTypes";
 import {
   CABLE_CLASSES,
@@ -19,10 +19,8 @@ import {
   sortRows,
   summarise,
   toRows,
-  wiringMode,
   type Call,
 } from "./data";
-import { demoCall } from "./demo";
 
 const KIND = "deploy.connections";
 
@@ -45,19 +43,21 @@ function pickSite(sites: Site[], q: string | undefined, wired: string | null): S
 let callOverride: Call | null = null;
 export const setWiringCall = (c: Call | null) => void (callOverride = c);
 
-async function source(): Promise<{ call: Call; mode: string; server?: string }> {
-  if (callOverride) return { call: callOverride, mode: "test" };
+async function source(): Promise<{ call: Call; server?: string }> {
+  if (callOverride) return { call: callOverride };
   const s = await agentApi.settings().catch(() => null);
-  return wiringMode(s) === "live" ? { call: omegastarCall, mode: "live", server: omegastarHost(s) } : { call: demoCall, mode: "demo" };
+  const gaps = omegastarGaps(s);
+  if (gaps.length) throw new Error(`Not connected to Omegastar (needs ${gaps.join(", ")}): sign in from Settings › Account first (omegastar_sign_in).`);
+  return { call: omegastarCall, server: omegastarHost(s) };
 }
 
 export const wiringTools: PageTool[] = [
   {
     name: "connections_list",
     description:
-      "A site's cable runs from Omegastar (deploy.connections), as the Wiring & cables page shows them: {mode, site, summary {runs, metres, classes, statuses, sourceStatuses, scenarios, simulated, specPending}, bom {runs, kit, slots}, runs: [{id, from, fromPort, to, toPort, class, status, lengthM, sourceStatus, cable, scenario, simulated}]}. " +
+      "A site's cable runs from Omegastar (deploy.connections), as the Wiring & cables page shows them: {server, site, summary {runs, metres, classes, statuses, sourceStatuses, scenarios, simulated, specPending}, bom {runs, kit, slots}, runs: [{id, from, fromPort, to, toPort, class, status, lengthM, sourceStatus, cable, scenario, simulated}]}. " +
       `site: id, code or name (default: the site with the newest run). class: ${CABLE_CLASSES.join(", ")}. status: ${STATUSES.join(", ")}. ` +
-      'cable is the part number, or "spec pending (electrical design)" when the run has no cable part yet. In demo mode the data is a capture of simulated sites.',
+      'cable is the part number, or "spec pending (electrical design)" when the run has no cable part yet. Read live; fails when Omegastar is not connected.',
     inputSchema: {
       type: "object",
       properties: {
@@ -76,7 +76,7 @@ export const wiringTools: PageTool[] = [
     acts: false,
     kinds: [KIND],
     async run(args) {
-      const { call, mode, server } = await source();
+      const { call, server } = await source();
       const [sites, wired] = await Promise.all([loadSites(call), newestWiredSite(call).catch(() => null)]);
       const site = pickSite(sites, optStr(args.site, "site"), wired);
       const data = await loadWiring(site, call);
@@ -84,7 +84,6 @@ export const wiringTools: PageTool[] = [
       const shown = sortRows(filterRows(rows, { cls: optStr(args.class, "class"), status: optStr(args.status, "status") }), "from");
       const limit = typeof args.limit === "number" ? Math.max(1, Math.min(1000, Math.floor(args.limit))) : 200;
       return {
-        mode,
         ...(server ? { server } : {}),
         site: { id: site.id, code: site.code, name: site.name },
         summary: summarise(rows),

@@ -1,8 +1,14 @@
 //! Bingo's API, as far as the account needs it (https://bingo.docs.exowatt.com/api.md):
 //!
+//! - `POST /api/agent/api-key` `{name}` → 201 with a read-only key (owned by a synthetic service
+//!   account, never a person: https://bingo.docs.exowatt.com/agent-api-keys/). Anonymous, so the
+//!   app gets its key without a second sign-in; rate-limited to five a minute per client.
+//! - `GET /api/v1/people/by-email/{email}` → `PersonDetailOut`, 404 when Bingo has nobody with
+//!   that email. Any read key may read the directory, so this is how the Omegastar sign-in's
+//!   email becomes a Bingo profile (picture, person id).
 //! - `GET /api/v1/me` with `Authorization: Bearer <key>` → `MeOut` (id, email, name, role,
 //!   person_id, picture, created_at, last_seen_at). 401: the key was revoked or its owner is
-//!   inactive.
+//!   inactive. Only the fallback "Sign in to Bingo" window's personal key uses it.
 //! - `DELETE /api/v1/api-keys/{key_id}` → 204. An API-key caller needs the `write` scope, so the
 //!   read key this app holds is usually refused (403); sign-out then revokes it from a browser
 //!   session instead (see `Account::sign_out`).
@@ -34,6 +40,36 @@ pub struct Me {
     pub person_id: Option<String>,
     #[serde(default)]
     pub picture: Option<String>,
+}
+
+/// Bingo's `PersonOut` / `PersonDetailOut` (the fields the account keeps).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub id: String,
+    pub email: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub role: Option<String>,
+    #[serde(default)]
+    pub picture: Option<String>,
+}
+
+/// A key `POST /api/agent/api-key` made. `token` is shown once and goes straight to the keychain.
+#[derive(Clone, Deserialize)]
+pub struct NewKey {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub prefix: Option<String>,
+    pub token: String,
+}
+
+impl std::fmt::Debug for NewKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewKey").field("id", &self.id).field("name", &self.name).field("prefix", &self.prefix).finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +105,16 @@ fn short(s: &str) -> String {
         out.push('…');
     }
     out
+}
+
+/// Percent-encode everything but unreserved characters (an email's `@` and `+` included).
+fn path_segment(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 impl BingoClient {
@@ -115,6 +161,50 @@ impl BingoClient {
         let code = r.status().as_u16();
         let text = r.text().await.map_err(|e| BingoError::Network(e.to_string()))?;
         serde_json::from_str::<Me>(&text).map_err(|e| BingoError::Refused(code, format!("not a Bingo profile ({e})")))
+    }
+
+    /// `POST /api/agent/api-key`: a read-only key for this app, no sign-in needed.
+    pub async fn agent_key(&self, name: &str) -> Result<NewKey, BingoError> {
+        let name: String = name.chars().filter(|c| !c.is_control()).take(120).collect();
+        let r = self
+            .http
+            .post(format!("{}/api/agent/api-key", self.base))
+            .header("Accept", "application/json")
+            .json(&serde_json::json!({ "name": name }))
+            .send()
+            .await
+            .map_err(|e| BingoError::Network(e.to_string()))?;
+        if !r.status().is_success() {
+            return Err(Self::error_of(r).await);
+        }
+        let code = r.status().as_u16();
+        let text = r.text().await.map_err(|e| BingoError::Network(e.to_string()))?;
+        let key = serde_json::from_str::<NewKey>(&text).map_err(|_| BingoError::Refused(code, "not a Bingo key".into()))?;
+        if key.token.is_empty() || key.token.len() > 512 || !key.token.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(BingoError::Refused(code, "Bingo's key isn't usable".into()));
+        }
+        Ok(key)
+    }
+
+    /// `GET /api/v1/people/by-email/{email}`: `None` when Bingo has nobody with that email.
+    pub async fn person_by_email(&self, key: &str, email: &str) -> Result<Option<Person>, BingoError> {
+        let r = self
+            .http
+            .get(format!("{}/api/v1/people/by-email/{}", self.base, path_segment(email.trim())))
+            .bearer_auth(key)
+            .header("Accept", "application/json")
+            .send()
+            .await
+            .map_err(|e| BingoError::Network(e.to_string()))?;
+        if r.status().as_u16() == 404 {
+            return Ok(None);
+        }
+        if !r.status().is_success() {
+            return Err(Self::error_of(r).await);
+        }
+        let code = r.status().as_u16();
+        let text = r.text().await.map_err(|e| BingoError::Network(e.to_string()))?;
+        serde_json::from_str::<Person>(&text).map(Some).map_err(|e| BingoError::Refused(code, format!("not a Bingo person ({e})")))
     }
 
     /// `DELETE /api/v1/api-keys/{key_id}`, as the key itself. 204 (and 404: already gone) are Ok.

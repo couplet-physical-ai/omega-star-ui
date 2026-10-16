@@ -3,6 +3,7 @@ import { ExternalLink, RotateCw, Terminal, Undo2, TriangleAlert } from "lucide-r
 import { catalog, isDesktop } from "../../omega";
 import { Icon } from "../../shell/Icon";
 import type { PageProps } from "../types";
+import { useTabApi } from "../../omega/bridge";
 import { hostOf, inspectFrame, isLocalUrl, normalizeUrl, openInWindow, probe, resolveTarget } from "./embed";
 import "./EmbedPage.css";
 
@@ -61,6 +62,9 @@ export default function EmbedPage({ tab, setParams, setTitle }: PageProps) {
 
   const reload = () => setNonce((n) => n + 1);
   const popOut = () => void openInWindow(url, title, isDesktop);
+  // For embed_info / embed_navigate (./tools.ts).
+  useTabApi(tab.id, "embed_state", () => ({ url, phase }));
+  useTabApi(tab.id, "embed_reload", () => (reload(), { reloaded: true }));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

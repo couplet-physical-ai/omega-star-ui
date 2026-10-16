@@ -83,7 +83,7 @@ impl ToolProvider for SettingsProvider {
         vec![
             Tool::new(
                 "omega_settings_get",
-                "Omega Star's settings: appearance (theme, density, reduceMotion, sidebarWidth, tint, tone, grain, glass, glassTint, textSize, corners, chrome, accent), agent (lane, model, model names, gateway URL, maxTurns, pageContext), jev, mcp (enabled, port, announce), omegastar (url), siteEms (url, auth, email, acceptSelfSigned), commission (mode, operator, gps), updates (autoCheck, intervalHours), tabs (archiveAfter), passwords (saveTo, offerToSave, fillEverything, stayUnlocked, autoLockMinutes, agentAccess — agentAccess is the person's to change), and which secrets are stored (secrets.<name>: true/false; values are never returned).",
+                "Omega Star's settings: appearance (theme, density, reduceMotion, sidebarWidth, tint, tone, grain, glass, glassTint, textSize, corners, chrome, accent), agent (lane, model, model names, gateway URL, maxTurns, pageContext), jev, mcp (enabled, port, announce), omegastar (url), siteEms (url, auth, email, acceptSelfSigned), commission (mode: Commission and Sites only, operator, gps), updates (autoCheck, intervalHours), tabs (archiveAfter), passwords (saveTo, offerToSave, fillEverything, stayUnlocked, autoLockMinutes, agentAccess — agentAccess is the person's to change), and which secrets are stored (secrets.<name>: true/false; values are never returned).",
                 json!({}),
                 &[],
                 false,

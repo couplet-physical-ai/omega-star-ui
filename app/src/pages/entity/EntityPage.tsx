@@ -1,12 +1,15 @@
 // os.entity: one Omegastar record (params {type, id}). Mirrored types render from the mirror
 // on the first frame; serials (and rows that left the mirror) come from a cached GET.
 // Header, key fields, relations that open more entity tabs, Tuesday, and the audit trail. A serial
-// also gets its lifecycle rail and timeline (params.at "timeline" scrolls to it, for #timeline links).
+// also gets its lifecycle rail and timeline. A link always lands at the top (pinTop.ts), never mid-page.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Gauge, Link as LinkIcon, Radio } from "lucide-react";
 import { useOsStatus, type Row } from "../../omega/data";
-import { useUnitState } from "../../omega/data/operating";
+import { ReplayRoot } from "../../omega/replay/ReplayRoot";
+import { ReplayLots } from "../../omega/replay/ReplayLots";
+import { useAsOf, useStatusAt, useUnitStateAt } from "../../omega/replay/context";
+import { replayParamsFor, type ReplayParams } from "../../omega/replay/params";
 import { isLinkable } from "../../omega/tuesday";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
 import type { PageProps } from "../types";
@@ -19,14 +22,15 @@ import { openFromPage } from "./open";
 import { EntityNav, Fields, KindIcon, StatusPill, useEntityNav } from "./parts";
 import { emsUrlOf } from "./ems";
 import { LifecycleRail } from "./LifecycleRail";
+import { usePinTop } from "./pinTop";
 import { RELATIONS } from "./relations";
-import { TIMELINE_ANCHOR } from "./SerialTimeline";
 import { TrailProvider } from "./trail";
 import { useEntity } from "./useEntity";
 import "./entity.css";
 
 export default function EntityPage(props: PageProps) {
-  const { type, id, at } = props.tab.page.params ?? {};
+  // params.at (old #timeline links) is ignored: opening a record never scrolls it.
+  const { type, id } = props.tab.page.params ?? {};
   const { open, setParams } = props;
   const spaceId = props.space.id;
   const nav = useMemo(
@@ -38,14 +42,16 @@ export default function EntityPage(props: PageProps) {
     [open, spaceId],
   );
   const valid = isEntityType(type) && !!id;
-  // A #timeline link asked to show the trail: scroll once, then forget it (so a revisit doesn't jump).
-  const focused = useCallback(() => setParams({ at: "" }), [setParams]);
+  // ?asOf / ?replay / ?present (omega/replay): a serial rendered as of an instant, read-only.
+  const replay = useMemo(() => (valid && type === "serial" ? replayParamsFor(type, id, props.tab.page.params) : null), [valid, type, id, props.tab.page.params]);
+  const scroller = useRef<HTMLDivElement>(null);
+  usePinTop(props.tab.id, props.visible, scroller);
   return (
-    <div className="page ent-page">
+    <div className="page ent-page" ref={scroller}>
       <EntityNav.Provider value={nav}>
         <SignInGate skeleton={<div className="page-pad"><GateSkeleton rows={10} /></div>}>
           {valid ? (
-            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} focus={at === TIMELINE_ANCHOR} onFocused={focused} />
+            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} replay={replay} />
           ) : (
             <Finder pick={(t, i) => setParams({ type: t, id: i })} />
           )}
@@ -71,20 +77,25 @@ interface ViewProps {
   id: string;
   title: string;
   setTitle(t: string): void;
-  /** Scroll to the serial's timeline once it is there. */
-  focus: boolean;
-  onFocused(): void;
+  replay?: ReplayParams | null;
 }
 
-function EntityView({ type, id, title, setTitle, focus, onFocused }: ViewProps) {
+function EntityView({ type, id, title, setTitle, replay }: ViewProps) {
   const e = useEntity(type, id);
   const d = describe(type, e.row);
   useEffect(() => {
     if (d.code && d.code !== title) setTitle(d.code);
   }, [d.code, title, setTitle]);
+  if (e.row && type === "serial" && replay) {
+    return (
+      <ReplayRoot serialId={id} params={replay}>
+        <EntityBody type={type} id={id} row={e.row} />
+      </ReplayRoot>
+    );
+  }
   if (e.row && type === "serial") {
     return (
-      <TrailProvider serialId={id} focus={focus} onFocused={onFocused}>
+      <TrailProvider serialId={id}>
         <EntityBody type={type} id={id} row={e.row} />
       </TrailProvider>
     );
@@ -100,21 +111,27 @@ function EntityBody({ type, id, row }: { type: EntityType; id: string; row: Row 
   const Relations = RELATIONS[type];
   const text = longText(row);
   const nav = { kind: type, id };
+  // Replay: the status then; today's fields, Tuesday and activity can't be rebuilt, so they hide.
+  const asOf = !!useAsOf(type === "serial" ? id : null);
+  const status = useStatusAt(id, d.status, (row as { created_at?: string }).created_at);
   return (
     <div className="page-pad ent-pad">
-      <Header type={type} id={id} code={d.code} title={d.title} status={d.status} ems={emsUrlOf(type, row)} />
+      <Header type={type} id={id} code={d.code} title={d.title} status={status} ems={emsUrlOf(type, row)} />
       <div className="ent-grid">
         <div className="ent-main">
-          {type === "serial" && <LifecycleRail serialId={id} status={d.status} />}
-          <section className="ent-section ent-details" aria-label="Details">
-            <Fields fields={fieldsOf(type, row)} />
-            {text && <p className="ent-desc">{text}</p>}
-          </section>
+          {type === "serial" && <LifecycleRail serialId={id} status={status} />}
+          {asOf && <ReplayLots serialId={id} />}
+          {!asOf && (
+            <section className="ent-section ent-details" aria-label="Details">
+              <Fields fields={fieldsOf(type, row)} />
+              {text && <p className="ent-desc">{text}</p>}
+            </section>
+          )}
           <Relations row={row} />
         </div>
         <aside className="ent-side">
-          {isLinkable(type) && <TuesdayFor {...nav} label={[d.code, d.title].filter(Boolean).join(" · ")} />}
-          <Activity type={type} id={id} />
+          {!asOf && isLinkable(type) && <TuesdayFor {...nav} label={[d.code, d.title].filter(Boolean).join(" · ")} />}
+          {!asOf && <Activity type={type} id={id} />}
         </aside>
       </div>
     </div>
@@ -138,7 +155,7 @@ interface HeaderProps {
 /** A serial shows where the unit stands (Operating, Commissioning, else its status) and whether EMS reads it. */
 function useShownStatus(type: EntityType, id: string, status: string | null) {
   const serial = type === "serial";
-  const unit = useUnitState(serial ? id : null, serial ? status : null);
+  const unit = useUnitStateAt(serial ? id : null, serial ? status : null);
   return serial ? { status: unit.state ?? status, online: unit.online } : { status, online: false };
 }
 

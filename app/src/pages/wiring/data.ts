@@ -1,19 +1,13 @@
 // Deployment › Wiring & cables: a site's cable runs (Omegastar's deploy.connections), the
-// functional locations they join, and the site BOM roll-up. Read over REST through the same Rust
-// command as Inventory, or, without Omegastar, from a capture of the devbox server (./demo.ts).
-// Everything here is pure or takes the call as an argument, so the tests run it over the fixture.
+// functional locations they join, and the site BOM roll-up, read live over REST through the same
+// Rust command as Inventory. Everything here is pure or takes the call as an argument (tests fake it).
 
-import type { Settings } from "../../omega/settings";
 import { readSite, type Site } from "../commission/contract";
-import { liveSource, listPages, omegastarCall, type Call } from "../../omega/osRest";
+import { listPages, omegastarCall, type Call } from "../../omega/osRest";
 import { nameOf, tierOf } from "./graph";
 
 export type { Call };
 export { omegastarCall };
-
-/** Live once Settings › Connections has Omegastar's URL and key (Mode applies as for Inventory). */
-export type WiringMode = "demo" | "live";
-export const wiringMode = (s: Settings | null): WiringMode => (liveSource(s) === "live" ? "live" : "demo");
 
 /** The classes Omegastar accepts, in the palette's slot order (wiring.css gives each its colour). */
 export const CABLE_CLASSES = ["control", "lv_power", "fibre", "dc_power", "mv_power", "ground"] as const;

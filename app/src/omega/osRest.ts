@@ -23,12 +23,14 @@ export function omegastarGaps(s: Settings | null): string[] {
   return gaps;
 }
 
-/** Settings › Connections › Mode: demo keeps the sample, live forces Omegastar, auto = live once it's set up. */
-export function liveSource(s: Settings | null): "sample" | "live" {
-  const m = s?.commission.mode ?? "auto";
-  if (m === "demo") return "sample";
-  if (m === "live") return "live";
-  return omegastarGaps(s).length === 0 ? "live" : "sample";
+/** Whether this window can read Omegastar now. Pages without it show a sign-in state, never bundled data. */
+export const omegastarReady = (s: Settings | null): boolean => omegastarGaps(s).length === 0;
+
+/** The page's line when it can't read: "Sign in to Omegastar (needs Omegastar key)." */
+export function signInLine(s: Settings | null): string {
+  const gaps = omegastarGaps(s);
+  if (gaps.includes("the desktop app")) return "This page reads Omegastar live: open it in the desktop app or on omegastar.exowatt.com/app.";
+  return `Sign in to Omegastar to read it live${gaps.length ? ` (needs ${gaps.join(", ")})` : ""}.`;
 }
 
 /** The Omegastar host the pages name in their Live pill. */

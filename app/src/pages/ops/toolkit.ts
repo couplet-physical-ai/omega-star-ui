@@ -3,14 +3,13 @@
 
 import { data, mirror, type EmsLink, type LocalChange, type Site } from "../../omega/data";
 import type { ToolContext } from "../toolTypes";
-import type { WriteReq } from "./board";
-import type { SampleInput } from "./sample";
+import type { OpsData, WriteReq } from "./board";
 import { tuesdayWritable, type LinkRow, type TuesdayStatusInfo } from "./tuesday";
 
 type R<T> = readonly T[];
 
 /** Every mirrored row the board and timeline read, after the first mirror load. */
-export async function readInput(): Promise<SampleInput> {
+export async function readInput(): Promise<OpsData> {
   const st = await data.status();
   if (!st.signedIn) throw new Error("Not signed in to Omegastar: sign in from Settings › Account first.");
   await mirror.ready();

@@ -1,5 +1,5 @@
 {
-  "description": "tab_open: defaults, titles from the catalog, apps and a site's host, activate:false, pinned, unknown kinds and spaces refused. Every catalog space starts with just its Overview pinned (no sites are pinned any more).",
+  "description": "tab_open: defaults, titles from the catalog, apps and a site's host, activate:false, pinned, unknown kinds and spaces refused. Deployment starts with Overview and Commissioning demo pinned; other spaces start with Overview.",
   "initial": "catalog",
   "expectInitial": {
     "version": 1,

@@ -4,6 +4,7 @@
 
 import { useMemo } from "react";
 import { useQuery, type Page } from "../../omega/data";
+import { useTraceAt } from "../../omega/replay/context";
 import { EntityChip, RefTable, Section, when, qty, type Col } from "./parts";
 
 export const GENEALOGY = ["genealogy_edges", "genealogy_events", "serials"];
@@ -87,8 +88,8 @@ function TraceRow({ n }: { n: TraceNode }) {
   );
 }
 
-/** A serial's build tree (one cached query for every reader). */
-export const useTrace = (serialId: string) => useQuery<Trace>(tracePath(serialId), TREE_PARAMS, { types: GENEALOGY });
+/** A serial's build tree (one cached query for every reader), cut at the replay instant when there is one. */
+export const useTrace = (serialId: string) => useTraceAt(useQuery<Trace>(tracePath(serialId), TREE_PARAMS, { types: GENEALOGY }), serialId);
 
 export function BuildTree({ serialId }: { serialId: string }) {
   const q = useTrace(serialId);

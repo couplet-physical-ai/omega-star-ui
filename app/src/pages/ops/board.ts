@@ -2,7 +2,7 @@
 // each site become cards in site lanes × status columns. No React, DOM or store; see board.test.ts.
 
 import type { Agent, Fault, LocalChange, Ncr, Person, Site, WriteMethod } from "../../omega/data";
-import type { Commissioning, InstalledAsset } from "../../omega/data";
+import type { Commissioning, EmsLink, FunctionalLocation, InstalledAsset } from "../../omega/data";
 import { patchSnapshot, siteIndex, siteItems, normStatus, TUESDAY_STATUS_LABEL } from "./tuesday";
 import type { LinkRow, SiteItem, TuesdayStatus } from "./tuesday";
 
@@ -27,6 +27,12 @@ export interface OpsInput {
   links: readonly LinkRow[];
   people: readonly Person[];
   agents: readonly Agent[];
+}
+
+/** Every mirrored table the board and the deployment timeline read. */
+export interface OpsData extends OpsInput {
+  emsLinks: readonly EmsLink[];
+  fls: readonly FunctionalLocation[];
 }
 
 export interface Me {

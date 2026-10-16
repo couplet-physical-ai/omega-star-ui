@@ -7,10 +7,7 @@
 .po-select { width: 150px; }
 .po .toolbar > .pill { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 
-.po-note {
-  flex: none; margin: 0; padding: 6px var(--s-3); font-size: var(--fs-sm); color: var(--ink-2);
-  border-bottom: var(--hair) solid var(--line); background: var(--panel-2);
-}
+.po-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .po-pipeline {
   flex: none; display: flex; align-items: stretch; gap: 0; padding: var(--s-3);
   border-bottom: var(--hair) solid var(--line); background: var(--bg); overflow-x: auto;
@@ -29,6 +26,7 @@
 .po-stage-n { font-size: var(--fs-xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .po-stage-t { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .po-stage-rej { margin-left: var(--s-4); min-width: 90px; align-content: start; }
+.po-stage-rej.po-stage-next { margin-left: var(--s-2); }
 
 .po-main { flex: 1; min-height: 0; display: flex; }
 .po-list { flex: 1; min-width: 0; overflow: auto; outline: none; }
@@ -62,7 +60,8 @@
 .po-kv { display: grid; grid-template-columns: 128px 1fr; gap: 6px var(--s-3); margin: 0; font-size: var(--fs); }
 .po-kv dt { color: var(--ink-2); }
 .po-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.po-zip { color: var(--ink-2); text-decoration: underline dotted; pointer-events: none; cursor: not-allowed; }
+.po-src { display: inline-flex; align-items: center; gap: 4px; }
+.po-src svg { width: 12px; height: 12px; }
 .po-lines { font-size: var(--fs-sm); }
 .po-lines td { vertical-align: top; }
 .po-part { font-size: var(--fs-xs); }

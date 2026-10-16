@@ -19,6 +19,8 @@ export interface WriteOpts {
   idempotencyKey?: string;
   /** X-Agent: the agent driving this write (MCP / agent pane), for attribution. */
   agent?: string;
+  /** Stop a browser write, including response body consumption; a server commit may still have happened. */
+  signal?: AbortSignal;
 }
 
 export interface DataBackend {

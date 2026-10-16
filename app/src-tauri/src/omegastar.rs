@@ -47,13 +47,67 @@ const MCP_MAX_BYTES: usize = 256 * 1024;
 
 // ---------- the host ----------
 
+/// Who is signed in to Omegastar, for whoever follows it (account.rs: Bingo connects from it).
+/// Every `os_status` goes through [`IdentityHook::seen`]; the last one is replayed to a follower
+/// that arrives late, so nobody acts on a status from before the saved account was read.
+#[derive(Default)]
+pub struct IdentityHook {
+    last: Mutex<Option<omega_account::Omegastar>>,
+    follower: Mutex<Option<Box<dyn Fn(&omega_account::Omegastar) + Send + Sync>>>,
+}
+
+impl IdentityHook {
+    pub fn follow(&self, f: impl Fn(&omega_account::Omegastar) + Send + Sync + 'static) {
+        // Held throughout, so a status seen meanwhile waits and then reaches `f` too.
+        let mut follower = self.follower.lock().unwrap();
+        let last = self.last.lock().unwrap().clone();
+        if let Some(s) = &last {
+            f(s);
+        }
+        *follower = Some(Box::new(f));
+    }
+
+    fn seen(&self, status_json: &str) {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Who {
+            signed_in: bool,
+            account: Option<WhoAccount>,
+        }
+        #[derive(serde::Deserialize)]
+        struct WhoAccount {
+            email: Option<String>,
+        }
+        let Ok(w) = serde_json::from_str::<Who>(status_json) else { return };
+        let now = omega_account::Omegastar {
+            signed_in: w.signed_in,
+            email: w.account.as_ref().and_then(|a| a.email.clone()),
+            has_account: w.account.is_some(),
+        };
+        {
+            let mut last = self.last.lock().unwrap();
+            if last.as_ref() == Some(&now) {
+                return;
+            }
+            *last = Some(now.clone());
+        }
+        if let Some(f) = self.follower.lock().unwrap().as_ref() {
+            f(&now);
+        }
+    }
+}
+
 struct OsHost {
     app: AppHandle,
     core: Weak<Core>,
+    identity: Arc<IdentityHook>,
 }
 
 impl DataHost for OsHost {
     fn emit(&self, event: &str, json: String) {
+        if event == "os_status" {
+            self.identity.seen(&json);
+        }
         if let Err(e) = self.app.emit_str(event, json) {
             tracing::warn!("emitting {event}: {e}");
         }
@@ -160,9 +214,12 @@ fn from_saved(s: Saved) -> OmegastarSettings {
 pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<OmegaData> {
     let saved = to_saved(core.settings().omegastar);
     let server = omega_data::server_url(&saved);
+    let identity = Arc::new(IdentityHook::default());
+    app.manage(identity.clone());
     let host: Arc<dyn DataHost> = Arc::new(OsHost {
         app: app.clone(),
         core: Arc::downgrade(core),
+        identity,
     });
     let version = app.package_info().version.to_string();
     let data = OmegaData::new(host, dir, &server, &version);
@@ -332,9 +389,14 @@ pub async fn os_query(
     Ok(Response::new(body.as_str().to_owned()))
 }
 
+/// A document's recorded video bytes (survey camera, or the scene clip `blob_id` names).
 #[tauri::command]
-pub async fn os_survey_media(os: State<'_, Arc<OmegaData>>, document_id: String) -> Res<Response> {
-    let bytes = os.survey_media(&document_id).await.map_err(err)?;
+pub async fn os_survey_media(
+    os: State<'_, Arc<OmegaData>>,
+    document_id: String,
+    blob_id: Option<String>,
+) -> Res<Response> {
+    let bytes = os.document_media(&document_id, blob_id.as_deref()).await.map_err(err)?;
     Ok(Response::new(bytes.to_vec()))
 }
 
@@ -382,6 +444,22 @@ pub async fn os_clear_cache(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_identity_hook_passes_on_changes_and_replays_the_last_to_a_late_follower() {
+        let hook = IdentityHook::default();
+        hook.seen(r#"{"signedIn":true,"account":{"email":"ada@exowatt.com","name":"Ada","personId":"p"},"online":true}"#);
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let g = got.clone();
+        hook.follow(move |s| g.lock().unwrap().push(s.clone()));
+        hook.seen(r#"{"signedIn":true,"account":{"email":"ada@exowatt.com"},"syncing":true}"#); // same who: nothing
+        hook.seen(r#"{"signedIn":false,"account":null}"#);
+        hook.seen("not json");
+        let got = got.lock().unwrap();
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert_eq!(got[0], omega_account::Omegastar { signed_in: true, email: Some("ada@exowatt.com".into()), has_account: true });
+        assert_eq!(got[1], omega_account::Omegastar { signed_in: false, email: None, has_account: false });
+    }
 
     #[test]
     fn settings_and_client_agree_on_the_shape() {

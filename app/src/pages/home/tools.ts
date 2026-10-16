@@ -1,19 +1,14 @@
-// Page tools for a space's goals (the Overview page, kind "space.home"). Goals belong to the
-// space, not to a tab: SpaceHome.tsx keeps them at "space.home/<space id>", seeded from the
-// catalog's goals for that space until someone edits them. So these tools take a space and
-// work whether or not its Overview is open.
+// Page tools for a space's goals (the Overview page, kind "space.home"). Goals belong to the space
+// and live in Omegastar (workspace.space_goals): these tools read the mirror and write through
+// omega.data, so they work whether or not the Overview is open, and every client sees the change.
 
-import { catalog } from "../../omega";
-import { store } from "../../omega/store";
+import { data, mirror, uuidv7, type Person, type SpaceGoal } from "../../omega/data";
 import type { Space } from "../../omega/types";
 import type { PageTool, ToolContext } from "../tools";
-import { addGoal, catalogSpace, editGoal, normalizeGoals, progress, removeGoal, seedGoals, type GoalsDoc } from "./home";
+import { goalsOf, nextPosition, personName, progress } from "./home";
 
 const KIND = "space.home";
 const kinds = [KIND];
-
-/** Where SpaceHome keeps a space's goals. */
-export const goalsKey = (spaceId: string) => `${KIND}/${spaceId}`;
 
 const SPACE_ARG = {
   type: "string",
@@ -52,14 +47,77 @@ async function resolveSpace(ctx: ToolContext, args: Record<string, unknown>): Pr
   return sp;
 }
 
-async function load(spaceId: string): Promise<GoalsDoc> {
-  await store.sync();
-  return normalizeGoals(await store.get(goalsKey(spaceId))) ?? seedGoals(catalogSpace(catalog, spaceId)?.goals ?? []);
+/** Signed in, with the first mirror loaded: goals are read from it. */
+async function ready() {
+  const st = await data.status();
+  if (!st.signedIn) throw new Error("Not signed in to Omegastar: goals live there. Sign in from Settings › Account first.");
+  await mirror.ready();
 }
 
-const save = (spaceId: string, d: GoalsDoc) => store.set(goalsKey(spaceId), d, { origin: "tool" });
+const goalsIn = (spaceId: string) => goalsOf(mirror.rows("space_goals") as unknown as SpaceGoal[], spaceId);
+const people = () => new Map((mirror.rows("people") as unknown as Person[]).map((p) => [p.id, p]));
 
-const result = (sp: Space, d: GoalsDoc) => ({ space: sp.id, name: sp.name, progress: progress(d) });
+/** A goal as tools show it: `text` and `done` as before, plus its owner and due date. */
+function view(g: SpaceGoal, who = people()) {
+  return { id: g.id, text: g.title, done: g.status === "done", owner: personName(who, g.owner_person_id), due_on: g.due_on };
+}
+
+const result = (sp: Space) => ({ space: sp.id, name: sp.name, progress: progress(goalsIn(sp.id)) });
+
+/** Sends a write as the calling agent, its row shown in the mirror until the server answers. */
+async function send<T>(ctx: ToolContext, method: "POST" | "PATCH" | "DELETE", path: string, body: unknown, local: Parameters<typeof mirror.local>[0]) {
+  const pending = mirror.local(local);
+  try {
+    const out = await data.write<T>(method, path, body, { agent: ctx.caller?.name, idempotencyKey: uuidv7() });
+    pending.done();
+    return out;
+  } catch (e) {
+    pending.undo();
+    throw e;
+  }
+}
+
+/** An owner by email (people in Omegastar, synced from Bingo); "" clears. */
+function ownerId(v: unknown): string | null | undefined {
+  const email = optStr(v, "owner")?.trim().toLowerCase();
+  if (email === undefined) return undefined;
+  if (!email) return null;
+  const p = (mirror.rows("people") as unknown as Person[]).find((x) => x.email.toLowerCase() === email);
+  if (!p) throw new Error(`no person ${JSON.stringify(email)} in Omegastar (people come from Bingo)`);
+  return p.id;
+}
+
+function dueOn(v: unknown): string | null | undefined {
+  const s = optStr(v, "due_on")?.trim();
+  if (s === undefined) return undefined;
+  if (!s) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw new Error(`due_on must be "YYYY-MM-DD" (got ${JSON.stringify(s)})`);
+  return s;
+}
+
+interface GoalChange {
+  title?: string;
+  status?: SpaceGoal["status"];
+  owner_person_id?: string | null;
+  due_on?: string | null;
+}
+
+/** The change goals_set asks for, checked; throws on nonsense. */
+function goalChange(args: Record<string, unknown>): GoalChange | "remove" {
+  const text = optStr(args.text, "text");
+  if (text !== undefined && !text.trim()) throw new Error("text can't be empty (use remove: true to delete the goal)");
+  if (args.done !== undefined && typeof args.done !== "boolean") throw new Error("done must be true or false");
+  if (args.remove === true) return "remove";
+  const change: GoalChange = {};
+  if (text !== undefined) change.title = text.trim();
+  if (typeof args.done === "boolean") change.status = args.done ? "done" : "open";
+  const owner = ownerId(args.owner);
+  if (owner !== undefined) change.owner_person_id = owner;
+  const due = dueOn(args.due_on);
+  if (due !== undefined) change.due_on = due;
+  if (Object.keys(change).length === 0) throw new Error("give text, done, owner, due_on or remove: true");
+  return change;
+}
 
 const ARGS = { space: SPACE_ARG, tab: TAB_FOR_SPACE };
 
@@ -67,20 +125,24 @@ export const homeTools: PageTool[] = [
   {
     name: "goals_list",
     description:
-      "Lists a space's goals (shown on its Overview page): {space, name, progress: {done, total}, goals: [{id, text, done}]}. " +
-      "Goals belong to the space, not a tab, so this works whether or not the Overview is open.",
+      "Lists a space's goals (shown on its Overview page) from Omegastar: {space, name, progress: {done, total}, " +
+      "goals: [{id, text, done, owner, due_on}]}. Goals belong to the space and are shared by everyone, so this works " +
+      "whether or not the Overview is open. Needs Omegastar sign-in.",
     inputSchema: { type: "object", properties: { ...ARGS }, additionalProperties: false },
     acts: false,
     kinds,
     async run(args, ctx) {
       const sp = await resolveSpace(ctx, args);
-      const d = await load(sp.id);
-      return { ...result(sp, d), goals: d.goals };
+      await ready();
+      const who = people();
+      return { ...result(sp), goals: goalsIn(sp.id).map((g) => view(g, who)) };
     },
   },
   {
     name: "goals_add",
-    description: "Adds a goal (not done) to a space's goals. Returns {space, name, progress, goal: {id, text, done}}.",
+    description:
+      "Adds a goal (not done) to a space's goals in Omegastar, after the last one. Returns {space, name, progress, " +
+      "goal: {id, text, done, owner, due_on}}.",
     inputSchema: {
       type: "object",
       properties: { ...ARGS, text: { type: "string", description: "The goal, one line." } },
@@ -93,15 +155,22 @@ export const homeTools: PageTool[] = [
       const text = optStr(args.text, "text")?.trim();
       if (!text) throw new Error("text is required");
       const sp = await resolveSpace(ctx, args);
-      const d = addGoal(await load(sp.id), text);
-      await save(sp.id, d);
-      return { ...result(sp, d), goal: d.goals[d.goals.length - 1] };
+      await ready();
+      const now = new Date().toISOString();
+      const row: SpaceGoal = {
+        id: uuidv7(), space_id: sp.id, title: text, status: "open", owner_person_id: null, due_on: null,
+        position: nextPosition(goalsIn(sp.id)), created_at: now, updated_at: now,
+      };
+      const body = { id: row.id, space_id: sp.id, title: text, position: row.position };
+      const saved = await send<SpaceGoal>(ctx, "POST", "/space-goals", body, [{ type: "space_goals", row }]);
+      return { ...result(sp), goal: view(saved ?? row) };
     },
   },
   {
     name: "goals_set",
     description:
-      "Changes one of a space's goals: text renames it, done: true/false marks it done or not, remove: true deletes it. " +
+      "Changes one of a space's goals in Omegastar: text renames it, done: true/false marks it done or not, owner " +
+      "(an email; \"\" clears) and due_on (YYYY-MM-DD; \"\" clears) set those, remove: true deletes it. " +
       "Returns {space, name, progress, goal} (or {…, removed} after remove).",
     inputSchema: {
       type: "object",
@@ -110,6 +179,8 @@ export const homeTools: PageTool[] = [
         id: { type: "string", description: "The goal id (from goals_list)." },
         text: { type: "string", description: "The new wording." },
         done: { type: "boolean", description: "Whether it's done." },
+        owner: { type: "string", description: "The owner's email (a person in Omegastar); \"\" clears." },
+        due_on: { type: "string", description: "Due date YYYY-MM-DD; \"\" clears." },
         remove: { type: "boolean", description: "true to delete the goal." },
       },
       required: ["id"],
@@ -120,24 +191,19 @@ export const homeTools: PageTool[] = [
     async run(args, ctx) {
       const id = optStr(args.id, "id");
       if (!id) throw new Error("id is required (a goal id from goals_list)");
-      const text = optStr(args.text, "text");
-      if (text !== undefined && !text.trim()) throw new Error("text can't be empty (use remove: true to delete the goal)");
-      if (args.done !== undefined && typeof args.done !== "boolean") throw new Error("done must be true or false");
-      const remove = args.remove === true;
-      if (!remove && text === undefined && args.done === undefined) throw new Error("give text, done or remove: true");
       const sp = await resolveSpace(ctx, args);
-      let d = await load(sp.id);
-      const prev = d.goals.find((g) => g.id === id);
+      await ready();
+      const change = goalChange(args);
+      const prev = goalsIn(sp.id).find((g) => g.id === id);
       if (!prev) throw new Error(`no goal ${id} in ${sp.id} (see goals_list)`);
-      if (remove) {
-        d = removeGoal(d, id);
-        await save(sp.id, d);
-        return { ...result(sp, d), removed: prev };
+      const path = `/space-goals/${encodeURIComponent(id)}`;
+      if (change === "remove") {
+        await send(ctx, "DELETE", path, undefined, [{ type: "space_goals", remove: id }]);
+        return { ...result(sp), removed: view(prev) };
       }
-      if (text !== undefined) d = editGoal(d, id, text);
-      if (typeof args.done === "boolean") d = { v: 1, goals: d.goals.map((g) => (g.id === id ? { ...g, done: args.done as boolean } : g)) };
-      await save(sp.id, d);
-      return { ...result(sp, d), goal: d.goals.find((g) => g.id === id) };
+      const row = { ...prev, ...change, updated_at: new Date().toISOString() };
+      const saved = await send<SpaceGoal>(ctx, "PATCH", path, change, [{ type: "space_goals", row }]);
+      return { ...result(sp), goal: view(saved ?? row) };
     },
   },
 ];

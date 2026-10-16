@@ -22,6 +22,5 @@
     { "agents": ["ems-sim", "ems-bridge", "commissioner-sim"], "entities": ["provisioning", "scan", "commissioning", "ems_link"], "anyOf": { "scenarioPrefix": "p3-qr", "sitePrefix": "X04R1-SITE-QR" }, "to": "qr" },
     { "agents": ["ems-sim", "ems-bridge"], "to": "ems" },
     { "agents": ["orb-omegastar", "commissioner-sim"], "to": "orb" }
-  ],
-  "p3Parts": ["P3-UNIT", "SIM-P3", "P3-QRSIM-ASSY", "X04R1-P3-QRSIM-ASSY"]
+  ]
 }

@@ -14,6 +14,8 @@ use std::pin::Pin;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::provenance::{read_release, Lineage, ReleaseProvenance};
+
 /// A boxed, sendable future (the trait stays object-safe).
 pub type FeedFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -28,6 +30,16 @@ pub struct Offer {
     pub notes: Option<String>,
     /// RFC 3339.
     pub pub_date: Option<String>,
+    /// The release's commit and its time (Unix seconds), when the release says
+    /// ([`crate::provenance::read_release`]).
+    pub commit: Option<String>,
+    pub commit_time: Option<i64>,
+}
+
+impl Offer {
+    pub fn provenance(&self) -> ReleaseProvenance {
+        ReleaseProvenance { sha: self.commit.clone(), commit_time: self.commit_time, pub_date: self.pub_date.clone() }
+    }
 }
 
 /// What one check of the feed said.
@@ -46,6 +58,12 @@ pub trait Feed: Send + Sync {
     /// `GET …/client/updates/{target}/{arch}/{current_version}` with the signed-in Bearer.
     /// `Err`: couldn't check (network, 5xx, a malformed answer); the next tick tries again.
     fn check(&self) -> FeedFuture<'_, Result<FeedCheck, String>>;
+
+    /// Install release anyway: the newest release whatever this copy's version (asked for as if
+    /// from 0.0.0, and taken whatever its version is). The next [`Feed::stage`] downloads it.
+    fn check_release(&self) -> FeedFuture<'_, Result<FeedCheck, String>> {
+        self.check()
+    }
 
     /// Download the last offer (following the 302 to S3), verify its minisign signature and keep
     /// the bytes. Returns the staged version. Never installs.
@@ -103,6 +121,18 @@ pub struct LatestRelease {
     pub platforms: BTreeMap<String, ReleaseFile>,
     #[serde(default)]
     pub installers: BTreeMap<String, ReleaseFile>,
+    /// The release tag's commit and its time (Unix seconds): the manifest's `commit` /
+    /// `commit_time` (RFC 3339 is read too).
+    #[serde(default)]
+    pub commit: Option<String>,
+    #[serde(default, skip_deserializing)]
+    pub commit_time: Option<i64>,
+}
+
+impl LatestRelease {
+    pub fn provenance(&self) -> ReleaseProvenance {
+        ReleaseProvenance { sha: self.commit.clone(), commit_time: self.commit_time, pub_date: self.pub_date.clone() }
+    }
 }
 
 /// What Settings › Updates shows under "Latest release".
@@ -118,6 +148,8 @@ pub struct LatestInfo {
     /// No credential, or 401: nothing to show, quietly.
     pub signed_out: bool,
     pub error: Option<String>,
+    /// The release's commit relative to this build's (the app fills it in: it knows the build).
+    pub lineage: Option<Lineage>,
 }
 
 /// Tauri's `{os}-{arch}` for the machine this was built for (None: not a shipped OS).
@@ -153,7 +185,7 @@ pub fn installer_for<'a>(r: &'a LatestRelease, key: &str) -> Option<&'a ReleaseF
 pub fn latest_from(status: u16, body: &[u8], key: Option<String>) -> LatestInfo {
     let mut info = LatestInfo { platform_key: key, ..LatestInfo::default() };
     match status {
-        200 => match serde_json::from_slice::<LatestRelease>(body) {
+        200 => match parse_latest(body) {
             Ok(r) => {
                 info.installer = info.platform_key.as_deref().and_then(|k| installer_for(&r, k)).cloned();
                 info.release = Some(r);
@@ -165,6 +197,16 @@ pub fn latest_from(status: u16, body: &[u8], key: Option<String>) -> LatestInfo 
         _ => info.error = Some(server_says(status, body)),
     }
     info
+}
+
+/// The manifest, with its provenance read.
+fn parse_latest(body: &[u8]) -> Result<LatestRelease, serde_json::Error> {
+    let v: serde_json::Value = serde_json::from_slice(body)?;
+    let prov = read_release(&v);
+    let mut r: LatestRelease = serde_json::from_value(v)?;
+    r.commit = prov.sha;
+    r.commit_time = prov.commit_time;
+    Ok(r)
 }
 
 // ---------- saving an installer ----------
@@ -288,6 +330,17 @@ mod tests {
         assert!(latest_from(401, b"", None).signed_out);
         assert!(latest_from(200, b"nope", None).error.unwrap().contains("couldn't be read"));
         assert_eq!(latest_from(502, b"", None).error.as_deref(), Some("Omegastar answered 502"));
+    }
+
+    #[test]
+    fn latest_reads_where_the_release_came_from() {
+        let sha = "2222222222222222222222222222222222222222";
+        let body = serde_json::json!({"version": "0.3.0", "notes": "* Faster canvases", "commit": sha, "commit_time": 1_791_936_000}).to_string();
+        let r = latest_from(200, body.as_bytes(), None).release.unwrap();
+        assert_eq!((r.commit.as_deref(), r.commit_time), (Some(sha), Some(1_791_936_000)));
+        assert_eq!(r.notes.as_deref(), Some("* Faster canvases"));
+        let r = latest_from(200, br#"{"version": "0.3.0"}"#, None).release.unwrap();
+        assert_eq!((r.commit, r.commit_time), (None, None));
     }
 
     #[test]

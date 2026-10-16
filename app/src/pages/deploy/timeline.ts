@@ -3,8 +3,7 @@
 // planned (Tuesday items tracking the site) as hollow ones. Days are UTC-midnight ms throughout.
 
 import type { Commissioning, Site } from "../../omega/data";
-import type { OpenTarget } from "../ops/board";
-import type { SampleInput } from "../ops/sample";
+import type { OpenTarget, OpsData } from "../ops/board";
 import { normStatus, siteIndex, siteItems, TUESDAY_STATUS_LABEL, type SiteItem } from "../ops/tuesday";
 
 export const DAY = 86_400_000;
@@ -63,7 +62,7 @@ export interface Mark {
   count?: number;
 }
 
-export type TimelineInput = Pick<SampleInput, "sites" | "commissionings" | "installed" | "emsLinks" | "links" | "faults" | "ncrs" | "fls">;
+export type TimelineInput = Pick<OpsData, "sites" | "commissionings" | "installed" | "emsLinks" | "links" | "faults" | "ncrs" | "fls">;
 
 const COMM_STATE: Record<Commissioning["status"], MarkState> = { complete: "done", failed: "failed", open: "active" };
 const COMM_STATUS: Record<Commissioning["status"], string> = { complete: "Complete", failed: "Failed", open: "In progress" };

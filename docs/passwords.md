@@ -220,9 +220,8 @@ action, to?}`, `vault_import {path, hint, password?}`, `vault_copper_info`,
 `vault_op_action {lock|signout|sync|refresh}`, `vault_op_save_vault`. Events: `vault`
 (VaultStatus), `vault_ui` (picker | closePicker | offer). None carries a secret.
 
-Screenshots in a browser: `?vault=demo` (Bitwarden unlocked, logins, 1Password locked),
-`?vault=code` (an emailed code pending), `?vault=empty`; `&vaultPop=picker | webpicker | offer`
-shows the picker or the save offer.
+In a plain browser the section shows its desktop-only state; the made-up states and pop-ups
+live in `shell/vault/fake.ts` for tests only and never ship in a bundle.
 
 ## Not done yet
 

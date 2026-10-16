@@ -45,6 +45,7 @@ describe("the web build's catalog", () => {
     for (const s of c.spaces) for (const b of s.bookmarks ?? []) expect(HIDDEN, `${s.id} bookmarks ${b.kind}`).not.toContain(b.kind);
     const deploy = c.spaces.find((s) => s.id === "deployment")!;
     expect(deploy.pinned).toEqual(["space.home", "deploy.commission"]);
+    expect(kinds).not.toContain("deploy.demo");
     expect(deploy.bookmarks?.map((b) => b.kind)).toEqual(expect.arrayContaining(["deploy.timeline", ...WEB_DEPLOY_PAGES]));
     expect(kinds).toEqual(expect.arrayContaining(WEB_DEPLOY_PAGES));
     expect(c.apps).toEqual(full.apps);
@@ -71,7 +72,6 @@ describe("the web build's catalog", () => {
     for (const n of ["orb_plan", "orb_apply"]) expect(names).not.toContain(n);
     for (const n of ["inventory_query", "commission_scan_qr", "sites_list"]) expect(names).toContain(n);
     expect(home.goalLink("Enrollment → EMS")?.kind).toBe("deploy.commission");
-    for (const info of Object.values(home.LIFECYCLE)) for (const l of info.links) expect(l.page ?? "", l.label).not.toBe("emu.global");
     // A hidden kind can't be opened from a palette entry, a tool or an agent either.
     await expect(omega.omega.open({ kind: "orb.studio" })).rejects.toThrow(/unknown page kind/);
   });

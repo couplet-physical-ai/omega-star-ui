@@ -84,7 +84,6 @@
 .home-hero h1 { margin: var(--s-1) 0 6px; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
 .home-summary { margin: 0; max-width: 680px; font-size: var(--fs-md); color: var(--ink-2); line-height: 1.5; }
 .home-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s-3); }
-.home-stat b { color: var(--ink); font-weight: 700; }
 
 .home-desc { display: flex; align-items: flex-start; gap: 6px; }
 .home-desc .btn { margin-top: -4px; opacity: 0; transition: opacity var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease); }
@@ -131,12 +130,14 @@
 .home-goal-add .field { flex: 1; }
 
 .home-now p { margin: 0; color: var(--ink-2); }
-.home-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s-3); }
-.home-chip {
-  padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--ink);
-  background: color-mix(in srgb, var(--tint) 9%, var(--panel-2));
-  border: 1px solid color-mix(in srgb, var(--tint) 22%, var(--line));
-}
+.home-now .home-section-head { margin-bottom: var(--s-2); }
+.home-now .home-section-head .btn { width: 26px; height: 26px; color: var(--ink-3); }
+.home-now .home-section-head .btn:hover { color: var(--ink); }
+/* Empty states: a plain sentence saying what goes here and where it comes from. */
+.home-empty { font-size: var(--fs-sm); line-height: 1.5; max-width: 560px; }
+.home-goal-list .home-empty { padding: var(--s-2) 0; }
+.home-goal-meta { display: block; margin-top: 1px; font-size: var(--fs-sm); }
+.home-goal-error { margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--bad); }
 
 .home-links ul { list-style: none; margin: 0 calc(-1 * var(--s-2)); padding: 0; }
 .home-link {
@@ -173,27 +174,25 @@
 }
 .home-tile:hover .home-tile-go { opacity: 1; transform: translateX(2px); color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); }
 
-/* ---------- Dodo ---------- */
+/* ---------- machines and milestones ---------- */
 .home-robots { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
 .home-robot p { margin: var(--s-3) 0 0; font-size: var(--fs); }
 .home-robot-head { display: flex; align-items: center; gap: var(--s-3); }
 .home-robot-head > div { flex: 1; min-width: 0; }
 .home-robot-head .muted { font-size: var(--fs-sm); }
+.home-robot-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-robot-head .home-tile-title { overflow-wrap: anywhere; padding-right: 0; }
 .home-robot-head .home-tile-icon { grid-row: auto; }
-.home-boxes { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--fs); }
-.home-boxes li { display: flex; align-items: center; gap: var(--s-2); }
-.home-boxes .mono { white-space: nowrap; }
-.home-boxes li .muted { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm); }
-.home-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+.home-robot-head .pill { flex: none; }
 
 .home-sofar ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .home-sofar li { position: relative; display: grid; grid-template-columns: 52px 12px 1fr; gap: var(--s-3); align-items: baseline; padding: 6px 0; font-size: var(--fs); }
 .home-sofar-date { color: var(--ink-2); text-align: right; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .home-sofar-mark { width: 8px; height: 8px; transform: rotate(45deg); background: var(--tint); align-self: center; }
-
-.home-why { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s-3); }
-.home-why-item {
-  padding: var(--s-3) var(--s-4); background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--tint);
-  border-radius: var(--radius); font-size: var(--fs);
+.home-sofar li.planned .home-sofar-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tint); }
+.home-sofar li.planned .home-sofar-date { color: var(--ink-3); }
+.home-sofar-link {
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px;
 }
-.home-why-title { font-weight: 600; margin-bottom: var(--s-1); color: var(--ink); }
+.home-sofar-link:hover { text-decoration-color: var(--tint); }

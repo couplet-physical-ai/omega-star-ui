@@ -4,7 +4,7 @@
 // The web build (`deployed`, served by Omegastar at /app/) calls /api/v1 on its own origin
 // instead: the server's os_session cookie signs every call, and sign-in/out are its pages.
 
-import { normPath, OsError, queryString, toOsError, uuidv7, type DataBackend, type QueryOpts, type Unsub } from "./backend";
+import { normPath, OsError, queryString, toOsError, uuidv7, type DataBackend, type QueryOpts, type WriteOpts, type Unsub } from "./backend";
 import { applyDelta, countsOf, fromEntities, isEmptyDelta, toEntities, type Tables } from "./tables";
 import { SIGNED_OUT, type OsDelta, type OsMirror, type OsStatus, type QueryParams } from "./types";
 
@@ -289,10 +289,10 @@ export function webData(base = WEB_BASE, opts: WebOpts = {}): DataBackend {
     onDelta: deltaEv.add,
     onReset: (fn) => resetEv.add(() => fn()),
     query,
-    write: async <T>(method: string, path: string, body?: unknown, opts: { idempotencyKey?: string; agent?: string } = {}) => {
+    write: async <T>(method: string, path: string, body?: unknown, opts: WriteOpts = {}) => {
       const headers: Record<string, string> = { "Idempotency-Key": opts.idempotencyKey ?? uuidv7() };
       if (opts.agent) headers["X-Agent"] = opts.agent;
-      return (await http<T>(method, normPath(path), { body, headers })).data as T;
+      return (await http<T>(method, normPath(path), { body, headers, signal: opts.signal })).data as T;
     },
     syncNow: async () => (status.signedIn ? (loop ? loop.wake() : start()) : undefined),
     clearCache: async () => {

@@ -2,8 +2,7 @@
 // over crates/omega-vault): the vault_* commands and the `vault` / `vault_ui` events. No command
 // ever returns a password, code, card number or address; passwords go *to* Rust (sign-in forms,
 // "Add a password") and only into a page through Rust's fill. In a plain browser there is no
-// Rust: the section shows its desktop-only state, unless `?vault=demo` (or `=code`, `=empty`)
-// asks for made-up states for screenshots.
+// Rust: the section shows its desktop-only state.
 
 import { isDesktop } from "../../omega";
 
@@ -153,7 +152,7 @@ export type ImportHint = "auto" | "copper" | "bitwarden" | "onePassword" | "brow
 
 export const SOURCE_TITLE: Record<Source, string> = { keychain: "Keychain", bitwarden: "Bitwarden", onepassword: "1Password" };
 
-const counts = (logins = 0, cards = 0, identities = 0): Counts => ({ logins, cards, identities });
+export const counts = (logins = 0, cards = 0, identities = 0): Counts => ({ logins, cards, identities });
 
 /** What a computer without the CLIs looks like (and the browser). */
 export const EMPTY_STATUS: VaultStatus = {
@@ -168,66 +167,6 @@ export const EMPTY_STATUS: VaultStatus = {
   shared: 0,
   never: [],
 };
-
-const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-const demoLogin = (i: number, source: Source, host: string, user: string, shared = false, extra: Partial<Credential> = {}): Listed => ({
-  id: source === "keychain" ? `kc:${host}\u0001${user}` : `${source === "bitwarden" ? "bw" : "op"}:demo-${i}`,
-  source, host, user, name: host, sites: [`https://${host}`], hasTotp: false, used: null, folder: null, agentHint: "none", shared, ...extra,
-});
-
-/** Made-up states for screenshots in a browser: `?vault=demo | code | empty`. */
-export function fakeFromQuery(search: string): { status: VaultStatus; logins: Listed[]; copper: CopperInfo } | null {
-  const v = new URLSearchParams(search).get("vault");
-  if (!v) return null;
-  const logins: Listed[] =
-    v === "empty"
-      ? []
-      : [
-          demoLogin(1, "bitwarden", "github.com", "jev-bot@example.com", true, { hasTotp: true, folder: "Agents", agentHint: "allow" }),
-          demoLogin(2, "keychain", "bingo.apps.exowatt.com", "someone@example.com", false, { used: ago(40) }),
-          demoLogin(3, "onepassword", "vendor-portal.example.com", "purchasing@example.com", true, { folder: "Shared" }),
-          demoLogin(4, "keychain", "grafana.example.net", "ops", false),
-          demoLogin(5, "bitwarden", "aws.amazon.com", "ops-readonly", false, { hasTotp: true }),
-        ];
-  const code = v === "code";
-  const status: VaultStatus = {
-    keychain: { backend: "keychain", count: logins.filter((l) => l.source === "keychain").length },
-    bitwarden: {
-      ...EMPTY_STATUS.bitwarden,
-      state: code ? "signedOut" : v === "empty" ? "signedOut" : "unlocked",
-      cli: "/opt/homebrew/bin/bw",
-      cliVersion: "2026.9.0",
-      email: code || v === "empty" ? null : "someone@example.com",
-      server: "https://vault.bitwarden.com",
-      lastSync: code ? null : ago(3),
-      counts: code || v === "empty" ? counts() : counts(214, 2, 1),
-      pending: code ? { email: "someone@example.com", prompt: { kind: "twoStep", method: 1 }, method: 1, expiresIn: 540 } : null,
-    },
-    onepassword: {
-      ...EMPTY_STATUS.onepassword,
-      state: v === "empty" ? "signedOut" : "locked",
-      cli: "/opt/homebrew/bin/op",
-      appInstalled: true,
-      mode: v === "empty" ? null : "app",
-      account: v === "empty" ? null : { url: "my.1password.com", email: "someone@example.com", userId: "U1", accountId: "A1", shorthand: "my" },
-      accounts: [{ url: "my.1password.com", email: "someone@example.com", userId: "U1", accountId: "A1", shorthand: "my" }],
-    },
-    saveTarget: code || v === "empty" ? "keychain" : "bitwarden",
-    saveTo: "bitwarden",
-    agentAccess: v === "empty" ? "off" : "shared",
-    shared: logins.filter((l) => l.shared).length,
-    never: v === "empty" ? [] : ["bank.example.com"],
-  };
-  const copper: CopperInfo = {
-    installed: true,
-    supportDir: "~/Library/Application Support/Copper",
-    backend: "bitwarden",
-    bitwarden: { appData: "~/Library/Application Support/Copper/bitwarden", signedIn: true, email: "someone@example.com", server: "https://vault.bitwarden.com", hasSession: true },
-    onepassword: { mode: "app", account: "U1", email: "someone@example.com", url: "my.1password.com", hasSession: false, hasServiceAccount: false },
-    keychain: { available: true, count: 37, label: "Copper" },
-  };
-  return { status, logins, copper };
-}
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const core = await import("@tauri-apps/api/core");

@@ -5,6 +5,7 @@ import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
 import type { TuesdayLinkRow, TuesdayStatus } from "../../omega/tuesday";
 import type { PageProps } from "../types";
 import EntityPage from "./EntityPage";
+import { askTop } from "./pinTop";
 import { mergeHits, resetSearchIndex, searchLocal } from "./search";
 import { canonicalUrl } from "./kinds";
 import { MILESTONE_KINDS } from "./lifecycle";
@@ -59,6 +60,32 @@ function props(params?: Record<string, string>): PageProps {
     setTitle: vi.fn(),
     open: vi.fn(),
     visible: true,
+  };
+}
+
+const frames = async (n: number) => {
+  for (let i = 0; i < n; i++) await act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+};
+
+/** Spies on every way a page could scroll itself (jsdom lacks scrollIntoView and Element.scrollTo). */
+function watchScrolls() {
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  const saved = { scrollIntoView: proto.scrollIntoView, scrollTo: proto.scrollTo };
+  const scrollIntoView = vi.fn();
+  const scrollTo = vi.fn();
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  Object.assign(proto, { scrollIntoView, scrollTo });
+  return {
+    scrollTo,
+    none() {
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(scrollTo).not.toHaveBeenCalled();
+      for (const [opts] of focus.mock.calls) expect(opts?.preventScroll).toBe(true);
+    },
+    restore() {
+      Object.assign(proto, saved);
+      focus.mockRestore();
+    },
   };
 }
 
@@ -141,8 +168,11 @@ describe("os.entity", () => {
     };
     const page2 = { next_cursor: null, items: [{ at: "2026-10-01T09:00:00Z", key_id: "k0", kind: "consume", title: "consume LOT-2026-0917", ref: ref("genealogy_event", "ge1", "consume"), person_id: null, agent_id: null }] };
     fake.onQuery = (path: string, q?: QueryParams) => (path === `/serials/${SERIAL}/history` ? (q?.cursor === "c2" ? page2 : page1) : (answers[path] ?? { items: [], next_cursor: null }));
+    // An old #timeline link (or a persisted params.at) opens the record like any other: at the top.
     const p = props({ type: "serial", id: SERIAL, at: "timeline" });
+    const scrolls = watchScrolls();
     const { container } = render(<EntityPage {...p} />);
+    const page = container.querySelector<HTMLElement>(".ent-page")!;
 
     // Header: the derived state, and EMS reads the unit.
     await screen.findByRole("heading", { level: 1 });
@@ -163,8 +193,17 @@ describe("os.entity", () => {
     within(tl).getByText("Installed at SITE-ALPINE/P3-01");
     within(tl).getByText("10.0.0.5");
     expect(tl.querySelector("time")?.getAttribute("datetime")).toBe("2026-10-15T10:04:00Z");
-    // The #timeline link was honoured once, then cleared.
-    await waitFor(() => expect(p.setParams).toHaveBeenCalledWith({ at: "" }));
+    // Everything is in; frames later, nothing has scrolled the page or focused into it.
+    await frames(3);
+    expect(page.scrollTop).toBe(0);
+    scrolls.none();
+    expect(p.setParams).not.toHaveBeenCalled();
+    expect(tl.id).toBe("");
+    // The rail's Timeline button is an explicit ask: that one scrolls.
+    fireEvent.click(within(rail).getByRole("button", { name: "Timeline" }));
+    await waitFor(() => expect(scrolls.scrollTo).toHaveBeenCalledTimes(1));
+    expect(scrolls.scrollTo.mock.contexts[0]).toBe(page);
+    scrolls.restore();
 
     // Phase chips filter; the rail stage shows the same filter.
     fireEvent.click(within(tl).getByRole("button", { name: /^Commission 1/ }));
@@ -227,6 +266,34 @@ describe("os.entity", () => {
     // A phase filter folds the same way: the operate chip shows the live EMS online and one fold.
     fireEvent.click(within(tl).getByRole("button", { name: /^Operate 35/ }));
     within(tl).getByRole("button", { name: /^34 earlier commissioning cycles \(soak\)/ });
+  });
+
+  it("a link to an open tab that was scrolled lands back at the top, once it is on screen", async () => {
+    boot();
+    const p = props({ type: "ncr", id: "n1" });
+    const { container, rerender } = render(<EntityPage {...p} />);
+    await screen.findByRole("heading", { level: 1 });
+    const page = container.querySelector<HTMLElement>(".ent-page")!;
+    page.scrollTop = 640;
+    act(() => askTop("t-1"));
+    expect(page.scrollTop).toBe(0);
+    // Another tab's link leaves this one alone.
+    page.scrollTop = 200;
+    act(() => askTop("t-other"));
+    expect(page.scrollTop).toBe(200);
+    // Hidden (Stage keeps it mounted): the reset waits until the link shows it.
+    rerender(<EntityPage {...p} visible={false} />);
+    page.scrollTop = 300;
+    act(() => askTop("t-1"));
+    expect(page.scrollTop).toBe(300);
+    rerender(<EntityPage {...p} visible />);
+    expect(page.scrollTop).toBe(0);
+    // A plain tab switch (no link) keeps where you were.
+    page.scrollTop = 120;
+    rerender(<EntityPage {...p} visible={false} />);
+    rerender(<EntityPage {...p} visible />);
+    await frames(2);
+    expect(page.scrollTop).toBe(120);
   });
 
   it("says so when a record is gone", async () => {
