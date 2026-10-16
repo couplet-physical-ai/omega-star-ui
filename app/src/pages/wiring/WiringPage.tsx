@@ -35,6 +35,7 @@ import { NODE_H, NODE_W, PLANES, defaultPlane, inPlane, layout, type GEdge, type
 import "../commission/commission.css";
 import "../commission/sites.css";
 import "./wiring.css";
+import { EvidenceCard } from "./EvidenceCard";
 
 const openSettings = (section = "connections") => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section } }));
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -54,16 +55,13 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
   const [error, setError] = useState<ConnectError | null>(null);
   const [loading, setLoading] = useState(false);
   const [reloads, setReloads] = useState(0);
+  const [readAt, setReadAt] = useState<string | null>(null);
   const siteId = [p.site, wired].find((id) => id && sites?.some((s) => s.id === id)) ?? sites?.[0]?.id ?? null;
   const site = sites?.find((s) => s.id === siteId) ?? null;
 
-  const seen = useRef(false);
   useEffect(() => {
-    if (visible && seen.current) setReloads((n) => n + 1);
-    seen.current = true;
-  }, [visible]);
-
-  useEffect(() => {
+    setData(null);
+    setReadAt(null);
     if (!ready) return setSites(null);
     let alive = true;
     setError(null);
@@ -77,17 +75,23 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
   }, [call, reloads, conn]);
 
   useEffect(() => {
-    if (!ready || !site) return;
+    if (!ready || !site || !visible) return;
     let alive = true;
-    setLoading(true);
-    loadWiring(site, call).then(
-      (d) => alive && (setData(d), setError(null), setLoading(false)),
-      (e) => alive && (setError(asConnectError(e)), setLoading(false)),
-    );
-    return () => {
-      alive = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = async () => {
+      setLoading(true);
+      try {
+        const next = await loadWiring(site, call);
+        if (alive) { setData(next); setError(null); setReadAt(new Date().toISOString()); }
+      } catch (e) {
+        if (alive) setError(asConnectError(e));
+      } finally {
+        if (alive) { setLoading(false); timer = setTimeout(refresh, 10_000); }
+      }
     };
-  }, [call, ready, site, reloads, conn]);
+    void refresh();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [call, ready, site, reloads, conn, visible]);
 
   const current = data && data.site.id === siteId ? data : null;
   const rows = useMemo(() => (current ? toRows(current) : []), [current]);
@@ -121,11 +125,12 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
             <div>
               <div className="eyebrow">{space.name}</div>
               <h1>Wiring &amp; cables</h1>
-              <p className="sub">The cable runs planned for each site, how far along they are, and the cable to buy.</p>
+              <p className="sub">Network, power and materials together: recorded cable operations alongside the versioned wiring design.</p>
             </div>
           </div>
 
           {error && <ErrorBox error={error} onRetry={() => setReloads((n) => n + 1)} />}
+          {current && readAt && <p className="wr-quiet" role="status">{error ? "Last successful read" : "Cable operations read"} {new Date(readAt).toLocaleTimeString()} · refreshes every 10 s while this tab is visible{error ? " · displayed records may be stale" : ""}.</p>}
 
           {!ready ? (
             settings && <SignIn line={signInLine(settings)} />
@@ -139,8 +144,9 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
           ) : (
             <>
               <SitePicker sites={sites} siteId={siteId} onPick={(id) => setParams({ site: id, conn: "", plane: "", open: "", groups: "" })} />
+              {current && <EvidenceCard load={current.evidence} connections={current.connections} onRecord={(id) => open({ kind: "os.entity", params: { type: "document", id } })} />}
               {!current ? (
-                <div className="card muted">Loading runs…</div>
+                <div className="card muted">{error ? "Cable records could not be loaded. Retry above." : "Loading runs…"}</div>
               ) : rows.length === 0 ? (
                 <div className="card st-empty">
                   <h2>No cable runs at {current.site.name}</h2>
@@ -161,7 +167,7 @@ export default function WiringPage({ tab, space, setParams, open, visible }: Pag
                     onCollapse={() => setParams({ open: "" })}
                     onUnit={(fl) => open({ kind: "deploy.unit", params: { fl } })}
                   />
-                  {selected && <Inspector row={selected} onClose={() => setParams({ conn: "" })} />}
+                  {selected && <Inspector row={selected} onClose={() => setParams({ conn: "" })} onRecord={(type, id) => open({ kind: "os.entity", params: { type, id } })} />}
                   <RunsTable
                     rows={shown}
                     plane={plane}
@@ -265,7 +271,7 @@ function Lead({ rows, truncated }: { rows: ConnectionRow[]; truncated: string[] 
       </div>
       <p className="wr-quiet">
         {caveatLine(rows)}
-        {truncated.length > 0 && ` Showing the first 5,000 ${truncated.join(" and ")}.`}
+        {truncated.length > 0 && ` Partial view: more ${truncated.join(" and ")} exist beyond the 20,000-row safety limit. The site BOM is server-computed.`}
       </p>
     </section>
   );
@@ -471,7 +477,7 @@ function Legend() {
   );
 }
 
-function Inspector({ row, onClose }: { row: ConnectionRow; onClose(): void }) {
+function Inspector({ row, onClose, onRecord }: { row: ConnectionRow; onClose(): void; onRecord(type: string, id: string): void }) {
   // [label, value, code under it]
   const facts: [string, string | null, string | null][] = [
     ["From", `${row.from.label}${row.from.port ? ` · ${row.from.port}` : ""}`, row.from.code],
@@ -479,6 +485,9 @@ function Inspector({ row, onClose }: { row: ConnectionRow; onClose(): void }) {
     ["Cable", `${CLASS_LABEL[row.cls] ?? row.cls} · ${partLabel(row)}`, row.spec],
     ["Length", `${fmtM(row.lengthM)}, ${row.sourceStatus}`, null],
     ["Status", cap(row.status), null],
+    ["Plane", row.plane === "network" && row.cls === "control" ? "Network (copper Ethernet stored as control)" : row.plane, null],
+    ["Lot", row.lotId, null],
+    ["Test evidence", row.testBlobId ?? (row.status === "tested" ? "No test blob linked" : "Not recorded"), null],
     ["Scenario", row.scenario ? `${row.scenario}${row.simulated ? " (simulated)" : ""}` : row.simulated ? "simulated" : null, null],
     ["Trenches", row.trenches.join(", ") || null, null],
   ];
@@ -506,6 +515,10 @@ function Inspector({ row, onClose }: { row: ConnectionRow; onClose(): void }) {
           ))}
       </dl>
       <p className="wr-quiet">Run {row.code}</p>
+      <div className="cm-error-actions">
+        <button className="btn ghost" onClick={() => onRecord("connection", row.id)}>Open cable operation record</button>
+        {row.lotId && <button className="btn ghost" onClick={() => onRecord("lot", row.lotId!)}>Open cable lot</button>}
+      </div>
     </section>
   );
 }

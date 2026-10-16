@@ -5,6 +5,7 @@
 import { readSite, type Site } from "../commission/contract";
 import { listPages, omegastarCall, type Call } from "../../omega/osRest";
 import { nameOf, tierOf } from "./graph";
+import { loadEvidence, type EvidenceLoad } from "./evidence";
 
 export type { Call };
 export { omegastarCall };
@@ -98,6 +99,7 @@ export interface WiringData {
   /** null when the server has no BOM route (an older Omegastar) or the read failed (see bomError). */
   bom: SiteBom | null;
   bomError: string | null;
+  evidence: EvidenceLoad;
   /** Lists cut off at the page cap (more rows exist on the server). */
   truncated: string[];
 }
@@ -127,16 +129,17 @@ const listItemsOf = (body: unknown): unknown[] => {
 /** A site's runs, its functional locations and its BOM, in parallel. */
 export async function loadWiring(site: Site, call: Call = omegastarCall): Promise<WiringData> {
   const q = { site_id: site.id };
-  const [conns, fls, bom] = await Promise.all([
-    listPages<RawConnection>(call, "/api/v1/connections", q),
-    listPages<RawFl>(call, "/api/v1/functional-locations", q),
+  const [conns, fls, bom, evidence] = await Promise.all([
+    listPages<RawConnection>(call, "/api/v1/connections", q, 100),
+    listPages<RawFl>(call, "/api/v1/functional-locations", q, 100),
     call("GET", `/api/v1/sites/${encodeURIComponent(site.id)}/bom`).then(
       (r) => ({ bom: r.body as SiteBom, error: null }),
       (e: { status?: number; message?: string }) => ({ bom: null, error: e?.status === 404 ? null : (e?.message ?? "the BOM read failed") }),
     ),
+    loadEvidence(site, call),
   ]);
   const truncated = [conns.truncated && "connections", fls.truncated && "functional locations"].filter((x): x is string => !!x);
-  return { site, connections: conns.items, fls: fls.items, bom: bom.bom, bomError: bom.error, truncated };
+  return { site, connections: conns.items, fls: fls.items, bom: bom.bom, bomError: bom.error, evidence, truncated };
 }
 
 // ---------- rows ----------
@@ -158,6 +161,10 @@ export interface ConnectionRow {
   from: End;
   to: End;
   cls: string;
+  /** Producer plane preserves copper Ethernet even though its catalog class is control. */
+  plane: string | null;
+  lotId: string | null;
+  testBlobId: string | null;
   status: string;
   lengthM: number;
   sourceStatus: string;
@@ -209,6 +216,9 @@ export function toRows(d: Pick<WiringData, "connections" | "fls" | "bom">): Conn
       from: end(fls, c.from_functional_location_id, c.from_port),
       to: end(fls, c.to_functional_location_id, c.to_port),
       cls: c.cable_class,
+      plane: text(route.plane),
+      lotId: c.lot_id ?? null,
+      testBlobId: c.test_blob_id ?? null,
       status: c.status,
       lengthM: c.length_m,
       sourceStatus: c.source_status,

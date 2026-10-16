@@ -87,10 +87,12 @@ and recorded Isaac scenes. See [`docs/p3-commissioning-demo.md`](docs/p3-commiss
 - **At a glance** (a bookmark in every space): the P3 lifecycle from planned to online, what each
   workstream is writing to Omegastar right now (from the audit log, mapped in
   [`catalog/feeds.json`](catalog/feeds.json)), and at most three things that need attention.
-- **Wiring & cables** (Deployment): a site's cable runs from Omegastar (`deploy.connections`) as a
-  one-sentence summary, a bundled diagram (a unit's runs fold into the unit) with plane tabs, the
-  runs grouped by unit and the cable to buy. Caveats (simulated, illustrative lengths, specs waiting
-  on electrical design) are said once. Without Omegastar it shows a capture of two simulated sites.
+- **Wiring & cables** (Deployment): recorded cable operations, network and power planes, cable lots/test
+  evidence and the computed site BOM, refreshed while visible. Versioned wiring design evidence adds
+  the modelled power/loss budget, network topology counts and equipment/cable design BoM, with source
+  status and revision-alignment warnings. Design quantities are not a released procurement BOM or live
+  telemetry. Without Omegastar it shows a connection state, never bundled sample records.
+  See [`docs/wiring-ops.md`](docs/wiring-ops.md).
 - **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
   requests (sample data) and says so.
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
