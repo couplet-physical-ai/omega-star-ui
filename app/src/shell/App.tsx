@@ -19,7 +19,7 @@ import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { isWebDeploy } from "../omega/platform";
 import { isDesktop } from "../omega";
-import { listenDeepLinks, openDeepLink, webEntityLink } from "./deepLink";
+import { listenDeepLinks, openDeepLink, webEntityLink, webPageLink } from "./deepLink";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
 
@@ -94,10 +94,10 @@ export function App() {
     });
   }, [hasSession]);
 
-  // The web app opened at /app/e/{type}/{id}[#timeline]: open that record, then settle the URL back on /app/.
+  // The web app opened at /app/e/{type}/{id}[#timeline] or /app/?open={kind}: open it, then settle the URL back on /app/.
   useEffect(() => {
     if (!isWebDeploy || !hasSession) return;
-    const l = webEntityLink(window.location);
+    const l = webEntityLink(window.location) ?? webPageLink(window.location);
     const { session, call } = linkState.current;
     if (!l || !session) return;
     void openDeepLink(session, call, l);

@@ -94,7 +94,8 @@ const TROUBLE: { code: string; what: string; fix: string }[] = [
   { code: "unsupported_contract (422)", what: "The site controller doesn't speak this PLC contract version.", fix: "Update the site controller, or correct the contract in Omegastar." },
   { code: "ems_unavailable (503)", what: "The site EMS is starting, or its database is off.", fix: "Wait a minute, then Retry." },
   { code: "schema_major", what: "A server answered with a newer contract than this app reads.", fix: "Update Omega Star." },
-  { code: "needs_desktop", what: "Live mode in a plain browser.", fix: "Use the desktop app, or switch Settings › Connections › Mode to Demo." },
+  { code: "relay_pending", what: "In the web app: the site relay hasn't enrolled the scanned unit yet.", fix: "The scan is saved. Retry from Enroll to keep waiting; if it stays, the relay next to the site controller isn't running." },
+  { code: "needs_desktop", what: "Live mode in a plain browser that isn't the Omega Star web app.", fix: "Open Omega Star's web app or the desktop app, or switch Settings › Connections › Mode to Demo." },
 ];
 
 export function CommissionGuide({ onClose }: { onClose(): void }) {

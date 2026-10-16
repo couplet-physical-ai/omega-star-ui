@@ -8,6 +8,7 @@ import { AlertTriangle, BookOpen, ChevronRight, Copy, Cpu, MapPinned, RefreshCw,
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import { hasOmegastarKey } from "../../omega/settings";
+import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
 import { unitState, useUnitIndex, type UnitIndex } from "../../omega/data/operating";
 import type { PageProps } from "../types";
 import { PROVISIONING_STATUSES, SIM_SCENARIO, type ProvisioningRow, type Site } from "./contract";
@@ -95,8 +96,9 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
   const site = sites?.find((s) => s.id === siteId) ?? null;
   const expanded = p.unit || "";
 
-  // Demo data changes when a unit is commissioned: follow it.
+  // Units change when one is scanned or enrolled: follow the demo, or Omegastar while the tab is on screen.
   useEffect(() => (mode === "demo" ? demo.subscribe(() => setReloads((n) => n + 1)) : undefined), [mode]);
+  useEffect(() => (mode === "live" && visible ? followTypes(COMMISSIONING_TYPES, () => setReloads((n) => n + 1)) : undefined), [mode, visible]);
   // Coming back to the tab refreshes (another tab may have commissioned something).
   const seen = useRef(false);
   useEffect(() => {

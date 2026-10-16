@@ -12,6 +12,8 @@ import {
   openEntity,
   parseDeepLink,
   webEntityLink,
+  webPageLink,
+  webPageUrl,
 } from "./deepLink";
 
 const tauri = vi.hoisted(() => ({ emit: null as ((e: { payload: unknown }) => void) | null, queued: [] as string[] }));
@@ -185,5 +187,20 @@ describe("listenDeepLinks", () => {
       { kind: "entity", type: "ncr", id: ID },
     ]);
     stop();
+  });
+});
+
+describe("web page links", () => {
+  it("opens an allowed page with its own switches only", () => {
+    expect(webPageLink({ search: "?open=deploy.commission&camera=1" })).toEqual({ kind: "page", page: { kind: "deploy.commission", params: { camera: "1" } } });
+    expect(webPageLink({ search: "?open=deploy.sites&camera=1" })).toEqual({ kind: "page", page: { kind: "deploy.sites" } });
+    expect(webPageLink({ search: "?open=orb.studio" })).toBeNull();
+    expect(webPageLink({ search: "?open=toString" })).toBeNull();
+    expect(webPageLink({ search: "" })).toBeNull();
+  });
+
+  it("builds the pairing address under the app's base", () => {
+    expect(webPageUrl("https://omegastar.exowatt.com/app/", "deploy.commission", { camera: "1" })).toBe("https://omegastar.exowatt.com/app/?open=deploy.commission&camera=1");
+    expect(webPageUrl("https://h/app", "deploy.sites")).toBe("https://h/app/?open=deploy.sites");
   });
 });

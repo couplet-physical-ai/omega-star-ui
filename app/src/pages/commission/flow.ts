@@ -41,7 +41,7 @@ export interface StepInfo {
   /** In a sentence: "Stopped at enroll", "Retry resolve". */
   verb: string;
   /** Where the step runs. */
-  where: "This machine" | "Omegastar" | "Site EMS";
+  where: "This machine" | "Omegastar" | "Site EMS" | "Site relay";
   blurb: string;
 }
 
@@ -56,6 +56,14 @@ export const STEPS: StepInfo[] = [
 ];
 export const STEP_IDS = STEPS.map((s) => s.id);
 export const stepInfo = (id: StepId) => STEPS.find((s) => s.id === id)!;
+
+/** In a browser the site relay enrolls the unit (the page can't reach the site EMS); these steps then read Omegastar. */
+const RELAY_STEPS: Partial<Record<StepId, Pick<StepInfo, "where" | "blurb">>> = {
+  enroll: { where: "Site relay", blurb: "The site relay enrolls the unit on the site controller; this page waits for Omegastar to record it." },
+  link: { where: "Omegastar", blurb: "Read back the EMS ids and the checklist: EMS-ENROLL and EMS-ONLINE." },
+};
+/** The steps as a run shows them: relayed runs wait on Omegastar for the site EMS. */
+export const stepsFor = (relay: boolean): StepInfo[] => (relay ? STEPS.map((s) => ({ ...s, ...RELAY_STEPS[s.id] })) : STEPS);
 
 export interface Fact {
   label: string;
@@ -112,6 +120,8 @@ export interface Run {
   id: string;
   qr: string;
   mode: Mode;
+  /** The site relay enrolls (a browser run): the page waits on Omegastar instead of calling the site EMS. */
+  relay?: boolean;
   startedAt: string;
   finishedAt?: string;
   steps: Record<StepId, StepState>;
@@ -142,6 +152,8 @@ export interface OnlineWait {
   pollMs: number;
 }
 export const ONLINE_WAIT: Record<Mode, OnlineWait> = { live: { waitMs: 120_000, pollMs: 3_000 }, demo: { waitMs: 20_000, pollMs: 1_500 } };
+/** How long a browser run waits for the site relay to enroll the scanned unit and see it online. */
+export const RELAY_WAIT: OnlineWait = { waitMs: 180_000, pollMs: 2_000 };
 
 /** What the flow needs from outside. */
 export interface Deps {
@@ -153,6 +165,8 @@ export interface Deps {
   now?(): Date;
   /** Waiting for a unit to come online after enrolling; none (or waitMs 0): don't wait. */
   online?: OnlineWait;
+  /** Set when the site relay enrolls (the page can't reach the site EMS): how long to wait on Omegastar for it. */
+  relay?: OnlineWait;
   /** For tests. */
   sleep?(ms: number): Promise<void>;
 }
@@ -162,12 +176,13 @@ const blank = (): StepState => ({ status: "idle", facts: [], warnings: [], tries
 let seq = 0;
 export const newRunId = () => `run-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 
-export function newRun(qr: string, mode: Mode, now = new Date()): Run {
+export function newRun(qr: string, mode: Mode, now = new Date(), relay = false): Run {
   return {
     v: 1,
     id: newRunId(),
     qr: qr.trim(),
     mode,
+    ...(relay ? { relay } : {}),
     startedAt: now.toISOString(),
     steps: Object.fromEntries(STEP_IDS.map((id) => [id, blank()])) as Record<StepId, StepState>,
     exchanges: [],
@@ -441,6 +456,7 @@ const STEP_RUN: Record<StepId, (f: Flow) => Promise<StepOut>> = {
 
   async enroll(f) {
     const doc = need(f.run.scanned, "The scanned provisioning");
+    if (f.deps.relay) return awaitRelay(f, doc, f.deps.relay);
     const p = doc.provisioning;
     // Pre-flight: can this site take it? (An older site-controller has no capabilities route.)
     let caps: Capabilities | null = null;
@@ -493,28 +509,16 @@ const STEP_RUN: Record<StepId, (f: Flow) => Promise<StepOut>> = {
         );
       }
     } else warnings.push(...first.warnings);
-    const onlineNote = result.connected ? (online ? ` · online after ${fmtMs(online.ms)}` : " · online") : " · not online yet";
-    return {
-      note: `${first.result} · ${result.ems_system_id ?? "—"}${onlineNote}`,
-      facts: [
-        { label: "Result", value: first.result, tone: first.result === "created" ? "ok" : undefined },
-        { label: "EMS site", value: result.ems_site_id ?? "—", mono: true },
-        { label: "EMS system", value: result.ems_system_id ?? "—", mono: true },
-        { label: "Connected", value: result.connected ? (online ? `yes, after ${fmtMs(online.ms)}` : "yes") : "not yet", tone: result.connected ? "ok" : "warn" },
-        ...(result.outside_site_network ? [{ label: "Network", value: "outside the site network", tone: "warn" as const }] : []),
-        { label: "Contract", value: result.plc_contract_version ?? p.plc_contract_version, mono: true },
-        ...(result.site_controller_version ? [{ label: "Controller", value: result.site_controller_version.slice(0, 12), mono: true }] : []),
-      ],
-      warnings,
-      warn: !result.connected,
-    };
+    return { ...enrolledOut(first, result, p, online?.ms ?? null), warnings, warn: !result.connected };
   },
 
   async link(f) {
     const doc = need(f.run.scanned, "The scanned provisioning");
     const result = need(f.run.result, "The enrollment result");
     const id = doc.provisioning.omegastar_provisioning_id;
-    const raw = await f.call("link", "omegastar", "POST", `/api/v1/provisionings/${encodeURIComponent(id)}/enrolled`, result);
+    const path = `/api/v1/provisionings/${encodeURIComponent(id)}`;
+    // Relayed: the relay already posted the site's result, so read the provisioning back instead.
+    const raw = f.deps.relay ? { provisioning: await f.call("link", "omegastar", "GET", path) } : await f.call("link", "omegastar", "POST", `${path}/enrolled`, result);
     let linked = readLinkSummary(raw);
     const warnings: string[] = [];
     // Omegastar answers with the provisioning document; the checklist and status are read back.
@@ -568,6 +572,70 @@ const STEP_RUN: Record<StepId, (f: Flow) => Promise<StepOut>> = {
     };
   },
 };
+
+/** The enroll step's note and facts for the site's first answer and its latest (after waiting to come online). */
+function enrolledOut(first: EnrollmentResult, result: EnrollmentResult, p: ProvisioningDoc["provisioning"], onlineMs: number | null) {
+  const onlineNote = result.connected ? (onlineMs !== null ? ` · online after ${fmtMs(onlineMs)}` : " · online") : " · not online yet";
+  const facts: Fact[] = [
+    { label: "Result", value: first.result, tone: first.result === "created" ? "ok" : undefined },
+    { label: "EMS site", value: result.ems_site_id ?? "—", mono: true },
+    { label: "EMS system", value: result.ems_system_id ?? "—", mono: true },
+    { label: "Connected", value: result.connected ? (onlineMs !== null ? `yes, after ${fmtMs(onlineMs)}` : "yes") : "not yet", tone: result.connected ? "ok" : "warn" },
+    ...(result.outside_site_network ? [{ label: "Network", value: "outside the site network", tone: "warn" as const }] : []),
+    { label: "Contract", value: result.plc_contract_version ?? p.plc_contract_version, mono: true },
+    ...(result.site_controller_version ? [{ label: "Controller", value: result.site_controller_version.slice(0, 12), mono: true }] : []),
+  ];
+  return { note: `${first.result} · ${result.ems_system_id ?? "—"}${onlineNote}`, facts };
+}
+
+/** The site's result the relay posted, once Omegastar has the unit enrolled (null before, or if it isn't readable). */
+export function relayedResult(row: unknown): EnrollmentResult | null {
+  const p = (row && typeof row === "object" ? row : {}) as { status?: unknown; last_result?: unknown };
+  if (p.status !== "enrolled" || !p.last_result) return null;
+  try {
+    return readEnrollmentResult(p.last_result);
+  } catch {
+    return null;
+  }
+}
+
+const STOP_WAITING = new Set([401, 403, 404]);
+
+/**
+ * Relayed enroll: poll the provisioning until the relay has posted a connected result (or the
+ * time runs out). Enrolled but not online in time is a warning, as in the direct flow.
+ */
+async function awaitRelay(f: Flow, doc: ProvisioningDoc, wait: OnlineWait): Promise<StepOut> {
+  const serial = doc.unit.serial_no;
+  const path = `/api/v1/provisionings/${encodeURIComponent(doc.provisioning.omegastar_provisioning_id)}`;
+  const sleep = f.deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const t0 = performance.now();
+  f.log("enroll", "info", `Waiting for the site relay to enroll ${serial}: GET ${logPath(path)} every ${fmtMs(wait.pollMs)} for up to ${fmtMs(wait.waitMs)}`);
+  let last: Awaited<ReturnType<Flow["peek"]>> | null = null;
+  let result: EnrollmentResult | null = null;
+  for (let polls = 1; polls === 1 || performance.now() - t0 < wait.waitMs; polls++) {
+    last = await f.peek("enroll", "omegastar", "GET", path);
+    if (last.error && STOP_WAITING.has(last.error.status)) break;
+    result = last.error ? result : (relayedResult(last.body) ?? result);
+    if (result?.connected) break;
+    const waited = fmtMs(performance.now() - t0);
+    f.step("enroll", { note: result ? `${result.result} · waiting for the unit to come online (${waited})` : `waiting for the site relay (${waited})` });
+    await sleep(wait.pollMs);
+  }
+  if (last) f.record(last.exchange);
+  if (last?.error && STOP_WAITING.has(last.error.status)) throw last.error;
+  if (!result)
+    throw fail(
+      "relay_pending",
+      `The site relay hasn't enrolled ${serial} after ${fmtMs(performance.now() - t0)}`,
+      "The scan is recorded in Omegastar and the relay picks it up when it next runs. Retry from Enroll to keep waiting.",
+    );
+  f.set((r) => ({ ...r, result: result! }));
+  f.log("enroll", result.connected ? "ok" : "warn", `${serial} enrolled by the site relay as ${result.ems_system_id ?? "—"}${result.connected ? ", online" : ", not online yet"}`);
+  const warnings = [...result.warnings];
+  if (!result.connected) warnings.push(`${serial} is enrolled, not online yet: EMS-ONLINE stays open until the site reads its PLC. Retry from Enroll to keep waiting.`);
+  return { ...enrolledOut(result, result, doc.provisioning, result.connected ? performance.now() - t0 : null), warnings, warn: !result.connected };
+}
 
 /** The run with `step` and every step after it back to idle (Run again from here). */
 export function resetFrom(run: Run, step: StepId): Run {

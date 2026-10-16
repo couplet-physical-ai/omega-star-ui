@@ -7,6 +7,7 @@
     { "id": "wiring", "name": "Wiring as code", "writes": "Plans a whole site's wiring (power, network, control, ground) from the wiring model.", "page": "deploy.connections" },
     { "id": "logistics", "name": "Logistics", "writes": "Moves units and kits from the factory to site.", "page": "inventory.sheet" },
     { "id": "dodo", "name": "Dodo robots", "writes": "Drone inspections: RFID sightings, measurements and the faults they find.", "page": "ops.board" },
+    { "id": "qr", "name": "P3 QR commissioning", "writes": "People scanning P3 labels on the Commission page (iPad or desktop), and the site relay that enrolls each scanned unit on its site EMS.", "page": "deploy.commission" },
     { "id": "ems", "name": "Site EMS", "writes": "Links units to the site EMS and reports its faults.", "page": "ops.board" },
     { "id": "orb", "name": "Orb twin (commissioning)", "writes": "Commissions installed units: checklist items, completions and EMS links.", "page": "deploy.sites" }
   ],
@@ -17,6 +18,8 @@
     { "agents": ["is-deployment-sim"], "to": "construction" },
     { "agents": ["is-manufacturing-sim"], "to": "manufacturing" },
     { "agents": ["dodo-sim", "dexi-5-01"], "to": "dodo" },
+    { "agents": ["people"], "entities": ["provisioning", "scan", "commissioning", "ems_link"], "to": "qr" },
+    { "agents": ["ems-sim", "ems-bridge", "commissioner-sim"], "entities": ["provisioning", "scan", "commissioning", "ems_link"], "anyOf": { "scenarioPrefix": "p3-qr", "sitePrefix": "X04R1-SITE-QR" }, "to": "qr" },
     { "agents": ["ems-sim", "ems-bridge"], "to": "ems" },
     { "agents": ["orb-omegastar", "commissioner-sim"], "to": "orb" }
   ],

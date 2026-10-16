@@ -1,6 +1,7 @@
 // omegastar:// links: open/{type}/{id} (an Omegastar entity card), canvas/{id} and canvas/join/{token}.
 // Rust (src-tauri deep_link.rs) focuses the window and emits `deep_link`; this opens the tab. Never Copper.
-// An entity link may end in a known anchor (#timeline: a serial's trail); the web app takes /app/e/{type}/{id}.
+// An entity link may end in a known anchor (#timeline: a serial's trail); the web app takes /app/e/{type}/{id},
+// and /app/?open={kind} for a few pages (a paired iPad lands on Commission with its camera on).
 
 import type { Op, OpArgs, PageRef, Session } from "../omega/types";
 
@@ -24,7 +25,8 @@ export interface EntityLink {
 export type DeepLink =
   | ({ kind: "entity" } & EntityLink)
   | { kind: "canvas"; id: string }
-  | { kind: "canvasJoin"; token: string };
+  | { kind: "canvasJoin"; token: string }
+  | { kind: "page"; page: PageRef };
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const TAIL = "\\/?(?:[?#].*)?$";
@@ -69,6 +71,22 @@ export function webEntityLink(loc: { pathname: string; hash: string }): DeepLink
   const m = WEB_ENTITY.exec(loc.pathname);
   return m ? parseEntity(`omegastar://open/${m[1]}/${m[2]}${loc.hash}`) : null;
 }
+
+/** Pages `/app/?open={kind}` may open, with the switches each takes (`&camera=1`). */
+const WEB_PAGES: Record<string, readonly string[]> = { "deploy.commission": ["camera"], "deploy.sites": [], "exodyne.glance": [] };
+
+/** The web app opened at `/app/?open={kind}`: the page it names, or null. */
+export function webPageLink(loc: { search: string }): DeepLink | null {
+  const q = new URLSearchParams(loc.search);
+  const kind = q.get("open") ?? "";
+  if (!Object.hasOwn(WEB_PAGES, kind)) return null;
+  const on = WEB_PAGES[kind].filter((k) => q.get(k) === "1");
+  return { kind: "page", page: on.length ? { kind, params: Object.fromEntries(on.map((k) => [k, "1"])) } : { kind } };
+}
+
+/** The address that opens `kind` in the web app at `appBase` (".../app/"). */
+export const webPageUrl = (appBase: string, kind: string, params: Record<string, string> = {}) =>
+  `${appBase.replace(/\/?$/, "/")}?${new URLSearchParams({ open: kind, ...params })}`;
 
 function findTab(s: Session, hit: (p: PageRef) => boolean): string | null {
   const sp = s.spaces.find((x) => x.id === s.activeSpace);
@@ -126,6 +144,14 @@ export function openCanvasJoin(s: Session, call: Call, token: string) {
   return call("tab_open", { page: { kind: "canvas", params: { join: offerJoin(token) } }, space: s.activeSpace });
 }
 
+/** Select the active space's tab of this kind (with the link's params), or open one there. */
+export async function openPage(s: Session, call: Call, page: PageRef) {
+  const tab = findTab(s, (p) => p.kind === page.kind);
+  if (!tab) return call("tab_open", { page, space: s.activeSpace });
+  const done = await call("tab_select", { id: tab });
+  return page.params ? call("tab_update", { id: tab, params: page.params }) : done;
+}
+
 /** Route a link by what it names. */
 export function openDeepLink(s: Session, call: Call, l: DeepLink) {
   switch (l.kind) {
@@ -135,6 +161,8 @@ export function openDeepLink(s: Session, call: Call, l: DeepLink) {
       return openCanvas(s, call, l.id);
     case "canvasJoin":
       return openCanvasJoin(s, call, l.token);
+    case "page":
+      return openPage(s, call, l.page);
   }
 }
 

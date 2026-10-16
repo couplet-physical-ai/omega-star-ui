@@ -50,11 +50,26 @@ browser ──► omegastar.exowatt.com (Caddy) ──► omegastar (axum)
 server on :5288, which reaches Omegastar through the Vite proxy `/os-api` with a dev key. It is not
 the production web build.
 
+## Commissioning on the web (iPad)
+
+Commission and Sites are in the web build. A browser reaches Omegastar but never a site EMS
+(self-signed certs, site network, no CORS), so a run splits at the scan:
+
+1. The page parses the label, resolves it and records the scan (`POST /provisionings/{id}/scan`,
+   `device.kind` `phone` on a touch screen), signed in as the person holding the device.
+2. The **site relay** (orb-seam-omegastar `ems-bridge --loops enroll --await-scan`, next to the site
+   controller) picks up scanned units, enrolls them and posts `/provisionings/{id}/enrolled`.
+3. The page waits on `GET /provisionings/{id}` for that result (`RELAY_WAIT`, up to 3 min) and reads
+   the checklist back. Retry from Enroll keeps waiting; it never calls the site.
+
+The Commission page's **iPad** button shows a code for `/app/?open=deploy.commission&camera=1`, which
+survives the sign-in redirect and opens the page with the camera on. At a glance, Sites and Unit
+follow `/sync/changes` while on screen, so every scan and enrollment shows up without Refresh.
+
 ## What the web build leaves out (and why)
 
 | Left out | Why |
 |---|---|
-| Commission (`deploy.commission`), Sites (`deploy.sites`) | They talk to a site's EMS: self-signed certs, on the site network, no CORS. Only the desktop app (Rust) can reach them. |
 | EMU twin (`emu.twin`), EMU Global (`emu.global`) | Part of the EMS stack, kept out with it |
 | Orb (`orb.studio`) | Runs the local `orb` CLI on folders on disk |
 | Agent pane, Jev, MCP server, driver overlay | The agent loop and the MCP server live in Rust on the desktop |
@@ -67,7 +82,6 @@ hide desktop-only UI, gate it on `isWebDeploy`. Both are covered by `platform.te
 **Known rough edges:**
 
 - The palette's Ctrl/⌘+T and W don't work in the browser, because the browser keeps those keys.
-- The Deployment space's "Where it stands" text still mentions Commission and Sites.
 - Opening a local file that refers to other local files (a `.gltf` next to its `.bin`, inventory
   export to a path) needs the desktop app. Use drag-and-drop or the file picker.
 
@@ -130,5 +144,5 @@ To do it remotely, send the same `ln` through SSM.
   job to the client workflow.
 - Offer the agent pane on the web by running `omega-agent` on the server and streaming it to the tab.
 - For outside agents driving the web UI, route the server's MCP to the open tab.
-- Commissioning on the web needs a route to the site EMS: CORS plus real certs on site-controller,
-  or a cloud-EMS tunnel. That needs a decision before anyone builds it.
+- A direct route from the web to the site EMS (CORS plus real certs on site-controller, or a cloud-EMS
+  tunnel) would let the web run the enroll step itself instead of waiting for the site relay.

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError, type Reply } from "../../omega/connect";
 import { demo, demoTransport, localQrSvg } from "./demo";
-import { advance, commissioned, explainSiteError, failedStep, newRun, nextStep, openItems, outcome, resetFrom, summary, type Deps, type Run, type Transport } from "./flow";
+import { advance, commissioned, explainSiteError, failedStep, newRun, nextStep, openItems, outcome, relayedResult, resetFrom, stepsFor, summary, type Deps, type Run, type Transport } from "./flow";
 import { readProvisioningRow, listItems, checkSchema, readLinkSummary } from "./contract";
 import { liveGaps, effectiveMode, locate, GEO_MS_WITH_DEFAULT } from "./runtime";
 import { DEFAULT_SETTINGS } from "../../omega/settings";
@@ -332,5 +332,57 @@ describe("locate", () => {
       vi.useRealTimers();
       Reflect.deleteProperty(navigator, "geolocation");
     }
+  });
+});
+
+describe("commissioning flow through the site relay (a browser)", () => {
+  // The page reaches Omegastar only; the relay (here: the test's sleep) enrolls at the site and posts /enrolled.
+  const browser: Transport = {
+    mode: "demo",
+    call: (service, method, path, body) =>
+      service === "site-ems" ? Promise.reject(new ConnectError({ code: "needs_desktop", message: "no site EMS from a browser" })) : demoTransport.call(service, method, path, body),
+  };
+  const relayOnce = (qr: string) => {
+    let done = false;
+    return async () => {
+      if (done) return;
+      done = true;
+      const doc = (await demoTransport.call("omegastar", "GET", `/api/v1/p3/resolve?qr=${encodeURIComponent(qr)}`)).body as { provisioning: { omegastar_provisioning_id: string } };
+      const result = (await demoTransport.call("site-ems", "POST", "/api/v1/enrollments", doc)).body;
+      await demoTransport.call("omegastar", "POST", `/api/v1/provisionings/${doc.provisioning.omegastar_provisioning_id}/enrolled`, result);
+    };
+  };
+
+  it("records the scan, waits for the relay, then reads the link back without calling the site", async () => {
+    const qr = "exowatt://p3-v0-5-1-20261015-P3-SIM-0101";
+    const d = deps(browser, { relay: { waitMs: 60_000, pollMs: 1 }, sleep: relayOnce(qr) });
+    const run = await advance(newRun(qr, "demo", new Date(), true), d, () => {});
+    expect(run.relay).toBe(true);
+    expect(outcome(run)).toBe("done");
+    expect(commissioned(run)).toBe(true);
+    expect(run.result).toMatchObject({ ems_system_id: "p3-p3-sim-0101", connected: true });
+    expect(run.linked?.checklist.map((c) => `${c.code}:${c.status}`)).toEqual(["QR-SCAN:pass", "GPS-FIX:pass", "EMS-ENROLL:pass", "EMS-ONLINE:pass"]);
+    const calls = run.exchanges.map((x) => `${x.service} ${x.method} ${x.path.split("?")[0]}`);
+    expect(calls.filter((c) => c.startsWith("site-ems"))).toEqual([]);
+    expect(calls.filter((c) => c.endsWith("/enrolled"))).toEqual([]);
+    expect(calls).toContainEqual(expect.stringMatching(/^omegastar POST \/api\/v1\/provisionings\/.+\/scan$/));
+  });
+
+  it("fails the enroll step with a retry hint when the relay never comes", async () => {
+    const d = deps(browser, { relay: { waitMs: 0, pollMs: 1 }, sleep: async () => {} });
+    const run = await advance(newRun(qrOf("P3-SIM-0101"), "demo", new Date(), true), d, () => {});
+    expect(failedStep(run)).toBe("enroll");
+    expect(run.steps.enroll.error).toMatchObject({ code: "relay_pending" });
+    expect(run.steps.scan.status).toBe("ok");
+  });
+
+  it("reads only an enrolled provisioning's result, and labels the relayed steps", () => {
+    const res = { schema: "exowatt.p3-enrollment-result/v1", result: "created", serial_no: "S", ems_site_id: "x", ems_system_id: "y", connected: true };
+    expect(relayedResult({ status: "scanned", last_result: res })).toBeNull();
+    expect(relayedResult({ status: "enrolled", last_result: null })).toBeNull();
+    expect(relayedResult({ status: "enrolled", last_result: { schema: "nope" } })).toBeNull();
+    expect(relayedResult({ status: "enrolled", last_result: res })).toMatchObject({ ems_system_id: "y", connected: true });
+    expect(stepsFor(true).find((s) => s.id === "enroll")?.where).toBe("Site relay");
+    expect(stepsFor(false).find((s) => s.id === "enroll")?.where).toBe("Site EMS");
   });
 });

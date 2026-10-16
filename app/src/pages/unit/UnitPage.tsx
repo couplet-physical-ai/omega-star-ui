@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Cpu, RefreshCw, Settings2 } from "lucide-react";
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
+import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
 import { omegastarHost } from "../../omega/osRest";
 import { CLASS_LABEL, fmtM, wiringMode } from "../wiring/data";
 import { nameOf } from "../wiring/graph";
@@ -65,11 +66,17 @@ export default function UnitPage({ tab, setParams, setTitle, open, visible }: Pa
   const [history, setHistory] = useState<Point[]>([]);
   const [log, setLog] = useState<{ lines: LogLine[]; gaps: string[] } | null>(null);
   const [reloads, setReloads] = useState(0);
+  // Omegastar changing under the unit (scanned, enrolled, installed) reloads its record in place.
+  const [follows, setFollows] = useState(0);
+  useEffect(() => (live && visible ? followTypes(COMMISSIONING_TYPES, () => setFollows((n) => n + 1)) : undefined), [live, visible]);
+  const shown = useRef("");
 
   useEffect(() => {
     if (!live || (!serial && !p.fl)) return;
     let alive = true;
-    setRec(undefined);
+    const key = [serial, p.fl, p.system, p.ems, reloads].join("|");
+    if (shown.current !== key) setRec(undefined);
+    shown.current = key;
     setError(null);
     loadUnitRecord(omegastarCall, emsCall, { serial, fl: p.fl, system: p.system, ems: p.ems }).then(
       (r) => alive && (setRec(r), r && setTitle(`Unit ${r.serial.serial_no}`)),
@@ -78,7 +85,7 @@ export default function UnitPage({ tab, setParams, setTitle, open, visible }: Pa
     return () => {
       alive = false;
     };
-  }, [live, serial, p.fl, p.system, p.ems, reloads]);
+  }, [live, serial, p.fl, p.system, p.ems, reloads, follows]);
 
   // Poll the controller while the tab is on screen and the window visible.
   const target = rec?.ems?.reachable ? rec.ems : null;

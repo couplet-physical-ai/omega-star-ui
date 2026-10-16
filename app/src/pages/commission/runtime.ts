@@ -3,18 +3,26 @@
 // who/what is scanning.
 
 import { isDesktop } from "../../omega";
-import { request } from "../../omega/connect";
+import { devProxy, request } from "../../omega/connect";
+import { isWebDeploy } from "../../omega/platform";
 import { hasOmegastarKey, type Settings } from "../../omega/settings";
 import type { GpsFix, ScanInfo } from "./contract";
 import { demo, demoTransport } from "./demo";
-import { ONLINE_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
+import { ONLINE_WAIT, RELAY_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
 
 export const APP = "omega-star/0.1.0";
 
 export const liveTransport: Transport = { mode: "live", call: request };
 
+/**
+ * A browser reaches Omegastar (the hosted app's session, or the dev proxy) but never the site EMS:
+ * there the site relay enrolls a scanned unit and the page waits on Omegastar for it.
+ */
+export const viaRelay = (): boolean => !isDesktop && (isWebDeploy || !!devProxy()?.omegastar);
+
 /** Is everything the live flow needs set up? Lists what's missing. */
 export function liveGaps(s: Settings | null): string[] {
+  if (viaRelay()) return [];
   if (!s) return ["settings"];
   const gaps: string[] = [];
   if (!isDesktop) gaps.push("the desktop app");
@@ -38,11 +46,15 @@ export function effectiveMode(s: Settings | null): Mode {
 export const transportFor = (mode: Mode): Transport => (mode === "demo" ? demoTransport : liveTransport);
 
 const DEVICE_KEY = "omega.commission.device";
+/** A touch screen in a browser (an iPad or phone at the unit) records as a phone; everything else as a desktop. */
+export const deviceKind = (): "phone" | "desktop" =>
+  !isDesktop && typeof navigator !== "undefined" && navigator.maxTouchPoints > 1 ? "phone" : "desktop";
+
 export function deviceId(): string {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
     if (!id) {
-      id = `desktop-${Math.random().toString(36).slice(2, 8)}`;
+      id = `${deviceKind()}-${Math.random().toString(36).slice(2, 8)}`;
       localStorage.setItem(DEVICE_KEY, id);
     }
     return id;
@@ -51,7 +63,7 @@ export function deviceId(): string {
   }
 }
 
-export const device = (): ScanInfo["device"] => ({ kind: "desktop", id: deviceId(), app: APP });
+export const device = (): ScanInfo["device"] => ({ kind: deviceKind(), id: deviceId(), app: isDesktop ? APP : `${APP} web` });
 
 /** How long the locate step waits for location services: with a default position in Settings, and without. */
 export const GEO_MS_WITH_DEFAULT = 1_500;
@@ -111,12 +123,13 @@ export async function locate(run: Run, s: Settings | null, opts: { geoMs?: numbe
   return { fix: null, note: "No position: location services are off and Settings has no default" };
 }
 
-export function depsFor(mode: Mode, s: Settings | null): Deps {
+export function depsFor(mode: Mode, s: Settings | null, relay = mode === "live" && viaRelay()): Deps {
   return {
     transport: transportFor(mode),
     locate: (run) => locate(run, s),
     operator: s?.commission.operator ?? null,
     device: device(),
     online: ONLINE_WAIT[mode],
+    ...(relay ? { relay: RELAY_WAIT } : {}),
   };
 }

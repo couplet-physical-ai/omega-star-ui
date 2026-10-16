@@ -3,19 +3,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, BookOpen, Camera, Check, ChevronRight, Copy, ExternalLink, Loader2, QrCode, RotateCcw, ScanQrCode, Settings2, X,
+  AlertTriangle, BookOpen, Camera, Check, ChevronRight, Copy, Cpu, ExternalLink, History, Loader2, QrCode, RotateCcw, ScanQrCode, Settings2, Tablet, X,
 } from "lucide-react";
 import { isDesktop } from "../../omega";
 import { useUnitState } from "../../omega/data/operating";
+import { omegastarHost } from "../../omega/osRest";
 import { useSettings } from "../../shell/agent/store";
+import { webPageUrl } from "../../shell/deepLink";
+import type { PageRef } from "../../omega/types";
 import type { PageProps } from "../types";
 import { CameraPanel } from "./CameraPanel";
 import { demo } from "./demo";
-import { fmtMs, nextStep, openItems, outcome, shortId, STEPS, stepInfo, failedStep, type Run, type StepId, type StepState, type Exchange } from "./flow";
+import { fmtMs, nextStep, openItems, outcome, shortId, stepsFor, stepInfo, failedStep, type Run, type StepId, type StepState, type Exchange } from "./flow";
 import { CommissionGuide } from "./Guide";
 import { clear, rerunFrom, resume, start, useCommission } from "./live";
 import { parseP3Qr } from "./p3Qr";
-import { effectiveMode, liveGaps } from "./runtime";
+import { PairCard } from "./Pair";
+import { effectiveMode, liveGaps, viaRelay } from "./runtime";
 import "./commission.css";
 
 const SETTINGS_CODES = new Set(["not_configured", "unauthorized", "auth_failed", "tls", "needs_desktop", "forbidden"]);
@@ -28,15 +32,24 @@ function copy(text: string) {
   void navigator.clipboard?.writeText(text).catch(() => {});
 }
 
-export default function CommissionPage({ tab, space, setParams }: PageProps) {
+/** Where an iPad opens Commission: this web app, or (desktop) the Omegastar in Settings. */
+function pairUrl(omegastarUrl: string | undefined): string | null {
+  const base = isDesktop ? (omegastarUrl ? `${omegastarUrl.replace(/\/+$/, "")}/app/` : null) : `${location.origin}${import.meta.env.BASE_URL}`;
+  return base ? webPageUrl(base, "deploy.commission", { camera: "1" }) : null;
+}
+
+export default function CommissionPage({ tab, space, setParams, open }: PageProps) {
   const [settings] = useSettings();
   const mode = effectiveMode(settings);
   const gaps = liveGaps(settings);
+  const relay = mode === "live" && viaRelay();
+  const pairing = mode === "live" ? pairUrl(settings?.omegastar.url) : null;
+  const [pair, setPair] = useState(false);
   const stepMode = tab.page.params?.step === "1";
   const { doc, busy } = useCommission(tab.id);
   const run = doc.current;
   const [qr, setQr] = useState(() => tab.page.params?.qr ?? "");
-  const [camera, setCamera] = useState(false);
+  const [camera, setCamera] = useState(() => tab.page.params?.camera === "1");
   const [guide, setGuide] = useState(() => tab.page.params?.guide === "1");
   const input = useRef<HTMLInputElement>(null);
 
@@ -48,6 +61,13 @@ export default function CommissionPage({ tab, space, setParams }: PageProps) {
   useEffect(() => {
     if (tab.page.params?.guide === "1") setGuide(true);
   }, [tab.page.params?.guide]);
+  // Opened from the pairing code (/app/?open=deploy.commission&camera=1): straight to the camera, once.
+  const paramCamera = tab.page.params?.camera === "1";
+  useEffect(() => {
+    if (!paramCamera) return;
+    setCamera(true);
+    setParams({ camera: "" });
+  }, [paramCamera, setParams]);
 
   // Coming back to a tab with a run: show its code (unless something else was typed).
   const runQr = run?.qr;
@@ -110,7 +130,12 @@ export default function CommissionPage({ tab, space, setParams }: PageProps) {
           </button>
         </div>
         <div className="spacer" />
-        <ModeBadge mode={mode} url={settings?.omegastar.url} />
+        {pairing && (
+          <button className={`btn ghost${pair ? " on" : ""}`} aria-pressed={pair} onClick={() => setPair((v) => !v)} title="Open this page on an iPad">
+            <Tablet /> iPad
+          </button>
+        )}
+        <ModeBadge mode={mode} host={omegastarHost(settings)} relay={relay} />
         <button className="btn ghost" onClick={() => setGuide(true)} aria-label="Open the guide">
           <BookOpen /> Guide
         </button>
@@ -129,14 +154,25 @@ export default function CommissionPage({ tab, space, setParams }: PageProps) {
           </div>
         </div>
 
+        {pair && pairing && <PairCard url={pairing} onClose={() => setPair(false)} />}
+
         <section className="card cm-scan" aria-label="Scan">
+          {relay && (
+            <div className="cm-demo-note cm-relay-note">
+              <span className="cm-dot" aria-hidden />
+              <span>
+                <b>Live.</b> Omegastar records the scan, then the site relay enrolls the unit on its site EMS; this page follows it until the unit is online.
+                Units on a simulated site are labelled with their scenario.
+              </span>
+            </div>
+          )}
           {mode === "demo" && (
             <div className="cm-demo-note">
               <span className="cm-dot" aria-hidden />
               <span>
                 <b>Demo mode.</b> Simulated Omegastar and site EMS, scenario <code>p3-qr-sim</code>; nothing leaves this machine.
-                {!isDesktop ? (
-                  <> Live runs in the desktop app.</>
+                {!isDesktop && !viaRelay() ? (
+                  <> Live runs in the desktop app or the Omega Star web app.</>
                 ) : (
                   gaps.length > 0 &&
                   settings?.commission.mode !== "demo" && (
@@ -224,12 +260,18 @@ export default function CommissionPage({ tab, space, setParams }: PageProps) {
 
         <div className="cm-main">
           <div className="cm-col">
-            <Stepper run={run} busy={busy} onRetry={retry} />
+            <Stepper run={run} relay={run?.relay ?? relay} busy={busy} onRetry={retry} />
             {run && run.exchanges.length > 0 && <Payload exchanges={run.exchanges} />}
           </div>
           <aside className="cm-side">
             {run ? (
-              <ResultCard run={run} busy={busy} live={mode === "live"} onNew={() => (clear(tab.id), setQr(""), input.current?.focus())} />
+              <ResultCard
+                run={run}
+                busy={busy}
+                live={mode === "live"}
+                onOpen={(page) => open(page)}
+                onNew={() => (clear(tab.id), setQr(""), input.current?.focus())}
+              />
             ) : (
               <Recent history={doc.history} onPick={(code) => (setQr(code), input.current?.focus())} />
             )}
@@ -250,21 +292,15 @@ export default function CommissionPage({ tab, space, setParams }: PageProps) {
   );
 }
 
-function ModeBadge({ mode, url }: { mode: "demo" | "live"; url?: string }) {
+function ModeBadge({ mode, host, relay }: { mode: "demo" | "live"; host: string; relay: boolean }) {
   if (mode === "demo")
     return (
       <span className="pill warn cm-mode" title="Simulated Omegastar and site EMS">
         Demo
       </span>
     );
-  let host = url ?? "";
-  try {
-    host = new URL(url ?? "").host;
-  } catch {
-    /* keep it */
-  }
   return (
-    <span className="pill ok cm-mode" title={`Live: ${url}`}>
+    <span className="pill ok cm-mode" title={relay ? `Live: ${host}; the site relay enrolls` : `Live: ${host}`}>
       Live · {host}
     </span>
   );
@@ -282,10 +318,10 @@ function Mark({ n, st }: { n: number; st: StepState["status"] }) {
 
 const STATUS_WORD: Record<StepState["status"], string> = { idle: "Waiting", running: "Running", ok: "Done", warn: "Done, with notes", fail: "Failed" };
 
-function Stepper({ run, busy, onRetry }: { run: Run | null; busy: boolean; onRetry(id: StepId): void }) {
+function Stepper({ run, relay, busy, onRetry }: { run: Run | null; relay: boolean; busy: boolean; onRetry(id: StepId): void }) {
   return (
     <ol className="cm-steps" aria-label="Steps">
-      {STEPS.map((s, i) => {
+      {stepsFor(relay).map((s, i) => {
         const st: StepState = run?.steps[s.id] ?? { status: "idle", facts: [], warnings: [], tries: 0 };
         const ran = st.status !== "idle";
         return (
@@ -403,7 +439,7 @@ function IdRow({ label, value, href }: { label: string; value: string | null | u
   );
 }
 
-function ResultCard({ run, busy, live, onNew }: { run: Run; busy: boolean; live: boolean; onNew(): void }) {
+function ResultCard({ run, busy, live, onOpen, onNew }: { run: Run; busy: boolean; live: boolean; onOpen(page: PageRef): void; onNew(): void }) {
   const [settings] = useSettings();
   const o = outcome(run);
   const failed = failedStep(run);
@@ -447,6 +483,16 @@ function ResultCard({ run, busy, live, onNew }: { run: Run; busy: boolean; live:
         <IdRow label="EMS site" value={emsSite} href={live && emsSite ? `https://cloud-ems.dev.example.internal/site-console/${emsSite}/` : undefined} />
         <IdRow label="EMS system" value={run.result?.ems_system_id ?? run.resolved?.provisioning.ems_system_id} />
       </dl>
+      {live && serialId && run.serial && run.scanned && (
+        <div className="cm-result-links">
+          <button className="btn ghost" onClick={() => onOpen({ kind: "deploy.unit", params: { serial: run.serial! } })}>
+            <Cpu /> Unit
+          </button>
+          <button className="btn ghost" onClick={() => onOpen({ kind: "os.entity", params: { type: "serial", id: serialId, at: "timeline" } })}>
+            <History /> History
+          </button>
+        </div>
+      )}
       <div className="cm-result-foot">
         <span className="muted">
           {run.mode === "demo" ? "Demo" : "Live"} · {clock(run.startedAt)}

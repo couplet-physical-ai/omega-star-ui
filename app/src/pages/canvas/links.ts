@@ -26,6 +26,7 @@ export function webCanvasLink(url: string, server: string | null | undefined): D
 export function pageFor(l: DeepLink): PageRef {
   if (l.kind === "entity") return entityPage(l);
   if (l.kind === "canvas") return { kind: "canvas", params: { canvas: l.id } };
+  if (l.kind === "page") return l.page;
   return { kind: "canvas", params: { join: offerJoin(l.token) } };
 }
 

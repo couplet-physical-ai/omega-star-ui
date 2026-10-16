@@ -47,12 +47,21 @@ describe("which workstream an audit row feeds (catalog/feeds.json)", () => {
     expect([by("dodo-sim"), by("dexi-5-01")]).toEqual(["dodo", "dodo"]);
     expect([by("ems-sim"), by("ems-bridge")]).toEqual(["ems", "ems"]);
     expect([by("orb-omegastar"), by("commissioner-sim")]).toEqual(["orb", "orb"]);
-    expect([by("exodyne-e2e"), by("people")]).toEqual([null, null]);
+    expect([by("exodyne-e2e"), by("people", "work_order.created")]).toEqual([null, null]);
+  });
+
+  it("puts people's scans and the site relay's QR enrollments in P3 QR commissioning", () => {
+    const qr = codeOf({ bench: "X04R1-SITE-QR-01", mideast: "SITE-SIM-MIDEAST-01" });
+    expect(classify(row(null, "scan.recorded"), "people", qr)).toBe("qr");
+    expect(classify(row(null, "provisioning.scanned", { site_id: "mideast" }), "people", qr)).toBe("qr");
+    expect(classify(row("a", "provisioning.enrolled", { site_id: "bench" }), "ems-sim", qr)).toBe("qr");
+    expect(classify(row("a", "commissioning.completed", { scenario: "p3-qr-commissioning/X04R1" }), "commissioner-sim", qr)).toBe("qr");
+    expect(classify(row("a", "ems_link.created", { site_id: "mideast" }), "ems-sim", qr)).toBe("ems");
   });
 
   it("lists every workstream a rule points at, in the page's order", () => {
     const ids = FEEDS.workstreams.map((w) => w.id);
-    expect(ids).toEqual(["manufacturing", "construction", "cables", "wiring", "logistics", "dodo", "ems", "orb"]);
+    expect(ids).toEqual(["manufacturing", "construction", "cables", "wiring", "logistics", "dodo", "qr", "ems", "orb"]);
     for (const r of FEEDS.rules) expect(ids).toContain(r.to);
   });
 });
