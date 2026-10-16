@@ -25,6 +25,7 @@ beforeEach(() => {
   fake.onQuery = (path, q) => {
     if (path === "/documents" && q?.kind === "scene-evidence") return { items: scenes, next_cursor: null };
     if (path === "/documents" && q?.kind === "survey-video") return { items: surveyDocs, next_cursor: null };
+    if (path === "/documents" && q?.kind === "survey-lidar") return { items: [], next_cursor: null };
     return blobFor(path) >= 0 ? surveyBlob(blobFor(path)) : null;
   };
   setDataBackend(fake);

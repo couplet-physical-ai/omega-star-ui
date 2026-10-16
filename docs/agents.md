@@ -455,6 +455,7 @@ agent.
 | Pages | Journey (mfg.journey): one P3 from parts to operating; open it on a serial | `journey_get`, `journey_open` | covered |
 | Pages | Unit (deploy.unit): one P3 in Omegastar and on its site EMS controller (read-only page) | `unit_get` | covered |
 | Pages | Scene review (exodyne.scenes): the evidence manifest | `scenes_evidence` | covered |
+| Pages | Site surveys (os.entity, exodyne.scenes): video/LiDAR metadata and modeled recorded vehicle use at capture-relative seconds; never live fleet status | `survey_evidence` (`site`, optional `seconds`) | covered |
 | Pages | P3 commissioning demo (deploy.demo): session, start, scan / advance / reset | `p3demo_session`, `p3demo_start`, `p3demo_act` | covered |
 | Pages | Wiring & cables (deploy.connections): a site's cable runs and BOM | `connections_list` | covered |
 | Pages | Omegastar reads beyond a page (any /api/v1 GET) | `omegastar_query` | covered |

@@ -22,7 +22,8 @@ export function sceneDoc(n: number, id: string, order: number, opts: { media?: n
 }
 
 export const surveyDocs = fixture.map(({ body }, i) => ({
-  id: uuid(900 + i), title: `survey ${i}`, kind: SURVEY_KIND, schema: "exowatt.survey-native-document/1", body,
+  id: uuid(900 + i), title: `survey ${i}`, kind: SURVEY_KIND, schema: "exowatt.survey-native-document/1",
+  body: JSON.stringify({ ...JSON.parse(body), target: { ...JSON.parse(body).target, site_id: SITE } }),
   blob_id: uuid(800 + i), entity_type: "site", entity_id: SITE,
 }));
 
