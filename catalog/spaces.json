@@ -343,7 +343,8 @@
         "Timeline"
       ],
       "pinned": [
-        "space.home"
+        "space.home",
+        "deploy.demo"
       ],
       "bookmarks": [
         {

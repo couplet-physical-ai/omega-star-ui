@@ -32,6 +32,10 @@ accepted survey cameras from native site documents through person authentication
 Other packaged/hosted scene media stays pending. See
 [`docs/scene-review.md`](docs/scene-review.md) for scope, transport and validation.
 
+**Commissioning demo** in Deployment pairs an iPad controller with the presentation display:
+real camera QR scans, saved shared registration, simulated EMS checks, the CAD-derived P3 model
+and recorded Isaac scenes. See [`docs/p3-commissioning-demo.md`](docs/p3-commissioning-demo.md).
+
 ## What it does
 
 - **Spaces** with a name, icon and colour the whole window wears. Ctrl+Alt+← / → or the chips at

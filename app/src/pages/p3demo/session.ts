@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { data } from "../../omega/data/client";
+import { toOsError, uuidv7 } from "../../omega/data/backend";
+
+export type Stage = "planned" | "registered" | "enrolled" | "online" | "commissioned";
+
+export interface DemoUnit {
+  id: string;
+  serial: string;
+  slot: string;
+  qr: string;
+  stage: Stage;
+  updatedAt: string;
+  checklist: { code: string; status: string }[];
+  registeredAt?: string | null;
+  emsSiteId?: string | null;
+  emsSystemId?: string | null;
+  commissioningId?: string | null;
+}
+
+export interface DemoEvent {
+  id: string;
+  at: string;
+  serial?: string | null;
+  type: string;
+  message: string;
+  title: string;
+  detail: string;
+}
+
+export interface DemoSession {
+  id: string;
+  title: string;
+  siteCode: string;
+  scenario: string;
+  generation: number;
+  revision: number;
+  updatedAt: string;
+  createdAt: string;
+  units: DemoUnit[];
+  events: DemoEvent[];
+}
+
+export type DemoAction = { type: "scan"; qr: string } | { type: "advance"; serial: string; expectedStage: Stage } | { type: "reset" };
+
+const PATH = "/p3-demo/sessions";
+const POLL_MS = 1000;
+const TIMEOUT_MS = 12_000;
+const MAX_PENDING = 16;
+interface PendingWrite { path: string; body: object; requestId: string; signature: string }
+const available = () => document.visibilityState !== "hidden" && navigator.onLine !== false;
+const message = (e: unknown) => {
+  const error = toOsError(e);
+  return [error.message, error.hint].filter(Boolean).join(" ");
+};
+
+function newer(next: DemoSession, previous: DemoSession | null): boolean {
+  if (!previous || next.id !== previous.id) return true;
+  if (next.generation !== previous.generation) return next.generation > previous.generation;
+  return next.revision >= previous.revision;
+}
+
+export function useDemoSession(id: string | undefined, visible: boolean) {
+  const [session, setSession] = useState<DemoSession | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const current = useRef<DemoSession | null>(null);
+  const selectedId = useRef(id);
+  const alive = useRef(true);
+  const writing = useRef(false);
+  const writeController = useRef<AbortController | null>(null);
+  const receipts = useRef(new Map<string, PendingWrite>());
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const revalidateRef = useRef<() => Promise<DemoSession | null>>(async () => null);
+  selectedId.current = id;
+
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; writeController.current?.abort(); };
+  }, []);
+
+  useEffect(() => () => writeController.current?.abort(), [id]);
+
+  const accept = useCallback((next: DemoSession) => {
+    if (!alive.current) return;
+    if (selectedId.current && next.id !== selectedId.current) return;
+    if (!newer(next, current.current)) return;
+    current.current = next;
+    setSession(next);
+  }, []);
+
+  useEffect(() => {
+    if (current.current?.id !== id) {
+      current.current = null;
+      setSession(null);
+      setReadError(null);
+      setWriteError(null);
+    }
+    setConnected(false);
+    setLoading(Boolean(id && visible && available()));
+    if (!id || !visible) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | null = null;
+    let pending: Promise<DemoSession | null> | null = null;
+    const active = () => !stopped && selectedId.current === id && available();
+
+    const poll = (): Promise<DemoSession | null> => {
+      clearTimeout(timer);
+      if (!active()) return Promise.resolve(null);
+      if (pending) return pending;
+      controller = new AbortController();
+      const signal = controller.signal;
+      let timedOut = false;
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        controller?.abort();
+      }, TIMEOUT_MS);
+      pending = (async () => {
+        try {
+          const reply = await data.query<{ session: DemoSession }>(`${PATH}/${encodeURIComponent(id)}`, undefined, { networkOnly: true, signal });
+          if (!active() || signal.aborted) return null;
+          accept(reply.session);
+          setConnected(true);
+          setReadError(null);
+          return reply.session;
+        } catch (e) {
+          if (!active()) return null;
+          if (signal.aborted && !timedOut) return null;
+          setConnected(false);
+          setReadError(timedOut ? "The dashboard refresh timed out. Reconnecting…" : message(e));
+          return null;
+        } finally {
+          clearTimeout(timeout);
+          pending = null;
+          controller = null;
+          if (active()) {
+            setLoading(false);
+            timer = setTimeout(() => void poll(), POLL_MS);
+          }
+        }
+      })();
+      return pending;
+    };
+
+    const wake = () => {
+      clearTimeout(timer);
+      if (available()) void poll();
+      else {
+        controller?.abort();
+        setConnected(false);
+        setLoading(false);
+      }
+    };
+    refreshRef.current = async () => { await poll(); };
+    revalidateRef.current = async () => {
+      if (pending) {
+        controller?.abort();
+        await pending;
+      }
+      return poll();
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("offline", wake);
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      controller?.abort();
+      refreshRef.current = async () => {};
+      revalidateRef.current = async () => null;
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("offline", wake);
+    };
+  }, [id, visible, accept]);
+
+  const refresh = useCallback(() => refreshRef.current(), []);
+
+  const write = useCallback(async (path: string, body: object, expectedId: string | undefined, signature: string) => {
+    if (writing.current) throw new Error("Wait for the current demo action to finish.");
+    writing.current = true;
+    setBusy(true);
+    setWriteError(null);
+    const key = path === PATH ? "create" : expectedId!;
+    let receipt = receipts.current.get(key);
+    const controller = new AbortController();
+    writeController.current = controller;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+    const send = async (pendingWrite: PendingWrite) => {
+      timeout = setTimeout(() => { timedOut = true; controller.abort(); }, TIMEOUT_MS);
+      try {
+        return await data.write<{ session: DemoSession }>("POST", pendingWrite.path, pendingWrite.body, { idempotencyKey: pendingWrite.requestId, signal: controller.signal });
+      } finally { clearTimeout(timeout); }
+    };
+    const apply = (next: DemoSession) => {
+      if (alive.current && selectedId.current === expectedId) {
+        accept(next);
+        setConnected(available());
+      }
+    };
+    try {
+      if (receipt) {
+        if (expectedId && !(await revalidateRef.current())) throw new Error("The previous action is awaiting confirmation. Reconnect before retrying.");
+        controller.signal.throwIfAborted();
+        const recovered = await send(receipt);
+        receipts.current.delete(key);
+        apply(recovered.session);
+        if (receipt.signature === signature) return recovered.session;
+      }
+      controller.signal.throwIfAborted();
+      if (receipts.current.size >= MAX_PENDING) throw new Error("Reconnect an earlier demo session to confirm its pending action before starting another.");
+      const requestId = uuidv7();
+      receipt = { path, body: path === PATH ? body : { ...body, requestId }, requestId, signature };
+      receipts.current.set(key, receipt);
+      const reply = await send(receipt);
+      receipts.current.delete(key);
+      apply(reply.session);
+      return reply.session;
+    } catch (e) {
+      const status = toOsError(e).status;
+      if (status >= 400 && status < 500) receipts.current.delete(key);
+      if (alive.current && selectedId.current === expectedId) {
+        if (status === 409) await revalidateRef.current();
+        const uncertain = receipts.current.has(key);
+        const detail = timedOut ? "The action timed out before confirmation." : message(e);
+        if (alive.current && selectedId.current === expectedId) setWriteError(uncertain ? `${detail} Its outcome is not yet confirmed. Reconnect and retry; the same request will be checked safely.` : detail);
+      }
+      throw e;
+    } finally {
+      clearTimeout(timeout);
+      if (writeController.current === controller) writeController.current = null;
+      writing.current = false;
+      if (alive.current) setBusy(false);
+    }
+  }, [accept]);
+
+  const create = useCallback(() => write(PATH, {}, selectedId.current, "create"), [write]);
+  const act = useCallback((action: DemoAction) => {
+    const snapshot = current.current;
+    if (!snapshot || snapshot.id !== selectedId.current) return Promise.reject(new Error("Open a shared demo session first."));
+    return write(`${PATH}/${encodeURIComponent(snapshot.id)}/actions`, { ...action, generation: snapshot.generation }, snapshot.id, JSON.stringify(action));
+  }, [write]);
+
+  return { session, loading, error: writeError || readError, connected, busy, create, act, refresh };
+}
