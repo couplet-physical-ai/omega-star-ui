@@ -16,11 +16,11 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 
 | | Space | Pages it starts with |
 |---|---|---|
-| 01 | **Procurement & Inventory** | At a glance · Overview · Inventory · Purchase orders |
-| 02 | **Manufacturing & R&D** | At a glance · Overview · Manufacturing sheet · CAD viewer · Orb |
-| 03 | **Deployment & Commissioning** | At a glance · Overview · Deployment timeline · EMU site twin · Commission · Sites · Wiring & cables |
-| 04 | **Continued Ops** | At a glance · Overview · O&M board · EMU Global |
-| | **Dodo** | At a glance · Overview · Canvas |
+| 01 | **Procurement & Inventory** | Overview · Inventory · Purchase orders |
+| 02 | **Manufacturing & R&D** | Overview · Manufacturing sheet · CAD viewer · Orb |
+| 03 | **Deployment & Commissioning** | Overview · Deployment timeline · EMU site twin · Commission · Sites |
+| 04 | **Continued Ops** | Overview · O&M board · EMU Global |
+| | **Dodo** | Overview · Canvas |
 
 Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
 editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
