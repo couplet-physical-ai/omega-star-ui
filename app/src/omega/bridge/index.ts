@@ -1,7 +1,7 @@
 // The page bridge, window side (docs/agents.md › The page bridge). Rust emits `page_request`
 // {id, op, args, tab}; we answer with invoke("page_response", {args: {id, ok, result?, error?}}).
 //
-// - op "tool": a page tool (app/src/pages/tools.ts) by name: {name, args}.
+// - op "tool": a page tool (client/app/src/pages/tools.ts) by name: {name, args}.
 // - any other op: one registered with registerPageOp. DOM ops (./dom.ts: snapshot, text,
 //   click, type, press, scroll, select, wait_for, screenshot) act on the target tab's pane in
 //   the stage, never the shell; Jev registers jev_observe / jev_act from ./jev.ts.
@@ -213,6 +213,11 @@ async function runOp(op: string, args: Record<string, unknown>, tab: string | nu
   if (!t) throw new Error(`no tab ${id} (see omega_session)`);
   if (!spaceOfTab(s, id)) throw new Error(`tab ${id} isn't in any space`);
   const pane = await showTab(id);
+  // A web tab's page lives in a native child webview: the same op runs inside it (pages/web).
+  if (t.page.kind === "web" && isDesktop) {
+    const { webtabs } = await import("../../pages/web/webtab");
+    return webtabs.op(id, op, args, t.title);
+  }
   return reg.fn(args, { tab: t, pane, tools });
 }
 

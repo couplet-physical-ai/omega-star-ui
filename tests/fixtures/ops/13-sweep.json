@@ -1,0 +1,186 @@
+{
+  "description": "session_sweep (Copper's Today archive): today's tabs not seen for maxAgeHours are closed into the reopen list; pinned tabs, bookmarks and what is on screen (the tab in front, both sides of a split) are never touched; 0 hours does nothing; a bad time is refused.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "orb.studio"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "space": "manufacturing",
+        "activate": false
+      }
+    },
+    {
+      "op": "session_sweep",
+      "args": {
+        "maxAgeHours": 24,
+        "now": "2000-01-01T00:00:00.000Z"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$1"
+            ]
+          },
+          "manufacturing": {
+            "tabs": [
+              "$2"
+            ]
+          }
+        },
+        "closed": []
+      }
+    },
+    {
+      "op": "session_sweep",
+      "args": {
+        "maxAgeHours": 0,
+        "now": "2999-01-01T00:00:00.000Z"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$1"
+            ]
+          },
+          "manufacturing": {
+            "tabs": [
+              "$2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "session_sweep",
+      "args": {
+        "maxAgeHours": 24,
+        "now": "not a time"
+      },
+      "error": true
+    },
+    {
+      "op": "session_sweep",
+      "args": {
+        "maxAgeHours": 24,
+        "now": "2999-01-01T00:00:00.000Z"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$1"
+            ],
+            "activeTab": "$1",
+            "pinned": [
+              "@procurement.pinned.0"
+            ]
+          },
+          "manufacturing": {
+            "tabs": []
+          }
+        },
+        "tabsById": {
+          "$0": "$absent",
+          "$2": "$absent"
+        },
+        "closed": [
+          {},
+          {}
+        ]
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        }
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "$7",
+        "right": "$8"
+      }
+    },
+    {
+      "op": "session_sweep",
+      "args": {
+        "maxAgeHours": 24,
+        "now": "2999-01-01T00:00:00.000Z"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$7",
+              "$8"
+            ],
+            "split": {
+              "left": "$7",
+              "right": "$8"
+            }
+          }
+        },
+        "tabsById": {
+          "$1": "$absent"
+        }
+      }
+    },
+    {
+      "op": "space_select",
+      "args": {
+        "id": "dodo"
+      }
+    },
+    {
+      "op": "session_sweep",
+      "args": {
+        "maxAgeHours": 24,
+        "now": "2999-01-01T00:00:00.000Z"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [],
+            "split": null,
+            "activeTab": "@procurement.pinned.0"
+          }
+        }
+      }
+    }
+  ]
+}

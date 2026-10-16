@@ -1,20 +1,25 @@
 {
   "name": "omega-star",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.3",
   "type": "module",
   "description": "Omega Star: the ExoDyne workspace. Spaces for each lifecycle, our own pages in tabs.",
   "scripts": {
-    "predev": "node scripts/copy-occt.mjs",
+    "predev": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
     "dev": "vite --port 5288 --strictPort --host 127.0.0.1",
     "dev:web": "vite --port 5288 --strictPort --host 0.0.0.0",
+    "dev:tailnet": "vite --mode tailnet",
     "build": "tsc --noEmit && vite build",
+    "build:web": "vite build --mode web",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
-    "predev:web": "node scripts/copy-occt.mjs",
-    "prebuild": "node scripts/copy-occt.mjs",
-    "pretest": "node scripts/copy-occt.mjs"
+    "predev:web": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "predev:tailnet": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "prebuild": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "prebuild:web": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "pretest": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "build:webtab": "node scripts/build-webtab.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",
@@ -39,8 +44,11 @@
     "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^6.1.2",
     "jsdom": "^30.1.2",
+    "lib0": "^0.2.119",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
-    "vitest": "^5.0.4"
+    "vitest": "^5.0.4",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   }
 }

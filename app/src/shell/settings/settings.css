@@ -36,7 +36,7 @@
 .settings-nav button {
   display: flex; align-items: center; gap: 9px; height: 30px;
   text-align: left; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: var(--fs);
-  padding: 0 10px; border-radius: var(--r-sm); cursor: default;
+  padding: 0 10px; border-radius: var(--r-sm); cursor: pointer;
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .settings-nav button svg { flex: none; color: var(--ink-3); }
@@ -51,7 +51,16 @@
 .settings-page-head {
   display: flex; align-items: flex-start; gap: 12px; padding: 20px 24px 14px 32px;
   border-bottom: var(--hair) solid var(--line);
+  /* The design system's astral cloud to the right of the title, faded into the dialog where the
+     words are (Corner on dark, Light on light; none with the Exowatt-orange accent). */
+  background:
+    linear-gradient(90deg, var(--elev) 28%, color-mix(in srgb, var(--elev) 60%, transparent) 62%, color-mix(in srgb, var(--elev) 15%, transparent)),
+    var(--cloud, none) right var(--cloud-y, top) / cover no-repeat,
+    var(--elev);
+  --cloud: url("/brand/whoosh-corner.svg");
 }
+:root[data-theme="light"] .settings-page-head { --cloud: url("/brand/whoosh-light.svg"); --cloud-y: 38%; }
+:root[data-accent="orange"] .settings-page-head { --cloud: none; }
 .settings-page-head > div { flex: 1; min-width: 0; }
 .settings-page-head h2 { margin: 0; font-size: 19px; }
 .settings-page-head p { margin: 3px 0 0; font-size: var(--fs); }
@@ -111,3 +120,8 @@
 .set-account-who { display: flex; align-items: center; gap: 10px; }
 .set-account-who > span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .set-account-name { font-weight: 600; }
+
+/* Settings › About: the design system's lockup (mark + wordmark), light or dark cut per theme. */
+.about-brand { display: flex; align-items: center; padding: 18px 2px 2px; }
+.about-lockup { height: 36px; width: auto; user-select: none; -webkit-user-drag: none; }
+:root[data-theme="dark"] .about-lockup.on-light, :root:not([data-theme="dark"]) .about-lockup.on-dark { display: none; }

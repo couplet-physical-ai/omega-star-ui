@@ -1,5 +1,5 @@
-/* The account row above the Spaces Manager: who is signed in (or Sign in with Google) on the
-   left, the Settings gear on the far right. */
+/* The account row under the Spaces Manager: who is signed in to Omegastar (or Sign in with
+   Exowatt) on the left, the Settings gear on the far right. */
 .account-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .account-spacer { flex: 1; min-width: 0; }
 
@@ -20,25 +20,43 @@
   box-shadow: var(--shadow-xs);
 }
 .account-signin span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.account-signin .google-g { flex: none; }
+.account-signin img { flex: none; border-radius: 4px; }
 .account-signin:hover:not(:disabled) { background: var(--panel); border-color: color-mix(in srgb, var(--ink) 18%, transparent); }
 .account-signin:disabled { opacity: 0.6; cursor: default; }
 
-/* the avatar: a round picture, or initials on the space's colour (like the active chip) */
+/* the avatar: a round picture (Bingo), or initials on one fixed colour (it doesn't follow the space) */
 .avatar {
   flex: none; display: inline-grid; place-items: center; border-radius: 999px; object-fit: cover;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .avatar.initials {
-  background: var(--chip-c, var(--tint)); color: var(--tint-ink);
+  background: var(--avatar-bg, #ff6363); color: #151515;
   font-weight: 700; letter-spacing: 0.01em; line-height: 1; user-select: none;
-  transition: background-color var(--dur-3) var(--ease);
 }
 
-/* the menu opens upwards from the row */
+/* the avatar with Omegastar's sync dot on its lower-right corner */
+.account-face { position: relative; flex: none; display: inline-grid; }
+.account-face .os-dot {
+  position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; box-sizing: content-box;
+  border: 2px solid var(--side-bg, var(--bg)); box-shadow: none;
+}
+.avatar.initials.out { background: color-mix(in srgb, var(--ink) 9%, var(--panel)); color: var(--ink-3); }
+
+/* the menu opens upwards from the sidebar's row, downwards from the top bar's pill */
 .account-menu { min-width: 232px; transform-origin: bottom left; }
+.account-menu.down { transform-origin: top left; }
+.account-menu-sync { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--ink-2); font-size: var(--fs-sm, 12px); }
 .account-menu-head { display: flex; align-items: center; gap: 10px; padding: 7px 9px 6px; }
 .account-menu-who { min-width: 0; }
 .account-menu-name { font-weight: 650; font-size: var(--fs); overflow-wrap: anywhere; }
 .account-menu-email { color: var(--ink-2); font-size: var(--fs-sm, 12px); overflow-wrap: anywhere; }
 .account-menu .avatar.initials { background: var(--tint); }
+
+/* Settings, at the row's far right */
+.account-settings {
+  width: 30px; height: 30px; flex: none; border-radius: var(--r-md); border: 0; background: transparent;
+  display: grid; place-items: center; color: var(--ink-2);
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.account-settings:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.account-settings:active { background: var(--press); }

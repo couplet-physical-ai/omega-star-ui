@@ -431,7 +431,8 @@ export function settle(root: HTMLElement, action: JevAction): Promise<boolean> {
 
 const TRAIL_ID = "__jev-trail";
 const NS = "http://www.w3.org/2000/svg";
-const ACCENT = "#FF7212";
+const ACCENT = "#FF6363"; // Raycast red, the app accent
+const ON_ACCENT = "#151515"; // text on it: 6.3:1 (white would be 2.9:1)
 const HALO = "rgba(255,255,255,0.62)";
 const KEEP = 10;
 const FADE = [1, 0.75, 0.5, 0.35];
@@ -591,7 +592,7 @@ function target(doc: Document, r: JevRect, label: string, operation: string) {
   if (!text) return;
   const tag = el(doc, "g", { opacity: 0 });
   const plate = el(doc, "rect", { rx: 4, ry: 4, fill: ACCENT, "fill-opacity": 0.95, stroke: HALO, "stroke-width": 1, "stroke-opacity": 0.3 });
-  const label2 = el(doc, "text", { x: 0, y: 0, fill: "#ffffff", "font-size": "10.5px", "font-weight": "600", "font-family": "system-ui, -apple-system, sans-serif", "dominant-baseline": "hanging" });
+  const label2 = el(doc, "text", { x: 0, y: 0, fill: ON_ACCENT, "font-size": "10.5px", "font-weight": "600", "font-family": "system-ui, -apple-system, sans-serif", "dominant-baseline": "hanging" });
   label2.textContent = text;
   tag.append(plate, label2);
   trail.page!.appendChild(tag);
@@ -661,7 +662,7 @@ function click(doc: Document, x: number, y: number) {
   group.appendChild(el(doc, "circle", { cx: x, cy: y, r: 3, fill: ACCENT, stroke: HALO, "stroke-width": 1.5 }));
   const badge = el(doc, "g", {});
   badge.appendChild(el(doc, "circle", { cx: x + 10, cy: y - 10, r: 7, fill: ACCENT, stroke: HALO, "stroke-width": 1, "stroke-opacity": 0.5 }));
-  const number = el(doc, "text", { x: x + 10, y: y - 10, fill: "#ffffff", "font-size": "9.5px", "font-weight": "700", "font-family": "system-ui, -apple-system, sans-serif", "text-anchor": "middle", "dominant-baseline": "central" });
+  const number = el(doc, "text", { x: x + 10, y: y - 10, fill: ON_ACCENT, "font-size": "9.5px", "font-weight": "700", "font-family": "system-ui, -apple-system, sans-serif", "text-anchor": "middle", "dominant-baseline": "central" });
   number.textContent = String(trail.count);
   badge.appendChild(number);
   group.appendChild(badge);
@@ -690,8 +691,8 @@ function typed(doc: Document, x: number, y: number, text: string, masked: boolea
   if (shown.length > 40) shown = shown.slice(0, 39) + "…";
   const group = el(doc, "g", { opacity: 0 });
   const plate = el(doc, "rect", { rx: 5, ry: 5, fill: ACCENT, "fill-opacity": 0.94, stroke: HALO, "stroke-width": 1, "stroke-opacity": 0.3 });
-  const keys = el(doc, "g", { fill: "#ffffff", "fill-opacity": 0.9 });
-  const label = el(doc, "text", { x: 0, y: 0, fill: "#ffffff", "font-size": "11px", "font-family": "system-ui, -apple-system, sans-serif", "dominant-baseline": "hanging" });
+  const keys = el(doc, "g", { fill: ON_ACCENT, "fill-opacity": 0.9 });
+  const label = el(doc, "text", { x: 0, y: 0, fill: ON_ACCENT, "font-size": "11px", "font-family": "system-ui, -apple-system, sans-serif", "dominant-baseline": "hanging" });
   label.textContent = shown;
   group.append(plate, keys, label);
   trail.page!.appendChild(group);

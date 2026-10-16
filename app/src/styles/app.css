@@ -1,17 +1,26 @@
 @import url("./fonts.css");
 @import url("./brand.css");
 
-/* Omega Star tokens. Pages use these (and the classes below) instead of raw colours, so light,
-   dark, density and each space's tint stay consistent. Brand rules: orange is the accent; red is
-   never a standalone colour; body text on light surfaces is --ink-2 (neutral-500) or darker;
-   --ink-3 is for placeholders, icons and keycaps, not for text people need to read.
+/* Omega Star tokens: the design system's Raycast red-and-black skin (client/design-system/tokens/
+   tokens.css; same variable names, the app's own metrics). Pages use these (and the classes below)
+   instead of raw colours, so light, dark, density and each space's tint stay consistent.
+
+   - The accent is Raycast red #FF6363. Solid red fills carry near-black text (--accent-ink,
+     6.3:1; white would be 2.9:1). Red used AS text or an icon uses --accent-text (#C8303C on
+     light, 5.3:1 on white). Settings › Appearance › Accent can bring back Exowatt orange
+     (html[data-accent="orange"], below); --ex-orange stays defined for brand-specific orange.
+   - Body text on light surfaces is --ink-2 or darker; --ink-3 is for placeholders, icons and
+     keycaps, not for text people need to read.
+   - Danger (--bad) and the accent are both reds in dark mode (Raycast's palette): tell danger
+     apart by context (outlined .btn.danger, .pill.bad, menu placement), not by hue.
 
    The theme is always resolved to html[data-theme="light" | "dark"] (index.html sets it before
    the first paint; the shell keeps it in step with Settings › Look and the system). */
 :root {
   color-scheme: light;
   --font: var(--ex-font-sans);
-  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  /* JetBrains Mono ships with the app (public/fonts, OFL; declared in index.html). */
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 
   /* spacing (4 px grid) */
   --s-1: 4px;
@@ -22,7 +31,7 @@
   --s-6: 24px;
   --s-8: 32px;
 
-  /* type scale (Inter 400 / 600 / 700 are the weights we load) */
+  /* type scale (Inter 400 / 500 / 600 / 700) */
   --fs-xs: 11px;
   --fs-sm: 12px;
   --fs: 13px;
@@ -30,14 +39,26 @@
   --fs-lg: 16px;
   --fs-xl: 20px;
   --fs-2xl: 24px;
+  --fs-3xl: 32px; /* display: hero titles only */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --lh-tight: 1.2;
+  --lh: 1.45;
+  --lh-loose: 1.55;
+  --tracking-tight: -0.015em;
+  --tracking-caps: 0.06em;
 
   /* radii */
   --r-xs: 4px;
   --r-sm: 6px;
+  --r-btn: 7px; /* .btn / .field */
   --radius: 8px;
   --r-md: 10px;
   --radius-lg: 12px;
   --r-xl: 14px;
+  --r-pill: 999px;
 
   /* sizes */
   --toolbar-h: 44px;
@@ -52,37 +73,46 @@
   --dur-2: 160ms;
   --dur-3: 200ms;
 
-  /* light */
-  --bg: var(--ex-neutral-100);
-  --panel: var(--ex-white);
-  --panel-2: var(--ex-neutral-100);
-  --elev: var(--ex-white); /* menus, palette, dialogs */
-  --ink: var(--ex-neutral-800);
-  --ink-2: var(--ex-neutral-500);
-  --ink-3: var(--ex-neutral-400);
-  --line: var(--ex-neutral-200);
-  --line-2: var(--ex-neutral-300);
-  --hover: rgba(22, 25, 34, 0.045);
-  --press: rgba(22, 25, 34, 0.085);
-  --accent: var(--ex-orange);
-  --accent-ink: var(--ex-black); /* text on solid orange */
-  --accent-soft: color-mix(in srgb, var(--ex-orange) 12%, transparent);
-  --focus-ring: color-mix(in srgb, var(--ex-orange) 60%, transparent);
-  --focus: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus-ring);
-  --scrim: rgba(15, 17, 21, 0.24);
-  --shadow-xs: 0 1px 1px rgba(16, 18, 24, 0.04);
-  --shadow-sm: 0 1px 2px rgba(16, 18, 24, 0.06), 0 1px 1px rgba(16, 18, 24, 0.03);
-  --shadow: 0 1px 2px rgba(16, 18, 24, 0.06), 0 8px 24px rgba(16, 18, 24, 0.09);
-  --shadow-lg: 0 0 0 1px rgba(16, 18, 24, 0.05), 0 4px 10px rgba(16, 18, 24, 0.06), 0 24px 56px rgba(16, 18, 24, 0.18);
+  /* Raycast's palette, theme-independent (raycast.com/press and the site's stylesheet) */
+  --rc-red: #ff6363;
+  --rc-bg: #151515;
+  --rc-bg-alt: #202123;
+  --rc-black: #07080a;
+
+  /* light (Raycast publishes no light UI palette: derived from its grey ramp and #f2f2f2) */
+  --bg: #f2f2f2;
+  --panel: #ffffff;
+  --panel-2: #f4f4f6;
+  --elev: #ffffff; /* menus, palette, dialogs */
+  --ink: #151515;
+  --ink-2: #6a6b6c; /* 5.3:1 on white */
+  --ink-3: #9c9c9d; /* placeholders, icons, keycaps only */
+  --line: #e6e6e6;
+  --line-2: #cdcece;
+  --hover: rgba(21, 21, 21, 0.045);
+  --press: rgba(21, 21, 21, 0.085);
+  --accent: #ff6363;
+  --accent-hover: #ff7070; /* accent 92% + white */
+  --accent-press: #e65959; /* accent 90% + black */
+  --accent-ink: #151515; /* text on solid red: 6.3:1 */
+  --accent-text: #c8303c; /* red as text or an icon on light surfaces: 5.3:1 on white */
+  --scrim: rgba(7, 8, 10, 0.24);
+  --shadow-xs: 0 1px 1px rgba(7, 8, 10, 0.04);
+  --shadow-sm: 0 1px 2px rgba(7, 8, 10, 0.06), 0 1px 1px rgba(7, 8, 10, 0.03);
+  --shadow: 0 1px 2px rgba(7, 8, 10, 0.06), 0 8px 24px rgba(7, 8, 10, 0.09);
+  --shadow-lg: 0 0 0 1px rgba(7, 8, 10, 0.05), 0 4px 10px rgba(7, 8, 10, 0.06), 0 24px 56px rgba(7, 8, 10, 0.18);
 
   /* semantic status only */
-  --ok: #16a34a;
-  --warn: #b77f05;
-  --bad: #dc2626;
+  --ok: #15803d;
+  --warn: #9a6700;
+  --bad: #d1343e;
+  --bad-ink: #ffffff; /* text on solid --bad */
+  --info: #2b6fd6;
 
-  /* set per space by the shell (data-color on <html>) */
-  --tint: var(--ex-orange);
-  --tint-ink: #000; /* text on a solid tint */
+  /* set per space by the shell (data-color on <html>); with no space colour, the accent */
+  --tint: var(--accent);
+  --tint-ink: var(--accent-ink); /* text on a solid tint */
+  --tint-text-mix: 70%; /* the tint as an icon or text: mixed with --ink so light hues read on white */
   --side-mix: 7%;
 }
 
@@ -90,35 +120,56 @@
   :root { --hair: 0.5px; }
 }
 
-/* Dark is its own palette, not an inversion: blue-black neutrals, lifted surfaces for things
-   that float, softer lines, and status colours a step lighter so they read on dark. */
+/* Dark is the primary look, Raycast's: near-black ground (#07080a), #151515 sheets, #202123 for
+   things that float, neutral greys, and Raycast's site status hues. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f1115;
-  --panel: #15181e;
-  --panel-2: #1b1e25;
-  --elev: #1e222a;
-  --ink: #eceef2;
-  --ink-2: #a5abb8;
-  --ink-3: #727987;
-  --line: #252932;
-  --line-2: #323743;
+  --bg: #07080a;
+  --panel: #151515;
+  --panel-2: #1b1c1e;
+  --elev: #202123;
+  --ink: #f4f4f6;
+  --ink-2: #9c9c9d; /* 6.7:1 on #151515 */
+  --ink-3: #6a6b6c;
+  --line: #242728;
+  --line-2: #2f3031;
   --hover: rgba(255, 255, 255, 0.05);
   --press: rgba(255, 255, 255, 0.09);
-  --accent-soft: color-mix(in srgb, var(--ex-orange) 16%, transparent);
-  --focus: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus-ring);
-  --scrim: rgba(0, 0, 0, 0.45);
+  --accent-text: #ff6363; /* 6.3:1 on #151515 */
+  --scrim: rgba(0, 0, 0, 0.55);
   --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.3), 0 24px 56px rgba(0, 0, 0, 0.55);
-  --ok: #34c46e;
-  --warn: #e3a92b;
-  --bad: #f26b6b;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.3), 0 24px 56px rgba(0, 0, 0, 0.6);
+  --ok: #59d499;
+  --warn: #ffc533;
+  --bad: #ff6161;
+  --bad-ink: #151515;
+  --info: #57c1ff;
+  --tint-text-mix: 100%;
   --side-mix: 5.5%;
 }
 @media (min-resolution: 2dppx) {
-  :root[data-theme="dark"] { --line: #2a2e38; }
+  :root[data-theme="dark"] { --line: #2a2d2f; }
+}
+
+/* Settings › Appearance › Accent: Exowatt orange instead of Raycast red (shell/appearance.ts
+   sets data-accent). */
+:root[data-accent="orange"] {
+  --accent: var(--ex-orange);
+  --accent-hover: color-mix(in srgb, var(--ex-orange) 92%, #fff);
+  --accent-press: color-mix(in srgb, var(--ex-orange) 90%, #000);
+  --accent-ink: #000;
+  --accent-text: #c2410c; /* 5.2:1 on white */
+}
+:root[data-accent="orange"][data-theme="dark"] { --accent-text: var(--ex-orange); }
+
+/* Derived from the accent (declared once; they follow data-theme and data-accent). */
+:root {
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
+  --focus: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus-ring);
+  --selection: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 :root[data-density="compact"] {
@@ -146,18 +197,19 @@
 :root[data-text="small"] { --fs-xs: 10.5px; --fs-sm: 11.5px; --fs: 12px; --fs-md: 13px; --fs-lg: 15px; --fs-xl: 19px; --fs-2xl: 23px; }
 :root[data-text="large"] { --fs-xs: 12px; --fs-sm: 13px; --fs: 14px; --fs-md: 15px; --fs-lg: 17px; --fs-xl: 22px; --fs-2xl: 26px; --row-h: 34px; }
 :root[data-text="large"][data-density="compact"] { --row-h: 30px; }
-:root[data-corners="square"] { --r-xs: 2px; --r-sm: 3px; --radius: 4px; --r-md: 5px; --radius-lg: 6px; --r-xl: 7px; }
-:root[data-corners="round"] { --r-xs: 6px; --r-sm: 9px; --radius: 11px; --r-md: 14px; --radius-lg: 16px; --r-xl: 18px; }
+:root[data-corners="square"] { --r-xs: 2px; --r-sm: 3px; --r-btn: 4px; --radius: 4px; --r-md: 5px; --radius-lg: 6px; --r-xl: 7px; }
+:root[data-corners="round"] { --r-xs: 6px; --r-sm: 9px; --r-btn: 9px; --radius: 11px; --r-md: 14px; --radius-lg: 16px; --r-xl: 18px; }
 
-/* Space colours. --tint-ink is black on the light hues and white on the deep ones. */
-html[data-color="orange"] { --tint: #ff7212; }
-html[data-color="amber"]  { --tint: #f59e0b; }
-html[data-color="green"]  { --tint: #22a06b; }
-html[data-color="blue"]   { --tint: #3b82f6; --tint-ink: #fff; }
-html[data-color="purple"] { --tint: #8b5cf6; --tint-ink: #fff; }
-html[data-color="pink"]   { --tint: #ec4899; }
-html[data-color="slate"]  { --tint: #64748b; --tint-ink: #fff; }
-html[data-color="red"]    { --tint: #e11d48; --tint-ink: #fff; }
+/* Space colours, re-picked from Raycast's hues (shell/spaceColors.ts has the same swatches). Text
+   on a solid tint is near-black, except on slate. */
+html[data-color="red"]    { --tint: #ff6363; --tint-ink: #151515; }
+html[data-color="orange"] { --tint: #ff8a4c; --tint-ink: #151515; }
+html[data-color="amber"]  { --tint: #ffc533; --tint-ink: #151515; }
+html[data-color="green"]  { --tint: #59d499; --tint-ink: #151515; }
+html[data-color="blue"]   { --tint: #57c1ff; --tint-ink: #151515; }
+html[data-color="purple"] { --tint: #9d7bff; --tint-ink: #151515; }
+html[data-color="pink"]   { --tint: #ff6fb5; --tint-ink: #151515; }
+html[data-color="slate"]  { --tint: #78787c; --tint-ink: #ffffff; }
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -176,9 +228,14 @@ body {
   -webkit-user-select: none;
 }
 input, textarea, select, button { font: inherit; color: inherit; }
-button { cursor: default; }
+/* Everything clickable shows the hand; disabled controls don't. */
+button,
+[role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
+[role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="link"], [role="treeitem"],
+a[href], summary, select, label[for], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"] { cursor: pointer; }
+button:disabled, [aria-disabled="true"], select:disabled, input:disabled { cursor: default; }
 :focus-visible { outline: none; box-shadow: var(--focus); }
-::selection { background: color-mix(in srgb, var(--ex-orange) 28%, transparent); }
+::selection { background: var(--selection); }
 ::placeholder { color: var(--ink-3); opacity: 1; }
 
 /* Thin, quiet scrollbars that match the theme (WebKitGTK / WebView2; macOS overlays its own). */
@@ -204,7 +261,7 @@ button { cursor: default; }
 .page-stub { padding: 40px; color: var(--ink-2); }
 
 .page-head { display: flex; align-items: flex-end; gap: var(--s-4); margin-bottom: var(--s-5); }
-.page-head h1 { font-size: var(--fs-2xl); font-weight: 700; margin: 0; letter-spacing: -0.015em; line-height: 1.2; }
+.page-head h1 { font-size: var(--fs-2xl); font-weight: 700; margin: 0; letter-spacing: var(--tracking-tight); line-height: var(--lh-tight); }
 .page-head .sub { color: var(--ink-2); margin: 4px 0 0; }
 .eyebrow {
   font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
@@ -224,7 +281,7 @@ button { cursor: default; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: var(--control-h); padding: 0 10px; border-radius: 7px;
+  height: var(--control-h); padding: 0 10px; border-radius: var(--r-btn);
   border: 1px solid var(--line-2); background: var(--panel); color: var(--ink);
   white-space: nowrap; font-size: var(--fs); font-weight: 400; flex: none;
   box-shadow: var(--shadow-xs);
@@ -234,21 +291,28 @@ button { cursor: default; }
 .btn:active { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }
 .btn[disabled] { opacity: 0.45; pointer-events: none; }
 .btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; box-shadow: var(--shadow-xs); }
-.btn.primary:hover { background: color-mix(in srgb, var(--accent) 92%, #fff); }
-.btn.primary:active { background: color-mix(in srgb, var(--accent) 90%, #000); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.primary:active { background: var(--accent-press); }
 .btn.ghost { border-color: transparent; background: transparent; box-shadow: none; }
 .btn.ghost:hover { background: var(--hover); }
 .btn.ghost:active { background: var(--press); }
+.btn.danger { color: var(--bad); }
+.btn.danger:hover { background: color-mix(in srgb, var(--bad) 10%, var(--panel)); border-color: color-mix(in srgb, var(--bad) 40%, var(--line-2)); }
+.btn.danger:active { background: color-mix(in srgb, var(--bad) 16%, var(--panel)); }
+.btn.danger.solid { background: var(--bad); color: var(--bad-ink); border-color: transparent; font-weight: 600; }
+.btn.danger.solid:hover { background: color-mix(in srgb, var(--bad) 90%, #fff); }
+.btn.danger.solid:active { background: color-mix(in srgb, var(--bad) 88%, #000); }
 .btn.icon { width: var(--control-h); padding: 0; }
 .btn svg { width: 15px; height: 15px; flex: none; }
 
 .field {
-  height: var(--control-h); padding: 0 10px; border-radius: 7px;
+  height: var(--control-h); padding: 0 10px; border-radius: var(--r-btn);
   border: 1px solid var(--line-2); background: var(--panel); min-width: 0;
   transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 .field:hover { border-color: color-mix(in srgb, var(--ink) 22%, var(--line-2)); }
 .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.field.invalid { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 14%, transparent); }
 
 .card {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg);
@@ -258,17 +322,18 @@ button { cursor: default; }
 
 .pill {
   display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
-  border-radius: 999px; font-size: var(--fs-sm); background: var(--panel-2); color: var(--ink-2);
+  border-radius: var(--r-pill); font-size: var(--fs-sm); background: var(--panel-2); color: var(--ink-2);
   border: 1px solid var(--line); white-space: nowrap;
 }
 .pill.ok   { color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
 .pill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
 .pill.bad  { color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--panel)); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.pill.info { color: var(--info); background: color-mix(in srgb, var(--info) 8%, var(--panel)); border-color: color-mix(in srgb, var(--info) 30%, transparent); }
 .pill.accent { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 
 table.table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs); }
 table.table th {
-  text-align: left; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+  text-align: left; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: var(--tracking-caps);
   color: var(--ink-2); padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel);
   position: sticky; top: 0; z-index: 1; white-space: nowrap;
 }
@@ -285,6 +350,7 @@ table.table tbody tr:hover td { background: var(--hover); }
 .empty p { margin: 6px 0 14px; max-width: 380px; }
 .muted { color: var(--ink-2); }
 .mono { font-family: var(--mono); font-size: 12.5px; }
+code, .mono { font-variant-ligatures: none; } /* JetBrains Mono would join "--", "=>" and "!=" */
 kbd {
   display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px;
   font-family: var(--font); font-size: var(--fs-xs); line-height: 1; padding: 0 5px; border-radius: var(--r-xs);
@@ -293,8 +359,8 @@ kbd {
 }
 
 /* Native selects drawn like .field in both themes (WebKitGTK and WebView2 paint them grey). */
-:root { --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23525866' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-:root[data-theme="dark"] { --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23a5abb8' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root { --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%236a6b6c' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root[data-theme="dark"] { --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%239c9c9d' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 select.field, select.btn {
   appearance: none; -webkit-appearance: none;
   padding-right: 26px;

@@ -2,7 +2,7 @@
 //! loop, run against the page in front through the [`PageBridge`].
 //!
 //!   observe — the `jev_observe` page op reads the visible controls into an indexed table, the
-//!             visible text and a semantic marker (app/src/omega/bridge/jev.ts).
+//!             visible text and a semantic marker (client/app/src/omega/bridge/jev.ts).
 //!   choose  — ONE TypeSafe System One request: which operation (CLICK, TYPE_TEXT, SELECT, the
 //!             page's SCROLL/WAIT controls, DONE, BLOCKED) and, speculatively, which target for
 //!             each operation that has any.
@@ -718,10 +718,11 @@ impl JevProvider {
         }
         let eff = self.effective();
         if !eff.jev_ready() {
-            return Err("No Jev key — Settings › Jev".into());
+            self.intel.missing();
+            return Err("No Jev key from Omegastar yet — Settings › Intelligence".into());
         }
         let tab = s.tab.clone();
-        let reading = self.drivers.began(&s.caller, "jev_observe", &json!({}), "Reading the page", false).map_err(|e| e)?;
+        let reading = self.drivers.began(&s.caller, "jev_observe", &json!({}), "Reading the page", false)?;
         let obs = match &s.observation {
             Some(have) if self.fresh(&tab, have).await => {
                 self.drivers.ended(&s.caller, reading, true, None, Some("Reading the page · still fresh"));
@@ -923,7 +924,8 @@ impl JevProvider {
         }
         // Reading the page and extracting from it don't go to TypeSafe; only the loop does.
         if matches!(name, "jev_run" | "jev_step") && !eff.jev_ready() {
-            return Err("No Jev (TypeSafe) key — Settings › Jev, paste the ts-… key (or pair with Copper Cloud)".into());
+            self.intel.missing();
+            return Err("No Jev (TypeSafe) key from Omegastar yet — it comes with your Omegastar sign-in (Settings › Intelligence)".into());
         }
         let settings = self.intel.settings.settings();
         let max_actions = settings.jev.max_actions.clamp(1, 200) as usize;

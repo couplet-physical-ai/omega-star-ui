@@ -1,0 +1,4 @@
+"url","username","password","httpRealm","formActionOrigin","guid","timeCreated","timeLastUsed","timePasswordChanged"
+"https://example.com","ada@example.com","correct-horse-1",,"https://example.com","{11111111-2222-3333-4444-555555555555}","1700000000000","1700000000000","1700000000000"
+"https://login.example.org:8443","","correct-horse-2",,"https://login.example.org:8443","{66666666-7777-8888-9999-000000000000}","1700000000000","1700000000000","1700000000000"
+"chrome://FirefoxAccounts","","correct-horse-3","Firefox Accounts credentials",,"{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}","1700000000000","1700000000000","1700000000000"

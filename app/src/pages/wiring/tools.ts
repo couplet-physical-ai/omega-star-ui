@@ -4,7 +4,7 @@
 
 import { agentApi } from "../../shell/agent/api";
 import type { Site } from "../commission/contract";
-import { omegastarHost } from "../sheets/inventory/omegastar";
+import { omegastarHost } from "../../omega/osRest";
 import type { PageTool } from "../toolTypes";
 import {
   CABLE_CLASSES,

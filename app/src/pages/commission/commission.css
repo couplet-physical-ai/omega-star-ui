@@ -5,7 +5,7 @@
 
 .page.cm { position: relative; display: flex; flex-direction: column; overflow: hidden; }
 .cm-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.cm .cm-ico { color: var(--tint); flex: none; }
+.cm .cm-ico { color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); flex: none; }
 .cm-pad { container-type: inline-size; container-name: cm; }
 
 .cm-seg {
@@ -134,7 +134,7 @@
 .cm-mark[data-status="running"] { border-color: var(--accent); }
 :root[data-theme="dark"] .cm-mark[data-status="ok"],
 :root[data-theme="dark"] .cm-mark[data-status="warn"],
-:root[data-theme="dark"] .cm-mark[data-status="fail"] { color: #0f1115; }
+:root[data-theme="dark"] .cm-mark[data-status="fail"] { color: var(--panel); }
 .cm-ring {
   width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent-soft); border-top-color: var(--accent);
   animation: cm-spin 0.8s linear infinite;
@@ -250,7 +250,7 @@
 /* ---------- payload ---------- */
 
 .cm-payload { padding: 0; }
-.cm-payload > summary, .cm-xs summary { list-style: none; display: flex; align-items: center; gap: var(--s-2); cursor: default; }
+.cm-payload > summary, .cm-xs summary { list-style: none; display: flex; align-items: center; gap: var(--s-2); cursor: pointer; }
 .cm-payload > summary::-webkit-details-marker, .cm-xs summary::-webkit-details-marker { display: none; }
 .cm-payload > summary { padding: 12px var(--s-4); font-size: var(--fs-sm); }
 .cm-payload > summary:hover { background: var(--hover); border-radius: var(--radius-lg); }

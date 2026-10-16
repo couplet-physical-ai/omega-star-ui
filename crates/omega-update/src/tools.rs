@@ -37,7 +37,7 @@ async fn install(u: Arc<Updater>) -> ToolOutput {
     }
     if before.phase == Phase::Ready {
         return ToolOutput::json(&json!({
-            "note": "The update is already installed; it takes effect when the person clicks Restart to Update.",
+            "note": "The update is already downloaded (or installed); it takes effect when the person clicks Relaunch to Update.",
             "status": status_json(&before),
         }));
     }
@@ -59,21 +59,21 @@ impl ToolProvider for UpdatesProvider {
         vec![
             Tool::new(
                 "omega_update_status",
-                "Omega Star's update status: this version (current), the newest in the Homebrew tap (latest, available), how it was installed (source: cask, manual or unsupported), phase (idle, checking, installing, ready, restarting, failed), progress and step while installing, error/failedStep/warning, checkedAt, release notes and URL, the log file and the setup command. Updates run on macOS only, through Homebrew.",
+                "Omega Star's update status: this version (current), the newest release (latest, available, pubDate, notes) and where it came from (via: feed = Omegastar's signed feed, brew = the Homebrew tap on macOS), the feed's downloaded update waiting for a relaunch (staged), whether the feed check was skipped because nobody is signed in to Omegastar (signedOut), phase (idle, checking, installing, ready, restarting, failed), progress and step while downloading, error/failedStep/warning, checkedAt, how it was installed (source: cask, manual or unsupported), the log file and the Homebrew setup command.",
                 json!({}),
                 &[],
                 false,
             ),
             Tool::new(
                 "omega_update_check",
-                "Check the Homebrew tap for a newer Omega Star (brew update, then brew info). Returns the update status; available is true when there is something newer. Changes nothing on disk.",
+                "Check for a newer Omega Star: Omegastar's signed feed (as the signed-in person), or the Homebrew tap on macOS while nobody is signed in. Returns the update status; available is true when there is something newer. Changes nothing on disk (Omega Star downloads a feed update quietly afterwards on its own schedule).",
                 json!({}),
                 &[],
                 false,
             ),
             Tool::new(
                 "omega_update_install",
-                "Download and install the newer Omega Star through Homebrew (brew upgrade --cask omega-star, or switch a manual install to the cask). This never relaunches the app: when it finishes, phase is ready and Omega Star shows \"Restart to Update\"; restarting is the person's own click on that button in Omega Star, and there is no tool for it. Fails when updates aren't supported here or nothing newer is available. Can take several minutes.",
+                "Get the newer Omega Star onto this machine: from the signed feed it is downloaded and its signature verified (staged); through Homebrew it is installed (brew upgrade --cask omega-star). This never relaunches the app: when it finishes, phase is ready and Omega Star shows \"Relaunch to Update\"; relaunching is the person's own click on that button in Omega Star, and there is no tool for it. Fails when updates aren't supported here or nothing newer is available. Can take several minutes.",
                 json!({}),
                 &[],
                 true,

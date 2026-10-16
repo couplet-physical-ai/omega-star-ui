@@ -19,7 +19,7 @@
   width: 24px;
   height: 24px;
   border-radius: var(--r-sm);
-  color: var(--tint);
+  color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink));
   background: color-mix(in srgb, var(--tint) 14%, transparent);
   flex: none;
 }

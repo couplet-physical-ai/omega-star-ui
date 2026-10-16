@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { PageProps } from "../../types";
 
 vi.mock("../../../omega/store", () => ({
@@ -29,6 +29,9 @@ vi.mock("../../../omega/store", () => ({
 }));
 
 import OrdersPage from "../OrdersPage";
+import { mirror, setDataBackend } from "../../../omega/data";
+import { fakeData, signedInStatus } from "../../../omega/data/fake";
+import { resetWarehouses } from "../live/inventree";
 import {
   advance,
   canReject,
@@ -227,5 +230,31 @@ describe("OrdersPage", () => {
     const panel = screen.getByRole("complementary", { name: "Request detail" });
     expect(within(panel).getAllByText("PR-2026-0141").length).toBeGreaterThan(0);
     expect(within(panel).getByText("Spare lens panels")).toBeTruthy();
+  });
+});
+
+describe("OrdersPage line items: InvenTree (warehouse)", () => {
+  afterEach(() => {
+    mirror.dispose();
+    setDataBackend(null);
+    resetWarehouses();
+  });
+
+  it("each part line shows InvenTree's on hand, supplier and a link; read-only and lazy", async () => {
+    mirror.dispose();
+    resetWarehouses();
+    const fake = fakeData({ status: signedInStatus() });
+    fake.onQuery = (path, q) =>
+      path === "/integrations/inventree/parts" ? { items: [{ id: 3, ipn: String(q?.q ?? ""), units: "ea", in_stock: 12, url: "https://inventree.test/part/3/", suppliers: [{ supplier: "Acme", sku: "A-1", mpn: "M-1" }] }] } : null;
+    setDataBackend(fake);
+    await mount();
+    expect(fake.calls).toEqual([]);
+    fireEvent.click(bodyRows()[0]);
+    const panel = screen.getByRole("complementary", { name: "Request detail" });
+    const lines = await within(panel).findAllByLabelText(/^InvenTree \(warehouse\) for /);
+    expect(lines.length).toBeGreaterThan(0);
+    await waitFor(() => expect(lines[0].textContent).toContain("12"));
+    expect(within(lines[0]).getByRole("link", { name: /Open in InvenTree/ }).getAttribute("href")).toBe("https://inventree.test/part/3/");
+    expect(fake.calls.every((c) => c.method === "GET")).toBe(true);
   });
 });

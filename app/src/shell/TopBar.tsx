@@ -3,11 +3,13 @@ import { ChevronDown, Plus, Search, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
-import { iconForTab } from "./pageMeta";
+import { TabGlyph } from "./Favicon";
 import { activeSpace, isMac, modKey, orderedTabs } from "./session";
 import type { Actions } from "./actions";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
+import { AccountPill } from "./AccountPill";
 import { UpdateToolbarPill } from "./updates/UpdatePill";
+import { isWebDeploy } from "../omega/platform";
 
 const RowTab = memo(function RowTab({
   tab, on, pinned, actions, onContextMenu,
@@ -24,7 +26,7 @@ const RowTab = memo(function RowTab({
       onAuxClick={(e) => e.button === 1 && actions.call("tab_close", { id: tab.id })}
       onContextMenu={(e) => onContextMenu(tab, e)}
     >
-      <Icon name={iconForTab(tab)} size={15} className="ti" />
+      <TabGlyph tab={tab} />
       <span className="tt">{tab.title}</span>
       <button
         className="tx"
@@ -71,10 +73,11 @@ export function TopBar({
           <Plus />
         </button>
       </div>
-      <UpdateToolbarPill color={sp.color} />
+      {!isWebDeploy && <UpdateToolbarPill color={sp.color} />}
       <button className="btn ghost icon" title={`Jump to a tab (${modKey}K)`} aria-label="Search" onClick={() => actions.palette("switch")}>
         <Search />
       </button>
+      <AccountPill />
       {own && <WindowControls />}
     </div>
   );

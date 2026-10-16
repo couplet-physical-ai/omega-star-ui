@@ -216,11 +216,14 @@ impl HttpTransport {
     }
 }
 
+/// Answers awaited from a stdio server, by request id.
+type Pending = Arc<Mutex<BTreeMap<u64, oneshot::Sender<Result<Value, String>>>>>;
+
 /// stdio: a child process speaking one JSON-RPC message per line.
 pub struct StdioTransport {
     child: AsyncMutex<Option<tokio::process::Child>>,
     stdin: AsyncMutex<Option<tokio::process::ChildStdin>>,
-    pending: Arc<Mutex<BTreeMap<u64, oneshot::Sender<Result<Value, String>>>>>,
+    pending: Pending,
     next: AtomicU64,
     stderr_tail: Arc<Mutex<String>>,
 }
@@ -248,7 +251,7 @@ impl StdioTransport {
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or("no stdout")?;
         let stderr = child.stderr.take();
-        let pending: Arc<Mutex<BTreeMap<u64, oneshot::Sender<Result<Value, String>>>>> = Arc::default();
+        let pending: Pending = Arc::default();
         let tail: Arc<Mutex<String>> = Arc::default();
         {
             let pending = pending.clone();
@@ -333,7 +336,7 @@ impl StdioTransport {
 
 pub enum AnyTransport {
     Http(HttpTransport),
-    Stdio(StdioTransport),
+    Stdio(Box<StdioTransport>),
 }
 
 impl AnyTransport {
@@ -387,7 +390,7 @@ impl Server {
         let transport = match &self.spec {
             Spec::Http { url, headers } => AnyTransport::Http(HttpTransport::new(url.clone(), headers.clone())),
             Spec::Stdio { command, args, env, cwd } => match StdioTransport::start(command, args, env, cwd.as_deref()).await {
-                Ok(t) => AnyTransport::Stdio(t),
+                Ok(t) => AnyTransport::Stdio(Box::new(t)),
                 Err(e) => {
                     *self.state.lock().unwrap() = format!("failed: {e}");
                     return;

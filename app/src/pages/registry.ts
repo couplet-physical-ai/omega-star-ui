@@ -3,6 +3,7 @@
 
 import { createElement, lazy, useState, type ComponentType } from "react";
 import type { PageProps } from "./types";
+import { isHiddenKind } from "../omega/platform";
 
 type Page = ComponentType<PageProps>;
 type Module = { default: ComponentType<PageProps> };
@@ -13,10 +14,13 @@ const loaders: Record<string, () => Promise<Module>> = {
   canvas: () => import("./canvas/CanvasPage"),
   "inventory.sheet": () => import("./sheets/InventoryPage"),
   "procurement.orders": () => import("./sheets/OrdersPage"),
+  "procurement.inbound": () => import("./sheets/InboundPage"),
   "mfg.sheet": () => import("./sheets/ManufacturingSheet"),
+  "mfg.journey": () => import("./entity/JourneyPage"),
   "cad.viewer": () => import("./cad/CadViewer"),
   "orb.studio": () => import("./orb/OrbPage"),
   "deploy.timeline": () => import("./deploy/TimelinePage"),
+  "exodyne.scenes": () => import("./scenes/SceneReviewPage"),
   "deploy.commission": () => import("./commission/CommissionPage"),
   "deploy.sites": () => import("./commission/SitesPage"),
   "deploy.connections": () => import("./wiring/WiringPage"),
@@ -24,7 +28,10 @@ const loaders: Record<string, () => Promise<Module>> = {
   "emu.twin": () => import("./embed/EmbedPage"),
   "emu.global": () => import("./embed/EmbedPage"),
   "ops.board": () => import("./ops/OpsBoard"),
+  "os.entity": () => import("./entity/EntityPage"),
+  "tuesday.mine": () => import("./tuesday/MyTuesdayPage"),
   app: () => import("./embed/EmbedPage"),
+  web: () => import("./web/WebPage"),
 };
 
 /** Like React.lazy, except that once the code is in (prefetched, or another tab loaded it) a
@@ -42,7 +49,12 @@ function lazyPage(load: () => Promise<Module>): Page {
   return LazyPage;
 }
 
-export const pages: Record<string, Page> = Object.fromEntries(Object.entries(loaders).map(([k, load]) => [k, lazyPage(load)]));
+/** The web build has no page for its hidden kinds, so a stored tab of one shows "can't open". */
+export const pages: Record<string, Page> = Object.fromEntries(
+  Object.entries(loaders)
+    .filter(([k]) => !isHiddenKind(k))
+    .map(([k, load]) => [k, lazyPage(load)]),
+);
 
 /** Start loading a page's code early (hovering its tab, picking it in the palette). */
 export function prefetchPage(kind: string) {

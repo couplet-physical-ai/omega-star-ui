@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { matchIndices, score } from "./Palette";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { initialSession } from "../omega/ops";
+import { catalog } from "../omega";
+import { clearQueries, mirror, setDataBackend } from "../omega/data";
+import { fakeData, signedInStatus } from "../omega/data/fake";
+import { resetSearchIndex } from "../pages/entity/search";
+import { matchIndices, Palette, score, sessionCommands, type Command } from "./Palette";
 
 describe("palette score", () => {
   it("matches substrings above scattered letters", () => {
@@ -30,5 +37,46 @@ describe("palette highlight", () => {
     const t0 = performance.now();
     for (const q of ["m", "ma", "man", "manu", "mfs", "trav 12"]) titles.map((t) => score(q, t)).filter(Boolean).sort();
     expect((performance.now() - t0) / 6).toBeLessThan(8);
+  });
+});
+
+describe("palette records", () => {
+  afterEach(() => {
+    cleanup();
+    mirror.dispose();
+    clearQueries();
+    setDataBackend(null);
+  });
+
+  it("finds mirror records at once, server records and exact codes after a pause; keeps pages", async () => {
+    resetSearchIndex();
+    Element.prototype.scrollIntoView ??= () => {};
+    const fake = fakeData({ status: signedInStatus(), mirror: { seq: 1, entities: { sites: [{ id: "s1", code: "SITE-ALPINE", name: "Alpine", status: "operating" } as never] } } });
+    fake.onQuery = (path, q) =>
+      path === "/resolve" && q?.q === "P3-000001"
+        ? { outcome: "exact", entity: { kind: "serial", id: "sr1", code: "P3-000001", title: "P3 power unit" } }
+        : path === "/search"
+          ? { items: q?.q === "P3-000001" ? [{ kind: "serial", id: "sr1", code: "P3-000001", title: "P3 power unit", score: 1 }] : [], next_cursor: null }
+          : null;
+    setDataBackend(fake);
+    await act(() => mirror.ready());
+    const session = initialSession(catalog);
+    const commands: Command[] = sessionCommands(session, vi.fn() as never);
+    render(createElement(Palette, { mode: "open", session, commands, onClose: vi.fn() }));
+    const input = screen.getByRole("combobox");
+
+    fireEvent.change(input, { target: { value: "alpine" } });
+    expect(screen.getByRole("option", { name: /SITE-ALPINE/ })).toBeTruthy();
+    expect(screen.getByText("Records")).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: "inventory" } });
+    expect(screen.getAllByRole("option")[0].textContent).toMatch(/^Inventory/);
+
+    fireEvent.change(input, { target: { value: "P3-000001" } });
+    await waitFor(() => expect(screen.getByText("Exact match")).toBeTruthy());
+    const first = screen.getAllByRole("option")[0];
+    expect(first.textContent).toContain("P3-000001");
+    expect(first.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getAllByRole("option").filter((o) => o.textContent?.includes("P3-000001"))).toHaveLength(1);
   });
 });

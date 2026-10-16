@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reply } from "../../omega/connect";
-import { conventionSystemId, loadUnitRecord, resolveEms, siteLive, type EmsCall } from "./data";
+import { conventionSystemId, historyLines, loadUnitRecord, resolveEms, siteLive, type EmsCall } from "./data";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import nebula from "../../../../catalog/nebula_v1.json";
@@ -452,5 +452,32 @@ describe("the site policy in a phrase", () => {
     expect(policyPhrase({ warmedUp: true, activeRuleIds: ["shave-the-peak"] })).toBe("shave the peak");
     expect(policyPhrase({ engineEnabled: false })).toBe("policy engine off");
     expect(policyPhrase(null)).toBeNull();
+  });
+});
+
+describe("the Omega Star side of the log", () => {
+  it("is the serial's history, as the serial page's timeline reads it", () => {
+    const lines = historyLines(
+      [
+        {
+          at: "2026-10-15T22:37:11Z",
+          kind: "fault",
+          title: "critical fault: PCU engine coolant over-temp trip 424 (sim)",
+          ref: { kind: "fault", id: "f", code: "EMS-ALARM", title: "" },
+          agent_id: "a",
+        },
+        {
+          at: "2026-10-15T14:06:03Z",
+          kind: "commissioning_completed",
+          title: "commissioning complete",
+          ref: { kind: "commissioning", id: "c", code: "", title: "" },
+        },
+      ],
+      new Map([["a", "ems-bridge"]]),
+    );
+    expect(lines.map((l) => [l.source, l.text, l.level, l.by])).toEqual([
+      ["omegastar", "Critical fault: PCU engine coolant over-temp trip 424 (sim)", "critical", "ems-bridge"],
+      ["omegastar", "Commissioning complete", "info", null],
+    ]);
   });
 });

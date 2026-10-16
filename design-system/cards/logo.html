@@ -1,0 +1,149 @@
+<!-- @dsCard group="Brand" -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logo · Omega Star × Raycast</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="../components/components.css">
+<style>
+  .lg-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 22px; }
+  .lg-item { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .lg-stage { border-radius: 14px; padding: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 28px; box-shadow: 0 0 0 1px var(--line); background: var(--panel); }
+  .lg-sizes { display: flex; align-items: flex-end; gap: 18px; }
+  .lg-sizes .lg-item { align-items: center; }
+  .lg-clear { position: relative; display: inline-block; padding: 24px; outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 0; }
+  .lg-clear::before { content: ""; position: absolute; inset: 24px; outline: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); }
+  .lg-clear .x { position: absolute; font: 600 10px/1 var(--mono); color: var(--accent-text); }
+  .lg-clear .x.t { top: 7px; left: 50%; transform: translateX(-50%); }
+  .lg-clear .x.l { left: 6px; top: 50%; transform: translateY(-50%); }
+  .lg-clear img { display: block; }
+  .lg-hero { height: 200px; border-radius: 14px; display: grid; place-items: center; }
+  .lg-donts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .lg-dont { border-radius: 12px; background: #151515; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative; }
+  .lg-dont .ex { height: 64px; display: grid; place-items: center; }
+  .lg-dont .ds-cap { text-align: center; color: #9c9c9d; }
+  .lg-dont::after { content: "✕"; position: absolute; top: 8px; right: 10px; font: 700 12px/1 var(--font); color: #ff6161; }
+  code { font-family: var(--mono); font-size: 12px; }
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>Brand · Logo</h1>
+    <p>The Omega Star mark is a bold Greek capital Omega with a five-point star in its bowl, in Raycast red <code>#FF6363</code>. The app tile puts it on a near-black squircle with a faint red nebula and a few stars around it. Files: <code>brand/logo-mark.svg</code> (red), <code>logo-mark-white.svg</code>, <code>logo-mark-small.svg</code> (heavier cut for 16–24 px), <code>logo-tile.svg</code>, <code>logo-lockup.svg</code> (light wordmark, for dark grounds), <code>logo-lockup-light.svg</code> (dark wordmark, for light grounds). All are outlines: no fonts needed. Geometry comes from <code>client/packaging/icon/gen-svg.mjs</code>; regenerate with <code>node brand/gen-astral.mjs</code>.</p>
+  </header>
+
+  <div class="ds-split" style="--ds-min: 560px">
+    <section class="ds-pane" data-theme="dark">
+      <div class="ds-theme">Dark (primary)</div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Mark, tile, lockup</div>
+        <div class="lg-stage" style="background:#07080a">
+          <div class="lg-item"><img src="../brand/logo-mark.svg" alt="Omega Star mark" width="96" height="93"><span class="ds-cap">logo-mark.svg</span></div>
+          <div class="lg-item"><img src="../brand/logo-mark-white.svg" alt="Omega Star mark, white" width="96" height="93"><span class="ds-cap">logo-mark-white.svg</span></div>
+          <div class="lg-item"><img src="../brand/logo-tile.svg" alt="Omega Star app tile" width="128" height="128"><span class="ds-cap">logo-tile.svg</span></div>
+        </div>
+        <div class="lg-stage" style="background:#07080a">
+          <div class="lg-item"><img src="../brand/logo-lockup.svg" alt="Omega Star" height="48"><span class="ds-cap">logo-lockup.svg · Inter Semibold wordmark</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">On an astral cloud</div>
+        <div class="bg-whoosh-svg lg-hero"><img src="../brand/logo-lockup.svg" alt="Omega Star" height="56"></div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Minimum sizes</div>
+        <div class="lg-stage" style="background:#151515">
+          <div class="lg-sizes">
+            <div class="lg-item"><img src="../brand/logo-tile.svg" alt="" width="16" height="16"><span class="ds-cap">16</span></div>
+            <div class="lg-item"><img src="../brand/logo-tile.svg" alt="" width="24" height="24"><span class="ds-cap">24</span></div>
+            <div class="lg-item"><img src="../brand/logo-tile.svg" alt="" width="32" height="32"><span class="ds-cap">32</span></div>
+            <div class="lg-item"><img src="../brand/logo-tile.svg" alt="" width="64" height="64"><span class="ds-cap">64</span></div>
+          </div>
+          <div class="lg-sizes">
+            <div class="lg-item"><img src="../brand/logo-mark-small.svg" alt="" width="16" height="15"><span class="ds-cap">16 · small</span></div>
+            <div class="lg-item"><img src="../brand/logo-mark-small.svg" alt="" width="24" height="22"><span class="ds-cap">24 · small</span></div>
+            <div class="lg-item"><img src="../brand/logo-mark.svg" alt="" width="32" height="31"><span class="ds-cap">32</span></div>
+            <div class="lg-item"><img src="../brand/logo-mark.svg" alt="" width="64" height="62"><span class="ds-cap">64</span></div>
+          </div>
+        </div>
+        <div class="ds-cap">Mark: never below 16 px; use <code>logo-mark-small.svg</code> at 16–24 px (thicker strokes, bigger star). Lockup: never below 20 px tall. The tile is the app icon and avatar; below 24 px its stars disappear by design.</div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Clear space</div>
+        <div class="lg-stage" style="background:#07080a">
+          <span class="lg-clear"><span class="x t">½</span><span class="x l">½</span><img src="../brand/logo-lockup.svg" alt="" height="48"></span>
+          <span class="lg-clear"><span class="x t">½</span><span class="x l">½</span><img src="../brand/logo-mark.svg" alt="" width="48" height="47"></span>
+        </div>
+        <div class="ds-cap">Keep at least half the mark's height clear on every side. Nothing else (text, edges, other logos) inside the dashed line.</div>
+      </div>
+    </section>
+
+    <section class="ds-pane" data-theme="light">
+      <div class="ds-theme">Light</div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Mark, tile, lockup</div>
+        <div class="lg-stage">
+          <div class="lg-item"><img src="../brand/logo-mark.svg" alt="Omega Star mark" width="96" height="93"><span class="ds-cap">logo-mark.svg</span></div>
+          <div class="lg-item"><img src="../brand/logo-tile.svg" alt="Omega Star app tile" width="128" height="128"><span class="ds-cap">logo-tile.svg</span></div>
+        </div>
+        <div class="lg-stage">
+          <div class="lg-item"><img src="../brand/logo-lockup-light.svg" alt="Omega Star" height="48"><span class="ds-cap">logo-lockup-light.svg</span></div>
+        </div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">On an astral cloud</div>
+        <div class="bg-whoosh-svg lg-hero"><img src="../brand/logo-lockup-light.svg" alt="Omega Star" height="56"></div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Minimum sizes</div>
+        <div class="lg-stage">
+          <div class="lg-sizes">
+            <div class="lg-item"><img src="../brand/logo-tile.svg" alt="" width="16" height="16"><span class="ds-cap">16</span></div>
+            <div class="lg-item"><img src="../brand/logo-tile.svg" alt="" width="24" height="24"><span class="ds-cap">24</span></div>
+            <div class="lg-item"><img src="../brand/logo-tile.svg" alt="" width="32" height="32"><span class="ds-cap">32</span></div>
+            <div class="lg-item"><img src="../brand/logo-tile.svg" alt="" width="64" height="64"><span class="ds-cap">64</span></div>
+          </div>
+          <div class="lg-sizes">
+            <div class="lg-item"><img src="../brand/logo-mark-small.svg" alt="" width="16" height="15"><span class="ds-cap">16 · small</span></div>
+            <div class="lg-item"><img src="../brand/logo-mark-small.svg" alt="" width="24" height="22"><span class="ds-cap">24 · small</span></div>
+            <div class="lg-item"><img src="../brand/logo-mark.svg" alt="" width="32" height="31"><span class="ds-cap">32</span></div>
+            <div class="lg-item"><img src="../brand/logo-mark.svg" alt="" width="64" height="62"><span class="ds-cap">64</span></div>
+          </div>
+        </div>
+        <div class="ds-cap">On light grounds the red mark is a logo, not text, so it keeps <code>#FF6363</code>; red <em>text</em> uses <code>--accent-text</code>.</div>
+      </div>
+
+      <div class="ds-sec">
+        <div class="ds-label">Clear space</div>
+        <div class="lg-stage">
+          <span class="lg-clear"><span class="x t">½</span><span class="x l">½</span><img src="../brand/logo-lockup-light.svg" alt="" height="48"></span>
+          <span class="lg-clear"><span class="x t">½</span><span class="x l">½</span><img src="../brand/logo-mark.svg" alt="" width="48" height="47"></span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="ds-sec">
+    <div class="ds-label" style="color:#9c9c9d">Don'ts</div>
+    <div class="lg-donts">
+      <div class="lg-dont"><div class="ex"><svg width="56" height="56" viewBox="248 230 528 514" aria-hidden="true"><path d="M262 742A12 12 0 0 1 250 730L250 694A12 12 0 0 1 262 682L372 682C372 618.4 274 617.56 274 470A238 238 0 0 1 750 470C750 617.56 652 618.4 652 682L762 682A12 12 0 0 1 774 694L774 730A12 12 0 0 1 762 742L568 742C568 627.76 666 577.8 666 470A154 154 0 0 0 358 470C358 577.8 456 627.76 456 742Z" fill="#FF6363"/></svg></div><span class="ds-cap">Don't drop the star: a bare Ω isn't the logo</span></div>
+      <div class="lg-dont"><div class="ex"><img src="../brand/logo-mark.svg" alt="" width="56" height="54" style="filter:hue-rotate(190deg) saturate(1.4)"></div><span class="ds-cap">Don't recolour (red, white, or the tile only)</span></div>
+      <div class="lg-dont"><div class="ex"><svg width="84" height="40" viewBox="248 230 528 514" preserveAspectRatio="none" aria-hidden="true"><path d="M262 742A12 12 0 0 1 250 730L250 694A12 12 0 0 1 262 682L372 682C372 618.4 274 617.6 274 470A238 238 0 0 1 750 470C750 617.6 652 618.4 652 682L762 682A12 12 0 0 1 774 694L774 730A12 12 0 0 1 762 742L568 742C568 627.8 666 577.8 666 470A154 154 0 0 0 358 470C358 577.8 456 627.8 456 742Z" fill="#FF6363"/><path d="M512 358L543.36 430.83L622.32 438.15L562.75 490.49L580.18 567.85L512 527.36L443.82 567.85L461.25 490.49L401.68 438.15L480.64 430.83Z" fill="#FF6363" stroke="#FF6363" stroke-width="14" stroke-linejoin="round"/></svg></div><span class="ds-cap">Don't stretch or squash</span></div>
+      <div class="lg-dont"><div class="ex"><img src="../brand/logo-mark.svg" alt="" width="52" height="50" style="transform:rotate(-18deg);filter:drop-shadow(0 4px 6px #FF6363)"></div><span class="ds-cap">Don't rotate or add glows, outlines, shadows</span></div>
+      <div class="lg-dont" style="background:#FF6363"><div class="ex"><img src="../brand/logo-mark.svg" alt="" width="56" height="54"></div><span class="ds-cap" style="color:#151515">Don't put the red mark on red; use the white mark or the tile</span></div>
+      <div class="lg-dont" style="background:#07080a url(../brand/whoosh-distortion.svg) 60% 40% / 400% no-repeat"><div class="ex"><img src="../brand/logo-mark-small.svg" alt="" width="22" height="20"></div><span class="ds-cap" style="color:#f4f4f6">Don't set a tiny mark on a busy cloud core</span></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

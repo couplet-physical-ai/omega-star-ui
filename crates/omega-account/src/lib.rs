@@ -7,7 +7,7 @@
 //! - [`tools`]: `omega_account_status`, `omega_account_sign_in`, `omega_account_sign_out`.
 //!
 //! The windows (the "Sign in to Bingo" webview and the hand-off from it) are the desktop app's:
-//! app/src-tauri/src/account.rs. See docs/architecture.md › Account.
+//! client/app/src-tauri/src/account.rs. See docs/architecture.md › Account.
 
 pub mod account;
 pub mod bingo;

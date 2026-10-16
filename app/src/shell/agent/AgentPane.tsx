@@ -8,14 +8,13 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { ArrowDown, ArrowUp, Check, ChevronDown, EyeOff, Puzzle, Sparkles, Square, SquarePen, TriangleAlert, X } from "lucide-react";
 import type { ShellContext } from "../extensions";
 import { activeTab } from "../session";
-import { iconForTab } from "../pageMeta";
-import { Icon } from "../Icon";
+import { TabGlyph } from "../Favicon";
 import { agentApi } from "./api";
 import type { AgentItem, AgentState, DriverRun, ModelTier } from "./types";
 import { Activity, Thinking, blockKey, buildBlocks, type Block } from "./Activity";
 import { DriverCard } from "./DriverCard";
 import { renderMarkdown } from "./markdown";
-import { TIERS, hostOf, sentName, suggestionsFor, tierTitle } from "./format";
+import { TIERS, sentName, suggestionsFor, tierTitle } from "./format";
 import {
   FOCUS_EVENT, REVEAL_EVENT, driverStore, findRun, openSettings, pending, useAgentState, useDrivers, useSettings,
 } from "./store";
@@ -76,7 +75,7 @@ function ModelMenu({ state, onPick }: { state: AgentState; onPick(t: ModelTier):
   const [settings] = useSettings();
   const name = settings ? sentName(settings, state.lane, state.tier) : state.model;
   const laneWord = state.lane === "anthropic" ? "Anthropic" : "gateway";
-  const access = state.laneSource === "cloud" || state.lane === "cloud" ? `Copper Cloud · ${hostOf(settings?.cloud.url) || "paired"}` : `Sends ${name} · ${laneWord}`;
+  const access = `Sends ${name} · ${laneWord}`;
   return (
     <div className="ag-pop-wrap" ref={ref}>
       <button type="button" className="ag-model" aria-haspopup="menu" aria-expanded={open} aria-label={`Model: ${tierTitle(state.tier)}`} onClick={() => setOpen((o) => !o)}>
@@ -106,7 +105,7 @@ function ModelMenu({ state, onPick }: { state: AgentState; onPick(t: ModelTier):
           ))}
           <div className="ag-pop-sep" />
           <div className="ag-pop-line">{access}</div>
-          {(state.laneSource === "cloud" || state.lane === "cloud") && <div className="ag-pop-line">Sends {name} · gateway</div>}
+          {state.laneSource === "omegastar" && <div className="ag-pop-line">Key from Omegastar</div>}
           {state.answeredBy && state.answeredBy !== name && <div className="ag-pop-line">Answered by {state.answeredBy}</div>}
           <button type="button" role="menuitem" className="ag-pop-item plain" onClick={() => (setOpen(false), openSettings("intelligence"))}>
             Model access…
@@ -276,7 +275,7 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
   };
 
   const placeholder = !ready
-    ? "Add a gateway key or pair with Copper Cloud to start"
+    ? "Waiting for a model key from Omegastar"
     : tab && withPage
       ? "Ask about this page…"
       : "Ask anything, or say what to do…";
@@ -335,16 +334,15 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
             <span className="ag-orb" aria-hidden>
               <Sparkles size={17} />
             </span>
-            <h2>{ready ? "What should we do?" : "Set up a model to start"}</h2>
+            <h2>{ready ? "What should we do?" : "Waiting for a model"}</h2>
             <p>
               {ready
                 ? "It reads the page in front, works with its data, and does what you ask, step by step."
-                : "The agent needs a model. Add a key for the Exowatt gateway, pair with Copper Cloud, or use your own Anthropic key."}
+                : "Omegastar provides the agent's model key with your Exowatt sign-in. It usually arrives in a few seconds."}
             </p>
             {!ready && (
               <div className="ag-setup" role="group" aria-label="Set up a model">
-                <button type="button" className="ag-pill-btn primary" onClick={() => openSettings("intelligence")}>Add a gateway key</button>
-                <button type="button" className="ag-pill-btn" onClick={() => openSettings("cloud")}>Pair with Copper Cloud</button>
+                <button type="button" className="ag-pill-btn primary" onClick={() => openSettings("intelligence")}>Check model access</button>
                 <button type="button" className="ag-pill-btn" onClick={() => openSettings("intelligence")}>Use an Anthropic key</button>
               </div>
             )}
@@ -408,7 +406,7 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
               title={withPage ? "This page goes in front of every question — click to leave it out" : "Left out — click to put this page in front of every question"}
               onClick={(e) => (e.stopPropagation(), togglePage())}
             >
-              {withPage ? <Icon name={iconForTab(tab)} size={11} /> : <EyeOff size={11} aria-hidden />}
+              {withPage ? <TabGlyph tab={tab} size={11} className="" /> : <EyeOff size={11} aria-hidden />}
               <span>{tab.title || "This page"}</span>
             </button>
           )}

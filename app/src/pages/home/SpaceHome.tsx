@@ -4,16 +4,20 @@ import {
 } from "lucide-react";
 import { catalog, isDesktop, omega } from "../../omega";
 import type { CatalogApp, CatalogPage } from "../../omega/types";
+import { asset } from "../../omega/platform";
 import { debounce, store } from "../../omega/store";
 import { useStoreReload } from "../../omega/storeEvents";
 import { Icon } from "../../shell/Icon";
 import { openInWindow } from "../embed/embed";
+import { SpaceDashboard } from "./SpaceDashboard";
 import type { PageProps } from "../types";
 import {
   addGoal, appsFor, catalogSpace, editGoal, goalLink, LIFECYCLE, lifecycles, normalizeGoals, otherApps, otherPages, OWNER_POOL,
   pagesFor, progress, removeGoal, ROBOTS, seedGoals, shortDate, SIM_BOXES, SO_FAR, toggleGoal, WHY_US,
   type GoalsDoc, type HomeLink,
 } from "./home";
+import { SiteIcon } from "../../shell/Favicon";
+import { siteKey } from "../../shell/favicons";
 import "./SpaceHome.css";
 
 export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
@@ -35,7 +39,7 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
   const openLink = (l: HomeLink) => (l.page ? open({ kind: l.page }) : void openInWindow(l.url, l.label, isDesktop));
 
   // No lifecycle numbers on screen ("01", "02"…): the space's icon and short name say which it is.
-  const eyebrow = lifecycle ? cs?.short ?? "Lifecycle" : isDodo ? "ExoDyne · Robots" : "Space";
+  const eyebrow = lifecycle ? cs?.short ?? "Lifecycle" : isDodo ? "ExoDyne · Simulations" : cs?.short ?? "Space";
   const p = goals.doc ? progress(goals.doc) : { done: 0, total: 0 };
 
   return (
@@ -75,6 +79,8 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
           </div>
         </header>
 
+        <SpaceDashboard space={space} open={open} />
+
         {isDodo && <Robots />}
 
         <div className="home-grid">
@@ -102,7 +108,13 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
                   {info.links.map((l) => (
                     <li key={l.label}>
                       <button className="home-link" onClick={() => openLink(l)} title={l.url}>
-                        {l.kind === "repo" ? <FolderGit2 size={16} aria-hidden /> : <Globe size={16} aria-hidden />}
+                        {!l.page && siteKey(l.url) ? (
+                          <SiteIcon url={l.url} label={l.label} size={16} className="home-link-site" />
+                        ) : l.kind === "repo" ? (
+                          <FolderGit2 size={16} aria-hidden />
+                        ) : (
+                          <Globe size={16} aria-hidden />
+                        )}
                         <span className="home-link-text">
                           <span className="home-link-label">{l.label}</span>
                           <span className="muted">{l.note}</span>
@@ -157,7 +169,7 @@ export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
               {(allApps ? [...apps, ...moreApps] : apps).map((a) => (
                 <button key={a.id} className="card home-tile" onClick={() => openApp(a)}>
                   <span className="home-tile-icon">
-                    <Icon name={a.icon} size={18} />
+                    {siteKey(a.url) ? <SiteIcon url={a.url} label={a.title} size={18} className="home-tile-site" /> : <Icon name={a.icon} size={18} />}
                   </span>
                   <span className="home-tile-title">{a.title}</span>
                   <span className="home-tile-desc muted">{a.description}</span>
@@ -187,7 +199,8 @@ const hostOf = (url: string) => {
 
 function LifecycleRail({ current }: { current: string }) {
   const steps = lifecycles(catalog);
-  const dodo = catalogSpace(catalog, "dodo");
+  // Spaces beside the lifecycle (R&D, Dodo): their own buttons after the rail.
+  const others = catalog.spaces.filter((s) => !s.lifecycle);
   const go = (id: string) => void omega.call("space_select", { id }).catch(() => {});
   return (
     <nav className="home-rail" aria-label="Lifecycle">
@@ -202,19 +215,22 @@ function LifecycleRail({ current }: { current: string }) {
           </li>
         ))}
       </ol>
-      {dodo && (
+      {others.map((s) => (
         <button
-          className={`home-rail-dodo${current === "dodo" ? " on" : ""}`}
-          data-color={dodo.color}
-          onClick={() => go("dodo")}
-          aria-current={current === "dodo" ? "page" : undefined}
+          key={s.id}
+          className={`home-rail-dodo${current === s.id ? " on" : ""}`}
+          data-color={s.color}
+          data-space={s.id}
+          onClick={() => go(s.id)}
+          aria-current={current === s.id ? "page" : undefined}
+          title={s.name}
         >
-          <Bot size={14} aria-hidden /> {dodo.short}
+          {s.id === "dodo" ? <Bot size={14} aria-hidden /> : <Icon name={s.icon} size={14} />} {s.short}
         </button>
-      )}
+      ))}
       <picture className="home-brand">
-        <source srcSet="/brand/exowatt-white.png" media="(prefers-color-scheme: dark)" />
-        <img src="/brand/exowatt-color.png" alt="Exowatt" />
+        <source srcSet={asset("/brand/exowatt-white.png")} media="(prefers-color-scheme: dark)" />
+        <img src={asset("/brand/exowatt-color.png")} alt="Exowatt" />
       </picture>
     </nav>
   );
@@ -410,7 +426,7 @@ function Description({ value, onSave }: { value: string; onSave(v: string): void
   );
 }
 
-// ---------- Dodo ----------
+// ---------- Simulations (id dodo) ----------
 
 function Robots() {
   return (

@@ -3,7 +3,7 @@
 // change; `agent_chat_get` returns the same shape. Driver cards and the pill read the `driver`
 // event (docs/agents.md › Drivers).
 
-export type Lane = "gateway" | "anthropic" | "cloud";
+export type Lane = "gateway" | "anthropic";
 export type ModelTier = "haiku" | "sonnet" | "opus";
 
 /** One thing in the transcript (Copper's Agent.Item). */
@@ -49,9 +49,9 @@ export interface AgentState {
   /** The model's own name from the last answer, if any. */
   answeredBy: string | null;
   tier: ModelTier;
-  /** The lane in force (the cloud's key wins while it provides one). */
+  /** The lane in force (Omegastar's router key wins while it provides one). */
   lane: Lane;
-  laneSource: "cloud" | "local";
+  laneSource: "omegastar" | "local";
   /** A model is configured on the lane in force; otherwise the pane shows the setup state. */
   ready: boolean;
   /** Jev tools are available to the model (Settings › Jev on and a key in force). */
@@ -60,18 +60,35 @@ export interface AgentState {
   /** mcp.json trouble, if any ("mcp.json is not JSON: …"). */
   serversTrouble: string | null;
   maxTurns: number;
-  turnSource: "cloud" | "local";
+  turnSource: "omegastar" | "local";
   /** Where chat.json and mcp.json live. */
   dataDir: string;
 }
+
+/** What Omegastar provides for model access (`intelligence_status`, the `intelligence` event). Never a key. */
+export interface KeysStatus {
+  signedIn: boolean;
+  host: string | null;
+  /** "router" (the gateway's key) and/or "jev". */
+  provides: string[];
+  /** When Omegastar last changed the keys. */
+  updatedAt: string | null;
+  /** When this machine last fetched them. */
+  fetchedAt: string | null;
+  /** never · cached · ok · ok (nothing provided) · signed out · "<code> (<status>)" · offline (…) · error (…) */
+  outcome: string;
+  maxTurns: number | null;
+}
+
+export const NO_KEYS: KeysStatus = { signedIn: false, host: null, provides: [], updatedAt: null, fetchedAt: null, outcome: "never", maxTurns: null };
 
 export const EMPTY_STATE: AgentState = {
   items: [],
   busy: false,
   status: "",
-  model: "sonnet",
+  model: "opus",
   answeredBy: null,
-  tier: "sonnet",
+  tier: "opus",
   lane: "gateway",
   laneSource: "local",
   ready: false,

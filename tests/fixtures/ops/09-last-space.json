@@ -1,5 +1,5 @@
 {
-  "description": "space_delete refuses to delete the last space; the active space falls back to the first one left.",
+  "description": "space_delete refuses to delete the last space; the active space falls back to the first one left; session_reconcile restores the catalog's spaces (people can't make spaces: they come from catalog/spaces.json).",
   "initial": "catalog",
   "steps": [
     {
@@ -15,6 +15,15 @@
       "op": "space_delete",
       "args": {
         "id": "manufacturing"
+      },
+      "expect": {
+        "activeSpace": "rnd"
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "rnd"
       },
       "expect": {
         "activeSpace": "deployment"
@@ -65,42 +74,31 @@
       "error": true
     },
     {
-      "op": "space_create",
-      "args": {
-        "name": "New"
-      },
+      "op": "session_reconcile",
+      "args": {},
       "expect": {
+        "activeSpace": "dodo",
         "spaces": [
           {
-            "id": "dodo"
+            "id": "procurement"
           },
           {
-            "id": "$7"
-          }
-        ]
-      }
-    },
-    {
-      "op": "space_delete",
-      "args": {
-        "id": "dodo"
-      },
-      "expect": {
-        "activeSpace": "$7",
-        "spaces": [
+            "id": "manufacturing"
+          },
           {
-            "id": "$7",
-            "name": "New"
+            "id": "rnd"
+          },
+          {
+            "id": "deployment"
+          },
+          {
+            "id": "operations"
+          },
+          {
+            "id": "dodo"
           }
         ]
       }
-    },
-    {
-      "op": "space_delete",
-      "args": {
-        "id": "$7"
-      },
-      "error": true
     }
   ]
 }

@@ -141,17 +141,17 @@
       "op": "split_set",
       "args": {
         "space": "procurement",
-        "left": "@procurement.pinned.1",
+        "left": "@procurement.pinned.0",
         "right": "$1"
       },
       "expect": {
         "spaces": {
           "procurement": {
             "split": {
-              "left": "@procurement.pinned.1",
+              "left": "@procurement.pinned.0",
               "right": "$1"
             },
-            "activeTab": "@procurement.pinned.1"
+            "activeTab": "@procurement.pinned.0"
           }
         }
       }

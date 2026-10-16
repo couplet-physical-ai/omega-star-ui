@@ -6,7 +6,7 @@
   user-select: none;
 }
 .mfg .toolbar { flex: none; flex-wrap: nowrap; }
-.mfg-icon { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.mfg-icon { width: 18px; height: 18px; color: var(--accent-text); flex: none; }
 .mfg-title { font-weight: 600; font-size: var(--fs-md); max-width: 320px; min-width: 0; flex-shrink: 1; }
 .mfg-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mfg .toolbar > .btn, .mfg .toolbar > select { flex-shrink: 0; }

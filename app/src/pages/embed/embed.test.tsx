@@ -61,7 +61,7 @@ function props(kind: string, params: Record<string, string> = {}, title = "Inter
   const tab: Tab = { id: "t-1", page: { kind, params }, title, parent: null, createdAt: "", lastSeen: "" };
   return {
     tab,
-    space: { id: "operations", name: "Continued Ops", icon: "activity", color: "green", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null },
+    space: { id: "operations", name: "Continued Ops", icon: "activity", color: "green", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
     setParams: vi.fn(),
     setTitle: vi.fn(),
     open: vi.fn(),

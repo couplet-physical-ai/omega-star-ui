@@ -3,8 +3,9 @@
 //! EMS is often `https://<ip>` with its own CA, and the keys must stay in the keychain. So the
 //! page asks Rust:
 //!
-//! * `omegastar_request {method, path, body?}` → Settings › omegastar.url + `path`, with
-//!   `Authorization: Bearer <omegastarKey>`.
+//! * `omegastar_request {method, path, body?}` → the Omegastar server in use (Settings ›
+//!   omegastar.url) + `path`, as the one Omegastar identity: `Authorization: Bearer` the sign-in's
+//!   `omegastarToken`, else the pasted `omegastarKey` (the same key omegastar.rs syncs with).
 //! * `site_ems_request {method, path, body?}` → Settings › siteEms.url + `path`, signed in either
 //!   with email + the `siteEmsPassword` secret (POST /api/v1/auth/login → `access_token`, kept in
 //!   memory until it expires or is refused) or with the `siteEmsApiKey` secret as `X-API-Key`.
@@ -23,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use omega_core::connect::{self, ConnectError, Service};
 use omega_core::settings::SiteAuth;
+use omega_data::OmegaData;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::State;
@@ -165,15 +167,18 @@ async fn send(t: &Target<'_>, body: Option<&Value>) -> Result<Reply, ConnectErro
 }
 
 fn not_configured(service: Service, what: &str) -> ConnectError {
-    ConnectError::new(0, "not_configured", format!("{} isn't set up: {what}", service.name()), "Open Settings › Connections, fill it in, and Retry. Or switch the page to demo mode.")
+    let hint = match service {
+        Service::Omegastar => "Sign in under Settings › Account (or paste a key in Settings › Connections), then Retry. Or switch the page to demo mode.",
+        _ => "Open Settings › Connections, fill it in, and Retry. Or switch the page to demo mode.",
+    };
+    ConnectError::new(0, "not_configured", format!("{} isn't set up: {what}", service.name()), hint)
 }
 
 #[tauri::command]
-pub async fn omegastar_request(core: State<'_, Arc<Core>>, conns: State<'_, Arc<Connections>>, args: RequestArgs) -> Result<Reply, ConnectError> {
-    let s = core.settings();
+pub async fn omegastar_request(core: State<'_, Arc<Core>>, os: State<'_, Arc<OmegaData>>, conns: State<'_, Arc<Connections>>, args: RequestArgs) -> Result<Reply, ConnectError> {
     let method = connect::method(&args.method)?;
-    let url = connect::join(&s.omegastar.url, &args.path)?;
-    let key = core.secret("omegastarKey").ok_or_else(|| not_configured(Service::Omegastar, "no Omegastar key"))?;
+    let url = connect::join(&os.server(), &args.path)?;
+    let key = core.omegastar_credential().ok_or_else(|| not_configured(Service::Omegastar, "nobody is signed in and no key is pasted"))?;
     let t = Target {
         service: Service::Omegastar,
         client: &conns.strict,

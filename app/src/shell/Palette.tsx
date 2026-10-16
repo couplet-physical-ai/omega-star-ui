@@ -1,9 +1,16 @@
-// The one field (Ctrl/⌘T, ⌘K): open a page, jump to any tab in any space, switch space, run a command.
+// The one field (Ctrl/⌘T, ⌘K): open a page, jump to any tab in any space, switch space, run a
+// command — or find an Omegastar record (mirror hits at once, the server's /search and /resolve
+// after a pause) and open it as an os.entity tab.
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { catalog, type Session } from "../omega";
 import { prefetchPage } from "../pages/registry";
+import { normalizeUrl } from "../pages/embed/embed";
+import { ENTITIES, words } from "../pages/entity/kinds";
+import { openRecord } from "../pages/entity/open";
+import { useRecordSearch, type RecordHit } from "../pages/entity/search";
 import { Icon } from "./Icon";
+import { SiteIcon, siteOfTab } from "./Favicon";
 import { iconForTab } from "./pageMeta";
 import { activeSpace, modKey } from "./session";
 import type { Actions, PaletteMode } from "./actions";
@@ -15,7 +22,11 @@ export interface Command {
   hint?: string;
   keys?: string;
   icon: string;
-  group: "Tabs" | "Pages" | "Apps" | "Spaces" | "Commands";
+  /** Drawn instead of `icon` (records use their kind's icon). */
+  iconNode?: ReactNode;
+  /** A real website's address: the row shows the site's own icon instead of `icon`. */
+  site?: string;
+  group: "Tabs" | "Pages" | "Apps" | "Spaces" | "Commands" | "Records";
   run(): void;
 }
 
@@ -97,9 +108,7 @@ const Row = memo(function Row({
       onMouseMove={() => onHover(i)}
       onClick={() => onRun(c)}
     >
-      <span className="pal-icon">
-        <Icon name={c.icon} size={15} />
-      </span>
+      <span className="pal-icon">{c.iconNode ?? (c.site ? <SiteIcon url={c.site} size={15} className="" /> : <Icon name={c.icon} size={15} />)}</span>
       <span className="pal-title">
         <Marked text={c.title} hits={hits} />
       </span>
@@ -111,16 +120,50 @@ const Row = memo(function Row({
 });
 
 const ORDER: Command["group"][] = ["Tabs", "Pages", "Apps", "Spaces", "Commands"];
+/** With records showing, how many other matches stay above them. */
+const ABOVE_RECORDS = 6;
+/** A substring match (score() ≥ ~700) rather than scattered letters. */
+const STRONG = 700;
+
+/** A record hit as a palette row: code, then kind and title. */
+export function recordCommand(h: RecordHit, session: Session): Command {
+  const def = ENTITIES[h.type];
+  const I = def.icon;
+  const title = h.title && h.title !== h.code ? h.title : "";
+  return {
+    id: `rec:${h.type}:${h.id}`,
+    title: h.code || def.label,
+    hint: [def.label, title, h.status ? words(h.status) : ""].filter(Boolean).join(" · "),
+    icon: "box",
+    iconNode: <I size={15} strokeWidth={1.75} aria-hidden />,
+    group: "Records",
+    run: () => void openRecord(session, h.type, h.id, h.code),
+  };
+}
+
+/** What typed text opens as a web tab: a URL when it looks like one, else a Google search. */
+export function webCommands(query: string, openWeb: (url: string) => void): { url: Command | null; search: Command } {
+  const q = query.trim();
+  const looksLikeUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(q) || (/^[^\s]+\.[a-z]{2,}(\/|$|:)/i.test(q) && !/\s/.test(q)) || /^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(q);
+  const url = looksLikeUrl ? normalizeUrl(q) : null;
+  return {
+    url: url ? { id: "web:url", title: `Open ${url}`, hint: "Web tab", icon: "globe", group: "Pages", run: () => openWeb(url) } : null,
+    search: { id: "web:search", title: `Search Google for “${q}”`, hint: "Web tab", icon: "globe", group: "Pages", run: () => openWeb(`https://www.google.com/search?q=${encodeURIComponent(q)}`) },
+  };
+}
 
 export function Palette({
   mode,
   session,
   commands,
+  openWeb,
   onClose,
 }: {
   mode: PaletteMode;
   session: Session;
   commands: Command[];
+  /** Open a website in a web tab (typed URLs and searches in the "open" mode). */
+  openWeb?(url: string): void;
   onClose(): void;
 }) {
   const [query, setQuery] = useState("");
@@ -129,19 +172,38 @@ export function Palette({
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => input.current?.focus(), []);
 
-  const results = useMemo(() => {
+  const records = useRecordSearch(query, 10);
+  const recordRows = useMemo(() => records.hits.map((h) => recordCommand(h, session)), [records.hits, session]);
+
+  const matches = useMemo(() => {
     const groupBoost = (g: Command["group"]) =>
-      mode === "open" ? ({ Pages: 30, Apps: 20, Tabs: 10, Spaces: 0, Commands: 0 })[g] : ({ Tabs: 30, Spaces: 20, Commands: 15, Pages: 5, Apps: 0 })[g];
+      mode === "open" ? ({ Pages: 30, Apps: 20, Tabs: 10, Spaces: 0, Commands: 0, Records: 0 })[g] : ({ Tabs: 30, Spaces: 20, Commands: 15, Pages: 5, Apps: 0, Records: 0 })[g];
     const scored = commands
       .map((c) => ({ c, s: score(query, `${c.title} ${c.hint ?? ""}`) }))
       .filter((x) => x.s > 0)
       .map((x) => ({ ...x, s: x.s + groupBoost(x.c.group) }));
-    if (query.trim()) return scored.sort((a, b) => b.s - a.s).slice(0, 40).map((x) => x.c);
+    if (query.trim()) {
+      const best = scored.sort((a, b) => b.s - a.s).slice(0, 40);
+      const strong = best.filter((x) => x.s >= STRONG).length;
+      const hits = best.map((x) => x.c);
+      if (mode !== "open" || !openWeb) return { list: hits, strong };
+      // Copper's field: a URL opens as a web tab (and leads, even above records); anything else can be searched.
+      const web = webCommands(query, openWeb);
+      return { list: [...(web.url ? [web.url] : []), ...hits, web.search], strong: strong + (web.url ? 1 : 0) };
+    }
     // Empty field: grouped, in a stable order, with what this mode is for first.
     const first: Command["group"][] = mode === "open" ? ["Pages", "Apps", "Tabs"] : ["Tabs", "Spaces", "Commands"];
     const groups = [...first, ...ORDER.filter((g) => !first.includes(g))];
-    return groups.flatMap((g) => scored.filter((x) => x.c.group === g).map((x) => x.c)).slice(0, 60);
-  }, [commands, query, mode]);
+    return { list: groups.flatMap((g) => scored.filter((x) => x.c.group === g).map((x) => x.c)).slice(0, 60), strong: 0 };
+  }, [commands, query, mode, openWeb]);
+
+  // An exact code (a scan) leads; then the few strong page/tab/command matches, records, the rest.
+  const results = useMemo(() => {
+    if (!recordRows.length) return matches.list;
+    const exact = records.hits[0]?.source === "exact" ? 1 : 0;
+    const above = Math.min(matches.strong, ABOVE_RECORDS);
+    return [...recordRows.slice(0, exact), ...matches.list.slice(0, above), ...recordRows.slice(exact), ...matches.list.slice(above)];
+  }, [matches, recordRows, records.hits]);
 
   useEffect(() => setSel(0), [query]);
   useEffect(() => {
@@ -166,17 +228,24 @@ export function Palette({
   );
 
   const sp = activeSpace(session);
-  let lastGroup = "";
+  const typed = !!query.trim();
+  // Empty field: a header per group. Typing: headers only once records join the list.
+  const sectionOf = (c: Command, i: number) =>
+    !typed ? (c.group === "Pages" ? `Open in ${sp.name}` : c.group)
+    : !recordRows.length ? ""
+    : c.group !== "Records" ? "Matches"
+    : i === 0 && records.hits[0]?.source === "exact" ? "Exact match" : "Records";
+  let lastSection = "";
   const rows: ReactNode[] = [];
   results.forEach((c, i) => {
-    if (c.group !== lastGroup && !query.trim()) {
+    const section = sectionOf(c, i);
+    if (section && section !== lastSection)
       rows.push(
-        <div key={`g-${c.group}`} className="pal-group">
-          {c.group === "Pages" ? `Open in ${sp.name}` : c.group}
+        <div key={`g-${i}-${section}`} className="pal-group">
+          {section}
         </div>,
       );
-      lastGroup = c.group;
-    }
+    lastSection = section;
     rows.push(<Row key={c.id} c={c} i={i} on={i === sel} query={query} onHover={setSel} onRun={run} />);
   });
 
@@ -194,7 +263,7 @@ export function Palette({
             aria-activedescendant={results.length ? `pal-${sel}` : undefined}
             spellCheck={false}
             autoComplete="off"
-            placeholder={mode === "open" ? "Open a page, an app, or a tab…" : "Jump to a tab, a space, or a command…"}
+            placeholder={mode === "open" ? "Open a page, an app, a tab, or a record…" : "Jump to a tab, a space, a command, or a record…"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -209,7 +278,7 @@ export function Palette({
           <span className="pal-mode">{mode === "open" ? `New tab in ${sp.name}` : "Jump"}</span>
         </div>
         <div className="pal-list" id="pal-list" ref={list} role="listbox">
-          {rows.length ? rows : <div className="pal-none">Nothing matches “{query}”.</div>}
+          {rows.length ? rows : <div className="pal-none">{records.searching ? "Searching records…" : `Nothing matches “${query}”.`}</div>}
         </div>
         <div className="pal-foot">
           <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
@@ -237,6 +306,7 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
         title: t.title,
         hint: s.id === sp.id ? "Switch to tab" : s.name,
         icon: iconForTab(t),
+        site: siteOfTab(t),
         group: "Tabs",
         run: () => c("tab_select", { id }),
       });
@@ -258,6 +328,7 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
       title: a.title,
       hint: a.description,
       icon: a.icon,
+      site: a.url,
       group: "Apps",
       run: () => c("tab_open", { page: { kind: "app", params: { app: a.id, url: a.url } }, space: sp.id }),
     });

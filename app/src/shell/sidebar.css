@@ -24,21 +24,70 @@
 .side-top .spacer { flex: 1; align-self: stretch; min-width: 4px; }
 
 .side-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* The tab list (pinned, bookmarks, New Tab/Easel, today) is centred vertically and grows both ways;
+   taller than the column, it scrolls from the top (the auto margins collapse to 0). */
+.side-scroll {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+}
+.side-scroll::-webkit-scrollbar { display: none; }
+.side-list { margin-block: auto; display: flex; flex-direction: column; min-height: min-content; }
 .from-right { animation: side-in-right var(--dur-3) var(--ease); }
 .from-left { animation: side-in-left var(--dur-3) var(--ease); }
 @keyframes side-in-right { from { transform: translateX(14px); opacity: 0.3; } }
 @keyframes side-in-left { from { transform: translateX(-14px); opacity: 0.3; } }
 
-/* The Spaces Manager (the foot's lower half): the active space's title above its chips. The title
-   wraps onto as many lines as it needs (two at the narrowest width): never cut short, no number
-   and no icon (the chips below carry the icons). */
-.spaces-manager { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.space-title { min-width: 0; padding: 0 4px; }
-.space-title .name {
-  display: block;
-  font-weight: 700; font-size: 14.5px; line-height: 1.3; letter-spacing: -0.01em;
-  white-space: normal; overflow-wrap: break-word; text-wrap: balance;
+/* The Spaces Manager (above the account row at the foot): a light, grainy card of compact rows,
+   each space's icon and name; names wrap rather than being cut short. The active one is lit in its
+   colour. */
+.spaces-manager {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 6px; border-radius: calc(var(--r-md) + 2px);
+  background:
+    var(--sm-grain, none),
+    color-mix(in srgb, var(--panel) 58%, transparent);
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 7%, transparent);
+  max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
 }
+:root[data-theme="dark"] .spaces-manager {
+  background: var(--sm-grain-dark, none), color-mix(in srgb, #fff 7%, transparent);
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, #fff 6%, transparent);
+}
+.spaces-manager::-webkit-scrollbar { display: none; }
+:root[data-chrome="galactic"] .spaces-manager {
+  background: var(--sm-grain-gal, none), rgba(7, 8, 10, 0.42);
+  box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  backdrop-filter: blur(22px) saturate(1.25);
+}
+:root[data-chrome="galactic"] .tab.space-row:hover { background: rgba(255, 255, 255, 0.06); }
+:root[data-chrome="galactic"] .tab.space-row.on { background: rgba(255, 255, 255, 0.11); box-shadow: none; }
+:root[data-chrome="galactic"] .tab.on:not(.space-row) { background: rgba(255, 255, 255, 0.09); box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.08); }
+:root[data-chrome="galactic"] .tab:hover:not(.on) { background: rgba(255, 255, 255, 0.05); }
+:root[data-chrome="galactic"] .field-button { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
+:root[data-chrome="galactic"] .field-button:hover { background: rgba(255, 255, 255, 0.08); }
+.tab.space-row {
+  height: auto; min-height: 22px; margin: 0; gap: 7px;
+  padding: 4px 8px 4px 11px; border-radius: var(--r-md);
+  font-size: 12px; line-height: 1.25; letter-spacing: -0.005em; font-weight: 500;
+  align-items: flex-start; color: var(--ink-2);
+}
+.tab.space-row .ti { margin-top: 1px; opacity: 0.8; }
+.tab.space-row .tt { white-space: normal; overflow-wrap: break-word; line-height: 1.25; }
+.tab.space-row:hover { background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.tab.space-row.on {
+  font-weight: 600; color: var(--ink);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 6%, transparent);
+}
+:root[data-theme="dark"] .tab.space-row:hover { background: color-mix(in srgb, #fff 6%, transparent); }
+:root[data-theme="dark"] .tab.space-row.on { background: color-mix(in srgb, #fff 12%, transparent); box-shadow: none; }
+.tab.space-row.on .ti { color: var(--space-c, var(--tint)); opacity: 1; }
+.tab.space-row.on::before {
+  content: ""; position: absolute; left: 3px; top: 5px; bottom: 5px; width: 2.5px; border-radius: 2px;
+  background: var(--space-c, var(--tint));
+}
+.tab.space-row.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 /* the one field */
 .field-button {
@@ -70,18 +119,58 @@
 }
 .tab.pin { margin-top: 1px; }
 
-/* today's tabs */
-.sidebar .today {
-  flex: 1;
+/* bookmarks: the space's pages (embeds) first, then live sites; rows like pinned, with a quiet label */
+.sidebar .bookmarks {
+  display: flex; flex-direction: column;
+  padding: 0 8px 6px;
+  margin: 0 2px;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 38vh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px 8px 10px;
-  margin: 0 2px;
-  position: relative;
+  scrollbar-width: none;
 }
-.sidebar .today::before { /* hairline between pinned and today */
+.sidebar .bookmarks::-webkit-scrollbar { display: none; }
+.side-label {
+  padding: 8px 10px 3px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink-3);
+}
+.tab.bm { margin-top: 1px; }
+.tab.bm .open-dot {
+  flex: none; width: 5px; height: 5px; border-radius: 50%; margin-right: 8px;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.tab.bm.site:not(.on):not(:hover) .ti:not(.site-icon) { opacity: 0.75; }
+/* A real website's own icon (or its monogram, ./favicon.css): its true colours at full opacity.
+   Kept out of the dimming/tinting .ti rules (opacity 0.9 on rows, 0.75 on idle site bookmarks),
+   which let the row's tinted glass show through and made favicons look washed out and off-colour. */
+.tab .ti.site-icon { opacity: 1; }
+
+/* under the hairline: Copper's quiet New Tab / New Easel rows */
+.sidebar .below-line {
+  position: relative;
+  flex: none;
+  padding: 8px 8px 0;
+  margin: 0 2px;
+}
+.sidebar .below-line::before { /* the hairline between what the space keeps and today */
   content: ""; position: absolute; left: 10px; right: 10px; top: 0;
   height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.tab.quiet { color: var(--ink-3); font-weight: 400; }
+.tab.quiet:hover { color: var(--ink); }
+.tab.quiet kbd { background: transparent; opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.tab.quiet:hover kbd { opacity: 1; }
+
+/* today's tabs (always room for a few rows, however long the bookmarks are) */
+.sidebar .today {
+  flex: none;
+  min-height: 28px; /* room to drop a tab at the end */
+  padding: 2px 8px 10px;
+  margin: 0 2px;
+  position: relative;
 }
 .tab {
   position: relative;
@@ -114,8 +203,8 @@
 }
 .split-mark::after { content: ""; position: absolute; left: 3.5px; top: -1px; bottom: -1px; width: 1.5px; background: currentColor; }
 .tab:hover .split-mark, .tab.on .split-mark { display: none; }
-.tab .ti { flex: none; opacity: 0.9; }
-.tab.on .ti { color: color-mix(in srgb, var(--tint) 75%, var(--ink)); opacity: 1; }
+.tab .ti:not(.site-icon) { flex: none; opacity: 0.9; }
+.tab.on .ti:not(.site-icon) { color: color-mix(in srgb, var(--tint) 75%, var(--ink)); opacity: 1; }
 .tab .tt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab .tx {
   width: 22px; height: 22px; flex: none; border-radius: var(--r-sm); border: 0; background: transparent;
@@ -141,44 +230,17 @@
 .tab.drop-before::before { left: 6px; right: 6px; top: -2px; height: 2px; }
 .tab.drop-after::after { left: 6px; right: 6px; bottom: -2px; height: 2px; }
 
-/* foot: the account row (with Settings), then the Spaces Manager */
+/* foot: the Spaces Manager, then the account row (with Settings) at the very bottom */
 .side-foot {
   flex: none;
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 10px 10px 14px 12px;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 8px 8px 12px 10px;
   position: relative;
 }
 .side-foot::before {
   content: ""; position: absolute; left: 10px; right: 10px; top: 0;
   height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-.chips {
-  position: relative;
-  display: flex; gap: 4px; min-width: 0;
-  overflow-x: auto; scrollbar-width: none;
-}
-.chips::-webkit-scrollbar { display: none; }
-.chip {
-  position: relative; z-index: 1;
-  width: 34px; height: 34px; flex: none; border-radius: var(--r-md); border: 0; background: transparent;
-  display: grid; place-items: center; color: var(--ink-2);
-  transition: background-color var(--dur-1) var(--ease), color var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
-}
-.chip:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.chip:active { transform: scale(0.94); }
-.chip.on, .chip.on:hover { background: transparent; color: var(--tint-ink); }
-.chip.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.chip.add { color: var(--ink-3); }
-/* the active space's swatch slides between chips */
-.chip-indicator {
-  position: absolute; left: 0; top: 0; width: 34px; height: 34px; border-radius: var(--r-md);
-  background: var(--chip-c, var(--tint));
-  transform: translateX(var(--chip-x, 0));
-  transition: transform var(--dur-3) var(--ease), background-color var(--dur-3) var(--ease);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--chip-c, var(--tint)) 40%, transparent);
-  pointer-events: none;
-}
-
 /* the right edge: drag to resize the column */
 .side-edge {
   position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 4; cursor: col-resize;

@@ -282,6 +282,8 @@ describe("Sites data (demo)", () => {
     const enrolled = rows.find((r) => r?.status === "enrolled")!;
     expect(enrolled).toMatchObject({ emsSystemId: "p3-p3-qrsim-0103", scenario: "p3-qr-sim", port: 4840, contract: "v5" });
     expect(enrolled.lastScan).toMatchObject({ lat: 30.26731, accuracy: 4.8 });
+    // The serial id joins a row to the mirror (Sites' derived Operating).
+    expect(rows.every((r) => /^[0-9a-f-]{36}$/.test(r!.serialId ?? ""))).toBe(true);
     expect(rows.find((r) => r?.status === "failed")?.lastError).toMatch(/contract v4/);
   });
 
@@ -305,7 +307,7 @@ describe("Sites data (demo)", () => {
 describe("mode", () => {
   it("is demo until everything live is set up (and never live in a browser)", () => {
     expect(effectiveMode(DEFAULT_SETTINGS)).toBe("demo");
-    expect(liveGaps(DEFAULT_SETTINGS)).toEqual(expect.arrayContaining(["the desktop app", "Omegastar key", "site-EMS URL"]));
+    expect(liveGaps(DEFAULT_SETTINGS)).toEqual(expect.arrayContaining(["the desktop app", "Omegastar sign-in or key", "site-EMS URL"]));
     const forced = { ...DEFAULT_SETTINGS, commission: { ...DEFAULT_SETTINGS.commission, mode: "live" as const } };
     expect(effectiveMode(forced)).toBe("live");
     const apiKey = { ...DEFAULT_SETTINGS, siteEms: { ...DEFAULT_SETTINGS.siteEms, auth: "apiKey" as const } };

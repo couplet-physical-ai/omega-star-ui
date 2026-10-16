@@ -182,7 +182,7 @@ describe("CanvasPage", () => {
     const { default: CanvasPage } = await import("./CanvasPage");
     const props = {
       tab: { id: "t-9", page: { kind: "canvas" }, title: "Canvas", parent: null, createdAt: "", lastSeen: "" },
-      space: { id: "dodo", name: "Dodo", icon: "bot", color: "purple" as const, lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null },
+      space: { id: "dodo", name: "Dodo", icon: "bot", color: "purple" as const, lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
       setParams: vi.fn(),
       setTitle: vi.fn(),
       open: vi.fn(),

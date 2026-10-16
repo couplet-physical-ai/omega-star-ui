@@ -21,6 +21,8 @@ pub enum Loaded {
     Ok,
     /// Read, but invariants had to be repaired.
     Repaired,
+    /// Read, and brought in line with this build's catalog (a space added, bookmarks seeded).
+    Reconciled,
     /// No file: a fresh session.
     Fresh,
     /// Unreadable: a fresh session; the old file was kept at this path.
@@ -58,8 +60,19 @@ impl Store {
         };
         match serde_json::from_slice::<Session>(&bytes) {
             Ok(mut s) if !s.spaces.is_empty() => {
-                if validate::repair(&mut s) {
+                let repaired = validate::repair(&mut s);
+                if repaired {
                     tracing::warn!("{} broke the session rules; repaired", self.path.display());
+                }
+                // The catalog is the source of spaces: add what this build has that the file
+                // lacks; a space written before bookmarks existed (no `bookmarks` key) is seeded.
+                let seed = unseeded_spaces(&bytes);
+                let before = s.clone();
+                crate::ops::reconcile(catalog, &mut s, &seed);
+                if s != before {
+                    tracing::info!("{} reconciled with the catalog (seeded: {seed:?})", self.path.display());
+                    (s, Loaded::Reconciled)
+                } else if repaired {
                     (s, Loaded::Repaired)
                 } else {
                     (s, Loaded::Ok)
@@ -85,6 +98,22 @@ impl Store {
         let bytes = serde_json::to_vec_pretty(session).map_err(io::Error::other)?;
         write_atomic(&self.path, &bytes)
     }
+}
+
+/// The ids of spaces in a stored session whose JSON has no `bookmarks` key (written before
+/// bookmarks existed): their bookmarks and pinned sites get seeded from the catalog.
+pub fn unseeded_spaces(bytes: &[u8]) -> Vec<String> {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes) else { return vec![] };
+    v.get("spaces")
+        .and_then(|s| s.as_array())
+        .map(|spaces| {
+            spaces
+                .iter()
+                .filter(|sp| sp.get("bookmarks").is_none())
+                .filter_map(|sp| sp.get("id").and_then(|i| i.as_str()).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Write `bytes` to `path` via a temp file in the same directory and a rename.
@@ -233,6 +262,48 @@ mod tests {
         let (back, how) = store.load(c);
         assert_eq!(how, Loaded::Ok);
         assert_eq!(back, s);
+    }
+
+    #[test]
+    fn old_session_is_reconciled_with_the_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::in_dir(dir.path());
+        let c = Catalog::builtin();
+        // A session from before bookmarks and the R&D space: no `bookmarks` keys, no rnd space,
+        // and a space the catalog doesn't know (one someone made when that was possible).
+        let mut v = serde_json::to_value(crate::initial_session(c)).unwrap();
+        let spaces = v["spaces"].as_array_mut().unwrap();
+        spaces.retain(|sp| sp["id"] != "rnd");
+        for sp in spaces.iter_mut() {
+            sp.as_object_mut().unwrap().remove("bookmarks");
+            sp["name"] = serde_json::Value::String(format!("My {}", sp["id"].as_str().unwrap()));
+        }
+        spaces[1]["custom"] = serde_json::json!(["name"]); // …unless the person set it themselves
+        let mut lab = spaces[0].clone();
+        lab["id"] = "s-lab".into();
+        lab["pinned"] = serde_json::json!([]);
+        lab["tabs"] = serde_json::json!([]);
+        lab["activeTab"] = serde_json::Value::Null;
+        spaces.push(lab);
+        v["activeSpace"] = "s-lab".into();
+        fs::write(store.path(), serde_json::to_vec(&v).unwrap()).unwrap();
+        let (s, how) = store.load(c);
+        assert_eq!(how, Loaded::Reconciled);
+        assert_eq!(s.spaces.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), c.spaces.iter().map(|x| x.id.as_str()).collect::<Vec<_>>());
+        // A rename made before the flag existed counts as the catalog's: the catalog name wins…
+        assert_eq!(s.spaces[0].name, "Procurement & Inventory");
+        assert_eq!(s.spaces[1].name, "My manufacturing");
+        let rnd = s.space("rnd").unwrap();
+        assert_eq!(rnd.name, "R&D");
+        assert_eq!(rnd.pinned.len(), 1 + c.pinned_sites.len());
+        assert!(rnd.pinned.len() == 1, "no site is pinned any more");
+        assert!(!rnd.bookmarks.is_empty());
+        assert!(!s.spaces[0].bookmarks.is_empty(), "seeded");
+        assert_eq!(s.active_space, "procurement");
+        assert!(crate::validate::problems(&s).is_empty());
+        // Loading what was saved changes nothing more.
+        store.save(&s).unwrap();
+        assert_eq!(store.load(c), (s, Loaded::Ok));
     }
 
     #[test]

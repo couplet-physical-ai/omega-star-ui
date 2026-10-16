@@ -1,0 +1,40 @@
+{
+  "global": {
+    "environmentUrls": {
+      "base": null,
+      "api": null,
+      "identity": null,
+      "webVault": null
+    },
+    "vaultTimeout": 15
+  },
+  "authenticatedAccounts": [
+    "0f1e2d3c-4b5a-6978-8a9b-acbdcedfe0f1"
+  ],
+  "activeUserId": "0f1e2d3c-4b5a-6978-8a9b-acbdcedfe0f1",
+  "0f1e2d3c-4b5a-6978-8a9b-acbdcedfe0f1": {
+    "profile": {
+      "userId": "0f1e2d3c-4b5a-6978-8a9b-acbdcedfe0f1",
+      "name": "Ada Example",
+      "email": "ada@example.com",
+      "kdfType": 0,
+      "kdfIterations": 600000
+    },
+    "settings": {
+      "environmentUrls": {
+        "base": "https://vault.example.com",
+        "api": null,
+        "identity": null
+      }
+    },
+    "tokens": {
+      "accessToken": "FAKE-ACCESS-TOKEN-not-real",
+      "refreshToken": "FAKE-REFRESH-TOKEN-not-real"
+    },
+    "keys": {
+      "cryptoSymmetricKey": {
+        "encrypted": "2.FAKE|FAKE|FAKE"
+      }
+    }
+  }
+}

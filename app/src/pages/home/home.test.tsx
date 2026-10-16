@@ -57,7 +57,8 @@ describe("catalog lookups", () => {
     expect(kinds).not.toContain("app");
     expect(pagesFor(catalog, "s-new").map((p) => p.kind)).toEqual(["exodyne.glance", "canvas"]);
     const all = [...pagesFor(catalog, "dodo"), ...otherPages(catalog, "dodo")];
-    expect(new Set(all.map((p) => p.kind)).size).toBe(catalog.pages.length - 2);
+    expect(kinds).not.toContain("web"); // web tabs come from bookmarks and the field, not the page list
+    expect(new Set(all.map((p) => p.kind)).size).toBe(catalog.pages.length - 3);
   });
   it("lists apps and lifecycles", () => {
     expect(appsFor(catalog, "dodo").map((a) => a.id)).toEqual(["drone-simulator", "phifactory"]);
@@ -69,7 +70,7 @@ function props(space: Partial<Space> & { id: string }, params: Record<string, st
   const tab: Tab = { id: "t-1", page: { kind: "space.home", params }, title: "Overview", parent: null, createdAt: "", lastSeen: "" };
   return {
     tab,
-    space: { name: space.id, icon: "folder", color: "orange", lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null, ...space },
+    space: { name: space.id, icon: "folder", color: "orange", lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [], ...space } as Space,
     setParams: vi.fn(),
     setTitle: vi.fn(),
     open: vi.fn(),
@@ -136,9 +137,9 @@ describe("SpaceHome", () => {
     expect(goalLink("Vehicle logistics")).toBeNull();
   });
 
-  it("shows the robots on Dodo", async () => {
+  it("shows the robots on Simulations", async () => {
     const { default: SpaceHome } = await import("./SpaceHome");
-    render(<SpaceHome {...props({ id: "dodo", name: "Dodo", color: "purple", icon: "bot" })} />);
+    render(<SpaceHome {...props({ id: "dodo", name: "Simulations", color: "purple", icon: "orbit" })} />);
     expect(screen.getByText("DEXI-5")).toBeTruthy();
     expect(screen.getByText("Unitree Go2")).toBeTruthy();
     expect(screen.getByText("dodo-sim-2")).toBeTruthy();

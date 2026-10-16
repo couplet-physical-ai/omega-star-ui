@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+# A stand-in for the 1Password CLI (`op` 2.x) for omega-vault's tests, state in $FAKE_OP_HOME.
+# One known account (user id U1, my.1password.com, me@example.com, password "op-password");
+# a service token "ops_fakeServiceToken01"; $FAKE_OP_HOME/app = "on" means the desktop app
+# approves `op signin` (no token). Every call goes to calls.log as argv + OP_* variable names.
+import json, os, sys, uuid
+
+HOME = os.environ["FAKE_OP_HOME"]
+ACCOUNT = {"url": "my.1password.com", "email": "me@example.com", "user_uuid": "U1", "account_uuid": "A1", "shorthand": "my"}
+PASSWORD = "op-password"
+SERVICE = "ops_fakeServiceToken01"
+
+
+def path(n):
+    return os.path.join(HOME, n)
+
+
+def read(n, d=""):
+    try:
+        with open(path(n)) as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return d
+
+
+def write(n, v):
+    with open(path(n), "w") as f:
+        f.write(v)
+
+
+def fail(m):
+    sys.stderr.write("[ERROR] 2026/10/15 10:00:00 " + m + "\n")
+    sys.exit(1)
+
+
+VAULTS = [{"id": "v-private", "name": "Private"}, {"id": "v-agents", "name": "Agents"}]
+
+
+def items():
+    try:
+        with open(path("items.json")) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+
+
+args = sys.argv[1:]
+with open(path("calls.log"), "a") as log:
+    log.write(json.dumps({"argv": args, "env": sorted(k for k in os.environ if k.startswith("OP_"))}) + "\n")
+
+
+def authed():
+    if os.environ.get("OP_SERVICE_ACCOUNT_TOKEN") == SERVICE:
+        return "service"
+    tok = read("session")
+    if tok and os.environ.get("OP_SESSION_U1") == tok:
+        return "password"
+    if read("app") == "on" and read("approved") == "yes":
+        return "app"
+    return None
+
+
+cmd = args[:2]
+if args[:1] == ["--version"]:
+    print("2.32.0")
+elif cmd == ["account", "list"]:
+    print(json.dumps([ACCOUNT]))
+elif args[:1] == ["signin"]:
+    if "--raw" in args and read("app") != "on":
+        if sys.stdin.readline().strip() != PASSWORD:
+            fail("Authentication: (401) Unauthorized, You aren't authorized to perform this action.")
+        tok = "tok-" + uuid.uuid4().hex
+        write("session", tok)
+        print(tok)
+    elif read("app") == "on":
+        write("approved", "yes")
+    else:
+        fail("connecting to desktop app: cannot connect to 1Password app")
+elif cmd == ["account", "add"]:
+    if os.environ.get("OP_SECRET_KEY") != "A3-FAKE" or sys.stdin.readline().strip() != PASSWORD:
+        fail("Authentication: invalid credentials")
+    tok = "tok-" + uuid.uuid4().hex
+    write("session", tok)
+    print(tok)
+elif args[:1] == ["signout"]:
+    write("session", "")
+    write("approved", "")
+else:
+    who = authed()
+    if who is None:
+        fail("You are not currently signed in. Please run `op signin --help` for instructions")
+    if args[:1] == ["whoami"]:
+        print(json.dumps({"url": ACCOUNT["url"], "email": ACCOUNT["email"], "user_uuid": "U1" if who != "service" else "S1", "account_uuid": "A1", "user_type": "SERVICE_ACCOUNT" if who == "service" else "HUMAN"}))
+    elif cmd == ["vault", "list"]:
+        if "--permission" in args and who == "service":
+            print("[]")
+        else:
+            print(json.dumps(VAULTS))
+    elif cmd == ["item", "list"]:
+        print(json.dumps([{k: v for k, v in i.items() if k != "fields"} for i in items()]))
+    elif cmd == ["item", "get"]:
+        if args[2] == "-":
+            want = {s["id"] for s in json.loads(sys.stdin.read())}
+            for i in items():
+                if i["id"] in want:
+                    print(json.dumps(i))
+        else:
+            it = next((i for i in items() if i["id"] == args[2]), None)
+            if it is None:
+                fail('"' + args[2] + '" isn\'t an item.')
+            print("654321" if "--otp" in args else json.dumps(it))
+    elif cmd == ["item", "edit"]:
+        body = json.loads(sys.stdin.read())
+        all_items = [body if i["id"] == args[2] else i for i in items()]
+        with open(path("items.json"), "w") as f:
+            json.dump(all_items, f)
+        print(json.dumps({"id": args[2]}))
+    elif cmd == ["item", "create"]:
+        body = json.loads(sys.stdin.read())
+        body["id"] = "new-" + uuid.uuid4().hex[:8]
+        vid = args[args.index("--vault") + 1]
+        body["vault"] = next(v for v in VAULTS if v["id"] == vid)
+        body["additional_information"] = next((f["value"] for f in body["fields"] if f.get("purpose") == "USERNAME"), "")
+        all_items = items() + [body]
+        with open(path("items.json"), "w") as f:
+            json.dump(all_items, f)
+        print(json.dumps(body))
+    else:
+        fail("unknown command " + " ".join(args))

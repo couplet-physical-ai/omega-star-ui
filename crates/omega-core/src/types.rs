@@ -1,4 +1,4 @@
-//! The session model. Mirrors `app/src/omega/types.ts` exactly (camelCase JSON).
+//! The session model. Mirrors `client/app/src/omega/types.ts` exactly (camelCase JSON).
 
 use std::collections::BTreeMap;
 
@@ -53,6 +53,20 @@ pub struct Tab {
     pub parent: Option<String>,
     pub created_at: String,
     pub last_seen: String,
+    /// The bookmark this tab was opened from (`bookmark_open`), so the bookmark row reuses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bookmark: Option<String>,
+}
+
+/// A saved page of a space (the Bookmarks section): our own pages first, then live sites (kind `web`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bookmark {
+    pub id: String,
+    pub title: String,
+    pub page: PageRef,
+    /// A lucide icon name; the page kind's icon when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +92,12 @@ pub struct Space {
     pub active_tab: Option<String>,
     #[serde(default)]
     pub split: Option<Split>,
+    #[serde(default)]
+    pub bookmarks: Vec<Bookmark>,
+    /// Which of name / icon / color the person set themselves (`space_update`): "name", "icon",
+    /// "color". The others follow the catalog on `session_reconcile`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom: Vec<String>,
 }
 
 impl Space {
@@ -119,6 +139,22 @@ impl Session {
 
 // catalog/*.json
 
+/// A page or site in catalog/spaces.json (a space's `bookmarks`, the `pinnedSites`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogBookmark {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<Params>,
+    /// Defaults to the page's catalog title (a site needs one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// A hint shown in the tooltip (e.g. "Needs the tunnel").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogSpace {
     pub id: String,
@@ -130,8 +166,12 @@ pub struct CatalogSpace {
     pub summary: String,
     #[serde(default)]
     pub goals: Vec<String>,
+    /// Page kinds pinned at the top of the space.
     #[serde(default)]
     pub pinned: Vec<String>,
+    /// Seeded into the space's Bookmarks section: embeds (our pages) first, then live sites.
+    #[serde(default)]
+    pub bookmarks: Vec<CatalogBookmark>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,8 +198,16 @@ pub struct CatalogApp {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Catalog {
     pub spaces: Vec<CatalogSpace>,
     pub pages: Vec<CatalogPage>,
     pub apps: Vec<CatalogApp>,
+    /// Live sites pinned in every catalog space after its pinned pages (none today).
+    #[serde(default)]
+    pub pinned_sites: Vec<CatalogBookmark>,
+    /// URLs of web tabs an earlier build pinned from `pinned_sites` (Slack, Gmail, Calendar);
+    /// `session_reconcile` unpins them.
+    #[serde(default)]
+    pub retired_pinned_sites: Vec<String>,
 }

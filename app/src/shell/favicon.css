@@ -1,0 +1,9 @@
+/* A real website's icon (./Favicon.tsx): drawn as the site made it, at full opacity, never tinted. */
+.site-icon { flex: none; opacity: 1; filter: none; mix-blend-mode: normal; }
+img.site-icon { object-fit: contain; border-radius: 3px; }
+.site-icon.favicon-wait { display: inline-block; }
+.site-icon.monogram {
+  display: inline-grid; place-items: center; border-radius: 4px;
+  font-weight: 700; line-height: 1; letter-spacing: 0; font-family: var(--font, system-ui, sans-serif);
+  user-select: none;
+}

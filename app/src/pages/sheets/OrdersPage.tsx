@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import type { PageProps } from "../types";
@@ -31,6 +31,7 @@ import {
   type Status,
 } from "./orders/model";
 import { SAMPLE_PROJECTS, SAMPLE_VENDORS, sampleOrders } from "./orders/sample";
+import { WarehouseLine } from "./live/Warehouse";
 import "./OrdersPage.css";
 
 const PILL: Record<Status, string> = {
@@ -376,15 +377,24 @@ function Detail({
         </thead>
         <tbody>
           {o.lines.map((l, i) => (
-            <tr key={i}>
-              <td>
-                <div className="mono po-part">{l.part}</div>
-                <div className="po-desc">{l.desc}</div>
-              </td>
-              <td className="po-r">{l.qty.toLocaleString("en-US")}</td>
-              <td className="po-r po-nowrap">{fmtUsd(l.unit)}</td>
-              <td className="po-r po-nowrap">{fmtUsd(lineTotal(l))}</td>
-            </tr>
+            <Fragment key={i}>
+              <tr className={l.part.trim() ? "po-has-wh" : undefined}>
+                <td>
+                  <div className="mono po-part">{l.part}</div>
+                  <div className="po-desc">{l.desc}</div>
+                </td>
+                <td className="po-r">{l.qty.toLocaleString("en-US")}</td>
+                <td className="po-r po-nowrap">{fmtUsd(l.unit)}</td>
+                <td className="po-r po-nowrap">{fmtUsd(lineTotal(l))}</td>
+              </tr>
+              {l.part.trim() && (
+                <tr className="po-wh-row">
+                  <td colSpan={4}>
+                    <WarehouseLine part={{ partNumber: l.part }} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
           ))}
         </tbody>
         <tfoot>

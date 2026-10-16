@@ -29,9 +29,6 @@
           "procurement": {
             "pinned": [
               "@procurement.pinned.0",
-              "@procurement.pinned.1",
-              "@procurement.pinned.2",
-              "@procurement.pinned.3",
               "$0"
             ],
             "tabs": [
@@ -53,9 +50,6 @@
           "procurement": {
             "pinned": [
               "@procurement.pinned.0",
-              "@procurement.pinned.1",
-              "@procurement.pinned.2",
-              "@procurement.pinned.3",
               "$0"
             ],
             "tabs": [
@@ -75,10 +69,7 @@
         "spaces": {
           "procurement": {
             "pinned": [
-              "@procurement.pinned.0",
-              "@procurement.pinned.1",
-              "@procurement.pinned.2",
-              "@procurement.pinned.3"
+              "@procurement.pinned.0"
             ],
             "tabs": [
               "$1",
@@ -91,21 +82,17 @@
     {
       "op": "tab_pin",
       "args": {
-        "id": "@procurement.pinned.1",
+        "id": "@procurement.pinned.0",
         "pinned": false
       },
       "expect": {
         "spaces": {
           "procurement": {
-            "pinned": [
-              "@procurement.pinned.0",
-              "@procurement.pinned.2",
-              "@procurement.pinned.3"
-            ],
+            "pinned": [],
             "tabs": [
               "$1",
               "$0",
-              "@procurement.pinned.1"
+              "@procurement.pinned.0"
             ],
             "activeTab": "$1"
           }

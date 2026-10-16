@@ -2,9 +2,9 @@ import { Component, Suspense, memo, useMemo, useRef, useState, type ReactNode } 
 import { X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { pages } from "../pages/registry";
+import { asset } from "../omega/platform";
 import type { PageProps } from "../pages/types";
-import { Icon } from "./Icon";
-import { iconForTab } from "./pageMeta";
+import { TabGlyph } from "./Favicon";
 import { activeSpace, modKey } from "./session";
 import type { Actions } from "./actions";
 import "./stage.css";
@@ -93,7 +93,7 @@ function EmptyStage({ space, actions }: { space: Space; actions: Actions }) {
   return (
     <div className="stage-empty">
       <div className="stage-empty-inner">
-        <img className="stage-mark" src="/brand/mark-192.png" alt="" width={44} height={44} draggable={false} />
+        <img className="stage-mark" src={asset("/brand/logo-mark.svg")} alt="" width={52} height={51} draggable={false} />
         <h2>Nothing open in {space.name}</h2>
         <p>Open one of our pages or an internal app as a tab in this space.</p>
         <button className="btn primary" onClick={() => actions.palette("open")}>
@@ -171,7 +171,7 @@ export function Stage({ session, actions }: { session: Session; actions: Actions
           >
             {split && slot && (
               <div className="pane-head">
-                <Icon name={iconForTab(tab)} size={13} />
+                <TabGlyph tab={tab} size={13} className="pane-icon" />
                 <span className="pane-title">{tab.title}</span>
                 <button className="pane-x" title={`Close the split (${modKey}\\)`} aria-label="Close the split" onClick={() => actions.call("split_set", { space: sp.id })}>
                   <X size={13} />

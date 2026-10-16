@@ -14,11 +14,14 @@ pages instead of a website. Each space is one part of the lifecycle (see
 ├─────────────────────────── Rust (app/src-tauri) ────────────────────────┤
 │  omega-core: session model, ops, persistence, catalog                   │
 │  omega-mcp:  MCP server on 127.0.0.1 for agents (same ops as the UI)    │
+│  omega-data: Omegastar sign-in, the synced mirror, cached reads, writes │
 │  tools:      allow-listed local CLIs (orb) for helper-backed pages      │
-└─────────────────────────────────────────────────────────────────────────┘
+└──────────────────────────────────┬──────────────────────────────────────┘
+                                   │ HTTPS (HTTP/2, zstd): OAuth, /api/v1, /sync
+                     Omegastar (https://omegastar.exowatt.com)
 ```
 
-Rust owns the state. The UI renders the session it is given and asks for changes; it never
+Rust keeps the state. The UI renders the session it is given and asks for changes; it never
 edits the session itself. The MCP server applies the same ops, so an agent opening a tab and
 a person pressing Ctrl+T go through one code path, and the window follows either.
 
@@ -39,8 +42,12 @@ Stored as `session.json` in the app data directory, written atomically after eac
       "icon": "sun",             // a lucide icon name
       "color": "orange",         // one of: orange amber green blue purple pink slate red
       "lifecycle": "02",         // or null
-      "pinned": ["t-…"],         // tab ids, in order (kept across days)
-      "tabs":   ["t-…"],         // today's tabs, in order
+      "pinned": ["t-…"],         // tab ids, in order (kept across days): Overview, then any page the person pinned
+      "bookmarks": [             // the Bookmarks section: the space's pages (embeds), then live sites
+        { "id": "b-…", "title": "Inventory", "page": { "kind": "inventory.sheet", "params": {} } },
+        { "id": "b-…", "title": "Zip", "page": { "kind": "web", "params": { "url": "https://exowatt.zip.com/home" } }, "icon": "globe" }
+      ],
+      "tabs":   ["t-…"],         // today's tabs, in order (archived after Settings › Tabs › archiveAfter)
       "activeTab": "t-…",        // or null
       "split": null              // or { "left": "t-…", "right": "t-…" }
     }
@@ -52,7 +59,8 @@ Stored as `session.json` in the app data directory, written atomically after eac
       "title": "CAD viewer",
       "parent": null,            // the tab it was opened from (trails), or null
       "createdAt": "2026-10-14T20:00:00Z",
-      "lastSeen": "2026-10-14T20:05:00Z"
+      "lastSeen": "2026-10-14T20:05:00Z",
+      "bookmark": "b-…"          // only on a tab opened from a bookmark (one tab per bookmark)
     }
   },
   "closed": [ /* up to 25 recently closed tabs, newest first: {tab, space, pinned, index} */ ]
@@ -61,8 +69,22 @@ Stored as `session.json` in the app data directory, written atomically after eac
 
 Rules omega-core enforces: a tab id lives in exactly one space's `pinned` or `tabs`;
 `activeTab` is a tab of that space or null; `split` names two different tabs of that space;
-`page.kind` is in `catalog/pages.json`. Unknown kinds load (a newer build wrote them) but
-render as a "can't open" page.
+`page.kind` is in `catalog/pages.json`; bookmark ids are unique and a tab's `bookmark` names one.
+Unknown kinds load (a newer build wrote them) but render as a "can't open" page.
+
+**Spaces come from the catalog.** `catalog/spaces.json` is the only source of spaces: nobody makes
+or deletes one in the app (no `space_create`; `space_delete` exists for the store and tests only
+and isn't offered in the UI or over MCP), renaming and recolouring are allowed. On load the store
+reconciles the saved session with this build's catalog (`session_reconcile`): a catalog space the
+session lacks is added where the catalog puts it (its pinned pages, its bookmarks); a space no longer in the catalog is folded into the first space (its tabs become
+today's tabs there, its bookmarks follow) rather than lost; a space saved before bookmarks existed
+(no `bookmarks` key) is seeded; and the pinned web tabs on the catalog's `retiredPinnedSites` URLs (Slack, Gmail and Calendar, which older builds pinned in every space) are removed from every space, by exact URL, so a site the person pinned themselves stays. So adding a space to `spaces.json` in a release shows it to
+everyone, with their own tabs and names untouched.
+
+**Web tabs** (kind `web`, `params.url`, plus `favicon` and `icon` as the page and the catalog
+supply them) are live websites in native child webviews; see docs/agents.md › Web tabs. In a plain
+browser the page falls back to an iframe. **Easels** are canvas tabs with their own document
+(`params.doc`); see Easels below.
 
 ## Ops (Tauri commands, same names as MCP tools minus the `omega_` prefix)
 
@@ -87,6 +109,16 @@ made by agents.
 | `space_delete` | `{id, keepTabsIn?}` | refuses to delete the last space |
 | `split_set` | `{space, left, right}` / `{space}` with no left/right to clear | |
 | `layout_set` | `{layout?, sidebarHidden?}` | |
+| `bookmark_add` | `{space?, page, title?, icon?, index?}` | saves a page or site in the space's Bookmarks (title defaults to the catalog title, or a site's host) |
+| `bookmark_remove` | `{space, id}` | removes it; a tab opened from it stays as an ordinary tab |
+| `bookmark_move` | `{space, id, index}` | reorders (index clamped) |
+| `bookmark_open` | `{id, space?, activate?=true}` | shows the tab opened from it, or opens one (today's tabs, `tab.bookmark` set) |
+| `session_sweep` | `{maxAgeHours, now?}` | Copper's Today archive: closes today's tabs not seen for that long (never pinned, never what's on screen); `now` RFC 3339 for tests |
+| `session_reconcile` | `{seed?}` | brings the session in line with the catalog's spaces (run by the store on load; not over MCP) |
+| `space_delete` | `{id, keepTabsIn?}` | kept for the store and tests; not in the UI or over MCP |
+
+`tab_select` also stamps `lastSeen` on the tab it replaces, so the archive counts from when you
+looked away. There is no `space_create` (see "Spaces come from the catalog").
 
 Page-specific Rust commands (not session ops):
 
@@ -96,9 +128,50 @@ Page-specific Rust commands (not session ops):
 | `file_read` | `{path}` | bytes as base64, for pages that open local files the user picked |
 | `file_write` | `{path, base64}` | |
 | `mcp_info` | – | `{url, token}` so Settings can show how to connect an agent |
+| `webtab_place` / `webtab_hide` / `webtab_close` / `webtab_nav` / `webtab_cover` / `webtab_status` / `webtab_op` / `webtab_script_set` | see `app/src-tauri/src/webtabs.rs` | the native child webview behind a web tab: where it is, its sleep, navigation, and running a page op inside it |
 | `omegastar_request` | `{method, path, body?}` | a call to Omegastar (see Connections) |
 | `site_ems_request` | `{method, path, body?}` | a call to the configured site's EMS (see Connections) |
 | `connections_reset` | – | forgets the cached site-EMS login |
+
+## Omegastar (the shared backend)
+
+Business data (parts, inventory, lots, serials, work orders, faults, people) lives in
+Omegastar, one server for everyone. `crates/omega-data` signs in from inside the app (OAuth 2.1
+with a loopback redirect; the key goes to the keychain as `omegastarToken`), or uses a key pasted
+in Settings › Connections (`omegastarKey`) when nobody has signed in: one identity, two ways in,
+and every Rust path that calls Omegastar takes the sign-in first, then the key. It keeps a local
+mirror of the types pages render, loaded from disk at start (about 20 ms for 50k rows) and kept
+live by a long-poll on `/sync/changes`. Everything else comes from `os_query`, a
+stale-while-revalidate cache that deltas invalidate. Rust keeps this state too: the window
+reads it and asks for writes.
+
+| Command | Args | Does |
+|---|---|---|
+| `os_status` | – | `OsStatus` (signed in, account, online, seq, counts, error) |
+| `os_sign_in` | – | browser sign-in; resolves when the browser comes back |
+| `os_sign_in_key` | `{key}` | sign in with a pasted `os_…` key |
+| `os_sign_out` | – | revoke the app's key, forget it, wipe the mirror |
+| `os_mirror` | – | `{seq, mirror, entities: {type: [rows]}}` as pre-built JSON |
+| `os_query` | `{path, query?, maxAgeMs?}` | cached `GET /api/v1{path}` |
+| `os_write` | `{method, path, body?, idempotencyKey?, agent?}` | a write with an `Idempotency-Key` |
+| `os_sync_now` | – | poll now |
+| `os_sign_in_cancel` | – | abort a pending browser sign-in |
+| `os_clear_cache` | – | drop the query cache and the mirror (memory + disk), re-sync |
+
+Events: `os_status`, `os_delta` `{seq, upserts, removed, touched}`, `os_reset` `{}` (re-read
+`os_mirror`). MCP: `omegastar_query`, `omegastar_status`. In the `omegastar` settings block
+(`{url, clientId, account}`) only `url` can be set (Settings › Connections); moving it to another
+server signs out and forgets the client id, and `clientId`/`account` are written by signing in
+and out. `OMEGA_STAR_SERVER_URL` overrides the server. A failed `os_*` command rejects with
+`{status, code, message, hint}`, which the window keeps as an `OsError`. The whole contract,
+sign-in flow, cache files and troubleshooting are in [omegastar.md](omegastar.md).
+
+**The app gate** (`app/src/shell/AppGate.tsx`, around `<App/>` in `main.tsx`): nothing of the
+app renders until Omegastar's Exowatt SSO sign-in is in (`via` `oauth_key`, an `@exowatt.com`
+email; in the browser dev build, the dev proxy's key). Until then the window shows only the
+sign-in card; another domain or a pasted `omegastarKey` gets "Use your Exowatt account" with
+Sign out. There is no skip and no sample data. Signing out, or a 401 from Omegastar (also from
+the model-key fetch in [agents.md](agents.md)), brings the gate back.
 
 ## The bridge (`app/src/omega`)
 
@@ -115,7 +188,7 @@ const tab = omega.tab;                              // in a page: its own tab (v
 In a plain browser (`npm run dev:web`, or a page deployed to `*.apps.exowatt.com`) the bridge
 falls back to an in-page implementation of the same ops kept in `localStorage`, so the whole
 shell and every page run without Tauri. `tool_run` and file access report "needs the desktop
-app" there.
+app" there. The production web app at `omegastar.exowatt.com/app/` is described in [`web.md`](web.md).
 
 ## Pages
 
@@ -136,18 +209,36 @@ the page's own storage (`app/src/omega/store.ts`, a keyed blob store: IndexedDB 
 files under the app data dir later); `params` holds only small things like a file path or a
 camera.
 
+## Easels (canvas documents) and their storage
+
+A canvas tab shows one document: `params.doc` (an easel made with New Easel / `omega_easel_new`,
+`c-…`) or, for tabs from before, the tab's own id. Documents and the easel registry (`{id, name,
+createdAt, updatedAt}`) live in the page store on this machine behind
+`app/src/pages/canvas/storage.ts` (`CanvasStorage`: `list`, `ensure`, `rename`, `remove`, `load`,
+`save`; `LocalCanvasStorage` over `omega/store.ts`, keys `canvas/<doc>` and `canvas/registry`).
+Closing an easel's tab keeps the document; `easel_delete` forgets it. Today's easels are archived
+with the other today tabs (the document stays and can be reopened from the reopen list or listed
+with `easel_list`).
+
+Collin wants easels "powered by the new AWS Omega Star cloud" (Felipe's hosted Omegastar,
+`crates/omega-data`). Nothing calls it yet: a backend implementing `CanvasStorage` and installed
+with `setCanvasStorage` would need, on Omegastar, what Copper Cloud offers canvases —
+`GET /v1/canvases` (the registry), `POST /v1/canvases {name}`, `PATCH /v1/canvases/:id {name}`,
+`DELETE /v1/canvases/:id`, a document read/write (`GET`/`PUT /v1/canvases/:id/doc`: the Yjs snapshot
+plus updates, as `CanvasDoc`), and for live collaboration a y-websocket relay at
+`/v1/canvases/:id/ws` — the registry and document calls are enough for sync-on-open/close.
+
 ## Connections (Omegastar and a site's EMS)
 
-The Deployment space's Commission and Sites pages talk to two outside services (Inventory reads and
-counts Omegastar's stock the same way). The webview can't
+The Deployment space's Commission and Sites pages talk to two outside services. The webview can't
 call them itself (Omegastar sends no CORS headers, a site EMS is often `https://<ip>` with its own
 certificate, and keys stay in the keychain), so Rust carries the calls
 (`app/src-tauri/src/connections.rs`, pure helpers in `crates/omega-core/src/connect.rs`):
 
-| | Omegastar (system of record) | Site EMS (site-controller) |
+| | Omegastar | Site EMS (site-controller) |
 |---|---|---|
-| Settings | `omegastar.url` (default `https://omegastar.exowatt.com`) | `siteEms.url` (e.g. `https://203.0.113.17/site-api`), `siteEms.auth`, `siteEms.email`, `siteEms.acceptSelfSigned` |
-| Secret | `omegastarKey`, sent as `Authorization: Bearer` | `siteEmsPassword` (login), or `siteEmsApiKey` (`exwk_…`) as `X-API-Key` |
+| Settings | `omegastar.url` (default `https://omegastar.exowatt.com`, the same URL the data client uses) | `siteEms.url` (e.g. `https://203.0.113.17/site-api`), `siteEms.auth`, `siteEms.email`, `siteEms.acceptSelfSigned` |
+| Secret | the sign-in (`omegastarToken`), else the pasted `omegastarKey`, sent as `Authorization: Bearer` | `siteEmsPassword` (login), or `siteEmsApiKey` (`exwk_…`) as `X-API-Key` |
 | Login | – | `POST /api/v1/auth/login {email, password}` → `access_token`, cached in memory until `expires_at` (30 min if absent), signed in again once on a 401 |
 
 - Paths must start with `/api/v1/`. Methods are GET, POST, PUT, PATCH and DELETE.
@@ -167,7 +258,7 @@ certificate, and keys stay in the keychain), so Rust carries the calls
 - In the browser fallback these calls fail with `needs_desktop`; the pages then run in demo mode.
 
 `commission.mode` is `auto | demo | live`. Auto means live once the desktop app has both URLs and
-keys, otherwise demo. `commission.operator` is shown for the scan; Omegastar records the key's
+credentials (for Omegastar, the sign-in or a key), otherwise demo. `commission.operator` is shown for the scan; Omegastar records the key's
 actor as the operator. `commission.gps {lat, lon}` is the default position for desktops without
 location services.
 
@@ -216,38 +307,48 @@ one path: clean, already enrolled, a timeout that a Retry clears, a 409 `endpoin
 a PLC slow to come online (online on the second check), wrong site, and unknown. Its state lives in localStorage
 `omega.commission.demo.v1`, and the page wears a Demo badge.
 
-### Inventory (`app/src/pages/sheets/inventory/`)
+### Procurement pages (`app/src/pages/sheets/`)
 
-**`inventory.sheet`** reads Omegastar once Settings › Connections has its URL and key
-(`omegastar.ts`; `commission.mode` applies the same way: demo keeps the sample, live forces
-Omegastar). Without them, or in a browser, it shows the generated sample (`data.ts`) with its
-"Sample data" pill; live it wears "Live · Omegastar <host>".
+Inventory and Inbound & receiving render the Omegastar mirror (`omega/data`): they open from
+memory, follow `os_delta` live, and write through `os_write` with optimistic rows that show as
+pending (`usePending`) until Omegastar answers. Neither has a sample mode; signed out, the
+sign-in card stands in.
 
-| Reads (all paged by `next_cursor`, 200 a page) | Used for |
-|---|---|
-| `GET /api/v1/stock-levels` (non-zero) | one row per part, location and lot; a serialized part's units at one location share a row |
-| `GET /api/v1/parts` | part no., name (Description), `part_class` (category), `attrs.uom`, `attrs.reorder_point`; a part with a reorder point and no stock gets an Out row |
-| `GET /api/v1/locations` | bin = the location's code, warehouse = the top of its parent chain |
-| `GET /api/v1/lots` | lot code and status (shown when not `received`) |
-| `GET /api/v1/scans` (newest 1,000) | RFID last seen: the lot's (or serials') newest scan, by `meta.agent`, else the agent's name |
-| `GET /api/v1/agents` | names for scans without `meta.agent` |
+**`inventory.sheet`** (`InventoryPage.tsx`, `inventory/`) joins `parts`, `stock_levels` and
+`locations` from the mirror, by part or by part × location (a warehouse covers its bins).
 
-- Reserved is — (Omegastar has no reservations), so Available = On hand. Status compares the
-  part's total across locations with its reorder point.
-- Search, filters and sort run in the page over the whole set (the API has no search for stock).
-- **Editing On hand records a count**: the page reads the lot's level at that location now
-  (`GET /stock-levels?lot_id&location_id`), then posts `POST /api/v1/stock-moves {id: <UUIDv7>,
-  kind: "adjust", lot_id, qty: |difference|, to_location_id (more) | from_location_id (fewer),
-  reference: "cycle-count · Omega Star Inventory: counted N, was M"}`, the same shape Omegastar's
-  own demo uses for a cycle count. The stock never gets a number written over it.
-- Serialized rows and Out rows without stock are read-only (each unit moves on its own; stock
-  arrives with a receive move). Import is off live; Export adds a Lot column.
-- A failed read shows the error's message, code and hint with Retry and Settings › Connections.
-- The page and its tools share one in-memory copy, so a tool's count shows on an open page.
+- Status compares the part's total with `attrs.reorder_point` (Low at or under it, Out at 0).
+- A count is an `adjust` stock move for the difference from Omegastar's quantity now:
+  `recordCount` reads the level fresh (`GET /stock-levels?part_id&location_id&lot_id|serial_id`,
+  `maxAgeMs: 0`), then posts `POST /stock-moves {id: <UUIDv7>, kind: "adjust", qty: |difference|,
+  to_location_id (more) | from_location_id (fewer)}`. Equal is no move; nothing is written over.
+- The reorder point is `PATCH /parts/{id} {attrs}`. Attrs are replaced whole, so
+  `setReorderPoint` reads the part fresh and keeps the other attrs and the value's type.
+- Count import (`.xlsx`/`.csv`) previews the adjust moves, then records them in order.
+- The part panel shows stock by lot or serial, the latest scans (`GET /scans`) and InvenTree's
+  live view (`GET /parts/{id}/inventree`) in a separate, read-only panel.
+- The toolbar wears "Live · Omegastar <host>" and a refresh (`os_sync_now`). A failed sync
+  shows the error card (message, status · code, hint, Retry and Settings) over the last good rows.
+
+**`procurement.orders`** (Purchase orders, `OrdersPage.tsx`, `orders/`) keeps local purchase
+requests per tab (Omegastar has no purchasing area yet). **`procurement.inbound`** (Inbound &
+receiving, `InboundPage.tsx`, `inbound/`) lists Omegastar lots by NetSuite PO reference with
+Receive / Release / Quarantine through the lot endpoints.
+
+Both show each part line's **InvenTree (warehouse)** group, read-only (`live/inventree.ts`,
+`live/Warehouse.tsx`): InvenTree's on hand, supplier · SKU · MPN and an "Open in InvenTree" link.
+
+- A lot's part: `GET /parts/{id}/inventree`. A bare part number (a local request line):
+  `GET /integrations/inventree/parts?q=` for the exact IPN, then its `in_stock`, or
+  `GET /integrations/inventree/stock?part_id=&limit=200&offset=` summed over `next_offset`.
+- Read only for rows on screen (the tables are virtualized), at most 4 at once, kept for the
+  session. A 503 `integration_not_configured` turns the group off for the session; a 502/504
+  `integration_upstream` shows "InvenTree unavailable" and asks again after a minute. Neither
+  blocks the page.
 
 ### At a glance (`app/src/pages/glance/`)
 
-**`exodyne.glance`** is pinned first in every space, so a space opens on it. It reads Omegastar once
+**`exodyne.glance`** is a bookmark in every space. It reads Omegastar once
 Settings › Connections has it (as Inventory does), else a capture of the devbox server (`demo.ts`,
 times read from the capture). Nothing has a route of its own; it is summed up in the page.
 
@@ -340,47 +441,44 @@ and key (`commission.mode` applies as for Inventory). It opens on the site of th
 - Demo mode (`demo.ts`) answers the same GETs from `fixtures/omegastar-local.json`, a capture of the
   devbox server's two simulated sites (≤ 60 runs each), wearing a Demo badge.
 
-### O&M board, live (`app/src/pages/ops/live.ts`, `LiveBoard.tsx`)
-
-**`ops.board`** shows Omegastar's open work once Settings › Connections has its URL and key (as for
-Inventory); otherwise, and in a browser, it keeps the tab's own board with its sample seed.
-
-| Reads | Cards |
-|---|---|
-| `GET /api/v1/faults?status=open` / `acknowledged` / `closed` (closed: the newest page) | a fault: title, site code, functional location code (`GET /functional-locations/{id}`), source (EMS, robot, sim, person, test), severity, code, scenario, opened/closed |
-| `GET /api/v1/work-orders` | a work order: number and notes, opened/finished |
-| `GET /api/v1/sites` | site codes and names |
-
-- Three columns: Needs attention (open and acknowledged faults, work orders not started), In progress,
-  and Done (closed or finished in the last 24 h, folded to a count). Open work sorts by severity, then
-  age. The page's one sentence counts them.
-- Cards lead with a plain title ("Build P3-SIM-0006" for a simulated build) and a source icon (robot,
-  EMS, simulation, person, work order), the code under it; simulated work wears a small "sim" tag
-  (the scenario in its tooltip), and more than three simulated builds in a column fold into one card.
-- A card moves only along its lifecycle, through its action route: a fault is acknowledged
-  (`POST /faults/{id}/acknowledge`) or closed (`/close`); a work order is started (`/work-orders/{id}/start`)
-  or completed (`/complete`). The buttons on the card and `ops_move` do the same; `ops_add` and
-  `ops_update` refuse while the board is live.
-
 ## The sidebar's foot: the account row and the Spaces Manager
 
-The foot of the sidebar (`app/src/shell/Sidebar.tsx`) has two parts. On top, the **account row**
-(`app/src/shell/account/`): the signed-in person's round picture (or initials on the space's
-colour) and name, with their email in the tooltip and a menu (name/email, Open Bingo profile, Sign
-out); signed out, a "Sign in with Google" button. The Settings gear sits at the row's far right.
+The sidebar's body (`app/src/shell/Sidebar.tsx`), top to bottom: the field (⌘T), **pinned** rows
+(the space's Overview, then whatever the person pinned; the catalog's `pinnedSites` is empty, and its `retiredPinnedSites` makes `session_reconcile` unpin the Slack, Gmail and Calendar tabs older builds seeded), **Bookmarks** (the space's own
+pages, then at least five live sites, seeded from `catalog/spaces.json`; drag to reorder, drop a tab
+to save it, right-click for the menu), the hairline, Copper's **New Tab** (opens the field) and
+**New Easel** rows, then **today's tabs** (trails nest). The foot of the sidebar has two parts. On top, the **account row**
+(`app/src/shell/account/`): the person signed in to **Omegastar** (the app's one identity, see
+"Account" below): a round picture (or initials on the space's colour) carrying Omegastar's sync dot
+(green live, amber offline, grey signed out) and their name, with email and sync state in the
+tooltip, and a menu (name/email/sync, Open Bingo profile, Account settings, Sign out of
+Omegastar). Signed out of Omegastar (the app gate normally prevents it) it shows Omegastar's own
+**Sign in with Google**. The Settings gear sits at the row's far right. In row layout the same
+person and dot are the top bar's account pill, which opens the same menu.
 Below it, the **Spaces Manager** (`.spaces-manager`): the active space's title — just the title,
 wrapping rather than cut short, no lifecycle number and no icon — above the space chips (the chips
 carry the icons). Lifecycle numbers ("01"…"04") are kept in the data (`lifecycle`, for tools) but
 are never drawn: the home rail and hero tile show the space's icon, eyebrows its short name.
 
-## Account (Bingo)
+## Account (Omegastar), and the picture from Bingo
 
-Who is signed in comes from **Bingo**, Exowatt's people directory
-(`https://bingo.apps.exowatt.com`, docs at `bingo.docs.exowatt.com`), behind the platform's Google
-SSO. `crates/omega-account` holds the logic (Bingo client, `account.json` profile, picture cache,
-MCP tools); `app/src-tauri/src/account.rs` holds the windows.
+There is one account: **Omegastar's** Exowatt Google SSO (`crates/omega-data`, `os_*` commands,
+`useOsStatus`; `docs/omegastar-ui.md` at the repo root), which is also the app's gate.
+`app/src/shell/account/identity.ts` (`useIdentity`) is what the account row, the top-bar pill and
+Settings › Account show: name and email from Omegastar (the name from the mirrored `people` row).
+Omegastar copies Bingo's people **without pictures**, so the picture comes from **Bingo**,
+Exowatt's people directory (`https://bingo.apps.exowatt.com`, docs at `bingo.docs.exowatt.com`),
+and only when Bingo is connected on this computer **for the same email**; otherwise initials.
+"Open Bingo profile" goes to `/people/<id>` (the connected Bingo profile, else the people row's
+`bingo_id`), else Bingo's directory searched by email (`/?q=<email>`).
 
-- **Sign in**: "Sign in to Bingo" (window `bingo-signin`, 480×640, desktop Safari user agent so
+Connecting Bingo is optional and lives in Settings › Account as one line, **Profile picture from
+Bingo** (Connect Bingo / Check now / Disconnect; desktop only, hidden in the web build). It is
+never a sign-in to Omega Star. `crates/omega-account` holds the logic (Bingo client,
+`account.json` profile, picture cache, MCP tools); `app/src-tauri/src/account.rs` holds the
+windows.
+
+- **Connect**: "Sign in to Bingo" (window `bingo-signin`, 480×640, desktop Safari user agent so
   Google allows OAuth) opens Bingo's own page. After SSO, a script run on each Bingo page load reads
   `GET /api/v1/me` with the page's session and mints a read key "Omega Star · <hostname>"
   (`POST /api/v1/api-keys {name, scopes: ["read"]}`), then hands it to Rust with
@@ -400,21 +498,25 @@ MCP tools); `app/src-tauri/src/account.rs` holds the windows.
   hidden window with no Tauri access sends the DELETE with the SSO session; if the key still works
   afterwards the person is told to revoke it under Bingo › Keys.
 - Window side: `account_status`, `account_sign_in`, `account_sign_out`, `account_refresh` and the
-  `account` event; Settings › Account (first in the rail). In a plain browser the row shows a
-  disabled "Sign in (desktop app)"; `?account=fake` (`&picture=0` for initials) fakes a signed-in
-  person for screenshots.
+  `account` event; the line in Settings › Account. In a plain browser Connect is disabled;
+  `?account=fake` (`&picture=0` for no picture, `&email=` to match the Omegastar account) fakes a
+  connected Bingo for screenshots.
 
 ## MCP server
 
 `omega-mcp` serves MCP over streamable HTTP on `127.0.0.1:4124/mcp` (Copper uses 4123), with a
 bearer token generated on first launch and kept in the app data dir (0600). Tools:
-`omega_session`, `omega_catalog`, and one `omega_<op>` per session op above. Every call is
-logged with the agent's `reason` argument, as in Copper.
+`omega_session`, `omega_catalog`, and one `omega_<op>` per session op above, plus
+`omegastar_query` and `omegastar_status` (read-only Omegastar, as the signed-in person).
+Every call is logged with the agent's `reason` argument, as in Copper.
 
 ## Why these choices
 
 - **Tauri v2, Rust core:** see the README. The engine differs per OS (WebView2 on Windows,
   WKWebView on macOS), so pages stick to WebGL2 and standard web APIs and are checked on both.
+- **A mirror, not request-per-render:** pages render Omegastar data from memory, so a tab
+  opens instantly and works offline. The mirror is the server's row JSON, kept verbatim, so
+  `os_mirror` and `os_delta` are copies rather than re-serialisation. See [omegastar.md](omegastar.md).
 - **React for pages:** the internal-apps template is React 19 + Vite, so a page can also ship
   as a `*.apps.exowatt.com` app.
 - **Canvas** is Copper's own `canvas.html` (MIT), hosted the way Copper hosts it.

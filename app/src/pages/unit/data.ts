@@ -5,7 +5,7 @@
 
 import { devSimEvents, devSimUnits, emsRequest, reachableEmsSites, type Reply } from "../../omega/connect";
 import { readSite, type Site } from "../commission/contract";
-import { listPages, omegastarCall, type Call } from "../sheets/inventory/omegastar";
+import { listPages, omegastarCall, type Call } from "../../omega/osRest";
 import { CLASS_LABEL } from "../wiring/data";
 import { nameOf } from "../wiring/graph";
 import type { RawConnection, RawFl } from "../wiring/data";
@@ -283,7 +283,45 @@ export interface LogResult {
 const by = (agents: Map<string, string>, id: string | null | undefined) => (id ? (agents.get(id) ?? "an agent") : null);
 
 /** Omega Star's side: serial history, faults, commissioning checklist, scans and measurements. */
+/** One serial history row (GET /serials/{id}/history, what the serial page's timeline reads). */
+export interface HistoryRow {
+  at: string;
+  kind: string;
+  title: string;
+  ref: { kind: string; id: string; code: string; title: string };
+  agent_id?: string | null;
+  key_id?: string | null;
+}
+
+/** The serial's history as log lines, so this log tells the same story as its record's timeline. */
+export function historyLines(rows: HistoryRow[], agents: Map<string, string>): LogLine[] {
+  return rows.map((h) => {
+    const sev = /^(critical|major|minor|info)\b/i.exec(h.title)?.[1];
+    return {
+      id: `hist:${h.kind}:${h.key_id ?? h.ref.id}:${h.at}`,
+      at: h.at,
+      source: "omegastar",
+      text: h.title ? h.title[0].toUpperCase() + h.title.slice(1) : h.kind.replace(/_/g, " "),
+      level: h.kind === "fault" || h.kind === "ncr" ? levelOf(sev) : "info",
+      by: by(agents, h.agent_id),
+    };
+  });
+}
+
+/**
+ * Omega Star's side: the serial's history (the serial page's timeline: builds, moves, installs,
+ * commissioning, faults), plus wiring faults on its slot. A server without /history gets the rows
+ * read one by one instead (serial audit, faults, scans, measurements, commissioning checklist).
+ */
 export async function omegastarLog(call: Call, u: UnitRecord): Promise<LogLine[]> {
+  const hist = await listPages<HistoryRow>(call, `/api/v1/serials/${encodeURIComponent(u.serial.id)}/history`, {}, 3).catch(() => null);
+  if (!hist) return legacyLog(call, u);
+  const site = u.slot && u.site ? await orNull(call("GET", `/api/v1/faults?site_id=${encodeURIComponent(u.site.id)}&limit=200`)) : null;
+  const flFaults = items<FaultRow>(site).filter((f) => f.functional_location_id === u.slot?.id && f.scenario?.startsWith("wiring"));
+  return [...historyLines(hist.items, u.agents), ...flFaults.flatMap((f) => faultLines(f, "wiring", u.agents))];
+}
+
+async function legacyLog(call: Call, u: UnitRecord): Promise<LogLine[]> {
   const sid = encodeURIComponent(u.serial.id);
   const [audit, faults, scans, meas, siteFaults] = await Promise.all([
     orNull(call("GET", `/api/v1/audit?entity_id=${sid}&limit=200`)),

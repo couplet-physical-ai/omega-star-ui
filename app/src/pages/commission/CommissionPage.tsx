@@ -6,6 +6,7 @@ import {
   AlertTriangle, BookOpen, Camera, Check, ChevronRight, Copy, ExternalLink, Loader2, QrCode, RotateCcw, ScanQrCode, Settings2, X,
 } from "lucide-react";
 import { isDesktop } from "../../omega";
+import { useUnitState } from "../../omega/data/operating";
 import { useSettings } from "../../shell/agent/store";
 import type { PageProps } from "../types";
 import { CameraPanel } from "./CameraPanel";
@@ -412,8 +413,11 @@ function ResultCard({ run, busy, live, onNew }: { run: Run; busy: boolean; live:
   const prov = run.resolved?.provisioning.omegastar_provisioning_id ?? null;
   const commissioning = run.linked?.commissioningId ?? run.scanned?.commissioning.omegastar_commissioning_id ?? null;
   const emsSite = run.result?.ems_site_id ?? run.resolved?.deployment.ems_site_id ?? null;
+  // Live and done: once the mirror shows the unit installed, commissioned, EMS-ONLINE and linked, it is operating (OS 2.6).
+  const serialId = run.resolved?.unit.omegastar_serial_id ?? run.scanned?.unit.omegastar_serial_id ?? null;
+  const operating = useUnitState(live && o === "done" ? serialId : null).state === "operating";
   const pill =
-    o === "done" ? <span className="pill ok">Commissioned</span>
+    o === "done" ? <span className="pill ok">{operating ? "Operating · EMS online" : "Commissioned"}</span>
     : o === "warn" ? (
       open.length ? <span className="pill warn">Enrolled · {open.map((c) => c.code).join(", ")} open</span> : <span className="pill warn">Commissioned, with notes</span>
     )

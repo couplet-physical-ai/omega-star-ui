@@ -1,15 +1,72 @@
-import { defineConfig } from "vite";
+import { execFileSync } from "node:child_process";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { devProxy } from "./devProxy";
+import { sceneEvidenceProxy } from "./sceneEvidenceProxy.ts";
 
-// Tauri serves the built files; `npm run dev` is what `tauri dev` points at.
-export default defineConfig({
-  // devProxy is inert unless OMEGA_DEV_PROXY=1 (dev server only; see devProxy.ts and the README).
-  plugins: [react(), devProxy()],
-  clearScreen: false,
-  server: { fs: { allow: [".."] } },
-  envPrefix: ["VITE_", "TAURI_ENV_"],
-  build: { target: "es2022", outDir: "dist", sourcemap: true, chunkSizeWarningLimit: 4000 },
-  optimizeDeps: { entries: ["index.html"], exclude: ["occt-import-js"] },
-  test: { environment: "jsdom" },
-} as never);
+// The browser build's Omegastar backend (omega/data/web.ts): /os-api/* → $OMEGASTAR_URL/api/v1/*.
+// The dev key is added here, server-side, and never reaches the bundle (envPrefix excludes it).
+function omegastarDevProxy(url: string, key: string): Plugin {
+  return {
+    name: "omegastar-dev-info",
+    configureServer(server) {
+      server.middlewares.use("/os-api/__dev", (_req, res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ serverUrl: url, hasKey: !!key }));
+      });
+    },
+  };
+}
+
+// `npm run dev:tailnet` (`--mode tailnet`): the live UI for an installed app on another machine
+// (`--dev-url`, src-tauri/src/dev_ui.rs). Listens on this machine's Tailscale IPv4 only
+// (OMEGA_DEV_HOST overrides `tailscale ip -4`; port 5288 or OMEGA_DEV_PORT) and points the
+// hot-reload WebSocket there: the app loads the page through its own omegadev:// scheme.
+function tailnetHost(env: Record<string, string | undefined>): string {
+  if (env.OMEGA_DEV_HOST) return env.OMEGA_DEV_HOST;
+  try {
+    const ip = execFileSync("tailscale", ["ip", "-4"], { encoding: "utf8" }).trim().split(/\s+/)[0];
+    if (ip) return ip;
+  } catch {
+    /* no tailscale CLI: say so below */
+  }
+  throw new Error("dev:tailnet needs this machine's Tailscale IP: install/up tailscale or set OMEGA_DEV_HOST");
+}
+
+// Tauri serves the built files; `npm run dev` is what `tauri dev` points at. `--mode web` is the
+// production web app the Omegastar server serves at /app/ (omega/platform.ts › isWebDeploy).
+export default defineConfig(({ mode, command }) => {
+  const web = mode === "web";
+  const env = { ...loadEnv(mode, process.cwd(), "OMEGASTAR_"), ...process.env };
+  const url = (env.OMEGASTAR_URL || "http://localhost:8080").replace(/\/+$/, "");
+  const key = env.OMEGASTAR_DEV_KEY || "";
+  const tailnet = mode === "tailnet" && command === "serve";
+  const host = tailnet ? tailnetHost(env) : undefined;
+  // The page's own URL is omegadev://localhost/ (no port), so the client is told the port too.
+  const port = Number(env.OMEGA_DEV_PORT || 5288);
+  return {
+    base: web ? "/app/" : "/",
+    // devProxy is inert unless OMEGA_DEV_PROXY=1 (dev server only; see devProxy.ts and the README).
+    plugins: [react(), omegastarDevProxy(url, key), sceneEvidenceProxy(), devProxy()],
+    clearScreen: false,
+    server: {
+      ...(tailnet ? { host, port, strictPort: true, ws: { host, clientPort: port, protocol: "ws" as const } } : {}),
+      fs: { allow: [".."] },
+      proxy: {
+        "/os-api": {
+          target: url,
+          changeOrigin: true,
+          rewrite: (p: string) => p.replace(/^\/os-api/, "/api/v1"),
+          configure: (proxy: { on(ev: "proxyReq", fn: (req: { getHeader(n: string): unknown; setHeader(n: string, v: string): void }) => void): void }) =>
+            proxy.on("proxyReq", (req) => {
+              if (key && !req.getHeader("authorization")) req.setHeader("Authorization", `Bearer ${key}`);
+            }),
+        },
+      },
+    },
+    envPrefix: ["VITE_", "TAURI_ENV_"],
+    build: { target: "es2022", outDir: web ? "dist-web" : "dist", sourcemap: true, chunkSizeWarningLimit: 4000 },
+    optimizeDeps: { entries: ["index.html"], exclude: ["occt-import-js"] },
+    test: { environment: "jsdom" },
+  };
+}) as never;

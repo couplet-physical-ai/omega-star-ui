@@ -2,10 +2,13 @@ import type { Op, OpArgs, Session } from "../omega";
 
 export type PaletteMode = "open" | "switch";
 
-/** What the shell's pieces can ask App to do. */
+/** What the shell's pieces can ask App to do. (Spaces come from the catalog: there is no newSpace.) */
 export interface Actions {
   call<O extends Op>(op: O, args: OpArgs[O]): Promise<Session | null>;
   palette(mode: PaletteMode): void;
-  newSpace(): void;
+  /** A fresh, empty, named canvas document in a new tab under the line (Copper's New Easel). */
+  newEasel(): void;
+  /** A website in a web tab (a real browser view) in the active space. */
+  openWeb(url: string): void;
   settings(): void;
 }

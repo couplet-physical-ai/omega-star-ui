@@ -14,12 +14,14 @@ use tokio::net::TcpStream;
 
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-/// Every tool an agent should find (the page tools as app/src/pages/*/tools.ts register them).
+/// Every tool an agent should find (the page tools as client/app/src/pages/*/tools.ts register them).
 const EXPECTED: &[&str] = &[
     // session
     "omega_session", "omega_catalog", "omega_tab_open", "omega_tab_select", "omega_tab_close", "omega_tab_reopen",
-    "omega_tab_pin", "omega_tab_move", "omega_tab_update", "omega_space_select", "omega_space_create",
-    "omega_space_update", "omega_space_delete", "omega_split_set", "omega_layout_set", "omega_open_page",
+    "omega_tab_pin", "omega_tab_move", "omega_tab_update", "omega_space_select",
+    "omega_space_update", "omega_split_set", "omega_layout_set", "omega_open_page",
+    "omega_bookmark_add", "omega_bookmark_remove", "omega_bookmark_move", "omega_bookmark_open", "omega_session_sweep",
+    "omega_web_open", "omega_easel_new", "omega_easel_rename",
     // settings
     "omega_settings_get", "omega_settings_set", "omega_secret_set", "omega_secret_status",
     // the page in front
@@ -34,6 +36,7 @@ pub const PAGE_TOOLS: &[&str] = &[
     "sheet_list", "sheet_read", "sheet_write", "sheet_add_sheet",
     "inventory_query", "inventory_update", "inventory_export",
     "orders_list", "orders_get", "orders_create", "orders_set_status",
+    "inbound_list", "inbound_get", "inbound_expect", "inbound_set_status",
     "timeline_list", "timeline_add", "timeline_update", "timeline_delete",
     "commission_scan_qr", "commission_continue", "commission_status",
     "sites_list", "sites_list_provisionings", "sites_commission_unit",
@@ -42,12 +45,15 @@ pub const PAGE_TOOLS: &[&str] = &[
     "goals_list", "goals_add", "goals_set",
     "cad_open", "cad_info",
     "orb_plan", "orb_apply",
-    "canvas_read", "canvas_apply",
+    "canvas_read", "canvas_apply", "easel_list", "easel_delete",
 ];
+
+/// One page request the fake window saw: op, args, tab, caller.
+type Seen = (String, Value, Option<String>, String);
 
 #[derive(Default)]
 struct FakeWindow {
-    seen: Mutex<Vec<(String, Value, Option<String>, String)>>,
+    seen: Mutex<Vec<Seen>>,
 }
 
 impl PageBridge for FakeWindow {
@@ -158,10 +164,10 @@ async fn every_tool_is_listed_and_reachable() {
     assert_eq!(v["appearance"]["theme"], "dark");
     assert_eq!(v["appearance"]["sidebarWidth"], 420);
     assert_eq!(call(port, &sid, "omega_settings_set", json!({"appearance": {"hue": 1}})).await["isError"], true);
-    let s = call(port, &sid, "omega_secret_set", json!({"name": "jevKey", "value": "sk-test"})).await;
+    let s = call(port, &sid, "omega_secret_set", json!({"name": "anthropicKey", "value": "sk-test"})).await;
     assert!(!text(&s).contains("sk-test"), "secrets never come back");
     let st: Value = serde_json::from_str(&text(&call(port, &sid, "omega_secret_status", json!({})).await)).unwrap();
-    assert_eq!(st["secrets"]["jevKey"], true);
+    assert_eq!(st["secrets"]["anthropicKey"], true);
 
     // Open a page by catalog id.
     let opened: Value = serde_json::from_str(&text(&call(port, &sid, "omega_open_page", json!({"kind": "procurement.orders", "space": "procurement"})).await)).unwrap();

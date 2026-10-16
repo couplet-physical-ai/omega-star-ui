@@ -175,15 +175,16 @@ pub fn authorised(headers: &HeaderMap, token: &str) -> bool {
     bearer.is_some_and(|t| ct_eq(t, token)) || header.is_some_and(|t| ct_eq(t, token))
 }
 
-fn gate(headers: &HeaderMap, shared: &Shared) -> Result<(), Response> {
+/// The refusal to send, if any (boxed: a Response is large).
+fn gate(headers: &HeaderMap, shared: &Shared) -> Result<(), Box<Response>> {
     if !origin_allowed(headers.get("origin").and_then(|v| v.to_str().ok())) {
-        return Err(err(StatusCode::FORBIDDEN, "forbidden origin"));
+        return Err(Box::new(err(StatusCode::FORBIDDEN, "forbidden origin")));
     }
     if !authorised(headers, &shared.token) {
-        return Err(err(
+        return Err(Box::new(err(
             StatusCode::UNAUTHORIZED,
             "token required: Authorization: Bearer <token> (Omega Star › Settings › Agents)",
-        ));
+        )));
     }
     Ok(())
 }
@@ -201,14 +202,14 @@ async fn not_found() -> Response {
 
 async fn mcp_get(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response {
     if let Err(r) = gate(&headers, &shared) {
-        return r;
+        return *r;
     }
     err(StatusCode::METHOD_NOT_ALLOWED, "no event stream: POST JSON-RPC messages here")
 }
 
 async fn mcp_delete(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response {
     if let Err(r) = gate(&headers, &shared) {
-        return r;
+        return *r;
     }
     if let Some(sid) = session_header(&headers) {
         shared.sessions.lock().unwrap().remove(&sid);
@@ -245,7 +246,7 @@ fn display_name(client: &str) -> String {
 
 async fn mcp_post(State(shared): State<Arc<Shared>>, headers: HeaderMap, body: Bytes) -> Response {
     if let Err(r) = gate(&headers, &shared) {
-        return r;
+        return *r;
     }
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return (StatusCode::BAD_REQUEST, Json(rpc::error(&Value::Null, -32700, "Parse error"))).into_response();

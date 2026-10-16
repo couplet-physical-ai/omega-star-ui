@@ -26,21 +26,66 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 
 | Provider | Lives in | Tools |
 |---|---|---|
-| Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (existing), `omega_open_page {kind \| app, space?}` |
+| Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (every session op but the hidden `space_delete` / `session_reconcile`: tabs, spaces, split, layout, and the bookmarks `omega_bookmark_add / _remove / _move / _open`, `omega_session_sweep`), `omega_open_page {kind \| app, space?}`, `omega_web_open {url, space?, title?, new?}` (a website in a web tab), `omega_easel_new {name?, space?}` and `omega_easel_rename {tab, name}` |
 | Settings | `omega-mcp` + `omega-core/settings.rs` | `omega_settings_get`, `omega_settings_set`, `omega_secret_set`, `omega_secret_status` |
 | Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand) |
-| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `goals_set`) |
+| Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`) |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
-| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (download/upgrade through Homebrew only; there is deliberately no restart tool — the person clicks Restart to Update) |
-| Account | `omega-account` (registered in `app/src-tauri/src/account.rs`) | `omega_account_status` (signedIn, name, email, signingIn, note, error — never the key), `omega_account_sign_in` (only opens the "Sign in to Bingo" window; the person signs in), `omega_account_sign_out` (forgets the key and profile, revokes the key on Bingo best-effort) |
+| Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (downloads and verifies the signed feed's update, or upgrades through Homebrew; there is deliberately no restart tool — the person clicks Relaunch to Update) |
+| Account (Bingo picture) | `omega-account` (registered in `app/src-tauri/src/account.rs`) | The optional Bingo link that supplies the Omegastar account's profile picture; who is signed in to Omega Star is Omegastar's sign-in. `omega_account_status` (Bingo connected: signedIn, name, email, signingIn, note, error — never the key), `omega_account_sign_in` (only opens the "Sign in to Bingo" window; the person signs in), `omega_account_sign_out` (disconnects: forgets the key and profile, revokes the key on Bingo best-effort; Omegastar untouched) |
+| Passwords | `omega-vault` (registered in `app/src-tauri/src/vault.rs`) | `omega_vault_status` (sources, locked/unlocked, counts, `agentAccess` — no values), `omega_vault_list {tab?, host?, query?}` (site + username of the accounts agents may use), `omega_sign_in {tab?, account?, what?: password\|otp, submit?}` and `omega_autofill {tab?, kind: card\|identity, name?, submit?}` (fill in-process; never return a password, code, card number or address), `omega_vault_connect_copper` (Settings' *Use Copper's* Bitwarden: Copper's sign-in copied into Omega Star's; state and counts only). Fills and lists only while Settings › Passwords › Agents (`passwords.agentAccess`) allows it, which `omega_settings_set` refuses to change. See [passwords.md](passwords.md) |
+
+## Web tabs, bookmarks and easels (what "access everything" means)
+
+A **web tab** (page kind `web`, `params.url`) is a live website in a native Tauri child webview
+(`app/src-tauri/src/webtabs.rs`, `Window::add_child`, the `unstable` feature) positioned over the
+page area, with one shared persistent data store (logins stick; a Safari user agent so Google
+sign-in allows it), the page's title, url and favicon written back into the tab (`tab_update`, so
+the session persists them and `omega_session` shows them), back/forward/reload and "open in your
+browser" in the toolbar, and `window.open` / `target=_blank` opening a new web tab in the same space
+(a trail). At most four child webviews are alive; the rest sleep (the webview is closed, the tab
+keeps its url) and wake when shown. While the palette, a dialog or a menu covers the page area the
+child webviews are hidden (`pages/web/webtab.ts`).
+
+Agents read and drive a web tab **exactly as any page**: Rust injects `public/webtab.js`
+(`app/src/webtab/entry.ts`, built by `scripts/build-webtab.mjs`: the same DOM ops as
+`bridge/dom.ts` and Jev's `bridge/jev.ts`) into every child webview, and the bridge forwards a page
+op aimed at a web tab to `webtab_op`, which runs it inside the child (`run`, then polled `take`
+through `eval_with_callback`). So `page_snapshot`, `page_text`, `page_click`, `page_type`,
+`page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, and
+`jev_run` / `jev_observe` / `jev_act` all work on any site (GitHub, Grafana, Slack…) with the same refs
+and the same `tab` argument. `omega_web_open {url}` opens one (reusing an open tab with that url
+unless `new: true`); the person opens them from the field (⌘T: a URL opens, anything else searches
+Google) or from Bookmarks.
+
+**Bookmarks** are per space (`space.bookmarks: [{id, title, page, icon?}]`, seeded from
+`catalog/spaces.json` the first time a session meets this build): the space's own pages first (the
+embeds), then its live sites. One tab per bookmark: `omega_bookmark_open {id}` shows the tab opened
+from it earlier or opens it (the tab carries `bookmark`). `omega_bookmark_add {page, title?, index?}`,
+`omega_bookmark_remove`, `omega_bookmark_move`; the person drags rows to reorder, right-clicks a tab
+for "Add to bookmarks", drops a tab on the section.
+
+**Easels** are canvases of their own: `omega_easel_new {name?}` opens a canvas tab whose
+`params.doc` is a fresh document id (`c-…`); `canvas_read` / `canvas_apply` with that `tab` draw on
+it; `omega_easel_rename` renames tab and document; `omega_tab_close` closes the tab (the document
+stays: `easel_list` lists them with the tabs showing each, `easel_delete {id}` forgets one and
+closes its tabs). Storage is `app/src/pages/canvas/storage.ts` (`CanvasStorage`; the page store on
+this machine today, a cloud backend plugs in with `setCanvasStorage`).
+
+**The Today archive** (Copper's "Archive Today after"): `omega_session_sweep {maxAgeHours, now?}`
+closes today's tabs (web tabs, easels, opened pages, in every space) not seen for that long into the
+reopen list; pinned pages, bookmarks and what is on screen (the tab in front, both sides of a split)
+are never touched. The app runs it 2 s after launch, every half hour and on space switch with
+Settings › Tabs › `tabs.archiveAfter` (`12h | 24h | 48h | 7d | never`, default `24h`;
+`omega_settings_set {tabs: {archiveAfter}}`).
 
 ## Settings
 
 `app/src/omega/settings.ts` is the shape (Rust mirrors it in `omega-core/src/settings.rs`,
-stored as `settings.json` next to `session.json`). Secrets (`gatewayKey`, `anthropicKey`,
-`jevKey`, `cloudSession`, `cloudInstanceKey`, for the Commission page `omegastarKey`,
-`siteEmsPassword`, `siteEmsApiKey`, and the account's Bingo read key `bingoKey`) go to the OS keychain (`keyring` crate:
+stored as `settings.json` next to `session.json`). Secrets (`anthropicKey`, the Omegastar
+sign-in `omegastarToken`, for the Commission page `omegastarKey`, `siteEmsPassword`,
+`siteEmsApiKey`, and the account's Bingo read key `bingoKey`) go to the OS keychain (`keyring` crate:
 Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). They are never
 returned, only `secrets.<name>: bool`. The browser fallback keeps them in memory only.
 
@@ -74,36 +119,87 @@ box without Secret Service): secrets are kept in memory for the run, with a warn
 Either way `omega_secret_status` says `secretsStore: "memory"`. Limits (both sides): sidebarWidth 200–420,
 appearance.tint/grain/glassTint 0–100, appearance.tone −100–100, updates.intervalHours 1–168,
 maxTurns 1–500, jev.maxActions 1–300, jev.maxSeconds 10–1800, mcp.port 1024–65535,
-commission.gps.lat −90–90 and lon −180–180; URLs http(s). Nullable settings (`siteEms.url`,
+commission.gps.lat −90–90 and lon −180–180, tabs.archiveAfter one of 12h/24h/48h/7d/never; URLs http(s). Nullable settings (`siteEms.url`,
 `siteEms.email`, `commission.operator`, `commission.gps.*`) take `null` or `""` to clear.
 In the browser fallback settings live in localStorage (`omega-star.settings.v1`).
 
-## Updates (the Homebrew cask)
+## Updates (Omegastar's signed feed; Homebrew on macOS)
 
-The cask `omega-star` in the private tap `Exowatt-ExoDyne/omega-star` is the update path (macOS
-only; Linux and Windows update from their deb/msi). `crates/omega-update` finds brew
-(`/opt/homebrew/bin/brew`, `/usr/local/bin/brew`, then PATH, with the login shell's PATH and
-GitHub token variables, since a GUI app gets neither), tells a cask install from a dmg/dev copy
-(`brew list --cask --versions`, the Caskroom), checks (`brew update`, then
-`brew info --json=v2 --cask exowatt-exodyne/omega-star/omega-star`, semver against the running
-version), installs (`brew upgrade --cask omega-star`, or `brew install --cask --force` to switch
-a dmg copy to the cask) with progress parsed from brew's lines, and relaunches only from a click:
-a detached `sh` waiter waits for the old pid (and for LaunchServices to drop it), then
-`open -n` the bundle (Copper's lesson, docs/updates.md there). Every step is a dated line in
-`update.log` (the app's log dir); `updates.json` beside settings.json keeps the last check and a
-pending restart, so the next launch says whether the update landed. Remind Me Later is per
-launch, in memory.
+**The feed is the update path on every OS.** Omegastar serves it (server repo:
+`docs/desktop/updates.md`): `GET /api/v1/client/updates/{target}/{arch}/{current_version}` answers
+`204` (up to date) or the signed offer, behind the same Bearer as the rest of the API.
+`app/src-tauri/src/updates.rs` implements `omega_update::Feed` with `tauri-plugin-updater`:
 
-Settings: `updates.autoCheck` (default on: ~30 s after launch, then every `updates.intervalHours`,
-default 6). The window gets the status as the `updates` event; commands `update_status`,
-`update_check`, `update_install`, `update_setup`, `update_restart`, `update_snooze {on}`,
-`update_open_log`. The pill (`app/src/shell/updates/`) sits full width at the sidebar's foot,
-as a capsule in the toolbar with tabs across the top, and as a corner badge with the sidebar
-hidden; right-click has What's New… (the GitHub release's notes via `gh`, when it is there),
-Remind Me Later and Settings…. For screenshots without a release: `?updatePill=available |
-downloading&p=0.42 | ready | installing | failed&why=…` forces the pill (clicks are rehearsed),
-and in a plain browser `?updateFake=uptodate | available | installing | ready | failed | manual |
-checkfailed` makes Settings › Updates show a Mac's states.
+- **Endpoint and Bearer.** The endpoint is rebuilt on every check from the Omegastar base URL the
+  data layer uses (Settings › Connections, `OMEGA_STAR_SERVER_URL`); `tauri.conf.json` only holds
+  the production default. The Bearer is the signed-in credential (`omegastarToken`, else
+  `omegastarKey`).
+- **Signed out.** No credential or a `401` skips the check quietly (`signedOut` in the status). It
+  never asks anyone to sign in, and it checks again right after the next sign-in.
+- **Errors.** Any other error is "couldn't check" (logged in `update.log`, `failedStep: check`).
+  The next tick retries.
+- **Download.** An offer is downloaded in the background right after the check (launch + ~30 s,
+  every `updates.intervalHours`, default 6, and Check now). It is verified against the minisign
+  public key in `tauri.conf.json` and kept in memory (`staged`; after a quit it is fetched
+  again).
+- **Install and relaunch.** Nothing installs or relaunches on its own. Relaunch to Update (the
+  pill or Settings › Updates → `update_restart`) installs the staged bytes, then
+  `AppHandle::request_restart`:
+  - Linux asks for a password (`pkexec dpkg -i`).
+  - Windows' MSI runs passive and quits the app (the session is saved first via `on_before_exit`).
+- **Which builds.** The feed is on in an installed bundle (a `.app` on macOS, a `.deb`/`.msi`
+  elsewhere) and off in a dev build. Override with `OMEGA_STAR_UPDATES_FEED=1|0`. Without it,
+  Linux and Windows don't update themselves.
+
+**Homebrew** (`crates/omega-update/src/brew.rs`) stays for macOS:
+
+- It is the fallback while signed out, if the tap is set up, and the setup path for a copy
+  without the feed.
+- The cask says `auto_updates true`. A plain `brew upgrade` leaves a feed-updated app alone,
+  while `brew upgrade --cask omega-star` (what the fallback runs) still works.
+- How it works: brew is found with the login shell's PATH and GitHub token. `brew update` and
+  `brew info --json=v2` check, `brew upgrade --cask` installs, and a detached `sh` waiter
+  relaunches after the click.
+
+**Status, files and commands.**
+
+- Every step is a dated line in `update.log` (the app's log dir).
+- `updates.json` beside settings.json keeps the last check (`via: feed | brew`) and a pending
+  relaunch, so the next launch says whether the update landed.
+- Remind Me Later is per launch, in memory.
+- The window gets the status as the `updates` event.
+- Commands: `update_status`, `update_check`, `update_install` (feed: download now; brew:
+  install), `update_setup` (brew), `update_restart`, `update_snooze {on}`, `update_open_log`,
+  `update_latest`, `update_download_installer`.
+  - `update_latest` is `GET /api/v1/client/updates/latest`: version, date, notes and this
+    computer's installer.
+  - `update_download_installer` fetches `installers[<os>-<arch>]` with the Bearer, follows the
+    302 to S3, and saves it to Downloads under a free name after checking SHA-256 and size.
+
+**The pill** (`app/src/shell/updates/`) sits full width at the sidebar's foot, as a capsule in the
+toolbar with tabs across the top, and as a corner badge with the sidebar hidden.
+
+- With the feed it stays hidden while the download runs. It shows only Relaunch to Update or Retry
+  Update; Settings › Updates shows the progress.
+- Right-click has What's New…, Remind Me Later and Settings….
+
+**Screenshots without a release.**
+
+- `?updatePill=available | downloading&p=0.42 | ready | installing | failed&why=…` forces the pill
+  (clicks are rehearsed).
+- In a plain browser, `?updateFake=uptodate | available | installing | ready | failed | signedout |
+  checkfailed | brew | manual` makes Settings › Updates show those states.
+
+**Releases.** `release.yml` signs the updater bundles (`TAURI_SIGNING_PRIVATE_KEY`,
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Its `publish-update` job then:
+
+1. uploads the release to `s3://$OMEGASTAR_ARTIFACTS_BUCKET/client/releases/<version>/` (repo
+   variables, the `AWS_RELEASE_ROLE_ARN` role via OIDC);
+2. writes `client/latest.json` last (`packaging/update-manifest.py`), never moving it to an older
+   version.
+
+The public key is in `tauri.conf.json`. If the private key is lost, installed apps can never
+update again.
 
 ## The page bridge (window side)
 
@@ -120,6 +216,8 @@ every wait for an animation frame (`bridge/frame.ts`) falls back to a 100 ms tim
 that isn't drawing gets no frames. A screenshot turns CSS transitions off while it takes the
 picture, so styles are their end values rather than wherever a transition stopped.
 
+- **Web tabs**: the same ops run inside the tab's native child webview (see "Web tabs, bookmarks
+  and easels" above); refs and arguments are the same.
 - **DOM ops** act on the shown page (the tab's pane, never the shell): `snapshot` returns an
   accessibility-style tree with `ref`s (`e12`), Playwright-shaped. `text` is the visible text.
   `click`, `type`, `press`, `scroll` and `select` take a `ref` (from the last snapshot) or a
@@ -178,25 +276,26 @@ demo capture; the result says `mode`).
 |---|---|---|
 | `connections_list {site?, class?, status?, limit?}` | no | a site's runs (from/to code and port, class, status, `lengthM`, `sourceStatus`, cable or "spec pending (electrical design)", scenario, simulated), the summary by class and status, and the site BOM |
 
-### O&M tools, live
+### Inventory, Purchase orders and Inbound tools
 
-`ops_list`, `ops_move`, `ops_add` and `ops_update` (`app/src/pages/ops/tools.ts`) work on the tab's board,
-or, with Omegastar in Settings › Connections, on its faults and work orders (`source: "omegastar"`, card
-ids `fault:<uuid>` / `wo:<uuid>`). Live, `ops_move` posts the lifecycle action the move means
-(acknowledge, close, start, complete) and refuses any other; `ops_add` and `ops_update` refuse. The
-tool keeps the four columns (an acknowledged fault is `scheduled`); the page folds them into three.
-
-### Inventory tools
-
-From `app/src/pages/sheets/tools.ts`. They use the page's source: Omegastar when Settings ›
-Connections has its URL and key (any tab, or none, sees the same rows), else the tab's sample
-rows. Every result says `source: "omegastar" | "sample"` (and `server`, the host, when live).
+From `app/src/pages/sheets/` (`inventoryTools.ts`, `ordersTools.ts`, `inboundTools.ts`).
+Inventory and Inbound read the Omegastar mirror (any tab, or none, sees the same rows) and need
+Omegastar (a sign-in or a pasted key); Inventory results say `source: "omegastar"` and `server`
+(the host). Purchase orders are local requests stored per tab.
 
 | Tool | Acts | Does |
 |---|---|---|
-| `inventory_query {search?, status?, warehouse \| location?, sort?, desc?, limit?}` | no | the rows as the page filters and sorts them. Live rows are Omegastar's stock levels (part, location, lot) and also carry `warehouse`, `bin`, `lot`, `lotStatus`, `partOnHand` and `countable`; `location` may be a bin code |
-| `inventory_update {part, onHand?, reorder?, location?, lot?}` or `{updates: [...]}` | yes | sample: sets the numbers (all or nothing). **Live: `onHand` is a count, recorded as an `adjust` stock move** for the difference from Omegastar's quantity now, never written over it; a part in several places needs `location` (bin or warehouse) and/or `lot`; serialized rows refuse. `reorder` PATCHes the part's `attrs.reorder_point`. Updates are all checked first, then recorded one by one; the result lists the `moves` |
-| `inventory_export {path?, …filters}` | yes | the export table as CSV, or an .xlsx/.csv file; live adds a Lot column |
+| `inventory_query {search?, status?, location?, class?, view?, sort?, desc?, limit?}` | no | the rows as the page filters and sorts them, with `warehouses`; location rows carry `warehouse` and `countable`; `location` may be a bin code or a warehouse (its bins included) |
+| `inventory_update {part, onHand?, reorder?, location?, lot?}` or `{updates: [...]}` | yes | **`onHand` is a count, recorded as an `adjust` stock move** for the difference from Omegastar's quantity now (read fresh), never written over it; a part in several places needs `location` (bin or warehouse) and/or `lot`. `reorder` PATCHes the part's `attrs.reorder_point`, keeping the other attrs. Every update is checked first, then recorded one by one; the result lists the `moves` with `before` and `after`. A failure says which update, the server's code and hint, and how many moves were already recorded |
+| `inventory_export {path?, …filters}` | yes | the export table as CSV, or an .xlsx/.csv file |
+| `orders_list {status?, search?, limit?}` | no | Purchase orders: requests / POs, newest first, with counts and totals per status |
+| `orders_get {id}` | no | one request by PR or PO number, its lines, history and the statuses it can move to |
+| `orders_create {vendor, title, requester, needBy, lines, project?, notes?}` | yes | a new purchase request (status `pr`), validated like the page's form |
+| `orders_set_status {id, status}` | yes | one step along pr → approved → po → received → closed, or rejected |
+| `inbound_list {status?, supplier?, search?, limit?}` | no | Inbound & receiving: Omegastar lots grouped by NetSuite PO, open work first |
+| `inbound_get {id}` | no | one PO (by NetSuite PO ref) with its lots, or one lot (code or id) with its PO and allowed actions |
+| `inbound_expect {po, part, qty, supplier?, supplierLot?, lotCode?}` | yes | registers an expected lot against a PO |
+| `inbound_set_status {id, status: receive \| release \| quarantine, qty?, location?, note?}` | yes | receives (a receive move, then the lot's status), releases or quarantines a lot |
 
 ## Drivers (who is driving)
 
@@ -229,7 +328,7 @@ tracker.on_stop(|caller| …)                           // cancel a run/question
 
 ## The agent pane
 
-`crates/omega-agent` owns:
+`crates/omega-agent` holds:
 
 - **The loop** (port of Copper's `Agent.swift` / copper-linux): tools from the registry with
   `Caller{kind: Pane}`, plus `mcp.json` servers as `server__tool`. Prompt caching follows Copper
@@ -237,22 +336,34 @@ tracker.on_stop(|caller| …)                           // cancel a run/question
   No temperature, no thinking block, `tool_choice: auto`. The model's text before a tool call is
   shown as the step's words. The `maxTurns` budget applies.
 - **The model lanes**:
-  - gateway: OpenAI-compatible, LiteLLM, floating aliases `haiku`/`sonnet`/`opus`
-  - Anthropic: the Messages API with an API key
-  - cloud: keys from Copper Cloud's `GET /v1/intelligence` after pairing with a
-    `copper-cloud://…#p=cp_…` code; the router key goes through the gateway lane and the Jev key
-    to TypeSafe
+  - gateway ("Omegastar" in Settings): OpenAI-compatible, LiteLLM, floating aliases
+    `haiku`/`sonnet`/`opus`, with the router key Omegastar provides
+  - Anthropic: the Messages API with your own key, used only while Omegastar provides none
+- **Keys from Omegastar** (`omega-agent/src/omegastar.rs`): with the Exowatt sign-in
+  (`omegastarToken`) it calls `GET {omegastar.url}/api/v1/intelligence` with
+  `Authorization: Bearer <token>` and gets `{jev: {key, endpoint, model} | null,
+  router: {key, url} | null, updated_at, agent}`. It asks at launch, on sign-in (and when the
+  server URL or token changes), every 30 minutes, and again (at most once a minute) whenever a
+  turn or a Jev run finds a key missing or the gateway answers 401/403. The answer is cached in
+  the data dir as `cloud-intelligence.json` (mode 0600, valid only for the same host and
+  person). A 401 signs out of Omegastar (the app gate comes back); 403 `sso_required`,
+  `person_required`, `exowatt_only` and 503 `sso_not_configured` clear the keys and show the
+  reason in Settings › Intelligence; a network error or other 5xx keeps the cached keys and
+  retries. No setting holds the gateway or Jev key, and the keys never reach the window, the
+  logs, events or MCP: `intelligence_status` reports what is provided (`router`, `jev`), when,
+  and the last outcome.
 - **Jev** (port of copper-linux `crates/copper-mcp/src/ultrafast.rs`): TypeSafe System One. The
   page side is `bridge/jev.ts`.
 - **Tauri commands**: `agent_ask {text, withPage}`, `agent_stop`, `agent_new_chat`,
-  `agent_chat_get`, `agent_servers_reload`, `cloud_pair {code}`, `cloud_unlink`.
-- **Events**: `agent` (the chat: messages and activity rows, streamed).
+  `agent_chat_get`, `agent_servers_reload`, `intelligence_status`, `intelligence_refresh`.
+- **Events**: `agent` (the chat: messages and activity rows, streamed), `intelligence` (the keys'
+  status, never a key).
 
 The window side lives in `app/src/shell/agent/`: the pane, the markdown, the activity rows, the
 driver pill, ring and cards, and the Intelligence, Agents and Jev settings sections. It
 registers through `app/src/shell/extensions.ts`.
 
-## Who owns which files (while this is being built)
+## Who works on which files (while this is being built)
 
 | Workstream | Owns |
 |---|---|

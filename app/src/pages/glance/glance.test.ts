@@ -128,34 +128,37 @@ describe("the P3 lifecycle", () => {
       { id: "h", serial_no: "H", part_id: "q", status: "retired" },
     ],
     commissionings: [
-      { id: "c1", serial_id: "f", site_id: "s1", ems_link_id: "l1", status: "complete" },
+      { id: "c1", serial_id: "f", site_id: "s1", ems_link_id: "l1", status: "complete", checklist: [{ code: "EMS-ONLINE", status: "pass" }] },
       { id: "c2", serial_id: "g", site_id: "s1", ems_link_id: null, status: "complete" },
-      { id: "c3", serial_id: "e", site_id: "s1", ems_link_id: null, status: "in_progress" },
+      { id: "c3", serial_id: "e", site_id: "s1", ems_link_id: null, status: "open" },
     ],
     emsLinks: [{ id: "l1", serial_id: "f", active: true }],
-    installs: [{ serial_id: "e", site_id: "s1", valid_to: null }],
+    installs: [
+      { id: "i1", serial_id: "e", site_id: "s1", valid_to: null },
+      { id: "i2", serial_id: "f", site_id: "s1", valid_to: null },
+    ],
   };
 
-  it("puts each unit on one stage, from serial status, commissioning and EMS link", () => {
+  it("puts each unit on the serial page's rail, derived as the serial page derives it", () => {
     const us = units(base);
     expect(Object.fromEntries(us.map((u) => [u.serial, u.stage]))).toEqual({
-      A: "planned",
-      B: "planned",
-      C: "built",
-      D: "shipped",
-      E: "installed",
-      F: "online",
-      G: "commissioned",
+      A: "procure",
+      B: "build",
+      C: "build",
+      D: "ship",
+      E: "commission",
+      F: "operate",
+      G: "deploy",
       H: null,
     });
-    expect(stageCounts(us)).toEqual({ planned: 2, built: 1, shipped: 1, installed: 1, commissioned: 1, online: 1 });
+    expect(stageCounts(us)).toEqual({ procure: 1, build: 2, ship: 1, deploy: 1, commission: 1, operate: 1 });
     expect(us.find((u) => u.serial === "E")!.site?.code).toBe("SITE-A");
     expect(us.filter((u) => u.simulated).map((u) => u.serial)).toEqual(["A", "B", "C", "D", "E", "F"]);
   });
 
   it("says it in one sentence, leaving out empty stages", () => {
-    expect(lifecycleSentence(units(base))).toBe("7 P3 units tracked: 2 planned, 1 built, 1 shipped, 1 installed, 1 commissioned and 1 online.");
-    expect(lifecycleSentence(units({ ...base, serials: base.serials.slice(0, 2) }))).toBe("2 P3 units tracked: 2 planned.");
+    expect(lifecycleSentence(units(base))).toBe("7 P3 units tracked: 1 planned, 2 in build, 1 shipping, 1 installed, 1 commissioning and 1 operating.");
+    expect(lifecycleSentence(units({ ...base, serials: base.serials.slice(0, 2) }))).toBe("2 P3 units tracked: 1 planned and 1 in build.");
     expect(lifecycleSentence([])).toBe("No P3 units in Omegastar yet.");
   });
 });
@@ -192,7 +195,7 @@ describe("needs attention and the simulated line", () => {
         { id: "e", site_id: "s2", cable_part_id: "p", status: "planned", scenario: "x" },
       ],
     };
-    const us = [{ id: "u", serial: "U", status: "installed", stage: "installed" as const, site: null, simulated: true }];
+    const us = [{ id: "u", serial: "U", status: "installed", stage: "deploy" as const, site: null, simulated: true }];
     const a = attention(s, us, DEMO_NOW);
     expect(a.map((x) => x.text)).toEqual([
       "2 open faults",

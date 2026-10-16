@@ -8,7 +8,7 @@ import { ArrowRight, Cable, ChevronRight, RefreshCw, RotateCcw, Settings2, X } f
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import type { Site } from "../commission/contract";
-import { omegastarHost } from "../sheets/inventory/omegastar";
+import { omegastarHost } from "../../omega/osRest";
 import type { PageProps } from "../types";
 import {
   CLASS_LABEL,

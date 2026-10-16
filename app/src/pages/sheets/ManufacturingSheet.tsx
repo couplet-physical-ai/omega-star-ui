@@ -1,11 +1,11 @@
-// mfg.sheet: a general-purpose workbook (build plans, BOM roll-ups, travelers) with formulas,
-// several sheets, and .xlsx/.csv in and out. The workbook lives in the page store under
-// "mfg.sheet/<tab id>"; the tab's title follows the workbook's name.
+// mfg.sheet: a local formula workbook ("mfg.sheet/<tab id>", .xlsx/.csv in and out) beside
+// live Omegastar tabs (Work orders, BOM, Traveler) that "Copy to sheet" snapshots into it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bold, ChevronDown, Download, FileSpreadsheet, Plus, Redo2, Undo2, Upload } from "lucide-react";
 import { debounce, store } from "../../omega/store";
 import { useStoreReload } from "../../omega/storeEvents";
+import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
 import type { PageProps } from "../types";
 import type { Engine } from "./formula";
 import { isError, shiftFormula } from "./formula";
@@ -29,13 +29,39 @@ import {
 } from "./workbook/model";
 import { pickFile, safeFileName, saveFile } from "./workbook/files";
 import { encodeCsv, readWorkbook, sheetToCsv, workbookToXlsx } from "./workbook/xlsx";
+import { LiveView } from "./mfg/LiveView";
+import { LIVE_KINDS, LIVE_LABEL, LIVE_NAME, SNAPSHOT_MAX_ROWS, snapshotSheet, type LiveKind, type Table } from "./mfg/model";
 import "./ManufacturingSheet.css";
 
 const MIN_ROWS = 500;
 const MIN_COLS = 26;
 
-export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
+const liveOf = (v: string | undefined): LiveKind | null => (LIVE_KINDS.includes(v as LiveKind) ? (v as LiveKind) : null);
+
+function LiveTabs({ live, setLive }: { live: LiveKind | null; setLive(k: LiveKind): void }) {
+  return (
+    <>
+      <span className="mfg-tabs-sep" aria-hidden />
+      <span className="mfg-live-eyebrow" aria-hidden>
+        Live
+      </span>
+      {LIVE_KINDS.map((k) => (
+        <div key={k} className={"mfg-tab live" + (live === k ? " on" : "")} role="tab" aria-label={LIVE_NAME[k]} aria-selected={live === k}>
+          <button className="mfg-tabname" title={`${LIVE_LABEL[k]}, live from Omegastar (read-only)`} onClick={() => setLive(k)}>
+            <span className="mfg-livedot" aria-hidden />
+            {LIVE_LABEL[k]}
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
+export default function ManufacturingSheet({ tab, setTitle, setParams, open }: PageProps) {
   const key = `mfg.sheet/${tab.id}`;
+  const params = tab.page.params ?? {};
+  const live = liveOf(params.live);
+  const setLive = (k: LiveKind | null) => setParams({ live: k ?? "" });
   const [doc, setDoc] = useState<WorkbookDoc | null>(null);
   const engineRef = useRef<Engine | null>(null);
   const gridRef = useRef<GridHandle>(null);
@@ -94,8 +120,7 @@ export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
   const sheet: SheetDoc | undefined = doc?.sheets.find((s) => s.id === doc.active) ?? doc?.sheets[0];
   const engine = engineRef.current;
 
-  const patchSheet = (id: string, fn: (s: SheetDoc) => SheetDoc) =>
-    update((d) => ({ ...d, sheets: d.sheets.map((s) => (s.id === id ? fn(s) : s)) }));
+  const patchSheet = (id: string, fn: (s: SheetDoc) => SheetDoc) => update((d) => ({ ...d, sheets: d.sheets.map((s) => (s.id === id ? fn(s) : s)) }));
 
   // ---------- grid callbacks ----------
   const getRaw = useCallback((r: number, c: number) => (engine && sheet ? engine.rawRC(sheet.name, r, c) : ""), [engine, sheet]);
@@ -238,6 +263,19 @@ export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
     }
   };
 
+  // ---------- live tabs ----------
+  const snapshot = (base: string, table: Table) => {
+    if (!doc) return;
+    const { sheet: s, truncated } = snapshotSheet(doc, base, table);
+    const next: WorkbookDoc = { ...doc, sheets: [...doc.sheets, s], active: s.id };
+    engineRef.current = buildEngine(next);
+    setDoc(next);
+    save(next);
+    setLive(null);
+    const n = Math.min(table.length - 1, SNAPSHOT_MAX_ROWS);
+    flash(`Copied ${n.toLocaleString()} rows to “${s.name}”${truncated ? " (the first 5,000)" : ""}.`);
+  };
+
   // ---------- status (sum / average / count of the selection) ----------
   const status = useMemo(() => {
     if (!sel || !engine || !sheet) return null;
@@ -292,65 +330,85 @@ export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
             <span>{doc.name}</span>
           </button>
         )}
-        <span className="mfg-sep" />
-        <button className="btn ghost icon" title="Undo (Ctrl/⌘Z)" aria-label="Undo" disabled={!hist.undo} onClick={() => gridRef.current?.undo()}>
-          <Undo2 />
-        </button>
-        <button className="btn ghost icon" title="Redo (Ctrl/⌘⇧Z)" aria-label="Redo" disabled={!hist.redo} onClick={() => gridRef.current?.redo()}>
-          <Redo2 />
-        </button>
-        <span className="mfg-sep" />
-        <button
-          className={"btn ghost icon" + (activeStyle?.b ? " mfg-on" : "")}
-          title="Bold"
-          aria-label="Bold"
-          aria-pressed={!!activeStyle?.b}
-          onClick={() => {
-            const on = !activeStyle?.b;
-            styleSelection((st) => ({ ...st, b: on || undefined }));
-          }}
-        >
-          <Bold />
-        </button>
-        <select
-          className="field mfg-fmt"
-          aria-label="Number format"
-          value={fmt}
-          onChange={(e) => styleSelection((st) => ({ ...st, fmt: e.target.value as NumFmt }))}
-        >
-          {NUM_FORMATS.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.label}
-            </option>
-          ))}
-        </select>
+        {live ? (
+          <span className="mfg-live-note">Live from Omegastar · read-only</span>
+        ) : (
+          <>
+            <span className="mfg-sep" />
+            <button className="btn ghost icon" title="Undo (Ctrl/⌘Z)" aria-label="Undo" disabled={!hist.undo} onClick={() => gridRef.current?.undo()}>
+              <Undo2 />
+            </button>
+            <button
+              className="btn ghost icon"
+              title="Redo (Ctrl/⌘⇧Z)"
+              aria-label="Redo"
+              disabled={!hist.redo}
+              onClick={() => gridRef.current?.redo()}
+            >
+              <Redo2 />
+            </button>
+            <span className="mfg-sep" />
+            <button
+              className={"btn ghost icon" + (activeStyle?.b ? " mfg-on" : "")}
+              title="Bold"
+              aria-label="Bold"
+              aria-pressed={!!activeStyle?.b}
+              onClick={() => {
+                const on = !activeStyle?.b;
+                styleSelection((st) => ({ ...st, b: on || undefined }));
+              }}
+            >
+              <Bold />
+            </button>
+            <select
+              className="field mfg-fmt"
+              aria-label="Number format"
+              value={fmt}
+              onChange={(e) => styleSelection((st) => ({ ...st, fmt: e.target.value as NumFmt }))}
+            >
+              {NUM_FORMATS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <div className="spacer" />
         {note && <span className={"pill" + (note.bad ? " bad" : "")}>{note.text}</span>}
         <button className="btn" onClick={importFile} title="Open an .xlsx, .xls, .ods or .csv file as this workbook">
           <Upload /> Import
         </button>
-        <button className="btn" onClick={exportCsv} title="This sheet's values as .csv">
-          <Download /> .csv
-        </button>
+        {!live && (
+          <button className="btn" onClick={exportCsv} title="This sheet's values as .csv">
+            <Download /> .csv
+          </button>
+        )}
         <button className="btn primary" onClick={exportXlsx} title="The whole workbook, formulas included">
           <Download /> Export .xlsx
         </button>
       </div>
 
-      <Grid
-        ref={gridRef}
-        docKey={sheet.id}
-        rows={rows}
-        cols={cols}
-        getRaw={getRaw}
-        getView={getView}
-        onChange={onChange}
-        colWidths={sheet.colWidths}
-        onColResize={onColResize}
-        shiftFormula={shiftFormula}
-        onSelectionChange={setSel}
-        onHistoryChange={onHistory}
-      />
+      {live ? (
+        <SignInGate skeleton={<GateSkeleton rows={10} />}>
+          <LiveView kind={live} params={params} setParams={setParams} open={open} onSnapshot={snapshot} flash={flash} />
+        </SignInGate>
+      ) : (
+        <Grid
+          ref={gridRef}
+          docKey={sheet.id}
+          rows={rows}
+          cols={cols}
+          getRaw={getRaw}
+          getView={getView}
+          onChange={onChange}
+          colWidths={sheet.colWidths}
+          onColResize={onColResize}
+          shiftFormula={shiftFormula}
+          onSelectionChange={setSel}
+          onHistoryChange={onHistory}
+        />
+      )}
 
       <div className="mfg-tabs" role="tablist" aria-label="Sheets">
         <button className="btn ghost icon" title="Add sheet" aria-label="Add sheet" onClick={addSheet}>
@@ -372,11 +430,12 @@ export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
               }}
             />
           ) : (
-            <div key={s.id} className={"mfg-tab" + (s.id === sheet.id ? " on" : "")} role="tab" aria-selected={s.id === sheet.id}>
+            <div key={s.id} className={"mfg-tab" + (!live && s.id === sheet.id ? " on" : "")} role="tab" aria-selected={!live && s.id === sheet.id}>
               <button
                 className="mfg-tabname"
                 onClick={() => {
                   setMenu(null);
+                  if (live) setLive(null);
                   if (s.id !== doc.active) update((d) => ({ ...d, active: s.id }));
                 }}
                 onDoubleClick={() => setRenamingSheet({ id: s.id, value: s.name })}
@@ -387,7 +446,7 @@ export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
               >
                 {s.name}
               </button>
-              {s.id === sheet.id && (
+              {!live && s.id === sheet.id && (
                 <button className="mfg-tabmenu" aria-label={`${s.name} options`} onClick={() => setMenu(menu?.id === s.id ? null : { id: s.id })}>
                   <ChevronDown />
                 </button>
@@ -425,9 +484,10 @@ export default function ManufacturingSheet({ tab, setTitle }: PageProps) {
             </div>
           ),
         )}
+        <LiveTabs live={live} setLive={setLive} />
         <div className="spacer" />
         <div className="mfg-status mono">
-          {status ? (
+          {live ? null : status ? (
             <>
               {status.nums > 0 && (
                 <>

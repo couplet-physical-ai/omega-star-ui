@@ -1,0 +1,107 @@
+{
+  "description": "Web tabs (kind web, a live site): the title defaults to the site's host, tab_update carries the page's title, url and favicon back into the tab; no site is pinned in the catalog spaces any more (Slack, Gmail and Calendar were retired).",
+  "initial": "catalog",
+  "expectInitial": {
+    "spaces": {
+      "rnd": {
+        "pinned": [
+          "@rnd.pinned.0"
+        ]
+      }
+    }
+  },
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://github.com/Exowatt-ExoDyne/omega-star"
+          }
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$0": {
+            "title": "github.com",
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://github.com/Exowatt-ExoDyne/omega-star"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_update",
+      "args": {
+        "id": "$0",
+        "title": "Exowatt-ExoDyne/omega-star",
+        "params": {
+          "url": "https://github.com/Exowatt-ExoDyne/omega-star/pulls",
+          "favicon": "https://github.com/favicon.ico"
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$0": {
+            "title": "Exowatt-ExoDyne/omega-star",
+            "page": {
+              "params": {
+                "url": "https://github.com/Exowatt-ExoDyne/omega-star/pulls",
+                "favicon": "https://github.com/favicon.ico"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "http://10.0.0.12/"
+          }
+        },
+        "title": "EMS Management System",
+        "parent": "$0"
+      },
+      "expect": {
+        "tabsById": {
+          "$2": {
+            "title": "EMS Management System",
+            "parent": "$0"
+          }
+        },
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "$0",
+              "$2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "web"
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$3": {
+            "title": "Web page"
+          }
+        }
+      }
+    }
+  ]
+}

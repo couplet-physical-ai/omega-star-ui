@@ -75,6 +75,9 @@ export function share(prev: Session | null, next: Session): Session {
       return p;
     }
     spacesSame = false;
+    // A changed space (its active tab, say) keeps its unchanged bookmark objects, so bookmark rows skip re-rendering.
+    if (p && n.bookmarks.length === p.bookmarks.length && n.bookmarks.every((b, j) => same(b, p.bookmarks[j]))) return { ...n, bookmarks: p.bookmarks };
+    if (p) return { ...n, bookmarks: n.bookmarks.map((b) => p.bookmarks.find((x) => x.id === b.id && same(x, b)) ?? b) };
     return n;
   });
   const closed = same(prev.closed, next.closed) ? prev.closed : next.closed;

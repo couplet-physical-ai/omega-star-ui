@@ -3,7 +3,8 @@
 // name each lane sends, and the empty pane's suggestions per page kind.
 
 import type { Lane, ModelTier, Settings } from "../../omega/settings";
-import type { DriverRun, DriverStep } from "./types";
+import { clock } from "../osFormat";
+import type { DriverRun, DriverStep, KeysStatus } from "./types";
 
 /** A step's duration: "380 ms", "1.4 s", "12 s", "1 min 12 s". No thousands separators. */
 export function fmtMs(ms: number): string {
@@ -100,21 +101,37 @@ export const TIERS: { id: ModelTier; title: string; blurb: string }[] = [
 export const tierTitle = (t: ModelTier) => TIERS.find((x) => x.id === t)?.title ?? t;
 
 export const LANES: { id: Lane; title: string }[] = [
-  { id: "gateway", title: "Gateway" },
-  { id: "anthropic", title: "Anthropic" },
-  { id: "cloud", title: "Copper Cloud" },
+  { id: "gateway", title: "Omegastar" },
+  { id: "anthropic", title: "My Anthropic key" },
 ];
 
-/** The model name sent for a tier on a lane. The cloud's router key goes through the gateway lane, so it sends the gateway name. */
+/** The model name sent for a tier on a lane. */
 export function sentName(s: Settings, lane: Lane, tier: ModelTier): string {
   return lane === "anthropic" ? s.agent.modelNames.anthropic[tier] : s.agent.modelNames.gateway[tier];
 }
 
-/** "Sends sonnet on the gateway", "Sends claude-sonnet-5-5 on Anthropic", "Sends sonnet through Copper Cloud's key". */
+/** "Sends sonnet on the gateway", "Sends claude-sonnet-5-5 on Anthropic". */
 export function sendsLine(s: Settings, lane: Lane, tier: ModelTier): string {
-  const name = sentName(s, lane, tier);
-  if (lane === "cloud") return `Sends ${name} through Copper Cloud's key`;
-  return `Sends ${name} on ${lane === "anthropic" ? "Anthropic" : "the gateway"}`;
+  return `Sends ${sentName(s, lane, tier)} on ${lane === "anthropic" ? "Anthropic" : "the gateway"}`;
+}
+
+/** Why Omegastar's keys aren't here, by the first words of the outcome. */
+const WAITING: Record<string, string> = {
+  never: "Asking Omegastar…",
+  cached: "Provided by Omegastar",
+  "signed out": "Sign in with Exowatt SSO to get the keys",
+  ok: "Omegastar provides no keys for this account yet",
+  sso_required: "Sign in with Exowatt SSO; a pasted key doesn't get keys",
+  person_required: "This sign-in isn't linked to a person in Omegastar",
+  exowatt_only: "Omegastar provides keys to @exowatt.com accounts only",
+  sso_not_configured: "Omegastar's SSO isn't set up on this server",
+};
+
+/** "Provided by Omegastar · updated 10:42", or why not. Never a key. */
+export function keysLine(k: KeysStatus): string {
+  const when = k.updatedAt ?? k.fetchedAt;
+  if (k.provides.length) return when ? `Provided by Omegastar · updated ${clock(when)}` : "Provided by Omegastar";
+  return WAITING[k.outcome.split(" (")[0]] ?? `Not provided yet · ${k.outcome}`;
 }
 
 export const hostOf = (url: string | null | undefined): string => {
@@ -126,14 +143,6 @@ export const hostOf = (url: string | null | undefined): string => {
   }
 };
 
-/** A key fingerprint in pairs: "ab:cd:ef:…". */
-export function fingerprintPairs(fp: string | null | undefined): string {
-  if (!fp) return "";
-  if (fp.includes(":")) return fp;
-  const hex = fp.replace(/[^0-9a-f]/gi, "").toLowerCase();
-  return (hex.match(/.{1,2}/g) ?? []).join(":");
-}
-
 // ---------- suggestions ----------
 
 /** What the empty pane offers, keyed by page-kind prefix (the longest prefix wins). */
@@ -143,6 +152,7 @@ const SUGGESTIONS: Record<string, string[]> = {
     "Create a purchase request for 10 Fresnel lens panels from Acme",
     "Sum up the open POs by vendor",
   ],
+  "procurement.inbound": ["What's expected this week?", "Which lots are quarantined, and why?", "How much of this PO's part is in the warehouse?"],
   "inventory.": ["Which items are below reorder?", "Summarise this sheet", "What did we use most this month?"],
   "mfg.sheet": ["Summarise this sheet", "Which rows are missing a value?", "Which items are below reorder?"],
   "ops.board": ["What's in progress this week?", "Which cards are overdue?", "Sum up the board by site"],

@@ -1,12 +1,16 @@
-// Settings › Account: who is signed in to Omega Star (through Bingo, Exowatt's people directory),
-// the read-only key this computer keeps for it, and signing in or out. The same state as the
-// account row above the Spaces Manager (../account).
+// Settings › Account: the one account, Omegastar's (its Exowatt Google SSO is what opens the
+// app): who, the server and how it signed in, live sync, Sync now / Clear cache / Sign out. Under
+// it, one optional line: the profile picture from Bingo (Exowatt's people directory). Omegastar
+// copies Bingo's people without their pictures, so connecting Bingo (desktop only: it keeps a
+// read-only Bingo key in the keychain) is the only way to show a face instead of initials. It is
+// never a second sign-in: the picture is used only when Bingo's email matches Omegastar's.
 
-import { isDesktop } from "../../omega";
-import { openInWindow } from "../../pages/embed/embed";
-import { Avatar, GoogleG } from "../account/AccountRow";
+import { isWebDeploy } from "../../omega/platform";
+import { useOsStatus } from "../../omega/data";
+import { sameEmail } from "../account/identity";
 import { canSignIn, refresh, signIn, signOut, useAccount } from "../account/state";
 import { Card, Line } from "./Card";
+import { OmegastarAccount } from "./OmegastarAccount";
 
 const ago = (iso: string | null) => {
   if (!iso) return null;
@@ -18,64 +22,62 @@ const ago = (iso: string | null) => {
   return h < 36 ? `${h} hours ago` : `${Math.round(h / 24)} days ago`;
 };
 
-export function AccountSection() {
+/** "Profile picture from Bingo": connect (opens Bingo's own sign-in window) or disconnect. */
+function BingoPicture() {
   const a = useAccount();
+  const os = useOsStatus();
+  const email = os.signedIn ? os.account?.email : null;
+  if (!a.signedIn) {
+    return (
+      <Line
+        title="Profile picture from Bingo"
+        sub={
+          a.signingIn
+            ? "Finish in the Bingo window."
+            : `${a.note ? `${a.note} ` : ""}${
+                canSignIn()
+                  ? "Optional. Omegastar has no pictures; connect Bingo (Exowatt's people directory) to show yours instead of initials. Omega Star keeps a read-only Bingo key for this computer in the keychain."
+                  : "Optional, in the Omega Star desktop app."
+              }`
+        }
+      >
+        <button type="button" className="btn ghost" disabled={!canSignIn()} onClick={() => void signIn().catch(() => {})}>
+          {a.signingIn ? "Show the window" : "Connect Bingo"}
+        </button>
+      </Line>
+    );
+  }
+  const linked = sameEmail(a.email, email);
+  const key = `${a.keyName ?? "A Bingo key"}${a.keyPrefix ? ` (${a.keyPrefix}…)` : ""}`;
+  return (
+    <>
+      <Line
+        title="Profile picture from Bingo"
+        sub={
+          linked || !email
+            ? `Connected as ${a.email} · ${key}, read-only, in the keychain${ago(a.checkedAt) ? ` · checked ${ago(a.checkedAt)}` : ""}`
+            : `Connected as ${a.email}, not ${email}, so its picture isn't used. Disconnect, then connect as ${email}.`
+        }
+      >
+        <button type="button" className="btn ghost" onClick={() => void refresh().catch(() => {})}>
+          Check now
+        </button>
+        <button type="button" className="btn ghost" onClick={() => void signOut().catch(() => {})}>
+          Disconnect
+        </button>
+      </Line>
+      {a.error && <p className="set-note warn">Couldn't check with Bingo just now ({a.error}); still connected.</p>}
+    </>
+  );
+}
+
+export function AccountSection() {
   return (
     <div className="set-page" aria-label="Account">
-      <Card title="Bingo">
-        {a.signedIn ? (
-          <>
-            <Line
-              title={
-                <span className="set-account-who">
-                  <Avatar name={a.name} email={a.email} picture={a.picture} size={32} />
-                  <span>
-                    <span className="set-account-name">{a.name}</span>
-                    <span className="set-sub">{a.email}</span>
-                  </span>
-                </span>
-              }
-            >
-              {a.profileUrl && (
-                <button type="button" className="btn ghost" onClick={() => void openInWindow(a.profileUrl!, a.name ?? "Bingo", isDesktop)}>
-                  Open Bingo profile
-                </button>
-              )}
-              <button type="button" className="btn" onClick={() => void signOut().catch(() => {})}>
-                Sign out
-              </button>
-            </Line>
-            <Line
-              title="This computer's key"
-              sub={`${a.keyName ?? "A Bingo key"}${a.keyPrefix ? ` (${a.keyPrefix}…)` : ""} · read-only, kept in the keychain${ago(a.checkedAt) ? ` · checked ${ago(a.checkedAt)}` : ""}`}
-            >
-              <button type="button" className="btn ghost" onClick={() => void refresh().catch(() => {})}>
-                Check now
-              </button>
-            </Line>
-          </>
-        ) : (
-          <Line
-            title={a.signingIn ? "Finish signing in in the Bingo window" : "Not signed in"}
-            sub={
-              canSignIn()
-                ? "Sign in with your Exowatt Google account. Omega Star keeps a read-only Bingo key for this computer in the keychain."
-                : "Signing in to Bingo needs the Omega Star desktop app."
-            }
-          >
-            <button type="button" className="btn account-signin" disabled={!canSignIn()} onClick={() => void signIn().catch(() => {})}>
-              <GoogleG />
-              <span>{a.signingIn ? "Show the window" : "Sign in with Google"}</span>
-            </button>
-          </Line>
-        )}
+      <Card title="Omegastar" id="omegastar">
+        <OmegastarAccount />
+        {!isWebDeploy && <BingoPicture />}
       </Card>
-      {a.note && <p className="set-note">{a.note}</p>}
-      {a.signedIn && a.error && <p className="set-note warn">Couldn't check with Bingo just now ({a.error}); still signed in.</p>}
-      <p className="set-note">
-        Bingo is Exowatt's people directory ({a.bingoUrl.replace(/^https:\/\//, "")}). Agents can ask who is signed in
-        (omega_account_status) and sign out, but never see the key; signing in is always yours.
-      </p>
     </div>
   );
 }

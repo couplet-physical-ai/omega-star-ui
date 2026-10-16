@@ -4,7 +4,7 @@
 
 import { isDesktop } from "../../omega";
 import { DEFAULT_SETTINGS, type Settings, type SettingsPatch, type SecretName } from "../../omega/settings";
-import { EMPTY_STATE, type AgentState, type DriverEvent } from "./types";
+import { EMPTY_STATE, NO_KEYS, type AgentState, type DriverEvent, type KeysStatus } from "./types";
 
 type Unlisten = () => void;
 
@@ -91,14 +91,11 @@ export const agentApi = {
   },
   driverResume: (id: string): Promise<void> => (isDesktop ? invoke<void>("driver_resume", { args: { id } }).catch(() => undefined) : Promise.resolve()),
 
-  // Copper Cloud
-  cloudPair: (code: string): Promise<Settings> =>
-    isDesktop ? invoke<Settings>("cloud_pair", { args: { code } }) : Promise.reject(new Error("Pairing needs the desktop app.")),
-  cloudUnlink: (): Promise<Settings> => (isDesktop ? invoke<Settings>("cloud_unlink") : Promise.resolve(webSettings)),
-  /** What the cloud provides and when it was last asked (never a key). */
-  cloudStatus: (): Promise<{ provides: string[]; fetchedAt: string | null; outcome: string }> =>
-    isDesktop ? invoke<{ provides: string[]; fetchedAt: string | null; outcome: string }>("cloud_status").catch(() => ({ provides: [], fetchedAt: null, outcome: "never" })) : Promise.resolve({ provides: [], fetchedAt: null, outcome: "never" }),
-  cloudRefresh: (): Promise<void> => (isDesktop ? invoke<void>("cloud_refresh").catch(() => undefined) : Promise.resolve()),
+  // Omegastar's model and Jev keys: what is provided and when, never a key.
+  intelligenceStatus: (): Promise<KeysStatus> => (isDesktop ? invoke<KeysStatus>("intelligence_status").catch(() => NO_KEYS) : Promise.resolve(NO_KEYS)),
+  /** Settings › Intelligence › Check now. */
+  intelligenceRefresh: (): Promise<KeysStatus> => (isDesktop ? invoke<KeysStatus>("intelligence_refresh") : Promise.resolve(NO_KEYS)),
+  onIntelligence: (fn: (s: KeysStatus) => void): Unlisten => subscribe<KeysStatus>("intelligence", fn),
 
   // Settings (the MCP workstream owns settings_get / settings_set / secret_set; same shape as settings.ts).
   settings: (): Promise<Settings> => (isDesktop ? invoke<Settings>("settings_get").catch(() => structuredClone(DEFAULT_SETTINGS)) : Promise.resolve(webSettings)),

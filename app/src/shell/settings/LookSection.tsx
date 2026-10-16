@@ -1,10 +1,11 @@
 // Settings › Appearance: tabs down the side or across the top (the session), and everything in
-// Settings › appearance (applied live by ../appearance.ts): theme, macOS glass and how much of the
+// Settings › appearance (applied live by ../appearance.ts): theme, accent, macOS glass and how much of the
 // space's colour lies over it, the chrome's colour wash, tone and grain, density, text size,
 // corners, the sidebar's width and motion. Copper's General › Appearance plus its space Look
 // adjustments (intensity, tone, grain), applied to the whole window.
 
 import { DEFAULT_SETTINGS } from "../../omega/settings";
+import { isWebDeploy } from "../../omega/platform";
 import { glassSupported, previewAppearance, setAppearance, SIDEBAR_MAX, SIDEBAR_MIN, useAppearance } from "../appearance";
 import { useSession } from "../session";
 import { Card, Line, Seg, Slider, Switch } from "./Card";
@@ -26,6 +27,9 @@ export function LookSection() {
         <Line title="Appearance" sub="Light, dark, or whatever the system is doing — pages follow it too">
           <Seg label="Theme" value={look.theme} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} onChange={(theme) => setAppearance({ theme })} />
         </Line>
+        <Line title="Accent" sub="Buttons, focus and highlights: Raycast red, or Exowatt orange as before">
+          <Seg label="Accent" value={look.accent} options={[["red", "Raycast red"], ["orange", "Exowatt orange"]]} onChange={(accent) => setAppearance({ accent })} />
+        </Line>
         {session && (
           <Line title="Tabs" sub="Down the side in a sidebar, or across the top">
             <Seg label="Tabs" value={session.layout} options={[["column", "Down the side"], ["row", "Across the top"]]} onChange={(layout) => call("layout_set", { layout })} />
@@ -34,14 +38,18 @@ export function LookSection() {
       </Card>
 
       <Card title="Window">
+        <Line title="Chrome" sub="Around the page: galactic (Raycast black and red, blueprint lines) or the space's own colour">
+          <Seg label="Chrome" value={look.chrome} options={[["galactic", "Galactic"], ["space", "Space colour"]]} onChange={(chrome) => setAppearance({ chrome })} />
+        </Line>
         <Line
           title="Glass"
           sub={canGlass ? "A translucent, blurred window behind the sidebar and toolbar; the page stays solid" : "A translucent, blurred window — on macOS, in the desktop app"}
           off={!canGlass}
+          hidden={isWebDeploy}
         >
           <Switch label="Glass" checked={glassOn} disabled={!canGlass} onChange={(glass) => setAppearance({ glass })} />
         </Line>
-        <Line title="Glass tint" sub="How much of the space's colour lies over the blur — less is clearer" off={!glassOn}>
+        <Line title="Glass tint" sub="How much of the space's colour lies over the blur — less is clearer" off={!glassOn} hidden={isWebDeploy}>
           <Slider label="Glass tint" value={look.glassTint} min={0} max={100} format={pct} disabled={!glassOn} onInput={(glassTint) => previewAppearance({ glassTint })} onCommit={(glassTint) => setAppearance({ glassTint })} />
         </Line>
         <Line title="Space colour" sub="How strongly each space's colour washes the sidebar and the gutters">

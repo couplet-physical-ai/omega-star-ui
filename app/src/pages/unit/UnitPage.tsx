@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Cpu, RefreshCw, Settings2 } from "lucide-react";
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
-import { omegastarHost } from "../sheets/inventory/omegastar";
+import { omegastarHost } from "../../omega/osRest";
 import { CLASS_LABEL, fmtM, wiringMode } from "../wiring/data";
 import { nameOf } from "../wiring/graph";
 import type { PageProps } from "../types";
@@ -52,7 +52,7 @@ interface Point {
   soc: number | null;
 }
 
-export default function UnitPage({ tab, setParams, setTitle, visible }: PageProps) {
+export default function UnitPage({ tab, setParams, setTitle, open, visible }: PageProps) {
   const [settings] = useSettings();
   const live = wiringMode(settings) === "live";
   const p = tab.page.params ?? {};
@@ -169,7 +169,13 @@ export default function UnitPage({ tab, setParams, setTitle, visible }: PageProp
             </div>
           ) : (
             <>
-              <Header rec={rec} now={now} liveError={liveError} />
+              <Header
+                rec={rec}
+                now={now}
+                liveError={liveError}
+                onJourney={() => open({ kind: "mfg.journey", params: { serial: rec.serial.serial_no } })}
+                onRecord={() => open({ kind: "os.entity", params: { type: "serial", id: rec.serial.id } })}
+              />
               <Trend history={history} />
               <Components rec={rec} now={now} history={history} open={p.tile ?? ""} onOpen={(id) => setParams({ tile: p.tile === id ? "" : id })} />
               {now && <Doing rec={rec} now={now} />}
@@ -186,7 +192,16 @@ export default function UnitPage({ tab, setParams, setTitle, visible }: PageProp
   );
 }
 
-function Header({ rec, now, liveError }: { rec: UnitRecord; now: Live | null; liveError: ConnectError | null }) {
+interface HeaderProps {
+  rec: UnitRecord;
+  now: Live | null;
+  liveError: ConnectError | null;
+  /** The serial's P3 journey (mfg.journey) and its Omega Star record with the lifecycle rail and timeline (os.entity). */
+  onJourney(): void;
+  onRecord(): void;
+}
+
+function Header({ rec, now, liveError, onJourney, onRecord }: HeaderProps) {
   const st = now ? stateLine(now) : null;
   const ems = rec.ems;
   const line = !ems
@@ -204,6 +219,16 @@ function Header({ rec, now, liveError }: { rec: UnitRecord; now: Live | null; li
         {rec.simulated && (
           <span className="un-sim" title={rec.scenario ? `scenario ${rec.scenario}` : undefined}>
             Simulated
+          </span>
+        )}
+        {!rec.notInOmegaStar && (
+          <span className="un-links">
+            <button className="btn ghost" onClick={onJourney} title="From raw parts to operating: lots, BOM, build, shipping, install (P3 journey)">
+              Open journey
+            </button>
+            <button className="btn ghost" onClick={onRecord} title="Its Omega Star record: lifecycle rail and who/what/when timeline">
+              Open record
+            </button>
           </span>
         )}
       </div>

@@ -57,7 +57,7 @@
 .cad-overlay { position: absolute; inset: 0; z-index: 2; }
 .cad-empty { max-width: 460px; display: grid; justify-items: center; gap: var(--s-3); }
 .cad-empty p { margin: 0; }
-.cad-empty-icon { width: 40px; height: 40px; color: var(--accent); stroke-width: 1.5; }
+.cad-empty-icon { width: 40px; height: 40px; color: var(--accent-text); stroke-width: 1.5; }
 .cad-empty-actions { display: flex; gap: var(--s-2); margin-top: var(--s-1); }
 .cad-hint { font-size: var(--fs-xs); color: var(--ink-2); }
 
@@ -69,7 +69,7 @@
 }
 .cad-progress .title, .cad-error .title { font-weight: 600; }
 .cad-progress > svg, .cad-error > svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
-.cad-progress > svg { color: var(--accent); }
+.cad-progress > svg { color: var(--accent-text); }
 .cad-error > svg { color: var(--bad); }
 .cad-error .muted { word-break: break-word; }
 .spin { animation: cad-spin 0.9s linear infinite; }
@@ -124,7 +124,7 @@
 .cad-tree-body { flex: 1; overflow: auto; padding: var(--s-1) 0 var(--s-3); font-size: var(--fs); }
 .cad-row {
   display: flex; align-items: center; gap: var(--s-1); height: 26px; padding-right: var(--s-1);
-  cursor: default; color: var(--ink); white-space: nowrap;
+  cursor: pointer; color: var(--ink); white-space: nowrap;
   transition: background-color var(--dur-1) var(--ease);
 }
 .cad-row:hover { background: var(--hover); }

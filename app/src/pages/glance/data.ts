@@ -5,7 +5,9 @@
 import feedsJson from "../../../../catalog/feeds.json";
 import type { Site } from "../commission/contract";
 import { readSite } from "../commission/contract";
-import { listPages, omegastarCall, type Call } from "../sheets/inventory/omegastar";
+import { pickUnit, unitState } from "../../omega/data/operating";
+import { STAGES as RAIL_STAGES, STATUS_STAGE, type StageId } from "../entity/lifecycle";
+import { listPages, omegastarCall, type Call } from "../../omega/osRest";
 
 export type { Call };
 export { omegastarCall };
@@ -55,6 +57,8 @@ export interface RawCommissioning {
   site_id: string;
   ems_link_id: string | null;
   status: string;
+  /** EMS-ONLINE passing is what makes a unit Operate (omega/data/operating.ts). */
+  checklist?: { code: string; status: string }[];
 }
 export interface RawEmsLink {
   id: string;
@@ -63,6 +67,7 @@ export interface RawEmsLink {
   ems_site_id?: string;
 }
 export interface RawInstall {
+  id?: string;
   serial_id: string;
   site_id: string;
   valid_to: string | null;
@@ -173,24 +178,31 @@ export async function loadGlance(call: Call = omegastarCall, now = Date.now()): 
 
 // ---------- the P3 lifecycle ----------
 
-export const STAGES = [
-  { id: "planned", label: "Planned", hint: "planned or in build" },
-  { id: "built", label: "Built", hint: "built or tested at the factory" },
-  { id: "shipped", label: "Shipped", hint: "on the way to site" },
-  { id: "installed", label: "Installed", hint: "in its slot, not yet commissioned" },
-  { id: "commissioned", label: "Commissioned", hint: "commissioning complete, no active EMS link" },
-  { id: "online", label: "Online", hint: "commissioned and linked to the site EMS" },
-] as const;
-export type Stage = (typeof STAGES)[number]["id"];
-
-const SERIAL_STAGE: Record<string, Stage> = {
-  planned: "planned",
-  in_build: "planned",
-  built: "built",
-  tested: "built",
-  shipped: "shipped",
-  installed: "installed",
+/**
+ * The rail's stages and names are the serial page's (entity/lifecycle.ts STAGES), and a unit's place
+ * on it is the serial page's derivation (omega/data/operating.ts unitState): Operate once installed,
+ * commissioned, EMS-ONLINE passed and its EMS link active; Commission while that is under way; else
+ * its serial status (STATUS_STAGE). So At a glance and a unit's own record tell one story.
+ */
+const HINT: Record<StageId, string> = {
+  procure: "planned, parts on order",
+  build: "in build or tested at the factory",
+  ship: "on the way to site",
+  deploy: "installed, not yet commissioned",
+  commission: "commissioning under way",
+  operate: "operating: commissioned and online in the site EMS",
 };
+const WORDS: Record<StageId, string> = {
+  procure: "planned",
+  build: "in build",
+  ship: "shipping",
+  deploy: "installed",
+  commission: "commissioning",
+  operate: "operating",
+};
+
+export const STAGES = RAIL_STAGES.map((st) => ({ ...st, hint: HINT[st.id] }));
+export type Stage = StageId;
 
 export interface Unit {
   id: string;
@@ -206,25 +218,26 @@ export interface Unit {
 /** A part made by a simulation says so (part_class or attrs.classification "simulated"). */
 export const isSimPart = (p: RawPart | undefined) => !!p && (p.part_class === "simulated" || p.attrs?.classification === "simulated");
 
-/**
- * One row per P3 unit with its stage: a complete commissioning puts it past Installed (Online when
- * its EMS link is active), otherwise the serial's status decides.
- */
+const byKey = <T>(rows: T[], key: (r: T) => string) => {
+  const m = new Map<string, T[]>();
+  for (const r of rows) m.set(key(r), [...(m.get(key(r)) ?? []), r]);
+  return m;
+};
+
+/** One row per P3 unit with its stage, derived as the serial page derives it. */
 export function units(s: Pick<GlanceSnapshot, "sites" | "parts" | "serials" | "commissionings" | "emsLinks" | "installs">): Unit[] {
   const parts = new Map(s.parts.map((p) => [p.id, p]));
   const sites = new Map(s.sites.map((x) => [x.id, x]));
-  const done = new Map(s.commissionings.filter((c) => c.status === "complete").map((c) => [c.serial_id, c]));
-  const links = new Map(s.emsLinks.map((l) => [l.id, l]));
-  const activeBySerial = new Set(s.emsLinks.filter((l) => l.active).map((l) => l.serial_id));
-  const siteOf = new Map<string, string>();
-  for (const c of s.commissionings) siteOf.set(c.serial_id, c.site_id);
-  for (const i of s.installs) if (!i.valid_to) siteOf.set(i.serial_id, i.site_id);
+  const installs = byKey(s.installs, (i) => i.serial_id);
+  const comms = byKey(s.commissionings, (c) => c.serial_id);
+  const links = byKey(s.emsLinks, (l) => l.serial_id);
+  const linkById = new Map(s.emsLinks.map((l) => [l.id, l]));
   return s.serials.map((x) => {
-    const c = done.get(x.id);
-    const online = !!c && ((c.ems_link_id && links.get(c.ems_link_id)?.active) || activeBySerial.has(x.id));
-    const stage: Stage | null = c ? (online ? "online" : "commissioned") : (SERIAL_STAGE[x.status] ?? null);
-    const site = siteOf.get(x.id);
-    return { id: x.id, serial: x.serial_no, status: x.status, stage, site: (site && sites.get(site)) || null, simulated: isSimPart(parts.get(x.part_id)) };
+    const u = pickUnit(installs.get(x.id) as never, comms.get(x.id) as never, links.get(x.id) as never, (id) => (linkById.get(id) ?? null) as never);
+    const state = unitState(x as never, u.openInstall, u.commissioning, u.link);
+    const stage: Stage | null = state === "operating" ? "operate" : state === "commissioning" ? "commission" : state ? (STATUS_STAGE[state] ?? null) : null;
+    const siteId = u.openInstall?.site_id ?? u.commissioning?.site_id;
+    return { id: x.id, serial: x.serial_no, status: x.status, stage, site: (siteId && sites.get(siteId)) || null, simulated: isSimPart(parts.get(x.part_id)) };
   });
 }
 
@@ -238,12 +251,12 @@ export function stageCounts(us: Unit[]): Record<Stage, number> {
 export const joinAnd = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-/** "57 P3 units tracked: 17 planned, 2 installed and 38 online." (stages with none are left out) */
+/** "57 P3 units tracked: 17 planned, 2 installed and 38 operating." (stages with none are left out) */
 export function lifecycleSentence(us: Unit[]): string {
   const tracked = us.filter((u) => u.stage);
   if (!tracked.length) return "No P3 units in Omegastar yet.";
   const c = stageCounts(us);
-  const parts = STAGES.filter((st) => c[st.id] > 0).map((st) => `${c[st.id].toLocaleString("en-US")} ${st.label.toLowerCase()}`);
+  const parts = STAGES.filter((st) => c[st.id] > 0).map((st) => `${c[st.id].toLocaleString("en-US")} ${WORDS[st.id]}`);
   return `${plural(tracked.length, "P3 unit")} tracked: ${joinAnd(parts)}.`;
 }
 
@@ -362,7 +375,7 @@ export function attention(s: Pick<GlanceSnapshot, "faults" | "connections" | "si
       page: "ops.board",
     });
   }
-  const waiting = us.filter((u) => u.stage === "installed").length;
+  const waiting = us.filter((u) => u.stage === "deploy").length;
   if (waiting) out.push({ id: "commission", text: `${plural(waiting, "unit")} installed but not commissioned`, page: "deploy.sites" });
   const pending = s.connections.filter((c) => !c.cable_part_id && c.status !== "removed");
   if (pending.length) {

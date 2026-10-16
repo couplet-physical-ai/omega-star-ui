@@ -25,6 +25,13 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
 editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
 
+**ExoDyne scenes** in Deployment and Simulations reviews the canvas one scene at a
+time using existing shell cards, video/evidence and native serial timeline tabs.
+It preserves person SSO, reads the local review adapter in development, and loads
+accepted survey cameras from native site documents through person authentication.
+Other packaged/hosted scene media stays pending. See
+[`docs/scene-review.md`](docs/scene-review.md) for scope, transport and validation.
+
 ## What it does
 
 - **Spaces** with a name, icon and colour the whole window wears. Ctrl+Alt+← / → or the chips at
@@ -37,7 +44,7 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 - **Split view** (⌘\\): two tabs side by side, with a divider you can drag.
 - **Canvas**: Copper's whiteboard, offline, saved with the tab.
 - **The agent pane** (⌘E, ⌘⇧E with the page in front): Claude (Haiku, Sonnet, Opus) through the
-  Exowatt gateway, an Anthropic key, or keys from Copper Cloud after pairing. It uses Omega Star's
+  Exowatt gateway with the key Omegastar provides at sign-in, or your own Anthropic key. It uses Omega Star's
   own tools plus your MCP servers from `mcp.json`, with Copper's prompt caching and activity rows.
 - **Jev**: `jev_run` / `jev_step` / `jev_observe` / `jev_extract`. Hand over a goal and the
   ultrafast loop (TypeSafe System One, as in Copper) works the page until DONE or BLOCKED.
@@ -46,7 +53,7 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 - **MCP for everything**: about 70 tools on `127.0.0.1:4124`. They cover the session (spaces,
   tabs, split, layout, open any page or app), every setting (keys are write-only, kept in the OS
   keychain), the page in front (`page_snapshot`, `page_click`, `page_type`, `page_screenshot`, …),
-  each page's own data (`sheet_read`/`sheet_write`, `inventory_query`, `orders_create`,
+  each page's own data (`sheet_read`/`sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`,
   `timeline_add`, `ops_move`, `goals_set`, `cad_open`, `orb_plan`, `canvas_apply`,
   `commission_scan_qr`, `sites_list_provisionings`, …), the shell's
   commands, and Jev. Settings › Agents has the `claude mcp add` line. See [`docs/agents.md`](docs/agents.md).
@@ -69,23 +76,19 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
   them (or in a browser) it shows the sample data as before. `inventory_query`,
   `inventory_update` and `inventory_export` use the same source. See
   [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
-- **Unit** (Deployment, Continued Ops; opened from At a glance, Sites, Wiring and O&M cards): one P3
+- **Unit** (Deployment, Continued Ops; opened from At a glance, Sites, Wiring and a serial's page): one P3
   in plain English: where it is, one sentence on what it is doing now from its site-EMS controller
   (polled every 4 s while shown, with power and battery sparklines), its components (PCU, output,
   storage, each hive, the controller, its cables) with their raw signals a click away, what the
   controller and the site policy are doing, and one log across Omega Star, the EMS, wiring and
   commands. Read-only.
-- **At a glance** (first in every space): the P3 lifecycle from planned to online, what each
+- **At a glance** (a bookmark in every space): the P3 lifecycle from planned to online, what each
   workstream is writing to Omegastar right now (from the audit log, mapped in
   [`catalog/feeds.json`](catalog/feeds.json)), and at most three things that need attention.
 - **Wiring & cables** (Deployment): a site's cable runs from Omegastar (`deploy.connections`) as a
   one-sentence summary, a bundled diagram (a unit's runs fold into the unit) with plane tabs, the
   runs grouped by unit and the cable to buy. Caveats (simulated, illustrative lengths, specs waiting
   on electrical design) are said once. Without Omegastar it shows a capture of two simulated sites.
-- **O&M board from Omegastar** (Continued Ops): with Omegastar connected, the board shows what needs
-  attention (open faults from the EMS, robots, sims and people), what is in progress, and a folded
-  count of what was done in the last 24 h;
-  Acknowledge, Close, Start and Complete post Omegastar's lifecycle actions. Without it, the sample board.
 - **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
   requests (sample data) and says so.
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
@@ -94,7 +97,7 @@ editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](cata
 
 ## How it's built
 
-Tauri v2 with a Rust core, and pages written in React + TypeScript. Rust owns the session and
+Tauri v2 with a Rust core, and pages written in React + TypeScript. Rust keeps the session and
 the machine (files, local tools, the agent server); pages are web code, so they're fast to
 build and can also ship as `*.apps.exowatt.com` apps. See
 [`docs/architecture.md`](docs/architecture.md).
@@ -135,9 +138,12 @@ npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (st
 dev server forwards them to the loopback Omegastar (127.0.0.1:8080) and the loopback site-EMS
 controllers it finds in `~/.config/exodyne/*.env`, adding their keys itself. Keys never reach the
 page; targets must be loopback; only GETs pass (`OMEGA_DEV_PROXY_WRITES=1` lets writes through to
-Omegastar, never to an EMS). Then At a glance, Inventory, Wiring & cables, the O&M board and the
-Unit page run live in the browser: tunnel :5288 from your laptop (`ssh -L 5288:127.0.0.1:5288 …`).
+Omegastar, never to an EMS). Then At a glance, Wiring & cables and the Unit page run live in the browser
+(pages on `omega/data` use the `/os-api` proxy with `OMEGASTAR_DEV_KEY` instead): tunnel :5288 from your laptop (`ssh -L 5288:127.0.0.1:5288 …`).
 Without the variable, or in a build, nothing changes.
+
+The production web app (<https://omegastar.exowatt.com/app/>, `npm run build:web`, deployed with
+`client/scripts/deploy-web.sh`) is a different build of the same code: see [`docs/web.md`](docs/web.md).
 
 `OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token),
 `OMEGA_STAR_MCP_PORT` moves the agent server off 4124, `OMEGA_STAR_SECRETS=memory` keeps keys in
@@ -151,15 +157,60 @@ cd app && npm run typecheck && npm test
 cargo test --workspace
 ```
 
-Builds for macOS (`.app`, `.dmg`), Windows (`.msi`, setup `.exe`) and Linux (`.deb`) come out of
-[`.github/workflows/client.yml`](../.github/workflows/client.yml) as workflow artifacts.
+Every push that touches `client/` builds the macOS app (`omega-star-macos-aarch64`: a zipped
+`.app`) in [`.github/workflows/client.yml`](../.github/workflows/client.yml), with the tests
+running beside it on Linux. Windows (`.msi`, setup `.exe`) and Linux (`.deb`) installers build on
+main, from Actions › client › Run workflow with `platforms: all`, for a PR labelled
+`all-platforms`, or for a commit whose message says `[all-os]`.
+
+## Fast loop
+
+Builds happen on the VM and in CI, never on the test Mac (`mbx2`). From the VM:
+
+```sh
+client/scripts/mac-dev.sh             # UI work: live UI on the Mac, hot reload, no build
+client/scripts/mac-ship.sh            # Rust work: install the CI build of origin/mvp's HEAD
+client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for release.yml
+```
+
+- **Live UI** (`mac-dev.sh`): starts `npm run dev:tailnet` (Vite on the VM's Tailscale IP, port
+  5288, in the background; `--stop` ends it) and relaunches the installed app on the Mac with
+  `--dev-url http://<vm-ip>:5288`. Save a file under `app/src` and the Mac's window changes in about
+  a second. A pink **DEV UI · host:port** badge sits on top while it's on; quitting the app ends it
+  (the next ordinary launch is the bundled UI). Changes under `src-tauri/` or `crates/` still need
+  a build: push and run `mac-ship.sh`. By hand, on the Mac:
+  `open -a "Omega Star" --args --dev-url http://100.64.0.10:5288` (or `OMEGA_STAR_DEV_URL=…`).
+  - Only loopback and Tailscale addresses (`100.64.0.0/10`, as an IP) are accepted, and only at
+    launch: the dev page gets the app's full Tauri IPC (files, tools, keys, settings), so whoever
+    serves it controls the app. Nothing stores the choice, and no page or agent can turn it on.
+  - If the server doesn't answer within 3 s the bundled UI loads with an amber "DEV UI
+    unreachable" badge. The live UI has its own localStorage (a different origin, `omegadev://`).
+  - macOS may ask once to let Omega Star find devices on the local network; allow it.
+- **Ship a build** (`mac-ship.sh [<sha>|--pr] [--front]`): finds the `client` run for the commit,
+  waits for its `macos-aarch64` job (about 3–4 min after a push), downloads the artifact, copies it
+  to the Mac, quits the app, installs `/Applications/Omega Star.app`, clears quarantine, launches it
+  in the background (`--front` to bring it forward) and checks the process, the window and
+  `omega_session` over MCP. The last line is `OK …` or `FAIL …`. `--dispatch` starts a run for a
+  commit that has none; `--download` just saves the package here. A CI build reports the last
+  release's version, so the in-app updater may offer that release over it: ignore it while testing.
+- **Release** (`release.sh vX.Y.Z`): from a clean `mvp` or `main` level with origin, sets the
+  version in `client/Cargo.toml` (and `package.json`), commits, pushes, tags, pushes the tag and
+  waits for [`release.yml`](../.github/workflows/release.yml), then prints the release URL.
+  `--dry-run` shows the plan; `--no-bump` tags HEAD as it is.
+
+Env: `OMEGA_MAC` (ssh target, default `collinrijock@collins-macbook-exowatt-2`), `OMEGA_DEV_PORT`,
+`OMEGA_DEV_HOST`, `OMEGA_BRANCH` (default `mvp`), `OMEGA_PR` (default 1).
 
 ## Install
 
 Full guide: [omega-star.docs.exowatt.com/desktop](https://omega-star.docs.exowatt.com/desktop/) (install, Linux,
 Windows status, releases, the tap, keys, repair).
 
-macOS (Apple silicon) installs and updates through the private tap
+Once installed, Omega Star updates itself from Omegastar's signed feed: it downloads quietly and
+relaunches only when you click Relaunch to Update. Settings › Updates also has a Download button
+for the newest installer. See [docs/agents.md](docs/agents.md#updates-omegastars-signed-feed-homebrew-on-macos).
+
+macOS (Apple silicon) installs through the private tap
 [Exowatt-ExoDyne/homebrew-omega-star](https://github.com/Exowatt-ExoDyne/homebrew-omega-star):
 
 ```sh
@@ -167,7 +218,7 @@ export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # the releases are private
 brew tap exowatt-exodyne/omega-star https://github.com/Exowatt-ExoDyne/homebrew-omega-star.git
 brew trust exowatt-exodyne/omega-star || true
 brew install --cask omega-star
-brew upgrade --cask omega-star                        # later, for new versions
+brew upgrade --cask omega-star                        # only if you want to; the app updates itself
 ```
 
 The Linux `.deb` is on the same [releases](https://github.com/Exowatt-ExoDyne/omega-star/releases).
@@ -180,17 +231,26 @@ path too (winget or a signed MSI on the release), without its ~30 min build hold
 ## Release
 
 Push a `v<major>.<minor>.<patch>` tag: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-builds macOS and Linux with that version, publishes a GitHub release of this (private) repo,
-and pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the
-tap with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
+builds macOS and Linux with that version, signed for the updater (`TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets). It then:
+
+- publishes a GitHub release of this (private) repo;
+- publishes the update feed to S3 (`client/releases/<version>/`, then `client/latest.json`, built by
+  [`packaging/update-manifest.py`](packaging/update-manifest.py) and never moved backwards), using
+  the repo variables `OMEGASTAR_ARTIFACTS_BUCKET` and `AWS_RELEASE_ROLE_ARN`;
+- pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the tap
+  with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
+
+To re-run a release, start it from the tag (`gh workflow run release --ref v0.1.1 -f tag=v0.1.1`):
+the AWS role trusts only tag refs.
 
 ```sh
-git tag v0.1.1 && git push origin v0.1.1
+client/scripts/release.sh v0.1.1      # or by hand: git tag v0.1.1 && git push origin v0.1.1
 ```
 
 ## Next
 
-- Copper Cloud sync for spaces and canvases (the copper-cloud protocol is reusable as is).
+- Sync for spaces and canvases through Omegastar.
 - A purchasing area in Omegastar for the PO page (it has none yet; the page keeps local
   requests), and Windchill behind the CAD page.
 - Inventory: reservations (Omegastar has none, so Reserved shows —), counting serialized units

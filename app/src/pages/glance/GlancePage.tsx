@@ -7,7 +7,7 @@ import { ArrowRight, ChevronRight, Gauge, RefreshCw, RotateCcw, Settings2 } from
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, reachableEmsSites, type ConnectError } from "../../omega/connect";
 import { emsCall, siteLive, type SiteLive } from "../unit/data";
-import { omegastarHost } from "../sheets/inventory/omegastar";
+import { omegastarHost } from "../../omega/osRest";
 import { wiringMode } from "../wiring/data";
 import type { PageProps } from "../types";
 import {
@@ -42,12 +42,12 @@ const PAGE_TITLE: Record<string, string> = {
 };
 /** Where a stage's units are shown in full. */
 const STAGE_PAGE: Record<Stage, string> = {
-  planned: "inventory.sheet",
-  built: "inventory.sheet",
-  shipped: "inventory.sheet",
-  installed: "deploy.sites",
-  commissioned: "deploy.sites",
-  online: "deploy.sites",
+  procure: "inventory.sheet",
+  build: "inventory.sheet",
+  ship: "inventory.sheet",
+  deploy: "deploy.sites",
+  commission: "deploy.sites",
+  operate: "deploy.sites",
 };
 
 export default function GlancePage({ tab, space, setParams, open, visible }: PageProps) {

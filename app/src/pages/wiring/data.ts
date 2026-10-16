@@ -5,7 +5,7 @@
 
 import type { Settings } from "../../omega/settings";
 import { readSite, type Site } from "../commission/contract";
-import { inventorySource, listPages, omegastarCall, type Call } from "../sheets/inventory/omegastar";
+import { liveSource, listPages, omegastarCall, type Call } from "../../omega/osRest";
 import { nameOf, tierOf } from "./graph";
 
 export type { Call };
@@ -13,7 +13,7 @@ export { omegastarCall };
 
 /** Live once Settings › Connections has Omegastar's URL and key (Mode applies as for Inventory). */
 export type WiringMode = "demo" | "live";
-export const wiringMode = (s: Settings | null): WiringMode => (inventorySource(s) === "live" ? "live" : "demo");
+export const wiringMode = (s: Settings | null): WiringMode => (liveSource(s) === "live" ? "live" : "demo");
 
 /** The classes Omegastar accepts, in the palette's slot order (wiring.css gives each its colour). */
 export const CABLE_CLASSES = ["control", "lv_power", "fibre", "dc_power", "mv_power", "ground"] as const;

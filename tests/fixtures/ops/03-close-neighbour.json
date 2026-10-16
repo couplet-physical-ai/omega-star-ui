@@ -116,27 +116,23 @@
     {
       "op": "tab_close",
       "args": {
-        "id": "@procurement.pinned.2"
+        "id": "@procurement.pinned.0"
       },
       "expect": {
         "spaces": {
           "procurement": {
-            "pinned": [
-              "@procurement.pinned.0",
-              "@procurement.pinned.1",
-              "@procurement.pinned.3"
-            ],
-            "activeTab": "@procurement.pinned.0"
+            "pinned": [],
+            "activeTab": null
           }
         },
         "closed": [
           {
             "tab": {
-              "id": "@procurement.pinned.2"
+              "id": "@procurement.pinned.0"
             },
             "space": "procurement",
             "pinned": true,
-            "index": 2
+            "index": 0
           },
           {},
           {},
@@ -145,24 +141,29 @@
       }
     },
     {
-      "op": "tab_select",
-      "args": {
-        "id": "@procurement.pinned.3"
+      "op": "tab_reopen",
+      "args": {},
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [
+              "@procurement.pinned.0"
+            ],
+            "activeTab": "@procurement.pinned.0"
+          }
+        }
       }
     },
     {
       "op": "tab_close",
       "args": {
-        "id": "@procurement.pinned.3"
+        "id": "@procurement.pinned.0"
       },
       "expect": {
         "spaces": {
           "procurement": {
-            "pinned": [
-              "@procurement.pinned.0",
-              "@procurement.pinned.1"
-            ],
-            "activeTab": "@procurement.pinned.1"
+            "pinned": [],
+            "activeTab": null
           }
         }
       }

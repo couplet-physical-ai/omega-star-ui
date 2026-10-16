@@ -1,0 +1,143 @@
+keychain: "/Users/ada/Library/Keychains/login.keychain-db"
+version: 512
+class: "inet"
+attributes:
+    0x00000007 <blob>="Copper"
+    0x00000008 <blob>=<NULL>
+    "acct"<blob>="ada@example.com"
+    "atyp"<blob>="dflt"
+    "cdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "crtr"<uint32>=<NULL>
+    "cusi"<sint32>=<NULL>
+    "desc"<blob>=<NULL>
+    "icmt"<blob>="1760000000.25"
+    "invi"<sint32>=<NULL>
+    "mdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "nega"<sint32>=<NULL>
+    "path"<blob>=<NULL>
+    "port"<uint32>=0x00000000 
+    "prot"<blob>=<NULL>
+    "ptcl"<uint32>=0x00000000 
+    "scrp"<sint32>=<NULL>
+    "sdmn"<blob>=<NULL>
+    "srvr"<blob>="example.com"
+    "type"<uint32>=<NULL>
+keychain: "/Users/ada/Library/Keychains/login.keychain-db"
+version: 512
+class: "inet"
+attributes:
+    0x00000007 <blob>="Copper"
+    0x00000008 <blob>=<NULL>
+    "acct"<blob>=0x6A6F73C3A9  "jos\303\251"
+    "atyp"<blob>="dflt"
+    "cdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "crtr"<uint32>=<NULL>
+    "cusi"<sint32>=<NULL>
+    "desc"<blob>=<NULL>
+    "icmt"<blob>=<NULL>
+    "invi"<sint32>=<NULL>
+    "mdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "nega"<sint32>=<NULL>
+    "path"<blob>=<NULL>
+    "port"<uint32>=0x00000000 
+    "prot"<blob>=<NULL>
+    "ptcl"<uint32>=0x00000000 
+    "scrp"<sint32>=<NULL>
+    "sdmn"<blob>=<NULL>
+    "srvr"<blob>="accounts.example.org"
+    "type"<uint32>=<NULL>
+keychain: "/Users/ada/Library/Keychains/login.keychain-db"
+version: 512
+class: "inet"
+attributes:
+    0x00000007 <blob>="Copper (test)"
+    0x00000008 <blob>=<NULL>
+    "acct"<blob>="probe@example.com"
+    "atyp"<blob>="dflt"
+    "cdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "crtr"<uint32>=<NULL>
+    "cusi"<sint32>=<NULL>
+    "desc"<blob>=<NULL>
+    "icmt"<blob>="1760000001"
+    "invi"<sint32>=<NULL>
+    "mdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "nega"<sint32>=<NULL>
+    "path"<blob>=<NULL>
+    "port"<uint32>=0x00000000 
+    "prot"<blob>=<NULL>
+    "ptcl"<uint32>=0x00000000 
+    "scrp"<sint32>=<NULL>
+    "sdmn"<blob>=<NULL>
+    "srvr"<blob>="example.com"
+    "type"<uint32>=<NULL>
+keychain: "/Users/ada/Library/Keychains/login.keychain-db"
+version: 512
+class: "inet"
+attributes:
+    0x00000007 <blob>="Safari"
+    0x00000008 <blob>=<NULL>
+    "acct"<blob>="carol"
+    "atyp"<blob>="dflt"
+    "cdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "crtr"<uint32>=<NULL>
+    "cusi"<sint32>=<NULL>
+    "desc"<blob>=<NULL>
+    "icmt"<blob>="default"
+    "invi"<sint32>=<NULL>
+    "mdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "nega"<sint32>=<NULL>
+    "path"<blob>=<NULL>
+    "port"<uint32>=0x00000000 
+    "prot"<blob>=<NULL>
+    "ptcl"<uint32>=0x00000000 
+    "scrp"<sint32>=<NULL>
+    "sdmn"<blob>=<NULL>
+    "srvr"<blob>="example.net"
+    "type"<uint32>=<NULL>
+keychain: "/Users/ada/Library/Keychains/login.keychain-db"
+version: 512
+class: "genp"
+attributes:
+    0x00000007 <blob>="Copper"
+    0x00000008 <blob>=<NULL>
+    "acct"<blob>="not-an-internet-password"
+    "svce"<blob>="Copper"
+keychain: "/Users/ada/Library/Keychains/login.keychain-db"
+version: 512
+class: 0x0000000F 
+attributes:
+    0x00000000 <uint32>=0x0000000F 
+    0x00000001 <blob>="Some key"
+keychain: "/Users/ada/Library/Keychains/login.keychain-db"
+version: 512
+class: "inet"
+attributes:
+    0x00000007 <blob>="Copper"
+    0x00000008 <blob>=<NULL>
+    "acct"<blob>=<NULL>
+    "atyp"<blob>="dflt"
+    "cdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "crtr"<uint32>=<NULL>
+    "cusi"<sint32>=<NULL>
+    "desc"<blob>=<NULL>
+    "icmt"<blob>="not a number"
+    "invi"<sint32>=<NULL>
+    "mdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "nega"<sint32>=<NULL>
+    "path"<blob>=<NULL>
+    "port"<uint32>=0x00000000 
+    "prot"<blob>=<NULL>
+    "ptcl"<uint32>=0x00000000 
+    "scrp"<sint32>=<NULL>
+    "sdmn"<blob>=<NULL>
+    "srvr"<blob>="localhost:8080"
+    "type"<uint32>=<NULL>
+keychain: "/Users/ada/Library/Keychains/login.keychain-db"
+version: 512
+class: "genp"
+attributes:
+    0x00000007 <blob>="Copper WebCrypto Master Key"
+    0x00000008 <blob>=<NULL>
+    "acct"<blob>="master"
+    "cdat"<timedate>=0x32303236303130313030303030305A00  "20260101000000Z\000"
+    "svce"<blob>="Copper WebCrypto Master Key"

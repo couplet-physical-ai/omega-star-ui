@@ -10,6 +10,10 @@
   body { background: var(--bg); }
   .hero { height: 280px; display: grid; align-content: end; padding: 32px; border-radius: 0 0 18px 18px; }
   .hero h1 { margin: 0; font-size: 40px; font-weight: 700; letter-spacing: -0.03em; }
+  /* a soft scrim on the left keeps the copy readable over the cloud and its stars */
+  .hero.bg-whoosh-svg { background-image: linear-gradient(90deg, rgba(7, 8, 10, 0.88) 0, rgba(7, 8, 10, 0.6) 38%, rgba(7, 8, 10, 0) 68%), url("brand/whoosh-ember.svg"); background-size: auto, cover; background-position: 0 0, 60% 45%; }
+  .hero-title { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+  .hero-title img { width: 46px; height: auto; flex: none; }
   .hero p { margin: 8px 0 0; color: var(--ink-2); max-width: 560px; }
   .wrap { padding: 28px 32px 48px; display: grid; gap: 22px; max-width: 1180px; }
   .group h2 { margin: 0 0 8px; }
@@ -21,10 +25,10 @@
 </style>
 </head>
 <body>
-  <header class="hero bg-whoosh">
+  <header class="hero bg-whoosh-svg">
     <div>
       <div class="eyebrow">Design system</div>
-      <h1>Omega Star × Raycast</h1>
+      <div class="hero-title"><img src="brand/logo-mark.svg" alt="Omega Star logo" width="46" height="45"><h1>Omega Star × Raycast</h1></div>
       <p>Components, theme, fonts and brand backgrounds. The app's own structure and metrics in Raycast's red and black. Tokens: <code class="mono">tokens/tokens.css</code> · components: <code class="mono">components/components.css</code>.</p>
     </div>
   </header>
@@ -34,7 +38,8 @@
       <a href="cards/type.html"><div class="card"><b>Type</b><small>scale, weights, patterns</small></div></a>
       <a href="cards/fonts.html"><div class="card"><b>Fonts</b><small>Inter + JetBrains Mono specimen</small></div></a>
       <a href="cards/spacing.html"><div class="card"><b>Spacing</b><small>spacing, radii, shadows, sizes, motion</small></div></a>
-      <a href="cards/brand.html"><div class="card"><b>Brand whooshes</b><small>SVG + CSS red ribbons</small></div></a>
+      <a href="cards/logo.html"><div class="card"><b>Logo</b><small>Ω-with-star mark, tile, lockup, sizes</small></div></a>
+      <a href="cards/brand.html"><div class="card"><b>Brand astral clouds</b><small>SVG + CSS red nebulae and stars</small></div></a>
     </div></section>
     <section class="group"><h2 class="eyebrow">Controls</h2><div class="links">
       <a href="cards/buttons.html"><div class="card"><b>Buttons</b><small>primary, default, ghost, icon, danger</small></div></a>

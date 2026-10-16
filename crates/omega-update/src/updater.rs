@@ -1,8 +1,16 @@
 //! The updater: one state machine shared by the window, the schedule and the MCP tools.
 //!
-//! idle → checking → idle (or ready when brew already installed something newer than this
-//! copy) → installing → ready → restarting. Any step can end in failed. Installing only
-//! replaces the bundle on disk; the person's own click on "Restart to Update" relaunches.
+//! idle → checking → idle → installing → ready → restarting. Any step can end in failed.
+//!
+//! * The signed feed ([`Feed`], `via: feed`): a check that finds an offer is followed by a quiet
+//!   download and signature check ([`Updater::stage`], phase installing), which ends in ready with
+//!   the bytes kept in memory. A 401 or a missing credential skips quietly (`signedOut`); any other
+//!   error is "couldn't check" until the next tick.
+//! * Homebrew (`via: brew`, macOS): the fallback while signed out, or in a build without the feed.
+//!   Installing runs `brew upgrade --cask` (the bundle on disk is replaced), which ends in ready.
+//!
+//! Nothing ever relaunches on its own: only the person's click on "Relaunch to Update"
+//! ([`Updater::restart`]) installs the staged feed update or starts brew's relaunch waiter.
 //! `updates.json` keeps the last check and a pending restart, so the next launch can say how
 //! the restart went. Every step is a dated line in `update.log`, brew's output too.
 
@@ -19,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::brew::{self, BrewRunner, Source, CASK, FULL_TOKEN, TAP_REPO};
+use crate::feed::{Feed, FeedCheck, Offer};
 use crate::version::{is_newer, Version};
 
 /// The default restart target.
@@ -27,7 +36,7 @@ pub const STATE_FILE: &str = "updates.json";
 pub const RELEASE_URL_PREFIX: &str = "https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v";
 
 pub const UNSUPPORTED: &str =
-    "Updates come from your package (deb/msi): install the new release the same way you installed this one.";
+    "This build doesn't update itself (a development build): download the newest installer in Settings › Updates.";
 pub const NO_BREW: &str = "Homebrew isn't installed. Install it from https://brew.sh, then run the setup command.";
 pub const NOT_TAPPED: &str = "The Omega Star tap isn't set up. Use Set Up Updates, or run the setup command.";
 
@@ -77,6 +86,28 @@ pub enum Phase {
     Failed,
 }
 
+/// Which path the update in `UpdateStatus` came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Via {
+    /// Not checked yet.
+    #[default]
+    None,
+    /// Omegastar's signed feed (tauri-plugin-updater).
+    Feed,
+    /// The Homebrew tap (macOS).
+    Brew,
+}
+
+/// What the caller does after [`Updater::restart`] succeeded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Relaunch {
+    /// The feed's update is installed: restart the app in place.
+    Restart,
+    /// brew's waiter opens the new bundle once this process is gone: just quit.
+    Waiter,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FailedStep {
@@ -110,8 +141,18 @@ pub struct Outcome {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStatus {
     pub platform: Platform,
-    /// Updates run here (macOS only).
+    /// Updates run here: the signed feed, or Homebrew on macOS.
     pub supported: bool,
+    /// The signed feed is on in this build (an installed bundle).
+    pub feed: bool,
+    /// Where `latest` / the staged update came from.
+    pub via: Via,
+    /// The feed's update, downloaded and verified, waiting for "Relaunch to Update".
+    pub staged: Option<String>,
+    /// The last feed check was skipped: nobody is signed in to Omegastar (or it said 401).
+    pub signed_out: bool,
+    /// When `latest` was published (RFC 3339), when the feed said.
+    pub pub_date: Option<String>,
     /// This copy's version.
     pub current: String,
     pub source: Source,
@@ -143,7 +184,7 @@ pub struct UpdateStatus {
     pub outcome: Option<Outcome>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct UpdaterConfig {
     pub current_version: String,
     /// Injectable so tests run the macOS paths anywhere.
@@ -158,6 +199,8 @@ pub struct UpdaterConfig {
     pub app_bundle: Option<PathBuf>,
     /// Read release notes with `gh release view` (when gh is next to brew or on its PATH).
     pub notes: bool,
+    /// The signed feed (None: a dev build; macOS falls back to Homebrew, elsewhere nothing).
+    pub feed: Option<Arc<dyn Feed>>,
 }
 
 /// `updates.json`.
@@ -172,6 +215,8 @@ struct Saved {
     failed_step: Option<FailedStep>,
     warning: Option<String>,
     pending: Option<Pending>,
+    via: Via,
+    pub_date: Option<String>,
 }
 
 /// Written just before a restart, settled by the next launch.
@@ -200,6 +245,7 @@ pub struct Updater {
     log_file: PathBuf,
     app_bundle: PathBuf,
     notes: bool,
+    feed: Option<Arc<dyn Feed>>,
     brew_path: Option<PathBuf>,
     runner: Mutex<Option<BrewRunner>>,
     inner: Mutex<Inner>,
@@ -273,8 +319,9 @@ impl Drop for Busy<'_> {
 impl Updater {
     /// Loads `updates.json` and settles a pending restart. Doesn't run brew (cheap: a few stats).
     pub fn new(cfg: UpdaterConfig) -> Arc<Updater> {
-        let supported = cfg.platform == Platform::Macos;
-        let (brew_path, runner) = match (supported, cfg.brew) {
+        let mac = cfg.platform == Platform::Macos;
+        let supported = mac || cfg.feed.is_some();
+        let (brew_path, runner) = match (mac, cfg.brew) {
             (false, _) => (None, None),
             (true, Some(r)) => (Some(r.brew.clone()), Some(r)),
             (true, None) => {
@@ -285,7 +332,7 @@ impl Updater {
         let saved = load(&cfg.data_dir);
         let prefix = brew_path.as_deref().and_then(brew::brew_prefix);
         let installed = prefix.as_deref().and_then(brew::caskroom_version);
-        let source = match (&installed, supported) {
+        let source = match (&installed, mac) {
             (_, false) => Source::Unsupported,
             (Some(v), true) => Source::Cask { version: v.clone() },
             (None, true) => Source::Manual,
@@ -296,6 +343,11 @@ impl Updater {
         let st = UpdateStatus {
             platform: cfg.platform,
             supported,
+            feed: cfg.feed.is_some(),
+            via: saved.via,
+            staged: None,
+            signed_out: false,
+            pub_date: saved.pub_date.clone(),
             current: current.clone(),
             source,
             phase: ready_or_idle(installed.as_deref(), &current),
@@ -324,6 +376,7 @@ impl Updater {
             log_file: cfg.log_file,
             app_bundle: cfg.app_bundle.unwrap_or_else(|| PathBuf::from(DEFAULT_APP_BUNDLE)),
             notes: cfg.notes,
+            feed: cfg.feed,
             brew_path,
             runner: Mutex::new(runner),
             inner: Mutex::new(Inner { st, busy: false, notes_for: saved.notes_for, pending: None }),
@@ -332,9 +385,10 @@ impl Updater {
         };
         let s = u.status();
         u.log(format!(
-            "launch: Omega Star {} on {}; source {}; brew {}; tapped {}",
+            "launch: Omega Star {} on {}; feed {}; source {}; brew {}; tapped {}",
             s.current,
             s.platform.as_str(),
+            if s.feed { "on" } else { "off" },
             s.source.as_str(),
             s.brew.as_deref().unwrap_or("not found"),
             s.tapped
@@ -348,7 +402,7 @@ impl Updater {
     }
 
     pub fn supported(&self) -> bool {
-        self.platform == Platform::Macos
+        self.platform == Platform::Macos || self.feed.is_some()
     }
 
     /// Called with the status after every change (the window emits it as `updates`).
@@ -356,8 +410,8 @@ impl Updater {
         *lock(&self.sink) = Some(Arc::new(f));
     }
 
-    /// Asks the tap what's newest. Single-flight: while a check or install runs, returns the
-    /// status as it is.
+    /// Asks the feed (else, on macOS, the tap) what's newest. Single-flight: while a check or
+    /// install runs, returns the status as it is. Doesn't download: [`Updater::stage`] does.
     pub async fn check(&self) -> UpdateStatus {
         if !self.supported() {
             return self.refuse();
@@ -370,10 +424,12 @@ impl Updater {
             Ok(()) => {
                 let s = self.status();
                 self.log(format!(
-                    "check: latest {}, installed {}, available {}",
+                    "check: via {:?}, latest {}, installed {}, available {}{}",
+                    s.via,
                     s.latest.as_deref().unwrap_or("?"),
                     s.installed.as_deref().unwrap_or("none"),
-                    s.available
+                    s.available,
+                    if s.signed_out { ", signed out" } else { "" }
                 ));
             }
             Err(e) => self.fail(FailedStep::Check, e),
@@ -382,11 +438,15 @@ impl Updater {
         self.status()
     }
 
-    /// Downloads the update through Homebrew (`brew upgrade --cask`, or the setup path for a
-    /// manual install). Never relaunches. A no-op unless an update is available.
+    /// Gets the update onto this machine: the feed's is downloaded and staged ([`Updater::stage`]);
+    /// brew's is installed (`brew upgrade --cask`, or the setup path for a manual install). Never
+    /// relaunches. A no-op unless an update is available.
     pub async fn install(&self) -> UpdateStatus {
         if !self.supported() {
             return self.refuse();
+        }
+        if self.status().via == Via::Feed {
+            return self.stage().await;
         }
         {
             let i = lock(&self.inner);
@@ -407,10 +467,44 @@ impl Updater {
         self.status()
     }
 
+    /// The feed's offer, downloaded and its signature verified in the background, then kept for
+    /// "Relaunch to Update" (phase ready). A no-op unless the feed offered a version that isn't
+    /// staged yet. Never installs and never relaunches.
+    pub async fn stage(&self) -> UpdateStatus {
+        let Some(feed) = self.feed.clone() else { return self.status() };
+        let want = {
+            let i = lock(&self.inner);
+            let st = &i.st;
+            let due = st.via == Via::Feed && st.available && st.staged.is_none();
+            st.latest.clone().filter(|_| due)
+        };
+        let Some(version) = want else { return self.status() };
+        let Some(_busy) = self.begin(Phase::Installing, "Downloading…") else {
+            return self.status();
+        };
+        self.log(format!("stage: downloading {version}"));
+        let tens = Mutex::new(None::<u32>);
+        let progress = |p: Option<f64>| self.on_progress(p, &tens);
+        match feed.stage(&progress).await {
+            Ok(staged) => {
+                self.log(format!("stage: {staged} downloaded and verified; waiting for Relaunch to Update"));
+                self.change(|s| {
+                    s.staged = Some(staged);
+                    s.phase = Phase::Ready;
+                    s.progress = None;
+                    s.step = None;
+                });
+            }
+            Err(e) => self.fail(FailedStep::Install, format!("Couldn't download {version}: {e}")),
+        }
+        self.save();
+        self.status()
+    }
+
     /// Switches a manual install to the cask: `brew tap` (if needed) and
     /// `brew install --cask --force omega-star`.
     pub async fn setup(&self) -> UpdateStatus {
-        if !self.supported() {
+        if self.platform != Platform::Macos {
             return self.refuse();
         }
         let Some(_busy) = self.begin(Phase::Installing, "Setting up updates…") else {
@@ -434,19 +528,28 @@ impl Updater {
         self.change(|s| s.snoozed = None);
     }
 
-    /// Starts the relaunch waiter (detached) and records the pending restart; the caller then
-    /// quits the app. Only ever called from the person's click on "Restart to Update".
-    pub fn restart(&self, pid: u32) -> Result<(), String> {
+    /// Only ever called from the person's click on "Relaunch to Update". Records the pending
+    /// restart, then either installs the staged feed update ([`Relaunch::Restart`]: the caller
+    /// restarts the app; on Windows the installer has already quit it) or starts brew's relaunch
+    /// waiter, detached ([`Relaunch::Waiter`]: the caller quits). Blocks while the installer runs
+    /// (on Linux, `pkexec dpkg -i` asks for a password), so call it off the async runtime.
+    pub fn restart(&self, pid: u32) -> Result<Relaunch, String> {
         if !self.supported() {
-            return Err("Restart to Update is for macOS; on Linux and Windows, your package updates Omega Star".into());
+            return Err(UNSUPPORTED.into());
         }
-        let (to, phase) = {
+        let (staged, to, phase) = {
             let i = lock(&self.inner);
             let to = i.st.installed.clone().or_else(|| i.st.latest.clone()).unwrap_or_else(|| self.current.clone());
-            (to, i.st.phase)
+            (i.st.staged.clone(), to, i.st.phase)
         };
         if phase == Phase::Installing {
             return Err("An update is still installing".into());
+        }
+        if let (Some(feed), Some(to)) = (self.feed.clone(), staged) {
+            return self.install_staged(feed.as_ref(), pid, to);
+        }
+        if self.platform != Platform::Macos {
+            return Err("Nothing is ready to install yet".into());
         }
         lock(&self.inner).pending = Some(Pending { from: self.current.clone(), to: to.clone(), at: now_string() });
         self.save();
@@ -455,7 +558,23 @@ impl Updater {
             self.current,
             self.app_bundle.display()
         ));
-        match self.spawn_relaunch(pid) {
+        let res = self.spawn_relaunch(pid);
+        self.restarting(res).map(|()| Relaunch::Waiter)
+    }
+
+    /// The feed half of [`Updater::restart`]: `install` the verified bytes.
+    fn install_staged(&self, feed: &dyn Feed, pid: u32, to: String) -> Result<Relaunch, String> {
+        lock(&self.inner).pending = Some(Pending { from: self.current.clone(), to: to.clone(), at: now_string() });
+        self.save();
+        self.log(format!("restart: installing {} → {to} from the feed (pid {pid}), then relaunching", self.current));
+        self.change(|s| s.step = Some("Installing…".into()));
+        let res = feed.install();
+        self.restarting(res).map(|()| Relaunch::Restart)
+    }
+
+    /// After the relaunch was set going: restarting, or failed (and no pending restart).
+    fn restarting(&self, res: Result<(), String>) -> Result<(), String> {
+        match res {
             Ok(()) => {
                 self.change(|s| {
                     s.phase = Phase::Restarting;
@@ -474,8 +593,9 @@ impl Updater {
         }
     }
 
-    /// Checks ~30 s after launch (when auto-check is on), then whenever due; reads `policy`
-    /// (autoCheck, intervalHours) at least every 10 minutes. Ends when the updater is dropped.
+    /// Checks ~30 s after launch (when auto-check is on), then whenever due, and stages what the
+    /// feed offered; reads `policy` (autoCheck, intervalHours) at least every 10 minutes. A failed
+    /// check waits for the next tick. Ends when the updater is dropped.
     pub async fn run_schedule(me: Weak<Updater>, policy: impl Fn() -> (bool, u32) + Send + Sync + 'static) {
         Self::run_schedule_with(me, policy, Duration::from_secs(30), Duration::from_secs(600)).await
     }
@@ -501,6 +621,7 @@ impl Updater {
                 u.log(if launch { "schedule: launch check" } else { "schedule: check due" });
                 last_try = Some(Utc::now());
                 u.check().await;
+                u.stage().await;
             }
             launch = false;
             let wait = next_wait(Utc::now(), u.checked_at().max(last_try), auto, hours, poll);
@@ -557,15 +678,15 @@ impl Updater {
         self.status()
     }
 
-    /// A failed check with an update already known keeps it (only the error shows).
+    /// A failed check with an update already known (or staged) keeps it (only the error shows).
     fn fail(&self, step: FailedStep, msg: String) {
         self.log(format!("{}: failed: {msg}", step.as_str()));
         let current = self.current.clone();
         self.change(|s| {
-            s.phase = if step == FailedStep::Check && s.available {
-                ready_or_idle(s.installed.as_deref(), &current)
-            } else {
-                Phase::Failed
+            s.phase = match (step, s.staged.is_some()) {
+                (FailedStep::Check, true) => Phase::Ready,
+                (FailedStep::Check, false) if s.available => ready_or_idle(s.installed.as_deref(), &current),
+                _ => Phase::Failed,
             };
             s.error = Some(msg);
             s.failed_step = Some(step);
@@ -600,6 +721,8 @@ impl Updater {
                 failed_step: i.st.failed_step,
                 warning: i.st.warning.clone(),
                 pending: i.pending.clone(),
+                via: i.st.via,
+                pub_date: i.st.pub_date.clone(),
             }
         };
         if let Err(e) = store(&self.data_dir, &saved) {
@@ -638,7 +761,93 @@ impl Updater {
         Some(r)
     }
 
+    /// The feed first; Homebrew when there is no feed, or (on a Mac with the tap) while signed out.
     async fn check_steps(&self) -> Result<(), String> {
+        let Some(feed) = self.feed.clone() else { return self.brew_check_steps().await };
+        match feed.check().await? {
+            FeedCheck::UpToDate => self.apply_feed(None),
+            FeedCheck::Offer(offer) => self.apply_feed(Some(offer)),
+            FeedCheck::SignedOut => {
+                self.log("check: not signed in to Omegastar; the feed is skipped quietly");
+                self.change(|s| {
+                    s.signed_out = true;
+                    s.phase = if s.staged.is_some() { Phase::Ready } else { Phase::Idle };
+                    s.step = None;
+                });
+                if self.brew_tapped().await {
+                    return self.brew_check_steps().await;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A Mac with brew and the tap: the fallback while signed out (else stay quiet).
+    async fn brew_tapped(&self) -> bool {
+        if self.platform != Platform::Macos {
+            return false;
+        }
+        let Some(runner) = self.runner().await else { return false };
+        let tapped = runner.tapped().await;
+        self.change(|s| s.tapped = tapped);
+        tapped
+    }
+
+    /// What the feed said: `None` is 204 (this copy is the newest).
+    fn apply_feed(&self, offer: Option<Offer>) {
+        let current = self.current.clone();
+        {
+            let mut i = lock(&self.inner);
+            let latest = offer.as_ref().map_or_else(|| current.clone(), |o| o.version.clone());
+            if offer.is_some() {
+                i.notes_for = Some(latest.clone());
+            }
+            let st = &mut i.st;
+            if st.staged.as_deref().is_some_and(|v| v != latest && offer.is_some()) {
+                st.staged = None;
+            }
+            st.via = Via::Feed;
+            st.signed_out = false;
+            st.available = is_newer(&latest, &current);
+            st.release_url = offer.as_ref().map(|o| release_url(&o.version));
+            st.notes = offer.as_ref().and_then(|o| o.notes.clone());
+            st.pub_date = offer.as_ref().and_then(|o| o.pub_date.clone());
+            st.checked_at = Some(now_string());
+            st.warning = None;
+            st.phase = if st.staged.is_some() { Phase::Ready } else { Phase::Idle };
+            st.step = None;
+            st.progress = None;
+            if st.snoozed.as_deref().is_some_and(|s| is_newer(&latest, s)) {
+                st.snoozed = None;
+            }
+            st.latest = Some(latest);
+        }
+        self.emit();
+    }
+
+    /// The feed's download progress, as whole percents (so the sink isn't called for every chunk).
+    fn on_progress(&self, p: Option<f64>, tens: &Mutex<Option<u32>>) {
+        let whole = p.map(|p| (p.clamp(0.0, 1.0) * 100.0).floor() / 100.0);
+        if let Some(t) = whole.map(|w| (w * 10.0).floor() as u32) {
+            let mut last = lock(tens);
+            if *last != Some(t) {
+                *last = Some(t);
+                self.log(format!("stage: {}%", t * 10));
+            }
+        }
+        let changed = {
+            let mut i = lock(&self.inner);
+            let st = &mut i.st;
+            let changed = st.progress != whole;
+            st.progress = whole;
+            changed
+        };
+        if changed {
+            self.emit();
+        }
+    }
+
+    async fn brew_check_steps(&self) -> Result<(), String> {
         let runner = self.runner().await.ok_or(NO_BREW)?;
         let tapped = runner.tapped().await;
         self.change(|s| s.tapped = tapped);
@@ -662,6 +871,9 @@ impl Updater {
             let mut i = lock(&self.inner);
             let stale_notes = i.notes_for.as_deref() != Some(info.version.as_str());
             let st = &mut i.st;
+            st.via = Via::Brew;
+            st.staged = None;
+            st.pub_date = None;
             st.latest = Some(info.version.clone());
             st.installed = info.installed.clone();
             st.source = match &info.installed {
@@ -1004,11 +1216,17 @@ mod tests {
             brew: None,
             app_bundle: None,
             notes: false,
+            feed: None,
         });
         let v = serde_json::to_value(u.status()).unwrap();
         for k in [
             "platform",
             "supported",
+            "feed",
+            "via",
+            "staged",
+            "signedOut",
+            "pubDate",
             "current",
             "source",
             "installed",
@@ -1035,6 +1253,8 @@ mod tests {
         assert_eq!(v["platform"], "linux");
         assert_eq!(v["source"], "unsupported");
         assert_eq!(v["phase"], "idle");
+        assert_eq!(v["via"], "none");
+        assert_eq!(v["supported"], false);
         assert_eq!(release_url("v0.2.0"), "https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v0.2.0");
     }
 }

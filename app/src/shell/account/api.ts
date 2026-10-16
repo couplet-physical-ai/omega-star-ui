@@ -1,7 +1,8 @@
-// How the account row and Settings › Account reach Rust (app/src-tauri/src/account.rs over
-// crates/omega-account): the account_* commands and the `account` event. In a plain browser there
-// is no Rust: the row offers a disabled "Sign in (desktop app)", unless `?account=fake` asks for a
-// made-up signed-in person (for screenshots; `&picture=0` shows the initials).
+// The optional Bingo link (it lends the Omegastar account its profile picture, ./identity.ts) and
+// how it reaches Rust (app/src-tauri/src/account.rs over crates/omega-account): the account_*
+// commands and the `account` event. In a plain browser there is no Rust: Connect is disabled,
+// unless `?account=fake` asks for a made-up connected Bingo (for screenshots; `&picture=0` without
+// a picture, `&email=` to match the Omegastar account).
 
 import { isDesktop } from "../../omega";
 
@@ -74,7 +75,7 @@ const needsDesktop = () => Promise.reject(new Error("Signing in to Bingo needs t
 export const accountApi = {
   status: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_status") : Promise.resolve(SIGNED_OUT)),
   /** Opens "Sign in to Bingo"; the person signs in there and the `account` event follows. */
-  signIn: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_in") : needsDesktop()),
+  signIn: (quiet = false): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_in", { quiet }) : needsDesktop()),
   signOut: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_out") : Promise.resolve(SIGNED_OUT)),
   refresh: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_refresh") : Promise.resolve(SIGNED_OUT)),
   onStatus(fn: (s: AccountStatus) => void): () => void {

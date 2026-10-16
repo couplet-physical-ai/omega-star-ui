@@ -1,5 +1,6 @@
-// The account's state, shared by the account row above the Spaces Manager and Settings › Account.
-// Everything is read off Rust's AccountStatus; in a browser it is signed out (or `?account=fake`).
+// The Bingo link's state (Settings › Account › Profile picture from Bingo; ./identity.ts borrows its
+// picture). Everything is read off Rust's AccountStatus; in a browser it is signed out (or
+// `?account=fake`).
 
 import { useSyncExternalStore } from "react";
 import { isDesktop } from "../../omega";
@@ -42,9 +43,10 @@ export function useAccount(): AccountStatus {
 /** Whether signing in can happen here (the desktop app, or a fake for screenshots). */
 export const canSignIn = () => isDesktop || faked;
 
-export async function signIn(): Promise<void> {
+/** `quiet`: the automatic try after the Omegastar sign-in, in a hidden window (desktop). */
+export async function signIn(quiet = false): Promise<void> {
   if (faked) return set(fakeFromQuery("?account=fake")!);
-  set(await accountApi.signIn());
+  set(await accountApi.signIn(quiet));
 }
 
 export async function signOut(): Promise<void> {

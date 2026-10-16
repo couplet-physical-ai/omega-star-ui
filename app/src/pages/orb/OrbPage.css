@@ -2,7 +2,7 @@
 
 .page.orb { display: flex; flex-direction: column; overflow: hidden; }
 .orb .toolbar .title { margin-right: 4px; }
-.orb-logo { width: 18px; height: 18px; color: var(--accent); }
+.orb-logo { width: 18px; height: 18px; color: var(--accent-text); }
 .orb-seam { width: 150px; font-size: var(--fs); }
 .orb .spin { animation: orb-spin 0.9s linear infinite; }
 @keyframes orb-spin { to { transform: rotate(360deg); } }
@@ -12,7 +12,7 @@
 
 .orb-start { max-width: 520px; display: grid; justify-items: center; gap: var(--s-3); }
 .orb-start p { margin: 0; }
-.orb-start-icon { width: 40px; height: 40px; color: var(--accent); stroke-width: 1.5; }
+.orb-start-icon { width: 40px; height: 40px; color: var(--accent-text); stroke-width: 1.5; }
 .orb-start-actions { display: flex; gap: var(--s-2); margin-top: var(--s-1); }
 
 .orb-body {
@@ -58,7 +58,7 @@
   position: absolute; inset: 0; width: 100%; height: 100%; resize: none; outline: none;
   background: transparent; color: transparent; caret-color: var(--ink); overflow: auto;
 }
-.orb-input::selection { background: color-mix(in srgb, var(--ex-orange) 28%, transparent); color: transparent; }
+.orb-input::selection { background: var(--selection); color: transparent; }
 .orb-input:focus { box-shadow: none; }
 
 /* OrbLang colours: readable in both themes */
@@ -97,7 +97,7 @@
 .orb-pane { flex: 1; min-height: 0; overflow: auto; position: relative; display: flex; flex-direction: column; }
 .orb-pane > .empty { height: auto; flex: 1; }
 .orb-running { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-4); color: var(--ink-2); }
-.orb-running svg { width: 16px; height: 16px; color: var(--accent); }
+.orb-running svg { width: 16px; height: 16px; color: var(--accent-text); }
 
 .orb-plan { padding: var(--s-3) var(--s-3) var(--s-6); display: flex; flex-direction: column; gap: var(--s-2); }
 .orb-sample-note { font-size: var(--fs-sm); padding: var(--s-2) 10px; border-radius: var(--radius); background: var(--panel-2); border: 1px dashed var(--line-2); }
@@ -115,7 +115,7 @@
 .op-tilde .orb-op, .st-drift .orb-op { color: var(--warn); }
 .op-minus .orb-op, .st-missing .orb-op { color: var(--bad); }
 .st-ok .orb-op { color: var(--ink-3); }
-.st-unverified .orb-op { color: var(--accent); }
+.st-unverified .orb-op { color: var(--accent-text); }
 .orb-detail { padding-left: 32px; color: var(--ink-2); }
 .orb-key { color: var(--ink-2); }
 .orb-from { color: var(--bad); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad) 50%, transparent); }
@@ -127,7 +127,7 @@
 .orb-out-head { display: flex; align-items: baseline; gap: var(--s-2); width: 100%; border: 0; background: transparent; padding: 0; text-align: left; }
 .orb-main { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .orb-out-files { font-size: var(--fs-xs); display: grid; gap: 1px; color: var(--ink-2); max-height: 220px; overflow: auto; width: 100%; }
-.orb-link { border: 0; background: transparent; color: var(--accent); font-size: var(--fs-xs); padding: 0 0 0 var(--s-2); text-decoration: underline; text-underline-offset: 2px; }
+.orb-link { border: 0; background: transparent; color: var(--accent-text); font-size: var(--fs-xs); padding: 0 0 0 var(--s-2); text-decoration: underline; text-underline-offset: 2px; }
 
 .orb-errors { display: grid; gap: var(--s-1); }
 .orb-diag {
@@ -146,7 +146,7 @@
 .orb-install { margin: var(--s-3) var(--s-3) 0; display: grid; gap: var(--s-2); }
 .orb-install p { margin: 0; font-size: var(--fs-sm); }
 .orb-install-head { display: flex; align-items: center; gap: var(--s-2); }
-.orb-install-head svg { width: 16px; height: 16px; color: var(--accent); }
+.orb-install-head svg { width: 16px; height: 16px; color: var(--accent-text); }
 .orb-install-lines {
   margin: 0; padding: var(--s-2) 10px; border-radius: var(--r-sm); background: var(--panel-2); border: 1px solid var(--line);
   font-size: var(--fs-xs); line-height: 1.6; overflow: auto; user-select: text; white-space: pre;
