@@ -21,9 +21,12 @@ clip, pinned id or local adapter.
   screen capture) and its source project, shot, renderer and rendition.
 - **Linked records:** each entity opens its record tab. Site records and scene-linked sites both
   show the site's **Vehicles & survey data** panel. No scene document is needed to find a survey
-  on a site. It lists site-bound `survey-video` and `survey-lidar` documents, schema
-  `exowatt.survey-native-document/1`, following up to ten pages per kind. Malformed documents or
-  mismatched blob metadata are counted; a safety limit or repeated cursor is explicitly partial.
+  on a site. It lists the site's documents (no server-side `kind` filter, up to ten pages) and
+  keeps video/LiDAR documents whose JSON body has schema `exowatt.survey-native-document/1`.
+  Published documents carry their type only in that body; optional envelope `kind`/`schema` must
+  agree. Unrelated site notes and pose/support artifacts are ignored. No backfill or producer
+  change is required. Malformed survey documents or mismatched blob metadata are counted; a
+  safety limit or repeated cursor is explicitly partial.
   Network/authentication failures are errors, never empty-success lists.
 
 Nothing loads while the tab is hidden. With no scene documents the page shows "No scenes uploaded
@@ -56,10 +59,11 @@ complete verified file, not the point sample.
 
 Browser CSV reads use the same-origin blob endpoint and session cookie (or the loopback dev
 proxy), checking MIME, stream size and SHA-256 before publishing a temporary Blob URL. Native
-CSV reads reuse `os_survey_media`, restricted to a `survey-lidar` document's own `lidar`/`text/csv`
-artifact. The existing person/origin, content-address, signed-storage redirect and byte-integrity
-checks remain; no token is passed to the page or storage server. Hidden tabs stop downloads and
-playback. Changes of site, capture, account or server unmount the old evidence and revoke owned
+CSV reads reuse `os_survey_media`, restricted to a survey document's own `lidar`/`text/csv`
+artifact. The body schema is mandatory; absent top-level kind/schema is accepted for the
+published legacy envelope, but conflicting explicit fields are never ignored. The existing
+person/origin, content-address, signed-storage redirect and byte-integrity checks remain; no token
+is passed to the page or storage server. Hidden tabs stop downloads and playback. Changes of site, capture, account or server unmount the old evidence and revoke owned
 Blob URLs. A failed read offers Retry without substituting a local sample.
 
 Agents use `survey_evidence {site, seconds?}` for the same metadata and validated recorded usage

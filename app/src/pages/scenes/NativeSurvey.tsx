@@ -35,7 +35,7 @@ export function NativeSurvey({ site, visible }: { site: SceneEntity; visible: bo
     <p className="muted">Vehicles &amp; survey data · video and LiDAR from this site's recorded survey runs.</p>
     {!found && !error && <p className="muted" role="status">Reading this site's survey documents…</p>}
     {error && <p className="scene-warning" role="alert">Survey documents unavailable: {error}</p>}
-    {found && found.videos.length + found.lidars.length === 0 && <p className="muted">No survey recordings for {name} in Omegastar yet. Recorded surveys use site-linked survey-video and survey-lidar documents.</p>}
+    {found && found.videos.length + found.lidars.length === 0 && <p className="muted">No survey recordings for {name} in Omegastar yet. Recorded surveys use site-linked native survey documents with video or LiDAR artifacts.</p>}
     {!!found?.refused && <p className="scene-warning" role="status">{found.refused} survey document{found.refused === 1 ? "" : "s"} skipped: invalid site/sensor metadata, or the stored blob differs from its declared hash, size or type.</p>}
     {found?.truncated && <p className="scene-warning" role="status">Survey results are partial: the document listing reached its safety limit or repeated a cursor.</p>}
     {found && found.videos.length + found.lidars.length > 0 && <SurveyPlayer key={key} found={found} visible={visible} />}

@@ -20,11 +20,12 @@ let videos: unknown[];
 const revoke = vi.fn();
 beforeEach(() => {
   mirror.dispose(); clearQueries();
-  videos = surveyDocs; lidars = [lidarDoc];
+  videos = surveyDocs.map(({ kind: _kind, schema: _schema, ...doc }) => doc);
+  const { kind: _kind, schema: _schema, ...legacyLidar } = lidarDoc;
+  lidars = [legacyLidar];
   fake = fakeData({ status: signedInStatus(), mirror: { seq: 1, entities: {} } });
   fake.onQuery = (path, query) => {
-    if (query?.kind === "survey-video") return { items: videos, next_cursor: null };
-    if (query?.kind === "survey-lidar") return { items: lidars, next_cursor: null };
+    if (path === "/documents" && query?.entity_id === SITE) return { items: [...videos, ...lidars], next_cursor: null };
     if (path === `/blobs/${lidarDoc.blob_id}`) return { ...surveyBlob(0), id: lidarDoc.blob_id, content_type: "text/csv", size_bytes: 40 };
     const i = surveyDocs.findIndex((doc) => path === `/blobs/${doc.blob_id}`);
     return i >= 0 ? surveyBlob(i) : null;

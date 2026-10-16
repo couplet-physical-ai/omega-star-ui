@@ -28,8 +28,8 @@ function fakeList(videos: unknown[], lidars: unknown[], blob = (path: string): u
   const doc = path.endsWith(lidarDoc().blob_id) ? lidarDoc() : surveyDocs[0];
   return blobFor(doc);
 }) {
-  return async (path: string, q?: QueryParams) => path === "/documents"
-    ? { items: q?.kind === SURVEY_LIDAR_KIND ? lidars : videos, next_cursor: null }
+  return async (path: string) => path === "/documents"
+    ? { items: [...videos, ...lidars], next_cursor: null }
     : blob(path);
 }
 
@@ -79,6 +79,27 @@ describe("survey recordings on a site", () => {
     expect(future?.receiptSha256).toBeUndefined();
   });
 
+  it("discovers the actual generic publication envelope without kind/schema fields", async () => {
+    const legacy = [surveyDocs[0], lidarDoc()].map(({ kind: _kind, schema: _schema, ...doc }) => doc);
+    const unrelated = { id: uuid(123), title: "site note", body: "Unrelated note", entity_type: "site", entity_id: SITE };
+    const poses = withBody((b) => { b.artifact.sensor_kind = "poses"; });
+    const { kind: _kind, schema: _schema, ...poseEnvelope } = poses;
+    const found = await discoverSurvey(SITE, new AbortController().signal, async (path, query) => {
+      if (path === "/documents") {
+        expect(query).not.toHaveProperty("kind");
+        return { items: [unrelated, { ...poseEnvelope, id: uuid(124) }, ...legacy], next_cursor: null };
+      }
+      return blobFor(legacy.find((doc) => path.endsWith(doc.blob_id))!);
+    });
+    expect(found).toMatchObject({ refused: 0, truncated: false });
+    expect(found.videos).toHaveLength(1);
+    expect(found.lidars).toHaveLength(1);
+    expect(parseSurveyDocument({ ...legacy[0], kind: null, schema: null }, SITE)).not.toBeNull();
+    expect(parseSurveyDocument({ ...legacy[0], schema: "wrong" }, SITE)).toBeNull();
+    expect(parseSurveyLidarDocument({ ...legacy[1], kind: "survey-video" }, SITE)).toBeNull();
+    expect(parseSurveyDocument({ ...legacy[0], body: "{}" }, SITE)).toBeNull();
+  });
+
   it("sorts capture chronology ahead of arbitrary run labels and ties by document id", async () => {
     const late = { ...withBody((b) => {
       b.source.source_run_id = "A-older-lexicographically";
@@ -94,11 +115,11 @@ describe("survey recordings on a site", () => {
     expect(sameCapture.videos.map((v) => v.documentId)).toEqual([tied.id, surveyDocs[0].id]);
   });
 
-  it("fetches each kind separately, validates blob id/hash/size/MIME/kind, and counts refusals", async () => {
+  it("lists the site without relying on a kind filter and validates blob id/hash/size/MIME/kind", async () => {
     const lidar = lidarDoc(), calls: unknown[][] = [];
     const query = async (path: string, q?: QueryParams) => {
       calls.push([path, q]);
-      if (path === "/documents") return { items: q?.kind === SURVEY_LIDAR_KIND ? [lidar] : surveyDocs, next_cursor: null };
+      if (path === "/documents") return { items: [...surveyDocs, lidar], next_cursor: null };
       if (path.endsWith(surveyDocs[1].blob_id)) return { ...surveyBlob(1), sha256: "0".repeat(64) };
       return path.endsWith(lidar.blob_id) ? blobFor(lidar) : surveyBlob(0);
     };
@@ -106,9 +127,8 @@ describe("survey recordings on a site", () => {
     expect(found).toMatchObject({ refused: 1, truncated: false });
     expect(found.videos.map((v) => v.label)).toEqual(["dexi-5-sim camera"]);
     expect(found.lidars.map((l) => l.label)).toEqual(["dexi-5-sim LiDAR"]);
-    expect(calls.slice(0, 2)).toEqual([
-      ["/documents", { kind: "survey-video", entity_type: "site", entity_id: SITE, limit: 100 }],
-      ["/documents", { kind: "survey-lidar", entity_type: "site", entity_id: SITE, limit: 100 }],
+    expect(calls.filter(([path]) => path === "/documents")).toEqual([
+      ["/documents", { entity_type: "site", entity_id: SITE, limit: 100 }],
     ]);
     for (const change of [{ id: uuid(4) }, { sha256: "0".repeat(64) }, { size_bytes: 1025 },
       { content_type: "video/mp4" }, { kind: "record" }]) {
@@ -118,37 +138,36 @@ describe("survey recordings on a site", () => {
     }
   });
 
-  it("walks cursors for each kind, stops cycles and reports truncation after ten pages", async () => {
+  it("walks site cursors, stops cycles and reports truncation after ten pages", async () => {
     const lidar = lidarDoc(), seen: unknown[] = [];
     const paged = async (path: string, q?: QueryParams) => {
       if (path !== "/documents") return blobFor(path.endsWith(lidar.blob_id) ? lidar : surveyDocs[0]);
-      seen.push([q?.kind, q?.cursor]);
-      if (!q?.cursor) return { items: [], next_cursor: `${q?.kind}-next` };
-      return { items: q.kind === SURVEY_LIDAR_KIND ? [lidar] : [surveyDocs[0]], next_cursor: null };
+      seen.push(q?.cursor);
+      if (!q?.cursor) return { items: [], next_cursor: "site-next" };
+      return { items: [lidar, surveyDocs[0]], next_cursor: null };
     };
     const found = await discoverSurvey(SITE, new AbortController().signal, paged);
     expect(found).toMatchObject({ refused: 0, truncated: false });
     expect(found.videos).toHaveLength(1);
     expect(found.lidars).toHaveLength(1);
-    expect(seen).toEqual([["survey-video", undefined], ["survey-video", "survey-video-next"],
-      ["survey-lidar", undefined], ["survey-lidar", "survey-lidar-next"]]);
+    expect(seen).toEqual([undefined, "site-next"]);
     let pages = 0;
-    const cycle = await discoverSurvey(SITE, new AbortController().signal, async (path, q) => {
+    const cycle = await discoverSurvey(SITE, new AbortController().signal, async (path) => {
       if (path !== "/documents") return blobFor(surveyDocs[0]);
       pages++;
-      return { items: q?.kind === "survey-video" ? [surveyDocs[0]] : [], next_cursor: "again" };
+      return { items: [surveyDocs[0]], next_cursor: "again" };
     });
     expect(cycle.truncated).toBe(true);
     expect(cycle.videos).toHaveLength(1);
     expect(cycle.refused).toBe(0);
-    expect(pages).toBe(4);
+    expect(pages).toBe(2);
     let capped = 0;
     const limited = await discoverSurvey(SITE, new AbortController().signal, async () => {
       capped++;
       return { items: [], next_cursor: `cursor-${capped}` };
     });
     expect(limited.truncated).toBe(true);
-    expect(capped).toBe(20);
+    expect(capped).toBe(10);
   });
 
   it("rejects malformed pagination and surfaces missing blob requests rather than a partial list", async () => {

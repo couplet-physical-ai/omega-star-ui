@@ -245,6 +245,21 @@ async fn full_reader_downloads_only_the_own_authenticated_lidar_csv() {
 }
 
 #[tokio::test]
+async fn full_reader_accepts_published_legacy_lidar_envelope() {
+    let bytes = Bytes::from_static(b"t_s,x_m,y_m,z_m,ground\n0,1,2,3,1\n");
+    let sha = hex::encode(Sha256::digest(&bytes));
+    let mut document = survey::tests::lidar(&sha, bytes.len() as u64);
+    document.schema = None;
+    document.kind = None;
+    let media = survey::validate_document(&document, &document.id, None).unwrap();
+    let (base, task) = server(fixture_router(document.clone(), survey::tests::blob(&media), bytes.clone())).await;
+    let api = Api::new(&base, "test");
+    api.set_token(Some("os_test_only_not_a_real_key".into()));
+    assert_eq!(load(&api, &document.id, None, "person").await.unwrap(), bytes);
+    task.abort();
+}
+
+#[tokio::test]
 async fn full_reader_refuses_lidar_mime_and_download_hash_mismatch() {
     let bytes = Bytes::from_static(b"x,y,z\n0,1,2\n");
     let sha = hex::encode(Sha256::digest(&bytes));
@@ -286,7 +301,8 @@ fn fixture_router(document: Document, blob: Blob, bytes: Bytes) -> Router {
     let doc_path = format!("/api/v1/documents/{}", document.id);
     let blob_path = format!("/api/v1/blobs/{}", blob.id);
     let content_path = format!("{blob_path}/content");
-    let document = serde_json::to_value(document).unwrap();
+    let mut document = serde_json::to_value(document).unwrap();
+    document.as_object_mut().unwrap().retain(|_, value| !value.is_null());
     let mime = header::HeaderValue::from_str(&blob.content_type).unwrap();
     let blob = serde_json::to_value(blob).unwrap();
     Router::new()

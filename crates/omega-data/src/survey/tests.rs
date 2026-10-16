@@ -87,6 +87,9 @@ fn swapped_identity_untyped_and_mislabelled_documents_refuse() {
     assert!(validate_document(&doc, &Uuid::now_v7().to_string(), None).is_err());
     let mut untyped = fixture(0);
     untyped.schema = None;
+    let mut body: Value = serde_json::from_str(&untyped.body).unwrap();
+    body.as_object_mut().unwrap().remove("schema");
+    untyped.body = body.to_string();
     assert!(validate_document(&untyped, &untyped.id, None).is_err());
     let mut mislabelled = fixture(0);
     mislabelled.schema = Some(SCENE_SCHEMA.into());
@@ -129,7 +132,7 @@ fn lidar_requires_exact_kind_sensor_mime_and_own_blob() {
     let mut missing_blob = doc.clone();
     missing_blob.blob_id = None;
     assert!(validate_document(&missing_blob, &missing_blob.id, None).is_err());
-    for kind in [None, Some("survey-video".into()), Some("scene-evidence".into())] {
+    for kind in [Some("survey-video".into()), Some("scene-evidence".into())] {
         let mut wrong = doc.clone();
         wrong.kind = kind;
         assert!(validate_document(&wrong, &wrong.id, None).is_err());
@@ -147,6 +150,18 @@ fn lidar_requires_exact_kind_sensor_mime_and_own_blob() {
         body["artifact"]["content_type"] = json!(mime);
         wrong.body = body.to_string();
         assert!(validate_document(&wrong, &wrong.id, None).is_err());
+    }
+}
+
+#[test]
+fn published_body_typed_survey_documents_need_no_new_envelope_fields() {
+    for doc in [fixture(0), lidar(SHA_A, 10)] {
+        let mut envelope = serde_json::to_value(doc).unwrap();
+        envelope.as_object_mut().unwrap().remove("kind");
+        envelope.as_object_mut().unwrap().remove("schema");
+        let legacy: Document = serde_json::from_value(envelope).unwrap();
+        let media = validate_document(&legacy, &legacy.id, legacy.blob_id.as_deref()).unwrap();
+        validate_blob(&blob(&media), &media).unwrap();
     }
 }
 

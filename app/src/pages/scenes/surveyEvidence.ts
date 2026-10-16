@@ -105,11 +105,15 @@ function validSource(s: Record<string, unknown>): boolean {
     && text(s.classification) && text(s.provenance) && frame(s.frame) !== null && validSourceExtras(s);
 }
 
+function envelopeMatches(doc: Record<string, unknown>, site: string, sensor: Sensor): boolean {
+  const kind = sensor === "video" ? SURVEY_KIND : SURVEY_LIDAR_KIND;
+  return (doc.kind == null || doc.kind === kind) && (doc.schema == null || doc.schema === SURVEY_SCHEMA)
+    && doc.entity_type === "site" && doc.entity_id === site;
+}
+
 function documentBody(doc: unknown, site: string, sensor: Sensor): Record<string, unknown> | null {
   if (!isUuid(site) || !record(doc) || !isUuid(doc.id) || !isUuid(doc.blob_id)) return null;
-  const kind = sensor === "video" ? SURVEY_KIND : SURVEY_LIDAR_KIND;
-  if (doc.kind !== kind || doc.schema !== SURVEY_SCHEMA || doc.entity_type !== "site" || doc.entity_id !== site) return null;
-  return body(doc);
+  return envelopeMatches(doc, site, sensor) ? body(doc) : null;
 }
 
 function artifactFrom(doc: Record<string, unknown>, site: string, sensor: Sensor,
@@ -168,12 +172,12 @@ function addUnique(items: unknown[], pageItems: unknown[], ids: Set<string>): vo
   }
 }
 
-async function listKind(site: string, kind: string, signal: AbortSignal, query: Query, opts: QueryOpts) {
+async function listSite(site: string, signal: AbortSignal, query: Query, opts: QueryOpts) {
   const items: unknown[] = [], seen = new Set<string>(), ids = new Set<string>();
   let cursor: string | null = null;
   for (let n = 0; n < 10; n++) {
     signal.throwIfAborted();
-    const q: QueryParams = { kind, entity_type: "site", entity_id: site, limit: 100 };
+    const q: QueryParams = { entity_type: "site", entity_id: site, limit: 100 };
     const result = page(await query("/documents", cursor ? { ...q, cursor } : q, opts));
     signal.throwIfAborted();
     addUnique(items, result.items, ids);
@@ -204,15 +208,24 @@ async function verified<T extends SurveyArtifact>(docs: unknown[], site: string,
 const byCapture = (a: SurveyArtifact, b: SurveyArtifact) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt)
   || a.runId.localeCompare(b.runId) || a.path.localeCompare(b.path) || b.documentId.localeCompare(a.documentId);
 
-/** Both survey kinds have independent, bounded cursor walks. Failed requests propagate; mismatches are counted. */
+function sensorOf(doc: unknown): Sensor | null {
+  if (!record(doc)) return null;
+  if (doc.kind === SURVEY_KIND) return "video";
+  if (doc.kind === SURVEY_LIDAR_KIND) return "lidar";
+  const value = body(doc);
+  if (!value || !record(value.artifact)) return null;
+  const sensor = value.artifact.sensor_kind;
+  return sensor === "video" || sensor === "lidar" ? sensor : null;
+}
+
+/** Site-list discovery supports body-typed legacy documents and newer indexed kinds without a migration. */
 export async function discoverSurvey(site: string, signal: AbortSignal, query: Query = data.query): Promise<SurveyDiscovery> {
   signal.throwIfAborted();
   if (!isUuid(site)) throw new Error("Survey site id is not a UUID");
   const opts: QueryOpts = { maxAgeMs: 0, networkOnly: true, signal };
-  const videoList = await listKind(site, SURVEY_KIND, signal, query, opts);
-  const lidarList = await listKind(site, SURVEY_LIDAR_KIND, signal, query, opts);
-  const videos = await verified(videoList.items, site, signal, query, opts, parseSurveyDocument);
-  const lidars = await verified(lidarList.items, site, signal, query, opts, parseSurveyLidarDocument);
+  const listed = await listSite(site, signal, query, opts);
+  const videos = await verified(listed.items.filter((doc) => sensorOf(doc) === "video"), site, signal, query, opts, parseSurveyDocument);
+  const lidars = await verified(listed.items.filter((doc) => sensorOf(doc) === "lidar"), site, signal, query, opts, parseSurveyLidarDocument);
   return { videos: videos.artifacts.sort(byCapture), lidars: lidars.artifacts.sort(byCapture),
-    refused: videos.refused + lidars.refused, truncated: videoList.truncated || lidarList.truncated };
+    refused: videos.refused + lidars.refused, truncated: listed.truncated };
 }

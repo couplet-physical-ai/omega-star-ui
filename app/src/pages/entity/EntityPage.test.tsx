@@ -108,7 +108,7 @@ describe("os.entity", () => {
     boot({ ...ENT, sites: [{ ...ENT.sites![0], id }] });
     render(<EntityPage {...props({ type: "site", id })} />);
     await screen.findByText(/No survey recordings for SITE-ALPINE in Omegastar yet/);
-    expect(fake.calls.some((call) => call.query?.kind === "survey-lidar" && call.query.entity_id === id)).toBe(true);
+    expect(fake.calls.some((call) => call.path === "/documents" && call.query?.entity_id === id && call.query.kind === undefined)).toBe(true);
     expect(fake.calls.some((call) => call.query?.kind === "scene-evidence")).toBe(false);
   });
 

@@ -76,8 +76,9 @@ pub(crate) fn validate_document(doc: &Document, requested: &str, blob: Option<&s
     uuid(requested)?;
     require(doc.id == requested, "media document GET returned another identity")?;
     let body: Value = serde_json::from_str(&doc.body)?;
-    require(body["schema"].as_str() == doc.schema.as_deref(), "media document body names another schema")?;
-    match doc.schema.as_deref() {
+    let schema = doc.schema.as_deref().or_else(|| body["schema"].as_str().filter(|s| *s == SURVEY_SCHEMA));
+    require(body["schema"].as_str() == schema, "media document body names another schema")?;
+    match schema {
         Some(SURVEY_SCHEMA) => survey_media(doc, &body, blob),
         Some(SCENE_SCHEMA) => scene_video(&body, blob),
         _ => Err(ApiError::invalid("this document holds no playable recorded media")),
@@ -89,7 +90,7 @@ fn survey_media(doc: &Document, body: &Value, blob: Option<&str>) -> Result<Medi
     require(blob.map_or(true, |b| b == own), "survey documents expose only their own blob")?;
     let item = &body["artifact"];
     let mime = match (doc.kind.as_deref(), item["sensor_kind"].as_str(), item["content_type"].as_str()) {
-        (Some("survey-lidar"), Some("lidar"), Some("text/csv")) => "text/csv",
+        (None | Some("survey-lidar"), Some("lidar"), Some("text/csv")) => "text/csv",
         (None | Some("survey-video"), None | Some("video"), Some("video/mp4")) => "video/mp4",
         _ => return Err(ApiError::invalid("unsupported survey artifact kind, sensor or MIME")),
     };

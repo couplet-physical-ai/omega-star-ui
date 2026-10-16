@@ -24,8 +24,7 @@ beforeEach(() => {
   fake = fakeData({ status: signedInStatus(), mirror: { seq: 1, entities: {} } });
   fake.onQuery = (path, q) => {
     if (path === "/documents" && q?.kind === "scene-evidence") return { items: scenes, next_cursor: null };
-    if (path === "/documents" && q?.kind === "survey-video") return { items: surveyDocs, next_cursor: null };
-    if (path === "/documents" && q?.kind === "survey-lidar") return { items: [], next_cursor: null };
+    if (path === "/documents" && q?.entity_type === "site") return { items: surveyDocs, next_cursor: null };
     return blobFor(path) >= 0 ? surveyBlob(blobFor(path)) : null;
   };
   setDataBackend(fake);
@@ -83,7 +82,7 @@ describe("ExoDyne scenes from Omegastar", () => {
       "dexi-5-sim camera · SURVEY-SIM3-ISAAC-20261015T213105Z", "go2-sim camera · SURVEY-SIM3-ISAAC-20261015T213105Z"]);
     const video = await screen.findByLabelText("Survey recording: dexi-5-sim camera");
     expect(video.getAttribute("src")).toBe(`/os-api/blobs/${surveyDocs[0].blob_id}/content`);
-    const survey = fake.calls.find((c) => c.query?.kind === "survey-video");
+    const survey = fake.calls.find((c) => c.path === "/documents" && c.query?.entity_type === "site");
     expect(survey?.query).toMatchObject({ entity_type: "site", entity_id: SITE });
   });
 
