@@ -23,8 +23,8 @@ clip, pinned id or local adapter.
   show the site's **Vehicles & survey data** panel. No scene document is needed to find a survey
   on a site. It lists the site's documents (no server-side `kind` filter, up to ten pages) and
   keeps video/LiDAR documents whose JSON body has schema `exowatt.survey-native-document/1`.
-  Published documents carry their type only in that body; optional envelope `kind`/`schema` must
-  agree. Unrelated site notes and pose/support artifacts are ignored. No backfill or producer
+  Published documents carry their type in that body; envelope `kind`/`schema`, when present, must
+  agree (Omegastar indexes video as `survey-video` and LiDAR/poses as `survey-artifact`). Unrelated site notes and pose/support artifacts are ignored. No backfill or producer
   change is required. Malformed survey documents or mismatched blob metadata are counted; a
   safety limit or repeated cursor is explicitly partial.
   Network/authentication failures are errors, never empty-success lists.

@@ -166,6 +166,17 @@ fn published_body_typed_survey_documents_need_no_new_envelope_fields() {
 }
 
 #[test]
+fn indexed_survey_artifact_kind_reads_lidar_but_never_video() {
+    let mut doc = lidar(SHA_A, 10);
+    doc.kind = Some("survey-artifact".into());
+    let media = validate_document(&doc, &doc.id, None).unwrap();
+    assert_eq!(media.content_type, "text/csv");
+    let mut video = fixture(0);
+    video.kind = Some("survey-artifact".into());
+    assert!(validate_document(&video, &video.id, None).is_err());
+}
+
+#[test]
 fn lidar_hash_size_and_uuid_bounds_are_not_relaxed() {
     for (sha, size) in [("not-a-hash", 10), (SHA_A, 0), (SHA_A, MAX_MEDIA + 1)] {
         let doc = lidar(sha, size);
