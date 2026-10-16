@@ -140,7 +140,10 @@ controllers it finds in `~/.config/exodyne/*.env`, adding their keys itself. Key
 page; targets must be loopback; only GETs pass (`OMEGA_DEV_PROXY_WRITES=1` lets writes through to
 Omegastar, never to an EMS). Then At a glance, Wiring & cables and the Unit page run live in the browser
 (pages on `omega/data` use the `/os-api` proxy with `OMEGASTAR_DEV_KEY` instead): tunnel :5288 from your laptop (`ssh -L 5288:127.0.0.1:5288 …`).
-Without the variable, or in a build, nothing changes.
+Every `/__dev/` route requires a real loopback socket peer, including status and sim logs; forwarded
+headers cannot grant access. Remote tailnet clients must use the SSH local forward above. Upstream
+redirects are refused so service keys stay on the configured loopback target. Without the variable,
+or in a build, nothing changes.
 
 The production web app (<https://omegastar.exowatt.com/app/>, `npm run build:web`, deployed with
 `client/scripts/deploy-web.sh`) is a different build of the same code: see [`docs/web.md`](docs/web.md).

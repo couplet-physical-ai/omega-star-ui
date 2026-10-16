@@ -168,6 +168,24 @@ async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   return Buffer.concat(chunks);
 }
 
+export function devProxyMiddleware(cfg: ProxyConfig) {
+  return (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const url = req.url ?? "";
+    if (!url.startsWith("/__dev/")) return next();
+    const address = req.socket?.remoteAddress ?? "";
+    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(address))
+      return send(res, 403, { error: { code: "dev_proxy", message: "The dev proxy requires a loopback connection", hint: "Use an SSH local forward to the dev server." } });
+    if (url === "/__dev/status") return send(res, 200, status(cfg));
+    if (url.startsWith("/__dev/sim"))
+      return req.method === "GET"
+        ? send(res, ...simAnswer(cfg.simDir, url))
+        : send(res, 405, { error: { code: "dev_proxy", message: "The sim driver's files are read-only here", hint: "" } });
+    const r = route(cfg, req.method ?? "GET", url);
+    if ("status" in r) return send(res, r.status, { error: { code: "dev_proxy", message: r.error, hint: "" } });
+    void forward(req, res, r);
+  };
+}
+
 /** The vite plugin: `plugins: [devProxy()]` mounts the middleware on `vite` only, when OMEGA_DEV_PROXY=1. */
 export function devProxy() {
   return {
@@ -176,18 +194,7 @@ export function devProxy() {
     configureServer(server: { middlewares: { use(fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void): void } }) {
       if (process.env.OMEGA_DEV_PROXY !== "1") return;
       const cfg = loadConfig();
-      server.middlewares.use((req, res, next) => {
-        const url = req.url ?? "";
-        if (!url.startsWith("/__dev/")) return next();
-        if (url === "/__dev/status") return send(res, 200, status(cfg));
-        if (url.startsWith("/__dev/sim"))
-          return req.method === "GET"
-            ? send(res, ...simAnswer(cfg.simDir, url))
-            : send(res, 405, { error: { code: "dev_proxy", message: "The sim driver's files are read-only here", hint: "" } });
-        const r = route(cfg, req.method ?? "GET", url);
-        if ("status" in r) return send(res, r.status, { error: { code: "dev_proxy", message: r.error, hint: "" } });
-        void forward(req, res, r);
-      });
+      server.middlewares.use(devProxyMiddleware(cfg));
     },
   };
 }
@@ -200,7 +207,9 @@ async function forward(req: IncomingMessage, res: ServerResponse, r: { target: s
       headers: { [r.header[0]]: r.header[1], accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
       body: body?.length ? new Uint8Array(body) : undefined,
       signal: AbortSignal.timeout(20_000),
+      redirect: "error",
     });
+    if (up.status >= 300 && up.status < 400) throw new Error("The dev proxy refuses upstream redirects");
     res.statusCode = up.status;
     res.setHeader("content-type", up.headers.get("content-type") ?? "application/json");
     res.setHeader("cache-control", "no-store");
