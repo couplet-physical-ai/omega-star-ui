@@ -7,7 +7,7 @@ import { NativeSurvey } from "./NativeSurvey";
 import { loadSurveyFile } from "./surveyArtifact";
 import { SITE, surveyBlob, surveyDocs, uuid } from "./testScenes";
 import { scenesTools } from "./tools";
-import { eventRow, vehicleRow } from "./nativeVehicles.test";
+import { eventRow, vehicleRow } from "./vehicleRecords.test";
 
 vi.mock("./surveyArtifact", () => ({ loadSurveyFile: vi.fn() }));
 const lidarBody = JSON.parse(surveyDocs[0].body);

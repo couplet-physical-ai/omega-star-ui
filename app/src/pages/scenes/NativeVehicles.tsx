@@ -1,4 +1,4 @@
-import type { NativeVehicle, NativeVehicleEvent, SiteVehicles, VehicleStatus } from "./nativeVehicles";
+import type { NativeVehicle, NativeVehicleEvent, SiteVehicles, VehicleStatus } from "./vehicleRecords";
 
 const LABEL: Record<VehicleStatus, string> = { available: "Available", in_use: "In use", retired: "Retired" };
 const when = (iso: string) => iso.replace("T", " ").replace(/\.\d+/, "").replace(/(\+00:00|Z)$/, " UTC");

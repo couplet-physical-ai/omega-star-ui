@@ -7,7 +7,7 @@ import { MediaPlayer } from "./MediaPlayer";
 import { discoverSurvey, type SurveyArtifact, type SurveyDiscovery, type SurveyLidar, type SurveyVideo } from "./surveyEvidence";
 import { VehicleUsage } from "./VehicleUsage";
 import { NativeVehicles } from "./NativeVehicles";
-import { siteVehicles, type SiteVehicles } from "./nativeVehicles";
+import { siteVehicles, type SiteVehicles } from "./vehicleRecords";
 import { LidarArtifact } from "./LidarArtifact";
 import "./survey.css";
 

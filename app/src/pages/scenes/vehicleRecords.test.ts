@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OsError } from "../../omega/data";
-import { parseVehicle, siteVehicles } from "./nativeVehicles";
+import { parseVehicle, siteVehicles } from "./vehicleRecords";
 import { SITE, uuid } from "./testScenes";
 
 export const vehicleRow = (n: number, status = "available", site: string | null = SITE) => ({
