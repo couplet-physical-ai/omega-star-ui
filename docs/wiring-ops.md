@@ -76,7 +76,9 @@ runs remain in Control. No catalog migration or remapping of historical records 
 
 While visible, the page refreshes cable records and evidence ten seconds after each completed read.
 It does not stack timer-driven requests, stops polling while hidden and ignores results from an old
-site or connection. Failed refreshes disclose that retained records may be stale. Connection and
+site or connection. If a connection or location read fails, the refresh waits for all sibling reads
+to settle before reporting the failure and scheduling the next attempt; a slow evidence/BOM request
+cannot be left running behind a new timed poll. Failed refreshes disclose that retained records may be stale. Connection and
 functional-location lists follow up to 100 pages of 200 rows (enough for the current 7,573-run model);
 a larger result is labelled partial. The site BOM remains the backend-computed roll-up.
 

@@ -56,6 +56,34 @@ describe("Network cable operations integration", () => {
     expect(loaded.truncated).toEqual([]);
     expect(requests).toBe(38);
   });
+  it.each(["connections", "functional-locations"])("drains sibling reads after %s fails before allowing another poll", async (failedRoute) => {
+    type Reply = Awaited<ReturnType<Call>>;
+    let finishDocuments!: (reply: Reply) => void;
+    let finishBom!: (reply: Reply) => void;
+    const documents = new Promise<Reply>((resolve) => { finishDocuments = resolve; });
+    const bom = new Promise<Reply>((resolve) => { finishBom = resolve; });
+    const failure = new Error(`${failedRoute} unavailable`);
+    const call: Call = async (method, path, body) => {
+      if (path.startsWith(`/api/v1/${failedRoute}?`)) throw failure;
+      if (path.startsWith("/api/v1/documents?")) return documents;
+      if (path.endsWith("/bom")) return bom;
+      return fakeCall(method, path, body);
+    };
+    let settled = false;
+    const result = loadWiring(site, call).then(
+      (value) => { settled = true; return { value, error: null }; },
+      (error: unknown) => { settled = true; return { value: null, error }; },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+    const empty: Reply = { status: 200, contentType: "application/json", ms: 0, body: { items: [], next_cursor: null } };
+    finishDocuments(empty);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+    finishBom(empty);
+    expect(await result).toEqual({ value: null, error: failure });
+  });
+
   it("keeps recorded cable lifecycle usable when evidence documents are unavailable", async () => {
     const call: Call = async (method, path, body) => {
       if (path.startsWith("/api/v1/documents")) throw new ConnectError({ status: 503, code: "unavailable", message: "Evidence offline" });

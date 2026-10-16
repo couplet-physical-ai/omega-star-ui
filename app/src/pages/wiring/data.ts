@@ -126,10 +126,15 @@ const listItemsOf = (body: unknown): unknown[] => {
   return Array.isArray(items) ? items : [];
 };
 
-/** A site's runs, its functional locations and its BOM, in parallel. */
+function settledValue<T>(result: PromiseSettledResult<T>): T {
+  if (result.status === "rejected") throw result.reason;
+  return result.value;
+}
+
+/** Drain all parallel reads before rejecting, so the next timed refresh cannot overlap abandoned siblings. */
 export async function loadWiring(site: Site, call: Call = omegastarCall): Promise<WiringData> {
   const q = { site_id: site.id };
-  const [conns, fls, bom, evidence] = await Promise.all([
+  const results = await Promise.allSettled([
     listPages<RawConnection>(call, "/api/v1/connections", q, 100),
     listPages<RawFl>(call, "/api/v1/functional-locations", q, 100),
     call("GET", `/api/v1/sites/${encodeURIComponent(site.id)}/bom`).then(
@@ -138,6 +143,10 @@ export async function loadWiring(site: Site, call: Call = omegastarCall): Promis
     ),
     loadEvidence(site, call),
   ]);
+  const conns = settledValue(results[0]);
+  const fls = settledValue(results[1]);
+  const bom = settledValue(results[2]);
+  const evidence = settledValue(results[3]);
   const truncated = [conns.truncated && "connections", fls.truncated && "functional locations"].filter((x): x is string => !!x);
   return { site, connections: conns.items, fls: fls.items, bom: bom.bom, bomError: bom.error, evidence, truncated };
 }
