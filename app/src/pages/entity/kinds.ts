@@ -2,13 +2,13 @@
 // each describes itself (code, title, status). One table, so adding a type is one entry.
 
 import {
-  Barcode, Boxes, ClipboardCheck, GitBranch, MapPin, Package, Building2, PlugZap, ShieldAlert, TriangleAlert, User, Wrench,
+  Barcode, Boxes, Cable, FileText, ClipboardCheck, GitBranch, MapPin, Package, Building2, PlugZap, ShieldAlert, TriangleAlert, User, Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { mirror, type MirrorType, type Row } from "../../omega/data";
 
 export const ENTITY_TYPES = [
-  "part", "part_revision", "serial", "lot", "site", "installed_asset", "ncr", "fault", "work_order", "commissioning", "location", "person",
+  "part", "part_revision", "serial", "lot", "site", "installed_asset", "ncr", "fault", "work_order", "commissioning", "location", "person", "connection", "document",
 ] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
@@ -40,6 +40,8 @@ export interface EntityDef {
 const statusField = (r: AnyRow) => str(r.status) || null;
 
 export const ENTITIES: Record<EntityType, EntityDef> = {
+  connection: { label: "Cable run", plural: "Cable runs", icon: Cable, mirror: null, segment: "connections", code: (r) => str(r.code), title: (r) => words(str(r.cable_class)), status: statusField },
+  document: { label: "Document", plural: "Documents", icon: FileText, mirror: null, segment: "documents", code: (r) => str(r.title), title: (r) => str(r.entity_type), status: () => null },
   part: { label: "Part", plural: "Parts", icon: Package, mirror: "parts", segment: "parts", code: (r) => str(r.part_number), title: (r) => str(r.name), status: () => null },
   part_revision: {
     label: "Revision", plural: "Revisions", icon: GitBranch, mirror: "part_revisions", segment: "part-revisions",

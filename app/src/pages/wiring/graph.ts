@@ -81,11 +81,13 @@ export const PLANES = [
 export type Plane = (typeof PLANES)[number]["id"];
 
 export const planeOf = (cls: string): Plane => PLANES.find((p) => p.classes?.includes(cls as never))?.id ?? "all";
-export const inPlane = (r: { cls: string }, plane: Plane) => plane === "all" || planeOf(r.cls) === plane;
+export const rowPlane = (r: { cls: string; plane?: string | null }): Plane =>
+  r.plane === "network" ? "network" : planeOf(r.cls);
+export const inPlane = (r: { cls: string; plane?: string | null }, plane: Plane) => plane === "all" || rowPlane(r) === plane;
 
 /** A site wired on more than two planes (a whole wiring model) opens on Power; a cable schedule opens on All. */
-export function defaultPlane(rows: { cls: string }[]): Plane {
-  const planes = new Set(rows.map((r) => planeOf(r.cls)));
+export function defaultPlane(rows: { cls: string; plane?: string | null }[]): Plane {
+  const planes = new Set(rows.map(rowPlane));
   return planes.size > 2 && planes.has("power") ? "power" : "all";
 }
 

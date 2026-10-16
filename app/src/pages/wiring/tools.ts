@@ -22,6 +22,9 @@ import {
   type Call,
 } from "./data";
 
+import { evidenceAlignment } from "./evidence";
+import { inPlane, PLANES, type Plane } from "./graph";
+
 const KIND = "deploy.connections";
 
 function optStr(v: unknown, name: string): string | undefined {
@@ -57,18 +60,19 @@ export const wiringTools: PageTool[] = [
     description:
       "A site's cable runs from Omegastar (deploy.connections), as the Wiring & cables page shows them: {server, site, summary {runs, metres, classes, statuses, sourceStatuses, scenarios, simulated, specPending}, bom {runs, kit, slots}, runs: [{id, from, fromPort, to, toPort, class, status, lengthM, sourceStatus, cable, scenario, simulated}]}. " +
       `site: id, code or name (default: the site with the newest run). class: ${CABLE_CLASSES.join(", ")}. status: ${STATUSES.join(", ")}. ` +
-      'cable is the part number, or "spec pending (electrical design)" when the run has no cable part yet. Read live; fails when Omegastar is not connected.',
+      'cable is the part number, or "spec pending (electrical design)" when the run has no cable part yet. Includes designEvidence (recorded simulated power/network/BOM, never live telemetry) and hash alignment. Plane network includes copper Ethernet stored as control. Read live; fails when Omegastar is not connected.',
     inputSchema: {
       type: "object",
       properties: {
         site: { type: "string", description: "Site id, code or name." },
         class: { type: "string", enum: [...CABLE_CLASSES] },
+        plane: { type: "string", enum: PLANES.map((p) => p.id) },
         status: { type: "string", enum: [...STATUSES] },
         limit: {
           type: "integer",
           minimum: 1,
           maximum: 1000,
-          description: "Most runs returned (default 200); the summary and BOM always cover the whole site.",
+          description: "Most runs returned (default 200); summary covers loaded runs (truncated is explicit), BOM is computed by Omegastar for the site.",
         },
       },
       additionalProperties: false,
@@ -81,13 +85,18 @@ export const wiringTools: PageTool[] = [
       const site = pickSite(sites, optStr(args.site, "site"), wired);
       const data = await loadWiring(site, call);
       const rows = toRows(data);
-      const shown = sortRows(filterRows(rows, { cls: optStr(args.class, "class"), status: optStr(args.status, "status") }), "from");
+      const plane = optStr(args.plane, "plane") ?? "all";
+      if (!PLANES.some((p) => p.id === plane)) throw new Error("Unknown wiring plane");
+      const shown = sortRows(filterRows(rows, { cls: optStr(args.class, "class"), status: optStr(args.status, "status") }).filter((r) => inPlane(r, plane as Plane)), "from");
+      const evidence = data.evidence.evidence;
       const limit = typeof args.limit === "number" ? Math.max(1, Math.min(1000, Math.floor(args.limit))) : 200;
       return {
         ...(server ? { server } : {}),
         site: { id: site.id, code: site.code, name: site.name },
         summary: summarise(rows),
         bom: bomView(data.bom),
+        designEvidence: evidence ? { ...evidence, alignment: evidenceAlignment(evidence, data.connections) } : null,
+        evidenceStatus: { error: data.evidence.error, rejected: data.evidence.rejected, truncated: data.evidence.truncated },
         ...(data.bomError ? { bomError: data.bomError } : {}),
         ...(data.truncated.length ? { truncated: data.truncated } : {}),
         total: shown.length,
@@ -98,6 +107,9 @@ export const wiringTools: PageTool[] = [
           to: r.to.code,
           toPort: r.to.port,
           class: r.cls,
+          plane: r.plane,
+          lotId: r.lotId,
+          testBlobId: r.testBlobId,
           status: r.status,
           lengthM: r.lengthM,
           sourceStatus: r.sourceStatus,

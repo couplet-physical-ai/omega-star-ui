@@ -292,11 +292,19 @@ function PersonRelations({ row }: { row: Person }) {
 
 const WorkOrderRelations = (_: { row: WorkOrder }) => null;
 
+function DocumentRelations({ row }: { row: Row & { body?: string } }) {
+  const body = typeof row.body === "string" ? row.body : "";
+  return <Section title="Document body"><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{body.slice(0, 65_536)}</pre>{body.length > 65_536 && <p className="muted">Body preview truncated at 65,536 characters.</p>}</Section>;
+}
+function ConnectionRelations({ row }: { row: Row & { route?: unknown } }) {
+  return <Section title="Recorded route"><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{JSON.stringify(row.route ?? {}, null, 2).slice(0, 65_536)}</pre></Section>;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const RELATIONS: Record<EntityType, (p: { row: any }) => ReactNode> = {
   part: PartRelations, part_revision: RevisionRelations, serial: SerialRelations, lot: LotRelations, site: SiteRelations,
   installed_asset: InstalledRelations, ncr: NcrRelations, fault: FaultRelations, work_order: WorkOrderRelations,
-  commissioning: CommissioningRelations, location: LocationRelations, person: PersonRelations,
+  commissioning: CommissioningRelations, location: LocationRelations, person: PersonRelations, connection: ConnectionRelations, document: DocumentRelations,
 };
 
 
