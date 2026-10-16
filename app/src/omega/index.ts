@@ -9,7 +9,6 @@ import { applyPatch, DEFAULT_SETTINGS, SECRET_NAMES, settingsFrom, type SecretNa
 import type { Catalog, Op, OpArgs, PageRef, Session, ToolResult } from "./types";
 import { data } from "./data/client";
 import { isWebDeploy, webCatalog } from "./platform";
-import { demoRoute } from "../pages/p3demo/presentation";
 
 export * from "./types";
 export type { Settings, SettingsPatch, SecretName } from "./settings";
@@ -152,26 +151,23 @@ function webSettings(): SettingsBackend {
 }
 
 const KEY = "omega-star.session.v1";
-const isolatedDemo = typeof window !== "undefined" && demoRoute(window.location.search) !== null;
-const shellKey = isolatedDemo ? "omega-star.demo-shell.v1" : KEY;
-const shellStorage = () => isolatedDemo ? sessionStorage : localStorage;
 
 function webBackend(): Backend {
   const listeners = new Set<Listener>();
   let session: Session = (() => {
     try {
-      const raw = shellStorage().getItem(shellKey);
+      const raw = localStorage.getItem(KEY);
       if (raw) return migrate(catalog, JSON.parse(raw));
     } catch {
       /* a broken store starts fresh */
     }
     return initialSession(catalog);
   })();
-  const save = () => shellStorage().setItem(shellKey, JSON.stringify(session));
+  const save = () => localStorage.setItem(KEY, JSON.stringify(session));
   save();
   // Another browser tab of the same dev server changed it.
   window.addEventListener("storage", (e) => {
-    if (e.key !== shellKey || e.storageArea !== shellStorage() || !e.newValue) return;
+    if (e.key !== KEY || !e.newValue) return;
     session = JSON.parse(e.newValue);
     listeners.forEach((l) => l(session));
   });
@@ -224,7 +220,7 @@ export const omega = {
   /** Forget the browser fallback's session (Settings › Reset). No-op on desktop. */
   resetLocal() {
     if (!isDesktop) {
-      shellStorage().removeItem(shellKey);
+      localStorage.removeItem(KEY);
       location.reload();
     }
   },

@@ -1,25 +1,34 @@
-// What the Commission and Sites pages need from the machine: which mode they run in (demo or
-// live, from Settings › Connections), the transport for that mode, where the scan happens, and
-// who/what is scanning.
+// What the Commission and Sites pages need from the machine: the live transport (they never show
+// demo data; ./demo.ts is the tests' simulated Omegastar and site EMS), whether the site relay
+// enrolls, where the scan happens, and who/what is scanning.
 
 import { isDesktop } from "../../omega";
-import { request } from "../../omega/connect";
+import { devProxy, request } from "../../omega/connect";
+import { isWebDeploy } from "../../omega/platform";
 import { hasOmegastarKey, type Settings } from "../../omega/settings";
 import type { GpsFix, ScanInfo } from "./contract";
-import { demo, demoTransport } from "./demo";
-import { ONLINE_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
+import { ONLINE_WAIT, RELAY_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
 
 export const APP = "omega-star/0.1.0";
 
 export const liveTransport: Transport = { mode: "live", call: request };
 
+/**
+ * Where the site relay enrolls a scanned unit and the page waits on Omegastar for it: a browser
+ * (the hosted app's session, or the dev proxy) never reaches a site EMS, and a desktop with no
+ * site EMS in Settings › Connections doesn't either.
+ */
+export const viaRelay = (s?: Settings | null): boolean => (isDesktop ? !!s && !s.siteEms.url : isWebDeploy || !!devProxy()?.omegastar);
+
 /** Is everything the live flow needs set up? Lists what's missing. */
 export function liveGaps(s: Settings | null): string[] {
+  if (!isDesktop && viaRelay(s)) return [];
   if (!s) return ["settings"];
   const gaps: string[] = [];
   if (!isDesktop) gaps.push("the desktop app");
   if (!s.omegastar.url) gaps.push("Omegastar URL");
   if (!hasOmegastarKey(s)) gaps.push("Omegastar sign-in or key");
+  if (viaRelay(s)) return gaps;
   if (!s.siteEms.url) gaps.push("site-EMS URL");
   if (s.siteEms.auth === "password") {
     if (!s.siteEms.email) gaps.push("site login email");
@@ -28,21 +37,17 @@ export function liveGaps(s: Settings | null): string[] {
   return gaps;
 }
 
-/** demo or live, from Settings › Connections › Mode (auto: live once it's all set up). */
-export function effectiveMode(s: Settings | null): Mode {
-  const m = s?.commission.mode ?? "auto";
-  if (m === "demo" || m === "live") return m;
-  return liveGaps(s).length === 0 ? "live" : "demo";
-}
-
-export const transportFor = (mode: Mode): Transport => (mode === "demo" ? demoTransport : liveTransport);
 
 const DEVICE_KEY = "omega.commission.device";
+/** A touch screen in a browser (an iPad or phone at the unit) records as a phone; everything else as a desktop. */
+export const deviceKind = (): "phone" | "desktop" =>
+  !isDesktop && typeof navigator !== "undefined" && navigator.maxTouchPoints > 1 ? "phone" : "desktop";
+
 export function deviceId(): string {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
     if (!id) {
-      id = `desktop-${Math.random().toString(36).slice(2, 8)}`;
+      id = `${deviceKind()}-${Math.random().toString(36).slice(2, 8)}`;
       localStorage.setItem(DEVICE_KEY, id);
     }
     return id;
@@ -51,7 +56,7 @@ export function deviceId(): string {
   }
 }
 
-export const device = (): ScanInfo["device"] => ({ kind: "desktop", id: deviceId(), app: APP });
+export const device = (): ScanInfo["device"] => ({ kind: deviceKind(), id: deviceId(), app: isDesktop ? APP : `${APP} web` });
 
 /** How long the locate step waits for location services: with a default position in Settings, and without. */
 export const GEO_MS_WITH_DEFAULT = 1_500;
@@ -85,9 +90,9 @@ function geolocate(ms: number): Promise<GeolocationPosition | null> {
 /**
  * Where the scan happens: location services (recorded with source "phone", the contract's name
  * for the scanning device's own fix), else the default position in Settings (source "manual"),
- * else, in demo mode, near the demo site. Live with neither: no position, and a warning.
+ * else no position, and a warning (GPS-FIX then stays open).
  */
-export async function locate(run: Run, s: Settings | null, opts: { geoMs?: number } = {}): Promise<{ fix: GpsFix | null; note: string }> {
+export async function locate(_run: Run, s: Settings | null, opts: { geoMs?: number } = {}): Promise<{ fix: GpsFix | null; note: string }> {
   const now = new Date().toISOString();
   const g = s?.commission.gps;
   const hasDefault = !!g && g.lat !== null && g.lon !== null;
@@ -100,23 +105,16 @@ export async function locate(run: Run, s: Settings | null, opts: { geoMs?: numbe
   }
   if (hasDefault && g && g.lat !== null && g.lon !== null)
     return { fix: { lat: g.lat, lon: g.lon, accuracy_m: null, captured_at: now, source: "manual" }, note: "the default position in Settings" };
-  if (run.mode === "demo") {
-    const site = demo.sitePosition(run.resolved?.deployment.omegastar_site_id ?? null);
-    if (site) {
-      // A few metres off the site's centre, as a phone on the pad would read.
-      const lat = +(site.lat + 0.00006).toFixed(6), lon = +(site.lon + 0.00011).toFixed(6);
-      return { fix: { lat, lon, accuracy_m: 6.5, captured_at: now, source: "manual" }, note: "demo position on the site" };
-    }
-  }
   return { fix: null, note: "No position: location services are off and Settings has no default" };
 }
 
-export function depsFor(mode: Mode, s: Settings | null): Deps {
+export function depsFor(mode: Mode, s: Settings | null, relay = mode === "live" && viaRelay(s)): Deps {
   return {
-    transport: transportFor(mode),
+    transport: liveTransport,
     locate: (run) => locate(run, s),
     operator: s?.commission.operator ?? null,
     device: device(),
     online: ONLINE_WAIT[mode],
+    ...(relay ? { relay: RELAY_WAIT } : {}),
   };
 }

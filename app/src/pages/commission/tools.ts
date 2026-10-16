@@ -8,12 +8,11 @@
 import { agentApi } from "../../shell/agent/api";
 import type { Tab } from "../../omega/types";
 import { TAB_ARG, type PageTool, type ToolContext } from "../toolTypes";
-import { PROVISIONING_STATUSES, SIM_SCENARIO, type ProvisioningRow, type Site } from "./contract";
-import { demo } from "./demo";
+import { PROVISIONING_STATUSES, type ProvisioningRow, type Site } from "./contract";
 import { openItems, outcome, STEP_IDS, stepInfo, summary, type Run, type StepId } from "./flow";
 import { KIND, load, rerunFrom, resume, start, isBusy } from "./live";
 import { parseP3Qr } from "./p3Qr";
-import { effectiveMode, liveGaps, transportFor } from "./runtime";
+import { liveGaps, liveTransport } from "./runtime";
 import { loadProvisionings, loadSites } from "./sitesData";
 
 const SITES = "deploy.sites";
@@ -121,7 +120,7 @@ export const commissionTools: PageTool[] = [
       const tab = await commissionTab(ctx, args.tab);
       if (isBusy(tab.id)) throw new Error(`Tab ${tab.id} is already commissioning a unit; wait for it (commission_status) or use another tab`);
       const settings = await agentApi.settings();
-      const run = await within(tab.id, start(tab.id, p.qr, { mode: effectiveMode(settings), settings, single: args.stepThrough === true }));
+      const run = await within(tab.id, start(tab.id, p.qr, { mode: "live", settings, single: args.stepThrough === true }));
       return report(run, tab);
     },
   },
@@ -157,32 +156,29 @@ export const commissionTools: PageTool[] = [
   {
     name: "commission_status",
     description:
-      "What the Commission page is doing: {mode: demo|live, liveGaps: what's missing to go live, busy, current: the run report (as commission_scan_qr) or null, history: recent runs " +
-      "[{serial, outcome, failedStep, emsSystemId, startedAt}], samples: demo QR codes (demo mode only)}.",
+      "What the Commission page is doing: {mode: live, liveGaps: what's missing to go live, busy, current: the run report (as commission_scan_qr) or null, history: recent runs " +
+      "[{serial, outcome, failedStep, emsSystemId, startedAt}]}.",
     inputSchema: { type: "object", properties: { ...tabProp }, additionalProperties: false },
     acts: false,
     kinds: [KIND],
     async run(args, ctx) {
       const settings = await agentApi.settings();
-      const mode = effectiveMode(settings);
       const tab = await ctx.findTab(KIND, optStr(args.tab, "tab"));
       const doc = tab ? await load(tab.id) : null;
       return {
         tab: tab?.id ?? null,
-        mode,
+        mode: "live",
         liveGaps: liveGaps(settings),
         busy: tab ? isBusy(tab.id) : false,
         current: tab && doc?.current ? report(doc.current, tab) : null,
         history: (doc?.history ?? []).map((h) => ({ id: h.id, serial: h.serial, qr: h.qr, outcome: h.outcome, failedStep: h.failedStep, emsSystemId: h.emsSystemId, startedAt: h.startedAt, mode: h.mode })),
-        samples: mode === "demo" ? demo.samples() : [],
       };
     },
   },
 ];
 
 async function sitesTransport() {
-  const settings = await agentApi.settings();
-  return transportFor(effectiveMode(settings));
+  return liveTransport;
 }
 
 const siteJson = (s: Site) => ({ id: s.id, code: s.code, name: s.name, emsSiteId: s.ems_site_id, address: s.address, lat: s.lat, lon: s.lon, status: s.status });
@@ -229,7 +225,7 @@ export const sitesTools: PageTool[] = [
     name: "sites_list_provisionings",
     description:
       "The P3 units provisioned at a site: [{provisioningId, serial, qr, slot, endpoint, contract, moduleId, status, scenario, emsSystemId, lastScan{at,lat,lon,accuracy,operator}, lastError}]. " +
-      `site: its id, code, name or EMS site id (optional when there is one site). status: one of ${PROVISIONING_STATUSES.join(", ")}. units: "sim" (scenario set, e.g. ${SIM_SCENARIO}) or "real".`,
+      `site: its id, code, name or EMS site id (optional when there is one site). status: one of ${PROVISIONING_STATUSES.join(", ")}. units: "sim" (a scenario tag set) or "real".`,
     inputSchema: {
       type: "object",
       properties: {

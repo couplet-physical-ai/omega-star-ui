@@ -6,16 +6,11 @@
 import { useEffect, useId, useState } from "react";
 import { isDesktop } from "../../omega";
 import { asConnectError, request, resetSiteLogin } from "../../omega/connect";
-import { hasOmegastarKey, type CommissionMode, type SiteAuth } from "../../omega/settings";
+import { hasOmegastarKey, type SiteAuth } from "../../omega/settings";
 import { useSettings } from "../agent/store";
 import { Callout, SecretField, Segmented, TextField, Toggle } from "../agent/SettingsKit";
-import { effectiveMode, liveGaps } from "../../pages/commission/runtime";
+import { liveGaps } from "../../pages/commission/runtime";
 
-const MODES: { id: CommissionMode; title: string }[] = [
-  { id: "auto", title: "Auto" },
-  { id: "demo", title: "Demo" },
-  { id: "live", title: "Live" },
-];
 const AUTHS: { id: SiteAuth; title: string }[] = [
   { id: "password", title: "Email + password" },
   { id: "apiKey", title: "API key" },
@@ -60,7 +55,6 @@ export function ConnectionsSection() {
   const [siteTest, setSiteTest] = useState<Test>(null);
   const [busy, setBusy] = useState<"" | "omegastar" | "site">("");
   if (!s) return null;
-  const mode = effectiveMode(s);
   const gaps = liveGaps(s);
 
   const test = async (which: "omegastar" | "site") => {
@@ -107,12 +101,9 @@ export function ConnectionsSection() {
         Deployment › Commission and Sites call Omegastar and a site's EMS from this machine; Procurement reads Omegastar's stock and lots, signed in under Settings › Account or with the key below. Keys stay in the {isDesktop ? "keychain" : "browser's memory"}, never on screen.
       </p>
 
-      <Segmented label="Commission mode" value={s.commission.mode} options={MODES} onChange={(m) => patch({ commission: { mode: m } })} />
       <p className="ag-set-hint cx-mode">
-        Commission and Sites now <b>{mode === "live" ? "live" : "demo"}</b>
-        {mode === "demo" && s.commission.mode === "auto" && gaps.length > 0 && <>: live needs {gaps.join(", ")}.</>}
-        {mode === "demo" && s.commission.mode === "demo" && <>: a simulated Omegastar and site EMS (scenario p3-qr-sim).</>}
-        {mode === "live" && s.commission.mode === "live" && gaps.length > 0 && <>, though {gaps.join(", ")} {gaps.length === 1 ? "is" : "are"} missing.</>}
+        Commission and Sites read and write <b>Omegastar</b> and the site EMS live, never demo data
+        {gaps.length > 0 ? <>; commissioning needs {gaps.join(", ")}.</> : <>.</>}
       </p>
       <p className="ag-set-hint cx-mode">
         At a glance, Wiring &amp; cables, Unit, Inventory and Inbound always read <b>Omegastar</b> live, never demo data

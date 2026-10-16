@@ -394,16 +394,6 @@
     },
     {
       "area": "Pages",
-      "capability": "P3 commissioning demo (deploy.demo): session, start, scan / advance / reset",
-      "tools": [
-        "p3demo_session",
-        "p3demo_start",
-        "p3demo_act"
-      ],
-      "status": "covered"
-    },
-    {
-      "area": "Pages",
       "capability": "Wiring & cables (deploy.connections): a site's cable runs and BOM",
       "tools": [
         "connections_list"
@@ -910,11 +900,6 @@
     ],
     "exodyne.scenes": [
       "scenes_evidence"
-    ],
-    "deploy.demo": [
-      "p3demo_session",
-      "p3demo_start",
-      "p3demo_act"
     ],
     "deploy.connections": [
       "connections_list"

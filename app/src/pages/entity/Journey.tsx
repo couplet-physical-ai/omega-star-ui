@@ -83,7 +83,10 @@ export interface Journey {
 }
 
 /** Any of these changing can move a stage, so the query refetches on their sync events. */
-export const JOURNEY_TYPES = ["serials", "stock_moves", "genealogy_edges", "genealogy_events", "step_executions", "installed_assets", "scans", "lots"];
+export const JOURNEY_TYPES = [
+  "serials", "stock_moves", "genealogy_edges", "genealogy_events", "step_executions", "installed_assets", "scans", "lots",
+  "provisionings", "commissionings", "ems_links",
+];
 
 const ROLE_ORDER: Record<string, number> = { subassembly: 0, black_box: 1, lens_panel: 2, p3: 3 };
 const ROLE_LABEL: Record<string, string> = { subassembly: "Sub-assembly", black_box: "Black box", lens_panel: "Lens panel", p3: "P3 final assembly" };

@@ -7,6 +7,7 @@ import { ArrowRight, ChevronRight, Gauge, RefreshCw, RotateCcw, Settings2 } from
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, reachableEmsSites, type ConnectError } from "../../omega/connect";
 import { emsCall, siteLive, type SiteLive } from "../unit/data";
+import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
 import { omegastarHost, omegastarReady, signInLine } from "../../omega/osRest";
 import type { PageProps } from "../types";
 import {
@@ -64,6 +65,9 @@ export default function GlancePage({ tab, space, setParams, open, visible }: Pag
     if (visible && seen.current) setReloads((n) => n + 1);
     seen.current = true;
   }, [visible]);
+
+  // Live and on screen: a scan, an enrollment or a fault anywhere refreshes the page.
+  useEffect(() => (ready && visible ? followTypes([...COMMISSIONING_TYPES, "faults"], () => setReloads((n) => n + 1)) : undefined), [ready, visible]);
 
   useEffect(() => {
     if (!ready) return setSnap(null);

@@ -91,10 +91,20 @@
   position: absolute; inset: 18% 24%; border-radius: 10px;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85), 0 0 0 999px rgba(0, 0, 0, 0.28);
 }
-.cm-cam-view[data-state="error"] { background: var(--panel-2); aspect-ratio: auto; }
-.cm-cam-msg { display: grid; gap: 4px; padding: var(--s-4); color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.45; }
+.cm-cam-view[data-state="error"], .cm-cam-view[data-state="paused"] { background: var(--panel-2); aspect-ratio: auto; }
+.cm-cam-msg { display: grid; gap: 4px; justify-items: start; padding: var(--s-4); color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.45; }
 .cm-cam-msg strong { color: var(--ink); font-size: var(--fs); }
-.cm-cam-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); }
+.cm-cam-msg .btn { margin-top: var(--s-2); }
+.cm-cam-foot { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+.cm-cam-foot > .muted { flex: 1; }
+.cm-cam-photo { position: relative; cursor: pointer; }
+.cm-cam-photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.cm-cam-photo-error { margin: 0; color: var(--bad); font-size: var(--fs-sm); }
+/* a touch screen at the unit: the camera is the main input, so it fills the width */
+@media (pointer: coarse) {
+  .cm-cam { grid-template-columns: minmax(0, 560px); }
+  .cm-form > .btn, .cm-qr input { min-height: 48px; }
+}
 
 /* ---------- main grid ---------- */
 
@@ -322,3 +332,22 @@ details[open] > summary > .cm-chev { transform: rotate(90deg); }
 @container cmg (max-width: 520px) {
   .cm-guide-dl, .cm-guide-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+
+/* ---------- iPad pairing, relay note, result links ---------- */
+
+.cm-pair { display: flex; gap: var(--s-4); align-items: flex-start; margin-bottom: var(--s-4); padding: var(--s-4); }
+.cm-pair-qr { flex: none; width: 168px; height: 168px; border-radius: var(--r-md); background: #fff; overflow: hidden; }
+.cm-pair-qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.cm-pair-body { display: grid; gap: var(--s-2); min-width: 0; flex: 1; font-size: var(--fs-sm); line-height: 1.45; }
+.cm-pair-head { display: flex; align-items: center; gap: var(--s-2); }
+.cm-pair-head strong { flex: 1; font-size: var(--fs); }
+.cm-pair-body ol { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; color: var(--ink-2); }
+.cm-pair-body p { margin: 0; }
+.cm-pair-url { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
+.cm-pair-url code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.cm-relay-note .cm-dot { background: var(--ok); }
+.cm-result-links { display: flex; gap: var(--s-1); margin-top: var(--s-2); }
+@container cm (max-width: 560px) {
+  .cm-pair { flex-direction: column; align-items: center; }
+}
+.cm-relay-note { background: color-mix(in srgb, var(--ok) 7%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 22%, transparent); }

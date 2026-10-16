@@ -17,6 +17,8 @@ import {
   startDeepLinks,
   stashLink,
   webEntityLink,
+  webPageLink,
+  webPageUrl,
   type DeepLink,
 } from "./deepLink";
 
@@ -297,5 +299,40 @@ describe("links wait for the signed-in shell", () => {
     drainLinks(app.open)();
     await Promise.resolve();
     expect(app.got).toEqual([]);
+  });
+});
+
+describe("web page links", () => {
+  const commission: DeepLink = { kind: "page", page: { kind: "deploy.commission", params: { camera: "1" } } };
+  beforeEach(() => {
+    resetDeepLinks();
+    sessionStorage.clear();
+  });
+  afterEach(() => resetDeepLinks());
+
+  it("opens an allowed page with its own switches only", () => {
+    expect(webPageLink({ search: "?open=deploy.commission&camera=1" })).toEqual(commission);
+    expect(webPageLink({ search: "?open=deploy.sites&camera=1" })).toEqual({ kind: "page", page: { kind: "deploy.sites" } });
+    expect(webPageLink({ search: "?open=orb.studio" })).toBeNull();
+    expect(webPageLink({ search: "?open=toString" })).toBeNull();
+    expect(webPageLink({ search: "" })).toBeNull();
+    expect(parseDeepLink("omegastar://page/deploy.commission?camera=1")).toEqual(commission);
+    expect(parseDeepLink("omegastar://page/orb.studio")).toBeNull();
+  });
+
+  it("builds the pairing address under the app's base", () => {
+    expect(webPageUrl("https://omegastar.exowatt.com/app/", "deploy.commission", { camera: "1" })).toBe("https://omegastar.exowatt.com/app/?open=deploy.commission&camera=1");
+    expect(webPageUrl("https://h/app", "deploy.sites")).toBe("https://h/app/?open=deploy.sites");
+  });
+
+  it("waits through the sign-in round trip like an entity link", async () => {
+    startDeepLinks({ desktop: false, web: true, loc: { pathname: "/app/", search: "?open=deploy.commission&camera=1" } });
+    // The sign-in reloads the page: only storage carries the link across.
+    resetDeepLinks();
+    sessionStorage.setItem("omega-star.pending-links.v1", JSON.stringify({ at: Date.now(), links: ["omegastar://page/deploy.commission?camera=1"] }));
+    startDeepLinks({ desktop: false, web: true, loc: { pathname: "/app/", search: "" } });
+    const got: DeepLink[] = [];
+    drainLinks((l) => void got.push(l))();
+    await vi.waitFor(() => expect(got).toEqual([commission]));
   });
 });

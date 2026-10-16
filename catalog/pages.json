@@ -14,7 +14,6 @@
     { "kind": "cad.viewer", "title": "CAD viewer", "icon": "box", "description": "Open STEP, IGES, STL or GLB. Orbit, measure, section. Runs OpenCascade in the page.", "spaces": ["manufacturing", "rnd"] },
     { "kind": "orb.studio", "title": "Orb", "icon": "orbit", "description": "OrbLang files and the orb CLI: plan and apply the world graph into twins.", "spaces": ["manufacturing", "rnd", "dodo"] },
     { "kind": "deploy.commission", "title": "Commission", "icon": "scan-qr-code", "description": "Scan a P3's QR: record it in Omegastar and enroll it in the site EMS, step by step. Needs Omegastar and the site's EMS.", "spaces": ["deployment"] },
-    { "kind": "deploy.demo", "title": "Commissioning demo", "icon": "scan-qr-code", "description": "A shared commissioning presentation kept in Omegastar: pair an iPad, scan real QR labels and step through it with CAD-derived P3 models and recorded Isaac scenes. Its EMS stages are simulated, not a site EMS.", "spaces": ["deployment", "dodo"] },
     { "kind": "deploy.sites", "title": "Sites", "icon": "map-pinned", "description": "Omegastar's sites and the P3 units provisioned at each: status, last scan, EMS ids, QR labels.", "spaces": ["deployment"] },
     { "kind": "deploy.connections", "title": "Wiring & cables", "icon": "cable", "description": "A site's cable runs in Omegastar: a node-link diagram by class (power, control, fibre, ground), lifecycle status, lengths with their source, and the site BOM roll-up, read live. Empty until a site has cable runs.", "spaces": ["deployment"] },
     { "kind": "deploy.unit", "title": "Unit", "icon": "cpu", "description": "One P3 unit in plain English: where it is, what it is doing now on its site EMS controller (live), what is inside it (PCU, storage, each hive, cables), and one log across Omega Star, the EMS and wiring.", "spaces": ["deployment", "operations"] },
@@ -28,6 +27,7 @@
     { "kind": "app", "title": "Internal app", "icon": "app-window", "description": "An internal web app in a tab, signed in per space.", "spaces": ["*"] }
   ],
   "apps": [
+    { "id": "p3-commissioning", "title": "P3 Commissioning", "page": "deploy.commission", "url": "https://omegastar.exowatt.com/app/?open=deploy.commission", "icon": "scan-qr-code", "description": "Scan a P3's QR label with an iPad or this screen: Omegastar records it, the site relay enrolls it in the site EMS, and At a glance and the unit's page follow it live. Built into Omega Star.", "spaces": ["deployment", "operations"] },
     { "id": "gate", "title": "Gate", "url": "https://gate.apps.exowatt.com/", "icon": "stamp", "description": "Windchill → drawing approval → fabrication outputs.", "spaces": ["manufacturing"] },
     { "id": "forge", "title": "Forge", "url": "https://forge.apps.exowatt.com/", "icon": "hammer", "description": "Measures CAD, draws deterministically, emits Part Records.", "spaces": ["manufacturing"] },
     { "id": "floor", "title": "Floor", "url": "https://floor.apps.exowatt.com/", "icon": "factory", "description": "Shop-floor work instructions.", "spaces": ["manufacturing"] },
