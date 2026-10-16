@@ -55,7 +55,7 @@ describe("catalog lookups", () => {
     expect(kinds).toEqual(expect.arrayContaining(["canvas", "deploy.timeline", "emu.twin"]));
     expect(kinds).not.toContain("space.home");
     expect(kinds).not.toContain("app");
-    expect(pagesFor(catalog, "s-new").map((p) => p.kind)).toEqual(["canvas"]);
+    expect(pagesFor(catalog, "s-new").map((p) => p.kind)).toEqual(["exodyne.glance", "canvas"]);
     const all = [...pagesFor(catalog, "dodo"), ...otherPages(catalog, "dodo")];
     expect(kinds).not.toContain("web"); // web tabs come from bookmarks and the field, not the page list
     expect(new Set(all.map((p) => p.kind)).size).toBe(catalog.pages.length - 3);

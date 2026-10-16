@@ -16,6 +16,13 @@
             "title": "Purchase orders"
           },
           "@procurement.bookmarks.2": {
+            "title": "At a glance",
+            "page": {
+              "kind": "exodyne.glance",
+              "params": {}
+            }
+          },
+          "@procurement.bookmarks.3": {
             "title": "Zip",
             "icon": "globe",
             "page": {
@@ -81,6 +88,8 @@
                 "title": "My CAD",
                 "icon": "box"
               },
+              {},
+              {},
               {},
               {},
               {},
@@ -240,6 +249,7 @@
               {},
               {},
               {},
+              {},
               {}
             ]
           }
@@ -260,6 +270,7 @@
               {
                 "id": "@procurement.bookmarks.0"
               },
+              {},
               {},
               {},
               {},
@@ -298,6 +309,7 @@
               {
                 "id": "@procurement.bookmarks.0"
               },
+              {},
               {},
               {},
               {},

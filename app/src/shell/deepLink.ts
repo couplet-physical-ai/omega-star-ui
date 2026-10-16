@@ -1,5 +1,6 @@
 // omegastar:// links: open/{type}/{id} (an Omegastar entity card), canvas/{id} and canvas/join/{token}.
 // Rust (src-tauri deep_link.rs) focuses the window and emits `deep_link`; this opens the tab. Never Copper.
+// An entity link may end in a known anchor (#timeline: a serial's trail); the web app takes /app/e/{type}/{id}.
 
 import type { Op, OpArgs, PageRef, Session } from "../omega/types";
 
@@ -9,9 +10,14 @@ export const ENTITY_TYPES = [
   "ncr", "fault", "work_order", "commissioning", "location", "person",
 ] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
+/** Places on an entity page a link can point at (the `#…` of `/e/serial/{id}#timeline`). */
+export const ENTITY_ANCHORS = ["timeline"] as const;
+export type EntityAnchor = (typeof ENTITY_ANCHORS)[number];
 export interface EntityLink {
   type: EntityType;
   id: string;
+  /** Scroll here once the page is up. */
+  at?: EntityAnchor;
 }
 
 /** What a link names: an entity, a canvas, or a canvas share link to join. */
@@ -27,12 +33,17 @@ const CANVAS = new RegExp(`^omegastar:\\/\\/canvas\\/(${UUID})${TAIL}`, "i");
 // A share-link token is 43 base64url characters (the server's 32 random bytes); its case matters.
 const JOIN = new RegExp(`^omegastar:\\/\\/canvas\\/join\\/([A-Za-z0-9_-]{43})${TAIL}`, "i");
 const TYPES = new Set<string>(ENTITY_TYPES);
+const ANCHORS = new Set<string>(ENTITY_ANCHORS);
+const FRAGMENT = /#([a-z_-]+)$/i;
 /** Longer than this can't be one of our links (deep_link.rs drops them too). */
 export const MAX_LINK = 256;
 
 function parseEntity(raw: string): DeepLink | null {
   const m = LINK.exec(raw);
-  return m && TYPES.has(m[1]) ? { kind: "entity", type: m[1] as EntityType, id: m[2].toLowerCase() } : null;
+  if (!m || !TYPES.has(m[1])) return null;
+  const at = FRAGMENT.exec(raw)?.[1].toLowerCase();
+  const link: DeepLink = { kind: "entity", type: m[1] as EntityType, id: m[2].toLowerCase() };
+  return at && ANCHORS.has(at) ? { ...link, at: at as EntityAnchor } : link;
 }
 
 function parseCanvas(raw: string): DeepLink | null {
@@ -49,7 +60,15 @@ export function parseDeepLink(raw: unknown): DeepLink | null {
   return parseEntity(s) ?? parseCanvas(s);
 }
 
-export const entityPage = (l: EntityLink): PageRef => ({ kind: "os.entity", params: { type: l.type, id: l.id } });
+export const entityPage = (l: EntityLink): PageRef => ({ kind: "os.entity", params: l.at ? { type: l.type, id: l.id, at: l.at } : { type: l.type, id: l.id } });
+
+const WEB_ENTITY = new RegExp(`^(?:/app)?/e/([a-z_]+)/(${UUID})/?$`, "i");
+
+/** The web app opened at `/app/e/{type}/{id}` (optionally `#timeline`): the entity link it names. */
+export function webEntityLink(loc: { pathname: string; hash: string }): DeepLink | null {
+  const m = WEB_ENTITY.exec(loc.pathname);
+  return m ? parseEntity(`omegastar://open/${m[1]}/${m[2]}${loc.hash}`) : null;
+}
 
 function findTab(s: Session, hit: (p: PageRef) => boolean): string | null {
   const sp = s.spaces.find((x) => x.id === s.activeSpace);
@@ -73,10 +92,11 @@ export function findCanvasTab(s: Session, id: string): string | null {
 type Call = <O extends Op>(op: O, args: OpArgs[O]) => Promise<unknown>;
 
 /** Select the entity's tab in the current space, or open one there. */
-export function openEntity(s: Session, call: Call, l: EntityLink) {
+export async function openEntity(s: Session, call: Call, l: EntityLink) {
   const tab = findEntityTab(s, l);
-  if (tab) return call("tab_select", { id: tab });
-  return call("tab_open", { page: entityPage(l), space: s.activeSpace });
+  if (!tab) return call("tab_open", { page: entityPage(l), space: s.activeSpace });
+  const done = await call("tab_select", { id: tab });
+  return l.at ? call("tab_update", { id: tab, params: { at: l.at } }) : done;
 }
 
 /** Select the canvas's tab in the current space, or open one there. */

@@ -156,6 +156,7 @@ const SUGGESTIONS: Record<string, string[]> = {
   "inventory.": ["Which items are below reorder?", "Summarise this sheet", "What did we use most this month?"],
   "mfg.sheet": ["Summarise this sheet", "Which rows are missing a value?", "Which items are below reorder?"],
   "ops.board": ["What's in progress this week?", "Which cards are overdue?", "Sum up the board by site"],
+  "deploy.connections": ["Which runs still have no cable spec?", "Sum up the cable by class", "What is simulated here?"],
   "deploy.timeline": ["What's due in the next two weeks?", "Which milestones are late?", "Summarise this timeline"],
   "cad.": ["What am I looking at?", "List the parts in this model", "Summarise this page"],
   "orb.": ["What am I looking at?", "What would the plan change?", "Summarise this page"],

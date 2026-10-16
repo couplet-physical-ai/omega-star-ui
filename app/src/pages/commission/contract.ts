@@ -124,6 +124,8 @@ export const PROVISIONING_STATUSES: ProvisioningStatus[] = ["planned", "scanned"
 export interface ProvisioningRow {
   id: string;
   serial: string;
+  /** Omegastar's serial id, when the server sends it (joins the row to the mirror's installs, commissionings, EMS links). */
+  serialId: string | null;
   hw: string | null;
   manufacturedOn: string | null;
   qr: string | null;
@@ -304,6 +306,7 @@ export function readProvisioningRow(raw: unknown): ProvisioningRow | null {
   return {
     id,
     serial: str(d.serial_no) ?? str(u.serial_no) ?? str(serialObj.serial_no) ?? str(d.serial) ?? "—",
+    serialId: str(d.serial_id) ?? str(u.omegastar_serial_id) ?? str(serialObj.id),
     hw: str(d.hw_version) ?? str(u.hw_version) ?? str(serialObj.hw_version),
     manufacturedOn: str(d.manufactured_on) ?? str(u.manufactured_on) ?? str(serialObj.manufactured_on),
     qr: str(d.qr) ?? str(ls.qr),

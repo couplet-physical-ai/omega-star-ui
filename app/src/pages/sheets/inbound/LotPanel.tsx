@@ -1,5 +1,5 @@
-// The selected lot: details, Receive / Release / Quarantine (optimistic, resumable), where its
-// stock is now, and its history (the audit trail, fetched on demand).
+// The selected lot: details, Receive / Release / Quarantine (optimistic, resumable), how it was
+// received and scanned (with InvenTree beside it), where its stock is now, and its audit history.
 
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
@@ -9,6 +9,7 @@ import { entityPage, fmtQty, fmtStamp, relTime } from "../live/format";
 import { Who } from "../live/labels";
 import { step, useSteps } from "../live/steps";
 import { WriteError } from "../inventory/InventoryDetail";
+import { ReceiptSection } from "./ReceiptSection";
 import {
   ACTION_LABEL,
   ACTION_STATUS,
@@ -63,6 +64,7 @@ export function LotPanel({ lot, action, setAction, open, onClose }: Props) {
       )}
       <LotFacts lot={lot} />
       <Actions lot={lot} action={action} setAction={setAction} />
+      <ReceiptSection lot={lot} open={open} />
       <LotStock lot={lot} />
       <LotHistory lot={lot} />
     </aside>

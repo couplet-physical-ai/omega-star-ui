@@ -155,30 +155,31 @@ In the browser fallback settings live in localStorage (`omega-star.settings.v1`)
 branch carry whatever version Cargo.toml says, which once let v0.3.0 (cut from older code) replace
 a build of `mvp` that was days ahead of it.
 
-- **The stamp.** `app/src-tauri/build.rs` stamps every build with its commit SHA, the commit's
-  committer time, the branch and the CI run: `OMEGA_STAR_BUILD_SHA`, `_COMMIT_TIME`, `_BRANCH`,
-  `_RUN` (client.yml sets them), else the checkout's `git`, else GitHub Actions' variables. It is
-  in `omega_update_status` (`build`), Settings › Updates and Settings › About.
+- **Never a downgrade.** `app/src-tauri/build.rs` embeds the build's commit time
+  (`OMEGA_BUILD_COMMIT_TIME`); release.yml writes `commit` and `commit_time` into latest.json
+  (`packaging/update-manifest.py`). The feed check skips any release whose `commit_time` is at or
+  before this build's (`older_than_this_build` in `updates.rs`), whatever the versions say.
+- **The rest of the stamp.** build.rs also stamps the commit SHA, the branch and the CI run
+  (`OMEGA_STAR_BUILD_SHA`, `_BRANCH`, `_RUN`; client.yml sets them, else the checkout's `git`, else
+  GitHub Actions' variables). It is in `omega_update_status` (`build`), Settings › Updates and
+  Settings › About.
 - **Channels.** `release` is only what release.yml builds (`OMEGA_STAR_CHANNEL=release`, or GitHub
   Actions running the `release` workflow). Everything else is `dev`: client.yml's CI builds,
   `tauri dev`, a local `tauri build`. `OMEGA_STAR_UPDATE_CHANNEL=release|dev` at launch overrides
   it (to try the updater from a dev build).
 - **A dev build** never checks on a schedule or after sign-in, never downloads in the background,
-  never installs, never relaunches and never shows the pill. An explicit check
-  (`omega_update_check`) only fills in `latest` and `lineage`. Settings › Updates says
-  "Development build (9d3e7b1, Oct 14, 2026) — ahead of release v0.3.0; updates off" and has
-  **Install release anyway** behind a confirm (`update_install_anyway`). That asks the feed as
-  `0.0.0`, or signed out on a Mac runs `brew install --cask --force`, then waits for Relaunch to
-  Update like any update.
-- **A release build** is offered a release only when its version is newer *and* its commit isn't
-  older than this build's (`lineage`: `newer`, `older` = this build is ahead, `same`, `unknown`).
-  The same commit is never newer; an equal version never is either.
-- **Where a release's commit comes from.** In order: the manifest's `commit` / `commit_time`
-  (latest.json and the feed's answer), then a marker line in its notes
-  (`<!-- omega-star-build: sha=<sha> committed=<unix> -->`, stripped before the notes show), then
-  on Homebrew's path the tag's commit and `compare` status from GitHub via `gh`. When none of
-  those is known, the publish date is the fallback: a release published before this build's
-  commit was made is older.
+  never installs, never relaunches and never shows the pill, even when a genuinely newer release is
+  out. An explicit check (`omega_update_check`) only fills in `latest` and `lineage`. Settings ›
+  Updates says "Development build (9d3e7b1, Oct 14, 2026) — ahead of release v0.3.0; updates off"
+  and has **Install release anyway** behind a confirm (`update_install_anyway`). That asks the
+  feed as `0.0.0` (bypassing the never-downgrade rule, as asked), or signed out on a Mac runs
+  `brew install --cask --force`, then waits for Relaunch to Update like any update.
+- **Homebrew's path** applies the same rule: the tag's commit and how it relates to this build's
+  (`compare` status) come from GitHub via `gh`; a release that is older or the same commit is not
+  offered. Without `gh`, the version decides.
+- **`lineage`** (in the status and `update_latest`): `newer`, `older` (this build is ahead),
+  `same` or `unknown`, from the SHAs, the ancestry, the commit times, or for a release without
+  them its publish date.
 
 **Homebrew** (`crates/omega-update/src/brew.rs`) stays for macOS:
 
@@ -295,6 +296,15 @@ false.
 The pages label their controls (`aria-label`s on Commission, Camera, Retry from <step>, Step
 through, each sample, each unit row and "Commission <serial>"), so `page_snapshot` and Jev can
 drive them as well.
+
+### Wiring tools
+
+From `app/src/pages/wiring/tools.ts`, read-only, from the same source as the page (Omegastar, else the
+demo capture; the result says `mode`).
+
+| Tool | Acts | Does |
+|---|---|---|
+| `connections_list {site?, class?, status?, limit?}` | no | a site's runs (from/to code and port, class, status, `lengthM`, `sourceStatus`, cable or "spec pending (electrical design)", scenario, simulated), the summary by class and status, and the site BOM |
 
 ### Inventory, Purchase orders and Inbound tools
 

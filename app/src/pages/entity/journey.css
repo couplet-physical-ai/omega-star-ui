@@ -1,0 +1,62 @@
+/* The P3 journey: a nine-stage rail (section 1 factory, section 2 deployment), the in-transit
+   banner and the built-unit cards. Shared tokens only; both themes come from app.css. */
+
+.jr { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.jr-rail { list-style: none; margin: 0; padding: 4px 0 0; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.jr-stage { position: relative; display: grid; justify-items: center; align-content: start; gap: 3px; text-align: center; padding: 0 4px; }
+.jr-stage::before {
+  content: ""; position: absolute; top: 10px; left: -50%; width: 100%; height: 3px; background: var(--line-2); z-index: 0;
+}
+.jr-stage:first-child::before { display: none; }
+.jr-stage.done::before, .jr-stage.current::before { background: var(--accent); }
+.jr-stage.deployment:not(.done):not(.current) .jr-label { color: var(--ink-3); }
+.jr-node {
+  width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line-2); background: var(--panel); z-index: 1;
+  display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--accent-ink);
+}
+.jr-stage.done .jr-node { background: var(--accent); border-color: var(--accent); }
+.jr-stage.current .jr-node { border-color: var(--accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); }
+.jr-stage.current .jr-node::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: jr-pulse 1.6s infinite; }
+.jr-label { font-weight: 600; font-size: var(--fs-sm); line-height: 1.25; color: var(--ink); }
+.jr-stage.pending .jr-label { font-weight: 400; color: var(--ink-3); }
+.jr-at { font-size: var(--fs-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.jr-detail { font-size: var(--fs-xs); color: var(--ink-3); overflow-wrap: anywhere; }
+@keyframes jr-pulse { 50% { opacity: 0.25; } }
+
+.jr-transit {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 14px; border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.jr-live { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: jr-pulse 1.6s infinite; }
+
+.jr-units { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.jr-unit { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 10px 12px; display: grid; gap: 6px; min-width: 0; }
+.jr-unit header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.jr-role { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
+.jr-steps { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: var(--fs-sm); }
+.jr-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.jr-history li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.jr-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 8px; }
+.jr-pick .input { flex: 1; max-width: 360px; }
+@container (max-width: 820px) { .jr-rail { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; } }
+
+/* Detail sections: BOM, step tables, people & time, deployment site, timeline. */
+.jr-table td { vertical-align: top; overflow-wrap: anywhere; }
+.jr-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.jr-badge { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; background: var(--line); color: var(--ink-2); }
+.jr-badge.ok { background: color-mix(in srgb, var(--good, #1e8e3e) 18%, transparent); color: var(--good, #1e6b34); }
+.jr-badge.warn { background: color-mix(in srgb, var(--warn, #b7791f) 20%, transparent); color: var(--warn, #8a5300); }
+.jr-badge.bad { background: color-mix(in srgb, var(--bad, #c0392b) 18%, transparent); color: var(--bad, #a3240a); }
+.jr-flag { color: var(--bad, #a3240a); font-weight: 600; }
+.jr-lvl1 td:first-child { font-weight: 700; }
+.jr-deployment td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.jr-life { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; font-size: var(--fs-sm); }
+.jr-h3 { font-size: var(--fs-sm); font-weight: 700; margin: 12px 0 4px; }
+.jr-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 20px; margin: 0 0 8px; }
+.jr-kv dt { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); font-weight: 700; }
+.jr-kv dd { margin: 0; overflow-wrap: anywhere; }
+.jr .ent-table-wrap { max-height: none; margin-bottom: 0; }
+.jr-unit .jr-table, .jr-kv + .ent-table-wrap { margin-top: 6px; }
+.jr-table th, .jr-table td:first-child { white-space: nowrap; }
+.jr-nowrap { white-space: nowrap; }

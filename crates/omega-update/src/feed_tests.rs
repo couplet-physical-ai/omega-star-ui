@@ -374,46 +374,6 @@ async fn install_release_anyway_says_when_there_is_none() {
 }
 
 #[tokio::test]
-async fn a_release_build_is_never_offered_older_code() {
-    let t = tempfile::tempdir().unwrap();
-    let older = offer_from("0.3.1", REL_SHA, T - 60);
-    let same = offer_from("0.3.1", BUILD_SHA, T);
-    let newer = offer_from("0.3.1", REL_SHA, T + 60);
-    let feed = Fake::new(vec![Ok(older), Ok(same), Ok(newer)], vec![Ok("0.3.1".into())]);
-    let (u, _) = updater(t.path(), "0.3.0", Platform::Linux, &feed);
-    assert!(u.automatic());
-    let s = u.check().await;
-    assert_eq!((s.lineage, s.available), (Some(Lineage::Older), false));
-    assert_eq!(u.stage().await.staged, None, "not downloaded");
-    let s = u.check().await;
-    assert_eq!((s.lineage, s.available), (Some(Lineage::Same), false));
-    let s = u.check().await;
-    assert_eq!((s.lineage, s.available), (Some(Lineage::Newer), true));
-    assert_eq!(u.stage().await.staged.as_deref(), Some("0.3.1"));
-}
-
-#[tokio::test]
-async fn without_provenance_the_publish_date_decides() {
-    let t = tempfile::tempdir().unwrap();
-    let published = |d: &str| {
-        FeedCheck::Offer(Offer {
-            version: "0.4.0".into(),
-            notes: None,
-            pub_date: Some(d.into()),
-            commit: None,
-            commit_time: None,
-        })
-    };
-    // Published before this build's commit existed: older; after: the version decides.
-    let feed = Fake::new(vec![Ok(published("2026-10-10T00:00:00Z")), Ok(published("2026-10-20T00:00:00Z"))], vec![]);
-    let (u, _) = updater(t.path(), "0.3.0", Platform::Linux, &feed);
-    let s = u.check().await;
-    assert_eq!((s.lineage, s.available), (Some(Lineage::Older), false));
-    let s = u.check().await;
-    assert_eq!((s.lineage, s.available), (Some(Lineage::Unknown), true));
-}
-
-#[tokio::test]
 async fn a_saved_check_is_judged_again_for_this_build() {
     let t = tempfile::tempdir().unwrap();
     let feed = Fake::new(vec![Ok(offer_from("0.3.0", REL_SHA, T + 60))], vec![]);

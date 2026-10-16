@@ -1,14 +1,18 @@
 // Genealogy from the server (never mirrored): a serial's build tree (/trace), what it is built
-// into (/where-used), its history, and the units a lot ended up in (/affected-units).
+// into (/where-used) and the units a lot ended up in (/affected-units). Its history is the
+// timeline (SerialTimeline.tsx).
 
 import { useMemo } from "react";
 import { useQuery, type Page } from "../../omega/data";
-import { entityTypeOf } from "./kinds";
 import { EntityChip, RefTable, Section, when, qty, type Col } from "./parts";
 
-const GENEALOGY = ["genealogy_edges", "genealogy_events", "serials"];
+export const GENEALOGY = ["genealogy_edges", "genealogy_events", "serials"];
+/** One answer per serial, shared by the build tree, the lifecycle rail and the #timeline scroll. */
+export const TREE_PARAMS = { limit: 200 };
+export const tracePath = (serialId: string) => `/serials/${serialId}/trace`;
+export const whereUsedPath = (serialId: string) => `/serials/${serialId}/where-used`;
 
-interface TraceNode {
+export interface TraceNode {
   depth: number;
   edge_id: string;
   parent_serial_id: string;
@@ -21,7 +25,7 @@ interface TraceNode {
   valid_from: string;
   valid_to: string | null;
 }
-interface Trace {
+export interface Trace {
   nodes: TraceNode[];
   truncated: boolean;
 }
@@ -38,12 +42,6 @@ interface UsedIn {
   depth: number;
   current: boolean;
   site: SiteRef | null;
-}
-interface HistoryItem {
-  at: string;
-  kind: string;
-  title: string;
-  ref: { kind: string; id: string; code: string; title: string };
 }
 interface AffectedUnit {
   serial_id: string;
@@ -89,8 +87,11 @@ function TraceRow({ n }: { n: TraceNode }) {
   );
 }
 
+/** A serial's build tree (one cached query for every reader). */
+export const useTrace = (serialId: string) => useQuery<Trace>(tracePath(serialId), TREE_PARAMS, { types: GENEALOGY });
+
 export function BuildTree({ serialId }: { serialId: string }) {
-  const q = useQuery<Trace>(`/serials/${serialId}/trace`, { limit: 200 }, { types: GENEALOGY });
+  const q = useTrace(serialId);
   const rows = useMemo(() => treeOrder(serialId, q.data?.nodes ?? []), [serialId, q.data]);
   const body = !q.data && q.loading ? <div className="ent-loading" aria-busy="true" /> : rows.length ? (
     <div className="ent-table-wrap">
@@ -117,7 +118,7 @@ const affectedId = (r: AffectedUnit) => r.serial_id;
 export function WhereUsed({ serialId, title = "Built into" }: { serialId: string; title?: string }) {
   return (
     <Section title={title}>
-      <IdQueryTable path={`/serials/${serialId}/where-used`} idOf={usedId} cols={usedCols} empty="Not built into anything." />
+      <IdQueryTable path={whereUsedPath(serialId)} idOf={usedId} cols={usedCols} empty="Not built into anything." />
     </Section>
   );
 }
@@ -140,35 +141,10 @@ export function AffectedUnits({ lotId, title = "Affected units" }: { lotId: stri
 
 /** QueryTable for answers whose rows have no `id` of their own. */
 function IdQueryTable<T>({ path, idOf, cols, empty }: { path: string; idOf(r: T): string; cols: Col<T & { id: string }>[]; empty: string }) {
-  const q = useQuery<Page<T>>(path, { limit: 200 }, { types: GENEALOGY });
+  const q = useQuery<Page<T>>(path, TREE_PARAMS, { types: GENEALOGY });
   const rows = useMemo(() => (q.data?.items ?? []).map((r) => ({ ...r, id: idOf(r) })), [q.data, idOf]);
   if (!q.data && q.loading) return <div className="ent-loading" aria-busy="true" />;
   if (!q.data && q.error) return <p className="ent-empty bad">Couldn't load: {q.error.message}</p>;
   return <RefTable rows={rows} cols={cols} empty={empty} />;
 }
 
-
-function HistoryRow({ h }: { h: HistoryItem }) {
-  const type = entityTypeOf(h.ref.kind);
-  return (
-    <li className="ent-event">
-      <span className="ent-event-dot" aria-hidden />
-      <div className="ent-event-body">
-        <div className="ent-event-title">{h.title}</div>
-        <div className="ent-event-meta">
-          <span>{when(h.at, true)}</span>
-          {type && <EntityChip type={type} id={h.ref.id} label={h.ref.code.length > 24 ? undefined : h.ref.code} />}
-        </div>
-      </div>
-    </li>
-  );
-}
-
-export function SerialHistory({ serialId }: { serialId: string }) {
-  const q = useQuery<Page<HistoryItem>>(`/serials/${serialId}/history`, { limit: 50 }, { types: [...GENEALOGY, "faults", "installed_assets", "work_orders"] });
-  const items = q.data?.items ?? [];
-  const body = !q.data && q.loading ? <div className="ent-loading" aria-busy="true" /> : items.length ? (
-    <ol className="ent-events">{items.map((h, i) => <HistoryRow key={`${h.at}-${i}`} h={h} />)}</ol>
-  ) : <p className="ent-empty">{q.error ? `Couldn't load: ${q.error.message}` : "No history yet."}</p>;
-  return <Section title="History" count={q.data ? items.length : undefined}>{body}</Section>;
-}

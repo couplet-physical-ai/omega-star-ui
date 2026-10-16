@@ -123,7 +123,7 @@ export function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(
   );
 }
 
-/** Omegastar's own sign-in, compact: desktop opens its Google sign-in window, the web build its login page. */
+/** Omegastar's own sign-in, compact: desktop opens Google sign-in in the default browser, the web build its login page. */
 function SignInButton() {
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,11 +144,11 @@ function SignInButton() {
     <button
       type="button"
       className="account-signin"
-      title={error ?? (waiting ? "Finish in the Google window… (click to cancel)" : "Sign in to Omegastar with your @exowatt.com Google account")}
+      title={error ?? (waiting ? "Finish in your browser… (click to cancel)" : "Sign in to Omegastar with your @exowatt.com Google account")}
       onClick={go}
     >
       <GoogleG />
-      <span>{waiting ? "Finish in the Google window…" : "Sign in with Google"}</span>
+      <span>{waiting ? "Finish in your browser…" : "Sign in with Google"}</span>
     </button>
   );
 }

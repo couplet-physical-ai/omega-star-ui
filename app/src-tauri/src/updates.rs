@@ -10,9 +10,10 @@
 //! * Homebrew (macOS): crates/omega-update's fallback while signed out, and the only path in a
 //!   build without the feed (`OMEGA_STAR_UPDATES_FEED=0`, or a dev build not inside a bundle).
 //!
-//! * Provenance: build.rs stamps the commit, its time, branch, CI run and channel
-//!   ([`build_info`]). Only release.yml's builds (`release`) check on a schedule, download in the
-//!   background or show the pill, and only for a release whose commit isn't older than theirs; a
+//! * Provenance: build.rs stamps the commit time (`OMEGA_BUILD_COMMIT_TIME`: a release whose commit
+//!   is at or before it is never offered, [`older_than_this_build`]) and the SHA, branch, CI run and
+//!   channel ([`build_info`]). Only release.yml's builds (`release`) check on a schedule, download in
+//!   the background or show the pill; a
 //!   CI or local build (`dev`) does none of that — Settings › Updates says how it compares with the
 //!   newest release and offers Install release anyway (`update_install_anyway`), behind a confirm.
 //!   `OMEGA_STAR_UPDATE_CHANNEL=release|dev` at launch overrides the stamp.
@@ -60,7 +61,7 @@ pub fn build_info() -> BuildInfo {
     BuildInfo::from_stamp(
         option_env!("OMEGA_STAR_CHANNEL"),
         option_env!("OMEGA_STAR_BUILD_SHA"),
-        option_env!("OMEGA_STAR_BUILD_COMMIT_TIME"),
+        Some(BUILD_COMMIT_TIME),
         option_env!("OMEGA_STAR_BUILD_BRANCH"),
         option_env!("OMEGA_STAR_BUILD_RUN"),
     )
@@ -180,13 +181,27 @@ impl TauriFeed {
     }
 }
 
-/// The feed's answer as an offer: its provenance (`commit`, `commit_time`, or the notes' marker,
-/// which the notes lose) and publish date.
+/// This build's commit time (unix seconds; empty outside git): see build.rs.
+const BUILD_COMMIT_TIME: &str = env!("OMEGA_BUILD_COMMIT_TIME");
+
+/// The offered release was built from a commit no newer than this build's (a local or CI build
+/// ahead of the release): installing it would be a downgrade whatever the version numbers say.
+fn older_than_this_build(raw: &serde_json::Value) -> bool {
+    older_than(raw, BUILD_COMMIT_TIME.parse().unwrap_or(0))
+}
+
+fn older_than(raw: &serde_json::Value, mine: i64) -> bool {
+    let theirs = raw.get("commit_time").and_then(serde_json::Value::as_i64);
+    mine > 0 && theirs.is_some_and(|t| t <= mine)
+}
+
+/// The feed's answer as an offer, with the release's commit and its time when the manifest has
+/// them (release.yml writes `commit` / `commit_time`).
 fn offer_of(u: &Update) -> Offer {
-    let (prov, notes) = read_release(&u.raw_json);
+    let prov = read_release(&u.raw_json);
     Offer {
         version: u.version.clone(),
-        notes: notes.or_else(|| u.body.clone().filter(|_| u.raw_json.get("notes").is_none())),
+        notes: u.body.clone(),
         pub_date: prov.pub_date,
         commit: prov.sha,
         commit_time: prov.commit_time,
@@ -201,6 +216,13 @@ impl TauriFeed {
         let updater = self.updater(&base, &token, any)?;
         match updater.check().await {
             Ok(None) => {
+                *lock(&self.offered) = None;
+                Ok(FeedCheck::UpToDate)
+            }
+            // Never a downgrade (Felipe's rule): a release whose commit is at or before this build's
+            // is up to date. Install release anyway (`any`) is the person's explicit exception.
+            Ok(Some(u)) if !any && older_than_this_build(&u.raw_json) => {
+                tracing::info!("updates: {} is older than this build; never a downgrade", u.version);
                 *lock(&self.offered) = None;
                 Ok(FeedCheck::UpToDate)
             }
@@ -540,6 +562,17 @@ async fn write_part(res: &mut reqwest::Response, part: &Path) -> Res<Checksum> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_release_older_than_this_build_is_never_offered() {
+        let at = |t: i64| serde_json::json!({ "version": "9.9.9", "commit_time": t });
+        assert!(older_than(&at(100), 200), "older release: skipped");
+        assert!(older_than(&at(200), 200), "the same commit: skipped");
+        assert!(!older_than(&at(300), 200), "newer release: offered");
+        assert!(!older_than(&serde_json::json!({ "version": "9.9.9" }), 200), "no commit_time: the version decides");
+        assert!(!older_than(&at(100), 0), "a build outside git: the version decides");
+        assert!(!BUILD_COMMIT_TIME.is_empty(), "build.rs sets the commit time");
+    }
 
     const CONF: &str = include_str!("../tauri.conf.json");
 

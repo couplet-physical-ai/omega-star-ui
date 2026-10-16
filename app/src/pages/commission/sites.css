@@ -102,3 +102,11 @@
 @container st (max-width: 620px) {
   .st-detail { grid-template-columns: minmax(0, 1fr); padding-left: var(--s-4); }
 }
+
+/* Operating (derived from the mirror): under the provisioning chip, and its filter. */
+.st [data-s="operating"] { --st: var(--ok); }
+.st-f-op { margin-left: 6px; position: relative; }
+.st-f-op::before { content: ""; position: absolute; left: -5px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
+.st-states { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.st-op { display: inline-flex; align-items: center; gap: 5px; padding-left: 9px; font-size: var(--fs-xs); font-weight: 600; color: var(--ok); white-space: nowrap; }
+.st-op i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 22%, transparent); }

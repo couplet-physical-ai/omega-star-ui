@@ -14,9 +14,14 @@
 //!   never newer, whatever the version says.
 //!
 //! The app's build.rs stamps the build (`OMEGA_STAR_BUILD_*`, see [`BuildInfo::from_stamp`]).
-//! A release says where it came from in its manifest (`commit`, `commit_time`) or with a marker
-//! line in its notes ([`release_marker`]); before release.yml writes either, its publish date is
-//! the fallback: a release published before this build's commit was made can't contain it.
+//! A release says where it came from in its manifest (`commit`, `commit_time`: release.yml writes
+//! them through packaging/update-manifest.py); for an older release without them, its publish date
+//! is the fallback: a release published before this build's commit was made can't contain it.
+//!
+//! On the feed, the app already skips any release whose `commit_time` is at or before this
+//! build's (src-tauri/src/updates.rs, `older_than_this_build`); this module adds the channels, the
+//! lineage Settings shows, and the same rule on Homebrew's path (where GitHub tells the tag's
+//! commit).
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
@@ -166,53 +171,14 @@ pub struct ReleaseProvenance {
     pub pub_date: Option<String>,
 }
 
-/// The line release.yml can add to a release's notes (and so to the feed's `notes`, which every
-/// server passes through): an HTML comment, so GitHub doesn't show it; the app strips it.
-pub fn release_marker(sha: &str, commit_time: i64) -> String {
-    format!("<!-- omega-star-build: sha={sha} committed={commit_time} -->")
-}
-
-const MARKER: &str = "omega-star-build:";
-
-/// The notes without the provenance marker line(s), and what the marker said.
-pub fn split_marker(notes: &str) -> (String, Option<String>, Option<i64>) {
-    let mut sha = None;
-    let mut time = None;
-    let mut kept = vec![];
-    for line in notes.lines() {
-        let t = line.trim();
-        let body = t.strip_prefix("<!--").and_then(|r| r.strip_suffix("-->")).map(str::trim);
-        match body.and_then(|b| b.strip_prefix(MARKER)) {
-            Some(fields) => {
-                for kv in fields.split_whitespace() {
-                    match kv.split_once('=') {
-                        Some(("sha", v)) => sha = hex_sha(Some(v)).or(sha),
-                        Some(("committed", v)) => time = parse_time(v).or(time),
-                        _ => {}
-                    }
-                }
-            }
-            None => kept.push(line),
-        }
-    }
-    (kept.join("\n").trim().to_string(), sha, time)
-}
-
 /// A release's provenance from its JSON (the feed's answer, or `GET /client/updates/latest`):
-/// `commit` (or `sha`) and `commit_time` (Unix seconds or RFC 3339) when the manifest has them,
-/// else the notes' marker, and `pub_date`. Also returns the notes without the marker.
-pub fn read_release(v: &Value) -> (ReleaseProvenance, Option<String>) {
-    let (notes, marker_sha, marker_time) = match v.get("notes").and_then(Value::as_str) {
-        Some(n) => {
-            let (n, s, t) = split_marker(n);
-            (Some(n).filter(|n| !n.is_empty()), s, t)
-        }
-        None => (None, None, None),
-    };
-    let sha = hex_sha(v.get("commit").or_else(|| v.get("sha")).and_then(Value::as_str)).or(marker_sha);
-    let commit_time = v.get("commit_time").and_then(time_of).or(marker_time);
-    let pub_date = clean(v.get("pub_date").and_then(Value::as_str));
-    (ReleaseProvenance { sha, commit_time, pub_date }, notes)
+/// the manifest's `commit` and `commit_time` (Unix seconds, or RFC 3339) and `pub_date`.
+pub fn read_release(v: &Value) -> ReleaseProvenance {
+    ReleaseProvenance {
+        sha: hex_sha(v.get("commit").and_then(Value::as_str)),
+        commit_time: v.get("commit_time").and_then(time_of),
+        pub_date: clean(v.get("pub_date").and_then(Value::as_str)),
+    }
 }
 
 /// GitHub's compare status for `{build}...{release}`: where the release's commit sits relative
@@ -412,22 +378,14 @@ mod tests {
     }
 
     #[test]
-    fn release_json_and_the_notes_marker() {
-        let marker = release_marker(REL_SHA, T);
-        assert_eq!(marker, format!("<!-- omega-star-build: sha={REL_SHA} committed={T} -->"));
-        let notes = format!("## What's Changed\n* Faster canvases\n\n{marker}\n");
-        let (p, n) = read_release(&json!({"version": "0.3.0", "pub_date": "2026-10-20T18:00:00Z", "notes": notes}));
+    fn release_json() {
+        let p = read_release(
+            &json!({"version": "0.3.0", "pub_date": "2026-10-20T18:00:00Z", "commit": REL_SHA, "commit_time": T}),
+        );
         assert_eq!(p, rel(Some(REL_SHA), Some(T), Some("2026-10-20T18:00:00Z")));
-        assert_eq!(n.as_deref(), Some("## What's Changed\n* Faster canvases"));
-        // Manifest fields win over the marker; RFC 3339 times work too.
-        let (p, _) =
-            read_release(&json!({"commit": BUILD_SHA, "commit_time": "2026-10-14T00:00:00Z", "notes": marker}));
+        let p = read_release(&json!({"commit": BUILD_SHA, "commit_time": "2026-10-14T00:00:00Z"}));
         assert_eq!((p.sha.as_deref(), p.commit_time), (Some(BUILD_SHA), Some(T)));
-        let (p, n) = read_release(&json!({"notes": marker}));
-        assert_eq!((p.sha.as_deref(), n), (Some(REL_SHA), None));
-        // Nothing at all.
-        assert_eq!(read_release(&json!({"version": "0.3.0"})), (ReleaseProvenance::default(), None));
-        // An ordinary HTML comment stays.
-        assert_eq!(split_marker("a\n<!-- keep -->").0, "a\n<!-- keep -->");
+        // A release from before release.yml wrote them.
+        assert_eq!(read_release(&json!({"version": "0.3.0"})), ReleaseProvenance::default());
     }
 }

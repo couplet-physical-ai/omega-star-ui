@@ -38,7 +38,7 @@ describe("SignInGate", () => {
     let finish!: () => void;
     fake.signIn = () => new Promise<void>((r) => (finish = r));
     fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
-    expect(screen.getByRole("status").textContent).toMatch(/Signing in…|Finish in the Google window…/);
+    expect(screen.getByRole("status").textContent).toMatch(/Signing in…|Finish in your browser…/);
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     await act(async () => {
       fake.setStatus(signedInStatus({ seq: 7 }));

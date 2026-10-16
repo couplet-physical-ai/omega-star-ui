@@ -3,7 +3,8 @@
 // site EMS is often https://<ip> with its own CA, and keys stay in the keychain. In a plain
 // browser there is no Rust, so live calls fail with code "needs_desktop" and the pages use demo
 // mode. The web build (served by Omegastar at /app/) calls Omegastar on its own origin instead,
-// signed in by the SSO cookie; the site EMS still needs the desktop app there.
+// signed in by the SSO cookie; the site EMS still needs the desktop app there. On the devbox's dev
+// server with OMEGA_DEV_PROXY=1, calls go through its proxy (devProxy.ts).
 
 import { isDesktop } from ".";
 import { isWebDeploy } from "./platform";
@@ -50,8 +51,102 @@ export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 const COMMAND: Record<Service, string> = { omegastar: "omegastar_request", "site-ems": "site_ems_request" };
 
-/** One call. Resolves with the 2xx answer; rejects with a ConnectError. */
-export async function request(service: Service, method: Method, path: string, body?: unknown): Promise<Reply> {
+// ---------- the dev proxy (browser on the dev server only) ----------
+
+/** What the dev server says about its proxy (/__dev/status): never a key. */
+export interface DevProxy {
+  enabled: boolean;
+  /** The Omegastar host it forwards to, e.g. 127.0.0.1:8080 */
+  omegastar: string | null;
+  /** The ems_site_ids it reaches. */
+  ems: string[];
+  writes: boolean;
+  /** The sim driver's files (events with reasons, the units it drives) are readable. */
+  sim?: boolean;
+}
+
+let dev: DevProxy | null = null;
+
+/** Asks the dev server whether its proxy is on; in the desktop app or a built page this is null without asking. */
+export async function probeDevProxy(get: (url: string) => Promise<Response> = fetch, isDev: boolean = import.meta.env.DEV): Promise<DevProxy | null> {
+  dev = null;
+  if (isDesktop || !isDev) return null;
+  try {
+    const r = await get("/__dev/status");
+    const j = r.ok && (r.headers.get("content-type") ?? "").includes("json") ? ((await r.json()) as DevProxy) : null;
+    if (j?.enabled === true && Array.isArray(j.ems)) dev = j;
+  } catch {
+    /* no dev server proxy: behave as a plain browser */
+  }
+  return dev;
+}
+
+/** The proxy, when this page is using it (a browser on the dev server with OMEGA_DEV_PROXY=1). */
+export const devProxy = (): DevProxy | null => (isDesktop ? null : dev);
+
+/** For tests. */
+export const setDevProxy = (d: DevProxy | null) => void (dev = d);
+
+/** The sim driver's events for a system, newest first, through the dev proxy; null where there is none. */
+export async function devSimEvents(systemId: string, limit = 200): Promise<Record<string, unknown>[] | null> {
+  if (!devProxy()?.sim) return null;
+  const r = await fetch(`/__dev/simlog?system_id=${encodeURIComponent(systemId)}&limit=${limit}`).catch(() => null);
+  return r?.ok ? (((await r.json()) as { items?: Record<string, unknown>[] }).items ?? []) : null;
+}
+
+/** Which systems the sim driver drives (from its state file), through the dev proxy; null where there is none. */
+export async function devSimUnits(): Promise<string[] | null> {
+  if (!devProxy()?.sim) return null;
+  const r = await fetch("/__dev/sim/state").catch(() => null);
+  return r?.ok ? (((await r.json()) as { units?: string[] }).units ?? []) : null;
+}
+
+/** A failed answer's body as a ConnectError: Omegastar's {error}, FastAPI's {detail, code}, or the proxy's own. */
+function errorFrom(status: number, body: unknown, ms: number): ConnectError {
+  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const e = (b.error && typeof b.error === "object" ? b.error : {}) as Record<string, unknown>;
+  const detail = typeof b.detail === "string" ? b.detail : Array.isArray(b.detail) ? "The request was refused (422)" : undefined;
+  return new ConnectError({
+    status,
+    code: String(e.code ?? b.code ?? "error"),
+    message: String(e.message ?? detail ?? `HTTP ${status}`),
+    hint: String(e.hint ?? ""),
+    body,
+    ms,
+  });
+}
+
+async function viaDevProxy(d: DevProxy, service: Service, method: Method, path: string, body: unknown, emsSite: string | undefined): Promise<Reply> {
+  const rest = path.replace(/^\/api\/v1/, "");
+  const site = emsSite ?? d.ems[0];
+  if (service === "site-ems" && !site)
+    throw new ConnectError({
+      code: "not_configured",
+      message: "The dev proxy reaches no site EMS",
+      hint: "Add an env file with EMS_SITE_URL, EMS_SITE_ID and a read key under ~/.config/exodyne.",
+    });
+  const url = service === "omegastar" ? `/__dev/omegastar${rest}` : `/__dev/ems/${encodeURIComponent(site!)}${rest}`;
+  const t0 = performance.now();
+  const r = await fetch(url, {
+    method,
+    headers: body === undefined ? {} : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch((e) => {
+    throw new ConnectError({ code: "unreachable", message: "The dev server didn't answer", hint: String(e) });
+  });
+  const ms = Math.round(performance.now() - t0);
+  const type = r.headers.get("content-type") ?? "";
+  const parsed = type.includes("json") ? await r.json().catch(() => null) : await r.text();
+  if (!r.ok) throw errorFrom(r.status, parsed, ms);
+  return { status: r.status, body: parsed, contentType: type, ms };
+}
+
+// ---------- calls ----------
+
+/** One call. Resolves with the 2xx answer; rejects with a ConnectError. `emsSite` picks the site EMS when more than one is reachable. */
+export async function request(service: Service, method: Method, path: string, body?: unknown, opts: { emsSite?: string } = {}): Promise<Reply> {
+  const d = devProxy();
+  if (d) return viaDevProxy(d, service, method, path, body, opts.emsSite);
   if (!isDesktop && isWebDeploy && service === "omegastar") return sameOriginRequest(method, path, body);
   if (!isDesktop)
     throw new ConnectError({
@@ -140,3 +235,45 @@ export async function resetSiteLogin(): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("connections_reset").catch(() => {});
 }
+
+// ---------- site EMS by ems_site_id ----------
+
+let configured: { id: string | null } | null = null;
+
+/** The ems_site_id of the site EMS in Settings › Connections (its capabilities say), cached. */
+async function configuredEmsSite(): Promise<string | null> {
+  if (!configured) {
+    const r = await request("site-ems", "GET", "/api/v1/enrollments/capabilities").catch(() => null);
+    const id = (r?.body as { ems_site_id?: unknown } | undefined)?.ems_site_id;
+    configured = { id: typeof id === "string" ? id : null };
+  }
+  return configured.id;
+}
+
+/** The site EMS controllers this window can read: the dev proxy's, or the one in Settings › Connections. */
+export async function reachableEmsSites(): Promise<string[]> {
+  const d = devProxy();
+  if (d) return d.ems;
+  if (!isDesktop) return [];
+  const id = await configuredEmsSite();
+  return id ? [id] : [];
+}
+
+/**
+ * A GET (or other call) to the site EMS that runs `emsSite`. The desktop app reaches one site EMS
+ * (Settings › Connections); a unit on another site says so instead of asking the wrong controller.
+ */
+export async function emsRequest(emsSite: string, method: Method, path: string, body?: unknown): Promise<Reply> {
+  if (devProxy() || !isDesktop) return request("site-ems", method, path, body, { emsSite });
+  const id = await configuredEmsSite();
+  if (id !== emsSite)
+    throw new ConnectError({
+      code: "not_configured",
+      message: `This window reaches the site EMS ${id ?? "(none set up)"}, not ${emsSite}`,
+      hint: "Settings › Connections holds one site EMS at a time; point it at this unit's site to read it live.",
+    });
+  return request("site-ems", method, path, body);
+}
+
+/** For tests: forget the cached Settings site. */
+export const resetEmsSites = () => void (configured = null);

@@ -122,7 +122,7 @@ pub struct LatestRelease {
     #[serde(default)]
     pub installers: BTreeMap<String, ReleaseFile>,
     /// The release tag's commit and its time (Unix seconds): the manifest's `commit` /
-    /// `commit_time`, or the marker in its notes (which is taken out of `notes`).
+    /// `commit_time` (RFC 3339 is read too).
     #[serde(default)]
     pub commit: Option<String>,
     #[serde(default, skip_deserializing)]
@@ -199,12 +199,11 @@ pub fn latest_from(status: u16, body: &[u8], key: Option<String>) -> LatestInfo 
     info
 }
 
-/// The manifest, with its provenance read (and the marker taken out of its notes).
+/// The manifest, with its provenance read.
 fn parse_latest(body: &[u8]) -> Result<LatestRelease, serde_json::Error> {
     let v: serde_json::Value = serde_json::from_slice(body)?;
-    let (prov, notes) = read_release(&v);
+    let prov = read_release(&v);
     let mut r: LatestRelease = serde_json::from_value(v)?;
-    r.notes = notes;
     r.commit = prov.sha;
     r.commit_time = prov.commit_time;
     Ok(r)
@@ -336,16 +335,12 @@ mod tests {
     #[test]
     fn latest_reads_where_the_release_came_from() {
         let sha = "2222222222222222222222222222222222222222";
-        let marker = crate::provenance::release_marker(sha, 1_791_936_000);
-        let body =
-            serde_json::json!({"version": "0.3.0", "notes": format!("* Faster canvases\n\n{marker}")}).to_string();
+        let body = serde_json::json!({"version": "0.3.0", "notes": "* Faster canvases", "commit": sha, "commit_time": 1_791_936_000}).to_string();
         let r = latest_from(200, body.as_bytes(), None).release.unwrap();
         assert_eq!((r.commit.as_deref(), r.commit_time), (Some(sha), Some(1_791_936_000)));
-        assert_eq!(r.notes.as_deref(), Some("* Faster canvases"), "the marker never shows");
-        let body =
-            serde_json::json!({"version": "0.3.0", "commit": sha, "commit_time": "2026-10-14T00:00:00Z"}).to_string();
-        let r = latest_from(200, body.as_bytes(), None).release.unwrap();
-        assert_eq!((r.commit.as_deref(), r.commit_time, r.notes), (Some(sha), Some(1_791_936_000), None));
+        assert_eq!(r.notes.as_deref(), Some("* Faster canvases"));
+        let r = latest_from(200, br#"{"version": "0.3.0"}"#, None).release.unwrap();
+        assert_eq!((r.commit, r.commit_time), (None, None));
     }
 
     #[test]

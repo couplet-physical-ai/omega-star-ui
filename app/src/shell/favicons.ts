@@ -1,18 +1,28 @@
-// Site icons for every real website row (pinned sites, site bookmarks, web tabs, the palette, the
-// web toolbar), in their own colours, before the site has ever been opened.
+// Site icons for every real website row (pinned sites, site bookmarks, web and app tabs, the
+// palette, the web toolbar, the space home), in their own colours, before the site has ever been
+// opened.
 //
-// On the desktop Rust resolves them (`favicon_for`, app/src-tauri/src/favicons.rs: the page's
-// <link rel=icon>, else /favicon.ico, cached on disk for a week) and answers a data: URL, or null
-// when the site gave none we can trust (an SSO-gated internal app before its tab has loaded once):
-// the row draws a monogram then. A web tab that loads tells Rust its own icon, which arrives here
-// as the `favicon` event and replaces the monogram everywhere. Asked once per site per run.
+// First, the icons shipped with the app: public/favicons/manifest.json maps each catalog site (its
+// site key, or site key + path prefix for a more specific one, e.g. Forms on docs.google.com) to
+// that site's real favicon, collected once from the site itself. A bundled icon shows at once, with
+// no network, and its site is never asked of the resolver; only a web tab that loads the live site
+// (the `favicon` event below, the newest word on it) replaces it. A path-specific bundled icon
+// beats even that (the tab taught the whole site's icon, e.g. Docs for docs.google.com).
 //
-// In a plain browser (npm run dev:web, no Rust) there is no resolver: rows use the site's
-// /favicon.ico directly, with the monogram if that fails. Never a third-party favicon service.
+// For any other site, on the desktop Rust resolves it (`favicon_for`, app/src-tauri/src/favicons.rs:
+// the page's <link rel=icon>, else /favicon.ico, cached on disk for a week) and answers a data: URL,
+// or null when the site gave none we can trust (an SSO-gated internal app before its tab has loaded
+// once): the row draws a monogram then. Asked once per site per run.
+//
+// In a plain browser (npm run dev:web, no Rust) there is no resolver: rows use the bundled icon,
+// else the site's /favicon.ico directly, with the monogram if that fails. Never a third-party
+// favicon service.
 
 import { useEffect, useSyncExternalStore } from "react";
 import { isDesktop, type Session } from "../omega";
+import { asset } from "../omega/platform";
 import { activeSpace } from "./session";
+import manifest from "../../public/favicons/manifest.json";
 
 /** Resolves a page URL to its site's icon (a data: URL), or null. */
 export type Resolver = (url: string) => Promise<string | null>;
@@ -47,6 +57,43 @@ export function siteKey(url: string | null | undefined): string | null {
   }
 }
 
+/** A manifest entry: the file, or the file and the site's own dark-theme variant. */
+export type BundledEntry = string | { file: string; dark?: string };
+export interface BundledManifest {
+  sites: Record<string, BundledEntry>;
+  missing?: Record<string, string>;
+}
+let bundled: BundledManifest = manifest as BundledManifest;
+
+/** The manifest key that matches `url`, most specific first (site + path prefix, then the site). */
+export function bundledKey(url: string | null | undefined): { key: string; specific: boolean } | null {
+  const site = siteKey(url);
+  if (!site) return null;
+  const path = new URL(url!).pathname;
+  let best: string | null = null;
+  for (const k of Object.keys(bundled.sites)) {
+    if (!k.startsWith(site) || k.length === site.length) continue;
+    const prefix = k.slice(site.length);
+    if (!prefix.startsWith("/")) continue;
+    const p = prefix.replace(/\/+$/, "");
+    if ((path === p || path.startsWith(`${p}/`)) && (!best || k.length > best.length)) best = k;
+  }
+  if (best) return { key: best, specific: true };
+  return site in bundled.sites ? { key: site, specific: false } : null;
+}
+
+/**
+ * The icon shipped with the app for `url`'s site (a URL under public/favicons), or null.
+ * `specific`: it matched a path prefix, so it is more specific than any site-wide icon.
+ */
+export function bundledFavicon(url: string | null | undefined, dark = false): { src: string; specific: boolean } | null {
+  const m = bundledKey(url);
+  if (!m) return null;
+  const e = bundled.sites[m.key];
+  const file = typeof e === "string" ? e : dark && e.dark ? e.dark : e.file;
+  return { src: asset(`favicons/${file}`), specific: m.specific };
+}
+
 /** Whether icons come from Rust (else rows load the site's /favicon.ico themselves). */
 export const hasResolver = () => resolver !== null;
 
@@ -61,7 +108,7 @@ export function setFavicon(key: string, data: string | null) {
 /** Ask for a site's icon, once per site: a later call joins the first. */
 export function requestFavicon(url: string): Promise<string | null> | null {
   const key = siteKey(url);
-  if (!key || !resolver) return null;
+  if (!key || !resolver || bundledKey(url)) return null; // bundled: no network
   if (icons.has(key)) return Promise.resolve(icons.get(key) ?? null);
   let p = inflight.get(key);
   if (!p) {
@@ -95,8 +142,9 @@ function listenOnce() {
 }
 
 /**
- * The icon for `url`'s site: a data: URL, null when the site has none (draw a monogram), or
- * undefined while it is being asked for (or there is no resolver: a plain browser).
+ * The icon Rust resolved or a web tab taught for `url`'s site: a data: URL, null when the site has
+ * none (draw a monogram), or undefined while it is being asked for, when it is bundled and no tab
+ * has taught a newer one, or when there is no resolver (a plain browser).
  */
 export function useFavicon(url: string | null | undefined): string | null | undefined {
   const key = siteKey(url);
@@ -120,7 +168,7 @@ export function prefetchFavicons(urls: string[]): () => void {
   const seen = new Set<string>();
   const todo = urls.filter((u) => {
     const k = siteKey(u);
-    if (!k || seen.has(k) || icons.has(k) || inflight.has(k)) return false;
+    if (!k || seen.has(k) || icons.has(k) || inflight.has(k) || bundledKey(u)) return false;
     seen.add(k);
     return true;
   });
@@ -181,6 +229,12 @@ export function monogram(url: string | null | undefined, label?: string): { lett
   let h = 0;
   for (const ch of host) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return { letter, color: `hsl(${h % 360} 78% 46%)` }; // saturated: never a grey tile
+}
+
+/** For tests: use `m` as the bundled manifest (null: the shipped one). */
+export function __setBundledFaviconsForTest(m: BundledManifest | null) {
+  bundled = m ?? (manifest as BundledManifest);
+  notify();
 }
 
 /** For tests: use `r` as the resolver (null: a plain browser) and forget every icon. */

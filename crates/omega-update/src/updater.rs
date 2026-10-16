@@ -11,7 +11,7 @@
 //!
 //! Only release.yml's builds (the `release` channel, [`crate::provenance`]) check on a schedule,
 //! download in the background or show the pill, and only for a release that is newer by version
-//! *and* not older by commit. A `dev` build (CI, local) is never offered anything on its own: an
+//! *and* not older by commit (the feed skips those itself; Homebrew's path asks GitHub). A `dev` build (CI, local) is never offered anything on its own: an
 //! explicit check only reports how it compares with the newest release (`lineage`), and
 //! [`Updater::install_anyway`] (Settings › Updates, behind a confirm) is the one way to replace
 //! it with the release.
@@ -941,8 +941,10 @@ impl Updater {
             let st = &mut i.st;
             st.lineage = lineage;
             st.latest_commit = release.sha.clone();
-            let offered = offer.is_some()
-                && may_offer(&self.build, &latest, &current, lineage.unwrap_or(Lineage::Unknown), st.overridden);
+            // The feed only offers what isn't older than this build (TauriFeed skips a release whose
+            // commit_time is at or before this build's), so here only the channel and the version
+            // decide; `lineage` is for Settings and the log.
+            let offered = offer.is_some() && may_offer(&self.build, &latest, &current, Lineage::Unknown, st.overridden);
             if st.staged.as_deref().is_some_and(|v| v != latest && offer.is_some()) {
                 st.staged = None;
             }
