@@ -1,132 +1,100 @@
-import { useEffect, useState } from "react";
+// Scene evidence lives in Omegastar: one document per scene (kind scene-evidence, schema
+// exowatt.scene-evidence/1) whose body names the scene, its recorded clips (blobs) and linked records.
 
+import { useMemo } from "react";
+import { data, useQuery, type Page, type QueryParams } from "../../omega/data";
+
+export const SCENE_KIND = "scene-evidence";
+export const SCENE_SCHEMA = "exowatt.scene-evidence/1";
+export const SCENES_QUERY: QueryParams = { kind: SCENE_KIND, limit: 200 };
+export const MAX_MEDIA = 64 * 1024 * 1024;
+
+export interface MediaSource { file?: string; project?: string; shot?: string; renderer?: string; rendition?: string }
+export interface SceneMedia {
+  blobId: string; sha256: string; size: number; contentType: string;
+  label: string; classification: string; source: MediaSource;
+}
+export interface SceneEntity { type: string; id: string; code?: string }
 export interface Scene {
-  id: string; title: string; lead: string; rows: string[]; media: string[]; sources: string[];
-  orb: string; main: string; next_acceptance: string;
-}
-export interface ChecklistRow { id: string; owner: string; status: string; scope: string; summary: string }
-interface Asset { available: boolean; label: string; source?: string; classification?: string }
-export interface Unit {
-  slot: string; serial_status: string; stage: string;
-  ids: { serial_id: string; installed_asset_id?: string; commissioning_id?: string; ems_system_id?: string };
-}
-export interface Evidence {
-  schema: "exowatt.canvas-scene-evidence/1";
-  beats: Scene[]; rows: ChecklistRow[]; media: Record<string, Asset>; sources: Record<string, Asset>;
-  counts: { done: number; in_progress: number };
-  acceptance_at: string; acceptance_source: { current: boolean; kind: string; warning?: string };
-  canvas_readback: { note: string; saved: boolean };
-  main_chain: { ok?: boolean; pulled_at?: string; audit_head?: { seq: number }; units?: Record<string, Unit> };
-  main_readback?: { ok: false; error?: string } | { ok: true; observed_at: string; root_p3_serials: number; all_serial_records: number; current_installs: number; connections: number };
+  documentId: string; id: string; title: string; order: number;
+  story: { id: string; title: string; source?: string };
+  media: SceneMedia[]; entities: SceneEntity[]; updatedAt?: string;
 }
 
-export const SCENE_ORDER = [
-  ["orb", "Orb source → world graph"], ["manufacturing", "Manufacture the P3"],
-  ["transit", "Transit · GPS and ETA"], ["arrival", "Gate arrival → yard"],
-  ["survey", "DEXI-5 + Go2 · survey"], ["siteworks", "Grade → trench → cable → power"],
-  ["assembly", "Autonomous assembly and placement"], ["lifecycle", "Per-P3 native lifecycle"],
-  ["enrollment", "QR → enrollment → commissioning"], ["operation", "EMS / EMU · operation and faults"],
-  ["events", "OmegaStar event → readback"], ["refresh", "Orb / twin refresh"],
-] as const;
-
-export function assetUrl(kind: "media" | "evidence", key: string): string | null {
-  return /^[a-z0-9][a-z0-9-]{0,95}$/.test(key) ? `/scene-evidence/${kind}/${key}` : null;
-}
-
-export function isMain(url: string): boolean {
-  try { const parsed = new URL(url); return parsed.protocol === "https:" && parsed.hostname === "omegastar.exowatt.com"; } catch { return false; }
-}
-
-export function scopedUnits(units: Record<string, Unit> = {}) {
-  return Object.entries(units).filter(([name, unit]) => /^X04R1-P3-SIM-\d+$/.test(name)
-    && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(unit.ids?.serial_id));
-}
-
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SHA = /^[0-9a-f]{64}$/;
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
-const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
-const nonnegative = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
-const optionalString = (v: unknown) => v === undefined || typeof v === "string";
-function validScene(v: unknown) {
-  if (!record(v)) return false;
-  return ["id", "title", "lead", "orb", "main", "next_acceptance"].every((key) => typeof v[key] === "string")
-    && ["rows", "media", "sources"].every((key) => strings(v[key]));
-}
-function validRow(v: unknown) {
-  return record(v) && ["id", "owner", "status", "scope", "summary"].every((key) => typeof v[key] === "string");
-}
-function validAssets(v: unknown) {
-  return record(v) && Object.values(v).every(validAsset);
-}
-function validAsset(a: unknown) {
-  return record(a) && typeof a.label === "string" && typeof a.available === "boolean"
-    && optionalString(a.source) && optionalString(a.classification);
-}
-function validUnit(v: unknown) {
-  if (!record(v) || !record(v.ids) || typeof v.ids.serial_id !== "string") return false;
-  return Object.values(v.ids).every((id) => typeof id === "string")
-    && ["slot", "serial_status", "stage"].every((key) => typeof v[key] === "string");
-}
-function validChain(v: unknown) {
-  if (!record(v) || !optionalString(v.pulled_at)) return false;
-  if (v.audit_head !== undefined && (!record(v.audit_head) || !nonnegative(v.audit_head.seq))) return false;
-  return v.units === undefined || (record(v.units) && Object.values(v.units).every(validUnit));
-}
-function validAcceptance(v: unknown) {
-  return record(v) && typeof v.current === "boolean" && typeof v.kind === "string" && optionalString(v.warning);
-}
-function validCounts(v: unknown) {
-  return record(v) && nonnegative(v.done) && nonnegative(v.in_progress);
-}
-function validReadback(v: unknown) {
-  if (v === undefined) return true;
-  if (!record(v)) return false;
-  if (v.ok === false) return optionalString(v.error);
-  return v.ok === true && typeof v.observed_at === "string"
-    && ["root_p3_serials", "all_serial_records", "current_installs", "connections"].every((key) => nonnegative(v[key]));
-}
-function validStructure(doc: Record<string, unknown>) {
-  return validAssets(doc.media) && validAssets(doc.sources) && validChain(doc.main_chain)
-    && validCounts(doc.counts) && validAcceptance(doc.acceptance_source) && validReadback(doc.main_readback);
-}
-function validManifest(value: unknown): value is Evidence {
-  if (!record(value) || value.schema !== "exowatt.canvas-scene-evidence/1") return false;
-  return Array.isArray(value.beats) && value.beats.length > 0 && value.beats.every(validScene)
-    && Array.isArray(value.rows) && value.rows.every(validRow) && typeof value.acceptance_at === "string" && validStructure(value);
+const text = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const optional = (v: unknown) => (typeof v === "string" ? v : undefined);
+export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+
+function jsonBody(doc: Record<string, unknown>): Record<string, unknown> | null {
+  if (typeof doc.body !== "string") return null;
+  try {
+    const body: unknown = JSON.parse(doc.body);
+    return record(body) ? body : null;
+  } catch {
+    return null;
+  }
 }
 
-export async function loadEvidence(signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<Evidence> {
-  const response = await fetcher("/scene-evidence/manifest", { method: "GET", credentials: "omit", cache: "no-store", signal });
-  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw new Error("Scene adapter unavailable (not a JSON manifest)");
-  const value: unknown = await response.json();
-  if (!validManifest(value)) throw new Error("Scene adapter returned an unsupported manifest");
-  return value;
+function parseMedia(v: unknown): SceneMedia | null {
+  if (!record(v) || !isUuid(v.blob_id) || typeof v.sha256 !== "string" || !SHA.test(v.sha256)) return null;
+  if (typeof v.size_bytes !== "number" || v.size_bytes <= 0 || v.size_bytes > MAX_MEDIA) return null;
+  if (!text(v.content_type) || !v.content_type.startsWith("video/") || !text(v.label) || !text(v.classification)) return null;
+  const s = record(v.source) ? v.source : {};
+  const source = { file: optional(s.file), project: optional(s.project), shot: optional(s.shot), renderer: optional(s.renderer), rendition: optional(s.rendition) };
+  return { blobId: v.blob_id, sha256: v.sha256, size: v.size_bytes, contentType: v.content_type, label: v.label, classification: v.classification, source };
 }
 
-export function useEvidence(visible: boolean) {
-  const [state, setState] = useState<{ data?: Evidence; error?: string }>({});
-  const [nonce, setNonce] = useState(0);
-  useEffect(() => {
-    if (!visible) return;
-    if (!import.meta.env.DEV) {
-      setState({ error: "Scene media transport is pending for this build. The existing loopback review adapter is available separately." });
-      return;
-    }
-    let controller: AbortController | undefined;
-    const refresh = async () => {
-      controller?.abort();
-      controller = new AbortController();
-      const active = controller;
-      const timeout = setTimeout(() => active.abort(), 10000);
-      try {
-        const data = await loadEvidence(active.signal);
-        if (!active.signal.aborted) setState({ data });
-      } catch (error) {
-        if (controller === active) setState((old) => ({ ...old, error: String(error) }));
-      } finally { clearTimeout(timeout); }
-    };
-    void refresh();
-    const timer = setInterval(() => void refresh(), 15000);
-    return () => { const active = controller; controller = undefined; active?.abort(); clearInterval(timer); };
-  }, [visible, nonce]);
-  return { ...state, refresh: () => setNonce((n) => n + 1) };
+function parseEntity(v: unknown): SceneEntity | null {
+  return record(v) && text(v.type) && isUuid(v.id) ? { type: v.type, id: v.id, code: optional(v.code) } : null;
 }
+
+const parsedList = <T,>(v: unknown, parse: (x: unknown) => T | null): T[] | null => {
+  if (!Array.isArray(v)) return null;
+  const out = v.map(parse);
+  return out.every((x) => x !== null) ? (out as T[]) : null;
+};
+
+/** One scene from its Omegastar document, or null when the document is not a valid scene. */
+export function parseScene(doc: unknown): Scene | null {
+  if (!record(doc) || !isUuid(doc.id) || doc.kind !== SCENE_KIND || doc.schema !== SCENE_SCHEMA) return null;
+  const body = jsonBody(doc);
+  if (!body || body.schema !== SCENE_SCHEMA || !record(body.scene) || !record(body.story)) return null;
+  const { scene, story } = body;
+  if (!text(scene.id) || !text(scene.title) || !Number.isInteger(scene.order) || !text(story.id) || !text(story.title)) return null;
+  const media = parsedList(body.media ?? [], parseMedia), entities = parsedList(body.entities ?? [], parseEntity);
+  if (!media || !entities) return null;
+  return {
+    documentId: doc.id, id: scene.id, title: scene.title, order: scene.order as number,
+    story: { id: story.id, title: story.title, source: optional(story.source) }, media, entities, updatedAt: optional(doc.updated_at),
+  };
+}
+
+/** The listed scenes in story order; a scene id uploaded twice keeps its newest document. */
+export function scenesFrom(page: Page<unknown> | undefined): { scenes: Scene[]; invalid: number; more: boolean } {
+  const items = page?.items ?? [];
+  const parsed = items.map(parseScene);
+  const seen = new Set<string>(), scenes: Scene[] = [];
+  for (const scene of parsed) {
+    if (!scene || seen.has(scene.id)) continue;
+    seen.add(scene.id);
+    scenes.push(scene);
+  }
+  scenes.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+  return { scenes, invalid: parsed.filter((s) => !s).length, more: !!page?.next_cursor };
+}
+
+export function useScenes() {
+  const q = useQuery<Page<unknown>>("/documents", SCENES_QUERY);
+  const parsed = useMemo(() => scenesFrom(q.data), [q.data]);
+  return { ...parsed, loaded: q.data !== undefined, loading: q.loading, error: q.error };
+}
+
+export async function loadScenes(): Promise<Scene[]> {
+  return scenesFrom(await data.query<Page<unknown>>("/documents", SCENES_QUERY, { maxAgeMs: 0 })).scenes;
+}
+
+const CLASSES: Record<string, string> = { recorded_simulation: "Recorded simulation", recorded_screen_capture: "Recorded screen capture" };
+export const classLabel = (c: string) => CLASSES[c] ?? c.replace(/[_-]+/g, " ").replace(/^./, (x) => x.toUpperCase());

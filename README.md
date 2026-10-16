@@ -25,12 +25,10 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
 editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
 
-**ExoDyne scenes** in Deployment and Simulations reviews the canvas one scene at a
-time using existing shell cards, video/evidence and native serial timeline tabs.
-It preserves person SSO, reads the local review adapter in development, and loads
-accepted survey cameras from native site documents through person authentication.
-Other packaged/hosted scene media stays pending. See
-[`docs/scene-review.md`](docs/scene-review.md) for scope, transport and validation.
+**ExoDyne scenes** in Deployment and Simulations lists the scenes Omegastar holds as
+`scene-evidence` documents and plays their recorded clips (blobs) with the signed-in
+person's session; a scene's linked site also shows that site's survey recordings. With
+nothing uploaded it says so. See [`docs/scene-review.md`](docs/scene-review.md).
 
 **Commissioning demo** in Deployment pairs an iPad controller with the presentation display:
 real camera QR scans, saved shared registration, simulated EMS checks, the CAD-derived P3 model

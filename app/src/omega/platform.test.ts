@@ -68,7 +68,6 @@ describe("the web build's catalog", () => {
     for (const n of ["commission_scan_qr", "sites_list", "orb_plan", "orb_apply"]) expect(names).not.toContain(n);
     expect(names).toContain("inventory_query");
     expect(home.goalLink("Enrollment → EMS")).toBeNull();
-    for (const info of Object.values(home.LIFECYCLE)) for (const l of info.links) expect(l.page ?? "", l.label).not.toBe("emu.global");
     // A hidden kind can't be opened from a palette entry, a tool or an agent either.
     await expect(omega.omega.open({ kind: "deploy.commission" })).rejects.toThrow(/unknown page kind/);
   });

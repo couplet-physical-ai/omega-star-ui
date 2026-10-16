@@ -1,17 +1,17 @@
 // The vault's state for Settings › Passwords: the status (Rust's `vault` event) and the list of
-// saved logins (read when the status changes). In a browser it is the desktop-only empty state,
-// or made-up states with `?vault=demo | code | empty` (screenshots; actions only change this copy).
+// saved logins (read when the status changes). In a browser it is the desktop-only empty state.
 
 import { useSyncExternalStore } from "react";
 import { isDesktop } from "../../omega";
-import { EMPTY_STATUS, fakeFromQuery, vaultApi, type CopperInfo, type Listed, type VaultStatus } from "./api";
+import { EMPTY_STATUS, vaultApi, type CopperInfo, type Listed, type VaultStatus } from "./api";
 
 export interface VaultView {
   status: VaultStatus;
   logins: Listed[];
   copper: CopperInfo | null;
-  /** Not the desktop app and not faked: nothing works here. */
+  /** Not the desktop app: nothing works here. */
   unavailable: boolean;
+  /** Set only by tests (resetVaultForTests): actions only change this copy. */
   faked: boolean;
 }
 
@@ -32,11 +32,6 @@ export async function reloadLogins() {
 function start() {
   if (started) return;
   started = true;
-  const fake = !isDesktop && typeof window !== "undefined" ? fakeFromQuery(window.location.search) : null;
-  if (fake) {
-    view = { ...fake, unavailable: false, faked: true };
-    return;
-  }
   if (!isDesktop) return;
   vaultApi.status().then((status) => setView({ status }), () => {});
   reloadLogins().catch(() => {});

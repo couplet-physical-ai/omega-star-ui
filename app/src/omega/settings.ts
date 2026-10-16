@@ -23,7 +23,7 @@ export type SecretName =
   | "bingoKey";
 /** How the site-EMS is signed in to: email + the siteEmsPassword secret, or the siteEmsApiKey secret (exwk_…) as X-API-Key. */
 export type SiteAuth = "password" | "apiKey";
-/** auto: live when Omegastar and the site-EMS are set up (desktop only), else the built-in demo. */
+/** Commission and Sites only (desktop): auto = live once Omegastar and the site-EMS are set up, else their demo. Other pages are always live. */
 export type CommissionMode = "auto" | "demo" | "live";
 /** Copper's "Archive Today after": how long a today tab may go unseen before it is closed into the reopen list. */
 export type ArchiveAfter = "12h" | "24h" | "48h" | "7d" | "never";
@@ -97,7 +97,7 @@ export interface Settings {
     email: string | null; // the site login (auth: password)
     acceptSelfSigned: boolean; // accept that host's self-signed certificate (redirects not followed)
   };
-  /** One-scan commissioning (Deployment › Commission). */
+  /** One-scan commissioning (Deployment › Commission and Sites; mode affects only those two pages). */
   commission: {
     mode: CommissionMode;
     operator: string | null; // recorded as the scan's operator (an email)

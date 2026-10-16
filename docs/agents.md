@@ -214,12 +214,10 @@ toolbar with tabs across the top, and as a corner badge with the sidebar hidden.
   Update; Settings › Updates shows the progress.
 - Right-click has What's New…, Remind Me Later and Settings….
 
-**Screenshots without a release.**
+**Screenshots without a release (dev server only).**
 
 - `?updatePill=available | downloading&p=0.42 | ready | installing | failed&why=…` forces the pill
-  (clicks are rehearsed).
-- In a plain browser, `?updateFake=uptodate | available | installing | ready | failed | signedout |
-  checkfailed | brew | manual | dev | devbehind` makes Settings › Updates show those states.
+  (clicks are rehearsed). It is compiled out of release and web builds (`import.meta.env.DEV`).
 
 **Releases.** `release.yml` signs the updater bundles (`TAURI_SIGNING_PRIVATE_KEY`,
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Its `publish-update` job then:
@@ -310,19 +308,20 @@ demo capture; the result says `mode`).
 ### Inventory, Purchase orders and Inbound tools
 
 From `app/src/pages/sheets/` (`inventoryTools.ts`, `ordersTools.ts`, `inboundTools.ts`).
-Inventory and Inbound read the Omegastar mirror (any tab, or none, sees the same rows) and need
-Omegastar (a sign-in or a pasted key); Inventory results say `source: "omegastar"` and `server`
-(the host). Purchase orders are local requests stored per tab.
+Inventory, Purchase orders and Inbound read the Omegastar mirror (any tab, or none, sees the same
+rows) and need Omegastar (a sign-in or a pasted key); Inventory and Purchase orders results say
+`source: "omegastar"` and `server` (the host). Purchase-order writes go to Omegastar as the calling
+agent (`X-Agent`) with an Idempotency-Key; orders imported from Ramp or InvenTree are read-only.
 
 | Tool | Acts | Does |
 |---|---|---|
 | `inventory_query {search?, status?, location?, class?, view?, sort?, desc?, limit?}` | no | the rows as the page filters and sorts them, with `warehouses`; location rows carry `warehouse` and `countable`; `location` may be a bin code or a warehouse (its bins included) |
 | `inventory_update {part, onHand?, reorder?, location?, lot?}` or `{updates: [...]}` | yes | **`onHand` is a count, recorded as an `adjust` stock move** for the difference from Omegastar's quantity now (read fresh), never written over it; a part in several places needs `location` (bin or warehouse) and/or `lot`. `reorder` PATCHes the part's `attrs.reorder_point`, keeping the other attrs. Every update is checked first, then recorded one by one; the result lists the `moves` with `before` and `after`. A failure says which update, the server's code and hint, and how many moves were already recorded |
 | `inventory_export {path?, …filters}` | yes | the export table as CSV, or an .xlsx/.csv file |
-| `orders_list {status?, search?, limit?}` | no | Purchase orders: requests / POs, newest first, with counts and totals per status |
-| `orders_get {id}` | no | one request by PR or PO number, its lines, history and the statuses it can move to |
-| `orders_create {vendor, title, requester, needBy, lines, project?, notes?}` | yes | a new purchase request (status `pr`), validated like the page's form |
-| `orders_set_status {id, status}` | yes | one step along pr → approved → po → received → closed, or rejected |
+| `orders_list {status?, search?, limit?}` | no | Omegastar's purchase orders, newest first, with `source` (omegastar, ramp, inventree), counts and USD totals per status |
+| `orders_get {id}` | no | one order by PO number, Ramp PO id or uuid: its lines (null qty/price = the source does not say), link and the statuses it can move to (`next`, empty for imports) |
+| `orders_create {vendor, title, lines, requester?, needBy?, project?, notes?}` | yes | `POST /purchase-orders`: a request (status `requested`) validated like the page's form; Omegastar assigns the PO number |
+| `orders_set_status {id, status, note?}` | yes | `POST /purchase-orders/{id}/status`: requested → approved → ordered → received → closed (or ordered → closed), rejected / cancelled while open; Omegastar orders only |
 | `inbound_list {status?, supplier?, search?, limit?}` | no | Inbound & receiving: Omegastar lots grouped by NetSuite PO, open work first |
 | `inbound_get {id}` | no | one PO (by NetSuite PO ref) with its lots, or one lot (code or id) with its PO and allowed actions |
 | `inbound_expect {po, part, qty, supplier?, supplierLot?, lotCode?}` | yes | registers an expected lot against a PO |
@@ -478,7 +477,7 @@ agent.
 | Passwords | Save, delete, share, import passwords; unlock Bitwarden / 1Password; copy a password | — | person-only (secrets never reach agents; agentAccess gates sign-in/autofill only) |
 | Agent pane | Ask the pane, read its chat, stop it, new chat | `omega_agent_ask`, `omega_agent_chat`, `omega_agent_stop`, `omega_agent_new_chat` | covered |
 | Jev | Hand over a goal; one step; observe; extract (while Settings › Jev is on) | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` | covered |
-| Dev | Seed the agent pane for pictures (OMEGA_STAR_DEV_SEED=1 only) | `agent_seed`, `agent_pane` | dev-only |
+| Dev | Open the agent pane from a script (OMEGA_STAR_DEV_SEED=1 only) | `agent_pane` | dev-only |
 
 Not offered on purpose: relaunching for an update, stopping or resuming another driver, managing
 saved passwords (save, delete, share, import, unlock Bitwarden or 1Password, copy a password),

@@ -163,9 +163,6 @@ pub struct CatalogSpace {
     pub lifecycle: Option<String>,
     pub icon: String,
     pub color: SpaceColor,
-    pub summary: String,
-    #[serde(default)]
-    pub goals: Vec<String>,
     /// Page kinds pinned at the top of the space.
     #[serde(default)]
     pub pinned: Vec<String>,

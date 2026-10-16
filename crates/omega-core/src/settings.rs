@@ -117,8 +117,8 @@ pub enum SiteAuth {
     ApiKey,
 }
 
-/// Where the Commission page's calls go: `auto` is live when both connections are set up, else
-/// the built-in demo (simulated Omegastar + site-EMS, scenario p3-qr-sim).
+/// Where Commission and Sites calls go (no other page): `auto` is live when both connections are
+/// set up, else their demo (simulated Omegastar + site-EMS, scenario p3-qr-sim).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum CommissionMode {
@@ -568,7 +568,7 @@ pub fn patch_schema() -> Value {
                 "acceptSelfSigned": boolean("Accept a self-signed certificate from the site-EMS host (that host only; redirects are not followed)."),
             }), "The site EMS (site-controller) the Commission page enrolls units in."),
             "commission": object(json!({
-                "mode": enum_of(&["auto", "demo", "live"], "auto: live when Omegastar and the site-EMS are set up, else the built-in demo; demo: always simulated (scenario p3-qr-sim); live: always the real servers."),
+                "mode": enum_of(&["auto", "demo", "live"], "Commission and Sites only (At a glance, Wiring and Unit always read Omegastar live). auto: live when Omegastar and the site-EMS are set up, else the built-in demo; demo: always simulated (scenario p3-qr-sim); live: always the real servers."),
                 "operator": opt_text("Recorded as the scan's operator (an email)."),
                 "gps": object(json!({
                     "lat": opt_number(-90.0, 90.0, "Latitude in degrees (null: none)."),

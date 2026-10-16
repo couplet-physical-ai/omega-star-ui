@@ -17,7 +17,7 @@ import {
   formatNumber,
   newSheet,
   NUM_FORMATS,
-  sampleWorkbook,
+  emptyWorkbook,
   toA1,
   uniqueSheetName,
   validSheetName,
@@ -91,7 +91,7 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
       .catch(() => undefined)
       .then((d) => {
         if (!live) return;
-        const wb = d && d.version === 1 && d.sheets?.length ? d : sampleWorkbook();
+        const wb = d && d.version === 1 && d.sheets?.length ? d : emptyWorkbook();
         engineRef.current = buildEngine(wb);
         setDoc(wb);
       });

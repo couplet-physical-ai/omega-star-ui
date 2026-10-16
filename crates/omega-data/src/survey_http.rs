@@ -41,13 +41,13 @@ fn person_actor(actor: &PersonActor) -> bool {
     }
 }
 
-pub(crate) async fn load(api: &Api, id: &str, person: &str) -> Result<Bytes, ApiError> {
+pub(crate) async fn load(api: &Api, id: &str, blob: Option<&str>, person: &str) -> Result<Bytes, ApiError> {
     survey::uuid(id)?;
     let reader = Reader::new(api)?;
     reader.person(person).await?;
-    let (blob, video) = reader.artifact(id).await?;
+    let (blob, video) = reader.artifact(id, blob).await?;
     let response = reader.content(&blob).await?;
-    let bytes = verified(response, video).await?;
+    let bytes = verified(response, &video).await?;
     reader.current()?;
     Ok(bytes)
 }
@@ -63,14 +63,14 @@ fn client(storage: bool) -> Result<Client, ApiError> {
         .timeout(Duration::from_secs(120))
         .https_only(storage)
         .build()
-        .map_err(|_| ApiError::invalid("survey HTTP client unavailable"))
+        .map_err(|_| ApiError::invalid("media HTTP client unavailable"))
 }
 
 fn base_ok(base: &str) -> Result<(), ApiError> {
     let url = Url::parse(base).map_err(|_| ApiError::invalid("invalid configured OmegaStar server"))?;
     require(
         configured_host(&url) && clean_origin(&url),
-        "survey media requires the configured OmegaStar origin or a loopback test server",
+        "recorded media requires the configured OmegaStar origin or a loopback test server",
     )
 }
 
@@ -91,11 +91,11 @@ fn clean_origin(url: &Url) -> bool {
 }
 
 impl<'a> Reader<'a> {
-    async fn artifact(&self, id: &str) -> Result<(Blob, &'static Video), ApiError> {
+    async fn artifact(&self, id: &str, blob: Option<&str>) -> Result<(Blob, Video), ApiError> {
         let doc: Document = self.json(&format!("documents/{id}")).await?;
-        let video = survey::validate_document(&doc, id)?;
-        let blob: Blob = self.json(&format!("blobs/{}", doc.blob_id)).await?;
-        survey::validate_blob(&blob, &doc, video)?;
+        let video = survey::validate_document(&doc, id, blob)?;
+        let blob: Blob = self.json(&format!("blobs/{}", video.blob_id)).await?;
+        survey::validate_blob(&blob, &video)?;
         Ok((blob, video))
     }
     fn new(api: &'a Api) -> Result<Self, ApiError> {
@@ -108,7 +108,7 @@ impl<'a> Reader<'a> {
     fn current(&self) -> Result<(), ApiError> {
         require(
             self.api.base() == self.base && self.api.current_token().as_deref() == Some(&self.token),
-            "survey connection changed while reading; sign in and retry",
+            "connection changed while reading media; sign in and retry",
         )
     }
 
@@ -132,7 +132,7 @@ impl<'a> Reader<'a> {
                 .get(header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok())
                 .is_some_and(|v| v.starts_with("application/json")),
-            "survey API did not return JSON",
+            "media API did not return JSON",
         )?;
         let body = bounded(response, MAX_JSON).await?;
         Ok(serde_json::from_slice(&body)?)
@@ -142,7 +142,7 @@ impl<'a> Reader<'a> {
         let me: PersonActor = self.json("auth/me").await?;
         require(
             me.person_id.as_deref() == Some(expected) && person_actor(&me),
-            "survey playback requires the existing signed-in person session",
+            "recorded media plays only for the signed-in person session",
         )
     }
 
@@ -155,7 +155,7 @@ impl<'a> Reader<'a> {
             .headers()
             .get(header::LOCATION)
             .and_then(|h| h.to_str().ok())
-            .ok_or_else(|| ApiError::invalid("survey storage redirect has no location"))?;
+            .ok_or_else(|| ApiError::invalid("media storage redirect has no location"))?;
         let url = storage_url(location, blob)?;
         self.current()?;
         self.storage.get(url).header(header::ACCEPT_ENCODING, "identity").send().await.map_err(|_| network())
@@ -164,24 +164,24 @@ impl<'a> Reader<'a> {
 
 fn network() -> ApiError {
     // reqwest errors may carry signed URLs: return no URL or upstream body to the window/log.
-    ApiError::new(0, "survey_network", "survey download failed or timed out; retry the native document")
+    ApiError::new(0, "media_network", "media download failed or timed out; retry")
 }
 
 fn status_ok(response: &Response) -> Result<(), ApiError> {
-    require(response.status() == StatusCode::OK, "survey read refused (authentication, redirect or upstream status)")
+    require(response.status() == StatusCode::OK, "media read refused (authentication, redirect or upstream status)")
 }
 
 fn storage_url(raw: &str, blob: &Blob) -> Result<Url, ApiError> {
-    let url = Url::parse(raw).map_err(|_| ApiError::invalid("invalid survey storage redirect"))?;
+    let url = Url::parse(raw).map_err(|_| ApiError::invalid("invalid media storage redirect"))?;
     require(
         url.scheme() == "https"
             && url.username().is_empty()
             && url.password().is_none()
             && url.fragment().is_none()
             && matches!(url.port(), None | Some(443)),
-        "survey storage redirect must use credential-free HTTPS",
+        "media storage redirect must use credential-free HTTPS",
     )?;
-    require(storage_matches(&url, blob), "survey storage redirect differs from native blob bucket/key")?;
+    require(storage_matches(&url, blob), "media storage redirect differs from the blob bucket/key")?;
     Ok(url)
 }
 
@@ -205,10 +205,10 @@ fn s3_host(host: &str) -> bool {
 }
 
 async fn bounded(mut response: Response, limit: u64) -> Result<Bytes, ApiError> {
-    require(response.content_length().unwrap_or(0) <= limit, "survey response exceeds size limit")?;
+    require(response.content_length().unwrap_or(0) <= limit, "media response exceeds size limit")?;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| network())? {
-        require((bytes.len() as u64).saturating_add(chunk.len() as u64) <= limit, "survey stream exceeds size limit")?;
+        require((bytes.len() as u64).saturating_add(chunk.len() as u64) <= limit, "media stream exceeds size limit")?;
         bytes.extend_from_slice(&chunk);
     }
     Ok(bytes.into())
@@ -219,7 +219,7 @@ async fn verified(response: Response, video: &Video) -> Result<Bytes, ApiError> 
     let body = bounded(response, video.size.min(survey::MAX_VIDEO)).await?;
     require(
         body.len() as u64 == video.size && hex::encode(Sha256::digest(&body)) == video.sha,
-        "survey download size or SHA256 verification failed",
+        "media download size or SHA256 verification failed",
     )?;
     Ok(body)
 }

@@ -545,7 +545,6 @@ pub fn run() {
             agent::agent_servers_reload,
             agent::agent_test,
             agent::agent_open_mcp_json,
-            agent::agent_seed,
             agent::intelligence_status,
             agent::intelligence_refresh,
             webtabs::webtab_script_set,

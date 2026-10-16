@@ -596,9 +596,8 @@
     },
     {
       "area": "Dev",
-      "capability": "Seed the agent pane for pictures (OMEGA_STAR_DEV_SEED=1 only)",
+      "capability": "Open the agent pane from a script (OMEGA_STAR_DEV_SEED=1 only)",
       "tools": [
-        "agent_seed",
         "agent_pane"
       ],
       "status": "dev-only"
@@ -665,7 +664,6 @@
     "agent_servers_reload": "omega_agent_servers_reload",
     "agent_test": "omega_agent_test",
     "agent_open_mcp_json": "person-only: opens mcp.json in the editor (omega_agent_servers lists the servers)",
-    "agent_seed": "agent_seed",
     "intelligence_status": "omega_intelligence_status",
     "intelligence_refresh": "omega_intelligence_refresh",
     "webtab_script_set": "internal: web tab plumbing (the page places and hides its webview)",
@@ -711,7 +709,7 @@
     "os_sign_in_cancel": "omegastar_sign_in_cancel",
     "os_clear_cache": "omegastar_clear_cache",
     "deep_link_take": "omega_open_link",
-    "os_survey_media": "internal: the scene review's survey video bytes for the player (scenes_evidence lists the evidence)"
+    "os_survey_media": "internal: a scene clip or survey camera video for the scene review player (scenes_evidence lists the scenes)"
   },
   "paletteCommands": {
     "cmd:new-easel": "omega_easel_new",

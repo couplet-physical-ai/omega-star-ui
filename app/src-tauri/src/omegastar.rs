@@ -389,9 +389,14 @@ pub async fn os_query(
     Ok(Response::new(body.as_str().to_owned()))
 }
 
+/// A document's recorded video bytes (survey camera, or the scene clip `blob_id` names).
 #[tauri::command]
-pub async fn os_survey_media(os: State<'_, Arc<OmegaData>>, document_id: String) -> Res<Response> {
-    let bytes = os.survey_media(&document_id).await.map_err(err)?;
+pub async fn os_survey_media(
+    os: State<'_, Arc<OmegaData>>,
+    document_id: String,
+    blob_id: Option<String>,
+) -> Res<Response> {
+    let bytes = os.document_media(&document_id, blob_id.as_deref()).await.map_err(err)?;
     Ok(Response::new(bytes.to_vec()))
 }
 

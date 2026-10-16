@@ -6,6 +6,7 @@ import {
   FEEDS,
   feedStats,
   health,
+  isP3Part,
   lifecycleSentence,
   loadAudit,
   loadGlance,
@@ -16,8 +17,8 @@ import {
   type Call,
   type GlanceSnapshot,
 } from "./data";
-import { DEMO_NOW, demoCall } from "./demo";
-import fixture from "./fixtures/omegastar-local.json";
+import { CAPTURE_NOW, fakeCall } from "./__tests__/fakeOmegastar";
+import fixture from "./__tests__/fixtures/omegastar-local.json";
 
 const site = (id: string, code: string): Site => ({ id, code, name: code, ems_site_id: null, address: "", lat: null, lon: null, status: "" });
 const row = (agent: string | null, action: string, payload: Record<string, unknown> = {}, minsAgo = 1, seq = 1): AuditRow => ({
@@ -25,7 +26,7 @@ const row = (agent: string | null, action: string, payload: Record<string, unkno
   agent_id: agent,
   entity_type: action.split(".")[0],
   action,
-  occurred_at: new Date(DEMO_NOW - minsAgo * 60_000).toISOString(),
+  occurred_at: new Date(CAPTURE_NOW - minsAgo * 60_000).toISOString(),
   payload,
 });
 const codeOf = (codes: Record<string, string>) => (id: string) => codes[id] ?? "";
@@ -59,7 +60,7 @@ describe("which workstream an audit row feeds (catalog/feeds.json)", () => {
 
 describe("feed stats", () => {
   it("counts the last hour, keeps the latest write and rates health", () => {
-    const now = DEMO_NOW;
+    const now = CAPTURE_NOW;
     const s = {
       agents: [
         { id: "m", name: "is-manufacturing-sim" },
@@ -99,12 +100,12 @@ describe("feed stats", () => {
 
   it("reads the audit log back from its head until it covers an hour", async () => {
     const seen: string[] = [];
-    const call: Call = (m, p, b) => (seen.push(p), demoCall(m, p, b));
-    const w = await loadAudit(call, DEMO_NOW);
+    const call: Call = (m, p, b) => (seen.push(p), fakeCall(m, p, b));
+    const w = await loadAudit(call, CAPTURE_NOW);
     expect(w.rows.length).toBe(fixture.audit.rows.length);
     expect(new Set(w.rows.map((r) => r.seq)).size).toBe(w.rows.length);
     expect(seen[0]).toBe("/api/v1/audit/head");
-    const small = await loadAudit(call, DEMO_NOW, 2);
+    const small = await loadAudit(call, CAPTURE_NOW, 2);
     expect(small.rows.length).toBeLessThanOrEqual(400);
     expect(small.truncated).toBe(true);
   });
@@ -175,7 +176,7 @@ describe("needs attention and the simulated line", () => {
           severity: "major",
           title: "Old",
           status: "open",
-          occurred_at: new Date(DEMO_NOW - 3_600_000).toISOString(),
+          occurred_at: new Date(CAPTURE_NOW - 3_600_000).toISOString(),
           scenario: null,
         },
         {
@@ -185,7 +186,7 @@ describe("needs attention and the simulated line", () => {
           severity: "minor",
           title: "Lens soiling",
           status: "acknowledged",
-          occurred_at: new Date(DEMO_NOW - 120_000).toISOString(),
+          occurred_at: new Date(CAPTURE_NOW - 120_000).toISOString(),
           scenario: "dodo-sim/X04R1",
         },
       ],
@@ -196,7 +197,7 @@ describe("needs attention and the simulated line", () => {
       ],
     };
     const us = [{ id: "u", serial: "U", status: "installed", stage: "deploy" as const, site: null, simulated: true }];
-    const a = attention(s, us, DEMO_NOW);
+    const a = attention(s, us, CAPTURE_NOW);
     expect(a.map((x) => x.text)).toEqual([
       "2 open faults",
       "1 unit installed but not commissioned",
@@ -204,22 +205,53 @@ describe("needs attention and the simulated line", () => {
     ]);
     expect(a[0].detail).toBe("Newest: Lens soiling at SITE-A, 2 min ago");
     expect(a.map((x) => x.page)).toEqual(["ops.board", "deploy.sites", "deploy.connections"]);
-    expect(attention({ ...s, faults: [], connections: [] }, [], DEMO_NOW)).toEqual([]);
-    expect(attention({ ...s, connectionsTruncated: true }, [], DEMO_NOW)[1].text).toBe("1+ cable run waiting on electrical design for a cable spec");
+    expect(attention({ ...s, faults: [], connections: [] }, [], CAPTURE_NOW)).toEqual([]);
+    expect(attention({ ...s, connectionsTruncated: true }, [], CAPTURE_NOW)[1].text).toBe("1+ cable run waiting on electrical design for a cable spec");
     expect(simLine(s, us)).toBe("Mostly simulated: 1 of 1 units are simulated parts (scenarios: dodo-sim/X04R1, x).");
     expect(simLine({ faults: [s.faults[1]], connections: [s.connections[0]] }, us)).toBe("All data on this page is simulated (scenarios: dodo-sim/X04R1, x).");
   });
 });
 
-describe("the captured demo, end to end", () => {
+describe("loadGlance over a fake Omegastar (a devbox capture), end to end", () => {
   it("loads and sums up without errors", async () => {
-    const snap: GlanceSnapshot = await loadGlance(demoCall, DEMO_NOW);
+    const snap: GlanceSnapshot = await loadGlance(fakeCall, CAPTURE_NOW);
     const us = units(snap);
     expect(us.length).toBe(fixture.serials.length);
     expect(lifecycleSentence(us)).toMatch(/^\d+ P3 units tracked: /);
-    const f = feedStats(snap, DEMO_NOW);
+    const f = feedStats(snap, CAPTURE_NOW);
     expect(f.rows.find((r) => r.id === "manufacturing")!.health).toBe("active");
     expect(f.rows.reduce((n, r) => n + r.lastHour, 0)).toBeGreaterThan(100);
-    expect(attention(snap, us, DEMO_NOW).length).toBeGreaterThan(0);
+    expect(attention(snap, us, CAPTURE_NOW).length).toBeGreaterThan(0);
+  });
+
+  it("tracks the parts Omegastar flags attrs.unit_kind p3, whatever their part number", async () => {
+    const parts = [
+      { id: "a", part_number: "X04R1-SIM-P3", name: "P3", attrs: { unit_kind: "p3" } },
+      { id: "b", part_number: "P3-UNIT", name: "P3, unflagged", attrs: {} },
+      { id: "c", part_number: "HIVE-LENS", name: "Lens" },
+    ];
+    const serialsAsked: string[] = [];
+    const call: Call = async (_m, path) => {
+      const [p, q = ""] = path.split("?");
+      if (p === "/api/v1/audit/head") return { status: 200, body: { seq: 0 }, contentType: "application/json", ms: 0 };
+      if (p === "/api/v1/serials") serialsAsked.push(new URLSearchParams(q).get("part_id") ?? "");
+      const items = p === "/api/v1/parts" ? parts : p === "/api/v1/serials" ? [{ id: "s", serial_no: "X04R1-P3-SIM-0001", part_id: "a", status: "planned" }] : [];
+      return { status: 200, body: { items, next_cursor: null }, contentType: "application/json", ms: 0 };
+    };
+    expect(parts.filter(isP3Part).map((p) => p.id)).toEqual(["a"]);
+    const snap = await loadGlance(call, CAPTURE_NOW);
+    expect(snap.parts.map((p) => p.id)).toEqual(["a"]);
+    expect(serialsAsked).toEqual(["a"]);
+    expect(lifecycleSentence(units(snap))).toBe("1 P3 unit tracked: 1 planned.");
+  });
+});
+
+describe("no bundled data in the app", () => {
+  it("keeps the captures under __tests__, imported by tests only", () => {
+    const files = Object.entries(import.meta.glob(["../**/*.{ts,tsx}", "../../omega/**/*.{ts,tsx}", "../../shell/**/*.{ts,tsx}"], { query: "?raw", import: "default", eager: true }) as Record<string, string>);
+    const app = files.filter(([f]) => !/\.test\.tsx?$|\/__tests__\//.test(f));
+    expect(app.length).toBeGreaterThan(50);
+    const offenders = app.filter(([, src]) => /from\s+["'][^"']*(__tests__|fixtures\/omegastar-local)/.test(src)).map(([f]) => f);
+    expect(offenders).toEqual([]);
   });
 });

@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { devProxy } from "./devProxy";
-import { sceneEvidenceProxy } from "./sceneEvidenceProxy.ts";
 
 // The browser build's Omegastar backend (omega/data/web.ts): /os-api/* → $OMEGASTAR_URL/api/v1/*.
 // The dev key is added here, server-side, and never reaches the bundle (envPrefix excludes it).
@@ -47,7 +46,7 @@ export default defineConfig(({ mode, command }) => {
   return {
     base: web ? "/app/" : "/",
     // devProxy is inert unless OMEGA_DEV_PROXY=1 (dev server only; see devProxy.ts and the README).
-    plugins: [react(), omegastarDevProxy(url, key), sceneEvidenceProxy(), devProxy()],
+    plugins: [react(), omegastarDevProxy(url, key), devProxy()],
     clearScreen: false,
     server: {
       ...(tailnet ? { host, port, strictPort: true, ws: { host, clientPort: port, protocol: "ws" as const } } : {}),

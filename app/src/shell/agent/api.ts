@@ -68,8 +68,6 @@ export const agentApi = {
   stop: (): Promise<void> => (isDesktop ? invoke("agent_stop") : Promise.resolve()),
   newChat: (): Promise<void> => (isDesktop ? invoke("agent_new_chat") : Promise.resolve()),
   reloadServers: (): Promise<void> => (isDesktop ? invoke("agent_servers_reload") : Promise.resolve()),
-  /** Dev only: a made-up conversation (chat | running | driver | jev | empty). */
-  seed: (scenario: string): Promise<void> => (isDesktop ? invoke("agent_seed", { args: { scenario } }) : Promise.resolve()),
   /** Settings › Intelligence › Test: one short ask on the lane in force; returns the model's own name or throws. */
   test: (): Promise<string> => (isDesktop ? invoke<string>("agent_test") : Promise.reject(new Error("Needs the desktop app."))),
   onState: (fn: (s: AgentState) => void): Unlisten => subscribe<AgentState>("agent", fn),

@@ -1,6 +1,6 @@
 // At a glance (exodyne.glance): where every P3 unit is in its lifecycle, which workstreams are
 // writing to Omegastar right now, and the few things that need someone. Everything is read over
-// REST (no route of its own) and summed up here, in pure functions the tests run over a capture.
+// REST (no route of its own) and summed up here, in pure functions the tests run over a fake.
 
 import feedsJson from "../../../../catalog/feeds.json";
 import type { Site } from "../commission/contract";
@@ -31,7 +31,6 @@ export interface FeedRule {
 export interface Feeds {
   workstreams: Workstream[];
   rules: FeedRule[];
-  p3Parts: string[];
 }
 
 export const FEEDS = feedsJson as Feeds;
@@ -121,6 +120,9 @@ export interface GlanceSnapshot {
 
 // ---------- reads ----------
 
+/** A P3 unit part says so in Omegastar: attrs.unit_kind "p3" (set by the part's producer). */
+export const isP3Part = (p: RawPart): boolean => p.attrs?.unit_kind === "p3";
+
 /** Pages of /audit read at most (200 rows each), newest first, until they reach an hour back. */
 export const AUDIT_PAGES = 25;
 const HOUR = 3_600_000;
@@ -159,7 +161,7 @@ export async function loadGlance(call: Call = omegastarCall, now = Date.now()): 
     list<{ id: string; name: string }>("/api/v1/agents"),
     loadAudit(call, now),
   ]);
-  const p3 = parts.filter((p) => FEEDS.p3Parts.includes(p.part_number));
+  const p3 = parts.filter(isP3Part);
   const serials = (await Promise.all(p3.map((p) => list<RawSerial>("/api/v1/serials", { part_id: p.id })))).flat();
   return {
     sites: sites.map(readSite).filter((s): s is Site => !!s),

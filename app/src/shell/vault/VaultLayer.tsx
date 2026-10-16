@@ -6,7 +6,6 @@
 //   over the shell, so nothing can sit on it);
 // * shows the save offer after a sign-in went through.
 // A pick asks Rust to fill (`vault_fill`); the value goes from Rust straight into the field.
-// In a browser, `?vault=demo&vaultPop=picker|offer` shows made-up ones for screenshots.
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -26,27 +25,6 @@ export function installWatcher(post: (e: unknown) => void) {
 }
 
 const pickKind = (field: Picker["field"]) => (field === "otp" ? "otp" : field === "card" ? "card" : field === "identity" ? "identity" : "password");
-
-function demo(search: string): { picker: Picker | null; offer: Offer | null } {
-  const q = new URLSearchParams(search);
-  const pop = q.get("vaultPop");
-  if (!q.get("vault") || !pop) return { picker: null, offer: null };
-  const picker: Picker = {
-    label: pop === "webpicker" ? "web-t-demo" : "main",
-    host: "github.com",
-    field: "password",
-    rect: { x: 420, y: 260, w: 280, h: 32 },
-    logins: [
-      { id: "bw:demo-1", source: "bitwarden", host: "github.com", user: "jev-bot@example.com", name: "GitHub", sites: [], hasTotp: true, used: null, folder: "Agents", agentHint: "allow" },
-      { id: "kc:github.com\u0001someone@example.com", source: "keychain", host: "github.com", user: "someone@example.com", name: "github.com", sites: [], hasTotp: false, used: null, folder: null, agentHint: "none" },
-    ],
-    cards: [],
-    identities: [],
-    locked: ["onepassword"],
-  };
-  const offer: Offer = { id: "offer-demo", label: "web-t-demo", host: "vendor-portal.example.com", user: "purchasing@example.com", to: "bitwarden", update: false };
-  return { picker: pop === "picker" || pop === "webpicker" ? picker : null, offer: pop === "offer" ? offer : null };
-}
 
 function PickerView({ p, onClose }: { p: Picker; onClose(): void }) {
   const [error, setError] = useState<string | null>(null);
@@ -156,16 +134,16 @@ function OfferView({ o, onClose }: { o: Offer; onClose(): void }) {
 }
 
 /** Mounted once in the shell (App.tsx). */
-export function VaultLayer() {
+/** `initial`: what tests show without Rust; the shell passes only its `ctx`. */
+export function VaultLayer({ initial }: { initial?: { picker: Picker | null; offer: Offer | null }; ctx?: unknown } = {}) {
   const [picker, setPicker] = useState<Picker | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
   const started = useRef(false);
 
   useEffect(() => {
     if (!isDesktop) {
-      const d = typeof window !== "undefined" ? demo(window.location.search) : { picker: null, offer: null };
-      setPicker(d.picker);
-      setOffer(d.offer);
+      setPicker(initial?.picker ?? null);
+      setOffer(initial?.offer ?? null);
       return;
     }
     if (!started.current) {

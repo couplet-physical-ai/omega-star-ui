@@ -13,6 +13,7 @@
 .orb-start { max-width: 520px; display: grid; justify-items: center; gap: var(--s-3); }
 .orb-start p { margin: 0; }
 .orb-start-icon { width: 40px; height: 40px; color: var(--accent-text); stroke-width: 1.5; }
+.orb-start .orb-install { margin: 0; text-align: left; justify-self: stretch; }
 .orb-start-actions { display: flex; gap: var(--s-2); margin-top: var(--s-1); }
 
 .orb-body {
@@ -100,7 +101,6 @@
 .orb-running svg { width: 16px; height: 16px; color: var(--accent-text); }
 
 .orb-plan { padding: var(--s-3) var(--s-3) var(--s-6); display: flex; flex-direction: column; gap: var(--s-2); }
-.orb-sample-note { font-size: var(--fs-sm); padding: var(--s-2) 10px; border-radius: var(--radius); background: var(--panel-2); border: 1px dashed var(--line-2); }
 .orb-counts { display: flex; flex-wrap: wrap; gap: 6px; }
 .orb-nochange { color: var(--ok); font-weight: 600; }
 .orb-h { margin-top: var(--s-2); }

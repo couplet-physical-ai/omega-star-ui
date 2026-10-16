@@ -1,12 +1,12 @@
 // Mirror reads shared by the O&M board and the deployment timeline: one memoised input per
-// mirror change (the sample rows are the same shape, for tests).
+// mirror change.
 
 import { useMemo } from "react";
 import { useQuery, useTable } from "../../omega/data";
-import type { SampleInput } from "./sample";
+import type { OpsData } from "./board";
 import type { LinkRow, TuesdayStatusInfo } from "./tuesday";
 
-export function useOpsInput(): SampleInput {
+export function useOpsInput(): OpsData {
   const sites = useTable("sites");
   const faults = useTable("faults");
   const ncrs = useTable("ncrs");

@@ -168,8 +168,8 @@ async fn send(t: &Target<'_>, body: Option<&Value>) -> Result<Reply, ConnectErro
 
 fn not_configured(service: Service, what: &str) -> ConnectError {
     let hint = match service {
-        Service::Omegastar => "Sign in under Settings › Account (or paste a key in Settings › Connections), then Retry. Or switch the page to demo mode.",
-        _ => "Open Settings › Connections, fill it in, and Retry. Or switch the page to demo mode.",
+        Service::Omegastar => "Sign in under Settings › Account (or paste a key in Settings › Connections), then Retry.",
+        _ => "Open Settings › Connections, fill it in, and Retry.",
     };
     ConnectError::new(0, "not_configured", format!("{} isn't set up: {what}", service.name()), hint)
 }

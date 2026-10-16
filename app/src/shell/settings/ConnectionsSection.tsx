@@ -1,5 +1,5 @@
 // Settings › Connections: Omegastar and the site EMS that Deployment › Commission and Sites call,
-// who scans (operator), where (a default position), and whether the pages run live or in demo.
+// who scans (operator), where (a default position), and whether Commission and Sites run live or in demo.
 // Keys and the site password go to the keychain (write-only). Test asks each server one cheap
 // question through the same Rust command the pages use.
 
@@ -107,16 +107,16 @@ export function ConnectionsSection() {
         Deployment › Commission and Sites call Omegastar and a site's EMS from this machine; Procurement reads Omegastar's stock and lots, signed in under Settings › Account or with the key below. Keys stay in the {isDesktop ? "keychain" : "browser's memory"}, never on screen.
       </p>
 
-      <Segmented label="Mode" value={s.commission.mode} options={MODES} onChange={(m) => patch({ commission: { mode: m } })} />
+      <Segmented label="Commission mode" value={s.commission.mode} options={MODES} onChange={(m) => patch({ commission: { mode: m } })} />
       <p className="ag-set-hint cx-mode">
-        Now <b>{mode === "live" ? "live" : "demo"}</b>
+        Commission and Sites now <b>{mode === "live" ? "live" : "demo"}</b>
         {mode === "demo" && s.commission.mode === "auto" && gaps.length > 0 && <>: live needs {gaps.join(", ")}.</>}
         {mode === "demo" && s.commission.mode === "demo" && <>: a simulated Omegastar and site EMS (scenario p3-qr-sim).</>}
         {mode === "live" && s.commission.mode === "live" && gaps.length > 0 && <>, though {gaps.join(", ")} {gaps.length === 1 ? "is" : "are"} missing.</>}
       </p>
       <p className="ag-set-hint cx-mode">
-        Inventory and Inbound read <b>Omegastar</b>
-        {hasOmegastarKey(s) ? <>: a count records an adjust stock move</> : <> once you sign in (Settings › Account) or paste a key below</>}.
+        At a glance, Wiring &amp; cables, Unit, Inventory and Inbound always read <b>Omegastar</b> live, never demo data
+        {hasOmegastarKey(s) ? <>; an inventory count records an adjust stock move</> : <>: sign in (Settings › Account) or paste a key below</>}.
       </p>
 
       <h3>Omegastar</h3>

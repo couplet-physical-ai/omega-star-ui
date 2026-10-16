@@ -1,10 +1,9 @@
-// Demo mode: an in-page Omegastar over a capture of the devbox server (fixtures/omegastar-local.json:
-// two simulated sites, their runs, functional locations and BOMs). It answers the same GETs the
-// live page makes, paged by cursor, so demo and live go through one code path. Read-only.
+// Test-only fake Omegastar over a devbox capture (fixtures/omegastar-local.json: two simulated
+// sites, their runs, FLs and BOMs), paged by cursor like the server. Never imported by app code.
 
-import { ConnectError } from "../../omega/connect";
+import { ConnectError } from "../../../omega/connect";
 import fixture from "./fixtures/omegastar-local.json";
-import type { Call, RawConnection, RawFl, SiteBom } from "./data";
+import type { Call, RawConnection, RawFl, SiteBom } from "../data";
 
 interface Fixture {
   sites: unknown[];
@@ -41,14 +40,13 @@ function answer(path: string, q: URLSearchParams): unknown {
     );
   const bom = /^\/api\/v1\/sites\/([^/]+)\/bom$/.exec(path);
   if (bom && data.boms[decodeURIComponent(bom[1])]) return data.boms[decodeURIComponent(bom[1])];
-  throw new ConnectError({ status: 404, code: "not_found", message: `The demo has no ${path}` });
+  throw new ConnectError({ status: 404, code: "not_found", message: `The fake has no ${path}` });
 }
 
-/** The demo's Call: GETs only (the page never writes). */
-export const demoCall: Call = async (method, path) => {
-  if (method !== "GET") throw new ConnectError({ status: 405, code: "read_only", message: "The wiring demo is read-only" });
+/** The fake's Call: GETs only (the page never writes). */
+export const fakeCall: Call = async (method, path) => {
+  if (method !== "GET") throw new ConnectError({ status: 405, code: "read_only", message: "The fake is read-only" });
   const [p, query = ""] = path.split("?");
   return { status: 200, body: structuredClone(answer(p, new URLSearchParams(query))), contentType: "application/json", ms: 0 };
 };
 
-export const DEMO_NOTE = "Captured from the devbox Omegastar: simulated sites, illustrative lengths.";

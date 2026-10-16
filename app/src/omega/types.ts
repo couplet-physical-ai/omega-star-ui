@@ -85,8 +85,6 @@ export interface CatalogSpace {
   lifecycle: string | null;
   icon: string;
   color: SpaceColor;
-  summary: string;
-  goals: string[];
   /** Page kinds pinned at the top of the space. */
   pinned: string[];
   /** Seeded into the space's Bookmarks section: embeds (our pages) first, then live sites. */

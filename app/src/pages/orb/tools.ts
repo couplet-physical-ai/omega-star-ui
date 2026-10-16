@@ -17,7 +17,7 @@ const MAX_CHANGES = 200;
 
 /** What the page says when there is no orb (OrbPage › InstallCard). */
 export const ORB_MISSING =
-  "The orb CLI isn't installed. Install Orb Studio and the orb CLI with Homebrew (Apple-silicon Mac, macOS 12+): " +
+  "Orb Studio is not installed (no orb CLI on this machine). Install Orb Studio and the orb CLI with Homebrew (Apple-silicon Mac, macOS 12+): " +
   'gh auth setup-git; export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"; ' +
   "brew tap exowatt-labs/orb https://github.com/Exowatt-Labs/homebrew-orb.git; brew install --cask orb-studio. " +
   "Then check with `orb --version` and `orb doctor`.";
@@ -48,7 +48,7 @@ export async function target(args: Record<string, unknown>, ctx: ToolContext): P
   else {
     if (!t) throw new Error(`No Orb tab is open; pass path (an Orb project folder or one of its .orb files).`);
     dir = t.page.params?.dir ?? "";
-    if (!dir) throw new Error(`The Orb tab ${t.id} has no project folder open (it shows the sample, or nothing); pass path.`);
+    if (!dir) throw new Error(`The Orb tab ${t.id} has no project folder open; pass path.`);
   }
   if (!dir) throw new Error("path must name a project folder or one of its .orb files");
   return { tab: t?.id, dir, seam: seamArg ?? t?.page.params?.seam ?? "" };

@@ -26,3 +26,7 @@
 .scene-note { font-size: var(--fs-sm); }
 .scene-pager { display: flex; justify-content: space-between; gap: 12px; margin: 24px 0; }
 @media (max-width: 900px) { .scene-layout { grid-template-columns: 1fr; } .scene-list { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); } .scene-list .btn { min-width: 180px; } .scene-panels { grid-template-columns: 1fr; } }
+.scene-empty { max-width: 720px; }
+.scene-empty h2 { font-size: 17px; margin: 0 0 8px; }
+.scene-body details { margin-top: 12px; font-size: var(--fs-sm); }
+.scene-body details ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.55; }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mirror, setDataBackend, SIGNED_OUT as OS_SIGNED_OUT, type OsMirror, type Person } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
 import { AccountRow } from "./AccountRow";
-import { fakeFromQuery, SIGNED_OUT, type AccountStatus } from "./api";
+import { SIGNED_OUT, type AccountStatus } from "./api";
 import { identityOf } from "./identity";
 import { __setAccountForTest, initials } from "./state";
 import { AccountSection } from "../settings/AccountSection";
@@ -17,7 +17,9 @@ const ADA: Person = {
 const withAda: OsMirror = { seq: 1, entities: { people: [ADA] } };
 /** Bingo connected, as `email`. */
 const bingo = (patch: Partial<AccountStatus> = {}): AccountStatus => ({
-  ...fakeFromQuery("?account=fake")!, name: "Ada Lovelace", email: "ada@exowatt.com", profileUrl: "https://bingo.apps.exowatt.com/people/b-ada", ...patch,
+  ...SIGNED_OUT, signedIn: true, role: "member", personId: "00000000-0000-4000-8000-000000000000",
+  picture: "data:image/svg+xml;utf8,%3Csvg%2F%3E", keyName: "Omega Star · this browser", keyPrefix: "Ab3dE9xY",
+  name: "Ada Lovelace", email: "ada@exowatt.com", profileUrl: "https://bingo.apps.exowatt.com/people/b-ada", ...patch,
 });
 
 let fake: FakeData;
@@ -46,15 +48,6 @@ describe("initials", () => {
     expect(initials("  ", "avery@exowatt.com")).toBe("A");
     expect(initials(null, null)).toBe("?");
     expect(initials("(Collin) Rijock", null)).toBe("CR");
-  });
-});
-
-describe("the Bingo fake", () => {
-  it("is only there when asked for", () => {
-    expect(fakeFromQuery("")).toBeNull();
-    expect(fakeFromQuery("?account=fake")?.signedIn).toBe(true);
-    expect(fakeFromQuery("?account=fake&picture=0")?.picture).toBeNull();
-    expect(fakeFromQuery("?account=fake&name=Avery%20Stone")?.name).toBe("Avery Stone");
   });
 });
 

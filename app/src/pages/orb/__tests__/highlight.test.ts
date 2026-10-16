@@ -42,7 +42,7 @@ describe("OrbLang highlighting", () => {
   });
   it("keeps every character, and escapes HTML", () => {
     for (const f of ["go2.orb", "office.orb", "parts.orb", "lifecycle.orb"]) {
-      const src = readFileSync(resolve(__dirname, "../sample", f), "utf8");
+      const src = readFileSync(resolve(__dirname, "../fixtures", f), "utf8");
       expect(tokenize(src).map((t) => t.text).join("")).toBe(src);
     }
     expect(highlightHtml('note = "<b>&"')).toContain("&lt;b&gt;&amp;");

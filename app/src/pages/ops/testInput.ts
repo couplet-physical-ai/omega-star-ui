@@ -1,18 +1,13 @@
-// Made-up rows in the mirror's shape, for the board's and the timeline's tests.
-// Dates are relative to `now` so the board and the timeline always have something current.
+// A small two-site dataset in the mirror's shape, for the board's and the timeline's tests only
+// (not a test file itself; nothing outside tests imports it).
 
-import type { Commissioning, EmsLink, Fault, FunctionalLocation, InstalledAsset, Ncr, Site } from "../../omega/data";
-import type { OpsInput } from "./board";
+import type { Commissioning, EmsLink, Fault, InstalledAsset, Ncr, Site } from "../../omega/data";
+import type { OpsData } from "./board";
 import type { LinkRow, TuesdayItem } from "./tuesday";
 
 const DAY = 86_400_000;
 const STAMP = { created_at: "", updated_at: "" };
 const WHO = { person_id: null, agent_id: null };
-
-export interface SampleInput extends OpsInput {
-  emsLinks: readonly EmsLink[];
-  fls: readonly FunctionalLocation[];
-}
 
 const iso = (now: number, days: number) => new Date(now + days * DAY).toISOString();
 const day = (now: number, days: number) => iso(now, days).slice(0, 10);
@@ -36,7 +31,7 @@ function link(id: string, entity: [string, string], item: Partial<TuesdayItem> &
   return { id, entity_type: entity[0], entity_id: entity[1], object_type: "node", object_id: item.id, relation: "tracks", active: true, snapshot, updated_at: "" };
 }
 
-export function sampleInput(now: number = Date.now()): SampleInput {
+export function fixtureInput(now: number): OpsData {
   const a = "sample-site-a";
   const b = "sample-site-b";
   const ncr: Ncr = {
