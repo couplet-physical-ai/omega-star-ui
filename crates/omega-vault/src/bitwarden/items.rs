@@ -1,5 +1,6 @@
 //! `bw list items` JSON turned into the vault's vocabulary: login metadata for lists and
 //! pickers, secrets for the in-memory fill cache, and cards and identities for autofill.
+
 //! Nothing here starts a process.
 
 use std::collections::HashMap;
@@ -221,7 +222,7 @@ mod tests {
         // What lists and agents see carries no secret.
         let shown = serde_json::to_string(&(a, &p.cards[0].0, &p.identities[0].0)).unwrap();
         for secret in ["pw-a", "JBSWY3DPEHPK3PXP", "4111", "123\"", "1 Main"] {
-            assert!(!shown.contains(secret), "{secret} leaked into {shown}");
+            assert!(!shown.contains(secret), "protected data leaked into a public view");
         }
     }
 }

@@ -1,5 +1,6 @@
 //! The loops against fakes: the agent loop against a fake model server that asks for a tool
 //! call, the Jev loop against a fake TypeSafe server and a fake page bridge, mcp.json servers
+
 //! over HTTP and stdio, and Omegastar's keys against a fake `/api/v1/intelligence`.
 
 use std::collections::VecDeque;
@@ -529,7 +530,7 @@ async fn omegastar_provides_the_keys_caches_them_and_a_401_signs_out() {
     let shown = serde_json::to_string(&status).unwrap() + &serde_json::to_string(&*host.events.lock().unwrap()).unwrap();
     assert!(host.last("intelligence").is_some());
     for secret in ["sk-os", "ts-os", "os_tok"] {
-        assert!(!shown.contains(secret), "{secret} leaked into the status or an event");
+        assert!(!shown.contains(secret), "protected data leaked into the status or an event");
     }
 
     // The next launch starts from the cache; another person's launch drops it.
@@ -610,3 +611,87 @@ async fn omegastar_keys_follow_the_sign_in_and_come_back_when_missing() {
 
 #[allow(dead_code)]
 fn _unused(_: &dyn SettingsSource) {}
+
+#[tokio::test]
+async fn omegastar_refuses_unsafe_origins_before_sending_a_request() {
+    let script = Script::default();
+    let server = serve_get("/api/v1/intelligence", script.clone()).await;
+    let authority = server.trim_start_matches("http://");
+    for origin in [format!("http://user@{authority}"), format!("{server}?next=other"), format!("{server}#fragment")] {
+        let settings = signed_in_to(&origin);
+        let intel = Intel::new(settings.clone(), settings.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let keys = OmegastarKeys::new(intel.clone(), Arc::new(MemoryHost::default()), dir.path());
+        assert!(keys.refresh().await.is_none());
+        assert_eq!(keys.status().outcome, "refused insecure Omegastar URL");
+        assert!(!intel.effective().model_ready());
+    }
+    assert!(script.seen.lock().unwrap().is_empty(), "refused origins must not send credentials");
+}
+
+#[tokio::test]
+async fn omegastar_does_not_follow_authenticated_redirects() {
+    let destination = Script::default();
+    destination.answers.lock().unwrap().push_back((200, provided()));
+    let app = Router::new()
+        .route("/api/v1/intelligence", get(|| async { axum::response::Redirect::temporary("/redirected") }))
+        .route("/redirected", get(scripted))
+        .with_state(destination.clone());
+    let server = listen(app).await;
+    let settings = signed_in_to(&server);
+    let intel = Intel::new(settings.clone(), settings.clone());
+    let dir = tempfile::tempdir().unwrap();
+    let keys = OmegastarKeys::new(intel.clone(), Arc::new(MemoryHost::default()), dir.path());
+    assert!(keys.refresh().await.is_none());
+    assert!(!intel.effective().model_ready());
+    assert!(destination.seen.lock().unwrap().is_empty(), "authenticated redirects must not be followed");
+}
+
+#[tokio::test]
+async fn omegastar_refuses_an_unsafe_origin_with_a_matching_warm_cache() {
+    let script = Script::default();
+    script.answers.lock().unwrap().push_back((200, provided()));
+    let server = serve_get("/api/v1/intelligence", script.clone()).await;
+    let settings = signed_in_to(&server);
+    let dir = tempfile::tempdir().unwrap();
+    let first = OmegastarKeys::new(Intel::new(settings.clone(), settings.clone()), Arc::new(MemoryHost::default()), dir.path());
+    assert!(first.refresh().await.is_some());
+    let cache = dir.path().join("cloud-intelligence.json");
+    assert!(cache.exists());
+    settings.update(|s| s.omegastar.url = server.replacen("http://", "http://user@", 1));
+    let intel = Intel::new(settings.clone(), settings.clone());
+    let keys = OmegastarKeys::new(intel.clone(), Arc::new(MemoryHost::default()), dir.path());
+    assert!(intel.provided().is_none() && !cache.exists());
+    assert!(keys.refresh().await.is_none());
+    assert!(!intel.effective().model_ready());
+    assert_eq!(script.seen.lock().unwrap().len(), 1, "unsafe cache reuse must not send another request");
+}
+
+#[tokio::test]
+async fn omegastar_loopback_credentials_bypass_environment_proxies() {
+    const CHILD_ORIGIN: &str = "OMEGA_TEST_DIRECT_ORIGIN";
+    if let Ok(server) = std::env::var(CHILD_ORIGIN) {
+        let settings = signed_in_to(&server);
+        let intel = Intel::new(settings.clone(), settings.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let keys = OmegastarKeys::new(intel, Arc::new(MemoryHost::default()), dir.path());
+        assert!(keys.refresh().await.is_some(), "the loopback destination must answer directly");
+        return;
+    }
+    let target = Script::default();
+    target.answers.lock().unwrap().push_back((200, provided()));
+    let server = serve_get("/api/v1/intelligence", target.clone()).await;
+    let proxy = Script::default();
+    let proxy_url = listen(Router::new().fallback(scripted).with_state(proxy.clone())).await;
+    let mut child = tokio::process::Command::new(std::env::current_exe().unwrap());
+    child.args(["--exact", "omegastar_loopback_credentials_bypass_environment_proxies"])
+        .env(CHILD_ORIGIN, server)
+        .env_remove("NO_PROXY").env_remove("no_proxy");
+    for name in ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] {
+        child.env(name, &proxy_url);
+    }
+    let result = tokio::time::timeout(Duration::from_secs(25), child.kill_on_drop(true).output()).await.unwrap().unwrap();
+    assert!(result.status.success(), "isolated loopback proxy regression failed");
+    assert!(proxy.seen.lock().unwrap().is_empty(), "loopback credentials must never reach an environment proxy");
+    assert_eq!(target.seen.lock().unwrap().len(), 1);
+}

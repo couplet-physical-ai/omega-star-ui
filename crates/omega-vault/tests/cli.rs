@@ -1,5 +1,6 @@
 //! Bitwarden and 1Password against fake CLIs (tests/bin/fake-bw, fake-op; python3): every
 //! two-step path of `bw login`, unlock, list, lock, stay-unlocked, saves through stdin; op's
+
 //! three ways in, items, codes, saves. No real account is touched. The fakes log argv, so the
 //! tests check no secret was ever an argument.
 
@@ -114,7 +115,7 @@ async fn bitwarden_paths() {
     assert_eq!(bw.status().state, State::SignedOut);
     let log = calls(home.path());
     for secret in ["correct-horse", "pw-new-1", "pw-new-2", "pw-example"] {
-        assert!(!log.contains(secret), "{secret} was an argument: {log}");
+        assert!(!log.contains(secret), "protected data must stay out of public diagnostics");
     }
     assert!(log.contains("BW_PASSWORD"), "passwords go through the environment");
 
@@ -262,7 +263,7 @@ async fn connect_copper_tool() {
     let v: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!((v["unlocked"].as_bool(), v["bitwarden"]["state"].as_str(), v["bitwarden"]["counts"]["logins"].as_u64()), (Some(true), Some("unlocked"), Some(1)));
     for secret in ["sess-copper", "secret-blob", "pw-example", "4111"] {
-        assert!(!text.contains(secret), "{secret} crossed MCP: {text}");
+        assert!(!text.contains(secret), "protected data must stay out of public diagnostics");
     }
     // Omega Star's own folder holds the copy (0600) and the kept session; Copper's is untouched.
     let ours = vault.bitwarden.dir().to_path_buf();
@@ -337,7 +338,7 @@ async fn onepassword_paths() {
     assert!(!data.path().join("session").exists());
     let log = calls(home.path());
     for secret in ["op-password", "op-pw-1", "op-new-1", "op-new-2"] {
-        assert!(!log.contains(secret), "{secret} was an argument: {log}");
+        assert!(!log.contains(secret), "protected data must stay out of public diagnostics");
     }
     op.sign_out().await;
     assert_eq!(op.status().state, onepassword::State::SignedOut);
