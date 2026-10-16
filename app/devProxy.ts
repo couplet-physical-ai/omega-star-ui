@@ -139,8 +139,9 @@ export function simAnswer(dir: string | null, url: string, read: (path: string) 
         .filter((r): r is SimEvent => !!r && (!sys || r.system_id === sys));
       return [200, { items: rows.reverse().slice(0, limit) }];
     }
-  } catch (e) {
-    return [404, { error: { code: "dev_proxy", message: `The sim driver's file isn't readable: ${(e as Error).message}`, hint: "" } }];
+  } catch {
+    console.warn("[omega-dev-proxy] sim_read_failed");
+    return [404, { error: { code: "dev_proxy", message: "The sim driver's file isn't readable", hint: "Check the sim driver files and the dev server diagnostics." } }];
   }
   return [404, { error: { code: "dev_proxy", message: "Unknown sim path", hint: "" } }];
 }
@@ -214,9 +215,10 @@ async function forward(req: IncomingMessage, res: ServerResponse, r: { target: s
     res.setHeader("content-type", up.headers.get("content-type") ?? "application/json");
     res.setHeader("cache-control", "no-store");
     res.end(Buffer.from(await up.arrayBuffer()));
-  } catch (e) {
+  } catch {
+    console.warn("[omega-dev-proxy] upstream_request_failed");
     send(res, 502, {
-      error: { code: "unreachable", message: `The dev proxy couldn't reach ${new URL(r.target).host}`, hint: String((e as Error).message ?? e) },
+      error: { code: "unreachable", message: "The dev proxy couldn't reach the local service", hint: "Check the local service and the dev server diagnostics." },
     });
   }
 }
