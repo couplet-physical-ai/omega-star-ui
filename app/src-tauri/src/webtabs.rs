@@ -34,6 +34,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, State, Url, Webview, WebviewUrl};
 
 use crate::account::SAFARI_UA;
+use crate::favicons::Favicons;
 use crate::Core;
 
 type Res<T> = Result<T, String>;
@@ -58,8 +59,14 @@ const POLL_EVERY: Duration = Duration::from_millis(40);
 /// How long one poll waits for its eval to answer before asking again.
 const POLL_ANSWER_WAIT: Duration = Duration::from_secs(2);
 
-/// Runs after a page finishes loading: its favicon and title.
-const FAVICON_JS: &str = r#"JSON.stringify((function(){var l=document.querySelector('link[rel~="icon"],link[rel="shortcut icon"]');return {favicon:(l&&l.href)||(location.origin+'/favicon.ico'),title:document.title}})())"#;
+/// Runs after a page finishes loading: its favicon and title. It also starts reading the icon
+/// inside the page (signed in, so an SSO-gated app's own icon comes through) into
+/// `window.__omegaFav`, which [`FAVICON_TAKE_JS`] collects a moment later for favicons.rs.
+const FAVICON_JS: &str = r#"JSON.stringify((function(){var l=document.querySelector('link[rel~="icon"],link[rel="shortcut icon"]');var h=(l&&l.href)||(location.origin+'/favicon.ico');try{window.__omegaFav=null;fetch(h,{credentials:'include'}).then(function(r){return r.ok?r.blob():null}).then(function(b){if(!b||b.size>524288)return;var f=new FileReader();f.onload=function(){window.__omegaFav={href:h,data:String(f.result)}};f.readAsDataURL(b)}).catch(function(){})}catch(e){}return {favicon:h,title:document.title}})())"#;
+/// The icon [`FAVICON_JS`] read inside the page: `{href, data}` (a data: URL), or null.
+const FAVICON_TAKE_JS: &str = "JSON.stringify(window.__omegaFav||null)";
+/// How long the page gets to read its icon before it is collected.
+const FAVICON_READ_WAIT: Duration = Duration::from_millis(1500);
 
 struct Live {
     /// Tells this webview's callbacks apart from a closed predecessor's (same label).
@@ -154,6 +161,14 @@ fn decode_eval(raw: &str) -> Option<Value> {
         Value::String(inner) => serde_json::from_str::<Value>(&inner).ok(),
         v => Some(v),
     }
+}
+
+/// [`FAVICON_TAKE_JS`]'s answer: the icon's href and its data: URL, when the page read it.
+fn in_page_icon(raw: &str) -> Option<(String, String)> {
+    let v = decode_eval(raw)?;
+    let href = v.get("href")?.as_str()?.to_string();
+    let data = v.get("data")?.as_str().filter(|d| d.starts_with("data:"))?.to_string();
+    Some((href, data))
 }
 
 #[derive(Debug, PartialEq)]
@@ -495,6 +510,9 @@ impl Inner {
             .and_then(Value::as_str)
             .filter(|f| (f.starts_with("https://") || f.starts_with("http://")) && f.len() <= 2048);
         let page_title = o.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+        if let Some(f) = favicon {
+            self.learn_favicon(id, gen, url, f);
+        }
         let Some(core) = core_of(&self.app) else { return };
         let session = core.session();
         let Some(tab) = session.tabs_by_id.get(id) else { return };
@@ -523,6 +541,35 @@ impl Inner {
             tracing::warn!("web tab {id}: favicon: {}", e.0);
         }
         self.emit(id);
+    }
+
+    /// Remember the icon this page shows for its site (favicons.rs), so the site's bookmark and
+    /// rows show it too, even when a fetch without cookies only reaches a sign-in page. Read
+    /// inside the page when it could; else downloaded (public icons). Once per icon per TTL.
+    fn learn_favicon(&self, id: &str, gen: u64, page: &str, href: &str) {
+        let Some(icons) = self.app.try_state::<Favicons>().map(|s| s.inner().clone()) else { return };
+        if icons.knows_tab_icon(page, href) {
+            return;
+        }
+        let wv = self.state.lock().unwrap().live.get(id).filter(|l| l.gen == gen).and_then(|l| l.webview.clone());
+        let Some(wv) = wv else { return };
+        let (page, href) = (page.to_string(), href.to_string());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(FAVICON_READ_WAIT).await;
+            let (tx, rx) = tokio::sync::oneshot::channel::<String>();
+            let tx = Mutex::new(Some(tx));
+            let asked = wv.eval_with_callback(FAVICON_TAKE_JS, move |raw| {
+                if let Some(tx) = tx.lock().unwrap().take() {
+                    let _ = tx.send(raw);
+                }
+            });
+            let raw = match asked {
+                Ok(()) => tokio::time::timeout(POLL_ANSWER_WAIT, rx).await.ok().and_then(Result::ok),
+                Err(_) => None,
+            };
+            let in_page = raw.as_deref().and_then(in_page_icon).filter(|(h, _)| *h == href).map(|(_, d)| d);
+            icons.learn_from_tab(&page, &href, in_page.as_deref()).await;
+        });
     }
 
     // ---------- page ops ----------
@@ -813,6 +860,16 @@ mod tests {
         );
         assert!(run_js(1, "x", &Value::Null, None).ends_with(r#"null, {"title":null});"#));
         assert!(poll_js(9).contains("t.take(9)"));
+    }
+
+    #[test]
+    fn in_page_icons() {
+        let got = in_page_icon(&wire(json!({"href": "https://x.test/f.png", "data": "data:image/png;base64,AAAA"})));
+        assert_eq!(got, Some(("https://x.test/f.png".into(), "data:image/png;base64,AAAA".into())));
+        assert_eq!(in_page_icon(&wire(Value::Null)), None);
+        assert_eq!(in_page_icon(&wire(json!({"href": "https://x.test/f.png", "data": "https://evil"}))), None);
+        assert_eq!(in_page_icon(""), None);
+        assert!(FAVICON_JS.contains("credentials:'include'") && FAVICON_JS.contains("__omegaFav"));
     }
 
     #[test]

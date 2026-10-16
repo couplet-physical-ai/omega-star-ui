@@ -9,6 +9,7 @@ import { applyPatch, DEFAULT_SETTINGS, SECRET_NAMES, settingsFrom, type SecretNa
 import type { Catalog, Op, OpArgs, PageRef, Session, ToolResult } from "./types";
 import { data } from "./data/client";
 import { isWebDeploy, webCatalog } from "./platform";
+import { demoRoute } from "../pages/p3demo/presentation";
 
 export * from "./types";
 export type { Settings, SettingsPatch, SecretName } from "./settings";
@@ -19,6 +20,7 @@ const fullCatalog: Catalog = {
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
   pinnedSites: (spacesJson as { pinnedSites?: Catalog["pinnedSites"] }).pinnedSites ?? [],
+  retiredPinnedSites: (spacesJson as { retiredPinnedSites?: string[] }).retiredPinnedSites ?? [],
 };
 /** What this build offers: the web build (omega/platform.ts) leaves out the EMS pages and Orb. */
 export const catalog: Catalog = isWebDeploy ? webCatalog(fullCatalog) : fullCatalog;
@@ -150,23 +152,26 @@ function webSettings(): SettingsBackend {
 }
 
 const KEY = "omega-star.session.v1";
+const isolatedDemo = typeof window !== "undefined" && demoRoute(window.location.search) !== null;
+const shellKey = isolatedDemo ? "omega-star.demo-shell.v1" : KEY;
+const shellStorage = () => isolatedDemo ? sessionStorage : localStorage;
 
 function webBackend(): Backend {
   const listeners = new Set<Listener>();
   let session: Session = (() => {
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = shellStorage().getItem(shellKey);
       if (raw) return migrate(catalog, JSON.parse(raw));
     } catch {
       /* a broken store starts fresh */
     }
     return initialSession(catalog);
   })();
-  const save = () => localStorage.setItem(KEY, JSON.stringify(session));
+  const save = () => shellStorage().setItem(shellKey, JSON.stringify(session));
   save();
   // Another browser tab of the same dev server changed it.
   window.addEventListener("storage", (e) => {
-    if (e.key !== KEY || !e.newValue) return;
+    if (e.key !== shellKey || e.storageArea !== shellStorage() || !e.newValue) return;
     session = JSON.parse(e.newValue);
     listeners.forEach((l) => l(session));
   });
@@ -219,7 +224,7 @@ export const omega = {
   /** Forget the browser fallback's session (Settings › Reset). No-op on desktop. */
   resetLocal() {
     if (!isDesktop) {
-      localStorage.removeItem(KEY);
+      shellStorage().removeItem(shellKey);
       location.reload();
     }
   },

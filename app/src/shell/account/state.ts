@@ -43,9 +43,10 @@ export function useAccount(): AccountStatus {
 /** Whether signing in can happen here (the desktop app, or a fake for screenshots). */
 export const canSignIn = () => isDesktop || faked;
 
-export async function signIn(): Promise<void> {
+/** Connect Bingo from the Omegastar sign-in (desktop; Rust also does it on its own after sign-in). `quiet`: never a window. */
+export async function signIn(quiet = false): Promise<void> {
   if (faked) return set(fakeFromQuery("?account=fake")!);
-  set(await accountApi.signIn());
+  set(await accountApi.signIn(quiet));
 }
 
 export async function signOut(): Promise<void> {

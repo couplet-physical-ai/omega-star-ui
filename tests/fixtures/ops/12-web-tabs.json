@@ -1,43 +1,12 @@
 {
-  "description": "Web tabs (kind web, a live site): the title defaults to the site's host, tab_update carries the page's title, url and favicon back into the tab; Slack, Gmail and Calendar are pinned web tabs in every catalog space.",
+  "description": "Web tabs (kind web, a live site): the title defaults to the site's host, tab_update carries the page's title, url and favicon back into the tab; no site is pinned in the catalog spaces any more (Slack, Gmail and Calendar were retired).",
   "initial": "catalog",
   "expectInitial": {
     "spaces": {
       "rnd": {
         "pinned": [
-          "@rnd.pinned.0",
-          "@rnd.pinned.1",
-          "@rnd.pinned.2",
-          "@rnd.pinned.3"
+          "@rnd.pinned.0"
         ]
-      }
-    },
-    "tabsById": {
-      "@procurement.pinned.1": {
-        "title": "Slack",
-        "page": {
-          "kind": "web",
-          "params": {
-            "url": "https://app.slack.com/client/T04RLDLMDB6",
-            "icon": "message-square"
-          }
-        }
-      },
-      "@dodo.pinned.2": {
-        "title": "Gmail",
-        "page": {
-          "kind": "web",
-          "params": {
-            "url": "https://mail.google.com/mail/u/0/#inbox",
-            "icon": "mail"
-          }
-        }
-      },
-      "@operations.pinned.3": {
-        "title": "Calendar",
-        "page": {
-          "kind": "web"
-        }
       }
     }
   },

@@ -299,10 +299,14 @@ pub fn account_status(a: State<'_, Arc<Account>>) -> AccountStatus {
     a.status()
 }
 
-/// Connects Bingo from the Omegastar sign-in (after a disconnect); the window only as a fallback.
+/// "Connect Bingo": from the Omegastar sign-in, no window; the window only as a fallback.
+/// `quiet` (the automatic try): never a window.
 #[tauri::command]
-pub async fn account_sign_in(a: State<'_, Arc<Account>>) -> Res<AccountStatus> {
+pub async fn account_sign_in(a: State<'_, Arc<Account>>, quiet: Option<bool>) -> Res<AccountStatus> {
     let a = a.inner().clone();
+    if quiet.unwrap_or(false) {
+        return Ok(a.connect().await);
+    }
     a.sign_in().await
 }
 

@@ -79,7 +79,7 @@ describe("Sidebar", () => {
     fireEvent.click(gear);
     expect(actions.settings).toHaveBeenCalled();
     // Signed out of Omegastar (the app gate normally prevents it): Omegastar's own sign-in.
-    expect(within(row as HTMLElement).getByRole("button", { name: "Sign in with Exowatt" })).toBeTruthy();
+    expect(within(row as HTMLElement).getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
   });
 
   it("signed in to Omegastar: the account row shows the person with the sync dot, one account widget, no sign-in", async () => {
@@ -101,11 +101,10 @@ describe("Sidebar", () => {
     const list = body.querySelector(".side-scroll > .side-list")!;
     expect([...list.children].map((c) => c.className)).toEqual(["pinned", "bookmarks", "below-line", "today"]);
     expect(sidebarCss).toMatch(/\.side-list \{ margin-block: auto;/);
-    // Pinned: Overview, then the sites pinned everywhere (Slack, Gmail, Calendar) as web tabs.
+    // Pinned: just Overview (Slack, Gmail and Calendar are no longer pinned in every space).
     const pins = nav.querySelectorAll(".pinned .tab.pin");
     expect(pins).toHaveLength(sp.pinned.length);
-    expect([...pins].map((r) => r.textContent)).toEqual(["Overview", "Slack", "Gmail", "Calendar"]);
-    expect(sp.pinned.slice(1).map((id) => session.tabsById[id].page.kind)).toEqual(["web", "web", "web"]);
+    expect([...pins].map((r) => r.textContent)).toEqual(["Overview"]);
     // Bookmarks: the space's own pages first, then at least five live sites.
     const bms = [...nav.querySelectorAll(".bookmarks .tab.bm")];
     expect(bms).toHaveLength(sp.bookmarks.length);
@@ -148,11 +147,13 @@ describe("Sidebar", () => {
     // A site row shows its address in the tooltip; a web tab's favicon replaces the icon once known.
     const site = sp.bookmarks.find((b) => b.page.kind === "web")!;
     expect(nav.querySelector(`[data-bookmark="${site.id}"]`)!.getAttribute("title")).toContain(site.page.params!.url);
-    const s2 = apply(catalog, s1, "tab_update", { id: sp.pinned[1], params: { favicon: "https://slack.com/favicon.ico" } });
+    const s2a = apply(catalog, s1, "tab_open", { page: { kind: "web", params: { url: "https://example.com/" } }, space: sp.id, pinned: true, activate: false });
+    const pinnedSite = s2a.spaces[0].pinned[s2a.spaces[0].pinned.length - 1];
+    const s2 = apply(catalog, s2a, "tab_update", { id: pinnedSite, params: { favicon: "https://example.com/favicon.ico" } });
     cleanup();
     const again = setup(s2);
-    const slack = [...again.nav.querySelectorAll(".pinned .tab.pin")][1];
-    expect(slack.querySelector("img.favicon")?.getAttribute("src")).toBe("https://slack.com/favicon.ico");
+    const pinRows = [...again.nav.querySelectorAll(".pinned .tab.pin")];
+    expect(pinRows[pinRows.length - 1].querySelector("img.favicon")?.getAttribute("src")).toBe("https://example.com/favicon.ico");
   });
 
   it("a second swipe during the first one's momentum switches again (no waiting for it to die down)", () => {

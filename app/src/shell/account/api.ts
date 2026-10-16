@@ -77,8 +77,8 @@ const needsDesktop = () => Promise.reject(new Error("Signing in to Bingo needs t
 
 export const accountApi = {
   status: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_status") : Promise.resolve(SIGNED_OUT)),
-  /** Connects from the Omegastar sign-in (after a disconnect); opens "Sign in to Bingo" only when Bingo won't hand out a key that way. */
-  signIn: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_in") : needsDesktop()),
+  /** Connects from the Omegastar sign-in (after a disconnect); opens "Sign in to Bingo" only when Bingo won't hand out a key that way. `quiet`: never a window. */
+  signIn: (quiet = false): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_in", { quiet }) : needsDesktop()),
   signOut: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_sign_out") : Promise.resolve(SIGNED_OUT)),
   refresh: (): Promise<AccountStatus> => (isDesktop ? invoke<AccountStatus>("account_refresh") : Promise.resolve(SIGNED_OUT)),
   onStatus(fn: (s: AccountStatus) => void): () => void {

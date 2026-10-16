@@ -5,8 +5,11 @@ import { useState, type FormEvent } from "react";
 import { useTuesdayItem, type TuesdayActions, type TuesdayComment, type TuesdayObjectType } from "../../omega/tuesday";
 import { ago } from "../entity/parts";
 
-/** Comment bodies may be HTML; show them as plain text. */
-export const plain = (html: string) => html.replace(/<\/p>\s*<p>/g, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+/** Comment bodies may be HTML; show them as plain text (parsed, never rendered as markup). */
+export const plain = (html: string) => {
+  const doc = new DOMParser().parseFromString(html.replace(/<\/p>\s*<p>/g, "\n"), "text/html");
+  return (doc.body.textContent ?? "").replace(/\u00a0/g, " ").trim();
+};
 
 function Comment({ c }: { c: TuesdayComment }) {
   return (

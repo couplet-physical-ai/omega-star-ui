@@ -95,10 +95,7 @@
             ],
             "activeTab": "$1",
             "pinned": [
-              "@procurement.pinned.0",
-              "@procurement.pinned.1",
-              "@procurement.pinned.2",
-              "@procurement.pinned.3"
+              "@procurement.pinned.0"
             ]
           },
           "manufacturing": {

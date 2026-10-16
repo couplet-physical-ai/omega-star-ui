@@ -145,6 +145,20 @@ impl TauriFeed {
     }
 }
 
+/// This build's commit time (unix seconds; empty outside git): see build.rs.
+const BUILD_COMMIT_TIME: &str = env!("OMEGA_BUILD_COMMIT_TIME");
+
+/// The offered release was built from a commit no newer than this build's (a local or CI build
+/// ahead of the release): installing it would be a downgrade whatever the version numbers say.
+fn older_than_this_build(raw: &serde_json::Value) -> bool {
+    older_than(raw, BUILD_COMMIT_TIME.parse().unwrap_or(0))
+}
+
+fn older_than(raw: &serde_json::Value, mine: i64) -> bool {
+    let theirs = raw.get("commit_time").and_then(serde_json::Value::as_i64);
+    mine > 0 && theirs.is_some_and(|t| t <= mine)
+}
+
 fn offer_of(u: &Update) -> Offer {
     let date = u.raw_json.get("pub_date").and_then(serde_json::Value::as_str);
     Offer { version: u.version.clone(), notes: u.body.clone(), pub_date: date.map(str::to_string) }
@@ -159,6 +173,11 @@ impl Feed for TauriFeed {
             let updater = self.updater(&base, &token)?;
             match updater.check().await {
                 Ok(None) => {
+                    *lock(&self.offered) = None;
+                    Ok(FeedCheck::UpToDate)
+                }
+                Ok(Some(u)) if older_than_this_build(&u.raw_json) => {
+                    tracing::info!("updates: {} is older than this build; never a downgrade", u.version);
                     *lock(&self.offered) = None;
                     Ok(FeedCheck::UpToDate)
                 }
@@ -472,6 +491,17 @@ async fn write_part(res: &mut reqwest::Response, part: &Path) -> Res<Checksum> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_release_older_than_this_build_is_never_offered() {
+        let at = |t: i64| serde_json::json!({ "version": "9.9.9", "commit_time": t });
+        assert!(older_than(&at(100), 200), "older release: skipped");
+        assert!(older_than(&at(200), 200), "the same commit: skipped");
+        assert!(!older_than(&at(300), 200), "newer release: offered");
+        assert!(!older_than(&serde_json::json!({ "version": "9.9.9" }), 200), "no commit_time: the version decides");
+        assert!(!older_than(&at(100), 0), "a build outside git: the version decides");
+        assert!(!BUILD_COMMIT_TIME.is_empty(), "build.rs sets the commit time");
+    }
 
     const CONF: &str = include_str!("../tauri.conf.json");
 

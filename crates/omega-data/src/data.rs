@@ -332,7 +332,9 @@ impl OmegaData {
             _ = cancelled => Err(ApiError::new(0, "cancelled", "the sign-in was cancelled")),
             _ = tokio::time::sleep(auth::SIGN_IN_TIMEOUT) => Err(ApiError::new(0, "timeout", "the browser didn't come back within 5 minutes")),
         };
-        self.end_attempt(id);
+        if self.end_attempt(id) {
+            self.host.sign_in_ended();
+        }
         out.map(|_| self.status())
     }
 
@@ -345,11 +347,13 @@ impl OmegaData {
         (id, rx)
     }
 
-    fn end_attempt(&self, id: u64) {
+    /// Ends attempt `id`; false when a newer attempt replaced it (its window stays open).
+    fn end_attempt(&self, id: u64) -> bool {
         let mut a = self.attempt.lock().unwrap();
         if a.as_ref().is_some_and(|(cur, _)| *cur == id) {
             a.take();
         }
+        self.attempts.load(Ordering::SeqCst) == id
     }
 
     /// Cancel a browser sign-in in progress (it resolves with `cancelled`).
@@ -743,9 +747,28 @@ impl OmegaData {
         query: Option<&Value>,
         max_age: Option<Duration>,
     ) -> Result<Arc<String>, ApiError> {
+        self.query_policy(path, query, max_age, false).await
+    }
+
+    /// A network read without stale or offline cache fallback, for evidence revalidation.
+    pub async fn query_network(&self, path: &str, query: Option<&Value>) -> Result<Arc<String>, ApiError> {
+        self.query_policy(path, query, None, true).await
+    }
+
+    async fn query_policy(
+        &self,
+        path: &str,
+        query: Option<&Value>,
+        max_age: Option<Duration>,
+        network_only: bool,
+    ) -> Result<Arc<String>, ApiError> {
         let (path, mut pairs) = api::v1_path(path)?;
         pairs.extend(api::query_pairs(query));
-        let r = self.queries.get(&path, &pairs, max_age).await;
+        let r = if network_only {
+            self.queries.get_network(&path, &pairs).await
+        } else {
+            self.queries.get(&path, &pairs, max_age).await
+        };
         if let Err(e) = &r {
             self.note_error(e);
         }

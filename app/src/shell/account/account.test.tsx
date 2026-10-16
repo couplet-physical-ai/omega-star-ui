@@ -116,8 +116,8 @@ describe("AccountRow", () => {
     act(() => __setAccountForTest(bingo()));
     const signIn = vi.spyOn(fake, "signIn");
     const { container } = render(<AccountRow onSettings={() => {}} />);
-    const sign = await screen.findByRole("button", { name: "Sign in with Exowatt" });
-    expect(container.textContent).not.toMatch(/Google|Ada/);
+    const sign = await screen.findByRole("button", { name: "Sign in with Google" });
+    expect(container.textContent).not.toMatch(/Ada/);
     await act(async () => fireEvent.click(sign));
     expect(signIn).toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: /Account: Ada Lovelace/ })).toBeTruthy();
@@ -143,7 +143,7 @@ describe("AccountRow", () => {
     expect(confirm).toHaveBeenCalled();
     expect(out).toHaveBeenCalled();
     expect(screen.queryByRole("menu")).toBeNull();
-    expect(screen.getByRole("button", { name: "Sign in with Exowatt" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
   });
 });
 

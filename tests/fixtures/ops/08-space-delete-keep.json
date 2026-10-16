@@ -59,13 +59,7 @@
           "manufacturing": {
             "pinned": [
               "@manufacturing.pinned.0",
-              "@manufacturing.pinned.1",
-              "@manufacturing.pinned.2",
-              "@manufacturing.pinned.3",
-              "@dodo.pinned.0",
-              "@dodo.pinned.1",
-              "@dodo.pinned.2",
-              "@dodo.pinned.3"
+              "@dodo.pinned.0"
             ],
             "tabs": [
               "$0",

@@ -8,8 +8,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { ArrowDown, ArrowUp, Check, ChevronDown, EyeOff, Puzzle, Sparkles, Square, SquarePen, TriangleAlert, X } from "lucide-react";
 import type { ShellContext } from "../extensions";
 import { activeTab } from "../session";
-import { iconForTab } from "../pageMeta";
-import { Icon } from "../Icon";
+import { TabGlyph } from "../Favicon";
 import { agentApi } from "./api";
 import type { AgentItem, AgentState, DriverRun, ModelTier } from "./types";
 import { Activity, Thinking, blockKey, buildBlocks, type Block } from "./Activity";
@@ -407,7 +406,7 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
               title={withPage ? "This page goes in front of every question — click to leave it out" : "Left out — click to put this page in front of every question"}
               onClick={(e) => (e.stopPropagation(), togglePage())}
             >
-              {withPage ? <Icon name={iconForTab(tab)} size={11} /> : <EyeOff size={11} aria-hidden />}
+              {withPage ? <TabGlyph tab={tab} size={11} className="" /> : <EyeOff size={11} aria-hidden />}
               <span>{tab.title || "This page"}</span>
             </button>
           )}

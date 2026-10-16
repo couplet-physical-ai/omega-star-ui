@@ -150,6 +150,33 @@ impl DataHost for OsHost {
     fn open_url(&self, url: &str) -> Result<(), String> {
         open_in_browser(url)
     }
+
+    /// Back from the browser: bring the app forward (the tab says it can be closed).
+    fn sign_in_ended(&self) {
+        if let Some(main) = self.app.get_webview_window("main") {
+            let _ = main.unminimize();
+            let _ = main.set_focus();
+        }
+    }
+}
+
+/// The default browser, where Google's session (or saved password) already is. As agent.rs opens
+/// files (`rundll32` on Windows: `start` would split the URL at `&`).
+fn open_in_browser(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let child = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "linux")]
+    let child = std::process::Command::new("xdg-open").arg(url).spawn();
+    #[cfg(target_os = "windows")]
+    let child = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    let child: std::io::Result<std::process::Child> =
+        Err(std::io::Error::other("no browser opener on this platform"));
+    let mut child = child.map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 fn to_saved(o: OmegastarSettings) -> Saved {
@@ -180,24 +207,6 @@ fn from_saved(s: Saved) -> OmegastarSettings {
         client_id: s.client_id,
         account,
     }
-}
-
-/// The system browser, as agent.rs opens files (`rundll32` on Windows: `start` would split the URL at `&`).
-fn open_in_browser(url: &str) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let child = std::process::Command::new("open").arg(url).spawn();
-    #[cfg(target_os = "linux")]
-    let child = std::process::Command::new("xdg-open").arg(url).spawn();
-    #[cfg(target_os = "windows")]
-    let child = std::process::Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", url])
-        .spawn();
-    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-    let child: std::io::Result<std::process::Child> =
-        Err(std::io::Error::other("no browser opener on this platform"));
-    let mut child = child.map_err(|e| e.to_string())?;
-    std::thread::spawn(move || child.wait());
-    Ok(())
 }
 
 /// Build the client for the configured server, register the MCP tools and start (in the
@@ -369,12 +378,21 @@ pub async fn os_query(
     path: String,
     query: Option<Value>,
     max_age_ms: Option<u64>,
+    network_only: Option<bool>,
 ) -> Res<Response> {
-    let body = os
-        .query(&path, query.as_ref(), max_age_ms.map(Duration::from_millis))
-        .await
-        .map_err(err)?;
+    let body = if network_only.unwrap_or(false) {
+        os.query_network(&path, query.as_ref()).await
+    } else {
+        os.query(&path, query.as_ref(), max_age_ms.map(Duration::from_millis)).await
+    }
+    .map_err(err)?;
     Ok(Response::new(body.as_str().to_owned()))
+}
+
+#[tauri::command]
+pub async fn os_survey_media(os: State<'_, Arc<OmegaData>>, document_id: String) -> Res<Response> {
+    let bytes = os.survey_media(&document_id).await.map_err(err)?;
+    Ok(Response::new(bytes.to_vec()))
 }
 
 #[tauri::command]

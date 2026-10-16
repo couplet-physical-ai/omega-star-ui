@@ -37,8 +37,8 @@ describe("SignInGate", () => {
     expect(screen.getByText("omegastar.exowatt.com")).toBeTruthy();
     let finish!: () => void;
     fake.signIn = () => new Promise<void>((r) => (finish = r));
-    fireEvent.click(screen.getByRole("button", { name: "Sign in with Exowatt" }));
-    expect(screen.getByRole("status").textContent).toMatch(/Signing in…|Waiting for your browser…/);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
+    expect(screen.getByRole("status").textContent).toMatch(/Signing in…|Finish in your browser…/);
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     await act(async () => {
       fake.setStatus(signedInStatus({ seq: 7 }));
@@ -52,17 +52,17 @@ describe("SignInGate", () => {
     fake.signIn = () => new Promise<void>(() => {});
     const cancel = vi.spyOn(fake, "cancelSignIn");
     render(<SignInGate>{page}</SignInGate>);
-    fireEvent.click(await screen.findByRole("button", { name: "Sign in with Exowatt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with Google" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(cancel).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Sign in with Exowatt" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
   });
 
   it("offers only the Exowatt sign-in: no API key, no skip", async () => {
     setup({ ...SIGNED_OUT });
     render(<SignInGate>{page}</SignInGate>);
-    await screen.findByRole("button", { name: "Sign in with Exowatt" });
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in with Exowatt"]);
+    await screen.findByRole("button", { name: "Sign in with Google" });
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in with Google"]);
     expect(screen.queryByLabelText("API key")).toBeNull();
     expect(screen.queryByText(/Continue without data/)).toBeNull();
     expect(screen.queryByTestId("page")).toBeNull();
@@ -127,7 +127,7 @@ describe("AppGate", () => {
     render(<AppGate>{app}</AppGate>);
     expect(await screen.findByRole("heading", { name: "Sign in to Omega Star" })).toBeTruthy();
     noWayPast();
-    fireEvent.click(screen.getByRole("button", { name: "Sign in with Exowatt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
     expect(await screen.findByTestId("app")).toBeTruthy();
     await act(async () => void (await fake.signOut()));
     expect(screen.getByRole("heading", { name: "Sign in to Omega Star" })).toBeTruthy();
@@ -160,7 +160,7 @@ describe("AppGate", () => {
     render(<AppGate>{app}</AppGate>);
     expect(await screen.findByText(/signed in with a pasted key/)).toBeTruthy();
     noWayPast();
-    fireEvent.click(screen.getByRole("button", { name: "Sign in with Exowatt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
     expect(await screen.findByTestId("app")).toBeTruthy();
   });
 
@@ -220,7 +220,7 @@ describe("Settings › Account", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(confirm).toHaveBeenCalledTimes(2);
-    expect(await screen.findByRole("button", { name: "Sign in with Exowatt" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeTruthy();
     confirm.mockRestore();
   });
 

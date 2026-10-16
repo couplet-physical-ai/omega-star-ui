@@ -9,6 +9,7 @@ const full: Catalog = {
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
   pinnedSites: (spacesJson as { pinnedSites?: Catalog["pinnedSites"] }).pinnedSites ?? [],
+  retiredPinnedSites: (spacesJson as { retiredPinnedSites?: string[] }).retiredPinnedSites ?? [],
 };
 const HIDDEN = ["deploy.commission", "deploy.sites", "emu.twin", "emu.global", "orb.studio"];
 
@@ -41,7 +42,8 @@ describe("the web build's catalog", () => {
     for (const s of c.spaces) for (const k of s.pinned) expect(HIDDEN, `${s.id} pins ${k}`).not.toContain(k);
     for (const s of c.spaces) for (const b of s.bookmarks ?? []) expect(HIDDEN, `${s.id} bookmarks ${b.kind}`).not.toContain(b.kind);
     const deploy = c.spaces.find((s) => s.id === "deployment")!;
-    expect(deploy.pinned).toEqual(["space.home"]);
+    expect(deploy.pinned).toEqual(["space.home", "deploy.demo"]);
+    expect(kinds).toContain("deploy.demo");
     expect(deploy.bookmarks?.map((b) => b.kind)).toContain("deploy.timeline");
     expect(c.apps).toEqual(full.apps);
   });

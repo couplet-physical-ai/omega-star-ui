@@ -433,8 +433,10 @@ struct DumpItem {
     comment: Option<String>,
 }
 
-/// Parses `security dump-keychain` output. Each item starts at a `keychain: "…"` line, then
-/// `class: "inet"` (internet passwords; others are `"genp"`, `0x0000000F`, …) and
+/// Parses `security dump-keychain` output (checked against macOS 26.6, whose shape
+/// `tests/fixtures/import/copper/keychain-dump.txt` follows line for line). Each item starts at
+/// a `keychain: "…"` line, then `class: "inet"` (internet passwords; others are `"genp"`,
+/// `0x0000000F`, …) and
 /// `attributes:` with one line per attribute: `"srvr"<blob>="example.com"`, the label as
 /// `0x00000007 <blob>="Copper"`, `<NULL>` for none, and a value with bytes outside printable
 /// ASCII as hex then its quoted form with octal escapes: `0x636166C3A9  "caf\303\251"`.

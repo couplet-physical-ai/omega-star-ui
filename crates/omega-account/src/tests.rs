@@ -260,7 +260,7 @@ async fn sign_out_says_so_when_bingo_still_has_the_key() {
     r.account.sign_out().await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let note = r.account.status().note.unwrap();
-    assert!(note.contains("still has “Omega Star · test-mac”") && note.contains("/keys"), "{note}");
+    assert!(note.contains("still has “Omega Star · test-mac”") && note.contains("/keys"), "sign-out note must describe pending revocation");
 }
 
 #[test]

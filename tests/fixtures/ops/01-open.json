@@ -1,5 +1,5 @@
 {
-  "description": "tab_open: defaults, titles from the catalog, apps and a site's host, activate:false, pinned, unknown kinds and spaces refused. Every catalog space starts with Overview plus Slack, Gmail and Calendar pinned.",
+  "description": "tab_open: defaults, titles from the catalog, apps and a site's host, activate:false, pinned, unknown kinds and spaces refused. Deployment starts with Overview and Commissioning demo pinned; other spaces start with Overview.",
   "initial": "catalog",
   "expectInitial": {
     "version": 1,
@@ -15,10 +15,7 @@
         "lifecycle": "01",
         "color": "amber",
         "pinned": [
-          "@procurement.pinned.0",
-          "@procurement.pinned.1",
-          "@procurement.pinned.2",
-          "@procurement.pinned.3"
+          "@procurement.pinned.0"
         ]
       },
       "dodo": {
@@ -36,16 +33,6 @@
         "page": {
           "kind": "space.home",
           "params": {}
-        }
-      },
-      "@deployment.pinned.1": {
-        "title": "Slack",
-        "page": {
-          "kind": "web",
-          "params": {
-            "url": "https://app.slack.com/client/T04RLDLMDB6",
-            "icon": "message-square"
-          }
         }
       }
     }
@@ -175,9 +162,6 @@
           "procurement": {
             "pinned": [
               "@procurement.pinned.0",
-              "@procurement.pinned.1",
-              "@procurement.pinned.2",
-              "@procurement.pinned.3",
               "$5"
             ],
             "tabs": [
@@ -239,8 +223,6 @@
             "pinned": [
               "@deployment.pinned.0",
               "@deployment.pinned.1",
-              "@deployment.pinned.2",
-              "@deployment.pinned.3",
               "$8"
             ],
             "activeTab": "$8"

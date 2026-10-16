@@ -1,5 +1,5 @@
 {
-  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus R&D and Simulations (id dodo: the robots and every sim). Spaces come only from here: people can't make or delete them, and a session is reconciled with this list on load (session_reconcile), so adding one here distributes it. Read by omega-core (include_str!) and the app. Edit here, not in code. `pinned` lists page kinds pinned at the top of every one of these spaces; `pinnedSites` are live web tabs pinned in every space after them (Slack, Gmail, Calendar). `bookmarks` is the space's Bookmarks section: first its own pages (the embeds), then live sites (kind web, a real browser view). Bookmarks are seeded into a session once and then belong to the person.",
+  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus R&D and Simulations (id dodo: the robots and every sim). Spaces come only from here: people can't make or delete them, and a session is reconciled with this list on load (session_reconcile), so adding one here distributes it. Read by omega-core (include_str!) and the app. Edit here, not in code. `pinned` lists page kinds pinned at the top of every one of these spaces; `pinnedSites` are live web tabs pinned in every space after them (none today; Slack, Gmail and Calendar were removed). `retiredPinnedSites` lists the URLs an earlier build seeded as pinned tabs: session_reconcile unpins those web tabs from every space (anything else the person pinned stays). `bookmarks` is the space's Bookmarks section: first its own pages (the embeds), then live sites (kind web, a real browser view). Bookmarks are seeded into a session once and then belong to the person.",
   "spaces": [
     {
       "id": "procurement",
@@ -22,6 +22,9 @@
         },
         {
           "kind": "procurement.orders"
+        },
+        {
+          "kind": "exodyne.glance"
         },
         {
           "kind": "web",
@@ -102,6 +105,9 @@
         },
         {
           "kind": "cad.viewer"
+        },
+        {
+          "kind": "exodyne.glance"
         },
         {
           "kind": "web",
@@ -194,6 +200,9 @@
         },
         {
           "kind": "cad.viewer"
+        },
+        {
+          "kind": "exodyne.glance"
         },
         {
           "kind": "web",
@@ -334,7 +343,8 @@
         "Timeline"
       ],
       "pinned": [
-        "space.home"
+        "space.home",
+        "deploy.demo"
       ],
       "bookmarks": [
         {
@@ -347,7 +357,16 @@
           "kind": "deploy.sites"
         },
         {
+          "kind": "deploy.connections"
+        },
+        {
           "kind": "emu.twin"
+        },
+        {
+          "kind": "exodyne.scenes"
+        },
+        {
+          "kind": "exodyne.glance"
         },
         {
           "kind": "web",
@@ -441,6 +460,9 @@
           "kind": "emu.twin"
         },
         {
+          "kind": "exodyne.glance"
+        },
+        {
           "kind": "web",
           "params": {
             "url": "https://g-0000000000.grafana-workspace.us-east-1.amazonaws.com/d/cevhqpeqgi4n4e/lighthouse-pcu"
@@ -524,6 +546,12 @@
           "title": "Dodo board"
         },
         {
+          "kind": "exodyne.scenes"
+        },
+        {
+          "kind": "exodyne.glance"
+        },
+        {
           "kind": "web",
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/dodo-sim"
@@ -576,30 +604,10 @@
       ]
     }
   ],
-  "pinnedSites": [
-    {
-      "kind": "web",
-      "params": {
-        "url": "https://app.slack.com/client/T04RLDLMDB6"
-      },
-      "title": "Slack",
-      "icon": "message-square"
-    },
-    {
-      "kind": "web",
-      "params": {
-        "url": "https://mail.google.com/mail/u/0/#inbox"
-      },
-      "title": "Gmail",
-      "icon": "mail"
-    },
-    {
-      "kind": "web",
-      "params": {
-        "url": "https://calendar.google.com/calendar/u/0/r/week"
-      },
-      "title": "Calendar",
-      "icon": "calendar"
-    }
+  "pinnedSites": [],
+  "retiredPinnedSites": [
+    "https://app.slack.com/client/T04RLDLMDB6",
+    "https://mail.google.com/mail/u/0/#inbox",
+    "https://calendar.google.com/calendar/u/0/r/week"
   ]
 }

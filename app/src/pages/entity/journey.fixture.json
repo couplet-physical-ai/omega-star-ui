@@ -1,0 +1,240 @@
+{
+ "serial_id": "01a05bfb-7000-7691-849a-03ed37e5400b",
+ "serial_no": "P3-SIM-0001",
+ "part_number": "SIM-P3",
+ "part_name": "P3 unit (simulated line)",
+ "status": "in_transit",
+ "journey_status": "in_transit",
+ "status_since": "2026-09-01T08:08:31Z",
+ "classification": "simulated",
+ "in_transit": {
+  "since": "2026-09-01T08:08:31Z",
+  "vehicle": "Outbound flatbed (MFG-SIM-VEH-TRUCK-OUT)",
+  "reference": "BOL-SIM-0001",
+  "source": "status"
+ },
+ "stages": [
+  {
+   "key": "received",
+   "label": "Raw parts received & scanned",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:00:23.090Z",
+   "detail": "6 lots received \u00b7 6 scans"
+  },
+  {
+   "key": "subassemblies",
+   "label": "Sub-assemblies built",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:04:44.334Z",
+   "detail": "3 sub-assemblies \u00b7 14 steps \u00b7 by tech_a, tech_b, tech_c"
+  },
+  {
+   "key": "black_box",
+   "label": "Black box built",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:06:04.796Z",
+   "detail": "1 black box \u00b7 5 steps \u00b7 by line"
+  },
+  {
+   "key": "final_assembly",
+   "label": "P3 final assembly + lens panels",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:07:43.667Z",
+   "detail": "black box + 3 lens panels \u00b7 tested"
+  },
+  {
+   "key": "shipped",
+   "label": "Loaded & shipped",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:08:01.779Z",
+   "detail": "loaded onto Outbound flatbed (MFG-SIM-VEH-TRUCK-OUT) \u00b7 BOL-SIM-0001"
+  },
+  {
+   "key": "in_transit",
+   "label": "In transit",
+   "section": "deployment",
+   "state": "current",
+   "at": "2026-09-01T08:08:31Z",
+   "detail": "departed the factory"
+  },
+  {
+   "key": "in_deployment",
+   "label": "In deployment",
+   "section": "deployment",
+   "state": "pending",
+   "at": null,
+   "detail": ""
+  },
+  {
+   "key": "installed",
+   "label": "Installed \u00b7 in use",
+   "section": "deployment",
+   "state": "pending",
+   "at": null,
+   "detail": ""
+  },
+  {
+   "key": "operating",
+   "label": "Operating",
+   "section": "deployment",
+   "state": "pending",
+   "at": null,
+   "detail": ""
+  }
+ ],
+ "units": [
+  {
+   "depth": 0,
+   "serial_id": "01a05bfb-7000-7691-849a-03ed37e5400b",
+   "serial_no": "P3-SIM-0001",
+   "part_number": "SIM-P3",
+   "part_name": "P3 unit (simulated line)",
+   "status": "in_transit",
+   "role": "p3",
+   "parent_serial_no": null,
+   "installed_at": null
+  },
+  {
+   "depth": 1,
+   "serial_id": "01a05bfb-7000-788d-94c9-27a09402bdd4",
+   "serial_no": "P3-SIM-0001-BB",
+   "part_number": "SIM-P3-BB",
+   "part_name": "Black box (P3 core module)",
+   "status": "built",
+   "role": "black_box",
+   "parent_serial_no": "P3-SIM-0001",
+   "installed_at": "2026-09-01T08:06:21.684Z"
+  },
+  {
+   "depth": 2,
+   "serial_id": "01a05bfb-7000-7cb7-b635-6001766bcf1e",
+   "serial_no": "P3-SIM-0001-SA-HARNESS",
+   "part_number": "SIM-SA-HARNESS",
+   "part_name": "Harness + manifold sub-assembly",
+   "status": "built",
+   "role": "subassembly",
+   "parent_serial_no": "P3-SIM-0001-BB",
+   "installed_at": "2026-09-01T08:05:52.096Z"
+  }
+ ],
+ "steps": [
+  {
+   "serial_no": "P3-SIM-0001",
+   "step_code": "station/inbound",
+   "station": "MFG-SIM-ST-INBOUND",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "occurred_at": "2026-09-01T08:00:44.686Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001",
+   "step_code": "station/rfid",
+   "station": "MFG-SIM-ST-RFID",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "occurred_at": "2026-09-01T08:01:19.072Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001",
+   "step_code": "station/putaway",
+   "station": "MFG-SIM-ST-PUTAWAY",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "occurred_at": "2026-09-01T08:03:07.842Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001-SA-HARNESS",
+   "step_code": "build/sa-harness/1",
+   "station": "MFG-SIM-BENCH-3",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_c",
+   "occurred_at": "2026-09-01T08:04:35.334Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001-SA-HARNESS",
+   "step_code": "build/sa-harness/2",
+   "station": "MFG-SIM-BENCH-3",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_c",
+   "occurred_at": "2026-09-01T08:04:38.334Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001-SA-HARNESS",
+   "step_code": "build/sa-harness/3",
+   "station": "MFG-SIM-BENCH-3",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_c",
+   "occurred_at": "2026-09-01T08:04:41.334Z"
+  }
+ ],
+ "materials": [
+  {
+   "lot_id": "01a05bfb-7000-7f96-bdc0-86a7941800ab",
+   "lot_code": "E280-6894-0001-00A2",
+   "part_number": "SIM-TESS-KIT",
+   "part_name": "TESS thermal-core kit",
+   "supplier": "simulated inbound truck",
+   "received_at": "2026-09-01T08:00:33.890Z",
+   "scans": 1,
+   "last_scan_location": "MFG-SIM-RECV-STOP-3",
+   "consumed_into": "P3-SIM-0001-SA-TESS",
+   "consumed_at": "2026-09-01T08:03:54.670Z"
+  },
+  {
+   "lot_id": "01a05bfb-7000-72a0-a1b1-f88aa5986c33",
+   "lot_code": "E280-6894-0001-00A4",
+   "part_number": "SIM-FRAME-KIT",
+   "part_name": "Frame + brackets",
+   "supplier": "simulated inbound truck",
+   "received_at": "2026-09-01T08:00:26.690Z",
+   "scans": 1,
+   "last_scan_location": "MFG-SIM-RECV-STOP-5",
+   "consumed_into": "P3-SIM-0001-SA-TESS",
+   "consumed_at": "2026-09-01T08:03:55.470Z"
+  }
+ ],
+ "status_changes": [
+  {
+   "serial_no": "P3-SIM-0001",
+   "status": "in_build",
+   "note": "sim mideast-deployment-sim:P3-SIM-0001:0001 at 2026-09-01T08:00:00.000Z",
+   "at": "2026-09-01T08:00:00Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0001:0089 at 2026-09-01T08:07:43.667Z",
+   "at": "2026-09-01T08:07:43.667Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001",
+   "status": "tested",
+   "note": "sim mideast-deployment-sim:P3-SIM-0001:0090 at 2026-09-01T08:07:43.667Z",
+   "at": "2026-09-01T08:07:43.667Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001",
+   "status": "shipped",
+   "note": "sim unit.loaded truck_out",
+   "at": "2026-09-01T08:08:01.779Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001",
+   "status": "in_transit",
+   "note": "sim truck_out departed (P3 departs for deployment)",
+   "at": "2026-09-01T08:08:31Z"
+  },
+  {
+   "serial_no": "P3-SIM-0001",
+   "status": "planned",
+   "note": null,
+   "at": "2026-10-15T20:04:32.967432Z"
+  }
+ ],
+ "moves": []
+}

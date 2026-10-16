@@ -34,7 +34,7 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
 | Updates | `omega-update` (registered in `app/src-tauri/src/updates.rs`) | `omega_update_status`, `omega_update_check`, `omega_update_install` (downloads and verifies the signed feed's update, or upgrades through Homebrew; there is deliberately no restart tool — the person clicks Relaunch to Update) |
 | Account (Bingo picture) | `omega-account` (registered in `app/src-tauri/src/account.rs`) | Bingo for the Omegastar account (its picture and Bingo page), connected on its own from the Omegastar sign-in: no second sign-in. `omega_account_status` (Bingo connected: signedIn, name, email, connecting, signingIn, note, error — never the key), `omega_account_sign_in` (connect again after a disconnect; the "Sign in to Bingo" window only if Bingo won't hand out a key), `omega_account_sign_out` (disconnects and keeps it off: forgets the key and profile; Omegastar untouched) |
-| Passwords | `omega-vault` (registered in `app/src-tauri/src/vault.rs`) | `omega_vault_status` (sources, locked/unlocked, counts, `agentAccess` — no values), `omega_vault_list {tab?, host?, query?}` (site + username of the accounts agents may use), `omega_sign_in {tab?, account?, what?: password\|otp, submit?}` and `omega_autofill {tab?, kind: card\|identity, name?, submit?}` (fill in-process; never return a password, code, card number or address). Only while Settings › Passwords › Agents (`passwords.agentAccess`) allows it, which `omega_settings_set` refuses to change. See [passwords.md](passwords.md) |
+| Passwords | `omega-vault` (registered in `app/src-tauri/src/vault.rs`) | `omega_vault_status` (sources, locked/unlocked, counts, `agentAccess` — no values), `omega_vault_list {tab?, host?, query?}` (site + username of the accounts agents may use), `omega_sign_in {tab?, account?, what?: password\|otp, submit?}` and `omega_autofill {tab?, kind: card\|identity, name?, submit?}` (fill in-process; never return a password, code, card number or address), `omega_vault_connect_copper` (Settings' *Use Copper's* Bitwarden: Copper's sign-in copied into Omega Star's; state and counts only). Fills and lists only while Settings › Passwords › Agents (`passwords.agentAccess`) allows it, which `omega_settings_set` refuses to change. See [passwords.md](passwords.md) |
 
 ## Web tabs, bookmarks and easels (what "access everything" means)
 
@@ -54,10 +54,10 @@ Agents read and drive a web tab **exactly as any page**: Rust injects `public/we
 op aimed at a web tab to `webtab_op`, which runs it inside the child (`run`, then polled `take`
 through `eval_with_callback`). So `page_snapshot`, `page_text`, `page_click`, `page_type`,
 `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, and
-`jev_run` / `jev_observe` / `jev_act` all work on Slack, Gmail, GitHub, Grafana… with the same refs
+`jev_run` / `jev_observe` / `jev_act` all work on any site (GitHub, Grafana, Slack…) with the same refs
 and the same `tab` argument. `omega_web_open {url}` opens one (reusing an open tab with that url
 unless `new: true`); the person opens them from the field (⌘T: a URL opens, anything else searches
-Google), from Bookmarks, or from the pinned Slack / Gmail / Calendar rows.
+Google) or from Bookmarks.
 
 **Bookmarks** are per space (`space.bookmarks: [{id, title, page, icon?}]`, seeded from
 `catalog/spaces.json` the first time a session meets this build): the space's own pages first (the
@@ -266,6 +266,15 @@ false.
 The pages label their controls (`aria-label`s on Commission, Camera, Retry from <step>, Step
 through, each sample, each unit row and "Commission <serial>"), so `page_snapshot` and Jev can
 drive them as well.
+
+### Wiring tools
+
+From `app/src/pages/wiring/tools.ts`, read-only, from the same source as the page (Omegastar, else the
+demo capture; the result says `mode`).
+
+| Tool | Acts | Does |
+|---|---|---|
+| `connections_list {site?, class?, status?, limit?}` | no | a site's runs (from/to code and port, class, status, `lengthM`, `sourceStatus`, cable or "spec pending (electrical design)", scenario, simulated), the summary by class and status, and the site BOM |
 
 ### Inventory, Purchase orders and Inbound tools
 

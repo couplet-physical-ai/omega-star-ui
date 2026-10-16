@@ -8,6 +8,10 @@ export type Unsub = () => void;
 export interface QueryOpts {
   /** Serve a cached answer younger than this without asking the server (default 0). */
   maxAgeMs?: number;
+  /** Require a successful network read; never use cached offline fallback. */
+  networkOnly?: boolean;
+  /** Stop an in-flight browser read, including response body consumption. */
+  signal?: AbortSignal;
 }
 
 export interface WriteOpts {
@@ -15,6 +19,8 @@ export interface WriteOpts {
   idempotencyKey?: string;
   /** X-Agent: the agent driving this write (MCP / agent pane), for attribution. */
   agent?: string;
+  /** Stop a browser write, including response body consumption; a server commit may still have happened. */
+  signal?: AbortSignal;
 }
 
 export interface DataBackend {

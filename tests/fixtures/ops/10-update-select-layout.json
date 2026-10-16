@@ -90,13 +90,13 @@
     {
       "op": "tab_select",
       "args": {
-        "id": "@deployment.pinned.1"
+        "id": "@deployment.pinned.0"
       },
       "expect": {
         "activeSpace": "deployment",
         "spaces": {
           "deployment": {
-            "activeTab": "@deployment.pinned.1"
+            "activeTab": "@deployment.pinned.0"
           },
           "manufacturing": {
             "activeTab": "@manufacturing.pinned.0"
@@ -107,7 +107,7 @@
     {
       "op": "tab_update",
       "args": {
-        "id": "@deployment.pinned.1",
+        "id": "@deployment.pinned.0",
         "title": "Timeline",
         "params": {
           "zoom": "2"
@@ -115,10 +115,10 @@
       },
       "expect": {
         "tabsById": {
-          "@deployment.pinned.1": {
+          "@deployment.pinned.0": {
             "title": "Timeline",
             "page": {
-              "kind": "web",
+              "kind": "space.home",
               "params": {
                 "zoom": "2"
               }
@@ -130,7 +130,7 @@
     {
       "op": "tab_update",
       "args": {
-        "id": "@deployment.pinned.1",
+        "id": "@deployment.pinned.0",
         "params": {
           "pan": "5",
           "zoom": "3"
@@ -138,7 +138,7 @@
       },
       "expect": {
         "tabsById": {
-          "@deployment.pinned.1": {
+          "@deployment.pinned.0": {
             "title": "Timeline",
             "page": {
               "params": {
@@ -170,11 +170,9 @@
             "pinned": [
               "@deployment.pinned.0",
               "@deployment.pinned.1",
-              "@deployment.pinned.2",
-              "@deployment.pinned.3",
               "$11"
             ],
-            "activeTab": "@deployment.pinned.1"
+            "activeTab": "@deployment.pinned.0"
           }
         },
         "tabsById": {

@@ -1,11 +1,15 @@
 //! Read-only smoke test against a real Omegastar: sign in with a key, bootstrap the mirror,
 //! one long-poll, a cached query, then a restart from the saved mirror (304). Prints timings.
+
 //!
 //! ```sh
+
 //! OMEGASTAR_TOKEN_FILE=~/.config/exowatt/<your>.token cargo run --release -p omega-data --example prod_smoke
 //! ```
+
 //!
 //! `OMEGA_STAR_SERVER_URL` picks the server (default production). Only GETs: `/auth/me`,
+
 //! `/people/{id}`, `/sync/*`, `/parts`. The key is never printed, revoked or written anywhere.
 
 use std::sync::{Arc, Mutex};
@@ -116,11 +120,10 @@ async fn main() {
     d.start();
     let t0 = Instant::now();
     let st = d.sign_in_key(&key).await.expect("the key signs in");
-    let account = st.account.clone().unwrap();
+    assert!(st.account.is_some(), "sign-in must return an account");
     println!(
-        "sign in (/auth/me + /people/{{id}})        {}  as {} ({})",
+        "sign in (/auth/me + /people/{{id}})        {} ({})",
         ms(t0.elapsed()),
-        account.name,
         st.via.unwrap_or_default()
     );
     let ready = host

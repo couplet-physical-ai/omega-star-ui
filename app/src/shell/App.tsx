@@ -4,6 +4,7 @@ import { newId } from "../omega/ops";
 import { Palette, sessionCommands, type Command } from "./Palette";
 import { bookmarkMenu, Menu, RenameDialog, SpaceDialog, spaceMenu, tabMenu, type MenuEntry } from "./Menus";
 import { useArchiveSweep } from "./archive";
+import { usePrefetchFavicons } from "./favicons";
 import { Sidebar } from "./Sidebar";
 import { Stage } from "./Stage";
 import { TopBar } from "./TopBar";
@@ -18,9 +19,11 @@ import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { isWebDeploy } from "../omega/platform";
 import { isDesktop } from "../omega";
-import { listenDeepLinks, openDeepLink } from "./deepLink";
+import { listenDeepLinks, openDeepLink, webEntityLink } from "./deepLink";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
+import { demoRoute } from "../pages/p3demo/presentation";
+import { openDemoRoute } from "../pages/p3demo/routing";
 
 // Dialogs nobody needs for the first paint load on first use.
 const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
@@ -43,6 +46,7 @@ export function App() {
   const ctx: ShellContext | null = useMemo(() => (session ? { session, panel, setPanel } : null), [session, panel]);
   const appearance = useAppearance(); // applies theme, density, motion and sidebar width to <html>
   useArchiveSweep(session, call); // Copper's Today archive: at launch, every half hour, on space switch
+  usePrefetchFavicons(session); // every space's sites' icons, at idle after launch
 
   const actions: Actions = useMemo(
     () => ({
@@ -84,12 +88,31 @@ export function App() {
   const linkState = useRef({ session, call });
   linkState.current = { session, call };
   const hasSession = !!session;
+  const demoOpened = useRef(false);
+  useEffect(() => {
+    if (isDesktop || !hasSession || demoOpened.current) return;
+    const route = demoRoute(window.location.search);
+    const restored = linkState.current.session;
+    if (!route || !restored) return;
+    demoOpened.current = true;
+    void openDemoRoute(restored, call, route);
+  }, [hasSession, call]);
   useEffect(() => {
     if (!isDesktop || !hasSession) return;
     return listenDeepLinks((l) => {
       const { session, call } = linkState.current;
       if (session) void openDeepLink(session, call, l);
     });
+  }, [hasSession]);
+
+  // The web app opened at /app/e/{type}/{id}[#timeline]: open that record, then settle the URL back on /app/.
+  useEffect(() => {
+    if (!isWebDeploy || !hasSession) return;
+    const l = webEntityLink(window.location);
+    const { session, call } = linkState.current;
+    if (!l || !session) return;
+    void openDeepLink(session, call, l);
+    history.replaceState(history.state, "", import.meta.env.BASE_URL);
   }, [hasSession]);
 
   // The whole window wears the space's colour.

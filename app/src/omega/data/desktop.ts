@@ -50,7 +50,10 @@ export function desktopData(): DataBackend {
     mirror: async () => decodeMirror(await call<unknown>("os_mirror")),
     onDelta: (fn) => listen<OsDelta>("os_delta", fn),
     onReset: (fn) => listen<unknown>("os_reset", () => fn()),
-    query: (path, query, opts) => call("os_query", { path: normPath(path), query: query ?? null, maxAgeMs: opts?.maxAgeMs ?? null }),
+    query: (path, query, opts) => {
+      opts?.signal?.throwIfAborted();
+      return call("os_query", { path: normPath(path), query: query ?? null, maxAgeMs: opts?.maxAgeMs ?? null, networkOnly: opts?.networkOnly ?? false });
+    },
     write: (method, path, body, opts) =>
       call("os_write", { method, path: normPath(path), body: body ?? null, idempotencyKey: opts?.idempotencyKey ?? uuidv7(), agent: opts?.agent ?? null }),
     syncNow: () => call<void>("os_sync_now"),

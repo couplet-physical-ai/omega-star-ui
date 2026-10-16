@@ -7,6 +7,8 @@ import type { PageProps } from "../types";
 import EntityPage from "./EntityPage";
 import { mergeHits, resetSearchIndex, searchLocal } from "./search";
 import { canonicalUrl } from "./kinds";
+import { MILESTONE_KINDS } from "./lifecycle";
+import { HERO, heroHistory, historyServer } from "./testHistory";
 
 const SERIAL = "01a0e827-8820-798d-a6cc-dea10aac7eb2";
 const stamp = { created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-14T10:00:00Z" };
@@ -34,6 +36,8 @@ const tLink = (patch: Partial<TuesdayLinkRow> = {}): TuesdayLinkRow => ({
   snapshot: { kind: "node", id: 77, title: "Replace lens on P3-000001", status: "in_progress", owner_email: "ada@exowatt.com", end_date: "2026-10-20", state: "ok", url: "https://tuesday.test/s/ops/nodes/77" },
   snapshot_at: null, active: true, ...stamp, person_id: null, agent_id: null, ...patch,
 });
+
+const heroSerial = { id: HERO, serial_no: "P3-QRSIM-0001", part_id: "p1", part_revision_id: "r1", lot_id: "lot1", status: "installed", firmware: "1.4.2", attrs: {}, ...stamp };
 
 let fake: FakeData;
 let answers: Record<string, unknown>;
@@ -111,6 +115,118 @@ describe("os.entity", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     expect(write).toHaveBeenCalledWith(`https://omegastar.test/e/serial/${SERIAL}`);
     await screen.findByRole("button", { name: "Copied" });
+  });
+
+  it("a serial: derived Operating, the lifecycle rail, and a who/what/when timeline that pages and filters", async () => {
+    const ok = (code: string) => ({ code, title: code, status: "pass" });
+    boot({
+      ...ENT,
+      commissionings: [{ id: "c1", serial_id: SERIAL, site_id: "s1", functional_location_id: null, ems_link_id: "l1", checklist: ["QR-SCAN", "GPS-FIX", "EMS-ENROLL", "EMS-ONLINE"].map(ok), status: "complete", completed_at: "2026-10-15T10:05:00Z", ...stamp } as never],
+      ems_links: [{ id: "l1", serial_id: SERIAL, ems_site_id: "site-0057", ems_system_id: "lh-alpha-neb-001", tag_map: {}, active: true, person_id: null, agent_id: null, ...stamp } as never],
+      agents: [{ id: "ag-sim", name: "is-deployment-sim", kind: "sim", active: true, ...stamp } as never],
+    });
+    answers[`/serials/${SERIAL}`] = { id: SERIAL, serial_no: "P3-000001", part_id: "p1", part_revision_id: "r1", lot_id: "lot1", status: "installed", firmware: "1.4.2", attrs: {}, ...stamp };
+    const ref = (kind: string, id: string, code: string) => ({ kind, id, code, title: code });
+    const page1 = {
+      next_cursor: "c2",
+      items: [
+        { at: "2026-10-15T10:04:00Z", key_id: "k4", kind: "ems_online", title: "EMS marks unit online", ref: ref("commissioning", "c1", "EMS-ONLINE"), person_id: null, agent_id: "ag-sim",
+          actor: { kind: "sim", id: "ag-sim", name: "p3-qr-sim", on_behalf_of: null }, provenance: { source: null, scenario: "omega-demo/NEB1" } },
+        { at: "2026-10-15T10:01:00Z", key_id: "k3", kind: "qr_scan", title: "QR scanned", ref: ref("provisioning", "pv1", "10.0.0.5"), person_id: "p-ada", agent_id: null,
+          actor: { kind: "person", id: "p-ada", name: "Ada Lovelace", on_behalf_of: null }, provenance: { source: null, scenario: null } },
+        // An older server: no actor, no key_id; names come from the mirror.
+        { at: "2026-10-14T12:00:00Z", kind: "site_install", title: "installed at SITE-ALPINE/P3-01", ref: ref("installed_asset", "a1", "a1"), person_id: "p-ada", agent_id: null },
+        { at: "2026-10-13T09:00:00Z", kind: "status", title: "Status -> shipped", ref: ref("serial", SERIAL, "P3-000001"), person_id: null, agent_id: "ag-sim" },
+      ],
+    };
+    const page2 = { next_cursor: null, items: [{ at: "2026-10-01T09:00:00Z", key_id: "k0", kind: "consume", title: "consume LOT-2026-0917", ref: ref("genealogy_event", "ge1", "consume"), person_id: null, agent_id: null }] };
+    fake.onQuery = (path: string, q?: QueryParams) => (path === `/serials/${SERIAL}/history` ? (q?.cursor === "c2" ? page2 : page1) : (answers[path] ?? { items: [], next_cursor: null }));
+    const p = props({ type: "serial", id: SERIAL, at: "timeline" });
+    const { container } = render(<EntityPage {...p} />);
+
+    // Header: the derived state, and EMS reads the unit.
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(container.querySelector(".ent-eyebrow .pill")?.textContent).toBe("Operating"));
+    expect(container.querySelector(".ent-ems-on")?.textContent).toContain("EMS online");
+    // Rail: everything up to operate, which is current.
+    const rail = screen.getByRole("region", { name: "Lifecycle" });
+    within(rail).getByRole("button", { name: /^Operate: done, current/ });
+    within(rail).getByRole("button", { name: /^Deploy: done\./ });
+
+    // Timeline: who (person / sim agent, from the row or the mirror), what (title + ref chip), when.
+    const tl = screen.getByRole("region", { name: "Timeline" });
+    await within(tl).findByText("EMS marks unit online");
+    expect(within(tl).getByText("p3-qr-sim").parentElement?.textContent).toContain("sim");
+    within(tl).getByText("omega-demo/NEB1");
+    expect(within(tl).getAllByText("Ada Lovelace")).toHaveLength(2);
+    within(tl).getByText("is-deployment-sim");
+    within(tl).getByText("Installed at SITE-ALPINE/P3-01");
+    within(tl).getByText("10.0.0.5");
+    expect(tl.querySelector("time")?.getAttribute("datetime")).toBe("2026-10-15T10:04:00Z");
+    // The #timeline link was honoured once, then cleared.
+    await waitFor(() => expect(p.setParams).toHaveBeenCalledWith({ at: "" }));
+
+    // Phase chips filter; the rail stage shows the same filter.
+    fireEvent.click(within(tl).getByRole("button", { name: /^Commission 1/ }));
+    expect(within(tl).queryByText("EMS marks unit online")).toBeNull();
+    within(tl).getByText("QR scanned");
+    expect(within(rail).getByRole("button", { name: /^Commission:/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(tl).getByRole("button", { name: /^All/ }));
+
+    // Older events chain on the cursor.
+    fireEvent.click(within(tl).getByRole("button", { name: "Load older events" }));
+    await within(tl).findByText("Consume LOT-2026-0917");
+    expect(fake.calls.some((c) => c.path.endsWith("/history") && c.query?.cursor === "c2")).toBe(true);
+    expect(within(tl).queryByRole("button", { name: "Load older events" })).toBeNull();
+    within(tl).getByText("EMS marks unit online");
+  });
+
+  it("the demo hero: the rail reads milestones by kinds while the timeline holds only its first page", async () => {
+    boot();
+    const history = historyServer(heroHistory());
+    answers[`/serials/${HERO}`] = { ...heroSerial };
+    fake.onQuery = (path: string, q?: QueryParams) =>
+      path === `/serials/${HERO}/history` ? (q?.cursor ? new Promise(() => {}) : history(q)) : (answers[path] ?? { items: [], next_cursor: null });
+    render(<EntityPage {...props({ type: "serial", id: HERO })} />);
+    const rail = await screen.findByRole("region", { name: "Lifecycle" });
+    await within(rail).findByRole("button", { name: /^Build: done/ });
+    within(rail).getByRole("button", { name: /^Procure: done/ });
+    within(rail).getByRole("button", { name: /^Ship: done/ });
+    expect(fake.calls.some((c) => c.path.endsWith("/history") && c.query?.kinds === MILESTONE_KINDS.join(",") && c.query?.limit === 200)).toBe(true);
+    await within(screen.getByRole("region", { name: "Timeline" })).findByText("Loading older events…");
+  });
+
+  it("the demo hero: earlier soak cycles fold into one row, and the build story shows on the first screen", async () => {
+    boot();
+    const history = historyServer(heroHistory());
+    answers[`/serials/${HERO}`] = { ...heroSerial };
+    fake.onQuery = (path: string, q?: QueryParams) => (path === `/serials/${HERO}/history` ? history(q) : (answers[path] ?? { items: [], next_cursor: null }));
+    render(<EntityPage {...props({ type: "serial", id: HERO })} />);
+    const tl = await screen.findByRole("region", { name: "Timeline" });
+
+    // Two older pages load by themselves until the fold closes; the story follows it.
+    const fold = await within(tl).findByRole("button", { name: /^34 earlier commissioning cycles \(soak\) · / });
+    await within(tl).findByText("Consume LOT-2026-0917");
+    expect(fake.calls.filter((c) => c.path.endsWith("/history") && c.query?.cursor).map((c) => c.query?.cursor)).toEqual(["100", "300"]);
+    expect(within(tl).queryByRole("button", { name: "Load older events" })).toBeNull();
+    within(tl).getByText("374 events");
+    within(tl).getByText("p3-qr-sim", { selector: ".ent-tl-group .ent-who-name" });
+    // The live cycle reads normally; the doubled status row shows once.
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(within(tl).getAllByText("EMS marks unit online")).toHaveLength(1);
+    expect(within(tl).getAllByText("Status changed to installed")).toHaveLength(1);
+    within(tl).getByText("Shipped to SITE-ALPINE");
+
+    // The fold opens in place and closes again.
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(within(tl).getAllByText("EMS marks unit online")).toHaveLength(35);
+    fireEvent.click(within(tl).getByRole("button", { name: "Collapse the earlier cycles" }));
+    expect(within(tl).getAllByText("EMS marks unit online")).toHaveLength(1);
+
+    // A phase filter folds the same way: the operate chip shows the live EMS online and one fold.
+    fireEvent.click(within(tl).getByRole("button", { name: /^Operate 35/ }));
+    within(tl).getByRole("button", { name: /^34 earlier commissioning cycles \(soak\)/ });
   });
 
   it("says so when a record is gone", async () => {

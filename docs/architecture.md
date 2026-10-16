@@ -42,7 +42,7 @@ Stored as `session.json` in the app data directory, written atomically after eac
       "icon": "sun",             // a lucide icon name
       "color": "orange",         // one of: orange amber green blue purple pink slate red
       "lifecycle": "02",         // or null
-      "pinned": ["t-…"],         // tab ids, in order (kept across days): Overview, Slack, Gmail, Calendar
+      "pinned": ["t-…"],         // tab ids, in order (kept across days): Overview, then any page the person pinned
       "bookmarks": [             // the Bookmarks section: the space's pages (embeds), then live sites
         { "id": "b-…", "title": "Inventory", "page": { "kind": "inventory.sheet", "params": {} } },
         { "id": "b-…", "title": "Zip", "page": { "kind": "web", "params": { "url": "https://exowatt.zip.com/home" } }, "icon": "globe" }
@@ -76,10 +76,9 @@ Unknown kinds load (a newer build wrote them) but render as a "can't open" page.
 or deletes one in the app (no `space_create`; `space_delete` exists for the store and tests only
 and isn't offered in the UI or over MCP), renaming and recolouring are allowed. On load the store
 reconciles the saved session with this build's catalog (`session_reconcile`): a catalog space the
-session lacks is added where the catalog puts it (its pinned pages, the sites pinned everywhere,
-its bookmarks); a space no longer in the catalog is folded into the first space (its tabs become
+session lacks is added where the catalog puts it (its pinned pages, its bookmarks); a space no longer in the catalog is folded into the first space (its tabs become
 today's tabs there, its bookmarks follow) rather than lost; a space saved before bookmarks existed
-(no `bookmarks` key) is seeded. So adding a space to `spaces.json` in a release shows it to
+(no `bookmarks` key) is seeded; and the pinned web tabs on the catalog's `retiredPinnedSites` URLs (Slack, Gmail and Calendar, which older builds pinned in every space) are removed from every space, by exact URL, so a site the person pinned themselves stays. So adding a space to `spaces.json` in a release shows it to
 everyone, with their own tabs and names untouched.
 
 **Web tabs** (kind `web`, `params.url`, plus `favicon` and `icon` as the page and the catalog
@@ -347,10 +346,105 @@ Both show each part line's **InvenTree (warehouse)** group, read-only (`live/inv
   `integration_upstream` shows "InvenTree unavailable" and asks again after a minute. Neither
   blocks the page.
 
+### At a glance (`app/src/pages/glance/`)
+
+**`exodyne.glance`** is a bookmark in every space. It reads Omegastar once
+Settings › Connections has it (as Inventory does), else a capture of the devbox server (`demo.ts`,
+times read from the capture). Nothing has a route of its own; it is summed up in the page.
+
+| Section | From |
+|---|---|
+| The P3 lifecycle rail: planned, built, shipped, installed, commissioned, online | `GET /serials?part_id=` for the parts named in `catalog/feeds.json › p3Parts`, `GET /commissionings` (complete), `GET /ems-links` (active), `GET /installed-assets` (site). A complete commissioning with an active EMS link is Online; without one, Commissioned; otherwise the serial status decides (in_build counts as Planned, tested as Built; returned and retired are off the rail) |
+| What feeds Omega Star | `GET /audit/head`, then `GET /audit?after_seq=` read back from the head 200 rows at a time (five pages at once) until an hour is covered, at most 25 pages; `GET /agents` for names. `catalog/feeds.json` lists the workstreams and the rules that put an audit row in one: the first rule whose agent matches and whose other tests hold (entity types; any of site code prefix, scenario prefix, code prefix). `is-deployment-sim` is split: rows at an `X04R1-WIR-` site, with a `wiring-bench` scenario or an `X04R1-` code are Wiring as code; its connections Cable schedule; its stock moves Logistics; the rest Construction. Health: active under 15 min, idle under 2 h, quiet after |
+| Site live (one line per reachable site EMS) | `/systems/status` (units online, kW, average SOC) and `/site/power-flow` (the policy decision in a few words, from its active rule or warm-up state; the full headline on hover); each unit opens the Unit page. Units whose EMS link points at a site no controller here answers for are counted in one quiet line |
+| Needs attention (at most three lines) | `GET /faults?status=open` and `acknowledged`, units Installed but not commissioned, `GET /connections` without a cable part |
+
+### Unit (`app/src/pages/unit/`)
+
+**`deploy.unit`** (`params.serial`: a serial id or number; or `params.fl`: a slot; or `params.system`
++ `params.ems`: a controller system) shows one P3 across the systems it lives in. Read-only.
+
+- **Omega Star**: the serial and its part, `GET /ems-links?serial_id=`, `/commissionings?serial_id=`,
+  `/installed-assets?serial_id=&current=true`, `/provisionings?serial_id=` (site, slot), the site's
+  functional locations and the slot's connections (its cables).
+- **Which controller**: the active EMS link, else the provisioning's `ems_system_id`, else the
+  naming convention `p3-<serial in lower case>` looked up in each reachable site EMS's
+  `/systems/status`. The page says which it used, and says so when the link points at a site this
+  window doesn't reach (the desktop app reaches the one site EMS in Settings › Connections; the dev
+  proxy reaches every loopback controller).
+- **Live** (every 4 s while the tab is shown and the window visible): `/systems/status`,
+  `/systems/{id}/metrics`, `/systems/{id}/diagnostics`, `/site/power-flow` (policy headline,
+  blockedReason, this unit's attribution) and `/commands?system_id=`. `model.ts` turns them into one
+  state sentence ("Online · running · making 4.2 kW · battery 63 % · 4 of 4 hives tracking the sun";
+  "Online · initializing · waiting to start: nothing has commanded it yet"; "Offline since 18:40 (no
+  data from the controller)"), tiles (PCU, output, storage, each `HiveNN_*` hive, controller, plant
+  sensors) whose raw signals open in a table with readable labels, and power and battery sparklines
+  kept in memory for about six minutes.
+- **Words** come from the PLC's enums in `catalog/nebula_v1.json`, copied from the site-controller's
+  `nebula_v1/plc_tags.json` (a test compares them when that file is on the machine): `machine_status`
+  (SystemStatus), `ModeActual` ("Charging thermal storage while generating, 17.7 kW") and
+  `ModeSubState`, each hive's `State`, and the engine's `PCU_Engine_ControlState` (diagnostics
+  telemetry; `/metrics` `engine_status` is never filled for nebula, so an absent state reads "engine
+  state not reported", never "off").
+- **Illustrative values**: the simulator leaves hive az/el/state, engine telemetry and alarms at 0;
+  the `exodyne-ems-day` driver writes them, derived from sim power, SOC and the sun. The hive and
+  engine tiles of a unit the driver drives say "illustrative (sim driver)": the units listed in its
+  `driver-state.json` (dev proxy), else, where that file can't be read, the units on
+  `site-exodyne-local`, the only site it drives.
+- **Log**, newest first, filterable by source, read again every 30 s: Omega Star (serial audit,
+  faults, scans, measurements, commissioning checklist), EMS (`/alarms?system_id=`, `/events` for this
+  system, `/logs?system_id=`), wiring (faults on the unit's slot from a wiring scenario), commands, and
+  the sim driver's journal (`/__dev/simlog`: each command it sent with its reason, and its scripted
+  misaims, trips and resets).
+  `/logs` needs a key with `can_view_logs`; without one the page says so.
+
+### The dev proxy (`app/devProxy.ts`, dev server only)
+
+`OMEGA_DEV_PROXY=1 npm run dev` mounts a middleware on the dev server: `/__dev/simlog?system_id=` and
+`/__dev/sim/state` (the exodyne-ems-day driver's `events.jsonl` and `driver-state.json`, read-only,
+from `OMEGA_DEV_SIM_DIR`, default `~/projects/exodyne/.scratch/ems-day`), `/__dev/status` (on, the
+Omegastar host, the reachable ems_site_ids; never a key), `/__dev/omegastar/*` → the loopback
+Omegastar's `/api/v1/*`, `/__dev/ems/<ems_site_id>/*` → that site EMS's `/api/v1/*`. It reads
+`~/.config/exodyne/*.env` (KEY=VALUE, never executed): Omegastar from the file whose `OMEGASTAR_URL`
+is `OMEGA_DEV_OMEGASTAR_URL` (default http://127.0.0.1:8080), key `OMEGA_DEV_OMEGASTAR_KEY` (default
+`OMEGASTAR_KEY_ORB_OMEGASTAR`); a site EMS from each file with `EMS_SITE_URL`, `EMS_SITE_ID` and a read
+key (`EMS_SITE_API_KEY`, else a non-operator `*_API_KEY`). Loopback targets only; GETs only unless
+`OMEGA_DEV_PROXY_WRITES=1` (Omegastar only). `connect.ts` asks `/__dev/status` once before the app
+renders (`probeDevProxy`, only on the dev server and outside Tauri) and then routes calls through it;
+otherwise calls behave as before.
+
+### Wiring & cables (`app/src/pages/wiring/`)
+
+**`deploy.connections`** reads one site's cable runs once Settings › Connections has Omegastar's URL
+and key (`commission.mode` applies as for Inventory). It opens on the site of the newest run
+(`GET /api/v1/connections?limit=1`).
+
+| Reads (paged by `next_cursor`, 200 a page) | Used for |
+|---|---|
+| `GET /api/v1/sites` | the site picker |
+| `GET /api/v1/connections?site_id=` | the runs: from/to functional location and port, `cable_class`, `status`, `length_m`, `source_status`, `cable_part_id`, `scenario`, `route` (`simulated`, `spec_id`, `spec_pending`, `trench_codes`) |
+| `GET /api/v1/functional-locations?site_id=` | names, kinds and parents (the diagram's columns and folding) |
+| `GET /api/v1/sites/{id}/bom` | Cable to buy: connection lines (per cable part, or per class while the spec is open), then the site kit's released lines and slot counts, folded; a 404 (older server) hides it |
+
+- The page leads with one sentence (runs, units, length, how many are pulled, whether cable specs
+  are waiting on electrical design), one bar for planned → pulled → terminated → tested, and the
+  caveats once (simulated, scenario tags, where lengths come from).
+- The diagram (`graph.ts`, pure) puts places in columns by kind and names them first ("Unit C0 ·
+  Hive 2", "AC combiner"), the code under the name. It is bundled: a unit's hives, PCU and TES fold
+  into the unit and P3 units into their sub-block, with a count; a click opens one (params.open).
+  One line is drawn per pair of places and class, with a count badge when it carries several runs.
+  Plane tabs (All, Power, Network, Control, Ground) pick the runs; a site wired on more than two
+  planes opens on Power. Each class keeps one colour and one dash, light and dark.
+- The table is grouped by unit (else sub-block, else site-wide) and folded; a run shows only what
+  the header doesn't: a resolved cable part, a length that isn't illustrative, a status past planned.
+- A run without `cable_part_id` is "waiting on electrical design", never a part.
+- Demo mode (`demo.ts`) answers the same GETs from `fixtures/omegastar-local.json`, a capture of the
+  devbox server's two simulated sites (≤ 60 runs each), wearing a Demo badge.
+
 ## The sidebar's foot: the account row and the Spaces Manager
 
 The sidebar's body (`app/src/shell/Sidebar.tsx`), top to bottom: the field (⌘T), **pinned** rows
-(the space's Overview, then Slack, Gmail and Calendar as web tabs), **Bookmarks** (the space's own
+(the space's Overview, then whatever the person pinned; the catalog's `pinnedSites` is empty, and its `retiredPinnedSites` makes `session_reconcile` unpin the Slack, Gmail and Calendar tabs older builds seeded), **Bookmarks** (the space's own
 pages, then at least five live sites, seeded from `catalog/spaces.json`; drag to reorder, drop a tab
 to save it, right-click for the menu), the hairline, Copper's **New Tab** (opens the field) and
 **New Easel** rows, then **today's tabs** (trails nest). The foot of the sidebar has two parts. On top, the **account row**
@@ -359,7 +453,7 @@ to save it, right-click for the menu), the hairline, Copper's **New Tab** (opens
 (green live, amber offline, grey signed out) and their name, with email and sync state in the
 tooltip, and a menu (name/email/sync, Open Bingo profile, Account settings, Sign out of
 Omegastar). Signed out of Omegastar (the app gate normally prevents it) it shows Omegastar's own
-**Sign in with Exowatt**. The Settings gear sits at the row's far right. In row layout the same
+**Sign in with Google**. The Settings gear sits at the row's far right. In row layout the same
 person and dot are the top bar's account pill, which opens the same menu.
 Below it, the **Spaces Manager** (`.spaces-manager`): the active space's title — just the title,
 wrapping rather than cut short, no lifecycle number and no icon — above the space chips (the chips

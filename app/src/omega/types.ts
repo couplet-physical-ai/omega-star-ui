@@ -115,8 +115,10 @@ export interface Catalog {
   spaces: CatalogSpace[];
   pages: CatalogPage[];
   apps: CatalogApp[];
-  /** Live sites pinned in every catalog space after its pinned pages (Slack, Gmail, Calendar). */
+  /** Live sites pinned in every catalog space after its pinned pages (none today). */
   pinnedSites: CatalogBookmark[];
+  /** URLs of web tabs an earlier build pinned from `pinnedSites` (Slack, Gmail, Calendar); session_reconcile unpins them. */
+  retiredPinnedSites: string[];
 }
 
 // Op arguments (Tauri command name → args). Names match the MCP tools minus "omega_".

@@ -138,15 +138,43 @@ const pageKey = (p: PageRef) => {
 };
 
 /**
+ * Drop the pinned sites the catalog has retired (`retiredPinnedSites`, exact URLs) from every
+ * space: a build that once seeded them into every space (Slack, Gmail, Calendar) no longer
+ * wants them. Only pinned web tabs on a retired URL go; anything else the person pinned or
+ * opened stays. A site the catalog pins again is never dropped.
+ */
+function retirePinnedSites(catalog: Catalog, s: Session) {
+  const live = new Set(catalog.pinnedSites.map((e) => e.params?.url));
+  const retired = new Set(catalog.retiredPinnedSites.filter((u) => !live.has(u)));
+  if (retired.size === 0) return;
+  const isRetired = (t: Tab | undefined) => t?.page.kind === "web" && retired.has(String(t.page.params?.url ?? ""));
+  for (const sp of s.spaces) {
+    for (const id of [...sp.pinned]) {
+      const tab = s.tabsById[id];
+      if (!tab || !isRetired(tab)) continue;
+      const index = sp.pinned.indexOf(id);
+      sp.pinned.splice(index, 1);
+      delete s.tabsById[id];
+      for (const t of Object.values(s.tabsById)) if (t.parent === id) t.parent = tab.parent;
+      if (sp.activeTab === id) sp.activeTab = neighbour(sp, true, index);
+      fixSplit(sp);
+    }
+  }
+  s.closed = s.closed.filter((c) => !(c.pinned && isRetired(c.tab)));
+}
+
+/**
  * session_reconcile's work: the catalog is the source of spaces. A catalog space the session
  * lacks is added where the catalog puts it (its pinned pages, the sites pinned everywhere, its
  * bookmarks); spaces no longer in the catalog are folded into the first space (their tabs as
- * today's tabs, their bookmarks after its own) rather than lost; `seed` names catalog spaces
+ * today's tabs, their bookmarks after its own) rather than lost; pinned sites the catalog has
+ * retired are removed first; `seed` names catalog spaces
  * whose bookmarks and pinned sites must be (re)seeded (a session a build before bookmarks
  * wrote: the store passes the spaces whose JSON had no `bookmarks` key). Names, colours, tabs
  * and the active tab of a space the person has are kept.
  */
 function reconcile(catalog: Catalog, s: Session, seed: string[]) {
+  retirePinnedSites(catalog, s);
   const byId = new Map(s.spaces.map((sp) => [sp.id, sp]));
   const spaces: Space[] = catalog.spaces.map((cs) => {
     const have = byId.get(cs.id);

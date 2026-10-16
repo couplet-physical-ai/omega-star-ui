@@ -3,7 +3,7 @@
 // their name; email and sync state in the tooltip), on the far right the Settings gear. Clicking
 // the person opens a small menu: who, Open Bingo profile, Account settings, Sign out (Omegastar).
 // Signed out of Omegastar (the app gate normally prevents it), the left is Omegastar's own
-// "Sign in with Exowatt". There is no other sign-in: Bingo (the picture, the profile link)
+// "Sign in with Google". There is no other sign-in: Bingo (the picture, the profile link)
 // connects from that one on its own, in Rust (crates/omega-account, Account::follow), with no
 // window; see ./identity.ts.
 
@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react";
 import { isDesktop } from "../../omega";
-import { asset } from "../../omega/platform";
+import { GoogleG } from "../SignInCard";
 import { data } from "../../omega/data";
 import { openInWindow } from "../../pages/embed/embed";
 import { openAccountSettings, SIGN_OUT_CONFIRM, syncLabel, syncTone } from "../osFormat";
@@ -124,7 +124,7 @@ export function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(
   );
 }
 
-/** Omegastar's own sign-in, compact: desktop opens the browser for Exowatt SSO, the web build its login page. */
+/** Omegastar's own sign-in, compact: desktop opens Google sign-in in the default browser, the web build its login page. */
 function SignInButton() {
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,18 +138,18 @@ function SignInButton() {
     setError(null);
     void data
       .signIn()
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e) => (e as { code?: string })?.code !== "cancelled" && setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setWaiting(false));
   };
   return (
     <button
       type="button"
       className="account-signin"
-      title={error ?? (waiting ? "Waiting for your browser… (click to cancel)" : "Sign in to Omegastar with your @exowatt.com Google account")}
+      title={error ?? (waiting ? "Finish in your browser… (click to cancel)" : "Sign in to Omegastar with your @exowatt.com Google account")}
       onClick={go}
     >
-      <img src={asset("/brand/mark-192.png")} alt="" width={16} height={16} draggable={false} />
-      <span>{waiting ? "Waiting for your browser…" : "Sign in with Exowatt"}</span>
+      <GoogleG />
+      <span>{waiting ? "Finish in your browser…" : "Sign in with Google"}</span>
     </button>
   );
 }

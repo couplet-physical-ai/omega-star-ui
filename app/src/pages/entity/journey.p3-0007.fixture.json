@@ -1,0 +1,3716 @@
+{
+ "serial_id": "01a05bfb-7000-761c-b919-7583ceba3358",
+ "serial_no": "P3-SIM-0007",
+ "part_number": "X04R1-SIM-P3",
+ "part_name": "P3 unit (simulated line)",
+ "status": "operating",
+ "journey_status": "operating",
+ "status_since": "2026-10-15T21:44:31.327635Z",
+ "classification": "simulated",
+ "in_transit": null,
+ "stages": [
+  {
+   "key": "received",
+   "label": "Raw parts received & scanned",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:00:23.090Z",
+   "detail": "6 lots received \u00b7 6 scans"
+  },
+  {
+   "key": "subassemblies",
+   "label": "Sub-assemblies built",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:10:09.722Z",
+   "detail": "3 sub-assemblies \u00b7 17 steps \u00b7 by AMR (sub-assembly ferry), Technician A, Technician B, Technician C"
+  },
+  {
+   "key": "black_box",
+   "label": "Black box built",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:10:44.845Z",
+   "detail": "1 black box \u00b7 7 steps \u00b7 by Bridge gantry, Technician A, Technician B"
+  },
+  {
+   "key": "final_assembly",
+   "label": "P3 final assembly + lens panels",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:12:27.662Z",
+   "detail": "black box + 3 lens panels \u00b7 tested"
+  },
+  {
+   "key": "shipped",
+   "label": "Loaded & shipped",
+   "section": "manufacturing",
+   "state": "done",
+   "at": "2026-09-01T08:13:22.828Z",
+   "detail": "Outbound flatbed \u00b7 P3-SIM-0007:0107"
+  },
+  {
+   "key": "in_transit",
+   "label": "In transit",
+   "section": "deployment",
+   "state": "done",
+   "at": "2026-09-01T08:13:22.828Z",
+   "detail": "departed the factory"
+  },
+  {
+   "key": "in_deployment",
+   "label": "In deployment",
+   "section": "deployment",
+   "state": "done",
+   "at": "2026-09-15T09:38:36Z",
+   "detail": ""
+  },
+  {
+   "key": "installed",
+   "label": "Installed \u00b7 in use",
+   "section": "deployment",
+   "state": "done",
+   "at": "2026-09-15T10:52:48Z",
+   "detail": "at SITE-SIM-MIDEAST-01/B00-R0-C7"
+  },
+  {
+   "key": "operating",
+   "label": "Operating",
+   "section": "deployment",
+   "state": "current",
+   "at": "2026-10-15T21:44:31.327635Z",
+   "detail": ""
+  }
+ ],
+ "units": [
+  {
+   "depth": 0,
+   "serial_id": "01a05bfb-7000-761c-b919-7583ceba3358",
+   "serial_no": "P3-SIM-0007",
+   "part_number": "X04R1-SIM-P3",
+   "part_name": "P3 unit (simulated line)",
+   "status": "operating",
+   "role": "p3",
+   "parent_serial_no": null,
+   "position": null,
+   "installed_at": null
+  },
+  {
+   "depth": 1,
+   "serial_id": "01a05bfb-7000-7ee8-8ca3-ccd1a8d91ef7",
+   "serial_no": "P3-SIM-0007-BB",
+   "part_number": "X04R1-SIM-P3-BB",
+   "part_name": "Black box (P3 core module)",
+   "status": "tested",
+   "role": "black_box",
+   "parent_serial_no": "P3-SIM-0007",
+   "position": "10",
+   "installed_at": "2026-09-01T08:10:44.845Z"
+  },
+  {
+   "depth": 1,
+   "serial_id": "01a05bfb-7000-78d3-9e58-d44a3bb49ee9",
+   "serial_no": "P3-SIM-0007-LENS-1",
+   "part_number": "X04R1-SIM-P3-LENS",
+   "part_name": "Fresnel lens panel",
+   "status": "tested",
+   "role": "lens_panel",
+   "parent_serial_no": "P3-SIM-0007",
+   "position": "20",
+   "installed_at": "2026-09-01T08:11:20.261Z"
+  },
+  {
+   "depth": 1,
+   "serial_id": "01a05bfb-7000-7c5a-95df-49eab52f792e",
+   "serial_no": "P3-SIM-0007-LENS-2",
+   "part_number": "X04R1-SIM-P3-LENS",
+   "part_name": "Fresnel lens panel",
+   "status": "tested",
+   "role": "lens_panel",
+   "parent_serial_no": "P3-SIM-0007",
+   "position": "20",
+   "installed_at": "2026-09-01T08:11:55.257Z"
+  },
+  {
+   "depth": 1,
+   "serial_id": "01a05bfb-7000-79dd-a0c9-b3bd8207e6a3",
+   "serial_no": "P3-SIM-0007-LENS-3",
+   "part_number": "X04R1-SIM-P3-LENS",
+   "part_name": "Fresnel lens panel",
+   "status": "tested",
+   "role": "lens_panel",
+   "parent_serial_no": "P3-SIM-0007",
+   "position": "20",
+   "installed_at": "2026-09-01T08:12:27.662Z"
+  },
+  {
+   "depth": 2,
+   "serial_id": "01a05bfb-7000-716a-9e2b-5bd39bb7cf02",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "part_number": "X04R1-SIM-SA-HARNESS",
+   "part_name": "Harness + manifold sub-assembly",
+   "status": "built",
+   "role": "subassembly",
+   "parent_serial_no": "P3-SIM-0007-BB",
+   "position": "30",
+   "installed_at": "2026-09-01T08:08:50.165Z"
+  },
+  {
+   "depth": 2,
+   "serial_id": "01a05bfb-7000-7b06-9811-b623011adbaf",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "part_number": "X04R1-SIM-SA-PCU",
+   "part_name": "PCU power-stage sub-assembly",
+   "status": "built",
+   "role": "subassembly",
+   "parent_serial_no": "P3-SIM-0007-BB",
+   "position": "10",
+   "installed_at": "2026-09-01T08:10:09.722Z"
+  },
+  {
+   "depth": 2,
+   "serial_id": "01a05bfb-7000-76c3-9ec2-492074932c83",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "part_number": "X04R1-SIM-SA-TESS",
+   "part_name": "TESS thermal-core sub-assembly",
+   "status": "built",
+   "role": "subassembly",
+   "parent_serial_no": "P3-SIM-0007-BB",
+   "position": "20",
+   "installed_at": "2026-09-01T08:09:34.229Z"
+  }
+ ],
+ "steps": [
+  {
+   "step_id": "01a05bfc-1e8e-7299-9f84-5fda08f66eeb",
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/inbound",
+   "station": "X04R1-MFG-SIM-ST-INBOUND",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:00:00Z",
+   "occurred_at": "2026-09-01T08:00:44.686Z",
+   "duration_s": 44.686,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Inbound parts truck",
+     "kind": "vehicle",
+     "seconds": 30.1,
+     "started_at": "2026-09-01T08:00:17.586Z",
+     "ended_at": "2026-09-01T08:00:47.686Z"
+    },
+    {
+     "name": "Telescopic conveyor",
+     "kind": "equipment",
+     "seconds": 29.808,
+     "started_at": "2026-09-01T08:00:23.086Z",
+     "ended_at": "2026-09-01T08:00:52.894Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05bfc-8e71-7bdf-bb20-31b59c7309f6",
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/rfid",
+   "station": "X04R1-MFG-SIM-ST-RFID",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:00:36.228Z",
+   "occurred_at": "2026-09-01T08:01:13.329Z",
+   "duration_s": 37.101,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "DEXI-5 drone (RFID)",
+     "kind": "robot",
+     "seconds": 34.401,
+     "started_at": "2026-09-01T08:00:37.728Z",
+     "ended_at": "2026-09-01T08:01:12.129Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c01-1ee9-7fcd-b1bd-fb1173a84b13",
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/putaway",
+   "station": "X04R1-MFG-SIM-ST-PUTAWAY",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:00:45.628Z",
+   "occurred_at": "2026-09-01T08:06:12.457Z",
+   "duration_s": 326.829,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Go2 dog (small/light Lower-shelf cases)",
+     "kind": "robot",
+     "seconds": 82.951,
+     "started_at": "2026-09-01T08:00:53.128Z",
+     "ended_at": "2026-09-01T08:02:16.079Z"
+    },
+    {
+     "name": "DEXI-5 drone (RFID)",
+     "kind": "robot",
+     "seconds": 11.476,
+     "started_at": "2026-09-01T08:01:12.129Z",
+     "ended_at": "2026-09-01T08:01:23.605Z"
+    },
+    {
+     "name": "Forklift (Upper-shelf inventory)",
+     "kind": "vehicle",
+     "seconds": 219.24,
+     "started_at": "2026-09-01T08:02:33.217Z",
+     "ended_at": "2026-09-01T08:06:12.457Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c02-f4f2-7ae7-a750-b4ba3fadf125",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "step_code": "build/sa-harness/1",
+   "station": "X04R1-MFG-SIM-BENCH-3",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_c",
+   "started_at": "2026-09-01T08:08:09.786Z",
+   "occurred_at": "2026-09-01T08:08:12.786Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician C",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:09.786Z",
+     "ended_at": "2026-09-01T08:08:12.786Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-00aa-7c8f-8e43-6bbce7c57f01",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "step_code": "build/sa-harness/2",
+   "station": "X04R1-MFG-SIM-BENCH-3",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_c",
+   "started_at": "2026-09-01T08:08:12.786Z",
+   "occurred_at": "2026-09-01T08:08:15.786Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician C",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:12.786Z",
+     "ended_at": "2026-09-01T08:08:15.786Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-0c62-7b00-a883-392d268d4fd6",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "step_code": "build/sa-harness/3",
+   "station": "X04R1-MFG-SIM-BENCH-3",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_c",
+   "started_at": "2026-09-01T08:08:15.786Z",
+   "occurred_at": "2026-09-01T08:08:18.786Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician C",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:15.786Z",
+     "ended_at": "2026-09-01T08:08:18.786Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-181a-7544-814a-35bc6d9bbdf6",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "step_code": "build/sa-harness/4",
+   "station": "X04R1-MFG-SIM-BENCH-3",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_c",
+   "started_at": "2026-09-01T08:08:18.786Z",
+   "occurred_at": "2026-09-01T08:08:21.786Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician C",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:18.786Z",
+     "ended_at": "2026-09-01T08:08:21.786Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-1a72-7291-bef6-5f5f5b21adc1",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "step_code": "build/sa-tess/1",
+   "station": "X04R1-MFG-SIM-BENCH-2",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_b",
+   "started_at": "2026-09-01T08:08:19.386Z",
+   "occurred_at": "2026-09-01T08:08:22.386Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:19.386Z",
+     "ended_at": "2026-09-01T08:08:22.386Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-262a-70f3-a038-774886fb9847",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "step_code": "build/sa-tess/2",
+   "station": "X04R1-MFG-SIM-BENCH-2",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_b",
+   "started_at": "2026-09-01T08:08:22.386Z",
+   "occurred_at": "2026-09-01T08:08:25.386Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:22.386Z",
+     "ended_at": "2026-09-01T08:08:25.386Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-31e2-7ea7-b5ba-2712fdd83f47",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "step_code": "build/sa-tess/3",
+   "station": "X04R1-MFG-SIM-BENCH-2",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_b",
+   "started_at": "2026-09-01T08:08:25.386Z",
+   "occurred_at": "2026-09-01T08:08:28.386Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:25.386Z",
+     "ended_at": "2026-09-01T08:08:28.386Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-3d9a-71f2-81f4-00e27217b0f2",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "step_code": "build/sa-tess/4",
+   "station": "X04R1-MFG-SIM-BENCH-2",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_b",
+   "started_at": "2026-09-01T08:08:28.386Z",
+   "occurred_at": "2026-09-01T08:08:31.386Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:28.386Z",
+     "ended_at": "2026-09-01T08:08:31.386Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-4952-77c6-aa8c-446c54183eac",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "step_code": "build/sa-tess/5",
+   "station": "X04R1-MFG-SIM-BENCH-2",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_b",
+   "started_at": "2026-09-01T08:08:31.386Z",
+   "occurred_at": "2026-09-01T08:08:34.386Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:31.386Z",
+     "ended_at": "2026-09-01T08:08:34.386Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-8159-792d-8d87-8306c9fcdcb5",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "step_code": "build/sa-pcu/1",
+   "station": "X04R1-MFG-SIM-BENCH-1",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_a",
+   "started_at": "2026-09-01T08:08:45.729Z",
+   "occurred_at": "2026-09-01T08:08:48.729Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:45.729Z",
+     "ended_at": "2026-09-01T08:08:48.729Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-86f5-749c-aa61-66617c9c2276",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "step_code": "install/sa-harness",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "amr",
+   "started_at": "2026-09-01T08:08:24.786Z",
+   "occurred_at": "2026-09-01T08:08:50.165Z",
+   "duration_s": 25.379,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "AMR (sub-assembly ferry)",
+     "kind": "robot",
+     "seconds": 25.379,
+     "started_at": "2026-09-01T08:08:24.786Z",
+     "ended_at": "2026-09-01T08:08:50.165Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-8d11-74a2-90e0-e1cf5edd96ce",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "step_code": "build/sa-pcu/2",
+   "station": "X04R1-MFG-SIM-BENCH-1",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_a",
+   "started_at": "2026-09-01T08:08:48.729Z",
+   "occurred_at": "2026-09-01T08:08:51.729Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:48.729Z",
+     "ended_at": "2026-09-01T08:08:51.729Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-98c9-7758-91b4-7cfb023031ca",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "step_code": "build/sa-pcu/3",
+   "station": "X04R1-MFG-SIM-BENCH-1",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_a",
+   "started_at": "2026-09-01T08:08:51.729Z",
+   "occurred_at": "2026-09-01T08:08:54.729Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:51.729Z",
+     "ended_at": "2026-09-01T08:08:54.729Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-a481-78ef-a6e9-79fa4de4a51a",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "step_code": "build/sa-pcu/4",
+   "station": "X04R1-MFG-SIM-BENCH-1",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_a",
+   "started_at": "2026-09-01T08:08:54.729Z",
+   "occurred_at": "2026-09-01T08:08:57.729Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:54.729Z",
+     "ended_at": "2026-09-01T08:08:57.729Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-b039-7ef1-a81f-8fde249831b7",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "step_code": "build/sa-pcu/5",
+   "station": "X04R1-MFG-SIM-BENCH-1",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "tech_a",
+   "started_at": "2026-09-01T08:08:57.729Z",
+   "occurred_at": "2026-09-01T08:09:00.729Z",
+   "duration_s": 3.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 3.0,
+     "started_at": "2026-09-01T08:08:57.729Z",
+     "ended_at": "2026-09-01T08:09:00.729Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c03-b22d-7360-ab16-73ba5b847563",
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/subassembly",
+   "station": "X04R1-MFG-SIM-ST-SUBASSY",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:06:12.957Z",
+   "occurred_at": "2026-09-01T08:09:01.229Z",
+   "duration_s": 168.272,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician C",
+     "kind": "technician",
+     "seconds": 100.484,
+     "started_at": "2026-09-01T08:06:41.802Z",
+     "ended_at": "2026-09-01T08:08:22.286Z"
+    },
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 112.31,
+     "started_at": "2026-09-01T08:06:42.576Z",
+     "ended_at": "2026-09-01T08:08:34.886Z"
+    },
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 131.254,
+     "started_at": "2026-09-01T08:06:49.975Z",
+     "ended_at": "2026-09-01T08:09:01.229Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-3315-70e5-a2f4-6b7e05f3a821",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "step_code": "install/sa-tess",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "amr",
+   "started_at": "2026-09-01T08:09:11.422Z",
+   "occurred_at": "2026-09-01T08:09:34.229Z",
+   "duration_s": 22.807,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "AMR (sub-assembly ferry)",
+     "kind": "robot",
+     "seconds": 22.807,
+     "started_at": "2026-09-01T08:09:11.422Z",
+     "ended_at": "2026-09-01T08:09:34.229Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-bdba-74e1-8529-805dc3aff077",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "step_code": "install/sa-pcu",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "amr",
+   "started_at": "2026-09-01T08:09:51.201Z",
+   "occurred_at": "2026-09-01T08:10:09.722Z",
+   "duration_s": 18.521,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "AMR (sub-assembly ferry)",
+     "kind": "robot",
+     "seconds": 18.521,
+     "started_at": "2026-09-01T08:09:51.201Z",
+     "ended_at": "2026-09-01T08:10:09.722Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-c9d6-7f73-8f0b-c4d12435db00",
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "build/blackbox/1",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:10:10.422Z",
+   "occurred_at": "2026-09-01T08:10:12.822Z",
+   "duration_s": 2.4,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:10.422Z",
+     "ended_at": "2026-09-01T08:10:12.822Z"
+    },
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:10.422Z",
+     "ended_at": "2026-09-01T08:10:12.822Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-d336-7baf-b84b-afbd233b8892",
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "build/blackbox/2",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:10:12.822Z",
+   "occurred_at": "2026-09-01T08:10:15.222Z",
+   "duration_s": 2.4,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:12.822Z",
+     "ended_at": "2026-09-01T08:10:15.222Z"
+    },
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:12.822Z",
+     "ended_at": "2026-09-01T08:10:15.222Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-dc96-75f7-affd-df9eb64f7565",
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "build/blackbox/3",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:10:15.222Z",
+   "occurred_at": "2026-09-01T08:10:17.622Z",
+   "duration_s": 2.4,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:15.222Z",
+     "ended_at": "2026-09-01T08:10:17.622Z"
+    },
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:15.222Z",
+     "ended_at": "2026-09-01T08:10:17.622Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-e5f6-76e2-872a-ebdaaf8b802a",
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "build/blackbox/4",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:10:17.622Z",
+   "occurred_at": "2026-09-01T08:10:20.022Z",
+   "duration_s": 2.4,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:17.622Z",
+     "ended_at": "2026-09-01T08:10:20.022Z"
+    },
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:17.622Z",
+     "ended_at": "2026-09-01T08:10:20.022Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-ef56-7418-aee9-658a6ce7951f",
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "build/blackbox/5",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:10:20.022Z",
+   "occurred_at": "2026-09-01T08:10:22.422Z",
+   "duration_s": 2.4,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:20.022Z",
+     "ended_at": "2026-09-01T08:10:22.422Z"
+    },
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 2.4,
+     "started_at": "2026-09-01T08:10:20.022Z",
+     "ended_at": "2026-09-01T08:10:22.422Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-f33e-75a3-963d-06a55a3712b3",
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/blackbox",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:08:22.286Z",
+   "occurred_at": "2026-09-01T08:10:23.422Z",
+   "duration_s": 121.136,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "AMR (sub-assembly ferry)",
+     "kind": "robot",
+     "seconds": 104.936,
+     "started_at": "2026-09-01T08:08:24.786Z",
+     "ended_at": "2026-09-01T08:10:09.722Z"
+    },
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 13.0,
+     "started_at": "2026-09-01T08:10:10.422Z",
+     "ended_at": "2026-09-01T08:10:23.422Z"
+    },
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 13.0,
+     "started_at": "2026-09-01T08:10:10.422Z",
+     "ended_at": "2026-09-01T08:10:23.422Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c04-f33e-7de7-8bdd-814351b8eac0",
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "test/blackbox/inspect",
+   "station": "X04R1-MFG-SIM-ST-BLACKBOX",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:10:22.422Z",
+   "occurred_at": "2026-09-01T08:10:23.422Z",
+   "duration_s": 1.0,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Technician A",
+     "kind": "technician",
+     "seconds": 1.0,
+     "started_at": "2026-09-01T08:10:22.422Z",
+     "ended_at": "2026-09-01T08:10:23.422Z"
+    },
+    {
+     "name": "Technician B",
+     "kind": "technician",
+     "seconds": 1.0,
+     "started_at": "2026-09-01T08:10:22.422Z",
+     "ended_at": "2026-09-01T08:10:23.422Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c05-46ed-704e-8b42-50f28588c92a",
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "install/bb",
+   "station": "X04R1-MFG-SIM-ST-P3-FINAL",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "gantry_hook",
+   "started_at": "2026-09-01T08:10:26.541Z",
+   "occurred_at": "2026-09-01T08:10:44.845Z",
+   "duration_s": 18.304,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Bridge gantry",
+     "kind": "equipment",
+     "seconds": 18.304,
+     "started_at": "2026-09-01T08:10:26.541Z",
+     "ended_at": "2026-09-01T08:10:44.845Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c05-d145-7c8f-9c1b-79ac3061991f",
+   "serial_no": "P3-SIM-0007-LENS-1",
+   "step_code": "install/lens-1",
+   "station": "X04R1-MFG-SIM-ST-P3-FINAL",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "gantry_hook",
+   "started_at": "2026-09-01T08:10:44.845Z",
+   "occurred_at": "2026-09-01T08:11:20.261Z",
+   "duration_s": 35.416,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Bridge gantry",
+     "kind": "equipment",
+     "seconds": 35.416,
+     "started_at": "2026-09-01T08:10:44.845Z",
+     "ended_at": "2026-09-01T08:11:20.261Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c06-59f9-7218-a61f-80394b1c5569",
+   "serial_no": "P3-SIM-0007-LENS-2",
+   "step_code": "install/lens-2",
+   "station": "X04R1-MFG-SIM-ST-P3-FINAL",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "gantry_hook",
+   "started_at": "2026-09-01T08:11:20.261Z",
+   "occurred_at": "2026-09-01T08:11:55.257Z",
+   "duration_s": 34.996,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Bridge gantry",
+     "kind": "equipment",
+     "seconds": 34.996,
+     "started_at": "2026-09-01T08:11:20.261Z",
+     "ended_at": "2026-09-01T08:11:55.257Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c06-d88e-7ae5-b709-f2b1404aaf72",
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/p3",
+   "station": "X04R1-MFG-SIM-ST-P3-FINAL",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:10:23.422Z",
+   "occurred_at": "2026-09-01T08:12:27.662Z",
+   "duration_s": 124.24,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Bridge gantry",
+     "kind": "equipment",
+     "seconds": 121.121,
+     "started_at": "2026-09-01T08:10:26.541Z",
+     "ended_at": "2026-09-01T08:12:27.662Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c06-d88e-7fa8-bd6b-f9ab7eb3c06b",
+   "serial_no": "P3-SIM-0007-LENS-3",
+   "step_code": "install/lens-3",
+   "station": "X04R1-MFG-SIM-ST-P3-FINAL",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "gantry_hook",
+   "started_at": "2026-09-01T08:11:55.257Z",
+   "occurred_at": "2026-09-01T08:12:27.662Z",
+   "duration_s": 32.405,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Bridge gantry",
+     "kind": "equipment",
+     "seconds": 32.405,
+     "started_at": "2026-09-01T08:11:55.257Z",
+     "ended_at": "2026-09-01T08:12:27.662Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c06-de6a-7331-910e-3c1aad297ecd",
+   "serial_no": "P3-SIM-0007",
+   "step_code": "test/p3/qa",
+   "station": "X04R1-MFG-SIM-ST-P3-FINAL",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:12:27.662Z",
+   "occurred_at": "2026-09-01T08:12:29.162Z",
+   "duration_s": 1.5,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "Bridge gantry",
+     "kind": "equipment",
+     "seconds": 1.5,
+     "started_at": "2026-09-01T08:12:27.662Z",
+     "ended_at": "2026-09-01T08:12:29.162Z"
+    }
+   ]
+  },
+  {
+   "step_id": "01a05c07-f897-7d29-a34e-f561a3ccd23f",
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/ship",
+   "station": "X04R1-MFG-SIM-ST-SHIP",
+   "result": "pass",
+   "performed_by": "is-manufacturing-sim",
+   "actor": "line",
+   "started_at": "2026-09-01T08:12:27.662Z",
+   "occurred_at": "2026-09-01T08:13:41.399Z",
+   "duration_s": 73.737,
+   "skill": null,
+   "tool": null,
+   "crew": [
+    {
+     "name": "P3 transfer robots",
+     "kind": "robot",
+     "seconds": 64.662,
+     "started_at": "2026-09-01T08:12:29.162Z",
+     "ended_at": "2026-09-01T08:13:33.824Z"
+    },
+    {
+     "name": "Outdoor loading crane",
+     "kind": "equipment",
+     "seconds": 12.835,
+     "started_at": "2026-09-01T08:13:04.993Z",
+     "ended_at": "2026-09-01T08:13:17.828Z"
+    },
+    {
+     "name": "Outbound flatbed",
+     "kind": "vehicle",
+     "seconds": 8.6,
+     "started_at": "2026-09-01T08:13:14.228Z",
+     "ended_at": "2026-09-01T08:13:22.828Z"
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "lot_id": "01a05bfb-7000-7ddd-82be-23dd633c8fad",
+   "lot_code": "X04R1-E280-6894-0007-00A1",
+   "part_number": "X04R1-SIM-HARNESS",
+   "part_name": "Wiring harness",
+   "supplier": "simulated inbound truck",
+   "received_at": "2026-09-01T08:00:37.490Z",
+   "scans": 1,
+   "first_scan_at": "2026-09-01T08:01:06.830Z",
+   "last_scan_at": "2026-09-01T08:01:06.830Z",
+   "last_scan_location": "X04R1-MFG-SIM-RECV-STOP-2",
+   "consumed_into": "P3-SIM-0007-SA-HARNESS",
+   "consumed_at": "2026-09-01T08:08:10.590Z"
+  },
+  {
+   "lot_id": "01a05bfb-7000-7157-9516-ffcc24b9c9ab",
+   "lot_code": "X04R1-E280-6894-0007-00A5",
+   "part_number": "X04R1-SIM-FLUID-KIT",
+   "part_name": "Manifold + fittings",
+   "supplier": "simulated inbound truck",
+   "received_at": "2026-09-01T08:00:23.090Z",
+   "scans": 1,
+   "first_scan_at": "2026-09-01T08:00:45.630Z",
+   "last_scan_at": "2026-09-01T08:00:45.630Z",
+   "last_scan_location": "X04R1-MFG-SIM-RECV-STOP-6",
+   "consumed_into": "P3-SIM-0007-SA-HARNESS",
+   "consumed_at": "2026-09-01T08:08:11.390Z"
+  },
+  {
+   "lot_id": "01a05bfb-7000-7fd5-8352-747ec895ed1b",
+   "lot_code": "X04R1-E280-6894-0007-00A2",
+   "part_number": "X04R1-SIM-TESS-KIT",
+   "part_name": "TESS thermal-core kit",
+   "supplier": "simulated inbound truck",
+   "received_at": "2026-09-01T08:00:33.890Z",
+   "scans": 1,
+   "first_scan_at": "2026-09-01T08:01:01.530Z",
+   "last_scan_at": "2026-09-01T08:01:01.530Z",
+   "last_scan_location": "X04R1-MFG-SIM-RECV-STOP-3",
+   "consumed_into": "P3-SIM-0007-SA-TESS",
+   "consumed_at": "2026-09-01T08:08:20.190Z"
+  },
+  {
+   "lot_id": "01a05bfb-7000-7098-a5ea-4e006134aa4a",
+   "lot_code": "X04R1-E280-6894-0007-00A4",
+   "part_number": "X04R1-SIM-FRAME-KIT",
+   "part_name": "Frame + brackets",
+   "supplier": "simulated inbound truck",
+   "received_at": "2026-09-01T08:00:26.690Z",
+   "scans": 1,
+   "first_scan_at": "2026-09-01T08:00:50.930Z",
+   "last_scan_at": "2026-09-01T08:00:50.930Z",
+   "last_scan_location": "X04R1-MFG-SIM-RECV-STOP-5",
+   "consumed_into": "P3-SIM-0007-SA-TESS",
+   "consumed_at": "2026-09-01T08:08:20.990Z"
+  },
+  {
+   "lot_id": "01a05bfb-7000-7409-87e7-04aa89e28690",
+   "lot_code": "X04R1-E280-6894-0007-00A0",
+   "part_number": "X04R1-SIM-PCU-KIT",
+   "part_name": "PCU power-stage kit",
+   "supplier": "simulated inbound truck",
+   "received_at": "2026-09-01T08:00:41.090Z",
+   "scans": 1,
+   "first_scan_at": "2026-09-01T08:01:12.130Z",
+   "last_scan_at": "2026-09-01T08:01:12.130Z",
+   "last_scan_location": "X04R1-MFG-SIM-RECV-STOP-1",
+   "consumed_into": "P3-SIM-0007-SA-PCU",
+   "consumed_at": "2026-09-01T08:08:46.530Z"
+  },
+  {
+   "lot_id": "01a05bfb-7000-71bd-af80-45e4282598f6",
+   "lot_code": "X04R1-E280-6894-0007-00A3",
+   "part_number": "X04R1-SIM-CONTROLS",
+   "part_name": "Controls + sensors",
+   "supplier": "simulated inbound truck",
+   "received_at": "2026-09-01T08:00:30.290Z",
+   "scans": 1,
+   "first_scan_at": "2026-09-01T08:00:56.230Z",
+   "last_scan_at": "2026-09-01T08:00:56.230Z",
+   "last_scan_location": "X04R1-MFG-SIM-RECV-STOP-4",
+   "consumed_into": "P3-SIM-0007-SA-PCU",
+   "consumed_at": "2026-09-01T08:08:47.330Z"
+  }
+ ],
+ "status_changes": [
+  {
+   "serial_no": "P3-SIM-0007",
+   "status": "in_build",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0004 at 2026-09-01T08:00:00.000Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:00:00Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-LENS-1",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0005 at 2026-09-01T08:00:00.000Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:00:00Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-LENS-2",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0006 at 2026-09-01T08:00:00.000Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:00:00Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-LENS-3",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0007 at 2026-09-01T08:00:00.000Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:00:00Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "status": "in_build",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0051 at 2026-09-01T08:08:10.590Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:08:10.590Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "status": "in_build",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0057 at 2026-09-01T08:08:20.190Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:08:20.190Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0059 at 2026-09-01T08:08:21.786Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:08:21.786Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0066 at 2026-09-01T08:08:34.386Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:08:34.386Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "status": "in_build",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0069 at 2026-09-01T08:08:46.530Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:08:46.530Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-BB",
+   "status": "in_build",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0072 at 2026-09-01T08:08:50.165Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:08:50.165Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0077 at 2026-09-01T08:09:00.729Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:09:00.729Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-BB",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0086 at 2026-09-01T08:10:22.422Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:10:22.422Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-BB",
+   "status": "tested",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0090 at 2026-09-01T08:10:23.422Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:10:23.422Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "status": "built",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0097 at 2026-09-01T08:12:27.662Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:12:27.662Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "status": "tested",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0102 at 2026-09-01T08:12:29.162Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:12:29.162Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-LENS-1",
+   "status": "tested",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0103 at 2026-09-01T08:12:29.162Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:12:29.162Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-LENS-2",
+   "status": "tested",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0104 at 2026-09-01T08:12:29.162Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:12:29.162Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-LENS-3",
+   "status": "tested",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0105 at 2026-09-01T08:12:29.162Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:12:29.162Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "status": "in_transit",
+   "note": "sim mideast-deployment-sim:P3-SIM-0007:0107: departed on Outbound flatbed (vehicle) at 2026-09-01T08:13:22.828Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:13:22.828Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "status": "shipped",
+   "note": "SIM-BOL-P3-SIM-0007 at 2026-09-01T09:38:36Z",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+   "at": "2026-09-01T09:38:36Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "status": "in_deployment",
+   "note": "arrived at SITE-SIM-MIDEAST-01 laydown (SIM-STAGE-P3-SIM-0007), simulated",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+   "at": "2026-09-15T09:38:36Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "status": "installed",
+   "note": null,
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+   "at": "2026-10-15T21:44:28.647949Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "status": "operating",
+   "note": "commissioning 01a14186-1f5a-7210-addb-de882ec56ac5 complete (QR-SCAN, GPS-FIX, EMS-ENROLL, EMS-ONLINE) at site-sim-mideast-01 (simulated)",
+   "by": "anthony.reyna@exowatt.com via commissioner-sim",
+   "at": "2026-10-15T21:44:31.327635Z"
+  }
+ ],
+ "moves": [
+  {
+   "kind": "ship",
+   "from": "X04R1-MFG-SIM-ST-SHIP",
+   "to": "Outbound flatbed (shipping, simulated) (X04R1-MFG-SIM-VEH-TRUCK-OUT)",
+   "to_kind": "vehicle",
+   "reference": "mideast-deployment-sim:P3-SIM-0007:0107 departs for deployment on Outbound flatbed (vehicle) (simulated)",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+   "at": "2026-09-01T08:13:22.828Z",
+   "valid_to": null
+  },
+  {
+   "kind": "ship",
+   "from": null,
+   "to": "Simulated freight to SITE-SIM-MIDEAST-01 (SIM-MIDEAST-FREIGHT)",
+   "to_kind": "vehicle",
+   "reference": "SIM-BOL-P3-SIM-0007",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+   "at": "2026-09-01T09:38:36Z",
+   "valid_to": null
+  },
+  {
+   "kind": "move",
+   "from": "SIM-MIDEAST-FREIGHT",
+   "to": "SITE-SIM-MIDEAST-01 laydown yard (simulated) (SIM-MIDEAST-01-LAYDOWN)",
+   "to_kind": "site",
+   "reference": "SIM-STAGE-P3-SIM-0007",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+   "at": "2026-09-15T09:38:36Z",
+   "valid_to": null
+  },
+  {
+   "kind": "site_install",
+   "from": null,
+   "to": "SITE-SIM-MIDEAST-01/B00-R0-C7",
+   "to_kind": "site",
+   "reference": "simulated install of P3-SIM-0007 at B00-R0-C7 (field_schedule modules/complete, plan t=112803926 us)",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+   "at": "2026-09-15T10:52:48Z",
+   "valid_to": null
+  }
+ ],
+ "bom": [
+  {
+   "level": 1,
+   "parent_serial_no": "P3-SIM-0007",
+   "parent_part_number": "X04R1-SIM-P3",
+   "find_number": "10",
+   "part_id": "01a05bfb-7000-75e5-8e11-c89a3a81dcd5",
+   "part_number": "X04R1-SIM-P3-BB",
+   "part_name": "Black box (P3 core module)",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "serial",
+     "id": "01a05bfb-7000-7ee8-8ca3-ccd1a8d91ef7",
+     "code": "P3-SIM-0007-BB",
+     "qty": 1.0,
+     "at": "2026-09-01T08:10:44.845Z",
+     "by": "Bridge gantry"
+    }
+   ]
+  },
+  {
+   "level": 1,
+   "parent_serial_no": "P3-SIM-0007",
+   "parent_part_number": "X04R1-SIM-P3",
+   "find_number": "20",
+   "part_id": "01a05bfb-7000-756a-b9c6-04d0e4c24daf",
+   "part_number": "X04R1-SIM-P3-LENS",
+   "part_name": "Fresnel lens panel",
+   "uom": "ea",
+   "qty_expected": 3.0,
+   "qty_filled": 3.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "serial",
+     "id": "01a05bfb-7000-78d3-9e58-d44a3bb49ee9",
+     "code": "P3-SIM-0007-LENS-1",
+     "qty": 1.0,
+     "at": "2026-09-01T08:11:20.261Z",
+     "by": "Bridge gantry"
+    },
+    {
+     "kind": "serial",
+     "id": "01a05bfb-7000-7c5a-95df-49eab52f792e",
+     "code": "P3-SIM-0007-LENS-2",
+     "qty": 1.0,
+     "at": "2026-09-01T08:11:55.257Z",
+     "by": "Bridge gantry"
+    },
+    {
+     "kind": "serial",
+     "id": "01a05bfb-7000-79dd-a0c9-b3bd8207e6a3",
+     "code": "P3-SIM-0007-LENS-3",
+     "qty": 1.0,
+     "at": "2026-09-01T08:12:27.662Z",
+     "by": "Bridge gantry"
+    }
+   ]
+  },
+  {
+   "level": 2,
+   "parent_serial_no": "P3-SIM-0007-BB",
+   "parent_part_number": "X04R1-SIM-P3-BB",
+   "find_number": "10",
+   "part_id": "01a05bfb-7000-7a91-a5fe-58df793b066c",
+   "part_number": "X04R1-SIM-SA-PCU",
+   "part_name": "PCU power-stage sub-assembly",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "serial",
+     "id": "01a05bfb-7000-7b06-9811-b623011adbaf",
+     "code": "P3-SIM-0007-SA-PCU",
+     "qty": 1.0,
+     "at": "2026-09-01T08:10:09.722Z",
+     "by": "AMR (sub-assembly ferry)"
+    }
+   ]
+  },
+  {
+   "level": 2,
+   "parent_serial_no": "P3-SIM-0007-BB",
+   "parent_part_number": "X04R1-SIM-P3-BB",
+   "find_number": "20",
+   "part_id": "01a05bfb-7000-71dc-af1a-c4f168de2ab2",
+   "part_number": "X04R1-SIM-SA-TESS",
+   "part_name": "TESS thermal-core sub-assembly",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "serial",
+     "id": "01a05bfb-7000-76c3-9ec2-492074932c83",
+     "code": "P3-SIM-0007-SA-TESS",
+     "qty": 1.0,
+     "at": "2026-09-01T08:09:34.229Z",
+     "by": "AMR (sub-assembly ferry)"
+    }
+   ]
+  },
+  {
+   "level": 2,
+   "parent_serial_no": "P3-SIM-0007-BB",
+   "parent_part_number": "X04R1-SIM-P3-BB",
+   "find_number": "30",
+   "part_id": "01a05bfb-7000-74b1-a87e-d54f2613383d",
+   "part_number": "X04R1-SIM-SA-HARNESS",
+   "part_name": "Harness + manifold sub-assembly",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "serial",
+     "id": "01a05bfb-7000-716a-9e2b-5bd39bb7cf02",
+     "code": "P3-SIM-0007-SA-HARNESS",
+     "qty": 1.0,
+     "at": "2026-09-01T08:08:50.165Z",
+     "by": "AMR (sub-assembly ferry)"
+    }
+   ]
+  },
+  {
+   "level": 3,
+   "parent_serial_no": "P3-SIM-0007-SA-HARNESS",
+   "parent_part_number": "X04R1-SIM-SA-HARNESS",
+   "find_number": "10",
+   "part_id": "01a05bfb-7000-72cb-9324-aec870260656",
+   "part_number": "X04R1-SIM-HARNESS",
+   "part_name": "Wiring harness",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "lot",
+     "id": "01a05bfb-7000-7ddd-82be-23dd633c8fad",
+     "code": "X04R1-E280-6894-0007-00A1",
+     "qty": 1.0,
+     "at": "2026-09-01T08:08:10.590Z",
+     "by": "Technician C"
+    }
+   ]
+  },
+  {
+   "level": 3,
+   "parent_serial_no": "P3-SIM-0007-SA-HARNESS",
+   "parent_part_number": "X04R1-SIM-SA-HARNESS",
+   "find_number": "20",
+   "part_id": "01a05bfb-7000-7de2-a85b-8b9927451ef0",
+   "part_number": "X04R1-SIM-FLUID-KIT",
+   "part_name": "Manifold + fittings",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "lot",
+     "id": "01a05bfb-7000-7157-9516-ffcc24b9c9ab",
+     "code": "X04R1-E280-6894-0007-00A5",
+     "qty": 1.0,
+     "at": "2026-09-01T08:08:11.390Z",
+     "by": "Technician C"
+    }
+   ]
+  },
+  {
+   "level": 3,
+   "parent_serial_no": "P3-SIM-0007-SA-PCU",
+   "parent_part_number": "X04R1-SIM-SA-PCU",
+   "find_number": "10",
+   "part_id": "01a05bfb-7000-7257-b311-d8fd7d062161",
+   "part_number": "X04R1-SIM-PCU-KIT",
+   "part_name": "PCU power-stage kit",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "lot",
+     "id": "01a05bfb-7000-7409-87e7-04aa89e28690",
+     "code": "X04R1-E280-6894-0007-00A0",
+     "qty": 1.0,
+     "at": "2026-09-01T08:08:46.530Z",
+     "by": "Technician A"
+    }
+   ]
+  },
+  {
+   "level": 3,
+   "parent_serial_no": "P3-SIM-0007-SA-PCU",
+   "parent_part_number": "X04R1-SIM-SA-PCU",
+   "find_number": "20",
+   "part_id": "01a05bfb-7000-7b44-82ea-cee60e562da5",
+   "part_number": "X04R1-SIM-CONTROLS",
+   "part_name": "Controls + sensors",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "lot",
+     "id": "01a05bfb-7000-71bd-af80-45e4282598f6",
+     "code": "X04R1-E280-6894-0007-00A3",
+     "qty": 1.0,
+     "at": "2026-09-01T08:08:47.330Z",
+     "by": "Technician A"
+    }
+   ]
+  },
+  {
+   "level": 3,
+   "parent_serial_no": "P3-SIM-0007-SA-TESS",
+   "parent_part_number": "X04R1-SIM-SA-TESS",
+   "find_number": "10",
+   "part_id": "01a05bfb-7000-7664-87e7-e63c32590f4e",
+   "part_number": "X04R1-SIM-TESS-KIT",
+   "part_name": "TESS thermal-core kit",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "lot",
+     "id": "01a05bfb-7000-7fd5-8352-747ec895ed1b",
+     "code": "X04R1-E280-6894-0007-00A2",
+     "qty": 1.0,
+     "at": "2026-09-01T08:08:20.190Z",
+     "by": "Technician B"
+    }
+   ]
+  },
+  {
+   "level": 3,
+   "parent_serial_no": "P3-SIM-0007-SA-TESS",
+   "parent_part_number": "X04R1-SIM-SA-TESS",
+   "find_number": "20",
+   "part_id": "01a05bfb-7000-7099-a765-ea3348459e1c",
+   "part_number": "X04R1-SIM-FRAME-KIT",
+   "part_name": "Frame + brackets",
+   "uom": "ea",
+   "qty_expected": 1.0,
+   "qty_filled": 1.0,
+   "state": "filled",
+   "fills": [
+    {
+     "kind": "lot",
+     "id": "01a05bfb-7000-7098-a5ea-4e006134aa4a",
+     "code": "X04R1-E280-6894-0007-00A4",
+     "qty": 1.0,
+     "at": "2026-09-01T08:08:20.990Z",
+     "by": "Technician B"
+    }
+   ]
+  }
+ ],
+ "people": [
+  {
+   "name": "Inbound parts truck",
+   "kind": "vehicle",
+   "steps": [
+    "station/inbound"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-INBOUND"
+   ],
+   "serials": [
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:00:17.586Z",
+   "last_at": "2026-09-01T08:00:47.686Z",
+   "total_s": 30.1
+  },
+  {
+   "name": "Telescopic conveyor",
+   "kind": "equipment",
+   "steps": [
+    "station/inbound"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-INBOUND"
+   ],
+   "serials": [
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:00:23.086Z",
+   "last_at": "2026-09-01T08:00:52.894Z",
+   "total_s": 29.808
+  },
+  {
+   "name": "DEXI-5 drone (RFID)",
+   "kind": "robot",
+   "steps": [
+    "station/rfid",
+    "station/putaway"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-RFID",
+    "X04R1-MFG-SIM-ST-PUTAWAY"
+   ],
+   "serials": [
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:00:37.728Z",
+   "last_at": "2026-09-01T08:01:23.605Z",
+   "total_s": 45.877
+  },
+  {
+   "name": "Go2 dog (small/light Lower-shelf cases)",
+   "kind": "robot",
+   "steps": [
+    "station/putaway"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-PUTAWAY"
+   ],
+   "serials": [
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:00:53.128Z",
+   "last_at": "2026-09-01T08:02:16.079Z",
+   "total_s": 82.951
+  },
+  {
+   "name": "Forklift (Upper-shelf inventory)",
+   "kind": "vehicle",
+   "steps": [
+    "station/putaway"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-PUTAWAY"
+   ],
+   "serials": [
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:02:33.217Z",
+   "last_at": "2026-09-01T08:06:12.457Z",
+   "total_s": 219.24
+  },
+  {
+   "name": "Technician C",
+   "kind": "technician",
+   "steps": [
+    "build/sa-harness/1",
+    "build/sa-harness/2",
+    "build/sa-harness/3",
+    "build/sa-harness/4",
+    "station/subassembly"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-BENCH-3",
+    "X04R1-MFG-SIM-ST-SUBASSY"
+   ],
+   "serials": [
+    "P3-SIM-0007-SA-HARNESS",
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:06:41.802Z",
+   "last_at": "2026-09-01T08:08:22.286Z",
+   "total_s": 112.484
+  },
+  {
+   "name": "Technician B",
+   "kind": "technician",
+   "steps": [
+    "build/sa-tess/1",
+    "build/sa-tess/2",
+    "build/sa-tess/3",
+    "build/sa-tess/4",
+    "build/sa-tess/5",
+    "station/subassembly",
+    "build/blackbox/1",
+    "build/blackbox/2",
+    "build/blackbox/3",
+    "build/blackbox/4",
+    "build/blackbox/5",
+    "station/blackbox",
+    "test/blackbox/inspect"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-BENCH-2",
+    "X04R1-MFG-SIM-ST-SUBASSY",
+    "X04R1-MFG-SIM-ST-BLACKBOX"
+   ],
+   "serials": [
+    "P3-SIM-0007-SA-TESS",
+    "P3-SIM-0007",
+    "P3-SIM-0007-BB"
+   ],
+   "first_at": "2026-09-01T08:06:42.576Z",
+   "last_at": "2026-09-01T08:10:23.422Z",
+   "total_s": 153.31
+  },
+  {
+   "name": "Technician A",
+   "kind": "technician",
+   "steps": [
+    "build/sa-pcu/1",
+    "build/sa-pcu/2",
+    "build/sa-pcu/3",
+    "build/sa-pcu/4",
+    "build/sa-pcu/5",
+    "station/subassembly",
+    "build/blackbox/1",
+    "build/blackbox/2",
+    "build/blackbox/3",
+    "build/blackbox/4",
+    "build/blackbox/5",
+    "station/blackbox",
+    "test/blackbox/inspect"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-BENCH-1",
+    "X04R1-MFG-SIM-ST-SUBASSY",
+    "X04R1-MFG-SIM-ST-BLACKBOX"
+   ],
+   "serials": [
+    "P3-SIM-0007-SA-PCU",
+    "P3-SIM-0007",
+    "P3-SIM-0007-BB"
+   ],
+   "first_at": "2026-09-01T08:06:49.975Z",
+   "last_at": "2026-09-01T08:10:23.422Z",
+   "total_s": 172.254
+  },
+  {
+   "name": "AMR (sub-assembly ferry)",
+   "kind": "robot",
+   "steps": [
+    "install/sa-harness",
+    "install/sa-tess",
+    "install/sa-pcu",
+    "station/blackbox"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-BLACKBOX"
+   ],
+   "serials": [
+    "P3-SIM-0007-SA-HARNESS",
+    "P3-SIM-0007-SA-TESS",
+    "P3-SIM-0007-SA-PCU",
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:08:24.786Z",
+   "last_at": "2026-09-01T08:10:09.722Z",
+   "total_s": 171.643
+  },
+  {
+   "name": "Bridge gantry",
+   "kind": "equipment",
+   "steps": [
+    "install/bb",
+    "install/lens-1",
+    "install/lens-2",
+    "station/p3",
+    "install/lens-3",
+    "test/p3/qa"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-P3-FINAL"
+   ],
+   "serials": [
+    "P3-SIM-0007-BB",
+    "P3-SIM-0007-LENS-1",
+    "P3-SIM-0007-LENS-2",
+    "P3-SIM-0007",
+    "P3-SIM-0007-LENS-3"
+   ],
+   "first_at": "2026-09-01T08:10:26.541Z",
+   "last_at": "2026-09-01T08:12:29.162Z",
+   "total_s": 243.742
+  },
+  {
+   "name": "P3 transfer robots",
+   "kind": "robot",
+   "steps": [
+    "station/ship"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-SHIP"
+   ],
+   "serials": [
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:12:29.162Z",
+   "last_at": "2026-09-01T08:13:33.824Z",
+   "total_s": 64.662
+  },
+  {
+   "name": "Outdoor loading crane",
+   "kind": "equipment",
+   "steps": [
+    "station/ship"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-SHIP"
+   ],
+   "serials": [
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:13:04.993Z",
+   "last_at": "2026-09-01T08:13:17.828Z",
+   "total_s": 12.835
+  },
+  {
+   "name": "Outbound flatbed",
+   "kind": "vehicle",
+   "steps": [
+    "station/ship"
+   ],
+   "stations": [
+    "X04R1-MFG-SIM-ST-SHIP"
+   ],
+   "serials": [
+    "P3-SIM-0007"
+   ],
+   "first_at": "2026-09-01T08:13:14.228Z",
+   "last_at": "2026-09-01T08:13:22.828Z",
+   "total_s": 8.6
+  }
+ ],
+ "tests": [
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/inbound",
+   "name": "station_cycle_time",
+   "value": 44.686,
+   "unit": "s",
+   "lower_limit": null,
+   "upper_limit": null,
+   "pass": null,
+   "source": "sim",
+   "at": "2026-09-01T08:00:44.686Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/rfid",
+   "name": "station_cycle_time",
+   "value": 37.101,
+   "unit": "s",
+   "lower_limit": null,
+   "upper_limit": null,
+   "pass": null,
+   "source": "sim",
+   "at": "2026-09-01T08:01:13.329Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/putaway",
+   "name": "station_cycle_time",
+   "value": 326.829,
+   "unit": "s",
+   "lower_limit": null,
+   "upper_limit": null,
+   "pass": null,
+   "source": "sim",
+   "at": "2026-09-01T08:06:12.457Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/subassembly",
+   "name": "station_cycle_time",
+   "value": 168.272,
+   "unit": "s",
+   "lower_limit": null,
+   "upper_limit": null,
+   "pass": null,
+   "source": "sim",
+   "at": "2026-09-01T08:09:01.229Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/blackbox",
+   "name": "station_cycle_time",
+   "value": 121.136,
+   "unit": "s",
+   "lower_limit": null,
+   "upper_limit": null,
+   "pass": null,
+   "source": "sim",
+   "at": "2026-09-01T08:10:23.422Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "test/blackbox/inspect",
+   "name": "bb.enclosure_panels_closed",
+   "value": 5.0,
+   "unit": "count",
+   "lower_limit": 5.0,
+   "upper_limit": 5.0,
+   "pass": true,
+   "source": "sim",
+   "at": "2026-09-01T08:10:23.422Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007-BB",
+   "step_code": "test/blackbox/inspect",
+   "name": "bb.subassemblies_installed",
+   "value": 3.0,
+   "unit": "count",
+   "lower_limit": 3.0,
+   "upper_limit": 3.0,
+   "pass": true,
+   "source": "sim",
+   "at": "2026-09-01T08:10:23.422Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/p3",
+   "name": "station_cycle_time",
+   "value": 124.24,
+   "unit": "s",
+   "lower_limit": null,
+   "upper_limit": null,
+   "pass": null,
+   "source": "sim",
+   "at": "2026-09-01T08:12:27.662Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "test/p3/qa",
+   "name": "p3.black_box_installed",
+   "value": 1.0,
+   "unit": "count",
+   "lower_limit": 1.0,
+   "upper_limit": 1.0,
+   "pass": true,
+   "source": "sim",
+   "at": "2026-09-01T08:12:29.162Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "test/p3/qa",
+   "name": "p3.lens_panels_installed",
+   "value": 3.0,
+   "unit": "count",
+   "lower_limit": 3.0,
+   "upper_limit": 3.0,
+   "pass": true,
+   "source": "sim",
+   "at": "2026-09-01T08:12:29.162Z"
+  },
+  {
+   "serial_no": "P3-SIM-0007",
+   "step_code": "station/ship",
+   "name": "station_cycle_time",
+   "value": 73.737,
+   "unit": "s",
+   "lower_limit": null,
+   "upper_limit": null,
+   "pass": null,
+   "source": "sim",
+   "at": "2026-09-01T08:13:41.399Z"
+  }
+ ],
+ "deployment": {
+  "site": {
+   "id": "01a0570c-0280-73ba-b099-5da8da9b51e6",
+   "code": "SITE-SIM-MIDEAST-01",
+   "name": "Simulated deployment (mideast-deployment-sim)",
+   "address": "simulated site: no real location",
+   "lat": 23.6,
+   "lon": 54.3,
+   "status": "constructing"
+  },
+  "slot_path": [
+   {
+    "id": "01a0570c-0280-737b-be0b-bdcc21ba0139",
+    "code": "B00",
+    "name": "Block B00",
+    "kind": "block"
+   },
+   {
+    "id": "01a0570c-0280-7cba-b97d-b8bf1af1e189",
+    "code": "B00-R0",
+    "name": "Row B00-R0",
+    "kind": "row"
+   },
+   {
+    "id": "01a0570c-0280-720c-a066-edfa4022ba8b",
+    "code": "B00-R0-C7",
+    "name": "P3 slot B00-R0-C7 (unit:bx0:by0:r0:c7)",
+    "kind": "slot"
+   }
+  ],
+  "installs": [
+   {
+    "id": "01a0a4b2-aceb-7d15-91d9-02f8b0ecd85f",
+    "site_code": "SITE-SIM-MIDEAST-01",
+    "slot_code": "B00-R0-C7",
+    "slot_name": "P3 slot B00-R0-C7 (unit:bx0:by0:r0:c7)",
+    "from": "2026-09-15T10:52:48Z",
+    "until": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "note": "simulated install of P3-SIM-0007 at B00-R0-C7 (field_schedule modules/complete, plan t=112803926 us)"
+   }
+  ],
+  "logistics": [
+   {
+    "kind": "ship",
+    "from": "X04R1-MFG-SIM-ST-SHIP",
+    "to": "Outbound flatbed (shipping, simulated) (X04R1-MFG-SIM-VEH-TRUCK-OUT)",
+    "to_kind": "vehicle",
+    "reference": "mideast-deployment-sim:P3-SIM-0007:0107 departs for deployment on Outbound flatbed (vehicle) (simulated)",
+    "by": "anthony.reyna@exowatt.com via is-manufacturing-sim",
+    "at": "2026-09-01T08:13:22.828Z",
+    "valid_to": null
+   },
+   {
+    "kind": "ship",
+    "from": null,
+    "to": "Simulated freight to SITE-SIM-MIDEAST-01 (SIM-MIDEAST-FREIGHT)",
+    "to_kind": "vehicle",
+    "reference": "SIM-BOL-P3-SIM-0007",
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "at": "2026-09-01T09:38:36Z",
+    "valid_to": null
+   },
+   {
+    "kind": "move",
+    "from": "SIM-MIDEAST-FREIGHT",
+    "to": "SITE-SIM-MIDEAST-01 laydown yard (simulated) (SIM-MIDEAST-01-LAYDOWN)",
+    "to_kind": "site",
+    "reference": "SIM-STAGE-P3-SIM-0007",
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "at": "2026-09-15T09:38:36Z",
+    "valid_to": null
+   }
+  ],
+  "cables": [
+   {
+    "id": "01a0570c-0280-7229-bf07-0b4912fcc073",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-0:control",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-1",
+    "to_port": "",
+    "cable_class": "control",
+    "cable_part": null,
+    "length_m": 8.138,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.770504Z"
+   },
+   {
+    "id": "01a0570c-0280-78df-84ca-6868eb65a3ec",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-0:power",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-1",
+    "to_port": "",
+    "cable_class": "lv_power",
+    "cable_part": null,
+    "length_m": 8.138,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.767822Z"
+   },
+   {
+    "id": "01a0570c-0280-786e-98aa-13ada925d838",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-1:control",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-2",
+    "to_port": "",
+    "cable_class": "control",
+    "cable_part": null,
+    "length_m": 8.138,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.774924Z"
+   },
+   {
+    "id": "01a0570c-0280-7e86-9132-6ea47a81ddc9",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-1:power",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-2",
+    "to_port": "",
+    "cable_class": "lv_power",
+    "cable_part": null,
+    "length_m": 8.138,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.772549Z"
+   },
+   {
+    "id": "01a0570c-0280-7c61-aff8-ea04b21fa74e",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-2:control",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-3",
+    "to_port": "",
+    "cable_class": "control",
+    "cable_part": null,
+    "length_m": 8.138,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.778985Z"
+   },
+   {
+    "id": "01a0570c-0280-7434-8d68-7690c7554437",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-2:power",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-3",
+    "to_port": "",
+    "cable_class": "lv_power",
+    "cable_part": null,
+    "length_m": 8.138,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.777090Z"
+   },
+   {
+    "id": "01a0570c-0280-7f83-a0b8-e928835d2bb3",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-3:control",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-4",
+    "to_port": "",
+    "cable_class": "control",
+    "cable_part": null,
+    "length_m": 16.853,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.783098Z"
+   },
+   {
+    "id": "01a0570c-0280-7799-a55d-2733c3ed9d25",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-3:power",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-4",
+    "to_port": "",
+    "cable_class": "lv_power",
+    "cable_part": null,
+    "length_m": 16.853,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.781069Z"
+   },
+   {
+    "id": "01a0570c-0280-7f0d-beb9-0d5ea0dfc756",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-4:control",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-5",
+    "to_port": "",
+    "cable_class": "control",
+    "cable_part": null,
+    "length_m": 16.59,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.786830Z"
+   },
+   {
+    "id": "01a0570c-0280-7a81-8cbb-b1388135a947",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-4:power",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-5",
+    "to_port": "",
+    "cable_class": "lv_power",
+    "cable_part": null,
+    "length_m": 16.59,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.784944Z"
+   },
+   {
+    "id": "01a0570c-0280-71f8-b2b1-4a2d7184f723",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-5:control",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-6",
+    "to_port": "",
+    "cable_class": "control",
+    "cable_part": null,
+    "length_m": 18.27,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.790827Z"
+   },
+   {
+    "id": "01a0570c-0280-793d-8ee1-fd044017cd08",
+    "code": "run:unit:bx0:by0:r0:c7:Hive-5:power",
+    "from_slot": "B00-R0-C7",
+    "from_port": "tap",
+    "to_slot": "B00-R0-C7/HIVE-6",
+    "to_port": "",
+    "cable_class": "lv_power",
+    "cable_part": null,
+    "length_m": 18.27,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.788820Z"
+   },
+   {
+    "id": "01a0570c-0280-7808-8606-4f82177be23c",
+    "code": "run:unit:bx0:by0:r0:c7:PCU-0:export",
+    "from_slot": "B00-R0-C7/PCU",
+    "from_port": "",
+    "to_slot": "B00-R0-C7",
+    "to_port": "tap",
+    "cable_class": "lv_power",
+    "cable_part": null,
+    "length_m": 4.935,
+    "status": "planned",
+    "source_status": "illustrative",
+    "lot_code": null,
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "updated_at": "2026-10-15T21:44:28.792545Z"
+   }
+  ],
+  "provisionings": [
+   {
+    "id": "01a0a4b2-ac00-714b-9abe-7b360c99ab91",
+    "status": "enrolled",
+    "protocol": "opcua",
+    "endpoint": "p3-sim-0007.site-sim-mideast-01.sim.invalid:4840",
+    "module_id": 207,
+    "nameplate_kw": 1.2,
+    "ems_system_id": "p3-p3-sim-0007",
+    "last_result": {
+     "connected": true,
+     "dry_run": false,
+     "ems_site_id": "site-sim-mideast-01",
+     "ems_system_id": "p3-p3-sim-0007",
+     "enrolled_at": "2026-10-15T21:44:31Z",
+     "module_id": 207,
+     "outside_site_network": false,
+     "physical_asset_id": "P3-SIM-0007",
+     "plc_contract_version": "v5",
+     "result": "created",
+     "schema": "exowatt.p3-enrollment-result/v1",
+     "serial_no": "P3-SIM-0007",
+     "site_controller_version": "deploytrace-fake-site-ems (simulated)",
+     "updated_at": "2026-10-15T21:44:31Z",
+     "warnings": []
+    },
+    "updated_at": "2026-10-15T21:44:31.327635Z"
+   }
+  ],
+  "commissionings": [
+   {
+    "id": "01a14186-1f5a-7210-addb-de882ec56ac5",
+    "status": "complete",
+    "slot_code": "B00-R0-C7",
+    "ems_system_id": "p3-p3-sim-0007",
+    "checklist": [
+     {
+      "at": "2026-10-15T21:44:31.323395Z",
+      "by": {
+       "agent_id": "01a1415b-fabb-79f9-9f4c-ad3980359fee",
+       "person_id": "01a1412a-8cbb-7afe-b074-3b48378633c4"
+      },
+      "code": "QR-SCAN",
+      "note": "scanned by anthony.reyna@exowatt.com",
+      "status": "pass",
+      "title": "Unit QR scanned at the site"
+     },
+     {
+      "at": "2026-10-15T21:44:31.323943Z",
+      "by": {
+       "agent_id": "01a1415b-fabb-79f9-9f4c-ad3980359fee",
+       "person_id": "01a1412a-8cbb-7afe-b074-3b48378633c4"
+      },
+      "code": "GPS-FIX",
+      "note": "23.600000,54.301372 \u00b13 m (manual)",
+      "status": "pass",
+      "title": "Unit position recorded"
+     },
+     {
+      "at": "2026-10-15T21:44:31.329864Z",
+      "by": {
+       "agent_id": "01a1415b-fabb-79f9-9f4c-ad3980359fee",
+       "person_id": "01a1412a-8cbb-7afe-b074-3b48378633c4"
+      },
+      "code": "EMS-ENROLL",
+      "note": "created as site-sim-mideast-01/p3-p3-sim-0007 by site controller deploytrace-fake-site-ems (simulated)",
+      "status": "pass",
+      "title": "Unit enrolled in the site EMS"
+     },
+     {
+      "at": "2026-10-15T21:44:31.330268Z",
+      "by": {
+       "agent_id": "01a1415b-fabb-79f9-9f4c-ad3980359fee",
+       "person_id": "01a1412a-8cbb-7afe-b074-3b48378633c4"
+      },
+      "code": "EMS-ONLINE",
+      "note": "site-sim-mideast-01 reads the unit",
+      "status": "pass",
+      "title": "Unit online in the site EMS"
+     }
+    ],
+    "created_at": "2026-10-15T21:44:31.320985Z",
+    "completed_at": "2026-10-15T21:44:31.327635Z"
+   }
+  ],
+  "scans": [
+   {
+    "id": "01a0a453-4620-71da-88f0-105507fbbb68",
+    "kind": "checkin",
+    "payload": "P3-SIM-0007",
+    "location": "SITE-SIM-MIDEAST-01 gate (simulated) (SIM-MIDEAST-01-GATE)",
+    "lat": null,
+    "lon": null,
+    "accuracy_m": null,
+    "truck": "X04R1-MFG-SIM-VEH-TRUCK-OUT",
+    "eta": "2026-09-15T09:08:36Z",
+    "note": null,
+    "meta": {
+     "annotates": "recorded ship",
+     "bol": "mideast-deployment-sim:P3-SIM-0007:0107 departs for deployment on Outbound flatbed (vehicle) (simulated)",
+     "delay_s": 0.0,
+     "eta": "2026-09-15T09:08:36Z",
+     "load": "load:R-P3-SIM-0007",
+     "plan_hash": "sha256:468456869ce651e111851b01280b3019ae2e62f242258eb8b28f0a83acc9ccc0",
+     "recorded": true,
+     "scenario": "mideast-deployment-sim",
+     "serial": "P3-SIM-0007",
+     "simulated": true,
+     "truck": "X04R1-MFG-SIM-VEH-TRUCK-OUT",
+     "vehicle_class": "veh:recorded-freight"
+    },
+    "by": "anthony.reyna@exowatt.com via is-deployment-sim",
+    "at": "2026-09-15T09:08:36Z"
+   },
+   {
+    "id": "01a14186-1f5a-7210-addb-de87b78b22e1",
+    "kind": "sighting",
+    "payload": "exowatt://p3-v0-5-1-20260901-P3-SIM-0007",
+    "location": null,
+    "lat": 23.6,
+    "lon": 54.301372,
+    "accuracy_m": 3.0,
+    "truck": null,
+    "eta": null,
+    "note": "simulated field scan at B00-R0-C7 (deploytrace)",
+    "meta": {
+     "device": {
+      "app": "p3_commission/0.1.0",
+      "id": "p3_commission",
+      "kind": "sim"
+     },
+     "gps": {
+      "accuracy_m": 3.0,
+      "captured_at": "2026-10-15T21:44:31.320068Z",
+      "lat": 23.6,
+      "lon": 54.301372,
+      "source": "manual"
+     },
+     "note": "simulated field scan at B00-R0-C7 (deploytrace)",
+     "provisioning_id": "01a0a4b2-ac00-714b-9abe-7b360c99ab91",
+     "qr": "exowatt://p3-v0-5-1-20260901-P3-SIM-0007",
+     "scenario": "mideast-deployment-sim",
+     "via": "p3-qr"
+    },
+    "by": "anthony.reyna@exowatt.com via commissioner-sim",
+    "at": "2026-10-15T21:44:31.320985Z"
+   }
+  ],
+  "ems_links": [
+   {
+    "id": "01a14186-1f60-7154-ade3-94cac7690e5b",
+    "ems_site_id": "site-sim-mideast-01",
+    "ems_system_id": "p3-p3-sim-0007",
+    "active": true,
+    "by": "anthony.reyna@exowatt.com via commissioner-sim",
+    "created_at": "2026-10-15T21:44:31.327635Z"
+   }
+  ],
+  "qr": "exowatt://p3-v0-5-1-20260901-P3-SIM-0007",
+  "position": [
+   23.6,
+   54.301372
+  ]
+ },
+ "timeline": [
+  {
+   "at": "2026-09-01T08:00:00Z",
+   "end_at": "2026-09-01T08:00:44.686Z",
+   "duration_s": 44.686,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station/inbound",
+   "detail": "X04R1-MFG-SIM-ST-INBOUND \u00b7 pass",
+   "by": "Inbound parts truck, Telescopic conveyor"
+  },
+  {
+   "at": "2026-09-01T08:00:00Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "P3-SIM-0007 \u2192 in_build",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0004 at 2026-09-01T08:00:00.000Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:00:00Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-1",
+   "title": "P3-SIM-0007-LENS-1 \u2192 built",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0005 at 2026-09-01T08:00:00.000Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:00:00Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-2",
+   "title": "P3-SIM-0007-LENS-2 \u2192 built",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0006 at 2026-09-01T08:00:00.000Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:00:00Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-3",
+   "title": "P3-SIM-0007-LENS-3 \u2192 built",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0007 at 2026-09-01T08:00:00.000Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:00:23.090Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "received",
+   "section": "manufacturing",
+   "serial_no": null,
+   "title": "Lot X04R1-E280-6894-0007-00A5 (X04R1-SIM-FLUID-KIT) received from simulated inbound truck",
+   "detail": "1 scans, last at X04R1-MFG-SIM-RECV-STOP-6",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:00:26.690Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "received",
+   "section": "manufacturing",
+   "serial_no": null,
+   "title": "Lot X04R1-E280-6894-0007-00A4 (X04R1-SIM-FRAME-KIT) received from simulated inbound truck",
+   "detail": "1 scans, last at X04R1-MFG-SIM-RECV-STOP-5",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:00:30.290Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "received",
+   "section": "manufacturing",
+   "serial_no": null,
+   "title": "Lot X04R1-E280-6894-0007-00A3 (X04R1-SIM-CONTROLS) received from simulated inbound truck",
+   "detail": "1 scans, last at X04R1-MFG-SIM-RECV-STOP-4",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:00:33.890Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "received",
+   "section": "manufacturing",
+   "serial_no": null,
+   "title": "Lot X04R1-E280-6894-0007-00A2 (X04R1-SIM-TESS-KIT) received from simulated inbound truck",
+   "detail": "1 scans, last at X04R1-MFG-SIM-RECV-STOP-3",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:00:36.228Z",
+   "end_at": "2026-09-01T08:01:13.329Z",
+   "duration_s": 37.101,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station/rfid",
+   "detail": "X04R1-MFG-SIM-ST-RFID \u00b7 pass",
+   "by": "DEXI-5 drone (RFID)"
+  },
+  {
+   "at": "2026-09-01T08:00:37.490Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "received",
+   "section": "manufacturing",
+   "serial_no": null,
+   "title": "Lot X04R1-E280-6894-0007-00A1 (X04R1-SIM-HARNESS) received from simulated inbound truck",
+   "detail": "1 scans, last at X04R1-MFG-SIM-RECV-STOP-2",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:00:41.090Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "received",
+   "section": "manufacturing",
+   "serial_no": null,
+   "title": "Lot X04R1-E280-6894-0007-00A0 (X04R1-SIM-PCU-KIT) received from simulated inbound truck",
+   "detail": "1 scans, last at X04R1-MFG-SIM-RECV-STOP-1",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:00:44.686Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station_cycle_time = 44.686 s",
+   "detail": "sim",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:00:45.628Z",
+   "end_at": "2026-09-01T08:06:12.457Z",
+   "duration_s": 326.829,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station/putaway",
+   "detail": "X04R1-MFG-SIM-ST-PUTAWAY \u00b7 pass",
+   "by": "Go2 dog (small/light Lower-shelf cases), DEXI-5 drone (RFID), Forklift (Upper-shelf inventory)"
+  },
+  {
+   "at": "2026-09-01T08:01:13.329Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station_cycle_time = 37.101 s",
+   "detail": "sim",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:06:12.457Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station_cycle_time = 326.829 s",
+   "detail": "sim",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:06:12.957Z",
+   "end_at": "2026-09-01T08:09:01.229Z",
+   "duration_s": 168.272,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station/subassembly",
+   "detail": "X04R1-MFG-SIM-ST-SUBASSY \u00b7 pass",
+   "by": "Technician C, Technician B, Technician A"
+  },
+  {
+   "at": "2026-09-01T08:08:09.786Z",
+   "end_at": "2026-09-01T08:08:12.786Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "build/sa-harness/1",
+   "detail": "X04R1-MFG-SIM-BENCH-3 \u00b7 pass",
+   "by": "Technician C"
+  },
+  {
+   "at": "2026-09-01T08:08:10.590Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "consumed",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "Lot X04R1-E280-6894-0007-00A1 consumed into P3-SIM-0007-SA-HARNESS",
+   "detail": "Wiring harness",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:08:10.590Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "P3-SIM-0007-SA-HARNESS \u2192 in_build",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0051 at 2026-09-01T08:08:10.590Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:08:11.390Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "consumed",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "Lot X04R1-E280-6894-0007-00A5 consumed into P3-SIM-0007-SA-HARNESS",
+   "detail": "Manifold + fittings",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:08:12.786Z",
+   "end_at": "2026-09-01T08:08:15.786Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "build/sa-harness/2",
+   "detail": "X04R1-MFG-SIM-BENCH-3 \u00b7 pass",
+   "by": "Technician C"
+  },
+  {
+   "at": "2026-09-01T08:08:15.786Z",
+   "end_at": "2026-09-01T08:08:18.786Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "build/sa-harness/3",
+   "detail": "X04R1-MFG-SIM-BENCH-3 \u00b7 pass",
+   "by": "Technician C"
+  },
+  {
+   "at": "2026-09-01T08:08:18.786Z",
+   "end_at": "2026-09-01T08:08:21.786Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "build/sa-harness/4",
+   "detail": "X04R1-MFG-SIM-BENCH-3 \u00b7 pass",
+   "by": "Technician C"
+  },
+  {
+   "at": "2026-09-01T08:08:19.386Z",
+   "end_at": "2026-09-01T08:08:22.386Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "build/sa-tess/1",
+   "detail": "X04R1-MFG-SIM-BENCH-2 \u00b7 pass",
+   "by": "Technician B"
+  },
+  {
+   "at": "2026-09-01T08:08:20.190Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "consumed",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "Lot X04R1-E280-6894-0007-00A2 consumed into P3-SIM-0007-SA-TESS",
+   "detail": "TESS thermal-core kit",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:08:20.190Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "P3-SIM-0007-SA-TESS \u2192 in_build",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0057 at 2026-09-01T08:08:20.190Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:08:20.990Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "consumed",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "Lot X04R1-E280-6894-0007-00A4 consumed into P3-SIM-0007-SA-TESS",
+   "detail": "Frame + brackets",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:08:21.786Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "P3-SIM-0007-SA-HARNESS \u2192 built",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0059 at 2026-09-01T08:08:21.786Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:08:22.286Z",
+   "end_at": "2026-09-01T08:10:23.422Z",
+   "duration_s": 121.136,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station/blackbox",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "AMR (sub-assembly ferry), Technician A, Technician B"
+  },
+  {
+   "at": "2026-09-01T08:08:22.386Z",
+   "end_at": "2026-09-01T08:08:25.386Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "build/sa-tess/2",
+   "detail": "X04R1-MFG-SIM-BENCH-2 \u00b7 pass",
+   "by": "Technician B"
+  },
+  {
+   "at": "2026-09-01T08:08:24.786Z",
+   "end_at": "2026-09-01T08:08:50.165Z",
+   "duration_s": 25.379,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "install/sa-harness",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "AMR (sub-assembly ferry)"
+  },
+  {
+   "at": "2026-09-01T08:08:25.386Z",
+   "end_at": "2026-09-01T08:08:28.386Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "build/sa-tess/3",
+   "detail": "X04R1-MFG-SIM-BENCH-2 \u00b7 pass",
+   "by": "Technician B"
+  },
+  {
+   "at": "2026-09-01T08:08:28.386Z",
+   "end_at": "2026-09-01T08:08:31.386Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "build/sa-tess/4",
+   "detail": "X04R1-MFG-SIM-BENCH-2 \u00b7 pass",
+   "by": "Technician B"
+  },
+  {
+   "at": "2026-09-01T08:08:31.386Z",
+   "end_at": "2026-09-01T08:08:34.386Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "build/sa-tess/5",
+   "detail": "X04R1-MFG-SIM-BENCH-2 \u00b7 pass",
+   "by": "Technician B"
+  },
+  {
+   "at": "2026-09-01T08:08:34.386Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "P3-SIM-0007-SA-TESS \u2192 built",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0066 at 2026-09-01T08:08:34.386Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:08:45.729Z",
+   "end_at": "2026-09-01T08:08:48.729Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "build/sa-pcu/1",
+   "detail": "X04R1-MFG-SIM-BENCH-1 \u00b7 pass",
+   "by": "Technician A"
+  },
+  {
+   "at": "2026-09-01T08:08:46.530Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "consumed",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "Lot X04R1-E280-6894-0007-00A0 consumed into P3-SIM-0007-SA-PCU",
+   "detail": "PCU power-stage kit",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:08:46.530Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "P3-SIM-0007-SA-PCU \u2192 in_build",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0069 at 2026-09-01T08:08:46.530Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:08:47.330Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "consumed",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "Lot X04R1-E280-6894-0007-00A3 consumed into P3-SIM-0007-SA-PCU",
+   "detail": "Controls + sensors",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:08:48.729Z",
+   "end_at": "2026-09-01T08:08:51.729Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "build/sa-pcu/2",
+   "detail": "X04R1-MFG-SIM-BENCH-1 \u00b7 pass",
+   "by": "Technician A"
+  },
+  {
+   "at": "2026-09-01T08:08:50.165Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "installed_into",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-HARNESS",
+   "title": "P3-SIM-0007-SA-HARNESS installed into P3-SIM-0007-BB",
+   "detail": "Harness + manifold sub-assembly",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:08:50.165Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "P3-SIM-0007-BB \u2192 in_build",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0072 at 2026-09-01T08:08:50.165Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:08:51.729Z",
+   "end_at": "2026-09-01T08:08:54.729Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "build/sa-pcu/3",
+   "detail": "X04R1-MFG-SIM-BENCH-1 \u00b7 pass",
+   "by": "Technician A"
+  },
+  {
+   "at": "2026-09-01T08:08:54.729Z",
+   "end_at": "2026-09-01T08:08:57.729Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "build/sa-pcu/4",
+   "detail": "X04R1-MFG-SIM-BENCH-1 \u00b7 pass",
+   "by": "Technician A"
+  },
+  {
+   "at": "2026-09-01T08:08:57.729Z",
+   "end_at": "2026-09-01T08:09:00.729Z",
+   "duration_s": 3.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "build/sa-pcu/5",
+   "detail": "X04R1-MFG-SIM-BENCH-1 \u00b7 pass",
+   "by": "Technician A"
+  },
+  {
+   "at": "2026-09-01T08:09:00.729Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "P3-SIM-0007-SA-PCU \u2192 built",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0077 at 2026-09-01T08:09:00.729Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:09:01.229Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station_cycle_time = 168.272 s",
+   "detail": "sim",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:09:11.422Z",
+   "end_at": "2026-09-01T08:09:34.229Z",
+   "duration_s": 22.807,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "install/sa-tess",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "AMR (sub-assembly ferry)"
+  },
+  {
+   "at": "2026-09-01T08:09:34.229Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "installed_into",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-TESS",
+   "title": "P3-SIM-0007-SA-TESS installed into P3-SIM-0007-BB",
+   "detail": "TESS thermal-core sub-assembly",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:09:51.201Z",
+   "end_at": "2026-09-01T08:10:09.722Z",
+   "duration_s": 18.521,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "install/sa-pcu",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "AMR (sub-assembly ferry)"
+  },
+  {
+   "at": "2026-09-01T08:10:09.722Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "installed_into",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-SA-PCU",
+   "title": "P3-SIM-0007-SA-PCU installed into P3-SIM-0007-BB",
+   "detail": "PCU power-stage sub-assembly",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:10:10.422Z",
+   "end_at": "2026-09-01T08:10:12.822Z",
+   "duration_s": 2.4,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "build/blackbox/1",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "Technician A, Technician B"
+  },
+  {
+   "at": "2026-09-01T08:10:12.822Z",
+   "end_at": "2026-09-01T08:10:15.222Z",
+   "duration_s": 2.4,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "build/blackbox/2",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "Technician A, Technician B"
+  },
+  {
+   "at": "2026-09-01T08:10:15.222Z",
+   "end_at": "2026-09-01T08:10:17.622Z",
+   "duration_s": 2.4,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "build/blackbox/3",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "Technician A, Technician B"
+  },
+  {
+   "at": "2026-09-01T08:10:17.622Z",
+   "end_at": "2026-09-01T08:10:20.022Z",
+   "duration_s": 2.4,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "build/blackbox/4",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "Technician A, Technician B"
+  },
+  {
+   "at": "2026-09-01T08:10:20.022Z",
+   "end_at": "2026-09-01T08:10:22.422Z",
+   "duration_s": 2.4,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "build/blackbox/5",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "Technician A, Technician B"
+  },
+  {
+   "at": "2026-09-01T08:10:22.422Z",
+   "end_at": "2026-09-01T08:10:23.422Z",
+   "duration_s": 1.0,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "test/blackbox/inspect",
+   "detail": "X04R1-MFG-SIM-ST-BLACKBOX \u00b7 pass",
+   "by": "Technician A, Technician B"
+  },
+  {
+   "at": "2026-09-01T08:10:22.422Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "P3-SIM-0007-BB \u2192 built",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0086 at 2026-09-01T08:10:22.422Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:10:23.422Z",
+   "end_at": "2026-09-01T08:12:27.662Z",
+   "duration_s": 124.24,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station/p3",
+   "detail": "X04R1-MFG-SIM-ST-P3-FINAL \u00b7 pass",
+   "by": "Bridge gantry"
+  },
+  {
+   "at": "2026-09-01T08:10:23.422Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "P3-SIM-0007-BB \u2192 tested",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0090 at 2026-09-01T08:10:23.422Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:10:23.422Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station_cycle_time = 121.136 s",
+   "detail": "sim",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:10:23.422Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "bb.enclosure_panels_closed = 5 count",
+   "detail": "sim \u00b7 pass",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:10:23.422Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "bb.subassemblies_installed = 3 count",
+   "detail": "sim \u00b7 pass",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:10:26.541Z",
+   "end_at": "2026-09-01T08:10:44.845Z",
+   "duration_s": 18.304,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "install/bb",
+   "detail": "X04R1-MFG-SIM-ST-P3-FINAL \u00b7 pass",
+   "by": "Bridge gantry"
+  },
+  {
+   "at": "2026-09-01T08:10:44.845Z",
+   "end_at": "2026-09-01T08:11:20.261Z",
+   "duration_s": 35.416,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-1",
+   "title": "install/lens-1",
+   "detail": "X04R1-MFG-SIM-ST-P3-FINAL \u00b7 pass",
+   "by": "Bridge gantry"
+  },
+  {
+   "at": "2026-09-01T08:10:44.845Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "installed_into",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-BB",
+   "title": "P3-SIM-0007-BB installed into P3-SIM-0007",
+   "detail": "Black box (P3 core module)",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:11:20.261Z",
+   "end_at": "2026-09-01T08:11:55.257Z",
+   "duration_s": 34.996,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-2",
+   "title": "install/lens-2",
+   "detail": "X04R1-MFG-SIM-ST-P3-FINAL \u00b7 pass",
+   "by": "Bridge gantry"
+  },
+  {
+   "at": "2026-09-01T08:11:20.261Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "installed_into",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-1",
+   "title": "P3-SIM-0007-LENS-1 installed into P3-SIM-0007",
+   "detail": "Fresnel lens panel",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:11:55.257Z",
+   "end_at": "2026-09-01T08:12:27.662Z",
+   "duration_s": 32.405,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-3",
+   "title": "install/lens-3",
+   "detail": "X04R1-MFG-SIM-ST-P3-FINAL \u00b7 pass",
+   "by": "Bridge gantry"
+  },
+  {
+   "at": "2026-09-01T08:11:55.257Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "installed_into",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-2",
+   "title": "P3-SIM-0007-LENS-2 installed into P3-SIM-0007",
+   "detail": "Fresnel lens panel",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:12:27.662Z",
+   "end_at": "2026-09-01T08:12:29.162Z",
+   "duration_s": 1.5,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "test/p3/qa",
+   "detail": "X04R1-MFG-SIM-ST-P3-FINAL \u00b7 pass",
+   "by": "Bridge gantry"
+  },
+  {
+   "at": "2026-09-01T08:12:27.662Z",
+   "end_at": "2026-09-01T08:13:41.399Z",
+   "duration_s": 73.737,
+   "kind": "step",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station/ship",
+   "detail": "X04R1-MFG-SIM-ST-SHIP \u00b7 pass",
+   "by": "P3 transfer robots, Outdoor loading crane, Outbound flatbed"
+  },
+  {
+   "at": "2026-09-01T08:12:27.662Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "installed_into",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-3",
+   "title": "P3-SIM-0007-LENS-3 installed into P3-SIM-0007",
+   "detail": "Fresnel lens panel",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:12:27.662Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "P3-SIM-0007 \u2192 built",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0097 at 2026-09-01T08:12:27.662Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:12:27.662Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station_cycle_time = 124.24 s",
+   "detail": "sim",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:12:29.162Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "P3-SIM-0007 \u2192 tested",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0102 at 2026-09-01T08:12:29.162Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:12:29.162Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-1",
+   "title": "P3-SIM-0007-LENS-1 \u2192 tested",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0103 at 2026-09-01T08:12:29.162Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:12:29.162Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-2",
+   "title": "P3-SIM-0007-LENS-2 \u2192 tested",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0104 at 2026-09-01T08:12:29.162Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:12:29.162Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007-LENS-3",
+   "title": "P3-SIM-0007-LENS-3 \u2192 tested",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0105 at 2026-09-01T08:12:29.162Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:12:29.162Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "p3.black_box_installed = 1 count",
+   "detail": "sim \u00b7 pass",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:12:29.162Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "p3.lens_panels_installed = 3 count",
+   "detail": "sim \u00b7 pass",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T08:13:22.828Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "P3-SIM-0007 \u2192 in_transit",
+   "detail": "sim mideast-deployment-sim:P3-SIM-0007:0107: departed on Outbound flatbed (vehicle) at 2026-09-01T08:13:22.828Z",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:13:22.828Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "move",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "ship \u2192 Outbound flatbed (shipping, simulated) (X04R1-MFG-SIM-VEH-TRUCK-OUT)",
+   "detail": "mideast-deployment-sim:P3-SIM-0007:0107 departs for deployment on Outbound flatbed (vehicle) (simulated)",
+   "by": "anthony.reyna@exowatt.com via is-manufacturing-sim"
+  },
+  {
+   "at": "2026-09-01T08:13:41.399Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "test",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "station_cycle_time = 73.737 s",
+   "detail": "sim",
+   "by": null
+  },
+  {
+   "at": "2026-09-01T09:38:36Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "P3-SIM-0007 \u2192 shipped",
+   "detail": "SIM-BOL-P3-SIM-0007 at 2026-09-01T09:38:36Z",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-09-01T09:38:36Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "move",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "ship \u2192 Simulated freight to SITE-SIM-MIDEAST-01 (SIM-MIDEAST-FREIGHT)",
+   "detail": "SIM-BOL-P3-SIM-0007",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-09-15T09:08:36Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "scan",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Scan (checkin) P3-SIM-0007",
+   "detail": "SITE-SIM-MIDEAST-01 gate (simulated) (SIM-MIDEAST-01-GATE) \u00b7 truck X04R1-MFG-SIM-VEH-TRUCK-OUT",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-09-15T09:38:36Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "P3-SIM-0007 \u2192 in_deployment",
+   "detail": "arrived at SITE-SIM-MIDEAST-01 laydown (SIM-STAGE-P3-SIM-0007), simulated",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-09-15T09:38:36Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "move",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "move \u2192 SITE-SIM-MIDEAST-01 laydown yard (simulated) (SIM-MIDEAST-01-LAYDOWN)",
+   "detail": "SIM-STAGE-P3-SIM-0007",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-09-15T10:52:48Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "site_install",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "site_install \u2192 SITE-SIM-MIDEAST-01/B00-R0-C7",
+   "detail": "simulated install of P3-SIM-0007 at B00-R0-C7 (field_schedule modules/complete, plan t=112803926 us)",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.647949Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "P3-SIM-0007 \u2192 installed",
+   "detail": "",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.767822Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-0:power planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-1 \u00b7 8.138 m lv_power",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.770504Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-0:control planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-1 \u00b7 8.138 m control",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.772549Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-1:power planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-2 \u00b7 8.138 m lv_power",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.774924Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-1:control planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-2 \u00b7 8.138 m control",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.777090Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-2:power planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-3 \u00b7 8.138 m lv_power",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.778985Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-2:control planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-3 \u00b7 8.138 m control",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.781069Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-3:power planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-4 \u00b7 16.853 m lv_power",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.783098Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-3:control planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-4 \u00b7 16.853 m control",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.784944Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-4:power planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-5 \u00b7 16.59 m lv_power",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.786830Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-4:control planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-5 \u00b7 16.59 m control",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.788820Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-5:power planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-6 \u00b7 18.27 m lv_power",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.790827Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:Hive-5:control planned",
+   "detail": "B00-R0-C7 \u2192 B00-R0-C7/HIVE-6 \u00b7 18.27 m control",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:28.792545Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "cable",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Cable run:unit:bx0:by0:r0:c7:PCU-0:export planned",
+   "detail": "B00-R0-C7/PCU \u2192 B00-R0-C7 \u00b7 4.935 m lv_power",
+   "by": "anthony.reyna@exowatt.com via is-deployment-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:31.320985Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "scan",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Scan (sighting) exowatt://p3-v0-5-1-20260901-P3-SIM-0007",
+   "detail": "simulated field scan at B00-R0-C7 (deploytrace) \u00b7 GPS 23.60000, 54.30137",
+   "by": "anthony.reyna@exowatt.com via commissioner-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:31.327635Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "status",
+   "section": "manufacturing",
+   "serial_no": "P3-SIM-0007",
+   "title": "P3-SIM-0007 \u2192 operating",
+   "detail": "commissioning 01a14186-1f5a-7210-addb-de882ec56ac5 complete (QR-SCAN, GPS-FIX, EMS-ENROLL, EMS-ONLINE) at site-sim-mideast-01 (simulated)",
+   "by": "anthony.reyna@exowatt.com via commissioner-sim"
+  },
+  {
+   "at": "2026-10-15T21:44:31.327635Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "provisioning",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Controller enrolled",
+   "detail": "p3-sim-0007.site-sim-mideast-01.sim.invalid:4840",
+   "by": null
+  },
+  {
+   "at": "2026-10-15T21:44:31.327635Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "commissioning",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "Commissioning complete",
+   "detail": "p3-p3-sim-0007",
+   "by": null
+  },
+  {
+   "at": "2026-10-15T21:44:31.327635Z",
+   "end_at": null,
+   "duration_s": null,
+   "kind": "ems",
+   "section": "deployment",
+   "serial_no": null,
+   "title": "EMS link site-sim-mideast-01/p3-p3-sim-0007",
+   "detail": "active",
+   "by": "anthony.reyna@exowatt.com via commissioner-sim"
+  }
+ ]
+}

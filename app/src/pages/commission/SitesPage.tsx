@@ -1,12 +1,14 @@
 // Deployment › Sites: Omegastar's sites, the P3 units provisioned at each, and where each unit
 // stands (planned, scanned, enrolled, failed, retired). A unit opens to its QR label and a
-// "Commission this unit" that opens the Commission page with its code.
+// "Commission this unit" that opens the Commission page with its code. A unit the mirror shows
+// installed, commissioned, EMS-ONLINE and EMS-linked also reads "Operating" (OS 2.6).
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, BookOpen, ChevronRight, Copy, MapPinned, RefreshCw, RotateCcw, ScanQrCode, Settings2 } from "lucide-react";
+import { AlertTriangle, BookOpen, ChevronRight, Copy, Cpu, MapPinned, RefreshCw, RotateCcw, ScanQrCode, Settings2 } from "lucide-react";
 import { useSettings } from "../../shell/agent/store";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import { hasOmegastarKey } from "../../omega/settings";
+import { unitState, useUnitIndex, type UnitIndex } from "../../omega/data/operating";
 import type { PageProps } from "../types";
 import { PROVISIONING_STATUSES, SIM_SCENARIO, type ProvisioningRow, type Site } from "./contract";
 import { demo } from "./demo";
@@ -51,6 +53,19 @@ function useWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
   useEffect(() => () => ro.current?.disconnect(), []);
   return [ref, w];
 }
+
+/** Provisioning ids of the rows whose unit is operating (derived from the mirror). */
+function operatingRows(rows: readonly ProvisioningRow[], index: UnitIndex): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (!r.serialId) continue;
+    const u = index.of(r.serialId);
+    if (unitState(null, u.openInstall, u.commissioning, u.link) === "operating") out.add(r.id);
+  }
+  return out;
+}
+
+const OPERATING = "operating";
 
 export function StatusChip({ status }: { status: string }) {
   return (
@@ -114,9 +129,12 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
     };
   }, [t, siteId, reloads, conn]);
 
+  const unitIndex = useUnitIndex();
+  const operating = useMemo(() => operatingRows(rows ?? [], unitIndex), [rows, unitIndex]);
   const byUnits = (rows ?? []).filter((r) => (units === "sim" ? r.scenario === SIM_SCENARIO || !!r.scenario : units === "real" ? !r.scenario : true));
   const counts = Object.fromEntries(PROVISIONING_STATUSES.map((s) => [s, byUnits.filter((r) => r.status === s).length]));
-  const shown = statusF ? byUnits.filter((r) => r.status === statusF) : byUnits;
+  const operatingCount = byUnits.filter((r) => operating.has(r.id)).length;
+  const shown = statusF === OPERATING ? byUnits.filter((r) => operating.has(r.id)) : statusF ? byUnits.filter((r) => r.status === statusF) : byUnits;
 
   const commission = (r: ProvisioningRow) => r.qr && open({ kind: "deploy.commission", params: { qr: r.qr } });
   // Columns that fit: the scenario and contract go first, then EMS system and last scan.
@@ -223,6 +241,17 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
                           {s[0].toUpperCase() + s.slice(1)} <span>{counts[s]}</span>
                         </button>
                       ))}
+                      {(operatingCount > 0 || statusF === OPERATING) && (
+                        <button
+                          className={`st-f st-f-op${statusF === OPERATING ? " on" : ""}`}
+                          aria-pressed={statusF === OPERATING}
+                          onClick={() => setParams({ status: statusF === OPERATING ? "" : OPERATING, unit: "" })}
+                          title="Installed, commissioned, EMS-ONLINE passed and EMS link active"
+                        >
+                          <i data-s={OPERATING} aria-hidden />
+                          Operating <span>{operatingCount}</span>
+                        </button>
+                      )}
                     </div>
                     <div className="cm-seg st-seg" role="group" aria-label="Units">
                       {UNITS.map((u) => (
@@ -278,7 +307,15 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
                                 </td>
                                 {wide && <td className="mono st-c-ct">{r.contract ?? "—"}</td>}
                                 <td>
-                                  <StatusChip status={r.status} />
+                                  <span className="st-states">
+                                    <StatusChip status={r.status} />
+                                    {operating.has(r.id) && (
+                                      <span className="st-op" data-s={OPERATING}>
+                                        <i aria-hidden />
+                                        Operating
+                                      </span>
+                                    )}
+                                  </span>
                                 </td>
                                 {narrow && (
                                   <td className="st-c-scan">
@@ -297,7 +334,7 @@ export default function SitesPage({ tab, space, setParams, open, visible }: Page
                               {isOpen && (
                                 <tr className="st-detail-row">
                                   <td colSpan={cols}>
-                                    <UnitDetail row={r} transport={t} onCommission={() => commission(r)} />
+                                    <UnitDetail row={r} transport={t} onCommission={() => commission(r)} onUnit={() => open({ kind: "deploy.unit", params: { serial: r.serial } })} />
                                   </td>
                                 </tr>
                               )}
@@ -332,7 +369,7 @@ function LastScan({ scan }: { scan: ProvisioningRow["lastScan"] }) {
   );
 }
 
-function UnitDetail({ row, transport, onCommission }: { row: ProvisioningRow; transport: ReturnType<typeof transportFor>; onCommission(): void }) {
+function UnitDetail({ row, transport, onCommission, onUnit }: { row: ProvisioningRow; transport: ReturnType<typeof transportFor>; onCommission(): void; onUnit(): void }) {
   const [label, setLabel] = useState<{ svg: string; source: string } | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
@@ -395,6 +432,11 @@ function UnitDetail({ row, transport, onCommission }: { row: ProvisioningRow; tr
           <button className="btn primary" disabled={!row.qr || row.status === "retired"} onClick={onCommission} aria-label={`Commission ${row.serial}`}>
             <ScanQrCode /> Commission this unit
           </button>
+          {row.serial !== "—" && (
+            <button className="btn" onClick={onUnit} aria-label={`Open unit ${row.serial}`}>
+              <Cpu /> Open unit
+            </button>
+          )}
           {row.qr && (
             <button className="btn ghost" onClick={() => void navigator.clipboard?.writeText(row.qr!).catch(() => {})}>
               <Copy /> Copy QR
