@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "../../omega";
 import type { Tab } from "../../omega/types";
 import type { PageProps } from "../types";
-import EmbedPage, { LOAD_TIMEOUT_MS } from "./EmbedPage";
-import { inspectFrame, isLocalUrl, normalizeUrl, probe, resolveTarget } from "./embed";
+import EmbedPage, { DOWN_RETRY_MS, LOAD_TIMEOUT_MS, SLOW_MS } from "./EmbedPage";
+import { errorDocument, inspectFrame, isLocalUrl, normalizeUrl, probe, refusesFraming, resolveTarget } from "./embed";
 
 describe("resolveTarget", () => {
   it("finds an app by id", () => {
@@ -49,6 +49,27 @@ describe("urls", () => {
     expect(ok.mock.calls[0][1]).toMatchObject({ mode: "no-cors" });
     expect(await probe("http://127.0.0.1:8810/", 100, vi.fn().mockRejectedValue(new TypeError("refused")))).toBe(false);
   });
+  it("knows which hosts refuse to be framed", () => {
+    expect(refusesFraming("https://gate.apps.exowatt.com/")).toBe(true);
+    expect(refusesFraming("https://sld-editor.apps.exowatt.com/x")).toBe(true);
+    expect(refusesFraming("https://exowatt.zip.com/home")).toBe(false);
+    expect(refusesFraming("http://127.0.0.1:8810/")).toBe(false);
+    expect(refusesFraming("nonsense")).toBe(false);
+  });
+  it("sees a bare error document for what it is, and a real page as a page", () => {
+    expect(errorDocument('{"error":"not_found"}')).toBe(404);
+    expect(errorDocument('{"status":503,"error":"starting"}')).toBe(503);
+    expect(errorDocument('{"error":"something odd"}')).toBe(0);
+    expect(errorDocument("404 Not Found\nnginx/1.25.3")).toBe(404);
+    expect(errorDocument("502 Bad Gateway")).toBe(502);
+    expect(errorDocument("", "503 Service Unavailable")).toBe(503);
+    expect(errorDocument("Page not found")).toBe(404);
+    expect(errorDocument('{"items":[],"next_cursor":null}')).toBeNull();
+    expect(errorDocument("Gate\nDrawings waiting for approval: 3\nRelease 500 parts")).toBeNull();
+    expect(errorDocument(`Forge\n${"Part record ".repeat(80)} not found anywhere`)).toBeNull();
+    expect(errorDocument("")).toBeNull();
+    expect(errorDocument(null)).toBeNull();
+  });
   it("sees a blank same-origin frame as refused", () => {
     const f = document.createElement("iframe");
     document.body.appendChild(f);
@@ -61,7 +82,7 @@ function props(kind: string, params: Record<string, string> = {}, title = "Inter
   const tab: Tab = { id: "t-1", page: { kind, params }, title, parent: null, createdAt: "", lastSeen: "" };
   return {
     tab,
-    space: { id: "operations", name: "Continued Ops", icon: "activity", color: "green", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
+    space: { id: "operations", name: "Operations", icon: "activity", color: "green", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
     setParams: vi.fn(),
     setTitle: vi.fn(),
     open: vi.fn(),
@@ -76,37 +97,106 @@ describe("EmbedPage", () => {
     vi.useRealTimers();
   });
 
-  it("shows an app in a frame, names its tab, and stores an edited URL", () => {
-    const p = props("app", { app: "forge" });
+  it("names a catalog app with its blurb (not the agents' description) and, in a browser, sends it to its own window instead of a blank frame", () => {
+    const pop = vi.spyOn(window, "open").mockReturnValue(null);
+    const p = props("app", { app: "gate" });
     const { container } = render(<EmbedPage {...p} />);
-    expect(screen.getByText("Forge")).toBeTruthy();
-    expect(container.querySelector("iframe")?.getAttribute("src")).toBe("https://forge.apps.exowatt.com/");
-    expect(p.setTitle).toHaveBeenCalledWith("Forge");
+    expect(screen.getByText("Gate")).toBeTruthy();
+    expect(screen.getByText("Drawing approvals")).toBeTruthy();
+    expect(container.textContent).not.toContain("Windchill");
+    expect(p.setTitle).toHaveBeenCalledWith("Gate");
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(screen.getByText("Gate opens in its own window")).toBeTruthy();
+    expect(screen.getByText("It can't be shown inside Omega Star.")).toBeTruthy();
+    expect(screen.queryByLabelText("Address")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Open Gate/ }));
+    expect(pop).toHaveBeenCalledWith("https://gate.apps.exowatt.com/", "_blank", "noopener,noreferrer");
+  });
+
+  it("a built-in app tab (P3 Transit) offers its own page instead of framing the web app", () => {
+    const p = props("app", { app: "p3-transit" });
+    const { container } = render(<EmbedPage {...p} />);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(screen.getByText("P3 Transit is built into Omega Star")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Transit" }));
+    expect(p.open).toHaveBeenCalledWith({ kind: "deploy.transit" });
+  });
+
+  it("no address yet: no empty src on a frame, and app tiles show blurbs only", () => {
+    const p = props("app", {});
+    const { container } = render(<EmbedPage {...p} />);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(container.textContent).not.toMatch(/Xit → ExoWalls|ExoLoop\./);
+  });
+
+  it("keeps the address behind Edit address and says plainly when it isn't one", () => {
+    const p = props("app", { app: "gate" });
+    render(<EmbedPage {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit address" }));
     const field = screen.getByLabelText("Address");
+    fireEvent.change(field, { target: { value: "gate dot apps" } });
+    fireEvent.submit(field.closest("form")!);
+    expect(screen.getByRole("alert").textContent).toMatch(/That isn't a web address/);
+    expect(p.setParams).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: "floor.apps.exowatt.com" } });
     fireEvent.submit(field.closest("form")!);
     expect(p.setParams).toHaveBeenCalledWith({ url: "https://floor.apps.exowatt.com/" });
   });
 
-  it("says when a frame never loads", () => {
+  it("frames another address, says it's opening, offers a way out when slow, and says when it never answers", () => {
     vi.useFakeTimers();
-    render(<EmbedPage {...props("emu.global", {}, "EMU Global")} />);
-    act(() => void vi.advanceTimersByTime(LOAD_TIMEOUT_MS + 10));
-    expect(screen.getByText("This app doesn't allow embedding")).toBeTruthy();
-    expect(screen.getAllByText(/Open in its own window/).length).toBe(2);
+    const { container } = render(<EmbedPage {...props("app", { url: "http://10.255.255.1/", title: "Floor" }, "Floor")} />);
+    expect(container.querySelector("iframe")?.getAttribute("src")).toBe("http://10.255.255.1/");
+    expect(screen.getByText("Opening Floor…")).toBeTruthy();
+    expect(screen.queryByText(/Taking a while/)).toBeNull();
+    act(() => void vi.advanceTimersByTime(SLOW_MS + 10));
+    expect(screen.getByText(/Taking a while/)).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(LOAD_TIMEOUT_MS));
+    expect(screen.getByText("Floor isn't answering")).toBeTruthy();
+    expect(screen.getByText("Check your connection, then try again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
   });
 
-  it("explains how to start EMU when the local twin is down", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("connection refused"));
+  it("says the site twin isn't running, with the command to copy, and looks again by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("connection refused"));
     render(<EmbedPage {...props("emu.twin", {}, "EMU site twin")} />);
-    await waitFor(() => expect(screen.getByText("EMU isn't running on this machine")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("The site twin isn't running")).toBeTruthy());
     expect(screen.getByText("emu-server")).toBeTruthy();
-    expect(screen.getByText("http://127.0.0.1:8810/")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.getByText(/Start it on this computer, then press Retry/)).toBeTruthy();
+    expect(screen.queryByText(/drawn on its GPU|NOT RUNNING/i)).toBeNull();
+    const calls = fetch.mock.calls.length;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(DOWN_RETRY_MS + 10)));
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(calls));
   });
 
   it("frames the local twin when EMU answers", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null));
     const { container } = render(<EmbedPage {...props("emu.twin", {}, "EMU site twin")} />);
     await waitFor(() => expect(container.querySelector("iframe")?.getAttribute("src")).toBe("http://127.0.0.1:8810/"));
+  });
+
+  it("says EMU Global runs in the EMU app instead of framing its fleet service", () => {
+    const pop = vi.spyOn(window, "open").mockReturnValue(null);
+    const { container } = render(<EmbedPage {...props("emu.global", {}, "EMU Global")} />);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(screen.getByText("EMU Global runs in the EMU app")).toBeTruthy();
+    expect(screen.getByText("emu-desktop")).toBeTruthy();
+    expect(screen.queryByText(/not_found/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Open the fleet overview/ }));
+    expect(pop).toHaveBeenCalledWith("https://cloud-ems.dev.example.internal/fleet", "_blank", "noopener,noreferrer");
+  });
+
+  it("with no address, offers the space's apps", () => {
+    const p = props("app");
+    render(<EmbedPage {...p} />);
+    expect(screen.getByText("Open an app")).toBeTruthy();
+    expect(screen.queryByText("No address yet")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /EMU Bench/ }));
+    expect(p.setParams).toHaveBeenCalledWith({ app: "emu-bench", url: "" });
+    expect(p.setTitle).toHaveBeenCalledWith("EMU Bench");
+    fireEvent.click(screen.getByRole("button", { name: /P3 Commissioning/ }));
+    expect(p.open).toHaveBeenCalledWith({ kind: "deploy.commission" });
   });
 });

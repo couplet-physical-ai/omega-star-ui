@@ -1,37 +1,66 @@
-// os.entity: one Omegastar record (params {type, id}). Mirrored types render from the mirror
+// os.entity: one Omega Star record (params {type, id}). Mirrored types render from the mirror
 // on the first frame; serials (and rows that left the mirror) come from a cached GET.
-// Header, key fields, relations that open more entity tabs, Tuesday, and the audit trail. A serial
-// also gets its lifecycle rail and timeline. A link always lands at the top (pinTop.ts), never mid-page.
+// The frame (header, lede, facts, next step, activity) is shared; each type adds its sections
+// (sections/<type>.tsx). A link always lands at the top (pinTop.ts), never mid-page.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Gauge, Link as LinkIcon, Radio } from "lucide-react";
-import { useOsStatus, type Row } from "../../omega/data";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { type Row } from "../../omega/data";
 import { ReplayRoot } from "../../omega/replay/ReplayRoot";
 import { ReplayLots } from "../../omega/replay/ReplayLots";
 import { useAsOf, useStatusAt, useUnitStateAt } from "../../omega/replay/context";
-import { replayParamsFor, type ReplayParams } from "../../omega/replay/params";
+import { releaseBootParams, replayParamsFor, type ReplayParams } from "../../omega/replay/params";
+import { ReplayBanner } from "../../omega/replay/ReplayBanner";
 import { isLinkable } from "../../omega/tuesday";
+import { copyViewLink } from "../../shell/share";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
+import { cellTime, ErrorNote, Facts, looksLikeCode, NextStep } from "../../ui/human";
 import type { PageProps } from "../types";
-import { TuesdayPanel } from "../tuesday/TuesdayPanel";
+import type { Tab } from "../../omega";
+import { TuesdayPanel, type Form as TuesdayForm } from "../tuesday/TuesdayPanel";
+import { tabTitleFor } from "../../shell/tabTitle";
 import { NativeSurvey } from "../scenes/NativeSurvey";
 import { Activity } from "./Activity";
-import { fieldsOf, longText } from "./fields";
-import { canonicalUrl, describe, ENTITIES, isEntityType, type EntityType } from "./kinds";
+import { longText } from "./fields";
+import { DeletedRecord } from "./records/Deleted";
+import { recordFacts } from "./frame/facts";
+import { Header, kindInText } from "./frame/Header";
+import { revealInPage } from "./frame/scroll";
+import { recordCode, recordTitle, titleContext } from "./frame/title";
+import { ENTITIES, isEntityType, type EntityType } from "./kinds";
 import { Finder } from "./Finder";
+import { noteRecent } from "./recent";
 import { openFromPage } from "./open";
-import { EntityNav, Fields, KindIcon, StatusPill, useEntityNav } from "./parts";
+import { EntityNav, useEntityNav } from "./parts";
 import { emsUrlOf } from "./ems";
 import { LifecycleRail } from "./LifecycleRail";
 import { usePinTop } from "./pinTop";
-import { RELATIONS } from "./relations";
-import { TrailProvider } from "./trail";
+import { TYPE_MODULES } from "./sections";
+import { TrailProvider, useMilestones } from "./trail";
 import { useEntity } from "./useEntity";
 import "./entity.css";
 
+/**
+ * The tab's view state a link captures: `more=1` (More details open), `focus=audit:<seq>` (the
+ * Activity row ChangeWatch opened), `section=<id>` (scroll target, e.g. on-hand, built-into), plus
+ * whatever a type's sections keep (part `rev`).
+ */
+interface ViewState {
+  params: Record<string, string>;
+  setParams(p: Record<string, string>): void;
+  copyLink(): void;
+  /** Leave ?asOf / ?replay / ?present: the same tab shows today. */
+  backToNow(): void;
+}
+
+/** Every replay key, emptied: the tab's params then ask for today. */
+const NOW: Record<string, string> = Object.fromEntries(
+  ["asOf", "asof", "replay", "present", "from", "to", "speed", "steps", "dwell", "autoplay", "focus", "theme", "scale", "tag", "tz"].map((k) => [k, ""]),
+);
+
 export default function EntityPage(props: PageProps) {
   // params.at (old #timeline links) is ignored: opening a record never scrolls it.
-  const { type, id } = props.tab.page.params ?? {};
+  const params = useMemo(() => props.tab.page.params ?? {}, [props.tab.page.params]);
+  const { type, id } = params;
   const { open, setParams } = props;
   const spaceId = props.space.id;
   const nav = useMemo(
@@ -40,36 +69,42 @@ export default function EntityPage(props: PageProps) {
       openUrl: (url: string) => open({ kind: "app", params: { url } }),
       openUnit: (serialId: string) => open({ kind: "deploy.unit", params: { serial: serialId } }),
       openTransit: (shipment: string) => open({ kind: "deploy.transit", params: { shipment } }),
+      openPage: open,
     }),
     [open, spaceId],
   );
+  const tabRef = useRef<Tab>(props.tab);
+  tabRef.current = props.tab;
+  const copyLink = useCallback(() => void copyViewLink({ page: tabRef.current.page }), []);
+  const backToNow = useCallback(() => {
+    releaseBootParams();
+    setParams(NOW);
+  }, [setParams]);
+  const view = useMemo<ViewState>(() => ({ params, setParams, copyLink, backToNow }), [params, setParams, copyLink, backToNow]);
   const valid = isEntityType(type) && !!id;
-  // ?asOf / ?replay / ?present (omega/replay): a serial rendered as of an instant, read-only.
-  const replay = useMemo(() => (valid && type === "serial" ? replayParamsFor(type, id, props.tab.page.params) : null), [valid, type, id, props.tab.page.params]);
+  // ?asOf / ?replay / ?present (omega/replay): a serial rendered as of an instant, read-only. The URL's own
+  // instant belongs only to the tab it opened.
+  const tabId = props.tab.id;
+  const replay = useMemo(() => (valid && type === "serial" ? replayParamsFor(type, id, params, tabId) : null), [valid, type, id, params, tabId]);
   const scroller = useRef<HTMLDivElement>(null);
   usePinTop(props.tab.id, props.visible, scroller);
+  const setFind = useCallback((p: { q?: string; kind?: string }) => setParams({ q: p.q ?? "", kind: p.kind ?? "" }), [setParams]);
+  // No record yet: the tab says what it is for, never "Record".
+  const { setTitle, tab } = props;
+  useEffect(() => {
+    if (!valid && tab.title !== "Find a record") setTitle("Find a record");
+  }, [valid, tab.title, setTitle]);
   return (
     <div className="page ent-page" ref={scroller}>
       <EntityNav.Provider value={nav}>
         <SignInGate skeleton={<div className="page-pad"><GateSkeleton rows={10} /></div>}>
           {valid ? (
-            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} replay={replay} visible={props.visible} />
+            <EntityView key={`${type}:${id}`} type={type} id={id} setTitle={props.setTitle} title={props.tab.title} replay={replay} visible={props.visible} view={view} />
           ) : (
-            <Finder pick={(t, i) => setParams({ type: t, id: i })} />
+            <Finder pick={(t, i) => setParams({ type: t, id: i, q: "", kind: "" })} q={params.q} kind={params.kind} setFind={setFind} badType={type && !isEntityType(type) ? type : undefined} />
           )}
         </SignInGate>
       </EntityNav.Provider>
-    </div>
-  );
-}
-
-function Missing({ what, detail }: { what: string; detail?: string }) {
-  return (
-    <div className="empty ent-missing">
-      <div>
-        <h2>{what}</h2>
-        {detail && <p>{detail}</p>}
-      </div>
     </div>
   );
 }
@@ -81,79 +116,94 @@ interface ViewProps {
   setTitle(t: string): void;
   replay?: ReplayParams | null;
   visible: boolean;
+  view: ViewState;
 }
 
-function EntityView({ type, id, title, setTitle, replay, visible }: ViewProps) {
+function EntityView(props: ViewProps) {
+  // Retry remounts the view: a failed GET is never cached, so the new mount asks again.
+  const [attempt, setAttempt] = useState(0);
+  return <EntityViewOnce key={attempt} {...props} retry={() => setAttempt((n) => n + 1)} />;
+}
+
+function EntityViewOnce({ type, id, title, setTitle, replay, visible, view, retry }: ViewProps & { retry(): void }) {
   const e = useEntity(type, id);
-  const d = describe(type, e.row);
+  const head = useHead(type, e.row);
+  // The tab reads like the page: the human title, never the code; a record that's gone says so.
+  const missing = !e.row && !e.loading && e.error?.status === 404;
+  const status = !e.row && !e.loading && !missing ? e.error?.status : undefined;
+  const failed = !e.row && !e.loading && !!e.error && !missing;
+  const lost = failed ? (bad(status) ? `${capital(kindInText(type))} not found` : `Couldn't load ${kindInText(type)}`) : "";
+  const base = (e.row && head.title ? tabWords(type, e.row, head.title) : head.title) || (missing ? `Missing ${kindInText(type)}` : lost);
+  // A replayed tab says so, so it is never mistaken for today.
+  const tabTitle = base && replay && (replay.asOf || replay.replay) ? `${base} · ${replay.asOf && !replay.replay ? `as of ${cellTime(replay.asOf)}` : "replay"}` : base;
   useEffect(() => {
-    if (d.code && d.code !== title) setTitle(d.code);
-  }, [d.code, title, setTitle]);
+    if (tabTitle && tabTitle !== title) setTitle(tabTitle);
+  }, [tabTitle, title, setTitle]);
+  useEffect(() => {
+    if (head.title && visible && !replay) noteRecent({ type, id, title: head.title, code: head.code });
+  }, [type, id, head.title, head.code, visible, replay]);
   if (e.row && type === "serial" && replay) {
     return (
-      <ReplayRoot serialId={id} params={replay}>
-        <EntityBody type={type} id={id} row={e.row} />
+      <ReplayRoot serialId={id} params={replay} active={visible}>
+        <EntityBody type={type} id={id} row={e.row} view={view} replaying />
       </ReplayRoot>
     );
   }
   if (e.row && type === "serial") {
     return (
       <TrailProvider serialId={id}>
-        <EntityBody type={type} id={id} row={e.row} />
+        <EntityBody type={type} id={id} row={e.row} view={view} />
       </TrailProvider>
     );
   }
-  if (e.row) return <EntityBody type={type} id={id} row={e.row} visible={visible} />;
+  if (e.row) return <EntityBody type={type} id={id} row={e.row} visible={visible} view={view} />;
   if (e.loading) return <div className="page-pad"><GateSkeleton rows={10} /></div>;
   const gone = e.error?.status === 404;
-  return <Missing what={gone ? `No such ${ENTITIES[type].label.toLowerCase()}` : "Couldn't load this record"} detail={gone ? "It may have been removed, or you can't see it." : e.error?.message} />;
-}
-
-function EntityBody({ type, id, row, visible = false }: { type: EntityType; id: string; row: Row; visible?: boolean }) {
-  const d = describe(type, row);
-  const Relations = RELATIONS[type];
-  const text = longText(row);
-  const nav = { kind: type, id };
-  // Replay: the status then; today's fields, Tuesday and activity can't be rebuilt, so they hide.
-  const asOf = !!useAsOf(type === "serial" ? id : null);
-  const status = useStatusAt(id, d.status, (row as { created_at?: string }).created_at);
+  const what = kindInText(type);
   return (
-    <div className="page-pad ent-pad">
-      <Header type={type} id={id} code={d.code} title={d.title} status={status} ems={emsUrlOf(type, row)} />
-      <div className="ent-grid">
-        <div className="ent-main">
-          {type === "serial" && <LifecycleRail serialId={id} status={status} />}
-          {asOf && <ReplayLots serialId={id} />}
-          {!asOf && (
-            <section className="ent-section ent-details" aria-label="Details">
-              <Fields fields={fieldsOf(type, row)} />
-              {text && <p className="ent-desc">{text}</p>}
-            </section>
-          )}
-          <Relations row={row} />
-          {type === "site" && <NativeSurvey site={{ type: "site", id, code: d.code }} visible={visible} />}
-        </div>
-        <aside className="ent-side">
-          {!asOf && isLinkable(type) && <TuesdayFor {...nav} label={[d.code, d.title].filter(Boolean).join(" · ")} />}
-          {!asOf && <Activity type={type} id={id} />}
-        </aside>
-      </div>
+    <div className="page-pad ent-pad ent-missing">
+      {gone ? (
+        // Who deleted it, when and why, and its last saved version (or "We can't find this …").
+        <DeletedRecord type={type} id={id} mod={TYPE_MODULES[type] as never} />
+      ) : bad(e.error?.status) ? (
+        // The server refused the address itself (a malformed id): no retry, find the record instead.
+        <BadAddress what={what} detail={e.error ? `${e.error.status ?? ""} ${e.error.message}`.trim() : undefined} />
+      ) : (
+        <ErrorNote
+          title={`Couldn't load this ${what}`}
+          detail={e.error ? `${e.error.status ?? ""} ${e.error.message}`.trim() : undefined}
+          action={<button type="button" className="btn" onClick={retry}>Try again</button>}
+        >
+          The server didn't answer. Check your connection and try again.
+        </ErrorNote>
+      )}
+      {/* A removed record still has its history: what happened to it, and who removed it. */}
+      {gone && <Activity type={type} id={id} label="" self={`This ${what}`} scope="own" focus={view.params.focus} />}
     </div>
   );
 }
 
-function TuesdayFor({ kind, id, label }: { kind: EntityType; id: string; label: string }) {
-  const nav = useEntityNav();
-  return isLinkable(kind) ? <TuesdayPanel kind={kind} id={id} label={label} openUrl={nav.openUrl} /> : null;
+/**
+ * Title + code for the header and the tab, with the serial number for unit-scoped records. The chip's code
+ * drops when it only repeats the title (a person's name, a document's raw title); `rawCode` keeps it.
+ */
+function useHead(type: EntityType, row: Row | null) {
+  const serialId = row && type !== "serial" ? ((row as { serial_id?: string | null }).serial_id ?? null) : null;
+  const serial = useEntity<{ serial_no?: string }>("serial", serialId);
+  if (!row) return { title: "", code: null, rawCode: null };
+  const mod = TYPE_MODULES[type];
+  const title = recordTitle(type, row, mod, titleContext(type, row, serial.row?.serial_no));
+  const rawCode = recordCode(type, row);
+  const r = row as { title?: unknown; name?: unknown };
+  const code = rawCode && (rawCode === title || rawCode === r.title || rawCode === r.name) ? null : rawCode;
+  return { title, code, rawCode };
 }
 
-interface HeaderProps {
-  type: EntityType;
-  id: string;
-  code: string;
-  title: string;
-  status: string | null;
-  ems: string | null;
+/** The tab's words: the page's title, unless that is a bare code the shell's tabTitleFor can name. */
+function tabWords(type: EntityType, row: Row, title: string): string {
+  if (!looksLikeCode(title)) return title;
+  const t = tabTitleFor(type, row as unknown as Record<string, unknown>).title;
+  return t && !looksLikeCode(t) ? t : title;
 }
 
 /** A serial shows where the unit stands (Operating, Commissioning, else its status) and whether EMS reads it. */
@@ -163,59 +213,121 @@ function useShownStatus(type: EntityType, id: string, status: string | null) {
   return serial ? { status: unit.state ?? status, online: unit.online } : { status, online: false };
 }
 
-function Header({ type, id, code, title, status: own, ems }: HeaderProps) {
-  const serverUrl = useOsStatus().serverUrl;
-  const { status, online } = useShownStatus(type, id, own);
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** A 4xx other than 404: the address itself is wrong (a malformed id), so retrying won't help. */
+const bad = (status: number | undefined) => typeof status === "number" && status >= 400 && status < 500 && status !== 404 && status !== 401 && status !== 403;
+
+function BadAddress({ what, detail }: { what: string; detail?: string }) {
   const nav = useEntityNav();
-  const def = ENTITIES[type];
   return (
-    <header className="ent-head">
-      <span className="ent-kind" title={def.label}>
-        <KindIcon type={type} size={18} />
-      </span>
-      <div className="ent-head-text">
-        <div className="ent-eyebrow">
-          <span className="eyebrow">{def.label}</span>
-          <StatusPill status={status} />
-        </div>
-        <h1>
-          <span className="ent-code">{code}</span>
-          {title && title !== code && <span className="ent-title">{title}</span>}
-        </h1>
-      </div>
-      <span className="spacer" />
-      {online && (
-        <span className="ent-ems-on" title="EMS-ONLINE passed and the EMS link is active">
-          <i aria-hidden /> EMS online
-        </span>
-      )}
-      {ems && (
-        <button type="button" className="btn ghost" onClick={() => nav.openUrl(ems)} title={ems}>
-          <Gauge /> EMS
-        </button>
-      )}
-      {type === "serial" && nav.openUnit && (
-        <button type="button" className="btn ghost" onClick={() => nav.openUnit?.(id)} title="What the unit is doing now on its site EMS (Unit page)">
-          <Radio /> Live (EMS)
-        </button>
-      )}
-      <CopyLink url={canonicalUrl(serverUrl, type, id)} />
-    </header>
+    <ErrorNote
+      title="This link isn't a valid record address"
+      detail={detail}
+      action={<button type="button" className="btn" onClick={() => nav.openPage?.({ kind: "os.entity", params: {} })}>Find a record</button>}
+    >
+      {`The ${what} id in it is incomplete or mistyped. Search for the ${what} by its name or code instead.`}
+    </ErrorNote>
   );
 }
 
-function CopyLink({ url }: { url: string }) {
-  const [done, setDone] = useState(false);
-  const copy = useCallback(() => {
-    void navigator.clipboard?.writeText(url).then(() => {
-      setDone(true);
-      setTimeout(() => setDone(false), 1600);
-    });
-  }, [url]);
+/** Hash-named codes read short in sentences: "SIM-BOS-368aa53…0d8-0". */
+const shortHashes = (code: string) => code.replace(/([0-9a-f]{7})[0-9a-f]{12,}([0-9a-f]{3})/gi, "$1…$2");
+
+/** `params.section`: scroll that section into view once it has rendered (links still land at the top otherwise). */
+function useSectionScroll(section: string | undefined, root: RefObject<HTMLElement | null>) {
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!section || done.current === section) return;
+    let tries = 0;
+    const t = window.setInterval(() => {
+      const el = root.current?.querySelector<HTMLElement>(`[data-section="${CSS.escape(section)}"]`);
+      if (el || ++tries > 20) window.clearInterval(t);
+      if (!el) return;
+      done.current = section;
+      revealInPage(el, "top");
+      el.classList.add("is-target");
+      window.setTimeout(() => el.classList.remove("is-target"), 2400);
+    }, 150);
+    return () => window.clearInterval(t);
+  }, [section, root]);
+}
+
+function EntityBody({ type, id, row, visible = false, view, replaying = false }: { type: EntityType; id: string; row: Row; visible?: boolean; view: ViewState; replaying?: boolean }) {
+  const mod = TYPE_MODULES[type];
+  const Sections = mod.Sections;
+  const Callouts = mod.Callouts;
+  const activity = mod.activity ?? "full";
+  const root = useRef<HTMLDivElement>(null);
+  useSectionScroll(view.params.section, root);
+  // A module that renders its own text (fault, NCR, document) hides `description`; the frame then doesn't repeat it.
+  const text = mod.hiddenFields?.includes("description") ? "" : longText(row);
+  const head = useHead(type, row);
+  // Replay: the status then; today's fields, Tuesday and activity can't be rebuilt, so they hide.
+  const asOf = !!useAsOf(type === "serial" ? id : null);
+  const own = ENTITIES[type].status(row as Row & Record<string, unknown>);
+  const at = useStatusAt(id, own, (row as { created_at?: string }).created_at);
+  const shown = useShownStatus(type, id, at);
+  const facts = useMemo(() => recordFacts(type, row, mod), [type, row, mod]);
+  const milestones = useMilestones(type === "serial" ? id : null);
+  const lede = mod.lede?.(row, milestones) ?? null;
+  const next = mod.nextStep?.(row) ?? null;
+  const p = view.params;
+  const sectionView = useMemo(() => ({ params: view.params, setParams: view.setParams }), [view.params, view.setParams]);
+  // The rail spans the page above both columns; under ReplayRoot it stays a card of the main column (present focus orders those).
+  const rail = type === "serial" ? <LifecycleRail serialId={id} status={at} /> : null;
   return (
-    <button type="button" className="btn ent-copy" onClick={copy} title={url}>
-      {done ? <Check /> : <LinkIcon />}
-      {done ? "Copied" : "Copy link"}
-    </button>
+    <div className="page-pad ent-pad" ref={root} data-type={type}>
+      {asOf && <ReplayBanner serialId={id} onBack={view.backToNow} />}
+      <Header
+        type={type} id={id} row={row} title={head.title} code={head.code} status={shown.status} online={shown.online}
+        ems={emsUrlOf(type, row)} lede={lede} copyLink={view.copyLink} past={asOf}
+      />
+      {!asOf && Callouts && <Callouts row={row} />}
+      {!replaying && rail}
+      <div className={`ent-grid${asOf ? " is-one" : ""}`}>
+        <div className="ent-main">
+          {replaying && rail}
+          {asOf && <ReplayLots serialId={id} />}
+          {!asOf && (
+            <section className="ent-section ent-details" aria-label="Details">
+              <Facts facts={facts} entity={type} open={p.more === "1"} onOpenChange={(o) => view.setParams({ more: o ? "1" : "" })} />
+              {text && <p className="ent-desc">{text}</p>}
+            </section>
+          )}
+          {!asOf && next && <Next step={next} />}
+          {Sections && <Sections row={row} view={sectionView} />}
+          {type === "site" && <NativeSurvey site={{ type: "site", id, code: head.rawCode ?? "" }} visible={visible} />}
+        </div>
+        {!asOf && (
+          <aside className="ent-side">
+            {activity && <Activity type={type} id={id} label={head.title || shortHashes(head.rawCode ?? "")} self={`This ${kindInText(type)}`} focus={p.focus} scope={activity} />}
+            {isLinkable(type) && <TuesdayFor kind={type} id={id} label={[head.title, head.code].filter(Boolean).join(" · ")} view={view} />}
+          </aside>
+        )}
+      </div>
+    </div>
   );
+}
+
+function Next({ step }: { step: NonNullable<ReturnType<NonNullable<(typeof TYPE_MODULES)[EntityType]["nextStep"]>>> }) {
+  const nav = useEntityNav();
+  const page = step.page;
+  return (
+    <NextStep
+      className="ent-next" action={page ? (step.action ?? "Open") : undefined} onClick={page ? () => nav.openPage?.(page) : undefined}
+      more={step.more?.length ? step.more.map((m) => <button key={m.label} type="button" className="btn ghost" onClick={() => nav.openPage?.(m.page)}>{m.label}</button>) : undefined}
+    >
+      <strong>{step.label}</strong>
+      {step.detail && <span className="ent-next-detail"> {step.detail}</span>}
+    </NextStep>
+  );
+}
+
+/** `params.tuesday` (create | link) keeps the panel's open form in the link, so sharing it reopens the form. */
+function TuesdayFor({ kind, id, label, view }: { kind: EntityType; id: string; label: string; view: ViewState }) {
+  const nav = useEntityNav();
+  const t = view.params.tuesday;
+  const form: TuesdayForm = t === "create" || t === "link" ? t : null;
+  const onForm = (f: TuesdayForm) => view.setParams({ tuesday: f ?? "" });
+  return isLinkable(kind) ? <TuesdayPanel kind={kind} id={id} label={label} openUrl={nav.openUrl} form={form} onForm={onForm} /> : null;
 }

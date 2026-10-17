@@ -9,8 +9,8 @@
      6.3:1; white would be 2.9:1). Red used AS text or an icon uses --accent-text (#C8303C on
      light, 5.3:1 on white). Settings › Appearance › Accent can bring back Exowatt orange
      (html[data-accent="orange"], below); --ex-orange stays defined for brand-specific orange.
-   - Body text on light surfaces is --ink-2 or darker; --ink-3 is for placeholders, icons and
-     keycaps, not for text people need to read.
+   - Body text on light surfaces is --ink-2 or darker; --ink-3 (faintest, still 4.5:1 on every
+     surface) is for codes, counts, placeholders, icons and keycaps.
    - Danger (--bad) and the accent are both reds in dark mode (Raycast's palette): tell danger
      apart by context (outlined .btn.danger, .pill.bad, menu placement), not by hue.
 
@@ -40,6 +40,7 @@
   --fs-xl: 20px;
   --fs-2xl: 24px;
   --fs-3xl: 32px; /* display: hero titles only */
+  --fs-page-title: var(--fs-xl); /* every page's and record's h1 (the kit's EntityTitle uses it) */
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
@@ -86,7 +87,7 @@
   --elev: #ffffff; /* menus, palette, dialogs */
   --ink: #151515;
   --ink-2: #6a6b6c; /* 5.3:1 on white */
-  --ink-3: #9c9c9d; /* placeholders, icons, keycaps only */
+  --ink-3: #6e6e6f; /* 5.1:1 on white, 4.5:1 on --bg: tertiary text, placeholders, icons */
   --line: #e6e6e6;
   --line-2: #cdcece;
   --hover: rgba(21, 21, 21, 0.045);
@@ -130,7 +131,7 @@
   --elev: #202123;
   --ink: #f4f4f6;
   --ink-2: #9c9c9d; /* 6.7:1 on #151515 */
-  --ink-3: #6a6b6c;
+  --ink-3: #8a8b8c; /* 5.3:1 on #151515, 4.7:1 on --elev */
   --line: #242728;
   --line-2: #2f3031;
   --hover: rgba(255, 255, 255, 0.05);
@@ -167,7 +168,9 @@
 /* Derived from the accent (declared once; they follow data-theme and data-accent). */
 :root {
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
-  --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
+  /* One keyboard-focus colour for rings and outlines: blue (≥ 3:1 on both themes), never the brand red. */
+  --focus-color: var(--info);
+  --focus-ring: var(--focus-color);
   --focus: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus-ring);
   --selection: color-mix(in srgb, var(--accent) 28%, transparent);
 }
@@ -235,6 +238,12 @@ button,
 a[href], summary, select, label[for], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"] { cursor: pointer; }
 button:disabled, [aria-disabled="true"], select:disabled, input:disabled { cursor: default; }
 :focus-visible { outline: none; box-shadow: var(--focus); }
+/* Controls whose own shadow (.btn, .on chips) replaces the ring above also get it as an outline, in the
+   same place and colour; :where keeps it overridable by any component focus rule. */
+:where(button, summary, select, a[href], [role="button"], [role="tab"], [role="option"], [role="menuitem"],
+  [role="menuitemradio"], [role="switch"], [role="checkbox"], [role="radio"], [role="link"], [role="treeitem"],
+  [tabindex]:not([tabindex="-1"]), input[type="checkbox"], input[type="radio"], input[type="range"],
+  input[type="color"], input[type="file"]):focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 ::selection { background: var(--selection); }
 ::placeholder { color: var(--ink-3); opacity: 1; }
 
@@ -311,7 +320,7 @@ button:disabled, [aria-disabled="true"], select:disabled, input:disabled { curso
   transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 .field:hover { border-color: color-mix(in srgb, var(--ink) 22%, var(--line-2)); }
-.field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.field:focus { border-color: var(--focus-color); box-shadow: 0 0 0 1px var(--focus-color); outline: none; } /* a 2px edge in the focus colour, ≥ 3:1 */
 .field.invalid { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 14%, transparent); }
 
 .card {
@@ -367,3 +376,9 @@ select.field, select.btn {
   background-image: var(--chev); background-repeat: no-repeat; background-position: right 8px center; background-size: 12px;
 }
 select.field option, select.btn option { background: var(--elev); color: var(--ink); }
+
+/* Read by screen readers, not drawn: a table's "Action" header, an icon button's words. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}

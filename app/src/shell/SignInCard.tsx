@@ -1,6 +1,7 @@
 // The sign-in card: one "Sign in with Google" button (Omegastar's Google SSO in the default
 // browser, where Google's session already is; Omegastar's consent page is skipped, prompt=login;
 // in a plain browser, the dev server's key). No other way in: the app gate (./AppGate.tsx), pages and Settings use it.
+// The words: Omega Star is the app; the server is never named on screen unless it isn't production.
 
 import { useState, type ReactNode } from "react";
 import { data, OsError, useOsStatus } from "../omega/data";
@@ -11,10 +12,32 @@ import "./signin.css";
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 /** Closing the sign-in window (or Cancel) isn't an error worth a red line. */
 const cancelled = (e: unknown) => e instanceof OsError && e.code === "cancelled";
-const message = (e: unknown) => {
+const raw = (e: unknown) => {
   if (e instanceof OsError) return e.hint ? `${e.message}. ${e.hint}` : e.message;
   return e instanceof Error ? e.message : String(e);
 };
+/** The production server: anything else gets a small "Test server" chip under the button. */
+export const PRODUCTION_HOST = "omegastar.exowatt.com";
+
+/** A sign-in failure in three plain cases; the raw text goes behind Details. */
+export function signInError(e: unknown): { line: string; details: string } {
+  const details = raw(e);
+  const code = e instanceof OsError ? e.code ?? "" : "";
+  const status = e instanceof OsError ? e.status : 0;
+  if (/cancel/i.test(code) || /cancel(l)?ed|closed the (window|tab)|user denied|access_denied/i.test(details))
+    return { line: "Google sign-in was cancelled.", details };
+  if (/bad_gateway|network|unreachable|timeout/i.test(code) || status === 502 || status === 503 || status === 504 ||
+      /failed to fetch|networkerror|load failed|could not connect|connection (refused|reset)|timed? ?out|dns|unreachable|offline|error sending request/i.test(details))
+    return { line: "Can't reach Omega Star. Check you're on the Exowatt network or VPN.", details };
+  return { line: "Sign-in didn't work. Try again.", details };
+}
+
+/** Why a saved sign-in stopped working (the gate's notice), in words. */
+export function signInNotice(notice: string | null | undefined): { line: string; details: string } | null {
+  if (!notice) return null;
+  if (/refused|revoked|expired|unauthori[sz]ed|401/i.test(notice)) return { line: "Your sign-in expired. Sign in again to continue.", details: notice };
+  return signInError(new Error(notice));
+}
 
 /** Google's "G", as on its sign-in buttons. */
 export function GoogleG({ size = 16 }: { size?: number }) {
@@ -39,11 +62,13 @@ interface CardProps {
   notice?: string | null;
 }
 
-export function SignInCard({ compact = false, title = "Sign in to Omegastar", lead, extra, notice }: CardProps) {
+export function SignInCard({ compact = false, title = "Sign in to Omega Star", lead, extra, notice }: CardProps) {
   const status = useOsStatus();
   const [waiting, setWaiting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const host = status.serverUrl ? hostOf(status.serverUrl) : "omegastar.exowatt.com";
+  const [error, setError] = useState<{ line: string; details: string } | null>(null);
+  const host = status.serverUrl ? hostOf(status.serverUrl) : PRODUCTION_HOST;
+  const testServer = host !== PRODUCTION_HOST;
+  const shown = error ?? signInNotice(notice);
 
   const signIn = async () => {
     setWaiting(true);
@@ -51,7 +76,7 @@ export function SignInCard({ compact = false, title = "Sign in to Omegastar", le
     try {
       await data.signIn();
     } catch (e) {
-      if (!cancelled(e)) setError(message(e));
+      if (!cancelled(e)) setError(signInError(e));
     } finally {
       setWaiting(false);
     }
@@ -62,15 +87,10 @@ export function SignInCard({ compact = false, title = "Sign in to Omegastar", le
   };
 
   return (
-    <div className={`os-signin${compact ? " compact" : ""}`} role="group" aria-label="Sign in to Omegastar">
+    <div className={`os-signin${compact ? " compact" : ""}`} role="group" aria-label={title}>
       {!compact && <img className="os-signin-mark" src={asset("/brand/logo-tile.svg")} alt="" draggable={false} />}
       {!compact && <h2>{title}</h2>}
-      {lead ?? (
-        <p className="muted">
-          Use your @exowatt.com Google account. Parts, stock, builds, sites and faults come from the shared Omegastar at <span className="os-host">{host}</span>
-          {isDesktop || isWebDeploy ? "." : ", through this dev server's key."}
-        </p>
-      )}
+      {lead ?? <p className="muted">Sign in with your Exowatt Google account.</p>}
       {waiting ? (
         <div className="os-wait" role="status">
           <span className="os-spinner" aria-hidden />
@@ -86,9 +106,20 @@ export function SignInCard({ compact = false, title = "Sign in to Omegastar", le
         </button>
       )}
       {extra}
-      {(error ?? notice) && (
-        <p className="os-error" role="alert">
-          {error ?? notice}
+      {shown && (
+        <div className="os-error" role="alert">
+          <p>{shown.line}</p>
+          {shown.details && shown.details !== shown.line && (
+            <details className="os-error-details">
+              <summary>Details</summary>
+              <p>{shown.details}</p>
+            </details>
+          )}
+        </div>
+      )}
+      {testServer && !compact && (
+        <p className="os-server-chip" title={status.serverUrl ?? undefined}>
+          {isDesktop || isWebDeploy ? "Test server" : "Test server (this dev build)"}: <span className="os-host">{host}</span>
         </p>
       )}
     </div>

@@ -128,7 +128,8 @@ function apply() {
   const d = document.documentElement;
   const dark = isDark();
   const theme = dark ? "dark" : "light";
-  const changed = d.dataset.theme !== theme;
+  // Site icons pick their light or dark variant from the theme and the chrome (Favicon.tsx).
+  const changed = d.dataset.theme !== theme || d.dataset.chrome !== current.chrome;
   d.dataset.theme = theme;
   d.dataset.density = current.density;
   if (current.reduceMotion) d.dataset.reduceMotion = "true";

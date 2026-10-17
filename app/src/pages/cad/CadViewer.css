@@ -4,7 +4,7 @@
 
 /* One row always: the file name gives way first, then the row scrolls (app.css .toolbar). */
 .cad-toolbar { flex-wrap: nowrap; }
-.cad-toolbar .btn.on, .cad-seg .btn.on {
+.cad-toolbar .btn[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   color: var(--ink);
@@ -14,6 +14,11 @@
   content: ""; flex: none; width: 1px; height: 18px; margin: 0 var(--s-1) 0 2px; background: var(--line);
 }
 .cad-view { padding: 0 var(--s-2); }
+.cad-up { display: inline-flex; align-items: center; gap: 4px; margin-left: var(--s-1); font-size: var(--fs-sm); color: var(--ink-2); }
+.cad-up select { height: 26px; width: auto; padding-right: 22px; font-size: var(--fs-sm); }
+.cad-group .h-seg { flex: none; }
+.cad-more { display: none; }
+.cad-fit { flex: none; }
 .cad-file { display: inline-flex; align-items: center; gap: var(--s-2); flex: 0 1 auto; min-width: 0; margin-left: 6px; }
 .cad-file .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; min-width: 0; margin: 0; }
 .cad-file .pill { flex: none; }
@@ -23,6 +28,15 @@
   .cad-file .pill { display: none; }
   .cad-view { padding: 0 6px; }
   .cad-file .title { min-width: 6ch; }
+}
+/* Under 700: Open, the file name, Fit and a ⋯ menu for the rest. */
+@container cad (max-width: 699px) {
+  .cad-wide { display: none; }
+  .cad-more { display: inline-flex; flex: none; }
+  .cad-open-label { display: none; }
+  .cad-file .title { max-width: none; }
+  .cad-readout { max-width: calc(100% - 24px); }
+  .cad-panels { width: auto; left: var(--s-3); top: auto; bottom: 56px; max-height: 50%; }
 }
 
 .cad-body { flex: 1; display: flex; min-height: 0; }
@@ -55,7 +69,19 @@
 }
 
 .cad-overlay { position: absolute; inset: 0; z-index: 2; }
-.cad-empty { max-width: 460px; display: grid; justify-items: center; gap: var(--s-3); }
+.cad-empty { max-width: 460px; display: grid; justify-items: center; gap: var(--s-3); text-align: center; pointer-events: auto; }
+.cad-empty h2 { margin: 0; overflow-wrap: anywhere; }
+.cad-recent { justify-self: stretch; text-align: left; margin-top: var(--s-3); }
+.cad-recent-head { margin: 0 0 var(--s-1); font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.cad-recent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.cad-recent-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-2); width: 100%;
+  padding: 6px var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); text-align: left; font-size: var(--fs); cursor: pointer;
+}
+.cad-recent-row:hover { background: var(--hover); }
+.cad-recent-name { font-weight: 600; }
+.cad-recent-dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); direction: rtl; text-align: left; }
+.cad-recent-when { font-size: var(--fs-sm); white-space: nowrap; }
 .cad-empty p { margin: 0; }
 .cad-empty-icon { width: 40px; height: 40px; color: var(--accent-text); stroke-width: 1.5; }
 .cad-empty-actions { display: flex; gap: var(--s-2); margin-top: var(--s-1); }
@@ -72,6 +98,9 @@
 .cad-progress > svg { color: var(--accent-text); }
 .cad-error > svg { color: var(--bad); }
 .cad-error .muted { word-break: break-word; }
+.cad-progress { align-items: center; }
+.cad-error-text { display: grid; gap: var(--s-1); min-width: 0; }
+.cad-error-actions { display: flex; gap: var(--s-2); margin-top: var(--s-1); }
 .spin { animation: cad-spin 0.9s linear infinite; }
 @keyframes cad-spin { to { transform: rotate(360deg); } }
 
@@ -89,7 +118,13 @@
   background: color-mix(in srgb, var(--elev) 88%, transparent); backdrop-filter: blur(6px);
   font-variant-numeric: tabular-nums;
 }
-.cad-readout .pill.accent { background: var(--accent); max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 20px; }
+.cad-selected {
+  display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 var(--s-2); height: 26px; border-radius: 999px;
+  background: color-mix(in srgb, var(--elev) 92%, transparent); backdrop-filter: blur(6px);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); font-size: var(--fs-sm); max-width: 100%;
+}
+.cad-selected-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; margin-right: var(--s-1); }
+.cad-selected .cad-mini { height: 22px; }
 
 .cad-panels {
   position: absolute; right: var(--s-3); top: var(--s-3); z-index: 1; width: 260px;
@@ -104,13 +139,13 @@
 .cad-mini.icon { width: 24px; padding: 0; }
 .cad-mini svg { width: 13px; height: 13px; }
 .cad-seg { display: flex; gap: var(--s-1); align-items: center; }
-.cad-seg .btn { height: 26px; width: 34px; justify-content: center; padding: 0; }
+.cad-cut-at { font-size: var(--fs); color: var(--ink); font-variant-numeric: tabular-nums; }
 .cad-flip { margin-left: auto; display: inline-flex; gap: var(--s-1); align-items: center; font-size: var(--fs-sm); color: var(--ink-2); }
 .cad-slider { width: 100%; accent-color: var(--accent); }
 .cad-note { font-size: var(--fs-sm); }
 .cad-measure { display: grid; gap: 2px; padding-top: var(--s-2); border-top: 1px solid var(--line); }
 .cad-dist { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.cad-measure .muted { font-size: var(--fs-xs); }
+.cad-measure .muted { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 
 /* assembly tree */
 .cad-tree {
@@ -121,6 +156,12 @@
   display: flex; align-items: center; gap: var(--s-1); height: 40px; flex: none;
   padding: 0 var(--s-2) 0 var(--s-3); border-bottom: var(--hair) solid var(--line);
 }
+.cad-tree-title { font-weight: 600; font-size: var(--fs); }
+.page.cad.narrow .cad-body { position: relative; }
+.page.cad.narrow .cad-tree {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 3; width: min(300px, 86%);
+  box-shadow: var(--shadow-lg, var(--shadow)); border-right: 1px solid var(--line);
+}
 .cad-tree-body { flex: 1; overflow: auto; padding: var(--s-1) 0 var(--s-3); font-size: var(--fs); }
 .cad-row {
   display: flex; align-items: center; gap: var(--s-1); height: 26px; padding-right: var(--s-1);
@@ -128,6 +169,7 @@
   transition: background-color var(--dur-1) var(--ease);
 }
 .cad-row:hover { background: var(--hover); }
+.cad-row:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
 .cad-row.sel { background: var(--accent-soft); }
 .cad-row.hidden .cad-name { color: var(--ink-3); }
 .cad-caret { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--ink-3); }

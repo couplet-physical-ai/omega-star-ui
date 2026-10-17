@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { robotName, SCENE_WORDS } from "./words";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { clearQueries, mirror, setDataBackend } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
 import { SIGNED_OUT } from "../../omega/data/types";
@@ -35,52 +36,89 @@ describe("ExoDyne scenes from Omegastar", () => {
   it("keeps signed-out people behind the gate and reads nothing", async () => {
     fake.setStatus(SIGNED_OUT);
     render(<SceneReviewPage {...props()} />);
-    await screen.findByText("Sign in to Omegastar");
+    await screen.findByText(/^Sign in to Omega ?[Ss]tar$/);
     expect(fake.calls.filter((c) => c.method === "GET")).toEqual([]);
   });
 
   it("shows an honest empty state when no scene documents are uploaded", async () => {
     scenes = [];
     render(<SceneReviewPage {...props()} />);
-    await screen.findByText("No scenes uploaded yet");
-    expect(screen.getByText(/upload_scene_evidence\.py/)).toBeTruthy();
+    await screen.findByText("No scenes yet");
+    expect(screen.getByText(/appear here once their recordings are uploaded/)).toBeTruthy();
+    expect(screen.queryByText(/upload_scene_evidence|scene-evidence/)).toBeNull();
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("lists scenes in story order and plays the current scene's clips from Omegastar blobs", async () => {
     const p = props();
     render(<SceneReviewPage {...p} />);
-    await screen.findByRole("heading", { name: "Title manufacturing" });
+    await screen.findByRole("heading", { name: /^Building the P3 in Austin/ });
+    expect(screen.getByText(/Technicians and a gantry assemble/)).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Scenes" });
-    expect(Array.from(nav.querySelectorAll("button"), (b) => b.textContent)).toEqual(["02Title manufacturing", "04Title arrival", "05Title survey"]);
-    const video = await screen.findByLabelText("Recorded simulation: manufacturing clip 1");
+    expect(Array.from(nav.querySelectorAll("button"), (b) => b.textContent)).toEqual([
+      "02Building the P3 in Austin1", "04Arrival at the site gate and yard2", `05${SCENE_WORDS.survey.title}no clip`]);
+    const video = await screen.findByLabelText("manufacturing clip 1");
     expect(video.getAttribute("src")).toBe(`/os-api/blobs/${uuid(100)}/content`);
-    expect(screen.getAllByText("Recorded simulation").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: /Next scene/ }));
-    expect(p.setParams).toHaveBeenCalledWith({ story: "exodyne-scenes", scene: "arrival" });
+    expect(screen.getByText("· Rendered in Isaac Sim")).toBeTruthy();
+    expect(screen.queryByText(/Omegastar document|Client scene list/)?.closest("details:not([open])")).toBeTruthy();
+    expect(screen.getByText(/^Updated/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next scene: Arrival at the site gate and yard" }));
+    expect(p.setParams).toHaveBeenCalledWith({ story: "exodyne-scenes", scene: "arrival", clip: "", t: "", rec: "", lidar: "" });
     expect(fake.calls.filter((c) => c.method !== "GET")).toEqual([]);
   });
 
-  it("offers every clip of a scene and says when a scene has none", async () => {
-    render(<SceneReviewPage {...props({ scene: "arrival" })} />);
-    const pick = await screen.findByRole("combobox", { name: "Clip" });
-    fireEvent.change(pick, { target: { value: "1" } });
-    const video = await screen.findByLabelText("Recorded simulation: arrival clip 2");
+  it("keeps a linked clip time until the clip has really played, then writes it on pause (R4b F18)", async () => {
+    const p = props({ scene: "arrival", t: "12" });
+    render(<SceneReviewPage {...p} />);
+    const video = await screen.findByLabelText("arrival clip 1");
+    fireEvent.error(video);
+    expect(p.setParams).not.toHaveBeenCalledWith(expect.objectContaining({ t: "" }));
+    cleanup();
+    const q = props({ scene: "arrival", t: "12" });
+    render(<SceneReviewPage {...q} />);
+    const v2 = await screen.findByLabelText("arrival clip 1");
+    Object.defineProperty(v2, "currentTime", { value: 40.6, configurable: true });
+    fireEvent.play(v2);
+    fireEvent.timeUpdate(v2);
+    fireEvent.pause(v2);
+    expect(q.setParams).toHaveBeenLastCalledWith({ t: "40" });
+  });
+
+  it("offers every clip of a scene as a strip kept in the link, and points clip-less scenes somewhere useful", async () => {
+    const p = props({ scene: "arrival" });
+    const view = render(<SceneReviewPage {...p} />);
+    const strip = await screen.findByRole("group", { name: "Clip 1 of 2" });
+    fireEvent.click(within(strip).getByRole("button", { name: /arrival clip 2/ }));
+    expect(p.setParams).toHaveBeenLastCalledWith({ clip: "2", t: "" });
+    p.tab.page.params = { scene: "arrival", clip: "2" };
+    view.rerender(<SceneReviewPage {...p} />);
+    const video = await screen.findByLabelText("arrival clip 2");
     expect(video.getAttribute("src")).toBe(`/os-api/blobs/${uuid(201)}/content`);
+    expect(screen.getByRole("group", { name: "Clip 2 of 2" })).toBeTruthy();
     cleanup();
     render(<SceneReviewPage {...props({ scene: "survey" })} />);
-    await screen.findByText("No recordings uploaded for this scene.");
+    await screen.findByText("Recordings for this scene come from the site's survey runs below.");
+    cleanup();
+    scenes = [sceneDoc(5, "events", 11, { media: 0 })];
+    clearQueries();
+    const q = props({ scene: "events" });
+    render(<SceneReviewPage {...q} />);
+    await screen.findByText("This scene has no recorded clip yet.");
+    fireEvent.click(screen.getByRole("button", { name: /Open ChangeWatch/ }));
+    expect(q.open).toHaveBeenCalledWith({ kind: "changewatch", params: {} });
   });
 
   it("links the scene's site and plays that site's survey recordings", async () => {
     const p = props({ scene: "survey" });
     render(<SceneReviewPage {...p} />);
-    fireEvent.click(await screen.findByRole("button", { name: /X04R1-SITE-SIM-MIDEAST-01/ }));
+    const related = await screen.findByRole("region", { name: "Related records" });
+    fireEvent.click(within(related).getByRole("button"));
     expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "site", id: SITE } });
-    const camera = await screen.findByRole("combobox", { name: "Survey camera" });
-    expect(Array.from((camera as HTMLSelectElement).options, (o) => o.text)).toEqual([
-      "dexi-5-sim camera · SURVEY-SIM3-ISAAC-20261015T213105Z", "go2-sim camera · SURVEY-SIM3-ISAAC-20261015T213105Z"]);
-    const video = await screen.findByLabelText("Survey recording: dexi-5-sim camera");
+    const camera = await screen.findByRole("combobox", { name: "Recording" });
+    expect(Array.from((camera as HTMLSelectElement).options, (o) => o.text)).toEqual([`${robotName("dexi-5")} camera`, `${robotName("go2")} camera`]);
+    fireEvent.change(camera, { target: { value: surveyDocs[1].id } });
+    expect(p.setParams).toHaveBeenLastCalledWith({ rec: surveyDocs[1].id, lidar: "" });
+    const video = await screen.findByLabelText("Survey recording: DEXI-5 drone camera");
     expect(video.getAttribute("src")).toBe(`/os-api/blobs/${surveyDocs[0].blob_id}/content`);
     const survey = fake.calls.find((c) => c.path === "/documents" && c.query?.entity_type === "site");
     expect(survey?.query).toMatchObject({ entity_type: "site", entity_id: SITE });
@@ -89,19 +127,19 @@ describe("ExoDyne scenes from Omegastar", () => {
   it("says when a linked site has no survey recordings", async () => {
     fake.onQuery = (_path, q) => (q?.kind === "scene-evidence" ? { items: scenes, next_cursor: null } : { items: [], next_cursor: null });
     render(<SceneReviewPage {...props({ scene: "survey" })} />);
-    await screen.findByText(/No survey recordings for X04R1-SITE-SIM-MIDEAST-01 in Omegastar yet/);
+    await screen.findByText("No survey recordings for this site yet");
   });
 
   it("counts unreadable scene documents instead of showing them", async () => {
     scenes = [...scenes, { id: uuid(77), kind: "scene-evidence", schema: "exowatt.scene-evidence/1", body: "{}" }];
     render(<SceneReviewPage {...props()} />);
-    await waitFor(() => expect(screen.getByText(/1 scene document was not readable/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("1 scene couldn't be read and isn't shown.")).toBeTruthy());
   });
 
   it("survives a shell setTitle that returns a value (the effect must not return it)", async () => {
     const p = { ...props(), setTitle: vi.fn(() => false) as unknown as PageProps["setTitle"] };
     render(<SceneReviewPage {...p} />);
-    await screen.findAllByText(/manufacturing/i);
+    await screen.findAllByText(/Building the P3/i);
     cleanup();
     expect(p.setTitle).toHaveBeenCalled();
   });
@@ -131,20 +169,18 @@ describe("separate scene stories", () => {
     await screen.findByRole("heading", { name: "Title alpha-first" });
     expect((screen.getByRole("combobox", { name: "Story" }) as HTMLSelectElement).value).toBe("alpha");
     expect(Array.from(screen.getByRole("navigation", { name: "Scenes" }).querySelectorAll("button"), (b) => b.textContent))
-      .toEqual(["01Title alpha-first", "02Title alpha-last"]);
-    expect(screen.getByText("Scene 1 / 2")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /Previous scene/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /Next scene/ }));
-    expect(p.setParams).toHaveBeenLastCalledWith({ story: "alpha", scene: "alpha-last" });
+      .toEqual(["01Title alpha-first1", "02Title alpha-last1"]);
+    expect(screen.getByText("Scene 1 of 2")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Previous scene/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next scene: Title alpha-last" }));
+    expect(p.setParams).toHaveBeenLastCalledWith({ story: "alpha", scene: "alpha-last", clip: "", t: "", rec: "", lidar: "" });
     p.tab.page.params = { story: "alpha", scene: "alpha-last" };
     view.rerender(<SceneReviewPage {...p} />);
     await screen.findByRole("heading", { name: "Title alpha-last" });
-    expect(screen.getByText("Scene 2 / 2")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /Next scene/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /Next scene/ }));
-    expect(p.setParams).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: /Previous scene/ }));
-    expect(p.setParams).toHaveBeenLastCalledWith({ story: "alpha", scene: "alpha-first" });
+    expect(screen.getByText("Scene 2 of 2")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Next scene/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Previous scene: Title alpha-first" }));
+    expect(p.setParams).toHaveBeenLastCalledWith({ story: "alpha", scene: "alpha-first", clip: "", t: "", rec: "", lidar: "" });
   });
 
   it("opens a scene deep link in its own story and gives an explicit story priority", async () => {
@@ -162,12 +198,12 @@ describe("separate scene stories", () => {
   it("switches to the first scene of another story and unmounts the previous media", async () => {
     const p = props({ story: "alpha", scene: "alpha-last" });
     const view = render(<SceneReviewPage {...p} />);
-    const oldVideo = await screen.findByLabelText("Recorded simulation: alpha-last clip 1");
+    const oldVideo = await screen.findByLabelText("alpha-last clip 1");
     fireEvent.change(screen.getByRole("combobox", { name: "Story" }), { target: { value: "beta" } });
-    expect(p.setParams).toHaveBeenLastCalledWith({ story: "beta", scene: "beta-first" });
+    expect(p.setParams).toHaveBeenLastCalledWith({ story: "beta", scene: "beta-first", clip: "", t: "", rec: "", lidar: "" });
     p.tab.page.params = { story: "beta", scene: "beta-first" };
     view.rerender(<SceneReviewPage {...p} />);
-    const nextVideo = await screen.findByLabelText("Recorded simulation: beta-first clip 1");
+    const nextVideo = await screen.findByLabelText("beta-first clip 1");
     expect(oldVideo.isConnected).toBe(false);
     expect(nextVideo).not.toBe(oldVideo);
     expect(nextVideo.getAttribute("src")).toBe(`/os-api/blobs/${uuid(200)}/content`);
@@ -175,28 +211,34 @@ describe("separate scene stories", () => {
     expect(fake.calls.filter((c) => c.method !== "GET")).toEqual([]);
   });
 
-  it("does not substitute another story for an unavailable selection and lets the person choose", async () => {
-    const p = props({ story: "missing-story", scene: "alpha-first" });
+  it("falls back to the first story with a notice when the linked story is gone, never a dead end", async () => {
+    const p = props({ story: "missing-story", scene: "beta-last" });
     render(<SceneReviewPage {...p} />);
-    await screen.findByRole("heading", { name: "Story unavailable" });
-    expect(screen.queryByRole("navigation", { name: "Scenes" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Next scene/ })).toBeNull();
-    expect(screen.queryByLabelText("Recorded simulation: alpha-first clip 1")).toBeNull();
+    await screen.findByRole("heading", { name: "Title alpha-first" });
+    expect(screen.getByText(/That story isn't available, so the first story is shown/)).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Scenes" })).toBeTruthy();
     const selector = screen.getByRole("combobox", { name: "Story" });
-    expect((selector as HTMLSelectElement).value).toBe("missing-story");
+    expect((selector as HTMLSelectElement).value).toBe("alpha");
     fireEvent.change(selector, { target: { value: "beta" } });
-    expect(p.setParams).toHaveBeenLastCalledWith({ story: "beta", scene: "beta-first" });
+    expect(p.setParams).toHaveBeenLastCalledWith({ story: "beta", scene: "beta-first", clip: "", t: "", rec: "", lidar: "" });
+  });
+
+  it("hides the story picker when there is only one story", async () => {
+    scenes = [storyDoc(1, "alpha-first", 1, "alpha")];
+    render(<SceneReviewPage {...props()} />);
+    await screen.findByRole("heading", { name: "Title alpha-first" });
+    expect(screen.queryByRole("combobox", { name: "Story" })).toBeNull();
   });
 
   it("handles an empty story parameter and unavailable scene using the first valid scene", async () => {
     render(<SceneReviewPage {...props({ story: "", scene: "missing-scene" })} />);
     await screen.findByRole("heading", { name: "Title alpha-first" });
-    expect(screen.getByText("Scene 1 / 2")).toBeTruthy();
+    expect(screen.getByText("Scene 1 of 2")).toBeTruthy();
     cleanup();
     scenes = [];
     clearQueries();
     render(<SceneReviewPage {...props({ story: "alpha" })} />);
-    await screen.findByRole("heading", { name: "No scenes uploaded yet" });
+    await screen.findByText("No scenes yet");
     expect(screen.queryByRole("combobox", { name: "Story" })).toBeNull();
   });
 });

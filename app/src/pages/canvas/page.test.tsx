@@ -81,13 +81,16 @@ describe("the canvas list", () => {
     const p = props();
     render(<CanvasPage {...p} />);
     await screen.findByText("Launch plan");
-    expect(screen.getByText("Your canvases · 2")).toBeTruthy();
-    expect(screen.getByText("Shared with you · 1")).toBeTruthy();
-    expect(screen.getByText("Personal canvas")).toBeTruthy();
-    expect(screen.getByText(/Olga/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your canvases 2" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Shared with you 1" })).toBeTruthy();
+    expect(screen.getByText("My scratchpad")).toBeTruthy();
+    expect(screen.getByText(/^Only you can see it/)).toBeTruthy();
+    expect(screen.getByText(/^Olga's · 2 people · edited/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
 
-    fireEvent.change(screen.getByLabelText("New canvas name"), { target: { value: "Retro" } });
     fireEvent.click(screen.getByRole("button", { name: /New canvas/ }));
+    fireEvent.change(screen.getByLabelText("New canvas name"), { target: { value: "Retro" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(p.setParams).toHaveBeenCalledWith({ canvas: NEW, local: "", join: "" }));
 
     fireEvent.click(screen.getByText("Site walk"));
@@ -101,8 +104,9 @@ describe("the canvas list", () => {
     const { default: CanvasPage } = await import("./CanvasPage");
     const p = props();
     render(<CanvasPage {...p} />);
-    await screen.findByText("Canvas (this tab)");
-    fireEvent.click(screen.getByRole("button", { name: /Upload to Omegastar/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /1 older board on this computer/ }));
+    await screen.findByText("This tab's board");
+    fireEvent.click(screen.getByRole("button", { name: /Move to Omega Star/ }));
     await waitFor(() => expect(p.setParams).toHaveBeenCalledWith({ canvas: NEW, local: "", join: "" }));
     expect(mem.get(`canvas/os/${NEW}`)).toEqual({ v: 1, snapshot: "SNAP", updates: ["u1"], pending: 2 });
     expect(mem.get("canvas/t-9")).toEqual({ v: 1, snapshot: "SNAP", updates: ["u1"] });
@@ -119,7 +123,7 @@ describe("joining through a share link", () => {
     const p = props({ join: offerJoin(TOKEN) });
     render(<CanvasPage {...p} />);
     await screen.findByText("Site walk");
-    expect(screen.getByText(/Olga shared this canvas/)).toBeTruthy();
+    expect(screen.getByText("Olga invited you to edit")).toBeTruthy();
     expect(server.calls).not.toContain(`POST /api/v1/canvases/links/${TOKEN}/join`);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Join canvas" })));
     await waitFor(() => expect(p.setParams).toHaveBeenCalledWith({ canvas: C2, local: "", join: "" }));
@@ -133,12 +137,14 @@ describe("joining through a share link", () => {
     await waitFor(() => expect(onJoined).toHaveBeenCalledWith(C2));
     expect(api.join).not.toHaveBeenCalled();
     cleanup();
-    const gone = { preview: vi.fn(async () => Promise.reject({ message: "share link not found", hint: "Ask for a new link." })) } as unknown as CanvasApi;
+    const gone = { preview: vi.fn(async () => Promise.reject({ status: 404, code: "link_not_found", message: "share link not found", hint: "call canvas_links_create" })) } as unknown as CanvasApi;
     render(<JoinView api={gone} token={TOKEN} onJoined={onJoined} onCancel={() => {}} />);
-    await screen.findByText("share link not found. Ask for a new link.");
+    await screen.findByText("This link has expired or was turned off");
+    expect(screen.getByText("Ask whoever sent it for a new one.")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("canvas_links_create");
     cleanup();
     render(<JoinView api={gone} token={null} onJoined={onJoined} onCancel={() => {}} />);
-    await screen.findByText(/no longer in memory/);
+    await screen.findByText("Open the link again from the message you got it in.");
   });
 
   it("joinFlow skips the join call for members", async () => {
@@ -164,7 +170,7 @@ describe("the people panel", () => {
       members: vi.fn(async () => ({ items: members, next_cursor: null })),
       invites: vi.fn(async () => ({ items: invites, next_cursor: null })),
       people: vi.fn(async () => ({ items: [person(ADA, "Ada Lovelace", "ada@exowatt.com"), person(BOB, "Bob", "bob@exowatt.com")], next_cursor: null })),
-      invite: vi.fn(async () => Promise.reject({ status: 422, message: "Ada has not signed in to Omegastar yet", hint: "Ask them to sign in once." })),
+      invite: vi.fn(async () => Promise.reject({ status: 422, code: "invitee_not_signed_in", message: "Ada has not signed in to Omegastar yet", hint: "call people_search" })),
       removeMember: vi.fn(async () => ({ ok: true })),
     };
   }
@@ -189,8 +195,10 @@ describe("the people panel", () => {
         onClose={() => {}}
       />,
     );
-    await screen.findByText("Members · 2");
+    await screen.findByRole("heading", { name: "People with access 2" });
     expect(onMembers).toHaveBeenCalledWith(members);
+    expect(screen.getByText("Owner")).toBeTruthy();
+    expect(screen.getByText("Can edit")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Find people to invite"), { target: { value: "ad" } });
     await screen.findByText("Ada Lovelace");
     expect(screen.getByText("Engineer · Controls")).toBeTruthy();
@@ -198,8 +206,12 @@ describe("the people panel", () => {
     expect(results.textContent).not.toContain("Bob");
     fireEvent.click(screen.getByRole("button", { name: /Invite/ }));
     await waitFor(() => expect(api.invite).toHaveBeenCalledWith(C1, { person_id: ADA }));
-    await screen.findByText("Ada has not signed in to Omegastar yet. Ask them to sign in once.");
-    fireEvent.click(screen.getByRole("button", { name: "Remove Bob" }));
+    await screen.findByText("They haven't signed in to Omega Star yet. Ask them to sign in once, then invite them again.");
+    // Removing someone asks first.
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(api.removeMember).not.toHaveBeenCalled();
+    expect(screen.getByText("Remove Bob?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(api.removeMember).toHaveBeenCalledWith(C1, BOB));
   });
 });
@@ -236,7 +248,10 @@ describe("a server canvas", () => {
     await post({ type: "ready" });
     await waitFor(() => expect(api.init).toHaveBeenCalled());
     expect(api.init.mock.calls[0][0]).toMatchObject({ docId: C1, kind: "shared", online: true, me: { id: ME } });
-    expect(api.setShare).toHaveBeenCalledWith({ canShare: true, members: 2 });
+    // Omega Star's header has the one Share and the one status: the board's own Share stays hidden.
+    expect(api.setShare).toHaveBeenCalledWith(null);
+    expect(screen.getByRole("button", { name: /^Share/ })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/Connecting…|Offline/);
     await waitFor(() => expect(api.setChat).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, mentionsApi: true, members: [expect.objectContaining({ id: ME })] })));
 
     // The provider opens its bridge socket: Rust gets canvas_ws_open for this canvas.
@@ -247,13 +262,14 @@ describe("a server canvas", () => {
     expect(api.wsState).toHaveBeenCalledWith("open");
     act(() => tauri.emit!({ payload: { socket, kind: "closed", code: 4404, reason: "gone" } }));
     await screen.findByText(/This canvas was deleted/);
+    expect(screen.getAllByText("You no longer have access").length).toBeGreaterThan(0);
 
     const ADA = "0190a000-0000-7000-8000-000000000002";
     await post({ type: "mention", messageId: "m1", userIds: [ADA], excerpt: "@Ada look" });
     await waitFor(() => expect(posted).toEqual([{ message_id: "m1", user_ids: [ADA], excerpt: "@Ada look" }]));
 
     await post({ type: "share" });
-    await screen.findByText("Members · 1");
+    await screen.findByRole("heading", { name: "People with access 1" });
     vi.restoreAllMocks();
   });
 });

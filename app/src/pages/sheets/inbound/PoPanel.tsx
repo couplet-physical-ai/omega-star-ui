@@ -1,21 +1,31 @@
-// A NetSuite PO reference as Omegastar sees it: the lots registered against it, by stage.
+// A NetSuite PO as Omegastar sees it: how far its lots have got, and the first ones that still need
+// someone (the rest are a click away in the table). Lots without a PO have no panel: that group
+// filters the table instead.
 
 import { X } from "lucide-react";
 import type { Part } from "../../../omega/data";
-import { fmtQty, fmtStamp } from "../live/format";
+import { count, num, quantity, When } from "../../../ui/human";
 import { StagePill } from "./LotPanel";
-import { STAGE_LABEL, STAGE_TONE, STAGES, type PoGroup } from "./model";
+import { lotWords, NEEDS_ACTION, poTitle, STAGE_LABEL, STAGES, type PoGroup } from "./model";
+
+const FIRST = 10;
+const SEG: Record<string, string> = { expected: "pending", received: "info", quarantined: "warn", released: "ok", consumed: "done", scrapped: "bad" };
 
 interface Props {
   g: PoGroup;
   parts: Map<string, Part>;
   onPick(lotId: string): void;
   onClose(): void;
+  /** Show this PO's lots that need action in the table. */
+  onShowAll(): void;
+  sheet?: boolean;
 }
 
-export function PoPanel({ g, parts, onPick, onClose }: Props) {
+export function PoPanel({ g, parts, onPick, onClose, onShowAll, sheet }: Props) {
+  const open = g.lots.filter((l) => NEEDS_ACTION.includes(l.status));
+  const stages = STAGES.filter((s) => g.counts[s]);
   return (
-    <aside className="lt-panel ord-panel" aria-label={`PO ${g.key}`}>
+    <aside className={"lt-panel ord-panel" + (sheet ? " lt-sheet" : "")} aria-label={poTitle(g.key)}>
       <div className="lt-panel-head">
         <span className="eyebrow">NetSuite PO</span>
         <span className="spacer" />
@@ -23,43 +33,49 @@ export function PoPanel({ g, parts, onPick, onClose }: Props) {
           <X aria-hidden />
         </button>
       </div>
-      <h2 className="mono">{g.po ?? "No PO reference"}</h2>
-      <p className="sub">{g.suppliers.join(", ") || "No supplier recorded"}</p>
-      <div className="ord-stagebar" role="img" aria-label={STAGES.filter((s) => g.counts[s]).map((s) => `${g.counts[s]} ${STAGE_LABEL[s]}`).join(", ")}>
-        {STAGES.filter((s) => g.counts[s]).map((s) => (
-          <span key={s} className={`seg ${STAGE_TONE[s] || "done"}`} style={{ flexGrow: g.counts[s] }} title={`${g.counts[s]} ${STAGE_LABEL[s]}`} />
+      <h2>{poTitle(g.po ?? g.key)}</h2>
+      <p className="sub">
+        {[g.suppliers.join(", "), count(g.lots.length, "lot")].filter(Boolean).join(" · ")}
+        {g.lastAt && (
+          <>
+            {" · "}
+            <When ts={g.lastAt} prefix="updated" />
+          </>
+        )}
+      </p>
+      <div className="ord-stagebar" role="img" aria-label={stages.map((s) => `${num(g.counts[s])} ${STAGE_LABEL[s].toLowerCase()}`).join(", ")}>
+        {stages.map((s) => (
+          <span key={s} className={`seg ${SEG[s]}`} style={{ flexGrow: g.counts[s] }} title={`${num(g.counts[s])} ${STAGE_LABEL[s].toLowerCase()}`} />
         ))}
       </div>
-      <dl className="lt-kv">
-        {STAGES.filter((s) => g.counts[s]).map((s) => (
-          <Count key={s} label={STAGE_LABEL[s]} n={g.counts[s]} />
-        ))}
-        <dt>Last activity</dt>
-        <dd>{fmtStamp(g.lastAt)}</dd>
-      </dl>
+      <p className="ord-po-counts">{stages.map((s) => `${num(g.counts[s])} ${STAGE_LABEL[s].toLowerCase()}`).join(" · ")}</p>
       <section className="lt-sec">
-        <span className="eyebrow">Lots</span>
-        <ul className="lt-list">
-          {g.lots.map((l) => (
-            <li key={l.id}>
-              <button type="button" className="lt-link mono" onClick={() => onPick(l.id)}>
-                {l.lot_code}
-              </button>
-              <span className="grow muted">{parts.get(l.part_id)?.part_number ?? ""}</span>
-              <span className="num">{fmtQty(Number(l.qty_received))}</span>
-              <StagePill lot={l} />
-            </li>
-          ))}
-        </ul>
+        <span className="eyebrow">Needs action</span>
+        {open.length === 0 ? (
+          <p className="lt-none">Nothing waiting on this PO.</p>
+        ) : (
+          <ul className="lt-list">
+            {open.slice(0, FIRST).map((l) => {
+              const w = lotWords(l, parts.get(l.part_id));
+              return (
+                <li key={l.id}>
+                  <button type="button" className="lt-link grow ord-po-lot" onClick={() => onPick(l.id)}>
+                    {w.name}
+                    {w.unit && <span className="muted"> for {w.unit}</span>}
+                  </button>
+                  <span className="num">{quantity(Number(l.qty_received))}</span>
+                  <StagePill lot={l} />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {open.length > FIRST && (
+          <button type="button" className="lt-link ord-more" onClick={onShowAll}>
+            Show all {num(open.length)} in the table
+          </button>
+        )}
       </section>
-      <p className="lt-none">The PO's lines, prices and payment are in NetSuite / Zip; Omegastar keeps the PO reference on each lot it receives.</p>
     </aside>
   );
 }
-
-const Count = ({ label, n }: { label: string; n: number }) => (
-  <>
-    <dt>{label}</dt>
-    <dd>{n}</dd>
-  </>
-);

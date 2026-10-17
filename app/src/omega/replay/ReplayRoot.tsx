@@ -88,7 +88,7 @@ function Tag({ t, playing, tz }: { t: number; playing: boolean; tz: string | nul
   return (
     <div className="omega-asof-tag" data-replay-ignore role="status" aria-label="Replay time">
       <span className="omega-asof-dot" data-playing={playing || undefined} aria-hidden />
-      As of {asOfLabel(t, tz)} · replay
+      Replay · as of {asOfLabel(t, tz)}
     </div>
   );
 }
@@ -99,6 +99,22 @@ interface RootProps {
   serialId: string;
   params: ReplayParams;
   children: ReactNode;
+  /** The tab is on screen: present mode hides the app's chrome only while it is. */
+  active?: boolean;
+}
+
+/** Present mode from a tab's params (not just the boot URL): no sidebar or top bar while this tab shows. */
+function usePresentChrome(on: boolean, scale: number) {
+  useEffect(() => {
+    if (!on || typeof document === "undefined") return;
+    const d = document.documentElement;
+    d.dataset.present = "1";
+    d.style.setProperty("--present-zoom", String(scale));
+    return () => {
+      delete d.dataset.present;
+      d.style.removeProperty("--present-zoom");
+    };
+  }, [on, scale]);
 }
 
 /** Keep cards tagged (and focused in present mode); returns the watcher so instant changes can arm pulses. */
@@ -114,9 +130,10 @@ function useWatch(root: { current: HTMLElement | null }, params: ReplayParams) {
 }
 
 /** ?present=1 alone: today's page (normal trail, no instant), laid out for a film. */
-function PresentRoot({ serialId, params, children }: RootProps) {
+function PresentRoot({ serialId, params, children, active = true }: RootProps) {
   const root = useRef<HTMLDivElement | null>(null);
   useWatch(root, params);
+  usePresentChrome(params.present && active, params.scale);
   return (
     <div className="omega-replay" ref={root} data-present={params.present || undefined}>
       <TrailProvider serialId={serialId}>{children}</TrailProvider>
@@ -130,15 +147,18 @@ export function ReplayRoot(props: RootProps) {
   return props.params.asOf || props.params.replay ? <AsOfRoot {...props} /> : <PresentRoot {...props} />;
 }
 
-function AsOfRoot({ serialId, params, children }: RootProps) {
+function AsOfRoot({ serialId, params, children, active = true }: RootProps) {
   const full = useFullHistory(serialId);
   const trace = useQuery<Trace>(tracePath(serialId), TREE_PARAMS, { types: GENEALOGY }).data;
-  const oldest = full.items.length ? full.items[full.items.length - 1].at : null;
-  const span = useMemo(() => windowOf(params, oldest, Date.now()), [params, oldest]);
+  usePresentChrome(params.present && active, params.scale);
   const instants = useMemo(() => {
     const all = sourcesOf(serialId, full.items, trace);
     return instantsBetween(all, -Infinity, Infinity).map(Date.parse);
   }, [serialId, full.items, trace]);
+  // With no from=, a replay starts at the unit's first real event (its first lot in), not at today.
+  const oldest = full.items.length ? full.items[full.items.length - 1].at : null;
+  const first = full.done && instants.length ? isoOf(instants[0]) : oldest;
+  const span = useMemo(() => windowOf(params, first, Date.now()), [params, first]);
   const steps = useMemo(() => (params.steps.length ? params.steps : instantsBetween(instants.map(isoOf), span.start, span.end)), [params.steps, instants, span]);
   const stepMs = useMemo(() => steps.map(Date.parse), [steps]);
 
@@ -147,19 +167,24 @@ function AsOfRoot({ serialId, params, children }: RootProps) {
   const at = effectiveAt(instants, clock.t);
   const items = useMemo(() => historyAsOf(full.items, at), [full.items, at]);
   const present = params.present;
-  const asOf = useMemo<AsOf>(() => ({ serialId, at, all: full.items, items, ready, present }), [serialId, at, full.items, items, ready, present]);
+  const playing = clock.playing;
+  const asOf = useMemo<AsOf>(() => ({ serialId, at, all: full.items, items, ready, present, playing }), [serialId, at, full.items, items, ready, present, playing]);
   const trail = useReplayTrail(serialId, full, items);
 
-  // Before the history lands the start may move (it can default to the oldest row).
+  // The start moves until the history lands (it defaults to the first event); once, unless a recorder already sought.
+  const sought = useRef(false);
+  const placed = useRef(false);
   useEffect(() => {
-    if (!ready) setClock((c) => ({ ...c, t: span.start }));
+    if (placed.current || sought.current) return;
+    if (ready) placed.current = true;
+    setClock((c) => ({ ...c, t: span.start }));
   }, [ready, span.start]);
 
   const root = useRef<HTMLDivElement | null>(null);
   const watcher = useWatch(root, params);
   useAutoplay(params, ready, setClock);
   useStepper(params, clock, stepMs, span.end, setClock);
-  const api = useApi(params, { ready, clock, at, instants, steps, stepMs, span, watcher }, setClock);
+  const api = useApi(params, { ready, clock, at, instants, steps, stepMs, span, watcher }, setClock, sought, active);
   useArm(watcher, at, ready);
   useEffect(() => {
     if (ready) api.rendered(isoOf(at));
@@ -170,7 +195,7 @@ function AsOfRoot({ serialId, params, children }: RootProps) {
       <AsOfContext.Provider value={asOf}>
         <TrailContext.Provider value={trail}>{children}</TrailContext.Provider>
       </AsOfContext.Provider>
-      {params.tag && <Tag t={clock.t} playing={clock.playing} tz={params.tz} />}
+      {params.tag && present && <Tag t={clock.t} playing={clock.playing} tz={params.tz} />}
     </div>
   );
 }
@@ -235,7 +260,7 @@ interface Snapshot {
 }
 
 /** window.__omegaReplay: deterministic control for a recorder. */
-function useApi(params: ReplayParams, snap: Snapshot, setClock: SetClock) {
+function useApi(params: ReplayParams, snap: Snapshot, setClock: SetClock, sought: { current: boolean }, active = true) {
   const cur = useRef(snap);
   cur.current = snap;
   const rendered = useRef<string | null>(null);
@@ -250,8 +275,9 @@ function useApi(params: ReplayParams, snap: Snapshot, setClock: SetClock) {
         changed: s.watcher.current?.changed() ?? [],
       };
     };
-    const go = (t: number, playing?: boolean) => {
+    const go = (t: number, playing?: boolean, moved = true) => {
       if (Number.isNaN(t)) return state();
+      if (moved) sought.current = true;
       cur.current = { ...cur.current, clock: { t, playing: playing ?? cur.current.clock.playing } };
       setClock((c) => ({ t, playing: playing ?? c.playing }));
       return state();
@@ -265,8 +291,8 @@ function useApi(params: ReplayParams, snap: Snapshot, setClock: SetClock) {
       seek: (iso) => go(Date.parse(iso)),
       next: () => step(1),
       prev: () => step(-1),
-      play: () => go(cur.current.clock.t, true),
-      pause: () => go(cur.current.clock.t, false),
+      play: () => go(cur.current.clock.t, true, false),
+      pause: () => go(cur.current.clock.t, false, false),
       state,
       settled: () => new Promise((res) => {
         const shown = () => cur.current.ready && rendered.current === state().at;
@@ -279,12 +305,14 @@ function useApi(params: ReplayParams, snap: Snapshot, setClock: SetClock) {
       },
     };
     return out;
-  }, [params.speed, setClock]);
+  }, [params.speed, setClock, sought]);
+  // Only the tab on screen answers a recorder: a hidden replay tab in the same session keeps its page but not the API.
   useEffect(() => {
+    if (!active) return;
     window.__omegaReplay = api;
     return () => {
       if (window.__omegaReplay === api) delete window.__omegaReplay;
     };
-  }, [api]);
+  }, [api, active]);
   return api;
 }

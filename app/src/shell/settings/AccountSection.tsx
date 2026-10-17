@@ -1,5 +1,5 @@
-// Settings › Account: the one account, Omegastar's (its Exowatt Google SSO is what opens the
-// app): who, the server and how it signed in, live sync, Sync now / Clear cache / Sign out. Under
+// Settings › Account: the one account (the Exowatt Google sign-in is what opens the app): who, one
+// status line with Sync now, details folded away, Sign out. Under
 // it, one line: the profile picture from Bingo (Exowatt's people directory). Omegastar copies
 // Bingo's people without their pictures, so the desktop app connects Bingo from the Omegastar
 // sign-in on its own (a read-only Bingo key for this computer, in the keychain; no second
@@ -28,19 +28,17 @@ function BingoPicture() {
   const os = useOsStatus();
   const email = os.signedIn ? os.account?.email : null;
   if (!a.signedIn) {
+    // Only the desktop app can connect Bingo: elsewhere there's nothing to offer.
+    if (!canSignIn()) return null;
     return (
       <Line
-        title="Profile picture from Bingo"
+        title="Photo from Bingo"
         sub={
           a.signingIn
             ? "Finish in the Bingo window."
             : a.connecting
-              ? "Connecting from your Omegastar sign-in…"
-              : `${a.note ? `${a.note} ` : ""}${a.error ? `Couldn't connect just now (${a.error}). ` : ""}${
-                  canSignIn()
-                    ? "Bingo (Exowatt's people directory) connects from your Omegastar sign-in, no second sign-in, and shows your picture instead of initials. Omega Star keeps a read-only Bingo key for this computer in the keychain."
-                    : "In the Omega Star desktop app."
-                }`
+              ? "Connecting…"
+              : `${a.note ? `${a.note} ` : ""}${a.error ? "Couldn't connect just now. " : ""}Shows your photo instead of initials. No second sign-in.`
         }
       >
         <button type="button" className="btn ghost" disabled={!canSignIn() || !!a.connecting} onClick={() => void signIn().catch(() => {})}>
@@ -54,11 +52,16 @@ function BingoPicture() {
   return (
     <>
       <Line
-        title="Profile picture from Bingo"
+        title="Photo from Bingo"
         sub={
-          linked || !email
-            ? `Connected as ${a.email} · ${key}, read-only, in the keychain${ago(a.checkedAt) ? ` · checked ${ago(a.checkedAt)}` : ""}`
-            : `Connected as ${a.email}, not ${email}, so its picture isn't used. Disconnect, then connect as ${email}.`
+          linked || !email ? (
+            <span title={`${key}, read-only, in the keychain`}>
+              Connected as {a.email}
+              {ago(a.checkedAt) ? ` · checked ${ago(a.checkedAt)}` : ""}
+            </span>
+          ) : (
+            `Connected as ${a.email}, not ${email}, so its photo isn't used. Disconnect, then connect as ${email}.`
+          )
         }
       >
         <button type="button" className="btn ghost" onClick={() => void refresh().catch(() => {})}>
@@ -68,7 +71,7 @@ function BingoPicture() {
           Disconnect
         </button>
       </Line>
-      {a.error && <p className="set-note warn">Couldn't check with Bingo just now ({a.error}); still connected.</p>}
+      {a.error && <p className="set-note warn" title={a.error}>Couldn't check with Bingo just now; still connected.</p>}
     </>
   );
 }
@@ -76,7 +79,7 @@ function BingoPicture() {
 export function AccountSection() {
   return (
     <div className="set-page" aria-label="Account">
-      <Card title="Omegastar" id="omegastar">
+      <Card title="You" id="omegastar">
         <OmegastarAccount />
         {!isWebDeploy && <BingoPicture />}
       </Card>

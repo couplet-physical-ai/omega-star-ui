@@ -1,9 +1,10 @@
-// Settings › Jev: whether agents may hand Omega Star a whole goal (jev_* tools on MCP and in the
-// pane), whether Omegastar provides the TypeSafe key, and the per-run budgets.
+// Settings › Jev (Omega Star's browser agent): whether agents may hand it a whole goal (jev_* tools
+// on MCP and in the pane), whether its access is ready, and the per-goal limits.
 
 import { useSettings } from "../agent/store";
 import { NumberField, Toggle } from "../agent/SettingsKit";
 import { useKeysStatus } from "./ProvidedKeys";
+import { keysLine } from "../agent/format";
 
 export function JevSection() {
   const [s, patch] = useSettings();
@@ -12,16 +13,25 @@ export function JevSection() {
   const j = s.jev;
   return (
     <div className="ag-set" aria-label="Jev settings">
-      <Toggle label="Let the agent hand Omega Star a goal" checked={j.enabled} onChange={(enabled) => patch({ jev: { enabled } })} />
-      <p className="ag-set-hint">Jev works the page in front until the goal is done or it is blocked. Every move shows on its card, with Stop.</p>
+      <Toggle
+        label="Let the agent hand Jev a goal"
+        hint="Every step shows on Jev's card, with Stop."
+        checked={j.enabled}
+        onChange={(enabled) => patch({ jev: { enabled } })}
+      />
       <div className="row">
-        <label>Key</label>
+        <label>Access</label>
         <span className="ag-set-provided" role="status">
-          {keys.provides.includes("jev") ? "Provided by Omegastar" : "Not provided by Omegastar yet (Settings › Intelligence)"}
+          {keys.provides.includes("jev") ? keysLine({ ...keys, provides: ["jev"] }) : "Waiting for access from Exowatt"}
         </span>
+        {!keys.provides.includes("jev") && (
+          <button type="button" className="btn ghost" onClick={() => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "intelligence" }, cancelable: true }))}>
+            Intelligence…
+          </button>
+        )}
       </div>
-      <NumberField label="Max actions" value={j.maxActions} min={1} max={200} hint="per run" onCommit={(maxActions) => patch({ jev: { maxActions } })} />
-      <NumberField label="Max seconds" value={j.maxSeconds} min={10} max={900} hint="per run" onCommit={(maxSeconds) => patch({ jev: { maxSeconds } })} />
+      <NumberField label="Step limit" value={j.maxActions} min={1} max={200} hint="per goal" onCommit={(maxActions) => patch({ jev: { maxActions } })} />
+      <NumberField label="Time limit" value={j.maxSeconds} min={10} max={900} hint="seconds per goal" onCommit={(maxSeconds) => patch({ jev: { maxSeconds } })} />
     </div>
   );
 }

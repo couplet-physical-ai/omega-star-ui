@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { agentApi } from "../agent/api";
 import { useAgentState, useSettings } from "../agent/store";
 import { Callout, CopyBox, NumberField, Toggle, useCopy } from "../agent/SettingsKit";
+import { humanError } from "../../ui/human";
+import { isDesktop } from "../../omega";
 
 /** One paragraph to hand an agent so it knows what Omega Star's server is and how to use it. */
 export function agentPrompt(url: string, token: string): string {
@@ -35,14 +37,22 @@ export function AgentsSection() {
   const fromOmegastar = chat.turnSource === "omegastar";
   const act = (p: Promise<unknown>) => {
     setError(null);
-    p.catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    p.catch((e) => {
+      const w = humanError(e);
+      setError(`${w.title}. ${w.line}`);
+    });
   };
 
   return (
     <div className="ag-set" aria-label="Agents settings">
-      <Toggle label="Run the MCP server, so agents on this computer can use Omega Star" checked={s.mcp.enabled} onChange={(enabled) => patch({ mcp: { enabled } })} />
-      <NumberField label="Port" value={s.mcp.port} min={1024} max={65535} onCommit={(port) => patch({ mcp: { port } })} />
-      <Toggle label="Show the pill and ring for outside agents" checked={s.mcp.announce} onChange={(announce) => patch({ mcp: { announce } })} />
+      <Toggle label="Let coding agents on this computer use Omega Star" hint="Through its MCP server." checked={s.mcp.enabled} onChange={(enabled) => patch({ mcp: { enabled } })} />
+      {/* The MCP server runs in the desktop app; a browser has no port to set. */}
+      {isDesktop && (
+        <div className="ag-port">
+          <NumberField label="Port" value={s.mcp.port} min={1024} max={65535} onCommit={(port) => patch({ mcp: { port } })} />
+        </div>
+      )}
+      <Toggle label="Show when an outside agent is using Omega Star" checked={s.mcp.announce} onChange={(announce) => patch({ mcp: { announce } })} />
 
       {mcp ? (
         <>
@@ -60,21 +70,21 @@ export function AgentsSection() {
       )}
 
       <NumberField
-        label="Max turns"
+        label="Step limit"
         value={fromOmegastar ? chat.maxTurns : s.agent.maxTurns}
         min={1}
         max={500}
         disabled={fromOmegastar}
-        hint={fromOmegastar ? `Set by Omegastar: ${chat.maxTurns}` : "Tool-call rounds per question"}
+        hint={fromOmegastar ? `Set by Exowatt: ${chat.maxTurns}` : "Steps per question"}
         onCommit={(maxTurns) => patch({ agent: { maxTurns } })}
       />
 
-      <h3>Your MCP servers</h3>
-      <p className="ag-set-hint">
-        The agent pane also uses the servers in mcp.json{chat.dataDir ? ` (${chat.dataDir})` : ""}, the same shape Claude Code reads. Their tools appear as server__tool.
+      <h3>Your developer tools (MCP)</h3>
+      <p className="ag-set-hint" title={chat.dataDir ? `mcp.json in ${chat.dataDir}` : undefined}>
+        The agent pane can also use tools from MCP servers you list in mcp.json.
       </p>
       <div className="row">
-        <button type="button" className="btn" onClick={() => act(agentApi.openMcpJson())}>Open mcp.json</button>
+        <button type="button" className="btn" onClick={() => act(agentApi.openMcpJson())}>Edit the list</button>
         <button type="button" className="btn" onClick={() => act(agentApi.reloadServers())}>Reload</button>
       </div>
       {chat.servers.length > 0 ? (

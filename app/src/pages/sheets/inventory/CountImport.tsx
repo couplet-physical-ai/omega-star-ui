@@ -1,13 +1,14 @@
-// A cycle-count file (.xlsx / .csv: Part no., Location, Lot, Counted) as a preview of the adjust
-// stock moves it implies; Apply records them in order (each optimistic, resumable on failure).
+// A counted file (.xlsx / .csv: Part no., Location, Lot, Counted) reviewed before anything is saved:
+// the changes it implies (by name, from → to), the rows that need attention, then Save N counts.
 
-import { X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { uuidv7 } from "../../../omega/data";
-import { fmtQty } from "../live/format";
-import { Tracking } from "../live/labels";
+import { count, quantity } from "../../../ui/human";
+import { TrackingLabel } from "../live/labels";
+import { partName, placeName } from "../live/places";
 import { step, useSteps, type Step } from "../live/steps";
 import { WriteError } from "./InventoryDetail";
-import { adjustMove, locLabel, type CountLine, type CountPlan } from "./model";
+import { adjustMove, type CountLine, type CountPlan } from "./model";
 
 const MAX_SHOWN = 200;
 
@@ -20,48 +21,71 @@ function moveSteps(plan: CountPlan, reference: string): Step[] {
   });
 }
 
-export function CountImport({ name, plan, onClose, onApplied }: { name: string; plan: CountPlan; onClose(): void; onApplied(n: number): void }) {
+interface Props {
+  name: string;
+  plan: CountPlan;
+  onClose(): void;
+  onApplied(n: number): void;
+  /** Saves a blank count sheet for the rows in view. */
+  onTemplate?(): void;
+  sheet?: boolean;
+}
+
+export function CountImport({ name, plan, onClose, onApplied, onTemplate, sheet }: Props) {
   const steps = useSteps();
+  const n = plan.lines.length;
   const apply = async () => {
-    if (await steps.run(moveSteps(plan, `count import: ${name}`))) onApplied(plan.lines.length);
+    if (await steps.run(moveSteps(plan, `count import: ${name}`))) onApplied(n);
   };
+  const summary = [count(n, "change"), `${plan.unchanged.toLocaleString("en-US")} already match`, plan.problems.length ? `${count(plan.problems.length, "row")} need${plan.problems.length === 1 ? "s" : ""} attention` : ""].filter(Boolean).join(" · ");
   return (
-    <aside className="lt-panel inv-panel" aria-label="Count import">
+    <aside className={"lt-panel inv-panel" + (sheet ? " lt-sheet" : "")} aria-label="Count import">
       <div className="lt-panel-head">
-        <b>Import counts</b>
-        <span className="muted mono inv-file">{name}</span>
+        <b>Review counts</b>
+        <span className="muted inv-file" title={name}>
+          {name}
+        </span>
         <span className="spacer" />
         <button type="button" className="btn icon ghost" aria-label="Close import" onClick={onClose}>
           <X aria-hidden />
         </button>
       </div>
-      <p className="sub">
-        {plan.lines.length} adjustment{plan.lines.length === 1 ? "" : "s"} · {plan.unchanged} unchanged · {plan.problems.length} skipped
-      </p>
-      {plan.lines.length > 0 && (
-        <ul className="lt-list">
-          {plan.lines.slice(0, MAX_SHOWN).map((l) => (
-            <CountItem key={l.level.id} l={l} />
-          ))}
-        </ul>
+      <p className="sub">{summary}</p>
+      {n > 0 && (
+        <section className="lt-sec">
+          <span className="eyebrow">Changes</span>
+          <ul className="lt-list">
+            {plan.lines.slice(0, MAX_SHOWN).map((l) => (
+              <CountItem key={l.level.id} l={l} />
+            ))}
+          </ul>
+          {n > MAX_SHOWN && <p className="lt-none">…and {(n - MAX_SHOWN).toLocaleString("en-US")} more</p>}
+        </section>
       )}
       {plan.problems.length > 0 && (
         <section className="lt-sec">
-          <span className="eyebrow">Skipped</span>
+          <span className="eyebrow">Needs attention (not saved)</span>
           <ul className="lt-list inv-problems">
             {plan.problems.slice(0, MAX_SHOWN).map((p, i) => (
               <li key={i}>{p}</li>
             ))}
           </ul>
+          {plan.problems.length > MAX_SHOWN && <p className="lt-none">…and {(plan.problems.length - MAX_SHOWN).toLocaleString("en-US")} more</p>}
         </section>
       )}
-      {steps.error && <WriteError error={steps.error} onRetry={() => void steps.retry().then((ok) => ok && onApplied(plan.lines.length))} />}
+      {steps.error && <WriteError error={steps.error} onRetry={() => void steps.retry().then((ok) => ok && onApplied(n))} />}
       <div className="inv-import-actions">
+        {onTemplate && (
+          <button type="button" className="btn ghost" onClick={onTemplate}>
+            <Download aria-hidden /> Download a count sheet
+          </button>
+        )}
+        <span className="spacer" />
         <button type="button" className="btn" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="btn primary" disabled={!plan.lines.length || steps.pending} onClick={() => void apply()}>
-          {steps.pending ? "Recording…" : `Record ${plan.lines.length} adjust move${plan.lines.length === 1 ? "" : "s"}`}
+        <button type="button" className="btn primary" disabled={!n || steps.pending} onClick={() => void apply()}>
+          {steps.pending ? "Saving…" : `Save ${count(n, "count")}`}
         </button>
       </div>
     </aside>
@@ -73,13 +97,13 @@ function CountItem({ l }: { l: CountLine }) {
   return (
     <li>
       <span className="grow">
-        <span className="mono">{l.part.part_number}</span> <span className="muted">{locLabel(l.location, l.level.location_id)} · </span>
-        <Tracking lotId={l.level.lot_id} serialId={l.level.serial_id} />
+        {partName(l.part)} <span className="muted">· {placeName(l.location, l.level.location_id)} · </span>
+        <TrackingLabel lotId={l.level.lot_id} serialId={l.level.serial_id} />
       </span>
       <span className="muted">
-        {fmtQty(l.from)} → {fmtQty(l.to)}
+        {quantity(l.from)} → {quantity(l.to)}
       </span>
-      <span className={"num " + (d < 0 ? "inv-neg" : "inv-pos")}>{d > 0 ? `+${fmtQty(d)}` : fmtQty(d)}</span>
+      <span className={"num " + (d < 0 ? "inv-neg" : "inv-pos")}>{d > 0 ? `+${quantity(d)}` : quantity(d)}</span>
     </li>
   );
 }

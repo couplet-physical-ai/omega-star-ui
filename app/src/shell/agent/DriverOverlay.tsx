@@ -8,7 +8,6 @@ import { useEffect } from "react";
 import { Square } from "lucide-react";
 import type { ShellContext } from "../extensions";
 import { isDesktop } from "../../omega";
-import { isMac } from "../session";
 import { driverStore, openSettings, requestReveal, useDrivers, useSettings } from "./store";
 import "./agent.css";
 
@@ -23,19 +22,8 @@ export function DriverOverlay({ ctx }: { ctx: ShellContext }) {
     import("@tauri-apps/api/event").then((ev) =>
       ev.listen<{ open?: boolean | null; settings?: string | null }>("agent_dev", (e) => {
         if (typeof e.payload.open === "boolean") ctx.setPanel(e.payload.open ? "agent" : null);
-        if (e.payload.settings) {
-          const section = e.payload.settings;
-          openSettings(section);
-          // Until the dialog frame claims the event: open it with its shortcut and pick the tab.
-          setTimeout(() => {
-            if (!document.querySelector('[role="dialog"][aria-label="Settings"]'))
-              document.body.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: !isMac, metaKey: isMac, bubbles: true, cancelable: true }));
-            setTimeout(() => {
-              const tab = [...document.querySelectorAll<HTMLElement>('[aria-label="Settings"] [role="tab"], [aria-label="Settings"] nav button')].find((b) => b.textContent?.trim().toLowerCase() === section);
-              tab?.click();
-            }, 200);
-          }, 50);
-        }
+        // Settings open by id, like everything else (App listens for omega:open-settings).
+        if (e.payload.settings) openSettings(e.payload.settings);
       }).then((u) => (dead ? u() : (off = u))),
     );
     return () => {

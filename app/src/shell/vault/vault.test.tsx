@@ -25,9 +25,12 @@ describe("Settings › Passwords", () => {
   it("without the CLIs: how to install them, the keychain store, agents off", async () => {
     await show({ ...EMPTY_STATUS, keychain: { backend: "memory", count: 0 } }, [], null);
     expect(screen.getAllByText("Not installed")).toHaveLength(2);
-    expect(screen.getByText("brew install bitwarden-cli")).toBeTruthy();
-    expect(screen.getByText("brew install 1password-cli")).toBeTruthy();
-    expect(screen.getByText(/kept in memory for this run/)).toBeTruthy();
+    // Install… copies the command; the command itself is only in the tooltip.
+    const installs = screen.getAllByRole("button", { name: "Install…" });
+    expect(installs.map((b) => b.getAttribute("title"))).toEqual([expect.stringContaining("brew install bitwarden-cli"), expect.stringContaining("brew install 1password-cli")]);
+    expect(screen.queryByText("brew install bitwarden-cli")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/omega_sign_in|0600|CLIs/);
+    expect(screen.getByText(/saved for this session only/)).toBeTruthy();
     const agents = screen.getByRole("radiogroup", { name: "Agents may use saved accounts" });
     expect(within(agents).getByRole("radio", { checked: true }).textContent).toBe("Off");
     expect(screen.getByText(/No saved logins yet/)).toBeTruthy();

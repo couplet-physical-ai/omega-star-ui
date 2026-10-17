@@ -1,9 +1,9 @@
 // Pair an iPad (or a phone) with this page: its camera reads the code below, which opens Commission
 // in the web app with the camera on, signed in as the person holding it. Every scan lands in
-// Omegastar, so this screen, At a glance, the unit's page and its history all follow it.
+// Omegastar, so Recent scans here, on the iPad, At a glance and the unit's page all follow it.
 
 import { useEffect, useState } from "react";
-import { Copy, Tablet, X } from "lucide-react";
+import { Link2, Tablet, X } from "lucide-react";
 
 /** The code as an SVG data URL (black modules on white, with a quiet zone). */
 async function qrDataUrl(text: string): Promise<string> {
@@ -20,7 +20,7 @@ async function qrDataUrl(text: string): Promise<string> {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-export function PairCard({ url, onClose }: { url: string; onClose(): void }) {
+export function PairCard({ url, onCopy, onClose }: { url: string; onCopy(): void; onClose?(): void }) {
   const [img, setImg] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -30,29 +30,30 @@ export function PairCard({ url, onClose }: { url: string; onClose(): void }) {
     };
   }, [url]);
   return (
-    <section className="card cm-pair" aria-label="Scan with an iPad">
+    <section className="card cm-pair" aria-label="Open Commission on an iPad">
       <div className="cm-pair-qr">{img ? <img src={img} alt="Code that opens Commission on an iPad" /> : null}</div>
       <div className="cm-pair-body">
         <div className="cm-pair-head">
           <Tablet size={16} aria-hidden />
-          <strong>Scan with an iPad</strong>
-          <button type="button" className="btn ghost icon" onClick={onClose} aria-label="Close">
-            <X />
-          </button>
+          <strong>Open Commission on an iPad</strong>
+          {onClose && (
+            <button type="button" className="btn ghost icon" onClick={onClose} aria-label="Close">
+              <X />
+            </button>
+          )}
         </div>
         <ol>
-          <li>Open the iPad's Camera and point it at this code.</li>
-          <li>Tap the link: Commission opens in Safari with its camera on. Sign in with your Exowatt Google account if asked.</li>
-          <li>Allow Camera and Location when Safari asks: the position is the scan's GPS-FIX, which completes the commissioning.</li>
-          <li>Scan the P3's label. Scans are recorded under that person and show here, on At a glance and on the unit's page.</li>
+          <li>Point the iPad's Camera at this code and tap the link.</li>
+          <li>Sign in with your Exowatt Google account if asked.</li>
+          <li>Allow Camera and Location when Safari asks. The location is needed to finish commissioning.</li>
+          <li>Scan the unit's label. Every scan shows up in Recent scans, here and on the iPad.</li>
         </ol>
-        <div className="cm-pair-url">
-          <code title={url}>{url}</code>
-          <button type="button" className="btn ghost icon" onClick={() => void navigator.clipboard?.writeText(url).catch(() => {})} aria-label="Copy the link" title="Copy">
-            <Copy />
+        <div className="cm-pair-foot">
+          <span className="muted">Needs the office network or VPN.</span>
+          <button type="button" className="btn" onClick={onCopy}>
+            <Link2 /> Copy link
           </button>
         </div>
-        <p className="muted">The iPad reaches Omega Star the way this computer does: on the office network or VPN.</p>
       </div>
     </section>
   );

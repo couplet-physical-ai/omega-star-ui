@@ -6,6 +6,7 @@ import { isDesktop, omega } from "../../omega";
 import { normalizeUrl } from "../embed/embed";
 import { TAB_ARG, type PageTool, type ToolContext } from "../toolTypes";
 import { webtabs, type NavAction } from "./webtab";
+import { tabTitleFor } from "../../shell/tabTitle";
 
 const KIND = "web";
 const kinds = [KIND];
@@ -53,7 +54,8 @@ export const webTools: PageTool[] = [
     async run(args, ctx) {
       const t = await webTab(ctx, args.tab);
       const s = await status(t.id);
-      return { tab: t.id, url: t.page.params?.url ?? null, title: t.title, live: !!s.live, liveUrl: (s as { url?: string }).url ?? null, loading: !!s.loading };
+      // displayTitle: what the person sees on the tab ("Exowatt-ExoDyne/omega-star · GitHub"); title stays the stored one.
+      return { tab: t.id, url: t.page.params?.url ?? null, title: t.title, displayTitle: tabTitleFor(t).title, live: !!s.live, liveUrl: (s as { url?: string }).url ?? null, loading: !!s.loading };
     },
   },
   {

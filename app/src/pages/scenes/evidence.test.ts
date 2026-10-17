@@ -36,8 +36,8 @@ describe("scene evidence documents", () => {
   });
 
   it("labels clip classifications in words", () => {
-    expect(classLabel("recorded_simulation")).toBe("Recorded simulation");
-    expect(classLabel("recorded_screen_capture")).toBe("Recorded screen capture");
+    expect(classLabel("recorded_simulation")).toBe("Simulated");
+    expect(classLabel("recorded_screen_capture")).toBe("Screen recording");
     expect(classLabel("field_recording")).toBe("Field recording");
   });
 });

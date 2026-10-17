@@ -81,8 +81,8 @@ describe("AccountRow", () => {
     setup();
     const onSettings = vi.fn();
     const { container } = render(<AccountRow onSettings={onSettings} />);
-    const who = await screen.findByRole("button", { name: /Account: Ada Lovelace, Live/ });
-    expect(who.getAttribute("title")).toBe("Ada Lovelace · ada@exowatt.com · Omegastar: Live");
+    const who = await screen.findByRole("button", { name: /Account: Ada Lovelace, Up to date/ });
+    expect(who.getAttribute("title")).toBe("Ada Lovelace · ada@exowatt.com · Up to date");
     expect(who.querySelector(".avatar.initials")?.textContent).toBe("AL");
     expect(who.querySelector(".os-dot.live")).toBeTruthy();
     expect(within(who).getByText("Ada Lovelace")).toBeTruthy();
@@ -116,16 +116,17 @@ describe("AccountRow", () => {
     expect(await screen.findByRole("button", { name: /Account: Ada Lovelace/ })).toBeTruthy();
   });
 
-  it("the menu: who and sync, Open Bingo profile, Account settings, Sign out of Omegastar", async () => {
+  it("the menu: who and sync, Open Bingo profile, Account settings, Sign out (asked in the app's own dialog)", async () => {
     setup();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirm = vi.spyOn(window, "confirm");
     const opened = vi.fn();
     addEventListener("omega:open-settings", (e) => opened((e as CustomEvent).detail));
     render(<AccountRow onSettings={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: /Account:/ }));
     let menu = screen.getByRole("menu", { name: "Account" });
     expect(within(menu).getByText("ada@exowatt.com")).toBeTruthy();
-    expect(within(menu).getByText(/Omegastar · Live/)).toBeTruthy();
+    expect(within(menu).getByText("Up to date")).toBeTruthy();
+    expect(menu.textContent).not.toMatch(/Omegastar/);
     expect(within(menu).getByRole("menuitem", { name: /Open Bingo profile/ })).toBeTruthy();
     fireEvent.click(within(menu).getByRole("menuitem", { name: /Account settings/ }));
     expect(opened).toHaveBeenCalledWith({ section: "account" });
@@ -133,7 +134,11 @@ describe("AccountRow", () => {
     menu = screen.getByRole("menu", { name: "Account" });
     const out = vi.spyOn(fake, "signOut");
     await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /Sign out/ })));
-    expect(confirm).toHaveBeenCalled();
+    const ask = screen.getByRole("alertdialog", { name: "Sign out?" });
+    expect(ask.textContent).toMatch(/Your tabs stay/);
+    expect(out).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Sign out" })));
+    expect(confirm).not.toHaveBeenCalled();
     expect(out).toHaveBeenCalled();
     expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
@@ -147,7 +152,7 @@ describe("Settings › Account", () => {
     const { container } = render(<AccountSection />);
     expect(await screen.findByText("Ada Lovelace")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open Bingo profile" })).toBeTruthy();
-    expect(screen.getByText("Profile picture from Bingo")).toBeTruthy();
+    expect(screen.getByText("Photo from Bingo")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Connect Bingo" })).toBeTruthy();
     expect(container.textContent).not.toMatch(/Sign in with Google/);
     expect(screen.getAllByRole("button", { name: "Sign out" })).toHaveLength(1);
@@ -157,7 +162,9 @@ describe("Settings › Account", () => {
     setup();
     act(() => __setAccountForTest(bingo()));
     const { container } = render(<AccountSection />);
-    expect(await screen.findByText(/Connected as ada@exowatt.com · Omega Star · this browser \(Ab3dE9xY…\)/)).toBeTruthy();
+    const as = await screen.findByText(/^Connected as ada@exowatt.com/);
+    // The key's name (never the key) is in the tooltip, not the line.
+    expect(as.getAttribute("title")).toMatch(/Omega Star · this browser \(Ab3dE9xY…\)/);
     expect(container.querySelector(".os-who-head img.avatar")).toBeTruthy();
     expect(container.textContent).not.toMatch(/token/i);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Disconnect" })));
@@ -169,6 +176,6 @@ describe("Settings › Account", () => {
     setup();
     act(() => __setAccountForTest(bingo({ email: "crijock@exowatt.com" })));
     render(<AccountSection />);
-    expect(await screen.findByText(/Connected as crijock@exowatt.com, not ada@exowatt.com, so its picture isn't used/)).toBeTruthy();
+    expect(await screen.findByText(/Connected as crijock@exowatt.com, not ada@exowatt.com, so its photo isn't used/)).toBeTruthy();
   });
 });

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { extensions, type ExtSettingsSection } from "../extensions";
 import { groupSections, matchSections, resolveSection, SettingsDialog, SETTINGS_GROUPS } from "./SettingsDialog";
-import { UpdatesSection, ago, anywayConfirm, buildLabel, day, devLine, firstNote, latestLine, lineagePhrase } from "./UpdatesSection";
+import { UpdatesSection, ago, anywayConfirm, buildLabel, buildTip, day, devLine, firstNote, latestLine, lineagePhrase } from "./UpdatesSection";
 import { AboutSection } from "./AboutSection";
 import { updatesApi, WEB_STATUS, type BuildInfo, type LatestInfo, type UpdateStatus } from "../updates/api";
 import { resetUpdatesForTests } from "../updates/state";
@@ -25,7 +25,7 @@ describe("the rail", () => {
     const groups = groupSections(extensions.sections);
     expect(groups.map((g) => g.group)).toEqual([...SETTINGS_GROUPS]);
     expect(groups.map((g) => g.sections.map((s) => s.id))).toEqual([
-      ["account", "look", "keyboard", "tabs"],
+      ["account", "look", "keyboard", "tabs", "links"],
       ["connections", "passwords"],
       ["intelligence", "agents", "jev"],
       ["updates", "about"],
@@ -117,7 +117,7 @@ describe("Settings › Updates", () => {
     expect(screen.queryByRole("button", { name: "Set up Homebrew updates" })).toBeNull();
   });
 
-  it("Homebrew: available → Install; installing → progress; ready → Relaunch to Update; failed → Retry and Open log", () => {
+  it("Homebrew: available → Install; installing → progress; ready → Restart to update; failed → Retry and Open log", () => {
     const v = show(mac({ available: true, latest: "0.3.0", notes: "## What's Changed\n* Updates in Settings by @x in https://github.com/a/b/pull/1" }));
     expect(screen.getByText("Omega Star 0.3.0 is available")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Install" })).toBeTruthy();
@@ -125,28 +125,33 @@ describe("Settings › Updates", () => {
     v.unmount();
     show(mac({ available: true, latest: "0.3.0", phase: "installing", progress: 0.5, step: "Downloading…" })).unmount();
     show(mac({ available: true, latest: "0.3.0", phase: "ready", installed: "0.3.0" }));
-    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restart to update" })).toBeTruthy();
     cleanup();
     show(mac({ available: true, latest: "0.3.0", phase: "failed", failedStep: "install", error: "Error: Download failed: 401" }));
     expect(screen.getByText("Couldn't update to Omega Star 0.3.0")).toBeTruthy();
-    expect(screen.getByText("Error: Download failed: 401")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Retry Update" })).toBeTruthy();
+    // The reason in words; the raw error only in the tooltip.
+    expect(screen.getByText("GitHub didn't accept your sign-in.").getAttribute("title")).toBe("Error: Download failed: 401");
+    expect(screen.queryByText("Error: Download failed: 401")).toBeNull();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Open log" }).length).toBeGreaterThan(0);
   });
 
   it("a manual copy shows how to switch to the cask", () => {
     show(mac({ source: "manual", installed: null, tapped: false }));
-    expect(screen.getByText("You have Omega Star 0.2.0 · not from Homebrew")).toBeTruthy();
+    expect(screen.getByText("You have Omega Star 0.2.0")).toBeTruthy();
+    // Homebrew's details are folded under "How updates are installed".
+    expect(screen.getByRole("button", { name: "Set up Homebrew updates" }).closest("details")!.querySelector("summary")!.textContent).toBe("How updates are installed");
     expect(screen.getByRole("button", { name: "Set up Homebrew updates" })).toBeTruthy();
     expect(screen.getByText("brew tap Exowatt-ExoDyne/omega-star && brew install --cask --force omega-star")).toBeTruthy();
   });
 
-  it("the feed: downloads in the background (with progress here), then Relaunch to Update", () => {
+  it("the feed: downloads in the background (with progress here), then Restart to update", () => {
     const v = show(feed({ available: true, latest: "0.3.0" }));
     expect(screen.getByText("Omega Star 0.3.0 is available")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download now" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
-    expect(screen.getByText(/Omegastar's signed update feed/)).toBeTruthy();
+    expect(screen.getByText(/Omega Star's signed update feed/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/this copy|Omegastar/);
     v.unmount();
     const d = show(feed({ available: true, latest: "0.3.0", phase: "installing", progress: 0.5 }));
     expect(screen.getByText("Downloading Omega Star 0.3.0")).toBeTruthy();
@@ -155,7 +160,7 @@ describe("Settings › Updates", () => {
     show(feed({ available: true, latest: "0.3.0", phase: "ready", staged: "0.3.0" }));
     expect(screen.getByText("Omega Star 0.3.0 is ready")).toBeTruthy();
     expect(screen.getByText("Omega Star 0.3.0 is downloaded and ready")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restart to update" })).toBeTruthy();
     // A dmg copy updates through the feed: no nudge to switch to Homebrew.
     cleanup();
     show(feed({ source: "manual", installed: null, tapped: false }));
@@ -165,13 +170,13 @@ describe("Settings › Updates", () => {
 
   it("signed out: says why it didn't check, never asks to sign in", () => {
     show(feed({ signedOut: true, checkedAt: null }));
-    expect(screen.getByText(/Not checked — the update feed is for signed-in Omegastar accounts/)).toBeTruthy();
+    expect(screen.getByText(/Not checked — sign in to check for updates/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
   });
 
   it("a failed check says so and that it tries again", () => {
     show(feed({ phase: "failed", failedStep: "check", error: "Omegastar answered 502", checkedAt: null }));
-    expect(screen.getByText("Couldn't check: Omegastar answered 502")).toBeTruthy();
+    expect(screen.getByText("Couldn't check just now").getAttribute("title")).toBe("Omegastar answered 502");
     expect(screen.getByText(/it tries again at the next check/)).toBeTruthy();
   });
 
@@ -201,7 +206,7 @@ describe("Settings › Updates", () => {
   it("Latest release while signed out or before the bucket is set up", async () => {
     vi.spyOn(updatesApi, "latest").mockResolvedValue({ platformKey: "linux-x86_64", release: null, installer: null, signedOut: true, error: null });
     const v = show(feed());
-    expect(await screen.findByText("The release list is for signed-in Omegastar accounts.")).toBeTruthy();
+    expect(await screen.findByText("Sign in to see the newest release.")).toBeTruthy();
     v.unmount();
     vi.spyOn(updatesApi, "latest").mockResolvedValue({ platformKey: "linux-x86_64", release: null, installer: null, signedOut: false, error: "Updates aren't set up on this Omegastar yet" });
     show(feed());
@@ -219,7 +224,7 @@ describe("Settings › Updates", () => {
     expect(latestLine(mac({ checkedAt: null }))).toBe("Not checked yet");
     expect(latestLine(mac({ available: true, latest: "0.3.0", error: "offline", failedStep: "check" }))).toBe("Omega Star 0.3.0 is out · couldn't check again just now");
     expect(latestLine(mac({ available: true, latest: "0.3.0", staged: "0.3.0", phase: "ready" }))).toBe("Omega Star 0.3.0 is downloaded and ready");
-    expect(latestLine(mac({ phase: "failed", error: "offline", failedStep: "check" }))).toBe("Couldn't check: offline");
+    expect(latestLine(mac({ phase: "failed", error: "offline", failedStep: "check" }))).toBe("Couldn't check just now");
     expect(firstNote("## What's Changed\n* Desktop: Deployment by @astherath in https://github.com/x/y/pull/11\n\n**Full Changelog**: …")).toBe("Desktop: Deployment");
   });
 });
@@ -241,15 +246,17 @@ describe("Settings › Updates in a development build", () => {
   it("ahead of the release: says so, updates off, no Check now, automatic checks off", async () => {
     vi.spyOn(updatesApi, "latest").mockResolvedValue(release("older"));
     show(devMac());
-    expect(await screen.findByText(`Development build (9d3e7b1, ${when}) — ahead of release v0.3.0; updates off`)).toBeTruthy();
-    expect(screen.getByText(/You have Omega Star 0.3.1 \(from mvp, CI run 42\)/)).toBeTruthy();
+    expect(await screen.findByText(`Test build from ${when} — ahead of release v0.3.0; updates off`)).toBeTruthy();
+    expect(screen.getByText(/^You have Omega Star 0.3.1\. A test build never checks/)).toBeTruthy();
+    // The commit and CI run are in the tooltip, not the line.
+    expect(screen.getByText(/ahead of release v0.3.0/).getAttribute("title")).toBe("Commit 9d3e7b1 · branch mvp · CI run 42");
     expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Download now" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Relaunch to Update" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restart to update" })).toBeNull();
     const auto = screen.getByRole("switch", { name: "Check for updates automatically" }) as HTMLInputElement;
     expect(auto.disabled).toBe(true);
     expect(auto.checked).toBe(false);
-    expect(screen.getByText(/Off in development builds/)).toBeTruthy();
+    expect(screen.getByText(/Off in test builds/)).toBeTruthy();
     // The release list says it too.
     expect(screen.getByText(/older than this build/)).toBeTruthy();
   });
@@ -257,16 +264,16 @@ describe("Settings › Updates in a development build", () => {
   it("behind the release, the same commit, or nothing known", async () => {
     vi.spyOn(updatesApi, "latest").mockResolvedValue(release("newer"));
     const v = show(devMac({ current: "0.1.0" }));
-    expect(await screen.findByText(`Development build (9d3e7b1, ${when}) — behind release v0.3.0; updates off`)).toBeTruthy();
+    expect(await screen.findByText(`Test build from ${when} — behind release v0.3.0; updates off`)).toBeTruthy();
     v.unmount();
     vi.spyOn(updatesApi, "latest").mockResolvedValue({ platformKey: null, release: null, installer: null, signedOut: true, error: null });
     show(devMac());
-    expect(await screen.findByText("The release list is for signed-in Omegastar accounts.")).toBeTruthy();
-    expect(screen.getByText(`Development build (9d3e7b1, ${when}) — updates off`)).toBeTruthy();
+    expect(await screen.findByText("Sign in to see the newest release.")).toBeTruthy();
+    expect(screen.getByText(`Test build from ${when} — updates off`)).toBeTruthy();
     cleanup();
     // Signed out, but an explicit check (omega_update_check) found where the release stands.
     show(devMac({ latest: "0.3.0", lineage: "same" }));
-    expect(await screen.findByText(`Development build (9d3e7b1, ${when}) — the same commit as release v0.3.0; updates off`)).toBeTruthy();
+    expect(await screen.findByText(`Test build from ${when} — the same commit as release v0.3.0; updates off`)).toBeTruthy();
   });
 
   it("Install release anyway only after the confirm, and never relaunches by itself", async () => {
@@ -284,8 +291,8 @@ describe("Settings › Updates in a development build", () => {
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Install release anyway" })));
     expect(anyway).toHaveBeenCalledTimes(1);
     // Now it walks like any update: ready, waiting for the click.
-    expect(await screen.findByText(`Development build (9d3e7b1, ${when}) — installing the release, as you asked`)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
+    expect(await screen.findByText(`Test build from ${when} — installing the release, as you asked`)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restart to update" })).toBeTruthy();
     expect(restart).not.toHaveBeenCalled();
   });
 
@@ -301,20 +308,23 @@ describe("Settings › Updates in a development build", () => {
     vi.spyOn(updatesApi, "latest").mockResolvedValue(release("older"));
     resetUpdatesForTests(devMac());
     render(<AboutSection />);
-    expect(screen.getByText(new RegExp(`Development build \\(9d3e7b1, ${when}\\) from mvp, CI run 42\\.`))).toBeTruthy();
-    expect(screen.getByText("Updates are off in development builds")).toBeTruthy();
+    expect(screen.getByText(`Test build from ${when}`).getAttribute("title")).toBe("Commit 9d3e7b1 · branch mvp · CI run 42");
+    expect(screen.getByText(/updates off/)).toBeTruthy();
+    // One header; no row that only points at another section.
+    expect(screen.queryByRole("button", { name: "Updates…" })).toBeNull();
   });
 
   it("words", () => {
-    expect(buildLabel({ ...DEV, channel: "release", committedAt: null })).toBe("Release build (9d3e7b1)");
-    expect(buildLabel({ ...DEV, sha: null, committedAt: null })).toBe("Development build");
+    expect(buildLabel({ ...DEV, channel: "release", committedAt: null })).toBe("Release build");
+    expect(buildLabel({ ...DEV, sha: null, committedAt: null })).toBe("Test build");
+    expect(buildTip({ ...DEV, branch: null, run: null })).toBe("Commit 9d3e7b1");
     expect(lineagePhrase("0.3.0", "older")).toBe("ahead of release v0.3.0");
     expect(lineagePhrase("v0.3.0", "newer")).toBe("behind release v0.3.0");
     expect(lineagePhrase("0.3.0", "unknown")).toBe("release v0.3.0 is out (couldn't tell which is newer)");
-    expect(devLine(DEV, { version: "0.3.0", lineage: "older" })).toBe(`Development build (9d3e7b1, ${when}) — ahead of release v0.3.0; updates off`);
+    expect(devLine(DEV, { version: "0.3.0", lineage: "older" })).toBe(`Test build from ${when} — ahead of release v0.3.0; updates off`);
     expect(anywayConfirm(DEV, { version: "0.3.0", lineage: "newer" })).toContain("The release is newer than this build.");
-    expect(anywayConfirm(DEV, null)).toMatch(/^Replace this development build \(9d3e7b1, .+\) with the newest release\?/);
-    expect(anywayConfirm(DEV, null)).toContain("nothing changes until you click Relaunch to Update");
+    expect(anywayConfirm(DEV, null)).toMatch(/^Replace this test build from .+ with the newest release\?/);
+    expect(anywayConfirm(DEV, null)).toContain("nothing changes until you click Restart to update");
   });
 });
 

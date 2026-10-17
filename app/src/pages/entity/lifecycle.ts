@@ -1,17 +1,19 @@
 // A serial's lifecycle (OS 3.2): which phase each history kind belongs to, and the rail's six
-// stages (procure → build → ship → deploy → commission → operate) with what proves each one.
-// Pure: the rail and the timeline feed it history they already hold.
+// stages (parts → build → ship → install → commission → operate) with what proves each one.
+// Pure: the rail and the timeline feed it history they already hold. The rail itself prefers the
+// server's Journey stages (serial/rail.ts); railOf is its fallback (replay, older servers).
 
 import type { Commissioning, HistoryItem, InstalledAsset } from "../../omega/data";
 
 export type StageId = "procure" | "build" | "ship" | "deploy" | "commission" | "operate";
 export type Phase = StageId | "quality" | "other";
 
+/** Six headings people know ("Procure" is a purchasing word: on a unit it means its parts came in). */
 export const STAGES: readonly { id: StageId; label: string }[] = [
-  { id: "procure", label: "Procure" },
+  { id: "procure", label: "Parts" },
   { id: "build", label: "Build" },
   { id: "ship", label: "Ship" },
-  { id: "deploy", label: "Deploy" },
+  { id: "deploy", label: "Install" },
   { id: "commission", label: "Commission" },
   { id: "operate", label: "Operate" },
 ];
@@ -31,6 +33,16 @@ const KIND_PHASE: Record<string, Phase> = {
   fault: "quality", ncr: "quality",
 };
 
+/**
+ * The history kinds a phase's rows can have, for a server-side filter (`kinds`): its own kinds plus
+ * status changes (phaseOf files those by the status). Null for "other" (anything unknown).
+ */
+export function phaseKinds(phase: Phase): string[] | null {
+  if (phase === "other") return null;
+  const own = Object.keys(KIND_PHASE).filter((k) => KIND_PHASE[k] === phase);
+  return phase === "quality" || phase === "commission" ? own : [...own, "status"];
+}
+
 /** Serial statuses by the stage they belong to (in_transit, in_deployment, operating are PR #21's). */
 export const STATUS_STAGE: Record<string, StageId> = {
   planned: "procure", in_build: "build", built: "build", tested: "build", shipped: "ship", in_transit: "ship",
@@ -43,7 +55,9 @@ const UNDER_WAY = new Set(["planned", "in_build", "in_transit", "in_deployment"]
 export const itemKey = (h: HistoryItem) => `${h.kind}:${h.key_id ?? h.ref.id}:${h.at}`;
 
 /** The kinds that prove a stage: the rail asks for only these (`kinds`, D4 Rev 2), past any soak-test noise. */
-export const MILESTONE_KINDS = ["consume", "step", "status", "shipped", "stock_move", "site_install", "commissioning_completed", "ems_online"] as const;
+export const MILESTONE_KINDS = [
+  "consume", "step", "status", "shipped", "stock_move", "site_install", "commissioning_completed", "ems_online", "installed_in", "removed_from",
+] as const;
 
 /**
  * The rail's evidence, newest first: the milestones answer joined with the rows the timeline has
@@ -82,7 +96,7 @@ export interface StageView {
   current: boolean;
   /** When it happened (or started), if known. */
   at: string | null;
-  /** A short fact under the label ("Commissioning open", "EMS online"). */
+  /** A short fact under the label ("Commissioning open", "Online now"). */
   note: string | null;
 }
 
@@ -128,6 +142,12 @@ function finishes(h: HistoryItem, phase: Phase): boolean {
 }
 const statusDone = (h: HistoryItem) => ["built", "tested"].includes(statusOf(h) ?? "");
 
+/** When the build finished, one event for the lede, the rail and the timeline: the "tested" (else "built") status change. */
+export function finishedAt(items: readonly HistoryItem[] | undefined, status: "built" | "tested" = "tested"): string | null {
+  const of = (s: string) => items?.filter((h) => statusOf(h) === s).reduce<string | null>((a, h) => (!a || h.at > a ? h.at : a), null) ?? null;
+  return of(status) ?? (status === "tested" ? of("built") : null);
+}
+
 function fromHistory(ev: Record<StageId, Evidence>, items: readonly HistoryItem[]) {
   for (const h of items) {
     const phase = phaseOf(h);
@@ -138,6 +158,9 @@ function fromHistory(ev: Record<StageId, Evidence>, items: readonly HistoryItem[
     if (status && UNDER_WAY.has(status)) e.active = true;
     e.at = pick(phase, e.at, h.at);
   }
+  // Build reads the moment it passed final test (the timeline's "Passed final test"), not a later station row.
+  const done = finishedAt(items);
+  if (done) ev.build.at = done;
 }
 
 function fromMirror(ev: Record<StageId, Evidence>, x: RailInputs) {
@@ -149,14 +172,17 @@ function fromMirror(ev: Record<StageId, Evidence>, x: RailInputs) {
   }
   const c = x.commissioning;
   if (c?.status === "complete") (ev.commission.done = true), (ev.commission.at = c.completed_at ?? ev.commission.at);
-  else if (c?.status === "open") (ev.commission.active = true), (ev.commission.note = "Commissioning open");
-  else if (c?.status === "failed") ev.commission.note = "Commissioning failed";
+  // The run that matters now decides: an earlier run that passed doesn't finish commissioning while a new one is
+  // open or failed (else Operate would read "Now" mid-run).
+  else if (c?.status === "open") (ev.commission.done = false), (ev.commission.active = true), (ev.commission.note = "Commissioning open");
+  else if (c?.status === "failed") (ev.commission.done = false), (ev.commission.note = "Commissioning failed");
 }
 
 function operateEvidence(x: RailInputs): Evidence {
   const online = x.items.find((h) => h.kind === "ems_online")?.at ?? null;
-  if (x.operating || x.status === "operating") return { done: true, active: false, at: online, note: "EMS online" };
-  return { ...none(), at: online, note: online ? "EMS seen online" : null };
+  if (x.operating || x.status === "operating") return { done: true, active: false, at: online, note: "Online now" };
+  // Not operating yet: no note, so the rail never says "online" beside a run whose online check is still open.
+  return { ...none(), at: online, note: null };
 }
 
 /** The rail: each stage's state, with Current on the stage the unit is in now. */
@@ -169,8 +195,11 @@ export function railOf(x: RailInputs): StageView[] {
   const lastDone = furthest((e) => e.done);
   const active = furthest((e) => e.active && !e.done);
   const last = Math.max(lastDone, active);
-  // Under way beyond the last finished stage, else the stage after it (operate once it holds).
-  const current = ev.operate.done ? STAGES.length - 1 : active > lastDone ? active : Math.min(lastDone + 1, STAGES.length - 1);
+  // Under way beyond the last finished stage, else the stage after it (operate once it holds). Operate is "Now"
+  // only once the latest commissioning passed (or the record says operating).
+  const open = ev.commission.active && !ev.commission.done;
+  const end = STAGES.length - 1;
+  const current = ev.operate.done && !open ? end : open ? STAGES.findIndex((s) => s.id === "commission") : active > lastDone ? active : Math.min(lastDone + 1, end);
   return STAGES.map((s, i) => {
     const e = ev[s.id];
     const state: StageState = e.done || (e.active && i < lastDone) ? "done" : e.active ? "active" : i < last ? "gap" : "todo";

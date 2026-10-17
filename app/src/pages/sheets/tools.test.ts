@@ -318,7 +318,7 @@ describe("mfg.sheet live sheets", () => {
       { name: "Live: Traveler", readOnly: true, of: "a work order's steps, fetched when read" },
     ]);
     fake.current = { ...fake.current, signedIn: false };
-    expect((await run("sheet_list", {}, ctx)).tabs[0].live).toMatch(/Sign in to Omegastar/);
+    expect((await run("sheet_list", {}, ctx)).tabs[0].live).toMatch(/Sign in to read the live sheets/);
   });
 
   it("sheet_read reads live sheets like sheets, with their own arguments", async () => {
@@ -646,13 +646,13 @@ describe("open pages reload when a tool writes", () => {
     const fake = fakeData({ status: signedInStatus(), mirror: ordersMirror() });
     fake.onWrite = () => new Promise(() => {});
     setDataBackend(fake);
-    const po = tab("t-po", "procurement.inbound");
+    const po = tab("t-po", "procurement.inbound", { stage: "all" });
     const { ctx } = fakeCtx([po]);
     render(createElement(InboundPage, props(po)));
     const grid = await screen.findByRole("grid", { name: "Inbound lots" });
     await waitFor(() => expect(grid.querySelector('[data-key="l2"]')!.textContent).toContain("Received"));
     void run("inbound_set_status", { id: "LOT-A2", status: "release" }, ctx);
-    await waitFor(() => expect(grid.querySelector('[data-key="l2"]')!.textContent).toContain("Released"));
+    await waitFor(() => expect(grid.querySelector('[data-key="l2"]')!.textContent).toContain("Ready to use"));
     mirror.dispose();
     setDataBackend(null);
   });

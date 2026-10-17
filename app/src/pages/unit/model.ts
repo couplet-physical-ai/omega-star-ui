@@ -146,10 +146,19 @@ export type Tone = "ok" | "busy" | "idle" | "warn" | "bad" | "off";
 const HIVE_TONE: Record<string, Tone> = { STOWED: "idle", TRACKING: "ok", ALIGNMENT_FAILED: "bad", OFF_TARGET: "warn", REALIGN_REQUIRED: "warn" };
 
 /** The hive's state in words (Diag_Hive_State), its fault flags first; the flags alone when no state is reported. */
+const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+/** Where a hive points, in words: "pointing 183° (S), 41° up"; null when it reports no aim (0°, 0°). */
+export function aimWords(az: number | null, el: number | null): string | null {
+  if (az === null || el === null || (az === 0 && el === 0)) return null;
+  const p = POINTS[Math.round((((az % 360) + 360) % 360) / 45) % 8];
+  return `pointing ${Math.round(az)}° (${p}), ${Math.round(el)}° up`;
+}
+
 export function hiveWords(h: Hive): { words: string; tone: Tone; numbers: string | null } {
-  const angles = h.az !== null && h.el !== null && (h.az !== 0 || h.el !== 0) ? `az ${Math.round(h.az)}° el ${Math.round(h.el)}°` : null;
-  if (h.fault) return { words: h.misaim ? "misaim fault" : "fault", tone: "bad", numbers: angles };
-  if (h.misaim) return { words: "misaim fault", tone: "bad", numbers: angles };
+  const angles = aimWords(h.az, h.el);
+  if (h.fault) return { words: h.misaim ? "off target (fault)" : "fault", tone: "bad", numbers: angles };
+  if (h.misaim) return { words: "off target (fault)", tone: "bad", numbers: angles };
   const name = enumName("Diag_Hive_State", h.state);
   if (name) return { words: enumWords("Diag_Hive_State", h.state)!, tone: HIVE_TONE[name] ?? "busy", numbers: angles };
   if (h.tracking) return { words: "tracking the sun", tone: "ok", numbers: angles };
@@ -197,27 +206,27 @@ export interface StateLine {
 }
 
 /**
- * "Online · running · making 4.2 kW · battery 63 % · 6 of 6 hives tracking the sun", or
- * "Offline since 18:40 (no data from the controller)", or the idle line when nothing has started it.
+ * The hero sentence: "Running, making 4.2 kW · heat storage 63 % · 6 of 6 hives tracking the sun",
+ * "Offline since 18:40: no data from the site controller", or the idle line when nothing has started it.
+ * Red (bad) is for faults only; offline is a warning.
  */
 export function stateLine(l: Live): StateLine {
   const s = l.status;
   if (!s) return { text: "Not on this site's controller", tone: "off", idle: false };
   if (s.connectivity !== "online") {
     const since = s.last_data_at ? ` since ${hhmm(s.last_data_at)}` : "";
-    return { text: `Offline${since} (no data from the controller)`, tone: "bad", idle: false };
+    return { text: `Offline${since}: no data from the site EMS`, tone: "warn", idle: false };
   }
   const p = powerKw(l) ?? 0;
   const soc = socPct(l);
   const hs = hives(l.diag?.diag);
   const tracking = hs.filter((h) => h.tracking).length;
   const fault = s.fault_active || sys(l).fault_active === true;
-  const parts = ["Online", machineWords(s.machine_status)];
-  if (fault) parts.push(`fault ${s.fault_code ?? sys(l).fault_code ?? "?"}`);
+  const status = cap(machineWords(s.machine_status));
   const idle = !fault && p < 0.05 && tracking === 0 && l.commands.length === 0;
-  if (idle) return { text: `Online · ${machineWords(s.machine_status)} · waiting to start: nothing has commanded it yet`, tone: "idle", idle: true };
-  parts.push(p >= 0.05 ? `making ${kw(p)}` : "not generating");
-  if (soc !== null) parts.push(`battery ${pct(soc)}`);
+  if (idle) return { text: `${status} and waiting to start: nothing has commanded it yet`, tone: "idle", idle: true };
+  const parts = [`${status}${fault ? ` with fault ${s.fault_code ?? sys(l).fault_code ?? "?"}` : ""}, ${p >= 0.05 ? `making ${kw(p)}` : "not generating"}`];
+  if (soc !== null) parts.push(`heat storage ${pct(soc)}`);
   if (hs.length) parts.push(`${tracking} of ${hs.length} hives tracking the sun`);
   return { text: parts.join(" · "), tone: fault ? "bad" : p >= 0.05 ? "ok" : "busy", idle: false };
 }
@@ -388,8 +397,8 @@ export function tiles(l: Live, history: { soc: number | null }[] = [], opts: { i
   const out: Tile[] = [
     {
       id: "pcu",
-      name: "PCU · engine",
-      words: estop ? "e-stop pressed" : pcu.blower_vfd_fault === true ? "blower fault" : eng ? `engine ${eng.words}` : "engine state not reported",
+      name: "Engine",
+      words: estop ? "emergency stop pressed" : pcu.blower_vfd_fault === true ? "blower fault" : eng ? eng.words : "state not reported",
       numbers: [ePower > 0 ? kw(ePower) : null, headC ? `head ${Math.round(headC)} °C` : null].filter(Boolean).join(" · ") || null,
       tone: estop || pcu.blower_vfd_fault === true ? "bad" : (eng?.tone ?? "off"),
       signals: [...engineSignals, ...signals(pcu, PCU_KEYS), ...signals(engine)],
@@ -405,8 +414,8 @@ export function tiles(l: Live, history: { soc: number | null }[] = [], opts: { i
     },
     {
       id: "storage",
-      name: "Battery · thermal storage",
-      words: soc === null ? "no reading" : (trend ?? "charge"),
+      name: "Heat storage",
+      words: soc === null ? "no reading" : (trend ?? "holding"),
       numbers: [soc !== null ? pct(soc) : null, tin ? `${Math.round(tin)} °C in` : null].filter(Boolean).join(" · ") || null,
       tone: soc === null ? "off" : soc < 15 ? "warn" : "ok",
       signals: signals(s, STORAGE_KEYS),
@@ -438,9 +447,9 @@ export function tiles(l: Live, history: { soc: number | null }[] = [], opts: { i
     out.push({
       id: "plant",
       name: "Plant sensors",
-      words: live ? `${live} of ${plant.length} active` : "all at rest",
-      numbers: `${plant.length} signals`,
-      tone: live ? "busy" : "idle",
+      words: `All ${plant.length} sensor${plant.length === 1 ? "" : "s"} reporting`,
+      numbers: live === plant.length ? "all active" : live ? `${live} active, ${plant.length - live} at rest` : "all at rest",
+      tone: "ok",
       signals: plant,
     });
   }
@@ -450,12 +459,12 @@ export function tiles(l: Live, history: { soc: number | null }[] = [], opts: { i
 // ---------- the log ----------
 
 export type LogSource = "omegastar" | "ems" | "wiring" | "commands" | "sim";
-export const LOG_SOURCES: { id: LogSource; label: string }[] = [
-  { id: "omegastar", label: "Omega Star" },
-  { id: "ems", label: "EMS" },
-  { id: "wiring", label: "Wiring" },
-  { id: "commands", label: "Commands" },
-  { id: "sim", label: "Sim driver" },
+export const LOG_SOURCES: { id: LogSource; label: string; hint: string }[] = [
+  { id: "omegastar", label: "Records", hint: "What Omega Star recorded: build, shipping, install, commissioning" },
+  { id: "ems", label: "Site EMS", hint: "Alarms and events from the unit's site EMS" },
+  { id: "wiring", label: "Cables", hint: "Faults on the cables at its slot" },
+  { id: "commands", label: "Commands", hint: "Commands sent to the unit" },
+  { id: "sim", label: "Simulator", hint: "What the simulator scripted" },
 ];
 
 export interface LogLine {
@@ -466,6 +475,14 @@ export interface LogLine {
   text: string;
   level?: "critical" | "warning" | "info";
   by?: string | null;
+  /** The history row's kind (status, step, ems_linked, …), for folding same-second bursts. */
+  kind?: string;
+  /** The producer's own words, before they were put into people's words. */
+  raw?: string;
+  /** Folded lines: what the burst said, one sentence each. */
+  more?: string[];
+  /** A bill of lading the line mentions (a link to Transit). */
+  shipment?: string | null;
 }
 
 /** All sources in one list, newest first; the same id twice is kept once; times that don't parse go last. */
@@ -506,16 +523,31 @@ export interface EmsAlarm {
   acknowledged_at: string | null;
 }
 
+const SEVERITY: Record<string, string> = { CRITICAL: "Critical", MAJOR: "Major", MINOR: "Minor", WARNING: "Warning", WARN: "Warning", INFO: "Info", ERROR: "Error" };
+const severityWord = (s: string) => SEVERITY[s.toUpperCase()] ?? cap(s.toLowerCase());
+/** "system:auto-recovery" → "automatic recovery". */
+const ackWho = (s: string) => (/^system:auto-recovery$/i.test(s) ? "automatic recovery" : s.replace(/^system:/, "").replace(/-/g, " "));
+
+/** An alarm message without the controller ids: "System p3-local-0 is offline" → "The unit is offline"; "Hive 4 misaim: off target by 1.8°" → "hive 4 is 1.8° off target". */
+export function alarmText(message: string, systemId?: string | null): string {
+  let m = message.trim();
+  const off = /^Hive\s*0?(\d+) misaim: off target by ([\d.]+)\s*°$/i.exec(m);
+  if (off) return `hive ${off[1]} is ${off[2]}° off target`;
+  if (systemId) m = m.split(`System ${systemId}`).join("the unit");
+  m = m.replace(/\bSystem p3-[\w-]+\b/g, "the unit");
+  return m && !/^[A-Z]{2}/.test(m) ? m[0].toLowerCase() + m.slice(1) : m;
+}
+
 export function alarmLines(alarms: EmsAlarm[]): LogLine[] {
   return alarms.flatMap((a) => [
-    { id: `alarm:${a.id}`, at: a.raised_at, source: "ems" as const, text: `EMS raised ${a.severity}: ${a.message}`, level: levelOf(a.severity) },
+    { id: `alarm:${a.id}`, at: a.raised_at, source: "ems" as const, text: `${severityWord(a.severity)} alarm: ${alarmText(a.message, a.system_id)}`, level: levelOf(a.severity) },
     ...(a.acknowledged && a.acknowledged_at
       ? [
           {
             id: `alarm-ack:${a.id}`,
             at: a.acknowledged_at,
             source: "ems" as const,
-            text: `EMS alarm acknowledged${a.acknowledged_by ? ` by ${a.acknowledged_by}` : ""}: ${a.message}`,
+            text: `Alarm acknowledged${a.acknowledged_by ? ` by ${ackWho(a.acknowledged_by)}` : ""}: ${alarmText(a.message, a.system_id)}`,
             level: "info" as const,
           },
         ]
@@ -523,35 +555,93 @@ export function alarmLines(alarms: EmsAlarm[]): LogLine[] {
   ]);
 }
 
-const paramWords = (p: Record<string, unknown> | null) =>
-  Object.entries(p ?? {})
-    .map(([k, v]) => `${k.replace(/_/g, " ")} ${typeof v === "number" ? Math.round(v * 10) / 10 : String(v)}`)
-    .join(", ");
+// ---------- commands in words ----------
+
+const STATE_WORD: Record<string, string> = {
+  ACCEPTED: "accepted",
+  REJECTED: "refused",
+  FAILED: "failed",
+  PENDING: "waiting",
+  QUEUED: "waiting",
+  SENT: "sent",
+  COMPLETED: "done",
+  SUCCEEDED: "done",
+  TIMEOUT: "timed out",
+  TIMED_OUT: "timed out",
+};
+
+/** A command's state in a word: "accepted", "refused", "timed out". */
+export const commandState = (s: string) => STATE_WORD[s.toUpperCase()] ?? s.toLowerCase().replace(/_/g, " ");
+
+const pctOf = (v: unknown) => (typeof v === "number" ? `${Math.round(v)} %` : String(v));
+
+/** What a command asks, in words, never its codename: "Manual mode: charge and generate at 35 %", "Stow the hives". */
+export function commandWhat(command: string, params: Record<string, unknown> | null | undefined): string {
+  const p = params ?? {};
+  switch (command) {
+    case "nebula_manual_mode": {
+      const mode = enumWords("Manual_Mode", p.mode) ?? `mode ${String(p.mode)}`;
+      return `Manual mode: ${mode}${typeof p.demand_pct === "number" ? ` at ${pctOf(p.demand_pct)}` : ""}`;
+    }
+    case "nebula_set_operating_mode": {
+      const m = enumWords("OperatingMode", p.mode);
+      return m === "auto" ? "Switch to automatic control" : m === "manual" ? "Switch to manual control" : `Switch control mode (${String(p.mode)})`;
+    }
+    case "nebula_set_optical_intent": {
+      const i = enumWords("OpticalIntent", p.intent);
+      return i === "stow" ? "Stow the hives" : i === "track the sun" ? "Point the hives at the sun" : `Set the hives (${String(p.intent)})`;
+    }
+    case "nebula_set_demand":
+      return `Set demand to ${pctOf(p.setpoint_pct ?? p.demand_pct ?? p.value)}`;
+    case "nebula_reset":
+    case "reset":
+      return "Reset";
+    case "estop":
+      return "Emergency stop";
+    case "start":
+      return "Start";
+    case "stop":
+      return "Stop";
+    case "bess_set_power":
+      return typeof p.setpoint_kw === "number" ? `Set battery power to ${p.setpoint_kw} kW` : "Set battery power";
+    default: {
+      const name = cap(command.replace(/^nebula_/, "").replace(/_/g, " "));
+      const args = Object.entries(p)
+        .map(([k, v]) => `${k.replace(/_/g, " ")} ${typeof v === "number" ? Math.round(v * 10) / 10 : String(v)}`)
+        .join(", ");
+      return args ? `${name} (${args})` : name;
+    }
+  }
+}
+
+/** "Stow the hives · refused (interlock: hive 4 misaim)" */
+export function commandLine(c: Pick<Command, "command" | "params" | "state" | "reason">): string {
+  return `${commandWhat(c.command, c.params)} · ${commandState(c.state)}${c.reason ? ` (${c.reason})` : ""}`;
+}
 
 export function commandLines(cmds: Command[]): LogLine[] {
-  return cmds.map((c) => {
-    // The nebula commands read in words ("manual mode: charge and generate, demand 35 %"); others keep their params.
-    const known = c.command.startsWith("nebula_") && simCommand(c.command, c.params ?? {}) !== c.command.replace(/_/g, " ");
-    const params = paramWords(c.params);
-    const what = known
-      ? `${c.command.replace(/^nebula_(set_)?/, "").replace(/_/g, " ")}: ${simCommand(c.command, c.params ?? {})}`
-      : `${c.command.replace(/_/g, " ")}${params ? ` (${params})` : ""}`;
-    const how = c.duration_ms !== null && c.duration_ms !== undefined ? ` in ${c.duration_ms} ms` : "";
-    return {
-      id: `cmd:${c.command_id}`,
-      at: c.created_at,
-      source: "commands",
-      text: `Command ${what}: ${c.state.toLowerCase()}${how}${c.reason ? ` (${c.reason})` : ""}`,
-      level: /REJECT|FAIL/i.test(c.state) ? "warning" : "info",
-      by: c.origin ?? null,
-    };
-  });
+  return cmds.map((c) => ({
+    id: `cmd:${c.command_id}`,
+    at: c.created_at,
+    source: "commands",
+    text: commandLine(c),
+    raw: `${c.command} ${c.state}${c.duration_ms !== null && c.duration_ms !== undefined ? ` in ${c.duration_ms} ms` : ""}`,
+    level: /REJECT|FAIL/i.test(c.state) ? "warning" : "info",
+    by: c.origin ?? null,
+  }));
+}
+
+/** "status-change: p3-local-0 → RUNNING" → "Now running"; other events keep their message, ids dropped. */
+function eventText(kind: string, message: string): string {
+  const to = /→\s*([A-Z_]+)\s*$/.exec(message);
+  if (kind === "status-change" && to) return `Now ${machineWords(to[1])}`;
+  return `${cap(kind.replace(/[-_]/g, " "))}: ${alarmText(message)}`;
 }
 
 export function eventLines(events: { id: string; at: string; source: string; kind: string; message: string }[], systemId: string): LogLine[] {
   return events
     .filter((e) => e.source === systemId && e.kind !== "alarm")
-    .map((e) => ({ id: `evt:${e.id}`, at: e.at, source: "ems", text: `EMS ${e.kind}: ${e.message}`, level: "info" }));
+    .map((e) => ({ id: `evt:${e.id}`, at: e.at, source: "ems", text: eventText(e.kind, e.message), raw: `${e.kind}: ${e.message}`, level: "info" }));
 }
 
 export function emsLogLines(
@@ -567,17 +657,6 @@ export function emsLogLines(
 
 const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
-/** A command as the driver sent it: "charge and generate, demand 30 %", "optics: stow", "reset". */
-function simCommand(command: string, params: Record<string, unknown>): string {
-  const demand = typeof params.demand_pct === "number" ? `, demand ${Math.round(params.demand_pct)} %` : "";
-  if (command === "nebula_manual_mode") return `${enumWords("Manual_Mode", params.mode) ?? `manual mode ${String(params.mode)}`}${demand}`;
-  if (command === "nebula_set_operating_mode") return `${enumWords("OperatingMode", params.mode) ?? String(params.mode)} control`;
-  if (command === "nebula_set_optical_intent") return `optics: ${enumWords("OpticalIntent", params.intent) ?? String(params.intent)}`;
-  if (command === "nebula_reset") return "reset";
-  if (command === "bess_set_power" && typeof params.setpoint_kw === "number") return `battery power ${params.setpoint_kw} kW`;
-  return command.replace(/_/g, " ");
-}
-
 /** The driver's journal as sentences, each command with its reason ("Afternoon: …: charge and generate, demand 40 %"). */
 export function simLines(events: Record<string, unknown>[]): LogLine[] {
   return events.map((e, i) => {
@@ -586,13 +665,14 @@ export function simLines(events: Record<string, unknown>[]): LogLine[] {
     const kind = String(e.kind ?? "");
     if (kind === "command") {
       const state = String(e.state ?? "");
-      const what = simCommand(String(e.command ?? ""), (e.params ?? {}) as Record<string, unknown>);
-      const why = typeof e.why === "string" && e.why ? `${cap(e.why)}: ` : "";
+      const what = commandWhat(String(e.command ?? ""), (e.params ?? {}) as Record<string, unknown>);
+      // The driver's reasons name modes in capitals ("switch to SIMULTANEOUS"): words, not enums.
+      const why = typeof e.why === "string" && e.why ? ` (${e.why.replace(/^./, (c) => c.toLowerCase()).replace(/\b[A-Z][A-Z_]{3,}\b/g, (w) => w.toLowerCase().replace(/_/g, " "))})` : "";
       return {
         id,
         at,
         source: "sim",
-        text: `${why}${what}${state && state !== "ACCEPTED" ? ` (${state.toLowerCase()})` : ""}`,
+        text: `${what}${state && state !== "ACCEPTED" ? ` · ${commandState(state)}` : ""}${why}`,
         level: state && state !== "ACCEPTED" ? "warning" : "info",
       };
     }

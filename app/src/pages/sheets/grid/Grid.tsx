@@ -31,6 +31,8 @@ export interface CellView {
   align?: "left" | "right" | "center";
   bold?: boolean;
   error?: boolean;
+  /** Hover text (what an error means). */
+  title?: string;
 }
 
 export interface CellChange {
@@ -67,6 +69,10 @@ export interface GridProps {
   onHistoryChange?(canUndo: boolean, canRedo: boolean): void;
   formulaBar?: boolean;
   readOnly?: boolean;
+  /** The cell to select when a document opens (a deep link's "C7"); default A1. */
+  initialCell?: { row: number; col: number } | null;
+  /** What screen readers hear for the active cell ("B4, =SUM(B1:B3), 42"); default the address and value. */
+  describeCell?(row: number, col: number): string;
   ref?: Ref<GridHandle>;
 }
 
@@ -128,6 +134,8 @@ export function Grid(props: GridProps) {
     onSelectionChange,
     onHistoryChange,
     formulaBar = true,
+    initialCell,
+    describeCell,
     readOnly = false,
     ref,
   } = props;
@@ -181,8 +189,10 @@ export function Grid(props: GridProps) {
     history.current = { undo: [], redo: [] };
     onHistoryChange?.(false, false);
     setEditing(null);
-    setSel(single(0, 0));
-    scrollerRef.current?.scrollTo?.({ top: 0, left: 0 });
+    const at = initialCell ? { row: clamp(initialCell.row, 0, rows - 1), col: clamp(initialCell.col, 0, cols - 1) } : null;
+    setSel(single(at?.row ?? 0, at?.col ?? 0));
+    if (at && (at.row || at.col)) requestAnimationFrame(() => ensureVisible(at.row, at.col));
+    else scrollerRef.current?.scrollTo?.({ top: 0, left: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docKey]);
 
@@ -741,6 +751,7 @@ export function Grid(props: GridProps) {
           key={r * 100000 + c}
           className={"gc-cell" + (v.align === "right" ? " num" : v.align === "center" ? " mid" : "") + (v.bold ? " b" : "") + (v.error ? " err" : "")}
           style={{ left: colX[c], top: r * ROW_H, width: w }}
+          title={v.title}
         >
           {v.text}
         </div>,
@@ -758,6 +769,10 @@ export function Grid(props: GridProps) {
   };
 
   const edVal = editing ? editing.value : getRaw(sel.row, sel.col);
+  const activeView = getView(sel.row, sel.col);
+  const announce = describeCell
+    ? describeCell(sel.row, sel.col)
+    : [a1(sel.row, sel.col), getRaw(sel.row, sel.col).startsWith("=") ? getRaw(sel.row, sel.col) : "", activeView.text || "empty"].filter(Boolean).join(", ");
   const edCellW = editing ? colX[editing.col + 1] - colX[editing.col] : 0;
 
   return (
@@ -795,7 +810,9 @@ export function Grid(props: GridProps) {
           <span className="gc-fx">fx</span>
           <input
             ref={barRef}
-            className="gc-formula mono"
+            className={"gc-formula mono" + (activeView.error ? " err" : "")}
+            title={activeView.error ? activeView.title : undefined}
+            aria-invalid={activeView.error || undefined}
             aria-label="Formula"
             value={edVal}
             readOnly={readOnly}
@@ -865,10 +882,14 @@ export function Grid(props: GridProps) {
           </div>
         </div>
       </div>
+      <span className="gc-sr" aria-live="polite" aria-atomic="true">
+        {announce}
+      </span>
       <textarea
         ref={sinkRef}
         className="gc-sink"
-        aria-label="Spreadsheet"
+        aria-label={`Spreadsheet, ${announce}`}
+        aria-roledescription="spreadsheet"
         data-testid="grid-sink"
         autoComplete="off"
         spellCheck={false}

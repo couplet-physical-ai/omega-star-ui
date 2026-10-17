@@ -5,7 +5,8 @@
 import { useMemo } from "react";
 import { mirror, useQuery, useTypeVersion, type Lot } from "../data";
 import { GENEALOGY, TREE_PARAMS, tracePath, type Trace, type TraceNode } from "../../pages/entity/Genealogy";
-import { EntityChip, Section, StatusPill, when } from "../../pages/entity/parts";
+import { EntityChip, Section } from "../../pages/entity/parts";
+import { moment, shortDay } from "../../pages/entity/serial/words";
 import { by } from "./asOf";
 import { useAsOf } from "./context";
 
@@ -32,6 +33,10 @@ export function lotsAsOf(nodes: readonly TraceNode[], lotOf: (id: string) => Lot
   return rows.sort((a, b) => (a.receivedAt ?? a.consumedAt ?? "").localeCompare(b.receivedAt ?? b.consumedAt ?? "") || a.code.localeCompare(b.code));
 }
 
+/** A part number in words: the mirror's part name (without "(sim)"), else the number. */
+const partName = (pn: string) =>
+  ((mirror.rows("parts") as unknown as readonly { part_number: string; name: string }[]).find((p) => p.part_number === pn)?.name ?? pn).replace(/\s*\((sim|simulated)\)\s*$/i, "");
+
 export function ReplayLots({ serialId }: { serialId: string }) {
   const a = useAsOf(serialId);
   const trace = useQuery<Trace>(tracePath(serialId), TREE_PARAMS, { types: GENEALOGY }).data;
@@ -42,28 +47,32 @@ export function ReplayLots({ serialId }: { serialId: string }) {
     return at === undefined ? [] : lotsAsOf(trace?.nodes ?? [], (id) => mirror.row("lots", id) as Lot | null, at);
   }, [trace, at, v]);
   if (!a) return null;
+  // A used lot is under "What's in it" already: this card lists the lots still waiting, so the two never repeat.
+  const waiting = rows.filter((r) => !r.consumedAt);
+  const used = rows.length - waiting.length;
   return (
-    <Section title="Lots" count={rows.length}>
-      {rows.length ? (
-        <div className="ent-table-wrap">
-          <table className="table ent-table">
-            <thead><tr><th>Lot</th><th>Part</th><th>Supplier</th><th>Received</th><th>State</th></tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td><EntityChip type="lot" id={r.id} label={r.code} /></td>
-                  <td className="mono">{r.part}</td>
-                  <td>{r.supplier ?? ""}</td>
-                  <td>{when(r.receivedAt, true)}</td>
-                  <td>{r.consumedAt ? <StatusPill status="consumed" label={`Consumed ${when(r.consumedAt, true)}`} /> : <StatusPill status="received" />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="ent-empty">No lots received for this unit yet.</p>
-      )}
-    </Section>
+    <div className="es-card" data-present-card="lots">
+      <Section title="Lots in stock" count={waiting.length}>
+        {waiting.length ? (
+          <div className="ent-table-wrap">
+            <table className="table ent-table">
+              <thead><tr><th>Part</th><th>Lot</th><th>Received</th></tr></thead>
+              <tbody>
+                {waiting.map((r) => (
+                  <tr key={r.id}>
+                    <td data-label="Part" title={r.part}>{partName(r.part)}</td>
+                    <td data-label="Lot"><EntityChip type="lot" id={r.id} label={r.code} /></td>
+                    <td data-label="Received" title={r.receivedAt ? [moment(r.receivedAt), r.supplier && `from ${r.supplier}`].filter(Boolean).join(" ") : undefined}>{r.receivedAt ? shortDay(r.receivedAt) : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="ent-empty">{used ? `${used === 1 ? "Its one lot is" : `All ${used} lots are`} built in; see What's in it.` : "No lots received for this unit yet."}</p>
+        )}
+        {waiting.length > 0 && used > 0 && <p className="ent-empty">{used === 1 ? "1 more is" : `${used} more are`} built in already; see What's in it.</p>}
+      </Section>
+    </div>
   );
 }

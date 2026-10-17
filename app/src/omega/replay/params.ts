@@ -1,6 +1,6 @@
 // Replay / presentation query parameters for a serial page: `?asOf=` (one instant), `?replay=1`
 // (animate between real event instants) and `?present=1` (presentation density). Read-only views.
-// The web shell rewrites the URL to /app/ once it opens /app/e/{type}/{id}, so boot.ts captures them first.
+// The web shell rewrites the URL as tabs change (shell/share/addressBar.ts), so boot.ts captures them first.
 
 export interface ReplayParams {
   /** Render as of this instant (ISO). */
@@ -101,6 +101,8 @@ export function targetOf(pathname: string): ReplayTarget | null {
 }
 
 let boot: { params: ReplayParams; target: ReplayTarget | null } | null = null;
+/** The tab the boot URL opened (the first that asked); "" once released by Back to now. */
+let owner: string | null = null;
 
 /** Snapshot the page URL once, before the shell rewrites it. */
 export function captureBootParams(loc: { pathname: string; search: string } | undefined = typeof window === "undefined" ? undefined : window.location) {
@@ -112,14 +114,20 @@ export function captureBootParams(loc: { pathname: string; search: string } | un
 
 export const bootParams = () => boot;
 /** Tests. */
-export const resetBootParams = () => void (boot = null);
+export const resetBootParams = () => void ((boot = null), (owner = null));
+/** Back to now: the boot URL's instant no longer applies to any tab. */
+export const releaseBootParams = () => void (owner = "");
 
-/** The replay params for one entity tab: its own params first, else the URL it was opened from. */
-export function replayParamsFor(type: string, id: string, tabParams?: Record<string, string>): ReplayParams | null {
+/**
+ * The replay params for one entity tab: its own params first, else the URL it was opened from. The URL's
+ * params belong to the one tab it opened (`tabId`); later tabs of the same record show today.
+ */
+export function replayParamsFor(type: string, id: string, tabParams?: Record<string, string>, tabId?: string): ReplayParams | null {
   const own = paramsFromRecord(tabParams);
-  if (own) return own;
   const b = boot;
-  if (!b) return null;
-  if (b.target && (b.target.type !== type || b.target.id !== id.toLowerCase())) return null;
-  return b.params;
+  const mine = !!b && (!b.target || (b.target.type === type && b.target.id === id.toLowerCase()));
+  if (mine && tabId && owner === null) owner = tabId;
+  if (own) return own;
+  if (!b || !mine) return null;
+  return !tabId || owner === tabId ? b.params : null;
 }

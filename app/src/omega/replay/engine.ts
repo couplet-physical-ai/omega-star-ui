@@ -1,6 +1,7 @@
 // The replay clock: where the page is in time, the real event instants it can step between, and
 // play / pause / seek / next. Pure helpers here; ReplayRoot holds the state.
 
+import { cellTime } from "../../ui/human/format";
 import { msOf } from "./asOf";
 import type { ReplayParams } from "./params";
 
@@ -42,11 +43,11 @@ export function effectiveAt(instants: readonly number[], t: number): number {
   return i < 0 ? t : instants[i];
 }
 
-const DATE: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "UTC" };
-
-/** "15 Oct 2026, 07:30:00 UTC" (or in &tz=, named). */
+/** The kit's cell time, "Oct 15, 07:30" (the zone named only when &tz= pins one): "Oct 15, 16:30 Asia/Tokyo". */
 export function asOfLabel(t: number, tz?: string | null): string {
-  return Number.isNaN(t) ? "" : `${new Date(t).toLocaleString("en-GB", { ...DATE, timeZone: tz || "UTC" })} ${tz || "UTC"}`;
+  if (Number.isNaN(t)) return "";
+  const s = cellTime(t, tz ? { zone: tz } : {});
+  return tz ? `${s} ${tz}` : s;
 }
 
 export interface ReplayState {

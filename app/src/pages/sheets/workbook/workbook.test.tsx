@@ -10,16 +10,21 @@ vi.mock("../../../omega/store", () => {
   return { store: { get: vi.fn(async (): Promise<unknown> => undefined), set: vi.fn(async () => {}) }, debounce };
 });
 
+vi.mock("./files", async (orig) => ({ ...(await orig<typeof import("./files")>()), pickFile: vi.fn(async () => null) }));
+
 import { isError } from "../formula";
 import { buildEngine, emptyWorkbook, formatNumber, serialToISO, viewOf } from "./model";
 import { fixtureWorkbook } from "./fixtures";
 import { readWorkbook, sheetToCsv, workbookToXlsx } from "./xlsx";
 import ManufacturingSheet from "../ManufacturingSheet";
 import { store } from "../../../omega/store";
+import { pickFile } from "./files";
 
 afterEach(() => {
   cleanup();
-  vi.mocked(store.get).mockResolvedValue(undefined);
+  vi.mocked(store.get).mockReset().mockResolvedValue(undefined);
+  vi.mocked(store.set).mockReset().mockResolvedValue(undefined);
+  vi.mocked(pickFile).mockReset().mockResolvedValue(null);
 });
 
 describe("a new workbook", () => {
@@ -125,19 +130,23 @@ describe("ManufacturingSheet", () => {
     visible: true,
   };
 
-  it("a new sheet starts empty beside the live tabs", async () => {
-    const { container } = render(<ManufacturingSheet {...props} />);
+  /** The page opened on My sheets (a new tab opens on Work orders). */
+  const onSheets = { ...props, tab: { ...props.tab, page: { kind: "mfg.sheet", params: { live: "sheets" } } } };
+
+  it("a new workbook starts with one empty sheet; the views sit in the switcher above", async () => {
+    const { container } = render(<ManufacturingSheet {...onSheets} />);
     await screen.findByRole("tab", { name: /Sheet 1/ });
-    expect(screen.getByRole("tab", { name: "Live: Traveler" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Traveler" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /Live:/ })).toBeNull();
     expect([...container.querySelectorAll(".gc-cell")].every((c) => !c.textContent)).toBe(true);
   });
 
-  it("renders a stored workbook with computed totals and sheet tabs", async () => {
+  it("a stored workbook opens on My sheets, with computed totals and sheet tabs", async () => {
     vi.mocked(store.get).mockResolvedValue(fixtureWorkbook());
     const { container } = render(<ManufacturingSheet {...props} />);
     await screen.findByRole("tab", { name: /^Plan/ });
     expect(screen.getByRole("tab", { name: /^Traveler/ })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Live: Traveler" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "My sheets" }).getAttribute("aria-pressed")).toBe("true");
     const nums = [...container.querySelectorAll(".gc-cell.num")].map((c) => c.textContent);
     expect(nums).toContain("$1,200.00");
     expect(nums).toContain("$2,400.00");
@@ -164,7 +173,7 @@ describe("ManufacturingSheet", () => {
   });
 
   it("adds a sheet and renames the workbook (tab title follows)", async () => {
-    render(<ManufacturingSheet {...props} />);
+    render(<ManufacturingSheet {...onSheets} />);
     await screen.findByRole("tab", { name: /Sheet 1/ });
     fireEvent.click(screen.getByLabelText("Add sheet"));
     expect(screen.getByRole("tab", { name: /Sheet 2/ })).toBeTruthy();
@@ -173,5 +182,105 @@ describe("ManufacturingSheet", () => {
     fireEvent.change(input, { target: { value: "Unit 14 build" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(props.setTitle).toHaveBeenCalledWith("Unit 14 build");
+  });
+
+  /** Types a value into a cell through the address box and the cell editor. */
+  function typeInto(addr: string, value: string) {
+    const nb = screen.getByLabelText("Cell address");
+    fireEvent.focus(nb);
+    fireEvent.change(nb, { target: { value: addr } });
+    fireEvent.keyDown(nb, { key: "Enter" });
+    const sink = screen.getByTestId("grid-sink");
+    fireEvent.keyDown(sink, { key: value[0] });
+    const ed = screen.getByLabelText("Cell editor");
+    fireEvent.change(ed, { target: { value } });
+    fireEvent.keyDown(ed, { key: "Enter" });
+  }
+  const csv = (text: string, name: string) => ({ name, bytes: new TextEncoder().encode(text) });
+
+  it("importing over a workbook with content asks first: add as a new sheet keeps what's there", async () => {
+    vi.mocked(store.get).mockResolvedValue(fixtureWorkbook());
+    vi.mocked(pickFile).mockResolvedValue(csv("Part,Qty\nBolt,4\n", "counts.csv"));
+    render(<ManufacturingSheet {...props} />);
+    await screen.findByRole("tab", { name: /^Plan/ });
+    fireEvent.click(screen.getByRole("button", { name: /Import/ }));
+    const ask = await screen.findByRole("alertdialog", { name: "Import counts.csv" });
+    expect(ask.textContent).toContain("Add the sheet from “counts.csv” to this workbook?");
+    expect(ask.textContent).toContain("Replacing can't be undone");
+    expect(store.set).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add as a new sheet" }));
+    await screen.findByRole("tab", { name: /^counts/ });
+    expect(screen.getByRole("tab", { name: /^Plan/ })).toBeTruthy();
+    await waitFor(() => expect(store.set).toHaveBeenCalledWith("mfg.sheet/t-mfg", expect.objectContaining({ name: "Fixture plan" })));
+    expect(screen.getByText("Added 1 sheet from counts.csv.")).toBeTruthy();
+  });
+
+  it("importing can replace the workbook when asked, and Cancel leaves it alone", async () => {
+    vi.mocked(store.get).mockResolvedValue(fixtureWorkbook());
+    vi.mocked(pickFile).mockResolvedValue(csv("A,B\n1,2\n", "other.csv"));
+    render(<ManufacturingSheet {...props} />);
+    await screen.findByRole("tab", { name: /^Plan/ });
+    fireEvent.click(screen.getByRole("button", { name: /Import/ }));
+    await screen.findByRole("alertdialog", { name: "Import other.csv" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("tab", { name: /^Plan/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Import/ }));
+    await screen.findByRole("alertdialog", { name: "Import other.csv" });
+    fireEvent.click(screen.getByRole("button", { name: "Replace workbook" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /^Plan/ })).toBeNull());
+    expect(screen.getByRole("tab", { name: /^other/ })).toBeTruthy();
+  });
+
+  it("an empty workbook is simply replaced by an import (nothing to lose, no question)", async () => {
+    vi.mocked(pickFile).mockResolvedValue(csv("A\n1\n", "fresh.csv"));
+    render(<ManufacturingSheet {...onSheets} />);
+    await screen.findByRole("tab", { name: /Sheet 1/ });
+    fireEvent.click(screen.getByRole("button", { name: /Import/ }));
+    await screen.findByRole("tab", { name: /^fresh/ });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("a failed save says so and keeps a Retry until it works", async () => {
+    vi.mocked(store.get).mockResolvedValue(fixtureWorkbook());
+    vi.mocked(store.set).mockRejectedValueOnce(new Error("disk full"));
+    render(<ManufacturingSheet {...props} />);
+    await screen.findByRole("tab", { name: /^Plan/ });
+    typeInto("K1", "7");
+    await screen.findByText("Couldn't save changes");
+    expect(screen.getByText(/only in this window until saving works again/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText("Couldn't save changes")).toBeNull());
+    expect(store.set).toHaveBeenCalledTimes(2);
+  });
+
+  it("a workbook that won't load shows the problem and never saves a blank one over it", async () => {
+    vi.mocked(store.get).mockRejectedValueOnce(new Error("store offline"));
+    render(<ManufacturingSheet {...onSheets} />);
+    await screen.findByText("Couldn't open this workbook");
+    expect(screen.queryByLabelText("Cell address")).toBeNull();
+    expect(store.set).not.toHaveBeenCalled();
+    vi.mocked(store.get).mockResolvedValue(fixtureWorkbook());
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByRole("tab", { name: /^Plan/ });
+    expect(store.set).not.toHaveBeenCalled();
+  });
+
+  it("a link with sheet= and cell= opens that sheet with that cell selected", async () => {
+    vi.mocked(store.get).mockResolvedValue(fixtureWorkbook());
+    render(<ManufacturingSheet {...props} tab={{ ...props.tab, page: { kind: "mfg.sheet", params: { live: "sheets", sheet: "Traveler", cell: "B3" } } }} />);
+    const tab = await screen.findByRole("tab", { name: /^Traveler/ });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(screen.getByLabelText("Cell address")).toHaveProperty("value", "B3"));
+  });
+
+  it("an error cell explains itself in the formula bar", async () => {
+    render(<ManufacturingSheet {...onSheets} />);
+    await screen.findByRole("tab", { name: /Sheet 1/ });
+    typeInto("C2", "=Z99/0");
+    fireEvent.keyDown(screen.getByTestId("grid-sink"), { key: "ArrowUp" });
+    const bar = screen.getByLabelText("Formula");
+    await waitFor(() => expect(bar.getAttribute("aria-invalid")).toBe("true"));
+    expect(bar.getAttribute("title")).toBe("#DIV/0! — division by zero");
   });
 });

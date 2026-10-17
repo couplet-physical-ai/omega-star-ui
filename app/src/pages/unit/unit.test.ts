@@ -107,20 +107,21 @@ const running = live({
 describe("the state sentence", () => {
   it("says plainly when nothing has started the unit", () => {
     const s = stateLine(live());
-    expect(s).toEqual({ text: "Online · initializing · waiting to start: nothing has commanded it yet", tone: "idle", idle: true });
+    expect(s).toEqual({ text: "Initializing and waiting to start: nothing has commanded it yet", tone: "idle", idle: true });
   });
 
   it("reads like a status line when it runs", () => {
-    expect(stateLine(running).text).toBe("Online · running · making 4.2 kW · battery 63 % · 4 of 4 hives tracking the sun");
+    expect(stateLine(running).text).toBe("Running, making 4.2 kW · heat storage 63 % · 4 of 4 hives tracking the sun");
     expect(stateLine(running).tone).toBe("ok");
   });
 
   it("says offline since when, and names a fault", () => {
     const off = stateLine(live({ status: status({ connectivity: "offline" }) }));
-    expect(off.text).toMatch(/^Offline since \d\d:\d\d.* \(no data from the controller\)$/);
-    expect(off.tone).toBe("bad");
+    expect(off.text).toMatch(/^Offline since \d\d:\d\d.*: no data from the site EMS$/);
+    // Offline is a warning; red is for faults only.
+    expect(off.tone).toBe("warn");
     const f = stateLine(live({ status: status({ fault_active: true, fault_code: 812, power_kw: 0 }) }));
-    expect(f.text).toBe("Online · initializing · fault 812 · not generating · battery 100 % · 0 of 4 hives tracking the sun");
+    expect(f.text).toBe("Initializing with fault 812, not generating · heat storage 100 % · 0 of 4 hives tracking the sun");
     expect(f.tone).toBe("bad");
     expect(stateLine(live({ status: null })).text).toBe("Not on this site's controller");
   });
@@ -146,18 +147,21 @@ describe("hives and components", () => {
       "Hive01_Az_Deg",
       "Hive01_El_Deg",
     ]);
-    expect(hs.map((h) => hiveWords(h).words)).toEqual(["stowed", "tracking the sun", "fault", "misaim fault"]);
-    expect(hiveWords(hs[1]).numbers).toBe("az 182° el 41°");
+    expect(hs.map((h) => hiveWords(h).words)).toEqual(["stowed", "tracking the sun", "fault", "off target (fault)"]);
+    expect(hiveWords(hs[1]).numbers).toBe("pointing 182° (S), 41° up");
+    expect(hiveWords(hs[0]).numbers).toBeNull();
   });
 
   it("shows each component in words with one or two numbers, and its raw signals", () => {
     const ts = tiles(running, [{ soc: 60 }, { soc: 61 }, { soc: 63 }]);
     const by = Object.fromEntries(ts.map((t) => [t.id, t]));
-    expect(by.pcu).toMatchObject({ words: "engine running", numbers: "4.2 kW", tone: "ok" });
+    expect(by.pcu).toMatchObject({ name: "Engine", words: "running", numbers: "4.2 kW", tone: "ok" });
     expect(by.output.numbers).toBe("4.2 kW · 42 % of rating");
-    expect(by.storage).toMatchObject({ words: "charging", numbers: "63 % · 612 °C in" });
+    expect(by.storage).toMatchObject({ name: "Heat storage", words: "charging", numbers: "63 % · 612 °C in" });
     expect(by["hive-3"]).toMatchObject({ name: "Hive 3", words: "tracking the sun" });
-    expect(by.plant).toMatchObject({ words: "2 of 4 active", numbers: "4 signals" });
+    expect(by.plant).toMatchObject({ words: "All 4 sensors reporting", numbers: "2 active, 2 at rest", tone: "ok" });
+    // Busy is never the fault colour: the controller tile works in blue (busy), the fault tone is red only.
+    expect(by.control.tone).toBe("busy");
     expect(by.pcu.signals.find(([, raw]) => raw === "engine_electric_power")).toEqual(["Engine electric power", "engine_electric_power", 4.2]);
     expect(socTrend([{ soc: 70 }, { soc: 60 }])).toBe("discharging");
     expect(socTrend([{ soc: 60 }])).toBeNull();
@@ -201,8 +205,8 @@ describe("the merged log", () => {
       },
     ]);
     expect(alarms.map((l) => [l.text, l.level])).toEqual([
-      ["EMS raised CRITICAL: System p3-local-0 is offline (no data received)", "critical"],
-      ["EMS alarm acknowledged by system:auto-recovery: System p3-local-0 is offline (no data received)", "info"],
+      ["Critical alarm: the unit is offline (no data received)", "critical"],
+      ["Alarm acknowledged by automatic recovery: the unit is offline (no data received)", "info"],
     ]);
     const cmds = commandLines([
       {
@@ -216,7 +220,8 @@ describe("the merged log", () => {
         duration_ms: 384,
       },
     ]);
-    expect(cmds[0].text).toBe("Command nebula set demand (setpoint pct 45): accepted in 384 ms");
+    expect(cmds[0].text).toBe("Set demand to 45 % · accepted");
+    expect(cmds[0].text).not.toMatch(/nebula/);
     const manual = commandLines([
       {
         command_id: "m",
@@ -229,7 +234,13 @@ describe("the merged log", () => {
         duration_ms: 373,
       },
     ]);
-    expect(manual[0].text).toBe("Command manual mode: charge and generate, demand 35 %: accepted in 373 ms");
+    expect(manual[0].text).toBe("Manual mode: charge and generate at 35 % · accepted");
+    expect(
+      commandLines([{ ...manual[0], command_id: "o", command: "nebula_set_optical_intent", params: { intent: 1 }, state: "REJECTED", reason: "interlock: hive 4 misaim", created_at: "t", duration_ms: 120, system_id: "s" } as never])[0].text,
+    ).toBe("Stow the hives · refused (interlock: hive 4 misaim)");
+    expect(alarmLines([{ id: "m", severity: "MINOR", message: "Hive 4 misaim: off target by 1.8°", system_id: "s", raised_at: "t", acknowledged: false, acknowledged_by: null, acknowledged_at: null }])[0].text).toBe(
+      "Minor alarm: hive 4 is 1.8° off target",
+    );
     expect([controlWords("AUTO"), controlWords("MANUAL -- STOWED")]).toEqual(["auto control", "manual control (stowed)"]);
     const evs = eventLines(
       [
@@ -239,7 +250,7 @@ describe("the merged log", () => {
       ],
       "p3-local-0",
     );
-    expect(evs.map((l) => l.text)).toEqual(["EMS status-change: p3-local-0 → RUNNING"]);
+    expect(evs.map((l) => l.text)).toEqual(["Now running"]);
   });
 });
 
@@ -387,7 +398,7 @@ describe("the engine tile", () => {
 
   it("reads PCU_Engine_ControlState, not the never-filled /metrics engine_status", () => {
     const pcu = tiles(exporting({ PCU_Engine_ControlState: 5, PCU_Engine_HeadTemp_Control_C: 520.4 })).find((t) => t.id === "pcu")!;
-    expect(pcu).toMatchObject({ words: "engine running", numbers: "head 520 °C", tone: "ok" });
+    expect(pcu).toMatchObject({ words: "running", numbers: "head 520 °C", tone: "ok" });
     expect(pcu.signals[0]).toEqual(["PCU Engine Control State", "PCU_Engine_ControlState", 5]);
     expect(engineState(exporting({ PCU_Engine_ControlState: 1 }))?.words).toBe("pre-heating");
     expect(tiles(exporting({ PCU_Engine_ControlState: 5, PCU_Engine_Power_W: 30289.4 })).find((t) => t.id === "pcu")!.numbers).toBe("30.3 kW");
@@ -395,7 +406,7 @@ describe("the engine tile", () => {
 
   it("says the state isn't reported instead of saying off", () => {
     const pcu = tiles(exporting({})).find((t) => t.id === "pcu")!;
-    expect(pcu.words).toBe("engine state not reported");
+    expect(pcu.words).toBe("state not reported");
     expect(pcu.words).not.toContain("off");
     expect(pcu.tone).toBe("off");
   });
@@ -432,8 +443,8 @@ describe("the sim driver's journal", () => {
       { at: "2026-10-15T20:44:13Z", kind: "reset" },
     ]);
     expect(lines.map((l) => [l.source, l.text, l.level ?? "info"])).toEqual([
-      ["sim", "Afternoon: switch to SIMULTANEOUS: charge and generate, demand 40 %", "info"],
-      ["sim", "Park: stow: optics: stow (rejected)", "warning"],
+      ["sim", "Manual mode: charge and generate at 40 % (afternoon: switch to simultaneous)", "info"],
+      ["sim", "Stow the hives · refused (park: stow)", "warning"],
       ["sim", "Scripted misaim: hive 1 off target", "warning"],
       ["sim", "Scripted engine trip (coolant over-temperature)", "critical"],
       ["sim", "Operator reset after the trip", "info"],

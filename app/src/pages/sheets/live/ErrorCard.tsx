@@ -1,39 +1,80 @@
-// The server's error as a card: message, status · code, its hint, and what to do next (Retry,
-// Settings › Account for the sign-in, Settings › Connections for a pasted key or the URL).
+// A sync or load failure in people's words: what happened, how old the data on screen is, and the
+// one thing to do (Retry, plus the settings page that matches the error). Status · code is in Details.
 
 import { RotateCcw, Settings2 } from "lucide-react";
 import type { OsError } from "../../../omega/data";
 import { openAccountSettings } from "../../../shell/osFormat";
 import { isWebDeploy } from "../../../omega/platform";
+import { ErrorNote, When } from "../../../ui/human";
 
 const openConnections = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }));
 const capital = (s: string) => (/^[a-z]/.test(s) ? s[0].toUpperCase() + s.slice(1) : s);
 
-export function ErrorCard({ error, onRetry, title }: { error: OsError; onRetry(): void; title?: string }) {
+export type ErrorKind = "network" | "signin" | "forbidden" | "conflict" | "rejected" | "other";
+const NETWORK = /\b(fetch|network|connect(ion)?|timed? ?out|unreachable|dns|offline|refused to connect)\b/i;
+
+/** Text errors (sync status, commands) carry no HTTP status: their code and wording say what kind. */
+export function errorKind(e: OsError): ErrorKind {
+  const c = e.code ?? "";
+  if (e.status === 401 || /unauthori[sz]ed|unauthenticated|expired/.test(c)) return "signin";
+  if (e.status === 403 || c === "forbidden") return "forbidden";
+  if (e.status === 409 || c === "conflict") return "conflict";
+  if (e.status === 400 || e.status === 422 || c === "invalid" || c === "validation") return "rejected";
+  if (!e.status && (c === "network" || NETWORK.test(e.message))) return "network";
+  return "other";
+}
+type Kind = ErrorKind;
+
+const HEADLINE: Record<Kind, string> = {
+  network: "Can't reach Omega Star",
+  signin: "Omega Star needs you to sign in again",
+  forbidden: "This account can't read this from Omega Star",
+  conflict: "Couldn't load the latest from Omega Star",
+  rejected: "Couldn't load the latest from Omega Star",
+  other: "Couldn't load the latest from Omega Star",
+};
+
+function SettingsAction({ kind }: { kind: Kind }) {
+  if (kind === "signin")
+    return (
+      <button type="button" className="btn ghost" onClick={openAccountSettings}>
+        <Settings2 aria-hidden /> Account settings
+      </button>
+    );
+  if (kind === "network" && !isWebDeploy)
+    return (
+      <button type="button" className="btn ghost" onClick={openConnections}>
+        <Settings2 aria-hidden /> Connection settings
+      </button>
+    );
+  return null;
+}
+
+/** `since`: when the data on screen was last loaded ("Showing data from 5 min ago"). `title` overrides the headline. */
+export function ErrorCard({ error, onRetry, title, since }: { error: OsError; onRetry(): void; title?: string; since?: string | null }) {
+  const kind = errorKind(error);
   const tag = [error.status || "", error.code ?? ""].filter(Boolean).join(" · ");
+  const headline = title && title !== "Omega Star" ? title : HEADLINE[kind];
   return (
-    <div className="lt-error" role="alert">
-      <div className="lt-error-head">
-        <strong>
-          {title ? `${title}: ` : ""}
-          {capital(error.message)}
-        </strong>
-        {tag && <span className="lt-error-code">{tag}</span>}
-      </div>
-      {error.hint && <p className="lt-error-hint">{error.hint}</p>}
-      <div className="lt-error-actions">
-        <button type="button" className="btn" onClick={onRetry}>
-          <RotateCcw aria-hidden /> Retry
-        </button>
-        <button type="button" className="btn ghost" onClick={openAccountSettings}>
-          <Settings2 aria-hidden /> Settings › Account
-        </button>
-        {!isWebDeploy && (
-          <button type="button" className="btn ghost" onClick={openConnections}>
-            Settings › Connections
+    <ErrorNote
+      className="lt-error-note"
+      title={headline}
+      detail={`${capital(error.message)}${tag ? ` (${tag})` : ""}`}
+      action={
+        <>
+          <button type="button" className="btn" onClick={onRetry}>
+            <RotateCcw aria-hidden /> Retry
           </button>
-        )}
-      </div>
-    </div>
+          <SettingsAction kind={kind} />
+        </>
+      }
+    >
+      {since ? (
+        <>
+          Showing data from <When ts={since} />.{" "}
+        </>
+      ) : null}
+      {error.hint ? `${capital(error.hint)}.`.replace(/([.!?])\.$/, "$1") : null}
+    </ErrorNote>
   );
 }

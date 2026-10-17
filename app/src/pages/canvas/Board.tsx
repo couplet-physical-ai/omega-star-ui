@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { exposeTabApi } from "../../omega/bridge";
 import { store } from "../../omega/store";
+import { MoreDetails } from "../../ui/human";
 import type { PageRef } from "../../omega/types";
 import { createCanvasHost, injectHostShim, openSharedLog, shimMessage, type CanvasHost, type CopperCanvasApi, type OnlineOptions, type PageMessage } from "./canvasHost";
 import { fromJson } from "./json";
@@ -154,8 +155,13 @@ export function Board(p: BoardProps) {
   if (error)
     return (
       <div className="empty">
-        <h2>The canvas didn’t load</h2>
-        <p className="muted mono">{error}</p>
+        <div>
+          <h2>The canvas couldn't open</h2>
+          <p className="muted">Reload Omega Star to try again. Your boards are safe on this computer.</p>
+          <MoreDetails label="Details">
+            <span className="mono">{error}</span>
+          </MoreDetails>
+        </div>
       </div>
     );
 

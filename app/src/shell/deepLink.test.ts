@@ -1,17 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "../omega/types";
+import { addressFor, appLinkFor, linkFor } from "./share/linkFor";
 import {
+  addLinkOrigin,
   drainLinks,
   dropJoin,
   ENTITY_TYPES,
   findCanvasTab,
   findEntityTab,
   joinToken,
+  LINK_KINDS,
   listenDeepLinks,
+  lostLink,
   MAX_LINK,
+  MAX_PARAMS,
+  MAX_VALUE,
   openDeepLink,
   openEntity,
+  pageToLink,
   parseDeepLink,
+  parseWebPath,
   PENDING_TTL_MS,
   resetDeepLinks,
   startDeepLinks,
@@ -41,7 +49,8 @@ describe("parseDeepLink", () => {
     const want = { kind: "entity", type: "ncr", id: ID };
     expect(parseDeepLink(`OmegaStar://open/ncr/${ID.toUpperCase()}`)).toEqual(want);
     expect(parseDeepLink(`  omegastar://open/ncr/${ID}/\n`)).toEqual(want);
-    expect(parseDeepLink(`omegastar://open/ncr/${ID}?from=card#x`)).toEqual(want);
+    // A view's params ride along (`from` is the replay's start); the fragment never does.
+    expect(parseDeepLink(`omegastar://open/ncr/${ID}?from=card#x`)).toEqual({ ...want, params: { from: "card" } });
   });
   it.each([
     [`omegastar://open/blob/${ID}`, "a type the page doesn't show"],
@@ -52,10 +61,11 @@ describe("parseDeepLink", () => {
     [`omegastar://open/ncr/${ID}/serials`, "a sub-path"],
     [`omegastar://close/ncr/${ID}`, "another action"],
     [`omegastar://open/ncr`, "no id"],
-    [`https://omegastar.exowatt.com/e/ncr/${ID}`, "the web card"],
+    [`https://example.com/e/ncr/${ID}`, "another site's /e/ path"],
+    [`http://omegastar.exowatt.com.evil.test/e/ncr/${ID}`, "a look-alike host"],
     [`javascript://open/ncr/${ID}`, "another scheme"],
     [`omegastar://open/../ncr/${ID}`, "a path trick"],
-    [`omegastar://open/ncr/${ID}?${"x".repeat(300)}`, "an overlong link"],
+    [`omegastar://open/ncr/${ID}?q=${"x".repeat(3000)}`, "an overlong link"],
     ["", "nothing"],
     ["omegastar://canvas/personal", "a canvas that isn't an id"],
     [`omegastar://canvas/${ID}/members`, "a canvas sub-path"],
@@ -82,7 +92,7 @@ describe("parseDeepLink", () => {
   it("accepts a #timeline (or any) fragment and ignores it: the link names the record, nothing to scroll to", () => {
     const serial = { kind: "entity", type: "serial", id: ID };
     expect(parseDeepLink(`omegastar://open/serial/${ID}#timeline`)).toEqual(serial);
-    expect(parseDeepLink(`omegastar://open/serial/${ID}/?from=card#TimeLine`)).toEqual(serial);
+    expect(parseDeepLink(`omegastar://open/serial/${ID}/?from=card#TimeLine`)).toEqual({ ...serial, params: { from: "card" } });
     expect(parseDeepLink(`omegastar://open/serial/${ID}#activity`)).toEqual(serial);
   });
   it("reads the web app's /app/e/{type}/{id} path, ignoring its fragment", () => {
@@ -196,6 +206,30 @@ describe("listenDeepLinks", () => {
       { kind: "entity", type: "ncr", id: ID },
     ]);
     stop();
+  });
+  it("a browser's handoff nonce is answered, never kept as a view param (R4b F2)", async () => {
+    const answer = vi.fn(async () => true);
+    vi.doMock("./share/presence", async (orig) => ({ ...(await orig<object>()), answerHandoff: answer }));
+    const got: DeepLink[] = [];
+    tauri.emit = null;
+    const stop = listenDeepLinks((l) => got.push(l));
+    await vi.waitFor(() => expect(tauri.emit).not.toBeNull());
+    await vi.waitFor(() => expect(tauri.taken).toBeGreaterThan(1));
+    tauri.emit!({ payload: [`omegastar://open/lot/${ID}?section=built-into&handoff=h0123456789ab`] });
+    expect(got).toEqual([{ kind: "entity", type: "lot", id: ID, params: { section: "built-into" } }]);
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledWith("h0123456789ab"));
+    vi.doUnmock("./share/presence");
+    stop();
+  });
+});
+
+describe("handoffNonce", () => {
+  it("reads only a well-formed nonce", async () => {
+    const { handoffNonce } = await import("./share/presence");
+    expect(handoffNonce("omegastar://page/x?space=rnd&handoff=habcdef1234")).toBe("habcdef1234");
+    expect(handoffNonce("omegastar://page/x?handoff=short")).toBeNull();
+    expect(handoffNonce("omegastar://page/x?handoff=<script>xyz")).toBeNull();
+    expect(handoffNonce(42)).toBeNull();
   });
 });
 
@@ -312,13 +346,17 @@ describe("web page links", () => {
 
   it("opens an allowed page with its own switches only", () => {
     expect(webPageLink({ search: "?open=deploy.commission&camera=1" })).toEqual(commission);
-    expect(webPageLink({ search: "?open=deploy.sites&camera=1" })).toEqual({ kind: "page", page: { kind: "deploy.sites" } });
-    expect(webPageLink({ search: "?open=deploy.transit&shipment=x" })).toEqual({ kind: "page", page: { kind: "deploy.transit" } });
-    expect(webPageLink({ search: "?open=orb.studio" })).toBeNull();
+    // Any page's view params ride along (generic), but never a site, a file or a URL.
+    expect(webPageLink({ search: "?open=deploy.sites&camera=1" })).toEqual({ kind: "page", page: { kind: "deploy.sites", params: { camera: "1" } } });
+    expect(webPageLink({ search: "?open=deploy.transit&shipment=x&url=https://evil.test" })).toEqual({ kind: "page", page: { kind: "deploy.transit", params: { shipment: "x" } } });
+    // A page the web build hides still parses: the browser can hand it to the desktop app.
+    expect(webPageLink({ search: "?open=orb.studio" })).toEqual({ kind: "page", page: { kind: "orb.studio" } });
+    expect(webPageLink({ search: "?open=web&url=https://evil.test" })).toBeNull();
     expect(webPageLink({ search: "?open=toString" })).toBeNull();
     expect(webPageLink({ search: "" })).toBeNull();
     expect(parseDeepLink("omegastar://page/deploy.commission?camera=1")).toEqual(commission);
-    expect(parseDeepLink("omegastar://page/orb.studio")).toBeNull();
+    expect(parseDeepLink("omegastar://page/orb.studio")).toEqual({ kind: "page", page: { kind: "orb.studio" } });
+    expect(parseDeepLink("omegastar://page/app?url=https://evil.test")).toBeNull();
   });
 
   it("builds the pairing address under the app's base", () => {
@@ -335,5 +373,185 @@ describe("web page links", () => {
     const got: DeepLink[] = [];
     drainLinks((l) => void got.push(l))();
     await vi.waitFor(() => expect(got).toEqual([commission]));
+  });
+});
+
+describe("linkFor: one link for exactly what a tab shows", () => {
+  const SERVER = "https://omegastar.exowatt.com";
+  const view = { view: "map", q: "SN 0042 & co", sort: "-updated" };
+  const special: Record<string, Record<string, string>> = {
+    "os.entity": { type: "serial", id: ID, asOf: "2026-10-01T00:00:00.000Z" },
+    canvas: { canvas: ID },
+  };
+  const kinds = [...LINK_KINDS];
+  const pageOf = (kind: string) => ({ kind, params: special[kind] ?? view });
+
+  it("covers every catalog page but sites", () => {
+    expect(kinds.length).toBeGreaterThan(15);
+    expect(kinds).not.toContain("web");
+    expect(kinds).not.toContain("app");
+  });
+
+  it.each(kinds)("%s: linkFor ↔ parseDeepLink, appLinkFor and the address bar agree", (kind) => {
+    const page = pageOf(kind);
+    for (const space of [undefined, "deployment"]) {
+      const want = pageToLink(page, space);
+      expect(want).not.toBeNull();
+      const link = linkFor({ page, space }, SERVER)!;
+      expect(link.startsWith(`${SERVER}/`)).toBe(true);
+      expect(parseDeepLink(link)).toEqual(want);
+      expect(parseDeepLink(appLinkFor({ page, space }))).toEqual(want);
+      const address = addressFor(page, "/app/", space);
+      const [path, search = ""] = address.split("?");
+      expect(parseWebPath(path, search ? `?${search}` : "", "/app/")).toEqual(want);
+      // A dev server's app sits at "/".
+      const dev = addressFor(page, "/", space).split("?");
+      expect(parseWebPath(dev[0], dev[1] ? `?${dev[1]}` : "", "/")).toEqual(want);
+    }
+  });
+
+  it("names records, pages and server canvases by their canonical addresses", () => {
+    expect(linkFor({ page: { kind: "os.entity", params: { type: "ncr", id: ID } } })).toBe(`${SERVER}/e/ncr/${ID}`);
+    expect(linkFor({ page: { kind: "deploy.sites", params: { view: "map" } } })).toBe(`${SERVER}/app/p/deploy.sites?view=map`);
+    expect(linkFor({ page: { kind: "canvas", params: { canvas: ID } } })).toBe(`${SERVER}/c/${ID}`);
+    expect(linkFor({ page: { kind: "changewatch" } }, "https://os.dev.test/api/v1/")).toBe("https://os.dev.test/app/p/changewatch");
+    expect(addressFor({ kind: "os.entity", params: { type: "ncr", id: ID } }, "/app/")).toBe(`/app/e/ncr/${ID}`);
+    expect(addressFor({ kind: "web", params: { url: "https://example.com" } }, "/app/")).toBe("/app/");
+  });
+
+  it("a site's link is its own address; a local board or file has none", () => {
+    expect(linkFor({ page: { kind: "web", params: { url: "https://grafana.example.com/d/x?y=1" } } })).toBe("https://grafana.example.com/d/x?y=1");
+    expect(linkFor({ page: { kind: "app", params: { url: "javascript:alert(1)" } } })).toBeNull();
+    expect(linkFor({ page: { kind: "canvas", params: { doc: "c-local" } } })).toBeNull();
+    expect(linkFor({ page: { kind: "os.entity", params: { type: "ncr", id: "NCR-0042" } } })).toBeNull();
+    expect(linkFor({ page: { kind: "nope.page" } })).toBeNull();
+  });
+
+  it("never carries a URL, a file, a script or tracking", () => {
+    const page = {
+      kind: "inventory.sheet",
+      params: {
+        view: "grid", url: "https://evil.test", path: "/etc/passwd", doc: "c-1", utm_source: "slack",
+        next: "https://evil.test", js: "javascript:alert(1)", data: "data:text/html,x", proto: "omegastar://open/ncr/x",
+        "bad key": "x", nl: "a\nb", empty: "",
+      },
+    };
+    expect(linkFor({ page })).toBe(`${SERVER}/app/p/inventory.sheet?view=grid`);
+    const smuggled = parseDeepLink(`${SERVER}/app/p/inventory.sheet?view=grid&url=https://evil.test&file=x&q=javascript:x`);
+    expect(smuggled).toEqual({ kind: "page", page: { kind: "inventory.sheet", params: { view: "grid" } } });
+    // A site can never come from a link.
+    expect(parseDeepLink(`${SERVER}/app/p/web?url=https://evil.test`)).toBeNull();
+    expect(parseDeepLink(`omegastar://page/web?url=https://evil.test`)).toBeNull();
+  });
+
+  it("caps the number of params, each value, and the whole link", () => {
+    const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`k${i}`, "v"]));
+    expect(Object.keys((pageToLink({ kind: "ops.board", params: many }) as { page: { params: object } }).page.params)).toHaveLength(MAX_PARAMS);
+    const big = pageToLink({ kind: "ops.board", params: { q: "x".repeat(MAX_VALUE + 1), view: "a" } });
+    expect(big).toEqual({ kind: "page", page: { kind: "ops.board", params: { view: "a" } } });
+    const heavy = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, "y".repeat(MAX_VALUE)]));
+    const link = linkFor({ page: { kind: "ops.board", params: heavy } })!;
+    expect(link.length).toBeLessThanOrEqual(MAX_LINK);
+    expect(parseDeepLink(link)).toEqual(expect.objectContaining({ kind: "page" }));
+    expect(appLinkFor({ page: { kind: "ops.board", params: heavy } })!.length).toBeLessThanOrEqual(MAX_LINK);
+    expect(parseDeepLink(`${SERVER}/app/p/ops.board?q=${"z".repeat(MAX_LINK)}`)).toBeNull();
+  });
+
+  it("https links count only on servers we know", () => {
+    expect(parseDeepLink(`https://os.dev.test/e/ncr/${ID}`)).toBeNull();
+    addLinkOrigin("https://os.dev.test/api/v1");
+    expect(parseDeepLink(`https://os.dev.test/e/ncr/${ID}`)).toEqual({ kind: "entity", type: "ncr", id: ID });
+    expect(parseDeepLink(`https://OS.dev.test/app/e/ncr/${ID}?asOf=2026-10-01`)).toEqual({ kind: "entity", type: "ncr", id: ID, params: { asOf: "2026-10-01" } });
+    expect(parseDeepLink(`https://os.dev.test/c/${ID}`)).toEqual({ kind: "canvas", id: ID });
+    expect(parseDeepLink(`https://os.dev.test/app/?open=changewatch`)).toEqual({ kind: "page", page: { kind: "changewatch" } });
+  });
+});
+
+describe("a link names the space it was copied in (S74)", () => {
+  const SERVER = "https://omegastar.exowatt.com";
+  const home = { kind: "space.home" };
+  const ourSpaces = (): Session => {
+    const s = session();
+    s.spaces.push({ id: "deployment", name: "Deployment", icon: "x", color: "blue", lifecycle: "3", pinned: ["t-dep-home"], tabs: [], activeTab: "t-dep-home", split: null } as unknown as Session["spaces"][number]);
+    s.tabsById["t-dep-home"] = tab("t-dep-home", "space.home") as unknown as Session["tabsById"][string];
+    return s;
+  };
+
+  it("an Overview's link carries its space, first, in every form", () => {
+    expect(linkFor({ page: home, space: "deployment" })).toBe(`${SERVER}/app/p/space.home?space=deployment`);
+    expect(appLinkFor({ page: home, space: "deployment" })).toBe("omegastar://page/space.home?space=deployment");
+    expect(addressFor(home, "/app/", "deployment")).toBe("/app/p/space.home?space=deployment");
+    expect(linkFor({ page: { kind: "deploy.sites", params: { view: "map" } }, space: "deployment" })).toBe(`${SERVER}/app/p/deploy.sites?space=deployment&view=map`);
+    const want = { kind: "page", page: home, space: "deployment" };
+    expect(parseDeepLink(`${SERVER}/app/p/space.home?space=deployment`)).toEqual(want);
+    expect(parseDeepLink("omegastar://page/space.home?space=deployment")).toEqual(want);
+    expect(parseDeepLink(`${SERVER}/app/?open=space.home&space=deployment`)).toEqual(want);
+  });
+
+  it("the space is the link's, never a page param; a bad one is dropped", () => {
+    expect(pageToLink({ kind: "changewatch", params: { space: "deployment", q: "x" } })).toEqual({ kind: "page", page: { kind: "changewatch", params: { q: "x" } } });
+    for (const bad of ["Deployment", "../x", "a://b", "x".repeat(40), ""]) {
+      expect(parseDeepLink(`${SERVER}/app/p/space.home?space=${encodeURIComponent(bad)}`)).toEqual({ kind: "page", page: home });
+    }
+  });
+
+  it("records name their space too (R4b F7), first; canvases keep their canonical address", () => {
+    expect(linkFor({ page: { kind: "os.entity", params: { type: "ncr", id: ID, tab: "activity" } }, space: "deployment" })).toBe(`${SERVER}/e/ncr/${ID}?space=deployment&tab=activity`);
+    expect(linkFor({ page: { kind: "os.entity", params: { type: "ncr", id: ID } } })).toBe(`${SERVER}/e/ncr/${ID}`);
+    expect(linkFor({ page: { kind: "canvas", params: { canvas: ID } }, space: "deployment" })).toBe(`${SERVER}/c/${ID}`);
+    expect(parseDeepLink(`${SERVER}/e/ncr/${ID}?space=deployment&tab=activity`)).toEqual({ kind: "entity", type: "ncr", id: ID, params: { tab: "activity" }, space: "deployment" });
+    expect(parseDeepLink(`omegastar://open/ncr/${ID}?space=operations`)).toEqual({ kind: "entity", type: "ncr", id: ID, space: "operations" });
+  });
+
+  it("a record link reopens in its space: a serial copied in Manufacturing doesn't land in Procurement", async () => {
+    const s = ourSpaces();
+    const call = vi.fn(async () => ({}));
+    await openDeepLink(s, call, { kind: "entity", type: "serial", id: ID, space: "deployment" });
+    expect(call).toHaveBeenNthCalledWith(1, "space_select", { id: "deployment" });
+    expect(call).toHaveBeenNthCalledWith(2, "tab_open", { page: { kind: "os.entity", params: { type: "serial", id: ID } }, space: "deployment" });
+  });
+
+  it("Orders keep their sort direction; only Orb's dir is a folder (R4b F9)", () => {
+    const orders = linkFor({ page: { kind: "procurement.orders", params: { sort: "total", dir: "desc" } }, space: "procurement" });
+    expect(orders).toBe(`${SERVER}/app/p/procurement.orders?space=procurement&sort=total&dir=desc`);
+    expect(linkFor({ page: { kind: "orb.studio", params: { dir: "/home/me/p3", tab: "seams" } }, space: "rnd" })).toBe(`${SERVER}/app/p/orb.studio?space=rnd&tab=seams`);
+  });
+
+  it("a page this version doesn't have opens the space it names, and says so (R4b F8)", () => {
+    expect(lostLink({ pathname: "/app/p/does.not.exist", search: "?space=rnd" }, "/app/")).toEqual({ kind: "page", page: { kind: "space.home" }, space: "rnd" });
+    expect(lostLink({ pathname: "/app/zzz" }, "/app/")).toEqual({ kind: "page", page: { kind: "space.home" } });
+    expect(lostLink({ pathname: "/app/" }, "/app/")).toBeNull();
+    expect(lostLink({ pathname: "/app/assets/x.js" }, "/app/")).toBeNull();
+    expect(lostLink({ pathname: "/keys" }, "/app/")).toBeNull();
+  });
+
+  it("a shipment links to its Transit view, not 'no link' (R4b F6)", () => {
+    expect(linkFor({ page: { kind: "os.entity", params: { type: "shipment", id: ID } }, space: "operations" })).toBe(
+      `${SERVER}/app/p/deploy.transit?space=deployment&shipment=${ID}`,
+    );
+  });
+
+  it("trimming an overlong link drops view params, never the space", () => {
+    const heavy = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, "y".repeat(MAX_VALUE)]));
+    const link = linkFor({ page: { kind: "ops.board", params: heavy }, space: "deployment" })!;
+    expect(link.length).toBeLessThanOrEqual(MAX_LINK);
+    expect(parseDeepLink(link)).toEqual(expect.objectContaining({ kind: "page", space: "deployment" }));
+  });
+
+  it("opens in the link's space: someone in Operations gets Deployment's Overview, not their own", async () => {
+    const s = ourSpaces();
+    expect(s.activeSpace).toBe("operations");
+    const call = vi.fn(async (_op: string, _args: unknown) => null);
+    await openDeepLink(s, call, parseDeepLink(`${SERVER}/app/p/space.home?space=deployment`)!);
+    expect(call.mock.calls).toEqual([["space_select", { id: "deployment" }], ["tab_select", { id: "t-dep-home" }]]);
+  });
+
+  it("a space this person doesn't have, or the one they're in: opens where they are", async () => {
+    const call = vi.fn(async (_op: string, _args: unknown) => null);
+    await openDeepLink(ourSpaces(), call, parseDeepLink(`${SERVER}/app/p/space.home?space=lab`)!);
+    expect(call.mock.calls).toEqual([["tab_select", { id: "t-home" }]]);
+    call.mockClear();
+    await openDeepLink(ourSpaces(), call, parseDeepLink(`${SERVER}/app/p/changewatch?space=operations`)!);
+    expect(call.mock.calls).toEqual([["tab_open", { page: { kind: "changewatch" }, space: "operations" }]]);
   });
 });

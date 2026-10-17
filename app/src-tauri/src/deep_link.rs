@@ -1,5 +1,5 @@
-//! `omegastar://open/{type}/{id}`, `omegastar://canvas/{id}` and `omegastar://canvas/join/{token}`: focus the window
-//! and emit the URL as `deep_link` (`string[]`); app/src/shell/deepLink.ts validates it and opens the tab.
+//! `omegastar://open/{type}/{id}`, `omegastar://page/{kind}?…`, `omegastar://canvas/{id}` and `…/canvas/join/{token}`:
+//! focus the window and emit the URL as `deep_link` (`string[]`); app/src/shell/deepLink.ts validates and opens it.
 
 //! A cold-start link waits for the window's `deep_link_take`; on Linux and Windows a second launch
 //! forwards its URL through the single-instance plugin and exits.
@@ -8,15 +8,17 @@
 
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Url};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 /// The scheme in tauri.conf.json `plugins.deep-link.desktop.schemes`.
 pub const SCHEME: &str = "omegastar";
 /// More than this in one go is not a click.
 const MAX_URLS: usize = 8;
-/// Longer than this can't be one of our links (the longest, a join link, is under 90).
-const MAX_LEN: usize = 256;
+/// The server whose record, page and canvas addresses open as their own tab when a web tab meets one.
+const HOST: &str = "omegastar.exowatt.com";
+/// Longer than this can't be one of our links (deepLink.ts `MAX_LINK`: a view's params fit well under it).
+const MAX_LEN: usize = 2048;
 
 /// Links held until the window listens (`ready`), then emitted as they come.
 #[derive(Default)]
@@ -105,6 +107,32 @@ fn deliver<R: Runtime>(app: &AppHandle<R>, urls: impl IntoIterator<Item = String
     });
 }
 
+/// A record, page or canvas address on the Omegastar server (not its sign-in, API or home page).
+pub fn is_our_address(url: &Url) -> bool {
+    let host = url.scheme() == "https" && url.host_str().is_some_and(|h| h.eq_ignore_ascii_case(HOST));
+    let p = url.path();
+    let open = (p == "/app/" || p == "/app") && url.query_pairs().any(|(k, _)| k == "open");
+    host && (open || ["/e/", "/app/e/", "/app/p/", "/app/c/", "/c/"].iter().any(|pre| p.starts_with(pre)))
+}
+
+/// A web tab is about to open one of our links: hand it to the page (deepLink.ts opens its tab). False: not ours.
+pub fn take_from_web_tab<R: Runtime>(app: &AppHandle<R>, url: &Url) -> bool {
+    let ours = url.scheme().eq_ignore_ascii_case(SCHEME) || is_our_address(url);
+    if !ours || url.as_str().len() > MAX_LEN {
+        return false;
+    }
+    tracing::info!("web tab link: {url}");
+    focus_main(app);
+    if let Some(links) = app.try_state::<DeepLinks>() {
+        links.offer(vec![url.to_string()], |u| {
+            if let Err(e) = app.emit("deep_link", u) {
+                tracing::warn!("emitting deep_link: {e}");
+            }
+        });
+    }
+    true
+}
+
 /// The main webview started loading a page (a reload included): links wait for its `deep_link_take`.
 pub fn page_loading<R: Runtime>(app: &AppHandle<R>) {
     if let Some(links) = app.try_state::<DeepLinks>() {
@@ -141,13 +169,34 @@ mod tests {
             "OmegaStar://open/site/x".into(),
             "https://omegastar.exowatt.com/e/ncr/1".into(),
             "/usr/bin/omega-star".into(),
-            format!("omegastar://open/ncr/{}", "a".repeat(300)),
+            format!("omegastar://open/ncr/{}", "a".repeat(3000)),
         ]);
         assert_eq!(got, [LINK, "OmegaStar://open/site/x"]);
+        let page = format!("omegastar://page/deploy.sites?view=map&q={}", "b".repeat(1500));
+        assert_eq!(ours([page.clone()]), [page]);
         assert_eq!(ours(vec![LINK.to_string(); 20]).len(), MAX_URLS);
         let join = format!("omegastar://canvas/join/{}", "A".repeat(43));
         let canvas = "omegastar://canvas/0190a000-0000-7000-8000-00000000000a";
         assert_eq!(ours([join.clone(), canvas.into()]), [join.as_str(), canvas]);
+    }
+
+    #[test]
+    fn web_tabs_hand_over_records_pages_and_canvases_only() {
+        let ours = |u: &str| is_our_address(&Url::parse(u).unwrap());
+        assert!(ours("https://omegastar.exowatt.com/e/ncr/0190a000-0000-7000-8000-000000000001"));
+        assert!(ours("https://OmegaStar.exowatt.com/app/p/deploy.sites?view=map"));
+        assert!(ours("https://omegastar.exowatt.com/app/?open=changewatch"));
+        assert!(ours("https://omegastar.exowatt.com/c/0190a000-0000-7000-8000-00000000000a"));
+        for u in [
+            "https://omegastar.exowatt.com/app/",
+            "https://omegastar.exowatt.com/auth/login?next=%2Fe%2Fncr%2Fx",
+            "https://omegastar.exowatt.com/api/v1/e/ncr",
+            "http://omegastar.exowatt.com/e/ncr/x",
+            "https://omegastar.exowatt.com.evil.test/e/ncr/x",
+            "https://example.com/e/ncr/x",
+        ] {
+            assert!(!ours(u), "{u}");
+        }
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { all, canvasApi, failure, qs, splitCanvases, type CanvasInfo, type Transport } from "./api";
+import { agentFailure, all, canvasApi, canvasError, failure, qs, splitCanvases, type CanvasInfo, type Transport } from "./api";
 
 const ID = "0190a000-0000-7000-8000-00000000000a";
 const PERSON = "0190a000-0000-7000-8000-0000000000b0";
@@ -113,9 +113,19 @@ describe("helpers", () => {
     });
   });
 
-  it("says what failed, with the server's hint", () => {
-    expect(failure({ message: "invitee has not signed in", hint: "Ask them to sign in first." })).toBe("invitee has not signed in. Ask them to sign in first.");
-    expect(failure(new Error("boom"))).toBe("boom");
-    expect(failure("plain")).toBe("plain");
+  it("says what failed in words, never the server's agent hint", () => {
+    const invitee = { status: 422, code: "invitee_not_signed_in", message: "invitee has not signed in", hint: "call people_search first" };
+    expect(failure(invitee)).toBe("They haven't signed in to Omega Star yet. Ask them to sign in once, then invite them again.");
+    expect(failure(invitee)).not.toContain("people_search");
+    const gone = canvasError({ status: 404, code: "not_found", message: "canvas 0190… not found" });
+    expect(gone.title).toBe("This canvas was deleted, or you were removed from it.");
+    expect(gone.details).toContain("0190");
+    expect(canvasError({ status: 404, code: "link_not_found", message: "share link not found" }).title).toBe("This link doesn't work any more.");
+    expect(canvasError({ status: 403, code: "canvas_owner_only", message: "only the owner can rename" }).title).toBe("Only the canvas's owner can do that.");
+    expect(canvasError({ status: 429, code: "rate_limited", message: "slow down" }).action).toBe("retry");
+    expect(failure(new Error("That board is empty: there is nothing to move."))).toBe("That board is empty: there is nothing to move.");
+    expect(failure(new Error("boom"))).not.toBe("");
+    // Page tools still tell the agent what to do next.
+    expect(agentFailure(invitee)).toBe("invitee has not signed in. call people_search first");
   });
 });

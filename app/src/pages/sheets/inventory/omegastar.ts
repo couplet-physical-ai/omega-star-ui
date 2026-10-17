@@ -14,7 +14,7 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 export async function currentQty(level: StockLevel): Promise<number> {
   const q = { part_id: level.part_id, location_id: level.location_id, nonzero: false, limit: 200, ...(level.serial_id ? { serial_id: level.serial_id } : { lot_id: level.lot_id }) };
   const page = await data.query<Page<StockLevel>>("/stock-levels", q, { maxAgeMs: 0 });
-  if (!Array.isArray(page?.items)) throw new OsError("Omegastar's stock levels didn't come back as a list", 0, "bad_response");
+  if (!Array.isArray(page?.items)) throw new OsError("Omega Star's stock levels didn't come back as a list", 0, "bad_response");
   const rows = page.items.filter((l) => l.lot_id === level.lot_id && l.serial_id === level.serial_id);
   return round(rows.reduce((s, l) => s + Number(l.qty), 0));
 }
@@ -53,9 +53,9 @@ export async function setReorderPoint(part: Part, reorder: number): Promise<Part
 }
 
 const HINTS: Record<number, string> = {
-  0: "Omegastar didn't answer: check the network and the URL in Settings › Connections.",
-  401: "Omegastar refused the key: sign in again (Settings › Account) or paste a valid key (Settings › Connections).",
-  403: "This account can't make that change in Omegastar.",
+  0: "Omega Star didn't answer: check the network and the URL in Settings › Connections.",
+  401: "Omega Star refused the key: sign in again (Settings › Account) or paste a valid key (Settings › Connections).",
+  403: "This account can't make that change in Omega Star.",
 };
 
 /** A failure as the page and tools show it: the server's code, message and hint (a default hint by status). */

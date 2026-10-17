@@ -29,10 +29,10 @@ export function tuesdayMode(q: Pick<QueryState<TuesdayStatus>, "data" | "error" 
 const HINTS: Record<TuesdayMode, string | null> = {
   loading: null,
   delegated: null,
-  service: "Read-only here: Tuesday sees Omegastar's service account, so plan changes happen in Tuesday.",
-  not_configured: "Tuesday isn't connected to this Omegastar server.",
-  off: "Tuesday is turned off on this Omegastar server.",
-  unavailable: "Tuesday can't be reached through Omegastar right now.",
+  service: "Read-only here: to change status or dates, open the task in Tuesday.",
+  not_configured: "Tuesday isn't connected to Omega Star yet.",
+  off: "Tuesday is turned off in Omega Star.",
+  unavailable: "Tuesday can't be reached right now. Try again in a moment.",
 };
 
 /** One quiet sentence explaining why actions are missing (null when there is nothing to say). */

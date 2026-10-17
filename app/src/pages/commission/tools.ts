@@ -1,6 +1,6 @@
 // Page tools for Deployment › Commission ("deploy.commission") and Sites ("deploy.sites"). The
 // commission tools drive the same run the page shows (./live.ts): an agent's scan plays out on
-// the page step by step. Sites tools read Omegastar (or the demo) the way the Sites page does.
+// the page step by step. Sites tools read Omegastar the way the Sites page does.
 //
 // Writes (acts: true): commission_scan_qr, commission_continue, sites_commission_unit.
 // Reads: commission_status, sites_list, sites_list_provisionings.
@@ -98,7 +98,7 @@ export const commissionTools: PageTool[] = [
       "Commission a P3 from its QR: parse → resolve in Omegastar → locate → record the scan → enroll in the site EMS → link back. " +
       'qr is the label exactly as scanned, e.g. "exowatt://p3-v0-5-1-20261015-P3-SIM-0101". Runs on a Commission tab (opened in Deployment if none) so the person sees it; ' +
       "returns {outcome: done|warn|failed|ready, failedStep, error{status,code,message,hint}, serial, site, slot, provisioningId, commissioningId, emsSiteId, emsSystemId, steps[], checklist[]}. " +
-      "Every step is idempotent, so scanning a unit again is safe. In demo mode (see commission_status.mode) the servers are simulated. stepThrough: run only the parse step. " +
+      'Every step is idempotent, so scanning a unit again is safe. Always live (commission_status.mode is "live"). stepThrough: run only the parse step. ' +
       "A run still going after 90 s (a unit slow to come online) answers outcome: running and carries on in the tab; follow it with commission_status.",
     inputSchema: {
       type: "object",
@@ -212,7 +212,7 @@ async function findSite(sites: Site[], q: unknown): Promise<Site> {
 export const sitesTools: PageTool[] = [
   {
     name: "sites_list",
-    description: "Omegastar's sites: [{id, code, name, emsSiteId, address, lat, lon, status}] (demo sites in demo mode).",
+    description: "Omegastar's sites: [{id, code, name, emsSiteId, address, lat, lon, status}].",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     acts: false,
     kinds: [SITES],

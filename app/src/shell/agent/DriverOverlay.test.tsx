@@ -103,7 +103,7 @@ describe("DriverCard", () => {
     expect(screen.getByText("Opening the orders page to add the PO")).toBeTruthy();
     expect(screen.getByText("Opened Purchase orders")).toBeTruthy();
     expect(screen.getByText("No element e7").className).toContain("dc-step-error");
-    expect(screen.getByText("Driving · 2 calls")).toBeTruthy();
+    expect(screen.getByText("Working · 2 steps")).toBeTruthy();
 
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop Claude Code" })));
     expect(agentApi.driverStop).toHaveBeenCalledWith("mcp-1");

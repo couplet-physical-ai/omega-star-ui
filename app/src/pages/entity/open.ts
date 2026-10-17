@@ -1,6 +1,7 @@
 // Opening a record: show its tab when this space already has one (back at its top), else open a new os.entity tab.
 
 import { omega, type PageRef, type Session } from "../../omega";
+import { mirroredTitle } from "./frame/title";
 import type { EntityType } from "./kinds";
 import { askTop } from "./pinTop";
 
@@ -17,14 +18,17 @@ export function findEntityTab(s: Session, spaceId: string, type: string, id: str
   return null;
 }
 
-/** From the palette (no parent): reuse a tab of this record in the active space, or open one titled by its code. */
+/**
+ * From the palette (no parent): reuse a tab of this record in the active space, or open one titled by
+ * its human name when the mirror has it (else `title`, which the page replaces once the record loads).
+ */
 export async function openRecord(s: Session, type: EntityType, id: string, title?: string) {
   const existing = findEntityTab(s, s.activeSpace, type, id);
   if (existing) {
     askTop(existing);
     return omega.call("tab_select", { id: existing });
   }
-  return omega.call("tab_open", { page: entityPage(type, id), space: s.activeSpace, title: title || undefined });
+  return omega.call("tab_open", { page: entityPage(type, id), space: s.activeSpace, title: mirroredTitle(type, id) || title || undefined });
 }
 
 /** From a page: reuse a tab of this record in the page's space, else `open` (a child tab). */

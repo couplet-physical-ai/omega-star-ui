@@ -1,26 +1,56 @@
-.survey-panel { margin-top: 18px; min-width: 0; }
-.survey-panel > .ent-section { padding: var(--s-3); }
-.survey-panel p { line-height: 1.6; }
-.survey-panel h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; margin: 0; }
-.survey-panel details { margin: 16px 0; font-size: var(--fs-sm); }
-.survey-panel details ul { padding-left: 18px; line-height: 1.6; }
-.survey-panel .ent-fields dd, .survey-facts dd { overflow-wrap: anywhere; }
-.survey-picker { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 16px 0; }
-.survey-picker select { flex: 1; min-width: 0; max-width: 100%; }
-.survey-source { font-size: var(--fs-sm); color: var(--ink-3); overflow-wrap: anywhere; }
-.survey-media video { display: block; width: 100%; aspect-ratio: 16/9; max-height: 500px; background: #08090b; }
-.survey-usage { margin: 16px 0; padding: 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
-.survey-usage-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
-.survey-use-state { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: var(--fs-sm); white-space: nowrap; }
-.survey-use-state.on { color: var(--accent); border-color: var(--accent); }
-.survey-caveat { font-size: var(--fs-sm); color: var(--ink-3); }
-.survey-events { display: flex; gap: 8px; list-style: none; padding: 0; margin-bottom: 0; }
-.survey-events li { display: flex; flex: 1; flex-direction: column; gap: 5px; font-size: var(--fs-sm); border-left: 2px solid var(--line); padding-left: 10px; }
-.survey-events time { color: var(--ink-3); font-size: 11px; overflow-wrap: anywhere; }
-.survey-lidar { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
-.survey-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; }
-.survey-facts dt { color: var(--ink-3); }
-.survey-facts dd { margin: 0; }
-@media (max-width: 600px) { .survey-events { flex-direction: column; gap: 14px; } .survey-picker { align-items: stretch; flex-direction: column; } }
-.survey-vehicles { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
-.survey-vehicles > li { padding-top: 12px; border-top: 1px solid var(--line); }
+.survey { margin: var(--s-3) 0; }
+.survey .survey-title { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.survey h3.survey-h, .survey-lidar h4 { display: flex; align-items: center; gap: 7px; margin: var(--s-4) 0 var(--s-2); font-size: var(--fs); font-weight: 600; }
+.survey-picker { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 var(--s-2); font-size: var(--fs-sm); color: var(--ink-2); }
+.survey-picker b { color: var(--ink); font-weight: 500; }
+.survey-picker select { min-width: 220px; max-width: 100%; }
+.survey-when { margin: 0 0 var(--s-2); font-size: var(--fs-sm); line-height: 1.5; }
+.survey-media .scene-video { margin-bottom: var(--s-2); }
+.survey-skip { font-size: var(--fs-sm); }
+
+.survey-state { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 0 4px; font-size: var(--fs-sm); }
+.survey-state-name { font-weight: 500; }
+.survey-state-wait { color: var(--ink-2); }
+.survey-state-story, .survey-state-note { flex: 1 1 100%; font-size: var(--fs-xs); line-height: 1.45; }
+.survey-state-note { margin-top: -4px; }
+
+.survey-lidar { margin-top: var(--s-3); }
+.survey-lidar h4 { margin-top: 0; }
+.survey-lidar-sub { margin: -4px 0 var(--s-2); font-size: var(--fs-xs); }
+.survey-download { margin-top: var(--s-2); text-decoration: none; }
+.lidar-preview { margin-top: var(--s-2); }
+.lidar-count { margin: 0 0 6px; font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* A viewer surface like video's: the theme-independent dark token, so viridis reads the same in both themes. */
+.lidar-plot { display: block; width: 100%; height: auto; max-height: 480px; border-radius: var(--radius); background: var(--rc-bg); color: #c9cbd0; }
+.lidar-plot .lidar-frame { fill: none; stroke: currentColor; stroke-opacity: 0.25; }
+.lidar-axes line { stroke: currentColor; stroke-opacity: 0.6; }
+.lidar-axes text, .lidar-scale text { fill: currentColor; font-variant-numeric: tabular-nums; }
+.lidar-scale rect { fill: var(--rc-bg); fill-opacity: 0.85; }
+.lidar-scale line { stroke: currentColor; }
+.lidar-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: var(--fs-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.lidar-legend > span:first-child { color: var(--ink); font-weight: 500; }
+.lidar-legend-bar { width: 160px; height: 10px; border-radius: 3px; }
+
+.survey-vehicles { list-style: none; margin: 0; padding: 0; display: grid; }
+.survey-vehicle {
+  display: grid; grid-template-columns: minmax(150px, 1.2fr) auto minmax(110px, 1fr) auto; align-items: center; gap: 4px 14px;
+  padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm);
+}
+.survey-vehicle:first-child { border-top: 0; }
+.survey-vehicle-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.survey-vehicle-code { justify-self: start; max-width: 100%; }
+.survey-vehicle-last { grid-column: 1 / -1; font-size: var(--fs-xs); }
+
+.survey-tech { margin-top: var(--s-3); font-size: var(--fs-sm); }
+.survey-tech ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.55; color: var(--ink-2); }
+.survey-tech-h { margin: var(--s-3) 0 0; font-weight: 500; }
+.survey-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 8px 0 0; font-size: var(--fs-sm); }
+.survey-facts > div { display: contents; }
+.survey-facts dt { color: var(--ink-2); }
+.survey-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+@container (max-width: 600px) {
+  .survey-vehicle { grid-template-columns: 1fr auto; }
+  .survey-vehicle-since, .survey-vehicle-code { grid-column: 1 / -1; }
+  .survey-picker select { min-width: 0; flex: 1; }
+}

@@ -1,11 +1,11 @@
-// Sites and their provisionings, from Omegastar (or the demo). Omegastar's provisioning rows
+// Sites and their provisionings, from Omegastar. Omegastar's provisioning rows
 // carry ids, not names (serial_id, functional_location_id), so a page of rows is joined with the
-// site's functional locations and the serials it names, the same way live and in the demo.
+// site's functional locations and the serials it names (the tests' ./demo.ts answers the same way).
 
 import { asConnectError } from "../../omega/connect";
 import { listItems, nextCursor, readProvisioningRow, readSite, type ProvisioningRow, type Site } from "./contract";
 import type { Transport } from "./flow";
-import { formatP3Qr } from "./p3Qr";
+import { formatP3Qr, parseP3Qr } from "./p3Qr";
 
 /** Pages followed at most (a site with soak runs has hundreds of retired rows). */
 export const MAX_PAGES = 25;
@@ -108,6 +108,57 @@ export async function loadProvisionings(t: Transport, siteId: string, f: Provisi
     })
     .filter((r): r is ProvisioningRow => !!r)
     .sort((a, b) => (a.slot ?? "~").localeCompare(b.slot ?? "~", undefined, { numeric: true }) || a.serial.localeCompare(b.serial));
+}
+
+/**
+ * Every provisioning at every site, unjoined (one list call, a few pages): the site cards' counts
+ * and Recent scans. The serial comes from the scanned label when the row doesn't name it.
+ */
+export async function loadAllProvisionings(t: Transport): Promise<ProvisioningRow[]> {
+  return (await listAll(t, "/api/v1/provisionings", { limit: "200" }))
+    .map((r) => {
+      const row = readProvisioningRow(r);
+      if (row && row.serial === "—" && row.qr) {
+        const p = parseP3Qr(row.qr);
+        if (p.ok) row.serial = p.serial;
+      }
+      return row;
+    })
+    .filter((r): r is ProvisioningRow => !!r);
+}
+
+export interface RecentScan {
+  row: ProvisioningRow;
+  site: Site | null;
+  slot: string | null;
+}
+
+/** The newest scans, everyone's: those within `hours`, else the latest few (each site's slot codes looked up once). */
+export async function recentScans(
+  t: Transport,
+  rows: readonly ProvisioningRow[],
+  sites: readonly Site[],
+  opts: { hours?: number; max?: number; now?: number } = {},
+): Promise<{ items: RecentScan[]; today: boolean }> {
+  const since = (opts.now ?? Date.now()) - (opts.hours ?? 24) * 3_600_000;
+  const scanned = rows.filter((r) => r.lastScan?.at && r.status !== "retired").sort((a, b) => (b.lastScan!.at ?? "").localeCompare(a.lastScan!.at ?? ""));
+  const within = scanned.filter((r) => Date.parse(r.lastScan!.at!) >= since);
+  const today = within.length > 0;
+  const recent = (today ? within : scanned).slice(0, opts.max ?? 8);
+  const siteIds = [...new Set(recent.map((r) => r.siteId).filter((x): x is string => !!x))];
+  const slots = new Map<string, string>();
+  await Promise.all(
+    siteIds.map(async (id) => {
+      try {
+        const r = await t.call("omegastar", "GET", `/api/v1/functional-locations?site_id=${encodeURIComponent(id)}&limit=500`);
+        for (const fl of listItems(r.body) as Record<string, unknown>[]) if (fl.id && fl.code) slots.set(String(fl.id), String(fl.code));
+      } catch {
+        /* the slot is optional */
+      }
+    }),
+  );
+  const items = recent.map((row) => ({ row, site: sites.find((s) => s.id === row.siteId) ?? null, slot: row.slot ?? (row.flId ? (slots.get(row.flId) ?? null) : null) }));
+  return { items, today };
 }
 
 /** Rows that already carry their serial number don't need a lookup. */

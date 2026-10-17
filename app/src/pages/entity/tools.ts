@@ -53,7 +53,7 @@ export const recordTools: PageTool[] = [
     name: "record_search",
     description:
       "Find Omegastar records as ⌘K's Records group does: codes, titles, serial numbers, supplier lots, emails. Local mirror hits at once, merged with the server's /search and, for a code or scanned barcode, /resolve's exact match. " +
-      "Returns {hits: [{type, id, code, title, status, source: exact | local | server}]}; open one with record_open, read it with record_get.",
+      "Returns {hits: [{type, id, code, title, status, source: exact | local | server}]}: title is the human name (part name, \"Frame + brackets kit for P3 #0088\"), empty when it would only repeat the code; status is the raw enum. Open one with record_open, read it with record_get.",
     inputSchema: {
       type: "object",
       properties: {
@@ -104,14 +104,14 @@ export const recordTools: PageTool[] = [
   {
     name: "record_open",
     description:
-      "Open a record's page (an os.entity tab) in a space and show it; a tab of that record already in the space is shown instead (as clicking it in ⌘K does). Returns {tab, created}.",
+      "Open a record's page (an os.entity tab) in a space and show it; a tab of that record already in the space is shown instead (as clicking it in ⌘K does). The page's tab params take section (scroll target: on-hand, built-into, bom, activity…), focus (audit:<seq>, a change to mark in What happened) and, on a part, rev (the revision whose BOM shows); set them with tab_update. Returns {tab, created}.",
     inputSchema: {
       type: "object",
       properties: {
         type: TYPE,
         id: ID,
         space: { type: "string", description: "The space (default: the active one)." },
-        title: { type: "string", description: "The tab's title (default: the record's code)." },
+        title: { type: "string", description: "The tab's title (default: the record's code until the page loads; then its human title)." },
         tab: TAB_ARG,
       },
       required: ["type", "id"],

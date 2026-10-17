@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { clearQueries, mirror, setDataBackend } from "../../../omega/data";
+import { clearQueries, mirror, setDataBackend, type Lot, type OsMirror } from "../../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../../omega/data/fake";
 import InboundPage from "../InboundPage";
 import { ordersMirror } from "../live/fixtures";
-import { relTime } from "../live/format";
 import { resetWarehouses } from "../live/inventree";
-import { receiptTimeline, utc, whoText, type ReceiptDetail } from "./ReceiptSection";
+import { whoText, type ReceiptDetail } from "./ReceiptSection";
+import { lotSteps, noteText, receiptSteps, type AuditEntry } from "./timeline";
 
-const props = () => ({
-  tab: { id: "t-po", page: { kind: "procurement.inbound" }, title: "Inbound & receiving", parent: null, createdAt: "", lastSeen: "" },
+const props = (params: Record<string, string> = {}) => ({
+  tab: { id: "t-po", page: { kind: "procurement.inbound", params }, title: "Inbound & receiving", parent: null, createdAt: "", lastSeen: "" },
   space: { id: "procurement", name: "Procurement & Inventory", icon: "package", color: "amber" as const, lifecycle: "01", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
   setParams: vi.fn(),
   setTitle: vi.fn(),
@@ -22,8 +22,9 @@ const by = { person_id: "p-ada", person_name: "Ada", agent_id: "a-1", agent_name
 const dock = place("L-dock", "DOCK-D1", "Inbound dock D1");
 const stop = place("L-stop", "RECV-STOP-1", "Receiving stop 1");
 const rack = place("L-rack", "RACK-A1", "Rack slot 1");
+const bench = place("L-bench", "BENCH-2", "Bench 2");
 
-const scan = { id: "s1", kind: "checkin", payload: "E280-6894-0001-00A0", occurred_at: "2026-10-16T15:00:30Z", location: stop, device: "DEXI-5 drone", epc: "E280-6894-0001-00A0", by, meta: {} };
+const scan = { id: "s1", kind: "checkin", payload: "E280-6894-0001-00A0", occurred_at: "2026-10-16T15:00:30Z", location: stop, device: "DEXI-5 drone (RFID) (robot)", epc: "E280-6894-0001-00A0", by, meta: {} };
 const receipt = (inventree: ReceiptDetail["inventree"]): ReceiptDetail => ({
   lot_id: "l3",
   lot_code: "LOT-B1",
@@ -42,43 +43,77 @@ const receipt = (inventree: ReceiptDetail["inventree"]): ReceiptDetail => ({
   on_hand: [{ location: rack, qty: 1 }],
   inventree,
 });
-const tess = { serial_id: "u7", serial_no: "P3-SIM-0007-SA-TESS", part_number: "SA-TESS", occurred_at: "2026-09-01T08:08:20Z", by };
-const consumed = (r: ReceiptDetail, into: ReceiptDetail["consumed_into"]): ReceiptDetail => ({ ...r, here: null, on_hand: [], consumed_into: into });
+const tess = { serial_id: "u7", serial_no: "X04R1-P3-SIM-0007-SA-TESS", part_number: "SA-TESS", occurred_at: "2026-10-16T16:08:20Z", by };
+const issue = { id: "m3", kind: "issue", qty: 1, occurred_at: "2026-10-16T16:08:00Z", from: bench, to: null, reference: null, by };
+const consumed = (r: ReceiptDetail, into: ReceiptDetail["consumed_into"]): ReceiptDetail => ({ ...r, here: null, on_hand: [], moves: [...r.moves, issue], consumed_into: into });
 const linked: ReceiptDetail["inventree"] = {
   state: "linked",
   message: null,
   link: { inventree_part_id: 42, matched_by: "attr" },
-  part: { id: 42, name: "Bracket", ipn: "RAW-1", units: "pcs", url: "https://inventree.test/part/42/", stock: { total: 7 } },
+  part: { id: 42, name: "Bracket", ipn: "RAW-1", units: null, url: "https://inventree.test/part/42/", stock: { total: 7 } },
   batch_items: [{ id: 900, batch: "LOT-B1", quantity: 1 }],
 };
+const audit = (id: string, at: string, action: string, payload: AuditEntry["payload"]): AuditEntry => ({ id, seq: Number(id.slice(1)), action, payload, person_id: "p-ada", agent_id: null, occurred_at: at });
 
-describe("receipt model", () => {
-  it("orders scans and moves into one timeline, oldest first", () => {
-    const rows = receiptTimeline(receipt(linked));
-    expect(rows.map((r) => r.what)).toEqual(["Received", "Scanned (checkin)", "Moved (move)"]);
-    expect(rows[1]).toMatchObject({ where: "RECV-STOP-1 · Receiving stop 1", by: "DEXI-5 drone" });
-    expect(rows[2].where).toBe("RECV-STOP-1 → RACK-A1");
-    expect(whoText({ person_id: null, person_name: null, agent_id: null, agent_name: null })).toBe("—");
+describe("a lot's story", () => {
+  it("tells scans and moves as sentences with names, not codes, oldest first", () => {
+    expect(receiptSteps(receipt(linked)).sort((a, b) => a.at.localeCompare(b.at)).map((s) => s.text)).toEqual([
+      "Received at Inbound dock D1",
+      "Checked in at Receiving stop 1 by DEXI-5 drone",
+      "Moved from Receiving stop 1 to Rack slot 1",
+    ]);
+    expect(whoText({ person_id: null, person_name: null, agent_id: null, agent_name: null })).toBe("");
   });
 
-  it("formats absolute UTC times, and adds the unit a lot was consumed into to the timeline", () => {
-    expect(utc("2026-09-01T08:01:01Z")).toBe("Sep 1, 08:01:01 UTC");
-    expect(utc("2026-10-16T00:00:05.250+02:00")).toBe("Oct 15, 22:00:05 UTC");
-    expect([utc(null), utc("not a time")]).toEqual(["—", "—"]);
-    const last = receiptTimeline(consumed(receipt(linked), [{ ...tess, occurred_at: "2026-10-16T15:08:20Z", by: null }])).at(-1);
-    expect(last).toMatchObject({ what: "Consumed into", where: "P3-SIM-0007-SA-TESS", by: "—" });
+  it("folds the issue move into the build it went into, and never says '→ —'", () => {
+    const steps = lotSteps(consumed(receipt(linked), [tess]), []);
+    expect(steps.at(-1)).toMatchObject({ text: "Used in TESS sub-assembly for P3 #0007 at Bench 2", serial: { id: "u7" } });
+    expect(steps.map((s) => s.text).join("|")).not.toMatch(/→|Issued/);
+  });
+
+  it("merges the audit trail, dropping what the receipt already says and edits that say nothing", () => {
+    const steps = lotSteps(receipt(linked), [
+      audit("a1", "2026-10-16T14:00:00Z", "lot.created", {}),
+      audit("a2", "2026-10-16T15:00:01Z", "lot.status_changed", { status: "received", note: "sim is-manufacturing-sim: received at dock" }),
+      audit("a3", "2026-10-16T15:00:02Z", "lot.updated", { supplier_lot: null }),
+      audit("a4", "2026-10-16T17:00:00Z", "lot.status_changed", { status: "quarantined", note: "Damaged: cracked" }),
+    ]);
+    expect(steps.map((s) => s.text)).toEqual([
+      "Registered in Omega Star",
+      "Received at Inbound dock D1",
+      "Checked in at Receiving stop 1 by DEXI-5 drone",
+      "Moved from Receiving stop 1 to Rack slot 1",
+      "Put on hold: Damaged: cracked",
+    ]);
+  });
+
+  it("reads simulation notes as simulation, with dates and codes in words", () => {
+    expect(noteText("sim mideast-deployment-sim/X04R1:X04R1-P3-SIM-0088:0052")).toMatchObject({ sim: true, text: expect.stringContaining("Simulation step 52") });
+    const free = noteText("sim omega-demo/QRSIM-0001: consumed into P3-QRSIM-0001 at 2026-10-14T13:20:00Z (WO-QRS1-P3-QRSIM-0001)")!;
+    expect(free.sim).toBe(true);
+    expect(free.text).not.toMatch(/T13:20|Z\b|omega-demo/);
+    expect(noteText("cracked frames")).toEqual({ text: "Cracked frames", sim: false });
+    expect(noteText("  ")).toBeNull();
   });
 });
 
-describe("Lot panel: Received & scanned", () => {
+describe("Lot panel: what happened", () => {
   let fake: FakeData;
+  const start = (m: OsMirror = ordersMirror()) => {
+    fake = fakeData({ status: signedInStatus(), mirror: m });
+    fake.onQuery = () => ({ items: [], next_cursor: null });
+    setDataBackend(fake);
+  };
+  const withLot = (patch: Partial<Lot>) => {
+    const m = ordersMirror();
+    m.entities.lots = (m.entities.lots as Lot[]).map((l) => (l.id === "l3" ? { ...l, ...patch } : l));
+    return m;
+  };
   beforeEach(() => {
     mirror.dispose();
     clearQueries();
     resetWarehouses();
-    fake = fakeData({ status: signedInStatus(), mirror: ordersMirror() });
-    fake.onQuery = () => ({ items: [], next_cursor: null });
-    setDataBackend(fake);
+    start();
   });
   afterEach(() => {
     cleanup();
@@ -86,69 +121,65 @@ describe("Lot panel: Received & scanned", () => {
     setDataBackend(null);
   });
 
-  async function openLot(key: string, code: string) {
-    render(<InboundPage {...props()} />);
-    const g = await screen.findByRole("grid", { name: "Inbound lots" });
-    await waitFor(() => expect(g.querySelector(`[data-key="${key}"]`)).toBeTruthy());
-    fireEvent.click(g.querySelector(`[data-key="${key}"]`)!);
+  const openLot = (id: string, code: string, p = props({ stage: "all", sel: id })) => {
+    render(<InboundPage {...p} />);
     return screen.findByRole("complementary", { name: `Lot ${code}` });
-  }
+  };
 
-  it("shows the EPC, who scanned it where, where it is now and InvenTree's batch beside it", async () => {
+  it("one timeline in sentences, where it is now, and InvenTree's batch beside it", async () => {
     fake.onQuery = (path) => (path === "/receipts/l3" ? receipt(linked) : { items: [], next_cursor: null });
     const panel = await openLot("l3", "LOT-B1");
-    const sec = await within(panel).findByRole("region", { name: "Received and scanned" });
-    expect(sec.textContent).toContain("E280-6894-0001-00A0");
-    expect(sec.textContent).toContain("DEXI-5 drone · dexi-5-sim for Ada");
-    expect(sec.textContent).toContain("RACK-A1 · Rack slot 1 (1)");
-    expect(sec.textContent).toContain("RECV-STOP-1 · Receiving stop 1 · Oct 16, 15:00:30 UTC");
-    expect(sec.textContent).toContain("DOCK-D1 · Inbound dock D1 · Oct 16, 15:00:00 UTC");
-    expect(sec.textContent).not.toMatch(/ ago|just now/);
-    expect(within(sec).getAllByText(/Oct 16, 15:00:30 UTC/)[0].closest("[title]")?.getAttribute("title")).toBe(relTime("2026-10-16T15:00:30Z"));
-    expect(sec.textContent).not.toContain("Built into");
-    expect(sec.textContent).toContain("simulated");
-    const it = within(sec).getByLabelText("InvenTree counterpart");
-    expect(it.textContent).toContain("#42");
-    expect(it.textContent).toContain("1 stock item · 1");
+    await within(panel).findByText("Moved from Receiving stop 1 to Rack slot 1");
+    expect(panel.textContent).toContain("Checked in at Receiving stop 1 by DEXI-5 drone");
+    expect(panel.textContent).toContain("Rack slot 1");
+    expect(panel.textContent).not.toMatch(/UTC|\(move\)|\(checkin\)|RECV-STOP-1/);
+    const it = within(panel).getByLabelText("InvenTree counterpart");
+    expect(it.querySelector("summary")!.textContent).toContain("Bracket");
+    expect(it.textContent).toMatch(/1 in 1 stock item/);
     expect(it.querySelector('a[href="https://inventree.test/part/42/"]')).toBeTruthy();
+    expect(panel.querySelector(".h-more summary")!.textContent).toMatch(/Details/);
+    expect(panel.textContent).toContain("RFID tag");
   });
 
-  it("says which unit a consumed lot went into, linked to the unit, and falls back on an older server", async () => {
-    const p = props();
-    fake.onQuery = (path) => (path === "/receipts/l3" ? consumed(receipt(linked), [tess]) : { items: [], next_cursor: null });
-    render(<InboundPage {...p} />);
-    const g = await screen.findByRole("grid", { name: "Inbound lots" });
-    await waitFor(() => expect(g.querySelector('[data-key="l3"]')).toBeTruthy());
-    fireEvent.click(g.querySelector('[data-key="l3"]')!);
-    const sec = await screen.findByRole("region", { name: "Received and scanned" });
-    await waitFor(() => expect(sec.textContent).toContain("Consumed into P3-SIM-0007-SA-TESS · Sep 1, 08:08:20 UTC"));
-    expect(sec.textContent).not.toContain("Built into");
-    fireEvent.click(within(sec).getAllByRole("button", { name: "P3-SIM-0007-SA-TESS" })[0]);
-    expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: "u7" } });
-    cleanup();
-    clearQueries();
-    fake.onQuery = (path) => (path === "/receipts/l3" ? consumed(receipt(linked), undefined) : { items: [], next_cursor: null });
-    const older = await within(await openLot("l3", "LOT-B1")).findByRole("region", { name: "Received and scanned" });
-    expect(older.textContent).toContain("Not on hand");
-  });
-
-  it("lists every unit under 'Built into' when the lot is still on hand", async () => {
-    const two = [tess, { ...tess, serial_id: "u8", serial_no: "P3-SIM-0008-SA-TESS", occurred_at: "2026-09-01T09:00:00Z" }];
-    fake.onQuery = (path) => (path === "/receipts/l3" ? { ...receipt(linked), consumed_into: two } : { items: [], next_cursor: null });
+  it("shows the last three steps, then all of them on request", async () => {
+    fake.onQuery = (path) =>
+      path === "/receipts/l3" ? receipt(linked) : path === "/audit" ? { items: [audit("a1", "2026-10-16T14:00:00Z", "lot.created", {})], next_cursor: null } : { items: [], next_cursor: null };
     const panel = await openLot("l3", "LOT-B1");
-    const sec = await within(panel).findByRole("region", { name: "Received and scanned" });
-    expect(sec.textContent).toContain("RACK-A1 · Rack slot 1 (1)");
-    expect(sec.textContent).toContain("Built intoP3-SIM-0007-SA-TESS · Sep 1, 08:08:20 UTC; P3-SIM-0008-SA-TESS · Sep 1, 09:00:00 UTC");
+    const more = await within(panel).findByRole("button", { name: "Show all 4 steps" });
+    expect(panel.querySelectorAll(".ord-history > li")).toHaveLength(3);
+    fireEvent.click(more);
+    expect(panel.querySelectorAll(".ord-history > li")).toHaveLength(4);
+    expect(panel.textContent).toContain("Registered in Omega Star");
   });
 
-  it("says why InvenTree is missing, and stays quiet for a lot never received", async () => {
+  it("a used lot says which unit it went into, linked", async () => {
+    mirror.dispose();
+    start(withLot({ status: "consumed" }));
+    fake.onQuery = (path) => (path === "/receipts/l3" ? consumed(receipt(linked), [tess]) : { items: [], next_cursor: null });
+    const p = props({ stage: "all", sel: "l3" });
+    const panel = await openLot("l3", "LOT-B1", p);
+    await waitFor(() => expect(panel.querySelector(".ord-lede")!.textContent).toContain("used in TESS sub-assembly for P3 #0007"));
+    fireEvent.click(within(panel.querySelector(".ord-lede") as HTMLElement).getByRole("button", { name: "TESS sub-assembly for P3 #0007" }));
+    expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: "u7" } });
+    expect(panel.textContent).not.toContain("Not on hand anywhere");
+  });
+
+  it("marks a simulated time in the future instead of reading it as now", async () => {
+    mirror.dispose();
+    start(withLot({ attrs: { simulated: true } }));
+    const later = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    fake.onQuery = (path) => (path === "/receipts/l3" ? { ...receipt(linked), scans: [{ ...scan, occurred_at: later }] } : { items: [], next_cursor: null });
+    const panel = await openLot("l3", "LOT-B1");
+    await within(panel).findByText(/\(simulated time\)/);
+    expect(panel.textContent).not.toMatch(/just now/);
+  });
+
+  it("says why InvenTree is missing, and fetches no receipt for a lot not yet here", async () => {
     fake.onQuery = (path) => (path === "/receipts/l3" ? receipt({ state: "not_configured", message: null, link: null, part: null, batch_items: [] }) : { items: [], next_cursor: null });
     const panel = await openLot("l3", "LOT-B1");
-    const sec = await within(panel).findByRole("region", { name: "Received and scanned" });
-    expect(sec.textContent).toContain("InvenTree isn't connected");
+    await waitFor(() => expect(within(panel).getByLabelText("InvenTree counterpart").textContent).toContain("InvenTree isn't connected to Omega Star."));
     cleanup();
-    const expected = await openLot("l1", "LOT-A1");
-    expect(within(expected).queryByRole("region", { name: "Received and scanned" })).toBeNull();
+    await openLot("l1", "LOT-A1");
     expect(fake.calls.some((c) => c.path === "/receipts/l1")).toBe(false);
   });
 });

@@ -72,7 +72,7 @@ const poOut = (g: PoGroup) => ({ po: g.po, suppliers: g.suppliers, lots: g.lots.
 const inboundList: PageTool = {
   name: "inbound_list",
   description:
-    "Lists inbound NetSuite POs as Omegastar sees them: lots grouped by netsuite_po_ref, POs with open work (expected / received / quarantined lots) first. Filters: status (a lot stage), supplier, search (PO, lot, part, supplier). Returns {total, matched, counts, rows: [{po, suppliers, lots, stages, qty, lastAt}]}. Default 50, max 500. Needs Omegastar sign-in.",
+    "Lists inbound NetSuite POs as Omegastar sees them: lots grouped by netsuite_po_ref, POs with open work (expected / received / quarantined lots) first. Filters: status (a lot stage), supplier, search (PO, lot, part, supplier). Returns {total, matched, counts, rows: [{po, suppliers, lots, stages, qty, lastAt}]}; lastAt is when Omegastar last recorded a change (simulated lots can carry received times in the future). Default 50, max 500. Needs Omegastar sign-in. The page calls these stages Expected, Received, On hold (quarantined), Ready to use (released), Used in a build (consumed) and Scrapped.",
   inputSchema: {
     type: "object",
     properties: {
@@ -144,7 +144,7 @@ function newLotBody(args: Args, live: Live) {
 const inboundExpect: PageTool = {
   name: "inbound_expect",
   description:
-    "Registers an expected lot against a NetSuite PO ref (the PO itself, its prices and payment are in NetSuite / Zip): {po, part, qty, supplier?, supplierLot?, lotCode?}. The lot shows as Expected on the page until received; Omegastar mints the lot code when none is given. Returns the lot.",
+    "Registers an expected lot against a NetSuite PO ref (the PO itself, its prices and payment are in NetSuite / Zip): {po, part, qty, supplier?, supplierLot?, lotCode?}. The lot shows as Expected (under Needs action) on the page until received; Omegastar mints the lot code when none is given. Returns the lot.",
   inputSchema: {
     type: "object",
     properties: {
@@ -201,7 +201,7 @@ function receiveSpecs(args: Args, lot: Lot, live: Live, now: string): WriteSpec[
 const inboundSetStatus: PageTool = {
   name: "inbound_set_status",
   description:
-    "Moves a lot along expected → received → released / quarantined. receive (expected lots): records a receive stock move into location (default: where the part is stocked) for qty (default the expected qty), then marks it received. release / quarantine (with an optional note; give the reason for quarantine). Returns the lot.",
+    "Moves a lot along expected → received → released / quarantined. receive (expected lots): records a receive stock move into location (default: where the part is stocked) for qty (default the expected qty), then marks it received. release (the page's 'Release for use': ready to use in builds) / quarantine (the page's 'Put on hold': kept out of builds until released), with an optional note; give the reason for quarantine. Returns the lot.",
   inputSchema: {
     type: "object",
     properties: {

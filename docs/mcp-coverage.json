@@ -73,7 +73,7 @@
     },
     {
       "area": "Session",
-      "capability": "Open one of our links (omegastar://open, canvas, canvas join; the server's /c/ links)",
+      "capability": "Open one of our links (omegastar://open, page, canvas, canvas join; the server's /e/, /app/e/, /app/p/ and /c/ links)",
       "tools": [
         "omega_open_link"
       ],
@@ -361,7 +361,7 @@
     },
     {
       "area": "Pages",
-      "capability": "ChangeWatch (changewatch): every change across Omegastar, live, filtered (op, record, actor, people vs sims, scenario, search)",
+      "capability": "ChangeWatch (changewatch): every change across Omegastar as a sentence, live, filtered (record kind, who: people vs agents and sims, simulation, hide simulations, search incl. a record id), older history from the server",
       "tools": [
         "changewatch_list"
       ],
@@ -369,7 +369,7 @@
     },
     {
       "area": "Pages",
-      "capability": "Journey (mfg.journey): one P3 from parts to operating; open it on a serial",
+      "capability": "Journey (mfg.journey): one P3 from parts to operating; open it on a serial (the P3 list by stage: omegastar_query /journeys)",
       "tools": [
         "journey_get",
         "journey_open"
@@ -633,6 +633,7 @@
     "catalog_get": "omega_catalog",
     "space_delete": "internal: spaces come from the catalog (the store and tests use it)",
     "session_reconcile": "internal: runs on load against the catalog",
+    "share_copy_text": "internal: Copy link's clipboard fallback when the menu click gives the page no gesture (http(s) links only); agents open links with omega_open_link",
     "tool_run": "internal: the CLI behind page tools (orb_plan, orb_apply)",
     "file_read": "internal: pages' file access (cad_open, inventory_export use it)",
     "file_write": "internal: pages' file access (cad_open, inventory_export use it)",
@@ -765,6 +766,10 @@
     "tabs": [
       "omega_settings_set",
       "omega_session_sweep"
+    ],
+    "links": [
+      "omega_commands",
+      "omega_command_run"
     ],
     "connections": [
       "omega_settings_set",

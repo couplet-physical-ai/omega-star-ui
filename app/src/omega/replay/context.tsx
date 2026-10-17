@@ -18,6 +18,8 @@ export interface AsOf {
   ready: boolean;
   /** Presentation mode: one card per idea (the live commissioning only). */
   present?: boolean;
+  /** The replay clock is running. */
+  playing?: boolean;
 }
 
 export const AsOfContext = createContext<AsOf | null>(null);

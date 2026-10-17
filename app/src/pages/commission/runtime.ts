@@ -26,7 +26,7 @@ export function liveGaps(s: Settings | null): string[] {
   if (!s) return ["settings"];
   const gaps: string[] = [];
   if (!isDesktop) gaps.push("the desktop app");
-  if (!s.omegastar.url) gaps.push("Omegastar URL");
+  if (!s.omegastar.url) gaps.push("Omega Star URL");
   if (!hasOmegastarKey(s)) gaps.push("Omegastar sign-in or key");
   if (viaRelay(s)) return gaps;
   if (!s.siteEms.url) gaps.push("site-EMS URL");

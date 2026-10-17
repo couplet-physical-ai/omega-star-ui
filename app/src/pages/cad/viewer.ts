@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { AXIS_INDEX, fitDistance, formatMm, gridStep, measure, sectionOffset, VIEWS, type Axis, type Measurement, type Vec3, type ViewName } from "./measure";
+import { AXIS_INDEX, fitDistance, formatLength, gridStep, measure, sectionOffset, VIEWS, type Axis, type Measurement, type Vec3, type ViewName } from "./measure";
 
 export type Projection = "perspective" | "orthographic";
 export type UpAxis = "y" | "z";
@@ -42,6 +42,17 @@ const tag = <T extends THREE.Object3D>(o: T): T => {
   return o;
 };
 const materials = (m: THREE.Mesh): THREE.Material[] => (Array.isArray(m.material) ? m.material : [m.material]);
+
+/** Lines fade out toward the grid's edge, so the floor reads as a floor and not a fence. */
+function fadeWithDistance(m: THREE.LineBasicMaterial, half: number) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uFadeR = { value: half };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vGridXZ;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGridXZ = position.xz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGridXZ;\nuniform float uFadeR;")
+      .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a *= 1.0 - smoothstep(uFadeR * 0.35, uFadeR, length(vGridXZ));");
+  };
+}
 
 function cssColor(el: HTMLElement, name: string, fallback: string): THREE.Color {
   const v = getComputedStyle(el).getPropertyValue(name).trim();
@@ -365,13 +376,16 @@ export class Viewer {
       }
       const step = gridStep(Math.max(size.x, size.z) * 1.0);
       const cells = Math.max(10, Math.min(80, Math.ceil((radius * 4) / step)));
-      const ink = cssColor(this.container, "--line-2", "#c9ccd2");
-      const ink2 = cssColor(this.container, "--line", "#e3e5e9");
+      // Dark: thin white lines at low opacity, not the near-white theme lines that fought the model.
+      const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && !!this.media?.matches);
+      const ink = dark ? new THREE.Color(1, 1, 1) : cssColor(this.container, "--line-2", "#c9ccd2");
+      const ink2 = dark ? new THREE.Color(1, 1, 1) : cssColor(this.container, "--line", "#e3e5e9");
       this.grid = tag(new THREE.GridHelper(step * cells, cells, ink, ink2));
       const gm = this.grid.material as THREE.LineBasicMaterial;
       gm.transparent = true;
-      gm.opacity = 0.7;
+      gm.opacity = dark ? 0.12 : 0.7;
       gm.depthWrite = false;
+      fadeWithDistance(gm, (step * cells) / 2);
       this.helpers.add(this.grid);
     }
     this.grid!.visible = true;
@@ -628,7 +642,7 @@ export class Viewer {
     line.renderOrder = 999;
     const el = document.createElement("div");
     el.className = "cad-measure-label";
-    el.textContent = formatMm(m.distance);
+    el.textContent = formatLength(m.distance);
     const label = tag(new CSS2DObject(el));
     label.position.copy(a).add(b).multiplyScalar(0.5);
     this.scene.add(line, label);

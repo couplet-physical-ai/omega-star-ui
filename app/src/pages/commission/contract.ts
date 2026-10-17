@@ -142,6 +142,14 @@ export interface ProvisioningRow {
   lastScan: { at: string | null; lat: number | null; lon: number | null; accuracy: number | null; operator: string | null } | null;
   lastError: string | null;
   updatedAt: string | null;
+  /** The last scan's own note and the device that made it ("curl (X04R1 relay verification)"). */
+  scanNote?: string | null;
+  device?: string | null;
+  /** The site's last answer said the unit is online. */
+  connected?: boolean | null;
+  createdAt?: string | null;
+  /** The functional location (slot) id, to name the slot when the row has no code. */
+  flId?: string | null;
 }
 
 // ---------- readers ----------
@@ -161,6 +169,9 @@ export function schemaParts(s: unknown): [string, number] | null {
 /** Throws (with code schema_major) unless `doc.schema` is `expected`'s name with the same major. */
 export function checkSchema(doc: unknown, expected: string): void {
   const want = schemaParts(expected)!;
+  // A login or proxy page (captive Wi-Fi, an expired session) answers 200 with HTML, not data.
+  if (typeof doc === "string" || doc === null || doc === undefined)
+    throw Object.assign(new Error("The answer is a web page, not data."), { code: "not_data", hint: "Sign in again, or finish the Wi-Fi login page, then retry." });
   const got = schemaParts(obj(doc).schema);
   if (!got) throw schemaError(`The answer has no schema (expected ${expected}).`);
   if (got[0] !== want[0]) throw schemaError(`The answer is ${got[0]}, not ${want[0]}.`);
@@ -177,7 +188,7 @@ export function readProvisioningDoc(raw: unknown): ProvisioningDoc {
   const d = obj(raw);
   const u = obj(d.unit), dep = obj(d.deployment), p = obj(d.provisioning), c = obj(d.commissioning);
   const id = str(p.omegastar_provisioning_id);
-  if (!id) throw Object.assign(new Error("The provisioning has no omegastar_provisioning_id."), { code: "bad_document", hint: "Check the unit's provisioning in Omegastar." });
+  if (!id) throw Object.assign(new Error("The provisioning has no omegastar_provisioning_id."), { code: "bad_document", hint: "Check the unit's provisioning in Omega Star." });
   return {
     ...d,
     schema: String(d.schema),
@@ -289,6 +300,8 @@ export function nextCursor(raw: unknown): string | null {
   return str(obj(raw).next_cursor);
 }
 
+const DEVICE_WORD: Record<string, string> = { phone: "phone or iPad", desktop: "desktop app", cli: "command line", sim: "simulator" };
+
 /** A provisioning row from GET /provisionings, flat (table columns) or as a provisioning doc. */
 export function readProvisioningRow(raw: unknown): ProvisioningRow | null {
   const d = obj(raw);
@@ -325,5 +338,10 @@ export function readProvisioningRow(raw: unknown): ProvisioningRow | null {
       : null,
     lastError: str(d.status) === "failed" ? lastError : null,
     updatedAt: str(d.updated_at),
+    scanNote: str(ls.note),
+    device: DEVICE_WORD[str(obj(scan.device).kind) ?? ""] ?? str(obj(scan.device).app),
+    connected: typeof result.connected === "boolean" ? result.connected : null,
+    createdAt: str(d.created_at),
+    flId: str(d.functional_location_id) ?? str(dep.omegastar_functional_location_id),
   };
 }

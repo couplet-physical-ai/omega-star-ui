@@ -1,7 +1,10 @@
 // ChangeWatch's feed: the events this tab holds (newest first, deduped by seq, capped), what
 // arrived while paused, and the pure steps from events to the rows on screen: filter → burst
-// groups (same actor + record within 2 s) → flat rows with fixed heights for the virtual list.
+// groups (same actor + record within 60 s; routine check-ins fold per machine) → flat rows with
+// hour separators and fixed heights for the virtual list.
 
+import { describeActor, eventSentence, explainCode, scenarioName, type EventInput } from "../../ui/human";
+import { unitSeries } from "../../ui/human/helpers";
 import type { ActorKind, ChangeEvent, ChangeOp } from "../../omega/changewatch/types";
 
 // ---------- the feed store ----------
@@ -20,6 +23,8 @@ export interface FeedSnapshot {
 }
 
 export const FEED_CAP = 20_000;
+/** At most this many changes arriving together flash; more land quietly. */
+export const FLASH_BATCH = 3;
 
 export class Feed {
   private events: ChangeEvent[] = [];
@@ -80,9 +85,11 @@ export class Feed {
 
   private merge(fresh: ChangeEvent[], live: boolean) {
     const t = this.now();
+    // A storm (a sim writing hundreds a second) doesn't flash the whole list: only a few at a time do.
+    const flash = live && fresh.length <= FLASH_BATCH;
     for (const e of fresh) {
       this.seqs.add(e.seq);
-      if (live) this.arrived.set(e.seq, t);
+      if (flash) this.arrived.set(e.seq, t);
     }
     const desc = [...fresh].sort((a, b) => b.seq - a.seq);
     const top = this.events[0]?.seq ?? -Infinity;
@@ -142,6 +149,11 @@ export class Feed {
   get size() {
     return this.events.length;
   }
+
+  /** The oldest seq held, or null when empty. */
+  get oldest(): number | null {
+    return this.events.length ? this.events[this.events.length - 1].seq : null;
+  }
 }
 
 function mergeDesc(a: readonly ChangeEvent[], b: readonly ChangeEvent[]): ChangeEvent[] {
@@ -155,9 +167,74 @@ function mergeDesc(a: readonly ChangeEvent[], b: readonly ChangeEvent[]): Change
   return out;
 }
 
+// ---------- what a change is (for people) ----------
+
+/** The kit's input for a change: its sentence reads the facts, the actor and the scenario. */
+export const eventInput = (e: ChangeEvent): EventInput => ({
+  action: e.action, entity_type: e.entity_type, op: e.op, label: e.label, summary: e.summary, changes: e.changes,
+  facts: (e.facts ?? null) as Record<string, unknown> | null, actor: e.actor, scenario: scenarioOf(e),
+});
+
+const sentences = new WeakMap<ChangeEvent, ReturnType<typeof eventSentence>>();
+/** The kit sentence for a change ("Wiring harness for P3 #0094 moved to Rack slot A7L"), cached per event. */
+export function sentenceOf(e: ChangeEvent) {
+  let s = sentences.get(e);
+  if (!s) {
+    const kit = eventSentence(eventInput(e));
+    const own = ownText(e);
+    sentences.set(e, (s = own ? { ...kit, text: own } : kit));
+  }
+  return s;
+}
+
+/** "Omega Star (mac-mini)" → "Omega Star on mac-mini". */
+const appOn = (label: string | null | undefined) => {
+  const m = /^(.*?)\s*\(([^)]+)\)$/.exec(label ?? "");
+  return m ? `${m[1]} on ${m[2]}` : label || "An app";
+};
+
+/** Rows the kit can only word from the record's kind ("A desktop app was added"): said in full (R1 #26, R4b F21). */
+function ownText(e: ChangeEvent): string | null {
+  switch (e.action) {
+    case "desktop_app.registered":
+    case "desktop_app.updated":
+      // The server says which version on which computer ("Installed Omega Star 0.3.6 on Linux").
+      if (/^(Installed|Updated) Omega Star\b/.test(e.summary ?? "")) return e.summary;
+      return e.action.endsWith("registered") ? "Omega Star was installed on a computer" : "Omega Star was updated on a computer";
+    case "oauth_client.authorized":
+      return `${appOn(e.label)} was allowed to sign in`;
+    case "oauth_client.registered":
+      return `${appOn(e.label)} asked to sign in`;
+  }
+  return null;
+}
+
+const actors = new WeakMap<ChangeEvent, ReturnType<typeof describeActor>>();
+/** Who did it, in words ("Manufacturing sim", "Felipe Arce · via Claude"). */
+export function whoOf(e: ChangeEvent) {
+  let a = actors.get(e);
+  if (!a) actors.set(e, (a = describeActor(e.actor)));
+  return a;
+}
+
+/**
+ * The scenario: the server's, else a simulator's own name (older servers leave it out for sims that
+ * stamp `attrs`): "heartbeat-dodo-sim-3" → "dodo-sim", "is-manufacturing-sim" → itself.
+ */
+export function scenarioOf(e: ChangeEvent): string | null {
+  if (e.scenario) return e.scenario;
+  if (describeActor({ kind: e.actor.kind, name: e.actor.name }).kind !== "sim") return null;
+  const name = e.actor.name.replace(/^heartbeat-/, "");
+  return name.replace(/(sim)-\d+$/, "$1") || null;
+}
+
+/** Load-test rows (CW-TEST-…): made-up data, labelled as test data. */
+export const isTestData = (e: ChangeEvent) => /^CW-TEST-/i.test(e.label ?? "") || /changewatch-test/i.test(e.scenario ?? "");
+
 // ---------- filters ----------
 
-export type Who = "all" | "humans" | "sims";
+/** Who: everyone, people, agents & sims (anything not a person), or sims only (agent tools). */
+export type Who = "all" | "humans" | "agents" | "sims";
 
 export interface ViewFilters {
   ops: ReadonlySet<ChangeOp>;
@@ -166,21 +243,31 @@ export interface ViewFilters {
   who: Who;
   scenario: string | null;
   q: string;
+  /** Hide simulated changes (sims, scenarios, test data). */
+  hideSims: boolean;
 }
 
-export const NO_FILTERS: ViewFilters = { ops: new Set(), types: new Set(), actors: new Set(), who: "all", scenario: null, q: "" };
+export const NO_FILTERS: ViewFilters = { ops: new Set(), types: new Set(), actors: new Set(), who: "all", scenario: null, q: "", hideSims: false };
 
-export const isFiltered = (f: ViewFilters) => f.ops.size > 0 || f.types.size > 0 || f.actors.size > 0 || f.who !== "all" || f.scenario !== null || f.q.trim() !== "";
+export const isFiltered = (f: ViewFilters) =>
+  f.ops.size > 0 || f.types.size > 0 || f.actors.size > 0 || f.who !== "all" || f.scenario !== null || f.q.trim() !== "" || f.hideSims;
 
-/** A sim's work: a sim actor, or anything a scenario wrote. */
-export const isSim = (e: ChangeEvent) => e.actor.kind === "sim" || !!e.scenario;
-export const isHuman = (e: ChangeEvent) => e.actor.kind === "person";
+/** A sim's work: a sim actor (by kind or by name, "heartbeat-dodo-sim-3"), anything a scenario wrote, or test data. */
+export const isSim = (e: ChangeEvent) => e.actor.kind === "sim" || !!e.scenario || whoOf(e).kind === "sim" || isTestData(e);
+/**
+ * A person's change: made by them, or by an app or AI agent acting for them ("Felipe Arce · via AI
+ * agent", HUMAN-UI §121). A simulation acting for someone is still a simulation.
+ */
+export const isHuman = (e: ChangeEvent) =>
+  e.actor.kind === "person" || ((e.actor.kind === "llm" || e.actor.kind === "agent") && !!e.actor.on_behalf_of && !isSim(e));
 
 const text = (v: unknown) => (v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
 
 function haystack(e: ChangeEvent): string {
-  const parts = [e.label, e.summary, e.action, e.entity_type, e.actor.name, e.actor.on_behalf_of, e.scenario, e.entity_id];
+  const scn = scenarioOf(e);
+  const parts = [sentenceOf(e).text, whoOf(e).text, e.label, e.summary, e.action, e.entity_type, e.actor.name, e.actor.on_behalf_of, scn, scn && scenarioName(scn), e.entity_id, e.link?.id];
   for (const c of e.changes) parts.push(c.field, text(c.from), text(c.to));
+  for (const v of Object.values(e.facts ?? {})) parts.push(text(v));
   return parts.filter(Boolean).join(" \u0001 ").toLowerCase();
 }
 
@@ -191,7 +278,7 @@ const hayOf = (e: ChangeEvent) => {
   return h;
 };
 
-/** Each word of the query appears somewhere in the event (label, summary, action, actor, diff, …). */
+/** Each word of the query appears somewhere in the event (sentence, label, who, the diff, the facts, …). */
 export function matchesQuery(e: ChangeEvent, q: string): boolean {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
@@ -199,13 +286,20 @@ export function matchesQuery(e: ChangeEvent, q: string): boolean {
   return words.every((w) => h.includes(w));
 }
 
+function matchesWho(e: ChangeEvent, who: Who): boolean {
+  if (who === "humans") return isHuman(e);
+  if (who === "agents") return !isHuman(e);
+  if (who === "sims") return isSim(e);
+  return true;
+}
+
 export function matches(e: ChangeEvent, f: ViewFilters): boolean {
   if (f.ops.size && !f.ops.has(e.op)) return false;
   if (f.types.size && !f.types.has(e.entity_type)) return false;
   if (f.actors.size && !f.actors.has(e.actor.kind)) return false;
-  if (f.who === "humans" && !isHuman(e)) return false;
-  if (f.who === "sims" && !isSim(e)) return false;
-  if (f.scenario !== null && e.scenario !== f.scenario) return false;
+  if (!matchesWho(e, f.who)) return false;
+  if (f.hideSims && isSim(e)) return false;
+  if (f.scenario !== null && scenarioOf(e) !== f.scenario) return false;
   return matchesQuery(e, f.q);
 }
 
@@ -219,7 +313,10 @@ export interface Facets {
   actors: Record<ActorKind, number>;
   scenarios: [string, number][];
   humans: number;
+  /** Not people: agents, sims, AI agents and Omega Star itself. */
+  agents: number;
   sims: number;
+  total: number;
 }
 
 export function facetsOf(events: readonly ChangeEvent[]): Facets {
@@ -233,27 +330,35 @@ export function facetsOf(events: readonly ChangeEvent[]): Facets {
     ops[e.op]++;
     actors[e.actor.kind]++;
     types.set(e.entity_type, (types.get(e.entity_type) ?? 0) + 1);
-    if (e.scenario) scenarios.set(e.scenario, (scenarios.get(e.scenario) ?? 0) + 1);
+    const scn = scenarioOf(e);
+    if (scn) scenarios.set(scn, (scenarios.get(scn) ?? 0) + 1);
     if (isHuman(e)) humans++;
     if (isSim(e)) sims++;
   }
   const byCount = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  return { ops, actors, types: byCount(types), scenarios: byCount(scenarios), humans, sims };
+  return { ops, actors, types: byCount(types), scenarios: byCount(scenarios), humans, agents: events.length - humans, sims, total: events.length };
 }
 
 // ---------- burst groups ----------
 
-export const BURST_MS = 2000;
+/** One actor on one record within this long of the previous change is one row. */
+export const BURST_MS = 60_000;
+
+/** Routine check-ins: one row per machine (and reported state) that updates in place. */
+const ROUTINE = new Set(["machine.heartbeat", "vehicle_position.recorded"]);
+export const isRoutine = (e: ChangeEvent) => ROUTINE.has(e.action);
 
 export interface Group {
   /** Stable while the group grows: its oldest event's seq. */
   key: string;
   /** Newest first; [0] is the head the row shows. */
   events: ChangeEvent[];
+  /** Check-ins folded into one row. */
+  routine?: boolean;
 }
 
 const parsed = new WeakMap<ChangeEvent, number>();
-const ms = (e: ChangeEvent) => {
+export const ms = (e: ChangeEvent) => {
   let t = parsed.get(e);
   if (t === undefined) {
     t = Date.parse(e.at);
@@ -268,25 +373,28 @@ export const actorKey = (e: ChangeEvent) => `${e.actor.kind}:${e.actor.name}:${e
 export const recordKey = (e: ChangeEvent) => (e.link ? `${e.link.type}:${e.link.id}` : `${e.entity_type}:${e.entity_id}`);
 
 /**
- * Bursts: the same actor changing the same record with ≤ 2 s between neighbouring changes is
- * one group, even when other changes land in between. Input and groups are newest first.
+ * Bursts: the same actor changing the same record with ≤ 60 s between neighbouring changes is one
+ * group, even when other changes land in between. A machine's check-ins with the same report fold
+ * into one row however far apart; a new report (online → offline) starts a new one. Newest first.
  */
 export function groupEvents(events: readonly ChangeEvent[], windowMs = BURST_MS): Group[] {
   const groups: Group[] = [];
   const open = new Map<string, { g: Group; oldest: number }>();
   for (const e of events) {
-    const k = actorKey(e) + "|" + recordKey(e);
+    const routine = isRoutine(e);
+    const k = routine ? `routine|${recordKey(e)}|${e.summary}` : actorKey(e) + "|" + recordKey(e);
     const t = ms(e);
     const o = open.get(k);
-    if (o && o.oldest - t <= windowMs && o.oldest - t >= -windowMs) {
+    if (o && (routine || (o.oldest - t <= windowMs && o.oldest - t >= -windowMs))) {
       o.g.events.push(e);
       o.oldest = Math.min(o.oldest, t);
       continue;
     }
-    const g: Group = { key: "", events: [e] };
+    if (routine) for (const [kk, v] of open) if (kk.startsWith(`routine|${recordKey(e)}|`) && v.g.routine) open.delete(kk);
+    const g: Group = { key: "", events: [e], ...(routine ? { routine: true } : {}) };
     groups.push(g);
     open.set(k, { g, oldest: t });
-    if (open.size > 512) for (const [kk, v] of open) if (v.oldest - t > windowMs) open.delete(kk);
+    if (open.size > 512) for (const [kk, v] of open) if (!v.g.routine && v.oldest - t > windowMs) open.delete(kk);
   }
   for (const g of groups) g.key = "g" + g.events[g.events.length - 1].seq;
   return groups;
@@ -297,9 +405,17 @@ export function groupEvents(events: readonly ChangeEvent[], windowMs = BURST_MS)
 export type FlatRow =
   | { kind: "event"; key: string; group: Group; ev: ChangeEvent; expanded: boolean }
   | { kind: "child"; key: string; group: Group; ev: ChangeEvent; index: number; last: boolean }
-  | { kind: "gap"; key: string; missing: number | null };
+  | { kind: "gap"; key: string; missing: number | null; seq: number }
+  | { kind: "sep"; key: string; label: string }
+  | { kind: "more"; key: string };
 
-export const ROW_H: Record<FlatRow["kind"], number> = { event: 58, child: 40, gap: 34 };
+export type RowHeights = Record<FlatRow["kind"], number>;
+
+/** Wide rows: sentence + context line. */
+export const ROW_H: RowHeights = { event: 60, child: 40, gap: 34, sep: 30, more: 64 };
+/** Narrow feeds (< NARROW_PX): the sentence may wrap to two lines, then who · when. */
+export const ROW_H_NARROW: RowHeights = { event: 84, child: 56, gap: 46, sep: 30, more: 84 };
+export const NARROW_PX = 700;
 
 export interface Flat {
   rows: FlatRow[];
@@ -307,24 +423,62 @@ export interface Flat {
   offsets: number[];
 }
 
-/** Groups to rows: each group's head, its other events when expanded, and a gap row where a reset broke continuity. */
-export function flatten(groups: readonly Group[], expanded: ReadonlySet<string>, gaps: ReadonlyMap<number, number> = new Map()): Flat {
+export interface FlatOpts {
+  gaps?: ReadonlyMap<number, number>;
+  /** Hour separators, worded against this clock ("18:00", "Yesterday 18:00"). */
+  now?: number;
+  /** A last row: load older / the start of what's held. */
+  more?: boolean;
+  heights?: RowHeights;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const dayNo = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() * 60_000) / 86_400_000);
+
+/** "18:00" today, "Yesterday 18:00", else "Oct 14 · 18:00". */
+export function hourLabel(t: number, now: number): string {
+  const d = new Date(t);
+  const hh = `${pad(d.getHours())}:00`;
+  const days = dayNo(now) - dayNo(t);
+  if (days <= 0) return hh;
+  if (days === 1) return `Yesterday ${hh}`;
+  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${hh}`;
+}
+
+const hourOf = (t: number) => Math.floor(t / 3_600_000);
+
+function groupRows(rows: FlatRow[], g: Group, open: boolean) {
+  rows.push({ kind: "event", key: g.key, group: g, ev: g.events[0], expanded: open });
+  if (!open) return;
+  for (let i = 1; i < g.events.length; i++)
+    rows.push({ kind: "child", key: `${g.key}:${g.events[i].seq}`, group: g, ev: g.events[i], index: i, last: i === g.events.length - 1 });
+}
+
+/** Groups to rows: hour separators, each group's head, its other events when expanded, gap rows, and the load-older row. */
+export function flatten(groups: readonly Group[], expanded: ReadonlySet<string>, o: FlatOpts | ReadonlyMap<number, number> = {}): Flat {
+  const opts: FlatOpts = o instanceof Map ? { gaps: o } : (o as FlatOpts);
+  const gaps = opts.gaps ?? new Map<number, number>();
+  const h = opts.heights ?? ROW_H;
   const rows: FlatRow[] = [];
+  let hour: number | null = null;
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi];
     if (gaps.size && gi > 0) {
       const at = g.events.find((e) => gaps.has(e.seq));
-      if (at) rows.push({ kind: "gap", key: `gap${at.seq}`, missing: gaps.get(at.seq) ?? null });
+      if (at) rows.push({ kind: "gap", key: `gap${at.seq}`, missing: gaps.get(at.seq) ?? null, seq: at.seq });
     }
-    const open = g.events.length > 1 && expanded.has(g.key);
-    rows.push({ kind: "event", key: g.key, group: g, ev: g.events[0], expanded: open });
-    if (open)
-      for (let i = 1; i < g.events.length; i++)
-        rows.push({ kind: "child", key: `${g.key}:${g.events[i].seq}`, group: g, ev: g.events[i], index: i, last: i === g.events.length - 1 });
+    if (opts.now !== undefined) {
+      const t = ms(g.events[0]);
+      const hr = hourOf(t);
+      if (hr !== hour && (hour === null || hr < hour)) rows.push({ kind: "sep", key: `sep${hr}`, label: hourLabel(t, opts.now) });
+      if (hour === null || hr < hour) hour = hr;
+    }
+    groupRows(rows, g, g.events.length > 1 && expanded.has(g.key));
   }
+  if (opts.more) rows.push({ kind: "more", key: "more" });
   const offsets = new Array<number>(rows.length + 1);
   offsets[0] = 0;
-  for (let i = 0; i < rows.length; i++) offsets[i + 1] = offsets[i] + ROW_H[rows[i].kind];
+  for (let i = 0; i < rows.length; i++) offsets[i + 1] = offsets[i] + h[rows[i].kind];
   return { rows, offsets };
 }
 
@@ -369,6 +523,60 @@ export function rateOf(events: readonly ChangeEvent[], now: number, minutes = RA
   return { buckets, perMin };
 }
 
+// ---------- is anything happening? (the header's sentence) ----------
+
+export interface Pulse {
+  /** When the newest change happened (ms), or null. */
+  last: number | null;
+  /** Changes in the last 5 minutes. */
+  recent: number;
+  /** Who wrote at least half of them, in words. */
+  mostly: string | null;
+  /** Changes by people in the last hour. */
+  people: number;
+}
+
+export const PULSE_MS = 5 * 60_000;
+
+export function pulseOf(events: readonly ChangeEvent[], now: number): Pulse {
+  let last: number | null = null;
+  let recent = 0;
+  let people = 0;
+  const by = new Map<string, number>();
+  for (const e of events) {
+    const t = Math.min(now, ms(e));
+    if (last === null || t > last) last = t;
+    if (now - t <= 3_600_000 && isHuman(e)) people++;
+    if (now - t > PULSE_MS) continue;
+    recent++;
+    const w = whoOf(e).primary;
+    by.set(w, (by.get(w) ?? 0) + 1);
+  }
+  let mostly: string | null = null;
+  for (const [w, n] of by) if (n * 2 >= recent && recent > 1) mostly = w;
+  return { last, recent, mostly, people };
+}
+
+/** "Last change 12 s ago · 34 in the last 5 min, mostly Manufacturing sim" (or "Nothing has changed yet"). */
+export function pulseText(p: Pulse, now: number): string {
+  if (p.last === null) return "Nothing has changed since this tab opened";
+  const ago = agoWords(now - p.last);
+  const head = `Last change ${ago}`;
+  if (!p.recent) return `${head} · quiet for the last 5 min`;
+  return `${head} · ${p.recent.toLocaleString("en-US")} in the last 5 min${p.mostly ? `, mostly ${p.mostly}` : ""}`;
+}
+
+/** "just now", "12 s ago", "4 min ago", "3 h ago", "2 days ago". */
+export function agoWords(d: number): string {
+  const s = Math.max(0, Math.round(d / 1000));
+  if (s < 5) return "just now";
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const days = Math.floor(s / 86400);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
 // ---------- time ----------
 
 /** "now", "12s", "4m", "3h", "2d", then the date. */
@@ -394,8 +602,46 @@ export function exactTime(iso: string): string {
   return `${d.toLocaleString([], exactFmt)}.${String(d.getMilliseconds()).padStart(3, "0")} · ${d.toISOString()}`;
 }
 
-/** "+0.4s" between a child and its group's head. */
+/** How long before its group's head a child happened: "at the same moment", "0.4 s earlier", "12 s earlier". */
 export function offsetLabel(head: ChangeEvent, e: ChangeEvent): string {
   const d = (ms(head) - ms(e)) / 1000;
-  return d < 0.05 ? "same time" : `${d < 10 ? d.toFixed(1) : Math.round(d)}s before`;
+  if (d < 0.05) return "at the same moment";
+  if (d < 60) return `${d < 10 ? d.toFixed(1).replace(/\.0$/, "") : Math.round(d)} s earlier`;
+  return `${Math.round(d / 60)} min earlier`;
+}
+
+// ---------- same-number units (R1 #22, R5 F9) ----------
+
+/** The unit a change is about, as {short "P3 #0001", series "Middle East"}, read from its code; null when none. */
+export function unitOfEvent(e: ChangeEvent): { short: string; series: string } | null {
+  const code = (e.label ?? "").trim().split(/\s+/)[0];
+  const info = code ? explainCode(code) : null;
+  if (!info?.unit) return null;
+  const serial = info.kind === "serial" ? code : info.run ? `${info.run}-P3-SIM-${info.unit}` : "";
+  const series = unitSeries(serial);
+  return series ? { short: `P3 #${info.unit}`, series } : null;
+}
+
+/** The unit names that mean more than one unit in this feed ("P3 #0001" from four runs). */
+export function sharedUnitNames(events: readonly ChangeEvent[]): ReadonlySet<string> {
+  const seen = new Map<string, Set<string>>();
+  for (const e of events) {
+    const u = unitOfEvent(e);
+    if (!u) continue;
+    let s = seen.get(u.short);
+    if (!s) seen.set(u.short, (s = new Set()));
+    s.add(u.series);
+  }
+  return new Set([...seen].filter(([, s]) => s.size > 1).map(([k]) => k));
+}
+
+/** The row's sentence, with the run after a unit name that another unit in the feed shares ("P3 #0001 · Live demo 2"). */
+export function distinctText(e: ChangeEvent, shared: ReadonlySet<string>): string {
+  const text = sentenceOf(e).text;
+  if (!shared.size) return text;
+  const u = unitOfEvent(e);
+  if (!u || !shared.has(u.short)) return text;
+  const at = text.indexOf(u.short);
+  if (at < 0 || text.startsWith(" ·", at + u.short.length)) return text;
+  return `${text.slice(0, at + u.short.length)} · ${u.series}${text.slice(at + u.short.length)}`;
 }

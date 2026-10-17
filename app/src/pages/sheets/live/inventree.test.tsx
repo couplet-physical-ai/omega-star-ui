@@ -88,23 +88,25 @@ describe("warehouseOf", () => {
 });
 
 describe("WarehouseLine", () => {
-  it("on hand, supplier · SKU · MPN and a link to InvenTree", async () => {
+  it("says the stock in words (PO-13): on hand, the supplier and a link to the warehouse", async () => {
     fake.onQuery = (p) => (p === "/integrations/inventree/parts" ? { items: [IT] } : null);
     render(<WarehouseLine part={{ partNumber: "P3-LENS-01" }} />);
-    expect(await screen.findByText("41")).toBeTruthy();
-    expect(screen.getByText("Lumen · LO-1 · FL-200")).toBeTruthy();
+    const line = await screen.findByLabelText("Warehouse stock for P3-LENS-01");
+    await waitFor(() => expect(line.textContent).toMatch(/^Warehouse stock: 41\b.* on hand/));
+    expect(line.textContent).not.toMatch(/InvenTree/);
+    expect(screen.getByText("Lumen LO-1").getAttribute("title")).toBe("Lumen · LO-1 · FL-200");
     expect(screen.getByRole("link", { name: /Open in InvenTree/ }).getAttribute("href")).toBe(IT.url);
   });
 
-  it("quiet when InvenTree is unavailable, a dash when signed out", async () => {
+  it("says when stock can't be read, and nothing when signed out", async () => {
     fake.onQuery = () => Promise.reject(new OsError("bad gateway", 502, "integration_upstream"));
     render(<WarehouseLine part={{ partNumber: "X-1" }} />);
-    expect(await screen.findByText("InvenTree unavailable")).toBeTruthy();
+    expect(await screen.findByText("Warehouse stock unavailable right now")).toBeTruthy();
     cleanup();
     mirror.dispose();
     fake.current = { ...fake.current, signedIn: false };
-    render(<WarehouseLine part={{ partNumber: "X-2" }} />);
-    expect(await screen.findByText("—")).toBeTruthy();
+    const { container } = render(<WarehouseLine part={{ partNumber: "X-2" }} />);
+    await waitFor(() => expect(container.textContent).toBe(""));
     expect(fake.calls.filter((c) => c.query?.q === "X-2")).toEqual([]);
   });
 });

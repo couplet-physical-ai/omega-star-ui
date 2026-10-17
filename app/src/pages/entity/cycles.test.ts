@@ -46,7 +46,7 @@ describe("commissioning cycles", () => {
     ]);
     const [g] = groups(entries);
     expect(g).toMatchObject({ cycles: 34, provisionings: 34, soak: true, newest: g.items[0].at, oldest: g.items[373].at });
-    expect(groupLabel(g)).toBe("34 earlier commissioning cycles (soak)");
+    expect(groupLabel(g)).toBe("34 earlier commissioning runs (soak test)");
     expect(rowsShown(entries)).toBe(20);
   });
 
@@ -61,7 +61,7 @@ describe("commissioning cycles", () => {
     expect(second[0].key).toBe(all[0].key);
     expect([first[0].items.length, second[0].items.length, all[0].items.length]).toEqual([90, 290, 374]);
     expect(pages[0].at(-1)?.type).toBe("group");
-    expect(groupLabel(first[0], true)).toBe("9+ earlier commissioning cycles (soak)");
+    expect(groupLabel(first[0], true)).toBe("9+ earlier commissioning runs (soak test)");
   });
 
   it("a lone earlier row stays a row; a story row splits runs; a slow recommission is no soak", () => {
@@ -78,9 +78,9 @@ describe("commissioning cycles", () => {
     expect(shape(entries)).toEqual(["commissioning_completed", "commission_item", "status", "[3]"]);
     const [g] = groups(entries);
     expect(g).toMatchObject({ cycles: 1, soak: false });
-    expect(groupLabel(g)).toBe("1 earlier commissioning cycle");
+    expect(groupLabel(g)).toBe("1 earlier commissioning run");
     const prov: CycleGroup = { ...g, cycles: 0, provisionings: 2 };
-    expect(groupLabel(prov)).toBe("2 earlier QR provisionings");
+    expect(groupLabel(prov)).toBe("2 earlier QR label cycles");
   });
 
   it("writes a run's time span compactly", () => {

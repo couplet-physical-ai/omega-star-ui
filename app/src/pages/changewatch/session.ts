@@ -6,6 +6,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { ChangeStream, type CwConnect, type StreamState } from "../../omega/changewatch/stream";
 import { liveConnect, transportKind, type TransportKind } from "../../omega/changewatch/transport";
 import { Feed, type FeedSnapshot } from "./model";
+import { OlderPages, type FetchPage } from "./older";
 
 export type Source = TransportKind;
 
@@ -13,6 +14,8 @@ export interface CwSession {
   tabId: string;
   source: Source;
   feed: Feed;
+  /** Pages older than the live window, per set of server filters ("Load older"). */
+  older: OlderPages;
   stream: ChangeStream;
   state(): StreamState;
   onState(fn: () => void): () => void;
@@ -22,8 +25,9 @@ export interface CwSession {
 const BACKFILL = 300;
 const sessions = new Map<string, CwSession>();
 
-export function createSession(tabId: string, connect: CwConnect, source: Source, backfill = BACKFILL): CwSession {
+export function createSession(tabId: string, connect: CwConnect, source: Source, backfill = BACKFILL, fetch?: FetchPage): CwSession {
   const feed = new Feed();
+  const older = new OlderPages(fetch);
   const subs = new Set<() => void>();
   let st: StreamState | null = null;
   const stream = new ChangeStream({
@@ -42,6 +46,7 @@ export function createSession(tabId: string, connect: CwConnect, source: Source,
     tabId,
     source,
     feed,
+    older,
     stream,
     state: () => st ?? stream.state,
     onState: (fn) => {
@@ -73,6 +78,8 @@ export function registerSession(s: CwSession): () => void {
 export interface UseSessionOpts {
   /** Tests: the socket to use. */
   connect?: CwConnect;
+  /** Tests: where older pages come from. */
+  fetch?: FetchPage;
 }
 
 interface Pooled {
@@ -119,8 +126,14 @@ export function useCwSession(tabId: string, o: UseSessionOpts): CwSession {
   const k = `${tabId}|${o.connect ? "custom" : "live"}`;
   const s = useMemo(() => peek(k, () => make(tabId, o)), [k]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const p = pool.get(k);
-    if (!p || p.s !== s) return;
+    let p = pool.get(k);
+    if (p && p.s !== s) return;
+    if (!p) {
+      // A slow first mount (over a second) found its session already let go: take it back and reconnect.
+      p = { s, refs: 0, timer: null };
+      pool.set(k, p);
+      s.stream.start();
+    }
     if (p.timer) clearTimeout(p.timer);
     p.timer = null;
     p.refs++;
@@ -134,8 +147,13 @@ export function useCwSession(tabId: string, o: UseSessionOpts): CwSession {
 }
 
 function make(tabId: string, o: UseSessionOpts): CwSession {
-  if (o.connect) return createSession(tabId, o.connect, transportKind());
-  return createSession(tabId, liveConnect(), transportKind());
+  if (o.connect) return createSession(tabId, o.connect, transportKind(), BACKFILL, o.fetch);
+  return createSession(tabId, liveConnect(), transportKind(), BACKFILL, o.fetch);
+}
+
+/** The older pages' version, re-rendering when one lands. */
+export function useOlder(s: CwSession): number {
+  return useSyncExternalStore(s.older.subscribe, s.older.version);
 }
 
 /** The stream's state, re-rendering on change. */

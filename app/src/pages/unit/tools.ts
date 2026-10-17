@@ -3,7 +3,7 @@
 
 import { data } from "../../omega/data";
 import type { PageTool } from "../toolTypes";
-import { emsCall, loadUnitRecord, omegastarCall, pollLive } from "./data";
+import { emsCall, loadUnitRecord, omegastarCall, osCall, pollLive } from "./data";
 
 export const unitTools: PageTool[] = [
   {
@@ -28,8 +28,17 @@ export const unitTools: PageTool[] = [
       const ref = { serial: str("serial"), fl: str("fl"), system: str("system"), ems: str("ems") };
       if (!ref.serial && !ref.fl && !(ref.system && ref.ems)) throw new Error("give serial, fl, or system with ems");
       const st = await data.status();
-      if (!st.signedIn) throw new Error("Not signed in to Omegastar: sign in from Settings › Account first (omegastar_sign_in).");
-      const rec = await loadUnitRecord(omegastarCall, emsCall, ref);
+      // The signed-in session the page reads through; with none, the desktop's own key (omegastarCall), as
+      // glance_summary does (R4a-29), so a key-only desktop agent still gets the unit it got before.
+      let rec;
+      if (st.signedIn) rec = await loadUnitRecord(osCall, emsCall, ref);
+      else {
+        try {
+          rec = await loadUnitRecord(omegastarCall, emsCall, ref);
+        } catch {
+          throw new Error("Not signed in to Omegastar: sign in from Settings › Account first (omegastar_sign_in).");
+        }
+      }
       if (!rec) throw new Error("no such unit in Omegastar (or on a reachable site EMS)");
       const { agents, ...record } = rec;
       let live: unknown = null;

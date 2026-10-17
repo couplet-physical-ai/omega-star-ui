@@ -20,11 +20,15 @@ import type { SocketFactory } from "./socket";
 /** The key the shim tags its messages with, so the parent can tell them apart. */
 export const SHIM_TAG = "omegaCanvas";
 
-const SHIM = `<script>(function(){var p=window.parent;window.webkit={messageHandlers:{canvas:{postMessage:function(j){try{var m={};m[${JSON.stringify(
-  SHIM_TAG,
-)}]=String(j);p.postMessage(m,"*")}catch(e){}}}}}})();</script>`;
+/**
+ * The board's own name-and-status pill: Omega Star's header above the board says both (one name,
+ * one status in words). Copper's Share button is hidden too, by never calling setShare.
+ */
+export const HOST_CSS = `[data-testid="canvas-status"]{display:none!important}`;
 
-/** canvas.html with the host shim as the first thing in <head>. */
+const SHIM = `<style>${HOST_CSS}</style><script>(function(){var p=window.parent;window.webkit={messageHandlers:{canvas:{postMessage:function(j){try{var m={};m[${JSON.stringify(SHIM_TAG).replace(/</g, "\\u003c")}]=String(j);p.postMessage(m,"*")}catch(e){}}}}}})();</script>`;
+
+/** canvas.html with the host shim (and HOST_CSS) as the first thing in <head>. */
 export function injectHostShim(html: string): string {
   const head = /<head[^>]*>/i.exec(html);
   if (head) {

@@ -3,11 +3,22 @@ import { catalog, type Tab } from "../omega";
 export const pageDef = (kind: string) => catalog.pages.find((p) => p.kind === kind);
 export const appDef = (id: string | undefined) => (id ? catalog.apps.find((a) => a.id === id) : undefined);
 
-export function iconForTab(tab: Tab): string {
+export function iconForTab(tab: Pick<Tab, "page">): string {
   if (tab.page.kind === "app") return appDef(tab.page.params?.app)?.icon ?? "app-window";
   if (tab.page.kind === "web") return tab.page.params?.icon || "globe";
   return pageDef(tab.page.kind)?.icon ?? "circle";
 }
 
 /** A web tab's favicon (Rust reads it from the page), when the tab has one. */
-export const faviconForTab = (tab: Tab): string | null => (tab.page.kind === "web" && tab.page.params?.favicon) || null;
+export const faviconForTab = (tab: Pick<Tab, "page">): string | null => (tab.page.kind === "web" && tab.page.params?.favicon) || null;
+
+/**
+ * A page's or app's hint for people (catalog `blurb`, six words at most); `description` is for agents.
+ * Without a blurb, an app's description only when it says more than its name ("ExoLoop." doesn't).
+ */
+export function blurbOf(entry: { title: string; description: string; blurb?: string } | undefined): string {
+  if (!entry) return "";
+  if (entry.blurb) return entry.blurb;
+  const d = entry.description.replace(/\.$/, "").trim();
+  return d && d.toLowerCase() !== entry.title.toLowerCase() && d.length <= 48 ? d : "";
+}

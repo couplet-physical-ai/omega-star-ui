@@ -16,11 +16,14 @@ From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
 
 | | Space | Pages it starts with |
 |---|---|---|
-| 01 | **Procurement & Inventory** | Overview · Inventory · Purchase orders |
-| 02 | **Manufacturing & R&D** | Overview · Manufacturing sheet · CAD viewer · Orb |
-| 03 | **Deployment & Commissioning** | Overview · Deployment timeline · EMU site twin · Commission · Sites |
-| 04 | **Continued Ops** | Overview · O&M board · EMU Global |
-| | **Dodo** | Overview · Canvas |
+| 01 | **Procurement** | Overview · Inventory · Purchase orders |
+| 02 | **Manufacturing** | Overview · Manufacturing sheet · CAD viewer |
+| | **R&D** | Overview · Orb · CAD viewer |
+| 03 | **Deployment** | Overview · Commission · Transit · Deployment timeline · Sites · Wiring & cables · EMU site twin · ExoDyne scenes |
+| 04 | **Operations** | Overview · O&M board · EMU Global · EMU site twin |
+| | **Simulations** | Overview · Orb · Canvas · ExoDyne scenes |
+
+Every space also has **At a glance** and **ChangeWatch**.
 
 Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
 editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
@@ -81,7 +84,7 @@ it live. See [`docs/web.md`](docs/web.md) › Commissioning on the web.
   them (or in a browser) it shows the sample data as before. `inventory_query`,
   `inventory_update` and `inventory_export` use the same source. See
   [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
-- **Unit** (Deployment, Continued Ops; opened from At a glance, Sites, Wiring and a serial's page): one P3
+- **Unit** (Deployment, Operations; opened from At a glance, Sites, Wiring and a serial's page): one P3
   in plain English: where it is, one sentence on what it is doing now from its site-EMS controller
   (polled every 4 s while shown, with power and battery sparklines), its components (PCU, output,
   storage, each hive, the controller, its cables) with their raw signals a click away, what the
@@ -96,7 +99,7 @@ it live. See [`docs/web.md`](docs/web.md) › Commissioning on the web.
   status and revision-alignment warnings. Design quantities are not a released procurement BOM or live
   telemetry. Without Omegastar it shows a connection state, never bundled sample records.
   See [`docs/wiring-ops.md`](docs/wiring-ops.md).
-- **Transit** (Deployment, pinned there; the P3 Transit app in Deployment and Continued Ops): every truck
+- **Transit** (Deployment, pinned there; the P3 Transit app in Deployment and Operations): every truck
   carrying P3s from Omegastar's fleet board (`GET /tracking/shipments`), live (planned and in transit by
   default; filter by status and scenario). Each row has the bill of lading, truck, destination, ETA (UTC
   and relative), how the ETA was found (GPS pace, GPS speed, or "Plan · no GPS"), late or early against the
@@ -108,6 +111,9 @@ it live. See [`docs/web.md`](docs/web.md) › Commissioning on the web.
 - **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
   requests (sample data) and says so.
 - Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
+- **Links to exactly what you see** (⌘⇧C): copies the focused tab's link (a record, a page with its
+  filters, a canvas, or a site's own address). Omega Star links open in the desktop app when you have it,
+  else in the web app. See [docs/web.md › Links](docs/web.md#links).
 
 (⌘ is Ctrl on Windows and Linux. All shortcuts are in Settings.)
 

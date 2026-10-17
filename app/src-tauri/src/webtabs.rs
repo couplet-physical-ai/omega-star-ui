@@ -387,12 +387,18 @@ impl Inner {
         let me = self.me.clone();
         let (id_load, id_title, id_new) = (id.to_string(), id.to_string(), id.to_string());
         let (me_load, me_title) = (me.clone(), me);
-        let app = self.app.clone();
+        let (app, app_nav, first) = (self.app.clone(), self.app.clone(), url.clone());
+        let opened = std::sync::atomic::AtomicBool::new(false);
         let mut b = WebviewBuilder::new(label.clone(), WebviewUrl::External(url))
             .user_agent(SAFARI_UA)
             .incognito(false)
             .zoom_hotkeys_enabled(true)
             .on_navigation(move |u| {
+                // Our record/page links open as their own tab (deep_link.rs); the tab's own first load stays.
+                let initial = u == &first && !opened.swap(true, std::sync::atomic::Ordering::Relaxed);
+                if !initial && crate::deep_link::take_from_web_tab(&app_nav, u) {
+                    return false;
+                }
                 let ok = navigable(u.scheme());
                 if !ok {
                     tracing::info!("{label}: refused a {} navigation", u.scheme());
@@ -410,6 +416,9 @@ impl Inner {
                 }
             })
             .on_new_window(move |u, _features| {
+                if crate::deep_link::take_from_web_tab(&app, &u) {
+                    return NewWindowResponse::Deny;
+                }
                 if matches!(u.scheme(), "http" | "https") {
                     open_sibling(&app, &id_new, &u);
                 } else {

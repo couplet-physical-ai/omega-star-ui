@@ -7,7 +7,7 @@ import { TAB_ARG, type PageTool } from "../toolTypes";
 import { isJourney, type Journey } from "./Journey";
 
 const KIND = "mfg.journey";
-const SERIAL = { type: "string", description: "The P3's serial number (e.g. P3-0007) or serial id." };
+const SERIAL = { type: "string", description: "The P3's serial number (e.g. X04R1-P3-SIM-0007, P3-QRSIM-0001) or serial id; record_search finds one." };
 
 function serialArg(v: unknown): string {
   if (typeof v !== "string" || !v.trim()) throw new Error("serial is required (a serial number or id; record_search finds one)");
@@ -18,7 +18,7 @@ export const journeyTools: PageTool[] = [
   {
     name: "journey_get",
     description:
-      "One P3's journey (the Journey page): {serial_no, part, status, journey_status, stages (the nine-stage rail), units, steps, materials, status_changes, moves, bom, people, tests, deployment, timeline, in_transit}. Read-only.",
+      "One P3's journey (the Journey page): {serial_no, part, status, journey_status, stages (the nine-stage rail), units, steps, materials, status_changes, moves, bom, people, tests, deployment, timeline, in_transit, simulated, scenario, sim_clock}. sim_clock true means times are the simulation's clock; a status change or timeline event with clock \"recorded\" is dated when Omega Star stored it (older servers omit these). Read-only.",
     inputSchema: { type: "object", properties: { serial: SERIAL }, required: ["serial"], additionalProperties: false },
     acts: false,
     kinds: [KIND],

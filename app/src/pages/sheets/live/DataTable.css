@@ -41,7 +41,8 @@
   border-bottom: 1px solid var(--line);
 }
 .lt-row:hover { background: var(--hover); }
-.lt-row.sel { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+/* The selected row: the kit's selection blue, never the red accent (HUMAN-UI §520, R5 F21). */
+.lt-row.sel { background: var(--h-selected); box-shadow: inset 2px 0 0 var(--h-selected-line); }
 .lt-row > div { padding: 0 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lt-row > div.num { text-align: right; font-variant-numeric: tabular-nums; }
 .lt-row .mono { font-size: var(--fs-sm); }
@@ -53,7 +54,7 @@
   font-size: var(--fs-sm);
   color: var(--ink-2);
 }
-.lt-row.lt-group.sel { background: color-mix(in srgb, var(--accent) 10%, var(--panel-2)); }
+.lt-row.lt-group.sel { background: color-mix(in srgb, var(--info) 10%, var(--panel-2)); }
 .lt-row.lt-group > * { padding: 0; white-space: nowrap; }
 .lt-row.zero > div.lt-qty { color: var(--bad); font-weight: 600; }
 .lt-row.low > div.lt-qty { color: var(--warn); font-weight: 600; }
@@ -126,10 +127,13 @@
 .lt-chip:hover { background: color-mix(in srgb, var(--ink) 4%, var(--panel)); }
 .lt-chip:active { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }
 .lt-chip:focus-visible { position: relative; z-index: 1; }
-.lt-chip.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+/* Selection is never the red accent (HUMAN-UI §520, R5 F21): the kit's selected tint and line. */
+.lt-chip.on { background: var(--h-selected); color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--h-selected-line); }
 
-/* Body: table + side panel */
-.lt-main { flex: 1; min-height: 0; display: flex; }
+
+/* Body: table + side panel. Narrow (under ~700 px of body) the panel takes the full width in place of the
+   list; pages that overlay it themselves (.lt-sheet) keep the list under it. */
+.lt-main { flex: 1; min-height: 0; display: flex; container: ltmain / inline-size; }
 .lt-panel {
   flex: none;
   width: 380px;
@@ -141,6 +145,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
+}
+@container ltmain (max-width: 700px) {
+  .lt-main:has(> .lt-panel:not(.lt-sheet)) > :not(.lt-panel) { display: none; }
+  .lt-main > .lt-panel { width: 100%; max-width: none; border-left: 0; }
 }
 .lt-panel-head { display: flex; align-items: center; gap: var(--s-2); min-height: var(--control-h); }
 .lt-panel-head .spacer { flex: 1; }
@@ -205,7 +213,7 @@
 .lt-seg button { border: 0; background: var(--panel); padding: 0 10px; font-size: var(--fs-sm); border-right: 1px solid var(--line); white-space: nowrap; }
 .lt-seg button:last-child { border-right: 0; }
 .lt-seg button:hover { background: var(--hover); }
-.lt-seg button.on { background: var(--accent-soft); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.lt-seg button.on { background: var(--h-selected); font-weight: 600; box-shadow: inset 0 -2px 0 var(--h-selected-line); }
 
 /* The inline form inside a panel (adjust, receive) */
 .lt-form { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--panel-2); }
@@ -248,3 +256,10 @@
 .lt-th.lt-gcol, .lt-row > div.lt-gcol { background: color-mix(in srgb, var(--panel-2) 55%, transparent); }
 .lt-th.lt-gfirst, .lt-row > div.lt-gfirst { border-left: 1px dashed var(--line-2); }
 .lt-row:hover > div.lt-gcol, .lt-row.sel > div.lt-gcol { background: transparent; }
+
+/* Tracking labels (live/labels TrackingLabel): words first, the code as a chip */
+.lt-track { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.lt-track-what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lt-track .h-code { flex: none; }
+/* An empty state stays in the visible pane even when the table scrolls sideways */
+.lt-empty { position: sticky; left: 0; }

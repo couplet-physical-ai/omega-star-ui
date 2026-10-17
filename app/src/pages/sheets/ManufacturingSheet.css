@@ -3,32 +3,99 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--panel);
-  user-select: none;
+  container: mfg / inline-size;
 }
-.mfg .toolbar { flex: none; flex-wrap: nowrap; }
-.mfg-icon { width: 18px; height: 18px; color: var(--accent-text); flex: none; }
-.mfg-title { font-weight: 600; font-size: var(--fs-md); max-width: 320px; min-width: 0; flex-shrink: 1; }
+
+/* Header: "Manufacturing", the view switcher, where the data comes from. */
+.mfg-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-bottom: var(--hair) solid var(--line);
+  background: var(--panel);
+}
+.mfg-head .spacer { flex: 1; }
+/* Every page's h1 at the one page-title size (R5 F24): never smaller than the table under it. */
+.mfg-h1 { margin: 0; font-size: var(--fs-page-title); font-weight: 650; letter-spacing: var(--tracking-tight); line-height: 1.2; color: var(--ink); }
+.mfg-switch { flex: none; }
+/* Takes the room that's left (never wraps the header): right-aligned, cut with an ellipsis. */
+.mfg-head-note { flex: 1 1 0; text-align: right; font-size: var(--fs-sm); color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mfg-livepill { flex: none; }
+
+/* Notes: success fades (role=status); errors stay until dismissed (role=alert). */
+.mfg-note {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-2) var(--s-3) 0;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--ok) 30%, var(--line));
+  background: color-mix(in srgb, var(--ok) 7%, var(--panel));
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.mfg-note.bad { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); background: color-mix(in srgb, var(--bad) 7%, var(--panel)); }
+.mfg-note-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mfg-note .btn.icon { width: 24px; height: 24px; }
+.mfg-note .btn.icon svg { width: 13px; height: 13px; }
+.mfg-banner { flex: none; margin: var(--s-2) var(--s-3) 0; }
+.mfg-load-err { padding: var(--s-4); max-width: 640px; }
+.mfg-body-wait { flex: 1; }
+
+/* My sheets: the workbook toolbar */
+.mfg .toolbar.mfg-bar { flex: none; flex-wrap: nowrap; }
+.mfg-title { font-weight: 600; font-size: var(--fs); max-width: 320px; min-width: 0; flex-shrink: 1; }
 .mfg-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mfg .toolbar > .btn, .mfg .toolbar > select { flex-shrink: 0; }
 .mfg-bookname { width: 260px; font-weight: 600; }
 .mfg-sep { width: 1px; height: 18px; background: var(--line); margin: 0 var(--s-1); flex: none; }
 .mfg-fmt { width: 170px; padding-right: 4px; }
 .btn.mfg-on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--ink); }
-.mfg .toolbar .pill { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Import: add the file's sheets (default) or replace the workbook */
+.mfg-ask {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-bottom: var(--hair) solid var(--line);
+  background: color-mix(in srgb, var(--warn) 8%, var(--panel));
+}
+.mfg-ask-text { flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); min-width: 0; }
+.mfg-ask-text span { color: var(--ink-2); }
+
+.mfg-narrow-note { display: none; }
+@container mfg (max-width: 600px) {
+  .mfg-narrow-note { display: block; flex: none; margin: 0; padding: var(--s-2) var(--s-3); font-size: var(--fs-sm); color: var(--ink-2); background: var(--panel-2); border-bottom: var(--hair) solid var(--line); }
+  .mfg-head-note { display: none; }
+  /* Phones: the toolbar wraps so Import and Export stay reachable. */
+  .mfg .toolbar.mfg-bar { flex-wrap: wrap; row-gap: var(--s-1); height: auto; padding-block: var(--s-1); }
+  .mfg-fmt { width: 140px; }
+}
+
+/* Sheet tabs (inside My sheets only) */
 .mfg-tabs {
   flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 36px;
+  min-height: 36px;
   padding: 0 var(--s-2);
   border-top: var(--hair) solid var(--line);
   background: var(--panel-2);
 }
 .mfg-tabs .spacer { flex: 1; }
+.mfg-tablist { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .mfg-tab {
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   height: 28px;
@@ -44,13 +111,19 @@
   font-weight: 600;
 }
 .mfg-tabname {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 0;
   background: transparent;
   height: 100%;
   padding: 0 10px;
   font-size: var(--fs-sm);
   white-space: nowrap;
+  color: inherit;
 }
+.mfg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mfg-snapicon { width: 13px; height: 13px; color: var(--ink-3); flex: none; }
 .mfg-tab.on .mfg-tabname { padding-right: 2px; }
 .mfg-tabmenu {
   border: 0;
@@ -68,35 +141,12 @@
 .mfg-tabmenu:active { background: var(--press); }
 .mfg-tabmenu svg { width: 13px; height: 13px; }
 .mfg-tabedit { height: 26px; width: 160px; font-size: var(--fs-sm); }
+.mfg-delask { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; padding: 2px 0; }
+.mfg-delask .h-confirm-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mfg-delask .btn { flex: none; }
+.mfg-tabs:has(.mfg-delask) .mfg-tablist { flex: 0 1 auto; min-width: 120px; }
+.mfg-delask .btn { height: 26px; }
 
-.mfg-menu {
-  position: absolute;
-  bottom: 32px;
-  left: 0;
-  z-index: 20;
-  min-width: 180px;
-  padding: var(--s-1);
-  background: var(--elev);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-lg);
-  display: flex;
-  flex-direction: column;
-}
-.mfg-menu button {
-  border: 0;
-  background: transparent;
-  text-align: left;
-  padding: 6px 10px;
-  border-radius: var(--r-xs);
-  font-size: var(--fs);
-  transition: background-color var(--dur-1) var(--ease);
-}
-.mfg-menu button:hover { background: var(--hover); }
-.mfg-menu button:active { background: var(--press); }
-.mfg-menu button[disabled] { opacity: 0.45; }
-.mfg-menu button.danger { color: var(--bad); font-weight: 600; }
-.mfg-menu-note { padding: 6px 10px; font-size: var(--fs-sm); color: var(--ink-2); max-width: 240px; }
-
-.mfg-status { display: flex; gap: var(--s-4); color: var(--ink-2); font-size: var(--fs-sm); padding-right: var(--s-1); font-variant-numeric: tabular-nums; }
+.mfg-status { display: flex; gap: var(--s-4); color: var(--ink-2); font-size: var(--fs-sm); padding-right: var(--s-1); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; overflow: hidden; }
 .mfg-err { color: var(--bad); }
+.page.mfg > .os-gate, .page.mfg > .os-gate-card, .page.mfg > .os-skeleton { flex: 1; min-height: 0; }

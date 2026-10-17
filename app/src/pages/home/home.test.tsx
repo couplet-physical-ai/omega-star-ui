@@ -1,13 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "../../omega";
+import { blurbOf } from "../../shell/pageMeta";
 import { clearQueries, mirror, setDataBackend, SIGNED_OUT, type Machine, type Milestone, type Person, type SpaceGoal, type SpaceProfile } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
 import type { Space, Tab } from "../../omega/types";
 import type { PageProps } from "../types";
 import {
-  appsFor, goalLink, goalsOf, lifecycles, machinesOf, machineState, milestonesOf, nextPosition, otherPages, pagesFor, personName, progress,
-  shortDate, STALE_MS,
+  appsFor, catalogSpace, goalLink, goalsOf, lifecycles, machinesOf, machineState, machineSummary, milestonesOf, nextPosition, otherPages, pagesFor,
+  personName, progress, shortDate, spacePurpose, STALE_MS,
 } from "./home";
 
 // ---------- rows as the server sends them (test fakes, never shown by the app) ----------
@@ -40,20 +41,26 @@ describe("workspace logic", () => {
     expect(nextPosition([])).toBe(1);
   });
 
-  it("orders milestones by date and machines robots first", () => {
+  it("orders milestones by date, and machines reporting now first, then robots before sim computers", () => {
     const ms = [milestone("2", "2026-10-12", "B"), milestone("1", "2026-10-08", "A"), milestone("3", "2026-01-01", "other", { space_id: "rnd" })];
     expect(milestonesOf(ms, "dodo").map((m) => m.title)).toEqual(["A", "B"]);
+    const now = Date.parse(T);
     const mc = [machine("h", "sim-b", { kind: "sim_host" }), machine("r", "zed"), machine("h2", "sim-a", { kind: "sim_host" }), machine("o", "x", { space_id: null })];
-    expect(machinesOf(mc, "dodo").map((m) => m.name)).toEqual(["zed", "sim-a", "sim-b"]);
+    expect(machinesOf(mc, "dodo", now).map((m) => m.name)).toEqual(["zed", "sim-a", "sim-b"]);
+    mc[0] = machine("h", "sim-b", { kind: "sim_host", status: "online", last_heartbeat_at: T });
+    expect(machinesOf(mc, "dodo", now).map((m) => m.name)).toEqual(["sim-b", "zed", "sim-a"]);
+    expect(machineSummary(mc.slice(0, 3), now)).toBe("1 of 2 sim computers online · the robot not connected yet");
+    expect(machineSummary([machine("a", "a"), machine("b", "b")], now)).toBe("Robots not connected yet");
   });
 
   it("reads a machine's status from its last heartbeat, unless it is stale", () => {
     const now = Date.parse(T);
-    expect(machineState({ status: "unknown", last_heartbeat_at: null }, now)).toEqual({ label: "No heartbeat yet", tone: "", seen: null });
-    expect(machineState({ status: "busy", last_heartbeat_at: new Date(now - 60_000).toISOString() }, now)).toEqual({ label: "Busy", tone: "ok", seen: "1m ago" });
+    expect(machineState({ status: "unknown", last_heartbeat_at: null }, now)).toEqual({ label: "Never connected", tone: "", seen: null });
+    expect(machineState({ status: "busy", last_heartbeat_at: new Date(now - 60_000).toISOString() }, now)).toEqual({ label: "Busy", tone: "ok", seen: "1 min ago" });
     expect(machineState({ status: "fault", last_heartbeat_at: T }, now).tone).toBe("bad");
     const old = machineState({ status: "online", last_heartbeat_at: new Date(now - STALE_MS - 3 * 3_600_000).toISOString() }, now);
-    expect(old).toEqual({ label: "Last seen 3h ago", tone: "", seen: "3h ago" });
+    expect(old).toMatchObject({ tone: "", seen: "3 h ago" });
+    expect(old.label).toMatch(/^Offline since \S/);
   });
 
   it("names people from Bingo, else by email", () => {
@@ -86,11 +93,16 @@ describe("catalog lookups", () => {
     expect(appsFor(catalog, "dodo").map((a) => a.id)).toEqual(["drone-simulator", "phifactory"]);
     expect(lifecycles(catalog).map((s) => s.lifecycle)).toEqual(["01", "02", "03", "04"]);
   });
-  it("carries no content: no goals or summaries in the catalog spaces", () => {
+  it("carries no content (no goals or summaries), only a one-line purpose per space for the lede", () => {
     for (const s of catalog.spaces) {
       expect(Object.keys(s)).not.toContain("goals");
       expect(Object.keys(s)).not.toContain("summary");
+      const purpose = spacePurpose(s);
+      expect(purpose.length, s.id).toBeGreaterThan(10);
+      expect(purpose.split(/\s+/).length, s.id).toBeLessThanOrEqual(14);
+      expect(purpose, s.id).toMatch(/\.$/);
     }
+    expect(spacePurpose(catalogSpace(catalog, "s-unknown"))).toBe("");
   });
 });
 
@@ -114,7 +126,7 @@ function signedIn(entities: Record<string, unknown[]>) {
   setDataBackend(fake);
 }
 
-const deployment = () => props({ id: "deployment", name: "Deployment & Commissioning", color: "blue", lifecycle: "03" });
+const deployment = () => props({ id: "deployment", name: "Deployment", color: "blue", lifecycle: "03" });
 
 beforeEach(() => {
   mirror.dispose();
@@ -133,12 +145,23 @@ describe("SpaceHome", () => {
     const p = props({ id: "manufacturing", name: "Manufacturing", color: "orange", lifecycle: "02", icon: "sun" });
     render(<SpaceHome {...p} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Manufacturing");
-    expect(document.querySelector(".home-hero .eyebrow")?.textContent).toBe("Build");
+    // No eyebrow repeating the rail; the catalog's purpose is the lede.
+    expect(document.querySelector(".home-hero .eyebrow")).toBeNull();
+    expect(screen.getByText("Building P3 units on the line and keeping quality in check.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Edit the summary|Add a description/ })).toBeNull();
     expect(document.querySelectorAll(".home-rail-icon svg")).toHaveLength(4);
     expect(document.querySelector(".home-rail")?.textContent).not.toMatch(/0[1-4]/);
-    await screen.findByText(/Goals are kept in Omegastar/);
+    await screen.findByText(/Sign in to see this space/);
     expect(document.querySelector(".home-meta")).toBeNull();
-    expect(screen.queryByText(/Where it stands|Owner ·|Why us|Robots/)).toBeNull();
+    expect(screen.queryByText(/Where it stands|Owner ·|Why us|Robots|No goals/)).toBeNull();
+    // The rail ends at At a glance; the wordmark follows the app's theme, not the OS's.
+    fireEvent.click(screen.getByRole("button", { name: /Where every unit is/ }));
+    expect(p.open).toHaveBeenCalledWith({ kind: "exodyne.glance" });
+    expect([...document.querySelectorAll(".home-brand img")].map((i) => i.className)).toEqual(["home-brand-light", "home-brand-dark"]);
+    // Page tiles say what they are for in a few words; the agent-facing description is the tooltip.
+    const cad = screen.getByText("CAD viewer").closest("button")!;
+    expect(cad.querySelector(".home-tile-desc")?.textContent).toBe(blurbOf(catalog.pages.find((x) => x.kind === "cad.viewer")));
+    expect(cad.title).toBe(catalog.pages.find((x) => x.kind === "cad.viewer")!.description);
     fireEvent.click(screen.getByText("CAD viewer"));
     expect(p.open).toHaveBeenCalledWith({ kind: "cad.viewer" });
     fireEvent.click(screen.getByText("Gate"));
@@ -174,8 +197,9 @@ describe("SpaceHome", () => {
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Vehicle logistics" }).getAttribute("aria-checked")).toBe("true"));
     expect(fake.calls.find((c) => c.method === "PATCH")).toMatchObject({ path: "/space-goals/g1", body: { status: "done" } });
 
-    fireEvent.change(screen.getByLabelText("Add a goal"), { target: { value: "  Crane plan " } });
-    fireEvent.submit(screen.getByLabelText("Add a goal").closest("form")!);
+    fireEvent.click(screen.getByRole("button", { name: "Add a goal" }));
+    fireEvent.change(screen.getByLabelText("New goal"), { target: { value: "  Crane plan " } });
+    fireEvent.submit(screen.getByLabelText("New goal").closest("form")!);
     await screen.findByText("Crane plan");
     const post = fake.calls.find((c) => c.method === "POST")!;
     expect(post.path).toBe("/space-goals");
@@ -204,16 +228,18 @@ describe("SpaceHome", () => {
     expect(screen.getByRole("checkbox", { name: "Vehicle logistics" }).getAttribute("aria-checked")).toBe("false");
   });
 
-  it("empty: plain sentences, and writing where it stands creates the profile", async () => {
+  it("empty: one line instead of empty cards, and writing where it stands creates the profile", async () => {
     signedIn({});
     const { default: SpaceHome } = await import("./SpaceHome");
     render(<SpaceHome {...deployment()} />);
-    await screen.findByText(/No goals yet/);
-    expect(screen.getByText(/Not written yet/)).toBeTruthy();
+    const line = await screen.findByText(/No goals or status yet/);
+    expect(line.textContent).toBe("No goals or status yet · Add a goal · Write where it stands");
+    expect(screen.queryByText(/Not written yet|No goals yet/)).toBeNull();
+    expect(screen.queryByLabelText("New goal")).toBeNull();
     expect(document.querySelector(".home-meta")).toBeNull();
     expect(screen.queryByText("Milestones")).toBeNull();
     expect(screen.queryByText(/Robots/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Edit where it stands" }));
+    fireEvent.click(screen.getByRole("button", { name: "Write where it stands" }));
     fireEvent.change(screen.getByLabelText("Where it stands"), { target: { value: " First unit enrolled. " } });
     await act(async () => void fireEvent.submit(screen.getByLabelText("Where it stands").closest("form")!));
     await screen.findByText("First unit enrolled.");
@@ -231,7 +257,7 @@ describe("SpaceHome", () => {
 
   it("opens P3 Commissioning, an app built into Omega Star, as its own page", async () => {
     const { default: SpaceHome } = await import("./SpaceHome");
-    const p = props({ id: "deployment", name: "Deployment & Commissioning", color: "blue", lifecycle: "03" });
+    const p = props({ id: "deployment", name: "Deployment", color: "blue", lifecycle: "03" });
     render(<SpaceHome {...p} />);
     const tile = await screen.findByRole("button", { name: /P3 Commissioning/ });
     expect(tile.textContent).toContain("Omega Star");
@@ -241,7 +267,7 @@ describe("SpaceHome", () => {
 
   it("opens P3 Transit, built into Omega Star, as the Transit page", async () => {
     const { default: SpaceHome } = await import("./SpaceHome");
-    const p = props({ id: "deployment", name: "Deployment & Commissioning", color: "blue", lifecycle: "03" });
+    const p = props({ id: "deployment", name: "Deployment", color: "blue", lifecycle: "03" });
     render(<SpaceHome {...p} />);
     const tile = await screen.findByRole("button", { name: /P3 Transit/ });
     expect(tile.textContent).toContain("Omega Star");
@@ -259,8 +285,12 @@ describe("SpaceHome", () => {
     render(<SpaceHome {...props({ id: "dodo", name: "Simulations", color: "purple", icon: "orbit" })} />);
     await screen.findByText("dexi-5-01");
     expect(screen.getByText("Busy")).toBeTruthy();
-    expect(screen.getByText("No heartbeat yet")).toBeTruthy();
-    expect(screen.getByText(/10\.0\.0\.2/)).toBeTruthy();
+    expect(screen.getByText("Never connected")).toBeTruthy();
+    expect(screen.getByText("The sim computer not online · 1 of 1 robot connected")).toBeTruthy();
+    // The address and ops notes sit behind Details.
+    expect(screen.getByText(/10\.0\.0\.2/).closest("details")).toBeTruthy();
+    // Right under the numbers.
+    expect(document.querySelector(".dash-tiles + #machines")).toBeTruthy();
     expect(screen.getByText("First real flight")).toBeTruthy();
     expect(document.querySelector(".home-sofar li.planned")?.textContent).toContain("Later");
     expect(screen.queryByText("Why us")).toBeNull();
@@ -270,7 +300,7 @@ describe("SpaceHome", () => {
     signedIn({});
     const { default: SpaceHome } = await import("./SpaceHome");
     render(<SpaceHome {...props({ id: "dodo", name: "Simulations", color: "purple", icon: "orbit" })} />);
-    await screen.findByText(/No machines report to this space yet/);
+    await screen.findByText(/No robots or sim computers report to this space yet/);
     expect(screen.queryByText(/DEXI-5|Unitree|dodo-sim/)).toBeNull();
   });
 
@@ -279,11 +309,34 @@ describe("SpaceHome", () => {
     const { default: SpaceHome } = await import("./SpaceHome");
     const p = props({ id: "s-123", name: "Side quest", color: "pink" });
     render(<SpaceHome {...p} />);
-    expect(screen.getByText("Space")).toBeTruthy();
-    fireEvent.click(screen.getByText("Add a description"));
+    expect(document.querySelector(".home-hero .eyebrow")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add a description" }));
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "  Crane research " } });
     await act(async () => void fireEvent.submit(screen.getByLabelText("Description").closest("form")!));
     expect(p.setParams).toHaveBeenCalledWith({ description: "Crane research" });
-    await screen.findByText(/No goals yet/);
+    await screen.findByText(/No goals or status yet/);
+  });
+
+  it("a catalog space's owner can replace the purpose with their own summary", async () => {
+    signedIn({});
+    const { default: SpaceHome } = await import("./SpaceHome");
+    render(<SpaceHome {...deployment()} />);
+    expect(screen.getByText("Getting units installed on site and switched on.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit the summary" }));
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Six P3s live by December." } });
+    await act(async () => void fireEvent.submit(screen.getByLabelText("Summary").closest("form")!));
+    await screen.findByText("Six P3s live by December.");
+    expect(fake.calls.find((c) => c.method === "POST")).toMatchObject({ path: "/space-profiles", body: { space_id: "deployment", summary: "Six P3s live by December." } });
+  });
+
+  it("keeps Hide simulated in the tab, and says where an app lives in a word", async () => {
+    signedIn({});
+    const { default: SpaceHome } = await import("./SpaceHome");
+    const p = props({ id: "dodo", name: "Simulations", color: "purple", icon: "orbit" }, { sim: "hide" });
+    render(<SpaceHome {...p} />);
+    await screen.findByText(/No robots or sim computers/);
+    const tile = screen.getByRole("button", { name: /Drone simulator/i });
+    expect(tile.querySelector(".home-tile-host")?.textContent).toBe("Exowatt app");
+    expect(tile.title).toMatch(/apps\.exowatt\.com/);
   });
 });

@@ -3,7 +3,8 @@
 // found by the unit's EMS link, else its provisioning, else the naming convention p3-<serial>, on
 // a site EMS this window can reach; the page says which it used.
 
-import { devSimEvents, devSimUnits, emsRequest, reachableEmsSites, type Reply } from "../../omega/connect";
+import { ConnectError, devSimEvents, devSimUnits, emsRequest, reachableEmsSites, type Method, type Reply } from "../../omega/connect";
+import { data, toOsError } from "../../omega/data";
 import { readSite, type Site } from "../commission/contract";
 import { listPages, omegastarCall, type Call } from "../../omega/osRest";
 import { CLASS_LABEL } from "../wiring/data";
@@ -26,9 +27,35 @@ import {
   type Policy,
   type SystemStatus,
 } from "./model";
+import { readJourney, unitHistoryTitle, type KnownSite, type UnitJourney } from "./words";
 
 export type { Call };
 export { omegastarCall };
+
+/** "/api/v1/serials?serial_no=x" → ("/serials", { serial_no: "x" }). */
+function splitPath(path: string): { path: string; query: Record<string, string> } {
+  const [p, qs = ""] = path.split("?");
+  const query: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(qs)) query[k] = v;
+  return { path: p.replace(/^\/api\/v1(?=\/|$)/, "") || "/", query };
+}
+
+/**
+ * Omegastar reads through omega.data, the signed-in session every other page uses (the desktop's key,
+ * the web build's cookie, the dev server's proxy), as a `Call`. Read-only: anything but GET is refused.
+ */
+export const osCall: Call = async (method: Method, raw: string): Promise<Reply> => {
+  if (method !== "GET") throw new ConnectError({ code: "read_only", message: "The Unit page only reads Omega Star.", status: 0 });
+  const { path, query } = splitPath(raw);
+  const t0 = Date.now();
+  try {
+    const body = await data.query<unknown>(path, query, { maxAgeMs: 5_000 });
+    return { status: 200, body, contentType: "application/json", ms: Date.now() - t0 };
+  } catch (e) {
+    const err = toOsError(e);
+    throw new ConnectError({ status: err.status, code: err.code ?? "error", message: err.message, hint: err.hint ?? "", ms: Date.now() - t0 });
+  }
+};
 
 /** One EMS GET for a site: the real one routes by ems_site_id (connect.ts); tests pass a fake. */
 export type EmsCall = (emsSite: string, path: string) => Promise<Reply>;
@@ -40,6 +67,12 @@ const items = <T>(r: Reply | null): T[] => {
   return Array.isArray(b) ? b : Array.isArray(b?.items) ? b!.items! : [];
 };
 const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+/** Not found is an answer (null); any other failure is an error the page shows, never "no such unit". */
+const or404 = <T>(p: Promise<T>): Promise<T | null> =>
+  p.catch((e: { status?: number }) => {
+    if (e?.status === 404) return null;
+    throw e;
+  });
 
 // ---------- the Omega Star record ----------
 
@@ -93,11 +126,13 @@ export interface UnitRecord {
   agents: Map<string, string>;
   /** The controller knows this unit but Omega Star has no serial for it. */
   notInOmegaStar?: true;
+  /** Its journey (GET /serials/{id}/journey): where it went, what it's built with; null on a server without one. */
+  journey?: UnitJourney | null;
 }
 
 async function findSerial(call: Call, ref: { serial?: string; fl?: string }): Promise<RawSerial | null> {
-  if (ref.serial && UUID.test(ref.serial)) return (await orNull(call("GET", `/api/v1/serials/${encodeURIComponent(ref.serial)}`)))?.body as RawSerial | null;
-  if (ref.serial) return items<RawSerial>(await orNull(call("GET", `/api/v1/serials?serial_no=${encodeURIComponent(ref.serial)}`)))[0] ?? null;
+  if (ref.serial && UUID.test(ref.serial)) return ((await or404(call("GET", `/api/v1/serials/${encodeURIComponent(ref.serial)}`)))?.body ?? null) as RawSerial | null;
+  if (ref.serial) return items<RawSerial>(await call("GET", `/api/v1/serials?serial_no=${encodeURIComponent(ref.serial)}`))[0] ?? null;
   if (!ref.fl) return null;
   // A slot: whichever unit is provisioned or installed there.
   const fl = (await orNull(call("GET", `/api/v1/functional-locations/${encodeURIComponent(ref.fl)}`)))?.body as RawFl | null;
@@ -187,14 +222,15 @@ export async function loadUnitRecord(
   const serial = await findSerial(call, ref);
   if (!serial) return ref.system && ref.ems ? controllerOnly(ref.system, ref.ems) : null;
   const sid = encodeURIComponent(serial.id);
-  const [part, links, comms, installs, provs, agents, reach] = await Promise.all([
+  const [part, links, comms, installs, provs, agents, reach, journey] = await Promise.all([
     orNull(call("GET", `/api/v1/parts/${encodeURIComponent(serial.part_id)}`)),
     orNull(call("GET", `/api/v1/ems-links?serial_id=${sid}`)),
     orNull(call("GET", `/api/v1/commissionings?serial_id=${sid}`)),
     orNull(call("GET", `/api/v1/installed-assets?serial_id=${sid}&current=true`)),
     orNull(call("GET", `/api/v1/provisionings?serial_id=${sid}`)),
     listPages<{ id: string; name: string }>(call, "/api/v1/agents").catch(() => ({ items: [] })),
-    sites ? Promise.resolve(sites) : reachableEmsSites(),
+    sites ? Promise.resolve(sites) : reachableEmsSites().catch(() => [] as string[]),
+    orNull(call("GET", `/api/v1/serials/${sid}/journey`)),
   ]);
   const inst = items<{ site_id: string; functional_location_id: string | null }>(installs)[0] ?? null;
   const prov = items<{ site_id: string; functional_location_id: string | null; ems_system_id?: string | null }>(provs)[0] ?? null;
@@ -232,6 +268,7 @@ export async function loadUnitRecord(
     simulated: attrs.simulated === true || attrs.classification === "simulated" || partBody?.part_class === "simulated",
     scenario: typeof attrs.scenario === "string" ? attrs.scenario : null,
     agents: new Map(agents.items.map((a) => [a.id, a.name])),
+    journey: readJourney(journey?.body ?? null),
   };
 }
 
@@ -294,16 +331,20 @@ export interface HistoryRow {
 }
 
 /** The serial's history as log lines, so this log tells the same story as its record's timeline. */
-export function historyLines(rows: HistoryRow[], agents: Map<string, string>): LogLine[] {
+export function historyLines(rows: HistoryRow[], agents: Map<string, string>, sites: readonly KnownSite[] = []): LogLine[] {
   return rows.map((h) => {
     const sev = /^(critical|major|minor|info)\b/i.exec(h.title)?.[1];
+    const bol = /\b([A-Z0-9]+-(?:SIM-)?BOL-[A-Z0-9-]+)\b/.exec(h.title)?.[1] ?? null;
     return {
       id: `hist:${h.kind}:${h.key_id ?? h.ref.id}:${h.at}`,
       at: h.at,
       source: "omegastar",
-      text: h.title ? h.title[0].toUpperCase() + h.title.slice(1) : h.kind.replace(/_/g, " "),
+      text: h.title ? unitHistoryTitle(h.title, sites) : h.kind.replace(/_/g, " "),
+      raw: h.title,
+      kind: h.kind,
       level: h.kind === "fault" || h.kind === "ncr" ? levelOf(sev) : "info",
       by: by(agents, h.agent_id),
+      shipment: bol,
     };
   });
 }
@@ -318,7 +359,7 @@ export async function omegastarLog(call: Call, u: UnitRecord): Promise<LogLine[]
   if (!hist) return legacyLog(call, u);
   const site = u.slot && u.site ? await orNull(call("GET", `/api/v1/faults?site_id=${encodeURIComponent(u.site.id)}&limit=200`)) : null;
   const flFaults = items<FaultRow>(site).filter((f) => f.functional_location_id === u.slot?.id && f.scenario?.startsWith("wiring"));
-  return [...historyLines(hist.items, u.agents), ...flFaults.flatMap((f) => faultLines(f, "wiring", u.agents))];
+  return [...historyLines(hist.items, u.agents, u.site ? [u.site] : []), ...flFaults.flatMap((f) => faultLines(f, "wiring", u.agents))];
 }
 
 async function legacyLog(call: Call, u: UnitRecord): Promise<LogLine[]> {
@@ -334,9 +375,9 @@ async function legacyLog(call: Call, u: UnitRecord): Promise<LogLine[]> {
   for (const a of items<{ id: string; action: string; occurred_at: string; payload: Record<string, unknown>; agent_id: string | null }>(audit)) {
     const text =
       a.action === "serial.created"
-        ? "Serial created in Omega Star"
+        ? "Created in Omega Star"
         : a.action === "serial.status_changed"
-          ? `Status set to ${String(a.payload?.status ?? "?").replace(/_/g, " ")}`
+          ? unitHistoryTitle(`Status -> ${String(a.payload?.status ?? "?")}`)
           : a.action.replace(/[._]/g, " ");
     lines.push({ id: `audit:${a.id}`, at: a.occurred_at, source: "omegastar", text, by: by(u.agents, a.agent_id) });
   }
@@ -401,12 +442,13 @@ interface FaultRow {
   agent_id: string | null;
 }
 
-const SOURCE: Record<string, string> = { ems: "EMS", robot: "A robot", human: "A person", test: "A test", sim: "A simulation" };
+const SOURCE: Record<string, string> = { ems: "the site EMS", robot: "a robot", human: "a person", test: "a test", sim: "a simulation" };
+const SEV: Record<string, string> = { critical: "Critical", major: "Major", minor: "Minor", info: "Info", warning: "Warning" };
 
 function faultLines(f: FaultRow, source: LogLine["source"], agents: Map<string, string>): LogLine[] {
   const who = SOURCE[f.source] ?? f.source;
   return [
-    { id: `fault:${f.id}`, at: f.occurred_at, source, text: `${who} raised ${f.severity}: ${f.title}`, level: levelOf(f.severity), by: by(agents, f.agent_id) },
+    { id: `fault:${f.id}`, at: f.occurred_at, source, text: `${SEV[f.severity.toLowerCase()] ?? f.severity} fault from ${who}: ${f.title}`, level: levelOf(f.severity), by: by(agents, f.agent_id) },
     ...(f.acknowledged_at ? [{ id: `fault-ack:${f.id}`, at: f.acknowledged_at, source, text: `Fault acknowledged: ${f.title}` }] : []),
     ...(f.closed_at ? [{ id: `fault-close:${f.id}`, at: f.closed_at, source, text: `Fault closed: ${f.title}` }] : []),
   ];
@@ -423,7 +465,7 @@ export async function emsLog(ems: EmsCall, t: EmsTarget): Promise<LogResult> {
       (r) => ({ r, gap: null as string | null }),
       (e: { status?: number; message?: string }) => ({
         r: null,
-        gap: e?.status === 403 ? "EMS logs: this key may not read controller logs (it lacks can_view_logs)" : `EMS logs: ${e?.message ?? "unreadable"}`,
+        gap: e?.status === 403 ? "The site EMS's own logs aren't shown: this key may not read them." : "The site EMS's own logs couldn't be read just now.",
       }),
     ),
   ]);

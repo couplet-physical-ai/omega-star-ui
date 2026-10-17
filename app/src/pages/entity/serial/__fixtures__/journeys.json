@@ -1,0 +1,513 @@
+{
+"0088": {
+"serial_id": "01a05bfb-7000-7127-b26c-16e33b99f4ad",
+"serial_no": "X04R1-P3-SIM-0088",
+"status": "tested",
+"stages": [
+{
+"key": "received",
+"label": "Raw parts received & scanned",
+"section": "manufacturing",
+"state": "done",
+"at": "2026-10-16T16:37:48.928Z",
+"detail": "6 lots received \u00b7 6 scans"
+},
+{
+"key": "subassemblies",
+"label": "Sub-assemblies built",
+"section": "manufacturing",
+"state": "done",
+"at": "2026-10-16T16:46:26.567Z",
+"detail": "3 sub-assemblies \u00b7 14 steps \u00b7 by Technician A, Technician B, Technician C"
+},
+{
+"key": "black_box",
+"label": "Black box built",
+"section": "manufacturing",
+"state": "done",
+"at": "2026-10-16T16:47:48.260Z",
+"detail": "1 black box \u00b7 5 steps \u00b7 by Technician A, Technician B"
+},
+{
+"key": "final_assembly",
+"label": "P3 final assembly + lens panels",
+"section": "manufacturing",
+"state": "current",
+"at": "2026-10-16T16:49:55.253080Z",
+"detail": "black box + 3 lens panels \u00b7 tested"
+},
+{
+"key": "shipped",
+"label": "Loaded & shipped",
+"section": "manufacturing",
+"state": "pending",
+"at": null,
+"detail": ""
+},
+{
+"key": "in_transit",
+"label": "In transit",
+"section": "deployment",
+"state": "pending",
+"at": null,
+"detail": ""
+},
+{
+"key": "in_deployment",
+"label": "In deployment",
+"section": "deployment",
+"state": "pending",
+"at": null,
+"detail": ""
+},
+{
+"key": "installed",
+"label": "Installed \u00b7 in use",
+"section": "deployment",
+"state": "pending",
+"at": null,
+"detail": ""
+},
+{
+"key": "operating",
+"label": "Operating",
+"section": "deployment",
+"state": "pending",
+"at": null,
+"detail": ""
+}
+],
+"steps": [
+{
+"step_id": "01a0604f-2baf-71a6-8b49-8e7dc37a82a5",
+"serial_no": "X04R1-P3-SIM-0088",
+"step_code": "station/ship",
+"station": "X04R1-MFG-SIM-ST-SHIP",
+"result": "pass",
+"performed_by": "Puranjay Prashanth",
+"actor": "line",
+"started_at": "2026-10-16T16:49:53.500Z",
+"occurred_at": "2026-10-16T16:51:07.237Z",
+"duration_s": 73.737,
+"skill": null,
+"tool": null,
+"crew": [
+{
+"name": "P3 transfer robots",
+"kind": "robot",
+"seconds": null,
+"started_at": null,
+"ended_at": null
+},
+{
+"name": "Outdoor loading crane",
+"kind": "equipment",
+"seconds": null,
+"started_at": null,
+"ended_at": null
+},
+{
+"name": "Outbound flatbed",
+"kind": "vehicle",
+"seconds": null,
+"started_at": null,
+"ended_at": null
+}
+]
+}
+],
+"people": [
+{
+"name": "Inbound parts truck",
+"kind": "vehicle",
+"steps": [
+"station/inbound"
+],
+"stations": [
+"X04R1-MFG-SIM-ST-INBOUND"
+],
+"serials": [
+"X04R1-P3-SIM-0088"
+],
+"first_at": "2026-10-16T16:37:25.838Z",
+"last_at": "2026-10-16T16:38:10.524Z",
+"total_s": 44.686
+},
+{
+"name": "Telescopic conveyor",
+"kind": "equipment",
+"steps": [
+"station/inbound"
+],
+"stations": [
+"X04R1-MFG-SIM-ST-INBOUND"
+],
+"serials": [
+"X04R1-P3-SIM-0088"
+],
+"first_at": "2026-10-16T16:37:25.838Z",
+"last_at": "2026-10-16T16:38:10.524Z",
+"total_s": 44.686
+},
+{
+"name": "DEXI-5 drone (RFID)",
+"kind": "robot",
+"steps": [
+"station/rfid",
+"station/putaway"
+],
+"stations": [
+"X04R1-MFG-SIM-ST-RFID",
+"X04R1-MFG-SIM-ST-PUTAWAY"
+],
+"serials": [
+"X04R1-P3-SIM-0088"
+],
+"first_at": "2026-10-16T16:38:02.066Z",
+"last_at": "2026-10-16T16:43:38.295Z",
+"total_s": 336.229
+},
+{
+"name": "Go2 dog (small/light Lower-shelf cases)",
+"kind": "robot",
+"steps": [
+"station/putaway"
+],
+"stations": [
+"X04R1-MFG-SIM-ST-PUTAWAY"
+],
+"serials": [
+"X04R1-P3-SIM-0088"
+],
+"first_at": "2026-10-16T16:38:11.466Z",
+"last_at": "2026-10-16T16:43:38.295Z",
+"total_s": 326.829
+}
+],
+"units": [
+{
+"depth": 0,
+"serial_id": "01a05bfb-7000-7127-b26c-16e33b99f4ad",
+"serial_no": "X04R1-P3-SIM-0088",
+"part_number": "X04R1-SIM-P3",
+"part_name": "P3 unit (simulated line)",
+"status": "tested",
+"role": "p3",
+"parent_serial_no": null,
+"position": null,
+"installed_at": null
+},
+{
+"depth": 1,
+"serial_id": "01a05bfb-7000-78ff-bf6c-a34216f374bc",
+"serial_no": "X04R1-P3-SIM-0088-BB",
+"part_number": "X04R1-SIM-P3-BB",
+"part_name": "Black box (P3 core module)",
+"status": "built",
+"role": "black_box",
+"parent_serial_no": "X04R1-P3-SIM-0088",
+"position": null,
+"installed_at": "2026-10-16T16:48:10.683Z"
+}
+]
+},
+"qrsim": {
+"serial_id": "01a13f12-e2d0-7596-b3b2-f68047dddffd",
+"serial_no": "P3-QRSIM-0001",
+"status": "operating",
+"stages": [
+{
+"key": "received",
+"label": "Raw parts received & scanned",
+"section": "manufacturing",
+"state": "done",
+"at": "2026-10-12T14:05:00Z",
+"detail": "3 lots received \u00b7 3 scans"
+},
+{
+"key": "subassemblies",
+"label": "Sub-assemblies built",
+"section": "manufacturing",
+"state": "done",
+"at": null,
+"detail": ""
+},
+{
+"key": "black_box",
+"label": "Black box built",
+"section": "manufacturing",
+"state": "done",
+"at": null,
+"detail": ""
+},
+{
+"key": "final_assembly",
+"label": "P3 final assembly + lens panels",
+"section": "manufacturing",
+"state": "done",
+"at": "2026-10-15T10:19:24.752694Z",
+"detail": "black box + 0 lens panels \u00b7 tested"
+},
+{
+"key": "shipped",
+"label": "Loaded & shipped",
+"section": "manufacturing",
+"state": "done",
+"at": "2026-10-15T07:30:00Z",
+"detail": "Flatbed BOL-QRS1-0001, Austin HQ to Austin Lighthouse \u00b7 BOL-QRS1-0001"
+},
+{
+"key": "in_transit",
+"label": "In transit",
+"section": "deployment",
+"state": "done",
+"at": "2026-10-15T07:30:00Z",
+"detail": "shipped; departure time not reported"
+},
+{
+"key": "in_deployment",
+"label": "In deployment",
+"section": "deployment",
+"state": "done",
+"at": null,
+"detail": ""
+},
+{
+"key": "installed",
+"label": "Installed \u00b7 in use",
+"section": "deployment",
+"state": "done",
+"at": "2026-10-15T10:19:24.877380Z",
+"detail": "at SIM-AUSTIN-NUCLEUS/P3-QR-01"
+},
+{
+"key": "operating",
+"label": "Operating",
+"section": "deployment",
+"state": "current",
+"at": "2026-10-15T12:40:26.648699Z",
+"detail": ""
+}
+],
+"steps": [],
+"people": [
+{
+"name": "p3-qr-sim",
+"kind": "person",
+"steps": [
+"build/tess-core",
+"build/pcu-stage",
+"build/harness",
+"build/black-box",
+"build/hive-lens",
+"test/eol"
+],
+"stations": [
+"ST-HIVE-1",
+"ST-EOL-1"
+],
+"serials": [
+"P3-QRSIM-0001"
+],
+"first_at": "2026-10-14T13:30:00Z",
+"last_at": "2026-10-15T06:55:00Z",
+"total_s": 39000.0
+}
+],
+"units": [
+{
+"depth": 0,
+"serial_id": "01a13f12-e2d0-7596-b3b2-f68047dddffd",
+"serial_no": "P3-QRSIM-0001",
+"part_number": "P3-QRSIM-ASSY",
+"part_name": "P3 assembly (sim)",
+"status": "operating",
+"role": "p3",
+"parent_serial_no": null,
+"position": null,
+"installed_at": null
+}
+]
+},
+"bb": {
+"serial_id": "01a05bfb-7000-78ff-bf6c-a34216f374bc",
+"serial_no": "X04R1-P3-SIM-0088-BB",
+"status": "built",
+"stages": [
+{
+"key": "received",
+"label": "Raw parts received & scanned",
+"section": "manufacturing",
+"state": "done",
+"at": "2026-10-16T16:37:48.928Z",
+"detail": "6 lots received \u00b7 6 scans"
+},
+{
+"key": "subassemblies",
+"label": "Sub-assemblies built",
+"section": "manufacturing",
+"state": "done",
+"at": "2026-10-16T16:46:26.567Z",
+"detail": "3 sub-assemblies \u00b7 14 steps \u00b7 by Technician A, Technician B, Technician C"
+},
+{
+"key": "black_box",
+"label": "Black box built",
+"section": "manufacturing",
+"state": "done",
+"at": null,
+"detail": ""
+},
+{
+"key": "final_assembly",
+"label": "P3 final assembly + lens panels",
+"section": "manufacturing",
+"state": "current",
+"at": "2026-10-16T16:47:53.361240Z",
+"detail": "black box + 0 lens panels"
+},
+{
+"key": "shipped",
+"label": "Loaded & shipped",
+"section": "manufacturing",
+"state": "pending",
+"at": null,
+"detail": ""
+},
+{
+"key": "in_transit",
+"label": "In transit",
+"section": "deployment",
+"state": "pending",
+"at": null,
+"detail": ""
+},
+{
+"key": "in_deployment",
+"label": "In deployment",
+"section": "deployment",
+"state": "pending",
+"at": null,
+"detail": ""
+},
+{
+"key": "installed",
+"label": "Installed \u00b7 in use",
+"section": "deployment",
+"state": "pending",
+"at": null,
+"detail": ""
+},
+{
+"key": "operating",
+"label": "Operating",
+"section": "deployment",
+"state": "pending",
+"at": null,
+"detail": ""
+}
+],
+"steps": [],
+"people": [
+{
+"name": "Technician C",
+"kind": "technician",
+"steps": [
+"build/sa-harness/1",
+"build/sa-harness/2",
+"build/sa-harness/3",
+"build/sa-harness/4"
+],
+"stations": [
+"X04R1-MFG-SIM-BENCH-3"
+],
+"serials": [
+"X04R1-P3-SIM-0088-SA-HARNESS"
+],
+"first_at": "2026-10-16T16:45:38.624Z",
+"last_at": "2026-10-16T16:45:47.624Z",
+"total_s": 0.0
+},
+{
+"name": "Technician B",
+"kind": "technician",
+"steps": [
+"build/sa-tess/1",
+"build/sa-tess/2",
+"build/sa-tess/3",
+"build/sa-tess/4",
+"build/sa-tess/5",
+"build/blackbox/1",
+"build/blackbox/2",
+"build/blackbox/3",
+"build/blackbox/4",
+"build/blackbox/5"
+],
+"stations": [
+"X04R1-MFG-SIM-BENCH-2",
+"X04R1-MFG-SIM-ST-BLACKBOX"
+],
+"serials": [
+"X04R1-P3-SIM-0088-SA-TESS",
+"X04R1-P3-SIM-0088-BB"
+],
+"first_at": "2026-10-16T16:45:48.224Z",
+"last_at": "2026-10-16T16:47:48.260Z",
+"total_s": 0.0
+},
+{
+"name": "Technician A",
+"kind": "technician",
+"steps": [
+"build/sa-pcu/1",
+"build/sa-pcu/2",
+"build/sa-pcu/3",
+"build/sa-pcu/4",
+"build/sa-pcu/5",
+"build/blackbox/1",
+"build/blackbox/2",
+"build/blackbox/3",
+"build/blackbox/4",
+"build/blackbox/5"
+],
+"stations": [
+"X04R1-MFG-SIM-BENCH-1",
+"X04R1-MFG-SIM-ST-BLACKBOX"
+],
+"serials": [
+"X04R1-P3-SIM-0088-SA-PCU",
+"X04R1-P3-SIM-0088-BB"
+],
+"first_at": "2026-10-16T16:46:14.567Z",
+"last_at": "2026-10-16T16:47:48.260Z",
+"total_s": 0.0
+}
+],
+"units": [
+{
+"depth": 0,
+"serial_id": "01a05bfb-7000-78ff-bf6c-a34216f374bc",
+"serial_no": "X04R1-P3-SIM-0088-BB",
+"part_number": "X04R1-SIM-P3-BB",
+"part_name": "Black box (P3 core module)",
+"status": "built",
+"role": "p3",
+"parent_serial_no": null,
+"position": null,
+"installed_at": null
+},
+{
+"depth": 1,
+"serial_id": "01a05bfb-7000-7322-abaf-1253f7035183",
+"serial_no": "X04R1-P3-SIM-0088-SA-HARNESS",
+"part_number": "X04R1-SIM-SA-HARNESS",
+"part_name": "Harness + manifold sub-assembly",
+"status": "built",
+"role": "subassembly",
+"parent_serial_no": "X04R1-P3-SIM-0088-BB",
+"position": null,
+"installed_at": "2026-10-16T16:46:16.003Z"
+}
+]
+}
+}

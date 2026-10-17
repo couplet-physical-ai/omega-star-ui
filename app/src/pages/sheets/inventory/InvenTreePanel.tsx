@@ -3,7 +3,7 @@
 
 import { ExternalLink, RotateCw } from "lucide-react";
 import { useQuery } from "../../../omega/data";
-import { fmtQty } from "../live/format";
+import { Code, quantity } from "../../../ui/human";
 
 interface ItLocation {
   location_id: number | null;
@@ -36,12 +36,12 @@ export interface PartInventree {
   inventree: ItPart | null;
 }
 
-const MATCHED: Record<string, string> = { attr: "linked on the part (attrs.inventree.part_id)", ipn: "matched by IPN = part number" };
+const MATCHED: Record<string, string> = { attr: "Linked on the part", ipn: "Matched by part number (IPN)" };
 
-function errorText(status: number, message: string): string {
-  if (status === 503) return "InvenTree isn't connected on this Omegastar server.";
-  if (status === 502) return `InvenTree didn't answer (${message}).`;
-  return message || "Couldn't reach InvenTree.";
+function errorText(status: number): string {
+  if (status === 503) return "InvenTree isn't connected to Omega Star.";
+  if (status === 502) return "InvenTree didn't answer.";
+  return "Couldn't reach InvenTree.";
 }
 
 export function InvenTreeBody({ partId, partNumber }: { partId: string; partNumber: string }) {
@@ -54,10 +54,19 @@ export function InvenTreeBody({ partId, partNumber }: { partId: string; partNumb
         <span style={{ width: "60%" }} />
       </div>
     );
-  if (q.error && !q.data) return <p className="lt-none">{errorText(q.error.status, q.error.message)}</p>;
+  if (q.error && !q.data)
+    return (
+      <p className="lt-none" title={q.error.message}>
+        {errorText(q.error.status)}
+      </p>
+    );
   const it = q.data?.inventree;
   if (!q.data?.link || !it)
-    return <p className="lt-none">No InvenTree part matches {partNumber} (by IPN, or a link in the part's attrs.inventree.part_id).</p>;
+    return (
+      <p className="lt-none" title={`No InvenTree part has the part number ${partNumber}`}>
+        Not linked to InvenTree.
+      </p>
+    );
   return <ItCard it={it} link={q.data.link} stale={q.stale} />;
 }
 
@@ -71,13 +80,16 @@ function ItCard({ it, link, stale }: { it: ItPart; link: { inventree_part_id: nu
         {stale && <RotateCw className="inv-it-spin" aria-label="Refreshing" />}
         {it.url && (
           <a className="btn ghost inv-it-open" href={it.url} target="_blank" rel="noopener noreferrer">
-            InvenTree <ExternalLink aria-hidden />
+            Open in InvenTree <ExternalLink aria-hidden />
           </a>
         )}
       </div>
       <dl className="lt-kv">
         <dt>InvenTree part</dt>
-        <dd className="mono">#{link.inventree_part_id}{it.ipn ? ` · IPN ${it.ipn}` : ""}</dd>
+        <dd>
+          <Code value={`#${link.inventree_part_id}`} noCopy explain="The part's number in InvenTree" />
+          {it.ipn ? <> · part number <Code value={it.ipn} /></> : null}
+        </dd>
         <dt>Link</dt>
         <dd>{MATCHED[link.matched_by] ?? link.matched_by}</dd>
         {it.category_path && (
@@ -86,9 +98,9 @@ function ItCard({ it, link, stale }: { it: ItPart; link: { inventree_part_id: nu
             <dd>{it.category_path}</dd>
           </>
         )}
-        <dt>In stock (InvenTree)</dt>
+        <dt>In stock there</dt>
         <dd className="num-left">
-          <b>{fmtQty(stock?.total ?? it.in_stock)}</b> {it.units ?? ""}
+          <b>{quantity(stock?.total ?? it.in_stock, it.units)}</b>
         </dd>
       </dl>
       {stock && stock.by_location.length > 0 && (
@@ -96,7 +108,7 @@ function ItCard({ it, link, stale }: { it: ItPart; link: { inventree_part_id: nu
           {stock.by_location.map((l, i) => (
             <li key={`${l.location_id ?? "none"}-${i}`}>
               <span className="grow">{l.location_path ?? "No location"}</span>
-              <span className="num">{fmtQty(l.quantity)}</span>
+              <span className="num">{quantity(l.quantity, it.units)}</span>
             </li>
           ))}
         </ul>
@@ -105,7 +117,7 @@ function ItCard({ it, link, stale }: { it: ItPart; link: { inventree_part_id: nu
       {(it.suppliers?.length ?? 0) > 0 && (
         <p className="lt-none">Suppliers: {it.suppliers!.map((s) => [s.supplier, s.sku].filter(Boolean).join(" ")).join(" · ")}</p>
       )}
-      <p className="lt-none inv-it-note">InvenTree's numbers, read live. They sit beside Omegastar's stock above; neither changes the other.</p>
+      <p className="lt-none inv-it-note">Read live from InvenTree. Separate from Omega Star's numbers above; neither changes the other.</p>
     </div>
   );
 }

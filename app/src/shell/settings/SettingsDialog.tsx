@@ -142,7 +142,7 @@ export function SettingsDialog({ onClose, initial }: { onClose(): void; initial?
           <header className="settings-page-head">
             <div>
               <h2>{shown?.title}</h2>
-              {shown?.blurb && <p className="muted">{shown.blurb}</p>}
+              {shown?.lede && <p className="muted">{shown.lede}</p>}
             </div>
             <button type="button" className="btn icon ghost" title="Close (Esc)" aria-label="Close Settings" onClick={onClose}>
               <X />

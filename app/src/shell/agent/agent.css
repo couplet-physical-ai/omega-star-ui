@@ -270,3 +270,20 @@ button.ag-activity-head:hover { color: var(--ink); }
 .ag-check { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .ag-set textarea.field { height: auto; min-height: 64px; padding: 8px 10px; resize: vertical; font-family: var(--mono); font-size: 12px; flex: 1; }
 .ag-set .num-field { width: 110px; flex: none; }
+
+/* Settings' on/off rows: words on the left, the switch on the right (as in Passwords). */
+.row.ag-toggle > .ag-toggle-label { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 560px; cursor: default; font-size: var(--fs); }
+.ag-toggle .ag-toggle-label > span:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--ink); }
+.ag-toggle-hint { color: var(--ink-2); font-size: var(--fs-sm); }
+
+/* "Check again": the accent darkened so its words read at ≥ 4.5:1 (white on the coral didn't). */
+.ag-pill-btn.primary { background: color-mix(in srgb, var(--accent) 72%, #000); color: #fff; }
+.ag-link { margin-top: 8px; border: 0; background: none; padding: 0; color: var(--ink-2); font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ag-link:hover { color: var(--ink); }
+.dialog .row .field.num-field { flex: 0 0 auto; width: 12ch; } /* a number is a few digits wide */
+
+/* The OS "reduce motion" setting: still words and a steady dot (Settings › Reduce motion already does). */
+@media (prefers-reduced-motion: reduce) {
+  .ag-shimmer { animation: none; color: var(--ink-2); background: none; -webkit-background-clip: border-box; background-clip: border-box; }
+  .dc-dot.breathing { animation: none; opacity: 0.6; }
+}

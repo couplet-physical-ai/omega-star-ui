@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { OsError, mirror, setDataBackend, type OsMirror } from "../data";
 import { fakeData, signedInStatus, type FakeData } from "../data/fake";
 import {
-  dueBucket, dueLabel, groupByDue, itemOf, lastGroup, linksFor, linkEntityKey, rememberGroup, siteMemberKeys, stateBadge, tuesdayMode,
+  dueBucket, dueLabel, dueWords, groupByDue, lateWords, itemOf, lastGroup, linksFor, linkEntityKey, rememberGroup, siteMemberKeys, stateBadge, tuesdayMode,
   useTuesdayActions, useTuesdayLinks, useTuesdayStatus, type TuesdayLinkRow, type TuesdayStatus,
 } from ".";
 
@@ -68,6 +68,17 @@ describe("due dates", () => {
     const g = groupByDue([{ end_date: null, status: null, title: "b" }, { end_date: "2026-10-01", status: null, title: "a" }], today);
     expect(g.map((x) => x.bucket)).toEqual(["overdue", "none"]);
     expect(dueLabel("2026-10-15", today)).toBe("Today");
+    expect(dueLabel(null, today)).toBe("No due date");
+  });
+
+  it("sorts overdue most recently due first and says how late in words", () => {
+    const g = groupByDue([{ end_date: "2026-07-06", status: null, title: "old" }, { end_date: "2026-10-12", status: null, title: "new" }], today);
+    expect(g[0].items.map((i) => i.title)).toEqual(["new", "old"]);
+    expect(dueWords({ end_date: "2026-07-06", status: "in_progress" }, today)).toEqual({ text: "Jul 6 · 3 months late", late: true });
+    expect(dueWords({ end_date: "2026-10-14", status: null }, today)).toEqual({ text: "Yesterday · 1 day late", late: true });
+    expect(dueWords({ end_date: "2026-10-01", status: "done" }, today)).toEqual({ text: "Oct 1", late: false });
+    expect(dueWords({ end_date: null, status: null }, today)).toEqual({ text: "No due date", late: false });
+    expect([lateWords(1), lateWords(13), lateWords(20), lateWords(100)]).toEqual(["1 day late", "13 days late", "20 days late", "3 months late"]);
   });
 
   it("remembers the last board group per user", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Site } from "../commission/contract";
 import {
+  ago,
   attention,
   classify,
   FEEDS,
@@ -10,12 +11,19 @@ import {
   lifecycleSentence,
   loadAudit,
   loadGlance,
+  needsSentence,
   simLine,
+  simShare,
   stageCounts,
+  STAGES,
   units,
+  unreachableLinks,
+  writerName,
   type AuditRow,
   type Call,
   type GlanceSnapshot,
+  type GlanceUnits,
+  type Unit,
 } from "./data";
 import { CAPTURE_NOW, fakeCall } from "./__tests__/fakeOmegastar";
 import fixture from "./__tests__/fixtures/omegastar-local.json";
@@ -75,6 +83,7 @@ describe("feed stats", () => {
         { id: "m", name: "is-manufacturing-sim" },
         { id: "d", name: "dodo-sim" },
         { id: "t", name: "exodyne-e2e" },
+        { id: "h", name: "heartbeat-dodo-sim-2" },
       ],
       sites: [],
       audit: {
@@ -84,6 +93,8 @@ describe("feed stats", () => {
           row("d", "scan.recorded", {}, 90),
           row("t", "part.created", {}, 5),
           row(null, "part.updated", {}, 5),
+          row("h", "machine.heartbeat", {}, 3),
+          row("h", "machine.heartbeat", {}, 4),
         ],
         truncated: false,
       },
@@ -95,15 +106,33 @@ describe("feed stats", () => {
     const d = f.rows.find((r) => r.id === "dodo")!;
     expect([d.lastHour, d.health]).toEqual([0, "idle"]);
     expect(f.rows.find((r) => r.id === "ems")!.health).toBe("quiet");
+    // Writers in no workstream, in words.
     expect(f.others).toEqual([
+      { name: "Sim computer check-ins", lastHour: 2 },
       { name: "exodyne-e2e", lastHour: 1 },
-      { name: "people", lastHour: 1 },
+      { name: "People", lastHour: 1 },
     ]);
     expect([health(now - 14 * 60_000, now), health(now - 16 * 60_000, now), health(now - 3 * 3_600_000, now), health(null, now)]).toEqual([
       "active",
       "idle",
       "quiet",
       "quiet",
+    ]);
+  });
+
+  it("names writers in words and says when, in the kit's style", () => {
+    expect(writerName("heartbeat-dodo-sim-3")).toBe("Sim computer check-ins");
+    expect(writerName("Omega Star (EXOMAC-FA)#3b39052a")).toBe("Omega Star apps"); // no host names (R1 #33)
+    expect(writerName("people")).toBe("People");
+    expect(writerName("orb-studio#0a1b2c3d")).toBe("orb-studio");
+    expect(writerName("exodyne-e2e")).toBe("exodyne-e2e");
+    const now = CAPTURE_NOW;
+    expect([ago(null, now), ago(now - 20_000, now), ago(now - 5 * 60_000, now), ago(now - 3 * 3_600_000, now), ago(now - 2 * 86_400_000, now)]).toEqual([
+      "—",
+      "just now",
+      "5 min ago",
+      "3 h ago",
+      "2 d ago",
     ]);
   });
 
@@ -149,7 +178,7 @@ describe("the P3 lifecycle", () => {
     ],
   };
 
-  it("puts each unit on the serial page's rail, derived as the serial page derives it", () => {
+  it("puts each unit on the rail the way omega/fleet splits installed units (Install / Commission / Operate)", () => {
     const us = units(base);
     expect(Object.fromEntries(us.map((u) => [u.serial, u.stage]))).toEqual({
       A: "procure",
@@ -158,18 +187,72 @@ describe("the P3 lifecycle", () => {
       D: "ship",
       E: "commission",
       F: "operate",
-      G: "deploy",
+      G: null,
       H: null,
     });
-    expect(stageCounts(us)).toEqual({ procure: 1, build: 2, ship: 1, deploy: 1, commission: 1, operate: 1 });
+    expect(stageCounts(us)).toEqual({ procure: 1, build: 2, ship: 1, deploy: 0, commission: 1, operate: 1 });
     expect(us.find((u) => u.serial === "E")!.site?.code).toBe("SITE-A");
     expect(us.filter((u) => u.simulated).map((u) => u.serial)).toEqual(["A", "B", "C", "D", "E", "F"]);
+    // The Overview's definitions (omega/fleet): installed = an open install, online = Operate.
+    const f = us.find((u) => u.serial === "F")!;
+    expect([f.installed, f.commissioned, f.online]).toEqual([true, true, true]);
+    const e = us.find((u) => u.serial === "E")!;
+    expect([e.installed, e.commissioned, e.online]).toEqual([true, false, false]);
+    // Marked installed with no install record: off the rail, a data check, never "on site".
+    const g = us.find((u) => u.serial === "G")!;
+    expect([g.installed, g.unplaced]).toEqual([false, true]);
+    expect(us.filter((u) => u.unplaced).map((u) => u.serial)).toEqual(["G"]);
   });
 
-  it("says it in one sentence, leaving out empty stages", () => {
-    expect(lifecycleSentence(units(base))).toBe("7 P3 units tracked: 1 planned, 2 in build, 1 shipping, 1 installed, 1 commissioning and 1 operating.");
-    expect(lifecycleSentence(units({ ...base, serials: base.serials.slice(0, 2) }))).toBe("2 P3 units tracked: 1 planned and 1 in build.");
-    expect(lifecycleSentence([])).toBe("No P3 units in Omegastar yet.");
+  it("splits installed units like the Overview: nothing started → Install, commissioned but not online → Commission", () => {
+    const us = units({
+      ...base,
+      serials: [
+        { id: "i", serial_no: "I", part_id: "p", status: "installed" },
+        { id: "j", serial_no: "J", part_id: "p", status: "installed" },
+        { id: "k", serial_no: "K", part_id: "p", status: "in_deployment" },
+      ],
+      commissionings: [{ id: "cj", serial_id: "j", site_id: "s1", ems_link_id: null, status: "complete", checklist: [{ code: "EMS-ONLINE", status: "na" }] }],
+      emsLinks: [],
+      installs: [
+        { id: "ii", serial_id: "i", site_id: "s1", valid_to: null },
+        { id: "ij", serial_id: "j", site_id: "s1", valid_to: null },
+      ],
+    });
+    expect(us.map((u) => [u.serial, u.stage, u.unplaced])).toEqual([
+      ["I", "deploy", false],
+      ["J", "commission", false],
+      ["K", null, true],
+    ]);
+    expect(attention({ faults: [], connections: [], sites: base.sites }, us, CAPTURE_NOW)[0]).toMatchObject({
+      text: "1 installed unit isn't commissioned yet",
+      detail: "1 more is commissioned but not online in a site EMS",
+    });
+    expect(lifecycleSentence(us)).toBe("3 P3 units: 2 installed (none online yet) and 1 with no install recorded.");
+  });
+
+  it("names units as people say them, and marks a minted sim serial simulated even on an unflagged part", () => {
+    const us = units({
+      ...base,
+      parts: [{ id: "q", part_number: "P3-UNIT", name: "P3" }],
+      serials: [
+        { id: "x", serial_no: "X04R1-P3-SIM-0094", part_id: "q", status: "in_build" },
+        { id: "y", serial_no: "SN-REAL-7", part_id: "q", status: "in_build" },
+      ],
+    });
+    expect(us.map((u) => [u.name, u.simulated])).toEqual([
+      ["P3 #0094", true],
+      ["SN-REAL-7", false],
+    ]);
+  });
+
+  it("says it in one sentence, in the Overview's words, leaving out empty stages", () => {
+    expect(lifecycleSentence(units(base))).toBe("7 P3 units: 1 planned, 2 in build, 1 on the road, 2 installed (1 online) and 1 with no install recorded.");
+    expect(lifecycleSentence(units({ ...base, serials: base.serials.slice(0, 2) }))).toBe("2 P3 units: 1 planned and 1 in build.");
+    expect(lifecycleSentence([])).toBe("No P3 units in Omega Star yet.");
+    expect(STAGES.find((st) => st.id === "deploy")!.hint).toBe("installed, not commissioned yet");
+    expect(STAGES.find((st) => st.id === "commission")!.hint).toBe("commissioned or under way, not online yet");
+    expect([needsSentence(0), needsSentence(1), needsSentence(3)]).toEqual(["Nothing needs anyone right now.", "1 thing needs someone.", "3 things need someone."]);
   });
 });
 
@@ -205,28 +288,72 @@ describe("needs attention and the simulated line", () => {
         { id: "e", site_id: "s2", cable_part_id: "p", status: "planned", scenario: "x" },
       ],
     };
-    const us = [{ id: "u", serial: "U", status: "installed", stage: "deploy" as const, site: null, simulated: true }];
+    const unit = (id: string, patch: Partial<Unit>): Unit => ({
+      id, serial: id, name: id, status: "installed", stage: "deploy", site: null, simulated: true, scenario: null, online: false, commissioned: false, installed: true, unplaced: false, ...patch,
+    });
+    const us = [
+      unit("u1", {}),
+      unit("u2", {}),
+      unit("u3", { commissioned: true, stage: "commission" }),
+      unit("u4", { stage: "commission" }),
+      unit("u5", { stage: "operate", commissioned: true, online: true }),
+      unit("u6", { installed: false, stage: "build", status: "in_build" }),
+    ];
     const a = attention(s, us, CAPTURE_NOW);
     expect(a.map((x) => x.text)).toEqual([
-      "2 open faults",
-      "1 unit installed but not commissioned",
+      "2 open faults at SITE-A",
+      "2 installed units aren't commissioned yet",
       "1 cable run waiting on electrical design for a cable spec",
     ]);
-    expect(a[0].detail).toBe("Newest: Lens soiling at SITE-A, 2 min ago");
-    expect(a.map((x) => x.page)).toEqual(["ops.board", "deploy.sites", "deploy.connections"]);
+    expect(a[0].detail).toBe("newest: Lens soiling (2 min ago)");
+    expect(a[1].detail).toBe("2 more are commissioned or being commissioned but not online in a site EMS");
+    expect(a.map((x) => [x.page, x.action])).toEqual([
+      ["ops.board", "Review faults"],
+      ["deploy.commission", "Commission them"],
+      ["deploy.connections", "See the runs"],
+    ]);
+    // Faults at two sites: the newest says where.
+    const two = attention({ ...s, sites: [...s.sites, site("s2", "SITE-B")], faults: [s.faults[0], { ...s.faults[1], site_id: "s2" }] }, [], CAPTURE_NOW);
+    expect([two[0].text, two[0].detail]).toEqual(["2 open faults", "newest: Lens soiling at SITE-B (2 min ago)"]);
     expect(attention({ ...s, faults: [], connections: [] }, [], CAPTURE_NOW)).toEqual([]);
+    expect(attention({ ...s, faults: [], connections: [] }, [unit("u3", { commissioned: true, stage: "commission" })], CAPTURE_NOW)[0]).toMatchObject({ text: expect.stringMatching(/^1 unit commissioned but not /), action: "Open Commission" });
     expect(attention({ ...s, connectionsTruncated: true }, [], CAPTURE_NOW)[1].text).toBe("1+ cable run waiting on electrical design for a cable spec");
-    expect(simLine(s, us)).toBe("Mostly simulated: 1 of 1 units are simulated parts (scenarios: dodo-sim/X04R1, x).");
-    expect(simLine({ faults: [s.faults[1]], connections: [s.connections[0]] }, us)).toBe("All data on this page is simulated (scenarios: dodo-sim/X04R1, x).");
+  });
+
+  it("says once how much is simulated, naming the simulations in words", () => {
+    const s = { faults: [], connections: [{ id: "c", site_id: "s1", cable_part_id: null, status: "planned", scenario: "wiring-bench/X04R1" }] };
+    const base = { id: "u", serial: "u", name: "u", status: "in_build", stage: "build" as const, site: null, online: false, commissioned: false, installed: false, unplaced: false };
+    const us: Unit[] = [{ ...base, simulated: true, scenario: null }, { ...base, id: "r", simulated: false, scenario: null }];
+    expect(simShare(us, s)).toMatchObject({ sim: 1, total: 2 });
+    expect(simShare(us, s).sources).toEqual(["Wiring bench"]);
+    expect(simShare(us, { faults: [], connections: [{ ...s.connections[0], scenario: "dodo-sim/X04R1" }] }).sources).toEqual(["Dodo warehouse simulation"]);
+    expect(simLine(s, us)).toBe("1 of 2 units come from simulation runs (Wiring bench); 1 is real.");
+    expect(simLine({ faults: [], connections: [] }, [us[0]])).toBe("All 1 unit come from simulation runs.");
+    expect(simLine({ faults: [], connections: [] }, [us[1]])).toBeNull();
+    expect(simLine(s, [])).toMatch(/^The faults and cable runs here come from simulation runs/);
+  });
+
+  it("names the site EMSs it can't reach", () => {
+    const sites = [{ ...site("s1", "SITE-SIM-MIDEAST-01"), name: "Middle East deployment site", ems_site_id: "site-mideast" }];
+    const links = [
+      { id: "1", serial_id: "a", active: true, ems_site_id: "site-mideast" },
+      { id: "2", serial_id: "b", active: true, ems_site_id: "site-mideast" },
+      { id: "3", serial_id: "c", active: true, ems_site_id: "site-here" },
+      { id: "4", serial_id: "d", active: false, ems_site_id: "site-mideast" },
+    ];
+    expect(unreachableLinks(links, ["site-here"], sites)).toEqual([{ site: "site-mideast", name: "Middle East deployment site EMS", units: 2 }]);
   });
 });
 
 describe("loadGlance over a fake Omegastar (a devbox capture), end to end", () => {
   it("loads and sums up without errors", async () => {
-    const snap: GlanceSnapshot = await loadGlance(fakeCall, CAPTURE_NOW);
+    let early: GlanceUnits | null = null;
+    const snap: GlanceSnapshot = await loadGlance(fakeCall, CAPTURE_NOW, (u) => (early = u));
+    // The rail can be drawn from the units before the audit log is read.
+    expect(early!.serials).toBe(snap.serials);
     const us = units(snap);
     expect(us.length).toBe(fixture.serials.length);
-    expect(lifecycleSentence(us)).toMatch(/^\d+ P3 units tracked: /);
+    expect(lifecycleSentence(us)).toMatch(/^\d+ P3 units: /);
     const f = feedStats(snap, CAPTURE_NOW);
     expect(f.rows.find((r) => r.id === "manufacturing")!.health).toBe("active");
     expect(f.rows.reduce((n, r) => n + r.lastHour, 0)).toBeGreaterThan(100);
@@ -251,7 +378,45 @@ describe("loadGlance over a fake Omegastar (a devbox capture), end to end", () =
     const snap = await loadGlance(call, CAPTURE_NOW);
     expect(snap.parts.map((p) => p.id)).toEqual(["a"]);
     expect(serialsAsked).toEqual(["a"]);
-    expect(lifecycleSentence(units(snap))).toBe("1 P3 unit tracked: 1 planned.");
+    expect(lifecycleSentence(units(snap))).toBe("1 P3 unit: 1 planned.");
+  });
+
+  it("also reads the installed units whose part isn't flagged P3, so it counts what the Overview counts", async () => {
+    const parts = [
+      { id: "a", part_number: "X04R1-SIM-P3", name: "P3", attrs: { unit_kind: "p3" } },
+      { id: "old", part_number: "LIVE-SIM-P3", name: "P3 (older run)", attrs: {} },
+    ];
+    const asked: string[] = [];
+    const ok = (body: unknown) => ({ status: 200, body, contentType: "application/json", ms: 0 });
+    const call: Call = async (_m, path) => {
+      const [p, q = ""] = path.split("?");
+      asked.push(p);
+      if (p === "/api/v1/audit/head") return ok({ seq: 0 });
+      if (p === "/api/v1/serials/s2") return ok({ id: "s2", serial_no: "LIVE-P3-SIM-0002", part_id: "old", status: "installed" });
+      if (p === "/api/v1/serials/gone") throw new Error("404");
+      const items =
+        p === "/api/v1/parts"
+          ? parts
+          : p === "/api/v1/serials" && new URLSearchParams(q).get("part_id") === "a"
+            ? [{ id: "s1", serial_no: "X04R1-P3-SIM-0001", part_id: "a", status: "installed" }]
+            : p === "/api/v1/installed-assets"
+              ? [
+                  { id: "i1", serial_id: "s1", site_id: "x", valid_to: null },
+                  { id: "i2", serial_id: "s2", site_id: "x", valid_to: null },
+                  { id: "i3", serial_id: "gone", site_id: "x", valid_to: null },
+                  { id: "i4", serial_id: "s9", site_id: "x", valid_to: "2026-01-01T00:00:00Z" },
+                ]
+              : [];
+      return ok({ items, next_cursor: null });
+    };
+    const snap = await loadGlance(call, CAPTURE_NOW);
+    expect(snap.serials.map((x) => x.id)).toEqual(["s1", "s2"]);
+    expect(snap.parts.map((x) => x.id)).toEqual(["a", "old"]);
+    expect(asked).not.toContain("/api/v1/serials/s9");
+    expect(units(snap).map((u) => [u.name, u.installed])).toEqual([
+      ["P3 #0001", true],
+      ["P3 #0002", true],
+    ]);
   });
 });
 

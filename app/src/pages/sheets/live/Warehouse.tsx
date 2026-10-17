@@ -1,25 +1,28 @@
-// The read-only "InvenTree (warehouse)" group a part line shows in Procurement: InvenTree's on
-// hand, its suppliers (supplier · SKU · MPN) and a link, shown beside Omegastar's records.
+// Warehouse stock beside Omega Star's records, in words (PO-13): "Warehouse stock: 14 on hand ·
+// Acme LO-1 +1 ↗", "Not stocked in the warehouse" once when no part is. The warehouse is InvenTree;
+// the page names it only on the link that opens it.
 
+import { useEffect, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { useOsStatus } from "../../../omega/data";
 import { fmtQty } from "./format";
 import type { Column } from "./DataTable";
-import { useWarehouse, type ItSupplier, type PartRef, type Warehouse } from "./inventree";
+import { peekWarehouse, refKey, useWarehouse, warehouseOf, type ItSupplier, type PartRef, type Warehouse } from "./inventree";
 import "./Warehouse.css";
 
-export const WAREHOUSE_GROUP = "InvenTree (warehouse)";
+export const WAREHOUSE_GROUP = "Warehouse stock";
 
 const supplierText = (s: ItSupplier) => [s.supplier, s.sku, s.mpn].filter(Boolean).join(" · ");
 
 const QUIET_TITLE: Record<Exclude<Warehouse["kind"], "ok">, string> = {
-  none: "Not in InvenTree",
-  "signed-out": "Sign in to Omegastar to see InvenTree",
-  unavailable: "InvenTree unavailable",
+  none: "Not stocked in the warehouse",
+  "signed-out": "Sign in to see warehouse stock",
+  unavailable: "Warehouse stock unavailable right now",
 };
 
 /** A cell with no number: one muted dash, the reason on hover (the rows stay quiet). */
 function Quiet({ w }: { w: Warehouse | null }) {
-  if (!w) return <span className="it-wh-skel" aria-label="Loading InvenTree" />;
+  if (!w) return <span className="it-wh-skel" aria-label="Loading warehouse stock" />;
   if (w.kind === "ok") return null;
   const title = w.kind === "unavailable" ? w.why : QUIET_TITLE[w.kind];
   return (
@@ -29,17 +32,11 @@ function Quiet({ w }: { w: Warehouse | null }) {
   );
 }
 
-/** The panel line spells the reason out once. */
-function QuietLine({ w }: { w: Warehouse | null }) {
-  if (!w || w.kind === "ok" || w.kind === "signed-out") return <Quiet w={w} />;
-  return <span className="muted it-wh-quiet">{QUIET_TITLE[w.kind]}</span>;
-}
-
 export function WarehouseQty({ part }: { part: PartRef | null }) {
   const w = useWarehouse(part);
   if (w?.kind !== "ok") return <Quiet w={w} />;
   return (
-    <span title={w.truncated ? "InvenTree has more stock items than this total reads" : "On hand in InvenTree"}>
+    <span title={w.truncated ? "The warehouse has more stock items than this total reads" : "On hand in the warehouse"}>
       {w.total === null ? "—" : fmtQty(w.total)}
       {w.units && <span className="it-wh-uom">{w.units}</span>}
     </span>
@@ -78,32 +75,73 @@ export function warehouseColumns<R>(refOf: (r: R) => PartRef | null): Column<R>[
   ];
 }
 
-/** One line item's group as a compact line (the Purchase orders panel). */
-export function WarehouseLine({ part }: { part: PartRef }) {
-  const w = useWarehouse(part);
+const qty = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const shortSupplier = (s: ItSupplier) => [s.supplier, s.sku].filter(Boolean).join(" ");
+
+/** Each ref's warehouse view (null while loading), looked up together; `signedOut` when nothing can be asked. */
+export function useWarehouses(refs: readonly PartRef[]): { views: Map<string, Warehouse | null>; signedOut: boolean } {
+  const signedIn = useOsStatus().signedIn;
+  const keys = refs.map(refKey).join("|");
+  const [views, setViews] = useState(() => new Map(refs.map((r) => [refKey(r), peekWarehouse(r)])));
+  useEffect(() => {
+    if (!signedIn) return;
+    let alive = true;
+    setViews(new Map(refs.map((r) => [refKey(r), peekWarehouse(r)])));
+    for (const r of refs)
+      void warehouseOf(r).then((w) => {
+        if (alive) setViews((m) => new Map(m).set(refKey(r), w));
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys, signedIn]);
+  return useMemo(() => ({ views, signedOut: !signedIn }), [views, signedIn]);
+}
+
+/** Every looked-up part is unknown to the warehouse: say it once, above the lines. */
+export const noneStocked = (views: Map<string, Warehouse | null>) => views.size > 0 && [...views.values()].every((w) => w?.kind === "none");
+
+/**
+ * One part's warehouse stock as a line: "Warehouse stock: 14 on hand · Acme LO-1 +1 ↗". Nothing
+ * while signed out, or when `quietNone` and the caller already said no part is stocked.
+ */
+export function StockLine({ part, w, quietNone }: { part: PartRef; w: Warehouse | null; quietNone?: boolean }) {
+  const label = `Warehouse stock for ${part.partNumber}`;
+  if (!w) return <div className="wh-stock loading" aria-label={label} aria-busy="true" />;
+  if (w.kind === "signed-out" || (w.kind === "none" && quietNone)) return null;
+  if (w.kind !== "ok")
+    return (
+      <div className="wh-stock muted" aria-label={label} title={w.kind === "unavailable" ? w.why : undefined}>
+        {QUIET_TITLE[w.kind]}
+      </div>
+    );
+  const sup = w.suppliers.map(shortSupplier).filter(Boolean);
   return (
-    <div className="it-wh-line" aria-label={`${WAREHOUSE_GROUP} for ${part.partNumber}`}>
-      <span className="it-wh-tag">{WAREHOUSE_GROUP}</span>
-      {w?.kind === "ok" ? (
-        <>
-          <span>
-            <b>
-              <WarehouseQty part={part} />
-            </b>{" "}
-            on hand
-          </span>
-          <span className="it-wh-sup">
-            <WarehouseSuppliers part={part} />
-          </span>
-          {w.url && (
-            <a className="it-wh-link" href={w.url} target="_blank" rel="noopener noreferrer">
-              Open in InvenTree <ExternalLink aria-hidden />
-            </a>
-          )}
-        </>
-      ) : (
-        <QuietLine w={w} />
+    <div className="wh-stock" aria-label={label}>
+      <span>
+        Warehouse stock:{" "}
+        <b title={w.truncated ? "The warehouse has more stock items than this total reads" : undefined}>
+          {w.total === null ? "unknown" : `${qty.format(w.total)}${w.units && !/^(ea|each|pcs?)$/i.test(w.units) ? ` ${w.units}` : ""}`}
+        </b>{" "}
+        on hand
+      </span>
+      {sup.length > 0 && (
+        <span className="muted wh-stock-sup" title={w.suppliers.map(supplierText).join("\n")}>
+          {sup[0]}
+          {sup.length > 1 ? ` +${sup.length - 1}` : ""}
+        </span>
+      )}
+      {w.url && (
+        <a className="wh-stock-link" href={w.url} target="_blank" rel="noopener noreferrer" aria-label="Open in InvenTree" title={`Open in InvenTree (part #${w.id})`} onClick={(e) => e.stopPropagation()}>
+          <ExternalLink aria-hidden />
+        </a>
       )}
     </div>
   );
+}
+
+/** One part's stock line, looked up on its own (a panel with a single part). */
+export function WarehouseLine({ part }: { part: PartRef }) {
+  return <StockLine part={part} w={useWarehouse(part)} />;
 }

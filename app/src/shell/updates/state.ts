@@ -3,7 +3,7 @@
 // Copper's UpdatePill.swift, adapted: everything is read off Rust's UpdateStatus; nothing here
 // checks, downloads or relaunches on its own, and the relaunch is always its own click. With the
 // signed feed Rust downloads quietly, so the pill only appears once there is something to click:
-// Relaunch to Update (or Retry Update when the download failed). Homebrew's path (macOS, signed
+// Restart to update (or Retry update when the download failed). Homebrew's path (macOS, signed
 // out) still offers Update Omega Star first, since brew installs on the click. A development
 // build (CI or local, not release.yml) never shows the pill: it is never offered anything on its
 // own, only Install release anyway in Settings › Updates (after which the pill walks as usual).
@@ -58,27 +58,46 @@ export function cueTitle(c: UpdateCue, compact = false): string {
       return pct ? `Updating… ${pct}` : "Updating…";
     }
     case "ready":
-      return "Relaunch to Update";
+      return "Restart to update";
     case "installing":
       return "Restarting…";
     case "failed":
-      return "Retry Update";
+      return compact ? "Update failed" : "Update failed · Retry";
   }
 }
 
-/** The tooltip: the version, and the sentence behind a failure. */
+/** Why an update failed, in a sentence; the raw text stays in the log and the tooltip's details. */
+export function failReason(why: string): string {
+  const w = why.toLowerCase();
+  if (/401|403|token|unauthori[sz]ed|forbidden|credential|github access|auth/.test(w)) return "GitHub didn't accept your sign-in.";
+  if (/signature|checksum|sha-?256|verif/.test(w)) return "The download didn't pass its safety check.";
+  if (/dismiss|cancel|denied by user|user canceled/.test(w)) return "The install was cancelled.";
+  if (/disk|space left|no space|permission denied|read-only/.test(w)) return "It couldn't be saved on this computer.";
+  if (/network|offline|timed? ?out|dns|connect|unreachable|502|503|504|fetch/.test(w)) return "Couldn't reach the update server.";
+  return "Something went wrong.";
+}
+
+/** The failure in one plain line: "Couldn't download 0.3.7. GitHub didn't accept your sign-in." */
+export function failLine(c: Extract<UpdateCue, { kind: "failed" }>): string {
+  return `${c.swap ? "Couldn't restart into" : "Couldn't download"} ${c.version}. ${failReason(c.why)}`;
+}
+
+/** "you have 0.3.6", or "you have a test build" for a development build. */
+const youHave = (current: string) => (!current || current === "dev" || /-dev|\+/.test(current) ? "you have a test build" : `you have ${current}`);
+
+/** The tooltip: the version, and what the click does. */
 export function cueHelp(c: UpdateCue, current: string): string {
   switch (c.kind) {
     case "available":
-      return `Omega Star ${c.version} is available (you have ${current}) — click to install it with Homebrew. It won't restart until you say so.`;
+      return `${c.version} is ready to install (${youHave(current)}). Nothing restarts until you say so.`;
     case "downloading":
-      return `Installing Omega Star ${c.version} with Homebrew${c.progress == null ? "" : ` — ${Math.floor(c.progress * 100)}%`}`;
+      return `Installing Omega Star ${c.version}${c.progress == null ? "" : ` — ${Math.floor(c.progress * 100)}%`}`;
     case "ready":
-      return `Omega Star ${c.version} is ready. Relaunch to Update quits this one and opens the new one — a few seconds; your tabs come back.`;
+      return `Omega Star ${c.version} is ready. Restart to update quits this one and opens the new one — a few seconds; your tabs come back.`;
     case "installing":
       return `Restarting into Omega Star ${c.version}…`;
     case "failed":
-      return `Couldn't update to Omega Star ${c.version}: ${c.why} Click to try again.`;
+      return `${failLine(c)} Click for options.`;
   }
 }
 
@@ -138,7 +157,7 @@ interface PillState {
   status: UpdateStatus | null;
   /** Forced for screenshots; clicks on it are rehearsed. */
   forced: UpdateCue | null;
-  /** Remind Me Later in a browser (on the desktop Rust keeps it, so every window agrees). */
+  /** Remind me later in a browser (on the desktop Rust keeps it, so every window agrees). */
   webSnoozed: string | null;
   /** First appearances already played (the entrance runs once per version and step). */
   introduced: Set<string>;
@@ -204,7 +223,7 @@ export function force(cue: UpdateCue | null) {
   set({ forced: cue });
 }
 
-/** The cue, before Remind Me Later. */
+/** The cue, before Remind me later. */
 export const currentCue = (): UpdateCue | null => state.forced ?? cueOf(state.status);
 
 /** What is on screen: the cue, unless it was put off for this version. */
@@ -247,7 +266,7 @@ function rehearse(c: UpdateCue) {
   }
 }
 
-/** Remind Me Later: hidden for this version until the next launch (a newer version brings it back). */
+/** Remind me later: hidden for this version until the next launch (a newer version brings it back). */
 export function later() {
   const c = currentCue();
   if (!c) return;

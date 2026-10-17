@@ -93,7 +93,7 @@ export const STATUS_LABEL: Record<TuesdayStatusValue, string> = {
 export const STATUSES = Object.keys(STATUS_LABEL) as TuesdayStatusValue[];
 
 const STATUS_TONE: Record<string, string> = { in_progress: "warn", blocked: "bad", done: "ok" };
-export const statusLabel = (s: string | null | undefined) => (s ? (STATUS_LABEL[s as TuesdayStatusValue] ?? s.replace(/_/g, " ")) : "No status");
+export const statusLabel = (s: string | null | undefined) => (s ? (STATUS_LABEL[s as TuesdayStatusValue] ?? s.replace(/_/g, " ")) : "Not set");
 export const statusTone = (s: string | null | undefined) => STATUS_TONE[s ?? ""] ?? "";
 
 const STATE_LABEL: Record<string, string> = { deleted: "Deleted in Tuesday", merged: "Merged", hidden: "Hidden" };

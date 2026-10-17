@@ -70,6 +70,7 @@
 :root[data-chrome="galactic"][data-glass="on"] .shell { --gal-a: var(--glass-a, 60%); background-color: var(--side-bg); }
 :root[data-chrome="galactic"] .sidebar,
 :root[data-chrome="galactic"] .topbar,
+:root[data-chrome="galactic"] .narrow-bar,
 :root[data-chrome="galactic"] .drag-strip {
   color-scheme: dark;
   --ink: #f4f4f6;
@@ -157,3 +158,7 @@
    and pages don't eat the pointer (iframes would). */
 html.is-resizing, html.is-resizing * { cursor: col-resize !important; user-select: none !important; }
 html.is-resizing iframe, .stage.is-dragging iframe { pointer-events: none; }
+
+/* Narrow windows: the stage takes the full width under the narrow bar. */
+.shell.is-narrow .stage-row { padding: 0; }
+.shell.is-narrow .stage-wrap { border-radius: 0; }

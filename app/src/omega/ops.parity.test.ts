@@ -191,7 +191,7 @@ describe("ops extras", () => {
     raw.activeSpace = "s-lab";
     const s = migrate(catalog, raw);
     expect(s.spaces.map((x) => x.id)).toEqual(catalog.spaces.map((x) => x.id));
-    expect(s.spaces[0].name).toBe("Procurement & Inventory"); // a name not marked as the person's follows the catalog
+    expect(s.spaces[0].name).toBe("Procurement"); // a name not marked as the person's follows the catalog
     expect(s.spaces[1].name).toBe("My manufacturing"); // theirs stays
     expect(s.spaces[0].tabs).toEqual(["t-lab"]); // the lost space's tab lives on in the first space
     expect(s.activeSpace).toBe("procurement");

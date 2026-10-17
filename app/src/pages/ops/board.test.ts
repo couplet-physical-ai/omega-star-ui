@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  actionLabel,
   actionRequest,
   actionsFor,
+  ageWords,
+  boardName,
   buildCards,
+  dueWords,
   buildLanes,
   filterCards,
   fmtAge,
   moveAction,
   names,
   NO_FILTER,
+  siteIsSim,
+  siteName,
+  siteStatusWords,
   summarise,
   type OpsCard,
   type OpsInput,
@@ -100,6 +107,43 @@ describe("buildCards", () => {
     const f = byKey(cs, "fault:f1");
     expect([f.mine, f.owner, f.ageDays]).toEqual([true, "Ada Lovelace", 3]);
     expect(f.open).toEqual({ kind: "os.entity", params: { type: "fault", id: "f1" } });
+  });
+});
+
+describe("people, provenance and words", () => {
+  it("credits the agent that recorded a fault, and the person it was for", () => {
+    const sim = { id: "a1", name: "p3-site-prep-sim", kind: "sim" as const, owner_person_id: null, meta: {}, created_at: at(-1), updated_at: at(-1) };
+    const cs = cards({ agents: [sim], faults: [fault("f1", { person_id: "p-ada", agent_id: "a1" }), fault("f2")] });
+    expect(byKey(cs, "fault:f1").reporter).toEqual({ kind: "agent", agentKind: "sim", name: "p3-site-prep-sim", onBehalfOf: "Ada Lovelace" });
+    expect(byKey(cs, "fault:f1").sim).toBe(true);
+    expect(byKey(cs, "fault:f2").reporter).toMatchObject({ name: "Site EMS" });
+    expect(byKey(cs, "fault:f2").sim).toBe(false);
+  });
+
+  it("says what a Tuesday task tracks and drops the board prefix", () => {
+    // The fault by its own title, the same name as its card and record (R5 F17); the code's words only when it has no title.
+    const title = "Run-on: a flow path draining 8.4 ha crosses the field";
+    const cs = cards({ faults: [fault("f1", { code: "X04R1-SP-DRAIN-01", title })], links: [link("l1", "fault", "f1", item(1, { board: "[I] Exowatt Foundry" }))] });
+    const t = cs.find((c) => c.kind === "tuesday")!;
+    expect([t.tracks, t.board]).toEqual([`Tracks fault ${title}`, "Exowatt Foundry"]);
+    const untitled = cards({ faults: [fault("f2", { code: "X04R1-SP-DRAIN-01", title: "" })], links: [link("l2", "fault", "f2", item(2))] }).find((c) => c.kind === "tuesday")!;
+    expect(untitled.tracks).toBe("Tracks fault Drain 1 (site prep)");
+    expect(boardName("Site O&M")).toBe("Site O&M");
+  });
+
+  it("names sites without their sim tail and spots simulated ones", () => {
+    const marfa = { ...site("s9", "X04R1-SITE-SIM-MARFAW-01"), name: "Marfa West candidate parcel (simulated site prep)" };
+    expect([siteName(marfa), siteIsSim(marfa), siteIsSim(site("s1", "SITE-A"))]).toEqual(["Marfa West candidate parcel", true, false]);
+    // The kit's names and status words, the same as Sites and the Overview (R5 F2, R3 P2 16).
+    expect(siteName({ code: "X04R1-SITE-SIM-MIDEAST-01", name: "Simulated deployment (mideast-deployment-sim/X04R1)" })).toBe("Middle East deployment site");
+    expect([siteStatusWords("planned"), siteStatusWords("operating")]).toEqual(["Planned", "Operating"]);
+  });
+
+  it("spells out ages, due dates and the close verbs", () => {
+    expect([ageWords(NOW - 30 * 60_000, NOW), ageWords(NOW - 24 * 3_600_000, NOW), ageWords(NOW - 4 * DAY, NOW)]).toEqual(["Opened just now", "Open 24 h", "Open 4 days"]);
+    expect(["2026-10-15", "2026-10-16", "2026-10-14", "2026-10-12", "2026-10-24"].map((d) => dueWords(d, "2026-10-15"))).toEqual(["Due today", "Due tomorrow", "Overdue 1 day", "Overdue 3 days", "Due Oct 24"]);
+    const [f, n] = cards({ faults: [fault("f1")], ncrs: [ncr("n1", { status: "dispositioned", disposition: "use_as_is" })] }).filter((c) => c.kind !== "tuesday");
+    expect([actionLabel(f, "close"), actionLabel(n, "close"), n.statusLabel]).toEqual(["Close fault…", "Close NCR…", "Decision: Accept as is"]);
   });
 });
 

@@ -11,7 +11,7 @@ vi.mock("../../../omega/store", () => {
   return { store: { get: vi.fn(async () => undefined), set: vi.fn(async () => {}) }, debounce };
 });
 
-import { clearQueries, mirror, setDataBackend, type BomLine, type OsMirror, type WorkOrder } from "../../../omega/data";
+import { clearQueries, mirror, setDataBackend, type Agent, type BomLine, type OsMirror, type WorkOrder } from "../../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../../omega/data/fake";
 import { store } from "../../../omega/store";
 import ManufacturingSheet from "../ManufacturingSheet";
@@ -144,77 +144,133 @@ describe("ManufacturingSheet live tabs", () => {
     setDataBackend(null);
   });
 
-  async function openLive(name: string, open = vi.fn(), initial?: Record<string, string>) {
-    render(<Host open={open} initial={initial} />);
-    await screen.findByRole("tab", { name: /^Sheet 1/ });
-    fireEvent.click(within(screen.getByRole("tab", { name: `Live: ${name}` })).getByRole("button"));
+  /** The page opened on one view (as a link with `live=` does). */
+  async function openView(live: string, open = vi.fn(), initial: Record<string, string> = {}) {
+    render(<Host open={open} initial={{ live, ...initial }} />);
+    await screen.findByRole("group", { name: "View" });
     return open;
   }
+  const rowOf = (grid: HTMLElement, key: string) => grid.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
 
-  it("Work orders: status, progress, and the work order opens as an entity", async () => {
-    const open = await openLive("Work orders");
+  it("a new tab opens on Work orders; the switcher names the four views and keeps the view in the link", async () => {
+    render(<Host open={vi.fn()} />);
+    const grid = await screen.findByRole("grid", { name: "Work orders" });
+    const views = screen.getByRole("group", { name: "View" });
+    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Work orders", "Build check", "Traveler", "My sheets"]);
+    expect(within(views).getByRole("button", { name: "Work orders" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("heading", { level: 1, name: "Manufacturing" })).toBeTruthy();
+    expect(grid).toBeTruthy();
+    fireEvent.click(within(views).getByRole("button", { name: "My sheets" }));
+    await screen.findByRole("tab", { name: /^Sheet 1/ });
+    expect(screen.getByLabelText("Cell address")).toBeTruthy();
+  });
+
+  it("Work orders: unit, part and station in words, status from the glossary, the work order opens as an entity", async () => {
+    const open = await openView("wo");
     const grid = await screen.findByRole("grid", { name: "Work orders" });
     await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(3));
-    expect(grid.querySelector('[data-key="w1"]')!.textContent).toMatch(/WO-0001.*P3-ASSY.*ST-01.*In progress/);
-    expect(screen.getByText("Live from Omegastar · read-only")).toBeTruthy();
+    expect(rowOf(grid, "w1").textContent).toMatch(/WO-0001.*P3 thermal module.*rev C.*In progress.*Assembly 1/);
+    expect(rowOf(grid, "w2").textContent).toContain("Not started");
+    expect(rowOf(grid, "w1").querySelector(".h-status")?.className).not.toMatch(/warn|bad/);
+    expect(screen.getByRole("group", { name: "View" })).toBeTruthy();
     expect(screen.queryByLabelText("Undo")).toBeNull();
     fireEvent.click(within(grid).getByText("WO-0002"));
     expect(open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "work_order", id: "w2" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Complete/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Status" })).getByRole("button", { name: /^Complete/ }));
     await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(1));
   });
 
-  it("selecting a work order shows its recorded steps, fetched on demand", async () => {
-    await openLive("Work orders");
+  it("selecting a work order says where the build stands and fetches its steps on demand", async () => {
+    await openView("wo");
     const grid = await screen.findByRole("grid", { name: "Work orders" });
     expect(fake.calls.some((c) => c.path === "/step-executions")).toBe(false);
-    fireEvent.click(grid.querySelector('[data-key="w1"]')!);
+    fireEvent.click(rowOf(grid, "w1"));
     const panel = await screen.findByRole("complementary", { name: "Work order WO-0001" });
-    await within(panel).findByText(/1 pass/);
+    await within(panel).findByText(/2 steps done/);
+    expect(panel.textContent).toMatch(/Now\s*End-of-line test/);
+    expect(panel.textContent).toContain("1 passed");
     expect(panel.textContent).toContain("expired calibration or qualification");
-    fireEvent.click(within(panel).getByRole("button", { name: /Traveler/ }));
+    fireEvent.click(within(panel).getByRole("button", { name: /Open traveler/ }));
     await screen.findByRole("grid", { name: "Traveler" });
   });
 
-  it("BOM: roll-up for a build quantity, shortages in the foot", async () => {
-    await openLive("BOM");
+  it("Build check: units, roll-up for a build quantity, shortages offer a prefilled request", async () => {
+    const open = await openView("bom");
     const grid = await screen.findByRole("grid", { name: "Bill of materials" });
     await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(6));
-    expect(screen.getByText("2 short for a build of 1")).toBeTruthy();
+    expect(screen.getByText("2 components short for a build of 1")).toBeTruthy();
+    fireEvent.click(within(rowOf(grid, grid.querySelectorAll(".lt-row")[1].getAttribute("data-key")!)).getByRole("button", { name: "Raise request" }));
+    expect(open).toHaveBeenCalledWith({ kind: "procurement.orders", params: expect.objectContaining({ new: "1", part: "P3-FRAME-02", qty: "1" }) });
     fireEvent.change(screen.getByLabelText("Build quantity"), { target: { value: "10" } });
+    fireEvent.keyDown(screen.getByLabelText("Build quantity"), { key: "Enter" });
     await waitFor(() => expect(grid.querySelector(".lt-row")!.textContent).toContain("120"));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Optics sub-assembly" }));
+    await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(4));
     fireEvent.change(screen.getByLabelText("Assembly"), { target: { value: "r-optic" } });
     await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(2));
   });
 
-  it("Traveler: performer, verifier, calibration and qualification snapshots", async () => {
-    await openLive("Traveler", vi.fn(), { wo: "w1" });
+  it("Traveler: steps in words, Passed/Failed pills, who did it, qualification and tool calibration", async () => {
+    await openView("traveler", vi.fn(), { wo: "w1" });
     const grid = await screen.findByRole("grid", { name: "Traveler" });
     await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(2));
     const [first, second] = [...grid.querySelectorAll(".lt-row")];
-    expect(first.textContent).toMatch(/TORQUE-LENS.*pass.*Ada Lovelace.*Grace Hopper.*torque-L2.*TQ-7/);
-    expect(second.textContent).toContain("cal. expired");
+    expect(first.textContent).toMatch(/Passed.*Ada Lovelace.*Grace Hopper.*Torque, level 2.*Calibrated.*TQ-7.*Assembly 1/);
+    expect(second.textContent).toMatch(/Failed.*Calibration expired/);
     expect(second.classList.contains("mfg-fail")).toBe(true);
-    expect(fake.calls.find((c) => c.path === "/step-executions")!.query).toMatchObject({ work_order_id: "w1" });
+    expect(screen.getByText(/^2 steps done · 1 failed$/)).toBeTruthy();
+    expect(fake.calls.find((c) => c.path === "/step-executions" && c.query?.work_order_id === "w1")!.query).toMatchObject({ work_order_id: "w1" });
   });
 
-  it("Copy to sheet snapshots the live rows into the workbook", async () => {
-    await openLive("BOM");
+  it("Traveler: a step an agent recorded names the agent and the person it acted for (never a dash)", async () => {
+    const m = mfgMirror();
+    const stamp = { created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" };
+    const agent: Agent = { id: "ag1", name: "P3 QR commissioning simulation", kind: "sim", owner_person_id: "p-ada", meta: {}, ...stamp };
+    m.entities.agents = [agent] as unknown as typeof m.entities.parts;
+    mirror.dispose();
+    fake = fakeData({ status: signedInStatus(), mirror: m });
+    const agentStep = { ...steps[0], id: "se9", performed_by: null, performed_by_agent_id: "ag1", person_id: "p-ada", verified_by: null };
+    fake.onQuery = (path) => (path === "/step-executions" ? { items: [agentStep], next_cursor: null } : { items: [], next_cursor: null });
+    setDataBackend(fake);
+    await openView("traveler", vi.fn(), { wo: "w1" });
+    const grid = await screen.findByRole("grid", { name: "Traveler" });
+    await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(1));
+    const row = grid.querySelector(".lt-row")!;
+    expect(row.textContent).toContain("P3 QR commissioning simulation");
+    expect(row.textContent).toContain("for Ada Lovelace");
+    expect(row.textContent).not.toContain("—");
+  });
+
+  it("Traveler without a work order picks the latest in progress and writes it to the link", async () => {
+    await openView("traveler");
+    const grid = await screen.findByRole("grid", { name: "Traveler" });
+    await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(2));
+    expect(screen.getByRole("combobox", { name: "Work order" })).toHaveProperty("value", expect.stringMatching(/^WO-0001 · In progress/));
+    expect(screen.getByText(/Showing the most recent work order/)).toBeTruthy();
+  });
+
+  it("Copy to my sheets snapshots the live rows into a dated, labelled sheet", async () => {
+    await openView("bom");
     await screen.findByRole("grid", { name: "Bill of materials" });
-    fireEvent.click(screen.getByRole("button", { name: /Copy to sheet/ }));
-    await screen.findByText(/Copied 6 rows to “BOM P3-ASSY C”/);
-    expect(screen.getByRole("tab", { name: /^BOM P3-ASSY C/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy to my sheets" }));
+    // "Build check P3 thermal module" and the time don't fit Excel's 31 characters: the next name that does.
+    const note = await screen.findByText(/^Copied 6 rows to “Build check · \d+ \w+ \d\dh\d\d”\.$/);
+    const name = note.textContent!.match(/“(.+)”/)![1];
+    expect(screen.getByRole("tab", { name: new RegExp(`^${name}`) }).getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(store.set).toHaveBeenCalled());
     const saved = vi.mocked(store.set).mock.calls.at(-1)![1] as WorkbookDoc;
-    const sheet = saved.sheets.find((s) => s.name === "BOM P3-ASSY C")!;
-    expect(sheet.cells).toMatchObject({ A1: "Level", C2: "P3-LENS-01", G2: "12" });
+    const sheet = saved.sheets.find((s) => s.name === name)!;
+    expect(sheet.name.length).toBeLessThanOrEqual(31);
+    expect(sheet.cells.A1).toMatch(/^Snapshot of live Build check of P3 thermal module · rev C for 1, .*: not updated$/);
+    expect(sheet.cells).toMatchObject({ A2: "Level", C3: "P3-LENS-01", G3: "12", J3: "each" });
   });
 
-  it("signed out, the live tabs ask to sign in and the workbook still works", async () => {
+  it("signed out, the live views ask to sign in and My sheets still works", async () => {
     fake.current = { ...fake.current, signedIn: false };
-    await openLive("BOM");
+    await openView("bom");
     expect(await screen.findByRole("button", { name: /sign in/i })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("tab", { name: /^Sheet 1/ })).getAllByRole("button")[0]);
+    fireEvent.click(within(screen.getByRole("group", { name: "View" })).getByRole("button", { name: "My sheets" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: /^Sheet 1/ }).getAttribute("aria-selected")).toBe("true"));
     expect(screen.getByLabelText("Cell address")).toBeTruthy();
   });
@@ -222,7 +278,7 @@ describe("ManufacturingSheet live tabs", () => {
   it("100k work orders render only the visible window", async () => {
     mirror.dispose();
     setDataBackend(fakeData({ status: signedInStatus(), mirror: bigWoMirror(100_000) }));
-    await openLive("Work orders");
+    await openView("wo");
     const grid = await screen.findByRole("grid", { name: "Work orders" });
     await waitFor(() => expect(grid.getAttribute("aria-rowcount")).toBe("100001"));
     expect(grid.querySelectorAll(".lt-row").length).toBeLessThan(80);
@@ -230,4 +286,15 @@ describe("ManufacturingSheet live tabs", () => {
   });
 });
 
-
+describe("traveler words (R1 #12, #13, #16)", () => {
+  it("says how far an open build is along its route, and only names the snapshot columns it shows", async () => {
+    const { progressLine, snapshotHint } = await import("./TravelerView");
+    expect(progressLine({ steps: 25, pass: 25, fail: 0 }, false, 26)).toBe("25 of 26 steps done · all passed");
+    expect(progressLine({ steps: 25, pass: 25, fail: 0 }, true, null)).toBe("All 25 steps passed");
+    expect(progressLine({ steps: 2, pass: 1, fail: 1 }, true, null)).toBe("1 of 2 passed · 1 failed");
+    expect(snapshotHint(["step", "result", "who"])).toBe("Select a step for its details");
+    expect(snapshotHint(["step", "tool"])).toBe("Tool calibration as it stood when each step was done");
+    const { plainName } = await import("./model");
+    expect(plainName("block trunk, block combiner -> site substation")).toBe("Block trunk, block combiner → site substation");
+  });
+});

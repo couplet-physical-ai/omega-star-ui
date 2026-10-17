@@ -114,7 +114,7 @@ describe("errors", () => {
   it("keep the server's hint, or get one by status", () => {
     expect(explain({ status: 409, code: "conflict", message: "stale", hint: "read again" }).hint).toBe("read again");
     expect(explain({ status: 401, code: "unauthorized", message: "bad key" }).hint).toMatch(/sign in again/);
-    expect(errorLine({ status: 403, code: "forbidden", message: "no" })).toBe("no (403 forbidden). This account can't make that change in Omegastar.");
+    expect(errorLine({ status: 403, code: "forbidden", message: "no" })).toBe("no (403 forbidden). This account can't make that change in Omega Star.");
     expect(explain("unauthorized: key revoked (sign in again)")).toMatchObject({ code: "unauthorized", message: "key revoked", hint: "sign in again" });
   });
 });
@@ -129,23 +129,25 @@ const props = () => ({
 });
 
 describe("the page", () => {
-  it("shows Omegastar's rows with a Live pill and refreshes on demand", async () => {
+  it("shows Omegastar's rows with a Live pill (no server address) and refreshes on demand", async () => {
     render(<InventoryPage {...props()} />);
     await screen.findByText("CBL-CAT6A");
-    expect(screen.getByText("Live · Omegastar 127.0.0.1:8080")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh from Omegastar" }));
+    expect(document.querySelector(".lt-live")!.textContent).toMatch(/^\s*Live$/); // the kit's LivePill (R5 F20)
+    expect(document.body.textContent).not.toContain("127.0.0.1");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh from Omega Star" }));
     expect(fake.calls.some((c) => c.method === "SYNC")).toBe(true);
   });
 
-  it("a failed sync: the error card with code and hint, the last good rows kept", async () => {
+  it("a failed sync: the error card in words (details folded), the last good rows kept", async () => {
     fake.current = { ...fake.current, error: "unauthorized: Omegastar refused the pasted key (sign in again)" };
     render(<InventoryPage {...props()} />);
     const card = await screen.findByRole("alert");
-    expect(within(card).getByText(/Omegastar refused the pasted key/)).toBeTruthy();
-    expect(within(card).getByText("unauthorized")).toBeTruthy();
-    expect(within(card).getByText("sign in again")).toBeTruthy();
+    expect(within(card).getByText("Omega Star needs you to sign in again")).toBeTruthy();
+    expect(within(card).getByText(/Sign in again\./)).toBeTruthy();
+    expect(card.querySelector("details")!.textContent).toMatch(/Omegastar refused the pasted key \(unauthorized\)/);
+    expect(within(card).getByRole("button", { name: /Account settings/ })).toBeTruthy();
     expect(screen.getByText("CBL-CAT6A")).toBeTruthy();
-    expect(screen.getByText("Showing the last good sync")).toBeTruthy();
+    expect(screen.getByText("Showing the last loaded data")).toBeTruthy();
     fireEvent.click(within(card).getByRole("button", { name: /Retry/ }));
     expect(fake.calls.some((c) => c.method === "SYNC")).toBe(true);
   });
@@ -186,6 +188,6 @@ describe("page tools on Omegastar", () => {
       { part: "DEXI5-BATT", location: "WH-ELP-04", onHand: 350 },
       { part: "DEXI5-BATT", location: "WH-MIA-08", onHand: 80 },
     ];
-    await expect(run("inventory_update", { updates })).rejects.toThrow(/^DEXI5-BATT at WH-MIA-08 · LOT-2026-FL0136: key revoked \(401 unauthorized\)\. Omegastar refused the key: .*\(1 earlier move was recorded\)$/);
+    await expect(run("inventory_update", { updates })).rejects.toThrow(/^DEXI5-BATT at WH-MIA-08 · LOT-2026-FL0136: key revoked \(401 unauthorized\)\. Omega Star refused the key: .*\(1 earlier move was recorded\)$/);
   });
 });

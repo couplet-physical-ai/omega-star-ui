@@ -22,6 +22,8 @@ export interface Identity {
   profileUrl: string | null;
   /** Bingo is connected on this computer for this same person. */
   bingoLinked: boolean;
+  /** The name is a real one (Omegastar's or the people row's), not the email's first half. */
+  named: boolean;
   status: OsStatus;
 }
 
@@ -32,7 +34,7 @@ export const sameEmail = (a: string | null | undefined, b: string | null | undef
 /** The identity from Omegastar's status, its mirrored people row and Bingo's (optional) profile. */
 export function identityOf(status: OsStatus, person: Person | null, bingo: AccountStatus): Identity {
   const acct = status.signedIn ? status.account : null;
-  if (!acct) return { signedIn: false, name: null, email: null, picture: null, profileUrl: null, bingoLinked: false, status };
+  if (!acct) return { signedIn: false, name: null, email: null, picture: null, profileUrl: null, bingoLinked: false, named: false, status };
   const email = acct.email || person?.email || null;
   const name = person?.name || acct.name || (email ? email.split("@")[0] : null);
   const bingoLinked = bingo.signedIn && sameEmail(bingo.email, email);
@@ -40,7 +42,7 @@ export function identityOf(status: OsStatus, person: Person | null, bingo: Accou
   const profileUrl =
     (bingoLinked && bingo.profileUrl) ||
     (person?.bingo_id ? `${base}/people/${encodeURIComponent(person.bingo_id)}` : email ? `${base}/?q=${encodeURIComponent(email)}` : null);
-  return { signedIn: true, name, email, picture: bingoLinked ? bingo.picture : null, profileUrl, bingoLinked, status };
+  return { signedIn: true, name, email, picture: bingoLinked ? bingo.picture : null, profileUrl, bingoLinked, named: !!(person?.name || acct.name), status };
 }
 
 export function useIdentity(): Identity {

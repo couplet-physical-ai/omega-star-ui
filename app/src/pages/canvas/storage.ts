@@ -37,6 +37,10 @@ interface Registry {
 
 const now = () => new Date().toISOString();
 
+/** A new board's name. Older builds named them "Untitled easel": read as this, never rewritten. */
+export const UNTITLED = "Untitled canvas";
+export const boardName = (name: string) => (!name.trim() || name.trim() === "Untitled easel" ? UNTITLED : name);
+
 /** The page store on this machine (IndexedDB), as the Copper canvas folder would be. */
 export class LocalCanvasStorage implements CanvasStorage {
   private queue: Promise<unknown> = Promise.resolve();
@@ -46,7 +50,9 @@ export class LocalCanvasStorage implements CanvasStorage {
   private async registry(): Promise<Registry> {
     const raw = (await this.blobs.get(REGISTRY_KEY).catch(() => undefined)) as Partial<Registry> | undefined;
     const easels = Array.isArray(raw?.easels)
-      ? raw!.easels.filter((e): e is EaselInfo => !!e && typeof e === "object" && typeof e.id === "string" && typeof e.name === "string")
+      ? raw!.easels
+          .filter((e): e is EaselInfo => !!e && typeof e === "object" && typeof e.id === "string" && typeof e.name === "string")
+          .map((e) => (boardName(e.name) === e.name ? e : { ...e, name: boardName(e.name) }))
       : [];
     return { v: 1, easels };
   }
@@ -73,7 +79,7 @@ export class LocalCanvasStorage implements CanvasStorage {
       let e = r.easels.find((x) => x.id === id);
       if (!e) {
         const t = now();
-        e = { id, name: name || "Untitled easel", createdAt: t, updatedAt: t };
+        e = { id, name: boardName(name), createdAt: t, updatedAt: t };
         r.easels.push(e);
       }
       return e;

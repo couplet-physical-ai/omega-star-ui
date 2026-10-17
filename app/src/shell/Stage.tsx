@@ -1,18 +1,47 @@
 import { Component, Suspense, memo, useMemo, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Check, Copy, RotateCcw, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { pages } from "../pages/registry";
-import { asset } from "../omega/platform";
+import { asset, isHiddenKind } from "../omega/platform";
 import type { PageProps } from "../pages/types";
 import { TabGlyph } from "./Favicon";
-import { activeSpace, modKey } from "./session";
+import { activeSpace, orderedTabs } from "./session";
+import { keys as shortcut } from "../ui/human";
+import { Icon } from "./Icon";
+import { iconForTab } from "./pageMeta";
+import { TabLabel } from "./TabLabel";
+import { tabTip, tabTitleFor, useTabTitle } from "./tabTitle";
+import { DesktopOnly } from "./DesktopOnly";
 import type { Actions } from "./actions";
 import "./stage.css";
 
 /** Pages stay mounted for this many recently used tabs, like Copper keeping pages loaded. */
 const AWAKE = 8;
 
-class Boundary extends Component<{ children: ReactNode; title: string }, { error: Error | null }> {
+/** "Copy details" for a bug report: what broke, where, and the stack (never shown on the surface). */
+function details(tab: Tab, error: Error | null): string {
+  return [
+    `Omega Star · ${tab.title}`,
+    `Page: ${tab.page.kind}${tab.page.params ? ` ${JSON.stringify(tab.page.params)}` : ""}`,
+    error ? `Error: ${error.message}` : "",
+    error?.stack ? `\n${error.stack}` : "",
+  ].filter(Boolean).join("\n");
+}
+
+function CopyDetails({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      className="btn ghost"
+      onClick={() => void navigator.clipboard?.writeText(text).then(() => setDone(true), () => {})}
+    >
+      {done ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {done ? "Copied" : "Copy details"}
+    </button>
+  );
+}
+
+/** A page that throws: the rest of Omega Star is fine; try again, close the tab, or copy the details for a bug report. */
+class Boundary extends Component<{ children: ReactNode; tab: Tab; onClose(): void }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
     return { error };
@@ -20,17 +49,44 @@ class Boundary extends Component<{ children: ReactNode; title: string }, { error
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div className="empty">
+      <div className="empty stage-problem" role="alert">
         <div>
-          <h2>{this.props.title} stopped</h2>
-          <p className="mono muted">{this.state.error.message}</p>
-          <button className="btn" onClick={() => this.setState({ error: null })}>
-            Try again
-          </button>
+          <h2>This page hit a problem</h2>
+          <p className="muted">Your other tabs are fine. Try again, or close this tab.</p>
+          <div className="stage-actions">
+            <button className="btn primary" onClick={() => this.setState({ error: null })}>
+              <RotateCcw size={14} aria-hidden /> Try again
+            </button>
+            <button className="btn" onClick={this.props.onClose}>Close tab</button>
+            <CopyDetails text={details(this.props.tab, this.state.error)} />
+          </div>
         </div>
       </div>
     );
   }
+}
+
+/** A tab whose page this copy of Omega Star can't show: a desktop-only page in the browser, or one an update removed. */
+function CantOpen({ tab, actions }: { tab: Tab; actions: Actions }) {
+  const title = tabTitleFor(tab).title;
+  if (isHiddenKind(tab.page.kind)) return <DesktopOnly title={title} page={tab.page} tabId={tab.id} />;
+  return (
+    <div className="empty stage-problem">
+      <div>
+        <h2>This page isn't available here</h2>
+        <p className="muted">“{title}” was removed in an update.</p>
+        <div className="stage-actions">
+          <button className="btn primary" onClick={() => actions.call("tab_close", { id: tab.id })}>Close tab</button>
+        </div>
+        <details className="stage-details">
+          <summary>Details</summary>
+          <p className="muted">
+            Page type <code>{tab.page.kind}</code>
+          </p>
+        </details>
+      </div>
+    </div>
+  );
 }
 
 /** The page's own space fields; the tab lists and active tab don't concern a page. */
@@ -58,28 +114,20 @@ const PageHost = memo(
     latest.current = { tab, space, actions };
     const cbs = useMemo(
       () => ({
-        setParams: (params: Record<string, string>) => latest.current.actions.call("tab_update", { id: latest.current.tab.id, params }),
-        setTitle: (title: string) =>
-          title !== latest.current.tab.title && latest.current.actions.call("tab_update", { id: latest.current.tab.id, title }),
+        // Both return nothing, so `useEffect(() => setTitle(x))` never hands React a cleanup that isn't one.
+        setParams: (params: Record<string, string>) => void latest.current.actions.call("tab_update", { id: latest.current.tab.id, params }),
+        setTitle: (title: string) => {
+          if (title !== latest.current.tab.title) void latest.current.actions.call("tab_update", { id: latest.current.tab.id, title });
+        },
         open: (page: PageProps["tab"]["page"], opts?: { pinned?: boolean }) =>
           latest.current.actions.call("tab_open", { page, parent: latest.current.tab.id, space: latest.current.space.id, pinned: opts?.pinned }),
       }),
       [],
     );
     const props: PageProps = useMemo(() => ({ tab, space, visible, ...cbs }), [tab, space, visible, cbs]);
-    if (!Page)
-      return (
-        <div className="empty">
-          <div>
-            <h2>Can't open “{tab.title}”</h2>
-            <p className="muted">
-              This tab is a <span className="mono">{tab.page.kind}</span> page, which this build of Omega Star doesn't have.
-            </p>
-          </div>
-        </div>
-      );
+    if (!Page) return <CantOpen tab={tab} actions={actions} />;
     return (
-      <Boundary title={tab.title}>
+      <Boundary tab={tab} onClose={() => latest.current.actions.call("tab_close", { id: latest.current.tab.id })}>
         <Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>
           <Page {...props} />
         </Suspense>
@@ -89,21 +137,45 @@ const PageHost = memo(
   (a, b) => a.tab === b.tab && a.visible === b.visible && a.actions === b.actions && sameSpace(a.space, b.space),
 );
 
-function EmptyStage({ space, actions }: { space: Space; actions: Actions }) {
+function EmptyStage({ space, actions, session }: { space: Space; actions: Actions; session: Session }) {
+  // A few of the space's own bookmarks, to start from.
+  const picks = space.bookmarks.filter((b) => b.page.kind !== "web").slice(0, 3);
   return (
     <div className="stage-empty">
       <div className="stage-empty-inner">
         <img className="stage-mark" src={asset("/brand/logo-mark.svg")} alt="" width={52} height={51} draggable={false} />
         <h2>Nothing open in {space.name}</h2>
-        <p>Open one of our pages or an internal app as a tab in this space.</p>
+        {picks.length > 0 && (
+          <div className="stage-picks">
+            {picks.map((b) => (
+              <button key={b.id} className="btn" onClick={() => actions.call("bookmark_open", { id: b.id, space: space.id })}>
+                <Icon name={b.icon ?? iconForTab({ page: b.page })} size={14} /> {b.title}
+              </button>
+            ))}
+          </div>
+        )}
         <button className="btn primary" onClick={() => actions.palette("open")}>
-          Open a page <kbd className="on-accent">{modKey}T</kbd>
+          Open a page <kbd className="on-accent">{shortcut("mod+t")}</kbd>
         </button>
-        <button className="btn ghost" onClick={() => actions.palette("switch")}>
-          Jump to a tab <kbd>{modKey}K</kbd>
-        </button>
+        {orderedTabs(session, space).length > 0 || session.spaces.some((s) => s.tabs.length) ? (
+          <button className="btn ghost" onClick={() => actions.palette("switch")}>
+            Jump to a tab <kbd>{shortcut("mod+k")}</kbd>
+          </button>
+        ) : null}
       </div>
     </div>
+  );
+}
+
+/** Keyboard on the split's divider: ← → in 5% steps, Home back to half and half. */
+const STEP = 0.05;
+
+function PaneTitle({ tab }: { tab: Tab }) {
+  const t = useTabTitle(tab);
+  return (
+    <span className="pane-title" title={tabTip(t)}>
+      <TabLabel t={t} className="pane-tt" />
+    </span>
   );
 }
 
@@ -149,6 +221,12 @@ export function Stage({ session, actions }: { session: Session; actions: Actions
     window.addEventListener("pointerup", up);
   };
 
+  const setSplit = (v: number) => {
+    const x = Math.min(0.8, Math.max(0.2, Math.round(v * 100) / 100));
+    box.current?.style.setProperty("--split", `${x * 100}%`);
+    setRatio(x);
+  };
+
   const spaceOf = (id: string) => session.spaces.find((s) => s.pinned.includes(id) || s.tabs.includes(id)) ?? sp;
 
   return (
@@ -172,8 +250,8 @@ export function Stage({ session, actions }: { session: Session; actions: Actions
             {split && slot && (
               <div className="pane-head">
                 <TabGlyph tab={tab} size={13} className="pane-icon" />
-                <span className="pane-title">{tab.title}</span>
-                <button className="pane-x" title={`Close the split (${modKey}\\)`} aria-label="Close the split" onClick={() => actions.call("split_set", { space: sp.id })}>
+                <PaneTitle tab={tab} />
+                <button className="pane-x" title={`Close the split (${shortcut("mod+\\")})`} aria-label="Close the split" onClick={() => actions.call("split_set", { space: sp.id })}>
                   <X size={13} />
                 </button>
               </div>
@@ -184,8 +262,30 @@ export function Stage({ session, actions }: { session: Session; actions: Actions
           </section>
         );
       })}
-      {split && <div className="divider" role="separator" aria-orientation="vertical" aria-label="Resize the split" onPointerDown={dragDivider} onDoubleClick={() => (box.current?.style.setProperty("--split", "50%"), setRatio(0.5))} />}
-      {!shown.length && <EmptyStage space={sp} actions={actions} />}
+      {split && (
+        <div
+          className="divider"
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label="Resize the split"
+          aria-valuemin={20}
+          aria-valuemax={80}
+          aria-valuenow={Math.round(ratio * 100)}
+          aria-valuetext={`Left ${Math.round(ratio * 100)}%`}
+          title="Drag, or use ← → · double-click for half and half"
+          onPointerDown={dragDivider}
+          onDoubleClick={() => setSplit(0.5)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") setSplit(ratio - STEP);
+            else if (e.key === "ArrowRight") setSplit(ratio + STEP);
+            else if (e.key === "Home") setSplit(0.5);
+            else return;
+            e.preventDefault();
+          }}
+        />
+      )}
+      {!shown.length && <EmptyStage space={sp} actions={actions} session={session} />}
     </main>
   );
 }

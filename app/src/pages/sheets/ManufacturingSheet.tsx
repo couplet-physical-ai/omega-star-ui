@@ -1,16 +1,22 @@
-// mfg.sheet: a local formula workbook ("mfg.sheet/<tab id>", .xlsx/.csv in and out) beside
-// live Omegastar tabs (Work orders, BOM, Traveler) that "Copy to sheet" snapshots into it.
+// mfg.sheet: "Manufacturing". Live Omegastar views (Work orders, Build check, Traveler) and the
+// tab's own formula workbook ("My sheets": "mfg.sheet/<tab id>", .xlsx/.csv in and out), picked
+// with one switcher at the top. Live views copy into the workbook as dated snapshot sheets.
+// Tab params: live (wo|bom|traveler|sheets), the views' own filters, sheet + cell for the workbook.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bold, ChevronDown, Download, FileSpreadsheet, Plus, Redo2, Undo2, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Bold, Camera, ChevronDown, Plus, Redo2, Undo2, Upload, X } from "lucide-react";
+import { useOsStatus } from "../../omega/data";
 import { debounce, store } from "../../omega/store";
 import { useStoreReload } from "../../omega/storeEvents";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
+import { Menu } from "../../shell/Menus";
+import { ErrorNote, LivePill, Problem, Segmented } from "../../ui/human";
 import type { PageProps } from "../types";
 import type { Engine } from "./formula";
 import { isError, shiftFormula } from "./formula";
-import { Grid, type CellChange, type GridHandle, type Sel } from "./grid/Grid";
+import { addressOf, Grid, parseAddress, type CellChange, type GridHandle, type Sel } from "./grid/Grid";
 import { rect } from "./grid/selection";
+import { ExportMenu } from "./live/ExportMenu";
 import {
   buildEngine,
   cellsIn,
@@ -30,50 +36,94 @@ import {
 import { pickFile, safeFileName, saveFile } from "./workbook/files";
 import { encodeCsv, readWorkbook, sheetToCsv, workbookToXlsx } from "./workbook/xlsx";
 import { LiveView } from "./mfg/LiveView";
-import { LIVE_KINDS, LIVE_LABEL, LIVE_NAME, SNAPSHOT_MAX_ROWS, snapshotSheet, type LiveKind, type Table } from "./mfg/model";
+import { isSnapshotSheet, SNAPSHOT_MAX_ROWS, snapshotNote, snapshotSheet, snapshotStamp, VIEW_HINT, VIEW_LABEL, VIEWS, type MfgView, type Table } from "./mfg/model";
 import "./ManufacturingSheet.css";
 
 const MIN_ROWS = 500;
 const MIN_COLS = 26;
 
-const liveOf = (v: string | undefined): LiveKind | null => (LIVE_KINDS.includes(v as LiveKind) ? (v as LiveKind) : null);
+const viewOfParam = (v: string | undefined): MfgView | null => (VIEWS.includes(v as MfgView) ? (v as MfgView) : null);
 
-function LiveTabs({ live, setLive }: { live: LiveKind | null; setLive(k: LiveKind): void }) {
-  return (
-    <>
-      <span className="mfg-tabs-sep" aria-hidden />
-      <span className="mfg-live-eyebrow" aria-hidden>
-        Live
-      </span>
-      {LIVE_KINDS.map((k) => (
-        <div key={k} className={"mfg-tab live" + (live === k ? " on" : "")} role="tab" aria-label={LIVE_NAME[k]} aria-selected={live === k}>
-          <button className="mfg-tabname" title={`${LIVE_LABEL[k]}, live from Omegastar (read-only)`} onClick={() => setLive(k)}>
-            <span className="mfg-livedot" aria-hidden />
-            {LIVE_LABEL[k]}
-          </button>
-        </div>
-      ))}
-    </>
-  );
+/** Anything worth opening "My sheets" for: more than the blank Sheet 1 of a new tab. */
+export const hasContent = (d: WorkbookDoc | null | undefined) =>
+  !!d && (d.sheets.length > 1 || d.name !== "Workbook" || d.sheets.some((s) => Object.keys(s.cells).length > 0));
+
+const sheetCount = (n: number) => `${n} sheet${n === 1 ? "" : "s"}`;
+
+/** The imported workbook's sheets added after this one's, renamed where names clash (formulas follow). */
+function addSheets(doc: WorkbookDoc, wb: WorkbookDoc): { doc: WorkbookDoc; first: SheetDoc } {
+  const engine = buildEngine(wb);
+  let sheets = wb.sheets.map((s) => ({ ...s, cells: { ...s.cells } }));
+  const taken = new Set(doc.sheets.map((s) => s.name.toLowerCase()));
+  for (const s of [...sheets]) {
+    if (!taken.has(s.name.toLowerCase())) {
+      taken.add(s.name.toLowerCase());
+      continue;
+    }
+    let to = s.name;
+    for (let i = 2; taken.has(to.toLowerCase()) || sheets.some((x) => x !== s && x.name.toLowerCase() === to.toLowerCase()); i++) to = `${s.name.slice(0, 27)} ${i}`;
+    taken.add(to.toLowerCase());
+    const from = s.name;
+    for (const w of engine.renameSheet(from, to)) {
+      const owner = sheets.find((x) => x.name === (w.sheet === to ? from : w.sheet));
+      if (owner) owner.cells[w.a1] = w.raw;
+    }
+    sheets = sheets.map((x) => (x.name === from ? { ...x, name: to } : x));
+  }
+  const ids = new Set(doc.sheets.map((s) => s.id));
+  sheets = sheets.map((s) => (ids.has(s.id) ? { ...s, id: newSheet(s.name).id } : s));
+  return { doc: { ...doc, sheets: [...doc.sheets, ...sheets], active: sheets[0].id }, first: sheets[0] };
+}
+
+interface Note {
+  text: string;
+  bad?: boolean;
+}
+
+/** The params only other views read, cleared on the way to `v`, so a copied link carries nothing unrelated (R1 #15). */
+export function staleParams(v: MfgView): Record<string, string> {
+  const uses: Record<MfgView, string[]> = { wo: ["wo", "status", "sort", "sim", "q"], bom: ["wo", "asm", "build", "depth"], traveler: ["wo", "step"], sheets: ["sheet", "cell"] };
+  const all = ["wo", "status", "sort", "sim", "q", "asm", "build", "depth", "step", "sheet", "cell"];
+  return Object.fromEntries(all.filter((k) => !uses[v].includes(k)).map((k) => [k, ""]));
 }
 
 export default function ManufacturingSheet({ tab, setTitle, setParams, open }: PageProps) {
   const key = `mfg.sheet/${tab.id}`;
   const params = tab.page.params ?? {};
-  const live = liveOf(params.live);
-  const setLive = (k: LiveKind | null) => setParams({ live: k ?? "" });
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
   const [doc, setDoc] = useState<WorkbookDoc | null>(null);
+  const docRef = useRef<WorkbookDoc | null>(null);
+  docRef.current = doc;
+  const [loadErr, setLoadErr] = useState<unknown>(null);
+  const [saveErr, setSaveErr] = useState<unknown>(null);
   const engineRef = useRef<Engine | null>(null);
   const gridRef = useRef<GridHandle>(null);
   const [sel, setSel] = useState<Sel | null>(null);
   const [hist, setHist] = useState({ undo: false, redo: false });
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
   const [renamingBook, setRenamingBook] = useState<string | null>(null);
   const [renamingSheet, setRenamingSheet] = useState<{ id: string; value: string } | null>(null);
-  const [menu, setMenu] = useState<{ id: string; confirmDelete?: boolean } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const menuFrom = useRef<HTMLElement | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [importing, setImporting] = useState<{ wb: WorkbookDoc; file: string } | null>(null);
+
+  // The view: the tab's choice, else Work orders unless this tab's workbook holds something.
+  const chosen = viewOfParam(params.live);
+  const view: MfgView | null = chosen ?? (doc ? (hasContent(doc) ? "sheets" : "wo") : loadErr ? "wo" : null);
+  const setView = (v: MfgView) => setParams({ live: v, ...staleParams(v) });
 
   // ---------- load + save ----------
-  const save = useMemo(() => debounce((d: WorkbookDoc) => void store.set(key, d).catch(() => {}), 500), [key]);
+  const write = useCallback(
+    (d: WorkbookDoc) =>
+      store.set(key, d).then(
+        () => setSaveErr(null),
+        (e: unknown) => setSaveErr(e ?? new Error("save failed")),
+      ),
+    [key],
+  );
+  const save = useMemo(() => debounce((d: WorkbookDoc) => void write(d), 500), [write]);
   useEffect(() => () => save.flush(), [save]);
 
   // A page tool or another window changed the workbook: drop our pending save, read it again
@@ -85,18 +135,23 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
   });
 
   useEffect(() => {
-    let live = true;
-    store
-      .get<WorkbookDoc>(key)
-      .catch(() => undefined)
-      .then((d) => {
-        if (!live) return;
-        const wb = d && d.version === 1 && d.sheets?.length ? d : emptyWorkbook();
+    let alive = true;
+    setLoadErr(null);
+    store.get<WorkbookDoc>(key).then(
+      (d) => {
+        if (!alive) return;
+        let wb = d && d.version === 1 && d.sheets?.length ? d : emptyWorkbook();
+        const want = paramsRef.current.sheet;
+        const named = want ? wb.sheets.find((s) => s.name === want) : undefined;
+        if (named && named.id !== wb.active) wb = { ...wb, active: named.id };
         engineRef.current = buildEngine(wb);
         setDoc(wb);
-      });
+      },
+      // Never fall back to a blank workbook here: the next edit would save over the stored one.
+      (e: unknown) => alive && setLoadErr(e ?? new Error("load failed")),
+    );
     return () => {
-      live = false;
+      alive = false;
     };
   }, [key, reload]);
 
@@ -112,13 +167,40 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
     [save],
   );
 
-  const flash = (text: string, bad = false) => {
+  const noteTimer = useRef(0);
+  const flash = useCallback((text: string, bad = false) => {
+    window.clearTimeout(noteTimer.current);
     setNote({ text, bad });
-    setTimeout(() => setNote((n) => (n?.text === text ? null : n)), 4000);
-  };
+    // Errors stay until dismissed; the rest fade after a few seconds.
+    if (!bad) noteTimer.current = window.setTimeout(() => setNote((n) => (n?.text === text ? null : n)), 5000);
+  }, []);
+  useEffect(() => () => window.clearTimeout(noteTimer.current), []);
 
   const sheet: SheetDoc | undefined = doc?.sheets.find((s) => s.id === doc.active) ?? doc?.sheets[0];
   const engine = engineRef.current;
+
+  // The active sheet and cell live in the tab params, so a restored tab or a link opens where it was.
+  useEffect(() => {
+    if (view !== "sheets" || !sheet) return;
+    const p = paramsRef.current;
+    if (p.sheet !== sheet.name) setParams(p.sheet ? { sheet: sheet.name, cell: "" } : { sheet: sheet.name });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, sheet?.name]);
+  const cellTimer = useRef(0);
+  const onSelection = useCallback(
+    (s: Sel) => {
+      setSel(s);
+      window.clearTimeout(cellTimer.current);
+      cellTimer.current = window.setTimeout(() => {
+        const a = addressOf(s.row, s.col);
+        if (paramsRef.current.cell !== a && !(a === "A1" && !paramsRef.current.cell)) setParams({ cell: a });
+      }, 400);
+    },
+    [setParams],
+  );
+  useEffect(() => () => window.clearTimeout(cellTimer.current), []);
+  // A link's cell applies to its own sheet only (switching sheets starts at A1).
+  const initialCell = useMemo(() => (params.cell && params.sheet === sheet?.name ? parseAddress(params.cell) : null), [sheet?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patchSheet = (id: string, fn: (s: SheetDoc) => SheetDoc) => update((d) => ({ ...d, sheets: d.sheets.map((s) => (s.id === id ? fn(s) : s)) }));
 
@@ -129,9 +211,18 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
       if (!engine || !sheet) return { text: "" };
       const v = engine.getRC(sheet.name, r, c);
       if (v === null) return { text: "" };
-      return viewOf(v, sheet.styles[toA1(r, c)]);
+      const out = viewOf(v, sheet.styles[toA1(r, c)]);
+      return isError(v) ? { ...out, title: explain(v.error) } : out;
     },
     [engine, sheet],
+  );
+  const describeCell = useCallback(
+    (r: number, c: number) => {
+      const raw = getRaw(r, c);
+      const shown = getView(r, c);
+      return [addressOf(r, c), raw.startsWith("=") ? raw : "", shown.title ?? (shown.text || "empty")].filter(Boolean).join(", ");
+    },
+    [getRaw, getView],
   );
 
   const onChange = useCallback(
@@ -207,7 +298,7 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
   };
 
   const deleteSheet = (id: string) => {
-    setMenu(null);
+    setDeleting(null);
     if (!doc || doc.sheets.length < 2) return;
     const s = doc.sheets.find((x) => x.id === id);
     if (!s) return;
@@ -227,19 +318,48 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
     setTitle(name);
   };
 
+  const openMenu = (id: string, x: number, y: number, from: HTMLElement | null) => {
+    menuFrom.current = from;
+    setDeleting(null);
+    // The strip sits at the bottom: the menu opens upwards (two items).
+    setMenu({ id, x, y: Math.max(8, y - 84) });
+  };
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    const el = menuFrom.current;
+    menuFrom.current = null;
+    if (el?.isConnected) requestAnimationFrame(() => el.focus());
+  }, []);
+
   // ---------- files ----------
+  const replaceWith = (wb: WorkbookDoc, file: string) => {
+    engineRef.current = buildEngine(wb);
+    setDoc(wb);
+    save(wb);
+    setTitle(wb.name);
+    setParams({ live: "sheets", ...staleParams("sheets"), sheet: wb.sheets.find((s) => s.id === wb.active)?.name ?? wb.sheets[0].name, cell: "" });
+    flash(`Opened ${file} (${sheetCount(wb.sheets.length)}).`);
+  };
+  const addFrom = (wb: WorkbookDoc, file: string) => {
+    if (!doc) return;
+    const { doc: next, first } = addSheets(doc, wb);
+    engineRef.current = buildEngine(next);
+    setDoc(next);
+    save(next);
+    setParams({ live: "sheets", ...staleParams("sheets"), sheet: first.name, cell: "" });
+    flash(`Added ${sheetCount(wb.sheets.length)} from ${file}.`);
+  };
+
   const importFile = async () => {
     try {
       const f = await pickFile(["xlsx", "xls", "xlsm", "ods", "csv"]);
       if (!f) return;
       const wb = readWorkbook(f.bytes, f.name);
-      engineRef.current = buildEngine(wb);
-      setDoc(wb);
-      save(wb);
-      setTitle(wb.name);
-      flash(`Imported ${f.name} (${wb.sheets.length} sheet${wb.sheets.length === 1 ? "" : "s"}).`);
+      // An empty workbook is simply replaced; anything else asks first (replacing can't be undone).
+      if (!hasContent(doc)) replaceWith(wb, f.name);
+      else setImporting({ wb, file: f.name });
     } catch (e) {
-      flash(`Couldn't import: ${e instanceof Error ? e.message : String(e)}`, true);
+      flash(`Couldn't open that file: ${e instanceof Error ? e.message : String(e)}`, true);
     }
   };
 
@@ -249,7 +369,7 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
       const where = await saveFile(`${safeFileName(doc.name)}.xlsx`, workbookToXlsx(doc, engine));
       if (where) flash(`Saved ${where}`);
     } catch (e) {
-      flash(`Couldn't export: ${e instanceof Error ? e.message : String(e)}`, true);
+      flash(`Couldn't download: ${e instanceof Error ? e.message : String(e)}`, true);
     }
   };
 
@@ -259,19 +379,20 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
       const where = await saveFile(`${safeFileName(doc.name)} - ${safeFileName(sheet.name)}.csv`, encodeCsv(sheetToCsv(sheet, engine)));
       if (where) flash(`Saved ${where}`);
     } catch (e) {
-      flash(`Couldn't export: ${e instanceof Error ? e.message : String(e)}`, true);
+      flash(`Couldn't download: ${e instanceof Error ? e.message : String(e)}`, true);
     }
   };
 
-  // ---------- live tabs ----------
-  const snapshot = (base: string, table: Table) => {
-    if (!doc) return;
-    const { sheet: s, truncated } = snapshotSheet(doc, base, table);
+  // ---------- copy from a live view ----------
+  const snapshot = (base: string | readonly string[], table: Table, what: string) => {
+    if (!doc) return flash("Couldn't copy: this tab's workbook didn't open. Retry from My sheets.", true);
+    const now = new Date();
+    const { sheet: s, truncated } = snapshotSheet(doc, base, table, { stamp: snapshotStamp(now), note: snapshotNote(what, now) });
     const next: WorkbookDoc = { ...doc, sheets: [...doc.sheets, s], active: s.id };
     engineRef.current = buildEngine(next);
     setDoc(next);
     save(next);
-    setLive(null);
+    setParams({ live: "sheets", ...staleParams("sheets"), sheet: s.name, cell: "" });
     const n = Math.min(table.length - 1, SNAPSHOT_MAX_ROWS);
     flash(`Copied ${n.toLocaleString()} rows to “${s.name}”${truncated ? " (the first 5,000)" : ""}.`);
   };
@@ -300,51 +421,80 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel, engine, sheet, doc]);
 
-  if (!doc || !sheet || !engine) return <div className="page mfg" />;
-
-  const b = engine.bounds(sheet.name);
-  const rows = Math.max(MIN_ROWS, b.rows + 200);
-  const cols = Math.max(MIN_COLS, b.cols + 4);
-  const fmt: NumFmt = activeStyle?.fmt ?? "general";
-  const activeValue = sel ? engine.getRC(sheet.name, sel.row, sel.col) : null;
+  const live = view && view !== "sheets" ? view : null;
 
   return (
     <div className="page mfg">
-      <div className="toolbar">
-        <FileSpreadsheet className="mfg-icon" aria-hidden />
-        {renamingBook !== null ? (
-          <input
-            className="field mfg-bookname"
-            autoFocus
-            aria-label="Workbook name"
-            value={renamingBook}
-            onChange={(e) => setRenamingBook(e.target.value)}
-            onBlur={() => renameBook(renamingBook)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") renameBook(renamingBook);
-              if (e.key === "Escape") setRenamingBook(null);
-            }}
-          />
-        ) : (
-          <button className="btn ghost title mfg-title" title="Rename workbook" onClick={() => setRenamingBook(doc.name)}>
-            <span>{doc.name}</span>
+      <header className="mfg-head">
+        <h1 className="mfg-h1">Manufacturing</h1>
+        <Segmented
+          className="mfg-switch"
+          label="View"
+          value={view ?? "wo"}
+          onChange={setView}
+          options={VIEWS.map((v) => ({ value: v, label: VIEW_LABEL[v], hint: VIEW_HINT[v] }))}
+        />
+        <span className="spacer" />
+        {live ? <LiveState /> : view === "sheets" ? <span className="mfg-head-note">Saved with this tab; formulas work across sheets</span> : null}
+      </header>
+
+      {note && (
+        <div className={"mfg-note" + (note.bad ? " bad" : "")} role={note.bad ? "alert" : "status"}>
+          <span className="mfg-note-text">{note.text}</span>
+          <button type="button" className="btn ghost icon" aria-label="Dismiss" onClick={() => setNote(null)}>
+            <X aria-hidden />
           </button>
-        )}
-        {live ? (
-          <span className="mfg-live-note">Live from Omegastar · read-only</span>
-        ) : (
-          <>
+        </div>
+      )}
+      {saveErr ? (
+        <ErrorNote
+          className="mfg-banner"
+          title="Couldn't save changes"
+          detail={saveErr instanceof Error ? saveErr.message : String(saveErr)}
+          action={
+            <button type="button" className="btn" onClick={() => docRef.current && void write(docRef.current)}>
+              Retry
+            </button>
+          }
+        >
+          They're only in this window until saving works again.
+        </ErrorNote>
+      ) : null}
+
+      {live ? (
+        <SignInGate skeleton={<GateSkeleton rows={10} />}>
+          <LiveView kind={live} params={params} setParams={setParams} open={open} onSnapshot={snapshot} flash={flash} />
+        </SignInGate>
+      ) : view === "sheets" && loadErr ? (
+        <div className="mfg-load-err">
+          <Problem error={loadErr} title="Couldn't open this workbook" onRetry={() => setReload((n) => n + 1)} />
+        </div>
+      ) : view === "sheets" && doc && sheet && engine ? (
+        <>
+          <div className="toolbar mfg-bar">
+            {renamingBook !== null ? (
+              <input
+                className="field mfg-bookname"
+                autoFocus
+                aria-label="Workbook name"
+                value={renamingBook}
+                onChange={(e) => setRenamingBook(e.target.value)}
+                onBlur={() => renameBook(renamingBook)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") renameBook(renamingBook);
+                  if (e.key === "Escape") setRenamingBook(null);
+                }}
+              />
+            ) : (
+              <button className="btn ghost mfg-title" title="Rename workbook" onClick={() => setRenamingBook(doc.name)}>
+                <span>{doc.name}</span>
+              </button>
+            )}
             <span className="mfg-sep" />
             <button className="btn ghost icon" title="Undo (Ctrl/⌘Z)" aria-label="Undo" disabled={!hist.undo} onClick={() => gridRef.current?.undo()}>
               <Undo2 />
             </button>
-            <button
-              className="btn ghost icon"
-              title="Redo (Ctrl/⌘⇧Z)"
-              aria-label="Redo"
-              disabled={!hist.redo}
-              onClick={() => gridRef.current?.redo()}
-            >
+            <button className="btn ghost icon" title="Redo (Ctrl/⌘⇧Z)" aria-label="Redo" disabled={!hist.redo} onClick={() => gridRef.current?.redo()}>
               <Redo2 />
             </button>
             <span className="mfg-sep" />
@@ -360,149 +510,244 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
             >
               <Bold />
             </button>
-            <select
-              className="field mfg-fmt"
-              aria-label="Number format"
-              value={fmt}
-              onChange={(e) => styleSelection((st) => ({ ...st, fmt: e.target.value as NumFmt }))}
-            >
+            <select className="field mfg-fmt" aria-label="Number format" value={activeStyle?.fmt ?? "general"} onChange={(e) => styleSelection((st) => ({ ...st, fmt: e.target.value as NumFmt }))}>
               {NUM_FORMATS.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.label}
                 </option>
               ))}
             </select>
-          </>
-        )}
-        <div className="spacer" />
-        {note && <span className={"pill" + (note.bad ? " bad" : "")}>{note.text}</span>}
-        <button className="btn" onClick={importFile} title="Open an .xlsx, .xls, .ods or .csv file as this workbook">
-          <Upload /> Import
-        </button>
-        {!live && (
-          <button className="btn" onClick={exportCsv} title="This sheet's values as .csv">
-            <Download /> .csv
-          </button>
-        )}
-        <button className="btn primary" onClick={exportXlsx} title="The whole workbook, formulas included">
-          <Download /> Export .xlsx
-        </button>
-      </div>
-
-      {live ? (
-        <SignInGate skeleton={<GateSkeleton rows={10} />}>
-          <LiveView kind={live} params={params} setParams={setParams} open={open} onSnapshot={snapshot} flash={flash} />
-        </SignInGate>
+            <div className="spacer" />
+            <button className="btn" onClick={() => void importFile()} title="Open an .xlsx, .xls, .ods or .csv file: add its sheets here, or replace this workbook">
+              <Upload /> Import…
+            </button>
+            <ExportMenu
+              title="Download the workbook or this sheet"
+              items={[
+                { label: "Whole workbook (.xlsx, with formulas)", run: () => void exportXlsx() },
+                { label: `This sheet's values (.csv)`, run: () => void exportCsv() },
+              ]}
+            />
+          </div>
+          {importing && (
+            <ImportAsk
+              file={importing.file}
+              sheets={importing.wb.sheets.length}
+              book={doc.name}
+              bookSheets={doc.sheets.length}
+              onAdd={() => {
+                const it = importing;
+                setImporting(null);
+                addFrom(it.wb, it.file);
+              }}
+              onReplace={() => {
+                const it = importing;
+                setImporting(null);
+                replaceWith(it.wb, it.file);
+              }}
+              onCancel={() => setImporting(null)}
+            />
+          )}
+          <p className="mfg-narrow-note" role="note">
+            Sheets need a wider screen: open this tab on a laptop or tablet to edit.
+          </p>
+          <Grid
+            ref={gridRef}
+            docKey={sheet.id}
+            rows={Math.max(MIN_ROWS, engine.bounds(sheet.name).rows + 200)}
+            cols={Math.max(MIN_COLS, engine.bounds(sheet.name).cols + 4)}
+            getRaw={getRaw}
+            getView={getView}
+            onChange={onChange}
+            colWidths={sheet.colWidths}
+            onColResize={onColResize}
+            shiftFormula={shiftFormula}
+            onSelectionChange={onSelection}
+            onHistoryChange={onHistory}
+            initialCell={initialCell}
+            describeCell={describeCell}
+          />
+          <SheetTabs
+            doc={doc}
+            sheet={sheet}
+            renaming={renamingSheet}
+            setRenaming={setRenamingSheet}
+            renameSheet={renameSheet}
+            addSheet={addSheet}
+            pick={(s) => {
+              closeMenu();
+              if (s.id !== doc.active) update((d) => ({ ...d, active: s.id }));
+            }}
+            openMenu={openMenu}
+            deleting={deleting}
+            confirmDelete={deleteSheet}
+            cancelDelete={() => setDeleting(null)}
+            status={
+              status ? (
+                <>
+                  {status.nums > 0 && (
+                    <>
+                      <span>Sum {formatNumber(status.sum, activeStyle?.fmt ?? "general")}</span>
+                      <span>Average {formatNumber(status.sum / status.nums, activeStyle?.fmt ?? "general")}</span>
+                    </>
+                  )}
+                  <span>Count {status.count}</span>
+                </>
+              ) : sel && isError(engine.getRC(sheet.name, sel.row, sel.col)) ? (
+                <span className="mfg-err">{explain((engine.getRC(sheet.name, sel.row, sel.col) as { error: string }).error)}</span>
+              ) : null
+            }
+          />
+          {menu && (
+            <Menu
+              x={menu.x}
+              y={menu.y}
+              onClose={closeMenu}
+              items={[
+                { label: "Rename", icon: "edit", run: () => setRenamingSheet({ id: menu.id, value: doc.sheets.find((s) => s.id === menu.id)?.name ?? "" }) },
+                ...(doc.sheets.length > 1 ? [{ label: "Delete…", icon: "trash", danger: true, run: () => setDeleting(menu.id) }] : []),
+              ]}
+            />
+          )}
+        </>
       ) : (
-        <Grid
-          ref={gridRef}
-          docKey={sheet.id}
-          rows={rows}
-          cols={cols}
-          getRaw={getRaw}
-          getView={getView}
-          onChange={onChange}
-          colWidths={sheet.colWidths}
-          onColResize={onColResize}
-          shiftFormula={shiftFormula}
-          onSelectionChange={setSel}
-          onHistoryChange={onHistory}
-        />
+        <div className="mfg-body-wait" aria-busy="true" />
       )}
+    </div>
+  );
+}
 
-      <div className="mfg-tabs" role="tablist" aria-label="Sheets">
-        <button className="btn ghost icon" title="Add sheet" aria-label="Add sheet" onClick={addSheet}>
-          <Plus />
-        </button>
+/** "● Live · 2 min ago", as the other live pages say it (offline: when the data on screen is from). */
+function LiveState() {
+  const st = useOsStatus();
+  if (!st.signedIn) return null;
+  return <LivePill className="mfg-livepill" label="Live" streaming at={st.lastSyncAt} offline={!st.online} />;
+}
+
+function ImportAsk({ file, sheets, book, bookSheets, onAdd, onReplace, onCancel }: { file: string; sheets: number; book: string; bookSheets: number; onAdd(): void; onReplace(): void; onCancel(): void }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div className="mfg-ask" role="alertdialog" aria-label={`Import ${file}`} onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+      <div className="mfg-ask-text">
+        <b>
+          Add {sheets === 1 ? "the sheet" : `the ${sheetCount(sheets)}`} from “{file}” to this workbook?
+        </b>
+        <span>
+          Or replace “{book}” ({sheetCount(bookSheets)}) with it. Replacing can't be undone.
+        </span>
+      </div>
+      <button ref={first} type="button" className="btn" onClick={onAdd}>
+        {sheets === 1 ? "Add as a new sheet" : "Add as new sheets"}
+      </button>
+      <button type="button" className="btn danger" onClick={onReplace}>
+        Replace workbook
+      </button>
+      <button type="button" className="btn ghost" onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+interface TabsProps {
+  doc: WorkbookDoc;
+  sheet: SheetDoc;
+  renaming: { id: string; value: string } | null;
+  setRenaming(r: { id: string; value: string } | null): void;
+  renameSheet(id: string, to: string): void;
+  addSheet(): void;
+  pick(s: SheetDoc): void;
+  openMenu(id: string, x: number, y: number, from: HTMLElement | null): void;
+  deleting: string | null;
+  confirmDelete(id: string): void;
+  cancelDelete(): void;
+  status: ReactNode;
+}
+
+/** The workbook's sheet tabs (inside My sheets only), with Sum / Average / Count on the right. */
+function SheetTabs({ doc, sheet, renaming, setRenaming, renameSheet, addSheet, pick, openMenu, deleting, confirmDelete, cancelDelete, status }: TabsProps) {
+  const doomed = deleting ? doc.sheets.find((s) => s.id === deleting) : null;
+  return (
+    <div className="mfg-tabs">
+      <button className="btn ghost icon" title="Add sheet" aria-label="Add sheet" onClick={addSheet}>
+        <Plus />
+      </button>
+      <div className="mfg-tablist" role="tablist" aria-label="Sheets">
         {doc.sheets.map((s) =>
-          renamingSheet?.id === s.id ? (
+          renaming?.id === s.id ? (
             <input
               key={s.id}
               className="field mfg-tabedit"
               autoFocus
               aria-label="Sheet name"
-              value={renamingSheet.value}
-              onChange={(e) => setRenamingSheet({ id: s.id, value: e.target.value })}
-              onBlur={() => renameSheet(s.id, renamingSheet.value)}
+              value={renaming.value}
+              onChange={(e) => setRenaming({ id: s.id, value: e.target.value })}
+              onBlur={() => renameSheet(s.id, renaming.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") renameSheet(s.id, renamingSheet.value);
-                if (e.key === "Escape") setRenamingSheet(null);
+                if (e.key === "Enter") renameSheet(s.id, renaming.value);
+                if (e.key === "Escape") setRenaming(null);
               }}
             />
           ) : (
-            <div key={s.id} className={"mfg-tab" + (!live && s.id === sheet.id ? " on" : "")} role="tab" aria-selected={!live && s.id === sheet.id}>
+            <div key={s.id} className={"mfg-tab" + (s.id === sheet.id ? " on" : "")} role="tab" aria-selected={s.id === sheet.id}>
               <button
                 className="mfg-tabname"
-                onClick={() => {
-                  setMenu(null);
-                  if (live) setLive(null);
-                  if (s.id !== doc.active) update((d) => ({ ...d, active: s.id }));
-                }}
-                onDoubleClick={() => setRenamingSheet({ id: s.id, value: s.name })}
+                onClick={() => pick(s)}
+                onDoubleClick={() => setRenaming({ id: s.id, value: s.name })}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setMenu({ id: s.id });
+                  openMenu(s.id, e.clientX, e.clientY, e.currentTarget);
                 }}
+                title={isSnapshotSheet(s) ? "A copy of live data from Omega Star; it doesn't update" : undefined}
               >
+                {isSnapshotSheet(s) && <Camera className="mfg-snapicon" aria-hidden />}
                 {s.name}
+                {isSnapshotSheet(s) && <span className="mfg-sr"> (snapshot)</span>}
               </button>
-              {!live && s.id === sheet.id && (
-                <button className="mfg-tabmenu" aria-label={`${s.name} options`} onClick={() => setMenu(menu?.id === s.id ? null : { id: s.id })}>
+              {s.id === sheet.id && (
+                <button
+                  className="mfg-tabmenu"
+                  aria-label={`${s.name} options`}
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    openMenu(s.id, r.left, r.top, e.currentTarget);
+                  }}
+                >
                   <ChevronDown />
                 </button>
-              )}
-              {menu?.id === s.id && (
-                <div className="mfg-menu" role="menu" onMouseLeave={() => !menu.confirmDelete && setMenu(null)}>
-                  {menu.confirmDelete ? (
-                    <>
-                      <div className="mfg-menu-note">Delete “{s.name}”? Formulas that use it show #REF!.</div>
-                      <button role="menuitem" className="danger" onClick={() => deleteSheet(s.id)}>
-                        Delete sheet
-                      </button>
-                      <button role="menuitem" onClick={() => setMenu(null)}>
-                        Cancel
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        role="menuitem"
-                        onClick={() => {
-                          setMenu(null);
-                          setRenamingSheet({ id: s.id, value: s.name });
-                        }}
-                      >
-                        Rename
-                      </button>
-                      <button role="menuitem" disabled={doc.sheets.length < 2} onClick={() => setMenu({ id: s.id, confirmDelete: true })}>
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
               )}
             </div>
           ),
         )}
-        <LiveTabs live={live} setLive={setLive} />
-        <div className="spacer" />
-        <div className="mfg-status mono">
-          {live ? null : status ? (
-            <>
-              {status.nums > 0 && (
-                <>
-                  <span>Sum {formatNumber(status.sum, fmt)}</span>
-                  <span>Average {formatNumber(status.sum / status.nums, fmt)}</span>
-                </>
-              )}
-              <span>Count {status.count}</span>
-            </>
-          ) : activeValue !== null && isError(activeValue) ? (
-            <span className="mfg-err">{explain(activeValue.error)}</span>
-          ) : null}
-        </div>
       </div>
+      <div className="spacer" />
+      {doomed ? (
+        <DeleteAsk name={doomed.name} onYes={() => confirmDelete(doomed.id)} onNo={cancelDelete} />
+      ) : (
+        <div className="mfg-status mono">{status}</div>
+      )}
     </div>
+  );
+}
+
+/** "Delete “Sheet 1”? Formulas that use it show #REF!. [Delete sheet] [Cancel]": in place, Escape cancels. */
+function DeleteAsk({ name, onYes, onNo }: { name: string; onYes(): void; onNo(): void }) {
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => yes.current?.focus(), []);
+  return (
+    <span className="h-confirm mfg-delask" role="group" aria-label={`Delete ${name}`} onKeyDown={(e) => e.key === "Escape" && onNo()}>
+      <span className="h-confirm-q" title={`Delete “${name}”? Formulas that use it show #REF!.`}>
+        Delete “{name}”? Formulas that use it show #REF!.
+      </span>
+      <button ref={yes} type="button" className="btn danger solid" onClick={onYes}>
+        Delete sheet
+      </button>
+      <button type="button" className="btn ghost" onClick={onNo}>
+        Cancel
+      </button>
+    </span>
   );
 }
 

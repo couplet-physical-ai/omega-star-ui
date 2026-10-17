@@ -94,6 +94,22 @@ export function bundledFavicon(url: string | null | undefined, dark = false): { 
   return { src: asset(`favicons/${file}`), specific: m.specific };
 }
 
+/**
+ * Sites whose bundled icon is byte-for-byte another internal app's (the apps platform's default
+ * icon): Gate, Forge and Floor look alike, as do Xit and ExoLoop, and PhiMech, EMU Bench and the
+ * system model. Their rows draw the app's own catalog icon instead, so five rows don't look the
+ * same. favicons.catalog.test.ts keeps this list honest against the files.
+ */
+export const SHARED_ICON_SITES: readonly string[] = [
+  "https://gate.apps.exowatt.com", "https://forge.apps.exowatt.com", "https://floor.apps.exowatt.com",
+  "https://xit.apps.exowatt.com", "https://exoloop.apps.exowatt.com",
+  "https://phimech.apps.exowatt.com", "https://emu-bench.apps.exowatt.com", "https://simulink-systemmodel-dashboard.apps.exowatt.com",
+];
+export const hasSharedIcon = (url: string | null | undefined) => {
+  const k = siteKey(url);
+  return !!k && SHARED_ICON_SITES.includes(k);
+};
+
 /** Whether icons come from Rust (else rows load the site's /favicon.ico themselves). */
 export const hasResolver = () => resolver !== null;
 

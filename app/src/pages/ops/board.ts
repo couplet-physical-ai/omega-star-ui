@@ -3,6 +3,10 @@
 
 import type { Agent, Fault, LocalChange, Ncr, Person, Site, WriteMethod } from "../../omega/data";
 import type { Commissioning, EmsLink, FunctionalLocation, InstalledAsset } from "../../omega/data";
+import { explainCode } from "../../ui/human/codes";
+import { isSimulated, type ActorInput } from "../../ui/human/format";
+import { siteName as kitSiteName } from "../../ui/human/helpers";
+import { statusWord } from "../../ui/human/vocab";
 import { patchSnapshot, siteIndex, siteItems, normStatus, TUESDAY_STATUS_LABEL } from "./tuesday";
 import type { LinkRow, SiteItem, TuesdayStatus } from "./tuesday";
 
@@ -12,7 +16,7 @@ export type Severity = "critical" | "major" | "minor" | "info";
 export type SeverityFilter = "all" | "major" | "critical";
 
 export const COLUMNS: Column[] = ["new", "in_work", "planned", "done"];
-export const COLUMN_LABEL: Record<Column, string> = { new: "New", in_work: "In work", planned: "Planned", done: "Done · 30 d" };
+export const COLUMN_LABEL: Record<Column, string> = { new: "New", in_work: "In work", planned: "Planned", done: "Done (last 30 days)" };
 export const KIND_LABEL: Record<CardKind, string> = { fault: "Fault", ncr: "NCR", tuesday: "Tuesday" };
 export const SEVERITY_RANK: Record<Severity, number> = { critical: 3, major: 2, minor: 1, info: 0 };
 export const DONE_WINDOW_DAYS = 30;
@@ -66,6 +70,14 @@ export interface OpsCard {
   fault?: Fault;
   ncr?: Ncr;
   tuesday?: SiteItem;
+  /** Made-up data: a sim fault, a sim agent's record or a simulated site's. */
+  sim?: boolean;
+  /** Who reported it (performer first, the person it was for after), for `<Who>`. */
+  reporter?: ActorInput | null;
+  /** Tuesday: what the task tracks, in words ("Tracks fault Run-on: a flow path …"). */
+  tracks?: string | null;
+  /** Tuesday: the board name without its "[I] " prefix. */
+  board?: string | null;
 }
 
 // ---------- names ----------
@@ -74,18 +86,40 @@ export interface Names {
   person(id: string | null): string | null;
   agent(id: string | null): string | null;
   email(email: string | null): string | null;
+  /** The agent's own kind (llm, sim, service…), for describeActor. */
+  agentKind?(id: string | null): string | null;
 }
 
 export function names(people: readonly Person[], agents: readonly Agent[]): Names {
   const label = (p: Person) => p.name || p.email.split("@")[0];
   const byId = new Map(people.map((p) => [p.id, label(p)]));
   const byEmail = new Map(people.map((p) => [p.email.toLowerCase(), label(p)]));
-  const agentById = new Map(agents.map((a) => [a.id, a.name]));
+  const agentById = new Map(agents.map((a) => [a.id, a]));
   return {
     person: (id) => (id ? (byId.get(id) ?? null) : null),
-    agent: (id) => (id ? (agentById.get(id) ?? null) : null),
+    agent: (id) => (id ? (agentById.get(id)?.name ?? null) : null),
     email: (e) => (e ? (byEmail.get(e.toLowerCase()) ?? e.split("@")[0]) : null),
+    agentKind: (id) => (id ? (agentById.get(id)?.kind ?? null) : null),
   };
+}
+
+/** A site's name, the kit's (one name per site on every page); the Simulated badge says "sim" once. */
+export function siteName(s: Pick<Site, "name" | "code"> | null | undefined): string {
+  if (!s) return "No site";
+  return kitSiteName(s) || s.code;
+}
+
+/** Made-up site: a sim code (X04R1-SITE-SIM-…, SIM-…) or a "(sim…)" name. */
+export function siteIsSim(s: Site | null | undefined): boolean {
+  if (!s) return false;
+  return isSimulated(s) || !!explainCode(s.code)?.isSim || /\((?:sim|simulated|simulation)\b/i.test(s.name);
+}
+
+/** "Site planned", "Under construction", "Operating": the site's lifecycle in words, never the bare enum. */
+/** The site's recorded status in the kit's words ("Planned", "Operating"), as Sites and the Overview say it (R3 P2 16). */
+export function siteStatusWords(status: string | null | undefined): string {
+  if (!status) return "";
+  return statusWord("site", status).label;
 }
 
 // ---------- dates ----------
@@ -113,6 +147,25 @@ export function fmtAge(from: number | null, now: number): string {
   return `${Math.floor(h / 24)}d`;
 }
 
+/** "Open 24 h", "Open 4 days", "Opened just now" (how long it has been open, units spelled out). */
+export function ageWords(from: number | null, now: number, verb = "Open"): string {
+  if (from === null) return "";
+  const h = Math.floor((now - from) / 3_600_000);
+  if (h < 1) return `${verb === "Open" ? "Opened" : verb} just now`;
+  if (h < 48) return `${verb} ${h} h`;
+  return `${verb} ${Math.floor(h / 24)} days`;
+}
+
+/** "Due today", "Due tomorrow", "Due Oct 24", "Overdue 3 days" (a Tuesday due day against today). */
+export function dueWords(day: string, today: string): string {
+  const days = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / DAY);
+  if (days === 0) return "Due today";
+  if (days === 1) return "Due tomorrow";
+  if (days === -1) return "Overdue 1 day";
+  if (days < 0) return -days < 60 ? `Overdue ${-days} days` : `Overdue since ${fmtDue(day, today)}`;
+  return `Due ${fmtDue(day, today)}`;
+}
+
 /** "Oct 24", with the year when it is not this year. */
 export function fmtDue(day: string, today: string): string {
   const [y, m, d] = day.split("-").map(Number);
@@ -127,8 +180,15 @@ const FAULT_COLUMN: Record<Fault["status"], Column> = { open: "new", acknowledge
 const NCR_COLUMN: Record<Ncr["status"], Column> = { open: "new", review: "in_work", dispositioned: "in_work", closed: "done" };
 const TUESDAY_COLUMN: Record<TuesdayStatus, Column> = { not_started: "planned", in_progress: "in_work", blocked: "in_work", done: "done" };
 const FAULT_STATUS_LABEL: Record<Fault["status"], string> = { open: "Open", acknowledged: "Acknowledged", closed: "Closed" };
-const NCR_STATUS_LABEL: Record<Ncr["status"], string> = { open: "Open", review: "In review", dispositioned: "Dispositioned", closed: "Closed" };
+const NCR_STATUS_LABEL: Record<Ncr["status"], string> = { open: "Open", review: "Under review", dispositioned: "Decision made", closed: "Closed" };
 const SOURCE_LABEL: Record<string, string> = { ems: "EMS", robot: "Robot", human: "Field report", test: "Test" };
+/** Who reported a fault when no person or agent did: the source in words, as the glossary says it. */
+const SOURCE_ACTOR: Record<string, ActorInput> = {
+  ems: { kind: "agent", agentKind: "service", name: "Site EMS" },
+  robot: { kind: "agent", agentKind: "service", name: "Robot inspection" },
+  test: { kind: "agent", agentKind: "service", name: "Test run" },
+  sim: { kind: "sim", name: "Simulation" },
+};
 
 const entity = (type: string, id: string): OpenTarget => ({ kind: "os.entity", params: { type, id } });
 const isMe = (me: Me, personId: string | null) => !!me.personId && personId === me.personId;
@@ -139,8 +199,20 @@ function actor(n: Names, row: { person_id: string | null; agent_id: string | nul
   return n.person(row.person_id) ?? n.agent(row.agent_id) ?? fallback;
 }
 
+/** The performer first: an agent that recorded it for a person is "Site prep simulation · for Puranjay". */
+function reporterOf(n: Names, row: { person_id: string | null; agent_id: string | null }, fallback: ActorInput | null): ActorInput | null {
+  const person = n.person(row.person_id);
+  const agent = n.agent(row.agent_id);
+  if (agent) return { kind: "agent", agentKind: n.agentKind?.(row.agent_id) ?? null, name: agent, onBehalfOf: person };
+  return person ? { kind: "person", name: person } : fallback;
+}
+
+const rowSim = (row: { scenario?: string | null; source?: string } & object, reporter: ActorInput | null) =>
+  row.source === "sim" || isSimulated(row) || reporter?.agentKind === "sim" || /-sim(?:-\d+)?$/.test(reporter?.name ?? "");
+
 function faultCard(f: Fault, n: Names, me: Me, now: number): OpsCard {
   const openedAt = ms(f.occurred_at);
+  const reporter = reporterOf(n, f, SOURCE_ACTOR[f.source] ?? null);
   return {
     key: `fault:${f.id}`,
     kind: "fault",
@@ -160,11 +232,14 @@ function faultCard(f: Fault, n: Names, me: Me, now: number): OpsCard {
     overdue: false,
     open: entity("fault", f.id),
     fault: f,
+    sim: rowSim(f, reporter),
+    reporter,
   };
 }
 
 function ncrCard(r: Ncr, n: Names, me: Me, now: number): OpsCard {
   const openedAt = ms(r.created_at);
+  const reporter = reporterOf(n, r, null);
   return {
     key: `ncr:${r.id}`,
     kind: "ncr",
@@ -174,7 +249,7 @@ function ncrCard(r: Ncr, n: Names, me: Me, now: number): OpsCard {
     siteId: r.site_id,
     severity: r.severity,
     status: r.status,
-    statusLabel: NCR_STATUS_LABEL[r.status],
+    statusLabel: r.status === "dispositioned" && r.disposition ? `Decision: ${DISPOSITION_LABEL[r.disposition] ?? r.disposition}` : NCR_STATUS_LABEL[r.status],
     column: NCR_COLUMN[r.status],
     openedAt,
     ageDays: ageDays(openedAt, now),
@@ -184,7 +259,36 @@ function ncrCard(r: Ncr, n: Names, me: Me, now: number): OpsCard {
     overdue: false,
     open: entity("ncr", r.id),
     ncr: r,
+    sim: rowSim(r as Ncr & { scenario?: string | null }, reporter),
+    reporter,
   };
+}
+
+const TRACK_KIND: Record<string, string> = { fault: "fault", ncr: "NCR", serial: "P3 unit", installed_asset: "installed unit", commissioning: "commissioning" };
+
+const cardTitleText = (t: string) => t.replace(/\s*\((?:sim|simulated|simulation)\b[^)]*\)\s*$/i, "").trim() || t;
+
+/** "Tracks fault Run-on: a flow path …", "Planned for this site": what a Tuesday task is about, from its first link. */
+function tracksOf(s: SiteItem, ix: { faults: ReadonlyMap<string, Fault>; ncrs: ReadonlyMap<string, Ncr> }): string | null {
+  const l = s.links[0];
+  if (!l) return null;
+  const verb = l.relation === "tracks" ? "Tracks" : "Related to";
+  if (l.entity_type === "site") return l.relation === "tracks" ? "Planned for this site" : "Related to this site";
+  const f = l.entity_type === "fault" ? ix.faults.get(l.entity_id) : undefined;
+  const r = l.entity_type === "ncr" ? ix.ncrs.get(l.entity_id) : undefined;
+  // A fault by its own title, as its record and its card name it (R5 F17); the location ("Drain 1") is the record's Where.
+  const name = f ? (f.title?.trim() ? cardTitleText(f.title) : f.code ? (explainCode(f.code)?.short ?? f.code) : "") : r ? r.ncr_number : "";
+  const kind = TRACK_KIND[l.entity_type] ?? l.entity_type.replace(/_/g, " ");
+  return `${verb} ${kind}${name ? ` ${name}` : ""}`;
+}
+
+/** "[I] Exowatt Foundry" → "Exowatt Foundry" (the prefix marks internal boards in Tuesday). */
+export const boardName = (b: string | null | undefined) => (b ? b.replace(/^\s*\[[A-Z]\]\s*/, "").trim() || b : null);
+
+/** A known person's name, else the email itself (personName turns it into words). */
+function ownerName(n: Names, email: string): string {
+  const known = n.email(email);
+  return known && known !== email.split("@")[0] ? known : email;
 }
 
 function tuesdayCard(s: SiteItem, n: Names, me: Me, today: string): OpsCard {
@@ -211,6 +315,9 @@ function tuesdayCard(s: SiteItem, n: Names, me: Me, today: string): OpsCard {
     overdue,
     open: it.url ? { kind: "app", params: { url: it.url } } : null,
     tuesday: s,
+    sim: false,
+    reporter: it.owner_email ? { kind: "person", name: ownerName(n, it.owner_email) } : null,
+    board: boardName(it.board),
   };
 }
 
@@ -235,7 +342,7 @@ export function buildCards(input: OpsInput, me: Me, now: number): OpsCard[] {
   const cards = [
     ...input.faults.map((f) => faultCard(f, n, me, now)),
     ...input.ncrs.map((r) => ncrCard(r, n, me, now)),
-    ...siteItems(input.links, ix).map((s) => tuesdayCard(s, n, me, today)),
+    ...siteItems(input.links, ix).map((s) => ({ ...tuesdayCard(s, n, me, today), tracks: tracksOf(s, ix) })),
   ];
   return cards.filter((c) => recent(c, now));
 }
@@ -359,7 +466,7 @@ export type ActionId = "ack" | "close" | "disposition" | "plan" | "start" | "blo
 export const ACTION_LABEL: Record<ActionId, string> = {
   ack: "Acknowledge",
   close: "Close",
-  disposition: "Disposition…",
+  disposition: "Record decision…",
   plan: "Not started",
   start: "Start",
   block: "Blocked",
@@ -369,12 +476,22 @@ export const ACTION_LABEL: Record<ActionId, string> = {
 export type DispositionKind = NonNullable<Ncr["disposition"]>;
 export const DISPOSITIONS: DispositionKind[] = ["use_as_is", "rework", "repair", "scrap", "return_to_vendor"];
 export const DISPOSITION_LABEL: Record<string, string> = {
-  use_as_is: "Use as is",
+  use_as_is: "Accept as is",
   rework: "Rework",
   repair: "Repair",
   scrap: "Scrap",
-  return_to_vendor: "Return to vendor",
+  return_to_vendor: "Return to supplier",
 };
+/** What each decision does, one line each (GLOSSARY ncr_disposition). */
+export const DISPOSITION_HINT: Record<DispositionKind, string> = {
+  use_as_is: "Use it despite the deviation.",
+  rework: "Bring it back to the original spec.",
+  repair: "Fix it for acceptable use, not necessarily to the original spec.",
+  scrap: "Remove it from stock for good.",
+  return_to_vendor: "Send it back to the supplier.",
+};
+/** Decisions that need a written reason: they accept a deviation or remove material. */
+export const DISPOSITION_NEEDS_REASON: readonly DispositionKind[] = ["use_as_is", "scrap", "return_to_vendor"];
 
 const FAULT_ACTIONS: Record<string, ActionId[]> = { open: ["ack", "close"], acknowledged: ["close"] };
 const NCR_ACTIONS: Record<string, ActionId[]> = { open: ["disposition"], review: ["disposition"], dispositioned: ["close"] };
@@ -394,6 +511,7 @@ export function actionsFor(c: OpsCard, tuesdayWritable: boolean): ActionId[] {
 }
 
 export function actionLabel(c: OpsCard, a: ActionId): string {
+  if (a === "close") return c.kind === "ncr" ? "Close NCR…" : "Close fault…";
   return a === "start" && c.status === "done" ? "Reopen" : ACTION_LABEL[a];
 }
 
@@ -428,7 +546,7 @@ function ncrReq(r: Ncr, a: ActionId, x: ActionExtra, nowIso: string): WriteReq {
 
 /** PATCH a Tuesday node as the signed-in person; every link row's snapshot follows at once. */
 export function tuesdayPatch(s: SiteItem, patch: { status?: TuesdayStatus; owner_email?: string; end_date?: string }): WriteReq {
-  if (s.item.kind !== "node") throw new Error("Only Tuesday store items (nodes) can be changed from Omegastar");
+  if (s.item.kind !== "node") throw new Error("Only Tuesday store items (nodes) can be changed from Omega Star");
   const optimistic = s.links.map((l) => ({ type: "tuesday_links" as const, row: patchSnapshot(l, patch) }));
   return { method: "PATCH", path: `/tuesday/items/node/${s.item.id}`, body: patch, optimistic };
 }

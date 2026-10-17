@@ -110,12 +110,19 @@ export function NumberField({ label, value, min, max, onCommit, hint, disabled }
   );
 }
 
-export function Toggle({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange(v: boolean): void; disabled?: boolean }) {
+/** An on/off setting: the same switch as Settings' other sections (Passwords, Updates), its words on the left. */
+export function Toggle({ label, checked, onChange, disabled, hint }: { label: string; checked: boolean; onChange(v: boolean): void; disabled?: boolean; hint?: ReactNode }) {
   return (
-    <div className="row">
-      <label className="ag-check" style={{ width: "auto" }}>
-        <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-        {label}
+    <div className="row ag-toggle">
+      <label className="ag-toggle-label">
+        <span>
+          {label}
+          {hint && <span className="ag-toggle-hint">{hint}</span>}
+        </span>
+        <span className="set-switch">
+          <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+          <span aria-hidden />
+        </span>
       </label>
     </div>
   );

@@ -2,11 +2,26 @@
 // export tables, count-import plans and adjust moves. Pure functions the page and tools share.
 
 import type { Location, Lot, Part, StockLevel } from "../../../omega/data";
+import { isSimulated, statusWord, type Tone } from "../../../ui/human";
 import { numAttr, textAttr } from "../live/format";
+import { partName, placeName } from "../live/places";
 
 export type StockStatus = "OK" | "Low" | "Out";
 export const STOCK_STATUSES: StockStatus[] = ["Out", "Low", "OK"];
 export type InvView = "part" | "location";
+
+/** What the page shows, finer than the tools' Out / Low / OK: a negative level is never netted away. */
+export type StockState = "check" | "low" | "out" | "ok" | "none";
+/** The status chips, in the page's order ("none" is behind the footer's "Show never-stocked parts"). */
+export const STOCK_STATES: StockState[] = ["check", "low", "out", "ok"];
+export const STATE_WORD: Record<StockState, { label: string; tone: Tone; meaning: string }> = {
+  check: { label: "Check count", tone: "warn", meaning: "A location shows less than zero: more left it than was ever recorded there. Count it." },
+  low: { label: "Low", tone: "warn", meaning: "At or under the part's reorder point." },
+  out: { label: "Out of stock", tone: "bad", meaning: "Was stocked before; none on hand now." },
+  ok: { label: "In stock", tone: "ok", meaning: "On hand, above the reorder point." },
+  none: { label: "Not stocked", tone: "neutral", meaning: "Never received into any location." },
+};
+const STATE_RANK: Record<StockState, number> = { check: 0, out: 1, low: 2, ok: 3, none: 4 };
 
 export interface LocQty {
   locationId: string;
@@ -17,6 +32,7 @@ export interface LocQty {
 
 interface Base {
   part: Part;
+  /** Net of every level (what the tools report); the page shows onHand and short instead. */
   qty: number;
   reorder: number | null;
   uom: string;
@@ -25,6 +41,14 @@ interface Base {
   levels: StockLevel[];
   /** Lowercased search text, built once per mirror change. */
   text: string;
+  /** The positive levels added up: what is physically recorded somewhere. */
+  onHand: number;
+  /** How far below zero the negative levels go, added up (0 when none is). */
+  short: number;
+  state: StockState;
+  sim: boolean;
+  /** The part's name in words (sim markers dropped). */
+  name: string;
 }
 export interface PartRow extends Base {
   key: string;
@@ -64,6 +88,76 @@ export function statusOf(qty: number, reorder: number | null): StockStatus {
   return "OK";
 }
 
+/** On hand (positive levels) and short (negative levels, as a positive number). */
+export function splitLevels(levels: readonly StockLevel[]): { onHand: number; short: number } {
+  let onHand = 0;
+  let short = 0;
+  for (const l of levels) {
+    const q = Number(l.qty);
+    if (q > 0) onHand += q;
+    else if (q < 0) short -= q;
+  }
+  return { onHand: round(onHand), short: round(short) };
+}
+
+/** A place where a part's levels go below zero: what to count there. */
+export interface ShortPlace {
+  locationId: string;
+  /** The levels below zero here, worst first. */
+  levels: StockLevel[];
+  /** How far below zero they go, added up (a positive number). */
+  short: number;
+  /** How many of them are single units (serials): those are counted Here / Not here. */
+  units: number;
+}
+
+/** Levels below zero grouped by place, the most short first (R1 #2: one place, not one level, per line). */
+export function shortPlaces(levels: readonly StockLevel[]): ShortPlace[] {
+  const m = new Map<string, ShortPlace>();
+  for (const l of levels) {
+    const q = Number(l.qty);
+    if (!(q < 0)) continue;
+    const e = m.get(l.location_id) ?? { locationId: l.location_id, levels: [], short: 0, units: 0 };
+    e.levels.push(l);
+    e.short = round(e.short - q);
+    if (l.serial_id) e.units++;
+    m.set(l.location_id, e);
+  }
+  for (const e of m.values()) e.levels.sort((a, b) => Number(a.qty) - Number(b.qty));
+  return [...m.values()].sort((a, b) => b.short - a.short || b.levels.length - a.levels.length);
+}
+
+/**
+ * The callout's sentence for the worst place: "12 units left Shipping bay D7 without being recorded
+ * there." for serials, "3 m more left Rack A than were ever recorded there." for quantities.
+ */
+export function shortSentence(p: ShortPlace, where: string, unit: string, others: number): string {
+  const q = (n: number) => `${n.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}`;
+  const head =
+    p.units === p.levels.length
+      ? `${p.units.toLocaleString("en-US")} ${p.units === 1 ? "unit" : "units"} left ${where} without being recorded there.`
+      : `${q(p.short)} more left ${where} than ${p.short === 1 && !unit ? "was" : "were"} ever recorded there.`;
+  return others ? `${head} Also short at ${others.toLocaleString("en-US")} other ${others === 1 ? "place" : "places"}.` : head;
+}
+
+/** Check count (any level below zero), Not stocked (no levels), Out of stock, Low, In stock. */
+export function stateOf(levels: readonly StockLevel[], onHand: number, short: number, reorder: number | null): StockState {
+  if (short > 0) return "check";
+  if (!levels.length) return "none";
+  if (onHand <= 0) return "out";
+  if (reorder !== null && onHand <= reorder) return "low";
+  return "ok";
+}
+
+/** "Cable", "Component", "Kit" ("simulated" is provenance, not a class: the Simulated filter covers it). */
+export const classLabel = (cls: string) => (cls === "simulated" ? "Not classified" : statusWord("part_class", cls).label);
+
+/** "By batch", "Individually", "Batch and serial", "No unit tracking". */
+export const traceLabel = (t: string) => statusWord("trace_level", t).label;
+
+/** A unit for people: "" for each / ea / pcs (the number stands alone), else the part's unit. */
+export const unitOf = (r: { uom: string }) => (/^(ea|each|pcs?|units?)$/i.test(r.uom) ? "" : r.uom);
+
 /** The location and everything under it (bins in a warehouse). */
 export function locationScope(id: string, locations: readonly Location[]): Set<string> {
   const kids = new Map<string, string[]>();
@@ -86,6 +180,9 @@ export function locationScope(id: string, locations: readonly Location[]): Set<s
 
 export const locLabel = (l: Location | null, id: string) => (l ? l.code : `#${id.slice(-6)}`);
 
+/** "Rack slot A8U": a location by name (its code is for tooltips and chips). */
+export const locName = (l: Location | null, id: string) => placeName(l, id);
+
 function latest(levels: StockLevel[]): string | null {
   let best: string | null = null;
   for (const l of levels) if (!best || l.updated_at > best) best = l.updated_at;
@@ -103,15 +200,21 @@ function byLocation(levels: StockLevel[], locById: Map<string, Location>): LocQt
   return [...m.values()].sort((a, b) => b.qty - a.qty || locLabel(a.location, a.locationId).localeCompare(locLabel(b.location, b.locationId)));
 }
 
-const partText = (p: Part) => [p.part_number, p.name, p.description, p.part_class].join("\u0001").toLowerCase();
-const locText = (l: LocQty) => (l.location ? `${l.location.code}\u0001${l.location.name}` : "").toLowerCase();
+const partText = (p: Part) => [p.part_number, p.name, partName(p), p.description, p.part_class].join("\u0001").toLowerCase();
+const locText = (l: LocQty) => (l.location ? `${l.location.code}\u0001${l.location.name}\u0001${placeName(l.location)}` : "").toLowerCase();
+
+/** The display fields every row carries (on hand, short, state, sim, name) for a set of levels. */
+function human(p: Part, levels: StockLevel[], reorder: number | null) {
+  const { onHand, short } = splitLevels(levels);
+  return { onHand, short, state: stateOf(levels, onHand, short, reorder), sim: isSimulated(p), name: partName(p) };
+}
 
 function partRow(p: Part, levels: StockLevel[], locById: Map<string, Location>): PartRow {
   const locations = byLocation(levels, locById);
   const qty = round(locations.reduce((n, l) => n + l.qty, 0));
   const reorder = reorderOf(p);
   const text = [partText(p), ...locations.map(locText)].join("\u0001");
-  return { key: p.id, part: p, qty, reorder, uom: uomOf(p), status: statusOf(qty, reorder), updatedAt: latest(levels), levels, locations, text };
+  return { key: p.id, part: p, qty, reorder, uom: uomOf(p), status: statusOf(qty, reorder), updatedAt: latest(levels), levels, locations, text, ...human(p, levels, reorder) };
 }
 
 /** One part's row over all its locations (the detail panel). */
@@ -137,7 +240,8 @@ export function locRows(rows: readonly PartRow[]): LocRow[] {
     for (const l of r.locations) {
       const status = statusOf(l.qty, r.reorder);
       const text = `${partText(r.part)}\u0001${locText(l)}`;
-      out.push({ ...r, key: `${r.part.id}:${l.locationId}`, location: l.location, locationId: l.locationId, qty: l.qty, levels: l.levels, status, updatedAt: latest(l.levels), text });
+      const h = human(r.part, l.levels, r.reorder);
+      out.push({ ...r, key: `${r.part.id}:${l.locationId}`, location: l.location, locationId: l.locationId, qty: l.qty, levels: l.levels, status, updatedAt: latest(l.levels), text, ...h });
     }
   return out;
 }
@@ -169,6 +273,49 @@ export function viewRows(d: InvData, f: InvFilter, view: InvView): InvRow[] {
 }
 
 export const classesOf = (parts: readonly Part[]) => [...new Set(parts.map((p) => p.part_class).filter(Boolean))].sort();
+
+// ---------- the page's view (finer states, simulated toggle) ----------
+
+export interface PageFilter {
+  q: string;
+  location: string;
+  cls: string;
+  state: StockState | "";
+  /** Hide parts a simulation made up. */
+  hideSim: boolean;
+  /** Show never-stocked parts (hidden by default unless their chip is picked). */
+  never: boolean;
+}
+export const NO_PAGE_FILTER: PageFilter = { q: "", location: "", cls: "", state: "", hideSim: false, never: false };
+
+/** Search, class and simulated (the state chips count over this). */
+export const pageSearch = <R extends InvRow>(rows: readonly R[], f: PageFilter): R[] => searchRows(rows, f).filter((r) => !f.hideSim || !r.sim);
+
+export function countStates(rows: readonly InvRow[]): Record<StockState, number> {
+  const c: Record<StockState, number> = { check: 0, low: 0, out: 0, ok: 0, none: 0 };
+  for (const r of rows) c[r.state]++;
+  return c;
+}
+
+/** Per state, how many distinct parts and places the rows cover (the By location summary counts parts, not rows). */
+export function spreadStates(rows: readonly InvRow[]): Record<StockState, { parts: number; places: number }> {
+  const parts = new Map<StockState, Set<string>>();
+  const places = new Map<StockState, Set<string>>();
+  for (const r of rows) {
+    (parts.get(r.state) ?? parts.set(r.state, new Set()).get(r.state)!).add(r.part.id);
+    if ("locationId" in r) (places.get(r.state) ?? places.set(r.state, new Set()).get(r.state)!).add(r.locationId);
+  }
+  const of = (s: StockState) => ({ parts: parts.get(s)?.size ?? 0, places: places.get(s)?.size ?? 0 });
+  return { check: of("check"), low: of("low"), out: of("out"), ok: of("ok"), none: of("none") };
+}
+
+/** The state chip (or, with none picked, everything but never-stocked unless asked). */
+export const byState = <R extends InvRow>(rows: readonly R[], f: PageFilter): R[] =>
+  f.state ? rows.filter((r) => r.state === f.state) : rows.filter((r) => f.never || r.state !== "none");
+
+/** Check count first, then out, low, in stock, never stocked; then by name. */
+export const stateOrder = <R extends InvRow>(rows: R[]) =>
+  rows.sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state] || a.name.localeCompare(b.name, undefined, { numeric: true }) || a.part.part_number.localeCompare(b.part.part_number));
 
 export const isLocRow = (r: InvRow): r is LocRow => "locationId" in r;
 
@@ -214,6 +361,26 @@ const locLine = (r: LocRow) => [
   r.status,
   stamp(r.updatedAt),
 ];
+
+const PAGE_PART_HEAD = ["Part", "Part no.", "On hand", "Short (below zero)", "Unit", "Where", "Status", "Reorder at", "Class", "Tracked", "Simulated", "Updated"];
+const PAGE_LOC_HEAD = ["Part", "Part no.", "Location", "Location code", "On hand", "Short (below zero)", "Unit", "Batches / units", "Status", "Updated"];
+const yes = (b: boolean) => (b ? "Yes" : "No");
+
+/** The page's export: names first, the finer status, short kept apart from on hand (codes stay as columns). */
+export function pageTable(rows: readonly InvRow[], view: InvView): (string | number)[][] {
+  if (view === "location") return [PAGE_LOC_HEAD, ...rows.map((r) => pageLocLine(r as LocRow))];
+  return [PAGE_PART_HEAD, ...rows.map((r) => pagePartLine(r as PartRow))];
+}
+
+const wherePlain = (r: PartRow) => r.locations.map((l) => `${locName(l.location, l.locationId)} ${l.qty}`).join(", ");
+const pagePartLine = (r: PartRow) => [
+  r.name, r.part.part_number, r.onHand, r.short, unitOf(r), wherePlain(r), STATE_WORD[r.state].label, r.reorder ?? "", classLabel(r.part.part_class), traceLabel(r.part.trace_level), yes(r.sim), stamp(r.updatedAt),
+];
+const pageLocLine = (r: LocRow) => [
+  r.name, r.part.part_number, locName(r.location, r.locationId), locLabel(r.location, r.locationId), r.onHand, r.short, unitOf(r), r.levels.length, STATE_WORD[r.state].label, stamp(r.updatedAt),
+];
+export const PAGE_PART_WIDTHS = [240, 150, 80, 90, 50, 300, 100, 80, 110, 120, 80, 130];
+export const PAGE_LOC_WIDTHS = [240, 150, 220, 200, 80, 90, 50, 90, 100, 130];
 
 export const PART_WIDTHS = [150, 260, 110, 80, 260, 90, 50, 90, 60, 130];
 export const LOC_WIDTHS = [150, 260, 110, 120, 220, 90, 50, 90, 60, 130];
@@ -305,20 +472,27 @@ function countRow(row: Cell[], n: number, ci: Record<"part" | "loc" | "lot" | "q
   if (!pn) return;
   const to = parseQty(cellText(row[ci.qty]));
   const part = look.partByNumber.get(pn.toLowerCase());
-  if (!part) return void plan.problems.push(`Row ${n}: no part ${pn}`);
-  if (to === null) return void plan.problems.push(`Row ${n}: ${pn} needs a count ≥ 0`);
-  const found = findLevel(part, ci.loc >= 0 ? cellText(row[ci.loc]) : "", ci.lot >= 0 ? cellText(row[ci.lot]) : "", d, look);
-  if (typeof found === "string") return void plan.problems.push(`Row ${n}: ${found}`);
+  if (!part) return void plan.problems.push(`Row ${n} · we don't know part "${pn}"`);
+  const name = partName(part);
+  if (to === null) return void plan.problems.push(`Row ${n} · ${name} needs a counted number (0 or more)`);
+  const locText = ci.loc >= 0 ? cellText(row[ci.loc]) : "";
+  const m = matchLevels(part, locText, ci.lot >= 0 ? cellText(row[ci.lot]) : "", d, look);
+  if (m === null) return void plan.problems.push(`Row ${n} · we don't know location "${locText}"`);
+  if (m.length !== 1) return void plan.problems.push(`Row ${n} · ${countProblem(name, m.length, locText)}`);
+  const found = m[0];
   if (Number(found.qty) === to) return void plan.unchanged++;
   plan.lines.push({ level: found, part, location: d.locById.get(found.location_id) ?? null, from: Number(found.qty), to });
 }
 
-/** The one stock level a count line means (a warehouse covers its bins), or why it can't be told. */
-export function findLevel(part: Part, locText: string, lotText: string, d: InvData, look: Lookup): StockLevel | string {
+const countProblem = (name: string, k: number, locText: string) =>
+  k ? `${name} is in ${k} places${locText ? ` at ${locText}` : ""}. Add a Location (and Lot) column.` : `${name} has never been stocked${locText ? ` at ${locText}` : ""}. Receive it on Inbound first.`;
+
+/** The stock levels a count line could mean (a warehouse covers its bins); null for an unknown location. */
+function matchLevels(part: Part, locText: string, lotText: string, d: InvData, look: Lookup): StockLevel[] | null {
   let levels = d.levelsByPart.get(part.id) ?? [];
   if (locText) {
     const loc = look.locByCode.get(locText.toLowerCase());
-    if (!loc) return `no location ${locText}`;
+    if (!loc) return null;
     const scope = locationScope(loc.id, d.locations);
     levels = levels.filter((l) => scope.has(l.location_id));
   }
@@ -326,11 +500,30 @@ export function findLevel(part: Part, locText: string, lotText: string, d: InvDa
     const lot = look.lotByCode.get(lotText.toLowerCase());
     levels = levels.filter((l) => l.lot_id === lot?.id);
   }
+  return levels;
+}
+
+/** The one stock level a count line means (a warehouse covers its bins), or why it can't be told. */
+export function findLevel(part: Part, locText: string, lotText: string, d: InvData, look: Lookup): StockLevel | string {
+  const levels = matchLevels(part, locText, lotText, d, look);
+  if (levels === null) return `no location ${locText}`;
   if (levels.length === 1) return levels[0];
   const where = `${part.part_number}${locText ? ` at ${locText}` : ""}${lotText ? ` lot ${lotText}` : ""}`;
   if (!levels.length) return `${where} has no stock record; receive it first`;
   return `${where} has ${levels.length} stock records; give its Location and Lot`;
 }
+
+/** A blank count sheet: the columns the import reads, one row per stock level in view. */
+export function countSheet(rows: readonly InvRow[], locById: Map<string, Location>, lotCode: (id: string | null) => string): (string | number)[][] {
+  const out: (string | number)[][] = [["Part no.", "Location", "Lot", "Counted", "Part", "Location name", "On record"]];
+  for (const r of rows)
+    for (const l of r.levels) {
+      const loc = locById.get(l.location_id) ?? null;
+      out.push([r.part.part_number, loc?.code ?? "", lotCode(l.lot_id), "", r.name, placeName(loc, l.location_id), Number(l.qty)]);
+    }
+  return out;
+}
+export const COUNT_SHEET_WIDTHS = [170, 230, 230, 80, 240, 220, 80];
 
 /** Stock levels of a part grouped for the detail panel (biggest first). */
 export const levelsOf = (r: InvRow) => [...r.levels].sort((a, b) => Number(b.qty) - Number(a.qty));

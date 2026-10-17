@@ -106,7 +106,7 @@ describe("Activity row", () => {
     const head = screen.getByRole("button", { name: /Worked for 10 s · 2 steps · 1 failed/ });
     fireEvent.click(head);
     expect(screen.getByText("Jev: create a PO")).toBeTruthy();
-    expect(screen.getByText("Page type")).toBeTruthy();
+    expect(screen.getByText("Type")).toBeTruthy();
     expect(screen.getByText("Field is read-only")).toBeTruthy();
     expect(screen.getByText("9.0 s")).toBeTruthy();
     expect(screen.getByText("120 ms")).toBeTruthy();
@@ -130,15 +130,19 @@ describe("helpers", () => {
     expect(toolIcon("other")).toBe(Wrench);
   });
   it("words tools and errors", () => {
-    expect(plainTool("page_snapshot")).toBe("Page snapshot");
-    expect(plainTool("feads__list_issues")).toBe("feads: list issues");
+    expect(plainTool("page_snapshot")).toBe("Read the page");
+    expect(plainTool("inventory_query")).toBe("Inventory query");
+    expect(plainTool("feads__list_issues")).toBe("Feads: list issues");
+    expect(plainTool("my-tools__do_it")).toBe("My tools: do it");
     expect(stepError(item({ kind: "tool", ok: false, text: "x\n→ boom" }))).toBe("boom");
   });
   it("says how a run ended", () => {
     const base: DriverRun = { id: "x", name: "Claude Code", kind: "mcp", state: "ended", since: t(0), steps: [{ tool: "a", ok: true, ms: 1, at: t(0) }] };
     expect(statusLine({ ...base, status: "done", note: "Found 3" }, false)).toBe("Done — Found 3");
     expect(statusLine({ ...base, status: "stopped" }, true)).toBe("Stopped by you");
-    expect(statusLine({ ...base, status: "ended" }, false)).toBe("Let go · 1 call");
+    expect(statusLine({ ...base, status: "ended" }, false)).toBe("Finished · 1 step");
+    expect(statusLine({ ...base, state: "acting" }, false)).toBe("Working · 1 step");
+    expect(statusLine({ ...base, state: "thinking" as DriverRun["state"] }, false)).toBe("Working · 1 step");
     expect(statusLine({ ...base, status: "blocked", note: "Needs a login" }, false)).toBe("Blocked — Needs a login");
     expect(statusLine({ ...base, status: "error", note: "x" }, false)).toBe("Error — x");
   });

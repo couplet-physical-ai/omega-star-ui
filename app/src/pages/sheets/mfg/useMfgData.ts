@@ -2,7 +2,7 @@
 // the mirror for page tools).
 
 import { useMemo } from "react";
-import { mirror, useIndex, useLookup, type BomLine, type MirrorType, type Part, type PartRevision, type Person, type Station, type StockLevel, type Tool } from "../../../omega/data";
+import { mirror, useIndex, useLookup, type Agent, type BomLine, type MirrorType, type Part, type PartRevision, type Person, type Station, type StockLevel, type Tool } from "../../../omega/data";
 import type { MfgData } from "./model";
 
 const byId = (r: { id: string }) => r.id;
@@ -18,9 +18,10 @@ export function useMfgData(): MfgData {
   const stations = useLookup("stations", byId) as Map<string, Station>;
   const tools = useLookup("tools", byId) as Map<string, Tool>;
   const people = useLookup("people", byId) as Map<string, Person>;
+  const agents = useLookup("agents", byId) as Map<string, Agent>;
   return useMemo(
-    () => ({ parts, revs, revsByPart, linesByRev, levelsByPart, stations, tools, people }),
-    [parts, revs, revsByPart, linesByRev, levelsByPart, stations, tools, people],
+    () => ({ parts, revs, revsByPart, linesByRev, levelsByPart, stations, tools, people, agents }),
+    [parts, revs, revsByPart, linesByRev, levelsByPart, stations, tools, people, agents],
   );
 }
 
@@ -49,5 +50,6 @@ export function mfgDataNow(): MfgData {
     stations: lookup<Station>("stations"),
     tools: lookup<Tool>("tools"),
     people: lookup<Person>("people"),
+    agents: lookup<Agent>("agents"),
   };
 }

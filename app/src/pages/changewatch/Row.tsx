@@ -1,191 +1,190 @@
-// One change on screen: op chip, the record (icon + label), the summary and a compact diff, who did
-// it, the scenario, and a ticking time. Burst groups show a count and expand into child rows.
+// One change on screen, as a sentence: what happened (the kit's eventSentence, which reads the server's
+// facts), a context line (record kind, the status move as pills, other changed fields, test data), who
+// did it in words, and when. The record's code lives in the details (whole, with Copy): a half code in a
+// row is neither readable nor copyable (R1 #43). Bursts show "9 changes" and expand.
 
-import { memo, type CSSProperties, type MouseEvent } from "react";
-import { ArrowRight, Bot, ChevronRight, Clapperboard, Dot, FlaskConical, Minus, Pencil, Plus, Server, Sparkles, type LucideIcon } from "lucide-react";
-import { mirror } from "../../omega/data";
-import type { ActorKind, ChangeActor, ChangeEvent, ChangeOp, FieldChange } from "../../omega/changewatch/types";
-import { toneOf } from "../entity/kinds";
+import { createContext, memo, useContext, type CSSProperties, type MouseEvent } from "react";
+import { ArrowRight, ArrowUpRight, ChevronRight, Minus, Plus } from "lucide-react";
+import { changeText, SimBadge, Status, when, Who } from "../../ui/human";
+import type { ChangeEvent, FieldChange } from "../../omega/changewatch/types";
 import { typeDef } from "./entities";
-import { exactTime, offsetLabel, type FlatRow } from "./model";
+import { distinctText, isSim, isTestData, offsetLabel, scenarioOf, sentenceOf, whoOf, type FlatRow, type Group } from "./model";
+
+/** Unit names more than one unit in the feed shares; rows add the run after them (R5 F9). Set by the page. */
+export const SharedNames = createContext<ReadonlySet<string>>(new Set());
 
 // ---------- small parts ----------
 
-const OPS: Record<ChangeOp, { label: string; icon: LucideIcon }> = {
-  add: { label: "Add", icon: Plus },
-  edit: { label: "Edit", icon: Pencil },
-  remove: { label: "Remove", icon: Minus },
-  event: { label: "Event", icon: Dot },
-};
-
-export function OpChip({ op, small }: { op: ChangeOp; small?: boolean }) {
-  const { label, icon: I } = OPS[op];
+/** The record kind's icon; new records get a small +, removals a − (and a red tile). */
+export function KindTile({ type, op, small }: { type: string; op?: string; small?: boolean }) {
+  const { icon: I, label } = typeDef(type);
+  const mark = op === "add" ? <Plus aria-hidden /> : op === "remove" ? <Minus aria-hidden /> : null;
   return (
-    <span className={`cw-op cw-op-${op}${small ? " sm" : ""}`} title={label}>
-      <I aria-hidden strokeWidth={op === "event" ? 5 : 2.4} />
-      {!small && <span>{label}</span>}
+    <span className={`cw-tile${small ? " sm" : ""}${op === "remove" ? " gone" : ""}`} title={label} aria-hidden>
+      <I />
+      {mark && <span className={`cw-mark ${op}`}>{mark}</span>}
     </span>
   );
 }
 
-const fmt = (v: unknown): string => {
-  if (v === null || v === undefined || v === "") return "∅";
-  if (typeof v === "string") return v.replace(/_/g, " ");
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  return JSON.stringify(v);
-};
+const STATUSY = /^(status|state|stage|disposition|result|severity)$/;
+const isStatus = (c: FieldChange) => STATUSY.test(c.field) && typeof c.to === "string";
 
-const STATUSY = /status|state|stage|disposition|result|severity/;
-
-export function Change({ c }: { c: FieldChange }) {
-  const to = fmt(c.to);
-  const tone = STATUSY.test(c.field) && typeof c.to === "string" ? toneOf(c.to) : "";
-  const hasFrom = "from" in c && c.from !== undefined;
+/** A status move as two pills ("Received → Used in a build"); null when the change isn't a status. */
+export function StatusMove({ entity, c }: { entity: string; c: FieldChange }) {
+  if (!isStatus(c) || typeof c.to !== "string") return null;
   return (
-    <span className="cw-chg" title={`${c.field}: ${fmt(c.from)} → ${to}`}>
-      <span className="f">{c.field.replace(/_/g, " ")}</span>
-      {hasFrom && <span className="from">{fmt(c.from)}</span>}
+    <span className="cw-move">
+      {typeof c.from === "string" && c.from && <Status entity={entity} value={c.from} field={c.field} />}
+      {typeof c.from === "string" && c.from && <ArrowRight className="arr" aria-label="to" />}
+      <Status entity={entity} value={c.to} field={c.field} />
+    </span>
+  );
+}
+
+/** One changed field in words: "Quantity received 1 → 2". */
+export function ChangeWords({ entity, c }: { entity: string; c: FieldChange }) {
+  const t = changeText(entity, c);
+  const hasFrom = c.from !== undefined;
+  const from = t.from || "not set";
+  const to = t.to || "not set";
+  return (
+    <span className="cw-chg" title={`${t.label}: ${hasFrom ? `${from} → ` : ""}${to}`}>
+      <span className="f">{t.label}</span>
+      {hasFrom && <span className="from">{from}</span>}
       {hasFrom && <ArrowRight className="arr" aria-label="to" />}
-      <span className={"to" + (tone ? ` tone-${tone}` : "")}>{to}</span>
+      <span className="to">{to}</span>
     </span>
   );
 }
 
-export function Diff({ changes, max = 2 }: { changes: FieldChange[]; max?: number }) {
-  if (!changes.length) return null;
+/** Status first, then the rest; notes and sim bookkeeping are left to the details. */
+export function orderChanges(changes: readonly FieldChange[]): FieldChange[] {
+  const rank = (c: FieldChange) => (STATUSY.test(c.field) ? 0 : /qty|quantity|location|place/.test(c.field) ? 1 : /^(note|notes|attrs|meta)$/.test(c.field) ? 3 : 2);
+  return [...changes].sort((a, b) => rank(a) - rank(b));
+}
+
+function Changes({ e, max = 2 }: { e: ChangeEvent; max?: number }) {
+  const list = orderChanges(e.changes).filter((c) => !/^(note|notes)$/.test(c.field));
+  if (!list.length) return null;
   return (
     <span className="cw-diff">
-      {changes.slice(0, max).map((c, i) => (
-        <Change key={i} c={c} />
-      ))}
-      {changes.length > max && <span className="cw-more">+{changes.length - max}</span>}
+      {list.slice(0, max).map((c, i) => (isStatus(c) ? <StatusMove key={i} entity={e.entity_type} c={c} /> : <ChangeWords key={i} entity={e.entity_type} c={c} />))}
+      {list.length > max && <span className="cw-more">+{list.length - max} more</span>}
     </span>
   );
 }
 
-const KIND_ICON: Record<Exclude<ActorKind, "person">, LucideIcon> = { agent: Bot, sim: FlaskConical, llm: Sparkles, system: Server };
-const KIND_WORD: Record<ActorKind, string> = { person: "Person", agent: "Agent", sim: "Simulation", llm: "Model", system: "Omegastar" };
+/** "1 change", "3 changes", "2 build histories". */
+const plural = (n: number, one: string, many = /[^aeiou]y$/.test(one) ? `${one.slice(0, -1)}ies` : /(s|x|ch|sh)$/.test(one) ? `${one}es` : `${one}s`) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-const hue = (s: string) => {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return h % 360;
-};
-
-const local = (email: string | null) => (email ? email.split("@")[0] : "");
-
-/** A person's name from the mirror (people), else their email's local part prettified. */
-export function personName(a: ChangeActor): string {
-  const row = a.person_id ? (mirror.row("people", a.person_id) as { name?: string } | null) : null;
-  if (row?.name) return row.name;
-  const l = local(a.name) || a.name;
-  return l.split(/[._-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") || a.name;
+/** "9 changes in 40 s: 5 stock moves, 1 scan" / "23 check-ins since 17:22". */
+export function groupLine(g: Group): string {
+  const n = g.events.length;
+  const first = Date.parse(g.events[n - 1].at);
+  const last = Date.parse(g.events[0].at);
+  if (g.routine) return `${plural(n, "check-in")} since ${new Date(first).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  const span = Math.max(0, Math.round((last - first) / 1000));
+  const kinds = new Map<string, number>();
+  for (const e of g.events) kinds.set(e.entity_type, (kinds.get(e.entity_type) ?? 0) + 1);
+  const parts = [...kinds].sort((a, b) => b[1] - a[1]).map(([t, k]) => plural(k, typeDef(t).label.toLowerCase()));
+  return `${plural(n, "change")} in ${span < 60 ? `${span} s` : `${Math.round(span / 60)} min`}${kinds.size > 1 ? `: ${parts.slice(0, 3).join(", ")}` : ""}`;
 }
 
-const initialsOf = (name: string) => {
-  const w = name.trim().split(/\s+/).filter(Boolean);
-  return ((w[0]?.[0] ?? "?") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
-};
-
-export interface Me {
-  email: string | null;
-  picture: string | null;
+/** The row's accessible name: the sentence, who, when. */
+export function rowName(e: ChangeEvent, now: number, extra = "", text = sentenceOf(e).text): string {
+  return `${text}${extra}, ${whoOf(e).text}, ${when(e.at, { now }).rel}`;
 }
-
-export function ActorBadge({ a, me, compact }: { a: ChangeActor; me?: Me | null; compact?: boolean }) {
-  const kindWord = KIND_WORD[a.kind];
-  if (a.kind === "person") {
-    const name = personName(a);
-    const pic = me?.picture && me.email && me.email.toLowerCase() === a.name.toLowerCase() ? me.picture : null;
-    const style = { "--h": hue(a.name) } as CSSProperties;
-    return (
-      <span className="cw-actor person" title={`${name} · ${a.name}`}>
-        {pic ? <img className="cw-face" src={pic} alt="" draggable={false} /> : <span className="cw-face" style={style} aria-hidden>{initialsOf(name)}</span>}
-        {!compact && <span className="n">{name}</span>}
-      </span>
-    );
-  }
-  const I = KIND_ICON[a.kind];
-  const behalf = a.on_behalf_of ? personName({ ...a, kind: "person", name: a.on_behalf_of, person_id: a.person_id }) : null;
-  return (
-    <span className={`cw-actor ${a.kind}`} title={`${kindWord}: ${a.name}${a.on_behalf_of ? ` for ${a.on_behalf_of}` : ""}`}>
-      <span className="cw-kind" aria-hidden>
-        <I />
-      </span>
-      {!compact && (
-        <span className="n">
-          {a.name}
-          {behalf && <span className="for"> for {behalf.split(" ")[0]}</span>}
-        </span>
-      )}
-    </span>
-  );
-}
-
-export function scenarioHue(s: string) {
-  return hue(s);
-}
-
-export function ScenarioTag({ s, onPick }: { s: string; onPick?(s: string): void }) {
-  const style = { "--h": hue(s) } as CSSProperties;
-  const click = (e: MouseEvent) => {
-    e.stopPropagation();
-    onPick?.(s);
-  };
-  return (
-    <button type="button" className="cw-scn" style={style} title={`Scenario ${s} · show only this`} onClick={click} tabIndex={-1}>
-      <Clapperboard aria-hidden />
-      <span>{s}</span>
-    </button>
-  );
-}
-
-export function EntityIcon({ type }: { type: string }) {
-  const { icon: I, label } = typeDef(type);
-  return (
-    <span className="cw-ent-ico" title={label} aria-hidden>
-      <I />
-    </span>
-  );
-}
-
-/** Codes (P3-000241, LOT-2026-1003, CX SITE-ALPINE/S-04) set in mono; names and titles don't. */
-const isCode = (s: string) => !/[a-z]/.test(s) && /[0-9-]/.test(s);
-
-const shortId = (id: string) => (id.length > 12 ? id.slice(-8) : id);
 
 // ---------- rows ----------
 
 export interface RowProps {
   row: FlatRow;
   top: number;
+  height: number;
   selected: boolean;
   /** When this window got the row's change live (ms epoch), while it still flashes. */
   flash: number | null;
-  ago: string;
-  me: Me | null;
+  now: number;
+  /** A minute-granular clock for the time column (rows re-render once a minute, not every second). */
+  tick: number;
+  canOpen: boolean;
   onClick(row: FlatRow, e: MouseEvent): void;
+  onOpen(row: FlatRow): void;
   onToggle(key: string): void;
-  onScenario(s: string): void;
+  onGap(row: FlatRow): void;
 }
 
 const FLASH_MS = 2400;
 
-function flashStyle(top: number, h: number, flash: number | null): CSSProperties {
+function placed(top: number, h: number, flash: number | null): CSSProperties {
   const s: CSSProperties = { transform: `translateY(${top}px)`, height: h };
   if (flash !== null) (s as Record<string, string>)["--flash-delay"] = `-${Math.min(FLASH_MS, Math.max(0, Date.now() - flash))}ms`;
   return s;
 }
 
-function EventRowView({ row, top, selected, flash, ago, me, onClick, onToggle, onScenario }: RowProps) {
+function Meta({ e, now }: { e: ChangeEvent; now: number }) {
+  const w = when(e.at, { now });
+  const sim = isSim(e);
+  return (
+    <span className="cw-meta">
+      <span className="cw-who-col">
+        <span className="cw-who-l1">
+          <Who actor={e.actor} compact />
+          {sim && whoOf(e).kind !== "sim" && <SimBadge compact scenario={scenarioOf(e)} />}
+        </span>
+        {whoOf(e).via && <span className="cw-via">{whoOf(e).via}</span>}
+      </span>
+      <time className="cw-time" dateTime={w.iso} title={w.abs}>
+        {w.rel}
+      </time>
+    </span>
+  );
+}
+
+function OpenButton({ row, onOpen, label }: { row: FlatRow; onOpen(row: FlatRow): void; label: string }) {
+  return (
+    <button
+      type="button"
+      className="cw-open"
+      tabIndex={-1}
+      aria-label={label}
+      title={`${label} (Enter)`}
+      onClick={(ev) => {
+        ev.stopPropagation();
+        onOpen(row);
+      }}
+    >
+      <ArrowUpRight aria-hidden />
+    </button>
+  );
+}
+
+function EventRowView({ row, top, height, selected, flash, tick, canOpen, onClick, onOpen, onToggle }: RowProps) {
+  const shared = useContext(SharedNames);
   if (row.kind !== "event") return null;
   const e = row.ev;
-  const n = row.group.events.length;
+  const g = row.group;
+  const n = g.events.length;
+  const text = distinctText(e, shared);
   const def = typeDef(e.entity_type);
-  const label = e.label || `${def.label} ${shortId(e.entity_id)}`;
+  const count = n > 1 ? (g.routine ? plural(n, "check-in") : plural(n, "change")) : "";
   const cls = `cw-row ev${selected ? " sel" : ""}${flash !== null ? " flash" : ""}${row.expanded ? " open" : ""}`;
   return (
-    <div className={cls} style={flashStyle(top, 58, flash)} role="option" aria-selected={selected} data-key={row.key} data-seq={e.seq} onClick={(ev) => onClick(row, ev)}>
+    <div
+      className={cls}
+      style={placed(top, height, flash)}
+      id={`cw-row-${row.key}`}
+      role="option"
+      aria-selected={selected}
+      aria-expanded={n > 1 ? row.expanded : undefined}
+      aria-label={rowName(e, tick, count ? ` (${count})` : "", text)}
+      data-key={row.key}
+      data-seq={e.seq}
+      onClick={(ev) => onClick(row, ev)}
+      onDoubleClick={() => onOpen(row)}
+    >
       <span className="cw-chev">
         {n > 1 && (
           <button
@@ -203,58 +202,81 @@ function EventRowView({ row, top, selected, flash, ago, me, onClick, onToggle, o
           </button>
         )}
       </span>
-      <OpChip op={e.op} />
-      <EntityIcon type={e.entity_type} />
+      <KindTile type={e.entity_type} op={e.op} />
       <span className="cw-main">
         <span className="l1">
-          <span className={`cw-label${isCode(label) ? " mono" : ""}`}>{label}</span>
-          <span className="cw-sum">{e.summary || e.action}</span>
-          {n > 1 && (
-            <span className="cw-count" title={`${n} changes by the same actor to this record within 2 s of each other`}>
-              ×{n}
-            </span>
-          )}
+          <span className="cw-sent" title={text}>
+            {text}
+          </span>
+          {count && <span className="cw-count">{count}</span>}
         </span>
         <span className="l2">
           <span className="cw-type">{def.label}</span>
-          <Diff changes={e.changes} />
-          {!e.changes.length && <span className="cw-action mono">{e.action}</span>}
+          {n > 1 ? <span className="cw-group">{groupLine(g)}</span> : <Changes e={e} />}
+          {isTestData(e) && <span className="cw-test" title="Written by a ChangeWatch load test, not real work">Test data</span>}
         </span>
       </span>
-      <span className="cw-scn-col">{e.scenario && <ScenarioTag s={e.scenario} onPick={onScenario} />}</span>
-      <ActorBadge a={e.actor} me={me} />
-      <time className="cw-time" dateTime={e.at} title={exactTime(e.at)}>
-        {ago}
-      </time>
+      <Meta e={e} now={tick} />
+      <span className="cw-open-col">{canOpen && <OpenButton row={row} onOpen={onOpen} label={`Open ${def.label.toLowerCase()}`} />}</span>
     </div>
   );
 }
 
-function ChildRowView({ row, top, selected, flash, me, onClick }: RowProps) {
+function ChildRowView({ row, top, height, selected, flash, tick, canOpen, onClick, onOpen }: RowProps) {
+  const shared = useContext(SharedNames);
   if (row.kind !== "child") return null;
   const e = row.ev;
   const head = row.group.events[0];
+  const off = offsetLabel(head, e);
+  const text = distinctText(e, shared);
   return (
-    <div className={`cw-row child${selected ? " sel" : ""}${row.last ? " last" : ""}${flash !== null ? " flash" : ""}`} style={flashStyle(top, 40, flash)} role="option" aria-selected={selected} data-key={row.key} data-seq={e.seq} onClick={(ev) => onClick(row, ev)}>
+    <div
+      className={`cw-row child${selected ? " sel" : ""}${row.last ? " last" : ""}${flash !== null ? " flash" : ""}`}
+      style={placed(top, height, flash)}
+      id={`cw-row-${row.key}`}
+      role="option"
+      aria-selected={selected}
+      aria-label={`${text}, ${off}`}
+      data-key={row.key}
+      data-seq={e.seq}
+      onClick={(ev) => onClick(row, ev)}
+      onDoubleClick={() => onOpen(row)}
+    >
       <span className="cw-rail" aria-hidden />
-      <OpChip op={e.op} small />
+      <KindTile type={e.entity_type} op={e.op} small />
       <span className="cw-main one">
-        <span className="cw-sum">{e.summary || e.action}</span>
-        <Diff changes={e.changes} max={3} />
+        <span className="cw-sent" title={text}>
+          {text}
+        </span>
       </span>
-      <ActorBadge a={e.actor} me={me} compact />
-      <time className="cw-time" dateTime={e.at} title={exactTime(e.at)}>
-        {offsetLabel(head, e)}
+      <time className="cw-time cw-off" dateTime={when(e.at, { now: tick }).iso} title={when(e.at, { now: tick }).abs}>
+        {off}
       </time>
+      <span className="cw-open-col">{canOpen && <OpenButton row={row} onOpen={onOpen} label="Open record" />}</span>
     </div>
   );
 }
 
-function GapRowView({ row, top }: RowProps) {
+function GapRowView({ row, top, height, onGap }: RowProps) {
   if (row.kind !== "gap") return null;
+  const n = row.missing;
   return (
-    <div className="cw-row gap" style={{ transform: `translateY(${top}px)`, height: 34 }} role="separator">
-      <span>{row.missing ? `${row.missing.toLocaleString()} change${row.missing === 1 ? "" : "s"} landed while this tab was too far behind; they're not shown` : "Reconnected from scratch: older changes below may not continue"}</span>
+    <div className="cw-row gap" style={{ transform: `translateY(${top}px)`, height }} role="separator">
+      <span>{n ? `${plural(n, "change")} missed while this tab was offline` : "Reconnected · the changes below are from before the break"}</span>
+      {n ? (
+        <button type="button" className="cw-link" onClick={() => onGap(row)}>
+          Load them
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function SepRowView({ row, top, height }: RowProps) {
+  if (row.kind !== "sep") return null;
+  return (
+    <div className="cw-row sep" style={{ transform: `translateY(${top}px)`, height }} role="presentation">
+      <span>{row.label}</span>
     </div>
   );
 }
@@ -262,16 +284,19 @@ function GapRowView({ row, top }: RowProps) {
 function RowView(p: RowProps) {
   if (p.row.kind === "event") return <EventRowView {...p} />;
   if (p.row.kind === "child") return <ChildRowView {...p} />;
+  if (p.row.kind === "sep") return <SepRowView {...p} />;
   return <GapRowView {...p} />;
 }
 
 const same = (a: RowProps, b: RowProps) => {
-  if (a.top !== b.top || a.selected !== b.selected || a.flash !== b.flash || a.ago !== b.ago || a.me !== b.me) return false;
+  if (a.top !== b.top || a.height !== b.height || a.selected !== b.selected || a.flash !== b.flash || a.tick !== b.tick || a.canOpen !== b.canOpen) return false;
+  if (a.onClick !== b.onClick || a.onOpen !== b.onOpen || a.onGap !== b.onGap) return false;
   const x = a.row;
   const y = b.row;
   if (x.kind !== y.kind || x.key !== y.key) return false;
   if (x.kind === "event" && y.kind === "event") return x.ev === y.ev && x.expanded === y.expanded && x.group.events.length === y.group.events.length;
   if (x.kind === "child" && y.kind === "child") return x.ev === y.ev && x.last === y.last;
+  if (x.kind === "sep" && y.kind === "sep") return x.label === y.label;
   return x.kind === "gap" && y.kind === "gap" && x.missing === y.missing;
 };
 
@@ -281,7 +306,7 @@ export { FLASH_MS };
 
 /** When the row's change arrived live (ms epoch) while it still flashes at `now`, else null. */
 export function flashOf(row: FlatRow, arrived: ReadonlyMap<number, number>, now: number): number | null {
-  if (row.kind === "gap") return null;
+  if (row.kind !== "event" && row.kind !== "child") return null;
   const t = arrived.get(row.ev.seq);
   return t !== undefined && now - t < FLASH_MS ? t : null;
 }

@@ -20,8 +20,8 @@ export const historyPath = (serialId: string) => `/serials/${serialId}/history`;
 const MILESTONE_PARAMS = { limit: MORE_LIMIT, kinds: MILESTONE_KINDS.join(",") };
 
 /** The rows that prove lifecycle stages (one cached query, refreshed with the trail); an older server answers every kind. */
-export function useMilestones(serialId: string): readonly HistoryItem[] | undefined {
-  return useQuery<Page<HistoryItem>>(historyPath(serialId), MILESTONE_PARAMS, { types: HISTORY_TYPES }).data?.items;
+export function useMilestones(serialId: string | null): readonly HistoryItem[] | undefined {
+  return useQuery<Page<HistoryItem>>(serialId ? historyPath(serialId) : null, MILESTONE_PARAMS, { types: HISTORY_TYPES }).data?.items;
 }
 
 export interface Trail {
@@ -72,8 +72,12 @@ function useHistory(serialId: string) {
     return { items: ok ? merge(items, chain!.items) : items, cursor: ok ? chain!.cursor : (first?.next_cursor ?? null), chain: ok ? chain : null };
   }, [first, chain]);
 
+  // Set on every mount: StrictMode's mount → unmount → mount would otherwise leave it false for good.
   const live = useRef(true);
-  useEffect(() => () => void (live.current = false), []);
+  useEffect(() => {
+    live.current = true;
+    return () => void (live.current = false);
+  }, []);
   const state = useRef({ joined, first, busy });
   state.current = { joined, first, busy };
   const more = useCallback(() => {

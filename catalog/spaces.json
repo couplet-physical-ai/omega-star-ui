@@ -1,10 +1,11 @@
 {
-  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus R&D and Simulations (id dodo: the robots and every sim). Spaces come only from here: people can't make or delete them, and a session is reconciled with this list on load (session_reconcile), so adding one here distributes it. Read by omega-core (include_str!) and the app. Edit here, not in code. `pinned` lists page kinds pinned at the top of every one of these spaces; `pinnedSites` are live web tabs pinned in every space after them (none today; Slack, Gmail and Calendar were removed). `retiredPinnedSites` lists the URLs an earlier build seeded as pinned tabs: session_reconcile unpins those web tabs from every space (anything else the person pinned stays). `bookmarks` is the space's Bookmarks section: first its own pages (the embeds), then live sites (kind web, a real browser view). Bookmarks are seeded into a session once and then belong to the person.",
+  "$comment": "The spaces a fresh Omega Star starts with: the four lifecycles from the Oct 14 whiteboard, plus R&D and Simulations (id dodo: the robots and every sim). Spaces come only from here: people can't make or delete them, and a session is reconciled with this list on load (session_reconcile), so adding one here distributes it. Read by omega-core (include_str!) and the app. Edit here, not in code. `pinned` lists page kinds pinned at the top of every one of these spaces; `pinnedSites` are live web tabs pinned in every space after them (none today; Slack, Gmail and Calendar were removed). `retiredPinnedSites` lists the URLs an earlier build seeded as pinned tabs: session_reconcile unpins those web tabs from every space (anything else the person pinned stays). `bookmarks` is the space's Bookmarks section: first its own pages (the embeds), then live sites (kind web, a real browser view). Bookmarks are seeded into a session once and then belong to the person. `purpose` is the space's one-line lede on its Overview until its owner writes a summary in Omegastar (the profile wins).",
   "spaces": [
     {
       "id": "procurement",
-      "name": "Procurement & Inventory",
-      "short": "Procure",
+      "name": "Procurement",
+      "short": "Procurement",
+      "purpose": "What's arriving, what's on hold and what's running low.",
       "lifecycle": "01",
       "icon": "package",
       "color": "amber",
@@ -77,7 +78,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/drone-inventory"
           },
-          "title": "drone-inventory",
+          "title": "Drone RFID inventory",
           "icon": "github",
           "note": "RFID inventory by drone"
         }
@@ -86,7 +87,8 @@
     {
       "id": "manufacturing",
       "name": "Manufacturing",
-      "short": "Build",
+      "short": "Manufacturing",
+      "purpose": "Building P3 units on the line and keeping quality in check.",
       "lifecycle": "02",
       "icon": "sun",
       "color": "orange",
@@ -111,7 +113,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/is-manufacturing"
           },
-          "title": "is-manufacturing",
+          "title": "Line simulation (Isaac Sim)",
           "icon": "github",
           "note": "Isaac Sim models of the line"
         },
@@ -180,6 +182,7 @@
       "id": "rnd",
       "name": "R&D",
       "short": "R&D",
+      "purpose": "Design work, prototypes and the tools R&D uses.",
       "lifecycle": null,
       "icon": "flask",
       "color": "pink",
@@ -281,7 +284,7 @@
           "params": {
             "url": "https://github.com/Exowatt-Labs/PhiCad"
           },
-          "title": "PhiCad repo",
+          "title": "PhiCAD source",
           "icon": "github",
           "note": "KiCad-native app: Studio and Verify"
         },
@@ -290,7 +293,7 @@
           "params": {
             "url": "https://github.com/Exowatt-Labs/PhiMech"
           },
-          "title": "PhiMech repo",
+          "title": "PhiMech source",
           "icon": "github",
           "note": "PhiMech source and docs"
         },
@@ -299,7 +302,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/orb"
           },
-          "title": "orb",
+          "title": "Orb source",
           "icon": "github",
           "note": "OrbLang and the orb CLI"
         },
@@ -308,7 +311,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/dodo-sim"
           },
-          "title": "dodo-sim",
+          "title": "Dodo sim twins",
           "icon": "github",
           "note": "Isaac Sim and MuJoCo twins"
         },
@@ -317,7 +320,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/omega-star"
           },
-          "title": "omega-star",
+          "title": "Omega Star source",
           "icon": "github",
           "note": "This workspace"
         }
@@ -325,8 +328,9 @@
     },
     {
       "id": "deployment",
-      "name": "Deployment & Commissioning",
-      "short": "Deploy",
+      "name": "Deployment",
+      "short": "Deployment",
+      "purpose": "Getting units installed on site and switched on.",
       "lifecycle": "03",
       "icon": "truck",
       "color": "blue",
@@ -376,7 +380,7 @@
           "params": {
             "url": "http://10.0.0.12/"
           },
-          "title": "EMS Management System",
+          "title": "Site EMS (site network)",
           "icon": "monitor"
         },
         {
@@ -400,7 +404,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/IS-Deployment"
           },
-          "title": "IS-Deployment",
+          "title": "P3 install simulation (Isaac Sim)",
           "icon": "github",
           "note": "Autonomous P3 install in Isaac Sim"
         },
@@ -409,7 +413,7 @@
           "params": {
             "url": "https://app.dev.example.internal/"
           },
-          "title": "DEV",
+          "title": "Site EMS: dev",
           "icon": "flask"
         },
         {
@@ -417,7 +421,7 @@
           "params": {
             "url": "https://app.staging.exowatt.com/"
           },
-          "title": "STAGING",
+          "title": "Site EMS: staging",
           "icon": "flask"
         },
         {
@@ -425,15 +429,16 @@
           "params": {
             "url": "https://app.exowatt.com/"
           },
-          "title": "PROD",
+          "title": "Site EMS: production",
           "icon": "rocket"
         }
       ]
     },
     {
       "id": "operations",
-      "name": "Continued Ops",
-      "short": "Operate",
+      "name": "Operations",
+      "short": "Operations",
+      "purpose": "Keeping operating sites healthy: faults, fixes and field quality.",
       "lifecycle": "04",
       "icon": "activity",
       "color": "green",
@@ -502,7 +507,7 @@
           "params": {
             "url": "https://app.exowatt.com/"
           },
-          "title": "PROD",
+          "title": "Site EMS: production",
           "icon": "rocket"
         },
         {
@@ -510,7 +515,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/drone-inventory"
           },
-          "title": "drone-inventory",
+          "title": "Drone RFID inventory",
           "icon": "github",
           "note": "RFID inventory by drone"
         }
@@ -519,7 +524,8 @@
     {
       "id": "dodo",
       "name": "Simulations",
-      "short": "Sims",
+      "short": "Simulations",
+      "purpose": "The ExoDyne robots and every simulation feeding Omega Star.",
       "lifecycle": null,
       "icon": "orbit",
       "color": "purple",
@@ -551,7 +557,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/dodo-sim"
           },
-          "title": "dodo-sim",
+          "title": "Dodo sim twins",
           "icon": "github",
           "note": "Isaac Sim and MuJoCo twins"
         },
@@ -560,7 +566,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/drone-aircraft"
           },
-          "title": "drone-aircraft",
+          "title": "Drone aircraft source",
           "icon": "github"
         },
         {
@@ -568,7 +574,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/robot-dog"
           },
-          "title": "robot-dog",
+          "title": "Robot dog source",
           "icon": "github"
         },
         {
@@ -576,7 +582,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/dodo"
           },
-          "title": "dodo",
+          "title": "Dodo source",
           "icon": "github"
         },
         {
@@ -592,7 +598,7 @@
           "params": {
             "url": "https://github.com/Exowatt-ExoDyne/omega-star"
           },
-          "title": "omega-star",
+          "title": "Omega Star source",
           "icon": "github",
           "note": "This workspace"
         }

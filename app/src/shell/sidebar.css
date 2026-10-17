@@ -22,6 +22,19 @@
 .side-top.mac { padding-left: 82px; } /* room for the traffic lights */
 .side-top.own-controls { height: 40px; padding: 0 6px 0 8px; }
 .side-top .spacer { flex: 1; align-self: stretch; min-width: 4px; }
+/* The space's name at the top of the column (the chips at the foot are icons only). */
+.side-space {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 8px; margin-left: -6px;
+  border: 0; border-radius: var(--r-md); background: transparent; color: inherit;
+  font-size: 13px; font-weight: 600; letter-spacing: -0.005em; cursor: default;
+}
+.side-space .side-space-ic { flex: none; color: var(--chip-c, var(--tint)); }
+.side-space .tt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.side-space .caret { flex: none; opacity: 0.55; }
+.side-space:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.side-space:hover .caret { opacity: 0.9; }
+.side-space:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.side-top.own-controls .side-space { margin-left: 0; }
 
 .side-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 /* The tab list (pinned, bookmarks, New Tab/Easel, today) is centred vertically and grows both ways;
@@ -37,57 +50,56 @@
 @keyframes side-in-right { from { transform: translateX(14px); opacity: 0.3; } }
 @keyframes side-in-left { from { transform: translateX(-14px); opacity: 0.3; } }
 
-/* The Spaces Manager (above the account row at the foot): a light, grainy card of compact rows,
-   each space's icon and name; names wrap rather than being cut short. The active one is lit in its
-   colour. */
+/* Spaces (above the account row at the foot): one row of chips on a light, grainy card. Each chip is
+   its space's icon in its colour; the space you're in is a wider chip that also shows its name. */
 .spaces-manager {
-  display: flex; flex-direction: column; gap: 2px; min-width: 0;
-  padding: 6px; border-radius: calc(var(--r-md) + 2px);
+  display: flex; flex-direction: row; align-items: center; gap: 2px; min-width: 0;
+  padding: 4px; border-radius: calc(var(--r-md) + 2px);
   background:
     var(--sm-grain, none),
     color-mix(in srgb, var(--panel) 58%, transparent);
   box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 7%, transparent);
-  max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
 }
 :root[data-theme="dark"] .spaces-manager {
   background: var(--sm-grain-dark, none), color-mix(in srgb, #fff 7%, transparent);
   box-shadow: 0 0 0 var(--hair) color-mix(in srgb, #fff 6%, transparent);
 }
-.spaces-manager::-webkit-scrollbar { display: none; }
 :root[data-chrome="galactic"] .spaces-manager {
   background: var(--sm-grain-gal, none), rgba(7, 8, 10, 0.42);
   box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
   -webkit-backdrop-filter: blur(22px) saturate(1.25);
   backdrop-filter: blur(22px) saturate(1.25);
 }
-:root[data-chrome="galactic"] .tab.space-row:hover { background: rgba(255, 255, 255, 0.06); }
-:root[data-chrome="galactic"] .tab.space-row.on { background: rgba(255, 255, 255, 0.11); box-shadow: none; }
+:root[data-chrome="galactic"] .space-chip:hover { background: rgba(255, 255, 255, 0.08); }
+:root[data-chrome="galactic"] .space-chip.on { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
 :root[data-chrome="galactic"] .tab.on:not(.space-row) { background: rgba(255, 255, 255, 0.09); box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.08); }
 :root[data-chrome="galactic"] .tab:hover:not(.on) { background: rgba(255, 255, 255, 0.05); }
 :root[data-chrome="galactic"] .field-button { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
 :root[data-chrome="galactic"] .field-button:hover { background: rgba(255, 255, 255, 0.08); }
-.tab.space-row {
-  height: auto; min-height: 22px; margin: 0; gap: 7px;
-  padding: 4px 8px 4px 11px; border-radius: var(--r-md);
-  font-size: 12px; line-height: 1.25; letter-spacing: -0.005em; font-weight: 500;
-  align-items: flex-start; color: var(--ink-2);
+.space-chip {
+  position: relative; flex: 1 1 0; min-width: 24px; height: 28px; width: auto;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0; border: 0; border-radius: var(--r-md); background: transparent;
+  color: var(--chip-c, var(--ink-2)); font-size: 12px; font-weight: 600; letter-spacing: -0.005em;
+  transition: background-color var(--dur-1) var(--ease);
 }
-.tab.space-row .ti { margin-top: 1px; opacity: 0.8; }
-.tab.space-row .tt { white-space: normal; overflow-wrap: break-word; line-height: 1.25; }
-.tab.space-row:hover { background: color-mix(in srgb, var(--panel) 70%, transparent); }
-.tab.space-row.on {
-  font-weight: 600; color: var(--ink);
+.space-chip .ti { flex: none; opacity: 0.85; }
+.space-chip:hover { background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.space-chip:hover .ti { opacity: 1; }
+.space-chip.on {
+  color: var(--ink);
   background: color-mix(in srgb, var(--panel) 92%, transparent);
   box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 6%, transparent);
 }
-:root[data-theme="dark"] .tab.space-row:hover { background: color-mix(in srgb, #fff 6%, transparent); }
-:root[data-theme="dark"] .tab.space-row.on { background: color-mix(in srgb, #fff 12%, transparent); box-shadow: none; }
-.tab.space-row.on .ti { color: var(--space-c, var(--tint)); opacity: 1; }
-.tab.space-row.on::before {
-  content: ""; position: absolute; left: 3px; top: 5px; bottom: 5px; width: 2.5px; border-radius: 2px;
-  background: var(--space-c, var(--tint));
+.space-chip.on .ti { color: var(--chip-c, var(--tint)); opacity: 1; }
+.space-chip.on::after { /* the space's colour, a short bar under its icon */
+  content: ""; position: absolute; left: 30%; right: 30%; bottom: 2px; height: 2px; border-radius: 2px;
+  background: var(--chip-c, var(--tint)); opacity: 0.8;
 }
-.tab.space-row.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
+:root[data-theme="dark"] .space-chip:hover { background: color-mix(in srgb, #fff 7%, transparent); }
+:root[data-theme="dark"] .space-chip.on { background: color-mix(in srgb, #fff 13%, transparent); box-shadow: none; }
+.space-chip.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.space-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* the one field */
 .field-button {
@@ -133,10 +145,29 @@
 }
 .sidebar .bookmarks::-webkit-scrollbar { display: none; }
 .side-label {
+  display: flex; align-items: center; gap: 5px;
   padding: 8px 10px 3px;
-  font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  /* Sentence case, small and semibold: a heading, not a shout next to the rows. */
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0;
   color: var(--ink-3);
 }
+/* "Bookmarks" folds the section away (remembered per space). */
+button.side-label.fold {
+  width: 100%; border: 0; background: transparent; text-align: left; padding-left: 6px; border-radius: var(--r-sm); cursor: default;
+}
+button.side-label.fold:hover { color: var(--ink-2); }
+button.side-label.fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.side-count { font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; opacity: 0.85; }
+/* "Open tabs · N", and Close all when you point at the section */
+.today-label { padding: 6px 4px 3px 10px; min-height: 24px; }
+.today-label .side-label-action {
+  margin-left: auto; height: 20px; padding: 0 6px; border: 0; border-radius: var(--r-sm); background: transparent;
+  font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3);
+  opacity: 0; transition: opacity var(--dur-1) var(--ease);
+}
+.today:hover .side-label-action, .today-label .side-label-action:focus-visible { opacity: 1; }
+.today-label .side-label-action:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+@media (hover: none) { .today-label .side-label-action { opacity: 1; } }
 .tab.bm { margin-top: 1px; }
 .tab.bm .open-dot {
   flex: none; width: 5px; height: 5px; border-radius: 50%; margin-right: 8px;
@@ -159,7 +190,9 @@
   content: ""; position: absolute; left: 10px; right: 10px; top: 0;
   height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-.tab.quiet { color: var(--ink-3); font-weight: 400; }
+/* Quiet rows: lighter than a tab, still readable (≥ 4.5:1 on the light column and the galactic one). */
+.tab.quiet { color: color-mix(in srgb, var(--ink) 66%, transparent); font-weight: 400; }
+:root[data-chrome="galactic"] .tab.quiet { color: rgba(255, 255, 255, 0.72); }
 .tab.quiet:hover { color: var(--ink); }
 .tab.quiet kbd { background: transparent; opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .tab.quiet:hover kbd { opacity: 1; }
@@ -206,6 +239,13 @@
 .tab .ti:not(.site-icon) { flex: none; opacity: 0.9; }
 .tab.on .ti:not(.site-icon) { color: color-mix(in srgb, var(--tint) 75%, var(--ink)); opacity: 1; }
 .tab .tt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A title in two parts: the lead may be cut short, the tail that tells it apart ("· P3 #0088") never is. */
+.tab .tt.tt-split { display: flex; flex-direction: row; min-width: 0; }
+/* The lead gives way and keeps a few letters; the tail stays whole. The top bar's narrow tabs draw the
+   short tail (" #0088", TabLabel compact), so they read "Frame + brack… #0088", never "Fr… for P…". */
+.tt-lead { flex: 0 1 auto; min-width: min(3.5ch, 40%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tt-tail { flex: none; white-space: pre; }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tab .tx {
   width: 22px; height: 22px; flex: none; border-radius: var(--r-sm); border: 0; background: transparent;
   display: grid; place-items: center; color: var(--ink-3); opacity: 0;
@@ -221,6 +261,21 @@
   border-bottom: 1.25px solid color-mix(in srgb, var(--ink) 18%, transparent);
   border-bottom-left-radius: 6px; pointer-events: none;
 }
+
+/* "N more ↓": tabs below the fold (the list fades out at its bottom edge) */
+.side-scroll.more-below {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+}
+.side-body { position: relative; }
+.more-cue {
+  position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 10px;
+  border: 0; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--ink-2);
+  background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: var(--shadow-sm);
+}
+.more-cue:hover { color: var(--ink); }
+:root[data-chrome="galactic"] .more-cue { background: rgba(20, 21, 26, 0.9); color: rgba(255, 255, 255, 0.85); }
 
 /* drag and drop */
 .sidebar.is-dragging .tab:hover:not(.on) { background: transparent; }
@@ -264,9 +319,10 @@
   overflow-x: auto; scrollbar-width: none;
 }
 .topbar .row-tabs::-webkit-scrollbar { display: none; }
-.topbar .tab { width: auto; max-width: 210px; min-width: 120px; margin: 0; flex: 0 1 auto; height: 30px; }
+.topbar .tab { width: auto; max-width: 220px; min-width: 150px; margin: 0; flex: 0 1 auto; height: 30px; } /* the row scrolls; a tab keeps room for a few words */
 .topbar .tab.pinned-tab { min-width: 32px; max-width: 32px; width: 32px; padding: 0; justify-content: center; }
 .topbar .tab.pinned-tab .tt, .topbar .tab.pinned-tab .tx { display: none; }
+.topbar .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .topbar .new-tab { width: 30px; height: 30px; }
 .topbar .space-pill {
   display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px;
@@ -278,3 +334,53 @@
 .topbar .space-pill span { overflow: hidden; text-overflow: ellipsis; }
 .topbar .space-pill .caret { opacity: 0.7; }
 .topbar .space-pill:hover { filter: brightness(1.06); }
+
+/* ---------- narrow windows (< 900 px): the sidebar is a drawer over the page ---------- */
+.narrow-bar {
+  height: 44px; flex: none; display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 0 10px 0 6px;
+  border-bottom: var(--hair) solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.narrow-bar .nb-menu { width: 36px; height: 36px; flex: none; }
+.narrow-bar .nb-space, .drag-strip .nb-space {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 9px; flex: none;
+  border: 0; border-radius: var(--radius); background: var(--tint); color: var(--tint-ink);
+  font-size: 12.5px; font-weight: 600; white-space: nowrap;
+}
+.narrow-bar .nb-space .caret, .drag-strip .nb-space .caret { opacity: 0.7; }
+.narrow-bar .nb-tab, .drag-strip .nb-tab { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; font-weight: 600; color: var(--ink); }
+.narrow-bar .nb-tab .tt, .drag-strip .nb-tab .tt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.narrow-bar .nb-tab .tt.tt-split, .drag-strip .nb-tab .tt.tt-split { display: flex; flex-direction: row; }
+/* Sidebar hidden: the strip's field button ("Search or open…  Ctrl+T"). */
+.drag-strip .nb-tab { font-size: 13px; }
+.drag-strip .nb-find {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 9px; flex: none;
+  border: var(--hair) solid var(--line); border-radius: var(--radius); background: transparent;
+  color: var(--ink-2); font-size: 12.5px; white-space: nowrap;
+}
+.drag-strip .nb-find:hover { background: var(--hover); color: var(--ink); }
+.drag-strip .nb-find kbd { font: inherit; font-size: 11px; color: var(--ink-2); }
+.drawer-scrim {
+  position: fixed; inset: 0; z-index: 40;
+  background: rgba(10, 10, 14, 0.36);
+  animation: drawer-fade var(--dur-2, 160ms) var(--ease);
+}
+.sidebar.drawer {
+  position: absolute; top: 0; bottom: 0; left: 0;
+  width: min(320px, 86vw);
+  background: var(--side-bg, var(--bg));
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  animation: drawer-in var(--dur-3) var(--ease);
+}
+:root[data-chrome="galactic"] .sidebar.drawer { background: #0b0c10; }
+.sidebar.drawer .side-top { height: 44px; padding-left: 14px; }
+.sidebar.drawer .tab { height: max(var(--row-h), 36px); }
+@keyframes drawer-in { from { transform: translateX(-24px); opacity: 0.4; } }
+@keyframes drawer-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.drawer, .drawer-scrim { animation: none; }
+}
+/* A tab scrolled into view stops clear of the "N more ↓" cue at the bottom of the list. */
+.today .tab { scroll-margin-block: 8px 34px; }
+.side-edge:focus-visible { outline: none; }
+.side-edge:focus-visible::after { background: var(--accent); }

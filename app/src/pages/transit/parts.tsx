@@ -32,7 +32,7 @@ export function Late({ s }: { s: number | null | undefined }) {
 export function SimTags({ s }: { s: Pick<Shipment, "attrs" | "scenario"> }) {
   return (
     <>
-      {isSimulated(s) && <span className="pill warn tr-sim" title="Written by a simulator (attrs.simulated): sim time, not a real truck">simulated</span>}
+      {isSimulated(s) && <span className="pill warn tr-sim" title="Made by the deployment simulator: not a real truck; its clock runs fast.">simulated</span>}
       {s.scenario && <span className="pill tr-scenario mono" title="Scenario">{s.scenario}</span>}
     </>
   );

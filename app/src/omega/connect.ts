@@ -1,8 +1,8 @@
 // The two outside connections (Omegastar and a site's EMS), for the Commission and Sites pages.
 // Calls go through Rust (client/app/src-tauri/src/connections.rs): Omegastar sends no CORS headers, a
 // site EMS is often https://<ip> with its own CA, and keys stay in the keychain. In a plain
-// browser there is no Rust, so live calls fail with code "needs_desktop" and the pages use demo
-// mode. The web build (served by Omegastar at /app/) calls Omegastar on its own origin instead,
+// browser there is no Rust, so live calls fail with code "needs_desktop" and the pages say so (demo
+// mode is retired). The web build (served by Omegastar at /app/) calls Omegastar on its own origin instead,
 // signed in by the SSO cookie; the site EMS still needs the desktop app there. On the devbox's dev
 // server with OMEGA_DEV_PROXY=1, calls go through its proxy (devProxy.ts).
 
@@ -40,11 +40,16 @@ export class ConnectError extends Error {
   }
 }
 
+/** No status-specific advice: trying again is safe (every step can run twice). */
+const RETRY = "Try again; it's safe to repeat.";
+/** A message for an answer with none of its own: never "HTTP 502". */
+const said = (status: number) => (status >= 500 ? "Something went wrong on the server" : status === 404 ? "It wasn't found" : status === 401 ? "Your sign-in expired" : status === 403 ? "Your account can't do this" : "The request didn't go through");
+
 /** Anything thrown, as a ConnectError (Rust rejects with a plain object). */
 export function asConnectError(e: unknown): ConnectError {
   if (e instanceof ConnectError) return e;
   if (e && typeof e === "object" && "code" in e && "message" in e) return new ConnectError(e as ConnectError);
-  return new ConnectError({ code: "error", message: e instanceof Error ? e.message : String(e), hint: "Retry; it is safe, every step is idempotent." });
+  return new ConnectError({ code: "error", message: e instanceof Error ? e.message : String(e), hint: RETRY });
 }
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -105,11 +110,11 @@ export async function devSimUnits(): Promise<string[] | null> {
 function errorFrom(status: number, body: unknown, ms: number): ConnectError {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const e = (b.error && typeof b.error === "object" ? b.error : {}) as Record<string, unknown>;
-  const detail = typeof b.detail === "string" ? b.detail : Array.isArray(b.detail) ? "The request was refused (422)" : undefined;
+  const detail = typeof b.detail === "string" ? b.detail : Array.isArray(b.detail) ? "Some details weren't accepted" : undefined;
   return new ConnectError({
     status,
     code: String(e.code ?? b.code ?? "error"),
-    message: String(e.message ?? detail ?? `HTTP ${status}`),
+    message: String(e.message ?? detail ?? said(status)),
     hint: String(e.hint ?? ""),
     body,
     ms,
@@ -122,8 +127,8 @@ async function viaDevProxy(d: DevProxy, service: Service, method: Method, path: 
   if (service === "site-ems" && !site)
     throw new ConnectError({
       code: "not_configured",
-      message: "The dev proxy reaches no site EMS",
-      hint: "Add an env file with EMS_SITE_URL, EMS_SITE_ID and a read key under ~/.config/exodyne.",
+      message: "This test server isn't connected to a site controller",
+      hint: "Ask whoever runs this test server to connect a site, or open this page in the desktop app.",
     });
   const url = service === "omegastar" ? `/__dev/omegastar${rest}` : `/__dev/ems/${encodeURIComponent(site!)}${rest}`;
   const t0 = performance.now();
@@ -132,7 +137,7 @@ async function viaDevProxy(d: DevProxy, service: Service, method: Method, path: 
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   }).catch((e) => {
-    throw new ConnectError({ code: "unreachable", message: "The dev server didn't answer", hint: String(e) });
+    throw new ConnectError({ code: "unreachable", message: "The test server didn't answer", hint: "Check your connection, then try again.", body: String(e) });
   });
   const ms = Math.round(performance.now() - t0);
   const type = r.headers.get("content-type") ?? "";
@@ -151,8 +156,8 @@ export async function request(service: Service, method: Method, path: string, bo
   if (!isDesktop)
     throw new ConnectError({
       code: "needs_desktop",
-      message: `Live calls to ${service === "omegastar" ? "Omegastar" : "the site EMS"} need the Omega Star desktop app`,
-      hint: "In a browser, use demo mode (Settings › Connections › Mode), or open this page in the desktop app.",
+      message: service === "omegastar" ? "This needs the Omega Star desktop app" : "Reaching a site controller needs the Omega Star desktop app",
+      hint: "Open this page in the desktop app.",
     });
   const { invoke } = await import("@tauri-apps/api/core");
   try {
@@ -165,14 +170,13 @@ export async function request(service: Service, method: Method, path: string, bo
 const TIMEOUT_MS = 20_000;
 const CODES: Record<number, string> = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 409: "conflict", 422: "unprocessable", 429: "rate_limited" };
 const HINTS: Record<number, string> = {
-  401: "Your Omegastar session ended. Reload the page to sign in again.",
-  403: "You're signed in but may not do this. Ask an Omegastar admin for access.",
-  404: "Not found. Check the QR and that the unit has a provisioning in Omegastar.",
-  409: "It conflicts with what the server already has. Read the message, fix the record, then Retry.",
-  422: "The server couldn't accept the document. Check the provisioning's fields in Omegastar.",
-  429: "Rate limited. Wait a moment, then Retry.",
+  401: "Your sign-in expired. Reload the page to sign in again.",
+  403: "Your account can't do this. Ask an Omega Star admin for access.",
+  404: "It wasn't found. Check the label, then try again.",
+  409: "It clashes with what's already saved. Fix the record, then try again.",
+  422: "Some details weren't accepted. Check the record's fields, then try again.",
+  429: "Too many tries at once. Wait a moment, then try again.",
 };
-const RETRY = "Retry; it is safe, every step is idempotent.";
 const codeFor = (status: number) => CODES[status] ?? (status >= 500 ? "server_error" : "http_error");
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
@@ -184,7 +188,7 @@ function failure(status: number, body: unknown, ms: number): ConnectError {
   return new ConnectError({
     status,
     code: str(e.code) ?? codeFor(status),
-    message: message ?? `Omegastar answered ${status}`,
+    message: message ?? said(status),
     hint: str(e.hint) ?? HINTS[status] ?? RETRY,
     body,
     ms,
@@ -194,7 +198,7 @@ function failure(status: number, body: unknown, ms: number): ConnectError {
 /** The web build's Omegastar call: `path` on this origin, with the session cookie (no key, no Rust). */
 export async function sameOriginRequest(method: Method, path: string, body?: unknown): Promise<Reply> {
   if (!path.startsWith("/api/v1/") || path.includes("#") || path.split("?")[0].split("/").some((s) => s === "." || s === ".."))
-    throw new ConnectError({ code: "bad_request", message: `${JSON.stringify(path)} isn't under /api/v1/`, hint: "Paths start with /api/v1/ and stay under it, e.g. /api/v1/p3/resolve?qr=…." });
+    throw new ConnectError({ code: "bad_request", message: "That address isn't one Omega Star can open", hint: "", body: path });
   const t0 = Date.now();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
@@ -206,8 +210,8 @@ export async function sameOriginRequest(method: Method, path: string, body?: unk
     const timeout = ctl.signal.aborted;
     throw new ConnectError({
       code: timeout ? "timeout" : "network",
-      message: timeout ? "Omegastar didn't answer in time" : "The call to Omegastar failed",
-      hint: "Check the network (Omegastar is only reachable from the office), then Retry.",
+      message: timeout ? "Omega Star didn't answer in time" : "Can't reach Omega Star",
+      hint: "Check you're on the Exowatt network or VPN, then try again.",
       body: e instanceof Error ? e.message : String(e),
       ms: Date.now() - t0,
     });
@@ -269,8 +273,9 @@ export async function emsRequest(emsSite: string, method: Method, path: string, 
   if (id !== emsSite)
     throw new ConnectError({
       code: "not_configured",
-      message: `This window reaches the site EMS ${id ?? "(none set up)"}, not ${emsSite}`,
-      hint: "Settings › Connections holds one site EMS at a time; point it at this unit's site to read it live.",
+      message: id ? "This unit is on a different site from the one Omega Star is connected to" : "Omega Star isn't connected to this unit's site",
+      hint: "Connect to its site in Settings › Connections to see it live.",
+      body: { connected: id, wanted: emsSite },
     });
   return request("site-ems", method, path, body);
 }

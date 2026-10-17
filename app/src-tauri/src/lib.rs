@@ -29,6 +29,7 @@ mod favicons; // site icons for web rows: favicon_for, the on-disk cache, what w
 mod omegastar;
 mod glass;
 mod secrets;
+mod share; // Copy Link to This View: the Edit menu item (macOS) and its clipboard write
 mod tools;
 mod updates;
 mod vault; // saved logins: Settings › Passwords, the picker, omega_sign_in (crates/omega-vault)
@@ -453,6 +454,7 @@ pub fn run() {
             app.manage(changewatch_ws::ChangeWatchSockets::new()); // the live change feed (pages/changewatch)
             // Before the window: a launch link is held, and the page's `deep_link_take` finds the state.
             deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
+            share::install_menu(app.handle())?; // Edit › Copy Link to This View (⇧⌘C)
             // The main window is made here, after the state exists, so the page's first
             // `session_get` always finds it ("create": false in tauri.conf.json).
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
@@ -596,6 +598,7 @@ pub fn run() {
             omegastar::os_sign_in_cancel,
             omegastar::os_clear_cache,
             deep_link::deep_link_take,
+            share::share_copy_text,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Omega Star");

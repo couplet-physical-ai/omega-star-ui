@@ -9,7 +9,7 @@ import { omega } from "../../omega";
 import { store } from "../../omega/store";
 import type { Tab } from "../../omega/types";
 import type { PageTool, ToolContext } from "../toolTypes";
-import { all, canvasApi, failure, splitCanvases, type CanvasInfo } from "./api";
+import { agentFailure, all, canvasApi, splitCanvases, type CanvasInfo } from "./api";
 import { localBoards, startMigration } from "./migrate";
 
 const kinds = ["canvas"];
@@ -22,12 +22,12 @@ async function signedIn() {
   if (!st.signedIn) throw new Error("Canvases live in Omegastar: sign in from Settings › Account first (omegastar_sign_in). Boards on this machine only: easel_list.");
 }
 
-/** Runs a server call and turns its error into what the page would say (message, then hint). */
+/** Runs a server call and turns its error into the server's message, then its hint (for the agent). */
 async function server<T>(p: Promise<T>): Promise<T> {
   try {
     return await p;
   } catch (e) {
-    throw new Error(failure(e));
+    throw new Error(agentFailure(e));
   }
 }
 

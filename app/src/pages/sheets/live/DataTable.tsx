@@ -2,7 +2,7 @@
 // visible rows in the DOM (100k rows scroll at 60 fps), sortable headers, optional group rows
 // and column groups (a labelled band over neighbouring columns, e.g. InvenTree's).
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { compareValues } from "./format";
 import "./DataTable.css";
@@ -21,6 +21,17 @@ export interface Column<R> {
   title?: (r: R) => string | undefined;
   /** Neighbouring columns with the same group share a band labelled with it above the header. */
   group?: string;
+  /** Opt-in: the column is dropped when this value is empty (null, "", false) on every row. */
+  hideEmpty?: (r: R) => unknown;
+}
+
+const present = (v: unknown) => v != null && v !== false && !(typeof v === "string" && !v.trim());
+
+/** The columns to draw: a `hideEmpty` column only when some row has a value for it. */
+export function visibleColumns<R>(columns: Column<R>[], rows: readonly R[]): Column<R>[] {
+  if (!columns.some((c) => c.hideEmpty)) return columns;
+  const out = columns.filter((c) => !c.hideEmpty || rows.some((r) => present(c.hideEmpty!(r))));
+  return out.length === columns.length ? columns : out;
 }
 
 interface Band {
@@ -111,8 +122,11 @@ const STEP: Record<string, (i: number, page: number, n: number) => number> = {
   End: (_i, _p, n) => n - 1,
 };
 
-export function DataTable<R>(p: Props<R>) {
-  const { rows, columns, rowKey } = p;
+export function DataTable<R>(props: Props<R>) {
+  const all = props.columns;
+  const columns = useMemo(() => visibleColumns(all, props.rows), [all, props.rows]);
+  const p = columns === all ? props : { ...props, columns };
+  const { rows, rowKey } = p;
   const rh = p.rowHeight ?? 34;
   const scroller = useRef<HTMLDivElement>(null);
   const [vp, setVp] = useViewport(scroller);
@@ -122,12 +136,19 @@ export function DataTable<R>(p: Props<R>) {
   const first = Math.max(0, Math.floor(vp.top / rh) - OVERSCAN);
   const last = Math.min(rows.length, Math.ceil((vp.top + height) / rh) + OVERSCAN);
 
+  const centred = useRef(false);
   const reveal = useCallback(
     (i: number) => {
       const el = scroller.current;
       if (!el) return;
       const top = i * rh;
       const body = el.clientHeight - rh;
+      // A deep-linked selection lands mid-pane, not under the footer; later moves scroll minimally.
+      if (!centred.current && el.clientHeight > 0) {
+        centred.current = true;
+        if (top < el.scrollTop || top + rh > el.scrollTop + body) el.scrollTop = Math.max(0, top - (el.clientHeight - rh) / 2);
+        return;
+      }
       if (top < el.scrollTop) el.scrollTop = top;
       else if (top + rh > el.scrollTop + body) el.scrollTop = top + rh - body;
     },
@@ -160,7 +181,9 @@ export function DataTable<R>(p: Props<R>) {
       <div className="lt-table" role="grid" aria-label={p.label} aria-rowcount={rows.length + 1} tabIndex={0} onKeyDown={onKey} style={{ minWidth: p.minWidth }}>
         <Header columns={columns} template={template} sort={p.sort ?? null} onSort={p.onSort} />
         {rows.length === 0 ? (
-          <div className="lt-empty">{p.empty}</div>
+          <div className="lt-empty" style={{ width: scroller.current?.clientWidth || undefined }}>
+            {p.empty}
+          </div>
         ) : (
           <div className="lt-body" style={{ height: rows.length * rh }}>
             {rows.slice(first, last).map((r, k) => (

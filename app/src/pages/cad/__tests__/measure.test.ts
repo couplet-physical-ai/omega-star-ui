@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxSize, fitDistance, formatBox, formatMm, gridStep, measure, midpoint, sectionOffset, VIEWS } from "../measure";
+import { boxSize, fitDistance, formatBox, formatDeltas, formatLength, formatMm, gridStep, measure, midpoint, sectionOffset, VIEWS } from "../measure";
 
 describe("measure", () => {
   it("reports distance and per-axis deltas in mm", () => {
@@ -33,8 +33,25 @@ describe("box readout", () => {
   it("is the size in mm, X × Y × Z", () => {
     const s = boxSize([-10, 0, -5], [10, 40, 5]);
     expect(s).toEqual([20, 40, 10]);
-    expect(formatBox(s)).toBe("20.00 × 40.00 × 10.00 mm");
+    expect(formatBox(s)).toBe("20.0 × 40.0 × 10.0 mm");
     expect(boxSize([0, 0, 0], [0.5, 0.25, 0.1], 1000)).toEqual([500, 250, 100]);
+  });
+});
+
+describe("one unit per readout", () => {
+  it("picks the unit from the largest axis and prints it once", () => {
+    // The P3 model: 14.546 m long; the old readout mixed m and mm ("14.546 m × 5 468.4 × 6 065.8").
+    expect(formatBox([14546, 5468.4, 6065.8])).toBe("14.5 × 5.5 × 6.1 m");
+    expect(formatBox([88.3, 82.1, 17])).toBe("88.3 × 82.1 × 17.0 mm");
+    expect(formatBox([1200, 400, 90])).toBe("1.20 × 0.40 × 0.09 m");
+    expect(formatBox([450, 120, 8])).toBe("450 × 120 × 8 mm");
+  });
+
+  it("does the same for measure deltas and single lengths", () => {
+    expect(formatDeltas({ dx: 800, dy: 860, dz: 1760 })).toBe("Δx 0.80 · Δy 0.86 · Δz 1.76 m");
+    expect(formatDeltas({ dx: 3.2, dy: 0, dz: 12 })).toBe("Δx 3.2 · Δy 0.0 · Δz 12.0 mm");
+    expect(formatLength(1240)).toBe("1.24 m");
+    expect(formatLength(-42)).toBe("−42.0 mm");
   });
 });
 

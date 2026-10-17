@@ -79,7 +79,7 @@ const SIGNED_OUT = new Set(["signed_out", "unauthorized"]);
 function failed(e: unknown): Warehouse {
   const err = toOsError(e);
   if (SIGNED_OUT.has(err.code ?? "") || err.status === 401) return { kind: "signed-out" };
-  if (err.status === 503) return { kind: "unavailable", why: "InvenTree isn't connected on this Omegastar server." };
+  if (err.status === 503) return { kind: "unavailable", why: "InvenTree isn't connected on this Omega Star server." };
   return { kind: "unavailable", why: err.status ? `InvenTree didn't answer (${err.status} ${err.code ?? ""}).` : err.message };
 }
 

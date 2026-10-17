@@ -14,7 +14,7 @@
 
 /* ---------- gate ---------- */
 .os-gate { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.os-gate-body { flex: 1 1 0; min-height: 0; position: relative; }
+.os-gate-body { flex: 1 1 0; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .os-gate-card { height: 100%; display: grid; place-items: center; padding: var(--s-8) var(--s-6); overflow: auto; }
 
 .os-banner {
@@ -44,6 +44,16 @@
 .os-signin.compact .os-primary { height: var(--control-h); font-size: var(--fs); }
 .os-secondary { color: var(--ink-2); }
 .os-error { margin: 0; color: var(--bad); font-size: var(--fs-sm); }
+.os-error p { margin: 0; }
+.os-error-details { margin-top: 4px; color: var(--ink-3); font-size: var(--fs-xs); }
+.os-error-details summary { cursor: default; }
+.os-error-details p { margin-top: 4px; overflow-wrap: anywhere; }
+/* Not production: a small chip under the button says which server this is. */
+.os-server-chip {
+  margin: 4px 0 0; align-self: center; padding: 2px 8px; border-radius: 999px;
+  font-size: var(--fs-xs); color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
 .os-wait { display: flex; align-items: center; justify-content: center; gap: 8px; height: 36px; color: var(--ink-2); }
 .os-signin.compact .os-wait { justify-content: flex-start; }
 .os-spinner {
@@ -83,10 +93,20 @@
 /* ---------- Settings › Account ---------- */
 .os-account .os-who-head { margin: 2px 0 12px; }
 .os-who-head > .os-who-text { display: flex; flex-direction: column; min-width: 0; }
-.os-who-head .set-sub { font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.os-who-head .set-sub { font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Narrow: the email keeps one line; Open Bingo profile goes under the name. */
+.os-who-head { flex-wrap: wrap; }
+.os-who-head > .os-who-text { flex: 1 1 160px; }
 .os-account + .set-line { border-top: var(--hair) solid var(--line); }
 .os-who-head > .btn { margin-left: auto; }
 .os-account .os-sync { display: inline-flex; align-items: center; gap: 6px; }
+/* Settings › Account: one status line, then the details folded away. */
+.os-status-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
+.os-status-line > span:not(.os-dot) { flex: 1; min-width: 200px; }
+.os-details { margin: 4px 0 12px; }
+.os-details summary { cursor: default; color: var(--ink-2); font-size: var(--fs-sm); padding: 4px 0; }
+.os-details[open] summary { margin-bottom: 6px; }
+.os-details .set-sub { margin: 6px 0 10px; }
 .os-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 16px; margin: 4px 0 12px; font-size: var(--fs-sm); }
 .os-counts div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: var(--hair) solid var(--line); }
 .os-counts dt { color: var(--ink-2); }
@@ -96,3 +116,9 @@
 .os-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; }
 .os-google:hover:not(:disabled) { background: #f4f6f8; color: #1f1f1f; }
 .os-google .google-g { flex: none; }
+
+/* The OS "reduce motion" setting stills these loops too (Settings › Reduce motion already does). */
+@media (prefers-reduced-motion: reduce) {
+  .os-sk { animation: none; }
+  .os-dot.syncing { animation: none; opacity: 0.6; }
+}

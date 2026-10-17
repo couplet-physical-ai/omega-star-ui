@@ -44,7 +44,7 @@ export function AppGate({ children }: { children: ReactNode }) {
       </div>
       {state !== "pending" && (
         <main className="os-gate-card" data-tauri-drag-region>
-          {state === "signed-out" ? <SignInCard title="Sign in to Omega Star" notice={status.error} /> : <WrongAccount status={status} />}
+          {state === "signed-out" ? <SignInCard notice={status.error} /> : <WrongAccount status={status} />}
         </main>
       )}
     </div>
@@ -55,9 +55,7 @@ export function AppGate({ children }: { children: ReactNode }) {
 function WrongAccount({ status }: { status: OsStatus }) {
   const [busy, setBusy] = useState(false);
   const email = status.account?.email ?? "";
-  const why = isExowattEmail(email)
-    ? "is signed in with a pasted key. Omega Star needs the Exowatt sign-in."
-    : `isn't an Exowatt account. Omega Star needs an ${EXOWATT_DOMAIN} account.`;
+  const exowatt = isExowattEmail(email);
   const signOut = async () => {
     setBusy(true);
     try {
@@ -68,11 +66,15 @@ function WrongAccount({ status }: { status: OsStatus }) {
   };
   return (
     <SignInCard
-      title="Use your Exowatt account"
+      title={exowatt ? "Sign in with Google to continue" : "Use your Exowatt account"}
       lead={
-        <p className="muted">
-          <span className="os-who">{email || "This account"}</span> {why}
-        </p>
+        exowatt ? (
+          <p className="muted">You're signed in another way. Sign in with Google to continue.</p>
+        ) : (
+          <p className="muted">
+            <span className="os-who">{email || "This account"}</span> isn't an Exowatt account. Use your {EXOWATT_DOMAIN} Google account.
+          </p>
+        )
       }
       extra={
         <button type="button" className="btn ghost os-secondary" disabled={busy} onClick={() => void signOut()}>

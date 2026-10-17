@@ -8,6 +8,7 @@ import { apply, initialSession } from "../omega/ops";
 import { catalog } from "../omega";
 import type { Actions } from "./actions";
 import { Sidebar } from "./Sidebar";
+import { UndoToast } from "./UndoToast";
 import { __setAccountForTest } from "./account/state";
 import { SIGNED_OUT } from "./account/api";
 import { mirror, setDataBackend } from "../omega/data";
@@ -47,26 +48,33 @@ describe("Sidebar", () => {
     setDataBackend(null);
   });
 
-  it("the Spaces Manager lists every space as a row, the active one lit, names wrapping", () => {
+  it("Spaces is one row of chips: every space's icon; the one you're in named at the top; keys and the menu work", () => {
     const { session, actions, nav } = setup();
     const sm = nav.querySelector(".side-foot .spaces-manager")!;
-    expect(sm.getAttribute("aria-label")).toBe("Spaces Manager");
-    const rows = [...sm.querySelectorAll(".space-row")];
-    expect(rows.map((r) => r.textContent)).toEqual(session.spaces.map((s) => s.name));
-    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(session.spaces.map((_, i) => String(i === 0)));
-    expect(rows[0].querySelector("svg")).toBeTruthy(); // the space's icon, not a number
-    expect(nav.querySelector(".chips, .chip, .space-title")).toBeNull();
+    expect(sm.getAttribute("role")).toBe("tablist");
+    expect(sm.getAttribute("aria-label")).toBe("Spaces");
+    const chips = [...sm.querySelectorAll<HTMLElement>(".space-chip")];
+    // Each chip is named for screen readers and tooltips by the space's full name.
+    expect(chips.map((r) => r.getAttribute("aria-label"))).toEqual(session.spaces.map((s) => s.name));
+    expect(chips.map((r) => r.getAttribute("aria-selected"))).toEqual(session.spaces.map((_, i) => String(i === 0)));
+    // Every chip is an icon (equal widths, nothing truncated); the space's name is at the top of the column.
+    expect(chips.filter((c) => c.querySelector(".tt")).length).toBe(0);
+    expect(chips.every((c) => c.querySelector("svg"))).toBe(true);
+    const top = nav.querySelector(".side-top .side-space")!;
+    expect(top.getAttribute("aria-haspopup")).toBe("menu");
+    expect(top.textContent).toBe("Procurement");
     expect(nav.textContent).not.toMatch(/\b0\d\b/); // no "01", "02"… anywhere in the column
-    fireEvent.click(rows[2]);
+    fireEvent.click(chips[2]);
     expect(actions.call).toHaveBeenLastCalledWith("space_select", { id: session.spaces[2].id });
+    // ← → move along the row and switch.
+    fireEvent.keyDown(chips[0], { key: "ArrowRight" });
+    expect(actions.call).toHaveBeenLastCalledWith("space_select", { id: session.spaces[1].id });
     // Spaces come from the catalog: no New space.
     expect(within(sm as HTMLElement).queryByText("New space")).toBeNull();
-    expect(sm.querySelectorAll(".space-row")).toHaveLength(session.spaces.length);
-    // Names wrap instead of being cut short with an ellipsis.
-    const at = sidebarCss.indexOf(".tab.space-row .tt {");
-    const rule = sidebarCss.slice(at, sidebarCss.indexOf("}", at));
-    expect(rule).toMatch(/white-space: normal/);
-    expect(rule).not.toMatch(/ellipsis|nowrap|line-clamp/);
+    expect(sm.querySelectorAll(".space-chip")).toHaveLength(session.spaces.length);
+    // One row, never a tall list of rows.
+    const at = sidebarCss.indexOf(".spaces-manager {");
+    expect(sidebarCss.slice(at, sidebarCss.indexOf("}", at))).toMatch(/flex-direction: row/);
   });
 
   it("the account row is at the very bottom, under the Spaces Manager, with Settings on its far right", () => {
@@ -86,13 +94,13 @@ describe("Sidebar", () => {
     setDataBackend(fakeData({ status: signedInStatus(), mirror: { seq: 1, entities: {} } }));
     const { nav } = setup();
     const row = nav.querySelector(".side-foot .account-row")!;
-    const who = await within(row as HTMLElement).findByRole("button", { name: /Account: Ada Lovelace, Live/ });
+    const who = await within(row as HTMLElement).findByRole("button", { name: /Account: Ada Lovelace, Up to date/ });
     expect(who.querySelector(".os-dot.live")).toBeTruthy();
     expect(row.querySelectorAll(".account-who, .os-pill, .account-signin")).toHaveLength(1);
     expect(row.textContent).not.toMatch(/Sign in|Google/);
   });
 
-  it("sections run pinned → bookmarks (embeds, then sites) → the line with New Tab / New Easel → today", () => {
+  it("sections run pinned → bookmarks (embeds, then sites) → the line with New tab / New canvas → open tabs", () => {
     const { session, actions, nav } = setup();
     const sp = session.spaces[0];
     const body = nav.querySelector(".side-body")!;
@@ -115,14 +123,17 @@ describe("Sidebar", () => {
     expect(kinds.slice(firstSite).every((k) => k === "site")).toBe(true);
     expect(kinds.filter((k) => k === "site").length).toBeGreaterThanOrEqual(5);
     expect(nav.querySelector(".bookmarks .side-label")!.textContent).toBe("Bookmarks");
-    // Under the hairline: New Tab opens the field, New Easel makes a canvas.
+    // Under the hairline: New tab opens the field, New canvas makes a canvas (one word for it everywhere).
     const below = nav.querySelector(".below-line")!;
-    expect([...below.querySelectorAll(".tab.quiet .tt")].map((t) => t.textContent)).toEqual(["New Tab", "New Easel"]);
-    fireEvent.click(screen.getByRole("button", { name: /New Tab/ }));
+    expect([...below.querySelectorAll(".tab.quiet .tt")].map((t) => t.textContent)).toEqual(["New tab", "New canvas"]);
+    fireEvent.click(screen.getByRole("button", { name: /New tab/ }));
     expect(actions.palette).toHaveBeenCalledWith("open");
-    fireEvent.click(screen.getByRole("button", { name: /New Easel/ }));
+    fireEvent.click(screen.getByRole("button", { name: /New canvas/ }));
     expect(actions.newEasel).toHaveBeenCalled();
+    expect(nav.textContent).not.toMatch(/easel/i);
+    // No open tabs: no "Open tabs" heading either.
     expect(nav.querySelector(".today")!.querySelectorAll(".tab")).toHaveLength(0);
+    expect(nav.querySelector(".today-label")).toBeNull();
   });
 
   it("a bookmark row opens its one tab, lights up when that tab is in front, and has a menu", () => {
@@ -197,5 +208,65 @@ describe("Sidebar", () => {
       fireEvent(nav, e);
     });
     expect(actions.call).toHaveBeenCalledTimes(1);
+  });
+
+  it("open tabs: labelled with a count, arrows move between rows, Return shows, Delete closes, Close all can be undone", () => {
+    vi.useFakeTimers();
+    let s = initialSession(catalog);
+    const sp = s.spaces.find((x) => x.id === s.activeSpace)!;
+    for (const kind of ["inventory.sheet", "mfg.sheet", "changewatch"]) s = apply(catalog, s, "tab_open", { page: { kind }, space: sp.id } as never);
+    const { actions } = setup(s);
+    render(<UndoToast />);
+    const group = screen.getByRole("group", { name: "Open tabs" });
+    expect(group.querySelector(".side-count")?.textContent).toBe("3");
+    const rows = [...group.querySelectorAll<HTMLElement>("[data-tab-id]")];
+    expect(rows).toHaveLength(3);
+    // The tab in front is the one Tab lands on.
+    expect(rows.filter((r) => r.tabIndex === 0)).toHaveLength(1);
+    rows[0].focus();
+    fireEvent.keyDown(rows[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows[1]);
+    fireEvent.keyDown(rows[1], { key: "Enter" });
+    expect(actions.call).toHaveBeenCalledWith("tab_select", { id: rows[1].dataset.tabId });
+    fireEvent.keyDown(rows[1], { key: "Delete" });
+    expect(actions.call).toHaveBeenCalledWith("tab_close", { id: rows[1].dataset.tabId });
+
+    (actions.call as ReturnType<typeof vi.fn>).mockClear();
+    fireEvent.click(within(group).getByRole("button", { name: "Close all" }));
+    expect(screen.getByRole("status").textContent).toMatch(/Closed 3 tabs/);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    vi.useRealTimers();
+  });
+
+  it("bookmarks fold away and stay folded for that space", () => {
+    localStorage.removeItem("omega.sidebar.bookmarksFolded");
+    setup();
+    const fold = screen.getByRole("button", { name: /Bookmarks/ });
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    const list = screen.getByRole("list", { name: "Bookmarks" });
+    expect(list.querySelectorAll(".tab.bm").length).toBeGreaterThan(1);
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    // Folded: only the bookmark whose tab is in front (if any) stays, with the count on the label.
+    expect(list.querySelectorAll(".tab.bm").length).toBeLessThanOrEqual(1);
+    expect(fold.querySelector(".side-count")).toBeTruthy();
+    cleanup();
+    setup();
+    expect(screen.getByRole("button", { name: /Bookmarks/ }).getAttribute("aria-expanded")).toBe("false");
+    localStorage.removeItem("omega.sidebar.bookmarksFolded");
+  });
+
+  it("pinned rows get a Pinned heading once there is more than the space's Overview", () => {
+    let s = initialSession(catalog);
+    const sp = s.spaces.find((x) => x.id === s.activeSpace)!;
+    const one = sp.pinned.length;
+    setup(s);
+    const group = () => screen.queryByRole("group", { name: "Pinned" });
+    if (one <= 1) expect(group()?.querySelector(".pinned-label") ?? null).toBeNull();
+    cleanup();
+    s = apply(catalog, s, "tab_open", { page: { kind: "inventory.sheet" }, space: sp.id, pinned: true } as never);
+    s = apply(catalog, s, "tab_open", { page: { kind: "mfg.sheet" }, space: sp.id, pinned: true } as never);
+    setup(s);
+    expect(group()!.querySelector(".pinned-label")?.textContent).toBe("Pinned");
   });
 });

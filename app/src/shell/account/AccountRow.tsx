@@ -11,11 +11,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react";
 import { isDesktop } from "../../omega";
-import { GoogleG } from "../SignInCard";
+import { GoogleG, signInError } from "../SignInCard";
 import { data } from "../../omega/data";
 import { openInWindow } from "../../pages/embed/embed";
-import { openAccountSettings, SIGN_OUT_CONFIRM, syncLabel, syncTone } from "../osFormat";
-import { modKey } from "../session";
+import { openAccountSettings, syncLabel, syncTone } from "../osFormat";
+import { keys as shortcut } from "../../ui/human";
+import { useSignOut } from "./SignOut";
 import { useIdentity, type Identity } from "./identity";
 import { initials } from "./state";
 import "../signin.css";
@@ -35,7 +36,7 @@ export function Avatar({ name, email, picture, size = 26 }: { name: string | nul
   );
 }
 
-/** The avatar with Omegastar's sync dot on its corner: green live, amber offline, grey signed out. */
+/** The avatar with the sync dot on its corner: green up to date, amber offline, grey signed out. */
 export function Face({ me, size = 26 }: { me: Identity; size?: number }) {
   const tone = syncTone(me.status);
   return (
@@ -52,14 +53,10 @@ export function Face({ me, size = 26 }: { me: Identity; size?: number }) {
   );
 }
 
-const signOutOfOmegastar = () => {
-  if (confirm(SIGN_OUT_CONFIRM)) void data.signOut().catch(() => {});
-};
-
 /** Opens away from the anchor's edge: upwards from the sidebar foot, downwards from the top bar.
  *  Drawn on document.body, like the app's other menus, so it takes the page's theme rather than
  *  the dark chrome's (galactic) colours. */
-export function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(): void }) {
+export function AccountMenu({ anchor, onClose, onSignOut }: { anchor: HTMLElement; onClose(): void; onSignOut(): void }) {
   const me = useIdentity();
   const ref = useRef<HTMLDivElement>(null);
   const place = () => {
@@ -100,7 +97,7 @@ export function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(
           <div className="account-menu-email">{me.email}</div>
           <div className="account-menu-sync">
             <span className={`os-dot ${tone}${me.status.syncing ? " syncing" : ""}`} aria-hidden />
-            Omegastar · {syncLabel(me.status)}
+            {syncLabel(me.status)}
           </div>
         </div>
       </div>
@@ -115,7 +112,7 @@ export function AccountMenu({ anchor, onClose }: { anchor: HTMLElement; onClose(
         <Settings size={14} aria-hidden />
         Account settings
       </button>
-      <button role="menuitem" className="menu-item" onClick={item(signOutOfOmegastar)}>
+      <button role="menuitem" className="menu-item" onClick={item(onSignOut)}>
         <LogOut size={14} aria-hidden />
         Sign out
       </button>
@@ -138,14 +135,14 @@ function SignInButton() {
     setError(null);
     void data
       .signIn()
-      .catch((e) => (e as { code?: string })?.code !== "cancelled" && setError(e instanceof Error ? e.message : String(e)))
+      .catch((e) => (e as { code?: string })?.code !== "cancelled" && setError(signInError(e).line))
       .finally(() => setWaiting(false));
   };
   return (
     <button
       type="button"
       className="account-signin"
-      title={error ?? (waiting ? "Finish in your browser… (click to cancel)" : "Sign in to Omegastar with your @exowatt.com Google account")}
+      title={error ?? (waiting ? "Finish in your browser… (click to cancel)" : "Sign in with your Exowatt Google account")}
       onClick={go}
     >
       <GoogleG />
@@ -154,22 +151,38 @@ function SignInButton() {
   );
 }
 
+/** Before the name arrives (the people row, a moment after sign-in), a quiet bar, not the email's first half. */
+const NAME_WAIT_MS = 1500;
+
 export function AccountRow({ onSettings }: { onSettings(): void }) {
   const me = useIdentity();
   const who = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
+  const out = useSignOut();
   useEffect(() => {
     if (!me.signedIn) setMenu(false);
   }, [me.signedIn]);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!me.signedIn || me.named) return;
+    const t = setTimeout(() => setWaited(true), NAME_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [me.signedIn, me.named]);
+  const loading = me.signedIn && !me.named && !waited;
 
   const sync = syncLabel(me.status);
   return (
     <div className="account-row">
-      {me.signedIn ? (
+      {loading ? (
+        <span className="account-who skeleton" aria-busy="true" aria-label="Loading your account">
+          <span className="avatar skeleton-dot" />
+          <span className="skeleton-bar" />
+        </span>
+      ) : me.signedIn ? (
         <button
           ref={who}
           className={`account-who${menu ? " open" : ""}`}
-          title={[me.name, me.email, `Omegastar: ${sync}`].filter(Boolean).join(" · ")}
+          title={[me.name, me.email, sync].filter(Boolean).join(" · ")}
           aria-label={`Account: ${me.name ?? me.email}, ${sync}`}
           aria-haspopup="menu"
           aria-expanded={menu}
@@ -182,10 +195,11 @@ export function AccountRow({ onSettings }: { onSettings(): void }) {
         <SignInButton />
       )}
       <span className="account-spacer" />
-      <button className="account-settings" title={`Settings (${modKey},)`} aria-label="Settings" onClick={onSettings}>
+      <button className="account-settings" title={`Settings (${shortcut("mod+,")})`} aria-label="Settings" onClick={onSettings}>
         <Settings size={17} />
       </button>
-      {menu && who.current && <AccountMenu anchor={who.current} onClose={() => setMenu(false)} />}
+      {menu && who.current && <AccountMenu anchor={who.current} onClose={() => setMenu(false)} onSignOut={out.ask} />}
+      {out.dialog}
     </div>
   );
 }

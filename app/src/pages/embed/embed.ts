@@ -107,6 +107,64 @@ export async function probe(url: string, timeoutMs = 2500, fetcher: typeof fetch
   }
 }
 
+/**
+ * Sites known to refuse being framed by Omega Star: every *.apps.exowatt.com app sends
+ * X-Frame-Options SAMEORIGIN and a frame-ancestors list without us. A browser shows them blank.
+ */
+export function refusesFraming(url: string): boolean {
+  try {
+    return /(^|\.)apps\.exowatt\.com$/i.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+const ERROR_WORDS: [RegExp, number][] = [
+  [/not[\s_-]?found/i, 404],
+  [/forbidden|access denied/i, 403],
+  [/unauthori[sz]ed/i, 401],
+  [/bad gateway/i, 502],
+  [/service unavailable/i, 503],
+  [/gateway time-?out/i, 504],
+  [/internal server error/i, 500],
+];
+
+/**
+ * Is a loaded page a bare error document (a JSON `{"error":"not_found"}`, nginx's "404 Not Found",
+ * "502 Bad Gateway")? Its status code (0 when unknown), else null for a real page. Only short
+ * documents count: an app that mentions "not found" somewhere is still an app.
+ */
+export function errorDocument(text: string | null | undefined, title?: string | null): number | null {
+  const t = (text ?? "").trim();
+  const head = `${(title ?? "").trim()} ${t.slice(0, 300)}`;
+  if (t.length > 600) return null;
+  if (/^[{[]/.test(t)) {
+    try {
+      const j = JSON.parse(t) as Record<string, unknown>;
+      const err = j && typeof j === "object" && !Array.isArray(j) ? (j.error ?? j.message ?? j.detail) : null;
+      if (err === undefined || err === null || Object.keys(j).length > 4) return null;
+      const status = typeof j.status === "number" ? j.status : typeof j.code === "number" ? j.code : 0;
+      if (status >= 400) return status;
+      for (const [re, code] of ERROR_WORDS) if (re.test(String(err))) return code;
+      return 0;
+    } catch {
+      return null;
+    }
+  }
+  const lead = (title ?? "").trim().match(/^([45]\d\d)\b/) ?? t.match(/^([45]\d\d)\b/);
+  for (const [re, code] of ERROR_WORDS) if (re.test(head)) return lead ? Number(lead[1]) : code;
+  return lead ? Number(lead[1]) : null;
+}
+
+/**
+ * EMU's fleet service (cloud-emu-server, `https://cloud-ems…/emu`): the API the EMU desktop app's
+ * globe reads. It has no page of its own (its root answers `{"error":"not_found"}`).
+ */
+export const isEmuFleetService = (url: string) => /^https?:\/\/cloud-ems\.[^/]+\/emu\/?$/i.test(url.trim());
+
+/** Cloud EMS's fleet overview: the fleet in a browser. */
+export const FLEET_OVERVIEW_URL = "https://cloud-ems.dev.example.internal/fleet";
+
 /** Opens a URL in a window of its own: a desktop webview, or a browser tab. */
 export async function openInWindow(url: string, title: string, desktop: boolean): Promise<void> {
   if (desktop) {

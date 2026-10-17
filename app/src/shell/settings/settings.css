@@ -125,3 +125,36 @@
 .about-brand { display: flex; align-items: center; padding: 18px 2px 2px; }
 .about-lockup { height: 36px; width: auto; user-select: none; -webkit-user-drag: none; }
 :root[data-theme="dark"] .about-lockup.on-light, :root:not([data-theme="dark"]) .about-lockup.on-dark { display: none; }
+
+/* "How updates are installed" and other details folded under a section. */
+.set-more { margin-top: 4px; }
+.set-more > summary { cursor: default; color: var(--ink-2); font-size: var(--fs-sm); padding: 6px 0; }
+.set-more[open] > summary { margin-bottom: 8px; }
+
+/* Connections: a card per connection, led by its status. */
+.cx .cx-card { padding: 12px 14px; margin-bottom: 12px; border: var(--hair) solid var(--line); border-radius: var(--r-md, 10px); background: var(--surface, transparent); }
+.cx .cx-card h3 { margin: 0; padding: 0; border: 0; font-size: var(--fs-md); font-weight: 600; text-transform: none; letter-spacing: -0.005em; color: var(--ink); }
+.cx .cx-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cx .cx-head h3 { flex: none; }
+.cx .cx-status { flex: 1; display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: var(--fs-sm); min-width: 0; }
+.cx .cx-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.cx .cx-status.ok .cx-dot { background: var(--ok); }
+.cx .cx-status.ok { color: var(--ink); }
+.cx .cx-card > .ag-set-hint { margin: 4px 0 6px; }
+.cx .cx-more > summary { cursor: default; color: var(--ink-2); font-size: var(--fs-sm); padding: 4px 0; }
+.cx .cx-fields { margin-top: 6px; }
+.cx .cx-card > h3 + .row { margin-top: 8px; }
+.ag-port .field { width: 10ch; flex: none; }
+
+/* Narrow windows: the rail stacks above the section, one column. */
+@media (max-width: 600px) {
+  .dialog.settings-dialog { grid-template-columns: 1fr; grid-template-rows: auto 1fr; width: 100vw; height: calc(100vh - 24px); border-radius: 0; }
+  .pal-scrim:has(> .settings-dialog) { padding-top: 24px !important; }
+  .settings-dialog .settings-rail { max-height: 34vh; border-right: 0; border-bottom: var(--hair) solid var(--line); padding: 10px 10px 6px; }
+  .settings-dialog .settings-rail-foot { display: none; }
+  .settings-dialog .set-line { flex-wrap: wrap; }
+  .settings-dialog .set-ctl { width: 100%; justify-content: flex-start; }
+}
+.cx > .cx-card:first-child { margin-top: 14px; }
+
+@media (prefers-reduced-motion: reduce) { .set-progress.indeterminate > span { animation: none; width: 100%; opacity: 0.5; } }

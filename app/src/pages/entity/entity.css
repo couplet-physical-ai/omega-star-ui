@@ -22,19 +22,34 @@
 .ent-title { font-weight: 500; color: var(--ink-2); font-size: var(--fs-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ent-copy svg, .ent-head .btn svg { width: 14px; height: 14px; }
 
-.ent-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
+.ent-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 14px; align-items: start; }
 .ent-main, .ent-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-@container (max-width: 980px) {
+/* One column while replaying (the side column describes today), and above the grid the serial's rail spans the page. */
+.ent-grid.is-one { grid-template-columns: minmax(0, 1fr); }
+.ent-pad > .sr-rail { margin-bottom: 14px; }
+/* A serial's side column holds only Tuesday: below ~1100 px it goes under the record instead of squeezing it. */
+@container (max-width: 1100px) {
+  .ent-pad[data-type="serial"] .ent-grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* The side column (what happened, Tuesday) stays beside the record down to ~900 px of page. */
+@container (max-width: 900px) {
   .ent-grid { grid-template-columns: minmax(0, 1fr); }
   .ent-title { white-space: normal; }
   .ent-head h1 { flex-wrap: wrap; }
 }
+/* The kit header: long titles wrap, never push the page sideways. */
+.ent-head.h-title { margin-bottom: 14px; }
+.ent-head .h-title-h { overflow-wrap: anywhere; text-wrap: balance; }
+.ent-head .h-code { max-width: min(100%, 34ch); }
 
 .ent-section {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg);
   padding: 12px 16px 14px; box-shadow: var(--shadow-xs); min-width: 0;
 }
-.ent-section > header { display: flex; align-items: center; gap: 8px; min-height: 26px; margin-bottom: 8px; }
+.ent-section > header { display: flex; align-items: center; gap: 8px; min-height: 26px; margin-bottom: 8px; flex-wrap: wrap; }
+.ent-section { scroll-margin-top: 12px; transition: box-shadow var(--dur-2, 240ms) var(--ease); }
+.ent-section.is-target { box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 45%, transparent), var(--shadow-xs); }
+.ent-sub { margin: -4px 0 10px; font-size: var(--fs-sm); color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ent-section > header .spacer { flex: 1; }
 .ent-section h2 { margin: 0; font-size: var(--fs); font-weight: 600; letter-spacing: -0.003em; color: var(--ink); }
 .ent-count {
@@ -64,9 +79,24 @@
 .ent-chip:hover svg { color: var(--ink); }
 .ent-chip-code { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .ent-chip-sub { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+/* In tables and facts a chip is at most ~32 characters wide, and a long name wraps inside it rather
+   than losing its distinguishing tail ("… laydown yard" vs "… shipping bay"). */
+.ent-table .ent-chip, .h-fact dd .ent-chip {
+  max-width: min(32ch, 100%); height: auto; min-height: 24px; white-space: normal; align-items: flex-start;
+  text-align: left; line-height: 1.3; padding-block: 3px;
+}
+.ent-table .ent-chip svg, .h-fact dd .ent-chip svg { margin-top: 2px; }
+/* Name over code (BOM, used-in): the code sits on its own line under the name, never in a sliver beside it. */
+.ent-table .ent-chip:has(.ent-chip-sub) { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 5px; }
+.ent-table .ent-chip:has(.ent-chip-sub) .ent-chip-sub { grid-column: 2; font-size: var(--fs-xs); }
+.ent-table .ent-chip-code, .h-fact dd .ent-chip-code, .ent-table .ent-chip-sub { overflow: visible; overflow-wrap: anywhere; min-width: 0; }
+.ent-table td { max-width: 36ch; }
 
-.ent-table-wrap { margin: 0 -16px -14px; max-height: 440px; overflow: auto; border-top: var(--hair) solid var(--line); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
-.ent-table th { padding: 7px 10px; background: var(--panel); }
+/* No scroller of its own (the page scrolls); only sideways when a table can't fit. */
+.ent-table-wrap { margin: 0 -16px -14px; overflow-x: auto; border-top: var(--hair) solid var(--line); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.ent-table-wrap .ent-table th { padding: 7px 10px; background: var(--panel); text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); position: static; }
+.ent-when { white-space: nowrap; }
+.ent-future { font-style: italic; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
 .ent-table td { padding: 5px 10px; vertical-align: middle; }
 .ent-table th:first-child, .ent-table td:first-child { padding-left: 16px; }
 .ent-table th:last-child, .ent-table td:last-child { padding-right: 16px; }
@@ -75,7 +105,54 @@
 .ent-table tr.ent-gone .ent-chip { opacity: 0.7; }
 .ent-clip { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .ent-tree { display: inline-flex; align-items: center; }
-.ent-more { margin: 0; padding: 7px 16px; font-size: var(--fs-xs); color: var(--ink-2); border-top: var(--hair) solid var(--line); }
+.ent-more { margin: 0; padding: 5px 16px; font-size: var(--fs-xs); color: var(--ink-2); border-top: var(--hair) solid var(--line); display: flex; align-items: center; gap: 10px; }
+.ent-more-btn { height: 26px; padding: 0 8px; font-size: var(--fs-sm); color: var(--ink-2); }
+.ent-more-btn:hover { color: var(--ink); }
+.ent-same { margin: 0; padding: 6px 16px; font-size: var(--fs-sm); color: var(--ink-2); border-bottom: var(--hair) solid var(--line); }
+.ent-neg { color: var(--warn); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ent-warn-text { color: var(--warn); display: inline-flex; align-items: center; gap: 4px; }
+.ent-path { color: var(--ink-2); font-size: var(--fs-sm); }
+.ent-findno { display: inline-block; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ent-sub-code { color: var(--ink-2); font-size: var(--fs-xs); }
+.ent-rev-switch .field { height: 26px; font-size: var(--fs-sm); max-width: 28ch; padding: 0 6px; }
+
+/* Stacked rows (label: value) when the page is narrow, so tables never scroll sideways. */
+@container (max-width: 560px) {
+  .ent-table, .ent-table tbody, .ent-table tr, .ent-table td { display: block; width: 100%; }
+  .ent-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ent-table tr { padding: 8px 16px; border-bottom: var(--hair) solid var(--line); }
+  table.ent-table td, table.ent-table td:first-child, table.ent-table td:last-child, table.ent-table td.num {
+    padding: 2px 0; display: grid; grid-template-columns: minmax(84px, 34%) minmax(0, 1fr); gap: 8px; justify-items: start; align-items: center; text-align: left; border: 0; max-width: none;
+  }
+  .ent-table td::before { content: attr(data-label); color: var(--ink-2); font-size: var(--fs-xs); justify-self: stretch; }
+  .ent-table td:empty { display: none; }
+}
+
+/* Contradictions under the header: warn tone, icon and words (never colour alone). */
+.ent-callout {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--warn) 9%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 38%, var(--line));
+}
+.ent-callout-icon { flex: none; margin-top: 2px; color: var(--warn); }
+.ent-callout-main { flex: 1; min-width: 0; }
+.ent-callout-title { font-weight: 600; color: var(--ink); }
+.ent-callout-body { color: var(--ink); margin-top: 2px; line-height: 1.45; }
+.ent-callout-action { flex: none; }
+
+/* A location's path ("Simulated P3 line › Rack B"). */
+.ent-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ent-crumb { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.ent-crumb-sep { color: var(--ink-3); }
+
+/* What happened: the kit's event lines, the focused one (a ChangeWatch link) marked. */
+.ent-acts { list-style: none; margin: 0; padding: 0; }
+.ent-act { position: relative; border-radius: var(--r-sm); scroll-margin: 80px; }
+.ent-act + .ent-act { border-top: 1px solid var(--line); }
+.ent-act .h-event + .h-event { border-top: 0; }
+.ent-act.is-focus { background: color-mix(in srgb, var(--info) 9%, var(--panel)); box-shadow: inset 3px 0 0 var(--info); margin: 0 -8px; padding: 0 8px 0 11px; }
+.ent-acts { overflow-wrap: anywhere; min-width: 0; }
+.ent-act-note { font-size: var(--fs-sm); color: var(--ink-2); margin: -4px 0 6px; overflow-wrap: anywhere; }
+.ent-acts + .ent-more-btn { margin-top: 6px; }
 .ent-empty { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); }
 .ent-empty.bad { color: var(--bad); }
 .ent-none { padding: var(--s-2) var(--s-1); color: var(--ink-3); }
@@ -98,7 +175,8 @@
 .ent-event::before { content: ""; position: absolute; left: 3.5px; top: 12px; bottom: -2px; width: 1px; background: var(--line); }
 .ent-event:last-child::before { display: none; }
 .ent-event-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex: none; background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--ink-3); }
-.ent-event:first-child .ent-event-dot { box-shadow: inset 0 0 0 1.5px var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--panel)); }
+/* The newest dot is filled ink, not accent: red/orange is kept for faults and NCRs. */
+.ent-event:first-child .ent-event-dot { box-shadow: inset 0 0 0 1.5px var(--ink-2); background: var(--ink-2); }
 .ent-event-body { min-width: 0; flex: 1; }
 .ent-event-title { font-size: var(--fs); color: var(--ink); }
 .ent-event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--fs-xs); color: var(--ink-2); margin-top: 2px; }
@@ -109,19 +187,39 @@
 /* The record finder (a Record tab without a record). */
 .ent-finder { max-width: 720px; padding-top: 48px; }
 .ent-finder h1 { margin: 0 0 4px; font-size: var(--fs-xl); letter-spacing: -0.012em; }
-.ent-finder > p { margin: 0 0 16px; }
+.ent-finder h1 + .ent-find-field { margin-top: 12px; }
 .ent-find-field { position: relative; display: block; }
 .ent-find-field svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-2); pointer-events: none; }
 .ent-find-field .field { width: 100%; height: 42px; padding-left: 36px; font-size: var(--fs-md); border-radius: var(--r-md); }
 .ent-find-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .ent-find-list li[role="option"] {
-  display: grid; grid-template-columns: 18px auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px;
   padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--ink-2);
 }
 .ent-find-list li.on { background: var(--hover); color: var(--ink); }
-.ent-find-code { font-weight: 600; color: var(--ink); white-space: nowrap; }
-.ent-find-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ent-find-kind { font-size: var(--fs-xs); color: var(--ink-2); white-space: nowrap; }
+.ent-find-name { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.ent-find-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; min-width: 0; }
+.ent-find-code { color: var(--ink-2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.ent-find-mark { background: none; color: var(--ink); font-weight: 700; }
+.ent-find-kind { font-size: var(--fs-xs); color: var(--ink-2); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.ent-find-exact { padding: 1px 6px; border-radius: var(--r-pill); border: 1px solid var(--line-2, var(--line)); color: var(--ink); font-weight: 600; }
+.ent-find-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.ent-find-kindchip {
+  height: 26px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); color: var(--ink-2);
+  font-size: var(--fs-sm); cursor: pointer;
+}
+.ent-find-kindchip:hover { color: var(--ink); border-color: var(--line-2, var(--line)); }
+.ent-find-kindchip.on { color: var(--ink); background: var(--panel-2); border-color: var(--ink-3); font-weight: 600; }
+.ent-find-kindchip:focus-visible { outline: 2px solid var(--focus-color, var(--info)); outline-offset: 1px; }
+.ent-find-recent { margin-top: 18px; }
+.ent-find-recent h2 { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.ent-find-recent ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.ent-find-recent-item {
+  display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none;
+  color: var(--ink-2); text-align: left; cursor: pointer; font: inherit;
+}
+.ent-find-recent-item svg { align-self: center; flex: none; }
+.ent-find-recent-item:hover { background: var(--hover); }
 .ent-find-none { padding: 10px; color: var(--ink-2); font-size: var(--fs-sm); }
 .ent-field dd .pill { height: 20px; font-size: var(--fs-xs); }
 .ent-event-note { font-size: var(--fs-sm); color: var(--ink-2); margin-top: 1px; overflow-wrap: anywhere; }
@@ -158,7 +256,7 @@
 }
 .ent-stage-btn:hover { background: var(--hover); }
 .ent-stage-btn.on { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-2); }
-.ent-stage-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ent-stage-btn:focus-visible { outline: 2px solid var(--focus-color, var(--info)); outline-offset: 1px; }
 .ent-stage-node {
   width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; margin-bottom: 3px;
   background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--node); color: var(--node);
@@ -225,14 +323,15 @@
   box-shadow: inset 0 0 0 1.5px var(--ink-3), 0 0 0 2px var(--panel), 0 0 0 3px var(--line-2);
 }
 .ent-tl-fold {
-  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; max-width: 100%; margin: -2px 0 0 -4px; padding: 2px 8px 2px 2px;
+  /* The chevron stays beside the label; a long label wraps under itself, not under the chevron. */
+  display: inline-flex; align-items: flex-start; flex-wrap: nowrap; gap: 2px 6px; max-width: 100%; margin: -2px 0 0 -4px; padding: 2px 8px 2px 2px;
   border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
   transition: background-color var(--dur-1) var(--ease);
 }
 .ent-tl-fold:hover { background: var(--hover); }
-.ent-tl-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ent-tl-fold:focus-visible { outline: 2px solid var(--focus-color, var(--info)); outline-offset: 1px; }
 .ent-tl-fold .ent-event-title { font-weight: 500; }
-.ent-tl-chev { flex: none; color: var(--ink-3); transition: transform var(--dur-1) var(--ease); }
+.ent-tl-chev { flex: none; margin-top: 3px; color: var(--ink-3); transition: transform var(--dur-1) var(--ease); }
 .ent-tl-group[data-open] .ent-tl-chev { transform: rotate(90deg); }
 .ent-tl-span { font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ent-tl-n { font-variant-numeric: tabular-nums; }
@@ -244,4 +343,19 @@
   .ent-tl { grid-template-columns: 8px minmax(0, 1fr); }
   .ent-tl-when { grid-column: 2; flex-direction: row; gap: 8px; align-items: baseline; }
   .ent-tl-sub { padding: 8px 8px 6px; }
+}
+
+/* A line break inside a section's flex summary line (stock: "In 2 places" / the below-zero warning). */
+.ent-sub-break { flex-basis: 100%; height: 0; }
+
+/* Find a record on a phone: the name keeps the line and its code drops to a second one (R5 F36), not the other way round. */
+@container (max-width: 560px) {
+  .ent-find-recent-item { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 10px; row-gap: 1px; align-items: baseline; }
+  .ent-find-recent-item svg { grid-row: 1 / span 2; align-self: start; margin-top: 3px; }
+  .ent-find-recent-item .ent-find-code { grid-column: 2; }
+  .ent-find-name { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .ent-find-name > * { max-width: 100%; }
+  .ent-find-list li[role="option"] { grid-template-columns: 18px minmax(0, 1fr); row-gap: 2px; align-items: start; }
+  .ent-find-list li[role="option"] > svg { margin-top: 2px; }
+  .ent-find-list .ent-find-kind { grid-column: 2; justify-self: start; white-space: normal; }
 }

@@ -27,13 +27,36 @@ export const since = (iso: string | undefined, now: number): number => {
   return Number.isFinite(t) ? Math.max(0, now - t) : 0;
 };
 
-/** "page_snapshot" → "Page snapshot"; "feads__list_issues" → "feads: list issues". */
+/** Tools whose names don't read as words on their own. */
+const TOOL_WORDS: Record<string, string> = {
+  page_snapshot: "Read the page",
+  page_click: "Click",
+  page_type: "Type",
+  page_screenshot: "Look at the page",
+  page_scroll: "Scroll",
+  omega_tab_open: "Open a tab",
+  omega_tab_close: "Close a tab",
+  omega_tab_select: "Switch tab",
+  omega_space_select: "Switch space",
+  jev_run: "Hand Jev a goal",
+  jev_observe: "Read the page",
+  jev_extract: "Read values from the page",
+};
+/** Servers whose names have a proper spelling. */
+const SERVER_WORDS: Record<string, string> = { feads: "Feads", github: "GitHub", slack: "Slack", linear: "Linear", notion: "Notion", omega: "Omega Star" };
+
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "page_snapshot" → "Read the page"; "inventory_query" → "Inventory query"; "feads__list_issues" → "Feads: list issues". */
 export function plainTool(tool: string): string {
   if (!tool) return "Step";
+  if (TOOL_WORDS[tool]) return TOOL_WORDS[tool];
   const i = tool.indexOf("__");
-  if (i > 0) return `${tool.slice(0, i)}: ${tool.slice(i + 2).replace(/_/g, " ")}`;
-  const s = tool.replace(/_/g, " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
+  if (i > 0) {
+    const server = tool.slice(0, i);
+    return `${SERVER_WORDS[server.toLowerCase()] ?? sentence(server.replace(/[_-]/g, " "))}: ${tool.slice(i + 2).replace(/_/g, " ")}`;
+  }
+  return sentence(tool.replace(/_/g, " "));
 }
 
 const VERBS: Record<string, string> = {
@@ -46,6 +69,9 @@ const VERBS: Record<string, string> = {
   KEY: "Pressed",
   READ: "Read",
   OBSERVE: "Read the page",
+  HOVER: "Pointed at",
+  BACK: "Went back",
+  REFRESH: "Reloaded",
 };
 
 /** A driver's step in words: its own title, else a Jev move, else the tool and its element. */
@@ -56,22 +82,18 @@ export function stepWords(s: DriverStep): string {
     if (op === "DONE") return "Said it is done";
     if (op === "BLOCKED") return "Said it is blocked";
     if (op === "TYPE_TEXT") return `Typed${s.text ? ` “${s.text}”` : ""}${s.element ? ` into ${s.element}` : ""}`;
-    const verb = VERBS[op] ?? op.charAt(0) + op.slice(1).toLowerCase();
+    const verb = VERBS[op] ?? sentence(op.toLowerCase().replace(/_/g, " "));
     return s.element ? `${verb} ${s.element}` : verb;
   }
   return s.element ? `${plainTool(s.tool)} · ${s.element}` : plainTool(s.tool);
 }
 
-/** How a run stands in one line: "Driving · 3 calls", "Done — Found 3", "Let go · 7 calls". */
+/** How a run stands in one line: "Working · 3 steps", "Done — Found 3", "Stopped by you". */
 export function statusLine(run: DriverRun, stoppedByYou: boolean): string {
   const n = run.steps.length;
-  const word = run.kind === "jev" ? "action" : "call";
-  const count = `${n} ${word}${n === 1 ? "" : "s"}`;
+  const count = `${n} ${n === 1 ? "step" : "steps"}`;
   const said = (head: string) => (run.note ? `${head} — ${run.note}` : head);
-  if (run.state !== "ended") {
-    if (run.kind === "jev") return `Running · ${count}`;
-    return run.state === "acting" ? `Driving · ${count}` : `Thinking · ${count}`;
-  }
+  if (run.state !== "ended") return `Working · ${count}`;
   switch (run.status) {
     case "done":
       return said("Done");
@@ -84,7 +106,7 @@ export function statusLine(run: DriverRun, stoppedByYou: boolean): string {
     case "stopped":
       return stoppedByYou || !run.note ? "Stopped by you" : run.note;
     default:
-      return `Let go · ${count}`;
+      return `Finished · ${count}`;
   }
 }
 
@@ -101,9 +123,15 @@ export const TIERS: { id: ModelTier; title: string; blurb: string }[] = [
 export const tierTitle = (t: ModelTier) => TIERS.find((x) => x.id === t)?.title ?? t;
 
 export const LANES: { id: Lane; title: string }[] = [
-  { id: "gateway", title: "Omegastar" },
+  { id: "gateway", title: "Exowatt (default)" },
   { id: "anthropic", title: "My Anthropic key" },
 ];
+
+/** The tiers by what they're good for; the model's own name is the small print. */
+export const SPEED: Record<ModelTier, string> = { haiku: "Fast", sonnet: "Balanced", opus: "Most capable" };
+
+/** Whose access the agent uses, in words: "Using Exowatt's access", "Using your Anthropic key". */
+export const accessLine = (lane: Lane) => (lane === "anthropic" ? "Using your Anthropic key" : "Using Exowatt's access");
 
 /** The model name sent for a tier on a lane. */
 export function sentName(s: Settings, lane: Lane, tier: ModelTier): string {
@@ -115,23 +143,26 @@ export function sendsLine(s: Settings, lane: Lane, tier: ModelTier): string {
   return `Sends ${sentName(s, lane, tier)} on ${lane === "anthropic" ? "Anthropic" : "the gateway"}`;
 }
 
-/** Why Omegastar's keys aren't here, by the first words of the outcome. */
+/** Why access isn't ready, by the first words of the outcome. */
 const WAITING: Record<string, string> = {
-  never: "Asking Omegastar…",
-  cached: "Provided by Omegastar",
-  "signed out": "Sign in with Exowatt SSO to get the keys",
-  ok: "Omegastar provides no keys for this account yet",
-  sso_required: "Sign in with Exowatt SSO; a pasted key doesn't get keys",
-  person_required: "This sign-in isn't linked to a person in Omegastar",
-  exowatt_only: "Omegastar provides keys to @exowatt.com accounts only",
-  sso_not_configured: "Omegastar's SSO isn't set up on this server",
+  never: "Checking for access…",
+  cached: "Ready, from your Exowatt sign-in",
+  "signed out": "Sign in to get access",
+  ok: "Waiting for access from Exowatt",
+  sso_required: "Sign in with Google to get access",
+  person_required: "Your sign-in isn't linked to a person at Exowatt yet",
+  exowatt_only: "Only for @exowatt.com accounts",
+  sso_not_configured: "Sign-in isn't set up on this server",
 };
 
-/** "Provided by Omegastar · updated 10:42", or why not. Never a key. */
+/** "Ready, from your Exowatt sign-in · updated 10:42", or why not, in words. Never a key. */
 export function keysLine(k: KeysStatus): string {
   const when = k.updatedAt ?? k.fetchedAt;
-  if (k.provides.length) return when ? `Provided by Omegastar · updated ${clock(when)}` : "Provided by Omegastar";
-  return WAITING[k.outcome.split(" (")[0]] ?? `Not provided yet · ${k.outcome}`;
+  if (k.provides.length) return when ? `Ready, from your Exowatt sign-in · updated ${clock(when)}` : "Ready, from your Exowatt sign-in";
+  const head = k.outcome.split(" (")[0];
+  if (WAITING[head]) return WAITING[head];
+  if (/offline|reach|network|timeout/i.test(k.outcome)) return "Offline: can't check for access";
+  return "Waiting for access from Exowatt";
 }
 
 export const hostOf = (url: string | null | undefined): string => {

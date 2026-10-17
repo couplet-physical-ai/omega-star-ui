@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/app.css";
+import "./styles/human.css";
 // ?asOf / ?replay / ?present: captured before the shell rewrites the URL (omega/replay).
 import "./omega/replay/boot";
 import { probeDevProxy } from "./omega/connect";

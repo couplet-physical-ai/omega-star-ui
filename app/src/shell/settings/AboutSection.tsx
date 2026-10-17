@@ -1,56 +1,57 @@
-// Settings › About: the version and where it runs, a line about updates that leads to Settings ›
-// Updates (Copper's AboutUpdatesLine), where to look for help, and — in a browser only — starting
+// Settings › About: one header (Omega Star and its version, what it is), a line about an update
+// only when there is one, where to look for help, and — in a browser only — starting
 // over with the default spaces (it used to sit under Look). The design system's lockup heads it.
 
 import { omega } from "../../omega";
 import { asset, isWebDeploy } from "../../omega/platform";
 import { useUpdates } from "../updates/state";
-import { modKey } from "../session";
+import { useState } from "react";
+import { ConfirmDialog, keys as shortcut } from "../../ui/human";
 import { Card, Line } from "./Card";
-import { buildLabel } from "./UpdatesSection";
+import { buildLabel, buildTip } from "./UpdatesSection";
 
 const openSection = (section: string) => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section }, cancelable: true }));
 
 export function AboutSection() {
   const { status } = useUpdates();
   const version = status && status.platform !== "web" ? status.current : null;
-  const where = omega.isDesktop ? `the desktop app${status?.platform && status.platform !== "web" ? ` on ${status.platform === "macos" ? "macOS" : status.platform === "windows" ? "Windows" : "Linux"}` : ""}` : "a browser";
+  const [reset, setReset] = useState(false);
   const dev = status?.channel === "dev" && !status.overridden;
-  const upd = dev
-    ? "Updates are off in development builds"
-    : status?.available && status.latest
-      ? `Omega Star ${status.latest} is out`
-      : status?.phase === "ready"
-        ? "An update is ready — relaunch to use it"
-        : "Updates";
-  // What this copy was built from (src-tauri/build.rs): "Development build (9d3e7b1, Oct 14, 2026) from mvp, CI run 42."
+  // Only when there is something to do: a new version, or one waiting for the relaunch.
+  const upd = !dev && status?.available && status.latest ? `Omega Star ${status.latest} is out` : !dev && status?.phase === "ready" ? "An update is ready — relaunch to use it" : null;
+  // What this build is (src-tauri/build.rs): "Test build from Oct 14, 2026", the commit and CI run in the tooltip.
   const b = version ? status?.build : null;
-  const built = b && (b.sha || b.committedAt) ? ` ${buildLabel(b)}${b.branch ? ` from ${b.branch}` : ""}${b.run ? `, CI run ${b.run}` : ""}.` : "";
+  const built = b && (b.sha || b.committedAt) ? buildLabel(b) : null;
   return (
     <div className="set-page" aria-label="About Omega Star">
       <div className="about-brand">
         <img className="about-lockup on-dark" src={asset("/brand/logo-lockup.svg")} alt="Omega Star" draggable={false} />
         <img className="about-lockup on-light" src={asset("/brand/logo-lockup-light.svg")} alt="Omega Star" draggable={false} />
       </div>
-      <Card title="Omega Star">
-        <Line title={version ? `Omega Star ${version}` : "Omega Star"} sub={`The ExoDyne workspace, running in ${where}.${built}`} />
-        {!isWebDeploy && (
-          <Line
-            title={upd}
-            sub={
-              dev
-                ? "A CI or local build is never replaced on its own — Settings › Updates says how it compares with the newest release"
-                : status?.supported
-                  ? `${status.feed ? "Omegastar's signed feed" : "Homebrew"} keeps it current — see Settings › Updates`
-                  : "Settings › Updates says where updates come from"
-            }
-          >
-            <button type="button" className={`btn${status?.available ? " primary" : ""}`} onClick={() => openSection("updates")}>
-              {status?.available ? "Show" : "Updates…"}
+      <Card>
+        <Line
+          title={version ? `Omega Star ${version}` : "Omega Star"}
+          sub={
+            <>
+              The ExoDyne workspace
+              {built && (
+                <>
+                  {" · "}
+                  <span title={buildTip(b!) || undefined}>{built}</span>
+                </>
+              )}
+              {dev && " · updates off"}
+            </>
+          }
+        />
+        {!isWebDeploy && upd && (
+          <Line title={upd}>
+            <button type="button" className="btn primary" onClick={() => openSection("updates")}>
+              Show
             </button>
           </Line>
         )}
-        <Line title="Keyboard shortcuts" sub={`Every shortcut, and ${modKey}K to find any command`}>
+        <Line title="Keyboard shortcuts" sub={`Every shortcut, and ${shortcut("mod+k")} to find any command`}>
           <button type="button" className="btn ghost" onClick={() => openSection("keyboard")}>
             Show
           </button>
@@ -64,9 +65,12 @@ export function AboutSection() {
       {!omega.isDesktop && (
         <Card title="This browser">
           <Line title="Start over" sub="Forget every tab and space in this browser and begin with the default spaces">
-            <button className="btn" onClick={() => confirm("Forget every tab and space in this browser?") && omega.resetLocal()}>
+            <button className="btn" onClick={() => setReset(true)}>
               Start over with the default spaces
             </button>
+            <ConfirmDialog open={reset} title="Start over?" verb="Start over" danger onCancel={() => setReset(false)} onConfirm={() => omega.resetLocal()}>
+              Every tab and space in this browser is forgotten. Your Exowatt data isn't touched.
+            </ConfirmDialog>
           </Line>
         </Card>
       )}

@@ -180,38 +180,45 @@ export function CameraPanel({ onCode, onClose }: { onCode(code: string): void; o
   };
 
   const showVideo = state.kind === "starting" || state.kind === "scanning";
+  const photoInput = (label: string, primary = false) => (
+    <label className={`btn ${primary ? "primary" : "ghost"} cm-cam-photo`}>
+      <ImagePlus /> {photo.busy ? "Reading the photo…" : label}
+      <input
+        type="file"
+        accept="image/*"
+        capture="environment"
+        disabled={photo.busy}
+        onChange={(e) => {
+          void fromPhoto(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
   return (
     <div className="cm-cam" role="region" aria-label="Camera">
       <div className="cm-cam-view" data-state={state.kind}>
         <video ref={video} muted playsInline autoPlay aria-label="Camera picture" hidden={!showVideo} />
         {showVideo && <span className="cm-cam-frame" aria-hidden />}
         {(state.kind === "error" || state.kind === "paused") && (
-          <div className="cm-cam-msg">
-            <CameraOff size={18} aria-hidden />
+          <div className="cm-cam-msg" role={state.kind === "error" ? "alert" : "status"}>
+            <CameraOff size={20} aria-hidden />
             <strong>{state.kind === "paused" ? "Camera paused" : state.title}</strong>
             <span>{state.kind === "paused" ? "The camera stops while this page is in the background." : state.detail}</span>
-            <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>
-              {state.kind === "paused" ? <Camera /> : <RefreshCw />} {state.kind === "paused" ? "Resume the camera" : "Try again"}
-            </button>
+            <div className="cm-cam-msg-acts">
+              {state.kind === "error" && !isDesktop && photoInput("Take a photo instead", true)}
+              <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>
+                {state.kind === "paused" ? <Camera /> : <RefreshCw />} {state.kind === "paused" ? "Resume the camera" : "Try again"}
+              </button>
+            </div>
           </div>
         )}
       </div>
       <div className="cm-cam-foot">
-        <span className="muted">
+        <span className="muted" aria-live="polite">
           {state.kind === "starting" ? "Starting the camera…" : state.kind === "scanning" ? "Hold the label inside the frame." : "Camera off"}
         </span>
-        <label className="btn ghost cm-cam-photo">
-          <ImagePlus /> {photo.busy ? "Reading…" : "Photo of the label"}
-          <input
-            type="file"
-            accept="image/*"
-            disabled={photo.busy}
-            onChange={(e) => {
-              void fromPhoto(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
+        {(state.kind !== "error" || isDesktop) && photoInput(isDesktop ? "Photo of the label" : "Take a photo instead")}
         <button type="button" className="btn ghost" onClick={onClose} aria-label="Close the camera">
           <X /> Close
         </button>

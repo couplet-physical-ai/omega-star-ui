@@ -183,7 +183,7 @@ async function tabOut(t: Tab, isDefault: boolean) {
 const sheetList: PageTool = {
   name: "sheet_list",
   description:
-    "Lists the Manufacturing sheet tabs (workbooks) in the session: for each, the tab id, workbook name, active sheet, and its sheets with name, used range (e.g. \"A1:I30\") and cell count; `live` lists the read-only live sheets from Omegastar (\"Live: Work orders\", \"Live: BOM\", \"Live: Traveler\"). With `tab`, just that one.",
+    "Lists the Manufacturing sheet tabs (workbooks) in the session: for each, the tab id, workbook name, active sheet, and its sheets with name, used range (e.g. \"A1:I30\") and cell count; `live` lists the read-only live sheets from Omegastar (\"Live: Work orders\", \"Live: BOM\", \"Live: Traveler\"; people see them as the page's Work orders, Build check and Traveler views, and their own sheets under My sheets). With `tab`, just that one.",
   inputSchema: { type: "object", properties: { ...tabArg }, additionalProperties: false },
   acts: false,
   kinds: [MFG],

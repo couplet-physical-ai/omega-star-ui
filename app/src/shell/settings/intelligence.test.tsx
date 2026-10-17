@@ -50,7 +50,11 @@ afterEach(cleanup);
 describe("Settings › Intelligence", () => {
   it("says Omegastar provides the keys and when, with no key field and no key in the page", async () => {
     await mount(<IntelligenceSection />);
-    expect(screen.getByRole("status").textContent).toBe(`Provided by Omegastar · updated ${clock(UPDATED)}`);
+    expect(screen.getByRole("status").textContent).toBe(`Ready, from your Exowatt sign-in · updated ${clock(UPDATED)}`);
+    // Plain choices; model names and "Sends …" only under Advanced.
+    expect(screen.getByRole("button", { name: "Balanced" })).toBeTruthy();
+    expect(screen.getByText("Advanced: model names").closest("details")!.textContent).toMatch(/Sends /);
+    expect(document.body.textContent).not.toMatch(/Omegastar/);
     for (const gone of ["Gateway key", "Jev key", "Gateway URL"]) expect(screen.queryByLabelText(gone)).toBeNull();
     expect(document.querySelectorAll("input[type=password]")).toHaveLength(0);
     expect(document.body.innerHTML).not.toMatch(/SECRET|Copper Cloud/);
@@ -63,18 +67,18 @@ describe("Settings › Intelligence", () => {
 
   it("keeps your own Anthropic key as the fallback lane", async () => {
     await mount(<IntelligenceSection />);
-    expect(screen.getByRole("button", { name: "Omegastar" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Exowatt (default)" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "My Anthropic key" }));
     await act(async () => {});
     expect(agentApi.setSettings).toHaveBeenCalledWith({ agent: { lane: "anthropic" } });
     expect(screen.getByLabelText("Anthropic key")).toBeTruthy();
-    expect(screen.getByText(/Used only while Omegastar provides no model key/)).toBeTruthy();
+    expect(screen.getByText(/Used only when Exowatt's access isn't ready/)).toBeTruthy();
   });
 
   it("follows the intelligence event and says why nothing is provided", async () => {
     await mount(<IntelligenceSection />);
     act(() => h.onKeys?.({ ...NO_KEYS, signedIn: true, outcome: "exowatt_only (403)" }));
-    expect(screen.getByRole("status").textContent).toBe("Omegastar provides keys to @exowatt.com accounts only");
+    expect(screen.getByRole("status").textContent).toBe("Only for @exowatt.com accounts");
   });
 });
 
@@ -82,25 +86,28 @@ describe("Settings › Jev", () => {
   it("keeps the budgets, drops the key, endpoint and model fields", async () => {
     await mount(<JevSection />);
     for (const gone of ["Jev key", "Endpoint", "Model"]) expect(screen.queryByLabelText(gone)).toBeNull();
-    expect(screen.getByLabelText("Max actions")).toBeTruthy();
-    expect(screen.getByLabelText("Max seconds")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("Provided by Omegastar");
+    expect(screen.getByLabelText("Step limit")).toBeTruthy();
+    expect(screen.getByLabelText("Time limit")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Let the agent hand Jev a goal" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/^Ready, from your Exowatt sign-in/);
     act(() => h.onKeys?.({ ...provided, provides: ["router"] }));
-    expect(screen.getByRole("status").textContent).toMatch(/Not provided by Omegastar yet/);
+    expect(screen.getByRole("status").textContent).toBe("Waiting for access from Exowatt");
+    expect(screen.getByRole("button", { name: "Intelligence…" })).toBeTruthy();
     expect(document.body.innerHTML).not.toMatch(/SECRET/);
   });
 });
 
 describe("keysLine", () => {
-  it("says what Omegastar answered, in words", () => {
+  it("says whether access is ready, in words (never a server name or a code)", () => {
     const line = (outcome: string) => keysLine({ ...NO_KEYS, outcome });
-    expect(line("never")).toBe("Asking Omegastar…");
-    expect(line("signed out (401)")).toBe("Sign in with Exowatt SSO to get the keys");
-    expect(line("sso_required (403)")).toMatch(/pasted key/);
+    expect(line("never")).toBe("Checking for access…");
+    expect(line("signed out (401)")).toBe("Sign in to get access");
+    expect(line("sso_required (403)")).toBe("Sign in with Google to get access");
     expect(line("person_required (403)")).toMatch(/linked to a person/);
-    expect(line("sso_not_configured (503)")).toMatch(/SSO isn't set up/);
-    expect(line("ok (nothing provided)")).toBe("Omegastar provides no keys for this account yet");
-    expect(line("offline (can't reach Omegastar)")).toBe("Not provided yet · offline (can't reach Omegastar)");
-    expect(keysLine({ ...provided, updatedAt: null, fetchedAt: null })).toBe("Provided by Omegastar");
+    expect(line("sso_not_configured (503)")).toBe("Sign-in isn't set up on this server");
+    expect(line("ok (nothing provided)")).toBe("Waiting for access from Exowatt");
+    expect(line("offline (can't reach Omegastar)")).toBe("Offline: can't check for access");
+    expect(line("weird (500)")).toBe("Waiting for access from Exowatt");
+    expect(keysLine({ ...provided, updatedAt: null, fetchedAt: null })).toBe("Ready, from your Exowatt sign-in");
   });
 });

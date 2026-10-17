@@ -61,8 +61,41 @@ export function boxSize(min: Vec3, max: Vec3, mmPerUnit = 1): Vec3 {
   return [(max[0] - min[0]) * mmPerUnit, (max[1] - min[1]) * mmPerUnit, (max[2] - min[2]) * mmPerUnit];
 }
 
+/**
+ * One unit for a set of lengths, picked from the largest: metres from 1 m up, millimetres below
+ * (CAD convention: no centimetres). Digits from the largest too, so a triple lines up.
+ */
+export function unitFor(valuesMm: number[]): { unit: "m" | "mm"; per: number; digits: number } {
+  const big = Math.max(0, ...valuesMm.filter(Number.isFinite).map(Math.abs));
+  const unit = big >= 1000 ? "m" : "mm";
+  const per = unit === "m" ? 1000 : 1;
+  const v = big / per;
+  const digits = v >= 100 ? 0 : v >= 10 ? 1 : v >= 1 || v === 0 ? 2 : 3;
+  return { unit, per, digits };
+}
+
+const fmt = (mm: number, u: { per: number; digits: number }) => (Number.isFinite(mm) ? group((mm / u.per).toFixed(u.digits)).replace(/^-/, "−") : "–");
+
+/** Lengths in one unit, printed once: "14.5 × 5.5 × 6.1 m", "88.3 × 82.1 × 17.0 mm". */
+export function formatLengths(valuesMm: number[], sep = " × "): string {
+  const u = unitFor(valuesMm);
+  return `${valuesMm.map((v) => fmt(v, u)).join(sep)} ${u.unit}`;
+}
+
+/** A single length by the same rule: "1.24 m", "−42.0 mm". */
+export function formatLength(mm: number): string {
+  return Number.isFinite(mm) ? formatLengths([mm]) : "–";
+}
+
+/** The bounding box size, X × Y × Z, one unit. */
 export function formatBox(size: Vec3): string {
-  return size.map((s) => formatMm(s).replace(/ mm$/, "")).join(" × ") + (size.every((s) => Math.abs(s) < 10000) ? " mm" : "");
+  return formatLengths(size);
+}
+
+/** A measurement's per-axis parts, one unit: "Δx 0.80 · Δy 0.86 · Δz 1.76 m". */
+export function formatDeltas(m: Pick<Measurement, "dx" | "dy" | "dz">): string {
+  const u = unitFor([m.dx, m.dy, m.dz]);
+  return `Δx ${fmt(m.dx, u)} · Δy ${fmt(m.dy, u)} · Δz ${fmt(m.dz, u)} ${u.unit}`;
 }
 
 export type Axis = "x" | "y" | "z";

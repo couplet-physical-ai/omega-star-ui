@@ -1,0 +1,125 @@
+/* Record pages for sites, people, faults, NCRs, cable runs and documents (pages/entity/records). Shared
+   tokens only; both themes come from app.css. Nothing here scrolls sideways or traps the scroll. */
+
+/* ---- tiles: one number each, the count of things (not rows); a tile jumps to its section ---- */
+.rec-tiles { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-xs); }
+.rec-tile {
+  all: unset; box-sizing: border-box; background: var(--panel); padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  /* Flex, not a grid: a short last row stretches its tiles instead of leaving an empty grey cell. */
+  flex: 1 1 150px;
+  cursor: default; transition: background var(--dur-1) var(--ease);
+}
+button.rec-tile { cursor: pointer; }
+button.rec-tile:hover { background: var(--hover); }
+button.rec-tile:focus-visible { outline: 2px solid var(--focus-color, var(--info)); outline-offset: -2px; }
+.rec-tile-v { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.rec-tile-v small { font-size: var(--fs-sm); font-weight: 500; color: var(--ink-2); }
+.rec-tile-k { font-size: var(--fs-xs); color: var(--ink-2); overflow-wrap: anywhere; }
+.rec-tile.warn .rec-tile-v { color: color-mix(in srgb, var(--warn) 75%, var(--ink)); }
+.rec-tile.warn { box-shadow: inset 3px 0 0 var(--warn); }
+@container (max-width: 560px) { .rec-tile { flex-basis: calc(50% - 1px); } }
+
+/* ---- small text pieces ---- */
+.rec-muted { color: var(--ink-2); }
+.rec-caveat { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--ink-3); }
+.rec-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.rec-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 2px 0; font-size: var(--fs-sm); }
+.rec-link { all: unset; cursor: pointer; color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-xs); }
+.rec-link:hover { color: var(--ink); text-decoration: underline; }
+.rec-link:focus-visible { outline: 2px solid var(--focus-color, var(--info)); outline-offset: 2px; }
+.rec-link svg { width: 13px; height: 13px; }
+.rec-line { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.rec-line + .rec-line { margin-top: 6px; }
+.rec-pos { white-space: nowrap; }
+.rec-runs { font-size: var(--fs-xs); color: var(--ink-2); margin-left: 6px; white-space: nowrap; }
+.rec-toggle { margin-top: 8px; }
+
+/* ---- documents on a site: groups of plain rows ---- */
+.rec-docs { display: flex; flex-direction: column; gap: 12px; }
+.rec-doc-group h3 { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); display: flex; gap: 6px; align-items: baseline; }
+.rec-doc-group h3 span { font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rec-doc-list { list-style: none; margin: 0; padding: 0; }
+.rec-doc {
+  all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; align-items: baseline;
+  padding: 5px 6px; border-radius: var(--r-sm); cursor: pointer;
+}
+.rec-doc:hover { background: var(--hover); }
+.rec-doc:focus-visible { outline: 2px solid var(--focus-color, var(--info)); outline-offset: -2px; }
+.rec-doc svg { width: 14px; height: 14px; color: var(--ink-3); align-self: center; }
+.rec-doc-t { overflow-wrap: anywhere; color: var(--ink); }
+.rec-doc-m { font-size: var(--fs-xs); color: var(--ink-2); white-space: nowrap; }
+@container (max-width: 560px) {
+  .rec-doc { grid-template-columns: 16px minmax(0, 1fr); }
+  .rec-doc-m { grid-column: 2; white-space: normal; }
+}
+
+/* ---- file card + preview ---- */
+.rec-file { display: flex; flex-direction: column; gap: 10px; }
+.rec-file-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rec-file-row .h-file { flex: 1 1 260px; min-width: 0; }
+.rec-preview { max-width: 100%; max-height: 420px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel-2); display: block; }
+video.rec-preview { width: 100%; }
+
+/* ---- document bodies ---- */
+.rec-body { min-width: 0; overflow-wrap: anywhere; }
+.rec-md { line-height: 1.55; }
+.rec-md > :first-child { margin-top: 0; }
+.rec-md > :last-child { margin-bottom: 0; }
+.rec-md h1, .rec-md h2, .rec-md h3 { font-size: var(--fs-md); margin: 14px 0 6px; }
+.rec-md table { border-collapse: collapse; font-size: var(--fs-sm); display: block; max-width: 100%; overflow-x: auto; }
+.rec-md th, .rec-md td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
+.rec-md code, .rec-md pre { font-family: var(--mono); font-size: var(--fs-sm); }
+.rec-md pre { white-space: pre-wrap; background: var(--panel-2); padding: 8px 10px; border-radius: var(--r-sm); }
+.rec-kv { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: var(--fs-sm); }
+.rec-kv > div { display: contents; }
+.rec-kv dt { color: var(--ink-2); }
+.rec-gap { margin-top: 10px; }
+.rec-kv dd { margin: 0; overflow-wrap: anywhere; }
+.rec-raw { margin-top: 10px; }
+.rec-raw summary { cursor: pointer; font-size: var(--fs-sm); color: var(--ink-2); }
+.rec-raw pre { margin: 8px 0 0; max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: var(--fs-xs); background: var(--panel-2); padding: 8px 10px; border-radius: var(--r-sm); }
+.rec-csv { font-size: var(--fs-sm); }
+.rec-csv td, .rec-csv th { font-variant-numeric: tabular-nums; }
+.rec-limits { margin: 6px 0 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--ink-2); }
+
+/* ---- photos ---- */
+.rec-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-thumb { all: unset; cursor: zoom-in; width: 120px; height: 90px; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--line); background: var(--panel-2); display: grid; place-items: center; }
+.rec-thumb:focus-visible { outline: 2px solid var(--focus-color, var(--info)); outline-offset: 2px; }
+.rec-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rec-lightbox { position: fixed; inset: 0; z-index: 60; background: var(--scrim, rgb(0 0 0 / 0.7)); display: grid; place-items: center; padding: 24px; }
+.rec-lightbox img { max-width: 100%; max-height: calc(100vh - 96px); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
+.rec-lightbox .btn { position: absolute; top: 16px; right: 16px; }
+
+/* ---- people: runs for them, recent work by day ---- */
+.rec-day { margin: 0; padding: 0; list-style: none; }
+.rec-day + .rec-day { margin-top: 10px; }
+.rec-day > li:first-child { font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+.rec-work { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 4px 0; border-top: var(--hair) solid var(--line); align-items: baseline; }
+.rec-work-t { min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
+.rec-work-m { font-size: var(--fs-xs); color: var(--ink-2); white-space: nowrap; }
+.rec-work-by { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--ink-2); }
+.rec-agent { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rec-agent small { color: var(--ink-2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+
+/* ---- deleted record banner ---- */
+.rec-deleted { display: flex; flex-direction: column; gap: 12px; }
+.rec-deleted .rec-kv { margin-top: 4px; }
+
+/* ---- cable run lifecycle ---- */
+.rec-stages { display: flex; gap: 0; list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); flex-wrap: wrap; row-gap: 6px; }
+.rec-stage { display: flex; align-items: center; gap: 6px; color: var(--ink-3); }
+.rec-stage + .rec-stage::before { content: ""; width: 24px; height: 1px; background: var(--line-2, var(--line)); margin: 0 8px; }
+.rec-stage i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; display: inline-block; }
+.rec-stage.done { color: var(--ink); }
+.rec-stage.done i { background: var(--ok); border-color: var(--ok); }
+.rec-stage.now { color: var(--ink); font-weight: 600; }
+.rec-stage.now i { border-color: var(--info); background: color-mix(in srgb, var(--info) 30%, transparent); }
+.rec-route { width: 100%; max-width: 360px; aspect-ratio: 320 / 120; height: auto; display: block; margin-block: 8px; color: var(--ink-2); }
+/* Unit tables keep words whole ("Commissioned Oct 15" wraps between words, never inside one). */
+.rec-units .ent-table td, .rec-units .ent-table .ent-chip-code { overflow-wrap: normal; word-break: normal; }
+.rec-units .ent-table .ent-chip { white-space: nowrap; }
+.rec-units .rec-pos { white-space: normal; }
+/* The units table stacks by its own width (a narrow main column at 1024), not only on a narrow page. */
+.rec-units { container-type: inline-size; margin: 0 -16px -14px; }
+.rec-units > .ent-table-wrap { margin: 0; }

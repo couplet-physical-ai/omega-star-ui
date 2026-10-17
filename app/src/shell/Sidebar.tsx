@@ -1,19 +1,27 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from "react";
-import { PanelLeft, PenTool, Plus, Search, X } from "lucide-react";
-import type { Bookmark, Session, Space, Tab } from "../omega";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type RefObject, type WheelEvent } from "react";
+import { ArrowDown, ChevronDown, ChevronRight, PanelLeft, PenTool, Plus, Search, X } from "lucide-react";
+import { catalog, type Bookmark, type Session, type Space, type Tab } from "../omega";
+import { CLOSED_LIMIT } from "../omega/ops";
+import { keys as shortcut } from "../ui/human";
+import { TabLabel } from "./TabLabel";
+import { tabTip, tabTitleFor, useTabTitle } from "./tabTitle";
+import { menuEventAt, rovingKeyDown } from "./rovingTabs";
+import { spaceName } from "./spaceName";
+import { showUndo } from "./UndoToast";
 import { prefetchPage } from "../pages/registry";
 import { Icon } from "./Icon";
 import { iconForTab } from "./pageMeta";
 import { SiteIcon, TabGlyph, siteOfTab } from "./Favicon";
 import { siteKey } from "./favicons";
-import { activeSpace, isMac, modKey, trailDepth } from "./session";
+import { activeSpace, isMac, trailDepth } from "./session";
 import type { Actions } from "./actions";
-import { grainImage, motionOK, previewSidebarWidth, setAppearance, getAppearance } from "./appearance";
+import { grainImage, motionOK, previewSidebarWidth, setAppearance, getAppearance, useAppearance, SIDEBAR_MIN, SIDEBAR_MAX } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
 import { isWebDeploy } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
+import { ConnectionPill } from "./account/ConnectionPill";
 import "./sidebar.css";
 
 const DRAG = "application/x-omega-tab";
@@ -28,6 +36,11 @@ interface Props {
   onContextMenu(tab: Tab, e: MouseEvent): void;
   onSpaceMenu(space: Space, e: MouseEvent): void;
   onBookmarkMenu?(bookmark: Bookmark, spaceId: string, e: MouseEvent): void;
+  /** Every space (the active chip, Shift+F10 on the chips). */
+  onSpacesMenu?(e: { clientX: number; clientY: number }): void;
+  /** Narrow windows: drawn as a drawer over the page. */
+  drawer?: boolean;
+  onCloseDrawer?(): void;
 }
 
 /** Shared by every row, so rows can be memoised: all stable for the Sidebar's lifetime. */
@@ -42,6 +55,22 @@ interface RowHandlers {
 
 const dropClass = (before: boolean, after: boolean) => `${before ? " drop-before" : ""}${after ? " drop-after" : ""}`;
 
+/** The same page (kind and params, e.g. the same address): a bookmark's page open as a tab of its own. */
+const samePage = (a: Tab["page"], b: Tab["page"]) => {
+  if (a.kind !== b.kind) return false;
+  const pa = a.params ?? {};
+  const pb = b.params ?? {};
+  if (a.kind === "web" || a.kind === "app") return siteKey(pa.url) === siteKey(pb.url) && (pa.url ?? "").replace(/\/$/, "") === (pb.url ?? "").replace(/\/$/, "");
+  const keys = new Set([...Object.keys(pa), ...Object.keys(pb)].filter((k) => k !== "favicon"));
+  return [...keys].every((k) => (pa[k] ?? "") === (pb[k] ?? ""));
+};
+
+/** The catalog's note for a bookmark ("RFID inventory by drone"), for its tooltip. */
+function bookmarkNote(spaceId: string, b: Bookmark): string | undefined {
+  const sp = catalog.spaces.find((s) => s.id === spaceId);
+  return sp?.bookmarks?.find((c) => c.kind === b.page.kind && (c.params?.url ?? "") === (b.page.params?.url ?? "") && (!c.title || c.title === b.title))?.note;
+}
+
 /**
  * A row's icon. A real website (a web tab, a site bookmark by its address) shows the site's own
  * icon in its own colours, or its monogram until it has one (./Favicon.tsx); our pages keep their
@@ -55,13 +84,16 @@ function TabIcon({ tab, icon, url, label }: { tab?: Tab; icon?: string; url?: st
 
 /** A pinned page: a full-width row, like a bookmark; no close button (the menu can unpin it). */
 const PinRow = memo(function PinRow({
-  tab, index, on, split, dropBefore, dropAfter, h,
-}: { tab: Tab; index: number; on: boolean; split: boolean; dropBefore: boolean; dropAfter: boolean; h: RowHandlers }) {
+  tab, index, on, split, space, dropBefore, dropAfter, h,
+}: { tab: Tab; index: number; on: boolean; split: boolean; space: string; dropBefore: boolean; dropAfter: boolean; h: RowHandlers }) {
+  const t = useTabTitle(tab);
   return (
     <button
       className={`tab pin${on ? " on" : ""}${split ? " split" : ""}${dropClass(dropBefore, dropAfter)}`}
-      title={tab.title}
+      title={tabTip(t, { space })}
       aria-current={on ? "page" : undefined}
+      data-tab-id={tab.id}
+      tabIndex={on ? 0 : -1}
       draggable
       onDragStart={(e) => h.dragStart(tab.id, e)}
       onDragOver={(e) => h.dragOver("pinned", index, e)}
@@ -70,7 +102,7 @@ const PinRow = memo(function PinRow({
       onContextMenu={(e) => h.onContextMenu(tab, e)}
     >
       <TabIcon tab={tab} />
-      <span className="tt">{tab.title}</span>
+      <TabLabel t={t} />
       {split && <span className="split-mark" aria-label="In split view" />}
     </button>
   );
@@ -78,8 +110,8 @@ const PinRow = memo(function PinRow({
 
 /**
  * A bookmark: a full-width row like a pinned page (the space's pages first, then live sites).
- * One tab per bookmark: clicking shows the tab opened from it, or opens it. Lit when that tab
- * is the one in front. Drag to reorder.
+ * One tab per bookmark: clicking shows the tab opened from it (or the tab already showing that
+ * page), or opens it. Lit when that tab is the one in front. Drag to reorder.
  */
 const BookmarkRow = memo(function BookmarkRow({
   bookmark, spaceId, tab, index, on, dropBefore, dropAfter, h,
@@ -88,28 +120,31 @@ const BookmarkRow = memo(function BookmarkRow({
   const url = bookmark.page.params?.url;
   // A live site (a web bookmark, or an app's): its own icon, never a lucide one.
   const siteUrl = siteOfTab(bookmark);
+  const note = bookmarkNote(spaceId, bookmark);
   return (
     <button
       className={`tab bm${site ? " site" : " embed"}${on ? " on" : ""}${tab ? " open" : ""}${dropClass(dropBefore, dropAfter)}`}
-      title={url ? `${bookmark.title} · ${url}` : bookmark.title}
+      title={[bookmark.title, note, url, tab && !on ? "Open as a tab" : ""].filter(Boolean).join("\n")}
       aria-current={on ? "page" : undefined}
+      aria-label={tab && !on ? `${bookmark.title} (open)` : bookmark.title}
       data-bookmark={bookmark.id}
+      tabIndex={-1}
       draggable
       onDragStart={(e) => h.dragStartBookmark(bookmark.id, e)}
       onDragOver={(e) => h.dragOver("bookmarks", index, e)}
       onPointerEnter={() => prefetchPage(bookmark.page.kind)}
-      onClick={() => h.actions.call("bookmark_open", { id: bookmark.id, space: spaceId })}
+      onClick={() => (tab && tab.bookmark !== bookmark.id ? h.actions.call("tab_select", { id: tab.id }) : h.actions.call("bookmark_open", { id: bookmark.id, space: spaceId }))}
       onAuxClick={(e) => e.button === 1 && tab && h.actions.call("tab_close", { id: tab.id })}
       onContextMenu={(e) => h.onBookmarkMenu?.(bookmark, spaceId, e)}
     >
-      <TabIcon tab={tab} url={siteUrl} label={bookmark.title} icon={bookmark.icon ?? (tab ? undefined : iconForTab({ page: bookmark.page } as Tab))} />
+      <TabIcon tab={tab} url={siteUrl} label={bookmark.title} icon={bookmark.icon ?? (tab ? undefined : iconForTab({ page: bookmark.page }))} />
       <span className="tt">{bookmark.title}</span>
-      {tab && !on && <span className="open-dot" aria-label="Open" />}
+      {tab && !on && <span className="open-dot" aria-hidden />}
     </button>
   );
 });
 
-/** Under the hairline, Copper's quiet rows: New Tab (the ⌘T field) and New Easel (a fresh canvas). */
+/** Under the hairline, Copper's quiet rows: New tab (the ⌘T field) and New canvas. */
 function QuietRow({ icon, label, keys, onClick }: { icon: typeof Plus; label: string; keys?: string; onClick(): void }) {
   const I = icon;
   return (
@@ -122,18 +157,21 @@ function QuietRow({ icon, label, keys, onClick }: { icon: typeof Plus; label: st
 }
 
 const TabRow = memo(function TabRow({
-  tab, index, depth, on, split, dropBefore, dropAfter, h,
+  tab, index, depth, on, split, from, space, dropBefore, dropAfter, h,
 }: {
-  tab: Tab; index: number; depth: number; on: boolean; split: boolean; dropBefore: boolean; dropAfter: boolean; h: RowHandlers;
+  tab: Tab; index: number; depth: number; on: boolean; split: boolean; from: Tab | null; space: string; dropBefore: boolean; dropAfter: boolean; h: RowHandlers;
 }) {
+  const t = useTabTitle(tab);
   return (
     <div
       role="button"
-      tabIndex={-1}
+      tabIndex={on ? 0 : -1}
+      data-tab-id={tab.id}
       aria-current={on ? "page" : undefined}
+      aria-label={from ? `${t.title}, opened from ${tabTitleFor(from).title}` : t.title}
       className={`tab${on ? " on" : ""}${split ? " split" : ""}${depth ? " child" : ""}${dropClass(dropBefore, dropAfter)}`}
       style={depth ? { paddingLeft: 10 + depth * 14 } : undefined}
-      title={tab.title}
+      title={tabTip(t, { from: from ? tabTitleFor(from).title : null, space })}
       draggable
       onDragStart={(e) => h.dragStart(tab.id, e)}
       onDragOver={(e) => h.dragOver("tabs", index, e)}
@@ -144,11 +182,12 @@ const TabRow = memo(function TabRow({
     >
       {depth > 0 && <span className="trail" style={{ left: 10 + (depth - 1) * 14 + 7 }} />}
       <TabIcon tab={tab} />
-      <span className="tt">{tab.title}</span>
+      <TabLabel t={t} />
       {split && <span className="split-mark" aria-label="In split view" />}
       <button
         className="tx"
-        aria-label={`Close ${tab.title}`}
+        aria-label={`Close ${t.title}`}
+        title={`Close (${shortcut("mod+w")})`}
         tabIndex={-1}
         onClick={(e) => {
           e.stopPropagation();
@@ -161,18 +200,59 @@ const TabRow = memo(function TabRow({
   );
 });
 
-/** One space in the Spaces Manager: a row like a tab (icon and name, wrapping); a tab dropped on it moves there. */
-const SpaceRow = memo(function SpaceRow({
-  space, on, actions, onSpaceMenu,
-}: { space: Space; on: boolean; actions: Actions; onSpaceMenu(space: Space, e: MouseEvent): void }) {
+/**
+ * One space as a chip in the one-row Spaces bar: its icon in its colour; the space you're in also
+ * shows its name. Click switches (on the current one, opens the list of spaces); a tab dropped on a
+ * chip moves there.
+ */
+/** The top of the column: the space's icon and name, opening the list of spaces. Memoised on what it shows. */
+const SpaceTitle = memo(
+  function SpaceTitle({ space, actions, onSpacesMenu }: { space: Space; actions: Actions; onSpacesMenu?(e: { clientX: number; clientY: number }): void }) {
+    return (
+      <button
+        className="side-space"
+        aria-haspopup="menu"
+        title={`${space.name}: switch space`}
+        style={{ ["--chip-c" as string]: SWATCH[space.color] }}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          if (onSpacesMenu) onSpacesMenu({ clientX: r.left, clientY: r.bottom + 4 });
+          else actions.palette("switch");
+        }}
+      >
+        <Icon name={space.icon} size={14} className="side-space-ic" />
+        <span className="tt">{spaceName(space).short}</span>
+        <ChevronDown size={12} className="caret" aria-hidden />
+      </button>
+    );
+  },
+  (a, b) =>
+    a.space.id === b.space.id && a.space.name === b.space.name && a.space.icon === b.space.icon && a.space.color === b.space.color && a.actions === b.actions && a.onSpacesMenu === b.onSpacesMenu,
+);
+
+const SpaceChip = memo(function SpaceChip({
+  space, on, index, actions, onSpaceMenu, onSpacesMenu,
+}: {
+  space: Space; on: boolean; index: number; actions: Actions;
+  onSpaceMenu(space: Space, e: MouseEvent): void; onSpacesMenu?(e: { clientX: number; clientY: number }): void;
+}) {
+  const key = index < 9 ? shortcut(`ctrl+alt+${index + 1}`) : "";
   return (
     <button
       role="tab"
       aria-selected={on}
-      className={`tab space-row${on ? " on" : ""}`}
+      aria-label={space.name}
+      tabIndex={on ? 0 : -1}
+      data-space={space.id}
+      className={`space-row space-chip${on ? " on" : ""}`}
       data-color={space.color}
-      title={space.name}
-      onClick={() => actions.call("space_select", { id: space.id })}
+      style={{ ["--chip-c" as string]: SWATCH[space.color] }}
+      title={on ? `${space.name}\nAll spaces…` : key ? `${space.name} (${key})` : space.name}
+      onClick={(e) => {
+        if (!on) return void actions.call("space_select", { id: space.id });
+        const r = e.currentTarget.getBoundingClientRect();
+        onSpacesMenu?.({ clientX: r.left, clientY: r.top - 4 });
+      }}
       onContextMenu={(e) => onSpaceMenu(space, e)}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(DRAG)) return;
@@ -186,11 +266,62 @@ const SpaceRow = memo(function SpaceRow({
         if (id) actions.call("tab_move", { id, space: space.id, index: space.tabs.length, pinned: false });
       }}
     >
-      <Icon name={space.icon} size={13} className="ti" />
-      <span className="tt">{space.name}</span>
+      <Icon name={space.icon} size={15} className="ti" />
     </button>
   );
 });
+
+/** Which spaces have Bookmarks folded away (per space, on this computer). */
+const FOLD_KEY = "omega.sidebar.bookmarksFolded";
+function readFolds(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(FOLD_KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+function useBookmarksFolded(space: string): [boolean, () => void] {
+  const [folds, setFolds] = useState(readFolds);
+  const toggle = useCallback(() => {
+    setFolds((f) => {
+      const next = { ...f, [space]: !f[space] };
+      try {
+        localStorage.setItem(FOLD_KEY, JSON.stringify(next));
+      } catch {
+        /* private mode: folding just isn't remembered */
+      }
+      return next;
+    });
+  }, [space]);
+  return [!!folds[space], toggle];
+}
+
+/** Rows hidden below the list's bottom edge, for the "N more ↓" cue (0 when everything shows). */
+function useHiddenBelow(scroller: RefObject<HTMLElement | null>, deps: unknown[]): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) return setN(0);
+      const bottom = el.getBoundingClientRect().bottom;
+      let hidden = 0;
+      el.querySelectorAll<HTMLElement>(".today [data-tab-id]").forEach((r) => {
+        if (r.getBoundingClientRect().top > bottom - 8) hidden++;
+      });
+      setN(hidden);
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      ro?.disconnect();
+    };
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  return n;
+}
 
 /** The Spaces Manager's own fine grain, whatever the window's grain setting. */
 const SM_GRAIN = grainImage(55);
@@ -212,13 +343,27 @@ const SWIPE_REARM_MS = 300;
 function ResizeEdge() {
   const start = useRef<{ x: number; w: number } | null>(null);
   const last = useRef(0);
+  const width = useAppearance().sidebarWidth;
   return (
     <div
       className="side-edge"
       role="separator"
+      tabIndex={0}
       aria-orientation="vertical"
       aria-label="Resize the sidebar"
-      title="Drag to resize · double-click to reset"
+      aria-valuemin={SIDEBAR_MIN}
+      aria-valuemax={SIDEBAR_MAX}
+      aria-valuenow={width}
+      aria-valuetext={`${width} pixels wide`}
+      title="Drag, or use ← → · double-click to reset"
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 40 : 16;
+        if (e.key === "ArrowLeft") setAppearance({ sidebarWidth: width - step });
+        else if (e.key === "ArrowRight") setAppearance({ sidebarWidth: width + step });
+        else if (e.key === "Home") setAppearance({ sidebarWidth: 248 });
+        else return;
+        e.preventDefault();
+      }}
       onPointerDown={(e) => {
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
         start.current = { x: e.clientX, w: getAppearance().sidebarWidth };
@@ -241,16 +386,23 @@ function ResizeEdge() {
   );
 }
 
-export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookmarkMenu }: Props) {
+export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookmarkMenu, onSpacesMenu, drawer, onCloseDrawer }: Props) {
   const sp = activeSpace(session);
   const [drop, setDrop] = useState<Drop>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [folded, toggleFolded] = useBookmarksFolded(sp.id);
 
   const pinned = sp.pinned.map((id) => session.tabsById[id]).filter(Boolean);
   const today = sp.tabs.map((id) => session.tabsById[id]).filter(Boolean);
-  // A bookmark's tab, if open in this space (one tab per bookmark).
+  // A bookmark's tab, if open in this space (one tab per bookmark) — or a tab showing the same page,
+  // opened some other way (ChangeWatch from ⌘T): the bookmark shows it's open and goes to it.
   const bookmarkTabs = new Map<string, Tab>();
   for (const t of [...pinned, ...today]) if (t.bookmark) bookmarkTabs.set(t.bookmark, t);
+  for (const b of sp.bookmarks)
+    if (!bookmarkTabs.has(b.id)) {
+      const t = today.find((x) => !x.bookmark && samePage(x.page, b.page));
+      if (t) bookmarkTabs.set(b.id, t);
+    }
 
   // Rows read the latest drop state through this, so their handlers stay stable.
   const dropRef = useRef<Drop>(null);
@@ -354,43 +506,123 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
   const tabDrop = drop?.list === "tabs" ? drop.index : -1;
   const bmDrop = drop?.list === "bookmarks" ? drop.index : -1;
 
+  // The tab in front is always in view: a new tab (New canvas, a record an agent opened, a link)
+  // lands at the bottom of a long list.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sp.activeTab) return;
+    const row = scroller.current?.querySelector<HTMLElement>(`[data-tab-id="${sp.activeTab}"]`);
+    row?.scrollIntoView?.({ block: "nearest" });
+  }, [sp.activeTab, sp.id]);
+  const below = useHiddenBelow(scroller, [sp.id, today.length, folded]);
+
+  // The drawer (narrow windows): Escape closes it, and it opens with focus on the tab in front.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!drawer) return;
+    (nav.current?.querySelector<HTMLElement>(".tab[tabindex='0']") ?? nav.current?.querySelector<HTMLElement>(".field-button"))?.focus({ preventScroll: true });
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onCloseDrawer?.();
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, [drawer]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const closeAll = () => {
+    const ids = [...sp.tabs];
+    const front = sp.activeTab;
+    void (async () => {
+      for (const id of [...ids].reverse()) await actions.call("tab_close", { id });
+    })();
+    showUndo(`Closed ${ids.length} ${ids.length === 1 ? "tab" : "tabs"}`, () => {
+      void (async () => {
+        for (let i = 0; i < Math.min(ids.length, CLOSED_LIMIT); i++) await actions.call("tab_reopen", {});
+        if (front && ids.includes(front)) await actions.call("tab_select", { id: front });
+      })();
+    });
+  };
+
+  const roving = (e: ReactKeyboardEvent<HTMLElement>) =>
+    rovingKeyDown(e, {
+      select: (id) => actions.call("tab_select", { id }),
+      close: (id) => actions.call("tab_close", { id }),
+      menu: (id, ev) => session.tabsById[id] && onContextMenu(session.tabsById[id], ev),
+    });
+
+  // ← → between space chips (each switches as focus lands), Shift+F10 for its menu.
+  const chipKeys = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const chips = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[data-space]")];
+    const i = chips.indexOf(e.target as HTMLButtonElement);
+    if (i < 0) return;
+    let to = -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") to = (i + 1) % chips.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = (i - 1 + chips.length) % chips.length;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = chips.length - 1;
+    else if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
+      const s = session.spaces[i];
+      if (s) onSpaceMenu(s, menuEventAt(chips[i]));
+    } else return;
+    e.preventDefault();
+    if (to >= 0) {
+      const s = session.spaces[to];
+      chips[to].focus();
+      if (s) actions.call("space_select", { id: s.id });
+    }
+  };
+
+  const activeBookmark = folded ? sp.bookmarks.find((b) => bookmarkTabs.get(b.id)?.id === sp.activeTab) : undefined;
+  const shownBookmarks = folded ? (activeBookmark ? [activeBookmark] : []) : sp.bookmarks;
+
 
   return (
     <nav
-      className={`sidebar${dragging ? " is-dragging" : ""}`}
-      aria-label="Tabs"
+      ref={nav}
+      className={`sidebar${dragging ? " is-dragging" : ""}${drawer ? " drawer" : ""}`}
+      // As a drawer it sits over the page (which is inert meanwhile): a modal dialog to assistive tech.
+      role={drawer ? "dialog" : undefined}
+      aria-modal={drawer || undefined}
+      aria-label={drawer ? "Tabs and spaces" : "Tabs"}
       onDragEnd={endDrag}
       onWheel={onWheel}
       // A click stops the trackpad's momentum, so the next swipe starts fresh.
       onPointerDown={() => Object.assign(swipe.current, { dx: 0, firedAt: -1, at: -Infinity })}
       style={{ ["--space-c" as string]: SWATCH[sp.color] }}
     >
-      <div className={`side-top${isMac ? " mac" : ""}${own ? " own-controls" : ""}`} data-tauri-drag-region="deep">
+      <div className={`side-top${isMac && !drawer ? " mac" : ""}${own && !drawer ? " own-controls" : ""}`} data-tauri-drag-region="deep">
+        {/* The space you're in, by name (the chips at the foot are icons): click for every space. */}
+        <SpaceTitle space={sp} actions={actions} onSpacesMenu={onSpacesMenu} />
         <span className="spacer" />
-        <button
-          className="side-icon-btn"
-          title={`Hide the sidebar (${modKey}S)`}
-          aria-label="Hide the sidebar"
-          onClick={() => actions.call("layout_set", { sidebarHidden: true })}
-        >
-          <PanelLeft size={15} />
-        </button>
-        {own && <WindowControls />}
+        {drawer ? (
+          <button className="side-icon-btn" title="Close the sidebar (Esc)" aria-label="Close the sidebar" onClick={() => onCloseDrawer?.()}>
+            <X size={15} />
+          </button>
+        ) : (
+          <button
+            className="side-icon-btn"
+            title={`Hide the sidebar (${shortcut("mod+s")})`}
+            aria-label="Hide the sidebar"
+            onClick={() => actions.call("layout_set", { sidebarHidden: true })}
+          >
+            <PanelLeft size={15} />
+          </button>
+        )}
+        {own && !drawer && <WindowControls />}
       </div>
 
       <div key={sp.id} className={`side-body ${slide}`} onAnimationEnd={() => setSlide("")}>
-        <button className="field-button" onClick={() => actions.palette("open")}>
+        <button className="field-button" onClick={() => actions.palette("open")} title={`Search or open a page, a record or a website (${shortcut("mod+t")})`}>
           <Search size={14} />
-          <span>Search or open a page</span>
-          <kbd>{modKey}T</kbd>
+          <span>Search or open…</span>
+          <kbd>{shortcut("mod+t")}</kbd>
         </button>
 
         {/* The tab list sits centred in the column and grows outward as it gets longer; once it's
             taller than the column it scrolls (auto margins collapse to 0 and it starts at the top). */}
-        <div className="side-scroll">
-          <div className="side-list">
+        <div className={`side-scroll${below ? " more-below" : ""}`} ref={scroller}>
+          <div className="side-list" onKeyDown={roving}>
             {pinned.length > 0 && (
-              <div className="pinned" onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)} onDrop={dropHere}>
+              <div className="pinned" role="group" aria-label="Pinned" onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)} onDrop={dropHere}>
+                {/* The space's Overview alone needs no heading; once you pin more, the group says what it is. */}
+                {pinned.length > 1 && <div className="side-label pinned-label">Pinned</div>}
                 {pinned.map((tab, i) => (
                   <PinRow
                     key={tab.id}
@@ -398,6 +630,7 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
                     index={i}
                     on={sp.activeTab === tab.id}
                     split={!!sp.split && (sp.split.left === tab.id || sp.split.right === tab.id)}
+                    space={sp.name}
                     dropBefore={pinDrop === i}
                     dropAfter={pinDrop === i + 1 && i === pinned.length - 1}
                     h={h.current}
@@ -406,9 +639,9 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
               </div>
             )}
 
-            {/* Bookmarks: the space's own pages (embeds) first, then its live sites. Full-width rows like pinned. */}
+            {/* Bookmarks: the space's own pages (embeds) first, then its live sites. Fold them away to give the tabs room. */}
             <div
-              className="bookmarks"
+              className={`bookmarks${folded ? " folded" : ""}`}
               role="list"
               aria-label="Bookmarks"
               onDragOver={(e) => {
@@ -420,8 +653,15 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
               onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}
               onDrop={dropHere}
             >
-              {sp.bookmarks.length > 0 && <div className="side-label">Bookmarks</div>}
-              {sp.bookmarks.map((b, i) => {
+              {sp.bookmarks.length > 0 && (
+                <button className="side-label fold" aria-expanded={!folded} onClick={toggleFolded} title={folded ? "Show bookmarks" : "Fold bookmarks away"}>
+                  {folded ? <ChevronRight size={11} aria-hidden /> : <ChevronDown size={11} aria-hidden />}
+                  <span>Bookmarks</span>
+                  {folded && <span className="side-count">{sp.bookmarks.length}</span>}
+                </button>
+              )}
+              {shownBookmarks.map((b) => {
+                const i = sp.bookmarks.indexOf(b);
                 const tab = bookmarkTabs.get(b.id);
                 return (
                   <BookmarkRow
@@ -439,14 +679,16 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
               })}
             </div>
 
-            {/* The hairline, then Copper's rows under it: New Tab (the ⌘T field) and New Easel. */}
+            {/* The hairline, then Copper's rows under it: New tab (the ⌘T field) and New canvas. */}
             <div className="below-line">
-              <QuietRow icon={Plus} label="New Tab" keys={`${modKey}T`} onClick={() => actions.palette("open")} />
-              <QuietRow icon={PenTool} label="New Easel" onClick={() => actions.newEasel()} />
+              <QuietRow icon={Plus} label="New tab" keys={shortcut("mod+t")} onClick={() => actions.palette("open")} />
+              <QuietRow icon={PenTool} label="New canvas" onClick={() => actions.newEasel()} />
             </div>
 
             <div
               className="today"
+              role="group"
+              aria-label="Open tabs"
               onDragOver={(e) => {
                 if (e.dataTransfer.types.includes(DRAG)) {
                   e.preventDefault();
@@ -455,6 +697,15 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
               }}
               onDrop={dropHere}
             >
+              {today.length > 0 && (
+                <div className="side-label today-label">
+                  <span>Open tabs</span>
+                  <span className="side-count">{today.length}</span>
+                  <button className="side-label-action" onClick={closeAll} title="Close every open tab here (pinned pages stay)">
+                    Close all
+                  </button>
+                </div>
+              )}
               {today.map((tab, i) => (
                 <TabRow
                   key={tab.id}
@@ -463,6 +714,8 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
                   depth={trailDepth(session, sp, tab)}
                   on={sp.activeTab === tab.id}
                   split={!!sp.split && (sp.split.left === tab.id || sp.split.right === tab.id)}
+                  from={tab.parent ? session.tabsById[tab.parent] ?? null : null}
+                  space={sp.name}
                   dropBefore={tabDrop === i}
                   dropAfter={tabDrop === today.length && i === today.length - 1}
                   h={h.current}
@@ -471,28 +724,40 @@ export function Sidebar({ session, actions, onContextMenu, onSpaceMenu, onBookma
             </div>
           </div>
         </div>
+        {below > 0 && (
+          <button
+            className="more-cue"
+            onClick={() => scroller.current?.scrollBy?.({ top: scroller.current.clientHeight * 0.8, behavior: motionOK() ? "smooth" : "auto" })}
+            aria-label={`${below} more ${below === 1 ? "tab" : "tabs"} below`}
+          >
+            {below} more <ArrowDown size={11} aria-hidden />
+          </button>
+        )}
       </div>
 
       {!isWebDeploy && <UpdatePillSlot color={sp.color} />}
 
       <div className="side-foot">
-        {/* The Spaces Manager: every space as a row, the active one lit. Spaces come from the catalog
-            (new ones arrive with releases), so there is no New space. */}
+        {/* Spaces: one row of chips, the one you're in named. Spaces come from the catalog (new ones
+            arrive with releases), so there is no New space. */}
         <section
           className="spaces-manager"
           role="tablist"
-          aria-label="Spaces Manager"
-          aria-orientation="vertical"
+          aria-label="Spaces"
+          aria-orientation="horizontal"
+          onKeyDown={chipKeys}
           style={{ ["--sm-grain" as string]: SM_GRAIN, ["--sm-grain-dark" as string]: SM_GRAIN_DARK, ["--sm-grain-gal" as string]: SM_GRAIN_GAL }}
         >
-          {session.spaces.map((s) => (
-            <SpaceRow key={s.id} space={s} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} />
+          {session.spaces.map((s, i) => (
+            <SpaceChip key={s.id} space={s} index={i} on={s.id === sp.id} actions={actions} onSpaceMenu={onSpaceMenu} onSpacesMenu={onSpacesMenu} />
           ))}
         </section>
-        {/* At the very bottom: who is signed in to Omegastar (with its sync dot), and Settings on the far right. */}
+        {/* Only when the data isn't live: "Offline · updated 3 min ago" (click tries again). */}
+        <ConnectionPill />
+        {/* At the very bottom: who is signed in (with the sync dot), and Settings on the far right. */}
         <AccountRow onSettings={() => actions.settings()} />
       </div>
-      <ResizeEdge />
+      {!drawer && <ResizeEdge />}
     </nav>
   );
 }

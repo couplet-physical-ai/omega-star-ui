@@ -8,7 +8,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { Copy, KeyRound, Search, ShieldCheck, Trash2 } from "lucide-react";
 import type { PasswordAgentAccess, PasswordSaveTo } from "../../omega/settings";
 import { useSettings } from "../agent/store";
-import { Callout } from "../agent/SettingsKit";
+import { Callout, useCopy } from "../agent/SettingsKit";
 import { chooseFile, SOURCE_TITLE, vaultApi, type BwMethod, type BwOutcome, type CodePrompt, type ImportHint, type Listed, type VaultStatus } from "../vault/api";
 import { reloadLogins, setView, useVault, type VaultView } from "../vault/state";
 import { Card, Line, Seg, Switch } from "./Card";
@@ -116,7 +116,8 @@ function BitwardenCard({ v }: { v: VaultView }) {
   let body: ReactNode;
   if (b.state === "missing") {
     body = (
-      <Line title="Not installed" sub={<>Omega Star uses the official Bitwarden CLI. Install it with <code>brew install bitwarden-cli</code>, then check again.</>}>
+      <Line title="Not installed" sub="Omega Star uses Bitwarden's own command-line tool. Install it, then check again.">
+        <InstallButton command="brew install bitwarden-cli" />
         <button type="button" className="btn" disabled={busy} onClick={() => act(() => vaultApi.bwAction("refresh"))}>
           Check again
         </button>
@@ -259,7 +260,8 @@ function OnePasswordCard({ v }: { v: VaultView }) {
   let body: ReactNode;
   if (o.state === "missing") {
     body = (
-      <Line title="Not installed" sub={<>Omega Star uses the official 1Password CLI. Install it with <code>brew install 1password-cli</code>, then check again.</>}>
+      <Line title="Not installed" sub="Omega Star uses 1Password's own command-line tool. Install it, then check again.">
+        <InstallButton command="brew install 1password-cli" />
         <button type="button" className="btn" disabled={busy} onClick={() => act(() => vaultApi.opAction("refresh"))}>
           Check again
         </button>
@@ -526,19 +528,19 @@ export function PasswordsSection() {
   const lockedTarget = p.saveTo !== "keychain" && st.saveTarget === "keychain";
   return (
     <div className="set-page vault-page" aria-label="Passwords settings">
-      {v.unavailable && <Callout>Saved logins live in the desktop app (the OS keychain, Bitwarden and 1Password CLIs). In a browser this is a preview.</Callout>}
+      {v.unavailable && <Callout>Saved logins live in the desktop app (with this computer's keychain, Bitwarden or 1Password). In a browser this is a preview.</Callout>}
       <Card title="Saving" id="passwords.saving">
-        <Line title="Omega Star's passwords" sub={st.keychain.backend === "keychain" ? `${st.keychain.count} kept in the OS keychain` : `${st.keychain.count} kept in memory for this run (no keychain here)`} />
+        <Line title="Omega Star's passwords" sub={st.keychain.backend === "keychain" ? `${st.keychain.count} kept in the OS keychain` : `${st.keychain.count} saved for this session only (no keychain here)`} />
         <Line title="Save new passwords to" sub={lockedTarget ? `${SOURCE_TITLE[p.saveTo]} isn't open — saves go to the keychain until it is` : "Fills always use every unlocked source"}>
           <Seg<PasswordSaveTo> label="Save new passwords to" value={p.saveTo} options={[["keychain", "Keychain"], ["bitwarden", "Bitwarden"], ["onepassword", "1Password"]]} onChange={(saveTo) => set({ saveTo })} />
         </Line>
-        <Line title="Offer to save passwords" sub="After a sign-in goes through; an account already saved gets its password updated, not a twin">
+        <Line title="Offer to save passwords" sub="After a sign-in goes through. Updates the saved password if the account already exists">
           <Switch label="Offer to save passwords" checked={p.offerToSave} onChange={(offerToSave) => set({ offerToSave })} />
         </Line>
         <Line title="Fill addresses and cards" sub="The picker also offers identities and cards from Bitwarden and 1Password">
           <Switch label="Fill addresses and cards" checked={p.fillEverything} onChange={(fillEverything) => set({ fillEverything })} />
         </Line>
-        <Line title="Stay unlocked between launches" sub="Keeps the managers' session in a file only you can read (0600); off: unlock once per launch">
+        <Line title="Stay unlocked between launches" sub="Keeps you unlocked in a private file on this computer; off: unlock once per launch">
           <Switch label="Stay unlocked between launches" checked={p.stayUnlocked} onChange={(stayUnlocked) => set({ stayUnlocked })} />
         </Line>
         <Line title="Lock Bitwarden after" sub="Minutes without use">
@@ -554,10 +556,10 @@ export function PasswordsSection() {
           title="Agents may use saved accounts"
           sub={
             p.agentAccess === "off"
-              ? "Off: omega_sign_in and omega_autofill refuse. Agents never see a password either way — Omega Star fills it in."
+              ? "Off: agents can't sign in or fill forms for you. Agents never see a password either way — Omega Star fills it in."
               : p.agentAccess === "shared"
                 ? `Only accounts shared below, or kept in a Bitwarden folder / 1Password vault named Agents · ${st.shared} shared`
-                : "Every saved account, except items with a field omega-agent: deny"
+                : "Every saved account, except ones you've marked “omega-agent: deny”"
           }
         >
           <Seg<PasswordAgentAccess> label="Agents may use saved accounts" value={p.agentAccess} options={[["off", "Off"], ["shared", "Shared only"], ["all", "All"]]} onChange={(agentAccess) => set({ agentAccess })} />
@@ -576,5 +578,15 @@ export function PasswordsSection() {
         </Card>
       )}
     </div>
+  );
+}
+
+/** "Install…": copies the install command (shown only in the tooltip) to paste into Terminal. */
+function InstallButton({ command }: { command: string }) {
+  const [done, copy] = useCopy();
+  return (
+    <button type="button" className="btn" title={`Copies “${command}” — paste it into Terminal`} onClick={() => copy(command)}>
+      {done ? "Copied — paste in Terminal" : "Install…"}
+    </button>
   );
 }

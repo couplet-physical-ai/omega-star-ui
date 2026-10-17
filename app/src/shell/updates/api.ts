@@ -36,7 +36,7 @@ export interface UpdateStatus {
   feed: boolean;
   /** Where latest / the staged update came from. */
   via: "feed" | "brew" | "none";
-  /** The feed's update, downloaded and verified, waiting for Relaunch to Update. */
+  /** The feed's update, downloaded and verified, waiting for Restart to update. */
   staged: string | null;
   /** The last feed check was skipped quietly: nobody is signed in to Omegastar. */
   signedOut: boolean;
@@ -62,7 +62,7 @@ export interface UpdateStatus {
   checkedAt: string | null;
   notes: string | null;
   releaseUrl: string | null;
-  /** Remind Me Later: the version put off until the next launch. */
+  /** Remind me later: the version put off until the next launch. */
   snoozed: string | null;
   logFile: string;
   setupCommand: string;
@@ -179,7 +179,7 @@ export const updatesApi = {
   setup: (): Promise<UpdateStatus> => (isDesktop ? invoke<UpdateStatus>("update_setup") : web(WEB_STATUS)),
   /** Install release anyway (after a confirm): a dev build gets the newest release, whatever it is. Never relaunches. */
   installAnyway: (): Promise<UpdateStatus> => (isDesktop ? invoke<UpdateStatus>("update_install_anyway") : web(WEB_STATUS)),
-  /** Relaunch to Update: only ever from a person's click. Installs the staged update and restarts. */
+  /** Restart to update: only ever from a person's click. Installs the staged update and restarts. */
   restart: (): Promise<void> => (isDesktop ? invoke<void>("update_restart") : Promise.resolve()),
   snooze: (on: boolean): Promise<UpdateStatus> => (isDesktop ? invoke<UpdateStatus>("update_snooze", { args: { on } }) : web(WEB_STATUS)),
   openLog: (): Promise<void> => (isDesktop ? invoke<void>("update_open_log") : Promise.resolve()),

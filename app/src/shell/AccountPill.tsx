@@ -7,14 +7,16 @@ import { memo, useRef, useState } from "react";
 import { AccountMenu, Face } from "./account/AccountRow";
 import { useIdentity } from "./account/identity";
 import { openAccountSettings, syncLabel, syncTone } from "./osFormat";
+import { useSignOut } from "./account/SignOut";
 import "./signin.css";
 
 export const AccountPill = memo(function AccountPill() {
   const me = useIdentity();
   const ref = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
+  const out = useSignOut();
   const tone = syncTone(me.status);
-  const label = `${me.signedIn ? me.name || me.email : "Omegastar"}: ${syncLabel(me.status)}`;
+  const label = `${me.signedIn ? me.name || me.email : "Account"}: ${syncLabel(me.status)}`;
   const open = menu && me.signedIn && ref.current;
   return (
     <>
@@ -30,7 +32,8 @@ export const AccountPill = memo(function AccountPill() {
       >
         <Face me={me} size={22} />
       </button>
-      {open && <AccountMenu anchor={ref.current!} onClose={() => setMenu(false)} />}
+      {open && <AccountMenu anchor={ref.current!} onClose={() => setMenu(false)} onSignOut={out.ask} />}
+      {out.dialog}
     </>
   );
 });

@@ -14,8 +14,9 @@ import { SiteIcon } from "../../shell/Favicon";
 import { siteKey } from "../../shell/favicons";
 import { openInWindow } from "../embed/embed";
 import {
-  goalLink, goalsOf, machinesOf, machineState, milestonesOf, nextPosition, personName, profileOf, progress, shortDate,
+  goalLink, goalsOf, machinesOf, machineState, machineSummary, milestonesOf, nextPosition, personName, profileOf, progress, shortDate,
 } from "./home";
+import { machineLabel } from "./words";
 
 /** Re-renders every `ms` so relative times stay true. */
 export function useNow(ms = 60_000) {
@@ -101,12 +102,15 @@ interface GoalsProps {
   spaceId: string;
   content: SpaceContent;
   onOpen(kind: string, params?: Record<string, string>): void;
+  /** Open with the new-goal field showing and focused (the empty-state "Add a goal" was clicked). */
+  adding?: boolean;
 }
 
-export function Goals({ spaceId, content, onOpen }: GoalsProps) {
+export function Goals({ spaceId, content, onOpen, adding: startAdding = false }: GoalsProps) {
   const { gate, goals, people } = content;
   const writes = useGoalWrites(spaceId, goals);
   const [draft, setDraft] = useState("");
+  const [adding, setAdding] = useState(startAdding);
   const p = progress(goals);
   return (
     <section className="card home-goals">
@@ -120,13 +124,13 @@ export function Goals({ spaceId, content, onOpen }: GoalsProps) {
         </div>
       )}
       {gate.state === "signed-out" ? (
-        <p className="muted home-none">Goals are kept in Omegastar. Sign in to see and edit this space's goals.</p>
+        <p className="muted home-none">Goals are kept in Omega Star. Sign in to see and edit this space's goals.</p>
       ) : !gate.show ? (
         <p className="muted home-none">Loading…</p>
       ) : (
         <>
           <ul className="home-goal-list">
-            {goals.length === 0 && <li className="muted home-none home-empty">No goals yet. Add the first one below; everyone in Omegastar sees it.</li>}
+            {goals.length === 0 && <li className="muted home-none home-empty">No goals yet.</li>}
             {goals.map((g) => (
               <GoalRow key={g.id} goal={g} owner={personName(people, g.owner_person_id)} writes={writes} onOpen={onOpen} />
             ))}
@@ -137,20 +141,34 @@ export function Goals({ spaceId, content, onOpen }: GoalsProps) {
               <button className="btn ghost" onClick={writes.retry}>Retry</button>
             </p>
           )}
-          <form
-            className="home-goal-add"
-            onSubmit={(e) => {
-              e.preventDefault();
-              writes.add(draft);
-              setDraft("");
-            }}
-          >
-            <Plus size={15} aria-hidden className="muted" />
-            <input className="field" placeholder="Add a goal" aria-label="Add a goal" value={draft} onChange={(e) => setDraft(e.target.value)} />
-            <button className="btn" type="submit" disabled={!draft.trim()}>
-              Add
+          {adding ? (
+            <form
+              className="home-goal-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                writes.add(draft);
+                setDraft("");
+              }}
+            >
+              <Plus size={15} aria-hidden className="muted" />
+              <input
+                className="field"
+                autoFocus
+                placeholder="What should this space get done?"
+                aria-label="New goal"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && (setAdding(false), setDraft(""))}
+              />
+              <button className="btn" type="submit" disabled={!draft.trim()}>
+                Add
+              </button>
+            </form>
+          ) : (
+            <button type="button" className="btn ghost home-goal-new" onClick={() => setAdding(true)}>
+              <Plus size={15} aria-hidden /> Add a goal
             </button>
-          </form>
+          )}
         </>
       )}
     </section>
@@ -252,9 +270,9 @@ export function TextEditor({ value, label, placeholder, onSave, onCancel }: Text
   );
 }
 
-export function WhereItStands({ spaceId, profile }: { spaceId: string; profile: SpaceProfile | null }) {
+export function WhereItStands({ spaceId, profile, editing: startEditing = false }: { spaceId: string; profile: SpaceProfile | null; editing?: boolean }) {
   const { save, error } = useProfileSave(spaceId, profile);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const text = profile?.where_it_stands ?? "";
   return (
     <section className="card home-now">
@@ -280,7 +298,12 @@ export function WhereItStands({ spaceId, profile }: { spaceId: string; profile: 
       ) : text ? (
         <p>{text}</p>
       ) : (
-        <p className="muted home-empty">Not written yet. Whoever owns this space can say where it stands; it is kept in Omegastar.</p>
+        <p className="muted home-empty">
+          Not written yet ·{" "}
+          <button type="button" className="home-inline-btn" onClick={() => setEditing(true)}>
+            Write it
+          </button>
+        </p>
       )}
       {error && <p className="home-goal-error" role="alert">Couldn't save: {error.message}</p>}
     </section>
@@ -312,17 +335,21 @@ export function Links({ links }: { links: readonly ProfileLink[] }) {
 // ---------- machines and milestones ----------
 
 export function Machines({ machines, now }: { machines: readonly Machine[]; now: number }) {
+  const sorted = machinesOf(machines, machines[0]?.space_id ?? "", now);
+  const summary = machineSummary(machines, now);
   return (
-    <section className="home-section">
-      <h2 className="home-h">Robots &amp; sim hosts</h2>
+    <section className="home-section home-machines" id="machines" aria-labelledby="machines-h">
+      <div className="home-section-head">
+        <h2 className="home-h" id="machines-h">
+          Robots &amp; sim computers
+        </h2>
+        {summary && <span className="muted home-machines-sum">{summary}</span>}
+      </div>
       {machines.length === 0 ? (
-        <p className="muted home-none home-empty">
-          No machines report to this space yet. A robot or sim host appears here once it is registered in Omegastar, with the status
-          its own heartbeats send.
-        </p>
+        <p className="muted home-none home-empty">No robots or sim computers report to this space yet. One shows up here once it is registered in Omega Star.</p>
       ) : (
         <div className="home-robots">
-          {machines.map((m) => (
+          {sorted.map((m) => (
             <MachineCard key={m.id} m={m} now={now} />
           ))}
         </div>
@@ -333,21 +360,41 @@ export function Machines({ machines, now }: { machines: readonly Machine[]; now:
 
 function MachineCard({ m, now }: { m: Machine; now: number }) {
   const s = machineState(m, now);
-  const kind = m.kind === "robot" ? "Robot" : "Sim host";
+  const kind = m.kind === "robot" ? "Robot" : "Sim computer";
+  const label = machineLabel(m);
   return (
     <div className="card home-robot">
       <div className="home-robot-head">
         <span className="home-tile-icon">{m.kind === "robot" ? <Bot size={18} /> : <Server size={18} />}</span>
-        <div>
+        <div className="home-robot-name">
           <div className="home-tile-title">{m.name}</div>
-          <div className="muted">{kind}</div>
-          {m.host && <div className="muted mono home-robot-host">{m.host}</div>}
+          <div className="muted">{label !== m.name ? label : kind}</div>
         </div>
-        <span className={`pill${s.tone ? ` ${s.tone}` : ""}`} title={s.seen ? `Last heartbeat ${s.seen}` : undefined}>
+        <span className={`pill${s.tone ? ` ${s.tone}` : ""}`} title={s.seen ? `Last heartbeat ${s.seen}` : "It has never sent a heartbeat"}>
           {s.label}
         </span>
       </div>
-      {m.description && <p className="muted">{m.description}</p>}
+      {(m.host || m.description) && (
+        <details className="home-robot-more">
+          <summary>Details</summary>
+          <dl>
+            <dt>Kind</dt>
+            <dd>{kind}</dd>
+            {m.host && (
+              <>
+                <dt>Address</dt>
+                <dd className="mono">{m.host}</dd>
+              </>
+            )}
+            {m.description && (
+              <>
+                <dt>Notes</dt>
+                <dd>{m.description}</dd>
+              </>
+            )}
+          </dl>
+        </details>
+      )}
     </div>
   );
 }

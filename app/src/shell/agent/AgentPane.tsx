@@ -14,7 +14,8 @@ import type { AgentItem, AgentState, DriverRun, ModelTier } from "./types";
 import { Activity, Thinking, blockKey, buildBlocks, type Block } from "./Activity";
 import { DriverCard } from "./DriverCard";
 import { renderMarkdown } from "./markdown";
-import { TIERS, sentName, suggestionsFor, tierTitle } from "./format";
+import { TIERS, accessLine, sentName, suggestionsFor, tierTitle } from "./format";
+import { keys as shortcut } from "../../ui/human";
 import {
   FOCUS_EVENT, REVEAL_EVENT, driverStore, findRun, openSettings, pending, useAgentState, useDrivers, useSettings,
 } from "./store";
@@ -67,6 +68,35 @@ function Note({ item }: { item: AgentItem }) {
   );
 }
 
+/** "Check again": asks for model access now; if it still isn't there, Settings › Intelligence says why. */
+function CheckAgain() {
+  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+  const check = async () => {
+    setBusy(true);
+    try {
+      if (agentApi.isDesktop) await agentApi.intelligenceRefresh();
+    } catch {
+      /* the line in Settings says why */
+    } finally {
+      setBusy(false);
+      setTried(true);
+    }
+  };
+  return (
+    <>
+      <button type="button" className="ag-pill-btn primary" disabled={busy} onClick={() => void check()}>
+        {busy ? "Checking…" : "Check again"}
+      </button>
+      {tried && !busy && (
+        <button type="button" className="ag-link" onClick={() => openSettings("intelligence")}>
+          Still waiting? See why
+        </button>
+      )}
+    </>
+  );
+}
+
 function ModelMenu({ state, onPick }: { state: AgentState; onPick(t: ModelTier): void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -74,8 +104,7 @@ function ModelMenu({ state, onPick }: { state: AgentState; onPick(t: ModelTier):
   useDismiss(open, ref, close);
   const [settings] = useSettings();
   const name = settings ? sentName(settings, state.lane, state.tier) : state.model;
-  const laneWord = state.lane === "anthropic" ? "Anthropic" : "gateway";
-  const access = `Sends ${name} · ${laneWord}`;
+  const access = accessLine(state.lane);
   return (
     <div className="ag-pop-wrap" ref={ref}>
       <button type="button" className="ag-model" aria-haspopup="menu" aria-expanded={open} aria-label={`Model: ${tierTitle(state.tier)}`} onClick={() => setOpen((o) => !o)}>
@@ -104,8 +133,7 @@ function ModelMenu({ state, onPick }: { state: AgentState; onPick(t: ModelTier):
             </button>
           ))}
           <div className="ag-pop-sep" />
-          <div className="ag-pop-line">{access}</div>
-          {state.laneSource === "omegastar" && <div className="ag-pop-line">Key from Omegastar</div>}
+          <div className="ag-pop-line" title={`Sends ${name}`}>{access}</div>
           {state.answeredBy && state.answeredBy !== name && <div className="ag-pop-line">Answered by {state.answeredBy}</div>}
           <button type="button" role="menuitem" className="ag-pop-item plain" onClick={() => (setOpen(false), openSettings("intelligence"))}>
             Model access…
@@ -127,16 +155,16 @@ function ServersChip({ state }: { state: AgentState }) {
       <button
         type="button"
         className="ag-chip"
-        aria-label={`MCP servers: ${tools} tools`}
+        aria-label={`${tools} extra ${tools === 1 ? "tool" : "tools"}`}
         aria-expanded={open}
-        title="Tools from your MCP servers (mcp.json)"
+        title="Extra tools from your developer tools (MCP)"
         onClick={() => setOpen((o) => !o)}
       >
         <Puzzle size={11} aria-hidden />
         {tools}
       </button>
       {open && (
-        <div className="ag-pop right" role="dialog" aria-label="MCP servers">
+        <div className="ag-pop right" role="dialog" aria-label="Extra tools">
           {state.servers.map((s) => (
             <div key={s.name} className="ag-pop-line">
               <span className="ag-pop-title">{s.name}</span> · {s.state === "ready" ? `${s.tools} tool${s.tools === 1 ? "" : "s"}` : s.state}
@@ -145,7 +173,7 @@ function ServersChip({ state }: { state: AgentState }) {
           {state.serversTrouble && <div className="ag-pop-line ag-bad">{state.serversTrouble}</div>}
           <div className="ag-pop-sep" />
           <button type="button" className="ag-pop-item plain" onClick={() => (setOpen(false), openSettings("agents"))}>
-            Servers…
+            Developer tools…
           </button>
         </div>
       )}
@@ -275,7 +303,7 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
   };
 
   const placeholder = !ready
-    ? "Waiting for a model key from Omegastar"
+    ? "Getting the agent ready…"
     : tab && withPage
       ? "Ask about this page…"
       : "Ask anything, or say what to do…";
@@ -323,7 +351,7 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
         <button type="button" className="btn icon ghost" aria-label="New chat" title="New chat" disabled={items.length === 0 && !busy} onClick={newChat}>
           <SquarePen aria-hidden />
         </button>
-        <button type="button" className="btn icon ghost" aria-label="Close" title="Close (⌘E)" onClick={onClose}>
+        <button type="button" className="btn icon ghost" aria-label="Close" title={`Close (${shortcut("mod+e")})`} onClick={onClose}>
           <X aria-hidden />
         </button>
       </header>
@@ -334,16 +362,15 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
             <span className="ag-orb" aria-hidden>
               <Sparkles size={17} />
             </span>
-            <h2>{ready ? "What should we do?" : "Waiting for a model"}</h2>
+            <h2>{ready ? "What should we do?" : "Getting the agent ready…"}</h2>
             <p>
               {ready
                 ? "It reads the page in front, works with its data, and does what you ask, step by step."
-                : "Omegastar provides the agent's model key with your Exowatt sign-in. It usually arrives in a few seconds."}
+                : "This takes a few seconds after you sign in."}
             </p>
             {!ready && (
               <div className="ag-setup" role="group" aria-label="Set up a model">
-                <button type="button" className="ag-pill-btn primary" onClick={() => openSettings("intelligence")}>Check model access</button>
-                <button type="button" className="ag-pill-btn" onClick={() => openSettings("intelligence")}>Use an Anthropic key</button>
+                <CheckAgain />
               </div>
             )}
           </div>

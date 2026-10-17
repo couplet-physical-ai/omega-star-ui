@@ -27,7 +27,7 @@ const d = (over: Partial<Draft> = {}): Draft => ({
 function props(params?: Record<string, string>): PageProps {
   return {
     tab: { id: "t-cw", page: { kind: "changewatch", params }, title: "ChangeWatch", parent: null, createdAt: "", lastSeen: "" },
-    space: { id: "operations", name: "Continued Ops", icon: "wrench", color: "blue", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
+    space: { id: "operations", name: "Operations", icon: "wrench", color: "blue", lifecycle: "04", pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [] },
     setParams: vi.fn(),
     setTitle: vi.fn(),
     open: vi.fn(),
@@ -35,8 +35,16 @@ function props(params?: Record<string, string>): PageProps {
   };
 }
 
-const rows = () => [...document.querySelectorAll<HTMLElement>(".cw-row")];
+const rows = () => [...document.querySelectorAll<HTMLElement>(".cw-row[data-seq]")];
 const rowFor = (seq: number) => document.querySelector<HTMLElement>(`.cw-row[data-seq="${seq}"]`);
+/** The REST query string back to the mock server's filters. */
+function asFilters(q: Record<string, unknown>) {
+  const arr = (k: string) => (typeof q[k] === "string" && q[k] ? String(q[k]).split(",") : undefined);
+  const n = (k: string) => (q[k] == null ? undefined : Number(q[k]));
+  return { entity_type: arr("entity_type"), op: arr("op") as never, actor_kind: arr("actor_kind") as never, q: q.q as string | undefined, before: n("before"), after: n("after"), limit: n("limit") };
+}
+const list = () => document.querySelector<HTMLElement>(".cw-scroller")!;
+const focusOf = (seq: number) => ({ kind: "os.entity", params: { type: "serial", id: expect.any(String), focus: `audit:${seq}` } });
 
 beforeEach(() => {
   mirror.dispose();
@@ -44,6 +52,7 @@ beforeEach(() => {
   srv = new MockServer({ historyMinutes: 0, latencyMs: 0 });
   h.server = srv as never;
   fake = fakeData({ status: signedInStatus(), mirror: { seq: 1, entities: {} as never } });
+  fake.onQuery = (_path, q) => srv.list(asFilters(q ?? {}));
   setDataBackend(fake);
 });
 afterEach(() => {
@@ -54,23 +63,24 @@ afterEach(() => {
 });
 
 describe("changewatch", () => {
-  it("shows the backfill, collapses a burst with its count, and expands it", async () => {
+  it("each change is a sentence; a burst shows its count and expands", async () => {
     const now = Date.now();
     srv.write([d({ summary: "Step 1/3 · Frame squared — pass" }), d({ summary: "Step 2/3 · Mount PCU — pass" }), d({ summary: "Step 3/3 · Torque check — pass" })], now - 4000);
     srv.write([d({ op: "add", action: "lot.created", entity_type: "lot", entity_id: "l1", label: "LOT-2026-1003", summary: "Lot received", changes: [], link: { type: "lot", id: "l1" }, actor: MOCK_ACTORS.sam })], now - 1000);
     render(<ChangeWatchPage {...props()} />);
-    await screen.findByText("LOT-2026-1003");
-    expect(screen.getByText("Step 3/3 · Torque check — pass")).toBeTruthy();
-    expect(screen.queryByText("Step 1/3 · Frame squared — pass")).toBeNull();
+    await screen.findByText("LOT-2026-1003 was received");
+    const lot = rowFor(4)!;
+    expect(within(lot).getByText("Sam Okafor")).toBeTruthy();
+    expect(lot.getAttribute("aria-label")).toMatch(/^LOT-2026-1003 was received, Sam Okafor, /);
+    expect(document.body.textContent).not.toMatch(/\bEVENT\b|\bEDIT\b/);
     const burst = rowFor(3)!;
-    expect(within(burst).getByText("×3")).toBeTruthy();
-    expect(within(burst).getByText("Edit")).toBeTruthy();
-    expect(within(burst).getByText("in build")).toBeTruthy(); // the compact diff: status in build → built
-    expect(within(burst).getByText("built")).toBeTruthy();
+    expect(within(burst).getByText("P3 #000241 was built")).toBeTruthy();
+    expect(within(burst).getByText("3 changes")).toBeTruthy();
+    expect(burst.querySelector(".cw-code")).toBeNull(); // no half code in the row: the details have it whole (R1 #43)
     fireEvent.click(within(burst).getByRole("button", { name: "Show all 3" }));
-    expect(await screen.findByText("Step 1/3 · Frame squared — pass")).toBeTruthy();
-    expect(document.querySelectorAll(".cw-row.child").length).toBe(2);
+    await waitFor(() => expect(document.querySelectorAll(".cw-row.child").length).toBe(2));
     expect(document.querySelector(".cw-conn")!.textContent).toContain("Live");
+    expect(document.querySelector(".cw-pulse")!.textContent).toMatch(/Last change .* · 4 in the last 5 min/);
   });
 
   it("a live change lands on top with the arrival flash", async () => {
@@ -84,68 +94,98 @@ describe("changewatch", () => {
     expect(rows()[0].dataset.seq).toBe("2");
   });
 
-  it("a click opens the record in an entity tab; unknown records open the details drawer", async () => {
+  it("a click shows the details; Enter, double-click or Open opens the record on that change", async () => {
     srv.write([d({ action: "scan.recorded", op: "event", entity_type: "scan", entity_id: "sc1", label: "P3-000241", summary: "RFID scan at LINE-2", link: null, changes: [] })], Date.now() - 9000);
     srv.write([d()]);
     const p = props();
     render(<ChangeWatchPage {...p} />);
     await waitFor(() => expect(rowFor(2)).toBeTruthy());
     fireEvent.click(rowFor(2)!);
-    await waitFor(() => expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: SERIAL } }));
-    fireEvent.click(rowFor(1)!);
     const drawer = await screen.findByRole("complementary", { name: "Change details" });
-    expect(within(drawer).getByText(/"action": "scan.recorded"/)).toBeTruthy();
-    expect(p.open).toHaveBeenCalledTimes(1);
+    expect(within(drawer).getByRole("heading", { name: "P3 #000241 was built" })).toBeTruthy();
+    expect(within(drawer).getByText("Technical details")).toBeTruthy();
+    expect(p.open).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(list()); // j/k keep working after a click
+    fireEvent.keyDown(list(), { key: "Enter" });
+    await waitFor(() => expect(p.open).toHaveBeenCalledWith(focusOf(2)));
+    fireEvent.doubleClick(rowFor(2)!);
+    await waitFor(() => expect(p.open).toHaveBeenCalledTimes(2));
+    fireEvent.click(within(drawer).getByRole("button", { name: /Open this (serial|unit)/i }));
+    await waitFor(() => expect(p.open).toHaveBeenCalledTimes(3));
+    fireEvent.click(rowFor(1)!);
+    await waitFor(() => expect(within(screen.getByRole("complementary", { name: "Change details" })).getByText(/"action": "scan.recorded"/)).toBeTruthy());
+    fireEvent.keyDown(list(), { key: "Enter" }); // no record to open: stays on the details
+    expect(p.open).toHaveBeenCalledTimes(3);
   });
 
-  it("j/k move the selection and Enter opens it", async () => {
+  it("j/k move the selection after a mouse click, and Enter opens it", async () => {
     srv.write([d({ entity_id: "a", link: { type: "serial", id: "a" } })], Date.now() - 9000);
     srv.write([d({ entity_id: "b", link: { type: "serial", id: "b" } })], Date.now() - 5000);
     srv.write([d({ entity_id: "c", link: { type: "lot", id: "c" }, entity_type: "lot" })], Date.now() - 1000);
     const p = props();
-    const { container } = render(<ChangeWatchPage {...p} />);
+    render(<ChangeWatchPage {...p} />);
     await waitFor(() => expect(rows().length).toBe(3));
-    const page = container.querySelector(".page.cw")!;
-    fireEvent.keyDown(page, { key: "j" });
-    fireEvent.keyDown(page, { key: "j" });
-    fireEvent.keyDown(page, { key: "j" });
-    fireEvent.keyDown(page, { key: "k" });
+    fireEvent.click(rowFor(3)!);
+    fireEvent.keyDown(document.activeElement!, { key: "j" });
+    fireEvent.keyDown(document.activeElement!, { key: "j" });
+    fireEvent.keyDown(document.activeElement!, { key: "k" });
     expect(rowFor(2)!.getAttribute("aria-selected")).toBe("true");
-    fireEvent.keyDown(page, { key: "Enter" });
-    await waitFor(() => expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: "b" } }));
+    expect(list().getAttribute("aria-activedescendant")).toBe(rowFor(2)!.id);
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await waitFor(() => expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: "b", focus: "audit:2" } }));
   });
 
-  it("filters: people vs sims, ops and search, instantly", async () => {
+  it("filters: who, hide simulations and search, instantly; people count right", async () => {
     srv.write([d({ actor: MOCK_ACTORS.qrSim, scenario: "omega-demo/QRSIM-0003", entity_id: "q", label: "P3-QRSIM-0003", link: { type: "serial", id: "q" } })], Date.now() - 9000);
+    srv.write([d({ actor: MOCK_ACTORS.claude, entity_id: "k", label: "P3-000300", link: { type: "serial", id: "k" } })], Date.now() - 7000);
     srv.write([d({ op: "add", action: "ncr.created", entity_type: "ncr", entity_id: "n", label: "NCR-000014-S", summary: "Cracked receiver lens", link: { type: "ncr", id: "n" } })], Date.now() - 5000);
     const p = props();
     render(<ChangeWatchPage {...p} />);
-    await waitFor(() => expect(rows().length).toBe(2));
-    fireEvent.click(screen.getByRole("radio", { name: /^Sims/ }));
+    await waitFor(() => expect(rows().length).toBe(3));
+    // An agent acting for a person (claude-code for farce@) is that person's change (R1 #25).
+    const people = screen.getByRole("button", { name: /^People/ });
+    expect(people.textContent).toBe("People2");
+    fireEvent.click(people);
+    expect(rows().map((r) => r.dataset.seq)).toEqual(["3", "2"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Agents & sims/ }));
     expect(rows().map((r) => r.dataset.seq)).toEqual(["1"]);
-    fireEvent.click(screen.getByRole("radio", { name: /^People/ }));
-    expect(rows().map((r) => r.dataset.seq)).toEqual(["2"]);
-    fireEvent.click(screen.getByRole("radio", { name: /^All/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Everyone/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Hide simulated/ }));
+    expect(rows().map((r) => r.dataset.seq)).toEqual(["3", "2"]);
+    expect(localStorage.getItem("omega.changewatch.hideSims")).toBe("1");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Hide simulated/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Search changes" }), { target: { value: "lens" } });
-    expect(rows().map((r) => r.dataset.seq)).toEqual(["2"]);
-    fireEvent.change(screen.getByRole("textbox", { name: "Search changes" }), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Add/ }));
-    expect(rows().map((r) => r.dataset.seq)).toEqual(["2"]);
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    expect(rows().length).toBe(2);
-    await waitFor(() => expect(p.setParams).toHaveBeenCalled());
+    expect(rows().map((r) => r.dataset.seq)).toEqual(["3"]);
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(rows().length).toBe(3);
+    await waitFor(() => expect(p.setParams).toHaveBeenCalledWith(expect.objectContaining({ q: "", who: "" })));
   });
 
-  it("pause holds new changes with a count; resume shows them", async () => {
-    srv.write([d()], Date.now() - 9000);
+  it("Load older pages back through history with the same filters", async () => {
+    const t0 = Date.now() - 3_600_000;
+    for (let i = 0; i < 400; i++) srv.write([d({ entity_id: `s${i}`, label: `P3-${String(i).padStart(6, "0")}`, link: { type: "serial", id: `s${i}` } })], t0 + i * 1000);
     render(<ChangeWatchPage {...props()} />);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    const scroller = list();
+    scroller.scrollTop = 1e7;
+    fireEvent.scroll(scroller);
+    const more = await screen.findByRole("button", { name: "Load older" });
+    fireEvent.click(more);
+    await waitFor(() => expect(document.querySelector(".cw-foot")!.textContent).toMatch(/Showing 400 changes/));
+  });
+
+  it("pause holds new changes with a count; resume shows them; the tab remembers", async () => {
+    srv.write([d()], Date.now() - 9000);
+    const p = props();
+    render(<ChangeWatchPage {...p} />);
     await waitFor(() => expect(rows().length).toBe(1));
     fireEvent.click(screen.getByRole("button", { name: /Pause/ }));
     act(() => void srv.write([d({ entity_id: "y", link: { type: "serial", id: "y" } }), d({ entity_id: "z", link: { type: "serial", id: "z" } })]));
-    await screen.findByText("2 new");
+    await waitFor(() => expect(document.querySelector(".cw-conn")!.textContent).toContain("Paused · 2 new"));
     expect(rows().length).toBe(1);
     expect(document.querySelector(".cw-banner")!.textContent).toContain("2 new changes waiting");
-    fireEvent.click(document.querySelector(".cw-pause")!);
+    await waitFor(() => expect(p.setParams).toHaveBeenCalledWith(expect.objectContaining({ paused: "1" })));
+    fireEvent.click(screen.getByRole("button", { name: "Show them" }));
     await waitFor(() => expect(rows().length).toBe(3));
   });
 
@@ -154,18 +194,16 @@ describe("changewatch", () => {
     for (let i = 0; i < 10_000; i++) srv.write([d({ entity_id: `s${i}`, label: `P3-${String(i).padStart(6, "0")}`, link: { type: "serial", id: `s${i}` } })], t0 + i * 3000);
     const p = props();
     const started = performance.now();
-    const { container } = render(<ChangeWatchPage {...p} />);
-    // The subscribe asks for the default backfill; fill the rest as a later page would.
+    render(<ChangeWatchPage {...p} />);
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
     expect(performance.now() - started).toBeLessThan(5000);
     const s = createSession("t-other", srv.connect as never, "web", 10_000);
     await waitFor(() => expect(s.feed.size).toBe(10_000));
     s.dispose();
     expect(rows().length).toBeLessThan(60);
-    const scroller = container.querySelector<HTMLElement>(".cw-scroller")!;
     const first = rows()[0].dataset.seq;
-    scroller.scrollTop = 58 * 150;
-    fireEvent.scroll(scroller);
+    list().scrollTop = 60 * 150;
+    fireEvent.scroll(list());
     await waitFor(() => expect(rows()[0].dataset.seq).not.toBe(first));
     expect(rows().length).toBeLessThan(60);
   });
@@ -176,18 +214,18 @@ describe("changewatch", () => {
     render(<ChangeWatchPage {...props()} />);
     await screen.findByRole("button", { name: /Sign in/ });
     expect(screen.queryByText(/demo/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Pause/ })).toBeNull();
     expect(rows()).toHaveLength(0);
   });
 
-  it("an empty feed waits cleanly: no placeholder rows, the connection pill says Live", async () => {
+  it("an empty feed says it is quiet, not loading; the connection pill says Live", async () => {
     render(<ChangeWatchPage {...props()} />);
-    await screen.findByText("Waiting for changes…");
-    await waitFor(() => expect(document.querySelector(".cw-waiting .cw-conn")?.textContent).toMatch(/Live/));
-    expect(document.querySelectorAll(".cw-conn")).toHaveLength(1);
+    await screen.findByText("All quiet");
+    await waitFor(() => expect(document.querySelector(".cw-conn")?.textContent).toMatch(/Live/));
     expect(rows()).toHaveLength(0);
     act(() => void srv.write([d()]));
     await waitFor(() => expect(rows()).toHaveLength(1));
-    expect(screen.queryByText("Waiting for changes…")).toBeNull();
+    expect(screen.queryByText("All quiet")).toBeNull();
   });
 });
 

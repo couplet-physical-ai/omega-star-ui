@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import spacesJson from "../../../catalog/spaces.json";
 import pagesJson from "../../../catalog/pages.json";
 import type { CatalogApp, CatalogBookmark, CatalogSpace } from "../omega/types";
-import { bundledKey, siteKey, type BundledManifest } from "./favicons";
+import { createHash } from "node:crypto";
+import { bundledKey, SHARED_ICON_SITES, siteKey, type BundledManifest } from "./favicons";
 
 const dir = resolve(__dirname, "../../public/favicons");
 const manifest = JSON.parse(readFileSync(resolve(dir, "manifest.json"), "utf8")) as BundledManifest;
@@ -60,5 +61,17 @@ describe("bundled favicons", () => {
       }
     }
     expect(readdirSync(dir).filter((f) => !named.has(f))).toEqual([]);
+  });
+
+  it("SHARED_ICON_SITES lists exactly the internal apps whose bundled icon another app also ships (S14)", () => {
+    const hashOf = (key: string) => {
+      const e = manifest.sites[key];
+      return e ? createHash("md5").update(readFileSync(resolve(dir, files(e)[0]))).digest("hex") : null;
+    };
+    const apps = (pagesJson.apps as CatalogApp[]).filter((a) => !a.page).map((a) => siteKey(a.url)!).filter((k) => manifest.sites[k]);
+    const byHash = new Map<string, string[]>();
+    for (const k of apps) byHash.set(hashOf(k)!, [...(byHash.get(hashOf(k)!) ?? []), k]);
+    const shared = [...byHash.values()].filter((g) => g.length > 1).flat().sort();
+    expect([...SHARED_ICON_SITES].sort()).toEqual(shared);
   });
 });

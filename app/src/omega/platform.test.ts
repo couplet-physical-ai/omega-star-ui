@@ -71,7 +71,10 @@ describe("the web build's catalog", () => {
     for (const n of ["orb_plan", "orb_apply"]) expect(names).not.toContain(n);
     for (const n of ["inventory_query", "commission_scan_qr", "sites_list"]) expect(names).toContain(n);
     expect(home.goalLink("Enrollment → EMS")?.kind).toBe("deploy.commission");
-    // A hidden kind can't be opened from a palette entry, a tool or an agent either.
-    await expect(omega.omega.open({ kind: "orb.studio" })).rejects.toThrow(/unknown page kind/);
+    // A desktop-only kind opens as a tab that says where it works (shell/DesktopOnly); an unknown kind still rejects.
+    const s = await omega.omega.open({ kind: "orb.studio" });
+    const tab = Object.values(s.tabsById).find((t) => t.page.kind === "orb.studio");
+    expect(tab).toBeDefined();
+    await expect(omega.omega.open({ kind: "no.such.page" })).rejects.toThrow(/unknown page kind/);
   });
 });

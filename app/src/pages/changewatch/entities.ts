@@ -1,12 +1,13 @@
-// What ChangeWatch knows about each audit entity type: its word, its icon, and whether a click can
-// open it as an os.entity tab (the record types pages/entity/kinds.ts lists). Unknown types still
-// show (a generic icon, the type in words) and open the details drawer instead.
+// What ChangeWatch knows about each audit entity type: its word (the kit's kindWord, so every page
+// agrees), its icon, and whether it opens as an os.entity tab (the record types pages/entity/kinds.ts
+// lists). Unknown types still show (a generic icon, the type in words) and open only the details.
 
 import {
-  ArrowRightLeft, BadgeCheck, Bot, Cable, Circle, File, FileText, GitMerge, Hammer, Factory, Gauge, KeyRound, ListChecks, MapPinned,
-  QrCode, Radio, Rows3, ScanLine, Shield, SquareKanban, Timer, type LucideIcon,
+  ArrowRightLeft, BadgeCheck, Bot, Cable, File, FileText, GitMerge, Hammer, Factory, Gauge, KeyRound, ListChecks, MapPin, MapPinned,
+  QrCode, Radio, Rows3, ScanLine, Server, Shield, SquareKanban, Timer, Truck, type LucideIcon,
 } from "lucide-react";
-import { ENTITIES, isEntityType, words, type EntityType } from "../entity/kinds";
+import { kindIcon, kindWord } from "../../ui/human";
+import { ENTITIES, isEntityType, type EntityType } from "../entity/kinds";
 import type { ChangeEvent, ChangeLink } from "../../omega/changewatch/types";
 
 interface TypeDef {
@@ -35,11 +36,15 @@ const MORE: Record<string, TypeDef> = {
   api_key: { label: "API key", icon: KeyRound },
   oauth_client: { label: "OAuth client", icon: Shield },
   blob: { label: "File", icon: File },
+  machine: { label: "Machine", icon: Server },
+  vehicle_position: { label: "Vehicle position", icon: MapPin },
+  shipment: { label: "Shipment", icon: Truck },
+  vehicle: { label: "Vehicle", icon: Truck },
 };
 
 export function typeDef(type: string): TypeDef {
-  if (isEntityType(type)) return { label: ENTITIES[type].label, icon: ENTITIES[type].icon };
-  return MORE[type] ?? { label: words(type) || "Record", icon: Circle };
+  const icon = isEntityType(type) ? ENTITIES[type].icon : (MORE[type]?.icon ?? kindIcon(type));
+  return { label: kindWord(type).label, icon };
 }
 
 /** The os.entity type a link opens, or null when it needs the drawer. */

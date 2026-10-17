@@ -20,7 +20,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   cancelled: "Cancelled",
 };
 
-export const SOURCE_LABEL: Record<PurchaseOrder["source"], string> = { omegastar: "Omegastar", ramp: "Ramp", inventree: "InvenTree" };
+export const SOURCE_LABEL: Record<PurchaseOrder["source"], string> = { omegastar: "Omega Star", ramp: "Ramp", inventree: "InvenTree" };
 
 /** The moves POST /purchase-orders/{id}/status accepts (server: procurement STEPS). */
 const STEPS: [Status, Status][] = [
@@ -57,6 +57,8 @@ export interface Line {
   lineNo: number;
   /** The catalog part number, else the line's sku ("" when it has neither). */
   part: string;
+  /** The catalog part, when the line names one. */
+  partId: Id | null;
   desc: string;
   qty: number | null;
   unit: number | null;
@@ -106,10 +108,12 @@ export function toOrders(r: Rows): Order[] {
   const vendors = byId(r.vendors);
   const people = byId(r.people);
   const parts = byId(r.parts);
+  const byNumber = new Map(r.parts.map((p) => [p.part_number.trim().toLowerCase(), p]));
   const linesOf = new Map<Id, Line[]>();
   for (const l of r.lines) {
     const list = linesOf.get(l.purchase_order_id) ?? [];
-    list.push({ id: l.id, lineNo: l.line_no, part: (l.part_id && parts.get(l.part_id)?.part_number) || l.sku, desc: l.description, qty: l.qty, unit: l.unit_price, received: l.received_qty });
+    const p = (l.part_id ? parts.get(l.part_id) : undefined) ?? (l.sku.trim() ? byNumber.get(l.sku.trim().toLowerCase()) : undefined);
+    list.push({ id: l.id, lineNo: l.line_no, part: p?.part_number || l.sku, partId: p?.id ?? null, desc: l.description, qty: l.qty, unit: l.unit_price, received: l.received_qty });
     linesOf.set(l.purchase_order_id, list);
   }
   const out = r.orders.map((o): Order => {
@@ -174,15 +178,28 @@ export interface NewRequest {
 
 export type FormErrors = Partial<Record<"vendor" | "title" | "needBy" | "lines", string>>;
 
+/** A line nobody filled in (no part, description, quantity or price): ignored, never an error. */
+const blank = (l: NewRequest["lines"][number]) => !l.part.trim() && !l.desc.trim() && !l.qty && l.unit === null;
+
+/** What's wrong with one filled-in line, naming it ("Line 2: add a part or a description."), or null. */
+function lineProblem(l: NewRequest["lines"][number], n: number): string | null {
+  if (!(l.part.trim() || l.desc.trim())) return `Line ${n}: add a part or a description.`;
+  if (!(l.qty > 0)) return `Line ${n}: add a quantity above 0.`;
+  if (l.unit !== null && !(l.unit >= 0)) return `Line ${n}: the unit price can't be negative.`;
+  return null;
+}
+
 export function validateRequest(req: NewRequest): FormErrors {
   const e: FormErrors = {};
   if (!req.vendor.trim()) e.vendor = "Vendor is required";
   if (!req.title.trim()) e.title = "Title is required";
   if (req.needBy && !/^\d{4}-\d{2}-\d{2}$/.test(req.needBy)) e.needBy = "Need-by date must be yyyy-mm-dd";
-  const real = req.lines.filter((l) => l.part.trim() || l.desc.trim() || l.qty || l.unit);
-  if (real.length === 0) e.lines = "Add at least one line item";
-  else if (real.some((l) => !(l.part.trim() || l.desc.trim()) || !(l.qty > 0) || (l.unit !== null && !(l.unit >= 0))))
-    e.lines = "Each line needs a part or description and a quantity above 0";
+  const filled = req.lines.map((l, i) => ({ l, n: i + 1 })).filter((x) => !blank(x.l));
+  if (filled.length === 0) e.lines = "Add at least one line item";
+  else {
+    const problem = filled.map((x) => lineProblem(x.l, x.n)).find(Boolean);
+    if (problem) e.lines = problem;
+  }
   return e;
 }
 
@@ -274,4 +291,141 @@ export function stageSummary(orders: Order[]): { status: Status; count: number; 
     const xs = orders.filter((o) => o.status === status);
     return { status, count: xs.length, total: xs.reduce((n, o) => n + (o.currency === "USD" && o.total !== null ? o.total : 0), 0) };
   });
+}
+
+// ---------- how the page shows an order ----------
+
+/** What the list and panel call an order: its PO number, else a typed placeholder (never an id tail). */
+export function poLabel(o: Pick<Order, "number" | "source" | "rampPoId">): { text: string; placeholder: boolean } {
+  if (o.number) return { text: o.number, placeholder: false };
+  if (o.rampPoId) return { text: o.rampPoId, placeholder: false };
+  return { text: o.source === "omegastar" ? "Draft request" : "No PO number", placeholder: true };
+}
+
+/** Its title, else what its first line is, else a typed placeholder. `derived`: not the order's own title. */
+export function poTitle(o: Pick<Order, "title" | "source" | "lines">): { text: string; derived: boolean } {
+  if (o.title.trim()) return { text: o.title.trim(), derived: false };
+  const first = o.lines.find((l) => l.desc.trim() || l.part.trim());
+  if (first) {
+    const more = o.lines.length - 1;
+    return { text: `${first.desc.trim() || first.part.trim()}${more > 0 ? ` +${more} more` : ""}`, derived: true };
+  }
+  return { text: o.source === "omegastar" ? "Untitled request" : `Untitled ${SOURCE_LABEL[o.source]} order`, derived: true };
+}
+
+/** The button for a move: verbs, not "Advance to …". Destructive ones end in "…" (they ask first). */
+export const MOVE_LABEL: Record<Status, string> = {
+  requested: "Request",
+  approved: "Approve",
+  ordered: "Mark ordered",
+  received: "Mark received",
+  closed: "Close",
+  rejected: "Reject…",
+  cancelled: "Cancel order…",
+};
+/** "Couldn't <verb>: …" */
+export const MOVE_VERB: Record<Status, string> = {
+  requested: "request it",
+  approved: "approve",
+  ordered: "mark it ordered",
+  received: "mark it received",
+  closed: "close it",
+  rejected: "reject it",
+  cancelled: "cancel it",
+};
+
+export interface Receipt {
+  /** Lines with a quantity. */
+  lines: number;
+  /** Lines received in full. */
+  done: number;
+  ordered: number;
+  received: number;
+  open: number;
+  /** Any line says how much has arrived. */
+  known: boolean;
+}
+
+/** How much of the order has arrived, from the lines' received quantities; null when no line has a quantity. */
+export function receipt(lines: readonly Line[]): Receipt | null {
+  const counted = lines.filter((l) => l.qty !== null && l.qty > 0);
+  if (!counted.length) return null;
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  const ordered = r(counted.reduce((n, l) => n + (l.qty ?? 0), 0));
+  const received = r(counted.reduce((n, l) => n + Math.min(l.received ?? 0, l.qty ?? 0), 0));
+  return {
+    lines: counted.length,
+    done: counted.filter((l) => (l.received ?? 0) >= (l.qty ?? 0)).length,
+    ordered,
+    received,
+    open: r(Math.max(0, ordered - received)),
+    known: counted.some((l) => l.received !== null),
+  };
+}
+
+export interface TimelineStep {
+  status: Status;
+  state: "done" | "now" | "todo";
+  /** When it happened (history, else what the order itself stamps). */
+  at: string | null;
+  /** Said instead of a time when there is none ("Imported as Ordered"). */
+  how?: string;
+}
+
+export interface HistoryLike {
+  at: string;
+  status: Status | null;
+}
+
+/**
+ * The status steps, derived from the order's status (so an imported order never reads as if nothing
+ * happened): every stage up to the current one is done, the current one is "now". An ended order
+ * shows the stages it reached, then how it ended.
+ */
+export function timeline(o: Pick<Order, "status" | "source" | "createdAt" | "orderedAt">, history: readonly HistoryLike[] = []): TimelineStep[] {
+  const last = (s: Status) => history.filter((h) => h.status === s).at(-1)?.at ?? null;
+  const own = (s: Status) => last(s) ?? (s === "ordered" ? o.orderedAt : s === "requested" && o.source === "omegastar" ? o.createdAt : null);
+  const ended = ENDED.includes(o.status);
+  const reached = ended ? reachedBefore(o, history) : STAGES.indexOf(o.status);
+  const imported = o.source !== "omegastar";
+  const stages = STAGES.slice(0, ended ? reached + 1 : STAGES.length).map((s, i): TimelineStep => {
+    const state = ended || i < reached ? "done" : i === reached ? "now" : "todo";
+    const at = state === "todo" ? null : own(s);
+    const how = state === "now" && !at && imported ? `Imported as ${STATUS_LABEL[s]}` : undefined;
+    return { status: s, state, at: at ?? (how ? o.createdAt : null), how };
+  });
+  if (!ended) return stages;
+  return [...stages, { status: o.status, state: "now", at: last(o.status) }];
+}
+
+/** The last pipeline stage an ended order reached: from its history, else what it stamps. */
+function reachedBefore(o: Pick<Order, "orderedAt">, history: readonly HistoryLike[]): number {
+  const seen = history.map((h) => (h.status ? STAGES.indexOf(h.status) : -1)).filter((i) => i >= 0);
+  if (seen.length) return Math.max(...seen);
+  return o.orderedAt ? STAGES.indexOf("ordered") : 0;
+}
+
+/** Count and total per stage for the pipeline bar; `total` null when no order in it has one. */
+export function pipeline(orders: readonly Order[]): { status: Status; count: number; total: number | null }[] {
+  return ALL_STATUSES.map((status) => {
+    const xs = orders.filter((o) => o.status === status);
+    const priced = xs.filter((o) => o.currency === "USD" && o.total !== null);
+    return { status, count: xs.length, total: priced.length ? priced.reduce((n, o) => n + (o.total ?? 0), 0) : null };
+  });
+}
+
+const compact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
+/** "$612", "$18.5K", "$1.2M": for the pipeline bar. */
+export const fmtMoneyCompact = (n: number) => (Math.abs(n) < 10_000 ? fmtMoneyShort(n) : compact.format(n));
+
+/** Status filter values: one status, every ended one, or all. */
+export type StatusFilter = Status | "ended" | "all";
+export const passesFilter = (o: Pick<Order, "status">, f: StatusFilter) => f === "all" || (f === "ended" ? ENDED.includes(o.status) : o.status === f);
+export function parseFilter(v: string | undefined): StatusFilter {
+  return v === "ended" || ALL_STATUSES.includes(v as Status) ? (v as StatusFilter) : "all";
+}
+const SORT_KEYS: SortKey[] = ["id", "title", "vendor", "amount", "requester", "needBy", "status"];
+export function parseSort(key: string | undefined, dir: string | undefined): { key: SortKey; dir: 1 | -1 } {
+  const k = SORT_KEYS.includes(key as SortKey) ? (key as SortKey) : "id";
+  return { key: k, dir: dir === "asc" ? 1 : dir === "desc" ? -1 : k === "amount" || k === "id" ? -1 : 1 };
 }

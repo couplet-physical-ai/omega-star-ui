@@ -51,6 +51,7 @@ export function brief(e: ChangeEvent) {
     label: e.label,
     summary: e.summary,
     changes: e.changes.length ? e.changes : undefined,
+    facts: e.facts,
     actor: { kind: e.actor.kind, name: e.actor.name, ...(e.actor.on_behalf_of ? { on_behalf_of: e.actor.on_behalf_of } : {}) },
     scenario: e.scenario ?? undefined,
     open: e.link ? { kind: "os.entity", type: e.link.type, id: e.link.id } : undefined,
@@ -60,7 +61,7 @@ export function brief(e: ChangeEvent) {
 function fromTab(tabId: string, a: Args) {
   const s = sessionFor(tabId);
   if (!s) return null;
-  const f: ViewFilters = { ops: new Set(a.ops), types: new Set(a.types), actors: new Set(a.actors), who: a.who, scenario: a.scenario, q: a.q };
+  const f: ViewFilters = { ops: new Set(a.ops), types: new Set(a.types), actors: new Set(a.actors), who: a.who, scenario: a.scenario, q: a.q, hideSims: false };
   const held = s.feed.snapshot();
   const st = s.state();
   const pool = held.events.filter((e) => (a.after === null || e.seq > a.after) && (a.before === null || e.seq < a.before) && matches(e, f));
@@ -93,7 +94,7 @@ async function fromServer(a: Args) {
     throw e;
   }
   const page = parsePage(raw);
-  const f: ViewFilters = { ops: new Set(), types: new Set(), actors: new Set(), who: a.who, scenario: a.scenario, q: "" };
+  const f: ViewFilters = { ops: new Set(), types: new Set(), actors: new Set(), who: a.who, scenario: a.scenario, q: "", hideSims: false };
   const items = (local ? page.items.filter((e) => matches(e, f)) : page.items).slice(0, a.limit);
   if (a.after !== null) items.sort((x, y) => y.seq - x.seq);
   return { source: "Omegastar (GET /api/v1/changewatch)", head: page.head, more: page.more || items.length < page.items.length, items: items.map(brief) };
@@ -103,7 +104,7 @@ export const changewatchTools: PageTool[] = [
   {
     name: "changewatch_list",
     description:
-      "ChangeWatch's feed: recent changes of state across Omegastar (adds, edits, removals, events), newest first: {source, head, more, items [{seq, at, op, action, entity_type, entity_id, label, summary, changes [{field, from, to}], actor {kind person|agent|sim|llm|system, name, on_behalf_of}, scenario, open {kind:'os.entity', type, id}}]}. Reads an open ChangeWatch tab (what it holds), else Omegastar. Filters: op, entity_type, actor_kind (lists), who (humans | sims: a sim actor or any scenario), scenario, q (words in label/summary/action/actor/fields), after / before (seq), limit (default 50, ≤ 500). Read-only.",
+      "ChangeWatch's feed: recent changes of state across Omegastar (adds, edits, removals, events), newest first: {source, head, more, items [{seq, at, op, action, entity_type, entity_id, label, summary, changes [{field, from, to}], facts {qty, unit, from_label, to_label, value, pass, result, scan_kind, location_label, device, child_label} (when the server names them), actor {kind person|agent|sim|llm|system, name, on_behalf_of}, scenario, open {kind:'os.entity', type, id}}]}. Reads an open ChangeWatch tab (what it holds), else Omegastar. Filters: op, entity_type, actor_kind (lists), who (humans | sims: a sim actor or any scenario), scenario, q (words in label/summary/action/actor/fields), after / before (seq), limit (default 50, ≤ 500). Read-only.",
     inputSchema: {
       type: "object",
       properties: {

@@ -8,6 +8,7 @@ import MyTuesdayPage from "./MyTuesdayPage";
 import { normalizeNotification } from "./Inbox";
 import { initialGroup } from "./CreateItem";
 import { linkableHits } from "./LinkExisting";
+import { flipGroup, groupOpen } from "./words";
 
 const status = (identity: TuesdayStatus["identity"]): TuesdayStatus => ({
   enabled: true, identity, server_identity: "service", tuesday_web_url: "https://tuesday.test", principal: null, service_spaces: [], circuit_open: false, error: null,
@@ -61,39 +62,122 @@ afterEach(() => {
 });
 
 describe("tuesday.mine", () => {
-  it("groups my open items by due date, with record chips; delegated edits status and reads the inbox", async () => {
+  it("groups open tasks by due date with record chips; a status change says Saved with Undo; the inbox is a strip on top", async () => {
     answers["/tuesday/status"] = status("delegated");
     boot();
     const p = props();
     render(<MyTuesdayPage {...p} />);
     const overdue = await screen.findByRole("region", { name: "Overdue" });
+    screen.getByRole("heading", { level: 1, name: "My Tuesday tasks" });
     within(overdue).getByText("Late thing");
+    within(overdue).getByText("Oct 10 · 5 days late");
     within(screen.getByRole("region", { name: "This week" })).getByText("Soon thing");
-    within(screen.getByRole("region", { name: "No date" })).getByText("Someday");
+    // "No due date" starts folded; opening it shows the task.
+    const none = screen.getByRole("region", { name: "No due date" });
+    expect(within(none).queryByText("Someday")).toBeNull();
+    fireEvent.click(within(none).getByRole("button", { name: "No due date" }));
+    expect(p.setParams).toHaveBeenCalledWith({ groups: "none" });
     expect(screen.queryByText("Finished")).toBeNull();
+    expect(screen.getByText(/1/, { selector: ".tu-count.is-overdue strong" })).toBeTruthy();
 
-    fireEvent.click(within(overdue).getByRole("button", { name: /SITE-ALPINE/ }));
+    fireEvent.click(within(overdue).getByRole("button", { name: /SITE-ALPINE|Alpine/ }));
     await waitFor(() => expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "site", id: "s1" } }));
 
-    fireEvent.change(within(overdue).getByRole("combobox", { name: "Status" }), { target: { value: "done" } });
+    // Status: a menu that commits on choose (never on focus), then "Saved · Undo".
+    fireEvent.click(within(overdue).getByRole("button", { name: "Status: In progress" }));
+    expect(fake.calls.some((c) => c.method === "PATCH")).toBe(false);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Done" }));
     await waitFor(() => expect(fake.calls.find((c) => c.path === "/tuesday/items/node/1")).toMatchObject({ method: "PATCH", body: { status: "done" } }));
+    await screen.findByText(/“Late thing”: Saved · Status: Done/);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(fake.calls.filter((c) => c.path === "/tuesday/items/node/1").at(-1)).toMatchObject({ body: { status: "in_progress" } }));
 
     const inbox = screen.getByRole("region", { name: "Inbox" });
     await within(inbox).findByText("Bo mentioned you");
+    within(inbox).getByText("1 unread");
     fireEvent.click(within(inbox).getByRole("button", { name: "Mark read" }));
     await waitFor(() => expect(fake.calls.some((c) => c.path === "/tuesday/notifications/5/read")).toBe(true));
+    // The inbox comes before the tasks.
+    expect(inbox.compareDocumentPosition(overdue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
     expect(p.setParams).toHaveBeenCalledWith({ show: "all" });
   });
 
-  it("service mode lists items read-only and explains the inbox", async () => {
+  it("a failed write shows its error beside the task, with Try again", async () => {
+    answers["/tuesday/status"] = status("delegated");
+    boot();
+    fake.onWrite = (m) => {
+      if (m === "PATCH") throw new OsError("upstream refused", 502);
+      return {};
+    };
+    render(<MyTuesdayPage {...props()} />);
+    const overdue = await screen.findByRole("region", { name: "Overdue" });
+    fireEvent.click(within(overdue).getByRole("button", { name: "Status: In progress" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Blocked" }));
+    const alert = await within(overdue).findByRole("alert");
+    expect(alert.textContent).toMatch(/Couldn't save the change/);
+    within(alert).getByRole("button", { name: "Try again" });
+    // The status snaps back and says so, rather than silently.
+    within(overdue).getByRole("button", { name: "Status: In progress" });
+  });
+
+  it("due date: a button opens a picker; nothing is written until Save, Escape cancels", async () => {
+    answers["/tuesday/status"] = status("delegated");
+    boot();
+    render(<MyTuesdayPage {...props()} />);
+    const week = await screen.findByRole("region", { name: "This week" });
+    fireEvent.click(within(week).getByRole("button", { name: /^Due date: .*Change$/ }));
+    const input = within(week).getByLabelText("Due date");
+    fireEvent.change(input, { target: { value: "2026-10-30" } });
+    expect(fake.calls.some((c) => c.method === "PATCH")).toBe(false);
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(within(week).queryByLabelText("Due date")).toBeNull();
+    fireEvent.click(within(week).getByRole("button", { name: /^Due date: .*Change$/ }));
+    fireEvent.change(within(week).getByLabelText("Due date"), { target: { value: "2026-10-30" } });
+    fireEvent.click(within(week).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.path === "/tuesday/items/node/2")).toMatchObject({ method: "PATCH", body: { end_date: "2026-10-30" } }));
+  });
+
+  it("board chips and search narrow the list (kept in the URL); no matches offers Clear filters", async () => {
+    answers["/tuesday/status"] = status("service");
+    const m = mine();
+    m.items[1] = { ...m.items[1], board: "[I] Internal Tools" };
+    answers["/tuesday/my-items"] = m;
+    boot();
+    const p = props({ board: "Internal Tools" });
+    render(<MyTuesdayPage {...p} />);
+    await screen.findByText("Soon thing");
+    expect(screen.queryByText("Late thing")).toBeNull();
+    const boards = screen.getByRole("group", { name: "Board" });
+    within(boards).getByRole("button", { name: /Field ops/ });
+    expect(screen.queryByText(/\[I\]/)).toBeNull();
+    fireEvent.click(within(boards).getByRole("button", { name: /All boards/ }));
+    expect(p.setParams).toHaveBeenCalledWith({ board: "" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search tasks" }), { target: { value: "zzz" } });
+    await waitFor(() => expect(p.setParams).toHaveBeenCalledWith({ q: "zzz" }));
+    cleanup();
+    const p2 = props({ q: "zzz" });
+    render(<MyTuesdayPage {...p2} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
+    expect(p2.setParams).toHaveBeenCalledWith({ board: "", q: "" });
+  });
+
+  it("service mode: read-only, says why, and the inbox is one line pointing at Tuesday", async () => {
     answers["/tuesday/status"] = status("service");
     boot();
-    render(<MyTuesdayPage {...props({ show: "all" })} />);
-    await screen.findByText("Finished");
-    expect(screen.queryByRole("combobox", { name: "Status" })).toBeNull();
-    screen.getByText(/inbox shows here when Omegastar acts as you/);
+    const p = props({ show: "all", groups: "done,none" });
+    render(<MyTuesdayPage {...p} />);
+    const done = await screen.findByRole("region", { name: "Done" });
+    within(done).getByText("Finished");
+    within(screen.getByRole("region", { name: "No due date" })).getByText("Someday");
+    expect(screen.queryByRole("button", { name: /^Status:/ })).toBeNull();
+    screen.getByText(/Read-only here: to change status or dates, open the task in Tuesday/);
+    screen.getByText("Your Tuesday inbox isn't available here yet.");
+    // Overdue stays red when read-only (it used to turn grey).
+    const late = screen.getByText("Oct 10 · 5 days late");
+    expect(late.className).toContain("late");
+    expect(fake.calls.some((c) => c.path === "/tuesday/notifications")).toBe(false);
   });
 
   it("no Tuesday: one quiet card", async () => {
@@ -106,6 +190,11 @@ describe("tuesday.mine", () => {
 });
 
 describe("tuesday helpers", () => {
+  it("due groups fold by default and flip through the groups param", () => {
+    expect([groupOpen("", "overdue"), groupOpen("", "none"), groupOpen("none", "none"), groupOpen("overdue", "overdue")]).toEqual([true, false, true, false]);
+    expect(flipGroup("", "none")).toBe("none");
+    expect(flipGroup("none,done", "none")).toBe("done");
+  });
   it("normalizes camelCase notifications", () => {
     expect(normalizeNotification({ id: 1, kind: "x", title: "t", href: "/a", createdAt: "c", readAt: null, actor: { email: "e", displayName: "D" } })).toMatchObject({ created_at: "c", read_at: null, actor: { email: "e", name: "D" } });
   });

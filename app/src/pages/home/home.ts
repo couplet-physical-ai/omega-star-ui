@@ -5,7 +5,7 @@
 import type { Catalog, CatalogApp, CatalogPage, CatalogSpace } from "../../omega/types";
 import type { Id, Machine, Milestone, Person, SpaceGoal, SpaceProfile } from "../../omega/data";
 import { isHiddenKind } from "../../omega/platform";
-import { ago } from "./dash";
+import { ago, MACHINE_STALE_MS, machineOnline } from "./dash";
 
 // ---------- catalog lookups ----------
 
@@ -72,11 +72,15 @@ export const profileOf = (rows: readonly SpaceProfile[], spaceId: string): Space
 export const milestonesOf = (rows: readonly Milestone[], spaceId: string): Milestone[] =>
   rows.filter((m) => m.space_id === spaceId).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 
-/** Robots first, then sim hosts, each by name. */
-export const machinesOf = (rows: readonly Machine[], spaceId: string): Machine[] =>
+/** Reporting now first, then robots before sim hosts, each by name. */
+export const machinesOf = (rows: readonly Machine[], spaceId: string, now = Date.now()): Machine[] =>
   rows
     .filter((m) => m.space_id === spaceId)
-    .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "robot" ? -1 : 1));
+    .sort(
+      (a, b) =>
+        Number(machineOnline(b, now)) - Number(machineOnline(a, now)) ||
+        (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "robot" ? -1 : 1),
+    );
 
 /** A person's display name (Bingo-synced name, else their email), or null when unknown. */
 export function personName(people: ReadonlyMap<Id, Person>, id: Id | null): string | null {
@@ -84,8 +88,7 @@ export function personName(people: ReadonlyMap<Id, Person>, id: Id | null): stri
   return p ? p.name || p.email : null;
 }
 
-/** Past this, a machine that stopped sending heartbeats is shown as not reporting. */
-export const STALE_MS = 15 * 60_000;
+export { MACHINE_STALE_MS as STALE_MS };
 
 export interface MachineState {
   label: string;
@@ -101,13 +104,38 @@ const STATUS: Record<string, Omit<MachineState, "seen">> = {
   offline: { label: "Offline", tone: "" },
 };
 
-/** What the last heartbeat said, unless it is too old to trust. */
+const clockOf = (iso: string, now: number) => {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date(now).toDateString() ? time : `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+};
+
+/** What the last heartbeat said, unless it is too old to trust: "Online", "Offline since 5:52 PM", "Never connected". */
 export function machineState(m: Pick<Machine, "status" | "last_heartbeat_at">, now: number): MachineState {
-  if (!m.last_heartbeat_at) return { label: "No heartbeat yet", tone: "", seen: null };
+  if (!m.last_heartbeat_at) return { label: "Never connected", tone: "", seen: null };
   const seen = ago(m.last_heartbeat_at, now);
-  if (now - Date.parse(m.last_heartbeat_at) > STALE_MS) return { label: `Last seen ${seen}`, tone: "", seen };
+  if (now - Date.parse(m.last_heartbeat_at) > MACHINE_STALE_MS) return { label: `Offline since ${clockOf(m.last_heartbeat_at, now)}`, tone: "", seen };
   return { ...(STATUS[m.status] ?? { label: m.status, tone: "" }), seen };
 }
+
+/** "2 of 3 sim computers online · robots not connected yet": the machines in one line. */
+export function machineSummary(machines: readonly Machine[], now: number): string {
+  const part = (kind: string, one: string, many: string, up: string, none: string) => {
+    const ms = machines.filter((m) => m.kind === kind);
+    if (!ms.length) return "";
+    const n = ms.filter((m) => machineOnline(m, now)).length;
+    if (!n) return `${ms.length === 1 ? `the ${one}` : many} ${none}`;
+    return `${n} of ${ms.length} ${ms.length === 1 ? one : many} ${up}`;
+  };
+  const s = [part("sim_host", "sim computer", "sim computers", "online", "not online"), part("robot", "robot", "robots", "connected", "not connected yet")].filter(Boolean).join(" · ");
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+}
+
+/** A catalog space's one-line purpose (catalog/spaces.json `purpose`): its Overview lede until the owner writes a summary. */
+export const spacePurpose = (s: CatalogSpace | undefined): string => {
+  const v = (s as { purpose?: unknown } | undefined)?.purpose;
+  return typeof v === "string" ? v : "";
+};
 
 /** "2026-10-08" → "8 Oct" */
 export function shortDate(iso: string): string {

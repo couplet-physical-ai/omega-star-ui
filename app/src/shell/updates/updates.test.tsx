@@ -1,13 +1,13 @@
 // The update pill: its states from Rust's status, the labels and tooltips, the forced states for
-// screenshots, Remind Me Later, the colour's contrast, and where it is drawn; and the signed feed's
+// screenshots, Remind me later, the colour's contrast, and where it is drawn; and the signed feed's
 // walk (204, offer → quiet download → staged → the click, a quiet 401, a failed check retried).
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updatesApi, WEB_STATUS, type UpdateStatus } from "./api";
 import {
-  contrast, cueHelp, cueOf, cueTitle, force, forcedFromQuery, later, luminance, resetUpdatesForTests, setStatus, shownCue, unsnooze, updateInk,
+  contrast, cueHelp, cueOf, cueTitle, failLine, force, forcedFromQuery, later, luminance, resetUpdatesForTests, setStatus, shownCue, unsnooze, updateInk,
 } from "./state";
-import { UpdateCorner, UpdatePillSlot, UpdateToolbarPill } from "./UpdatePill";
+import { cleanNote, noteGroups, UpdateCorner, UpdatePillSlot, UpdateToolbarPill } from "./UpdatePill";
 import { SWATCH } from "../spaceColors";
 
 // The feed tests click as the desktop app does (the rest run as a browser).
@@ -63,11 +63,26 @@ describe("cueOf", () => {
     expect(cueTitle({ kind: "downloading", version: v, progress: null })).toBe("Updating…");
     expect(cueTitle({ kind: "downloading", version: v, progress: 0.427 })).toBe("Updating… 42%");
     expect(cueTitle({ kind: "downloading", version: v, progress: 0.427 }, true)).toBe("42%");
-    expect(cueTitle({ kind: "ready", version: v })).toBe("Relaunch to Update");
+    expect(cueTitle({ kind: "ready", version: v })).toBe("Restart to update");
     expect(cueTitle({ kind: "installing", version: v })).toBe("Restarting…");
-    expect(cueTitle({ kind: "failed", version: v, why: "w", swap: false })).toBe("Retry Update");
-    expect(cueHelp({ kind: "failed", version: v, why: "Error: the token was refused.", swap: false }, "0.2.0")).toContain("Error: the token was refused.");
-    expect(cueHelp({ kind: "available", version: v }, "0.2.0")).toContain("you have 0.2.0");
+    expect(cueTitle({ kind: "failed", version: v, why: "w", swap: false })).toBe("Update failed · Retry");
+    // The reason in words; no status codes or raw errors on the surface.
+    const help = cueHelp({ kind: "failed", version: v, why: "Homebrew couldn't download it: the GitHub token was refused (401).", swap: false }, "0.2.0");
+    expect(help).toBe("Couldn't download 0.3.0. GitHub didn't accept your sign-in. Click for options.");
+    expect(failLine({ kind: "failed", version: v, why: "signature mismatch", swap: false })).toBe("Couldn't download 0.3.0. The download didn't pass its safety check.");
+    expect(failLine({ kind: "failed", version: v, why: "pkexec was dismissed", swap: true })).toBe("Couldn't restart into 0.3.0. The install was cancelled.");
+    expect(cueHelp({ kind: "available", version: v }, "0.2.0")).toBe("0.3.0 is ready to install (you have 0.2.0). Nothing restarts until you say so.");
+    expect(cueHelp({ kind: "available", version: v }, "dev")).toContain("(you have a test build)");
+  });
+
+  it("What's New: GitHub's generated notes, cleaned and grouped as New / Fixed", () => {
+    const notes = "## What's Changed\n* feat(shell): tab titles in words by @astherath in https://github.com/x/y/pull/1\n* fix(shell): the update menu is readable by @a in https://github.com/x/y/pull/2\n* Faster canvases\n\n**Full Changelog**: https://github.com/x/y/compare/a...b";
+    expect(noteGroups(notes)).toEqual([
+      { title: "New", items: ["Tab titles in words"] },
+      { title: "Fixed", items: ["The update menu is readable"] },
+      { title: "Other changes", items: ["Faster canvases"] },
+    ]);
+    expect(cleanNote("* fix: x by @a in https://g/1")).toBe("X");
   });
 });
 
@@ -90,11 +105,11 @@ describe("forced states (screenshots)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update Omega Star" }));
     expect(screen.getByRole("button").dataset.state).toBe("downloading");
     act(() => void vi.advanceTimersByTime(3000));
-    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Relaunch to Update" }));
+    expect(screen.getByRole("button", { name: "Restart to update" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restart to update" }));
     expect(screen.getByRole("button", { name: "Restarting…" })).toBeTruthy();
     act(() => void vi.advanceTimersByTime(2000));
-    expect(screen.getByRole("button", { name: "Relaunch to Update" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restart to update" })).toBeTruthy();
     vi.useRealTimers();
   });
 });
@@ -132,20 +147,20 @@ describe("the pill", () => {
     expect((pills[0] as HTMLElement).style.getPropertyValue("--upd-fill")).toMatch(/^#[0-9a-f]{6}$/);
   });
 
-  it("right-click: the click's action, Remind Me Later and Settings…", () => {
+  it("right-click: the click's action, Remind me later and Settings…", () => {
     resetUpdatesForTests(mac({ available: true, latest: "0.3.0", notes: "## What's Changed\n* Updates in Settings" }));
     const open = vi.fn();
     addEventListener("omega:open-settings", open);
     render(<UpdatePillSlot color="orange" />);
     fireEvent.contextMenu(screen.getByRole("button", { name: "Update Omega Star" }));
     const items = screen.getAllByRole("menuitem").map((b) => b.textContent);
-    expect(items).toEqual(["Update Omega Star", "What's New…", "Remind Me Later", "Settings…"]);
+    expect(items).toEqual(["Update Omega Star", "What's new…", "Remind me later", "Settings…"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
     expect((open.mock.calls[0][0] as CustomEvent).detail).toEqual({ section: "updates" });
     removeEventListener("omega:open-settings", open);
   });
 
-  it("Remind Me Later hides this version until a newer one", () => {
+  it("Remind me later hides this version until a newer one", () => {
     resetUpdatesForTests(mac({ available: true, latest: "0.3.0" }));
     force({ kind: "available", version: "0.3.0" });
     later();
@@ -186,7 +201,7 @@ describe("the signed feed", () => {
     expect(cueOf(feed({ latest: "0.2.0", checkedAt: "2026-10-20T18:00:00Z" }))).toBeNull();
   });
 
-  it("offer → downloading → staged: quiet until Relaunch to Update, which only a click runs", () => {
+  it("offer → downloading → staged: quiet until Restart to update, which only a click runs", () => {
     resetUpdatesForTests(feed({ phase: "checking" }));
     render(<UpdatePillSlot color="orange" />);
     expect(pill()).toBeNull();
@@ -200,11 +215,11 @@ describe("the signed feed", () => {
     const staged = feed({ ...offered, phase: "ready", staged: "0.3.0" });
     expect(cueOf(staged)).toEqual({ kind: "ready", version: "0.3.0" });
     act(() => setStatus(staged));
-    expect(pill()?.textContent).toBe("Relaunch to Update");
+    expect(pill()?.textContent).toBe("Restart to update");
     expect(pill()?.getAttribute("title")).toContain("0.3.0 is ready");
     expect(restart).not.toHaveBeenCalled();
     // The click.
-    fireEvent.click(screen.getByRole("button", { name: "Relaunch to Update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restart to update" }));
     expect(restart).toHaveBeenCalledTimes(1);
     expect(install).not.toHaveBeenCalled();
     act(() => setStatus(feed({ ...offered, phase: "restarting", staged: "0.3.0" })));
@@ -231,21 +246,32 @@ describe("the signed feed", () => {
     act(() => setStatus(feed(offered)));
     expect(pill()).toBeNull();
     act(() => setStatus(feed({ ...offered, phase: "ready", staged: "0.3.0" })));
-    expect(pill()?.textContent).toBe("Relaunch to Update");
+    expect(pill()?.textContent).toBe("Restart to update");
   });
 
-  it("a failed download is Retry Update (downloads again); a failed install retries the relaunch", () => {
+  it("a failed update says why first; Retry downloads again (or retries the relaunch), Fix in Settings opens Updates", () => {
     const failed = feed({ ...offered, phase: "failed", failedStep: "install", error: "Couldn't download 0.3.0: signature mismatch" });
     expect(cueOf(failed)).toEqual({ kind: "failed", version: "0.3.0", why: "Couldn't download 0.3.0: signature mismatch", swap: false });
     resetUpdatesForTests(failed);
     render(<UpdatePillSlot color="orange" />);
-    fireEvent.click(screen.getByRole("button", { name: "Retry Update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update failed · Retry" }));
+    expect(install).not.toHaveBeenCalled();
+    const pop = screen.getByRole("dialog", { name: "Update failed" });
+    expect(pop.textContent).toContain("Couldn't download 0.3.0. The download didn't pass its safety check.");
+    fireEvent.click(within(pop).getByRole("button", { name: "Retry" }));
     expect(install).toHaveBeenCalledTimes(1);
     expect(restart).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const opened = vi.fn();
+    addEventListener("omega:open-settings", (e) => opened((e as CustomEvent).detail), { once: true });
+    fireEvent.click(screen.getByRole("button", { name: "Update failed · Retry" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Update failed" })).getByRole("button", { name: "Fix in Settings" }));
+    expect(opened).toHaveBeenCalledWith({ section: "updates" });
     cleanup();
     resetUpdatesForTests(feed({ ...offered, phase: "failed", failedStep: "restart", staged: "0.3.0", error: "pkexec was dismissed" }));
     render(<UpdatePillSlot color="orange" />);
-    fireEvent.click(screen.getByRole("button", { name: "Retry Update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update failed · Retry" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Update failed" })).getByRole("button", { name: "Retry" }));
     expect(restart).toHaveBeenCalledTimes(1);
   });
 });

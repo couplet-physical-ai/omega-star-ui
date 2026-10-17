@@ -1,5 +1,5 @@
 // Settings › Updates: which Omega Star you have, the newest one Omegastar's signed feed offers
-// and when that was checked, Check now, the background download and Relaunch to Update, the
+// and when that was checked, Check now, the background download and Restart to update, the
 // latest release (date, notes, this computer's installer to Download), automatic checks, the last
 // error with Open log, and on macOS the Homebrew fallback. Reads the same status as the sidebar's
 // update pill (../updates/state.ts); Rust (src-tauri/src/updates.rs, crates/omega-update) does
@@ -8,13 +8,13 @@
 // A development build (CI or local; not made by release.yml) gets none of that: it says what it
 // was built from and how that compares with the newest release ("Development build (9d3e7b1,
 // Oct 14, 2026) — ahead of release v0.3.0; updates off"), and the only way to replace it is Install
-// release anyway, behind a confirm. Nothing then relaunches until Relaunch to Update is clicked.
+// release anyway, behind a confirm. Nothing then relaunches until Restart to update is clicked.
 
 import { useEffect, useState } from "react";
 import { useSettings } from "../agent/store";
 import { CopyBox } from "../agent/SettingsKit";
 import { updatesApi, type BuildInfo, type LatestInfo, type Lineage, type SavedInstaller, type UpdateStatus } from "../updates/api";
-import { cueOf, cueTitle, press, setStatus, unsnooze, useUpdates } from "../updates/state";
+import { cueOf, failReason, press, setStatus, unsnooze, useUpdates } from "../updates/state";
 import { WhatsNew } from "../updates/UpdatePill";
 import { Card, Line, Switch } from "./Card";
 
@@ -63,16 +63,21 @@ export function latestLine(s: UpdateStatus): string {
   const again = s.error && s.failedStep === "check" ? " · couldn't check again just now" : "";
   if (s.staged) return `Omega Star ${s.staged} is downloaded and ready` + again;
   if (s.available && s.latest) return `Omega Star ${s.latest} is out` + again;
-  if (s.error && s.failedStep === "check") return `Couldn't check: ${s.error}`;
-  if (s.signedOut && !s.checkedAt) return "Not checked — the update feed is for signed-in Omegastar accounts";
+  if (s.error && s.failedStep === "check") return "Couldn't check just now";
+  if (s.signedOut && !s.checkedAt) return "Not checked — sign in to check for updates";
   if (!s.checkedAt) return "Not checked yet";
   return `Up to date · checked ${ago(s.checkedAt)}`;
 }
 
-/** "Development build (9d3e7b1, Oct 14, 2026)" or "Release build (…)". */
+/** "Test build from Oct 14, 2026" or "Release build from …"; the commit and CI run are in buildTip. */
 export function buildLabel(b: BuildInfo): string {
-  const bits = [b.sha?.slice(0, 7), day(b.committedAt)].filter(Boolean).join(", ");
-  return `${b.channel === "dev" ? "Development build" : "Release build"}${bits ? ` (${bits})` : ""}`;
+  const when = day(b.committedAt);
+  return `${b.channel === "dev" ? "Test build" : "Release build"}${when ? ` from ${when}` : ""}`;
+}
+
+/** The tooltip for a build: "Commit 9d3e7b1 · branch mvp · CI run 42". */
+export function buildTip(b: BuildInfo): string {
+  return [b.sha && `Commit ${b.sha.slice(0, 7)}`, b.branch && `branch ${b.branch}`, b.run && `CI run ${b.run}`].filter(Boolean).join(" · ");
 }
 
 /** Where a release stands against this build, in this build's terms: "ahead of release v0.3.0". */
@@ -107,20 +112,20 @@ export function devLine(b: BuildInfo, rel: DevRelease | null): string {
 /** What Install release anyway asks before it does anything. */
 export function anywayConfirm(b: BuildInfo, rel: DevRelease | null): string {
   const what = rel ? `release v${rel.version.replace(/^v/, "")}` : "the newest release";
-  const head = `Replace this ${buildLabel(b).replace(/^D/, "d")} with ${what}?`;
+  const head = `Replace this ${buildLabel(b).replace(/^T/, "t").replace(/^R/, "r")} with ${what}?`;
   const why =
     rel?.lineage === "older" || rel?.lineage === "same"
       ? " The release is older than this build: everything since its commit will be missing until you install a newer build again."
       : rel?.lineage === "newer"
         ? " The release is newer than this build."
         : " Omega Star couldn't tell whether the release is older or newer than this build.";
-  return `${head}${why} It downloads now; nothing changes until you click Relaunch to Update.`;
+  return `${head}${why} It downloads now; nothing changes until you click Restart to update.`;
 }
 
-/** Where updates come from on this copy, in a line. */
+/** Where updates come from, in a line. */
 function sourceLine(s: UpdateStatus): string {
-  if (s.via === "brew") return "Homebrew (the signed feed is skipped while you aren't signed in to Omegastar)";
-  if (s.feed) return "Omegastar's signed update feed — downloads in the background, installs when you click Relaunch to Update";
+  if (s.via === "brew") return "Homebrew (the signed feed needs you signed in)";
+  if (s.feed) return "Omega Star's signed update feed — downloads in the background, installs when you click Restart to update";
   return "Homebrew";
 }
 
@@ -147,9 +152,9 @@ export function UpdatesSection() {
         title="Check for updates automatically"
         sub={
           dev
-            ? "Off in development builds: they never check, download or show the update pill, so an older release can't replace them. Release builds check on their own."
+            ? "Off in test builds, so an older release can't replace them. Release builds check on their own."
             : s.supported
-              ? "About 30 seconds after launch, then on the interval below. Updates download in the background; nothing installs or relaunches until you click Relaunch to Update."
+              ? "About 30 seconds after launch, then on the interval below. Updates download in the background; nothing installs or relaunches until you click Restart to update."
               : "Only in an installed Omega Star"
         }
         off={autoOff}
@@ -187,7 +192,6 @@ export function UpdatesSection() {
 
   if (dev && !s.overridden) {
     const rel = devRelease(s, info);
-    const where = [s.build.branch && `from ${s.build.branch}`, s.build.run && `CI run ${s.build.run}`].filter(Boolean).join(", ");
     const anyway = () => {
       if (confirm(anywayConfirm(s.build, rel))) run(updatesApi.installAnyway());
     };
@@ -195,8 +199,8 @@ export function UpdatesSection() {
       <div className="set-page" aria-label="Updates settings">
         <Card title="This Omega Star">
           <Line
-            title={devLine(s.build, rel)}
-            sub={`You have Omega Star ${s.current}${where ? ` (${where})` : ""}. A development build never checks for, downloads or offers updates on its own, so a release can't replace it unless you ask.${s.supported ? "" : " This copy can't install a release itself: download the installer below."}`}
+            title={<span title={buildTip(s.build) || undefined}>{devLine(s.build, rel)}</span>}
+            sub={`You have Omega Star ${s.current}. A test build never checks for or installs updates on its own, so a release can't replace it unless you ask.${s.supported ? "" : " It can't install a release itself: download the installer below."}`}
           >
             {s.supported && (
               <button type="button" className="btn" disabled={busy || s.phase === "checking" || s.phase === "installing"} onClick={anyway}>
@@ -215,7 +219,7 @@ export function UpdatesSection() {
     return (
       <div className="set-page" aria-label="Updates settings">
         <Card title="This Omega Star">
-          <Line title={`You have Omega Star ${s.current}`} sub="This copy isn't an installed Omega Star (a dev build), so it doesn't update itself. Download the installer below to get the newest one." />
+          <Line title={`You have Omega Star ${s.current}`} sub="This Omega Star isn't installed (it's a test build), so it doesn't update itself. Download the installer below to get the newest one." />
         </Card>
         <LatestCard info={info} />
         {checks}
@@ -236,10 +240,10 @@ export function UpdatesSection() {
         {dev && (
           <Line
             title={`${buildLabel(s.build)} — installing the release, as you asked`}
-            sub="It downloads and is verified first; nothing changes until you click Relaunch to Update."
+            sub="It downloads and is verified first; nothing changes until you click Restart to update."
           />
         )}
-        <Line title={`You have Omega Star ${s.current}${mac && !viaCask && !s.feed ? " · not from Homebrew" : ""}`} sub={latestLine(s)}>
+        <Line title={`You have Omega Star ${s.current}`} sub={<span title={s.error && s.failedStep === "check" ? s.error : undefined}>{latestLine(s)}</span>}>
           <button type="button" className="btn" disabled={working || busy || (!s.feed && !s.brew)} onClick={() => run(updatesApi.check())}>
             {s.phase === "checking" ? "Checking…" : "Check now"}
           </button>
@@ -253,9 +257,9 @@ export function UpdatesSection() {
           </Line>
         )}
         {cue?.kind === "ready" && (
-          <Line title={`Omega Star ${cue.version} is ready`} sub="Relaunch to Update quits this one and opens the new one — a few seconds; your tabs come back.">
+          <Line title={`Omega Star ${cue.version} is ready`} sub="Restart to update quits this one and opens the new one — a few seconds; your tabs come back.">
             <button type="button" className="btn primary" onClick={press}>
-              Relaunch to Update
+              Restart to update
             </button>
           </Line>
         )}
@@ -263,7 +267,13 @@ export function UpdatesSection() {
         {cue?.kind === "available" && (
           <Line
             title={`Omega Star ${cue.version} is available`}
-            sub={viaCask ? "Homebrew downloads and installs it; Omega Star relaunches only when you say so." : "Installing it switches this copy to the Homebrew cask (brew install --cask --force omega-star)."}
+            sub={
+              viaCask ? (
+                "Homebrew downloads and installs it; Omega Star relaunches only when you say so."
+              ) : (
+                <span title="brew install --cask --force omega-star">Installing switches Omega Star to Homebrew updates.</span>
+              )
+            }
           >
             <button type="button" className="btn primary" disabled={busy} onClick={press}>
               Install
@@ -271,19 +281,19 @@ export function UpdatesSection() {
           </Line>
         )}
         {cue?.kind === "failed" && (
-          <Line title={`Couldn't update to Omega Star ${cue.version}`} sub={cue.why}>
+          <Line title={`Couldn't update to Omega Star ${cue.version}`} sub={<span title={cue.why}>{failReason(cue.why)}</span>}>
             <button type="button" className="btn ghost" onClick={openLog}>
               Open log
             </button>
             <button type="button" className="btn primary" onClick={press}>
-              {cueTitle(cue)}
+              Retry
             </button>
           </Line>
         )}
         {s.notes && s.latest && s.available && (
           <Line title={`What's new in ${s.latest}`} sub={[day(s.pubDate), firstNote(s.notes)].filter(Boolean).join(" · ")}>
             <button type="button" className="btn ghost" onClick={() => setNotes(true)}>
-              What's New…
+              What's new…
             </button>
           </Line>
         )}
@@ -295,17 +305,16 @@ export function UpdatesSection() {
           </Line>
         )}
         {s.snoozed && (
-          <Line title="The pill is hidden until the next launch" sub={`Remind Me Later was chosen for ${s.snoozed}`}>
+          <Line title="The pill is hidden until the next launch" sub={`Remind me later was chosen for ${s.snoozed}`}>
             <button type="button" className="btn ghost" onClick={unsnooze}>
               Show it again
             </button>
           </Line>
         )}
-        <Line title="Updates come from" sub={sourceLine(s)} />
       </Card>
       {s.error && s.failedStep === "check" && (
-        <p className="set-note warn">
-          Couldn't check for updates: {s.error} — it tries again at the next check.{" "}
+        <p className="set-note warn" title={s.error}>
+          Couldn't check for updates just now — it tries again at the next check.{" "}
           <button type="button" className="btn ghost" onClick={openLog}>
             Open log
           </button>
@@ -317,16 +326,21 @@ export function UpdatesSection() {
 
       {checks}
 
+      <details className="set-more">
+        <summary>How updates are installed</summary>
+        <Card>
+          <Line title="Updates come from" sub={sourceLine(s)} />
+        </Card>
       {mac && (
         <Card title="Homebrew">
           <Line
             title="Installed from"
             sub={
               viaCask
-                ? `The Homebrew cask omega-star${s.installed ? ` (${s.installed})` : ""}${s.feed ? " — the feed updates it in place; the cask says auto_updates, so brew upgrade leaves it be" : " — Homebrew is how this copy updates"}`
+                ? `The Homebrew cask omega-star${s.installed ? ` (${s.installed})` : ""}${s.feed ? " — the signed feed updates it in place" : " — Homebrew is how Omega Star updates"}`
                 : s.feed
                   ? "Not through Homebrew (a dmg) — the signed feed keeps it current"
-                  : "Not through Homebrew (a dmg or a dev build), so this copy can't update itself"
+                  : "Not through Homebrew (a dmg or a test build), so Omega Star can't update itself"
             }
           >
             {!viaCask && !s.feed && (
@@ -336,7 +350,7 @@ export function UpdatesSection() {
                 disabled={working || busy || !s.brew}
                 title={s.brew ? s.setupCommand : "Install Homebrew first (brew.sh)"}
                 onClick={() =>
-                  confirm("Install Omega Star from the Homebrew cask? It replaces /Applications/Omega Star.app with the cask's copy; this one keeps running until you restart.") &&
+                  confirm("Install Omega Star from Homebrew? It replaces /Applications/Omega Star.app; this one keeps running until you restart.") &&
                   run(updatesApi.setup())
                 }
               >
@@ -355,6 +369,7 @@ export function UpdatesSection() {
           <p className="set-note">The tap and its releases are private: Homebrew needs your GitHub access (gh auth login, or HOMEBREW_GITHUB_API_TOKEN in your shell).</p>
         </>
       )}
+      </details>
       <p className="set-note">
         {s.checkedAt ? `Last checked ${ago(s.checkedAt)}` : "Not checked yet"}
         {s.outcome?.ok ? ` · ${s.outcome.detail} ${ago(s.outcome.at)}` : ""}
@@ -421,10 +436,10 @@ function LatestCard({ info }: { info: LatestInfo | null }) {
 
   const body = (() => {
     if (!info) return <Line title="Reading the newest release…" />;
-    if (info.signedOut) return <Line title="Releases" sub="The release list is for signed-in Omegastar accounts." />;
+    if (info.signedOut) return <Line title="Releases" sub="Sign in to see the newest release." />;
     if (info.error) return <Line title="Couldn't read the newest release" sub={info.error} />;
     const r = info.release;
-    if (!r) return <Line title="No release yet" sub="Omegastar hasn't published one." />;
+    if (!r) return <Line title="No release yet" sub="None published yet." />;
     const file = info.installer;
     return (
       <>

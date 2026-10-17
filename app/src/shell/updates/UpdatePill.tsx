@@ -1,17 +1,18 @@
 // Arc's (and Copper's) update button: not a dialog, a button you cannot miss in the place you
 // already look. Full width at the sidebar's foot (between the rows and the space strip), a capsule
 // in the toolbar with the tabs across the top, a round badge in the window's bottom-left corner
-// with the sidebar hidden. One click does the step that is due (Relaunch to Update once the
+// with the sidebar hidden. One click does the step that is due (Restart to update once the
 // signed feed's download is verified; on Homebrew's path, install first); right-click has What's
-// New…, Remind Me Later and Settings…. Never relaunches without a click. See ./state.ts.
+// New…, Remind me later and Settings…. Never relaunches without a click. See ./state.ts.
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, RotateCcw } from "lucide-react";
 import type { SpaceColor } from "../../omega";
 import { Menu, Scrim, type MenuEntry } from "../Menus";
 import { SWATCH } from "../spaceColors";
 import { useAppearance } from "../appearance";
-import { cueHelp, cueTitle, firstAppearance, later, press, updateInk, useUpdates, type UpdateCue } from "./state";
+import { cueHelp, cueTitle, failLine, firstAppearance, later, press, updateInk, useUpdates, type UpdateCue } from "./state";
 import "./updates.css";
 
 type Variant = "wide" | "compact" | "corner";
@@ -30,6 +31,7 @@ export function UpdatePillView({ cue, color, variant, current, notes }: { cue: U
   const dark = typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
   const ink = updateInk(SWATCH[color] ?? SWATCH.orange, dark);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [problem, setProblem] = useState<{ x: number; y: number } | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const { notesAsked } = useUpdates();
   const asked = useRef(notesAsked);
@@ -52,15 +54,21 @@ export function UpdatePillView({ cue, color, variant, current, notes }: { cue: U
   const help = cueHelp(cue, current);
   const busy = cue.kind === "downloading" || cue.kind === "installing";
   const items: MenuEntry[] = [
-    ...(busy ? [] : [{ label: cueTitle(cue), run: press }]),
-    ...(notes ? [{ label: "What's New…", run: () => setNotesOpen(true) }] : []),
-    { label: "Remind Me Later", run: later },
+    ...(busy ? [] : [{ label: cue.kind === "failed" ? "Retry" : cueTitle(cue), run: press }]),
+    ...(notes ? [{ label: "What's new…", run: () => setNotesOpen(true) }] : []),
+    { label: "Remind me later", run: later },
     "sep",
     { label: "Settings…", run: openUpdateSettings },
   ];
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
     setMenu({ x: e.clientX, y: e.clientY });
+  };
+  // A failed update says why first (one click), with Retry and Fix in Settings; it never retries blind.
+  const onClick = (e: MouseEvent<HTMLButtonElement>) => {
+    if (cue.kind !== "failed") return press();
+    const r = e.currentTarget.getBoundingClientRect();
+    setProblem({ x: r.left, y: r.top > innerHeight / 2 ? r.top - 4 : r.bottom + 4 });
   };
 
   return (
@@ -71,9 +79,11 @@ export function UpdatePillView({ cue, color, variant, current, notes }: { cue: U
         style={quiet ? undefined : ({ ["--upd-fill" as string]: ink.fill, ["--upd-ink" as string]: ink.label } as CSSProperties)}
         title={help}
         aria-label={cueTitle(cue)}
+        aria-haspopup={cue.kind === "failed" ? "dialog" : undefined}
+        aria-expanded={cue.kind === "failed" ? !!problem : undefined}
         aria-busy={busy || undefined}
         data-state={cue.kind}
-        onClick={press}
+        onClick={onClick}
         onContextMenu={onContextMenu}
         onAnimationEnd={(e) => e.animationName === "upd-sheen" && setIntro(false)}
       >
@@ -84,34 +94,110 @@ export function UpdatePillView({ cue, color, variant, current, notes }: { cue: U
         <span className="upd-label">{title}</span>
       </button>
       {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
+      {problem && cue.kind === "failed" && <FailedPopover cue={cue} at={problem} onClose={() => setProblem(null)} />}
       {notesOpen && notes && <WhatsNew version={cue.version} notes={notes} onClose={() => setNotesOpen(false)} />}
     </>
   );
 }
 
-/** The release's notes (the feed's markdown, or GitHub's generated "What's Changed"), as plain lines. */
+/** Why the update failed, in words, with Retry and Fix in Settings (the raw text is in the log). */
+function FailedPopover({ cue, at, onClose }: { cue: Extract<UpdateCue, { kind: "failed" }>; at: { x: number; y: number }; onClose(): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>("button.primary")?.focus();
+    const away = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) onClose();
+    };
+    addEventListener("mousedown", away, true);
+    addEventListener("keydown", away);
+    return () => {
+      removeEventListener("mousedown", away, true);
+      removeEventListener("keydown", away);
+    };
+  }, [onClose]);
+  const above = at.y > innerHeight / 2;
+  const style: CSSProperties = { left: Math.max(8, Math.min(at.x, innerWidth - 288)), ...(above ? { bottom: innerHeight - at.y } : { top: at.y }) };
+  return createPortal(
+    <div className="upd-problem" role="dialog" aria-label="Update failed" ref={ref} style={style}>
+      <p>{failLine(cue)}</p>
+      <div className="upd-problem-actions">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            onClose();
+            openUpdateSettings();
+          }}
+        >
+          Fix in Settings
+        </button>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            onClose();
+            press();
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Conventional-commit prefixes ("fix(shell): ", "feat: ") and what they group under. */
+const PREFIX = /^(feat|fix|perf|refactor|docs|chore|build|ci|test|style)(\([^)]*\))?!?:\s*/i;
+
+/** One release-note line, cleaned: no "by @who in <url>", no commit prefix, no markdown bold. */
+export function cleanNote(line: string): string {
+  return line
+    .replace(/^\s*[*-]\s+/, "")
+    .replace(/\s+by @\S+ in https?:\/\/\S+$/, "")
+    .replace(/\s+in https?:\/\/\S+$/, "")
+    .replace(PREFIX, "")
+    .replace(/\*\*/g, "")
+    .trim()
+    .replace(/^./, (c) => c.toUpperCase());
+}
+
+/** The notes as groups people read: New, Fixed, then everything else ("Other changes"). */
+export function noteGroups(notes: string): { title: string; items: string[] }[] {
+  const out = { New: [] as string[], Fixed: [] as string[], "Other changes": [] as string[] };
+  for (const raw of notes.split("\n")) {
+    const l = raw.trim();
+    if (!l || /^#/.test(l) || /^\*\*Full Changelog/i.test(l) || /^Full Changelog/i.test(l)) continue;
+    if (/^\*\*New Contributors/i.test(l) || /made their first contribution/i.test(l)) continue;
+    const bare = l.replace(/^\s*[*-]\s+/, "");
+    const kind = /^feat/i.test(bare) ? "New" : /^fix/i.test(bare) ? "Fixed" : "Other changes";
+    const text = cleanNote(l);
+    if (text) out[kind].push(text);
+  }
+  return (Object.entries(out) as [string, string[]][]).filter(([, items]) => items.length).map(([title, items]) => ({ title, items }));
+}
+
+/** The release's notes (the feed's markdown, or GitHub's generated "What's Changed"), cleaned and grouped. */
 export function WhatsNew({ version, notes, onClose }: { version: string; notes: string; onClose(): void }) {
   const { status, cue } = useUpdates();
-  const lines = notes
-    .split("\n")
-    .map((l) => l.trimEnd())
-    .filter((l, i, a) => l || (i > 0 && a[i - 1]));
+  const groups = noteGroups(notes);
+  const single = groups.length === 1 && groups[0].title === "Other changes";
   return (
     <Scrim onClose={onClose}>
       <div className="dialog upd-notes" role="dialog" aria-label={`What's new in Omega Star ${version}`}>
         <h2>What's new in Omega Star {version}</h2>
         <div className="upd-notes-body">
-          {lines.map((l, i) =>
-            /^#{1,6}\s/.test(l) ? (
-              <h3 key={i}>{l.replace(/^#+\s*/, "")}</h3>
-            ) : /^\s*[*-]\s/.test(l) ? (
-              <p key={i} className="li">
-                {l.replace(/^\s*[*-]\s/, "")}
-              </p>
-            ) : (
-              <p key={i}>{l.replace(/\*\*/g, "")}</p>
-            ),
-          )}
+          {groups.map((g) => (
+            <section key={g.title}>
+              {!single && <h3>{g.title}</h3>}
+              {g.items.map((l, i) => (
+                <p key={i} className="li">
+                  {l}
+                </p>
+              ))}
+            </section>
+          ))}
+          {!groups.length && <p className="muted">No notes for this release.</p>}
         </div>
         <div className="actions">
           {status?.releaseUrl && (

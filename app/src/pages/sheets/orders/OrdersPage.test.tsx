@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { PageProps } from "../../types";
@@ -112,17 +113,48 @@ describe("OrdersPage", () => {
     return p;
   }
   const bodyRows = () => within(screen.getByLabelText("Requests")).queryAllByRole("row").slice(1);
+  /** The page with its tab params kept in state, as the shell does. */
+  async function mountHost(initial: Record<string, string> = {}, open = vi.fn()) {
+    const spy = vi.fn();
+    function Host() {
+      const [params, setParams] = useState<Record<string, string>>(initial);
+      const p = props();
+      return (
+        <OrdersPage
+          {...p}
+          tab={{ ...p.tab, page: { kind: "procurement.orders", params } }}
+          open={open}
+          setParams={(x) => {
+            spy(x);
+            setParams((s) => ({ ...s, ...x }));
+          }}
+        />
+      );
+    }
+    render(<Host />);
+    await screen.findAllByText("Local request");
+    return spy;
+  }
 
   it("lists Omegastar's purchase orders live, with no sample or placeholder text", async () => {
     await mount();
     expect(bodyRows()).toHaveLength(3);
-    expect(screen.getByText("Live · Omegastar omegastar.test")).toBeTruthy();
-    expect(screen.queryByText(/sample|placeholder|not connected/i)).toBeNull();
+    // The kit's one "Live" pill (R5 F20); the server address stays out of the page.
+    expect(screen.getByText("Live").closest(".lt-live.h-live")).toBeTruthy();
+    expect(screen.queryByText(/sample|placeholder|not connected|127\.0\.0\.1/i)).toBeNull();
     const strip = screen.getByRole("group", { name: "Pipeline" });
-    expect(within(strip).getAllByRole("button")).toHaveLength(7);
+    expect(within(strip).getAllByRole("button")).toHaveLength(6);
     expect(within(strip.querySelector('[data-stage="ordered"]') as HTMLElement).getByText("2")).toBeTruthy();
-    expect(within(bodyRows()[1]).getByText("Ramp")).toBeTruthy();
+    // a stage whose orders have no totals says "—", never "$0"
+    expect(strip.querySelector('[data-stage="ordered"]')!.textContent).toContain("$250");
+    expect(bodyRows()[1].querySelector(".po-row-src")!.textContent).toBe("Ramp"); // the source as a word (R1 #36)
     expect(within(bodyRows()[2]).getAllByText("—").length).toBeGreaterThan(0);
+    // an untitled import reads as what its first line is, never an id tail
+    expect(bodyRows()[2].textContent).toContain("Derived line");
+    expect(bodyRows()[2].textContent).not.toContain("-po-1");
+    // tones from the glossary: Ordered is info, never the brand accent
+    expect(bodyRows()[1].querySelector(".pill")!.className).toContain("info");
+    expect(document.querySelector(".pill.accent")).toBeNull();
   });
 
   it("signed out: the sign-in card and no orders", async () => {
@@ -133,116 +165,207 @@ describe("OrdersPage", () => {
     expect(screen.queryByText("Local request")).toBeNull();
   });
 
-  it("empty: says where purchase orders come from", async () => {
+  it("empty: one line on where orders come from, a New request button, no pipeline of zeros", async () => {
     fake.mirrorValue = { seq: 2, entities: { people: [], vendors: [], purchase_orders: [], purchase_order_lines: [] } };
-    render(<OrdersPage {...props()} />);
+    const p = props();
+    render(<OrdersPage {...p} />);
     await screen.findByText("No purchase orders yet");
-    expect(screen.getByText(/imported from Ramp \(Lightspeed's purchasing\) and InvenTree, or when someone makes one with/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /New request/ })).toHaveProperty("disabled", false);
+    expect(screen.getByText("Orders from Ramp and InvenTree appear here automatically.")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Pipeline" })).toBeNull();
+    // One New request, and no search or status filter that could only match nothing (R1 #37, R5 F40).
+    const buttons = screen.getAllByRole("button", { name: /New request/ });
+    expect(buttons).toHaveLength(1);
+    expect(screen.queryByRole("searchbox", { name: "Search requests" })).toBeNull();
+    expect(screen.queryByLabelText("Status filter")).toBeNull();
+    fireEvent.click(buttons[0]);
+    expect(p.setParams).toHaveBeenCalledWith({ new: "1", selected: "" });
   });
 
   it("a server without a procurement area says so and offers no New request", async () => {
     fake.mirrorValue = { seq: 2, entities: { people: [] } };
     render(<OrdersPage {...props()} />);
-    await screen.findByText("Purchase orders aren't on this server yet");
-    expect(screen.getByRole("button", { name: /New request/ })).toHaveProperty("disabled", true);
+    await screen.findByText("Purchase orders aren't available on this server yet");
+    expect(screen.queryByText(/Omegastar at/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /New request/ })).toBeNull();
   });
 
-  it("filters by status and search", async () => {
-    await mount();
+  it("filters by status and search; both live in the tab params", async () => {
+    const setParams = await mountHost();
     fireEvent.click(screen.getByRole("group", { name: "Pipeline" }).querySelector('[data-stage="ordered"]') as HTMLElement);
     expect(bodyRows()).toHaveLength(2);
+    expect(setParams).toHaveBeenLastCalledWith({ status: "ordered" });
     fireEvent.change(screen.getByLabelText("Status filter"), { target: { value: "requested" } });
     expect(bodyRows()).toHaveLength(1);
     fireEvent.change(screen.getByLabelText("Status filter"), { target: { value: "all" } });
     fireEvent.change(screen.getByLabelText("Search requests"), { target: { value: "zzzz-nothing" } });
     expect(screen.getByText("No requests match")).toBeTruthy();
+    expect(setParams).toHaveBeenLastCalledWith({ q: "zzzz-nothing" });
   });
 
-  it("detail: lines, history from the audit chain, and an imported order is read-only", async () => {
-    const p = await mount();
-    fireEvent.click(bodyRows()[0]);
+  it("a selection the filter hides says so and offers to show it", async () => {
+    await mountHost({ selected: "po-3", status: "ordered" });
+    expect(bodyRows()).toHaveLength(2);
+    expect(screen.getByText(/is hidden by the status filter/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show anyway" }));
+    expect(bodyRows()).toHaveLength(3);
+  });
+
+  it("detail: actions up top, inferred status steps, receipt, and an imported order is read-only", async () => {
+    const setParams = await mountHost();
+    fireEvent.click(within(bodyRows()[0]).getByRole("button", { name: "Local request" }));
     const panel = screen.getByRole("complementary", { name: "Request detail" });
     expect(within(panel).getByTestId("po-total").textContent).toBe("$40.00");
-    await waitFor(() => expect(within(panel).getByText("Oct 10, 2026", { exact: false })).toBeTruthy());
-    expect(fake.calls.some((c) => c.path === "/purchase-orders/po-3/history")).toBe(true);
-    expect(within(panel).getByRole("button", { name: "Advance to Approved" })).toBeTruthy();
-    expect(p.setParams).toHaveBeenCalledWith({ selected: "po-3" });
-    fireEvent.click(bodyRows()[1]);
+    await waitFor(() => expect(fake.calls.some((c) => c.path === "/purchase-orders/po-3/history")).toBe(true));
+    // the actions sit in the header, as verbs
+    const head = panel.querySelector(".po-dhead") as HTMLElement;
+    expect(within(head).getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(within(head).getByRole("button", { name: "Reject…" })).toBeTruthy();
+    expect(setParams).toHaveBeenCalledWith(expect.objectContaining({ selected: "po-3" }));
+    // the part links to its page
+    expect(within(panel).getByRole("button", { name: "P3-LENS-01" })).toBeTruthy();
+
+    fireEvent.click(within(bodyRows()[1]).getByRole("button", { name: "Imported order" }));
     const imported = screen.getByRole("complementary", { name: "Request detail" });
-    expect(within(imported).getByRole("link", { name: /Ramp/ }).getAttribute("href")).toBe("https://app.ramp.test/po/rpo-2");
-    expect(within(imported).queryByRole("button", { name: /Advance/ })).toBeNull();
-    expect(within(imported).getByText(/Imported from Ramp/)).toBeTruthy();
+    expect(within(imported).getByRole("link", { name: /Open in Ramp/ }).getAttribute("href")).toBe("https://app.ramp.test/po/rpo-2");
+    expect(within(imported).queryByRole("button", { name: /Approve|Mark/ })).toBeNull();
+    expect(within(imported).getByText(/Managed in Ramp/)).toBeTruthy();
+    // imported straight into Ordered: Requested and Approved are done, Ordered is now
+    const steps = imported.querySelector(".po-tl")!;
+    const items = [...steps.querySelectorAll("li")];
+    expect(items.map((li) => li.className)).toEqual(["done", "done", "now", "todo", "todo"]);
+    expect(items[2].textContent).toMatch(/Ordered.*Now.*Imported as Ordered/);
+    // nothing has arrived: the receipt says so (no received quantities recorded by Ramp)
+    expect(within(imported).getByLabelText("Received").textContent).toContain("doesn't say");
     fireEvent.keyDown(imported, { key: "Escape" });
     expect(screen.queryByRole("complementary", { name: "Request detail" })).toBeNull();
   });
 
-  it("advancing writes the status to Omegastar, optimistically", async () => {
+  it("a received quantity shows on the row, in the panel and per line", async () => {
+    fake.mirrorValue = procurementMirror();
+    const lines = fake.mirrorValue.entities.purchase_order_lines as { id: string; received_qty: number | null; qty: number | null }[];
+    lines.find((l) => l.id === "l-2")!.received_qty = 3;
+    await mountHost({ selected: "po-2" });
+    expect(bodyRows()[1].textContent).toContain("3 of 5 received");
+    const panel = screen.getByRole("complementary", { name: "Request detail" });
+    expect(within(panel).getByLabelText("Received").textContent).toBe("3 of 5 received · 2 still to come");
+    expect(panel.querySelector(".po-lcard")!.textContent).toMatch(/Ordered 5.*Received 3.*Open 2/);
+  });
+
+  it("links the lots received against the order to Inbound", async () => {
+    fake.mirrorValue = procurementMirror();
+    (fake.mirrorValue.entities.purchase_orders as { id: string; netsuite_po_ref: string | null }[]).find((o) => o.id === "po-2")!.netsuite_po_ref = "NS-77";
+    fake.mirrorValue.entities.lots = [lot("lot-a", "NS-77"), lot("lot-b", "NS-77"), lot("lot-c", "NS-99")];
+    const open = vi.fn();
+    await mountHost({ selected: "po-2" }, open);
+    const panel = screen.getByRole("complementary", { name: "Request detail" });
+    expect(within(panel).getByText(/lots received against this order/).textContent).toContain("2");
+    fireEvent.click(within(panel).getByRole("button", { name: /Open in Inbound/ }));
+    expect(open).toHaveBeenCalledWith({ kind: "procurement.inbound", params: { sel: "po:NS-77" } });
+  });
+
+  it("approving writes the status to Omegastar, optimistically", async () => {
     let answer: (v: unknown) => void = () => {};
     fake.onWrite = () => new Promise((r) => (answer = r));
-    await mount();
-    fireEvent.click(bodyRows()[0]);
+    await mountHost({ selected: "po-3" });
     const panel = screen.getByRole("complementary", { name: "Request detail" });
-    fireEvent.click(within(panel).getByRole("button", { name: "Advance to Approved" }));
-    await waitFor(() => expect(within(panel).getByRole("button", { name: "Advance to Ordered" })).toBeTruthy());
+    fireEvent.click(within(panel).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Mark ordered" })).toBeTruthy());
     expect(fake.calls.filter((c) => c.method === "POST")).toEqual([
       expect.objectContaining({ path: "/purchase-orders/po-3/status", body: { status: "approved" }, opts: expect.objectContaining({ idempotencyKey: expect.any(String) }) }),
     ]);
     answer({ ...mirror.row("purchase_orders", "po-3"), status: "approved" });
   });
 
-  it("a failed status change rolls back and says why", async () => {
+  it("rejecting asks first, keeps the reason, and a failure rolls back and says why", async () => {
     fake.onWrite = () => Promise.reject({ status: 409, code: "conflict", message: "purchase order po-3 is closed" });
-    await mount();
-    fireEvent.click(bodyRows()[0]);
+    await mountHost({ selected: "po-3" });
     const panel = screen.getByRole("complementary", { name: "Request detail" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Reject…" }));
+    expect(fake.calls.filter((c) => c.method === "POST")).toEqual([]);
+    const ask = within(panel).getByRole("group", { name: "Reject request" });
+    expect(ask.textContent).toContain("Reject Local request?");
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    expect(within(panel).queryByRole("group", { name: "Reject request" })).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Reject…" }));
+    fireEvent.change(within(panel).getByLabelText(/Reason/), { target: { value: "Duplicate" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Reject" }));
-    await within(panel).findByRole("alert");
-    expect(within(panel).getByRole("alert").textContent).toContain("is closed");
+    const alert = await within(panel).findByRole("alert");
+    expect(alert.textContent).toContain("Couldn't reject it");
+    expect(alert.textContent).toContain("is closed");
+    expect(fake.calls.find((c) => c.method === "POST")).toMatchObject({ body: { status: "rejected", note: "Duplicate" } });
     expect(mirror.row("purchase_orders", "po-3")).toMatchObject({ status: "requested" });
   });
 
-  it("validates, then creates a request in Omegastar and selects it", async () => {
+  it("validates (a blank line is no error), then creates a request in Omegastar and selects it", async () => {
     fake.onWrite = (_m, _p, body) => ({ ...order((body as { id: string }).id), ...(body as object), po_number: "PO-000042-C", vendor_id: "v-1" });
-    await mount();
-    fireEvent.click(screen.getByRole("button", { name: /New request/ }));
-    const form = screen.getByRole("complementary", { name: "New request" });
-    expect([...form.querySelectorAll("datalist option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["Vendor One", "Vendor Two", "Pilot"]);
-    fireEvent.click(within(form).getByRole("button", { name: "Create request" }));
+    await mountHost({ new: "1" });
+    const form = screen.getByRole("complementary", { name: "New purchase request" });
+    expect([...form.querySelectorAll("datalist option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["Vendor One", "Vendor Two", "Pilot", "P3-LENS-01"]);
+    fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Spare lenses" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Submit request" }));
     expect(within(form).getByText("Vendor is required")).toBeTruthy();
+    expect(within(form).getByText("Add at least one line item")).toBeTruthy();
+    expect(within(form).queryByText(/Each line needs/)).toBeNull();
     expect(fake.calls.filter((c) => c.method === "POST")).toEqual([]);
 
     fireEvent.change(within(form).getByLabelText("Vendor"), { target: { value: "Vendor One" } });
-    fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Spare lenses" } });
     fireEvent.change(within(form).getByLabelText("Part no. 1"), { target: { value: "P3-LENS-01" } });
+    expect(within(form).getByLabelText("Description 1")).toHaveProperty("value", "Fresnel lens");
     fireEvent.change(within(form).getByLabelText("Qty 1"), { target: { value: "5" } });
     fireEvent.change(within(form).getByLabelText("Unit price 1"), { target: { value: "20" } });
     expect(within(form).getByTestId("po-form-total").textContent).toBe("$100.00");
-    fireEvent.click(within(form).getByRole("button", { name: "Create request" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Add line" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Submit request" }));
 
     const panel = await screen.findByRole("complementary", { name: "Request detail" });
     expect(within(panel).getByText("Spare lenses")).toBeTruthy();
     const post = fake.calls.find((c) => c.method === "POST")!;
     expect(post).toMatchObject({ path: "/purchase-orders", body: { title: "Spare lenses", vendor_name: "Vendor One", lines: [{ sku: "P3-LENS-01", qty: 5, unit_price: 20 }] } });
+    expect((post.body as { lines: unknown[] }).lines).toHaveLength(1);
     expect(bodyRows()).toHaveLength(4);
   });
 
-  it("each part line shows InvenTree's on hand, supplier and a link; read-only and lazy", async () => {
+  it("a BOM shortage opens a prefilled request", async () => {
+    await mountHost({ new: "1", part: "P3-LENS-01", qty: "24", desc: "Fresnel lens", title: "Fresnel lens for P3-ASSY" });
+    const form = screen.getByRole("complementary", { name: "New purchase request" });
+    expect(within(form).getByLabelText("Part no. 1")).toHaveProperty("value", "P3-LENS-01");
+    expect(within(form).getByLabelText("Qty 1")).toHaveProperty("value", "24");
+    expect(within(form).getByLabelText("Title")).toHaveProperty("value", "Fresnel lens for P3-ASSY");
+  });
+
+  it("each part line shows the warehouse's stock, supplier and a link; read-only and lazy", async () => {
     fake.onQuery = (path, q) =>
       path === "/integrations/inventree/parts"
         ? { items: [{ id: 3, ipn: String(q?.q ?? ""), units: "ea", in_stock: 12, url: "https://inventree.test/part/3/", suppliers: [{ supplier: "Acme", sku: "A-1", mpn: "M-1" }] }] }
         : path.endsWith("/history")
           ? []
           : null;
-    await mount();
+    await mountHost();
     expect(fake.calls.filter((c) => c.path === "/integrations/inventree/parts")).toEqual([]);
     fireEvent.click(bodyRows()[0]);
     const panel = screen.getByRole("complementary", { name: "Request detail" });
-    const lines = await within(panel).findAllByLabelText(/^InvenTree \(warehouse\) for /);
-    expect(lines).toHaveLength(1);
-    await waitFor(() => expect(lines[0].textContent).toContain("12"));
-    expect(within(lines[0]).getByRole("link", { name: /Open in InvenTree/ }).getAttribute("href")).toBe("https://inventree.test/part/3/");
+    const line = await within(panel).findByLabelText("Warehouse stock for P3-LENS-01");
+    await waitFor(() => expect(line.textContent).toContain("Warehouse stock: 12 on hand"));
+    expect(line.textContent).not.toMatch(/InvenTree \(warehouse\)/);
+    expect(within(line).getByRole("link", { name: /Open in InvenTree/ }).getAttribute("href")).toBe("https://inventree.test/part/3/");
     expect(fake.calls.every((c) => c.method === "GET" || c.method === "SYNC")).toBe(true);
   });
 });
 
+const lot = (id: string, po: string) => ({
+  id,
+  lot_code: id.toUpperCase(),
+  part_id: "p-lens",
+  part_revision_id: null,
+  supplier: null,
+  supplier_lot: null,
+  qty_received: 1,
+  received_at: "2026-10-11T12:00:00Z",
+  netsuite_po_ref: po,
+  status: "received",
+  attrs: {},
+  created_at: "2026-10-11T12:00:00Z",
+  updated_at: "2026-10-11T12:00:00Z",
+  person_id: null,
+  agent_id: null,
+});

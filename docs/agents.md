@@ -28,7 +28,7 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 |---|---|---|
 | Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (every session op but the hidden `space_delete` / `session_reconcile`: tabs, spaces, split, layout, and the bookmarks `omega_bookmark_add / _remove / _move / _open`, `omega_session_sweep`), `omega_open_page {kind \| app, space?}`, `omega_web_open {url, space?, title?, new?}` (a website in a web tab), `omega_easel_new {name?, space?}` and `omega_easel_rename {tab, name}` |
 | Settings | `omega-mcp` + `omega-core/settings.rs` | `omega_settings_get`, `omega_settings_set`, `omega_secret_set`, `omega_secret_status` |
-| Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand); `omega_open_link` (an omegastar:// or /c/ link, as a click) and `omega_connection_test` (Settings › Connections › Test), shell ops in `shell/settings/uiBridge.tsx` |
+| Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand); `omega_open_link` (any of our links, as a click: omegastar://open|page|canvas, or the server's /e/, /app/p/ and /c/ links) and `omega_connection_test` (Settings › Connections › Test), shell ops in `shell/settings/uiBridge.tsx` |
 | Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`; Omegastar's canvases `canvas_list` … `canvas_upload`; records `record_*`; Tuesday `tuesday_*`; web tabs `web_info`, `web_navigate`; embeds `embed_info`, `embed_navigate`). Every page kind has some |
 | Jev | `omega-agent` | `jev_run`, `jev_step`, `jev_observe`, `jev_extract` (only while Settings › Jev is on) |
 | Driver | `omega-mcp` | `omega_driver_status` (who's driving, recent steps) |
@@ -434,7 +434,7 @@ agent.
 | Session | Split two tabs, tabs down the side or across the top, hide the sidebar | `omega_split_set`, `omega_layout_set` | covered |
 | Session | Bookmarks: add, remove, reorder, open (one tab per bookmark) | `omega_bookmark_add`, `omega_bookmark_remove`, `omega_bookmark_move`, `omega_bookmark_open` | covered |
 | Session | The Today archive (Archive Today after: 12h/24h/48h/7d/never) | `omega_session_sweep`, `omega_settings_set` | covered |
-| Session | Open one of our links (omegastar://open, canvas, canvas join; the server's /c/ links) | `omega_open_link` | covered |
+| Session | Open one of our links (omegastar://open, page, canvas, canvas join; the server's /e/, /app/e/, /app/p/ and /c/ links) | `omega_open_link` | covered |
 | Web tabs | Open a website in a web tab (⌘T with a URL or a search) | `omega_web_open` | covered |
 | Web tabs | Read and drive the site (snapshot, text, click, type, keys, scroll, select, screenshot, wait) and Jev | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for` | covered |
 | Web tabs | Toolbar: back, forward, reload, stop, go to an address; where the tab is | `web_navigate`, `web_info` | covered |
@@ -462,8 +462,8 @@ agent.
 | Pages | Tuesday writes: status/owner/due, comment, mark read, link, create, unlink | `tuesday_update`, `tuesday_comment`, `tuesday_mark_read`, `tuesday_link`, `tuesday_create_item`, `tuesday_unlink` | covered |
 | Pages | Embeds (emu.twin, emu.global, app): state, address, reload, home, pop out | `embed_info`, `embed_navigate` | covered (the framed site is another origin; drive it as a web tab (omega_web_open)) |
 | Pages | At a glance (exodyne.glance): lifecycle, workstream feeds, what needs someone | `glance_summary` | covered |
-| Pages | ChangeWatch (changewatch): every change across Omegastar, live, filtered (op, record, actor, people vs sims, scenario, search) | `changewatch_list` | covered |
-| Pages | Journey (mfg.journey): one P3 from parts to operating; open it on a serial | `journey_get`, `journey_open` | covered |
+| Pages | ChangeWatch (changewatch): every change across Omegastar as a sentence, live, filtered (record kind, who: people vs agents and sims, simulation, hide simulations, search incl. a record id), older history from the server | `changewatch_list` | covered |
+| Pages | Journey (mfg.journey): one P3 from parts to operating; open it on a serial (the P3 list by stage: omegastar_query /journeys) | `journey_get`, `journey_open` | covered |
 | Pages | Unit (deploy.unit): one P3 in Omegastar and on its site EMS controller (read-only page) | `unit_get` | covered |
 | Pages | Scene review (exodyne.scenes): the evidence manifest | `scenes_evidence` | covered |
 | Pages | Site surveys (os.entity, exodyne.scenes): video/LiDAR metadata and modeled recorded vehicle use at capture-relative seconds; never live fleet status | `survey_evidence` (`site`, optional `seconds`) | covered |

@@ -226,17 +226,17 @@ describe("the diagram: bundled, by plane, with names", () => {
     const g = layout(rows, fls);
     expect(g.nodes.map((n) => n.id).sort()).toEqual(["blk", "c0", "c1", "sub"]);
     const c0 = g.nodes.find((n) => n.id === "c0")!;
-    expect([c0.inner, c0.expandable, c0.name]).toEqual([4, true, "Unit C0"]);
+    expect([c0.inner, c0.expandable, c0.name]).toEqual([4, true, "Spot 0"]);
     expect(g.edges.map((e) => e.id).sort()).toEqual(["blk|c0|lv_power", "blk|c1|lv_power", "blk|sub|mv_power"]);
     const open = layout(rows, fls, new Set(["c0"]));
     expect(open.nodes.map((n) => n.name).sort()).toEqual([
-      "Block B00",
+      "Block 0",
+      "Spot 0",
+      "Spot 0 · Hive 1",
+      "Spot 0 · Hive 2",
+      "Spot 0 · PCU",
+      "Spot 1",
       "Substation",
-      "Unit C0",
-      "Unit C0 · Hive 1",
-      "Unit C0 · Hive 2",
-      "Unit C0 · PCU",
-      "Unit C1",
     ]);
     // c0 → h1 carries two classes: two curves, a few pixels apart
     const toH1 = open.edges.filter((e) => e.from === "c0" && e.to === "h1");
@@ -287,6 +287,17 @@ describe("the diagram: bundled, by plane, with names", () => {
     }
   });
 
+  it("with every plane drawn, the site controller and ground grid share the switch's column (no line behind a node)", async () => {
+    const d = await loadWiring(await site(BENCH), fakeCall);
+    const g = layout(toRows(d), d.fls);
+    const net = g.nodes.filter((n) => ["net_switch", "ground_grid", "site_controller"].includes(n.kind));
+    if (net.some((n) => n.kind === "net_switch") && net.some((n) => n.kind !== "net_switch")) {
+      expect(new Set(net.map((n) => n.x)).size).toBe(1);
+      expect(g.columns.map((c) => c.label)).toContain(net.some((n) => n.kind === "ground_grid") ? "Network & ground" : "Network");
+    }
+    expect(g.columns.map((c) => c.id)).not.toContain("ground");
+  });
+
   it("knows the kinds the producers write, and the shared code prefix", () => {
     expect(["grid_poi", "block", "net_switch", "p3_slot", "hive", "ground_grid"].map(tierOf)).toEqual(["grid", "dist", "net", "unit", "part", "ground"]);
     expect(tierOf("something_new")).toBe("unit");
@@ -318,7 +329,7 @@ describe("the page's words", () => {
     const rows = toRows(await loadWiring(await site(MIDEAST), fakeCall));
     const groups = groupRuns(rows);
     expect(groups[0].label).toBe("Site-wide");
-    expect(groups.slice(1).map((g) => g.label)).toEqual(["Unit C0", "Unit C1", "Unit C4", "Unit C5", "Unit C6", "Unit C7"]);
+    expect(groups.slice(1).map((g) => g.label)).toEqual(["Spot 0", "Spot 1", "Spot 4", "Spot 5", "Spot 6", "Spot 7"]);
     expect(groups.reduce((n, g) => n + g.rows.length, 0)).toBe(rows.length);
     expect(groups[1].classes.map((c) => c.cls)).toEqual(["control", "lv_power"]);
     expect(exceptions(rows[0])).toEqual([]);

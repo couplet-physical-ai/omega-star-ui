@@ -47,19 +47,19 @@ export interface StepInfo {
 
 export const STEPS: StepInfo[] = [
   { id: "parse", title: "Parse", verb: "parse", where: "This machine", blurb: "Read the code offline: hardware version, build date, serial." },
-  { id: "resolve", title: "Resolve in Omegastar", verb: "resolve", where: "Omegastar", blurb: "Look up the unit's provisioning: site, slot, OPC UA endpoint, contract." },
+  { id: "resolve", title: "Resolve in Omega Star", verb: "resolve", where: "Omegastar", blurb: "Look up the unit's provisioning: site, slot, OPC UA endpoint, contract." },
   { id: "locate", title: "Locate", verb: "locate", where: "This machine", blurb: "Where the scan happens: location services, else the default position." },
   { id: "scan", title: "Record scan", verb: "record scan", where: "Omegastar", blurb: "Record the scan and open the P3-QR commissioning checklist." },
   { id: "enroll", title: "Enroll in site EMS", verb: "enroll", where: "Site EMS", blurb: "Create or update the P3 system on the site controller." },
   { id: "link", title: "Link back", verb: "link back", where: "Omegastar", blurb: "Link the EMS ids and tick EMS-ENROLL and EMS-ONLINE." },
-  { id: "done", title: "Done", verb: "done", where: "This machine", blurb: "The unit is in Omegastar and on the site EMS." },
+  { id: "done", title: "Done", verb: "done", where: "This machine", blurb: "The unit is in Omega Star and on the site EMS." },
 ];
 export const STEP_IDS = STEPS.map((s) => s.id);
 export const stepInfo = (id: StepId) => STEPS.find((s) => s.id === id)!;
 
 /** In a browser the site relay enrolls the unit (the page can't reach the site EMS); these steps then read Omegastar. */
 const RELAY_STEPS: Partial<Record<StepId, Pick<StepInfo, "where" | "blurb">>> = {
-  enroll: { where: "Site relay", blurb: "The site relay enrolls the unit on the site controller; this page waits for Omegastar to record it." },
+  enroll: { where: "Site relay", blurb: "The site relay enrolls the unit on the site controller; this page waits for Omega Star to record it." },
   link: { where: "Omegastar", blurb: "Read back the EMS ids and the checklist: EMS-ENROLL and EMS-ONLINE." },
 };
 /** The steps as a run shows them: relayed runs wait on Omegastar for the site EMS. */
@@ -290,16 +290,16 @@ class Flow {
  * Name the common ones (the code shows on the error) and say what to change, and where.
  */
 const SITE_ERRORS: [RegExp, string, string][] = [
-  [/^system id .*(already|config\.json)/, "system_id_taken", "Give the provisioning another EMS system id in Omegastar, then Retry."],
+  [/^system id .*(already|config\.json)/, "system_id_taken", "Give the provisioning another EMS system id in Omega Star, then Retry."],
   [
     /is already (enrolled for serial|attached as system)/,
     "endpoint_taken",
-    "Two units can't share an OPC UA endpoint. Fix this unit's host or port in Omegastar, or unenroll the other unit on the site, then Retry.",
+    "Two units can't share an OPC UA endpoint. Fix this unit's host or port in Omega Star, or unenroll the other unit on the site, then Retry.",
   ],
-  [/^wrong site/i, "wrong_site", "This unit is provisioned for another site. Point Settings › Connections at that site's EMS, or move the provisioning in Omegastar."],
+  [/^wrong site/i, "wrong_site", "This unit is provisioned for another site. Point Settings › Connections at that site's EMS, or move the provisioning in Omega Star."],
   [/plc_contract_version .* is not supported/, "unsupported_contract", "Set the provisioning's PLC contract to one this site supports, or update the site controller, then Retry."],
-  [/outside every configured site network/, "outside_site_network", "Change the unit's host in Omegastar to an address on the site network, then Retry."],
-  [/is enrolled as system .*unenroll it/, "enrolled_as_other", "The unit is on the site under another system id. Make Omegastar's EMS system id match, or unenroll it on the site, then Retry."],
+  [/outside every configured site network/, "outside_site_network", "Change the unit's host in Omega Star to an address on the site network, then Retry."],
+  [/is enrolled as system .*unenroll it/, "enrolled_as_other", "The unit is on the site under another system id. Make Omega Star's EMS system id match, or unenroll it on the site, then Retry."],
   [/system management unavailable/i, "ems_unavailable", "The site EMS is starting or its database is off. Wait a minute, then Retry."],
 ];
 const GENERIC = new Set(["conflict", "unprocessable", "server_error", "http_error", "error"]);
@@ -391,9 +391,9 @@ const STEP_RUN: Record<StepId, (f: Flow) => Promise<StepOut>> = {
     const doc = readProvisioningDoc(raw);
     const warnings = [...doc.warnings];
     if (f.run.serial && doc.unit.serial_no && doc.unit.serial_no !== f.run.serial)
-      warnings.push(`Omegastar answered for ${doc.unit.serial_no}, the label says ${f.run.serial}.`);
+      warnings.push(`Omega Star answered for ${doc.unit.serial_no}, the label says ${f.run.serial}.`);
     if (f.run.hw && doc.unit.hw_version && doc.unit.hw_version !== f.run.hw)
-      warnings.push(`The label says hardware ${f.run.hw}; Omegastar has ${doc.unit.hw_version}.`);
+      warnings.push(`The label says hardware ${f.run.hw}; Omega Star has ${doc.unit.hw_version}.`);
     f.set((r) => ({ ...r, resolved: doc }));
     const d = doc.deployment, p = doc.provisioning;
     return {
@@ -475,15 +475,15 @@ const STEP_RUN: Record<StepId, (f: Flow) => Promise<StepOut>> = {
         throw fail(
           "wrong_site",
           `This unit belongs to ${want}; the site EMS in Settings is ${caps.ems_site_id}.`,
-          `Point Settings › Connections › Site EMS at ${want}'s EMS, or fix the unit's site in Omegastar.`,
+          `Point Settings › Connections › Site EMS at ${want}'s EMS, or fix the unit's site in Omega Star.`,
         );
       if (caps.protocols.length && !caps.protocols.includes(p.protocol))
-        throw fail("unsupported_protocol", `The site EMS doesn't speak ${p.protocol} (it has ${caps.protocols.join(", ")}).`, "Fix the provisioning's protocol in Omegastar.");
+        throw fail("unsupported_protocol", `The site EMS doesn't speak ${p.protocol} (it has ${caps.protocols.join(", ")}).`, "Fix the provisioning's protocol in Omega Star.");
       if (caps.plc_contract_versions.length && p.plc_contract_version && !caps.plc_contract_versions.includes(p.plc_contract_version))
         throw fail(
           "unsupported_contract",
           `The site EMS doesn't support PLC contract ${p.plc_contract_version} (it has ${caps.plc_contract_versions.join(", ")}).`,
-          "Update the site controller, or fix the contract version in Omegastar.",
+          "Update the site controller, or fix the contract version in Omega Star.",
         );
     }
     const raw = await f.call("enroll", "site-ems", "POST", "/api/v1/enrollments", doc);
@@ -628,7 +628,7 @@ async function awaitRelay(f: Flow, doc: ProvisioningDoc, wait: OnlineWait): Prom
     throw fail(
       "relay_pending",
       `The site relay hasn't enrolled ${serial} after ${fmtMs(performance.now() - t0)}`,
-      "The scan is recorded in Omegastar and the relay picks it up when it next runs. Retry from Enroll to keep waiting.",
+      "The scan is recorded in Omega Star and the relay picks it up when it next runs. Retry from Enroll to keep waiting.",
     );
   f.set((r) => ({ ...r, result: result! }));
   f.log("enroll", result.connected ? "ok" : "warn", `${serial} enrolled by the site relay as ${result.ems_system_id ?? "—"}${result.connected ? ", online" : ", not online yet"}`);

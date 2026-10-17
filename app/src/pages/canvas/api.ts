@@ -2,6 +2,7 @@
 // (omega/connect.ts → omegastar_request) so the sign-in's key stays in the keychain.
 
 import { request, type Method } from "../../omega/connect";
+import { errorText } from "../../ui/human";
 
 export interface UserRef {
   id: string;
@@ -175,9 +176,52 @@ export function splitCanvases(items: CanvasInfo[]): { mine: CanvasInfo[]; shared
   return { mine: items.filter((c) => c.role === "owner"), shared: items.filter((c) => c.role !== "owner") };
 }
 
-/** What a failed call says to a person: the message, then the server's hint. */
-export function failure(e: unknown): string {
-  const err = e as { message?: string; hint?: string } | null;
-  const msg = err?.message || String(e);
-  return err?.hint ? `${msg}. ${err.hint}` : msg;
+/** A failed call in words: a headline, what to do, and the raw answer for Details. */
+export interface CanvasProblem {
+  title: string;
+  line: string;
+  details: string;
+  /** What the problem calls for: try again, sign in, or nothing to do here. */
+  action: "retry" | "sign-in" | null;
+}
+
+/**
+ * What a failed canvas call says to a person. Never the server's `hint` (it is written for agents:
+ * "Resolve the identifier with GET /api/v1/resolve?q= first"); the raw message goes in `details`.
+ * `what` names the thing ("This canvas", "This link").
+ */
+export function canvasError(e: unknown, what = "This canvas"): CanvasProblem {
+  const err = (e && typeof e === "object" ? e : { message: String(e ?? "") }) as { status?: number; code?: string; message?: string };
+  const status = Number(err.status) || 0;
+  const code = String(err.code ?? "").toLowerCase();
+  const msg = String(err.message ?? "");
+  const details = [status || "", code && code !== "error" ? code : "", msg].filter(Boolean).join(" · ");
+  const say = (title: string, line: string, action: CanvasProblem["action"] = null): CanvasProblem => ({ title, line, details, action });
+  if (code === "canvas_sso_required" || status === 401) return say("Sign in to Omega Star to open shared canvases.", "Use your Exowatt account.", "sign-in");
+  if (code === "canvas_owner_only") return say("Only the canvas's owner can do that.", "Ask them to do it for you.");
+  if (code === "canvas_agent_scope") return say("Agents can only read and draw on canvases.", "Do this yourself in Omega Star.");
+  if (code === "invitee_not_signed_in") return say("They haven't signed in to Omega Star yet.", "Ask them to sign in once, then invite them again.");
+  if (code === "link_not_found") return say("This link doesn't work any more.", "It was turned off or copied wrong. Ask someone on the canvas for a new link.");
+  if (code === "rate_limited" || status === 429) return say("Too many at once.", "Wait a few seconds, then try again.", "retry");
+  if (status === 404 || code === "not_found") return say(`${what} was deleted, or you were removed from it.`, "Ask its owner to invite you again.");
+  if (status === 403) return say(`You don't have access to ${what.charAt(0).toLowerCase()}${what.slice(1)}.`, "Ask its owner to invite you.");
+  if (status === 400 || status === 422) return say("That didn't work.", msg ? `${msg.charAt(0).toUpperCase()}${msg.slice(1)}.`.replace(/\.\.$/, ".") : "Check it and try again.");
+  const w = errorText(e);
+  // Our own refusals ("That board is empty: there is nothing to move.") are already sentences.
+  if (w.kind === "unknown" && !status && e instanceof Error && /^[A-Z].*[.!?]$/.test(msg)) return say(msg, "");
+  return say(w.title, w.fix, w.action === "retry" || w.action === "wait" ? "retry" : w.action === "sign-in" ? "sign-in" : null);
+}
+
+/** What a failed call says to a person, in one line (toasts, inline errors). Never the agent hint. */
+export function failure(e: unknown, what?: string): string {
+  const p = canvasError(e, what);
+  return `${p.title} ${p.line}`.trim();
+}
+
+/** What a failed call says to an agent (page tools): the server's message, then its hint. */
+export function agentFailure(e: unknown): string {
+  const o = (e && typeof e === "object" ? e : {}) as { message?: unknown; hint?: unknown };
+  const msg = typeof o.message === "string" && o.message ? o.message : e instanceof Error ? e.message : String(e);
+  const hint = typeof o.hint === "string" && o.hint.trim() ? o.hint.trim() : "";
+  return hint ? `${msg.replace(/\.$/, "")}. ${hint}` : msg;
 }

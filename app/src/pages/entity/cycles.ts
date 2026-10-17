@@ -122,15 +122,22 @@ export function groupCycles(items: readonly HistoryItem[], live: Live): Timeline
   return out;
 }
 
-/** "34 earlier commissioning cycles (soak)"; `more` when the run may go on in an unloaded page. */
+/** "34 earlier commissioning runs (soak test)"; `more` when the run may go on in an unloaded page. */
 export function groupLabel(g: CycleGroup, more = false): string {
-  const [n, what] = g.cycles ? [g.cycles, "commissioning cycle"] : g.provisionings ? [g.provisionings, "QR provisioning"] : [g.items.length, "commissioning event"];
+  const [n, what] = g.cycles ? [g.cycles, "commissioning run"] : g.provisionings ? [g.provisionings, "QR label cycle"] : [g.items.length, "commissioning event"];
   const plural = n === 1 && !more ? "" : "s";
-  return `${n}${more ? "+" : ""} earlier ${what}${plural}${g.soak ? " (soak)" : ""}`;
+  return `${n}${more ? "+" : ""} earlier ${what}${plural}${g.soak ? " (soak test)" : ""}`;
+}
+
+/** Whether every commissioning that finished in the run passed (null: none finished in it). */
+export function groupPassed(g: CycleGroup): boolean | null {
+  const done = g.items.filter((h) => h.kind === "commissioning_completed");
+  if (!done.length) return null;
+  return done.every((h) => h.ref.code !== "failed");
 }
 
 const dayFmt: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
-const timeFmt: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+const timeFmt: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 
 /** "Oct 15 08:12–12:31", or "Oct 14 22:10 – Oct 15 01:05" across days. */
 export function spanText(oldest: string, newest: string): string {
@@ -139,8 +146,8 @@ export function spanText(oldest: string, newest: string): string {
   const timeZone = displayZone();
   const ymd = (d: Date) => d.toLocaleDateString("en-CA", { timeZone });
   const thisYear = ymd(new Date()).slice(0, 4);
-  const day = (d: Date) => d.toLocaleDateString([], { ...dayFmt, timeZone, year: ymd(d).startsWith(thisYear) ? undefined : "numeric" });
-  const time = (d: Date) => d.toLocaleTimeString([], { ...timeFmt, timeZone });
+  const day = (d: Date) => d.toLocaleDateString("en-US", { ...dayFmt, timeZone, year: ymd(d).startsWith(thisYear) ? undefined : "numeric" });
+  const time = (d: Date) => d.toLocaleTimeString("en-US", { ...timeFmt, timeZone });
   return ymd(a) === ymd(b) ? `${day(a)} ${time(a)}–${time(b)}` : `${day(a)} ${time(a)} – ${day(b)} ${time(b)}`;
 }
 

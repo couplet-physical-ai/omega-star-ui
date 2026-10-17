@@ -3,6 +3,8 @@
 // and is the reference the Rust side is checked against (tests/fixtures).
 
 import type { Bookmark, Catalog, CatalogBookmark, OpArgs, PageRef, Session, Space, Tab } from "./types";
+import pagesJson from "../../../catalog/pages.json";
+import { WEB_HIDDEN_KINDS } from "./platform";
 
 export const CLOSED_LIMIT = 25;
 
@@ -50,6 +52,18 @@ export function hostOf(url: string): string {
   return host.startsWith("www.") ? host.slice(4) : host;
 }
 
+/**
+ * A kind a tab may show: this build's catalog, or a page Omega Star has that this build leaves out (the web
+ * app's desktop-only pages). Those tabs open and say so ("Open in the desktop app"), never an error toast.
+ */
+export function knownKind(catalog: Catalog, kind: string): boolean {
+  return catalog.pages.some((p) => p.kind === kind) || WEB_HIDDEN_KINDS.has(kind);
+}
+
+/** A desktop-only page's own title, from the whole catalog (this build's may not list it). */
+const fullTitle = (kind: string) =>
+  WEB_HIDDEN_KINDS.has(kind) ? (pagesJson.pages as { kind: string; title: string }[]).find((p) => p.kind === kind)?.title : undefined;
+
 function titleFor(catalog: Catalog, kind: string, params?: Record<string, string>): string {
   if (kind === "app" && params?.app) {
     const app = catalog.apps.find((a) => a.id === params.app);
@@ -59,7 +73,7 @@ function titleFor(catalog: Catalog, kind: string, params?: Record<string, string
     const host = hostOf(params.url);
     if (host) return host;
   }
-  return catalog.pages.find((p) => p.kind === kind)?.title ?? kind;
+  return catalog.pages.find((p) => p.kind === kind)?.title ?? fullTitle(kind) ?? kind;
 }
 
 function makeTab(catalog: Catalog, page: Tab["page"], parent: string | null, title?: string, bookmark?: string): Tab {
@@ -297,7 +311,7 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
     case "tab_open": {
       const args = a as OpArgs["tab_open"];
       // docs/architecture.md: page.kind is in catalog/pages.json (stored unknown kinds still load).
-      if (!catalog.pages.some((p) => p.kind === args.page.kind)) throw new OpError(`unknown page kind ${args.page.kind}`);
+      if (!knownKind(catalog, args.page.kind)) throw new OpError(`unknown page kind ${args.page.kind}`);
       const sp = space(s, args.space ?? s.activeSpace);
       const tab = makeTab(catalog, args.page, args.parent ?? null, args.title);
       s.tabsById[tab.id] = tab;
@@ -443,7 +457,7 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
 
     case "bookmark_add": {
       const args = a as OpArgs["bookmark_add"];
-      if (!catalog.pages.some((p) => p.kind === args.page.kind)) throw new OpError(`unknown page kind ${args.page.kind}`);
+      if (!knownKind(catalog, args.page.kind)) throw new OpError(`unknown page kind ${args.page.kind}`);
       const sp = space(s, args.space ?? s.activeSpace);
       const page: PageRef = { kind: args.page.kind, params: { ...(args.page.params ?? {}) } };
       const title = args.title?.trim() || titleFor(catalog, page.kind, page.params);

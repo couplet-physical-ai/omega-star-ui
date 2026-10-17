@@ -1,11 +1,12 @@
-// What Omegastar provides for model access (the gateway and Jev keys come with the Exowatt
-// sign-in): a read-only line, never the keys, and Check now. Settings › Intelligence and Jev.
+// Whether model access is ready (Exowatt provides it with your sign-in): a read-only line, never
+// the keys, and Check now. Settings › Intelligence and Jev.
 
 import { useEffect, useState } from "react";
 import { agentApi } from "../agent/api";
 import { keysLine } from "../agent/format";
 import { NO_KEYS, type KeysStatus } from "../agent/types";
 import { Callout } from "../agent/SettingsKit";
+import { humanError } from "../../ui/human";
 
 /** The status as Rust has it, kept current by the `intelligence` event. */
 export function useKeysStatus(): [KeysStatus, (k: KeysStatus) => void] {
@@ -32,7 +33,8 @@ export function ProvidedKeys({ label = "Keys" }: { label?: string }) {
     try {
       setK(await agentApi.intelligenceRefresh());
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const w = humanError(e);
+      setError(`${w.title}. ${w.line}`);
     } finally {
       setBusy(false);
     }
@@ -42,7 +44,7 @@ export function ProvidedKeys({ label = "Keys" }: { label?: string }) {
       <div className="row">
         <label>{label}</label>
         <span className="ag-set-provided" role="status">
-          {agentApi.isDesktop ? keysLine(k) : "Provided by Omegastar in the desktop app"}
+          {agentApi.isDesktop ? keysLine(k) : "Ready in the desktop app"}
         </span>
         {agentApi.isDesktop && (
           <button type="button" className="btn ghost" disabled={busy} onClick={() => void check()}>

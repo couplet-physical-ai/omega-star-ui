@@ -31,6 +31,8 @@ export const SOURCE_STATUSES = ["illustrative", "assumed", "derived", "measured"
 
 /** What a run with no cable part shows: the spec is the electrical design's to resolve, never guessed here. */
 export const SPEC_PENDING = "spec pending (electrical design)";
+/** The same, for people (the page); SPEC_PENDING stays the tools' word. */
+export const CABLE_PENDING = "Cable not chosen yet";
 
 // ---------- the server's shapes (src/areas/deploy/{connections,functional_locations,site_bom}.rs) ----------
 
@@ -151,13 +153,66 @@ export async function loadWiring(site: Site, call: Call = omegastarCall): Promis
   return { site, connections: conns.items, fls: fls.items, bom: bom.bom, bomError: bom.error, evidence, truncated };
 }
 
+/** The kit's cable parts (name, spec, class), read once per part; failures leave the part out (the row falls back to its number). */
+export async function loadKitParts(bom: SiteBom | null, call: Call, cache: Map<string, KitPartRow> = new Map()): Promise<KitPartRow[]> {
+  const ids = [...new Set((bom?.lines ?? []).filter((l) => l.source === "kit_bom_line" && l.part_id).map((l) => l.part_id!))];
+  const got = await Promise.all(
+    ids.map(async (id) => {
+      const hit = cache.get(id);
+      if (hit) return hit;
+      const r = await call("GET", `/api/v1/parts/${encodeURIComponent(id)}`).catch(() => null);
+      const b = (r?.body ?? null) as Partial<KitPartRow> | null;
+      if (!b || typeof b !== "object" || !b.id) return null;
+      const row: KitPartRow = { id: b.id, part_number: String(b.part_number ?? ""), name: String(b.name ?? ""), attrs: (b.attrs && typeof b.attrs === "object" ? b.attrs : {}) as Record<string, unknown> };
+      cache.set(id, row);
+      return row;
+    }),
+  );
+  return got.filter((p): p is KitPartRow => !!p);
+}
+
+export interface KitPartRow {
+  id: string;
+  part_number: string;
+  name: string;
+  attrs: Record<string, unknown>;
+}
+
+/** Per site: cable operation records (and how many are pulled) and the kit's cable metres, for the site switcher. */
+export async function loadSiteFacts(siteIds: readonly string[], call: Call): Promise<Map<string, { recorded: number; pulled: number; kitM: number | null }>> {
+  const out = new Map<string, { recorded: number; pulled: number; kitM: number | null }>();
+  for (const id of siteIds) out.set(id, { recorded: 0, pulled: 0, kitM: null });
+  const [conns, boms] = await Promise.all([
+    listPages<RawConnection>(call, "/api/v1/connections", {}, 5).catch(() => ({ items: [] as RawConnection[], truncated: false })),
+    Promise.all(
+      siteIds.map((id) =>
+        call("GET", `/api/v1/sites/${encodeURIComponent(id)}/bom`).then(
+          (r) => [id, r.body as SiteBom] as const,
+          () => [id, null] as const,
+        ),
+      ),
+    ),
+  ]);
+  for (const c of conns.items) {
+    const f = out.get(c.site_id);
+    if (!f || c.status === "removed") continue;
+    f.recorded += 1;
+    if (c.status !== "planned") f.pulled += 1;
+  }
+  for (const [id, bom] of boms) {
+    const kit = (bom?.lines ?? []).filter((l) => l.source === "kit_bom_line" && (l.uom ?? "m").toLowerCase() === "m");
+    if (kit.length) out.get(id)!.kitM = kit.reduce((s, l) => s + l.qty, 0);
+  }
+  return out;
+}
+
 // ---------- rows ----------
 
 export interface End {
   id: string;
   code: string;
   name: string;
-  /** What a person calls it: "Unit C1 · Hive 5", "AC combiner". */
+  /** What a person calls it: "Spot 1 · Hive 5", "AC combiner". */
   label: string;
   kind: string;
   port: string;
@@ -416,10 +471,17 @@ export function groupRuns(rows: ConnectionRow[]): RunGroup[] {
   return [...groups.values()].sort((a, b) => (a.code === null ? -1 : b.code === null ? 1 : a.code.localeCompare(b.code, undefined, { numeric: true })));
 }
 
-/** What a row says beyond the header: a resolved cable part, or a length that isn't illustrative. */
-export function exceptions(r: ConnectionRow): string[] {
+/** The length source most runs share: a row only mentions its own when it differs. */
+export function majoritySource(rows: readonly Pick<ConnectionRow, "sourceStatus">[]): string {
+  const n = new Map<string, number>();
+  for (const r of rows) n.set(r.sourceStatus, (n.get(r.sourceStatus) ?? 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "illustrative";
+}
+
+/** What a row says beyond the header: a resolved cable part, or a length whose source differs from the rest's. */
+export function exceptions(r: ConnectionRow, majority = "illustrative"): string[] {
   const out: string[] = [];
   if (r.partId) out.push(partLabel(r));
-  if (r.sourceStatus !== "illustrative") out.push(`${r.sourceStatus} length`);
+  if (r.sourceStatus !== majority) out.push(`${r.sourceStatus} length`);
   return out;
 }

@@ -1,29 +1,41 @@
-// Settings › Keyboard: the shell's shortcuts, plus every feature command that has keys.
+// Settings › Keyboard: the shell's shortcuts, plus every feature command that has keys, each in
+// the platform's own notation (⇧⌘T on macOS, Ctrl+Shift+T elsewhere; never mixed).
 
+import { keys as shortcut } from "../../ui/human";
 import { useExtensions } from "../extensions";
-import { modKey } from "../session";
 
-const SHORTCUTS: [string, string][] = [
-  [`${modKey}T`, "New tab (the one field)"],
-  [`${modKey}K`, "Jump to a tab, space or command"],
-  [`${modKey}W`, "Close tab"],
-  [`${modKey}⇧T`, "Reopen closed tab"],
-  [`${modKey}1 … ${modKey}9`, "Go to tab 1–8, or the last"],
-  ["Ctrl+Tab", "Next tab (⇧ for previous)"],
-  ["Ctrl+Alt+← / →", "Previous / next space"],
-  ["Ctrl+Alt+1 … 9", "Go to space"],
-  [`${modKey}D`, "Pin or unpin tab"],
-  [`${modKey}\\`, "Split with the previous tab, or close the split"],
-  [`${modKey}S`, "Hide or show the sidebar"],
-  [`${modKey}⇧S`, "Tabs down the side or across the top"],
-  [`${modKey},`, "Settings"],
+/** The shell's own shortcuts, as `keys()` combos. */
+export const SHELL_SHORTCUTS: [string, string][] = [
+  ["mod+t", "New tab"],
+  ["mod+k", "Jump to a tab, space or command"],
+  ["mod+w", "Close tab"],
+  ["mod+shift+t", "Reopen closed tab"],
+  ["mod+1|mod+9", "Go to tab 1–8 (9 = last)"],
+  ["ctrl+tab", "Next tab (add Shift for the previous)"],
+  ["ctrl+alt+left|ctrl+alt+right", "Previous / next space"],
+  ["ctrl+alt+1|ctrl+alt+9", "Go to space 1–9"],
+  ["mod+d", "Pin or unpin tab"],
+  ["mod+\\", "Split with the previous tab, or close the split"],
+  ["mod+s", "Hide or show the sidebar"],
+  ["mod+shift+s", "Tabs down the side or across the top"],
+  ["mod+,", "Settings"],
 ];
+
+/** "mod+1|mod+9" → "⌘1 … ⌘9"; "a|b" with arrows → "a / b". */
+export function comboText(combo: string, mac?: boolean): string {
+  const [a, b] = combo.split("|");
+  if (!b) return shortcut(a, mac);
+  return `${shortcut(a, mac)}${/\d$/.test(a) ? " … " : " / "}${shortcut(b, mac)}`;
+}
 
 export function KeyboardSection() {
   const ext = useExtensions();
-  const rows: [string, string][] = [...SHORTCUTS, ...ext.commands.filter((c) => c.keys).map((c): [string, string] => [c.keys!, c.title])];
+  const rows: [string, string][] = [
+    ...SHELL_SHORTCUTS.map(([k, what]): [string, string] => [comboText(k), what]),
+    ...ext.commands.filter((c) => c.keys).map((c): [string, string] => [c.keys!, c.title]),
+  ];
   return (
-    <table className="table">
+    <table className="table" aria-label="Keyboard shortcuts">
       <tbody>
         {rows.map(([k, what]) => (
           <tr key={k + what}>

@@ -48,7 +48,7 @@ describe("lifecycle rail", () => {
     const done = { status: "installed", openInstall: install, commissioning: cx("complete"), lotAt: "2026-09-01T00:00:00Z" };
     expect(states(done).slice(3)).toEqual(["deploy:done", "commission:done", "operate:todo*"]);
     const live = railOf({ ...base, ...done, operating: true, items: [h("ems_online", "2026-10-15T10:04:00Z", "EMS marks unit online")] });
-    expect(live[5]).toMatchObject({ state: "done", current: true, note: "EMS online", at: "2026-10-15T10:04:00Z" });
+    expect(live[5]).toMatchObject({ state: "done", current: true, note: "Online now", at: "2026-10-15T10:04:00Z" });
     expect(live[0]).toMatchObject({ state: "done", at: "2026-09-01T00:00:00Z" });
   });
 

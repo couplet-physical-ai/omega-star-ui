@@ -73,6 +73,7 @@
 @keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 @keyframes appear { to { opacity: 1; } }
 :root[data-reduce-motion="true"] .page-loading::before { animation: appear 0ms 150ms forwards; width: 100%; opacity: 0.4; }
+@media (prefers-reduced-motion: reduce) { .page-loading::before { animation: appear 0ms 150ms forwards; width: 100%; opacity: 0.4; } }
 
 /* Nothing open in this space: the design system's astral cloud (public/brand/whoosh-*.svg, Ember on
    dark, Light on light) under a soft fade of the page colour where the words sit, so stars never run
@@ -103,3 +104,26 @@
 .stage-empty .btn kbd { background: transparent; }
 .stage-empty .btn.primary kbd { border-color: color-mix(in srgb, #000 22%, transparent); color: color-mix(in srgb, #000 70%, transparent); }
 @keyframes fade { from { opacity: 0; } }
+
+/* Split pane titles: the distinguishing tail ("· P3 #0088") never cut. */
+.pane-title .pane-tt { display: block; overflow: hidden; text-overflow: ellipsis; }
+.pane-title .pane-tt.tt-split { display: flex; flex-direction: row; min-width: 0; }
+.divider:focus-visible { outline: none; }
+.divider:focus-visible::after { background: var(--accent); height: 48px; margin-top: -24px; width: 4px; }
+
+/* A page that can't show (removed, desktop-only) or that hit a problem: plain words, then actions. */
+.stage-problem h2 { margin: 0 0 6px; font-size: var(--fs-lg); }
+.stage-problem p { margin: 0 0 16px; max-width: 46ch; }
+.stage-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.stage-actions .btn { gap: 6px; }
+.stage-details { margin-top: 18px; color: var(--ink-3); font-size: var(--fs-sm); }
+.stage-details summary { cursor: default; }
+.stage-details p { margin: 6px 0 0; }
+.desktop-only-icon { display: block; margin: 0 auto 12px; color: var(--ink-2); }
+.desktop-only p { margin-left: auto; margin-right: auto; }
+
+/* The empty space: a few of its own bookmarks to start from, then Open a page. */
+.stage-empty h2 + .stage-picks, .stage-empty h2 + .btn { margin-top: 18px; }
+.stage-picks { display: flex; flex-direction: column; gap: 0; margin-bottom: 10px; }
+.stage-picks .btn { justify-content: flex-start; gap: 8px; }
+.desktop-only a.btn { text-decoration: none; }

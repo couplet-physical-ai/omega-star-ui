@@ -291,7 +291,7 @@ mod tests {
         assert_eq!(how, Loaded::Reconciled);
         assert_eq!(s.spaces.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), c.spaces.iter().map(|x| x.id.as_str()).collect::<Vec<_>>());
         // A rename made before the flag existed counts as the catalog's: the catalog name wins…
-        assert_eq!(s.spaces[0].name, "Procurement & Inventory");
+        assert_eq!(s.spaces[0].name, "Procurement");
         assert_eq!(s.spaces[1].name, "My manufacturing");
         let rnd = s.space("rnd").unwrap();
         assert_eq!(rnd.name, "R&D");

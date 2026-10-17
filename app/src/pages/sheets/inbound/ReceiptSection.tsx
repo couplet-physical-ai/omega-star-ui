@@ -1,10 +1,11 @@
-// "Received & scanned": GET /receipts/{lot_id}. The case's RFID EPC, who or what scanned it where, its moves
-// and where it is now (Omegastar), with InvenTree's part and batch beside it (live, read-only, never merged).
+// GET /receipts/{lot_id}: the case's RFID tag, who scanned it where, its moves, the units it went
+// into and where it is now, with InvenTree's part and batch beside it (live, read-only, never merged).
+// The lot panel tells it as one timeline (timeline.ts); this module reads it and shows InvenTree.
 
 import { ExternalLink } from "lucide-react";
 import { useQuery, type Json, type Lot } from "../../../omega/data";
-import type { PageRef } from "../../../omega/types";
-import { entityPage, fmtQty, relTime } from "../live/format";
+import { count, quantity } from "../../../ui/human";
+import { useWarehouse, type PartRef } from "../live/inventree";
 
 export interface Place {
   id: string;
@@ -69,147 +70,38 @@ export interface ReceiptDetail {
   on_hand: { location: Place; qty: number }[];
   inventree: InventreeSide;
 }
-type Open = (page: PageRef) => void;
 
 const TYPES = ["lots", "scans", "stock_moves", "stock_levels"];
 
-/** "dexi-5-sim for Ada" / "Ada": the agent that acted and the key's person. */
-export const whoText = (by: ReceiptWho) => [by.agent_name, by.person_name].filter(Boolean).join(" for ") || "—";
-const placeText = (p: Place | null) => (p ? `${p.code} · ${p.name}` : "—");
-const utcFmt = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-
-/** "Sep 1, 08:01:01 UTC": the absolute time every row shows (relative time is the hover title). */
-export const utc = (iso: string | null | undefined) => (iso && Number.isFinite(Date.parse(iso)) ? `${utcFmt.format(new Date(iso))} UTC` : "—");
-
-/** One line per scan, move and consume, oldest first: the case's way from the dock to where it is now. */
-export function receiptTimeline(r: ReceiptDetail) {
-  const scans = r.scans.map((s) => ({ id: s.id, at: s.occurred_at, what: `Scanned (${s.kind})`, where: placeText(s.location), by: s.device ?? whoText(s.by) }));
-  const moves = r.moves.map((m) => ({ id: m.id, at: m.occurred_at, what: m.kind === "receive" ? "Received" : `Moved (${m.kind})`, where: m.from ? `${m.from.code} → ${m.to?.code ?? "—"}` : placeText(m.to), by: whoText(m.by) }));
-  const used = (r.consumed_into ?? []).map((c) => ({ id: `c-${c.serial_id}-${c.occurred_at}`, at: c.occurred_at, what: "Consumed into", where: c.serial_no, by: c.by ? whoText(c.by) : "—" }));
-  return [...scans, ...moves, ...used].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-}
-
-export function ReceiptSection({ lot, open }: { lot: Lot; open: Open }) {
+/** The lot's receipt (none for a lot still expected). */
+export function useReceipt(lot: Lot) {
   const q = useQuery<ReceiptDetail>(lot.status === "expected" ? null : `/receipts/${lot.id}`, undefined, { maxAgeMs: 30_000, types: TYPES });
-  const r = q.data?.lot_id ? q.data : null;
-  if (!r) return q.loading && !q.data ? <p className="lt-none" aria-busy="true">Loading the receipt…</p> : null;
-  return (
-    <section className="lt-sec ord-receipt" aria-label="Received and scanned">
-      <div className="lt-sec-head">
-        <span className="eyebrow">Received &amp; scanned</span>
-        <span className="spacer" />
-        {r.classification && <span className="pill">{r.classification}</span>}
-      </div>
-      <ScanFacts r={r} open={open} />
-      <Timeline r={r} />
-      <InvenTreeSide it={r.inventree} lotCode={r.lot_code} />
-    </section>
-  );
+  return { receipt: q.data?.lot_id ? q.data : null, loading: q.loading && !q.data, error: q.error };
 }
 
-function SerialLink({ c, open }: { c: ConsumedInto; open: Open }) {
-  return (
-    <button type="button" className="lt-link mono" title="Open the unit" onClick={() => open(entityPage("serial", c.serial_id))}>
-      {c.serial_no}
-    </button>
-  );
-}
-
-/** Where the lot is: on hand somewhere, else the newest unit it was consumed into, else "Not on hand". */
-function NowAt({ r, open }: { r: ReceiptDetail; open: Open }) {
-  const into = r.consumed_into ?? [];
-  const last = into[into.length - 1];
-  if (r.here) return <dd>{`${placeText(r.here.location)} (${fmtQty(r.here.qty)})`}</dd>;
-  if (!last) return <dd>Not on hand</dd>;
-  return (
-    <dd title={relTime(last.occurred_at)}>
-      Consumed into <SerialLink c={last} open={open} /> · {utc(last.occurred_at)}
-    </dd>
-  );
-}
-
-/** Every unit the lot went into, when "Now at" doesn't already say it (still on hand, or more than one unit). */
-function BuiltInto({ r, open }: { r: ReceiptDetail; open: Open }) {
-  const into = r.consumed_into ?? [];
-  if (!into.length || (!r.here && into.length === 1)) return null;
-  return (
-    <>
-      <dt>Built into</dt>
-      <dd>
-        {into.map((c, i) => (
-          <span key={`${c.serial_id}-${c.occurred_at}`} title={relTime(c.occurred_at)}>
-            {i > 0 && "; "}
-            <SerialLink c={c} open={open} /> · {utc(c.occurred_at)}
-          </span>
-        ))}
-      </dd>
-    </>
-  );
-}
-
-function ScanFacts({ r, open }: { r: ReceiptDetail; open: Open }) {
-  const s = r.first_scan;
-  return (
-    <dl className="lt-kv">
-      <dt>RFID EPC</dt>
-      <dd className="mono">{r.rfid_epc ?? "—"}</dd>
-      <dt>Scanned by</dt>
-      <dd>{s ? [s.device, whoText(s.by)].filter((x) => x && x !== "—").join(" · ") || "—" : "Not scanned yet"}</dd>
-      <dt>Scanned at</dt>
-      <dd title={s ? relTime(s.occurred_at) : undefined}>{s ? `${placeText(s.location)} · ${utc(s.occurred_at)}` : "—"}</dd>
-      <dt>Received into</dt>
-      <dd title={r.received ? relTime(r.received.occurred_at) : undefined}>{r.received ? `${placeText(r.received.to)} · ${utc(r.received.occurred_at)}` : "—"}</dd>
-      <dt>Now at</dt>
-      <NowAt r={r} open={open} />
-      <BuiltInto r={r} open={open} />
-      <dt>Scans</dt>
-      <dd>{r.scan_count}</dd>
-    </dl>
-  );
-}
-
-function Timeline({ r }: { r: ReceiptDetail }) {
-  const rows = receiptTimeline(r);
-  if (!rows.length) return null;
-  return (
-    <ol className="ord-history ord-receipt-steps" aria-label="Receipt timeline">
-      {rows.map((x) => (
-        <li key={x.id} title={relTime(x.at)}>
-          <span className="lt-dot accent" />
-          <div>
-            <b>{x.what}</b> <span className="mono">{x.where}</span>
-            <div className="muted">
-              {x.by} · {utc(x.at)}
-            </div>
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
+/** "Agent for Person" / "Person": who acted, for exports and tooltips. */
+export const whoText = (by: ReceiptWho) => [by.agent_name, by.person_name].filter(Boolean).join(" for ") || "";
 
 const STATE_TEXT: Record<InventreeSide["state"], string> = {
   linked: "",
-  unlinked: "No InvenTree part matches this part (by IPN, or attrs.inventree.part_id on the part).",
-  not_configured: "InvenTree isn't connected on this Omegastar server.",
+  unlinked: "Not linked to InvenTree.",
+  not_configured: "InvenTree isn't connected to Omega Star.",
   unavailable: "InvenTree didn't answer.",
 };
 
-function InvenTreeSide({ it, lotCode }: { it: InventreeSide; lotCode: string }) {
+const STATE_SHORT: Record<InventreeSide["state"], string> = { linked: "Linked", unlinked: "Not linked", not_configured: "Not connected", unavailable: "Didn't answer" };
+
+/** InvenTree's side of this lot: its part and the stock it has under this batch code. */
+export function InvenTreeSide({ it, lotCode }: { it: InventreeSide; lotCode: string }) {
+  const linked = it.state === "linked" && it.part;
   return (
-    <div className="ord-receipt-it" aria-label="InvenTree counterpart">
-      <div className="lt-sec-head">
+    <details className="ord-receipt-it" aria-label="InvenTree counterpart">
+      <summary>
         <span className="eyebrow">InvenTree</span>
-        <span className="muted">live, read-only</span>
-        <span className="spacer" />
-        {it.part?.url && (
-          <a className="btn ghost" href={it.part.url} target="_blank" rel="noopener noreferrer">
-            Open <ExternalLink aria-hidden />
-          </a>
-        )}
-      </div>
-      {it.state === "linked" && it.part ? <Linked it={it} lotCode={lotCode} /> : <p className="lt-none">{[STATE_TEXT[it.state], it.message].filter(Boolean).join(" ")}</p>}
-    </div>
+        <span className="muted">{linked ? it.part!.name ?? "Linked" : STATE_SHORT[it.state]}</span>
+      </summary>
+      {linked ? <Linked it={it} lotCode={lotCode} /> : <p className="lt-none" title={it.message ?? undefined}>{STATE_TEXT[it.state]}</p>}
+    </details>
   );
 }
 
@@ -217,23 +109,61 @@ function Linked({ it, lotCode }: { it: InventreeSide; lotCode: string }) {
   const p = it.part!;
   const batchQty = it.batch_items.reduce((n, b) => n + (Number(b.quantity) || 0), 0);
   return (
-    <dl className="lt-kv">
-      <dt>Part</dt>
-      <dd>
-        <span className="mono">#{p.id}</span> {p.name ?? ""} {p.ipn ? <span className="muted">IPN {p.ipn}</span> : null}
-      </dd>
-      <dt>In stock</dt>
-      <dd>
-        {fmtQty(p.stock?.total ?? p.in_stock ?? null)} {p.units ?? ""}
-      </dd>
-      <dt>Batch {lotCode}</dt>
-      <dd>{it.batch_items.length ? `${it.batch_items.length} stock item${it.batch_items.length === 1 ? "" : "s"} · ${fmtQty(batchQty)}` : "Not in InvenTree"}</dd>
-      {it.message && (
-        <>
-          <dt>Note</dt>
-          <dd className="muted">{it.message}</dd>
-        </>
+    <>
+      <dl className="lt-kv">
+        <dt>Part</dt>
+        <dd>{p.name ?? `#${p.id}`}</dd>
+        <dt>In stock there</dt>
+        <dd>{quantity(p.stock?.total ?? p.in_stock ?? null, p.units)}</dd>
+        <dt>This batch</dt>
+        <dd title={lotCode}>{it.batch_items.length ? `${quantity(batchQty, p.units)} in ${count(it.batch_items.length, "stock item")}` : "Not in InvenTree"}</dd>
+      </dl>
+      {p.url && (
+        <a className="btn ghost ord-it-open" href={p.url} target="_blank" rel="noopener noreferrer">
+          Open in InvenTree <ExternalLink aria-hidden />
+        </a>
       )}
-    </dl>
+    </>
+  );
+}
+
+const WAREHOUSE_SHORT = { none: "Not linked", unavailable: "Didn't answer", "signed-out": "Sign in to see it" };
+const WAREHOUSE_TEXT = { none: "Not linked to InvenTree.", unavailable: "InvenTree didn't answer.", "signed-out": "Sign in to see its warehouse stock." };
+
+/** Before a lot arrives there is no batch yet: InvenTree's stock of the part, and its supplier parts. */
+export function PartInvenTree({ part }: { part: PartRef }) {
+  const w = useWarehouse(part);
+  if (!w) return null;
+  const ok = w.kind === "ok";
+  return (
+    <details className="ord-receipt-it" aria-label="InvenTree counterpart">
+      <summary>
+        <span className="eyebrow">InvenTree</span>
+        <span className="muted">{ok ? `${quantity(w.total, w.units)} in stock` : WAREHOUSE_SHORT[w.kind]}</span>
+      </summary>
+      {ok ? (
+        <>
+          <dl className="lt-kv">
+            <dt>In stock there</dt>
+            <dd>{quantity(w.total, w.units)}</dd>
+            {w.suppliers.length > 0 && (
+              <>
+                <dt>Supplier parts</dt>
+                <dd>{w.suppliers.map((s) => [s.supplier, s.sku].filter(Boolean).join(" · ")).join("; ")}</dd>
+              </>
+            )}
+          </dl>
+          {w.url && (
+            <a className="btn ghost ord-it-open" href={w.url} target="_blank" rel="noopener noreferrer">
+              Open in InvenTree <ExternalLink aria-hidden />
+            </a>
+          )}
+        </>
+      ) : (
+        <p className="lt-none" title={w.kind === "unavailable" ? w.why : undefined}>
+          {WAREHOUSE_TEXT[w.kind]}
+        </p>
+      )}
+    </details>
   );
 }

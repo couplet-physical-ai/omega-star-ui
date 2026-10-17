@@ -6,6 +6,13 @@ import {
   buildMarks,
   clusterMarks,
   DAY,
+  defaultZoom,
+  eventGroups,
+  shortDay,
+  shortRange,
+  siteStages,
+  summaryLine,
+  unitName,
   fmtDay,
   layoutRow,
   localDay,
@@ -168,5 +175,89 @@ describe("scale and layout", () => {
     expect(markRange({ start: d("2026-10-14"), end: null } as Mark)).toBe("14 Oct 2026");
     expect(markRange({ start: d("2026-10-14"), end: d("2026-11-02") } as Mark)).toBe("14 Oct 2026 – 2 Nov 2026");
     expect(DAY).toBe(86_400_000);
+  });
+});
+
+describe("for people", () => {
+  it("names places in the kit's words: grid spots, slots; never the code", () => {
+    const f = (code: string, name = "") => ({ code, name });
+    expect(unitName(f("B00-R0-C1"))).toBe("Block 0, row 0, spot 1");
+    expect(unitName(f("X04R1-B00-R0-C7"))).toBe("Block 0, row 0, spot 7");
+    expect(unitName(f("P3-QR-06"))).toBe("Slot 6");
+    expect(unitName(f("LIVE3-P3-SLOT-01"))).toBe("Slot 1");
+    expect(unitName(f("ODD-1", "Pad 1 (sim)"))).toBe("Pad 1");
+    expect(unitName(null)).toBe("A unit");
+  });
+
+  it("short dates drop the year only for this year", () => {
+    expect(shortDay(d("2026-10-05"), TODAY)).toBe("Oct 5");
+    expect(shortDay(d("2020-02-01"), TODAY)).toBe("Feb 1, 2020");
+    expect(shortRange({ start: d("2026-10-01"), end: d("2026-10-05") }, TODAY)).toBe("Oct 1 – Oct 5");
+    expect(shortRange({ start: d("2026-10-01"), end: null }, TODAY)).toBe("Oct 1");
+  });
+
+  it("week zoom ticks Mondays with day gridlines", () => {
+    const w = scaleFor({ from: d("2026-10-12"), to: d("2026-10-26") }, "week");
+    expect(w.ticks.filter((t) => !t.minor).map((t) => t.label)).toEqual(["Oct 12", "Oct 19"]);
+    expect(w.ticks.filter((t) => t.minor)).toHaveLength(12);
+    expect(periodStart(d("2026-10-15"), "week")).toBe(d("2026-10-12"));
+  });
+
+  it("picks the week view when everything is within six weeks of today", () => {
+    expect(defaultZoom([{ start: d("2026-10-01"), end: d("2026-10-20") } as Mark], TODAY)).toBe("week");
+    expect(defaultZoom([{ start: d("2026-12-07"), end: null } as Mark], TODAY)).toBe("month");
+    expect(defaultZoom([], TODAY)).toBe("month");
+  });
+
+  const flC = (n: number): FunctionalLocation => ({ ...STAMP, id: `fl-${n}`, site_id: "s1", code: `B00-R0-C${n}`, name: `C${n}`, kind: "p3_slot", parent_id: null });
+  const loop = () => {
+    const fls = [flC(1), flC(2)];
+    const inst = [{ ...installed("ser-1", "s1"), functional_location_id: "fl-1" }, { ...installed("ser-2", "s1"), functional_location_id: "fl-2", valid_from: "2026-12-07T00:00:00Z" }];
+    // three check runs for unit C1 (a simulation loop), one passed; C2 has one open run
+    const comms = [
+      comm("k1", { functional_location_id: "fl-1", status: "complete", completed_at: "2026-10-03T00:00:00Z" }),
+      comm("k2", { functional_location_id: "fl-1", status: "complete", completed_at: "2026-10-04T00:00:00Z" }),
+      comm("k3", { functional_location_id: "fl-1", status: "complete", completed_at: "2026-10-05T00:00:00Z" }),
+      comm("k4", { functional_location_id: "fl-2", serial_id: "ser-2" }),
+    ];
+    const links = [ems("e1"), ems("e2", { serial_id: "ser-2", active: false })];
+    const { marks } = buildMarks(input({ sites: [{ ...site("s1", "SITE-A"), status: "planned" }], fls, installed: inst, commissionings: comms, emsLinks: links }), TODAY);
+    return siteRows([{ ...site("s1", "SITE-A"), status: "planned" }], marks);
+  };
+
+  it("labels marks as sentences about units", () => {
+    const marks = loop()[0].marks;
+    expect(marks.find((m) => m.id === "commissioning:k3")?.label).toBe("Block 0, row 0, spot 1 commissioned");
+    expect(marks.find((m) => m.id === "commissioning:k4")?.label).toBe("Block 0, row 0, spot 2: checks in progress");
+    expect(marks.find((m) => m.id === "ems:e1")?.label).toBe("Block 0, row 0, spot 1 enrolled in EMS");
+    expect(marks.find((m) => m.id === "ems:e2")?.label).toBe("Block 0, row 0, spot 2: EMS link removed");
+    expect(marks.find((m) => m.type === "install" && m.unitKey === "fl-2")?.future).toBe(true);
+  });
+
+  it("names a unit by its serial when it is known, so live-demo and QR-bench units stay apart", () => {
+    const fls = [flC(1), flC(2)];
+    const inst = [{ ...installed("ser-1", "s1"), functional_location_id: "fl-1" }, { ...installed("ser-2", "s1"), functional_location_id: "fl-2" }];
+    const serials = new Map([["ser-1", "LIVE2-P3-SIM-0001"], ["ser-2", "X04R1-QR-P3-0001"]]);
+    const { marks } = buildMarks(input({ sites: [site("s1", "SITE-A")], fls, installed: inst, emsLinks: [ems("e1")] }), TODAY, serials);
+    expect(marks.filter((m) => m.type === "install").map((m) => m.label).sort()).toEqual(["P3 #0001 · Live demo 2 installed", "P3 #0001 · QR bench installed"]);
+    expect(marks.find((m) => m.id === "ems:e1")?.label).toBe("P3 #0001 · Live demo 2 enrolled in EMS");
+  });
+
+  it("counts stages by unit, not by record, and says what looks wrong", () => {
+    const [s] = siteStages(loop(), TODAY, () => 0);
+    expect([s.install.units, s.commissioning.units, s.commissioning.records, s.commissioning.other, s.ems.units, s.ems.other]).toEqual([2, 1, 4, 1, 1, 1]);
+    expect(s.warnings).toEqual(["Install dated Dec 7 (future)", "Site still marked Planned"]);
+    expect(summaryLine([s])).toBe("1 site · 2 units installed · 1 commissioned · 1 enrolled · 0 online now · nothing late");
+    // Without the fleet's facts the line leaves "online now" out rather than guess.
+    expect(summaryLine(siteStages(loop(), TODAY))).toBe("1 site · 2 units installed · 1 commissioned · 1 enrolled · nothing late");
+  });
+
+  it("groups repeated records into one event per unit, newest first", () => {
+    const groups = eventGroups(loop()[0].marks);
+    const c1 = groups.find((g) => g.type === "commissioning" && g.mark.unitKey === "fl-1")!;
+    expect([c1.runs, c1.mark.id, c1.first, c1.last]).toEqual([3, "commissioning:k3", d("2026-10-01"), d("2026-10-05")]);
+    const at = groups.map((g) => g.last);
+    expect([...at].sort((a, b) => b - a)).toEqual(at);
+    expect(groups[0].mark.label).toBe("Block 0, row 0, spot 2 installed");
   });
 });

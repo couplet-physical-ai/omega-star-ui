@@ -51,8 +51,10 @@ export interface ExtSettingsSection {
   group?: string;
   /** The rail's icon. */
   icon?: ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>;
-  /** What the section is for, in a line under its title. */
+  /** What the section is for, in a line: the rail's search reads it. */
   blurb?: string;
+  /** A line under the section's title, only when it adds a fact the title doesn't (most sections have none). */
+  lede?: string;
   /** Other words people use for it (the rail's search). */
   keywords?: string[];
   /** Other ids that open it (`omega:open-settings` {section}). */

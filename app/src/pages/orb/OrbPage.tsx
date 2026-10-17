@@ -1,37 +1,46 @@
-// Orb page (orb.studio): a light Orb Studio. A project's .orb files, an OrbLang editor, and the
-// orb CLI's plan / apply shown as a Terraform-style plan, the files each seam wrote, and the
-// world graph in 3D. Without the CLI (a browser, or orb not installed) it says so and shows how
-// to install it.
+// Orb page (orb.studio): a light Orb Studio. A project's .orb files, an OrbLang editor, and what
+// the orb CLI says in plain sentences: Preview (orb plan) lists what Apply will change, Apply asks
+// first and names anything it removes, Exports shows what each export wrote, World draws the twin
+// in 3D. Without the CLI it says how to install it; in a browser it says Orb runs in the desktop app.
 
 import {
+  ChevronDown,
+  ChevronRight,
   CircleAlert,
   Copy,
+  ExternalLink,
   FileCode,
   FolderOpen,
   LoaderCircle,
   Orbit,
+  PanelRightClose,
+  PanelRightOpen,
   Play,
   RotateCcw,
   Rocket,
   Save,
-  Terminal,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { omega } from "../../omega";
+import { ConfirmDialog, MoreDetails } from "../../ui/human";
 import type { PageProps } from "../types";
+import { DesktopOnly } from "../../shell/DesktopOnly";
 import { baseName, dirName } from "../cad/formats";
+import { isToolMissing, parseEvents, parsePlanText, seamArgs, SEAMS, summarize, type Diagnostic, type Plan, type RunSummary } from "./events";
 import {
-  isToolMissing,
-  parseEvents,
-  parsePlanText,
-  seamArgs,
-  SEAMS,
-  STATUS_SYMBOL,
-  summarize,
-  type Diagnostic,
-  type Plan,
-  type RunSummary,
-} from "./events";
+  appliedText,
+  applySummary,
+  countPills,
+  diagText,
+  eventLine,
+  exportsSummary,
+  outputTitle,
+  planGroups,
+  plural,
+  reconcileLabel,
+  seamLabel,
+  seamLine,
+} from "./human";
 import { OrbEditor, type OrbEditorHandle } from "./OrbEditor";
 import { WorldPreview } from "./WorldPreview";
 import type { IrWorld } from "./world";
@@ -45,17 +54,39 @@ export const INSTALL_LINES = [
   "brew trust exowatt-labs/orb || true",
   "brew install --cask orb-studio",
 ];
-const CURL_LINE =
-  'curl -fsSL -H "Authorization: token $(gh auth token)" https://raw.githubusercontent.com/Exowatt-Labs/orb/main/packaging/install.sh | bash';
+const CURL_LINE = 'curl -fsSL -H "Authorization: token $(gh auth token)" https://raw.githubusercontent.com/Exowatt-Labs/orb/main/packaging/install.sh | bash';
+export const INSTALL_GUIDE = "https://github.com/Exowatt-Labs/orb#install";
 
 type Project = { kind: "disk"; dir: string; files: string[] };
 type Pane = "plan" | "apply" | "world" | "log";
+type RunLog = {
+  args: string[];
+  stdout: string;
+  stderr: string;
+  code: number | null;
+};
+/** The last run's problem, shown over the results on every tab. */
+type Problem = { d: Diagnostic; read: boolean };
+
+const PANES: { id: Pane; label: string }[] = [
+  { id: "plan", label: "Preview" },
+  { id: "apply", label: "Exports" },
+  { id: "world", label: "World" },
+  { id: "log", label: "Log" },
+];
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const sep = (dir: string) => (dir.includes("\\") && !dir.includes("/") ? "\\" : "/");
 const join = (dir: string, f: string) => (f.startsWith("/") || /^[A-Za-z]:[\\/]/.test(f) ? f : dir.replace(/[\\/]$/, "") + sep(dir) + f.replace(/^\.\//, ""));
 const CAD_EXT = /\.(glb|gltf|step|stp|stl|obj)$/i;
+
+/** "this Mac" only on a Mac running the desktop app. */
+const thisComputer = () =>
+  omega.isDesktop && typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent) ? "this Mac" : "this computer";
+
+/** The compile / read stages: the files themselves are wrong. */
+const READ_STAGES = /^(compile|parse|load|check|plan)$/;
 
 export default function OrbPage({ tab, setParams, setTitle, open, visible }: PageProps) {
   const params = tab.page.params ?? {};
@@ -70,17 +101,26 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   const [running, setRunning] = useState<null | "plan" | "apply">(null);
   const [startedAt, setStartedAt] = useState(0);
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [planKey, setPlanKey] = useState("");
   const [apply, setApply] = useState<RunSummary | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [ir, setIr] = useState<IrWorld | null>(null);
-  const [log, setLog] = useState("");
+  const [log, setLog] = useState<RunLog | null>(null);
   const [cli, setCli] = useState<"unknown" | "ok" | "missing">(omega.isDesktop ? "unknown" : "missing");
   const [pane, setPane] = useState<Pane>("plan");
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [folded, setFolded] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const files = project?.files ?? [];
   const name = project ? baseName(project.dir) : "";
-  const dirty = Object.entries(buffers).filter(([, b]) => b.text !== b.saved).map(([f]) => f);
+  const dirty = Object.entries(buffers)
+    .filter(([, b]) => b.text !== b.saved)
+    .map(([f]) => f);
+  /** What a preview was made from: the files' text and the export choice. */
+  const key = useMemo(() => [seam, ...files.map((f) => buffers[f]?.text ?? "")].join("\u0000"), [seam, files, buffers]);
+  const fresh = !!plan && planKey === key;
 
   useEffect(() => {
     if (!running) return;
@@ -112,10 +152,11 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
     setActive((a) => (ok.includes(a) ? a : (ok[0] ?? "")));
     setPlan(null);
     setApply(null);
+    setProblem(null);
     setIr(null);
     cb.current.setTitle(`Orb · ${baseName(dir)}`);
     cb.current.setParams({ dir, files: ok.join("\n") });
-    if (failed.length) setNotice({ text: `Couldn't read ${failed.join(", ")}`, bad: true });
+    if (failed.length) setNotice({ text: `Couldn't open ${failed.join(", ")}`, bad: true });
   }, []);
 
   const pickProject = useCallback(async () => {
@@ -131,10 +172,16 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
       const paths = (Array.isArray(picked) ? picked : picked ? [picked] : []) as string[];
       if (!paths.length) return;
       const dir = dirName(paths[0]);
-      const names = paths.filter((p) => dirName(p) === dir).map(baseName).sort();
+      const names = paths
+        .filter((p) => dirName(p) === dir)
+        .map(baseName)
+        .sort();
       await loadDisk(dir, names);
     } catch (e) {
-      setNotice({ text: `The file dialog failed: ${(e as Error).message}`, bad: true });
+      setNotice({
+        text: `Couldn't open the file picker: ${(e as Error).message}`,
+        bad: true,
+      });
     }
   }, [loadDisk, project]);
 
@@ -159,7 +206,10 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
       const n = await save(active);
       if (n) setNotice({ text: `Saved ${active}` });
     } catch (e) {
-      setNotice({ text: `Couldn't save ${active}: ${(e as Error).message}`, bad: true });
+      setNotice({
+        text: `Couldn't save ${active}: ${(e as Error).message}`,
+        bad: true,
+      });
     }
   };
 
@@ -180,33 +230,47 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
     if (omega.isDesktop && params.dir) void loadDisk(params.dir, (params.files ?? "").split("\n").filter(Boolean));
   }, [loadDisk, params.dir, params.files]);
 
+  /** Runs orb; resolves with the preview it made (plan), or null. */
   const run = useCallback(
-    async (what: "plan" | "apply") => {
-      if (!omega.isDesktop || !project) return;
+    async (what: "plan" | "apply"): Promise<Plan | null> => {
+      if (!omega.isDesktop || !project) return null;
       const dir = project.dir;
+      const madeFrom = key;
       setRunning(what);
       setStartedAt(Date.now());
       setPane(what);
+      let made: Plan | null = null;
       try {
         if (dirty.length) {
           await save();
-          setNotice({ text: `Saved ${dirty.length} file${dirty.length > 1 ? "s" : ""} before ${what}` });
+          setNotice({ text: `Saved ${plural(dirty.length, "file")} first` });
         }
         const args = what === "plan" ? ["plan", ".", ...seamArgs(seam)] : ["apply", ".", "--json", ...seamArgs(seam)];
         const r = await omega.tool("orb", args, dir);
         if (isToolMissing(null, r)) {
           setCli("missing");
-          return;
+          return null;
         }
         setCli("ok");
-        setLog(`$ orb ${args.join(" ")}\n${r.stdout}${r.stderr ? "\n" + r.stderr : ""}\n(exit ${r.code})`);
-        if (what === "plan") setPlan(parsePlanText(`${r.stdout}\n${r.stderr}`));
-        else {
+        setLog({ args, stdout: r.stdout, stderr: r.stderr, code: r.code });
+        if (what === "plan") {
+          made = parsePlanText(`${r.stdout}\n${r.stderr}`);
+          setPlan(made);
+          setPlanKey(madeFrom);
+          setProblem(made.errors[0] ? { d: made.errors[0], read: true } : null);
+        } else {
           const ev = parseEvents(r.stdout);
           const s = summarize(ev, r.code);
-          if (!ev.length && r.code !== 0) s.error = { stage: "apply", message: r.stderr.trim() || `orb exited with ${r.code}` };
+          if (!ev.length && r.code !== 0)
+            s.error = {
+              stage: "apply",
+              message: r.stderr.trim() || `Orb stopped (exit ${r.code}).`,
+            };
           setApply(s);
-          if (s.plan) setPlan(s.plan);
+          // A failed apply leaves no plan worth showing: clear the old one rather than keep it.
+          setPlan(s.plan);
+          setPlanKey(s.plan ? madeFrom : "");
+          setProblem(s.error ? { d: s.error, read: READ_STAGES.test(s.error.stage) } : null);
         }
         // the world graph for the 3D view (cheap: orb ir only compiles)
         const g = await omega.tool("orb", ["ir", "."], dir);
@@ -221,15 +285,32 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
         if (isToolMissing(e)) {
           setCli("missing");
         } else {
-          setLog(String((e as Error).message ?? e));
-          setNotice({ text: `orb ${what} failed: ${(e as Error).message}`, bad: true });
+          const msg = String((e as Error).message ?? e);
+          setLog({ args: [what, "."], stdout: "", stderr: msg, code: null });
+          setNotice({
+            text: what === "plan" ? `Preview didn't run: ${msg}` : `Apply didn't run: ${msg}`,
+            bad: true,
+          });
         }
       } finally {
         setRunning(null);
       }
+      return made;
     },
-    [project, dirty, save, seam],
+    [project, dirty, save, seam, key],
   );
+
+  /** Apply always asks first, from a preview of the files as they are now. */
+  const askApply = async () => {
+    if (running || !project) return;
+    const p = fresh ? plan : await run("plan");
+    if (p && !p.errors.length) setConfirming(true);
+  };
+
+  const confirmApply = () => {
+    setConfirming(false);
+    void run("apply");
+  };
 
   const openOutput = (file: string) => {
     if (!project) return;
@@ -237,83 +318,113 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   };
 
   const errorLines = useMemo(() => {
-    const ds = [...(plan?.errors ?? []), ...(apply?.error ? [apply.error] : [])];
-    return ds.filter((d) => d.location && baseName(d.location.file) === active).map((d) => d.location!.line);
-  }, [plan, apply, active]);
+    const d = problem?.d;
+    const ds = [...(plan?.errors ?? []), ...(d ? [d] : [])];
+    return ds.filter((x) => x.location && baseName(x.location.file) === active).map((x) => x.location!.line);
+  }, [plan, problem, active]);
 
   const buf = buffers[active];
   const busy = running !== null;
 
+  if (!omega.isDesktop)
+    return (
+      <div className="page orb">
+        <div className="toolbar">
+          <Orbit className="orb-logo" aria-hidden />
+          <span className="title">Orb</span>
+        </div>
+        <DesktopOnly
+          title="Orb"
+          page={tab.page}
+          tabId={tab.id}
+          lede="Open Orb there to edit a project, preview what changes, and apply it to the twin."
+        />
+      </div>
+    );
+
   return (
     <div className="page orb">
       <div className="toolbar">
-        <Orbit className="orb-logo" />
+        <Orbit className="orb-logo" aria-hidden />
         <span className="title">Orb</span>
-        {project && <span className="pill">{name}</span>}
-        {omega.isDesktop && (
-          <button className="btn ghost" onClick={pickProject} title="Pick the .orb files of a project folder">
-            <FolderOpen /> Open project…
-          </button>
-        )}
         {project && (
-          <button className="btn ghost icon" onClick={() => loadDisk(project.dir, project.files)} title="Reload from disk">
-            <RotateCcw />
+          <span className="pill" title={project.dir}>
+            {name}
+          </span>
+        )}
+        <button className="btn ghost" onClick={pickProject} title="Pick the .orb files of a project folder">
+          <FolderOpen aria-hidden /> <span className="orb-wide">Open project…</span>
+        </button>
+        {project && (
+          <button
+            className="btn ghost icon"
+            onClick={() => loadDisk(project.dir, project.files)}
+            aria-label="Reload files from disk"
+            title="Reload files from disk"
+          >
+            <RotateCcw aria-hidden />
           </button>
         )}
         <span className="spacer" />
-        {notice && <span className={"pill " + (notice.bad ? "bad" : "ok")}>{notice.text}</span>}
-        <select
-          className="field orb-seam"
-          value={seam}
-          onChange={(e) => {
-            setSeam(e.target.value);
-            setParams({ seam: e.target.value });
-          }}
-          title="Which seams to plan and apply"
-        >
-          <option value="">Project seams</option>
-          {SEAMS.map((s) => (
-            <option key={s} value={s}>
-              --seam {s}
-            </option>
-          ))}
-        </select>
-        <button className="btn" disabled={!project || busy} onClick={() => run("plan")} title="orb plan: what apply will change">
-          {running === "plan" ? <LoaderCircle className="spin" /> : <Play />} Plan
-        </button>
-        <button className="btn primary" disabled={!project || busy} onClick={() => run("apply")} title="orb apply --json: write the seams' outputs">
-          {running === "apply" ? <LoaderCircle className="spin" /> : <Rocket />} Apply
-        </button>
+        {notice && (
+          <span className={"pill " + (notice.bad ? "bad" : "ok")} role="status">
+            {notice.text}
+          </span>
+        )}
+        {project && (
+          <>
+            <label className="orb-export">
+              <span className="orb-wide muted">Export to:</span>
+              <select
+                className="field orb-seam"
+                value={seam}
+                aria-label="Export to"
+                onChange={(e) => {
+                  setSeam(e.target.value);
+                  setParams({ seam: e.target.value });
+                }}
+              >
+                <option value="">Project default</option>
+                {SEAMS.map((s) => (
+                  <option key={s} value={s}>
+                    {seamLabel(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn" disabled={busy} onClick={() => void run("plan")} title="Preview what Apply will change">
+              {running === "plan" ? <LoaderCircle className="spin" aria-hidden /> : <Play aria-hidden />} Preview
+            </button>
+            <button className="btn primary" disabled={busy} onClick={() => void askApply()} title="Update the twin and write the exports (asks first)">
+              {running === "apply" ? <LoaderCircle className="spin" aria-hidden /> : <Rocket aria-hidden />} Apply…
+            </button>
+          </>
+        )}
       </div>
 
       {!project ? (
         <div className="empty">
           <div className="orb-start">
-            <Orbit className="orb-start-icon" />
-            <h2>{omega.isDesktop ? "Open an Orb project" : "Orb projects open in the desktop app"}</h2>
-            <p className="muted">
-              Pick the <span className="mono">.orb</span> files in a project folder (for example <span className="mono">~/Orb/my-room</span>). Plan and Apply run the{" "}
-              <span className="mono">orb</span> CLI in that folder.
-            </p>
-            {omega.isDesktop && (
-              <div className="orb-start-actions">
-                <button className="btn primary" onClick={pickProject}>
-                  <FolderOpen /> Open project…
-                </button>
-              </div>
-            )}
-            {(cli === "missing" || !omega.isDesktop) && <InstallCard desktop={omega.isDesktop} />}
+            <Orbit className="orb-start-icon" aria-hidden />
+            <h2>Open an Orb project</h2>
+            <p className="muted">Pick the .orb files in a project folder. Preview and Apply run Orb on {thisComputer()}.</p>
+            <div className="orb-start-actions">
+              <button className="btn primary" onClick={pickProject}>
+                <FolderOpen aria-hidden /> Open project…
+              </button>
+            </div>
+            {cli === "missing" && <InstallCard onGuide={() => open({ kind: "web", params: { url: INSTALL_GUIDE } })} />}
           </div>
         </div>
       ) : (
-        <div className="orb-body">
-          <aside className="orb-files">
+        <div className={"orb-body" + (folded ? " folded" : "")}>
+          <aside className="orb-files" aria-label="Files">
             <div className="eyebrow orb-side-head">Files</div>
             {files.map((f) => (
               <button key={f} className={"orb-file" + (f === active ? " on" : "")} onClick={() => setActive(f)} title={join(project.dir, f)}>
-                <FileCode />
+                <FileCode aria-hidden />
                 <span className="orb-file-name">{f}</span>
-                {buffers[f] && buffers[f].text !== buffers[f].saved && <span className="orb-dirty" title="Unsaved" />}
+                {buffers[f] && buffers[f].text !== buffers[f].saved && <span className="orb-dirty" title="Not saved yet" aria-label="not saved yet" />}
               </button>
             ))}
             <div className="orb-dir mono">{project.dir}</div>
@@ -321,10 +432,18 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
 
           <section className="orb-center">
             <div className="orb-editor-head">
-              <span className="mono">{active}</span>
+              <span className="mono orb-file-label">{active}</span>
+              <select className="field orb-file-select" value={active} aria-label="File" onChange={(e) => setActive(e.target.value)}>
+                {files.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                    {buffers[f] && buffers[f].text !== buffers[f].saved ? " •" : ""}
+                  </option>
+                ))}
+              </select>
               <span className="spacer" />
               <button className="btn ghost orb-mini" disabled={!buf || buf.text === buf.saved} onClick={onSave} title="Save (Ctrl/Cmd+S)">
-                <Save /> Save
+                <Save aria-hidden /> Save
               </button>
             </div>
             {buf ? (
@@ -333,250 +452,361 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
                 value={buf.text}
                 marks={errorLines}
                 onSave={onSave}
-                onChange={(text) => setBuffers((all) => ({ ...all, [active]: { ...all[active], text } }))}
+                onChange={(text) =>
+                  setBuffers((all) => ({
+                    ...all,
+                    [active]: { ...all[active], text },
+                  }))
+                }
               />
             ) : (
-              <div className="empty">No file selected.</div>
+              <div className="empty">Pick a file on the left.</div>
             )}
           </section>
 
-          <section className="orb-right">
-            <div className="orb-tabs" role="tablist">
-              {(["plan", "apply", "world", "log"] as const).map((p) => (
-                <button key={p} role="tab" aria-selected={pane === p} className={"orb-tab" + (pane === p ? " on" : "")} onClick={() => setPane(p)}>
-                  {{ plan: "Plan", apply: "Outputs", world: "World", log: "Log" }[p]}
-                </button>
-              ))}
-            </div>
-
-            {cli === "missing" && pane !== "world" && <InstallCard desktop={omega.isDesktop} />}
-
-            <div className="orb-pane">
-              {running && pane !== "world" && (
-                <div className="orb-running">
-                  <LoaderCircle className="spin" /> orb {running} running… <span className="mono">{((now - startedAt) / 1000).toFixed(1)} s</span>
+          {folded ? (
+            <button className="orb-unfold" onClick={() => setFolded(false)} aria-label="Show results" title="Show results">
+              <PanelRightOpen aria-hidden /> <span>Results</span>
+            </button>
+          ) : (
+            <section className="orb-right">
+              <div className="orb-tabs">
+                <div role="tablist" className="orb-tablist">
+                  {PANES.map((p) => (
+                    <button
+                      key={p.id}
+                      role="tab"
+                      aria-selected={pane === p.id}
+                      className={"orb-tab" + (pane === p.id ? " on" : "")}
+                      onClick={() => setPane(p.id)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
                 </div>
-              )}
-              {pane === "plan" && !running && <PlanView plan={plan} onJump={goTo} />}
-              {pane === "apply" && !running && (
-                <ApplyView run={apply} canOpen={omega.isDesktop} onOpen={openOutput} onJump={goTo} />
-              )}
-              {pane === "world" && (
-                <WorldPreview ir={ir} visible={visible && pane === "world"} label="orb ir" />
-              )}
-              {pane === "log" && !running && (log ? <pre className="orb-log mono">{log}</pre> : <div className="empty">Nothing run yet.</div>)}
-            </div>
-          </section>
-        </div>
-      )}
-    </div>
-  );
-}
+                <span className="spacer" />
+                <button className="btn ghost icon orb-fold" onClick={() => setFolded(true)} aria-label="Hide results" title="Hide results">
+                  <PanelRightClose aria-hidden />
+                </button>
+              </div>
 
-function PlanView({ plan, onJump }: { plan: Plan | null; onJump(d: Diagnostic): void }) {
-  if (!plan)
-    return (
-      <div className="empty">
-        <div>
-          <p>
-            <b>Plan</b> runs <span className="mono">orb plan</span>: what <b>Apply</b> would change in the twin, and what each seam will write.
-          </p>
-        </div>
-      </div>
-    );
-  const c = plan.counts;
-  return (
-    <div className="orb-plan">
-      {plan.errors.length > 0 && (
-        <div className="orb-errors">
-          {plan.errors.map((d, i) => (
-            <Diag key={i} d={d} onJump={onJump} />
-          ))}
-        </div>
-      )}
-      {plan.noChanges && !plan.errors.length ? (
-        <div className="orb-nochange">No changes. The twin matches the code.</div>
-      ) : (
-        <div className="orb-counts">
-          <span className="pill ok">+ {c.add} to add</span>
-          <span className="pill warn">~ {c.change} to change</span>
-          <span className="pill bad">− {c.destroy} to destroy</span>
-        </div>
-      )}
-      <div className="orb-changes mono">
-        {plan.changes.map((ch, i) => (
-          <div key={i} className={`orb-change op-${ch.op === "-" ? "minus" : ch.op === "+" ? "plus" : "tilde"}`}>
-            <div className="orb-change-line">
-              <span className="orb-op">{ch.op === "-" ? "−" : ch.op}</span>
-              <span className="orb-type">{ch.type}</span>
-              <span className="orb-addr">{ch.name}</span>
-              {ch.summary && <span className="orb-summary">({ch.summary})</span>}
-            </div>
-            {ch.details.map((d, j) => (
-              <div key={j} className="orb-detail">
-                <span className="orb-key">{d.key}:</span>{" "}
-                {d.from !== undefined ? (
-                  <>
-                    <span className="orb-from">{d.from}</span> → <span className="orb-to">{d.to}</span>
-                  </>
-                ) : d.to !== undefined ? (
-                  <span className="orb-to">{d.to}</span>
+              {problem && !running && pane !== "log" && <ProblemBar problem={problem} onJump={goTo} />}
+
+              <div className="orb-pane">
+                {cli === "missing" && pane !== "world" ? (
+                  <InstallCard onGuide={() => open({ kind: "web", params: { url: INSTALL_GUIDE } })} />
                 ) : (
-                  <span className="muted">(changed)</span>
+                  <>
+                    {running && pane !== "world" && (
+                      <div className="orb-running" role="status">
+                        <LoaderCircle className="spin" aria-hidden /> {running === "plan" ? "Previewing…" : "Applying…"}{" "}
+                        <span className="muted">{((now - startedAt) / 1000).toFixed(1)} s</span>
+                      </div>
+                    )}
+                    {pane === "plan" && !running && <PlanView plan={plan} stale={!!plan && !fresh} hasProblem={!!problem} onJump={goTo} />}
+                    {pane === "apply" && !running && <ApplyView run={apply} onOpen={openOutput} dir={project.dir} />}
+                    {pane === "world" && <WorldPreview ir={ir} visible={visible && pane === "world"} />}
+                    {pane === "log" && !running && <LogView log={log} />}
+                  </>
                 )}
               </div>
-            ))}
-          </div>
-        ))}
-      </div>
-      {plan.reconcile.length > 0 && (
-        <>
-          <div className="eyebrow orb-h">Capture vs code</div>
-          <div className="orb-changes mono">
-            {plan.reconcile.map((r, i) => (
-              <div key={i} className={`orb-change st-${r.status}`}>
-                <div className="orb-change-line">
-                  <span className="orb-op">{STATUS_SYMBOL[r.status]}</span>
-                  <span className="orb-type">{r.status}</span>
-                  <span className="orb-addr">{r.address}</span>
-                  {r.detail && <span className="orb-summary">{r.detail}</span>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
+            </section>
+          )}
+        </div>
       )}
-      {plan.seams.length > 0 && (
-        <>
-          <div className="eyebrow orb-h">Seams</div>
-          {plan.seams.map((s) => (
-            <div key={s.name} className="orb-seam-card">
-              <div>
-                <span className="orb-seam-name">{s.name}</span> <span className="mono muted">→ {s.dir}/</span>
-              </div>
-              {s.notes.map((n, i) => (
-                <div key={i} className="mono muted orb-note">
-                  {n}
-                </div>
-              ))}
-            </div>
-          ))}
-        </>
+
+      {plan && (
+        <ConfirmDialog
+          open={confirming}
+          title={plan.noChanges ? "Write the exports again?" : "Apply to the twin?"}
+          verb={plan.noChanges ? "Write exports" : "Apply changes"}
+          danger={plan.counts.destroy > 0}
+          onConfirm={confirmApply}
+          onCancel={() => setConfirming(false)}
+        >
+          <ApplySheet plan={plan} seam={seam} />
+        </ConfirmDialog>
       )}
-      {plan.warnings.map((d, i) => (
-        <Diag key={i} d={d} onJump={onJump} warn />
-      ))}
     </div>
   );
 }
 
-function Diag({ d, onJump, warn }: { d: Diagnostic; onJump(d: Diagnostic): void; warn?: boolean }) {
+/** What Apply will do, for the confirm sheet: removals named, then the exports it writes. */
+function ApplySheet({ plan, seam }: { plan: Plan; seam: string }) {
+  const removed = planGroups(plan).find((g) => g.op === "-");
   return (
-    <button className={"orb-diag" + (warn ? " warn" : "")} onClick={() => onJump(d)} disabled={!d.location}>
-      <CircleAlert />
-      <span>
-        {d.location && (
-          <span className="mono orb-loc">
-            {baseName(d.location.file)}:{d.location.line}:{d.location.col}
-          </span>
-        )}{" "}
-        {d.message}
-      </span>
-    </button>
+    <div className="orb-sheet">
+      <p>{applySummary(plan)}</p>
+      {removed && (
+        <ul className="orb-sheet-removes" aria-label="Removed">
+          {removed.rows.slice(0, 8).map((r) => (
+            <li key={r.name}>
+              <span className="orb-op minus" aria-hidden>
+                −
+              </span>{" "}
+              <b>{r.name}</b> <span className="muted">({r.type === "item" ? "tracked item" : r.type})</span>
+            </li>
+          ))}
+          {removed.rows.length > 8 && <li className="muted">and {removed.rows.length - 8} more</li>}
+        </ul>
+      )}
+      <p className="muted">{exportsSummary(plan, seam)}</p>
+    </div>
   );
 }
 
-function ApplyView(props: { run: RunSummary | null; canOpen: boolean; onOpen(f: string): void; onJump(d: Diagnostic): void }) {
-  const { run } = props;
-  const [openSeam, setOpenSeam] = useState<string | null>(null);
-  if (!run)
-    return (
-      <div className="empty">
-        <div>
-          <p>
-            <b>Apply</b> runs <span className="mono">orb apply --json</span>: each seam writes its twin under <span className="mono">build/&lt;seam&gt;/</span>, and the
-            state is saved to <span className="mono">orb.state.json</span>.
-          </p>
-        </div>
-      </div>
-    );
+function ProblemBar({ problem, onJump }: { problem: Problem; onJump(d: Diagnostic): void }) {
+  const lead = problem.read ? "Orb couldn't read your files" : "Apply stopped";
+  return (
+    <div className="orb-problem" role="alert">
+      <CircleAlert aria-hidden />
+      <span>
+        <b>{lead}</b> — {diagText(problem.d)}
+      </span>
+      {problem.d.location && (
+        <button className="btn orb-mini" onClick={() => onJump(problem.d)}>
+          Go to line
+        </button>
+      )}
+    </div>
+  );
+}
+
+const MAX_ROWS = 8;
+
+function PlanView({ plan, stale, hasProblem, onJump }: { plan: Plan | null; stale: boolean; hasProblem: boolean; onJump(d: Diagnostic): void }) {
+  const [all, setAll] = useState<Record<string, boolean>>({});
+  if (!plan) return hasProblem ? null : <div className="empty orb-hint">Press Preview to see what Apply will change.</div>;
+  if (hasProblem && !plan.changes.length && plan.errors.length <= 1) return null;
+  const groups = planGroups(plan);
+  const pills = countPills(plan);
   return (
     <div className="orb-plan">
-      <div className="orb-counts">
-        <span className={"pill " + (run.ok ? "ok" : "bad")}>{run.ok ? "Apply complete" : "Apply failed"}</span>
-        {run.elapsed !== undefined && <span className="pill mono">{run.elapsed.toFixed(2)} s</span>}
-        <span className="pill">{run.files.length} files</span>
-      </div>
-      {run.error && <Diag d={run.error} onJump={props.onJump} />}
-      {run.error && <div className="muted orb-note">Failed in stage {run.error.stage}.</div>}
-      {run.outputs.map((o) => (
-        <div key={o.seam + o.main} className="orb-seam-card">
-          <button className="orb-out-head" onClick={() => setOpenSeam(openSeam === o.seam ? null : o.seam)}>
-            <span className="orb-seam-name">{o.seam}</span>
-            <span className="mono orb-main">{o.main}</span>
-            <span className="spacer" />
-            <span className="muted">
-              {o.files.length} file{o.files.length === 1 ? "" : "s"}
-              {o.seconds !== undefined ? ` · ${o.seconds.toFixed(1)} s` : ""}
-            </span>
-          </button>
-          {o.main && CAD_EXT.test(o.main) && (
-            <button className="btn ghost orb-mini" disabled={!props.canOpen} onClick={() => props.onOpen(o.main!)} title="Open in the CAD viewer">
-              Open in CAD viewer
-            </button>
-          )}
-          {openSeam === o.seam && (
-            <div className="orb-out-files mono">
-              {o.files.map((f) => (
-                <div key={f}>
-                  {f}
-                  {CAD_EXT.test(f) && props.canOpen && f !== o.main && (
-                    <button className="orb-link" onClick={() => props.onOpen(f)}>
-                      open
+      {stale && <p className="muted orb-note">Your files changed since this preview. Press Preview to see it again.</p>}
+      {plan.noChanges && !plan.errors.length ? (
+        <div className="orb-nochange">No changes: the twin matches your files.</div>
+      ) : (
+        groups.length > 0 && (
+          <>
+            <div className="orb-plan-head">
+              <h3 className="orb-h">Apply will</h3>
+              <div className="orb-counts">
+                {pills.map((p) => (
+                  <span key={p.text} className={`pill ${p.tone}`}>
+                    {p.text}
+                  </span>
+                ))}
+              </div>
+            </div>
+            {groups.map((g) => {
+              const open = all[g.op] || g.rows.length <= MAX_ROWS;
+              const rows = open ? g.rows : g.rows.slice(0, MAX_ROWS - 2);
+              return (
+                <section key={g.op} className={`orb-group op-${g.op === "-" ? "minus" : g.op === "+" ? "plus" : "tilde"}`}>
+                  <div className="orb-group-head">
+                    <b>{g.verb}</b> {g.heading}
+                  </div>
+                  <ul className="orb-rows">
+                    {rows.map((r, i) => (
+                      <li key={i}>
+                        <span className="orb-op" aria-hidden>
+                          {g.op === "-" ? "−" : g.op}
+                        </span>
+                        <span>{r.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {!open && (
+                    <button className="btn ghost orb-mini" onClick={() => setAll((a) => ({ ...a, [g.op]: true }))}>
+                      Show all {g.rows.length}
                     </button>
                   )}
-                </div>
-              ))}
+                </section>
+              );
+            })}
+          </>
+        )
+      )}
+      {plan.reconcile.length > 0 && (
+        <section className="orb-group">
+          <h3 className="orb-h">Scan vs your files</h3>
+          <ul className="orb-rows">
+            {plan.reconcile.map((r, i) => (
+              <li key={i} className={`st-${r.status}`}>
+                <span className="orb-status">{reconcileLabel(r.status)}</span>
+                <span>
+                  {r.address.replace(/_/g, " ")}
+                  {r.detail ? <span className="muted"> — {r.detail}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {plan.seams.length > 0 && (
+        <section className="orb-group">
+          <h3 className="orb-h">Exports</h3>
+          <ul className="orb-rows">
+            {plan.seams.map((s) => {
+              const l = seamLine(s);
+              return (
+                <li key={s.name}>
+                  <span>
+                    <b>{l.label}</b> → <span className="mono">{l.dir}</span>
+                    {l.notes.length > 0 && <span className="muted"> — {l.notes.join("; ")}</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {plan.errors.slice(1).map((d, i) => (
+        <button key={`e${i}`} className="orb-diag" onClick={() => onJump(d)} disabled={!d.location}>
+          <CircleAlert aria-hidden />
+          <span>{diagText(d)}</span>
+        </button>
+      ))}
+      {plan.warnings.map((d, i) => (
+        <button key={i} className="orb-diag warn" onClick={() => onJump(d)} disabled={!d.location}>
+          <CircleAlert aria-hidden />
+          <span>{diagText(d)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ApplyView({ run, onOpen, dir }: { run: RunSummary | null; onOpen(f: string): void; dir: string }) {
+  const [shown, setShown] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = (f: string) => void navigator.clipboard?.writeText(join(dir, f)).then(() => setCopied(f), () => {});
+  if (!run) return <div className="empty orb-hint">Press Apply… to update the twin and write the exports.</div>;
+  return (
+    <div className="orb-plan">
+      {run.ok ? (
+        <div className="orb-applied">{appliedText(run)}</div>
+      ) : (
+        <div className="orb-failed">{run.error ? (run.outputs.length ? "Apply stopped partway. These exports were written:" : "Nothing was written.") : "Apply didn't finish. The Log tab has what Orb said."}</div>
+      )}
+      {run.outputs.map((o) => {
+        const k = o.seam + (o.main ?? "");
+        const canOpen = !!o.main && CAD_EXT.test(o.main);
+        return (
+          <div key={k} className="orb-out">
+            <div className="orb-out-row">
+              <span className="orb-out-title">{outputTitle(o.seam, o.main)}</span>
+              <span className="muted">
+                {plural(o.files.length, "file")}
+                {o.seconds !== undefined ? ` · ${o.seconds.toFixed(1)} s` : ""}
+              </span>
+              <span className="spacer" />
+              {canOpen ? (
+                <button className="btn orb-mini" onClick={() => onOpen(o.main!)}>
+                  Open {/\.(step|stp)$/i.test(o.main!) ? "model" : "scene"}
+                </button>
+              ) : (
+                o.main && (
+                  // MuJoCo XML and USD scenes open in their own apps: hand over the path.
+                  <button className="btn orb-mini" onClick={() => copy(o.main!)} title={join(dir, o.main)}>
+                    <Copy aria-hidden /> {copied === o.main ? "Copied" : "Copy scene path"}
+                  </button>
+                )
+              )}
+              {o.files.length > 0 && (
+                <button className="btn ghost orb-mini" aria-expanded={shown === k} onClick={() => setShown(shown === k ? null : k)}>
+                  {shown === k ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />} {shown === k ? "Hide files" : "Show files"}
+                </button>
+              )}
             </div>
-          )}
-        </div>
-      ))}
+            {shown === k && (
+              <ul className="orb-out-files mono">
+                {o.files.map((f) => (
+                  <li key={f}>
+                    <span>{f}</span>
+                    {CAD_EXT.test(f) && f !== o.main && (
+                      <button className="orb-link" onClick={() => onOpen(f)}>
+                        Open
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
       {run.warnings.map((w, i) => (
-        <div key={i} className="pill warn">
-          {w}
+        <div key={i} className="orb-diag warn">
+          <CircleAlert aria-hidden />
+          <span>{w}</span>
         </div>
       ))}
-      {run.logs.length > 0 && (
-        <div className="orb-out-files mono muted">
-          {run.logs.map((l, i) => (
-            <div key={i}>{l}</div>
+    </div>
+  );
+}
+
+function LogView({ log }: { log: RunLog | null }) {
+  const [raw, setRaw] = useState(false);
+  if (!log) return <div className="empty orb-hint">Nothing has run yet.</div>;
+  const events = parseEvents(log.stdout);
+  const text = `$ orb ${log.args.join(" ")}\n${log.stdout}${log.stderr ? "\n" + log.stderr : ""}${log.code !== null ? `\n(exit ${log.code})` : ""}`;
+  return (
+    <div className="orb-logwrap">
+      <div className="orb-log-head">
+        <span className="muted">
+          Ran <span className="mono">orb {log.args.join(" ")}</span>
+          {log.code !== null && (log.code === 0 ? " · finished" : " · stopped with an error")}
+        </span>
+        <span className="spacer" />
+        {events.length > 0 && (
+          <button className="btn ghost orb-mini" aria-pressed={raw} onClick={() => setRaw((r) => !r)}>
+            {raw ? "Show steps" : "Show raw"}
+          </button>
+        )}
+      </div>
+      {events.length > 0 && !raw ? (
+        <ol className="orb-steps mono">
+          {events.map((e, i) => (
+            <li key={i} className={e.event === "error" ? "bad" : e.event === "warning" ? "warn" : ""}>
+              {eventLine(e)}
+            </li>
           ))}
-        </div>
+        </ol>
+      ) : (
+        <pre className="orb-log mono">{text}</pre>
       )}
     </div>
   );
 }
 
-function InstallCard({ desktop }: { desktop: boolean }) {
+function InstallCard({ onGuide }: { onGuide(): void }) {
   const text = INSTALL_LINES.join("\n");
+  const [copied, setCopied] = useState(false);
   return (
     <div className="card orb-install">
-      <div className="orb-install-head">
-        <Terminal /> <b>{desktop ? "Orb Studio not installed" : "Plan and Apply need the Omega Star desktop app"}</b>
-      </div>
-      <p className="muted">
-        {desktop ? "Install Orb Studio and the orb CLI with Homebrew (Apple-silicon Mac, macOS 12+; the tap is private, so give Homebrew a GitHub token once):" : "In the desktop app, Plan and Apply run the orb CLI in your project folder. To install it:"}
-      </p>
+      <h3 className="orb-install-head">Orb isn't installed on {thisComputer()}</h3>
+      <p className="muted">Install it with Homebrew, then press Preview again.</p>
       <pre className="mono orb-install-lines">{text}</pre>
       <div className="orb-install-foot">
-        <button className="btn ghost orb-mini" onClick={() => navigator.clipboard?.writeText(text)}>
-          <Copy /> Copy
+        <button
+          className="btn primary orb-mini"
+          onClick={() =>
+            void navigator.clipboard?.writeText(text).then(
+              () => setCopied(true),
+              () => {},
+            )
+          }
+        >
+          <Copy aria-hidden /> {copied ? "Copied" : "Copy install command"}
         </button>
-        <span className="muted">
-          Without Homebrew: <span className="mono orb-curl">{CURL_LINE}</span>
-        </span>
+        <button className="btn ghost orb-mini" onClick={onGuide}>
+          <ExternalLink aria-hidden /> Install guide
+        </button>
       </div>
-      <p className="muted orb-note">Then check with <span className="mono">orb --version</span> and <span className="mono">orb doctor</span>.</p>
+      <MoreDetails label="Without Homebrew">
+        <span className="mono orb-curl">{CURL_LINE}</span>
+      </MoreDetails>
     </div>
   );
 }

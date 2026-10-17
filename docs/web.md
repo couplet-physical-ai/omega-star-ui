@@ -26,8 +26,8 @@ browser ──► omegastar.exowatt.com (Caddy) ──► omegastar (axum)
 - `src/web_app.rs` serves the build from `OMEGASTAR_APP_DIR`, default `/opt/omegastar/app/current`.
   - It sits behind the same `require_session` gate as `/`, so a signed-out browser is sent to
     Google and back to the page it asked for.
-  - A path without a file extension falls back to `index.html`. With no build present, the server
-    answers 503.
+  - A path without a file extension falls back to `index.html`, and so does a page link
+    `/app/p/{kind}` (kinds have dots). With no build present, the server answers 503.
   - `assets/` are cached for a year (`immutable`). HTML is cached `no-cache`.
 - The server operations doc covers this in full: `docs/operations/aws.md` → "Web client (`/app/`)" on
   `main`, also at omega-star.docs.exowatt.com.
@@ -49,6 +49,81 @@ browser ──► omegastar.exowatt.com (Caddy) ──► omegastar (axum)
 `npm run dev:web` is a different thing and still works as before. It is the local UI-only dev
 server on :5288, which reaches Omegastar through the Vite proxy `/os-api` with a dev key. It is not
 the production web build.
+
+## Links
+
+Every view has one link, and **⌘⇧C** (Ctrl+Shift+C off the Mac) copies the link to the focused
+tab with a quiet "Link copied" toast. In a split, that is the focused pane. ⌘C itself is never
+touched. The same command is in ⌘K, in the tab's right-click menu ("Copy link", or "Copy address" for a
+site), in Settings › Links, and on the Mac in Edit › Copy Link to This View. Pages call
+`copyViewLink(tab)` from `src/shell/share` for their own Copy link buttons.
+
+| What the tab shows | Link (`https://omegastar.exowatt.com…`) | Desktop link |
+|---|---|---|
+| A record (`os.entity`) | `/e/{type}/{id}[?space={space}&{view params}]` (also `/app/e/…`) | `omegastar://open/{type}/{id}[?space=…]` |
+| A shipment | `/app/p/deploy.transit?space=deployment&shipment={id}` | `omegastar://page/deploy.transit?…` |
+| Any other page | `/app/p/{kind}?space={space}&{view params}` (the old `/app/?open={kind}&…` still opens) | `omegastar://page/{kind}?space=…&…` |
+| A server canvas | `/c/{id}` | `omegastar://canvas/{id}` |
+| A website or app tab | that site's own address | none |
+| A local board or file | no link ("This view has no link") | none |
+
+- **One builder.** `linkFor(tab)` (`src/shell/share/linkFor.ts`) on the grammar in
+  `src/shell/deepLink.ts`, which also parses every form. The server is Settings › Omegastar's URL
+  (production by default), or the web app's own origin.
+- **Params are generic but safe.** A key is `[A-Za-z][A-Za-z0-9_]{0,31}`. Keys that name a site or a
+  file (`url`, `path`, `dir`, `file(s)`, `doc`, `join`, `local`, `cwd`, `favicon`, `utm_*`) never go
+  in or come out. A value with `://`, a `javascript:`/`data:`/`file:`/`blob:`/`omegastar:` prefix or a
+  control character is dropped. At most 16 params of 1024 characters each; the whole link fits in 2048
+  (the last params go first). A link can never open a `web` or `app` tab.
+- **The space comes along.** A page link names the space its tab is in (`space=`, first, so trimming
+  never drops it): a space's Overview (`space.home`) is that space's, and any page opens in the
+  recipient's space of that id (spaces come from `catalog/spaces.json`). A space they don't have:
+  their current one. Records and canvases keep their canonical addresses, with no space.
+- **Address bar.** In a browser, the address follows the focused tab through `history.replaceState`
+  (no reload, no history entries): `/app/e/…`, `/app/p/{kind}?…`, `/app/c/{id}`. A reload or a pasted
+  address opens the same view. A website tab shows `/app/`.
+- **Inside Omega Star.** An Omega Star address typed into ⌘T, opened by a page as a site, or clicked in
+  the shell opens its own tab instead of a web tab. In a browser, ⌘-click, middle-click,
+  `target=_blank` and `omegastar://` links stay the browser's.
+
+### Opening a link in the desktop app first
+
+The server sends a person's browser from `/e/{type}/{id}` to `/app/e/{type}/{id}` (same query). Bots,
+non-HTML clients and `?card=1` still get the card. The web app then decides, once per page load
+(`decideHandoff` in `src/shell/share/handoff.ts`):
+
+| Situation | Result |
+|---|---|
+| Desktop app, phone or iPad, bot or headless browser, background tab | Opens here |
+| A reload or back/forward, or the same link handed off in the last minute | Opens here (never loops) |
+| Settings › Links (or the handoff screen) says "This browser" | Opens here |
+| Settings › Links says "The app" | Tries the app |
+| Automatic, and this browser has seen the app answer one of its links in the last 45 days | Tries the app |
+| Automatic, and the desktop app reported itself from this OS in the last 45 days, but never answered here | Opens here, with a quiet "Open in the desktop app" offer |
+| Automatic, no desktop app (or no answer within 1.5 s) | Opens here |
+
+Trying the app shows "Opening in Omega Star…" with the record's headline and kind (from `/api/v1/unfurl`)
+and goes to the `omegastar://` link with a one-time `handoff` nonce. The desktop app echoes the nonce
+(`POST /api/v1/me/desktop-apps` `{…, handoff}`), and the page polls `GET /api/v1/me/desktop-apps` for
+`last_handoff` for up to 8 s. Only that answer shows "Opened in the Omega Star app" (with **Open here
+instead** and **Always open links in the browser**) and marks this browser as one the app answers
+(`omega-star.links.app-answered.v1`). A window blur or hidden tab is never taken as "opened": the file
+picker, a password manager or the OS prompt blur the page too. No answer from an offer says "The desktop
+app didn't answer"; no answer from an automatic try opens here without a word. The choice is stored per
+browser (`localStorage`), never synced; ⌘K and `omega_command_run` set it too (`links.open-in.auto`,
+`links.open-in.app`, `links.open-in.browser`).
+
+The signed-in desktop app reports itself with `POST /api/v1/me/desktop-apps` `{platform, version}` on
+sign-in and every 12 hours, using its SSO key (a self-asserted key gets 403 `desktop_sso_required`). The
+web app reads `GET /api/v1/me/desktop-apps` and keeps the answer for 6 hours. QA on a dev build only
+(`import.meta.env.DEV`): `localStorage["omega-star.links.debug-has-app"] = "1" | "0"` stands in for the
+server, and `localStorage["omega-star.links.debug-launch"] = "opened" | "none"` acts out the app.
+
+A record link names the space it was copied in (`?space=`, first), so it reopens there for anyone who
+has that space. A shipment (no record page) links to the Transit page on it. A copied link that had to
+leave something out says so in the toast: "Link copied, without the file (it's on this computer)" or
+"without some details (too long for a link)". Shared canvases (`/c/{id}`) are desktop-only: the server
+page has no browser button and no auto-jump.
 
 ## Commissioning on the web (iPad)
 

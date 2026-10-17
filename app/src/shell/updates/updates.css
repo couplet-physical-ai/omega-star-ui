@@ -69,3 +69,12 @@
 .upd-notes-body p { margin: 4px 0; overflow-wrap: anywhere; }
 .upd-notes-body p.li { padding-left: 14px; position: relative; }
 .upd-notes-body p.li::before { content: "•"; position: absolute; left: 2px; color: var(--ink-3); }
+
+/* A failed update: why, in words, with Retry and Fix in Settings. */
+.upd-problem {
+  position: fixed; z-index: 62; width: 280px; padding: 12px; border-radius: var(--r-md, 10px);
+  background: var(--surface, var(--bg)); color: var(--ink); border: var(--hair, 1px) solid var(--line);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.22); font-size: var(--fs-sm);
+}
+.upd-problem p { margin: 0 0 10px; line-height: 1.4; }
+.upd-problem-actions { display: flex; justify-content: flex-end; gap: 6px; }

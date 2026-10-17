@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mirror, setDataBackend, SIGNED_OUT, type OsMirror } from "../omega/data";
@@ -33,8 +33,11 @@ describe("SignInGate", () => {
   it("signed out: the sign-in card, then the page once signed in", async () => {
     setup({ ...SIGNED_OUT, serverUrl: "https://omegastar.exowatt.com" });
     render(<SignInGate>{page}</SignInGate>);
-    expect(await screen.findByRole("heading", { name: "Sign in to Omegastar" })).toBeTruthy();
-    expect(screen.getByText("omegastar.exowatt.com")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sign in to Omega Star" })).toBeTruthy();
+    // One line, no server name: production needs no chip.
+    expect(screen.getByText("Sign in with your Exowatt Google account.")).toBeTruthy();
+    expect(screen.queryByText("omegastar.exowatt.com")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Omegastar|dev server's key/);
     let finish!: () => void;
     fake.signIn = () => new Promise<void>((r) => (finish = r));
     fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
@@ -158,7 +161,8 @@ describe("AppGate", () => {
   it("a pasted key never opens it, even for an Exowatt account; the SSO sign-in does", async () => {
     setup(signedInStatus({ via: "personal_key" }));
     render(<AppGate>{app}</AppGate>);
-    expect(await screen.findByText(/signed in with a pasted key/)).toBeTruthy();
+    expect(await screen.findByText("You're signed in another way. Sign in with Google to continue.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/pasted key/);
     noWayPast();
     fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
     expect(await screen.findByTestId("app")).toBeTruthy();
@@ -167,8 +171,22 @@ describe("AppGate", () => {
   it("says why the server signed it out", async () => {
     setup({ ...SIGNED_OUT, error: "Omegastar refused the saved key (revoked or expired); sign in again" });
     render(<AppGate>{app}</AppGate>);
-    expect((await screen.findByRole("alert")).textContent).toMatch(/refused the saved key/);
+    const alert = await screen.findByRole("alert");
+    // In words first; the server's own text only under Details.
+    expect(alert.querySelector("p")!.textContent).toBe("Your sign-in expired. Sign in again to continue.");
+    expect(alert.querySelector("details")!.textContent).toMatch(/refused the saved key/);
     noWayPast();
+  });
+
+  it("a test server shows as a small chip; sign-in failures read in plain words", async () => {
+    setup({ ...SIGNED_OUT, serverUrl: "http://127.0.0.1:5391" });
+    fake.signIn = () => Promise.reject(new TypeError("Failed to fetch"));
+    render(<AppGate>{app}</AppGate>);
+    expect((await screen.findByText(/Test server/)).textContent).toMatch(/127\.0\.0\.1:5391/);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" })));
+    const alert = await screen.findByRole("alert");
+    expect(alert.querySelector("p")!.textContent).toBe("Can't reach Omega Star. Check you're on the Exowatt network or VPN.");
+    expect(alert.querySelector("details")!.textContent).toMatch(/Failed to fetch/);
   });
 
   it("the rule: SSO via, an @exowatt.com email (any case); the dev proxy only in a browser", () => {
@@ -199,41 +217,49 @@ function useMountCount(fn: () => void) {
 }
 
 describe("Settings › Account", () => {
-  it("shows the account, sync state and counts; Sync now, Clear cache, Sign out", async () => {
-    setup(signedInStatus({ seq: 1234, counts: { parts: 6, stock_levels: 1200 }, serverUrl: "https://omegastar.exowatt.com" }));
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    render(<AccountSection />);
+  it("one status line with Sync now; counts (in words, no seq) under Show details; re-download and sign out ask first", async () => {
+    setup(signedInStatus({ seq: 1234, counts: { parts: 6, stock_levels: 1200, bom_lines: 0 }, serverUrl: "https://omegastar.exowatt.com" }));
+    const confirm = vi.spyOn(window, "confirm");
+    const { container } = render(<AccountSection />);
     expect(await screen.findByText("Ada Lovelace")).toBeTruthy();
     expect(screen.getByText("ada@exowatt.com")).toBeTruthy();
-    expect(screen.getByText("https://omegastar.exowatt.com")).toBeTruthy();
-    expect(screen.getByText("Exowatt sign-in")).toBeTruthy();
-    expect(screen.getByText("Live")).toBeTruthy();
-    expect(screen.getByText(/seq 1,234/)).toBeTruthy();
-    expect(screen.getByText("stock levels")).toBeTruthy();
-    expect(screen.getByText("1,200")).toBeTruthy();
+    const line = container.querySelector(".os-status-line")!;
+    expect(line.textContent).toMatch(/^Up to date · 1,206 records saved on this computer · synced /);
+    // The production server is never named; nor the sequence number or table names.
+    expect(container.textContent).not.toMatch(/omegastar\.exowatt\.com|seq|stock_levels|stock levels/);
+    const details = container.querySelector("details.os-details")!;
+    expect(details.querySelector("summary")!.textContent).toBe("Show details");
+    expect(within(details as HTMLElement).getByText("1,200")).toBeTruthy();
+    expect(within(details as HTMLElement).queryByText("0")).toBeNull(); // empty kinds are left out
+    expect(details.textContent).toMatch(/Signed in with Google \(Exowatt\)/);
 
     fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "Clear cache" }));
-    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Re-download all data" }));
+    const ask = screen.getByRole("alertdialog", { name: "Re-download all data?" });
+    expect(ask.textContent).toMatch(/Fixes stale or missing records/);
+    await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Re-download" })));
     expect(fake.calls.map((c) => c.method)).toEqual(["SYNC", "CLEAR"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await act(async () => fireEvent.click(within(screen.getByRole("alertdialog", { name: "Sign out?" })).getByRole("button", { name: "Sign out" })));
+    expect(confirm).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeTruthy();
     confirm.mockRestore();
   });
 
-  it("does nothing when Sign out is not confirmed, and shows server errors", async () => {
-    setup(signedInStatus({ online: false, error: "connect timeout" }));
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  it("Cancel keeps you signed in; a sync error reads in words, the raw text under Details; a test server is named", async () => {
+    setup(signedInStatus({ online: false, error: "connect timeout", serverUrl: "http://127.0.0.1:5391" }));
     const out = vi.spyOn(fake, "signOut");
-    render(<AccountSection />);
+    const { container } = render(<AccountSection />);
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Sign out?" })).getByRole("button", { name: "Cancel" }));
     expect(out).not.toHaveBeenCalled();
-    expect(screen.getByText("Offline")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("connect timeout");
-    confirm.mockRestore();
+    expect(container.querySelector(".os-status-line")!.textContent).toMatch(/^Offline: showing saved data/);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/^Omega Star took too long to answer\./);
+    expect(alert.querySelector("details")!.textContent).toContain("connect timeout");
+    expect(container.querySelector("details.os-details")!.textContent).toMatch(/Server: 127\.0\.0\.1:5391/);
   });
 });
 
@@ -243,7 +269,7 @@ describe("AccountPill", () => {
     const opened = vi.fn();
     addEventListener("omega:open-settings", (e) => opened((e as CustomEvent).detail));
     render(<AccountPill />);
-    const pill = await screen.findByRole("button", { name: "Account, Ada Lovelace: Live" });
+    const pill = await screen.findByRole("button", { name: "Account, Ada Lovelace: Up to date" });
     expect(pill.textContent).toBe("AL");
     expect(pill.querySelector(".os-dot.live")).toBeTruthy();
     act(() => fake.setStatus({ online: false }));

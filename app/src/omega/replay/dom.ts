@@ -1,17 +1,19 @@
 // DOM side of replay / present: tag each card with a stable data-present-card (so a recorder can
 // crop it), show only the focused cards in present mode, and pulse what an instant change touched.
-// Tagging by the sections' own aria-labels keeps the entity components untouched.
+// The serial page's own cards carry data-present-card themselves (pages/entity/serial/PresentCard,
+// LifecycleRail, SerialTimeline, ReplayLots); only the frame's header and status pill are found here,
+// by the data-present hooks the frame stamps on them (pages/entity/frame/Header).
 
-const CARDS: [selector: string, name: string][] = [
-  [".ent-head", "header"],
-  [".ent-eyebrow .pill", "pill"],
-  ['section[aria-label="Lifecycle"]', "rail"],
-  ['section[aria-label="Built from"]', "builtfrom"],
-  ['section[aria-label="Installed"]', "installed"],
-  ['section[aria-label="Commissioning"]', "commissioning"],
-  ['section[aria-label="Timeline"]', "timeline"],
-  ['section[aria-label="Lots"]', "lots"],
+/** Frame-owned cards: [hook, name]. Never keyed on copy or aria-label text. */
+const FRAME_CARDS: [hook: string, name: string][] = [
+  ['[data-present="header"]', "header"],
+  ['[data-present="status"]', "pill"],
 ];
+
+/** Old names a recorder may still ask for, and the card they mean now. */
+const ALIASES: Readonly<Record<string, string>> = { lifecycle: "rail", built: "builtfrom", tree: "builtfrom", trail: "timeline" };
+/** A focus list in today's card names. */
+export const focusNames = (focus: readonly string[]) => focus.map((f) => ALIASES[f] ?? f);
 
 const setAttr = (el: Element, k: string, v: string | null) => {
   if (el.getAttribute(k) === v) return;
@@ -19,17 +21,26 @@ const setAttr = (el: Element, k: string, v: string | null) => {
   else el.setAttribute(k, v);
 };
 
-/** Stamp data-present-card on every known card under `root`. */
+/** Stamp data-present-card on the frame's cards under `root` (the page's own cards carry theirs). */
 export function tagCards(root: ParentNode) {
-  for (const [sel, name] of CARDS) root.querySelectorAll(sel).forEach((el) => setAttr(el, "data-present-card", name));
+  for (const [hook, name] of FRAME_CARDS) root.querySelectorAll(hook).forEach((el) => setAttr(el, "data-present-card", name));
 }
 
-/** Present mode: mark the focused cards (all tagged ones when `focus` is empty) and order them as listed. */
+/** The card a top-level child of the page's main column is: its own name, else the one card it wraps. */
+function cardOf(el: Element): string | null {
+  const own = el.getAttribute("data-present-card");
+  if (own) return own;
+  const inner = el.querySelectorAll(":scope > [data-present-card]");
+  return inner.length === 1 ? inner[0].getAttribute("data-present-card") : null;
+}
+
+/** Present mode: mark the focused cards (all named ones when `focus` is empty) and order them as listed. */
 export function applyFocus(root: ParentNode, focus: readonly string[]) {
+  const want = focusNames(focus);
   root.querySelectorAll(".ent-main > *").forEach((el) => {
-    const card = el.getAttribute("data-present-card");
-    const at = card ? focus.indexOf(card) : -1;
-    const on = !!card && (!focus.length || at >= 0);
+    const card = cardOf(el);
+    const at = card ? want.indexOf(card) : -1;
+    const on = !!card && (!want.length || at >= 0);
     setAttr(el, "data-present-on", on ? "" : null);
     const order = on && at >= 0 ? String(at) : "";
     if ((el as HTMLElement).style.order !== order) (el as HTMLElement).style.order = order;
@@ -37,9 +48,9 @@ export function applyFocus(root: ParentNode, focus: readonly string[]) {
 }
 
 /** What a change pulses: the nearest of these around a changed text or attribute. */
-const PULSE = ".pill, .ent-count, .ent-stage, td, .ent-event-title, .ent-tl-n, .ent-stat-v";
+const PULSE = "[data-pulse], .pill, .ent-count, .h-count, .sr-g, td, .ent-event-title, .ent-tl-n, .ent-stat-v";
 /** Elements that slide in when they appear. */
-const ENTER = "tr, li.ent-event, section.ent-section, .pill, .ent-ems-on";
+const ENTER = "tr, li.ent-event, section.ent-section, section.h-section, [data-present-card], .pill, .ent-ems-on";
 
 /** Restart a CSS animation class on `el`. */
 export function flash(el: Element, cls: string) {

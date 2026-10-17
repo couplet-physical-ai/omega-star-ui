@@ -1,11 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { clearQueries, mirror, setDataBackend } from "../../../omega/data";
+import { clearQueries, mirror, OsError, setDataBackend } from "../../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../../omega/data/fake";
 import InventoryPage from "../InventoryPage";
 import { answerFromMirror, bigMirror, inventoryMirror, level } from "../live/fixtures";
-import { adjustMove, locRows, locationScope, partRows, planCounts, searchRows, viewRows, type InvData, NO_FILTER } from "./model";
-import type { Location, Lot, Part, StockLevel } from "../../../omega/data";
+import { adjustMove, byState, countStates, locRows, locationScope, NO_PAGE_FILTER, pageSearch, pageTable, partRows, planCounts, searchRows, stateOrder, viewRows, type InvData, NO_FILTER } from "./model";
+import type { Location, Lot, OsMirror, Part, StockLevel } from "../../../omega/data";
+
+/** The inventory fixture plus a level below zero (more shipped from Test lab than was recorded there). */
+function negativeMirror(): OsMirror {
+  const m = inventoryMirror();
+  const levels = [...(m.entities.stock_levels as StockLevel[]), level("s5", "p-frame", "L-lab", -12, "lot-frame-1")];
+  return { ...m, entities: { ...m.entities, stock_levels: levels } };
+}
+
+function invDataOf(m: OsMirror): InvData {
+  const e = m.entities;
+  const levelsByPart = new Map<string, StockLevel[]>();
+  for (const l of e.stock_levels as StockLevel[]) levelsByPart.set(l.part_id, [...(levelsByPart.get(l.part_id) ?? []), l]);
+  const locations = e.locations as Location[];
+  return { parts: e.parts as Part[], locations, levelsByPart, locById: new Map(locations.map((l) => [l.id, l])) };
+}
 
 const props = () => ({
   tab: { id: "t-inv", page: { kind: "inventory.sheet" }, title: "Inventory", parent: null, createdAt: "", lastSeen: "" },
@@ -16,13 +31,7 @@ const props = () => ({
   visible: true,
 });
 
-function invData(): InvData {
-  const e = inventoryMirror().entities;
-  const levelsByPart = new Map<string, StockLevel[]>();
-  for (const l of e.stock_levels as StockLevel[]) levelsByPart.set(l.part_id, [...(levelsByPart.get(l.part_id) ?? []), l]);
-  const locations = e.locations as Location[];
-  return { parts: e.parts as Part[], locations, levelsByPart, locById: new Map(locations.map((l) => [l.id, l])) };
-}
+const invData = () => invDataOf(inventoryMirror());
 
 describe("inventory model", () => {
   it("totals per part across locations, with Out / Low / OK", () => {
@@ -52,6 +61,26 @@ describe("inventory model", () => {
     expect(viewRows(d, NO_FILTER, "part").map((r) => r.status)).toEqual(["Out", "Out", "Low", "OK"]);
   });
 
+  it("a level below zero is never netted: on hand and short apart, the part flagged Check count", () => {
+    const rows = partRows(invDataOf(negativeMirror()));
+    const by = Object.fromEntries(rows.map((r) => [r.part.part_number, r]));
+    expect(by["P3-FRAME-02"]).toMatchObject({ qty: -12, status: "Out", onHand: 0, short: 12, state: "check" });
+    expect(by["EL-CABLE-9"]).toMatchObject({ state: "none", onHand: 0, short: 0 });
+    expect(by["P3-LENS-01"].state).toBe("low");
+    expect(by["HW-BOLT-M8"]).toMatchObject({ state: "ok", name: "M8 bolt" });
+    expect(stateOrder([...rows]).map((r) => r.state)).toEqual(["check", "low", "ok", "none"]);
+    expect(countStates(rows)).toEqual({ check: 1, low: 1, out: 0, ok: 1, none: 1 });
+    // Never-stocked parts are behind "Show N never-stocked parts" until asked for.
+    expect(byState(pageSearch(rows, NO_PAGE_FILTER), NO_PAGE_FILTER).map((r) => r.part.id).sort()).toEqual(["p-bolt", "p-frame", "p-lens"]);
+    expect(byState(rows, { ...NO_PAGE_FILTER, never: true })).toHaveLength(4);
+    const loc = locRows(rows).find((r) => r.key === "p-frame:L-lab")!;
+    expect(loc).toMatchObject({ onHand: 0, short: 12, state: "check" });
+    expect(pageTable(rows.filter((r) => r.part.id === "p-frame"), "part")).toEqual([
+      ["Part", "Part no.", "On hand", "Short (below zero)", "Unit", "Where", "Status", "Reorder at", "Class", "Tracked", "Simulated", "Updated"],
+      ["Lens frame", "P3-FRAME-02", 0, 12, "", "Bin A-02 0, Test lab -12", "Check count", 5, "Assembly", expect.any(String), "No", expect.any(String)],
+    ]);
+  });
+
   it("an adjust move goes to the location when up, from it when down", () => {
     const l = level("s9", "p", "L1", 10, "lot1");
     expect(adjustMove(l, 14, "m1", "count")).toEqual({ id: "m1", kind: "adjust", lot_id: "lot1", serial_id: null, qty: 4, to_location_id: "L1", reference: "count" });
@@ -77,9 +106,9 @@ describe("inventory model", () => {
     expect(plan.lines.map((l) => [l.part.part_number, l.from, l.to])).toEqual([["P3-LENS-01", 12, 15]]);
     expect(plan.unchanged).toBe(1);
     expect(plan.problems).toEqual([
-      "Row 4: HW-BOLT-M8 has 2 stock records; give its Location and Lot",
-      "Row 5: no part NOPE",
-      "Row 6: EL-CABLE-9 has no stock record; receive it first",
+      "Row 4 · M8 bolt is in 2 places. Add a Location (and Lot) column.",
+      'Row 5 · we don\'t know part "NOPE"',
+      "Row 6 · Harness cable has never been stocked. Receive it on Inbound first.",
     ]);
     expect(() => planCounts([["Name", "Qty"]], d, lots)).toThrow(/Part no\./);
   });
@@ -106,72 +135,151 @@ describe("InventoryPage", () => {
     expect(screen.queryByText("P3-LENS-01")).toBeNull();
   });
 
-  it("paints parts from the mirror with totals and low / out highlight", async () => {
+  it("paints parts by name with totals and low / out highlight; never-stocked behind the footer", async () => {
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
-    await within(grid).findByText("P3-LENS-01");
+    await within(grid).findByText("Fresnel lens");
     const lens = grid.querySelector('[data-key="p-lens"]')!;
     expect(lens.className).toContain("low");
+    expect(lens.textContent).toContain("P3-LENS-01");
     expect(grid.querySelector('[data-key="p-frame"]')!.className).toContain("zero");
     expect(grid.querySelector('[data-key="p-bolt"]')!.textContent).toContain("350");
-    expect(screen.getByText(/4 of 4 parts/)).toBeTruthy();
+    expect(grid.querySelector('[data-key="p-bolt"]')!.textContent).toContain("Bin A-01");
+    expect(grid.querySelector('[data-key="p-cable"]')).toBeNull();
+    expect(screen.getByText(/3 of 4 parts/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 never-stocked part" }));
+    await waitFor(() => expect(grid.querySelector('[data-key="p-cable"]')!.textContent).toContain("Not stocked"));
+    expect(screen.getByText(/1 part in stock/)).toBeTruthy();
+    expect(screen.getByText("Live")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/127\.0\.0\.1|ea\b/);
     expect(fake.calls.filter((c) => c.method === "GET")).toEqual([]);
   });
 
-  it("filters by status chip, class and location", async () => {
+  it("a level below zero shows as Check count with what's short, and the panel says where to count", async () => {
+    mirror.dispose();
+    fake = fakeData({ status: signedInStatus(), mirror: negativeMirror() });
+    setDataBackend(fake);
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
-    await within(grid).findByText("P3-LENS-01");
-    fireEvent.click(screen.getByRole("button", { name: /^Low/ }));
-    expect(grid.querySelectorAll(".lt-row")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "All" }));
-    fireEvent.change(screen.getByLabelText("Location"), { target: { value: "L-lab" } });
-    await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(1));
-    expect(grid.textContent).toContain("HW-BOLT-M8");
+    const frame = await waitFor(() => grid.querySelector<HTMLElement>('[data-key="p-frame"]')!);
+    expect(frame.className).toContain("check");
+    expect(frame.textContent).toMatch(/Check count/);
+    expect(frame.textContent).toMatch(/12 short/);
+    expect(frame.textContent).not.toMatch(/−12 short/); // no double negative (R1 #20)
+    expect(grid.querySelector(".lt-row")!.getAttribute("data-key")).toBe("p-frame"); // worst first
+    fireEvent.click(frame);
+    const panel = await screen.findByRole("complementary", { name: "Part P3-FRAME-02" });
+    expect(within(panel).getByRole("note").textContent).toMatch(/12 more left Test lab than were ever recorded there/);
+    fireEvent.click(within(panel).getByRole("button", { name: "Count Test lab" }));
+    const form = within(panel).getByRole("form", { name: "Count at Test lab" });
+    // Never prefilled with the negative level: the count starts empty (R1 #2).
+    expect((within(form).getByLabelText("Counted quantity") as HTMLInputElement).value).toBe("");
+    expect(within(form).getByRole("button", { name: "Save count" })).toHaveProperty("disabled", true);
   });
 
-  it("opens the part entity from the part number and Enter", async () => {
+  it("short units at one place are one line and one count: each unit Here / Not here (R1 #2)", async () => {
+    mirror.dispose();
+    const m = inventoryMirror();
+    const units = ["u1", "u2", "u3"].map((u, i) => level(`su${i}`, "p-frame", "L-lab", -1, null, u));
+    fake = fakeData({ status: signedInStatus(), mirror: { ...m, entities: { ...m.entities, stock_levels: [...(m.entities.stock_levels as StockLevel[]), ...units] } } });
+    setDataBackend(fake);
+    render(<InventoryPage {...props()} />);
+    const grid = await screen.findByRole("grid", { name: "Inventory" });
+    fireEvent.click(await waitFor(() => grid.querySelector<HTMLElement>('[data-key="p-frame"]')!));
+    const panel = await screen.findByRole("complementary", { name: "Part P3-FRAME-02" });
+    expect(within(panel).getByRole("note").textContent).toMatch(/^3 units left Test lab without being recorded there\./);
+    expect(within(panel).getByRole("note").textContent).not.toMatch(/other place/);
+    fireEvent.click(within(panel).getByRole("button", { name: "Count Test lab" }));
+    const form = within(panel).getByRole("form", { name: "Count at Test lab" });
+    expect(within(form).queryByLabelText("Counted quantity")).toBeNull();
+    const asks = within(form).getAllByRole("group", { name: "Is it here?" });
+    expect(asks).toHaveLength(3);
+    fireEvent.click(within(asks[0]).getByRole("button", { name: "Not here" }));
+    expect(within(form).getByText("1 of 3 counted")).toBeTruthy();
+    fireEvent.click(within(form).getByRole("button", { name: "Save count" }));
+    await waitFor(() => expect(fake.calls.some((c) => c.method === "POST")).toBe(true));
+    const post = fake.calls.find((c) => c.method === "POST")!;
+    expect(post.path).toBe("/stock-moves");
+    expect(post.body).toMatchObject({ kind: "adjust", serial_id: expect.stringMatching(/^u[123]$/), qty: 1, to_location_id: "L-lab", reference: "cycle count" });
+  });
+
+  it("filters by status chip and place (kept in the tab's params)", async () => {
     const p = props();
     render(<InventoryPage {...p} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
-    fireEvent.click(await within(grid).findByText("HW-BOLT-M8"));
+    await within(grid).findByText("Fresnel lens");
+    fireEvent.click(screen.getByRole("button", { name: /^Low/ }));
+    expect(grid.querySelectorAll(".lt-row")).toHaveLength(1);
+    expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ status: "low" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Low/ }));
+    const picker = screen.getByRole("combobox", { name: "Location" });
+    fireEvent.change(picker, { target: { value: "test lab" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Test lab/ }));
+    await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(1));
+    expect(grid.textContent).toContain("M8 bolt");
+    expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ loc: "L-lab" }));
+  });
+
+  it("opens the part entity from its name and Enter", async () => {
+    const p = props();
+    render(<InventoryPage {...p} />);
+    const grid = await screen.findByRole("grid", { name: "Inventory" });
+    fireEvent.click(await within(grid).findByRole("button", { name: "M8 bolt" }));
     expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "part", id: "p-bolt" } });
   });
 
-  it("selecting a part shows stock by lot, latest scans on demand, and Adjust posts a stock move optimistically", async () => {
+  it("selecting a part shows stock by place, recent scans as sentences, and Save count posts a stock move optimistically", async () => {
     let release: () => void = () => {};
     fake.onWrite = () => new Promise<void>((r) => (release = r));
-    fake.onQuery = (path, q) => (path === "/scans" && q?.entity_id === "p-lens" ? { items: [{ id: "sc1", payload: "LOT-LENS-1", kind: "qr", entity_type: "lot", entity_id: "p-lens", location_id: "L-a1", meta: {}, occurred_at: "2026-10-14T10:00:00Z", recorded_at: "", person_id: "p-ada", agent_id: null }], next_cursor: null } : path === "/scans" ? { items: [], next_cursor: null } : answerFromMirror(() => fake.mirrorValue)(path, q));
+    fake.onQuery = (path, q) => (path === "/scans" && q?.entity_id === "p-lens" ? { items: [{ id: "sc1", payload: "LOT-LENS-1", kind: "checkin", entity_type: "lot", entity_id: "p-lens", location_id: "L-a1", meta: {}, occurred_at: "2026-10-14T10:00:00Z", recorded_at: "", person_id: "p-ada", agent_id: null }], next_cursor: null } : path === "/scans" ? { items: [], next_cursor: null } : answerFromMirror(() => fake.mirrorValue)(path, q));
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     fireEvent.click(grid.querySelector('[data-key="p-lens"]')!);
     const panel = await screen.findByRole("complementary", { name: "Part P3-LENS-01" });
-    expect(within(panel).getByTestId("inv-total").textContent).toContain("12");
-    await waitFor(() => expect(within(panel).getAllByText("LOT-LENS-1")).toHaveLength(2)); // the lot's level and the scan
+    expect(within(panel).getByRole("heading", { name: /Fresnel lens/ })).toBeTruthy();
+    expect(within(panel).getByTestId("inv-total").textContent).toBe("12");
+    expect(within(panel).getByText("Bin A-01")).toBeTruthy();
     await within(panel).findByText(/Ada Lovelace/);
+    expect(panel.querySelector(".inv-scan-text")!.textContent).toMatch(/Bin A-01/);
     expect(fake.calls.filter((c) => c.path === "/scans").map((c) => c.query?.entity_id)).toEqual(["p-lens", "lot-lens-1"]);
 
-    fireEvent.click(within(panel).getByRole("button", { name: /Adjust/ }));
-    fireEvent.change(within(panel).getByLabelText("New quantity"), { target: { value: "9" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "Record adjust" }));
-    await waitFor(() => expect(within(panel).getByTestId("inv-total").textContent).toContain("9"));
+    fireEvent.click(within(panel).getByRole("button", { name: /Adjust the count at Bin A-01/ }));
+    fireEvent.change(within(panel).getByLabelText("Counted quantity"), { target: { value: "9" } });
+    expect(within(panel).getByText(/removes 3/)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Save count" }));
+    await waitFor(() => expect(within(panel).getByTestId("inv-total").textContent).toBe("9"));
     const post = fake.calls.find((c) => c.method === "POST")!;
     expect(post.path).toBe("/stock-moves");
     expect(post.body).toMatchObject({ kind: "adjust", lot_id: "lot-lens-1", qty: 3, from_location_id: "L-a1", reference: "cycle count" });
     await act(async () => release());
   });
 
-  it("a refused adjust rolls back and offers retry", async () => {
-    fake.onWrite = () => Promise.reject(Object.assign(new Error("qty would go negative"), { status: 422 }));
+  it("a refused count rolls back and says what happened, with Try again", async () => {
+    fake.onWrite = () => Promise.reject(new OsError("qty would go negative", 422, "invalid"));
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     fireEvent.click(grid.querySelector('[data-key="p-lens"]')!);
     const panel = await screen.findByRole("complementary", { name: "Part P3-LENS-01" });
-    fireEvent.click(within(panel).getByRole("button", { name: /Adjust/ }));
-    fireEvent.change(within(panel).getByLabelText("New quantity"), { target: { value: "1" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "Record adjust" }));
-    expect((await within(panel).findByRole("alert")).textContent).toContain("qty would go negative");
-    expect(within(panel).getByTestId("inv-total").textContent).toContain("12");
+    fireEvent.click(within(panel).getByRole("button", { name: /Adjust the count/ }));
+    fireEvent.change(within(panel).getByLabelText("Counted quantity"), { target: { value: "1" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Save count" }));
+    const alert = await within(panel).findByRole("alert");
+    expect(alert.textContent).toMatch(/Omega Star didn't accept this/);
+    expect(alert.textContent).toMatch(/qty would go negative/);
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(within(panel).getByTestId("inv-total").textContent).toBe("12");
+  });
+
+  it("the reorder point is set with an explicit Save", async () => {
+    render(<InventoryPage {...props()} />);
+    const grid = await screen.findByRole("grid", { name: "Inventory" });
+    fireEvent.click(grid.querySelector('[data-key="p-lens"]')!);
+    const panel = await screen.findByRole("complementary", { name: "Part P3-LENS-01" });
+    expect(within(panel).getByText(/Shows Low at or under 20/)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Change" }));
+    expect(within(panel).getByRole("button", { name: "Save" })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Cancel" }));
+    expect(within(panel).queryByLabelText("Reorder point")).toBeNull();
   });
 
   it("InvenTree is fetched only when its panel opens, and shown apart", async () => {
@@ -187,7 +295,7 @@ describe("InventoryPage", () => {
     fireEvent.click(within(panel).getByRole("button", { name: /InvenTree/ }));
     await within(panel).findByText("Main/Shelf 2");
     expect(within(panel).getByTestId("inv-total").textContent).toContain("350");
-    expect(panel.textContent).toMatch(/matched by IPN/);
+    expect(panel.textContent).toMatch(/Matched by part number/);
   });
 
   it("shows 100k parts with only a window of rows in the DOM", async () => {

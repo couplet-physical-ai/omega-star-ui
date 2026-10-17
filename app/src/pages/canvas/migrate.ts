@@ -36,13 +36,26 @@ export interface Migration {
 /** Creates the server canvas and seeds its cache with the local board; the board then uploads it. */
 export async function startMigration(api: CanvasApi, s: BlobStore, from: string, name: string): Promise<CanvasInfo> {
   const doc = normalizeDoc(await s.get(from));
-  if (!hasContent(doc)) throw new Error("That board is empty: there is nothing to upload.");
-  if (doc.migratedTo) throw new Error("That board was already uploaded.");
+  if (!hasContent(doc)) throw new Error("That board is empty: there is nothing to move.");
+  if (doc.migratedTo) throw new Error("That board is already on Omega Star.");
   const created = await api.create(name.trim().slice(0, 200) || "Canvas");
   // The whole local log counts as pending until the first sync carries it up.
   const seed: CanvasDoc = { v: 1, snapshot: doc.snapshot, updates: doc.updates.slice(), pending: doc.updates.length + 1 };
   await s.set(serverKey(created.id), seed);
   await s.set(migratingKey(created.id), { from, at: Date.now() } satisfies Migration);
+  return created;
+}
+
+/**
+ * A new shared canvas seeded with a copy of the board under `from` (the scratchpad's cache): its
+ * first sync carries everything up. The source stays as it is and isn't marked.
+ */
+export async function copyBoard(api: CanvasApi, s: BlobStore, from: string, name: string): Promise<CanvasInfo> {
+  const doc = normalizeDoc(await s.get(from));
+  if (!hasContent(doc)) throw new Error("Your scratchpad is empty: there is nothing to copy yet.");
+  const created = await api.create(name.trim().slice(0, 200) || "Canvas");
+  const seed: CanvasDoc = { v: 1, snapshot: doc.snapshot, updates: doc.updates.slice(), pending: doc.updates.length + 1 };
+  await s.set(serverKey(created.id), seed);
   return created;
 }
 

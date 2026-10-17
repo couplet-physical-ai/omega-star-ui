@@ -1,33 +1,43 @@
-// Settings › Account › Omegastar: who is signed in (picture from Bingo when connected, else
-// initials; their Bingo page), the server this app reads and how it signed in, live sync state
-// (seq, last sync, rows per type), Sync now, Sign out and Clear cache.
+// Settings › Account: who is signed in (picture from Bingo when connected, else initials; their
+// Bingo page), then one status line — "Up to date · 3,412 records saved on this computer · synced
+// 2 min ago" — with Sync now. How many of each kind, the server and the sign-in method are under
+// "Show details"; Re-download all data and Sign out ask first in the app's own dialog.
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { isDesktop } from "../../omega";
 import { data, useOsStatus, type OsStatus } from "../../omega/data";
 import { openInWindow } from "../../pages/embed/embed";
+import { ConfirmDialog, humanError, kindWord } from "../../ui/human";
 import { Avatar } from "../account/AccountRow";
 import { useIdentity } from "../account/identity";
+import { useSignOut } from "../account/SignOut";
 import { Callout } from "../agent/SettingsKit";
-import { SignInCard } from "../SignInCard";
-import { clock, SIGN_OUT_CONFIRM, syncLabel, syncTone, viaLabel } from "../osFormat";
+import { PRODUCTION_HOST, SignInCard } from "../SignInCard";
+import { agoWords, hostOf, syncLabel, syncTone, viaLabel } from "../osFormat";
 import "../signin.css";
 
-const Row = ({ k, children }: { k: string; children: ReactNode }) => (
-  <tr>
-    <td style={{ width: 120 }} className="muted">{k}</td>
-    <td>{children}</td>
-  </tr>
-);
+/** A mirror table's name ("bom_lines") as the things it holds ("BOM lines"). */
+export function tableWords(table: string, n: number): string {
+  if (table === "people") return n === 1 ? "Person" : "People";
+  const one = table.replace(/ies$/, "y").replace(/(ch|sh|x)es$/, "$1").replace(/s$/, "");
+  const word = kindWord(one).label;
+  return n === 1 ? word : /s$/.test(word) ? word : `${word}s`;
+}
+
+/** "just now", "2 min ago", "3 hours ago", or the clock for older (osFormat; re-exported for callers here). */
+export { agoWords };
 
 function Counts({ counts }: { counts: Record<string, number> }) {
-  const entries = Object.entries(counts).sort(([a], [b]) => a.localeCompare(b));
-  if (!entries.length) return <p className="muted">Nothing mirrored yet.</p>;
+  const entries = Object.entries(counts)
+    .filter(([, n]) => n > 0)
+    .map(([t, n]) => [tableWords(t, n), n] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (!entries.length) return <p className="muted">Nothing saved yet.</p>;
   return (
-    <dl className="os-counts" aria-label="Rows per type">
+    <dl className="os-counts" aria-label="Saved on this computer">
       {entries.map(([t, n]) => (
         <div key={t}>
-          <dt>{t.replace(/_/g, " ")}</dt>
+          <dt>{t}</dt>
           <dd>{n.toLocaleString()}</dd>
         </div>
       ))}
@@ -56,40 +66,58 @@ function Who() {
 
 function SignedIn({ s, run, busy }: { s: OsStatus; run(fn: () => Promise<unknown>): void; busy: boolean }) {
   const tone = syncTone(s);
+  const total = Object.values(s.counts).reduce((a, n) => a + n, 0);
+  const out = useSignOut();
+  const [redownload, setRedownload] = useState(false);
+  const host = s.serverUrl ? hostOf(s.serverUrl) : PRODUCTION_HOST;
   return (
     <>
       <Who />
-      <table className="table">
-        <tbody>
-          <Row k="Server"><span className="mono">{s.serverUrl}</span></Row>
-          <Row k="Signed in with">{viaLabel(s.via)}</Row>
-          <Row k="Sync">
-            <span className="os-sync">
-              <span className={`os-dot ${tone}${s.syncing ? " syncing" : ""}`} aria-hidden />
-              {syncLabel(s)}
-              <span className="muted">· seq {s.seq.toLocaleString()} · last {clock(s.lastSyncAt)}</span>
-            </span>
-          </Row>
-        </tbody>
-      </table>
-      <h3>On this machine</h3>
-      <Counts counts={s.counts} />
-      <div className="row">
-        <button type="button" className="btn" disabled={busy} onClick={() => run(() => data.syncNow())}>
+      <div className="os-status-line" role="status">
+        <span className={`os-dot ${tone}${s.syncing ? " syncing" : ""}`} aria-hidden />
+        <span>
+          <strong>{syncLabel(s)}</strong>
+          <span className="muted">
+            {" "}· {total.toLocaleString()} {total === 1 ? "record" : "records"} saved on this computer · synced {agoWords(s.lastSyncAt)}
+          </span>
+        </span>
+        <button type="button" className="btn" disabled={busy || s.syncing} onClick={() => run(() => data.syncNow())}>
           Sync now
         </button>
-        <button type="button" className="btn ghost" disabled={busy} onClick={() => confirm("Drop the local copy and download everything again?") && run(() => data.clearCache())}>
-          Clear cache
+      </div>
+      <details className="os-details">
+        <summary>Show details</summary>
+        <Counts counts={s.counts} />
+        <p className="set-sub">
+          {host !== PRODUCTION_HOST && (
+            <>
+              Server: <span className="os-host">{host}</span> ·{" "}
+            </>
+          )}
+          Signed in with {viaLabel(s.via)}
+        </p>
+        <button type="button" className="btn ghost" disabled={busy} onClick={() => setRedownload(true)}>
+          Re-download all data
         </button>
-        <button
-          type="button"
-          className="btn ghost"
-          disabled={busy}
-          onClick={() => confirm(SIGN_OUT_CONFIRM) && run(() => data.signOut())}
-        >
+      </details>
+      <div className="row">
+        <button type="button" className="btn ghost" disabled={busy} onClick={out.ask}>
           Sign out
         </button>
       </div>
+      {out.dialog}
+      <ConfirmDialog
+        open={redownload}
+        title="Re-download all data?"
+        verb="Re-download"
+        onCancel={() => setRedownload(false)}
+        onConfirm={() => {
+          setRedownload(false);
+          run(() => data.clearCache());
+        }}
+      >
+        Fixes stale or missing records. Takes about a minute.
+      </ConfirmDialog>
     </>
   );
 }
@@ -97,33 +125,34 @@ function SignedIn({ s, run, busy }: { s: OsStatus; run(fn: () => Promise<unknown
 export function OmegastarAccount() {
   const s = useOsStatus();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e);
     } finally {
       setBusy(false);
     }
   };
+  const problem = error ?? (s.signedIn && s.error ? new Error(s.error) : null);
+  const words = problem ? humanError(problem) : null;
   return (
-    <div className="ag-set os-account" aria-label="Omegastar account">
-      {s.signedIn ? (
-        <SignedIn s={s} run={(fn) => void run(fn)} busy={busy} />
-      ) : (
-        <>
-          {s.serverUrl && (
-            <p className="ag-set-hint">
-              Server <span className="mono">{s.serverUrl}</span>
-            </p>
+    <div className="ag-set os-account" aria-label="Your account">
+      {s.signedIn ? <SignedIn s={s} run={(fn) => void run(fn)} busy={busy} /> : <SignInCard compact notice={s.error} />}
+      {words && (
+        <Callout>
+          {words.title}. {words.line}
+          {words.details && (
+            <details className="os-error-details">
+              <summary>Details</summary>
+              <p>{words.details}</p>
+            </details>
           )}
-          <SignInCard compact />
-        </>
+        </Callout>
       )}
-      {(error || s.error) && <Callout>{error ?? s.error}</Callout>}
     </div>
   );
 }

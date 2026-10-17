@@ -1,12 +1,16 @@
-// The board's side panel: people (members, invites, the people picker), share links, mentions and
-// checklists. Every change goes to the server; the room then tells every open board.
+// The board's side panel: People (members, invites, the people picker and "Anyone with the
+// link"), Mentions and Checklists. Every change goes to the server; the room then tells every open
+// board. Below 700 px wide it covers the board as a sheet.
 
 import { useCallback, useEffect, useState } from "react";
-import { AtSign, Check, ClipboardCopy, Link2, ListChecks, Trash2, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, AtSign, Check, ClipboardCopy, Link2, ListChecks, UserPlus, Users, X } from "lucide-react";
+import { ConfirmDialog, InlineConfirm, relText, when, When } from "../../ui/human";
 import { all, failure, type CanvasApi, type CanvasInfo, type CreatedLink, type Invite, type Member, type Mention, type Person, type ShareLink } from "./api";
 import { checklistSummaries, type ChecklistSummary } from "./checklists";
+import { canvasName, SectionTitle } from "./chrome";
 import { initials, pickable, searchable, subtitle } from "./people";
 
+/** "link" is kept for callers that still ask for it: it opens People, where the links are. */
 export type PanelTab = "people" | "link" | "mentions" | "checklists";
 
 export interface PanelProps {
@@ -27,52 +31,47 @@ export interface PanelProps {
   onClose(): void;
 }
 
-const TABS: { id: PanelTab; label: string; icon: typeof Users }[] = [
-  { id: "people", label: "People", icon: Users },
-  { id: "link", label: "Link", icon: Link2 },
-  { id: "mentions", label: "Mentions", icon: AtSign },
+const TABS: { id: PanelTab; label: string; icon: typeof Users; shared?: boolean }[] = [
+  { id: "people", label: "People", icon: Users, shared: true },
+  { id: "mentions", label: "Mentions", icon: AtSign, shared: true },
   { id: "checklists", label: "Checklists", icon: ListChecks },
 ];
 
 export function SharePanel(p: PanelProps) {
   const shared = p.canvas.kind === "shared";
+  const tab: PanelTab = p.tab === "link" ? "people" : !shared && p.tab !== "checklists" ? "checklists" : p.tab;
+  const tabs = TABS.filter((t) => shared || !t.shared);
   return (
-    <aside className="cv-panel" aria-label="Canvas panel">
+    <aside className="cv-panel" aria-label={tab === "people" ? `Share “${canvasName(p.canvas)}”` : "Canvas panel"}>
       <div className="cv-panel-head">
+        <button className="btn ghost icon cv-panel-back" aria-label="Back to the board" title="Back to the board" onClick={p.onClose}>
+          <ArrowLeft />
+        </button>
         <div className="seg cv-tabs" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={p.tab === t.id} className={p.tab === t.id ? "on" : ""} onClick={() => p.onTab(t.id)}>
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} aria-label={t.label} title={t.label} className={tab === t.id ? "on" : ""} onClick={() => p.onTab(t.id)}>
               <t.icon aria-hidden />
-              <span>{t.label}</span>
+              <span className="cv-tab-label">{t.label}</span>
               {t.id === "mentions" && p.mentions.length > 0 && <span className="cv-badge">{p.mentions.length}</span>}
             </button>
           ))}
         </div>
-        <button className="btn ghost icon" aria-label="Close the panel" onClick={p.onClose}>
+        <button className="btn ghost icon cv-panel-close" aria-label="Close the panel" title="Close" onClick={p.onClose}>
           <X />
         </button>
       </div>
       <div className="cv-panel-body">
-        {!shared && p.tab !== "checklists" ? <PersonalNote /> : <PanelBody p={p} />}
+        <PanelBody p={p} tab={tab} />
       </div>
     </aside>
   );
 }
 
-function PersonalNote() {
-  return (
-    <p className="muted cv-note">
-      This is your personal canvas: only you can open it. Create a canvas from the canvas list to work on it with others.
-    </p>
-  );
-}
-
-function PanelBody({ p }: { p: PanelProps }) {
-  switch (p.tab) {
+function PanelBody({ p, tab }: { p: PanelProps; tab: PanelTab }) {
+  switch (tab) {
     case "people":
-      return <PeopleTab p={p} />;
     case "link":
-      return <LinkTab api={p.api} canvas={p.canvas} />;
+      return <PeopleTab p={p} />;
     case "mentions":
       return <MentionsTab mentions={p.mentions} onReveal={p.onRevealMention} onMarkAllRead={p.onMarkAllRead} />;
     case "checklists":
@@ -86,6 +85,7 @@ function useRoster(api: CanvasApi, id: string, onMembers: (m: Member[]) => void)
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const reload = useCallback(async () => {
     try {
       const [m, i] = await Promise.all([all((c) => api.members(id, c)), api.invites(id)]);
@@ -96,9 +96,10 @@ function useRoster(api: CanvasApi, id: string, onMembers: (m: Member[]) => void)
     } catch (e) {
       setError(failure(e));
     }
+    setLoaded(true);
   }, [api, id, onMembers]);
   useEffect(() => void reload(), [reload]);
-  return { members, invites, error, setError, reload };
+  return { members, invites, error, setError, reload, loaded };
 }
 
 function PeopleTab({ p }: { p: PanelProps }) {
@@ -113,60 +114,68 @@ function PeopleTab({ p }: { p: PanelProps }) {
       roster.setError(failure(e));
     }
   };
+  const nameOf = (id: string | null) => {
+    if (!id) return null;
+    if (id.toLowerCase() === p.meId) return "you";
+    const m = roster.members.find((x) => x.user_id.toLowerCase() === id.toLowerCase());
+    return m ? m.display_name || m.email : null;
+  };
   return (
     <div className="cv-section">
+      <h2 className="cv-panel-title">Share “{canvasName(p.canvas)}”</h2>
       <PeoplePicker api={p.api} ctx={{ meId: p.meId, members: roster.members, invites: roster.invites }} onInvite={(who) => act(() => p.api.invite(p.canvas.id, { person_id: who.person_id }))} />
-      {roster.error && <p className="cv-error" role="alert">{roster.error}</p>}
-      <h3 className="eyebrow">Members · {roster.members.length}</h3>
+      {roster.error && (
+        <p className="cv-error" role="alert">
+          {roster.error}
+        </p>
+      )}
+      <SectionTitle n={roster.loaded ? roster.members.length + roster.invites.length : undefined}>People with access</SectionTitle>
       <ul className="cv-list">
         {roster.members.map((m) => (
           <MemberRow key={m.user_id} m={m} me={m.user_id.toLowerCase() === p.meId} owner={owner} onRemove={(self) => act(() => p.api.removeMember(p.canvas.id, m.user_id), self ? p.onLeft : undefined)} />
         ))}
-      </ul>
-      {roster.invites.length > 0 && <h3 className="eyebrow">Invited · {roster.invites.length}</h3>}
-      <ul className="cv-list">
         {roster.invites.map((i) => (
           <li key={i.id} className="cv-row">
             <Avatar name={i.invitee?.display_name || i.email} />
             <div className="cv-who">
               <span>{i.invitee?.display_name || i.email}</span>
-              <span className="muted">{i.email} · waiting</span>
+              <span className="muted cv-wrap" title={when(i.created_at).abs}>
+                {[relText("Invited", i.created_at), "hasn't joined yet"].filter(Boolean).join(" · ")}
+              </span>
             </div>
-            <button className="btn ghost" onClick={() => act(() => p.api.revokeInvite(p.canvas.id, i.id))}>
-              Revoke
-            </button>
+            {owner && <InlineConfirm label="Remove" question="Remove the invite?" onConfirm={() => void act(() => p.api.revokeInvite(p.canvas.id, i.id))} className="cv-row-confirm" />}
           </li>
         ))}
       </ul>
+      <LinkSection api={p.api} canvas={p.canvas} nameOf={nameOf} />
     </div>
   );
 }
 
 function MemberRow({ m, me, owner, onRemove }: { m: Member; me: boolean; owner: boolean; onRemove(self: boolean): void }) {
-  const name = m.display_name || m.email;
+  const name = m.display_name && m.display_name !== m.email ? m.display_name : "";
   const isOwner = m.role === "owner";
   return (
     <li className="cv-row">
-      <Avatar name={name} />
+      <Avatar name={name || m.email} />
       <div className="cv-who">
         <span>
-          {name}
+          {name || m.email}
           {me && <span className="muted"> (you)</span>}
         </span>
-        <span className="muted">{m.email}</span>
+        {name && <span className="muted">{m.email}</span>}
       </div>
-      <span className={isOwner ? "pill accent" : "pill"}>{isOwner ? "Owner" : "Editor"}</span>
-      {!isOwner && (owner || me) && <RemoveButton name={name} me={me} onRemove={onRemove} />}
+      <span className="muted cv-role">{isOwner ? "Owner" : "Can edit"}</span>
+      {!isOwner && (owner || me) && (
+        <InlineConfirm
+          label={me ? "Leave" : "Remove"}
+          question={me ? "Leave this canvas?" : `Remove ${name || m.email}?`}
+          confirmLabel={me ? "Leave canvas" : "Remove"}
+          onConfirm={() => onRemove(me)}
+          className="cv-row-confirm"
+        />
+      )}
     </li>
-  );
-}
-
-function RemoveButton({ name, me, onRemove }: { name: string; me: boolean; onRemove(self: boolean): void }) {
-  const label = me ? "Leave this canvas" : `Remove ${name}`;
-  return (
-    <button className="btn ghost icon" aria-label={label} title={me ? "Leave" : "Remove"} onClick={() => onRemove(me)}>
-      <Trash2 />
-    </button>
   );
 }
 
@@ -212,12 +221,7 @@ export function PeoplePicker({ api, ctx, onInvite }: { api: CanvasApi; ctx: Para
   };
   return (
     <div className="cv-picker">
-      <div className="cv-picker-row">
-        <input className="field" type="search" placeholder="Invite people by name or email" aria-label="Find people to invite" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="field" aria-label="Role" value="editor" disabled title="Omegastar adds everyone you invite as an editor">
-          <option value="editor">Can edit</option>
-        </select>
-      </div>
+      <input className="field" type="search" placeholder="Add people…" title="Find people by name or email. Everyone you add can edit." aria-label="Find people to invite" value={q} onChange={(e) => setQ(e.target.value)} />
       {error && <p className="cv-error">{error}</p>}
       {searchable(q) && (
         <ul className="cv-list cv-results" aria-label="People">
@@ -233,7 +237,7 @@ export function PeoplePicker({ api, ctx, onInvite }: { api: CanvasApi; ctx: Para
               </button>
             </li>
           ))}
-          {offer.length === 0 && <li className="muted cv-note">Nobody new matches. Only people who have signed in to Omegastar can be invited.</li>}
+          {offer.length === 0 && <li className="muted cv-note">Nobody new matches. Only people who have signed in to Omega Star can be added.</li>}
         </ul>
       )}
     </div>
@@ -246,12 +250,22 @@ function copy(text: string, done: () => void) {
   void navigator.clipboard?.writeText(text).then(done, () => {});
 }
 
-function LinkTab({ api, canvas }: { api: CanvasApi; canvas: CanvasInfo }) {
+/** "used 3 times" / "used once" / "not used yet". */
+export const usesText = (n: number) => (n <= 0 ? "not used yet" : n === 1 ? "used once" : `used ${n} times`);
+
+/** "Link made Oct 11 by you · used 3 times". */
+export function linkLine(l: ShareLink, by: string | null): string {
+  const made = relText("Link made", l.created_at) || "Link";
+  return `${made}${by ? ` by ${by}` : ""} · ${usesText(l.uses)}`;
+}
+
+function LinkSection({ api, canvas, nameOf }: { api: CanvasApi; canvas: CanvasInfo; nameOf(id: string | null): string | null }) {
   const owner = canvas.role === "owner";
   const [links, setLinks] = useState<ShareLink[]>([]);
   const [made, setMade] = useState<CreatedLink | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offAll, setOffAll] = useState(false);
   const reload = useCallback(async () => {
     if (!owner) return;
     try {
@@ -270,73 +284,87 @@ function LinkTab({ api, canvas }: { api: CanvasApi; canvas: CanvasInfo }) {
       setError(failure(e));
     }
   };
-  const create = () => run(async () => setMade(await api.createLink(canvas.id)));
+  const create = () => run(async () => (setCopied(false), setMade(await api.createLink(canvas.id))));
   return (
-    <div className="cv-section">
-      <p className="muted cv-note">Anyone at Exowatt with the link can join this canvas as an editor once they confirm.</p>
-      {made ? (
-        <div className="cv-link">
-          <input className="field mono" readOnly value={made.app_url} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-          <button className="btn primary" onClick={() => copy(made.app_url, () => setCopied(true))}>
-            {copied ? <Check aria-hidden /> : <ClipboardCopy aria-hidden />} {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-      ) : (
-        <button className="btn primary" onClick={() => void create()}>
-          <Link2 aria-hidden /> Create a share link
-        </button>
-      )}
-      {made && <p className="muted cv-note">Copy it now: Omegastar shows a link only once. Revoke it below when it shouldn’t work any more.</p>}
-      {error && <p className="cv-error" role="alert">{error}</p>}
-      {owner && <LinkList links={links} onRevoke={(l) => run(() => api.revokeLink(canvas.id, l.id))} onRevokeAll={() => run(() => api.revokeAllLinks(canvas.id).then(() => setMade(null)))} />}
-    </div>
-  );
-}
-
-function LinkList({ links, onRevoke, onRevokeAll }: { links: ShareLink[]; onRevoke(l: ShareLink): void; onRevokeAll(): void }) {
-  if (!links.length) return null;
-  return (
-    <>
-      <h3 className="eyebrow">Active links · {links.length}</h3>
-      <ul className="cv-list">
-        {links.map((l) => (
-          <li key={l.id} className="cv-row">
-            <Link2 aria-hidden className="cv-row-icon" />
-            <div className="cv-who">
-              <span>Made {new Date(l.created_at).toLocaleDateString()}</span>
-              <span className="muted">
-                {l.uses} {l.uses === 1 ? "join" : "joins"}
-              </span>
-            </div>
-            <button className="btn ghost" onClick={() => onRevoke(l)}>
-              Revoke
+    <section className="cv-section cv-links" aria-label="Anyone with the link">
+      <SectionTitle>Anyone with the link</SectionTitle>
+      <p className="muted cv-note">Anyone at Exowatt with a link can join as an editor once they confirm.</p>
+      {made && (
+        <>
+          <div className="cv-link">
+            <input className="field mono" readOnly value={made.app_url} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
+            <button className="btn primary" onClick={() => copy(made.app_url, () => setCopied(true))}>
+              {copied ? <Check aria-hidden /> : <ClipboardCopy aria-hidden />} {copied ? "Copied" : "Copy"}
             </button>
-          </li>
-        ))}
-      </ul>
-      {links.length > 1 && (
-        <button className="btn ghost" onClick={onRevokeAll}>
-          Revoke every link
-        </button>
+          </div>
+          <p className="muted cv-note">Copy it now: you won't see this link again. Turn it off below when it shouldn't work any more.</p>
+        </>
       )}
-    </>
+      {error && (
+        <p className="cv-error" role="alert">
+          {error}
+        </p>
+      )}
+      {owner && links.length > 0 && (
+        <ul className="cv-list">
+          {links.map((l) => (
+            <li key={l.id} className="cv-row">
+              <Link2 aria-hidden className="cv-row-icon" />
+              <div className="cv-who">
+                <span className="cv-wrap" title={when(l.created_at).abs}>
+                  {linkLine(l, nameOf(l.created_by))}
+                </span>
+              </div>
+              <InlineConfirm label="Turn off" question="Turn off this link?" onConfirm={() => void run(() => api.revokeLink(canvas.id, l.id))} className="cv-row-confirm" />
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="cv-link-actions">
+        <button className="btn" onClick={() => void create()}>
+          <Link2 aria-hidden /> {made || links.length ? "Create another link" : "Create a link"}
+        </button>
+        {owner && links.length > 1 && (
+          <button className="btn ghost danger" onClick={() => setOffAll(true)}>
+            Turn off all links
+          </button>
+        )}
+      </div>
+      <ConfirmDialog
+        open={offAll}
+        danger
+        title={`Turn off all ${links.length} links?`}
+        verb="Turn off all"
+        onCancel={() => setOffAll(false)}
+        onConfirm={() => {
+          setOffAll(false);
+          void run(() => api.revokeAllLinks(canvas.id).then(() => setMade(null)));
+        }}
+      >
+        Nobody can join with them any more. People who already joined stay on the canvas.
+      </ConfirmDialog>
+    </section>
   );
 }
 
 // ---------- mentions ----------
 
 function MentionsTab({ mentions, onReveal, onMarkAllRead }: { mentions: Mention[]; onReveal(m: Mention): void; onMarkAllRead(): void }) {
-  if (!mentions.length) return <p className="muted cv-note">No unread mentions here. When someone @mentions you in this canvas’s chat, it shows up here.</p>;
+  if (!mentions.length) return <p className="muted cv-note">Nothing new. When someone @mentions you in this canvas's chat, it shows up here.</p>;
   return (
     <div className="cv-section">
+      <SectionTitle n={mentions.length}>Unread mentions</SectionTitle>
       <ul className="cv-list">
         {mentions.map((m) => (
           <li key={m.id}>
-            <button className="cv-row cv-row-button" onClick={() => onReveal(m)}>
+            <button className={`cv-row cv-row-button${m.read_at ? "" : " unread"}`} onClick={() => onReveal(m)} title="Show on board">
               <Avatar name={m.from.display_name || m.from.email} />
               <div className="cv-who">
-                <span>{m.from.display_name || m.from.email}</span>
+                <span>
+                  {m.from.display_name || m.from.email} · <When ts={m.created_at} />
+                </span>
                 <span className="muted cv-excerpt">{m.excerpt}</span>
+                <span className="cv-show">Show on board</span>
               </div>
             </button>
           </li>
@@ -351,6 +379,12 @@ function MentionsTab({ mentions, onReveal, onMarkAllRead }: { mentions: Mention[
 
 // ---------- checklists ----------
 
+/** "3 of 4 checked · Pass 2, Fail 1". */
+export function checklistLine(c: ChecklistSummary): string {
+  const tally = c.tally.filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`);
+  return [`${c.picked} of ${c.rows} checked`, tally.join(", ")].filter(Boolean).join(" · ");
+}
+
 function ChecklistsTab({ readBoard, zoomTo }: { readBoard(opts: unknown): unknown; zoomTo(ids: string[]): void }) {
   const [items, setItems] = useState<ChecklistSummary[] | null>(null);
   const load = useCallback(() => {
@@ -364,17 +398,15 @@ function ChecklistsTab({ readBoard, zoomTo }: { readBoard(opts: unknown): unknow
   if (!items) return null;
   return (
     <div className="cv-section">
-      {items.length === 0 && <p className="muted cv-note">No checklists on this board yet. Add one from the board’s toolbar.</p>}
+      {items.length === 0 && <p className="muted cv-note">No checklists on this board yet. Add one from the board's toolbar.</p>}
       <ul className="cv-list">
         {items.map((c) => (
           <li key={c.id}>
-            <button className="cv-row cv-row-button" onClick={() => zoomTo([c.id])}>
+            <button className="cv-row cv-row-button" onClick={() => zoomTo([c.id])} title="Show on board">
               <ListChecks aria-hidden className="cv-row-icon" />
               <div className="cv-who">
                 <span>{c.title}</span>
-                <span className="muted">
-                  {c.picked} of {c.rows} picked{c.tally.length > 0 && ` · ${c.tally.map(([k, n]) => `${k} ${n}`).join(", ")}`}
-                </span>
+                <span className="muted">{checklistLine(c)}</span>
               </div>
             </button>
           </li>

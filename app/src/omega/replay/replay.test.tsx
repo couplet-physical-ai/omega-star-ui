@@ -59,7 +59,9 @@ afterEach(() => {
   setDataBackend(null);
 });
 
-const pill = (c: HTMLElement) => c.querySelector(".ent-eyebrow .pill")?.textContent;
+/** Cards by their stable hook (dom.ts tags the frame's status pill; the page's own cards carry theirs). */
+const card = (c: HTMLElement, name: string) => c.querySelector<HTMLElement>(`[data-present-card="${name}"]`);
+const pill = (c: HTMLElement) => card(c, "pill")?.textContent;
 
 describe("serial page as of an instant", () => {
   it("renders the hero as it stood when shipped, then seeks to commissioning complete (read-only, real rows only)", async () => {
@@ -67,25 +69,32 @@ describe("serial page as of an instant", () => {
     const { container } = render(<EntityPage {...props({ type: "serial", id: HERO, asOf: "2026-10-15T07:30:00Z", autoplay: "0" })} />);
     await waitFor(() => expect(container.querySelector("[data-replay-ready]")).toBeTruthy());
     await waitFor(() => expect(pill(container)).toBe("Shipped"));
-    screen.getByText(/As of 15 Oct 2026, 07:30:00 UTC · replay/);
+    // The banner (not present mode) names the instant in the kit's format and offers the way back.
+    screen.getByText(/Replaying as of Oct 15, 07:30/);
+    screen.getByRole("button", { name: "Back to now" });
 
     // Not installed or commissioned yet; today's details, Tuesday and activity are hidden.
-    expect(screen.queryByRole("region", { name: "Installed" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Commissioning" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /^Installed/ })).toBeNull();
+    expect(card(container, "commissioning")?.querySelector("section")).toBeNull();
     expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
     expect(container.querySelector(".ent-ems-on")).toBeNull();
 
     const rail = screen.getByRole("region", { name: "Lifecycle" });
-    within(rail).getByRole("button", { name: /^Ship: done/ });
-    within(rail).getByRole("button", { name: /^Deploy: not yet, current/ });
-    const built = screen.getByRole("region", { name: "Built from" });
-    await within(built).findByRole("button", { name: /QRS1-E280-6894-00C9/ });
+    within(rail).getByRole("button", { name: /^Ship: (done|now)/ });
+    within(rail).getByRole("button", { name: /^Install: (now|not yet)/ });
+    expect(rail.querySelector('[data-state="failed"]')).toBeNull();
+    // What's in it, cut at the instant: the three kit lots, by name, their codes on the chips.
+    await within(card(container, "builtfrom")!).findByRole("button", { name: /QRS1-E280-6894-00C9/ });
     const tl = screen.getByRole("region", { name: "Timeline" });
-    await within(tl).findByText(/Ship from DOCK-1 to SIM-AUSTIN-NUCLEUS BOL-QRS1-0001/);
-    expect(within(tl).queryByText(/Installed at SIM-AUSTIN-NUCLEUS/)).toBeNull();
+    await within(tl).findByText("Shipped to Austin Nucleus site (sim)");
+    expect(within(tl).queryByText("Installed on site")).toBeNull();
     expect(container.querySelector('[data-present-card="rail"]')).toBeTruthy();
     expect(container.querySelector('[data-present-card="timeline"]')).toBeTruthy();
     expect(container.querySelector('[data-present-card="pill"]')).toBeTruthy();
+    // The frame stamps the hooks itself; today's lede isn't rendered as of a past instant.
+    expect(container.querySelector('.ent-head[data-present="header"][data-present-card="header"]')).toBeTruthy();
+    expect(container.querySelector('.ent-head .pill[data-present="status"]')?.textContent).toBe("Shipped");
+    expect(container.querySelector(".ent-head .h-lede")).toBeNull();
 
     // The whole history came in once, on the cursor; nothing was written.
     expect(fake.calls.filter((c) => c.path.endsWith("/history") && !c.query?.kinds).length).toBeGreaterThanOrEqual(4);
@@ -96,17 +105,18 @@ describe("serial page as of an instant", () => {
     expect(api.state()).toMatchObject({ ready: true, at: "2026-10-15T07:30:00.000Z", playing: false });
     act(() => void api.seek("2026-10-15T10:19:24Z"));
     await waitFor(() => expect(pill(container)).toBe("Installed"));
-    screen.getByRole("region", { name: "Installed" });
-    expect(screen.queryByRole("region", { name: "Commissioning" })).toBeNull();
+    screen.getByRole("region", { name: /^Installed/ });
+    expect(card(container, "commissioning")?.querySelector("section")).toBeNull();
 
     act(() => void api.next());
     await waitFor(() => expect(pill(container)).toBe("Commissioning"));
-    within(screen.getByRole("region", { name: "Commissioning" })).getByText("0/4");
+    await waitFor(() => expect(card(container, "commissioning")?.textContent).toContain("0 of 4 checks"));
 
     act(() => void api.seek("2026-10-15T12:40:26Z"));
     await waitFor(() => expect(pill(container)).toBe("Operating"));
-    within(screen.getByRole("region", { name: "Commissioning" })).getByText("4/4");
-    expect(container.querySelector(".ent-ems-on")).toBeTruthy();
+    await waitFor(() => expect(card(container, "commissioning")?.textContent).toMatch(/Passed /));
+    expect(card(container, "commissioning")?.querySelectorAll(".es-check").length).toBe(4);
+    within(rail).getByRole("button", { name: /^Operate: now/ });
     await waitFor(() => expect(api.state().renderedAt).toBe("2026-10-15T12:40:26.000Z"));
   });
 
@@ -114,7 +124,7 @@ describe("serial page as of an instant", () => {
     boot();
     const { container } = render(<EntityPage {...props({ type: "serial", id: HERO, present: "1", focus: "timeline,rail" })} />);
     await waitFor(() => expect(pill(container)).toBe("Operating"));
-    await screen.findByRole("region", { name: "Built from" });
+    await waitFor(() => expect(card(container, "builtfrom")?.querySelector("section")).toBeTruthy());
     await waitFor(() => expect(container.querySelector('[data-present-card="timeline"]')?.hasAttribute("data-present-on")).toBe(true));
     const rail = container.querySelector<HTMLElement>('[data-present-card="rail"]')!;
     expect(rail.hasAttribute("data-present-on")).toBe(true);
@@ -123,17 +133,19 @@ describe("serial page as of an instant", () => {
     expect(screen.queryByText(/· replay/)).toBeNull();
   });
 
-  it("relative times count from the as-of instant, not the wall clock", async () => {
+  it("'today' is the as-of instant's day, not the wall clock's", async () => {
     boot();
-    const { container } = render(<EntityPage {...props({ type: "serial", id: HERO, asOf: "2026-10-15T07:30:00Z", autoplay: "0" })} />);
+    const { container } = render(<EntityPage {...props({ type: "serial", id: HERO, asOf: "2026-10-15T07:30:00Z", autoplay: "0", tz: "UTC" })} />);
     await waitFor(() => expect(pill(container)).toBe("Shipped"));
-    const rel = () => [...container.querySelectorAll(".ent-tl-when > span:first-child")].map((e) => e.textContent);
-    await waitFor(() => expect(rel()).toContain("32 min ago"));
-    expect(rel()).toContain("just now");
-    expect(rel().some((t) => /mo ago|yr ago/.test(t ?? ""))).toBe(false);
-
-    act(() => void window.__omegaReplay!.seek("2026-10-15T10:19:24Z"));
-    await waitFor(() => expect(rel()).toContain("3 h ago"));
+    // The rail: a stage done on the as-of day reads its clock time, an earlier one its date.
+    const subs = () => [...container.querySelectorAll(".sr-g .sr-g-sub")].map((e) => e.textContent ?? "");
+    await waitFor(() => expect(subs()).toContain("Oct 14"));
+    expect(subs().some((t) => /^\d\d:\d\d$/.test(t))).toBe(true);
+    // The timeline: dated day headings and clock times, the newest row at the instant.
+    const tl = screen.getByRole("region", { name: "Timeline" });
+    expect([...tl.querySelectorAll(".es-tl-day")].map((e) => e.textContent)).toEqual(["Thu, Oct 15", "Wed, Oct 14"]);
+    expect(tl.querySelector(".ent-tl-when")?.textContent).toBe("07:30");
+    expect(within(tl).queryByText(/ago$/)).toBeNull();
   });
 
   it("&tz= formats every date on the page in that zone (default: the browser's)", async () => {
@@ -145,9 +157,9 @@ describe("serial page as of an instant", () => {
     const { container, unmount } = render(<EntityPage {...props({ type: "serial", id: HERO, asOf: "2026-10-15T07:30:00Z", autoplay: "0", tz: "Asia/Tokyo" })} />);
     await waitFor(() => expect(pill(container)).toBe("Shipped"));
     expect(displayZone()).toBe("Asia/Tokyo");
-    const abs = () => [...container.querySelectorAll(".ent-tl-abs")].map((e) => e.textContent ?? "");
-    await waitFor(() => expect(abs().some((t) => /(04:30\sPM|16:30)/.test(t))).toBe(true));
-    screen.getByText(/As of 15 Oct 2026, 16:30:00 Asia\/Tokyo · replay/);
+    const abs = () => [...container.querySelectorAll(".ent-tl-when")].map((e) => e.textContent ?? "");
+    await waitFor(() => expect(abs()).toContain("16:30"));
+    screen.getByText(/Replaying as of Oct 15, 16:30 Asia\/Tokyo/);
     unmount();
     expect(displayZone()).toBeUndefined();
 
@@ -172,7 +184,7 @@ describe("serial page as of an instant", () => {
     const s1 = await api.settled();
     expect(s1).toMatchObject({ asOf: "2026-10-15T10:19:24.000Z", at: "2026-10-15T10:19:24.000Z", renderedAt: "2026-10-15T10:19:24.000Z" });
     expect(pill(container)).toBe("Installed");
-    expect(container.querySelector(".ent-eyebrow .pill")!.classList.contains("omega-pulse")).toBe(true);
+    expect(card(container, "pill")!.classList.contains("omega-pulse")).toBe(true);
     expect(s1.changed).toContain("pill");
     expect(s1.changed).toContain("installed");
 
@@ -181,7 +193,7 @@ describe("serial page as of an instant", () => {
     const s2 = await api.settled();
     expect(s2.renderedAt).toBe("2026-10-15T12:39:40.000Z");
     expect(pill(container)).toBe("Commissioning");
-    expect(container.querySelector('[data-present-card="commissioning"]')!.classList.contains("omega-enter")).toBe(true);
+    expect(card(container, "commissioning")!.querySelector("section.omega-enter")).toBeTruthy();
     expect(s2.changed).toContain("commissioning");
     expect(s2.changed).not.toContain("installed");
     expect(container.querySelector('[data-present-card="timeline"] li.ent-event.omega-enter')).toBeTruthy();

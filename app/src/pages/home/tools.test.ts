@@ -28,7 +28,7 @@ function fakeCtx(): ToolContext {
   const session = {
     version: 1,
     activeSpace: "deployment",
-    spaces: [space("deployment", "Deployment & Commissioning", ["t-home"]), space("operations", "Continued Ops", ["t-ops"]), space("s-1", "Side quest")],
+    spaces: [space("deployment", "Deployment", ["t-home"]), space("operations", "Operations", ["t-ops"]), space("s-1", "Side quest")],
     tabsById: { "t-home": tab("t-home"), "t-ops": tab("t-ops", "ops.board") },
     closed: [],
   } as unknown as Session;
@@ -104,7 +104,7 @@ describe("goals tools", () => {
   it("finds the space by id, name or one of its tabs", async () => {
     signedIn([goal("x", "operations", "Other", 1)]);
     const ctx = fakeCtx();
-    expect(((await tool("goals_list").run({ space: "continued ops" }, ctx)) as Listed).goals.map((g) => g.text)).toEqual(["Other"]);
+    expect(((await tool("goals_list").run({ space: "operations" }, ctx)) as Listed).goals.map((g) => g.text)).toEqual(["Other"]);
     expect(((await tool("goals_list").run({ tab: "t-ops" }, ctx)) as Listed).space).toBe("operations");
     expect(((await tool("goals_list").run({ space: "s-1" }, ctx)) as Listed).goals).toEqual([]);
     await expect(tool("goals_list").run({ space: "nope" }, ctx)).rejects.toThrow(/no space "nope"; spaces: deployment/);
@@ -151,7 +151,7 @@ describe("goals tools", () => {
 
   it("an open Overview shows an agent's goal at once", async () => {
     signedIn([goal("g1", "deployment", "Vehicle logistics", 1)]);
-    const sp = { ...space("deployment", "Deployment & Commissioning"), lifecycle: "03" };
+    const sp = { ...space("deployment", "Deployment"), lifecycle: "03" };
     render(createElement(SpaceHome, { tab: tab("t-home"), space: sp, setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true }));
     await screen.findByText("Vehicle logistics");
     await act(() => tool("goals_add").run({ text: "From the agent" }, fakeCtx()));

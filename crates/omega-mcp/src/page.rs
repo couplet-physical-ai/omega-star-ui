@@ -157,7 +157,7 @@ fn defs() -> Vec<Def> {
         Def {
             name: "omega_open_link",
             op: "open_link",
-            description: "Open one of our links as a click on it would (a link in Slack or mail, the omegastar:// scheme): omegastar://open/{type}/{id} shows that Omegastar record (os.entity) in the active space, omegastar://canvas/{id} that canvas, omegastar://canvas/join/{token} (or <server>/c/join/{token}) a canvas share link to join; <server>/c/{id} a canvas. An open tab of it is shown instead of a second one. Returns {opened, tab, created}. Websites: omega_web_open.",
+            description: "Open one of our links as a click on it would (a link in Slack or mail, a copied ⌘⇧C link, the omegastar:// scheme): omegastar://open/{type}/{id} or <server>/e/{type}/{id} (also <server>/app/e/{type}/{id}) shows that Omegastar record (os.entity) in the active space; omegastar://page/{kind}?… or <server>/app/p/{kind}?space={space}&… opens that page with its view; omegastar://canvas/{id} or <server>/c/{id} a canvas; omegastar://canvas/join/{token} (or <server>/c/join/{token}) a canvas share link to join. An open tab of it is shown instead of a second one. Returns {opened, tab, created}. Websites: omega_web_open.",
             properties: json!({ "url": { "type": "string", "description": "The link, e.g. omegastar://open/part/0190…" } }),
             required: &["url"],
             acts: true,

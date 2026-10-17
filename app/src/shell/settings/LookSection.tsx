@@ -1,4 +1,4 @@
-// Settings › Appearance: tabs down the side or across the top (the session), and everything in
+// Settings › Appearance (the rail's name; "look" is its id): tabs down the side or across the top (the session), and everything in
 // Settings › appearance (applied live by ../appearance.ts): theme, accent, macOS glass and how much of the
 // space's colour lies over it, the chrome's colour wash, tone and grain, density, text size,
 // corners, the sidebar's width and motion. Copper's General › Appearance plus its space Look
@@ -27,8 +27,8 @@ export function LookSection() {
         <Line title="Appearance" sub="Light, dark, or whatever the system is doing — pages follow it too">
           <Seg label="Theme" value={look.theme} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} onChange={(theme) => setAppearance({ theme })} />
         </Line>
-        <Line title="Accent" sub="Buttons, focus and highlights: Raycast red, or Exowatt orange as before">
-          <Seg label="Accent" value={look.accent} options={[["red", "Raycast red"], ["orange", "Exowatt orange"]]} onChange={(accent) => setAppearance({ accent })} />
+        <Line title="Accent" sub="Buttons and highlights">
+          <Seg label="Accent" value={look.accent} options={[["red", "Red"], ["orange", "Orange"]]} onChange={(accent) => setAppearance({ accent })} />
         </Line>
         {session && (
           <Line title="Tabs" sub="Down the side in a sidebar, or across the top">
@@ -38,18 +38,18 @@ export function LookSection() {
       </Card>
 
       <Card title="Window">
-        <Line title="Chrome" sub="Around the page: galactic (Raycast black and red, blueprint lines) or the space's own colour">
-          <Seg label="Chrome" value={look.chrome} options={[["galactic", "Galactic"], ["space", "Space colour"]]} onChange={(chrome) => setAppearance({ chrome })} />
+        <Line title="Sidebar" sub={look.chrome === "galactic" ? "Dark sidebar stays dark in the light theme too" : "The sidebar wears each space's colour"}>
+          <Seg label="Sidebar" value={look.chrome} options={[["galactic", "Dark sidebar"], ["space", "Tinted"]]} onChange={(chrome) => setAppearance({ chrome })} />
         </Line>
         <Line
           title="Glass"
-          sub={canGlass ? "A translucent, blurred window behind the sidebar and toolbar; the page stays solid" : "A translucent, blurred window — on macOS, in the desktop app"}
+          sub={canGlass ? "See-through, blurred sidebar and toolbar; the page stays solid" : "See-through, blurred sidebar — on a Mac, in the desktop app"}
           off={!canGlass}
           hidden={isWebDeploy}
         >
           <Switch label="Glass" checked={glassOn} disabled={!canGlass} onChange={(glass) => setAppearance({ glass })} />
         </Line>
-        <Line title="Glass tint" sub="How much of the space's colour lies over the blur — less is clearer" off={!glassOn} hidden={isWebDeploy}>
+        <Line title="Glass tint" sub="How much of the space's colour shows through — less is clearer" off={!glassOn} hidden={isWebDeploy}>
           <Slider label="Glass tint" value={look.glassTint} min={0} max={100} format={pct} disabled={!glassOn} onInput={(glassTint) => previewAppearance({ glassTint })} onCommit={(glassTint) => setAppearance({ glassTint })} />
         </Line>
         <Line title="Space colour" sub="How strongly each space's colour washes the sidebar and the gutters">
@@ -58,7 +58,7 @@ export function LookSection() {
         <Line title="Tone" sub="Darker or brighter around the page; the words stay readable">
           <Slider label="Tone" value={look.tone} min={-100} max={100} step={5} format={toneLabel} onInput={(tone) => previewAppearance({ tone })} onCommit={(tone) => setAppearance({ tone })} />
         </Line>
-        <Line title="Grain" sub="A film grain over the chrome, as on Arc's themes">
+        <Line title="Grain" sub="A subtle texture on the sidebar">
           <Slider label="Grain" value={look.grain} min={0} max={100} format={(v) => (v ? pct(v) : "Off")} onInput={(grain) => previewAppearance({ grain })} onCommit={(grain) => setAppearance({ grain })} />
         </Line>
       </Card>

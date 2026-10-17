@@ -68,7 +68,7 @@ export async function liveSheet(kind: LiveKind, args: LiveArgs, tab: Tab): Promi
 /** The live sheets for sheet_list (without fetching a traveler), or why they can't be read. */
 export async function liveSummary(tab: Tab): Promise<{ name: string; readOnly: true; rows?: number; of?: string }[] | string> {
   const s = await data.status().catch(() => null);
-  if (!s?.signedIn) return "Sign in to Omegastar to read the live sheets (Work orders, BOM, Traveler).";
+  if (!s?.signedIn) return "Sign in to read the live sheets (Work orders, BOM, Traveler).";
   const out = [];
   for (const k of LIVE_KINDS) {
     const sheet = k === "traveler" ? null : await liveSheet(k, {}, tab);

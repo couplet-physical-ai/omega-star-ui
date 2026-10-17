@@ -121,6 +121,7 @@ const inventoryQuery: PageTool = {
   name: "inventory_query",
   description:
     "Searches Omegastar inventory (parts × stock levels × locations, live from the local mirror), filtered and sorted as the Inventory page does. Returns {source: omegastar, server, total, matched, shown, counts: {Out, Low, OK}, locations, warehouses, rows: [{partId, part, name, class, onHand, uom, reorder, status, locations | location + warehouse + countable, updatedAt}]}. " +
+    "onHand is the net of the part's stock levels; a level below zero means more left a place than was ever recorded there (a count to check), so read the levels before trusting a small or zero total. " +
     "location may be a bin code or a warehouse (a warehouse includes its bins). Default 50 rows, at most 500. Needs Omegastar (sign-in or a pasted key).",
   inputSchema: {
     type: "object",
@@ -277,7 +278,7 @@ const inventoryUpdate: PageTool = {
 const inventoryExport: PageTool = {
   name: "inventory_export",
   description:
-    "Exports Omegastar inventory (the Inventory page's columns, filtered like inventory_query) as CSV text, or writes an .xlsx / .csv file to `path` (an absolute path; desktop app only). Returns {csv, rows} or {path, rows}.",
+    "Exports Omegastar inventory (part no., name, class, trace, locations, net on hand, UoM, reorder point, status, last change; filtered like inventory_query) as CSV text, or writes an .xlsx / .csv file to `path` (an absolute path; desktop app only). Returns {csv, rows} or {path, rows}.",
   inputSchema: {
     type: "object",
     properties: { ...tabArg, ...FILTER_PROPS, path: { type: "string", description: "Write to this absolute .xlsx or .csv path instead of returning CSV (desktop app only)." } },

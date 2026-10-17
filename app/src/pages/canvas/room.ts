@@ -6,9 +6,9 @@ import type { RoomSocket, SocketFactory } from "./socket";
 
 /** Close codes after which the room stays shut: signed out, removed from the canvas, deleted. */
 export const TERMINAL: ReadonlyMap<number, string> = new Map([
-  [4401, "Omegastar refused the sign-in. Sign in again under Settings › Account."],
-  [4403, "You are no longer a member of this canvas."],
-  [4404, "This canvas was deleted, or you never had access to it."],
+  [4401, "Omega Star didn't accept your sign-in. Sign in again under Settings › Account."],
+  [4403, "You were removed from this canvas."],
+  [4404, "This canvas was deleted, or you were removed from it."],
 ]);
 
 export type StatusMode = "local" | "personal-synced" | "shared-live" | "shared-offline";

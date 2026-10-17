@@ -6,6 +6,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { mirror, type MirrorType, type Row } from "../../omega/data";
+import { displayName } from "../../ui/human";
 
 export const ENTITY_TYPES = [
   "part", "part_revision", "serial", "lot", "site", "installed_asset", "ncr", "fault", "work_order", "commissioning", "location", "person", "connection", "document",
@@ -17,7 +18,12 @@ export const isEntityType = (t: unknown): t is EntityType => typeof t === "strin
 type AnyRow = Row & Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 const rowOf = (type: MirrorType, id: unknown) => mirror.row(type, typeof id === "string" ? id : null) as AnyRow | null;
-const partName = (partId: unknown) => str(rowOf("parts", partId)?.name);
+/** A name as people read it: no "(sim)" / "(simulated line)" tail (the Simulated badge says it once). */
+const nm = (v: unknown) => {
+  const s = str(v);
+  return s ? displayName(s) || s : "";
+};
+const partName = (partId: unknown) => nm(rowOf("parts", partId)?.name);
 const flCode = (r: AnyRow) => {
   const site = rowOf("sites", r.site_id);
   const fl = rowOf("functional_locations", r.functional_location_id);
@@ -40,9 +46,9 @@ export interface EntityDef {
 const statusField = (r: AnyRow) => str(r.status) || null;
 
 export const ENTITIES: Record<EntityType, EntityDef> = {
-  connection: { label: "Cable run", plural: "Cable runs", icon: Cable, mirror: null, segment: "connections", code: (r) => str(r.code), title: (r) => words(str(r.cable_class)), status: statusField },
+  connection: { label: "Cable run", plural: "Cable runs", icon: Cable, mirror: null, segment: "connections", code: (r) => str(r.code), title: (r) => nm(words(str(r.cable_class))), status: statusField },
   document: { label: "Document", plural: "Documents", icon: FileText, mirror: null, segment: "documents", code: (r) => str(r.title), title: (r) => str(r.entity_type), status: () => null },
-  part: { label: "Part", plural: "Parts", icon: Package, mirror: "parts", segment: "parts", code: (r) => str(r.part_number), title: (r) => str(r.name), status: () => null },
+  part: { label: "Part", plural: "Parts", icon: Package, mirror: "parts", segment: "parts", code: (r) => str(r.part_number), title: (r) => nm(r.name), status: () => null },
   part_revision: {
     label: "Revision", plural: "Revisions", icon: GitBranch, mirror: "part_revisions", segment: "part-revisions",
     code: (r) => `${str(rowOf("parts", r.part_id)?.part_number) || "Part"} rev ${str(r.rev)}`, title: (r) => partName(r.part_id), status: statusField,
@@ -52,7 +58,7 @@ export const ENTITIES: Record<EntityType, EntityDef> = {
     label: "Lot", plural: "Lots", icon: Boxes, mirror: "lots", segment: "lots", code: (r) => str(r.lot_code),
     title: (r) => [partName(r.part_id), str(r.supplier)].filter(Boolean).join(" · "), status: statusField,
   },
-  site: { label: "Site", plural: "Sites", icon: Building2, mirror: "sites", segment: "sites", code: (r) => str(r.code), title: (r) => str(r.name), status: statusField },
+  site: { label: "Site", plural: "Sites", icon: Building2, mirror: "sites", segment: "sites", code: (r) => str(r.code), title: (r) => nm(r.name), status: statusField },
   installed_asset: {
     label: "Installed asset", plural: "Installed assets", icon: PlugZap, mirror: "installed_assets", segment: "installed-assets",
     code: (r) => flCode(r) || "Installed asset", title: (r) => str(r.note), status: (r) => (r.valid_to ? "removed" : "installed"),
@@ -65,9 +71,9 @@ export const ENTITIES: Record<EntityType, EntityDef> = {
   },
   commissioning: {
     label: "Commissioning", plural: "Commissionings", icon: ClipboardCheck, mirror: "commissionings", segment: "commissionings",
-    code: (r) => (flCode(r) ? `CX ${flCode(r)}` : "Commissioning"), title: () => "Commissioning", status: statusField,
+    code: (r) => flCode(r) || "Commissioning", title: () => "Commissioning", status: statusField,
   },
-  location: { label: "Location", plural: "Locations", icon: MapPin, mirror: "locations", segment: "locations", code: (r) => str(r.code), title: (r) => str(r.name), status: () => null },
+  location: { label: "Location", plural: "Locations", icon: MapPin, mirror: "locations", segment: "locations", code: (r) => str(r.code), title: (r) => nm(r.name), status: () => null },
   person: {
     label: "Person", plural: "People", icon: User, mirror: "people", segment: "people", code: (r) => str(r.name) || str(r.email), title: (r) => str(r.email),
     status: (r) => (r.active === false ? "inactive" : null),
@@ -91,13 +97,15 @@ export function describe(type: EntityType, row: Row | null): Described {
   return { code: d.code(r), title: d.title(r), status: d.status(r) };
 }
 
+// Matches the glossary's tones (ui/human statusWord): an on-hold lot is a warning, not a failure;
+// "expected" / "draft" / "consumed" are plain states, not warnings.
 const TONES: Record<string, "ok" | "warn" | "bad"> = {
   released: "ok", operating: "ok", complete: "ok", built: "ok", tested: "ok", installed: "ok", shipped: "ok", closed: "ok", pass: "ok", done: "ok",
   open: "warn", in_progress: "warn", in_build: "warn", in_transit: "warn", in_deployment: "warn", constructing: "warn", commissioning: "warn", review: "warn", acknowledged: "warn",
-  expected: "warn", draft: "warn", minor: "warn", major: "bad",
-  quarantined: "bad", scrapped: "bad", failed: "bad", fail: "bad", critical: "bad", obsolete: "bad", returned: "bad", decommissioned: "bad", blocked: "bad",
+  minor: "warn", major: "bad", quarantined: "warn", obsolete: "warn",
+  scrapped: "bad", failed: "bad", fail: "bad", critical: "bad", returned: "bad", decommissioned: "bad", blocked: "bad",
 };
-/** "ok" | "warn" | "bad" | "" for a status or severity word. */
+/** "ok" | "warn" | "bad" | "" for a status or severity word (the Status pill itself reads the glossary). */
 export const toneOf = (status: string | null | undefined) => TONES[status ?? ""] ?? "";
 /** "in_progress" → "In progress" (sentence case, as the rest of the UI). */
 export const words = (s: string | null | undefined) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : "");

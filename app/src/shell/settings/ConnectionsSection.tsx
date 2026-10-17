@@ -1,5 +1,6 @@
-// Settings › Connections: Omegastar and the site EMS that Deployment › Commission and Sites call,
-// who scans (operator), where (a default position), and whether Commission and Sites run live or in demo.
+// Settings › Connections: two cards, each led by its status — Exowatt data (Omegastar: connected as
+// whom, Test; the server and a fallback key folded away) and the site controller (EMS) that
+// Commission and Sites call (Not set up → Set up) — then Scans (your name, a location when GPS is off).
 // Keys and the site password go to the keychain (write-only). Test asks each server one cheap
 // question through the same Rust command the pages use.
 
@@ -10,6 +11,9 @@ import { hasOmegastarKey, type SiteAuth } from "../../omega/settings";
 import { useSettings } from "../agent/store";
 import { Callout, SecretField, Segmented, TextField, Toggle } from "../agent/SettingsKit";
 import { liveGaps } from "../../pages/commission/runtime";
+import { useOsStatus } from "../../omega/data";
+import { humanError } from "../../ui/human";
+import { hostOf, openAccountSettings } from "../osFormat";
 
 const AUTHS: { id: SiteAuth; title: string }[] = [
   { id: "password", title: "Email + password" },
@@ -54,6 +58,8 @@ export function ConnectionsSection() {
   const [omegaTest, setOmegaTest] = useState<Test>(null);
   const [siteTest, setSiteTest] = useState<Test>(null);
   const [busy, setBusy] = useState<"" | "omegastar" | "site">("");
+  const [siteOpen, setSiteOpen] = useState(false);
+  const os = useOsStatus();
   if (!s) return null;
   const gaps = liveGaps(s);
 
@@ -72,12 +78,13 @@ export function ConnectionsSection() {
         ok: true,
         text:
           which === "omegastar"
-            ? `Omegastar answered in ${r.ms} ms.`
-            : `The site EMS answered in ${r.ms} ms${b?.ems_site_id ? `: ${b.ems_site_id}` : ""}${b?.plc_contract_versions?.length ? `, contracts ${b.plc_contract_versions.join(", ")}` : ""}.`,
+            ? `Working. Answered in ${r.ms} ms.`
+            : `Working. The site answered in ${r.ms} ms${b?.ems_site_id ? ` (${b.ems_site_id})` : ""}.`,
       });
     } catch (e) {
       const err = asConnectError(e);
-      set({ ok: false, text: `${err.message}${err.status ? ` (${err.status})` : ""}`, hint: err.hint });
+      const w = humanError(err);
+      set({ ok: false, text: `${w.title}. ${w.line}`, hint: [err.message, err.hint].filter(Boolean).join(" · ") || undefined });
     } finally {
       setBusy("");
     }
@@ -95,69 +102,100 @@ export function ConnectionsSection() {
       )
     ) : null;
 
+  const who = os.signedIn ? os.account?.name || os.account?.email : null;
+  const omegaState = who ? { tone: "ok", text: `Connected as ${who}` } : hasOmegastarKey(s) ? { tone: "ok", text: "Connected with a saved key" } : { tone: "off", text: "Not connected: sign in" };
+  const siteSet = !!s.siteEms.url;
+  const showSite = siteSet || siteOpen;
+
   return (
     <div className="ag-set cx" aria-label="Connections settings">
-      <p className="ag-set-hint">
-        Deployment › Commission and Sites call Omegastar and a site's EMS from this machine; Procurement reads Omegastar's stock and lots, signed in under Settings › Account or with the key below. Keys stay in the {isDesktop ? "keychain" : "browser's memory"}, never on screen.
-      </p>
+      <section className="cx-card" aria-label="Exowatt data">
+        <header className="cx-head">
+          <h3>Exowatt data</h3>
+          <span className={`cx-status ${omegaState.tone}`} role="status">
+            <span className="cx-dot" aria-hidden />
+            {omegaState.text}
+          </span>
+          {who || hasOmegastarKey(s) ? (
+            // Live tests run in the desktop app; a browser shows the status alone, not a dead button.
+            isDesktop && (
+              <button type="button" className="btn" disabled={busy !== "" || !hasOmegastarKey(s)} onClick={() => void test("omegastar")}>
+                {busy === "omegastar" ? "Testing…" : "Test"}
+              </button>
+            )
+          ) : (
+            <button type="button" className="btn primary" onClick={openAccountSettings}>
+              Sign in
+            </button>
+          )}
+        </header>
+        <p className="ag-set-hint">Used by every page.</p>
+        <Result t={omegaTest} />
+        <details className="cx-more">
+          <summary>Server and key</summary>
+          <TextField label="Server" value={s.omegastar.url} mono placeholder="https://omegastar.exowatt.com" onCommit={(url) => url && patch({ omegastar: { url } })} />
+          <SecretField label="Key" name="omegastarKey" saved={s.secrets.omegastarKey} placeholder="Paste a key (only when you can't sign in)" />
+          <p className="ag-set-hint">Kept in the {isDesktop ? "keychain" : "browser's memory"}, never shown. Signing in is used first.</p>
+        </details>
+      </section>
 
-      <p className="ag-set-hint cx-mode">
-        Commission and Sites read and write <b>Omegastar</b> and the site EMS live, never demo data
-        {gaps.length > 0 ? <>; commissioning needs {gaps.join(", ")}.</> : <>.</>}
-      </p>
-      <p className="ag-set-hint cx-mode">
-        At a glance, Wiring &amp; cables, Unit, Inventory and Inbound always read <b>Omegastar</b> live, never demo data
-        {hasOmegastarKey(s) ? <>; an inventory count records an adjust stock move</> : <>: sign in (Settings › Account) or paste a key below</>}.
-      </p>
+      <section className="cx-card" aria-label="Site EMS">
+        <header className="cx-head">
+          <h3>Site EMS</h3>
+          <span className={`cx-status ${siteSet ? "ok" : "off"}`} role="status">
+            <span className="cx-dot" aria-hidden />
+            {siteSet ? `Set up: ${hostOf(s.siteEms.url!)}` : "Not set up"}
+          </span>
+          {siteSet ? (
+            isDesktop && (
+              <button type="button" className="btn" disabled={busy !== ""} onClick={() => void test("site")}>
+                {busy === "site" ? "Testing…" : "Test"}
+              </button>
+            )
+          ) : (
+            !siteOpen && (
+              <button type="button" className="btn" onClick={() => setSiteOpen(true)}>
+                Set up
+              </button>
+            )
+          )}
+        </header>
+        <p className="ag-set-hint">Used by Commission and Sites.{gaps.length > 0 && siteSet ? ` Commissioning still needs ${gaps.join(", ")}.` : ""}</p>
+        <Result t={siteTest} />
+        {showSite && (
+          <div className="cx-fields">
+            <TextField label="Address" value={s.siteEms.url ?? ""} mono placeholder="https://203.0.113.17/site-api" onCommit={(url) => patch({ siteEms: { url: url || null } })} />
+            <Segmented label="Sign in with" value={s.siteEms.auth} options={AUTHS} onChange={(auth) => patch({ siteEms: { auth } })} />
+            {s.siteEms.auth === "password" ? (
+              <>
+                <TextField label="Email" value={s.siteEms.email ?? ""} placeholder="admin@exowatt.com" onCommit={(email) => patch({ siteEms: { email: email || null } })} />
+                <SecretField label="Password" name="siteEmsPassword" saved={s.secrets.siteEmsPassword} placeholder="The site login's password" />
+              </>
+            ) : (
+              <SecretField label="API key" name="siteEmsApiKey" saved={s.secrets.siteEmsApiKey} placeholder="Paste the site's key" />
+            )}
+            <Toggle
+              label="Trust this site's own certificate"
+              hint="Only for this address."
+              checked={s.siteEms.acceptSelfSigned}
+              onChange={(acceptSelfSigned) => patch({ siteEms: { acceptSelfSigned } })}
+            />
+          </div>
+        )}
+      </section>
 
-      <h3>Omegastar</h3>
-      <TextField label="URL" value={s.omegastar.url} mono placeholder="https://omegastar.exowatt.com" onCommit={(url) => url && patch({ omegastar: { url } })} />
-      <SecretField label="Key" name="omegastarKey" saved={s.secrets.omegastarKey} placeholder="Paste an os_… key (used when not signed in)" />
-      <p className="ag-set-hint">
-        {s.secrets.omegastarToken ? "Signed in (Settings › Account): calls use the sign-in; a key here is the fallback." : "Not signed in: calls use this key. Settings › Account signs in with Exowatt SSO instead."}
-      </p>
-      <div className="row">
-        <button type="button" className="btn" disabled={!isDesktop || busy !== "" || !hasOmegastarKey(s)} onClick={() => void test("omegastar")}>
-          {busy === "omegastar" ? "Testing…" : "Test"}
-        </button>
-        {!isDesktop && <span className="muted">Live calls need the desktop app.</span>}
-      </div>
-      <Result t={omegaTest} />
-
-      <h3>Site EMS</h3>
-      <TextField label="URL" value={s.siteEms.url ?? ""} mono placeholder="https://203.0.113.17/site-api" onCommit={(url) => patch({ siteEms: { url: url || null } })} />
-      <Segmented label="Sign in with" value={s.siteEms.auth} options={AUTHS} onChange={(auth) => patch({ siteEms: { auth } })} />
-      {s.siteEms.auth === "password" ? (
-        <>
-          <TextField label="Email" value={s.siteEms.email ?? ""} placeholder="admin@exowatt.com" onCommit={(email) => patch({ siteEms: { email: email || null } })} />
-          <SecretField label="Password" name="siteEmsPassword" saved={s.secrets.siteEmsPassword} placeholder="The site login's password" />
-        </>
-      ) : (
-        <SecretField label="API key" name="siteEmsApiKey" saved={s.secrets.siteEmsApiKey} placeholder="Paste an exwk_… key" />
-      )}
-      <Toggle
-        label="Accept the site's self-signed certificate (this host only)"
-        checked={s.siteEms.acceptSelfSigned}
-        onChange={(acceptSelfSigned) => patch({ siteEms: { acceptSelfSigned } })}
-      />
-      <div className="row">
-        <button type="button" className="btn" disabled={!isDesktop || busy !== "" || !s.siteEms.url} onClick={() => void test("site")}>
-          {busy === "site" ? "Testing…" : "Test"}
-        </button>
-        {isDesktop && s.siteEms.auth === "password" && <span className="muted">Signs in again, then asks what the site can enroll.</span>}
-      </div>
-      <Result t={siteTest} />
-
-      <h3>Scans</h3>
-      <TextField label="Operator" value={s.commission.operator ?? ""} placeholder="you@exowatt.com" onCommit={(operator) => patch({ commission: { operator: operator || null } })} />
-      <div className="row">
-        <label>Default position</label>
-        <span className="cx-coords">
-          <CoordField label="Latitude" value={s.commission.gps.lat} min={-90} max={90} onCommit={(lat) => patch({ commission: { gps: { ...s.commission.gps, lat } } })} />
-          <CoordField label="Longitude" value={s.commission.gps.lon} min={-180} max={180} onCommit={(lon) => patch({ commission: { gps: { ...s.commission.gps, lon } } })} />
-        </span>
-      </div>
-      <p className="ag-set-hint cx-indent">Used when this machine has no location services. Degrees, e.g. 30.2672 and -97.7431.</p>
+      <section className="cx-card" aria-label="Scans">
+        <h3>Scans</h3>
+        <TextField label="Your name on scans" value={s.commission.operator ?? ""} placeholder="you@exowatt.com" onCommit={(operator) => patch({ commission: { operator: operator || null } })} />
+        <div className="row">
+          <label>Location when GPS is off</label>
+          <span className="cx-coords">
+            <CoordField label="Latitude" value={s.commission.gps.lat} min={-90} max={90} onCommit={(lat) => patch({ commission: { gps: { ...s.commission.gps, lat } } })} />
+            <CoordField label="Longitude" value={s.commission.gps.lon} min={-180} max={180} onCommit={(lon) => patch({ commission: { gps: { ...s.commission.gps, lon } } })} />
+          </span>
+        </div>
+        <p className="ag-set-hint cx-indent">Degrees, e.g. 30.2672 and -97.7431.</p>
+      </section>
     </div>
   );
 }

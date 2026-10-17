@@ -263,7 +263,7 @@ describe("sidebar site rows", () => {
     // Every rule that dims or tints a row icon excludes site icons.
     for (const m of sidebar.matchAll(/([^{}]*\.ti[^{}]*)\{([^}]*)\}/g)) {
       const [, sel, body] = m;
-      if (!/opacity:\s*0\.|color:/.test(body) || sel.includes("space-row")) continue;
+      if (!/opacity:\s*0\.|color:/.test(body) || sel.includes("space-row") || sel.includes("space-chip")) continue;
       expect(sel, sel.trim()).toMatch(/:not\(\.site-icon\)/);
     }
     expect(sidebar).toMatch(/\.tab \.ti\.site-icon \{ opacity: 1; \}/);

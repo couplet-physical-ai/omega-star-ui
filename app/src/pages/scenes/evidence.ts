@@ -17,6 +17,8 @@ export interface SceneMedia {
 export interface SceneEntity { type: string; id: string; code?: string }
 export interface Scene {
   documentId: string; id: string; title: string; order: number;
+  /** Optional one-sentence "what this scene shows" from the document (`scene.summary`). */
+  summary?: string;
   story: { id: string; title: string; source?: string };
   media: SceneMedia[]; entities: SceneEntity[]; updatedAt?: string;
 }
@@ -67,7 +69,7 @@ export function parseScene(doc: unknown): Scene | null {
   const media = parsedList(body.media ?? [], parseMedia), entities = parsedList(body.entities ?? [], parseEntity);
   if (!media || !entities) return null;
   return {
-    documentId: doc.id, id: scene.id, title: scene.title, order: scene.order as number,
+    documentId: doc.id, id: scene.id, title: scene.title, order: scene.order as number, summary: optional(scene.summary),
     story: { id: story.id, title: story.title, source: optional(story.source) }, media, entities, updatedAt: optional(doc.updated_at),
   };
 }
@@ -96,5 +98,5 @@ export async function loadScenes(): Promise<Scene[]> {
   return scenesFrom(await data.query<Page<unknown>>("/documents", SCENES_QUERY, { maxAgeMs: 0 })).scenes;
 }
 
-const CLASSES: Record<string, string> = { recorded_simulation: "Recorded simulation", recorded_screen_capture: "Recorded screen capture" };
+const CLASSES: Record<string, string> = { recorded_simulation: "Simulated", recorded_screen_capture: "Screen recording" };
 export const classLabel = (c: string) => CLASSES[c] ?? c.replace(/[_-]+/g, " ").replace(/^./, (x) => x.toUpperCase());

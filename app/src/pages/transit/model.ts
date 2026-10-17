@@ -207,17 +207,30 @@ export const statusFilterOf = (id: string | null | undefined) => STATUS_FILTERS.
 
 const STATUS_ORDER: Record<string, number> = { in_transit: 0, planned: 1, arrived: 2, cancelled: 3 };
 
+/** Soonest first, unknown times last. */
+const soonest = (ea: number, eb: number) => (Number.isFinite(ea) !== Number.isFinite(eb) ? (Number.isFinite(ea) ? -1 : 1) : Number.isFinite(ea) && ea !== eb ? ea - eb : 0);
+
 function byBoard(a: ShipmentTracking, b: ShipmentTracking): number {
   const so = (STATUS_ORDER[a.shipment.status] ?? 9) - (STATUS_ORDER[b.shipment.status] ?? 9);
   if (so) return so;
-  const ea = ms(a.eta.eta);
-  const eb = ms(b.eta.eta);
-  if (Number.isFinite(ea) !== Number.isFinite(eb)) return Number.isFinite(ea) ? -1 : 1;
-  if (Number.isFinite(ea) && ea !== eb) return ea - eb;
-  return a.shipment.reference.localeCompare(b.shipment.reference);
+  const st = a.shipment.status;
+  const done = st === "arrived" || st === "cancelled";
+  let d = 0;
+  if (done) {
+    // Done: the newest first (arrival, else the ETA it had, else when it was last touched).
+    const ta = ms(a.shipment.arrived_at ?? a.eta.eta ?? a.shipment.updated_at);
+    const tb = ms(b.shipment.arrived_at ?? b.eta.eta ?? b.shipment.updated_at);
+    if (Number.isFinite(ta) !== Number.isFinite(tb)) d = Number.isFinite(ta) ? -1 : 1;
+    else if (Number.isFinite(ta) && ta !== tb) d = tb - ta;
+  } else if (st === "planned") {
+    d = soonest(ms(a.shipment.planned_departure_at ?? a.eta.eta), ms(b.shipment.planned_departure_at ?? b.eta.eta));
+  } else {
+    d = soonest(ms(a.eta.eta), ms(b.eta.eta));
+  }
+  return d || (done ? b.shipment.reference.localeCompare(a.shipment.reference) : a.shipment.reference.localeCompare(b.shipment.reference));
 }
 
-/** Pages of board rows as one list: each shipment once; on the road first, then soonest ETA. */
+/** Pages of board rows as one list: each shipment once; on the road (soonest ETA), planned (soonest departure), then done (newest first). */
 export function boardRows(lists: readonly (readonly ShipmentTracking[])[]): ShipmentTracking[] {
   const seen = new Map<string, ShipmentTracking>();
   for (const list of lists) for (const r of list) if (isTracking(r) && !seen.has(r.shipment.id)) seen.set(r.shipment.id, r);
@@ -234,6 +247,60 @@ export function boardSummary(rows: readonly ShipmentTracking[]): { onRoad: numbe
     noGps: live.filter((r) => !methodInfo(r.eta.method).gps).length,
     simulated: rows.filter((r) => isSimulated(r.shipment)).length,
   };
+}
+
+// ---------- in words (the board and the shipment page) ----------
+
+/** GPS speeds above this are a simulator's compressed clock, not a truck. */
+export const MAX_TRUCK_KMH = 200;
+
+/** late_by_s for people: "on time", "30 min late", "2 h early"; null when there is no plan to compare. */
+export function lateWords(s: number | null | undefined): Lateness | null {
+  const l = lateness(s);
+  return l && l.text === "on plan" ? { ...l, text: "on time" } : l;
+}
+
+/** A speed people can trust: null when unknown or implausible for a truck (a simulator's fast clock). */
+export function truckKmh(p: TrackPoint | null | undefined): number | null {
+  const v = speedKmh(p);
+  return v == null || !Number.isFinite(v) || v > MAX_TRUCK_KMH ? null : v;
+}
+
+/** Any fix on this trail faster than a truck can go (the simulator compresses time). */
+export const fastClock = (t: ShipmentTracking) => [...(t.trail ?? []), ...(t.last_fix ? [t.last_fix] : [])].some((p) => (speedKmh(p) ?? 0) > MAX_TRUCK_KMH);
+
+const LOAD_KIND: Record<string, string> = { module: "Power block", hive: "Hive panels", p3: "P3 units" };
+const LOAD_CLASS: Record<string, string> = { "veh:container-chassis": "Power block", "veh:hive-flatbed": "Hive panels" };
+
+/** What the truck carries, from the producer's load kind or the vehicle class: "Power block", "Hive panels"; null when unknown. */
+export function loadKind(t: ShipmentTracking): string | null {
+  const a = t.shipment.attrs ?? {};
+  const k = typeof a.kind === "string" ? LOAD_KIND[a.kind] : undefined;
+  const c = typeof a.vehicle_class === "string" ? LOAD_CLASS[a.vehicle_class] : undefined;
+  return k ?? c ?? null;
+}
+
+/** The trip's length on the clock: departed → arrived (or → the last fix while on the road). */
+export function tripSeconds(t: ShipmentTracking): number | null {
+  const from = ms(t.shipment.departed_at);
+  const to = ms(t.shipment.arrived_at ?? t.last_fix?.occurred_at);
+  return Number.isFinite(from) && Number.isFinite(to) && to >= from ? (to - from) / 1000 : null;
+}
+
+/** How the ETA was found, as a phrase after "based on": "GPS pace", "the plan (no GPS yet)". */
+export function methodPhrase(m: string | null | undefined): string {
+  switch (m) {
+    case "gps_pace":
+      return "its average GPS pace";
+    case "gps_speed":
+      return "its last GPS speed";
+    case "at_destination":
+      return "GPS: it is inside the site's fence";
+    case "planned":
+      return "the plan (no usable GPS yet)";
+    default:
+      return methodInfo(m).label.toLowerCase();
+  }
 }
 
 /** Every scenario seen so far, sorted, plus the selected one. */

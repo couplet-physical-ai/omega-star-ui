@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  boardRows, boardSummary, duration, etaRelative, fitView, fixAge, isTracking, km, lateness, mapPoints, methodInfo, percent, relative,
+  boardRows, boardSummary, duration, etaRelative, fastClock, fitView, fixAge, isTracking, km, lateness, lateWords, loadKind, mapPoints, methodInfo, percent, relative, tripSeconds, truckKmh,
   scenarioOptions, statusFilterOf,
 } from "./model";
 import { NOW, TRAIL, trackingRow } from "./testRows";
@@ -60,6 +60,31 @@ describe("the fleet board", () => {
     const planned = trackingRow({ shipment: { status: "planned", departed_at: null }, last_fix: null, eta: { ...trackingRow().eta, method: "planned" } });
     const rows = boardRows([[planned, late], [noEta, soon, late], [{ junk: true } as never]]);
     expect(rows.map((r) => r.shipment.reference)).toEqual([soon, late, noEta, planned].map((r) => r.shipment.reference));
+  });
+
+  it("puts arrivals newest first, after what is on the road and planned", () => {
+    const old = trackingRow({ shipment: { status: "arrived", arrived_at: "2026-11-20T10:00:00Z" } });
+    const fresh = trackingRow({ shipment: { status: "arrived", arrived_at: "2026-11-21T10:00:00Z" } });
+    const soonPlan = trackingRow({ shipment: { status: "planned", planned_departure_at: "2026-11-23T08:00:00Z" } });
+    const laterPlan = trackingRow({ shipment: { status: "planned", planned_departure_at: "2026-11-24T08:00:00Z" } });
+    const road = trackingRow();
+    const rows = boardRows([[old, laterPlan, fresh, road, soonPlan]]);
+    expect(rows.map((r) => r.shipment.reference)).toEqual([road, soonPlan, laterPlan, fresh, old].map((r) => r.shipment.reference));
+  });
+
+  it("says lateness, load, trip time and speed in words", () => {
+    expect(lateWords(0)?.text).toBe("on time");
+    expect(lateWords(1800)?.text).toBe("30 min late");
+    expect(lateWords(null)).toBeNull();
+    expect(loadKind(trackingRow({ shipment: { attrs: { kind: "module" } } }))).toBe("Power block");
+    expect(loadKind(trackingRow({ shipment: { attrs: { vehicle_class: "veh:hive-flatbed" } } }))).toBe("Hive panels");
+    expect(loadKind(trackingRow())).toBeNull();
+    const done = trackingRow({ shipment: { status: "arrived", departed_at: "2026-10-15T20:40:46Z", arrived_at: "2026-10-15T20:43:46Z" } });
+    expect(tripSeconds(done)).toBe(180);
+    expect(truckKmh({ lat: 0, lon: 0, speed_mps: 22, heading_deg: 0, occurred_at: "" })).toBeCloseTo(79.2);
+    expect(truckKmh({ lat: 0, lon: 0, speed_mps: 3388, heading_deg: 0, occurred_at: "" })).toBeNull();
+    expect(fastClock(trackingRow({ trail: [{ lat: 0, lon: 0, speed_mps: 3388, heading_deg: 0, occurred_at: "x" }] }))).toBe(true);
+    expect(fastClock(trackingRow())).toBe(false);
   });
 
   it("counts what is on the road, late, without a GPS ETA, and simulated", () => {

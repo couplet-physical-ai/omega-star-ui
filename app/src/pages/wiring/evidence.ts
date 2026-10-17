@@ -234,7 +234,7 @@ function newer(a: Candidate, b: Candidate | null): boolean {
   return a.evidence.documentId.toLowerCase() > b.evidence.documentId.toLowerCase();
 }
 function readError(v: unknown): string {
-  if (record(v) && v.status === 404) return "This Omegastar has no documents route for wiring evidence.";
+  if (record(v) && v.status === 404) return "This Omega Star server has no documents route for wiring evidence.";
   const message = v instanceof Error ? v.message : record(v) ? v.message : null;
   return typeof message === "string" && message.trim() ? `Wiring evidence could not be read: ${message.slice(0, 512)}` : "Wiring evidence could not be read.";
 }

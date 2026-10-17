@@ -30,6 +30,26 @@ export interface ChangeLink {
   id: string;
 }
 
+/**
+ * Display-ready facts of the five fact types (stock moves, scans, measurements, steps, genealogy), every key
+ * optional; the kit's `eventSentence` reads them ("…moved to Rack slot A7L", "Cycle time 37.1 s (failed)").
+ */
+export interface ChangeFacts {
+  /** Stock move receive / issue / move / ship / adjust / return; genealogy install / remove / consume. */
+  kind?: string;
+  qty?: number;
+  unit?: string;
+  from_label?: string;
+  to_label?: string;
+  value?: number;
+  pass?: boolean;
+  result?: string;
+  scan_kind?: string;
+  location_label?: string;
+  device?: string;
+  child_label?: string;
+}
+
 export interface ChangeEvent {
   /** audit.log seq: commit order, gap-free on the server. The client's cursor. */
   seq: number;
@@ -50,6 +70,8 @@ export interface ChangeEvent {
   actor: ChangeActor;
   scenario: string | null;
   link: ChangeLink | null;
+  /** Absent on servers before facts, and on records that aren't facts. */
+  facts?: ChangeFacts;
 }
 
 /** Server-side filters (subscribe and GET /changewatch); every field optional. */
@@ -110,7 +132,7 @@ function parseActor(v: unknown): ChangeActor {
   const kind = str(a.kind);
   return {
     kind: (KIND_OF.has(kind) ? kind : "system") as ActorKind,
-    name: str(a.name) || (kind === "system" || !kind ? "Omegastar" : "Someone"),
+    name: str(a.name) || (kind === "system" || !kind ? "Omega Star (automatic)" : "Someone"),
     on_behalf_of: strOrNull(a.on_behalf_of),
     person_id: strOrNull(a.person_id),
     agent_id: strOrNull(a.agent_id),
@@ -120,6 +142,17 @@ function parseActor(v: unknown): ChangeActor {
 function parseChanges(v: unknown): FieldChange[] {
   if (!Array.isArray(v)) return [];
   return v.filter(isObj).filter((c) => typeof c.field === "string" && c.field).map((c) => ({ field: c.field as string, from: c.from, to: c.to }));
+}
+
+const FACT_TEXT = ["kind", "unit", "from_label", "to_label", "result", "scan_kind", "location_label", "device", "child_label"] as const;
+
+function parseFacts(v: unknown): ChangeFacts | undefined {
+  if (!isObj(v)) return undefined;
+  const out: ChangeFacts = {};
+  for (const k of FACT_TEXT) if (typeof v[k] === "string" && v[k]) out[k] = v[k] as string;
+  for (const k of ["qty", "value"] as const) if (typeof v[k] === "number" && Number.isFinite(v[k])) out[k] = v[k] as number;
+  if (typeof v.pass === "boolean") out.pass = v.pass;
+  return Object.keys(out).length ? out : undefined;
 }
 
 function parseLink(v: unknown): ChangeLink | null {
@@ -150,6 +183,7 @@ export function parseEvent(v: unknown): ChangeEvent | null {
     actor: parseActor(v.actor),
     scenario: strOrNull(v.scenario),
     link: parseLink(v.link),
+    ...(isObj(v.facts) ? { facts: parseFacts(v.facts) } : {}),
   };
 }
 

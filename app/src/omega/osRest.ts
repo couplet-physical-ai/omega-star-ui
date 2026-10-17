@@ -26,11 +26,11 @@ export function omegastarGaps(s: Settings | null): string[] {
 /** Whether this window can read Omegastar now. Pages without it show a sign-in state, never bundled data. */
 export const omegastarReady = (s: Settings | null): boolean => omegastarGaps(s).length === 0;
 
-/** The page's line when it can't read: "Sign in to Omegastar (needs Omegastar key)." */
+/** The page's line when it can't read: what to do, without naming a server ("Sign in to see this live."). */
 export function signInLine(s: Settings | null): string {
   const gaps = omegastarGaps(s);
-  if (gaps.includes("the desktop app")) return "This page reads Omegastar live: open it in the desktop app or on omegastar.exowatt.com/app.";
-  return `Sign in to Omegastar to read it live${gaps.length ? ` (needs ${gaps.join(", ")})` : ""}.`;
+  if (gaps.includes("the desktop app")) return "Open this page in the desktop app or the web app to see it live.";
+  return "Sign in to see this live.";
 }
 
 /** The Omegastar host the pages name in their Live pill. */

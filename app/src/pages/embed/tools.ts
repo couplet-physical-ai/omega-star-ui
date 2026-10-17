@@ -33,7 +33,7 @@ export const embedTools: PageTool[] = [
   {
     name: "embed_info",
     description:
-      "An embed tab (EMU twin, EMU Global, an internal app): {tab, kind, app, title, url, defaultUrl, phase} where phase (while it is on screen; null otherwise) is probing, down (nothing answers at a local address), loading, loaded or refused (the site won't be framed: use popout, or omega_web_open to drive it). " +
+      "An embed tab (EMU twin, EMU Global, an internal app): {tab, kind, app, title, url, defaultUrl, phase} where phase (while it is on screen; null otherwise) is probing, down (nothing answers at a local address), loading, loaded or refused (it won't show here: the site refuses frames, isn't answering, or answered with a bare error page; use popout, or omega_web_open to drive it). " +
       "The framed site is another origin: read or drive it as a web tab (omega_web_open {url}).",
     inputSchema: { type: "object", properties: { tab: TAB_ARG }, additionalProperties: false },
     acts: false,
