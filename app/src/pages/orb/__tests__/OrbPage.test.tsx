@@ -34,7 +34,10 @@ const fx = (f: string) => readFileSync(resolve(__dirname, "../fixtures", f), "ut
 describe("OrbPage", () => {
   it("in a browser: one line that Orb runs in the desktop app, and no controls", () => {
     const { container } = show();
-    expect(screen.getByText("Orb opens in the Omega Star desktop app")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Orb");
+    expect(screen.getByText("Orb runs in the Omega Star desktop app.")).toBeTruthy();
+    // No tab vocabulary and no instructions paragraph: the (i) holds what Orb is.
+    expect(container.textContent).not.toMatch(/Close tab|Open Orb there/);
     expect(screen.getByRole("link", { name: "Open in the desktop app" }).getAttribute("href")).toMatch(/^omegastar:\/\/page\/orb.studio/);
     expect(container.textContent).not.toMatch(/sample|go2-office|brew|Pick the/i);
     expect(screen.queryByRole("button", { name: /Open project|Preview|Apply/ })).toBeNull();

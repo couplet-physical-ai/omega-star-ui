@@ -7,7 +7,8 @@ import type { PageRef } from "../../../omega";
 import { mirror, type Commissioning, type EmsLink, type FunctionalLocation, type HistoryItem, type InstalledAsset, type Serial, type Site, type Station, type WorkOrder } from "../../../omega/data";
 import { finishedAt } from "../lifecycle";
 import { checkName, explainCode, statusWord, type Fact } from "../../../ui/human";
-import { componentWords, moment, siteName, slotName } from "./words";
+import type { NowSpec } from "../frame/Now";
+import { componentWords, moment, siteName, slotName, unitWords } from "./words";
 
 const bySerial = <T extends { serial_id: string | null }>(type: string, serialId: string): T[] =>
   (mirror.rows(type) as unknown as readonly T[]).filter((r) => r.serial_id === serialId);
@@ -105,6 +106,66 @@ export function serialLede(row: Serial, history?: readonly HistoryItem[]): strin
   }
   if (status === "returned" || status === "retired" || status === "scrapped") return `${statusWord("serial", status).label}.`;
   return null;
+}
+
+/**
+ * The Now line (DESIGN §5 serial): where the unit stands in one sentence, since when, and a badge only for what
+ * the header's status doesn't say (online in the EMS, a failed or running commissioning, an open fault).
+ */
+export function serialNow(row: Serial, history?: readonly HistoryItem[]): NowSpec | null {
+  const status = row.status;
+  // A component not fitted yet (a fitted one reads its unit: componentNow).
+  if (componentWords(row.serial_no)) {
+    if (status === "planned") return { text: "Build not started" };
+    if (status === "in_build") return { text: "In build" };
+    return { text: "Not fitted into a unit yet" };
+  }
+  const where = placeWords(placeOf(row.id));
+  const cx = currentCommissioning(commissioningsOf(row.id));
+  const wo = workOrdersOf(row.id)[0] ?? null;
+  const faults = bySerial<{ serial_id: string | null; status: string }>("faults", row.id).filter((f) => f.status !== "closed").length;
+  const fault = faults ? { label: `${faults} open fault${faults === 1 ? "" : "s"}`, tone: "warn" as const } : null;
+  const station = stationName(wo?.station_id);
+  switch (status) {
+    case "planned":
+      return { text: "Build not started", badge: fault };
+    case "in_build":
+      return { text: station ? `In build at the ${station.replace(/^./, (c) => c.toLowerCase())}` : "In build", at: wo?.started_at ?? null, atWord: "since", badge: fault };
+    case "built":
+    case "tested":
+      return { text: "At the factory, not shipped yet", at: finishedAt(history, status) ?? wo?.completed_at ?? null, atWord: "since", badge: fault };
+    case "shipped":
+    case "in_transit":
+      return { text: "On the way to site", badge: fault };
+    case "in_deployment":
+      return { text: where ? `Being installed at ${where}` : "Being installed on site", badge: fault };
+    default:
+      break;
+  }
+  const live = !!cx && cx.status === "complete" && cx.checklist.some((i) => i.code === "EMS-ONLINE" && i.status === "pass") && emsLinksOf(row.id).some((l) => l.active);
+  if (status === "operating" || live) {
+    return {
+      text: where ? `Running at ${where}` : "Running",
+      at: live ? onlineAt(cx) : null,
+      atWord: "since",
+      badge: fault ?? (live ? { label: "Online", tone: "good", tip: "The site's EMS reads this unit now (its online check passed and its EMS link is active)" } : null),
+    };
+  }
+  if (status === "installed" || placeOf(row.id).install) {
+    const at = where ? `Installed at ${where}` : "Installed";
+    if (cx?.status === "open") return { text: at, badge: fault ?? { label: `${checksDone(cx)} of ${cx.checklist.length} checks`, tone: "info", tip: "Commissioning is under way" } };
+    if (cx?.status === "failed") return { text: at, badge: fault ?? { label: "Checks failed", tone: "bad" }, at: cx.completed_at ?? null };
+    return { text: `${at}, not commissioned yet`, badge: fault };
+  }
+  return fault ? { text: statusWord("serial", status).label, badge: fault } : null;
+}
+
+/** A fitted component's Now line: where its unit is ("In P3 #0012, operating at Alpine"), since it was fitted. */
+export function componentNow(unitNo: string, siteId: string | null, unitStatus: string | null, fittedAt: string | null): NowSpec {
+  const site = siteId ? (mirror.row("sites", siteId) as Site | null) : null;
+  const state = unitStatus ? statusWord("serial", unitStatus).label.toLowerCase() : "";
+  const at = site ? ` at ${siteName(site)}` : "";
+  return { text: `In ${unitWords(unitNo)}${state ? `, ${state}` : ""}${at}`, at: fittedAt, atWord: "since" };
 }
 
 const open = (type: string, id: string): PageRef => ({ kind: "os.entity", params: { type, id } });

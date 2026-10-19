@@ -5,20 +5,20 @@
 //!
 //! ```jsonc
 //! {
-//!   "initial": "catalog",                // initial_session(builtin catalog)
+//!   "initial": "catalog" | { …session },  // initial_session(builtin catalog), or a stored session as is
 //!   "expectInitial": { … },              // optional, matched against the initial session
 //!   "steps": [{ "op": "tab_open", "args": { … }, "expect": { … } } | { …, "error": true }]
 //! }
 //! ```
 //!
 //! Ids are random, so strings in args and expectations may be references:
-//! `$N` = the id made by step N (the new tab of `tab_open`/`tab_reopen`/`bookmark_open`, the
-//! new bookmark of `bookmark_add`), `@space.pinned.I` / `@space.tabs.I` = an id in the initial
-//! session, `@space.bookmarks.I` = a bookmark id in it. Object keys are resolved too.
+//! `$N` = the id made by step N (the new tab of `tab_open`/`tab_reopen`), `@space.pinned.I` /
+//! `@space.tabs.I` = an id in the initial session. Object keys are resolved too.
 //!
 //! Matching is partial for objects (only the keys given), exact-length for arrays, and an
 //! object matched against an array of objects with `id`s is keyed by id (so `spaces` can be
-//! `{ "manufacturing": { … } }`). The value `"$absent"` means "this key / id is not there".
+//! `{ "manufacturing": { … } }`). The value `"$absent"` means "this key / id is not there";
+//! `"$any"` matches whatever is there.
 //! An `error` step must fail and leave the session unchanged. After every step the session
 //! must satisfy the invariants in validate.rs.
 
@@ -29,6 +29,8 @@ use omega_core::{apply, initial_session, validate, Catalog, Op, Session};
 use serde_json::{Map, Value};
 
 const ABSENT: &str = "$absent";
+/// Matches any value (an id made inside an op, e.g. a new space's Dashboard tab).
+const ANY: &str = "$any";
 
 struct Refs {
     made: BTreeMap<String, String>,
@@ -38,7 +40,7 @@ struct Refs {
 impl Refs {
     fn resolve_str(&self, s: &str) -> String {
         if let Some(r) = s.strip_prefix('$') {
-            if s == ABSENT {
+            if s == ABSENT || s == ANY {
                 return s.into();
             }
             return self.made.get(r).cloned().unwrap_or_else(|| panic!("unknown ref {s}"));
@@ -49,9 +51,6 @@ impl Refs {
             let (list, index) = (parts[parts.len() - 2], parts[parts.len() - 1].parse::<usize>().unwrap());
             let space = parts[..parts.len() - 2].join(".");
             let sp = self.initial.space(&space).unwrap_or_else(|| panic!("no initial space {space}"));
-            if list == "bookmarks" {
-                return sp.bookmarks.get(index).map(|b| b.id.clone()).unwrap_or_else(|| panic!("no {s}"));
-            }
             let ids = if list == "pinned" { &sp.pinned } else { &sp.tabs };
             return ids.get(index).cloned().unwrap_or_else(|| panic!("no {s}"));
         }
@@ -106,26 +105,26 @@ fn matches(expected: &Value, actual: &Value, path: &str) -> Result<(), String> {
             }
             Ok(())
         }
+        (Value::String(e), _) if e == ANY => Ok(()),
         (e, a) if e == a => Ok(()),
         (e, a) => Err(format!("{path}: expected {e}, got {a}")),
     }
 }
 
-/// What a step made (`$N`): a new tab, or the new bookmark of `bookmark_add`.
-fn made_by(before: &Session, after: &Session, op: &str) -> Option<String> {
-    if op == "bookmark_add" {
-        let old: BTreeSet<&String> = before.spaces.iter().flat_map(|s| s.bookmarks.iter().map(|b| &b.id)).collect();
-        return after.spaces.iter().flat_map(|s| s.bookmarks.iter().map(|b| &b.id)).find(|id| !old.contains(id)).cloned();
-    }
+/// What a step made (`$N`): a new tab.
+fn made_by(before: &Session, after: &Session) -> Option<String> {
     let old_tabs: BTreeSet<&String> = before.tabs_by_id.keys().collect();
     after.tabs_by_id.keys().find(|k| !old_tabs.contains(k)).cloned()
 }
 
 fn run(path: &PathBuf) -> Result<usize, String> {
     let fx: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    assert_eq!(fx["initial"], "catalog", "only the catalog initial session is supported");
     let catalog = Catalog::builtin();
-    let mut session = initial_session(catalog);
+    let mut session = match &fx["initial"] {
+        Value::String(s) if s == "catalog" => initial_session(catalog),
+        Value::Object(_) => serde_json::from_value(fx["initial"].clone()).map_err(|e| format!("initial: {e}"))?,
+        other => return Err(format!("initial must be \"catalog\" or a session, not {other}")),
+    };
     let mut refs = Refs { made: BTreeMap::new(), initial: session.clone() };
     if let Some(e) = fx.get("expectInitial") {
         matches(&refs.resolve(e), &serde_json::to_value(&session).unwrap(), "initial")?;
@@ -143,7 +142,7 @@ fn run(path: &PathBuf) -> Result<usize, String> {
             }
         }
         let next = result.map_err(|e| format!("{at}: {e}"))?;
-        if let Some(m) = made_by(&session, &next, name) {
+        if let Some(m) = made_by(&session, &next) {
             refs.made.insert(i.to_string(), m);
         }
         let problems = validate::problems(&next);
@@ -184,8 +183,9 @@ fn fixtures() {
 fn closed_keeps_at_most_25() {
     let c = Catalog::builtin();
     let mut s = initial_session(c);
-    for _ in 0..30 {
-        s = apply(c, &s, Op::from_parts("tab_open", serde_json::json!({"page": {"kind": "canvas"}})).unwrap()).unwrap();
+    for i in 0..30 {
+        let page = serde_json::json!({"kind": "deploy.unit", "params": {"serial": format!("P3-{i}")}});
+        s = apply(c, &s, Op::from_parts("tab_open", serde_json::json!({ "page": page })).unwrap()).unwrap();
         let id = s.spaces[0].active_tab.clone().unwrap();
         s = apply(c, &s, Op::from_parts("tab_close", serde_json::json!({ "id": id })).unwrap()).unwrap();
     }
@@ -205,9 +205,10 @@ fn op_json_shape() {
         assert!(v.get(k).is_some(), "{k}");
     }
     let sp = &v["spaces"][0];
-    for k in ["id", "name", "icon", "color", "lifecycle", "pinned", "tabs", "activeTab", "split", "bookmarks"] {
+    for k in ["id", "name", "icon", "color", "lifecycle", "pinned", "tabs", "activeTab", "split"] {
         assert!(sp.get(k).is_some(), "space.{k}");
     }
+    assert!(sp.get("bookmarks").is_none(), "bookmarks are gone");
     let tab = v["tabsById"].as_object().unwrap().values().next().unwrap();
     for k in ["id", "page", "title", "parent", "createdAt", "lastSeen"] {
         assert!(tab.get(k).is_some(), "tab.{k}");

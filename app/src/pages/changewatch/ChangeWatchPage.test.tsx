@@ -67,7 +67,8 @@ describe("changewatch", () => {
     const now = Date.now();
     srv.write([d({ summary: "Step 1/3 · Frame squared — pass" }), d({ summary: "Step 2/3 · Mount PCU — pass" }), d({ summary: "Step 3/3 · Torque check — pass" })], now - 4000);
     srv.write([d({ op: "add", action: "lot.created", entity_type: "lot", entity_id: "l1", label: "LOT-2026-1003", summary: "Lot received", changes: [], link: { type: "lot", id: "l1" }, actor: MOCK_ACTORS.sam })], now - 1000);
-    render(<ChangeWatchPage {...props()} />);
+    const p = props();
+    render(<ChangeWatchPage {...p} />);
     await screen.findByText("LOT-2026-1003 was received");
     const lot = rowFor(4)!;
     expect(within(lot).getByText("Sam Okafor")).toBeTruthy();
@@ -80,7 +81,8 @@ describe("changewatch", () => {
     fireEvent.click(within(burst).getByRole("button", { name: "Show all 3" }));
     await waitFor(() => expect(document.querySelectorAll(".cw-row.child").length).toBe(2));
     expect(document.querySelector(".cw-conn")!.textContent).toContain("Live");
-    expect(document.querySelector(".cw-pulse")!.textContent).toMatch(/Last change .* · 4 in the last 5 min/);
+    expect(document.querySelector("h1")!.textContent).toBe("Activity");
+    expect(p.setTitle).toHaveBeenCalledWith("Activity");
   });
 
   it("a live change lands on top with the arrival flash", async () => {
@@ -135,7 +137,7 @@ describe("changewatch", () => {
     await waitFor(() => expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: "b", focus: "audit:2" } }));
   });
 
-  it("filters: who, hide simulations and search, instantly; people count right", async () => {
+  it("filters: the strip (areas, People), the Filter menu and search, instantly; people count right", async () => {
     srv.write([d({ actor: MOCK_ACTORS.qrSim, scenario: "omega-demo/QRSIM-0003", entity_id: "q", label: "P3-QRSIM-0003", link: { type: "serial", id: "q" } })], Date.now() - 9000);
     srv.write([d({ actor: MOCK_ACTORS.claude, entity_id: "k", label: "P3-000300", link: { type: "serial", id: "k" } })], Date.now() - 7000);
     srv.write([d({ op: "add", action: "ncr.created", entity_type: "ncr", entity_id: "n", label: "NCR-000014-S", summary: "Cracked receiver lens", link: { type: "ncr", id: "n" } })], Date.now() - 5000);
@@ -143,22 +145,72 @@ describe("changewatch", () => {
     render(<ChangeWatchPage {...p} />);
     await waitFor(() => expect(rows().length).toBe(3));
     // An agent acting for a person (claude-code for farce@) is that person's change (R1 #25).
-    const people = screen.getByRole("button", { name: /^People/ });
-    expect(people.textContent).toBe("People2");
+    const people = screen.getByRole("button", { name: /^People, 2 changes/ });
     fireEvent.click(people);
+    expect(people.getAttribute("aria-pressed")).toBe("true");
     expect(rows().map((r) => r.dataset.seq)).toEqual(["3", "2"]);
-    fireEvent.click(screen.getByRole("button", { name: /^Agents & sims/ }));
+    await waitFor(() => expect(p.setParams).toHaveBeenCalledWith(expect.objectContaining({ stage: "people" })));
+    fireEvent.click(people);
+    // All three are manufacturing records (serials, an NCR).
+    fireEvent.click(screen.getByRole("button", { name: /^Manufacturing, 3 changes/ }));
+    expect(rows()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: /^Procurement/ }));
+    expect(rows()).toHaveLength(0);
+    expect(screen.getByText(/No matching changes|Looking further back/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Procurement/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Only agents & simulations/ }));
     expect(rows().map((r) => r.dataset.seq)).toEqual(["1"]);
-    fireEvent.click(screen.getByRole("button", { name: /^Everyone/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hide simulated/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Only agents & simulations/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Hide simulated/ }));
     expect(rows().map((r) => r.dataset.seq)).toEqual(["3", "2"]);
     expect(localStorage.getItem("omega.changewatch.hideSims")).toBe("1");
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hide simulated/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Hide simulated/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Search changes" }), { target: { value: "lens" } });
     expect(rows().map((r) => r.dataset.seq)).toEqual(["3"]);
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(rows().length).toBe(3);
-    await waitFor(() => expect(p.setParams).toHaveBeenCalledWith(expect.objectContaining({ q: "", who: "" })));
+    await waitFor(() => expect(p.setParams).toHaveBeenCalledWith(expect.objectContaining({ q: "", who: "", stage: "" })));
+  });
+
+  it("a reused tab follows a link's new filters (a Dashboard's Activity), not only the ones it opened with", async () => {
+    srv.write([d({ entity_id: "k", label: "P3-000300", link: { type: "serial", id: "k" } })], Date.now() - 7000);
+    srv.write([d({ op: "add", action: "lot.created", entity_type: "lot", entity_id: "l1", label: "LOT-2026-1003", summary: "Lot received", changes: [], link: { type: "lot", id: "l1" } })], Date.now() - 5000);
+    const p = props({ q: "P3-000300" });
+    const { rerender } = render(<ChangeWatchPage {...p} />);
+    await waitFor(() => expect(rows().map((r) => r.dataset.seq)).toEqual(["1"]));
+    const { activityParams } = await import("./area");
+    rerender(<ChangeWatchPage {...p} tab={{ ...p.tab, page: { kind: "changewatch", params: { q: "P3-000300", ...activityParams("procurement") } } }} />);
+    await waitFor(() => expect(rows().map((r) => r.dataset.seq)).toEqual(["2"]));
+    expect(screen.getByRole("button", { name: /^Procurement, 1 change/ }).getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByRole("textbox", { name: "Search changes" }) as HTMLInputElement).value).toBe("");
+    // space= (tools) works the same.
+    rerender(<ChangeWatchPage {...p} tab={{ ...p.tab, page: { kind: "changewatch", params: { stage: "", space: "manufacturing" } } }} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Manufacturing, 1 change/ }).getAttribute("aria-pressed")).toBe("true"));
+    // The page's own choices aren't undone by its own params arriving late.
+    fireEvent.click(screen.getByRole("button", { name: /^Manufacturing/ }));
+    rerender(<ChangeWatchPage {...p} tab={{ ...p.tab, page: { kind: "changewatch", params: { stage: "", space: "manufacturing" } } }} />);
+    expect(screen.getByRole("button", { name: /^Manufacturing/ }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("a machine repeating itself is one run row that expands; older days fold", async () => {
+    const now = Date.now();
+    for (let i = 0; i < 6; i++)
+      srv.write([d({ actor: MOCK_ACTORS.qrSim, action: "stock_move.recorded", op: "event", entity_type: "stock_move", entity_id: `m${i}`, label: `LOT-${i}`, summary: "Moved", changes: [], link: { type: "lot", id: `m${i}` } })], now - 60_000 * (6 - i));
+    srv.write([d()], now - 1000);
+    render(<ChangeWatchPage {...props()} />);
+    await waitFor(() => expect(document.querySelector(".cw-row.run")).toBeTruthy());
+    const run = document.querySelector<HTMLElement>(".cw-row.run")!;
+    expect(run.textContent).toContain("+5 more");
+    expect(rows().map((r) => r.dataset.seq)).toEqual(["7"]);
+    fireEvent.click(run);
+    await waitFor(() => expect(rows()).toHaveLength(7));
+    fireEvent.keyDown(list(), { key: "ArrowLeft" });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    const day = document.querySelector<HTMLElement>(".cw-row.day")!;
+    expect(day.getAttribute("aria-label")).toMatch(/^(Today|Yesterday), 7 changes$/);
+    fireEvent.click(day);
+    await waitFor(() => expect(document.querySelectorAll(".cw-row.run, .cw-row[data-seq]")).toHaveLength(0));
   });
 
   it("Load older pages back through history with the same filters", async () => {
@@ -171,7 +223,8 @@ describe("changewatch", () => {
     fireEvent.scroll(scroller);
     const more = await screen.findByRole("button", { name: "Load older" });
     fireEvent.click(more);
-    await waitFor(() => expect(document.querySelector(".cw-foot")!.textContent).toMatch(/Showing 400 changes/));
+    await waitFor(() => expect(document.querySelector(".cw-row.more")!.textContent).toMatch(/beginning of the history/));
+    expect(document.querySelector(".cw-foot")).toBeNull();
   });
 
   it("pause holds new changes with a count; resume shows them; the tab remembers", async () => {
@@ -180,12 +233,12 @@ describe("changewatch", () => {
     render(<ChangeWatchPage {...p} />);
     await waitFor(() => expect(rows().length).toBe(1));
     fireEvent.click(screen.getByRole("button", { name: /Pause/ }));
-    act(() => void srv.write([d({ entity_id: "y", link: { type: "serial", id: "y" } }), d({ entity_id: "z", link: { type: "serial", id: "z" } })]));
+    act(() => void srv.write([d({ entity_id: "y", label: "P3-000250", link: { type: "serial", id: "y" } }), d({ entity_id: "z", label: "P3-000251", link: { type: "serial", id: "z" } })]));
     await waitFor(() => expect(document.querySelector(".cw-conn")!.textContent).toContain("Paused · 2 new"));
     expect(rows().length).toBe(1);
-    expect(document.querySelector(".cw-banner")!.textContent).toContain("2 new changes waiting");
+    expect(screen.getByRole("button", { name: /Resume/ }).className).toContain("primary");
     await waitFor(() => expect(p.setParams).toHaveBeenCalledWith(expect.objectContaining({ paused: "1" })));
-    fireEvent.click(screen.getByRole("button", { name: "Show them" }));
+    fireEvent.click(screen.getByRole("button", { name: "2 new changes" }));
     await waitFor(() => expect(rows().length).toBe(3));
   });
 
@@ -220,12 +273,12 @@ describe("changewatch", () => {
 
   it("an empty feed says it is quiet, not loading; the connection pill says Live", async () => {
     render(<ChangeWatchPage {...props()} />);
-    await screen.findByText("All quiet");
+    await screen.findByText(/^All quiet/);
     await waitFor(() => expect(document.querySelector(".cw-conn")?.textContent).toMatch(/Live/));
     expect(rows()).toHaveLength(0);
     act(() => void srv.write([d()]));
     await waitFor(() => expect(rows()).toHaveLength(1));
-    expect(screen.queryByText("All quiet")).toBeNull();
+    expect(screen.queryByText(/^All quiet/)).toBeNull();
   });
 });
 

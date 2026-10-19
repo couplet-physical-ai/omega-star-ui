@@ -4,7 +4,7 @@
 import type { Location, Lot, Part, StockLevel } from "../../../omega/data";
 import { isSimulated, statusWord, type Tone } from "../../../ui/human";
 import { numAttr, textAttr } from "../live/format";
-import { partName, placeName } from "../live/places";
+import { partName, placeName, rootOf, runOf, runWords, siteLabel } from "../live/places";
 
 export type StockStatus = "OK" | "Low" | "Out";
 export const STOCK_STATUSES: StockStatus[] = ["Out", "Low", "OK"];
@@ -16,7 +16,7 @@ export type StockState = "check" | "low" | "out" | "ok" | "none";
 export const STOCK_STATES: StockState[] = ["check", "low", "out", "ok"];
 export const STATE_WORD: Record<StockState, { label: string; tone: Tone; meaning: string }> = {
   check: { label: "Check count", tone: "warn", meaning: "A location shows less than zero: more left it than was ever recorded there. Count it." },
-  low: { label: "Low", tone: "warn", meaning: "At or under the part's reorder point." },
+  low: { label: "Running low", tone: "warn", meaning: "At or under the part's reorder point." },
   out: { label: "Out of stock", tone: "bad", meaning: "Was stocked before; none on hand now." },
   ok: { label: "In stock", tone: "ok", meaning: "On hand, above the reorder point." },
   none: { label: "Not stocked", tone: "neutral", meaning: "Never received into any location." },
@@ -528,3 +528,86 @@ export const COUNT_SHEET_WIDTHS = [170, 230, 230, 80, 240, 220, 80];
 /** Stock levels of a part grouped for the detail panel (biggest first). */
 export const levelsOf = (r: InvRow) => [...r.levels].sort((a, b) => Number(b.qty) - Number(a.qty));
 
+
+// ---------- the page's process strip and groups (declutter) ----------
+
+/** The strip's stages (`stage=` in the tab's params; the space Dashboard links to them). */
+export type InvStage = "check" | "out" | "low" | "in_stock";
+export const INV_STAGES: InvStage[] = ["check", "out", "low", "in_stock"];
+export const STAGE_STATE: Record<InvStage, StockState> = { check: "check", out: "out", low: "low", in_stock: "ok" };
+const STAGE_OF: Partial<Record<StockState, InvStage>> = { check: "check", out: "out", low: "low", ok: "in_stock" };
+/** A row state's stage ("" for never stocked: that's a Filter option, not a stage). */
+export const stageOfState = (s: StockState | ""): InvStage | "" => (s ? STAGE_OF[s] ?? "" : "");
+/** `stage=` first; an older tab's `status=` (check / low / out / ok / none) still opens the same rows. */
+export function stateFromParams(p: Readonly<Record<string, string>>): StockState | "" {
+  const st = p.stage;
+  if (st !== undefined) return (INV_STAGES as string[]).includes(st) ? STAGE_STATE[st as InvStage] : "";
+  const s = p.status ?? "";
+  return s === "check" || s === "low" || s === "out" || s === "ok" || s === "none" ? s : "";
+}
+
+const plural = (w: string) => (/(s|sh|ch|x)$/i.test(w) ? `${w}es` : /[^aeiou]y$/i.test(w) ? `${w.slice(0, -1)}ies` : `${w}s`);
+
+/** The family a part groups under: its own `attrs.family`, else what its name says it is, else its class. */
+export function familyOf(p: Part): string {
+  const own = textAttr(p.attrs?.family);
+  if (own) return own;
+  const name = partName(p);
+  const n = `${name} ${p.part_number}`;
+  if (p.part_class === "kit" || /\bkits?\b/i.test(name) || /-KIT(-|$)/i.test(p.part_number)) return "Kits";
+  if (/sub-?assembl/i.test(name)) return "Sub-assemblies";
+  if (/^p3 (unit|assembly)\b|black box|thermal module/i.test(name)) return "P3 units";
+  if (p.part_class === "cable" || /\b(cables?|harness(es)?|wire)\b/i.test(name) || /\bCBL\b/.test(n)) return "Cables & harnesses";
+  if (/\b(fresnel|optics?|lens panels?)\b/i.test(name)) return "Optics";
+  if (!p.part_class || p.part_class === "simulated") return "Other parts";
+  return plural(classLabel(p.part_class));
+}
+
+export interface InvGroup<R extends InvRow = InvRow> {
+  key: string;
+  label: string;
+  rows: R[];
+  /** Rows per state, for the header's mix badges. */
+  counts: Record<StockState, number>;
+  /** The group's worst state rank (check 0 … none 4): attention groups first. */
+  worst: number;
+}
+
+const ATTENTION: StockState[] = ["check", "out", "low"];
+export const needsLook = (g: Pick<InvGroup, "counts">) => ATTENTION.some((s) => g.counts[s] > 0);
+
+/** By part: part families. By location: the site a place sits in ("Austin warehouse"). */
+export function groupKeyOf(r: InvRow, locById: Map<string, Location>): string {
+  if (!isLocRow(r)) return familyOf(r.part);
+  if (!r.location) return "Unknown place";
+  return siteLabel(rootOf(r.location, locById));
+}
+
+/** Rows (already in the page's order) bucketed into groups, worst first, then by name; rows keep their order. */
+export function groupRowsOf<R extends InvRow>(rows: readonly R[], locById: Map<string, Location>): InvGroup<R>[] {
+  const m = new Map<string, InvGroup<R>>();
+  for (const r of rows) {
+    const key = groupKeyOf(r, locById);
+    let g = m.get(key);
+    if (!g) m.set(key, (g = { key, label: key, rows: [], counts: { check: 0, low: 0, out: 0, ok: 0, none: 0 }, worst: 9 }));
+    g.rows.push(r);
+    g.counts[r.state]++;
+    g.worst = Math.min(g.worst, STATE_RANK[r.state]);
+  }
+  return [...m.values()].sort((a, b) => a.worst - b.worst || a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
+
+/** Same-named parts in one list (eleven "Fresnel lens panel"s) tell themselves apart by run or simulation. */
+export function sameNames(rows: readonly InvRow[]): Set<string> {
+  const seen = new Map<string, string>();
+  const dup = new Set<string>();
+  for (const r of rows) {
+    const prev = seen.get(r.name);
+    if (prev === undefined) seen.set(r.name, r.part.id);
+    else if (prev !== r.part.id) dup.add(r.name);
+  }
+  return dup;
+}
+
+/** "Middle East" / "Live demo 0": the run a part's number names, in words, else "". */
+export const runLabel = (p: Part) => runWords(runOf(p.part_number));

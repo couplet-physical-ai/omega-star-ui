@@ -4,6 +4,7 @@
 
 import type { Location, Part } from "../../../omega/data";
 import { explainCode, isSimulated, shortenCodes } from "../../../ui/human";
+import { unitSeries } from "../../../ui/human/helpers";
 
 const SIM_PAREN = /\s*\((?:sim|simulated)\b[^)]*\)/gi;
 const LEAD_CODE = /^[A-Z0-9]+(?:-[A-Z0-9]+){2,}\s+(?=[a-z])/;
@@ -23,6 +24,9 @@ export function cleanName(name: string): string {
 
 /** The simulation run a code belongs to ("X04R1-MFG-SIM-ST-SHIP" → "X04R1"), else "". */
 export const runOf = (code: string | null | undefined) => (code ? RUN.exec(code)?.[1] ?? "" : "");
+
+/** A run code in words, the same as every page's unit names: LIVE0 → "Live demo 0", X04R1 → "Middle East". */
+export const runWords = (run: string | null | undefined): string => (run ? unitSeries(`${run}-P3-SIM-0001`) || `Run ${run}` : "");
 
 /** "Rack slot A8U", "Yard lane 1" (its site's code dropped; the picker groups by site), else the code. */
 export function placeName(l: Pick<Location, "code" | "name"> | null | undefined, id = ""): string {
@@ -44,7 +48,7 @@ export function partName(p: Pick<Part, "part_number" | "name"> | null | undefine
   return n || explainCode(p.part_number)?.short.replace(/ \(sim\)$/, "") || p.part_number;
 }
 
-/** "Austin warehouse" / "Simulated P3 line · run X04R1": the top-level location a place sits in. */
+/** "Austin warehouse" / "P3 line · Middle East": the top-level location a place sits in (the Sim badge says sim). */
 export function rootOf(l: Location, byId: Map<string, Location>): Location {
   let cur = l;
   for (let i = 0; i < 12 && cur.parent_id; i++) {
@@ -57,8 +61,8 @@ export function rootOf(l: Location, byId: Map<string, Location>): Location {
 
 export function siteLabel(root: Location): string {
   const run = runOf(root.code);
-  const name = capital(cleanName(root.name.replace(/\s*\([a-z-]+\)$/i, ""))) || root.code;
-  return run && !name.includes(run) ? `${name} · run ${run}` : name;
+  const name = capital(cleanName(root.name.replace(/\s*\([a-z-]+\)$/i, "")).replace(/^simulated\s+/i, "")) || root.code;
+  return run && !name.includes(run) ? `${name} · ${runWords(run)}` : name;
 }
 
 export interface PlaceOption {

@@ -1,9 +1,7 @@
 /* Transit (deploy.transit) and the journey's tracking block. Theme variables only, so light and
    dark both hold; numbers in tabular figures, codes small and mono. */
 
-.page.tr { position: relative; display: flex; flex-direction: column; overflow: hidden; }
-.tr > .toolbar { flex: none; }
-.tr > .os-gate, .tr > .os-gate-card { flex: 1 1 0; min-height: 0; height: auto; }
+.tr .f-page-inner { container-type: inline-size; container-name: tr; }
 .tr .tr-ico { color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); flex: none; }
 .tr-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .tr-pad { max-width: 1320px; display: flex; flex-direction: column; gap: var(--s-4); container-type: inline-size; container-name: tr; }
@@ -84,10 +82,26 @@
   .tr-board.h-stack td > .tr-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
+/* the board: one group per shipment; its expand has the route beside the units on board */
+.tr-g-truck { font-weight: 400; color: var(--ink-2); }
+.tr-g-fact { display: inline-flex; align-items: center; gap: 8px; }
+.tr-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 12px 32px; }
+.tr-body-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: var(--fs); color: var(--ink); }
+.tr-body-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px); gap: var(--s-4); align-items: start; }
+@container tr (max-width: 760px) { .tr-body-cols { grid-template-columns: minmax(0, 1fr); } .tr-body { padding-left: 14px; } }
+.tr-body-map { min-width: 0; max-width: 560px; }
+.tr-map-wait { aspect-ratio: 540 / 300; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
+.tr-body-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tr-units-list { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.tr-units-list .f-row { padding-left: 10px; }
+.tr-open { align-self: flex-start; gap: 4px; }
+.tr-now { margin: 0; font-size: var(--fs-md); color: var(--ink); }
+.tr-detail .tr-units-list { border: 0; }
+
 /* one shipment: map wide, the trip beside it (stacked, map first, when narrow) */
-.tr-head-progress { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.tr-head-progress { display: flex; align-items: center; gap: 10px; margin-top: -4px; }
 .tr-head-progress .tr-progress { width: min(320px, 60%); margin-right: 34px; }
-.tr-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: var(--s-4); align-items: start; }
+.tr-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: var(--s-4); align-items: start; }
 @container tr (max-width: 760px) { .tr-detail { grid-template-columns: minmax(0, 1fr); } }
 .tr-detail > .h-section { margin: 0; }
 .tr-kv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; margin: 0; }

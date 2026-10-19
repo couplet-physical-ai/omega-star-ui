@@ -1,14 +1,19 @@
-// An embedded app or page (kinds app, emu.twin, emu.global). On the desktop a remote app is a
-// native webview (signed in like a web tab), so apps that refuse frames still show; a local
-// server (the EMU twin) stays in a frame. In a browser, apps known to refuse frames get a card.
+// An embedded app or page (kinds app, emu.twin, emu.global): a full-bleed tool page — one header (title,
+// Live, Open in its own window ↗, ⋯ for reload and, on the EMU pages, the address) and the app filling the rest.
+// `app` is legacy (old sessions, agents): it still renders, but never offers to browse (no address, no app grid).
+// On the desktop a remote app is a native webview (signed in like a web tab), so apps that refuse frames
+// still show; a local server (the EMU twin) stays in a frame. In a browser, apps known to refuse frames
+// get one line and a button instead. Rules: DESIGN.md §5 (tool pages: emu.twin, emu.global).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ExternalLink, LoaderCircle, Pencil, RotateCw, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ExternalLink, LoaderCircle, MoreHorizontal, X } from "lucide-react";
 import { catalog, isDesktop, omega } from "../../omega";
-import { Icon } from "../../shell/Icon";
+import { openOutside } from "../../shell/external";
+import { navLabel } from "../../shell/nav";
 import { blurbOf } from "../../shell/pageMeta";
 import { writeClipboard } from "../../shell/share/copy";
-import { MoreDetails } from "../../ui/human";
+import { MenuButton, type MenuItemDef } from "../../ui/human";
+import { Badge, Empty, ErrorLine, FlowPage, OtherApps, PageHeader } from "../../ui/flow";
 import type { CatalogApp } from "../../omega/types";
 import type { PageProps } from "../types";
 import { useTabApi } from "../../omega/bridge";
@@ -31,6 +36,12 @@ export const UNSURE_MS = 3000;
 /** A local server that isn't running is looked for again this often while the tab is shown. */
 export const DOWN_RETRY_MS = 10000;
 
+/** What the EMU pages are, in people's words (the catalog blurb says "twin"). */
+const TIPS: Record<string, string> = {
+  "emu.twin": "A live 3D view of one site. It runs on this computer: start it with emu-server.",
+  "emu.global": "Every site in 3D. It runs in the EMU desktop app; the fleet overview shows the same sites in your browser.",
+};
+
 const thisComputer = () => (isDesktop && typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent) ? "this Mac" : "this computer");
 
 export default function EmbedPage(props: PageProps) {
@@ -49,22 +60,20 @@ function BuiltIn({ page, app, kind }: { page: PageProps; app: CatalogApp; kind: 
     await omega.call("tab_close", { id: page.tab.id }).catch(() => {});
   };
   return (
-    <div className="embed-page">
+    <FlowPage tool className="embed-page">
+      <PageHeader title={app.title} />
       <div className="embed-body">
-        <Card icon={app.icon} title={`${app.title} is built into Omega Star`}>
-          <p>It opens as its own page here, not as a website.</p>
-          <div className="embed-actions">
-            <button type="button" className="btn primary" onClick={() => void go()}>
-              Open {def?.title ?? app.title}
-            </button>
-          </div>
-        </Card>
+        <Cover>
+          <Empty action={<button type="button" className="btn primary" onClick={() => void go()}>Open {def?.title ?? app.title}</button>}>
+            {app.title} is built into Omega Star
+          </Empty>
+        </Cover>
       </div>
-    </div>
+    </FlowPage>
   );
 }
 
-function EmbedView({ tab, space, visible, setParams, setTitle, open }: PageProps) {
+function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
   const target = useMemo(() => resolveTarget(tab.page.kind, tab.page.params, catalog), [tab.page.kind, tab.page.params]);
   const { url, title, defaultUrl, app } = target;
   const kind = tab.page.kind;
@@ -78,14 +87,18 @@ function EmbedView({ tab, space, visible, setParams, setTitle, open }: PageProps
   // description is for agents. An address someone typed shows its host.
   const own = kind === "app" ? app : catalog.pages.find((p) => p.kind === kind);
   const custom = !!url && url !== defaultUrl;
-  const subtitle = (custom ? hostOf(url) : blurbOf(own)) || (kind === "app" && !app ? hostOf(url) : "");
+  const subtitle = (custom ? hostOf(url) : (TIPS[kind] ?? blurbOf(own))) || (kind === "app" && !app ? hostOf(url) : "");
+  // Only the EMU pages have an address to change (a twin on another port); an app tab never browses.
+  const canEdit = kind !== "app";
+  // The EMU pages take the sidebar's words ("Site in 3D"); an app keeps its own name.
+  const heading = kind === "app" ? title : navLabel(kind, space.id) || title;
 
   const [nonce, setNonce] = useState(0);
   const [phase, setPhase] = useState<Phase>(mode === "card" ? "refused" : local ? "probing" : "loading");
   const [httpCode, setHttpCode] = useState(0);
   const [slow, setSlow] = useState(false);
   const [unsure, setUnsure] = useState(false);
-  const [editing, setEditing] = useState(!url);
+  const [editing, setEditing] = useState(canEdit && !url);
   const [draft, setDraft] = useState(url);
   const [badUrl, setBadUrl] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -93,7 +106,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle, open }: PageProps
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => setDraft(url), [url]);
-  useEffect(() => setEditing(!url), [url]);
+  useEffect(() => setEditing(canEdit && !url), [url, canEdit]);
 
   // An app tab opened from the catalog takes the app's name.
   useEffect(() => {
@@ -212,80 +225,72 @@ function EmbedView({ tab, space, visible, setParams, setTitle, open }: PageProps
   const canPop = !local || phase === "loading" || phase === "loaded";
   const reset = defaultUrl && url !== defaultUrl;
 
+  // Down / not answering is said once, by the line over the tool area.
+  const live = phase === "loaded" ? <Badge tone="good">Live</Badge> : null;
+  const menu: MenuItemDef[] = [
+    ...(url && mode !== "card" ? [{ key: "reload", label: "Reload", onSelect: reload }] : []),
+    ...(url && canEdit ? [{ key: "edit", label: "Edit address…", onSelect: editAddress }] : []),
+    ...(url && reset ? [{ key: "reset", label: "Use the usual address", onSelect: () => setParams({ url: defaultUrl }) }] : []),
+    ...(url && isDesktop && canPop ? [{ key: "browser", label: "Open in browser ↗", separator: true, onSelect: () => openOutside(url) }] : []),
+  ];
+
   return (
-    <div className="embed-page">
-      <form className="toolbar embed-bar" onSubmit={submit} aria-label={`${title} toolbar`}>
-        <span className="embed-icon" aria-hidden>
-          <Icon name={target.icon} size={15} />
-        </span>
-        <span className="embed-name">
-          <span className="title">{title}</span>
-          {!editing && subtitle && <span className="embed-sub" title={url}>{subtitle}</span>}
-        </span>
-        {editing ? (
-          <span className="embed-edit">
-            <input
-              ref={field}
-              className={`field embed-url${badUrl ? " bad" : ""}`}
-              value={draft}
-              spellCheck={false}
-              autoComplete="off"
-              autoFocus={!!url}
-              aria-label="Address"
-              aria-invalid={badUrl || undefined}
-              aria-describedby={badUrl ? `embed-err-${tab.id}` : undefined}
-              placeholder="Type an address, like gate.apps.exowatt.com"
-              onChange={(e) => {
-                setDraft(e.target.value);
-                setBadUrl(false);
-              }}
-              onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), cancelEdit())}
-            />
-            {url && (
-              <button type="button" className="btn ghost icon" aria-label="Stop editing the address" title="Cancel (Esc)" onClick={cancelEdit}>
-                <X />
+    <FlowPage tool className="embed-page" label={heading}>
+      <PageHeader
+        title={heading}
+        tip={subtitle || undefined}
+        badges={live}
+        actions={
+          <>
+            {url && mode !== "card" && canPop && (
+              <button type="button" className="btn embed-pop" onClick={popOut} title="Open in its own window" aria-label="Open in its own window">
+                <ExternalLink aria-hidden /> <span className="embed-pop-label">Open in its own window</span>
               </button>
             )}
-          </span>
-        ) : (
-          <span className="spacer" />
-        )}
-        {url && !editing && reset && (
-          <button type="button" className="btn ghost embed-reset" title={`Back to ${defaultUrl}`} onClick={() => setParams({ url: defaultUrl })}>
-            Reset address
-          </button>
-        )}
-        {url && mode !== "card" && (
-          <button type="button" className="btn ghost icon" title="Reload" aria-label="Reload" onClick={reload}>
-            <RotateCw className={phase === "loading" || phase === "probing" || wv.loading ? "embed-spin" : undefined} />
-          </button>
-        )}
-        {url && mode !== "card" && (
-          <button
-            type="button"
-            className="btn embed-pop"
-            onClick={popOut}
-            disabled={!canPop}
-            title={canPop ? "Open in its own window" : `Opens once ${name} is running`}
-            aria-label="Open in its own window"
-          >
-            <ExternalLink /> <span className="embed-pop-label">Open in its own window</span>
-          </button>
-        )}
-        {url && !editing && (
-          <button type="button" className="btn ghost icon" title="Edit address" aria-label="Edit address" onClick={editAddress}>
-            <Pencil />
-          </button>
-        )}
-      </form>
-      {badUrl && (
-        <div className="embed-error" id={`embed-err-${tab.id}`} role="alert">
-          That isn't a web address. Try something like gate.apps.exowatt.com.
-        </div>
+            {menu.length > 0 && <MenuButton label="More actions" menuLabel={heading} align="end" buttonClass="btn ghost icon" button={<MoreHorizontal size={16} aria-hidden />} items={menu} />}
+          </>
+        }
+      />
+      {editing && (
+        <form className="embed-addr" onSubmit={submit} aria-label={`${heading} address`}>
+          <input
+            ref={field}
+            className={`field embed-url${badUrl ? " bad" : ""}`}
+            value={draft}
+            spellCheck={false}
+            autoComplete="off"
+            autoFocus={!!url}
+            aria-label="Address"
+            aria-invalid={badUrl || undefined}
+            aria-describedby={badUrl ? `embed-err-${tab.id}` : undefined}
+            placeholder={defaultUrl || "Type the address"}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setBadUrl(false);
+            }}
+            onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), cancelEdit())}
+          />
+          <button type="submit" className="btn">Open</button>
+          {url && (
+            <button type="button" className="btn ghost icon" aria-label="Stop editing the address" title="Cancel (Esc)" onClick={cancelEdit}>
+              <X />
+            </button>
+          )}
+          {badUrl && (
+            <span className="embed-error" id={`embed-err-${tab.id}`} role="alert">
+              That isn't a web address. Try something like {hostOf(defaultUrl) || "127.0.0.1:8810"}.
+            </span>
+          )}
+        </form>
       )}
 
       <div className="embed-body">
-        {!url && <AppGrid space={space.id} onPick={(a) => (a.page ? open({ kind: a.page }) : (setParams({ app: a.id, url: "" }), setTitle(a.title)))} />}
+        {!url && !canEdit && (
+          <Cover>
+            <Empty>Nothing open here</Empty>
+            <OtherApps apps={otherApps(space.id)} />
+          </Cover>
+        )}
         {mode === "native" && <div ref={host} className="embed-host" aria-label={title} data-url={url} />}
         {showFrame && (
           <iframe
@@ -314,9 +319,9 @@ function EmbedView({ tab, space, visible, setParams, setTitle, open }: PageProps
         )}
         {unsure && phase === "loaded" && (
           <div className="embed-hint" role="note">
-            <span>Blank or an error? {title} may not show inside Omega Star.</span>
+            <span>Blank? {title} may not show inside Omega Star.</span>
             <button type="button" className="btn" onClick={popOut}>
-              <ExternalLink /> Open in its own window
+              <ExternalLink aria-hidden /> Open in its own window
             </button>
             <button type="button" className="btn ghost icon" aria-label="Dismiss" title="Dismiss" onClick={() => setUnsure(false)}>
               <X />
@@ -324,98 +329,58 @@ function EmbedView({ tab, space, visible, setParams, setTitle, open }: PageProps
           </div>
         )}
         {url && phase === "down" && (
-          <Card icon={target.icon} title={isEmuTwin ? "The site twin isn't running" : `Nothing is answering at ${hostOf(url)}`}>
-            {isEmuTwin ? (
-              <>
-                <p>Start it on {thisComputer()}, then press Retry.</p>
-                <Command text="emu-server" />
-              </>
-            ) : (
-              <p>Start the server on {thisComputer()}, then press Retry.</p>
-            )}
-            <div className="embed-actions">
-              <button type="button" className="btn primary" onClick={reload}>
-                <RotateCw /> Retry
-              </button>
-              {reset && (
-                <button type="button" className="btn" onClick={() => setParams({ url: defaultUrl })}>
-                  Use the usual address
-                </button>
-              )}
-            </div>
-            <p className="embed-foot">
-              Running it somewhere else?{" "}
-              <button type="button" className="embed-link" onClick={editAddress}>
-                Change the address
-              </button>
-              . Looking again every {DOWN_RETRY_MS / 1000} s.
-            </p>
-          </Card>
+          <Cover>
+            <ErrorLine onRetry={reload}>
+              {isEmuTwin ? "The site twin isn't running" : `Nothing is answering at ${hostOf(url)}`}
+              {isEmuTwin && <Command text="emu-server" what={`Start it on ${thisComputer()} with this command, then Retry.`} />}
+            </ErrorLine>
+          </Cover>
         )}
         {url && phase === "refused" && emuApp && (
-          <Card icon={target.icon} title="EMU Global runs in the EMU app">
-            <p>The fleet globe is part of EMU on {thisComputer()}, not a web page. Open EMU, or start it with:</p>
-            <Command text="emu-desktop" />
-            <div className="embed-actions">
-              <button type="button" className="btn primary" onClick={() => void openInWindow(FLEET_OVERVIEW_URL, "Fleet overview", isDesktop)}>
-                <ExternalLink /> Open the fleet overview
-              </button>
-              <button type="button" className="btn" onClick={editAddress}>
-                <Pencil /> Use another address
-              </button>
-            </div>
-            <p className="embed-foot">The fleet overview is the same fleet in Cloud EMS, in your browser.</p>
-          </Card>
+          <Cover>
+            <Empty
+              action={
+                <>
+                  <Command text="emu-desktop" what={`Starts EMU on ${thisComputer()}.`} />
+                  <button type="button" className="btn" onClick={() => void openInWindow(FLEET_OVERVIEW_URL, "Fleet overview", isDesktop)} title="The same fleet in Cloud EMS, in your browser">
+                    Open the fleet overview <ExternalLink size={13} aria-hidden />
+                  </button>
+                </>
+              }
+            >
+              {heading} runs in the EMU app
+            </Empty>
+          </Cover>
         )}
         {url && phase === "refused" && !emuApp && (
-          <Card icon={target.icon} title={`${title} opens in its own window`}>
-            <p>It can't be shown inside Omega Star.</p>
-            <div className="embed-actions">
-              <button type="button" className="btn primary" onClick={popOut}>
-                <ExternalLink /> Open {title}
-              </button>
-              {mode === "frame" && (
-                <button type="button" className="btn" onClick={reload}>
-                  <RotateCw /> Try again
+          <Cover>
+            <Empty
+              action={
+                <button type="button" className="btn primary" onClick={popOut}>
+                  Open {title} <ExternalLink size={13} aria-hidden />
                 </button>
-              )}
-            </div>
-          </Card>
+              }
+            >
+              {title} can't show inside Omega Star
+            </Empty>
+          </Cover>
         )}
         {url && phase === "unreachable" && (
-          <Card icon={target.icon} title={`${title} isn't answering`}>
-            <p>{/\.exowatt\.com$/i.test(hostOf(url).replace(/:\d+$/, "")) ? "Check you're on the Exowatt network, then try again." : "Check your connection, then try again."}</p>
-            <div className="embed-actions">
-              <button type="button" className="btn primary" onClick={reload}>
-                <RotateCw /> Try again
-              </button>
-              <button type="button" className="btn" onClick={popOut}>
-                <ExternalLink /> Open in its own window
-              </button>
-            </div>
-          </Card>
+          <Cover>
+            <ErrorLine onRetry={reload}>
+              {title} isn't answering. {/\.exowatt\.com$/i.test(hostOf(url).replace(/:\d+$/, "")) ? "Check you're on the Exowatt network." : "Check your connection."}
+            </ErrorLine>
+          </Cover>
         )}
         {url && phase === "http" && (
-          <Card icon={target.icon} title={httpTitle(title, httpCode)}>
-            <p>{httpLine(httpCode)}</p>
-            <div className="embed-actions">
-              <button type="button" className="btn primary" onClick={reload}>
-                <RotateCw /> Try again
-              </button>
-              <button type="button" className="btn" onClick={popOut}>
-                <ExternalLink /> Open in its own window
-              </button>
-              <button type="button" className="btn ghost" onClick={editAddress}>
-                <Pencil /> Edit address
-              </button>
-            </div>
-            <MoreDetails label="Details">
-              <span className="mono">{[httpCode ? `HTTP ${httpCode}` : "An error page", wv.pageUrl || url].join(" · ")}</span>
-            </MoreDetails>
-          </Card>
+          <Cover title={[httpCode ? `HTTP ${httpCode}` : "An error page", wv.pageUrl || url].join(" · ")}>
+            <ErrorLine onRetry={reload}>
+              {httpTitle(title, httpCode)}. {httpLine(httpCode)}
+            </ErrorLine>
+          </Cover>
         )}
       </div>
-    </div>
+    </FlowPage>
   );
 }
 
@@ -432,21 +397,17 @@ function httpLine(code: number): string {
   return "Try again in a moment.";
 }
 
-function Card({ icon, title, children }: { icon: string; title: string; children: React.ReactNode }) {
+/** A state over the tool area: one line (and its buttons), near the top, centred. */
+function Cover({ children, title }: { children: ReactNode; title?: string }) {
   return (
-    <div className="embed-cover">
-      <div className="card embed-card">
-        <span className="embed-card-icon" aria-hidden>
-          <Icon name={icon} size={20} />
-        </span>
-        <h2>{title}</h2>
-        {children}
-      </div>
+    <div className="embed-cover" title={title}>
+      <div className="embed-cover-inner">{children}</div>
     </div>
   );
 }
 
-function Command({ text }: { text: string }) {
+/** A command to run, with Copy; what it does on hover. */
+function Command({ text, what }: { text: string; what: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -454,38 +415,18 @@ function Command({ text }: { text: string }) {
     return () => clearTimeout(t);
   }, [copied]);
   return (
-    <div className="embed-cmd">
+    <span className="embed-cmd" title={what}>
       <code className="mono">{text}</code>
       <button type="button" className="btn ghost embed-copy" onClick={() => void writeClipboard(text).then((ok) => ok && setCopied(true))}>
         {copied ? "Copied" : "Copy"}
       </button>
-    </div>
+    </span>
   );
 }
 
-/** No address yet: the space's apps (all of them when the space has none), then the address field above. */
-function AppGrid({ space, onPick }: { space: string; onPick(a: CatalogApp): void }) {
-  const mine = catalog.apps.filter((a) => a.spaces.includes(space));
-  const apps = mine.length ? mine : catalog.apps;
-  return (
-    <div className="embed-apps">
-      <h2>Open an app</h2>
-      <p className="muted">Or type its address above.</p>
-      <ul className="embed-grid">
-        {apps.map((a) => (
-          <li key={a.id}>
-            <button type="button" className="embed-tile" onClick={() => onPick(a)}>
-              <span className="embed-icon" aria-hidden>
-                <Icon name={a.icon} size={16} />
-              </span>
-              <span className="embed-tile-text">
-                <span className="embed-tile-name">{a.title}</span>
-                {blurbOf(a) && <span className="embed-tile-desc">{blurbOf(a)}</span>}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+/** Other Exowatt apps for this space (all of them when it has none); they open outside Omega Star. */
+export function otherApps(space: string): CatalogApp[] {
+  const outside = catalog.apps.filter((a) => !a.page);
+  const mine = outside.filter((a) => a.spaces.includes(space));
+  return mine.length ? mine : outside;
 }

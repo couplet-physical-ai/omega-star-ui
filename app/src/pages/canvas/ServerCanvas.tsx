@@ -399,7 +399,7 @@ function CanvasName({ info, api, onInfo }: { info: CanvasInfo; api: CanvasApi; o
     );
   return (
     <span className="title cv-name" title={canvasName(info)}>
-      <span className="cv-name-text">{canvasName(info)}</span>
+      <h1 className="cv-name-text">{canvasName(info)}</h1>
       {canRename && (
         <button className="btn ghost icon" aria-label="Rename the canvas" title="Rename" onClick={() => setEditing(true)}>
           <Pencil aria-hidden />

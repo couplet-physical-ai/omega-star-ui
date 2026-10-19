@@ -1,5 +1,5 @@
-// Page tools for At a glance (exodyne.glance): the same summary the page draws, from the same
-// REST reads (./data.ts): where every P3 is in its lifecycle, which workstreams write to
+// Page tools for Home (exodyne.glance, once "At a glance"): the same summary the page draws, from the
+// same REST reads (./data.ts): where every P3 is in its lifecycle, which workstreams write to
 // Omegastar now, and what needs someone.
 
 import { data } from "../../omega/data";
@@ -12,7 +12,7 @@ export const glanceTools: PageTool[] = [
   {
     name: "glance_summary",
     description:
-      "At a glance, as the page shows it: {lifecycle (one sentence), needs (one sentence), stages (P3 units per lifecycle stage), units [{serial, site, slot, stage, simulated}], feeds (which workstreams wrote to Omegastar lately: active / idle / quiet), attention (open faults, runs needing a spec, …), sim}. Read-only, live from Omegastar.",
+      "Home (the page once called At a glance), as a summary: {lifecycle (one sentence), needs (one sentence), stages (P3 units per lifecycle stage), units [{serial, site, slot, stage, simulated}], feeds (which workstreams wrote to Omegastar lately: active / idle / quiet), attention (open faults, runs needing a spec, …), sim}. Read-only, live from Omegastar.",
     inputSchema: { type: "object", properties: { units: { type: "boolean", description: "Include the unit list (default true)." } }, additionalProperties: false },
     acts: false,
     kinds: ["exodyne.glance"],
@@ -22,7 +22,7 @@ export const glanceTools: PageTool[] = [
       // The signed-in session the page reads through (omega.data); with none, the desktop's own key, as the
       // page itself falls back (R4a-29), so a key-only desktop agent still gets the summary it got before.
       let snap;
-      if (st.signedIn) snap = await loadGlance(dataCall({ page: "At a glance" }), now);
+      if (st.signedIn) snap = await loadGlance(dataCall({ page: "Home" }), now);
       else {
         try {
           snap = await loadGlance(omegastarCall, now);

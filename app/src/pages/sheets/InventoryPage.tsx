@@ -1,18 +1,19 @@
-// inventory.sheet: what we have and where, from the local Omegastar mirror (cache-first, live).
-// Names before codes, a level below zero flagged "Check count" (never netted away), filters kept
-// in the tab's params, a part panel (counts, reorder point, scans, InvenTree beside it), export
-// and count import. Writes show as pending until Omegastar answers.
+// inventory.sheet: what we have, where, and what's short (declutter DESIGN §5). One header (Sim,
+// Export ▾, ⋯; the strip's "Check count N" says what to count), the stock-state strip (`stage=` in the tab's params) with one quiet
+// filter row, then the virtualized table grouped by part family (or by site, By location), one line
+// per row: codes and explanations on hover. The part panel, count import, export and InvenTree are
+// unchanged; writes show as pending until Omega Star answers.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Boxes, MoreHorizontal, RefreshCw, Search, Upload, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ChevronRight, ListFilter, MoreHorizontal, Search } from "lucide-react";
 import { useOsGate, SignInGate, GateSkeleton, type OsGate } from "../../shell/SignInGate";
 import { data, parseOsError, usePending, useRow, useTable, type Lot } from "../../omega/data";
 import type { PageProps } from "../types";
-import { cellTime, count, num, quantity, scenarioOf, SimBadge, when } from "../../ui/human";
+import { cellTime, count, MenuButton, num, quantity, Segmented, when, type MenuItemDef } from "../../ui/human";
+import { Badge, FlowPage, MixBadges, PageHeader, Sim, StageStrip, toneOf, type Mix, type Stage } from "../../ui/flow";
 import { DataTable, sortRows, type Column, type SortState } from "./live/DataTable";
 import { ErrorCard } from "./live/ErrorCard";
 import { ExportMenu } from "./live/ExportMenu";
-import { LiveStatus } from "./live/LiveStatus";
 import { PlacePicker } from "./live/PlacePicker";
 import { placeOptions } from "./live/places";
 import { csvOf, entityPage } from "./live/format";
@@ -25,10 +26,11 @@ import {
   COUNT_SHEET_WIDTHS,
   countSheet,
   countStates,
-  spreadStates,
-  locLabel,
+  groupRowsOf,
+  INV_STAGES,
   locName,
   locRows,
+  needsLook,
   NO_PAGE_FILTER,
   PAGE_LOC_WIDTHS,
   PAGE_PART_WIDTHS,
@@ -37,12 +39,19 @@ import {
   partRowFor,
   partRows,
   planCounts,
+  runLabel,
+  sameNames,
+  spreadStates,
+  STAGE_STATE,
+  stageOfState,
   STATE_WORD,
+  stateFromParams,
   stateOrder,
-  STOCK_STATES,
   unitOf,
   type CountPlan,
+  type InvGroup,
   type InvRow,
+  type InvStage,
   type InvView,
   type LocRow,
   type PageFilter,
@@ -57,6 +66,9 @@ import "./InventoryPage.css";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const ROW_CLASS: Record<StockState, string> = { check: "check", low: "low", out: "zero", ok: "", none: "none" };
 const RANK: Record<StockState, number> = { check: 0, out: 1, low: 2, ok: 3, none: 4 };
+const TIP = "Stock on hand for every part, by part or by place. A count check means the record went below zero.";
+/** Up to this many rows, every group starts open (a short list reads better whole). */
+const OPEN_ALL_UNDER = 30;
 
 /** A row with a write still on its way to Omegastar (its part or one of its stock levels). */
 function usePendingRows() {
@@ -68,53 +80,77 @@ function usePendingRows() {
 
 type Open = PageProps["open"];
 
-function PartCell({ r, open, place }: { r: InvRow; open: Open; place?: string }) {
+/** A group header line in the table: chevron · family · count · what needs a look. */
+interface GroupLine {
+  group: true;
+  key: string;
+  g: InvGroup;
+  open: boolean;
+}
+type Line = InvRow | GroupLine;
+const isGroup = (l: Line): l is GroupLine => "group" in l;
+const groupKey = (k: string) => `g:${k}`;
+
+interface CellCtx {
+  open: Open;
+  /** The row's name is shared by another part in its group: it adds its run. */
+  isDup(r: InvRow): boolean;
+  /** Some rows are simulated and some aren't: mark the simulated ones. */
+  mixedSim: boolean;
+}
+
+function PartCell({ r, ctx, place }: { r: InvRow; ctx: CellCtx; place?: string }) {
+  const run = ctx.isDup(r) ? runLabel(r.part) : "";
+  const extra = [run, place].filter(Boolean).join(" · ");
   return (
     <span className="inv-part">
-      <span className="inv-part-name">
-        <button
-          type="button"
-          className="lt-link"
-          title="Open the part's own page"
-          onClick={(e) => {
-            e.stopPropagation();
-            open(entityPage("part", r.part.id));
-          }}
-        >
-          {r.name}
-        </button>
-        {r.sim && <SimBadge compact scenario={scenarioOf(r.part)} />}
-      </span>
-      {/* By location, same-named parts (five "P3 unit"s at one bay) keep their part number after the place. */}
-      {place ? (
-        <span className="inv-sub2 inv-at" title={`${place} · ${r.part.part_number}`}>
-          {place} · <span className="mono">{r.part.part_number}</span>
-        </span>
-      ) : (
-        <span className="inv-sub2 mono">{r.part.part_number}</span>
-      )}
+      <button
+        type="button"
+        className="lt-link inv-name"
+        onClick={(e) => {
+          e.stopPropagation();
+          ctx.open(entityPage("part", r.part.id));
+        }}
+      >
+        {r.name}
+      </button>
+      {ctx.mixedSim && r.sim && <Sim compact plain />}
+      {extra && <span className="inv-extra">{extra}</span>}
     </span>
   );
+}
+
+/** Hover text for a part: its part number, then what it is. */
+const partTitle = (r: InvRow) => [r.part.part_number, r.part.description].filter(Boolean).join(" · ") + " · open the part's page";
+
+/** "12 short: below zero at Test lab" (what the second line used to say), for the status badge's hover. */
+function shortText(r: InvRow): string {
+  if (r.short <= 0) return "";
+  // By location the row is the place; by part, name the place (or how many) it went below zero at.
+  const neg = "locations" in r ? r.locations.filter((l) => l.levels.some((x) => Number(x.qty) < 0)) : [];
+  const where = neg.length === 1 ? ` at ${locName(neg[0].location, neg[0].locationId)}` : neg.length > 1 ? ` in ${count(neg.length, "place")}` : "";
+  return `${quantity(r.short, unitOf(r))} short: below zero${where}.`;
 }
 
 function QtyCell({ r }: { r: InvRow }) {
   if (r.state === "none") return <span className="muted">—</span>;
-  return (
-    <span className="inv-qty">
-      {/* Nothing on hand but a gap: just "1 short", not "0" over it. */}
-      {(r.onHand !== 0 || r.short <= 0) && <span className="inv-qty-n">{quantity(r.onHand, unitOf(r))}</span>}
-      {r.short > 0 && <span className="inv-short">{quantity(r.short, unitOf(r))} short</span>}
-    </span>
-  );
+  return <span className="inv-qty-n">{quantity(r.onHand, unitOf(r))}</span>;
 }
 
-function StatusCell({ s }: { s: StockState }) {
-  const w = STATE_WORD[s];
+function StatusCell({ r, stage }: { r: InvRow; stage?: StockState | "" }) {
+  const w = STATE_WORD[r.state];
+  const tip = [shortText(r), w.meaning].filter(Boolean).join(" ");
+  // With "Check count" picked the strip says the state: each row says how many are short instead.
+  if (stage === "check" && r.short > 0)
+    return (
+      <Badge tone="warn" tip={tip} plain>
+        {`${quantity(r.short, unitOf(r))} short`}
+      </Badge>
+    );
   return (
-    <span className={`pill h-status ${w.tone === "neutral" ? "" : w.tone}`} title={w.meaning}>
-      <span className="h-dot" aria-hidden />
+    <Badge tone={toneOf(w.tone)} tip={tip} plain>
       {w.label}
-    </span>
+    </Badge>
   );
 }
 
@@ -123,46 +159,51 @@ const placesTitle = (r: PartRow) => r.locations.map((l) => `${locName(l.location
 function WhereCell({ r }: { r: PartRow }) {
   const top = r.locations.find((l) => l.qty > 0) ?? r.locations[0];
   if (!top) return null;
-  const neg = r.locations.filter((l) => l.qty < 0);
   return (
-    <span className="inv-two">
-      <span className="inv-where">
-        <span className="inv-where-name">{locName(top.location, top.locationId)}</span>
-        {r.locations.length > 1 && <span className="muted inv-where-more">+{r.locations.length - 1}</span>}
-      </span>
-      {neg.length > 0 && <span className="inv-short">{neg.length === 1 ? `below zero at ${locName(neg[0].location, neg[0].locationId)}` : `below zero in ${neg.length} places`}</span>}
+    <span className="inv-where">
+      <span className="inv-where-name">{locName(top.location, top.locationId)}</span>
+      {r.locations.length > 1 && <Badge plain className="inv-where-more">{`+${r.locations.length - 1}`}</Badge>}
     </span>
   );
 }
 
-const LocCell = ({ r }: { r: LocRow }) => (
-  <span className="inv-two">
-    <span className="inv-where-name">{locName(r.location, r.locationId)}</span>
-    <span className="inv-sub2 mono">{locLabel(r.location, r.locationId)}</span>
-  </span>
-);
-
 const updatedCell = (r: InvRow) => <span className="muted">{cellTime(r.updatedAt)}</span>;
 
-function columnsFor(view: InvView, open: Open, compact: boolean): Column<InvRow>[] {
-  const part: Column<InvRow> = { key: "part", label: "Part", width: "minmax(110px, 2fr)", sort: (r) => r.name, cell: (r) => <PartCell r={r} open={open} />, title: (r) => r.part.description || undefined };
-  const qty: Column<InvRow> = { key: "qty", label: "On hand", width: "minmax(72px, 0.7fr)", num: true, sort: (r) => (r.state === "none" ? null : r.onHand), cell: (r) => <QtyCell r={r} /> };
-  const status: Column<InvRow> = { key: "status", label: "Status", width: "120px", sort: (r) => RANK[r.state], cell: (r) => <StatusCell s={r.state} /> };
+/** By location, stock held at the site itself (no place inside it) would repeat the group's name. */
+function PlaceCell({ r }: { r: LocRow }) {
+  if (r.location && !r.location.parent_id) return <span className="muted">At the site</span>;
+  return <span className="inv-where-name">{locName(r.location, r.locationId)}</span>;
+}
+
+function columnsFor(view: InvView, ctx: CellCtx, compact: boolean, stage: StockState | "" = ""): Column<InvRow>[] {
+  const part: Column<InvRow> = { key: "part", label: "Part", width: "minmax(140px, 2fr)", sort: (r) => r.name, cell: (r) => <PartCell r={r} ctx={ctx} />, title: partTitle };
+  const qty: Column<InvRow> = { key: "qty", label: "On hand", width: "minmax(72px, 0.6fr)", num: true, sort: (r) => (r.state === "none" ? null : r.onHand), cell: (r) => <QtyCell r={r} /> };
+  // A picked stage is the strip's to say: the column goes (Check count keeps it, as "N short").
+  const status: Column<InvRow>[] = stage && stage !== "check" ? [] : [{ key: "status", label: stage ? "Short" : "Status", width: "128px", sort: (r) => (stage ? -r.short : RANK[r.state]), cell: (r) => <StatusCell r={r} stage={stage} /> }];
   if (compact && view === "location") {
     // The panel is open: one column holds the part and its place, so By location still says where (R1 #6).
-    const partAt: Column<InvRow> = { ...part, cell: (r) => <PartCell r={r} open={open} place={locName((r as LocRow).location, (r as LocRow).locationId)} /> };
-    return [partAt, qty, status];
+    const partAt: Column<InvRow> = { ...part, cell: (r) => <PartCell r={r} ctx={ctx} place={(r as LocRow).location?.parent_id === null ? "" : locName((r as LocRow).location, (r as LocRow).locationId)} /> };
+    return [partAt, qty, ...status];
   }
-  if (compact) return [part, qty, status];
+  if (compact) return [part, qty, ...status];
   const updated: Column<InvRow> = { key: "updated", label: "Updated", width: "104px", sort: (r) => r.updatedAt, cell: updatedCell, title: (r) => (r.updatedAt ? when(r.updatedAt).abs : undefined) };
   if (view === "location") {
-    const loc: Column<InvRow> = { key: "location", label: "Location", width: "minmax(150px, 1.3fr)", sort: (r) => locName((r as LocRow).location, (r as LocRow).locationId), cell: (r) => <LocCell r={r as LocRow} /> };
-    const batches: Column<InvRow> = { key: "levels", label: "Lots", width: "76px", title: () => "Lots (batches that arrived together) or single units held", num: true, sort: (r) => r.levels.length, cell: (r) => num(r.levels.length) };
-    return [part, loc, qty, batches, status, updated];
+    const loc: Column<InvRow> = {
+      key: "location",
+      label: "Place",
+      width: "minmax(150px, 1.3fr)",
+      sort: (r) => locName((r as LocRow).location, (r as LocRow).locationId),
+      cell: (r) => <PlaceCell r={r as LocRow} />,
+      title: (r) => [locName((r as LocRow).location, (r as LocRow).locationId), (r as LocRow).location?.code].filter(Boolean).join(" · ") || undefined,
+    };
+    return [part, loc, qty, ...status, updated];
   }
   const where: Column<InvRow> = { key: "where", label: "Where", width: "minmax(140px, 1.3fr)", sort: (r) => (r as PartRow).locations.length, cell: (r) => <WhereCell r={r as PartRow} />, title: (r) => placesTitle(r as PartRow) || undefined };
-  return [part, qty, where, status, updated];
+  return [part, qty, where, ...status, updated];
 }
+
+/** Every sortable column of a view (sorting needs no cell context). */
+const NO_CTX: CellCtx = { open: () => {}, isDup: () => false, mixedSim: false };
 
 const partIdOf = (key: string | null) => (key ? key.split(":")[0] : null);
 
@@ -172,14 +213,14 @@ function useInventoryView(filter: PageFilter, view: InvView, sort: SortState | n
   const rows = useMemo<InvRow[]>(() => (view === "location" ? locRows(base) : base), [base, view]);
   const searched = useMemo(() => pageSearch(rows, filter), [rows, filter]);
   const counts = useMemo(() => countStates(searched), [searched]);
-  const spread = useMemo(() => spreadStates(searched), [searched]);
-  const simShare = useMemo(() => (searched.length ? searched.filter((r) => r.sim).length / searched.length : 0), [searched]);
-  const allSim = useMemo(() => rows.some((r) => r.sim), [rows]);
+  const spread = useMemo(() => (view === "location" ? spreadStates(searched) : null), [searched, view]);
+  const anySim = useMemo(() => rows.some((r) => r.sim), [rows]);
+  const mixedSim = useMemo(() => anySim && rows.some((r) => !r.sim), [rows, anySim]);
   const shown = useMemo(() => {
     const list = byState(searched, filter);
     return sort ? sortRows(list, columns.find((c) => c.key === sort.key), sort.dir) : stateOrder(list);
   }, [searched, filter, sort, columns]);
-  return { data, rows, searched, shown, counts, spread, simShare, allSim };
+  return { data, rows, searched, shown, counts, spread, anySim, mixedSim };
 }
 
 type Ext = "xlsx" | "csv";
@@ -208,21 +249,21 @@ function useFlash() {
   return { note, flash };
 }
 
-const STATE_PARAM = new Set<string>(STOCK_STATES.concat("none"));
-
-/** The filter a tab's params describe (q, loc, status, cls, sim=hide, never=1). */
+/** The filter a tab's params describe (q, loc, stage | status, cls, sim=hide, never=1). */
 function filterOf(p: Record<string, string>): PageFilter {
-  return {
-    q: p.q ?? "",
-    location: p.loc ?? "",
-    cls: p.cls ?? "",
-    state: STATE_PARAM.has(p.status ?? "") ? (p.status as StockState) : "",
-    hideSim: p.sim === "hide",
-    never: p.never === "1",
-  };
+  const state = stateFromParams(p);
+  return { q: p.q ?? "", location: p.loc ?? "", cls: p.cls ?? "", state, hideSim: p.sim === "hide", never: p.never === "1" };
 }
 
-const paramsOf = (f: PageFilter) => ({ q: f.q, loc: f.location, status: f.state, cls: f.cls, sim: f.hideSim ? "hide" : "", never: f.never ? "1" : "" });
+const paramsOf = (f: PageFilter) => ({
+  q: f.q,
+  loc: f.location,
+  stage: stageOfState(f.state),
+  status: f.state === "none" ? "none" : "",
+  cls: f.cls,
+  sim: f.hideSim ? "hide" : "",
+  never: f.never ? "1" : "",
+});
 const sortOf = (v: string | undefined): SortState | null => (v ? { key: v.replace(/^-/, ""), dir: v.startsWith("-") ? -1 : 1 } : null);
 const sortParam = (s: SortState | null) => (s ? (s.dir === -1 ? "-" : "") + s.key : "");
 
@@ -237,6 +278,15 @@ function useInvState(params: Record<string, string>, setParams: PageProps["setPa
   const [selKey, setSelKey] = useState<string | null>(params.sel || null);
   const [itOpen, setItOpen] = useState(params.inventree === "1");
   const [counting, setCounting] = useState<{ name: string; plan: CountPlan } | null>(null);
+  // A dashboard link (stage=…) into a tab that's already open moves the strip.
+  const stageParam = params.stage;
+  useEffect(() => {
+    if (stageParam === undefined) return;
+    setFilterState((f) => {
+      const s = stateFromParams({ stage: stageParam });
+      return f.state === s || (f.state === "none" && !stageParam) ? f : { ...f, state: s };
+    });
+  }, [stageParam]);
   const setFilter = (f: PageFilter) => {
     setFilterState(f);
     setParams(paramsOf(f));
@@ -288,6 +338,50 @@ const lotCodeOf = (lots: readonly Lot[]) => {
   return (id: string | null) => (id ? m.get(id) ?? "" : "");
 };
 
+/** Which groups are open: what the person toggled, else attention groups (or all, for a short or filtered list). */
+function useGroups(shown: InvRow[], locById: Parameters<typeof groupRowsOf>[1], filtered: boolean, selKey: string | null) {
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const groups = useMemo(() => groupRowsOf(shown, locById), [shown, locById]);
+  const all = filtered || shown.length <= OPEN_ALL_UNDER;
+  const lines = useMemo(() => {
+    const out: Line[] = [];
+    for (const g of groups) {
+      const open = toggled.get(g.key) ?? (all || needsLook(g) || (!!selKey && g.rows.some((r) => r.key === selKey)));
+      out.push({ group: true, key: groupKey(g.key), g, open });
+      if (open) out.push(...g.rows);
+    }
+    return out;
+  }, [groups, toggled, all, selKey]);
+  const setOpen = useCallback((key: string, open: boolean) => setToggled((m) => new Map(m).set(key, open)), []);
+  return { groups, lines, setOpen };
+}
+
+const MIX = (g: InvGroup): Mix[] => [
+  { label: "to count", count: g.counts.check, tone: "warn" },
+  { label: "out", count: g.counts.out, tone: "bad" },
+  { label: "low", count: g.counts.low, tone: "warn" },
+];
+
+function GroupHead({ l, onToggle }: { l: GroupLine; onToggle(): void }) {
+  return (
+    <button
+      type="button"
+      className="inv-ghead"
+      tabIndex={-1}
+      aria-expanded={l.open}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+    >
+      <ChevronRight className="inv-gchev" size={14} aria-hidden />
+      <span className="inv-glabel">{l.g.label}</span>
+      <Badge count={l.g.rows.length} />
+      <MixBadges mix={MIX(l.g)} />
+    </button>
+  );
+}
+
 export default function InventoryPage({ tab, setParams, open }: PageProps) {
   const { note, flash } = useFlash();
   const st = useInvState(tab.page.params ?? {}, setParams, flash);
@@ -298,12 +392,27 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
   const panelOpen = !!counting || !!selPart;
   const sheet = width < 900;
   const compact = width < 640 || (panelOpen && !sheet);
-  const columns = useMemo(() => columnsFor(view, open, compact), [view, open, compact]);
-  const v = useInventoryView(filter, view, sort, columns);
+  const sortCols = useMemo(() => columnsFor(view, NO_CTX, false), [view]);
+  const v = useInventoryView(filter, view, sort, sortCols);
+  const filtered = !!(filter.state || filter.q.trim() || filter.location || filter.cls);
+  const { groups, lines, setOpen } = useGroups(v.shown, v.data.locById, filtered, selKey);
+  // Same-named parts in one group add their run; a list mixing real and simulated parts marks the simulated ones.
+  const isDup = useMemo(() => {
+    const dup = new Set<string>();
+    for (const g of groups) {
+      const names = sameNames(g.rows);
+      if (names.size) for (const r of g.rows) if (names.has(r.name)) dup.add(r.key);
+    }
+    return (r: InvRow) => dup.has(r.key);
+  }, [groups]);
+  const ctx = useMemo<CellCtx>(() => ({ open, isDup, mixedSim: v.mixedSim }), [open, isDup, v.mixedSim]);
+  const columns = useMemo(() => columnsFor(view, ctx, compact, filter.state === "none" ? "" : filter.state), [view, ctx, compact, filter.state]);
   const lots = useTable("lots");
   const selRow = useMemo(() => selPart && partRowFor(selPart, v.data), [selPart, v.data]);
   const pending = usePendingRows();
   const syncError = syncErrorOf(gate);
+  const [cursor, setCursor] = useState<string | null>(null);
+
   const done = (what: string) => (where: string | null) => where && flash(`${what} saved to ${where}`);
   const fail = (what: string) => (e: unknown) => flash(`Couldn't ${what}: ${errText(e)}`, true);
   const exportAs = (ext: Ext) => void exportRows(ext, v.shown, view).then(done(`${count(v.shown.length, "row")}`), fail("export"));
@@ -312,151 +421,94 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
   const exportItems = [
     { label: "Spreadsheet (.xlsx)", icon: "download", run: () => exportAs("xlsx") },
     { label: "CSV (.csv)", run: () => exportAs("csv") },
-    "sep" as const,
-    { label: "Blank count sheet (.xlsx)", run: template },
+  ];
+  const moreItems: MenuItemDef[] = [
+    { key: "import", label: "Import counts…", hint: ".xlsx or .csv", onSelect: importCounts },
+    { key: "sheet", label: "Blank count sheet", hint: ".xlsx", onSelect: template },
+    { key: "refresh", label: "Refresh from Omega Star", onSelect: () => void data.syncNow(), separator: true },
   ];
 
+  const stages: Stage[] = INV_STAGES.map((k) => {
+    const s = STAGE_STATE[k];
+    return { key: k, label: STATE_WORD[s].label, count: v.counts[s], hint: STATE_WORD[s].meaning };
+  });
+  const stage = stageOfState(filter.state) || null;
+  const pickStage = (k: string | null) => setFilter({ ...filter, state: k ? STAGE_STATE[k as InvStage] : "" });
+
+  const lineKey = (l: Line) => l.key;
+  const onSelect = (l: Line) => {
+    if (isGroup(l)) return setCursor(l.key);
+    setCursor(null);
+    select(l.key);
+  };
+  const onOpen = (l: Line) => (isGroup(l) ? setOpen(l.g.key, !l.open) : open(entityPage("part", l.part.id)));
+  // ← / → close and open the group under the cursor (↑ ↓ and Enter are the table's own).
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!cursor || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    const l = lines.find((x) => isGroup(x) && x.key === cursor) as GroupLine | undefined;
+    if (!l) return;
+    e.preventDefault();
+    setOpen(l.g.key, e.key === "ArrowRight");
+  };
+
   return (
-    <div className={"page inv" + (width < 640 ? " narrow" : "")} ref={rootRef}>
-      <InvHeader note={note} gate={gate} syncError={!!syncError} view={view} setView={st.switchView} onImport={importCounts} exportItems={exportItems} />
-      <SignInGate skeleton={<GateSkeleton rows={12} />}>
-        <div className="inv-body">
-          <Summary counts={v.counts} spread={view === "location" ? v.spread : null} filter={filter} setFilter={setFilter} simShare={v.simShare} allSim={v.allSim} />
-          <Filters data={v.data} filter={filter} setFilter={setFilter} counts={v.counts} />
-          {syncError && <ErrorCard error={syncError} since={gate.status.lastSyncAt} onRetry={() => void data.syncNow()} />}
-          <div className="lt-main">
-            <DataTable
+    <FlowPage width="wide" className={"inv" + (width < 640 ? " narrow" : "")}>
+      <PageHeader
+        title="Inventory"
+        sim={v.anySim}
+        tip={TIP}
+        actions={
+          gate.signedIn
+            ? [
+                <ExportMenu key="export" items={exportItems} title="The rows in this view" />,
+                <MenuButton key="more" label="More" button={<MoreHorizontal aria-hidden />} buttonClass="btn icon" align="end" items={moreItems} />,
+              ]
+            : undefined
+        }
+      />
+      <div className="inv-body" ref={rootRef}>
+        <SignInGate skeleton={<GateSkeleton rows={12} />}>
+          <StageStrip
+            stages={stages}
+            value={stage}
+            onSelect={pickStage}
+            label="Stock status"
+            noun={view === "location" ? "stock place" : "part"}
+            tools={<Tools data={v.data} filter={filter} setFilter={setFilter} view={view} setView={st.switchView} never={v.counts.none} anySim={v.anySim} />}
+          />
+          {syncError && <ErrorCard error={syncError} since={gate.status.lastSyncAt} stale={v.shown.length > 0} onRetry={() => void data.syncNow()} />}
+          <div className="lt-main inv-main" onKeyDown={onKey}>
+            <DataTable<Line>
               label="Inventory"
-              rows={v.shown}
-              columns={columns}
-              rowKey={(r) => r.key}
-              selected={selKey}
-              onSelect={(r) => select(r.key)}
-              onOpen={(r) => open(entityPage("part", r.part.id))}
-              rowClass={(r) => ROW_CLASS[r.state] + (pending.has(r) ? " lt-pending" : "")}
+              rows={lines}
+              columns={columns as unknown as Column<Line>[]}
+              rowKey={lineKey}
+              selected={cursor ?? selKey}
+              onSelect={onSelect}
+              onOpen={onOpen}
+              groupRow={(l) => (isGroup(l) ? <GroupHead l={l} onToggle={() => setOpen(l.g.key, !l.open)} /> : null)}
+              rowClass={(l) => (isGroup(l) ? "inv-grow" + (l.open ? " open" : "") + (needsLook(l.g) ? " attention" : "") : ROW_CLASS[l.state] + (pending.has(l) ? " lt-pending" : ""))}
               sort={sort}
               onSort={st.setSort}
-              rowHeight={48}
+              rowHeight={36}
               empty={<EmptyState total={v.data.parts.length} hidden={v.counts.none} filter={filter} setFilter={setFilter} />}
             />
             {counting && <CountImport name={counting.name} plan={counting.plan} onClose={() => setCounting(null)} onApplied={st.applied} onTemplate={template} sheet={sheet} />}
             {!counting && selRow && (
-              <InventoryDetail row={selRow} open={open} onClose={() => select(null)} flash={flash} inventreeOpen={st.itOpen} setInventreeOpen={st.setInventree} canWrite={gate.signedIn} sheet={sheet} />
+              <InventoryDetail row={selRow} open={open} onClose={() => select(null)} flash={flash} inventreeOpen={st.itOpen} setInventreeOpen={st.setInventree} canWrite={gate.signedIn} sheet={sheet} mixedSim={v.mixedSim} />
             )}
           </div>
-          <Foot shown={v.shown.length} total={v.searched.length} view={view} counts={v.counts} filter={filter} setFilter={setFilter} stale={!!syncError} pending={pending.n} />
-        </div>
-      </SignInGate>
-    </div>
-  );
-}
-
-interface HeaderProps {
-  note: { text: string; bad?: boolean } | null;
-  gate: OsGate;
-  syncError: boolean;
-  view: InvView;
-  setView(v: InvView): void;
-  onImport(): void;
-  exportItems: Parameters<typeof ExportMenu>[0]["items"];
-}
-
-function InvHeader({ note, gate, syncError, view, setView, onImport, exportItems }: HeaderProps) {
-  return (
-    <div className="toolbar inv-toolbar">
-      <Boxes className="inv-icon" aria-hidden />
-      <h1 className="title inv-h1">Inventory</h1>
-      {note ? (
-        <span className={"pill inv-note" + (note.bad ? " bad" : "")} role="status" title={note.text}>
-          {note.text}
-        </span>
-      ) : (
-        <LiveStatus gate={gate} error={syncError} />
-      )}
-      <div className="lt-seg" role="group" aria-label="Rows">
-        <button className={view === "part" ? "on" : ""} aria-pressed={view === "part"} onClick={() => setView("part")}>
-          By part
-        </button>
-        <button className={view === "location" ? "on" : ""} aria-pressed={view === "location"} onClick={() => setView("location")}>
-          By location
-        </button>
+          <span className="h-sr" aria-live="polite">
+            {pending.n ? `Saving ${count(pending.n, "change")}…` : ""}
+          </span>
+        </SignInGate>
       </div>
-      <div className="spacer" />
-      {gate.signedIn && (
-        <>
-          <button className="btn ghost icon" title="Load the latest from Omega Star now" aria-label="Refresh from Omega Star" onClick={() => void data.syncNow()}>
-            <RefreshCw className={gate.status.syncing ? "lt-spin" : undefined} />
-          </button>
-          <button className="btn" onClick={onImport} title="Review a counted .xlsx or .csv (Part no., Location, Lot, Counted) before saving it">
-            <Upload aria-hidden /> Import counts
-          </button>
-          <ExportMenu items={exportItems} title="The rows in this view" />
-        </>
+      {note && (
+        <div className={"inv-toast" + (note.bad ? " bad" : "")} role="status" title={note.text}>
+          {note.text}
+        </div>
       )}
-    </div>
-  );
-}
-
-interface SummaryProps {
-  counts: Record<StockState, number>;
-  /** By location: the distinct parts and places behind each count (rows are part × place there). */
-  spread: Record<StockState, { parts: number; places: number }> | null;
-  filter: PageFilter;
-  setFilter(f: PageFilter): void;
-  simShare: number;
-  allSim: boolean;
-}
-
-/** "16 parts in stock · 2 need a count check · 79 never stocked": each clause picks its chip. */
-function Summary({ counts, spread, filter, setFilter, simShare, allSim }: SummaryProps) {
-  const pick = (state: StockState) => setFilter({ ...filter, state, never: state === "none" || filter.never });
-  // By location a row is a part at a place: say parts, and how many places (R1 #7).
-  const across = (s: StockState) => (spread && spread[s].places ? ` across ${count(spread[s].places, "place")}` : "");
-  const parts = (s: StockState) => (spread ? spread[s].parts : counts[s]);
-  const clauses: [StockState, string][] = [
-    ["ok", `${count(parts("ok"), "part")} in stock${across("ok")}`],
-    ["low", counts.low ? `${num(parts("low"))} low${across("low")}` : ""],
-    ["check", counts.check ? (spread ? `${count(counts.check, "place")} need${counts.check === 1 ? "s" : ""} a count check` : `${num(counts.check)} need${counts.check === 1 ? "s" : ""} a count check`) : ""],
-    ["out", counts.out ? `${num(counts.out)} out of stock` : ""],
-    ["none", counts.none ? `${num(counts.none)} never stocked` : ""],
-  ];
-  return (
-    <div className="inv-summary">
-      <p className="inv-lede">
-        {clauses
-          .filter(([, t]) => t)
-          .map(([s, t], i) => (
-            <span key={s}>
-              {i > 0 && <span className="inv-sep"> · </span>}
-              <button type="button" className={"inv-clause" + (filter.state === s ? " on" : "")} onClick={() => pick(s)}>
-                {t}
-              </button>
-            </span>
-          ))}
-      </p>
-      <SimNotice share={simShare} any={allSim} hidden={filter.hideSim} toggle={() => setFilter({ ...filter, hideSim: !filter.hideSim })} />
-    </div>
-  );
-}
-
-function SimNotice({ share, any, hidden, toggle }: { share: number; any: boolean; hidden: boolean; toggle(): void }) {
-  if (hidden && any)
-    return (
-      <p className="inv-sim">
-        Simulated parts are hidden.{" "}
-        <button type="button" className="lt-link" onClick={toggle}>
-          Show them
-        </button>
-      </p>
-    );
-  if (share <= 0.5) return null;
-  return (
-    <p className="inv-sim">
-      <SimBadge /> Most of this stock is made up by manufacturing and deployment rehearsals.{" "}
-      <button type="button" className="lt-link" onClick={toggle}>
-        Hide simulated
-      </button>
-    </p>
+    </FlowPage>
   );
 }
 
@@ -465,7 +517,7 @@ function EmptyState({ total, hidden, filter, setFilter }: { total: number; hidde
     return (
       <div className="empty">
         <h2>No parts yet</h2>
-        <p>Add parts in Omega Star; they appear here automatically.</p>
+        <p>Parts added in Omega Star appear here.</p>
       </div>
     );
   if (hidden && !filter.never && !filter.state && !filter.q)
@@ -480,7 +532,6 @@ function EmptyState({ total, hidden, filter, setFilter }: { total: number; hidde
   return (
     <div className="empty">
       <h2>No parts match</h2>
-      <p>Try another search, place or status.</p>
       <button className="btn" onClick={() => setFilter(NO_PAGE_FILTER)}>
         Clear filters
       </button>
@@ -488,100 +539,62 @@ function EmptyState({ total, hidden, filter, setFilter }: { total: number; hidde
   );
 }
 
-interface FiltersProps {
+interface ToolsProps {
   data: ReturnType<typeof useInvData>;
   filter: PageFilter;
   setFilter(f: PageFilter): void;
-  counts: Record<StockState, number>;
+  view: InvView;
+  setView(v: InvView): void;
+  /** Never-stocked parts the Filter menu can show. */
+  never: number;
+  anySim: boolean;
 }
 
-function Filters({ data, filter, setFilter, counts }: FiltersProps) {
+const VIEWS = [
+  { value: "part" as const, label: "By part" },
+  { value: "location" as const, label: "By location" },
+];
+
+/** The strip's one filter row: search, place, By part / By location, and the rarely needed rest in Filter ▾. */
+function Tools({ data, filter, setFilter, view, setView, never, anySim }: ToolsProps) {
   const places = useMemo(() => placeOptions(data.locations), [data.locations]);
   return (
-    <div className="lt-filters inv-filters">
-      <div className="lt-search">
+    <>
+      <div className="lt-search inv-search">
         <Search aria-hidden />
         <input className="field" type="search" placeholder="Search parts or places" aria-label="Search inventory" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} />
       </div>
       <PlacePicker options={places} value={filter.location} onChange={(location) => setFilter({ ...filter, location })} label="Location" allLabel="All places" />
-      <div className="lt-chips" role="group" aria-label="Stock status">
-        {STOCK_STATES.map((s) => (
-          <button key={s} className={"lt-chip" + (filter.state === s ? " on" : "")} aria-pressed={filter.state === s} title={STATE_WORD[s].meaning} onClick={() => setFilter({ ...filter, state: filter.state === s ? "" : s })}>
-            <span className={"lt-dot " + STATE_WORD[s].tone} />
-            {STATE_WORD[s].label} <span className="muted">{num(counts[s])}</span>
-          </button>
-        ))}
-      </div>
-      {filter.cls && (
-        <button type="button" className="inv-active" onClick={() => setFilter({ ...filter, cls: "" })} aria-label={`Clear class ${classLabel(filter.cls)}`}>
-          Class: {classLabel(filter.cls)} <X aria-hidden />
-        </button>
-      )}
-      <MoreFilters parts={data.parts} filter={filter} setFilter={setFilter} />
-    </div>
+      <Segmented label="Rows" size="sm" options={VIEWS} value={view} onChange={setView} />
+      <FilterMenu parts={data.parts} filter={filter} setFilter={setFilter} never={never} anySim={anySim} />
+    </>
   );
 }
 
-/** The ⋯ menu: the class filter and the simulated toggle (rarely needed, so out of the main row). */
-function MoreFilters({ parts, filter, setFilter }: { parts: ReturnType<typeof useInvData>["parts"]; filter: PageFilter; setFilter(f: PageFilter): void }) {
+/** Filter ▾: never-stocked parts (hidden by default), simulated parts, and the part class. */
+function FilterMenu({ parts, filter, setFilter, never, anySim }: { parts: ReturnType<typeof useInvData>["parts"]; filter: PageFilter; setFilter(f: PageFilter): void; never: number; anySim: boolean }) {
   const classes = useMemo(() => classesOf(parts).filter((c) => c !== "simulated"), [parts]);
+  const active = (filter.never ? 1 : 0) + (filter.hideSim ? 1 : 0) + (filter.cls ? 1 : 0);
+  // Every item carries a check (the menu draws them as one checked list): on = shown / picked.
+  const items: MenuItemDef[] = [
+    { key: "never", label: "Show never-stocked parts", hint: never ? num(never) : undefined, checked: filter.never, onSelect: () => setFilter({ ...filter, never: !filter.never }) },
+  ];
+  if (anySim || filter.hideSim) items.push({ key: "sim", label: "Show simulated parts", checked: !filter.hideSim, onSelect: () => setFilter({ ...filter, hideSim: !filter.hideSim }) });
+  if (classes.length > 1) {
+    items.push({ key: "cls:", label: "All classes", checked: !filter.cls, separator: true, onSelect: () => setFilter({ ...filter, cls: "" }) });
+    for (const c of classes) items.push({ key: `cls:${c}`, label: classLabel(c), checked: filter.cls === c, onSelect: () => setFilter({ ...filter, cls: c }) });
+  }
   return (
-    <details className="inv-more">
-      <summary className="btn ghost icon" aria-label="More filters" title="More filters">
-        <MoreHorizontal aria-hidden />
-      </summary>
-      <div className="inv-more-pop">
-        <label>
-          Part class
-          <select className="field" aria-label="Part class" value={filter.cls} onChange={(e) => setFilter({ ...filter, cls: e.target.value })}>
-            <option value="">All classes</option>
-            {classes.map((c) => (
-              <option key={c} value={c}>
-                {classLabel(c)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="inv-check">
-          <input type="checkbox" checked={!filter.hideSim} onChange={() => setFilter({ ...filter, hideSim: !filter.hideSim })} /> Show simulated parts
-        </label>
-      </div>
-    </details>
-  );
-}
-
-interface FootProps {
-  shown: number;
-  total: number;
-  view: InvView;
-  counts: Record<StockState, number>;
-  filter: PageFilter;
-  setFilter(f: PageFilter): void;
-  stale: boolean;
-  pending: number;
-}
-
-function Foot({ shown, total, view, counts, filter, setFilter, stale, pending }: FootProps): ReactNode {
-  const noun = view === "location" ? "stocked place" : "part";
-  return (
-    <div className="lt-foot">
-      <span>
-        {num(shown)} of {count(total, noun)}
-      </span>
-      {!filter.state && counts.none > 0 && (
-        <button type="button" className="lt-link inv-never" onClick={() => setFilter({ ...filter, never: !filter.never })}>
-          {filter.never ? "Hide never-stocked parts" : `Show ${count(counts.none, "never-stocked part")}`}
-        </button>
-      )}
-      {stale && shown > 0 && <span className="inv-neg">Showing the last loaded data</span>}
-      <span className="lt-sr" aria-live="polite">
-        {pending ? `Saving ${count(pending, "change")}…` : ""}
-      </span>
-      <span className="spacer" />
-      <span className="muted lt-hint">
-        <kbd>↑</kbd>
-        <kbd>↓</kbd> select · <kbd>Enter</kbd> opens the part
-      </span>
-    </div>
+    <MenuButton
+      label="Filter"
+      buttonClass={"btn ghost inv-filter" + (active ? " on" : "")}
+      align="end"
+      items={items}
+      button={
+        <>
+          <ListFilter aria-hidden /> Filter{active ? <span className="h-count">{active}</span> : null}
+        </>
+      }
+    />
   );
 }

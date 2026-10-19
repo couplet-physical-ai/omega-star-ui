@@ -63,12 +63,12 @@ pub enum TextSize {
     Large,
 }
 
-/// The chrome around the page (sidebar, top row, gutters): a dark galactic ground with
-/// blueprint lines in Raycast's red and black, or the space's own colour wash.
+/// The chrome around the page: the space's calm colour wash (default) or the opt-in galaxy
+/// (dark, starfield, blueprint lines). An old stored "galactic" loads as the default.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Chrome {
-    Galactic,
+    Galaxy,
     Space,
 }
 
@@ -440,7 +440,7 @@ impl Default for Settings {
                 glass_tint: 50,
                 text_size: TextSize::Default,
                 corners: Corners::Default,
-                chrome: Chrome::Galactic,
+                chrome: Chrome::Space,
                 accent: Accent::Red,
             },
             agent: AgentSettings {
@@ -532,7 +532,7 @@ pub fn patch_schema() -> Value {
                 "glassTint": int(0, 100, "With glass: how much of the tinted ground lies over the blur, 0 (clearest) to 100 (nearly solid)."),
                 "textSize": enum_of(&["small", "default", "large"], "Text size across the shell and pages."),
                 "corners": enum_of(&["square", "default", "round"], "How round corners are drawn."),
-                "chrome": enum_of(&["galactic", "space"], "The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or space (the space's colour wash)."),
+                "chrome": enum_of(&["space", "galaxy"], "The chrome around the page: space (the space's calm colour wash, the default) or galaxy (opt-in: a dark ground with a starfield and blueprint lines)."),
                 "accent": enum_of(&["red", "orange"], "The accent on buttons, focus, selection and highlights: red (Raycast red, the default) or orange (Exowatt orange)."),
             }), "How the window looks."),
             "agent": object(json!({
@@ -897,7 +897,7 @@ mod tests {
         assert_eq!(
             v["appearance"],
             json!({"theme": "system", "density": "comfortable", "reduceMotion": false, "sidebarWidth": 248,
-                   "tint": 50, "tone": 0, "grain": 0, "glass": true, "glassTint": 50, "textSize": "default", "corners": "default", "chrome": "galactic", "accent": "red"})
+                   "tint": 50, "tone": 0, "grain": 0, "glass": true, "glassTint": 50, "textSize": "default", "corners": "default", "chrome": "space", "accent": "red"})
         );
         assert_eq!(v["updates"], json!({"autoCheck": true, "intervalHours": 6}));
         assert_eq!(v["agent"]["modelNames"]["anthropic"]["opus"], "claude-opus-5-5");
@@ -1078,6 +1078,13 @@ mod tests {
         let l = st.load();
         assert_eq!(l.appearance.theme, Theme::System);
         assert_eq!(l.appearance.density, Density::Compact);
+        // The galaxy chrome was the default as "galactic": that value loads as the calm default
+        // now; the opt-in "galaxy" stays.
+        std::fs::write(st.path(), r#"{"appearance": {"chrome": "galactic", "tint": 70}}"#).unwrap();
+        let l = st.load();
+        assert_eq!((l.appearance.chrome, l.appearance.tint), (Chrome::Space, 70));
+        std::fs::write(st.path(), r#"{"appearance": {"chrome": "galaxy"}}"#).unwrap();
+        assert_eq!(st.load().appearance.chrome, Chrome::Galaxy);
         // One from the Copper Cloud days: its cloud block and lane are dropped, the rest kept.
         let old = r#"{"agent": {"lane": "cloud", "maxTurns": 9}, "cloud": {"url": "https://c", "fingerprint": "ab"}}"#;
         std::fs::write(st.path(), old).unwrap();

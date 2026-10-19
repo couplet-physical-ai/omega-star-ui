@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearQueries, mirror, setDataBackend } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
 import type { TuesdayLinkRow, TuesdayStatus } from "../../omega/tuesday";
-import { TuesdayPanel } from "./TuesdayPanel";
+import { TuesdayPanel, tuesdayBadges } from "./TuesdayPanel";
 import { boardName, humanPart, kindNoun, newTaskTitle, personLabel, relationLabel, resolvePerson } from "./words";
 
 const stamp = { created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-14T10:00:00Z" };
@@ -45,32 +45,43 @@ afterEach(() => {
 });
 
 describe("Tuesday panel", () => {
-  it("read-only with nothing linked: one quiet line that says why and offers Tuesday", async () => {
+  it("read-only with nothing linked: nothing at all (the record page hides the section)", async () => {
     answers["/tuesday/status"] = status("service");
     boot([]);
-    const openUrl = vi.fn();
-    render(<TuesdayPanel kind="ncr" id="n1" label={LABEL} openUrl={openUrl} />);
-    await screen.findByText(/Linking from here isn't available for your account/);
-    const panel = screen.getByRole("region", { name: "Tuesday" });
-    within(panel).getByText("None linked");
-    fireEvent.click(within(panel).getByRole("button", { name: "Open Tuesday" }));
-    expect(openUrl).toHaveBeenCalledWith("https://tuesday.test");
+    const { container } = render(<TuesdayPanel kind="ncr" id="n1" label={LABEL} openUrl={vi.fn()} />);
+    await waitFor(() => expect(fake.calls.some((c) => c.path === "/tuesday/status")).toBe(true));
+    await waitFor(() => expect(container.textContent).toBe(""));
+    expect(screen.queryByRole("region", { name: "Tuesday" })).toBeNull();
   });
 
-  it("read-only with a link: words, a red late date, the relation as a sentence, and the hint", async () => {
+  it("read-only with a link: one line (title ↗, late badge, due date), the rest on hover, opens in Tuesday outside Omega Star", async () => {
     answers["/tuesday/status"] = status("service");
     boot([link()]);
-    render(<TuesdayPanel kind="ncr" id="n1" label={LABEL} openUrl={vi.fn()} />);
+    const win = vi.spyOn(window, "open").mockReturnValue(null);
+    const openUrl = vi.fn();
+    render(<TuesdayPanel kind="ncr" id="n1" label={LABEL} openUrl={openUrl} />);
     const panel = await screen.findByRole("region", { name: "Tuesday" });
-    within(panel).getByRole("heading", { name: "Tuesday tasks" });
-    await within(panel).findByText("Replace lens on P3-000001");
-    within(panel).getByText("Tracks this NCR");
-    within(panel).getByText("· Field ops");
-    within(panel).getByText("Ada Lovelace");
-    expect(within(panel).getByText("Oct 10 · 5 days late").className).toContain("late");
+    const title = await within(panel).findByRole("button", { name: /^Replace lens on P3-000001/ });
+    within(panel).getByText("5 d late");
+    within(panel).getByText("Oct 10");
+    expect(title.getAttribute("title")).toBe("Tracks this NCR · Field ops · Ada Lovelace · Opens in Tuesday");
     await within(panel).findByText(/Read-only here/);
     expect(within(panel).queryByRole("button", { name: /^Status:/ })).toBeNull();
     expect(within(panel).queryByRole("button", { name: /New task/ })).toBeNull();
+    fireEvent.click(title);
+    expect(win).toHaveBeenCalledWith("https://tuesday.test/s/ops/nodes/77", "_blank", "noopener,noreferrer");
+    expect(openUrl).not.toHaveBeenCalled();
+    // Comments stay readable from the ⋯ menu; no edits or Unlink in it.
+    fireEvent.click(within(panel).getByRole("button", { name: "More actions" }));
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Comments", "Open in Tuesday ↗"]);
+    vi.restoreAllMocks();
+  });
+
+  it("badges for the record's section header: late and deleted", () => {
+    const view = (p: Partial<TuesdayLinkRow["snapshot"]>) => ({ ...link(), item: { ...link().snapshot, ...p } }) as never;
+    render(<div data-testid="b">{tuesdayBadges([view({}), view({ end_date: "2026-10-20" }), view({ state: "deleted" })], new Date(2026, 9, 15))}</div>);
+    expect(screen.getByTestId("b").textContent).toBe("1late1deleted");
+    expect(tuesdayBadges([view({ end_date: "2026-10-20" })], new Date(2026, 9, 15))).toBeNull();
   });
 
   it("delegated: New task opens labelled fields with a Fix: title, and the owner is picked by name", async () => {
@@ -104,7 +115,7 @@ describe("Tuesday panel", () => {
     await within(panel).findByText("Replace lens on P3-000001");
     expect(within(panel).queryByRole("button", { name: "Unlink" })).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "More actions" }));
-    fireEvent.click(within(panel).getByRole("menuitem", { name: "Unlink from this NCR" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unlink from this NCR" }));
     await waitFor(() => expect(fake.calls.find((c) => c.path === "/tuesday-links/tl1")).toMatchObject({ method: "PATCH", body: { active: false } }));
     await within(panel).findByText(/Unlinked “Replace lens on P3-000001” from this NCR/);
     fireEvent.click(within(panel).getByRole("button", { name: "Undo" }));
@@ -116,13 +127,18 @@ describe("Tuesday panel", () => {
     boot([link()]);
     render(<TuesdayPanel kind="ncr" id="n1" label={LABEL} openUrl={vi.fn()} />);
     const panel = await screen.findByRole("region", { name: "Tuesday" });
-    fireEvent.click(await within(panel).findByRole("button", { name: "Owner: Ada Lovelace. Change" }));
+    await within(panel).findByText("Replace lens on P3-000001");
+    const owner = () => {
+      fireEvent.click(within(panel).getByRole("button", { name: "More actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Change owner…" }));
+    };
+    owner();
     const input = within(panel).getByRole("combobox", { name: "Owner" });
     fireEvent.change(input, { target: { value: "Bo Diddley" } });
     fireEvent.blur(input, { relatedTarget: document.body });
     expect(within(panel).queryByRole("combobox", { name: "Owner" })).toBeNull();
     expect(fake.calls.some((c) => c.method === "PATCH")).toBe(false);
-    fireEvent.click(within(panel).getByRole("button", { name: "Owner: Ada Lovelace. Change" }));
+    owner();
     const again = within(panel).getByRole("combobox", { name: "Owner" });
     fireEvent.change(again, { target: { value: "Bo Diddley" } });
     fireEvent.keyDown(again, { key: "Enter" });

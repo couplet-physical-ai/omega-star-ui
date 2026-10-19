@@ -1,10 +1,12 @@
 /* Orb page. App tokens only, so light/dark and the space tint follow the shell. */
 
 .page.orb { display: flex; flex-direction: column; overflow: hidden; container-type: inline-size; container-name: orb; }
-.orb .toolbar .title { margin-right: 4px; }
-.orb-logo { width: 18px; height: 18px; color: var(--accent-text); }
-.orb-seam { width: 150px; font-size: var(--fs); }
-.orb-export { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs); }
+.orb-logo { width: 18px; height: 18px; flex: none; color: var(--f-tint-mark, var(--accent-text)); }
+.orb-title {
+  margin: 0 2px 0 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-page-title); font-weight: 600; color: var(--ink); letter-spacing: var(--tracking-tight, -0.005em);
+}
+.orb-seam-pill { flex: none; }
 .orb .spin { animation: orb-spin 0.9s linear infinite; }
 @keyframes orb-spin { to { transform: rotate(360deg); } }
 .orb .spacer { flex: 1; }
@@ -14,7 +16,7 @@
 .orb-start { max-width: 520px; display: grid; justify-items: center; gap: var(--s-3); text-align: center; }
 .orb-start h2 { margin: 0; }
 .orb-start p { margin: 0; }
-.orb-start-icon { width: 40px; height: 40px; color: var(--accent-text); stroke-width: 1.5; }
+.orb-start-icon { width: 32px; height: 32px; color: var(--ink-3); stroke-width: 1.5; }
 .orb-start .orb-install { margin: 0; text-align: left; justify-self: stretch; }
 .orb-start-actions { display: flex; gap: var(--s-2); margin-top: var(--s-1); }
 
@@ -220,3 +222,5 @@
   .orb-right { border-left: 0; border-top: 1px solid var(--line); }
   .orb .toolbar { flex-wrap: wrap; height: auto; min-height: 44px; padding-block: 6px; }
 }
+.orb-web a.btn { text-decoration: none; }
+.orb-web > .f-page-inner > .f-empty { padding-inline: 0; }

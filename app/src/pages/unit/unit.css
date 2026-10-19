@@ -1,11 +1,8 @@
-/* Deployment › Unit. Theme variables only. Status tones: ok (doing its job), busy (on, working: info
+/* Deployment › Unit, on the flow kit. Theme variables only. Status tones: ok (doing its job), busy (on, working: info
    blue, never red), idle (nothing commanded), warn, bad (a fault: the only red), off (no reading).
    Every tone also has an icon or a word, never colour alone. */
 
-.page.un { position: relative; display: flex; flex-direction: column; overflow: hidden; }
-.un-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.un .un-ico { color: var(--tint); flex: none; }
-.un-pad { max-width: 1180px; display: flex; flex-direction: column; gap: var(--s-4); container: un / inline-size; }
+.un { container: un / inline-size; }
 .un h3 { margin: var(--s-3) 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
 .un h3:first-child { margin-top: 0; }
 .un [data-tone] { --tone: var(--ink-3); }
@@ -20,46 +17,34 @@
 .un-inline-link {
   display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--info); cursor: pointer;
   text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--info) 35%, transparent); text-underline-offset: 2px;
+  white-space: nowrap;
 }
 .un-inline-link:hover { text-decoration-color: currentColor; }
-.un-where .un-inline-link { white-space: nowrap; }
 .un-inline-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-xs); }
-
-/* header */
-.un-head { padding: var(--s-4) var(--s-5); }
-.un-head .h-title-h { overflow-wrap: anywhere; }
-.un-head .h-title { margin-bottom: 0; }
-.un-head-body { max-width: 900px; }
-.un-state { margin: 10px 0 0; display: flex; align-items: flex-start; gap: 10px; font-size: var(--fs-lg); color: var(--ink); line-height: 1.4; text-wrap: pretty; }
-.un-state-ico { flex: none; margin-top: 3px; color: var(--tone); }
-.un-where { margin: 6px 0 0; display: flex; align-items: flex-start; gap: 8px; color: var(--ink-2); line-height: 1.45; }
-.un-where > svg { flex: none; margin-top: 3px; color: var(--ink-3); }
 .un-future { color: var(--warn); }
-.un-acts-tail { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.un-attention { margin: 8px 0 0; display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-sm); color: var(--ink); }
-.un-attention > svg { flex: none; margin-top: 2px; color: var(--tone); }
-.un-next { margin: 10px 0 0; }
-.un-head .un-note { margin-top: 8px; }
+
+/* now: one line, a badge + what it's doing or where it is */
+.un-now { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 28px; color: var(--ink); line-height: 1.45; }
+.un-now-label { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.un-now-text { min-width: 0; text-wrap: pretty; }
+.un-now-text [data-tone="bad"], .un-now-text [data-tone="warn"] { color: var(--tone); font-weight: 600; }
+.un-now-act { margin-left: -4px; }
 
 /* skeletons */
-.un-skeleton { display: flex; flex-direction: column; gap: 10px; padding: var(--s-4) 0; }
-.un-sk-title { height: 26px; width: 200px; }
+.un-skeleton { display: flex; flex-direction: column; gap: 10px; }
+.un-sk-life { height: 44px; width: 100%; }
 .un-sk-line { height: 16px; width: 62%; }
 .un-sk-line.short { width: 40%; }
-.un-sk-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin-top: var(--s-3); }
-.un-sk-tile { height: 74px; border-radius: var(--r-md); }
 .un-sk-log { display: grid; gap: 10px; }
 .un-sk-log .os-sk:nth-child(2) { width: 80%; }
 .un-sk-log .os-sk:nth-child(3) { width: 64%; }
 
 /* find a unit */
-.un-finder { padding: var(--s-5); display: grid; gap: var(--s-2); max-width: 760px; }
-.un-finder h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.un-finder > .muted { margin: 0; }
-.un-find { position: relative; display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+.un-finder { display: grid; gap: var(--s-3); max-width: 760px; }
+.un-find { position: relative; display: flex; gap: var(--s-2); }
 .un-find .input { flex: 1; min-width: 0; padding-left: 32px; }
 .un-find-ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
-.un-recent { display: grid; gap: 10px; margin-top: var(--s-3); }
+.un-recent { display: grid; gap: 10px; }
 .un-recent-row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 10px; align-items: baseline; }
 .un-recent-label { font-size: var(--fs-sm); color: var(--ink-2); }
 .un-recent-units { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -67,7 +52,6 @@
   padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--ink);
   font: inherit; font-size: var(--fs-sm); cursor: pointer;
 }
-.un-unit-series { margin-left: 6px; font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-3); }
 .un-unit-chip:hover { border-color: var(--line-2); background: var(--panel-2); }
 .un-unit-chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @container un (max-width: 560px) { .un-recent-row { grid-template-columns: 1fr; gap: 4px; } }
@@ -85,7 +69,6 @@
 .un-spark-foot { display: flex; justify-content: space-between; margin-top: 3px; font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* inside the unit */
-.un-simnote { margin: 0 0 var(--s-3); }
 .un-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s-2); }
 .un-tiles.stale .un-tile { opacity: 0.62; }
 .un-tile {
@@ -105,7 +88,6 @@ button.un-tile:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .un-tile[data-tone="bad"] .un-tile-words { color: var(--bad); font-weight: 600; }
 .un-tile[data-tone="warn"] .un-tile-words { color: var(--warn); font-weight: 600; }
 .un-tile-num { font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.un-link { background: var(--panel-2); }
 .un-signals { margin-top: var(--s-3); max-width: 680px; }
 .un-signals-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .un-signals-head h3 { margin: 0 0 6px; }
@@ -113,25 +95,9 @@ button.un-tile:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .un-signals th { font-size: var(--fs-xs); }
 .un-signal-code { margin-left: 8px; }
 
-.un-built { list-style: none; margin: 0; padding: 0; display: grid; }
-.un-built li + li { border-top: 1px solid var(--line); }
-.un-built li[data-depth="2"] .un-built-row { padding-left: 30px; }
-.un-built-row {
-  width: 100%; display: grid; grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) auto; align-items: baseline; gap: 4px 10px;
-  padding: 7px 4px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; border-radius: var(--r-xs);
-}
-.un-built-row:hover { background: var(--panel-2); }
-.un-built-row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.un-built-ico { color: var(--ink-3); align-self: center; }
-.un-built-name { font-weight: 550; }
-.un-built-part { color: var(--ink-3); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.un-built-when { color: var(--ink-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-@container un (max-width: 560px) {
-  .un-built-row { grid-template-columns: 16px minmax(0, 1fr); }
-  .un-built-part, .un-built-when { grid-column: 2; }
-}
+.un-built li[data-depth="2"] .f-row { padding-left: 52px; }
 
-/* what it's doing */
+/* commands */
 .un-doing p { margin: 0 0 var(--s-2); line-height: 1.5; }
 .un-doing-lead { font-size: var(--fs-md); color: var(--ink); }
 .un-doing-why { color: var(--ink-2); }
@@ -158,7 +124,7 @@ button.un-tile:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .un-fold ul { margin: 4px 0 0; padding-left: 16px; color: var(--ink-2); }
 @container un (max-width: 520px) { .un-lines > li { grid-template-columns: 1fr; gap: 2px; } }
 
-/* more details */
+/* details */
 .un-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: var(--s-2) 0 0; font-size: var(--fs-sm); }
 .un-facts dt { color: var(--ink-3); }
 .un-facts dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; }

@@ -26,7 +26,7 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 
 | Provider | Lives in | Tools |
 |---|---|---|
-| Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (every session op but the hidden `space_delete` / `session_reconcile`: tabs, spaces, split, layout, and the bookmarks `omega_bookmark_add / _remove / _move / _open`, `omega_session_sweep`), `omega_open_page {kind \| app, space?}`, `omega_web_open {url, space?, title?, new?}` (a website in a web tab), `omega_easel_new {name?, space?}` and `omega_easel_rename {tab, name}` |
+| Session | `omega-mcp` | `omega_session`, `omega_catalog`, `omega_<op>` (every session op but the hidden `space_delete` / `session_reconcile`: tabs, spaces, split, layout, `omega_session_sweep`; the retired `omega_tab_pin` and `omega_bookmark_add / _remove / _move / _open` answer `{changed: false, note}` and change nothing), `omega_open_page {kind \| app, space?}`, `omega_web_open {url, space?, title?, new?}` (a website in a web tab), `omega_easel_new {name?, space?}` and `omega_easel_rename {tab, name}` |
 | Settings | `omega-mcp` + `omega-core/settings.rs` | `omega_settings_get`, `omega_settings_set`, `omega_secret_set`, `omega_secret_status` |
 | Page bridge | `omega-mcp` (over `PageBridge`) | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, `page_tools`; shell commands `omega_commands`, `omega_command_run` (Settings, the field, ⌘K, every registered ExtCommand); `omega_open_link` (any of our links, as a click: omegastar://open|page|canvas, or the server's /e/, /app/p/ and /c/ links) and `omega_connection_test` (Settings › Connections › Test), shell ops in `shell/settings/uiBridge.tsx` |
 | Page tools | forwarded through the bridge | one MCP tool per entry the window registers (e.g. `sheet_read`, `sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`, `timeline_add`, `ops_move`, `cad_open`, `orb_plan`, `canvas_read`, `canvas_apply`, `easel_list`, `easel_delete`, `goals_set`; Omegastar's canvases `canvas_list` … `canvas_upload`; records `record_*`; Tuesday `tuesday_*`; web tabs `web_info`, `web_navigate`; embeds `embed_info`, `embed_navigate`). Every page kind has some |
@@ -37,7 +37,15 @@ on the driver card. Tools with `acts: true` light the ring and are refused after
 | Passwords | `omega-vault` (registered in `app/src-tauri/src/vault.rs`) | `omega_vault_status` (sources, locked/unlocked, counts, `agentAccess` — no values), `omega_vault_list {tab?, host?, query?}` (site + username of the accounts agents may use), `omega_sign_in {tab?, account?, what?: password\|otp, submit?}` and `omega_autofill {tab?, kind: card\|identity, name?, submit?}` (fill in-process; never return a password, code, card number or address), `omega_vault_connect_copper` (Settings' *Use Copper's* Bitwarden: Copper's sign-in copied into Omega Star's; state and counts only). Fills and lists only while Settings › Passwords › Agents (`passwords.agentAccess`) allows it, which `omega_settings_set` refuses to change. See [passwords.md](passwords.md) |
 | The panels' buttons | `app/src-tauri/src/app_tools.rs` (`AppTools`) | Omegastar: `omegastar_status` and `omegastar_query` (omegastar.rs), `omegastar_sign_in` (opens Omegastar's Google sign-in; the person finishes it), `omegastar_sign_in_cancel`, `omegastar_sign_out`, `omegastar_sync`, `omegastar_clear_cache`; releases: `omega_update_latest`, `omega_update_download_installer`; `omega_account_refresh`; Settings › Intelligence: `omega_intelligence_status`, `omega_intelligence_refresh`, `omega_agent_test`; Settings › Agents: `omega_agent_servers`, `omega_agent_servers_reload`; the pane: `omega_agent_chat`, `omega_agent_ask` (outside agents only), `omega_agent_stop`, `omega_agent_new_chat` |
 
-## Web tabs, bookmarks and easels (what "access everything" means)
+## Navigation, records, web tabs and easels (what "access everything" means)
+
+**Navigation is fixed.** Each space's `nav` in `catalog/spaces.json` (its Dashboard, `space.home`,
+first) plus the `global` rows (Home, Activity, My Tuesday) are the sidebar, the same for everyone.
+Each nav page has ONE tab in its space (`nav: true` in `omega_session`): `omega_open_page` /
+`omega_tab_open` of it, from anywhere, shows that tab; with params it shows exactly that view
+(earlier filters cleared, its setup such as a twin's url kept). Every other tab is a record (a lot,
+a unit, a canvas `doc`, a CAD `path`: catalog `record` params), listed under the space's Recent;
+a space keeps 8. Pins and bookmarks are gone: `omega_tab_pin` and `omega_bookmark_*` are no-ops.
 
 A **web tab** (page kind `web`, `params.url`) is a live website in a native Tauri child webview
 (`app/src-tauri/src/webtabs.rs`, `Window::add_child`, the `unstable` feature) positioned over the
@@ -57,15 +65,8 @@ through `eval_with_callback`). So `page_snapshot`, `page_text`, `page_click`, `p
 `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for`, and
 `jev_run` / `jev_observe` / `jev_act` all work on any site (GitHub, Grafana, Slack…) with the same refs
 and the same `tab` argument. `omega_web_open {url}` opens one (reusing an open tab with that url
-unless `new: true`); the person opens them from the field (⌘T: a URL opens, anything else searches
-Google) or from Bookmarks.
-
-**Bookmarks** are per space (`space.bookmarks: [{id, title, page, icon?}]`, seeded from
-`catalog/spaces.json` the first time a session meets this build): the space's own pages first (the
-embeds), then its live sites. One tab per bookmark: `omega_bookmark_open {id}` shows the tab opened
-from it earlier or opens it (the tab carries `bookmark`). `omega_bookmark_add {page, title?, index?}`,
-`omega_bookmark_remove`, `omega_bookmark_move`; the person drags rows to reorder, right-clicks a tab
-for "Add to bookmarks", drops a tab on the section.
+unless `new: true`). The app doesn't offer web browsing to people (other Exowatt apps open outside
+Omega Star, in the browser); web tabs are an agent tool, and old ones in a session stay as records.
 
 **Easels** are canvases of their own: `omega_easel_new {name?}` opens a canvas tab whose
 `params.doc` is a fresh document id (`c-…`); `canvas_read` / `canvas_apply` with that `tab` draw on
@@ -74,12 +75,12 @@ stays: `easel_list` lists them with the tabs showing each, `easel_delete {id}` f
 closes its tabs). Storage is `app/src/pages/canvas/storage.ts` (`CanvasStorage`; the page store on
 this machine today, a cloud backend plugs in with `setCanvasStorage`).
 
-**The Today archive** (Copper's "Archive Today after"): `omega_session_sweep {maxAgeHours, now?}`
-closes today's tabs (web tabs, easels, opened pages, in every space) not seen for that long into the
-reopen list; pinned pages, bookmarks and what is on screen (the tab in front, both sides of a split)
+**The archive**: `omega_session_sweep {maxAgeHours, now?}`
+closes record tabs (web tabs, easels, opened records, in every space) not seen for that long into the
+reopen list; a space's nav pages and what is on screen (the tab in front, both sides of a split)
 are never touched. The app runs it 2 s after launch, every half hour and on space switch with
-Settings › Tabs › `tabs.archiveAfter` (`12h | 24h | 48h | 7d | never`, default `24h`;
-`omega_settings_set {tabs: {archiveAfter}}`).
+Settings › Appearance › Sidebar › Clear Recent after (`tabs.archiveAfter`: `12h | 24h | 48h | 7d |
+never`, default `24h`; `omega_settings_set {tabs: {archiveAfter}}`).
 
 ## Settings
 
@@ -245,7 +246,7 @@ every wait for an animation frame (`bridge/frame.ts`) falls back to a 100 ms tim
 that isn't drawing gets no frames. A screenshot turns CSS transitions off while it takes the
 picture, so styles are their end values rather than wherever a transition stopped.
 
-- **Web tabs**: the same ops run inside the tab's native child webview (see "Web tabs, bookmarks
+- **Web tabs**: the same ops run inside the tab's native child webview (see "Navigation, records, web tabs
   and easels" above); refs and arguments are the same.
 - **DOM ops** act on the shown page (the tab's pane, never the shell): `snapshot` returns an
   accessibility-style tree with `ref`s (`e12`), Playwright-shaped. `text` is the visible text.
@@ -427,15 +428,15 @@ agent.
 
 | Area | Capability | Tools | Status |
 |---|---|---|---|
-| Session | Read the session (spaces, pinned/today's tabs, bookmarks, splits) and the catalog | `omega_session`, `omega_catalog` | covered |
-| Session | Open a page or internal app by catalog id (⌘T, ⌘K Pages/Apps) | `omega_open_page`, `omega_tab_open` | covered |
-| Session | Show, close, reopen, pin, move, rename tabs (sidebar, tab menu, ⌘W, ⌘⇧T, ⌘D) | `omega_tab_select`, `omega_tab_close`, `omega_tab_reopen`, `omega_tab_pin`, `omega_tab_move`, `omega_tab_update` | covered |
+| Session | Read the session (spaces, their nav pages and records, splits) and the catalog (each space's nav, the global pages) | `omega_session`, `omega_catalog` | covered |
+| Session | Open a page or internal app by catalog id (the sidebar, ⌘K) | `omega_open_page`, `omega_tab_open` | covered |
+| Session | Show, close, reopen, move, rename tabs (sidebar nav and Recent, a Recent row's menu, ⌘W, ⌘⇧T) | `omega_tab_select`, `omega_tab_close`, `omega_tab_reopen`, `omega_tab_move`, `omega_tab_update` | covered |
 | Session | Switch and edit spaces (catalog-driven: no create/delete) | `omega_space_select`, `omega_space_update` | covered (space_delete and session_reconcile stay internal: spaces come from catalog/spaces.json) |
-| Session | Split two tabs, tabs down the side or across the top, hide the sidebar | `omega_split_set`, `omega_layout_set` | covered |
-| Session | Bookmarks: add, remove, reorder, open (one tab per bookmark) | `omega_bookmark_add`, `omega_bookmark_remove`, `omega_bookmark_move`, `omega_bookmark_open` | covered |
-| Session | The Today archive (Archive Today after: 12h/24h/48h/7d/never) | `omega_session_sweep`, `omega_settings_set` | covered |
+| Session | Split two tabs, hide or show the sidebar | `omega_split_set`, `omega_layout_set` | covered |
+| Session | Retired with pins and bookmarks (spaces have fixed navigation): answered, change nothing | `omega_tab_pin`, `omega_bookmark_add`, `omega_bookmark_remove`, `omega_bookmark_move`, `omega_bookmark_open` | covered (each answers `{changed: false, note}`) |
+| Session | The archive (records age out after 12h/24h/48h/7d/never) | `omega_session_sweep`, `omega_settings_set` | covered |
 | Session | Open one of our links (omegastar://open, page, canvas, canvas join; the server's /e/, /app/e/, /app/p/ and /c/ links) | `omega_open_link` | covered |
-| Web tabs | Open a website in a web tab (⌘T with a URL or a search) | `omega_web_open` | covered |
+| Web tabs | Open a website in a web tab (agents only: the UI opens other apps outside Omega Star) | `omega_web_open` | covered |
 | Web tabs | Read and drive the site (snapshot, text, click, type, keys, scroll, select, screenshot, wait) and Jev | `page_snapshot`, `page_text`, `page_click`, `page_type`, `page_press_key`, `page_scroll`, `page_select_option`, `page_screenshot`, `page_wait_for` | covered |
 | Web tabs | Toolbar: back, forward, reload, stop, go to an address; where the tab is | `web_navigate`, `web_info` | covered |
 | Web tabs | Sign in and autofill from saved accounts (gated by passwords.agentAccess) | `omega_sign_in`, `omega_autofill` | covered |

@@ -3,7 +3,7 @@
   "capabilities": [
     {
       "area": "Session",
-      "capability": "Read the session (spaces, pinned/today's tabs, bookmarks, splits) and the catalog",
+      "capability": "Read the session (spaces, their nav pages and records, splits) and the catalog (each space's nav, the global pages)",
       "tools": [
         "omega_session",
         "omega_catalog"
@@ -21,12 +21,11 @@
     },
     {
       "area": "Session",
-      "capability": "Show, close, reopen, pin, move, rename tabs (sidebar, tab menu, ⌘W, ⌘⇧T, ⌘D)",
+      "capability": "Show, close, reopen, move, rename tabs (sidebar nav and Recent, a Recent row's menu, ⌘W, ⌘⇧T)",
       "tools": [
         "omega_tab_select",
         "omega_tab_close",
         "omega_tab_reopen",
-        "omega_tab_pin",
         "omega_tab_move",
         "omega_tab_update"
       ],
@@ -44,7 +43,7 @@
     },
     {
       "area": "Session",
-      "capability": "Split two tabs, tabs down the side or across the top, hide the sidebar",
+      "capability": "Split two tabs, hide or show the sidebar",
       "tools": [
         "omega_split_set",
         "omega_layout_set"
@@ -53,14 +52,16 @@
     },
     {
       "area": "Session",
-      "capability": "Bookmarks: add, remove, reorder, open (one tab per bookmark)",
+      "capability": "Retired with pins and bookmarks (spaces have fixed navigation): kept so older agents' calls are answered",
       "tools": [
+        "omega_tab_pin",
         "omega_bookmark_add",
         "omega_bookmark_remove",
         "omega_bookmark_move",
         "omega_bookmark_open"
       ],
-      "status": "covered"
+      "status": "covered",
+      "note": "Each answers {changed: false, note} saying what replaced it (omega_open_page, the catalog's spaces[].nav); none changes the session."
     },
     {
       "area": "Session",
@@ -81,7 +82,7 @@
     },
     {
       "area": "Web tabs",
-      "capability": "Open a website in a web tab (⌘T with a URL or a search)",
+      "capability": "Open a website in a web tab (agents only: the UI opens other apps outside Omega Star)",
       "tools": [
         "omega_web_open"
       ],
@@ -617,17 +618,12 @@
     "tab_select": "omega_tab_select",
     "tab_close": "omega_tab_close",
     "tab_reopen": "omega_tab_reopen",
-    "tab_pin": "omega_tab_pin",
     "tab_move": "omega_tab_move",
     "tab_update": "omega_tab_update",
     "space_select": "omega_space_select",
     "space_update": "omega_space_update",
     "split_set": "omega_split_set",
     "layout_set": "omega_layout_set",
-    "bookmark_add": "omega_bookmark_add",
-    "bookmark_remove": "omega_bookmark_remove",
-    "bookmark_move": "omega_bookmark_move",
-    "bookmark_open": "omega_bookmark_open",
     "session_sweep": "omega_session_sweep",
     "session_get": "omega_session",
     "catalog_get": "omega_catalog",
@@ -639,6 +635,7 @@
     "file_write": "internal: pages' file access (cad_open, inventory_export use it)",
     "mcp_info": "internal: Settings › Agents shows how to connect; an agent is already connected",
     "webview_open": "embed_navigate",
+    "open_external": "person-only: opens another Exowatt app in the person's browser, outside Omega Star (an agent opens it here with omega_web_open)",
     "settings_get": "omega_settings_get",
     "settings_set": "omega_settings_set",
     "secret_set": "omega_secret_set",
@@ -725,25 +722,18 @@
     "os_survey_media": "internal: verified scene video or site survey video/LiDAR bytes (scenes_evidence and survey_evidence list metadata)"
   },
   "paletteCommands": {
-    "cmd:new-easel": "omega_easel_new",
-    "cmd:edit-space": "omega_space_update",
     "cmd:reopen": "omega_tab_reopen",
-    "cmd:layout": "omega_layout_set",
     "cmd:sidebar": "omega_layout_set",
     "cmd:unsplit": "omega_split_set",
     "cmd:split": "omega_split_set",
-    "cmd:pin": "omega_tab_pin",
     "cmd:settings": "omega_command_run",
     "cmd:theme": "omega_settings_set",
     "cmd:density": "omega_settings_set",
     "ext": "omega_command_run",
     "rec": "record_open",
-    "web:url": "omega_web_open",
-    "web:search": "omega_web_open",
     "tab": "omega_tab_select",
     "page": "omega_open_page",
-    "app": "omega_open_page",
-    "space": "omega_space_select"
+    "app": "omega_open_page"
   },
   "settingsSections": {
     "account": [
@@ -758,18 +748,11 @@
       "omega_account_sign_out"
     ],
     "look": [
-      "omega_settings_set"
-    ],
-    "keyboard": [
-      "omega_commands"
-    ],
-    "tabs": [
       "omega_settings_set",
       "omega_session_sweep"
     ],
-    "links": [
-      "omega_commands",
-      "omega_command_run"
+    "keyboard": [
+      "omega_commands"
     ],
     "connections": [
       "omega_settings_set",
@@ -803,7 +786,9 @@
       "omega_update_download_installer"
     ],
     "about": [
-      "omega_update_status"
+      "omega_update_status",
+      "omega_commands",
+      "omega_command_run"
     ],
     "passwords": [
       "omega_settings_set",

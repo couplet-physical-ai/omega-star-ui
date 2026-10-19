@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { checksWords, commissioningLife, connectionLife, faultLife, installedLife, isStuck, lotLife, ncrLife, siteLag, siteLife, siteNowText, siteStageFrom, workOrderLife } from "../records/life";
+import { connNowText } from "./connection";
+import { locationNowText } from "./location";
+import { ncrNow } from "./ncr";
 import type { Commissioning, Fault, FunctionalLocation, InstalledAsset, Site } from "../../../omega/data";
 import { firstBursts, spanWords, type WorkItem } from "../records/people";
 import { nbspPosition, shortDay } from "../records/text";
@@ -98,5 +102,83 @@ describe("helpers", () => {
       ["Today", ["1", "2"]],
       ["Yesterday", ["3"]],
     ]);
+  });
+});
+
+describe("record lifetimes and Now lines", () => {
+  const states = (l: ReturnType<typeof lotLife> | null) => l?.stages.map((s) => [s.label, s.state ?? (l.current === s.key ? "current" : "")]);
+  it("lot: on hold is a problem, scrapped is skipped", () => {
+    const base = { received_at: "2026-10-16T12:00:00Z", created_at: "2026-10-15T12:00:00Z" };
+    expect(lotLife({ ...base, status: "consumed" }).current).toBe("used");
+    expect(states(lotLife({ ...base, status: "quarantined" }))?.[2]).toEqual(["On hold", "problem"]);
+    expect(states(lotLife({ ...base, status: "scrapped" }))?.[3]).toEqual(["Scrapped", "skipped"]);
+  });
+  it("work order: stuck after a day in build, cancelled skips Done", () => {
+    const now = Date.parse("2026-10-18T12:00:00Z");
+    const wo = { status: "in_progress" as const, started_at: "2026-10-16T12:00:00Z", completed_at: null, created_at: "2026-10-16T10:00:00Z" };
+    expect(isStuck(wo, now)).toBe(true);
+    expect(workOrderLife(wo, now).stages[1]).toMatchObject({ label: "Stuck", state: "problem" });
+    expect(workOrderLife({ ...wo, status: "cancelled" }, now).stages[2]).toMatchObject({ label: "Cancelled", state: "skipped" });
+    // Planned, dated when filed; a record filed after the build began (backfilled) shows no planning date.
+    expect(workOrderLife(wo, now).stages[0]).toMatchObject({ label: "Planned", date: "2026-10-16T10:00:00Z" });
+    expect(workOrderLife({ ...wo, created_at: "2026-10-17T09:00:00Z" }, now).stages[0].date).toBeNull();
+  });
+  it("commissioning: checks counted, a failed run is a problem", () => {
+    const c = { status: "open" as const, created_at: "2026-10-16T10:00:00Z", completed_at: null, checklist: [{ status: "pass" }, { status: "pass" }, { status: "open" }] as never };
+    expect(commissioningLife(c)).toMatchObject({ current: "checks" });
+    expect(commissioningLife(c).stages[1].note).toBe("2 of 3");
+    expect(checksWords(c)).toBe("2 of 3 passed");
+    expect(commissioningLife({ ...c, status: "failed" }).stages[2]).toMatchObject({ label: "Failed", state: "problem" });
+  });
+  it("site: its units move it on, and a lagging record says so", () => {
+    const p = { installed: 4, commissioned: 3, firstInstall: "2026-10-12T00:00:00Z", firstCommissioned: "2026-10-14T00:00:00Z" };
+    expect(siteStageFrom("planned", p)).toBe("commissioning");
+    expect(siteLag("planned", p)).toBe("Still marked Planned");
+    expect(siteLag("operating", p)).toBeNull();
+    const l = siteLife({ status: "planned", created_at: "2026-10-01T00:00:00Z" }, p)!;
+    expect(l.current).toBe("commissioning");
+    expect(l.stages[2]).toMatchObject({ state: "problem", hint: "Still marked Planned" });
+    // The fleet's rule, as Sites and the Dashboard say it: a unit online makes the site operating.
+    expect(siteStageFrom("planned", { installed: 6, commissioned: 0, online: 1, notOnlineYet: 0 })).toBe("operating");
+    expect(siteStageFrom("constructing", { installed: 6, commissioned: 6, online: 0, notOnlineYet: 6 })).toBe("commissioning");
+    // An install dated after the commissioning (a sim clock ahead) or still to come shows no date.
+    const ahead = siteLife({ status: "constructing", created_at: "2026-10-15T12:00:00Z" }, { installed: 6, commissioned: 6, firstInstall: "2026-12-07T06:40:08Z", firstCommissioned: "2026-10-15T12:49:12Z" })!;
+    expect(ahead.stages.map((x) => x.date ?? null)).toEqual(["2026-10-15T12:00:00Z", null, "2026-10-15T12:49:12Z", null]);
+    expect(siteNowText({ installed: 4, commissioned: 3, openFaults: 1 })).toBe("4 units, 3 commissioned · 1 open fault");
+    expect(siteNowText({ installed: 0, commissioned: 0, openFaults: 3 }, "finding")).toBe("Nothing installed · 3 open findings");
+  });
+  it("installation, NCR, fault and cable run stages", () => {
+    expect(installedLife({ valid_from: "2026-10-12T00:00:00Z", valid_to: null }, null).current).toBe("installed");
+    expect(installedLife({ valid_from: "2026-10-12T00:00:00Z", valid_to: "2026-10-14T00:00:00Z" }, null).stages[1].state).toBe("skipped");
+    expect(ncrLife({ status: "dispositioned", created_at: "2026-10-12T00:00:00Z", closed_at: null, disposition: "rework" }).current).toBe("dispositioned");
+    expect(faultLife({ status: "acknowledged", occurred_at: "2026-10-12T00:00:00Z", acknowledged_at: "2026-10-13T00:00:00Z", closed_at: null }).stages.map((s) => s.label)).toEqual(["Found", "Acknowledged", "Closed"]);
+    expect(connectionLife("terminated")?.current).toBe("terminated");
+    expect(connectionLife("removed")).toBeNull();
+    expect(connNowText({ length_m: 8.138 }, { from: "PCU", to: "Hive 4" })).toBe("PCU → Hive 4 · 8.1 m");
+  });
+  it("NCR Now: severity badge and the decision owed", () => {
+    expect(ncrNow({ severity: "major", disposition: null, status: "open", created_at: "2026-10-12T00:00:00Z", closed_at: null }).text).toBe("Waiting for a decision");
+    expect(ncrNow({ severity: "major", disposition: "rework", status: "dispositioned", created_at: "2026-10-12T00:00:00Z", closed_at: null }).text).toBe("Decision: rework");
+  });
+  it("place and part Now words", () => {
+    const l = (qty: number, lot: string | null, serial: string | null, part = "p") => ({ qty, lot_id: lot, serial_id: serial, part_id: part });
+    expect(locationNowText([l(1, "a", null), l(2, "b", null), l(1, null, "u")], 0)).toBe("2 lots, 1 unit");
+    expect(locationNowText([], 4)).toBe("Holds 4 places");
+    expect(locationNowText([l(0, "a", null)], 0)).toBe("Empty");
+    expect(locationNowText([l(5, null, null, "c")], 0, (_, q) => `${q} m of cable`)).toBe("5 m of cable");
+  });
+});
+
+describe("a part's stock, as Inventory counts it", () => {
+  it("adds up what is there and says a place below zero apart, never netted (Inventory: 1 on hand · 1 short)", async () => {
+    const { partStockWords } = await import("./part");
+    const { splitLevels } = await import("../../sheets/inventory/model");
+    const lv = (id: string, location_id: string, qty: number) => ({ id, part_id: "p", location_id, lot_id: null, serial_id: `u-${id}`, qty }) as never;
+    const levels = [lv("a", "l-yard", 1), lv("b", "l-truck", -1)];
+    expect(splitLevels(levels)).toEqual({ onHand: 1, short: 1 });
+    expect(partStockWords(levels, null)).toMatch(/^1 on hand · 1 short at /);
+    expect(partStockWords([lv("b", "l-truck", -1)], null)).toMatch(/^None on hand · 1 short at /);
+    expect(partStockWords([lv("a", "l-yard", 3), lv("c", "l-bay", 2)], null)).toBe("5 on hand at 2 places");
+    expect(partStockWords([], null)).toBe("None on hand");
   });
 });

@@ -133,7 +133,10 @@ export function slotName(slot: Pick<FunctionalLocation, "code" | "name"> | null 
   const leaf = c.split("/").pop() ?? "";
   const k = leaf ? explainCode(leaf) : null;
   if (k?.kind === "position") return k.short;
-  return (slot?.name ? bare(slot.name) : "") || leaf;
+  // "P3 slot 01 (LIVE9 live demo)" → "Slot 1": the run tag in brackets is the site's, which the page already names.
+  const name = slot?.name ? bare(slot.name).replace(/\s*\((?=[^)]*\b[A-Z]+\d+\b)[^)]*\)\s*$/, "").trim() : "";
+  const n = /^(?:[A-Za-z]+\d*\s+)?slot\s+0*(\d+)$/i.exec(name);
+  return (n ? `Slot ${n[1]}` : name) || leaf;
 }
 
 /** The place in "<verb> at SITE/SLOT", or nothing when the title has no place. */
@@ -174,7 +177,14 @@ export function unitWords(serialNo: string | null | undefined): string {
 const PERSON_BY_EMAIL = (email: string) => (mirror.rows("people") as readonly Person[]).find((p) => p.email.toLowerCase() === email.toLowerCase()) ?? null;
 
 /** A checklist row's title without "(simulated)" (the badge says that once). */
-export const checkTitle = (c: Pick<ChecklistItem, "code" | "title">) => (c.title ? c.title.replace(/\s*\(simulated\)\s*$/i, "") : checkName(c.code));
+/**
+ * A check by what it checks: "Anchors torqued", "EMS online: EMU twin telemetry fresh". The simulation's marks
+ * ("SIM:", "SIM ", "(simulated, no field check)") are the Sim badge's to say, and go.
+ */
+export const checkTitle = (c: Pick<ChecklistItem, "code" | "title">) => {
+  const t = (c.title ?? "").replace(/^SIM:\s*/i, "").replace(/\bSIM\s+/g, "").replace(/\s*\((?:simulated|sim)\b[^)]*\)\s*$/i, "").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : checkName(c.code);
+};
 
 /**
  * A checklist note in words, or null when it only restates the check ("Unit powered on: pass (…)").
@@ -183,8 +193,9 @@ export const checkTitle = (c: Pick<ChecklistItem, "code" | "title">) => (c.title
 export function checkNote(c: Pick<ChecklistItem, "title" | "note" | "status">): { text: string; tip?: string } | null {
   const note = (c.note ?? "").trim();
   if (!note) return null;
-  const title = (c.title ?? "").replace(/\s*\(simulated\)\s*$/i, "").toLowerCase();
-  if (title && note.toLowerCase().startsWith(title)) return null;
+  const raw = (c.title ?? "").replace(/\s*\(simulated\)\s*$/i, "").toLowerCase();
+  const title = checkTitle({ code: "", title: c.title }).toLowerCase();
+  if ((raw && note.toLowerCase().startsWith(raw)) || (title && note.toLowerCase().startsWith(title))) return null;
   const scanned = note.match(/^scanned by (\S+@\S+)$/i);
   if (scanned) return { text: `Scanned by ${PERSON_BY_EMAIL(scanned[1])?.name || personName(scanned[1])}`, tip: note };
   const gps = note.match(/^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\s*±\s*([\d.]+)\s*m(?:\s*\((manual|gps|auto)\))?$/i);

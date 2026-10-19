@@ -6,27 +6,30 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
+          "kind": "os.entity"
         },
-        "space": "manufacturing"
+        "space": "manufacturing",
+        "new": true
       }
     },
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "orb.studio"
+          "kind": "mfg.journey"
         },
-        "space": "manufacturing"
+        "space": "manufacturing",
+        "new": true
       }
     },
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
-        "space": "manufacturing"
+        "space": "manufacturing",
+        "new": true
       }
     },
     {
@@ -38,6 +41,7 @@
         "spaces": {
           "manufacturing": {
             "tabs": [
+              "@manufacturing.tabs.0",
               "$0",
               "$2"
             ],
@@ -61,6 +65,7 @@
         "spaces": {
           "manufacturing": {
             "tabs": [
+              "@manufacturing.tabs.0",
               "$0",
               "$1",
               "$2"
@@ -70,7 +75,7 @@
         },
         "tabsById": {
           "$1": {
-            "title": "Orb"
+            "title": "P3 journey"
           }
         }
       }
@@ -84,6 +89,7 @@
         "spaces": {
           "manufacturing": {
             "tabs": [
+              "@manufacturing.tabs.0",
               "$0",
               "$1",
               "$2"
@@ -96,19 +102,21 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
+          "kind": "os.entity"
         },
-        "space": "procurement"
+        "space": "procurement",
+        "new": true
       }
     },
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
+          "kind": "os.entity"
         },
         "space": "manufacturing",
-        "parent": "$7"
+        "parent": "$7",
+        "new": true
       },
       "expect": {
         "tabsById": {
@@ -146,6 +154,7 @@
         "spaces": {
           "manufacturing": {
             "tabs": [
+              "@manufacturing.tabs.0",
               "$0",
               "$1",
               "$2",
@@ -165,9 +174,10 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
-        "space": "deployment"
+        "space": "deployment",
+        "new": true
       }
     },
     {
@@ -183,7 +193,7 @@
             },
             "space": "deployment",
             "pinned": false,
-            "index": 0
+            "index": 1
           }
         ]
       }
@@ -208,6 +218,7 @@
         "spaces": {
           "manufacturing": {
             "tabs": [
+              "@manufacturing.tabs.0",
               "$12",
               "$0",
               "$1",
@@ -222,11 +233,18 @@
     {
       "op": "tab_close",
       "args": {
-        "id": "@manufacturing.pinned.0"
+        "id": "@manufacturing.tabs.0"
       },
       "expect": {
         "spaces": {
           "manufacturing": {
+            "tabs": [
+              "$12",
+              "$0",
+              "$1",
+              "$2",
+              "$8"
+            ],
             "pinned": []
           }
         }
@@ -238,10 +256,16 @@
       "expect": {
         "spaces": {
           "manufacturing": {
-            "pinned": [
-              "@manufacturing.pinned.0"
+            "tabs": [
+              "@manufacturing.tabs.0",
+              "$12",
+              "$0",
+              "$1",
+              "$2",
+              "$8"
             ],
-            "activeTab": "@manufacturing.pinned.0"
+            "pinned": [],
+            "activeTab": "@manufacturing.tabs.0"
           }
         }
       }

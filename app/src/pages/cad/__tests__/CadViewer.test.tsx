@@ -28,12 +28,16 @@ describe("CadViewer", () => {
     const setParams = vi.fn();
     const props = { tab: tab({ sample: "1" }), setParams, setTitle: vi.fn(), open: vi.fn(), visible: true } as unknown as PageProps;
     const { container } = render(<CadViewer {...props} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("CAD viewer");
     expect(screen.getByText("Open a 3D model")).toBeTruthy();
-    expect(container.textContent).toMatch(/STEP, IGES, STL, glTF or OBJ\. Drop a file here or choose one — it stays on this computer\./);
+    // The formats and "stays on this computer" live behind the (i), not in a paragraph.
+    expect(screen.getByRole("button", { name: "About the CAD viewer" })).toBeTruthy();
+    expect(container.textContent).not.toMatch(/STEP, IGES|stays on this computer/);
     // No view controls and no extension list until a model is open.
     expect(screen.queryByRole("button", { name: /Front|Fit to view|Edges/ })).toBeNull();
     expect(container.textContent).not.toMatch(/\.stp|tessellat|OpenCascade/i);
-    expect(screen.getByRole("button", { name: /Open file/ })).toBeTruthy();
+    // One open button, not two.
+    expect(screen.getAllByRole("button", { name: /Open/ }).map((b) => b.textContent?.trim())).toEqual(["Open file…"]);
     expect(container.textContent).not.toMatch(/sample/i);
     expect(setParams).not.toHaveBeenCalled();
   });

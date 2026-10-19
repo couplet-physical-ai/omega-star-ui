@@ -24,7 +24,7 @@ describe("the board's one status", () => {
   });
 
   it("never says Mac, and names where a local board lives", () => {
-    expect(localState(false).text).toBe("Only in this tab");
+    expect(localState(false).text).toBe("Only in this browser");
     expect(localState(true).text).toBe("Only on this computer");
     for (const s of [localState(false), localState(true), syncState(null, { waited: true })]) expect(`${s.text} ${s.hint}`).not.toMatch(/Mac/);
   });

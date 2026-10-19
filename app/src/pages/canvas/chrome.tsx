@@ -49,11 +49,11 @@ export function syncState(s: RoomStatus | null, opts: { waited: boolean; stale?:
   return { tone: "warn", text: "Offline — showing your last copy", short: "Offline", hint: "Omega Star isn't answering. This is the copy on this computer; it catches up when you're back online." };
 }
 
-/** A board kept only here: in this browser tab (the web app) or on this computer (the desktop app). */
+/** A board kept only here: in this browser (the web app) or on this computer (the desktop app). */
 export function localState(desktop: boolean): SyncState {
   return desktop
     ? { tone: "muted", text: "Only on this computer", short: "This computer only", hint: "Saved on this computer only. Nobody else can see it." }
-    : { tone: "muted", text: "Only in this tab", hint: "Saved only in this browser tab. It isn't shared: shared canvases open in the Omega Star desktop app." };
+    : { tone: "muted", text: "Only in this browser", short: "This browser only", hint: "Saved in this browser only. Nobody else can see it: shared canvases open in the Omega Star desktop app." };
 }
 
 export function SyncPill({ state }: { state: SyncState }) {

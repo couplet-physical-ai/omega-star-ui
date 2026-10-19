@@ -2,6 +2,7 @@
 // real thing; these types mirror its JSON exactly.
 
 export type SpaceColor = "orange" | "amber" | "green" | "blue" | "purple" | "pink" | "slate" | "red";
+/** "row" (tabs across the top) is retired: old sessions load, session_reconcile resets them to "column". */
 export type Layout = "column" | "row";
 
 export interface PageRef {
@@ -16,17 +17,6 @@ export interface Tab {
   parent: string | null;
   createdAt: string;
   lastSeen: string;
-  /** The bookmark this tab was opened from (bookmark_open), so the bookmark row reuses it. */
-  bookmark?: string;
-}
-
-/** A saved page of a space (the Bookmarks section): our own pages first, then live sites (kind web). */
-export interface Bookmark {
-  id: string;
-  title: string;
-  page: PageRef;
-  /** A lucide icon name; the page kind's icon when absent. */
-  icon?: string;
 }
 
 export interface Split {
@@ -40,11 +30,13 @@ export interface Space {
   icon: string;
   color: SpaceColor;
   lifecycle: string | null;
+  /** Legacy: pinned tabs are gone (the catalog's `nav` is fixed); always [] once reconciled. */
   pinned: string[];
   tabs: string[];
   activeTab: string | null;
   split: Split | null;
-  bookmarks: Bookmark[];
+  /** @deprecated Bookmarks are gone; never set (old sessions lose them on load). */
+  bookmarks?: never[];
   /** Which of name / icon / color the person set themselves (space_update); the others follow the catalog on reconcile. */
   custom?: ("name" | "icon" | "color")[];
 }
@@ -52,6 +44,7 @@ export interface Space {
 export interface ClosedTab {
   tab: Tab;
   space: string;
+  /** Legacy (pinned tabs are gone): false once reconciled. */
   pinned: boolean;
   index: number;
 }
@@ -67,15 +60,11 @@ export interface Session {
 }
 
 // catalog/*.json
-/** A page or site in catalog/spaces.json (a space's `bookmarks`, the `pinnedSites`). */
-export interface CatalogBookmark {
+/** One row of fixed navigation in catalog/spaces.json (a space's `nav`, the `global` rows). */
+export interface CatalogNavEntry {
   kind: string;
-  params?: Record<string, string>;
-  /** Defaults to the page's catalog title (a site needs one). */
-  title?: string;
-  icon?: string;
-  /** A hint shown in the tooltip (e.g. "Needs the tunnel"). */
-  note?: string;
+  /** The sidebar's word for it; the page's catalog title when absent. */
+  label?: string;
 }
 
 export interface CatalogSpace {
@@ -85,10 +74,10 @@ export interface CatalogSpace {
   lifecycle: string | null;
   icon: string;
   color: SpaceColor;
-  /** Page kinds pinned at the top of the space. */
-  pinned: string[];
-  /** Seeded into the space's Bookmarks section: embeds (our pages) first, then live sites. */
-  bookmarks: CatalogBookmark[];
+  /** The space's one-line lede on its Dashboard. */
+  purpose?: string;
+  /** The space's fixed pages, its Dashboard (space.home) first; the same for everyone. */
+  nav: CatalogNavEntry[];
 }
 
 export interface CatalogPage {
@@ -98,6 +87,10 @@ export interface CatalogPage {
   description: string;
   spaces: string[];
   params?: Record<string, string>;
+  /** Params that make a nav page a document of its own (a canvas `doc`, a CAD `path`): opened with one, it's a record. */
+  record?: string[];
+  /** Params that name a record of this kind (os.entity: type, id): opened again with the same, its tab is shown. Default: every param. */
+  key?: string[];
 }
 
 export interface CatalogApp {
@@ -115,36 +108,33 @@ export interface Catalog {
   spaces: CatalogSpace[];
   pages: CatalogPage[];
   apps: CatalogApp[];
-  /** Live sites pinned in every catalog space after its pinned pages (none today). */
-  pinnedSites: CatalogBookmark[];
-  /** URLs of web tabs an earlier build pinned from `pinnedSites` (Slack, Gmail, Calendar); session_reconcile unpins them. */
+  /** Rows outside any space (Home, Activity, My Tuesday): they open in the active space. */
+  global: CatalogNavEntry[];
+  /** URLs of web tabs earlier builds pinned in every space (Slack, Gmail, Calendar); session_reconcile removes them. */
   retiredPinnedSites: string[];
 }
 
 // Op arguments (Tauri command name → args). Names match the MCP tools minus "omega_".
 export interface OpArgs {
   session_get: Record<string, never>;
-  tab_open: { page: PageRef; space?: string; pinned?: boolean; parent?: string | null; activate?: boolean; title?: string };
+  /** `new`: a second tab even when the space already has this record open. */
+  tab_open: { page: PageRef; space?: string; parent?: string | null; activate?: boolean; title?: string; new?: boolean };
   tab_select: { id: string };
   tab_close: { id: string };
   tab_reopen: Record<string, never>;
-  tab_pin: { id: string; pinned: boolean };
-  tab_move: { id: string; space: string; index: number; pinned?: boolean };
+  tab_move: { id: string; space: string; index: number };
   tab_update: { id: string; title?: string; params?: Record<string, string> };
   space_select: { id: string };
   space_update: { id: string; name?: string; icon?: string; color?: SpaceColor };
   /** Kept for the store and tests; not offered in the UI or over MCP (spaces come from the catalog). */
   space_delete: { id: string; keepTabsIn?: string };
   split_set: { space: string; left?: string; right?: string };
-  layout_set: { layout?: Layout; sidebarHidden?: boolean };
-  bookmark_add: { space?: string; page: PageRef; title?: string; icon?: string; index?: number };
-  bookmark_remove: { space: string; id: string };
-  bookmark_move: { space: string; id: string; index: number };
-  bookmark_open: { id: string; space?: string; activate?: boolean };
-  /** Copper's Today archive: close today's tabs nobody has looked at for maxAgeHours (never pinned, never what's on screen). */
+  /** Shows or hides the sidebar (`layout` is retired and ignored). */
+  layout_set: { sidebarHidden?: boolean };
+  /** The archive: close record tabs nobody has looked at for maxAgeHours (never a space's nav pages, never what's on screen). */
   session_sweep: { maxAgeHours: number; now?: string };
-  /** The catalog is the source of spaces: add the ones the session lacks, fold away the rest; `seed` re-seeds bookmarks and pinned sites. */
-  session_reconcile: { seed?: string[] };
+  /** The catalog is the source of spaces: add the ones the session lacks, fold away the rest, drop old pins and seeded sites. */
+  session_reconcile: Record<string, never>;
 }
 
 export type Op = keyof OpArgs;

@@ -1,4 +1,4 @@
-// The copy-link shortcut's label, shared by the command, the tab menu and Settings › Links:
+// The copy-link shortcut's label, shared by the command, the row menu and Settings › Keyboard:
 // "⌘⇧C" on a Mac, "Ctrl+Shift+C" elsewhere (the kit's one way of writing keys).
 
 import { keys } from "../../ui/human";

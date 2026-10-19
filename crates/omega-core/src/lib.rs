@@ -9,7 +9,7 @@ pub mod store;
 pub mod types;
 pub mod validate;
 
-pub use ops::{apply, host_of, initial_session, locate, new_id, now, reconcile, Op, OpError, CLOSED_LIMIT};
+pub use ops::{apply, host_of, initial_session, locate, nav_tabs, new_id, now, reconcile, Op, OpError, CLOSED_LIMIT, RECORD_TAB_LIMIT};
 pub use settings::{MemorySecrets, Secrets, Settings, SettingsError, SettingsStore};
 pub use store::{Loaded, Saver, Store};
 pub use types::*;

@@ -58,6 +58,9 @@ describe("serial words", () => {
   it("one slot name everywhere", () => {
     expect(slotName({ code: "X", name: "Slot 1" })).toBe("Slot 1");
     expect(slotName(null)).toBe("");
+    // The run tag in brackets is the site's (already named on the page): "P3 slot 01 (LIVE9 live demo)" → "Slot 1".
+    expect(slotName({ code: "LIVE9-P3-SLOT-01", name: "P3 slot 01 (LIVE9 live demo)" })).toBe("Slot 1");
+    expect(slotName({ code: "Y", name: "Bay (north)" })).toBe("Bay (north)");
   });
   it("readings the way a datasheet writes them", () => {
     expect(measureValue(1450, "MOhm")).toBe("1,450 MΩ");

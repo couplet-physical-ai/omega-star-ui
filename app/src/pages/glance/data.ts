@@ -52,6 +52,8 @@ export interface RawSerial {
   serial_no: string;
   part_id: string;
   status: string;
+  /** When the serial last changed (its status, mostly): Home's "since Oct 16". */
+  updated_at?: string | null;
 }
 export interface RawCommissioning {
   id: string;
@@ -60,6 +62,7 @@ export interface RawCommissioning {
   ems_link_id: string | null;
   status: string;
   completed_at?: string | null;
+  updated_at?: string | null;
   /** EMS-ONLINE passing is what makes a unit Operate (omega/data/operating.ts). */
   checklist?: { code: string; status: string }[];
 }
@@ -85,6 +88,7 @@ export interface RawFault {
   occurred_at: string;
   scenario: string | null;
   code?: string | null;
+  serial_id?: string | null;
   attrs?: Record<string, unknown>;
 }
 export interface RawConnection {
@@ -261,6 +265,8 @@ export interface Unit {
   installed: boolean;
   /** Its status says it is at a site, but no install is recorded (off the rail, a data check). */
   unplaced: boolean;
+  /** When its serial last changed (≈ when it reached its status). */
+  since?: string | null;
 }
 
 /** A part made by a simulation says so (part_class or attrs.classification "simulated"). */
@@ -291,6 +297,7 @@ export function units(s: GlanceUnits): Unit[] {
       commissioned: f.commissioned,
       installed: f.installed && !!stage,
       unplaced,
+      since: x.updated_at ?? null,
     };
   });
 }
@@ -331,7 +338,10 @@ export function lifecycleSentence(us: Unit[]): string {
   const online = us.filter((u) => u.online && u.stage).length;
   if (installed) parts.push(`${installed.toLocaleString("en-US")} installed (${online ? `${online.toLocaleString("en-US")} online` : "none online yet"})`);
   else if (online) parts.push(`${online.toLocaleString("en-US")} online`);
-  const unplaced = us.filter((u) => u.unplaced).length;
+  // Being installed (in_deployment) is the start of Install; marked installed with no record is a data check.
+  const starting = us.filter((u) => u.unplaced && u.status === "in_deployment").length;
+  const unplaced = us.filter((u) => u.unplaced).length - starting;
+  if (starting) parts.push(`${starting.toLocaleString("en-US")} being installed`);
   if (unplaced) parts.push(`${unplaced.toLocaleString("en-US")} with no install recorded`);
   return `${plural(tracked.length, "P3 unit")}: ${joinAnd(parts)}.`;
 }

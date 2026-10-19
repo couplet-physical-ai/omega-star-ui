@@ -1,118 +1,82 @@
-// A web tab: a live website in a real browser view (kind "web", params.url). On the desktop the
-// page is a native child webview Rust positions over this component's body (./useWebview.ts); the
-// toolbar here is ours (back, forward, reload, the address, open in the browser). The tab's title,
-// url and favicon follow the page (Rust writes them into the session). In a browser (the web app,
-// the dev server) most sites refuse to be framed, so the tab is a card that opens the site in a
-// browser tab instead.
+// A web page opened inside Omega Star (kind "web", params.url): agents and older sessions still open
+// these, so they keep rendering, but nothing here invites browsing — no address field, no "type an
+// address" state. On the desktop the page is a native child webview Rust positions over this
+// component's body (./useWebview.ts); the header is ours: the site's name and a ⋯ menu (back,
+// forward, reload, Open in browser ↗). The tab's title, url and favicon follow the page (Rust writes
+// them into the session). In a browser (the web app, the dev server) most sites refuse to be framed,
+// so the body is one line that opens the site in the browser instead.
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, ExternalLink, RotateCw, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { ExternalLink, Globe, MoreHorizontal } from "lucide-react";
 import { isDesktop } from "../../omega";
 import type { PageProps } from "../types";
-import { openInWindow } from "../embed/embed";
+import { openOutside } from "../../shell/external";
 import { SiteIcon } from "../../shell/Favicon";
+import { Menu, type MenuEntry } from "../../shell/Menus";
+import { Empty } from "../../ui/flow";
 import { useWebview } from "./useWebview";
-import { addressOrSearch, addressProblem, searchOf, siteHost, siteName } from "./site";
+import { searchOf, siteHost, siteName } from "./site";
 import "./web.css";
 
-export default function WebPage({ tab, visible, setParams }: PageProps) {
+export default function WebPage({ tab, visible }: PageProps) {
   const url = tab.page.params?.url ?? "";
-  const [draft, setDraft] = useState(url);
-  const [problem, setProblem] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const wv = useWebview(tab.id, url, true, visible, host);
   const search = searchOf(url);
   const name = search ? `Google search: “${search}”` : siteName(tab.title, url);
+  const here = wv.pageUrl ?? url;
+  const openOut = () => here && openOutside(here);
 
-  useEffect(() => setDraft(url), [url]);
-  // The page's own url (after a link or redirect) shows in the field unless someone is typing there.
-  useEffect(() => {
-    if (wv.pageUrl && document.activeElement !== field.current) setDraft(wv.pageUrl);
-  }, [wv.pageUrl]);
-  // An empty tab is for typing: the field takes the focus.
-  useEffect(() => {
-    if (!url && visible) field.current?.focus();
-  }, [url, visible]);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const bad = addressProblem(draft);
-    setProblem(bad);
-    if (bad) return field.current?.focus();
-    const next = addressOrSearch(draft);
-    if (!next) return;
-    if (next === url) wv.nav("reload");
-    else setParams({ url: next });
+  const items: MenuEntry[] = [
+    ...(isDesktop && url
+      ? ([
+          { label: "Back", run: () => wv.nav("back") },
+          { label: "Forward", run: () => wv.nav("forward") },
+          { label: wv.loading ? "Stop" : "Reload", run: () => wv.nav(wv.loading ? "stop" : "reload") },
+          "sep",
+        ] as MenuEntry[])
+      : []),
+    { label: "Open in browser ↗", disabled: !url, run: openOut },
+  ];
+  const toggleMenu = () => {
+    if (menuAt) return setMenuAt(null);
+    const r = more.current?.getBoundingClientRect();
+    if (r) setMenuAt({ x: Math.max(8, r.right - 200), y: r.bottom + 4 });
   };
-  const openOutside = () => url && void openInWindow(url, tab.title, false);
 
   return (
     <div className="web-page" data-kind="web">
-      <form className="toolbar web-bar" onSubmit={submit} aria-label="Web tab toolbar">
-        {isDesktop && (
-          <>
-            <button type="button" className="btn icon" title="Back" aria-label="Back" onClick={() => wv.nav("back")} disabled={!url}>
-              <ArrowLeft size={15} />
-            </button>
-            <button type="button" className="btn icon" title="Forward" aria-label="Forward" onClick={() => wv.nav("forward")} disabled={!url}>
-              <ArrowRight size={15} />
-            </button>
-            <button
-              type="button"
-              className="btn icon"
-              title={wv.loading ? "Stop" : "Reload"}
-              aria-label={wv.loading ? "Stop" : "Reload"}
-              disabled={!url}
-              onClick={() => wv.nav(wv.loading ? "stop" : "reload")}
-            >
-              {wv.loading ? <X size={15} /> : <RotateCw size={15} />}
-            </button>
-          </>
-        )}
-        {url && <SiteIcon url={url} hint={tab.page.params?.favicon} label={tab.title} size={16} className="web-site" />}
-        <input
-          ref={field}
-          id={`web-url-${tab.id}`}
-          className="field web-url"
-          value={draft}
-          onChange={(e) => (setDraft(e.target.value), setProblem(null))}
-          onFocus={(e) => e.target.select()}
-          onKeyDown={(e) => e.key === "Escape" && (setDraft(wv.pageUrl ?? url), e.currentTarget.blur())}
-          spellCheck={false}
-          autoComplete="off"
-          aria-label="Address"
-          aria-invalid={!!problem || undefined}
-          aria-describedby={problem ? `web-err-${tab.id}` : undefined}
-          placeholder="Type an address or search"
-        />
-        <button type="button" className="btn icon" title="Open in your browser" aria-label="Open in your browser" onClick={openOutside} disabled={!url}>
-          <ExternalLink size={15} />
+      <header className="web-bar">
+        {url ? <SiteIcon url={url} hint={tab.page.params?.favicon} label={tab.title} size={16} className="web-site" /> : <Globe size={16} className="web-site" aria-hidden />}
+        <h1 className="web-name" title={here ? siteHost(here) : undefined}>
+          {url ? name : "Web page"}
+        </h1>
+        <span className="spacer" />
+        <button ref={more} type="button" className="btn ghost icon" aria-label={`More for ${url ? name : "this page"}`} title="More" aria-haspopup="menu" aria-expanded={!!menuAt} onClick={toggleMenu}>
+          <MoreHorizontal size={15} aria-hidden />
         </button>
-      </form>
-      {problem && (
-        <div className="web-error" id={`web-err-${tab.id}`} role="alert">
-          {problem}
-        </div>
-      )}
+        {menuAt && <Menu x={menuAt.x} y={menuAt.y} items={items} onClose={() => setMenuAt(null)} label="Page options" />}
+      </header>
       <div className="web-body" ref={host} aria-label={tab.title} data-url={url}>
         {!url && (
-          <div className="web-empty">
-            <h2>Type an address or search</h2>
-            <p className="muted">Press Enter to open it here.</p>
+          <div className="web-center">
+            <Empty icon={Globe}>Nothing to show here.</Empty>
           </div>
         )}
         {url && !isDesktop && (
-          <div className="web-card-wrap">
-            <div className="card web-card">
-              <SiteIcon url={url} hint={tab.page.params?.favicon} label={name} size={32} className="web-card-icon" />
-              <h2>{name}</h2>
-              {!search && siteHost(url) !== name ? <p className="web-card-host mono">{siteHost(url)}</p> : <span className="web-card-gap" />}
-              <button type="button" className="btn primary" onClick={openOutside}>
-                {search ? "Search in a new tab" : `Open ${name} in a new tab`} <ExternalLink />
-              </button>
-              <p className="muted web-card-note">Websites open in your browser here. In the desktop app they open inside Omega Star.</p>
-            </div>
+          <div className="web-center">
+            <Empty
+              icon={ExternalLink}
+              action={
+                <button type="button" className="btn" onClick={openOut}>
+                  Open in browser <ExternalLink size={13} aria-hidden />
+                </button>
+              }
+            >
+              {search ? "This search opens in your browser." : `${name} opens in your browser.`}
+            </Empty>
           </div>
         )}
         {url && isDesktop && wv.loading && (

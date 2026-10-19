@@ -5,6 +5,7 @@ import { fakeData, signedInStatus, type FakeData } from "../../../omega/data/fak
 import InboundPage from "../InboundPage";
 import { level, lot, ordersMirror } from "../live/fixtures";
 import { resetWarehouses } from "../live/inventree";
+import { groupLots, stageCounts, stageFromParam, supplierName } from "./model";
 import { byStageView, countStages, defaultReceiveLocation, filterLots, flatten, groupByPo, inboundRows, lotWords, needsAction, NO_FILTER, receiveWrites, STAGE_LABEL, toTable } from "./model";
 
 const props = (params: Record<string, string> = {}) => ({
@@ -90,6 +91,31 @@ describe("inbound model", () => {
   });
 });
 
+describe("inbound strip and groups", () => {
+  const parts = new Map((ordersMirror().entities.parts as Part[]).map((p) => [p.id, p]));
+  it("a held lot is on Received; scrapped is on no stage; the default is Received when anything waits", () => {
+    const lots = ordersMirror().entities.lots as Lot[];
+    const c = stageCounts(lots);
+    expect(c).toEqual({ expected: 2, received: 3, released: 1, consumed: 0 });
+    expect(stageFromParam(undefined, c)).toBe("received");
+    expect(stageFromParam("action", { ...c, received: 0 })).toBeNull();
+    expect(stageFromParam("quarantined", c)).toBe("received");
+    expect(stageFromParam("all", c)).toBeNull();
+    expect(stageFromParam("consumed", c)).toBe("consumed");
+  });
+  it("groups by PO, else the unit a kit is for (one per run), else the supplier's day; held groups first", () => {
+    const kit = (id: string, run: string) => lot(id, `${run}-K`, "p-frame", "received", null, "simulated inbound truck", 1, { attrs: { case: `${run}-P3-SIM-0001/fluid-kit` } });
+    const lots = [...(ordersMirror().entities.lots as Lot[]), kit("k1", "LIVE1"), kit("k2", "LIVE2")];
+    const gs = groupLots(lots, parts, false, Date.parse("2026-10-14T00:00:00Z"));
+    expect(gs[0].label).toBe("PO-1002 · Fastenal"); // on hold
+    const labels = gs.map((g) => g.label);
+    expect(labels).toContain("For P3 #0001 · Live demo 1");
+    expect(labels).toContain("For P3 #0001 · Live demo 2");
+    expect(labels.some((l) => /^Lumen Optics · /.test(l))).toBe(true);
+    expect(supplierName("simulated inbound truck")).toBe("Inbound truck");
+  });
+});
+
 describe("InboundPage (Inbound & receiving)", () => {
   let fake: FakeData;
   const start = (m: OsMirror = ordersMirror()) => {
@@ -109,101 +135,130 @@ describe("InboundPage (Inbound & receiving)", () => {
     setDataBackend(null);
   });
 
-  async function grid() {
-    const g = await screen.findByRole("grid", { name: "Inbound lots" });
-    await waitFor(() => expect(g.querySelector('[data-key="l1"]')).toBeTruthy());
+  // The list is the kit's GroupedList: groups are headers (buttons), lots are one-line buttons by part name.
+  async function list() {
+    const g = await screen.findByRole("region", { name: "Inbound lots" });
+    await waitFor(() => expect(within(g).getAllByRole("button").length).toBeGreaterThan(0));
     return g;
   }
-  const row = (g: HTMLElement, key: string) => g.querySelector(`[data-key="${key}"]`) as HTMLElement;
+  // A stage change remounts the list: a held reference falls back to the one on screen.
+  const cur = (g: HTMLElement) => (g.isConnected ? g : (screen.queryByRole("region", { name: "Inbound lots" }) ?? g));
+  const lotRow = (g: HTMLElement, name: string) => within(cur(g)).queryAllByRole("button").find((b) => b.classList.contains("f-row") && b.querySelector(".f-row-title")?.textContent === name) ?? null;
+  const groupHead = (g: HTMLElement, label: RegExp) => within(cur(g)).getAllByRole("button").find((b) => b.classList.contains("f-group-head") && label.test(b.textContent ?? ""))!;
+  const strip = (name: RegExp) => within(screen.getByRole("group", { name: "Lot stages" })).getByRole("button", { name });
 
   it("asks to sign in when signed out", async () => {
     fake.current = { ...fake.current, signedIn: false };
     render(<InboundPage {...props()} />);
     expect(await screen.findByRole("button", { name: /sign in/i })).toBeTruthy();
-    expect(screen.getByText("Inbound & receiving")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Inbound" })).toBeTruthy();
   });
 
-  it("opens on lots that need action, says how many in words, and hides finished ones", async () => {
+  it("opens on Received (held lots count there), grouped by PO; one header, no lede or Live chip", async () => {
     render(<InboundPage {...props()} />);
-    const g = await grid();
-    expect(row(g, "l3")).toBeNull();
-    expect(screen.getByRole("button", { name: "2 lots waiting for inspection" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "1 on hold" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Needs action 5/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("5 lots shown")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "1 ready to use hidden" }));
-    await waitFor(() => expect(row(g, "l3")).toBeTruthy());
-    expect(row(g, "l3").textContent).toContain("Ready to use");
-    expect(screen.queryByText(/127\.0\.0\.1|Omegastar \d/)).toBeNull();
-    expect(document.querySelector(".lt-live")!.textContent).toMatch(/Live/);
+    const g = await list();
+    expect(strip(/^Received, 3 lots, 1 on hold/).getAttribute("aria-pressed")).toBe("true");
+    expect(strip(/^Expected, 2 lots/)).toBeTruthy();
+    expect(strip(/^Ready, 1 lot/)).toBeTruthy();
+    expect(lotRow(g, "Lens frame")).toBeTruthy();
+    expect(lotRow(g, "M8 bolt")).toBeTruthy(); // on hold: still received
+    expect(lotRow(g, "Fresnel lens")).toBeTruthy(); // no PO: under its supplier's day
+    expect(within(g).queryAllByRole("button").filter((b) => b.classList.contains("f-row"))).toHaveLength(3);
+    expect(groupHead(g, /^PO-1001 · Lumen Optics/)).toBeTruthy();
+    expect(groupHead(g, /^Lumen Optics · /)).toBeTruthy();
+    expect(groupHead(g, /^PO-1002 · Fastenal/).textContent).toContain("1on hold");
+    expect(document.querySelector(".f-head-badges")!.textContent).toContain("1on hold");
+    expect(screen.queryByText(/waiting for inspection/)).toBeNull();
+    expect(document.querySelector(".lt-live")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/127\.0\.0\.1|Omegastar \d/);
+    fireEvent.click(strip(/^Ready/));
+    await waitFor(() => expect(lotRow(g, "Lens frame")).toBeNull());
+    expect(lotRow(g, "M8 bolt")).toBeTruthy();
   });
 
-  it("rows lead with the part name; status and the one action stay on screen", async () => {
-    render(<InboundPage {...props()} />);
-    const g = await grid();
-    expect(row(g, "l2").textContent).toContain("Lens frame");
-    expect(row(g, "l2").textContent).toContain("Received");
-    expect(within(row(g, "l2")).getByRole("button", { name: "Release…" })).toBeTruthy();
-    expect(within(row(g, "l1")).getByRole("button", { name: "Receive…" })).toBeTruthy();
-    expect(within(row(g, "l4")).getByRole("button", { name: "Release…" })).toBeTruthy();
-    expect(within(row(g, "l4")).queryByRole("button", { name: /hold/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Export/ })).toBeTruthy();
+  it("rows are one line: the part, the status when the stage doesn't say it, the code on hover; the one action on hover", async () => {
+    render(<InboundPage {...props({ stage: "all" })} />);
+    const g = await list();
+    const frame = lotRow(g, "Lens frame")!;
+    expect(frame.title).toMatch(/^LOT-A2 · Lumen Optics/);
+    expect(frame.textContent).not.toContain("LOT-A2");
+    expect(frame.textContent).toContain("Received");
+    expect(within(g).getByRole("button", { name: "Release… Lens frame" })).toBeTruthy();
+    expect(within(g).getAllByRole("button", { name: /^Receive… / })).toHaveLength(2);
+    expect(within(g).getByRole("button", { name: "Release… M8 bolt" })).toBeTruthy(); // on hold: release, not another hold
     expect(screen.getByRole("button", { name: /^Export/ }).className).not.toContain("primary");
   });
 
-  it("shows lots under their PO headers, foldable", async () => {
-    render(<InboundPage {...props()} />);
-    const g = await grid();
-    const head = row(g, "po:PO-1001");
-    expect(head.textContent).toContain("Lumen Optics");
-    expect(head.textContent).toContain("2 lots");
-    expect(row(g, "po:(no PO)").textContent).toContain("Not linked to a NetSuite PO");
-    expect(row(g, "l1").textContent).toContain("Expected");
-    fireEvent.click(within(head).getByRole("button", { name: "Collapse PO-1001" }));
-    expect(row(g, "l1")).toBeNull();
+  it("groups fold from their header", async () => {
+    render(<InboundPage {...props({ stage: "all" })} />);
+    const g = await list();
+    const head = groupHead(g, /^PO-1001/);
+    expect(head.textContent).toContain("2");
+    fireEvent.click(head);
+    await waitFor(() => expect(lotRow(g, "Lens frame")).toBeNull());
+    fireEvent.click(head);
+    await waitFor(() => expect(lotRow(g, "Lens frame")).toBeTruthy());
   });
 
-  it("filters by status and supplier; the filters go into the tab", async () => {
+  it("stage and supplier filters go into the tab; an old stage key still lands", async () => {
     const p = props();
     render(<InboundPage {...p} />);
-    const g = await grid();
-    fireEvent.click(screen.getByRole("button", { name: /^On hold/ }));
-    await waitFor(() => expect(g.querySelectorAll(".ord-lotrow")).toHaveLength(1));
-    expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ stage: "quarantined" }));
-    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
-    fireEvent.change(screen.getByLabelText("Supplier"), { target: { value: "Wirecraft" } });
-    await waitFor(() => expect(g.querySelectorAll(".ord-lotrow")).toHaveLength(1));
-    expect(g.textContent).toContain("Harness cable");
+    const g = await list();
+    fireEvent.click(strip(/^Expected/));
+    expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ stage: "expected" }));
+    await waitFor(() => expect(lotRow(g, "Harness cable")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ stage: "all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Wirecraft" }));
+    await waitFor(() => expect(within(cur(g)).queryAllByRole("button").filter((b) => b.classList.contains("f-row"))).toHaveLength(1));
+    expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ supplier: "Wirecraft" }));
+    cleanup();
+    render(<InboundPage {...props({ stage: "quarantined" })} />);
+    expect((await screen.findByRole("group", { name: "Lot stages" })).querySelector('[aria-pressed="true"]')!.getAttribute("aria-label")).toMatch(/^Received/);
   });
 
-  it("restores its filter and selection from the tab", async () => {
+  it("restores its stage and selection from the tab", async () => {
     render(<InboundPage {...props({ stage: "released", sel: "l3" })} />);
     const panel = await screen.findByRole("complementary", { name: "Lot LOT-B1" });
     expect(panel.textContent).toContain("M8 bolt");
-    expect(screen.getByRole("button", { name: /^Ready to use/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(strip(/^Ready/).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("the part name opens the batch's own page", async () => {
+  it("a row opens its lot in the panel; Open lot goes to the batch's own page", async () => {
     const p = props();
     render(<InboundPage {...p} />);
-    const g = await grid();
-    fireEvent.click(within(row(g, "l4")).getByRole("button", { name: "M8 bolt" }));
+    const g = await list();
+    fireEvent.click(lotRow(g, "M8 bolt")!);
+    const panel = await screen.findByRole("complementary", { name: "Lot LOT-B2" });
+    fireEvent.click(within(panel).getByRole("button", { name: /Open lot/ }));
     expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "lot", id: "l4" } });
+  });
+
+  it("↑ / ↓ move between group headers and rows", async () => {
+    render(<InboundPage {...props()} />);
+    const g = await list();
+    const heads = within(g).getAllByRole("button").filter((b) => b.classList.contains("f-group-head") || b.classList.contains("f-row"));
+    heads[0].focus();
+    fireEvent.keyDown(heads[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(heads[1]);
+    fireEvent.keyDown(heads[1], { key: "ArrowUp" });
+    expect(document.activeElement).toBe(heads[0]);
   });
 
   it("Receive says what it will do, records the move, status and lot patch, optimistically", async () => {
     let release: () => void = () => {};
     fake.onWrite = (_m, path) => (path === "/stock-moves" ? null : new Promise<void>((r) => (release = r)));
-    render(<InboundPage {...props()} />);
-    const g = await grid();
-    fireEvent.click(within(row(g, "l1")).getByRole("button", { name: "Receive…" }));
+    render(<InboundPage {...props({ stage: "expected" })} />);
+    const g = await list();
+    fireEvent.click(within(g).getByRole("button", { name: "Receive… Fresnel lens" }));
     const panel = await screen.findByRole("complementary", { name: "Lot LOT-A1" });
     expect((within(panel).getByLabelText("Quantity arrived") as HTMLInputElement).value).toBe("40");
     expect((within(panel).getByRole("combobox", { name: "Put it at" }) as HTMLInputElement).value).toBe("Bin A-01");
     fireEvent.change(within(panel).getByLabelText("Quantity arrived"), { target: { value: "39" } });
     expect(panel.textContent).toContain("Receives 39 at Bin A-01, then waits for inspection.");
     fireEvent.click(within(panel).getByRole("button", { name: "Receive" }));
-    await waitFor(() => expect(row(g, "l1").textContent).toContain("Received"));
+    await waitFor(() => expect(within(panel).getAllByText("Received").length).toBeGreaterThan(0));
     expect(fake.calls.filter((c) => c.method !== "GET").map((c) => c.path)).toEqual(["/stock-moves", "/lots/l1/status"]);
     await act(async () => release());
     await waitFor(() => expect(fake.calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
@@ -215,8 +270,8 @@ describe("InboundPage (Inbound & receiving)", () => {
 
   it("Release for use confirms what it means before saving", async () => {
     render(<InboundPage {...props()} />);
-    const g = await grid();
-    fireEvent.click(within(row(g, "l2")).getByRole("button", { name: "Release…" }));
+    const g = await list();
+    fireEvent.click(within(g).getByRole("button", { name: "Release… Lens frame" }));
     const panel = await screen.findByRole("complementary", { name: "Lot LOT-A2" });
     expect(panel.textContent).toContain("Marks this lens frame as ready to use. It can then be used in builds.");
     fireEvent.click(within(panel).getByRole("button", { name: "Release for use" }));
@@ -226,8 +281,8 @@ describe("InboundPage (Inbound & receiving)", () => {
   it("Put on hold needs a reason; a refusal rolls back and offers retry", async () => {
     fake.onWrite = () => Promise.reject(new OsError("lot is locked", 409, "conflict"));
     render(<InboundPage {...props()} />);
-    const g = await grid();
-    fireEvent.click(row(g, "l2"));
+    const g = await list();
+    fireEvent.click(lotRow(g, "Lens frame")!);
     const panel = await screen.findByRole("complementary", { name: "Lot LOT-A2" });
     fireEvent.click(within(panel).getByRole("button", { name: "Put on hold…" }));
     const go = within(panel).getByRole("button", { name: "Put on hold" }) as HTMLButtonElement;
@@ -239,7 +294,7 @@ describe("InboundPage (Inbound & receiving)", () => {
     const alert = await within(panel).findByRole("alert");
     expect(alert.textContent).toContain("Someone changed this at the same time.");
     expect(within(alert).getByRole("button", { name: "Try again" })).toBeTruthy();
-    expect(row(g, "l2").textContent).toContain("Received");
+    expect(lotRow(g, "Lens frame")).toBeTruthy(); // rolled back: still under Received
     expect(fake.calls.find((c) => c.method === "POST")!.body).toEqual({ status: "quarantined", note: "Damaged: cracked frames" });
   });
 
@@ -255,9 +310,9 @@ describe("InboundPage (Inbound & receiving)", () => {
           }
         : { items: [], next_cursor: null };
     render(<InboundPage {...props()} />);
-    const g = await grid();
+    const g = await list();
     expect(fake.calls.some((c) => c.path === "/audit")).toBe(false);
-    fireEvent.click(row(g, "l2"));
+    fireEvent.click(lotRow(g, "Lens frame")!);
     const panel = await screen.findByRole("complementary", { name: "Lot LOT-A2" });
     await within(panel).findByText("Marked received: Held for incoming inspection");
     expect(panel.textContent).not.toMatch(/Updated/);
@@ -283,7 +338,8 @@ describe("InboundPage (Inbound & receiving)", () => {
     };
     render(<InboundPage {...props({ sel: "l1" })} />);
     const panel = await screen.findByRole("complementary", { name: "Lot LOT-A1" });
-    await waitFor(() => expect(panel.querySelector(".ord-receipt-it summary")!.textContent).toContain("41 in stock"));
+    await waitFor(() => expect(panel.querySelector(".ord-receipt-it .f-sec-headrow")!.textContent).toContain("41 in stock"));
+    fireEvent.click(within(panel).getByRole("button", { name: /InvenTree/ }));
     expect(panel.querySelector('a[href="https://inventree.test/part/7/"]')).toBeTruthy();
     expect(panel.textContent).toContain("Lumen · LO-1");
     resetWarehouses();
@@ -292,15 +348,16 @@ describe("InboundPage (Inbound & receiving)", () => {
   it("a failed sync shows the error card and keeps the last rows", async () => {
     fake.current = { ...fake.current, error: "network: Failed to fetch" };
     render(<InboundPage {...props()} />);
-    await grid();
-    expect(await screen.findByText("Showing the last loaded data")).toBeTruthy();
+    await list();
+    expect(await screen.findByText(/Showing (the last loaded data|data from)/)).toBeTruthy();
     expect(screen.getAllByRole("alert").length).toBeGreaterThan(0);
   });
 
-  it("selecting a PO header shows its progress and what still needs action", async () => {
+  it("a PO group's PO progress shows its progress and what still needs action", async () => {
     render(<InboundPage {...props()} />);
-    const g = await grid();
-    fireEvent.click(row(g, "po:PO-1002"));
+    const g = await list();
+    const po = groupHead(g, /^PO-1002/).closest(".f-group")!;
+    fireEvent.click(within(po as HTMLElement).getByRole("button", { name: "PO progress" }));
     const panel = await screen.findByRole("complementary", { name: "PO-1002" });
     expect(panel.textContent).toContain("Fastenal");
     expect(panel.textContent).toContain("1 on hold · 1 ready to use");

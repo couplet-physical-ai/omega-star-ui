@@ -1,32 +1,21 @@
-// A space's own content on its Overview, all from Omegastar (workspace.*): goals (editable),
-// the profile's "where it stands" and links, milestones, and the machines with their last
-// heartbeat. Signed out or empty, each part says so plainly; nothing is filled in locally.
+// A space's plan on its Dashboard, all from Omegastar (workspace.*): goals (editable), the profile's
+// summary, "where it stands" and links, and milestones. One collapsed "Plan" Section at the foot of the
+// Dashboard (open on R&D, which has no live numbers of its own). Signed out or empty, each part says so
+// plainly; nothing is filled in locally.
 
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Bot, Check, ChevronRight, FolderGit2, Globe, Pencil, Plus, Server, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowRight, Check, ChevronRight, FolderGit2, Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { isDesktop } from "../../omega";
 import {
   useLookup, useTable, useWrite, uuidv7,
-  type Machine, type Milestone, type Person, type ProfileLink, type SpaceGoal, type SpaceProfile,
+  type Milestone, type Person, type ProfileLink, type SpaceGoal, type SpaceProfile,
 } from "../../omega/data";
 import { useOsGate } from "../../shell/SignInGate";
 import { SiteIcon } from "../../shell/Favicon";
 import { siteKey } from "../../shell/favicons";
+import { Badge, Empty, Section } from "../../ui/flow";
 import { openInWindow } from "../embed/embed";
-import {
-  goalLink, goalsOf, machinesOf, machineState, machineSummary, milestonesOf, nextPosition, personName, profileOf, progress, shortDate,
-} from "./home";
-import { machineLabel } from "./words";
-
-/** Re-renders every `ms` so relative times stay true. */
-export function useNow(ms = 60_000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
+import { goalLink, goalsOf, machinesOf, milestonesOf, nextPosition, personName, profileOf, progress, shortDate } from "./home";
 
 const byId = (p: Person) => p.id;
 
@@ -113,7 +102,7 @@ export function Goals({ spaceId, content, onOpen, adding: startAdding = false }:
   const [adding, setAdding] = useState(startAdding);
   const p = progress(goals);
   return (
-    <section className="card home-goals">
+    <section className="home-block home-goals">
       <div className="home-section-head">
         <h2 className="home-h">Goals</h2>
         {p.total > 0 && <span className="muted home-goals-count">{p.done}/{p.total}</span>}
@@ -275,7 +264,7 @@ export function WhereItStands({ spaceId, profile, editing: startEditing = false 
   const [editing, setEditing] = useState(startEditing);
   const text = profile?.where_it_stands ?? "";
   return (
-    <section className="card home-now">
+    <section className="home-block home-now">
       <div className="home-section-head">
         <h2 className="home-h">Where it stands</h2>
         {!editing && (
@@ -312,7 +301,7 @@ export function WhereItStands({ spaceId, profile, editing: startEditing = false 
 
 export function Links({ links }: { links: readonly ProfileLink[] }) {
   return (
-    <section className="card home-links">
+    <section className="home-block home-links">
       <h2 className="home-h">Repos &amp; boards</h2>
       <ul>
         {links.map((l) => (
@@ -332,76 +321,11 @@ export function Links({ links }: { links: readonly ProfileLink[] }) {
   );
 }
 
-// ---------- machines and milestones ----------
-
-export function Machines({ machines, now }: { machines: readonly Machine[]; now: number }) {
-  const sorted = machinesOf(machines, machines[0]?.space_id ?? "", now);
-  const summary = machineSummary(machines, now);
-  return (
-    <section className="home-section home-machines" id="machines" aria-labelledby="machines-h">
-      <div className="home-section-head">
-        <h2 className="home-h" id="machines-h">
-          Robots &amp; sim computers
-        </h2>
-        {summary && <span className="muted home-machines-sum">{summary}</span>}
-      </div>
-      {machines.length === 0 ? (
-        <p className="muted home-none home-empty">No robots or sim computers report to this space yet. One shows up here once it is registered in Omega Star.</p>
-      ) : (
-        <div className="home-robots">
-          {sorted.map((m) => (
-            <MachineCard key={m.id} m={m} now={now} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function MachineCard({ m, now }: { m: Machine; now: number }) {
-  const s = machineState(m, now);
-  const kind = m.kind === "robot" ? "Robot" : "Sim computer";
-  const label = machineLabel(m);
-  return (
-    <div className="card home-robot">
-      <div className="home-robot-head">
-        <span className="home-tile-icon">{m.kind === "robot" ? <Bot size={18} /> : <Server size={18} />}</span>
-        <div className="home-robot-name">
-          <div className="home-tile-title">{m.name}</div>
-          <div className="muted">{label !== m.name ? label : kind}</div>
-        </div>
-        <span className={`pill${s.tone ? ` ${s.tone}` : ""}`} title={s.seen ? `Last heartbeat ${s.seen}` : "It has never sent a heartbeat"}>
-          {s.label}
-        </span>
-      </div>
-      {(m.host || m.description) && (
-        <details className="home-robot-more">
-          <summary>Details</summary>
-          <dl>
-            <dt>Kind</dt>
-            <dd>{kind}</dd>
-            {m.host && (
-              <>
-                <dt>Address</dt>
-                <dd className="mono">{m.host}</dd>
-              </>
-            )}
-            {m.description && (
-              <>
-                <dt>Notes</dt>
-                <dd>{m.description}</dd>
-              </>
-            )}
-          </dl>
-        </details>
-      )}
-    </div>
-  );
-}
+// ---------- milestones ----------
 
 export function Milestones({ items }: { items: readonly Milestone[] }) {
   return (
-    <section className="home-section card home-sofar">
+    <section className="home-block home-sofar">
       <h2 className="home-h">Milestones</h2>
       <ol>
         {items.map((m) => (
@@ -424,5 +348,103 @@ export function Milestones({ items }: { items: readonly Milestone[] }) {
         ))}
       </ol>
     </section>
+  );
+}
+
+// ---------- the Plan section ----------
+
+interface PlanProps {
+  spaceId: string;
+  content: SpaceContent;
+  /** A catalog space keeps its summary in Omegastar; a user-made one keeps a description in its tab. */
+  catalogSpace: boolean;
+  description: string;
+  onDescription(v: string): void;
+  onOpen(kind: string, params?: Record<string, string>): void;
+  /** R&D: the plan is the page, so it starts open. */
+  leads?: boolean;
+}
+
+/** Goals, where it stands, links and milestones in one Section; one line with one button while all are empty. */
+export function Plan({ spaceId, content, catalogSpace, description, onDescription, onOpen, leads = false }: PlanProps) {
+  const { profile, goals, milestones } = content;
+  const [start, setStart] = useState<null | "goal" | "where">(null);
+  const p = progress(goals);
+  const empty = goals.length === 0 && !profile?.where_it_stands && milestones.length === 0 && !(profile?.links.length ?? 0);
+  // Nothing written at all: one line and one button; starting shows the goal field, where it stands and the summary.
+  const blank = empty && !start && !(catalogSpace ? profile?.summary : description);
+  return (
+    <Section
+      title="Plan"
+      count={p.total || null}
+      badges={p.total ? <Badge tone={p.done === p.total ? "good" : "neutral"} plain>{p.done} done</Badge> : undefined}
+      defaultOpen={leads}
+      persistKey={`space.home.${spaceId}.plan`}
+      className="home-plan"
+    >
+      {blank ? (
+        <Empty action={<button type="button" className="btn" onClick={() => setStart("goal")}>Start the plan</button>}>No plan yet</Empty>
+      ) : empty && !start ? (
+        <Empty action={<button type="button" className="btn" onClick={() => setStart("goal")}>Add a goal</button>}>No goals yet</Empty>
+      ) : (
+        <div className="home-grid">
+          <Goals spaceId={spaceId} content={content} onOpen={onOpen} adding={start === "goal"} />
+          <div className="home-side">
+            <WhereItStands spaceId={spaceId} profile={profile} editing={start === "where"} />
+            {profile && profile.links.length > 0 && <Links links={profile.links} />}
+          </div>
+        </div>
+      )}
+      {milestones.length > 0 && <Milestones items={milestones} />}
+      {blank ? null : catalogSpace ? <Summary spaceId={spaceId} profile={profile} /> : <Description value={description} onSave={onDescription} />}
+    </Section>
+  );
+}
+
+/** A catalog space's one-line summary (the header's tip): its owner's words, written here. */
+function Summary({ spaceId, profile }: { spaceId: string; profile: SpaceProfile | null }) {
+  const { save } = useProfileSave(spaceId, profile);
+  const summary = profile?.summary ?? "";
+  const [editing, setEditing] = useState(false);
+  if (editing)
+    return (
+      <TextEditor
+        value={summary}
+        label="Summary"
+        placeholder="What this space is for, in a sentence"
+        onCancel={() => setEditing(false)}
+        onSave={(v) => {
+          setEditing(false);
+          if (v !== summary) void save({ summary: v });
+        }}
+      />
+    );
+  return (
+    <button type="button" className="btn ghost home-about" onClick={() => setEditing(true)}>
+      <Pencil size={14} aria-hidden /> {summary ? "Edit the summary" : "Write a summary"}
+    </button>
+  );
+}
+
+/** A user-made space's description (its tab params). */
+function Description({ value, onSave }: { value: string; onSave(v: string): void }) {
+  const [editing, setEditing] = useState(false);
+  if (editing)
+    return (
+      <TextEditor
+        value={value}
+        label="Description"
+        placeholder="What this space is for"
+        onCancel={() => setEditing(false)}
+        onSave={(v) => {
+          onSave(v);
+          setEditing(false);
+        }}
+      />
+    );
+  return (
+    <button type="button" className="btn ghost home-about" onClick={() => setEditing(true)}>
+      <Pencil size={14} aria-hidden /> {value ? "Edit the description" : "Add a description"}
+    </button>
   );
 }

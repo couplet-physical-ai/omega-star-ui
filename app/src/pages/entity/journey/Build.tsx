@@ -1,8 +1,8 @@
-// How it was built (the P3, then its black box, lens panels and sub-assemblies, each with its steps and
-// a time-ordered step bar), who worked on it and for how long, and the measurements with real limits.
+// The Build step: the P3, then its black box, lens panels and sub-assemblies, each with its steps and a
+// time-ordered step bar; who worked on it and for how long; the measurements with real limits.
 
 import { Bot, Check, ChevronRight, Cog, HardHat, Truck, User, X, type LucideIcon } from "lucide-react";
-import { Empty, measureLabel, MoreDetails, personName, Section, Status, statusWord, stepParts } from "../../../ui/human";
+import { measureLabel, MoreDetails, personName, Status, statusWord, stepParts } from "../../../ui/human";
 import { lineSeconds, rootOf, unitsTopDown } from "./model";
 import { measureValue } from "../serial/words";
 import { RecordLink } from "./links";
@@ -16,22 +16,27 @@ const tookText = (s: number | null | undefined) => (s ? took(s) : "—");
 
 // ---------- how it was built ----------
 
-export function BuildSection({ j, open, onOpen }: { j: Journey; open: string; onOpen(serial: string): void }) {
+/** The P3, its black box, lens panels and sub-assemblies, each with its steps; null when no build was recorded. */
+export function BuildBody({ j, open, onOpen }: { j: Journey; open: string; onOpen(serial: string): void }) {
   const units = unitsTopDown(j.units);
   const root = rootOf(j)?.serial_no;
-  const line = lineSeconds(j.steps);
+  if (!units.length || (!j.steps.length && units.length < 2)) return null;
   return (
-    <Section id="jr-build" title="How it was built" action={j.steps.length ? <span className="jr-sum">{j.steps.length} steps{line > 0 ? ` · line time ${took(line)}` : " · no time recorded"}</span> : undefined}>
-      {units.length && (j.steps.length || units.length > 1) ? (
-        <div className="jr-units">
-          {units.map((u) => <UnitRow key={u.serial_id} u={u} j={j} isRoot={u.serial_no === root} open={u.serial_no === root ? open !== "-" : open === u.serial_no} onOpen={onOpen} />)}
-        </div>
-      ) : (
-        <Empty compact title="No build steps recorded yet." />
-      )}
-    </Section>
+    <div className="jr-units">
+      {units.map((u) => <UnitRow key={u.serial_id} u={u} j={j} isRoot={u.serial_no === root} open={u.serial_no === root ? open !== "-" : open === u.serial_no} onOpen={onOpen} />)}
+    </div>
   );
 }
+
+/** "12 steps · 3 h 20 min" for the Build step's header badge. */
+export function buildBadge(j: Journey): string {
+  if (!j.steps.length) return "";
+  const line = lineSeconds(j.steps);
+  return `${j.steps.length} steps${line > 0 ? ` · ${took(line)}` : ""}`;
+}
+
+/** Steps that did not pass, for an attention badge. */
+export const failedSteps = (j: Journey) => j.steps.filter((s) => !isPass(s.result)).length;
 
 function fittedLine(u: JourneyUnit, j: Journey): string {
   if (!u.installed_at || !u.parent_serial_no) return "";
@@ -116,13 +121,14 @@ function StepTable({ steps }: { steps: readonly JourneyStep[] }) {
 const KIND_ICON: Record<string, LucideIcon> = { person: User, technician: HardHat, operator: HardHat, robot: Bot, vehicle: Truck, equipment: Cog };
 const KIND_WORD: Record<string, string> = { person: "Person", technician: "Technician", operator: "Operator", robot: "Robot", vehicle: "Vehicle", equipment: "Equipment" };
 
-export function PeopleSection({ j }: { j: Journey }) {
+export function PeopleBlock({ j }: { j: Journey }) {
   const people = j.people ?? [];
   if (!people.length) return null;
   const max = Math.max(...people.map((p) => p.total_s), 0);
   const unitsOf = (w: JourneyWorker) => w.serials.map((s) => (s === j.serial_no ? "the P3" : subName(s)));
   return (
-    <Section id="jr-people" title="People and time" count={people.length}>
+    <div className="jr-block" id="jr-people">
+      <h3 className="jr-block-h" title="Labour recorded for each step; without it, the time the step took">People <span className="h-count">{people.length}</span></h3>
       <ul className="jr-people">
         {people.map((w) => {
           const agent = /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(w.name);
@@ -140,7 +146,6 @@ export function PeopleSection({ j }: { j: Journey }) {
           );
         })}
       </ul>
-      <p className="jr-foot">Time is the labour recorded for each step; without it, the time the step took.</p>
       <MoreDetails label="Steps by worker">
         <dl className="jr-dl">
           {people.map((w) => (
@@ -151,7 +156,7 @@ export function PeopleSection({ j }: { j: Journey }) {
           ))}
         </dl>
       </MoreDetails>
-    </Section>
+    </div>
   );
 }
 
@@ -181,12 +186,13 @@ const reading = (v: number | string | null | undefined, unit: string | null | un
 const limits = (t: JourneyTest) =>
   t.lower_limit !== null && t.upper_limit !== null ? `${reading(t.lower_limit, null)}–${reading(t.upper_limit, t.unit)}` : t.lower_limit !== null ? `≥ ${reading(t.lower_limit, t.unit)}` : t.upper_limit !== null ? `≤ ${reading(t.upper_limit, t.unit)}` : "—";
 
-export function MeasurementsSection({ j, sim }: { j: Journey; sim: boolean }) {
+export function MeasurementsBlock({ j, sim }: { j: Journey; sim: boolean }) {
   const tests = realTests(j.tests);
   if (!tests.length) return null;
   const source = (s: string) => (s === "sim" ? "Simulation" : sim && s === "rig" ? "Test rig (simulated)" : statusWord("measurement_source", s).label);
   return (
-    <Section id="jr-checks" title="Measurements" count={tests.length}>
+    <div className="jr-block" id="jr-checks">
+      <h3 className="jr-block-h">Measurements <span className="h-count">{tests.length}</span></h3>
       <div className="h-stack-wrap">
         <table className="table h-stack">
           <thead>
@@ -206,6 +212,6 @@ export function MeasurementsSection({ j, sim }: { j: Journey; sim: boolean }) {
           </tbody>
         </table>
       </div>
-    </Section>
+    </div>
   );
 }

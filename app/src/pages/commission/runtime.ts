@@ -3,13 +3,16 @@
 // enrolls, where the scan happens, and who/what is scanning.
 
 import { isDesktop } from "../../omega";
-import { devProxy, request } from "../../omega/connect";
+import { devBrowserReads, devProxy, request } from "../../omega/connect";
 import { isWebDeploy } from "../../omega/platform";
 import { hasOmegastarKey, type Settings } from "../../omega/settings";
 import type { GpsFix, ScanInfo } from "./contract";
 import { ONLINE_WAIT, RELAY_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
 
 export const APP = "omega-star/0.1.0";
+
+/** `npm run dev` in a plain browser: Omegastar reads go through omega/connect's dev read path. */
+export const devReads = devBrowserReads;
 
 export const liveTransport: Transport = { mode: "live", call: request };
 

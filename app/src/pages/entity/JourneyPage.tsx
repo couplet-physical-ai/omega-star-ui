@@ -1,11 +1,8 @@
 // mfg.journey: one P3 from raw parts to operating at the site (params {serial}: number or id). Without a
-// serial it lists every P3 (stage chips with true counts, search, paging); with one, the picker folds to
-// "Change unit" in the header so the journey is the first screen.
+// serial it lists every P3 by life stage; with one, the picker folds to "Change unit" in the header.
 
-import { Link2 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
-import { copyViewLink } from "../../shell/share";
 import { humanTitle, Problem } from "../../ui/human";
 import type { PageProps } from "../types";
 import { isJourney, JourneyView, useJourney } from "./Journey";
@@ -79,7 +76,7 @@ function UnitJourney(props: UnitProps) {
   return <UnitBody key={tries} {...props} retry={() => setTries((n) => n + 1)} />;
 }
 
-function UnitBody({ serial, params, setParams, setTitle, pick, browse, page, retry }: UnitProps & { retry(): void }) {
+function UnitBody({ serial, params, setParams, setTitle, pick, browse, retry }: UnitProps & { retry(): void }) {
   const q = useJourney(serial);
   const j = isJourney(q.data) ? q.data : null;
   // The tab reads like the page: "P3 #0088 · journey", from the same words as the h1.
@@ -87,14 +84,8 @@ function UnitBody({ serial, params, setParams, setTitle, pick, browse, page, ret
   useEffect(() => {
     setTitle(`${title} · journey`);
   }, [title, setTitle]);
-  const actions = (
-    <>
-      <ChangeUnit current={j?.serial_no ?? serial} pick={pick} browse={browse} />
-      <button type="button" className="btn ghost" onClick={() => void copyViewLink({ page })} title="Copy a link to this view">
-        <Link2 aria-hidden /> Copy link
-      </button>
-    </>
-  );
+  // Copy link is the shell's (stage bar, ⌘⇧C); the header keeps Change unit and the next step.
+  const actions = <ChangeUnit current={j?.serial_no ?? serial} pick={pick} browse={browse} />;
   if (!j) {
     if (q.loading || (!q.error && !q.data)) return <GateSkeleton rows={8} />;
     if (q.error?.status === 404) return <NotFound serial={serial} pick={pick} browse={browse} />;

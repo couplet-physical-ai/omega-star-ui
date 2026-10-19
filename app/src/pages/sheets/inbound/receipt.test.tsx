@@ -133,11 +133,13 @@ describe("Lot panel: what happened", () => {
     expect(panel.textContent).toContain("Checked in at Receiving stop 1 by DEXI-5 drone");
     expect(panel.textContent).toContain("Rack slot 1");
     expect(panel.textContent).not.toMatch(/UTC|\(move\)|\(checkin\)|RECV-STOP-1/);
-    const it = within(panel).getByLabelText("InvenTree counterpart");
-    expect(it.querySelector("summary")!.textContent).toContain("Bracket");
+    const it = panel.querySelector<HTMLElement>(".ord-receipt-it")!;
+    expect(it.querySelector(".f-sec-headrow")!.textContent).toContain("Bracket"); // shut, its state in the header
+    fireEvent.click(within(it).getByRole("button", { name: /InvenTree/ }));
     expect(it.textContent).toMatch(/1 in 1 stock item/);
     expect(it.querySelector('a[href="https://inventree.test/part/42/"]')).toBeTruthy();
-    expect(panel.querySelector(".h-more summary")!.textContent).toMatch(/Details/);
+    expect(panel.textContent).not.toContain("RFID tag"); // codes wait under Details
+    fireEvent.click(within(panel).getByRole("button", { name: /^Details/ }));
     expect(panel.textContent).toContain("RFID tag");
   });
 
@@ -145,7 +147,7 @@ describe("Lot panel: what happened", () => {
     fake.onQuery = (path) =>
       path === "/receipts/l3" ? receipt(linked) : path === "/audit" ? { items: [audit("a1", "2026-10-16T14:00:00Z", "lot.created", {})], next_cursor: null } : { items: [], next_cursor: null };
     const panel = await openLot("l3", "LOT-B1");
-    const more = await within(panel).findByRole("button", { name: "Show all 4 steps" });
+    const more = await within(panel).findByRole("button", { name: "Show all 4" });
     expect(panel.querySelectorAll(".ord-history > li")).toHaveLength(3);
     fireEvent.click(more);
     expect(panel.querySelectorAll(".ord-history > li")).toHaveLength(4);
@@ -158,8 +160,8 @@ describe("Lot panel: what happened", () => {
     fake.onQuery = (path) => (path === "/receipts/l3" ? consumed(receipt(linked), [tess]) : { items: [], next_cursor: null });
     const p = props({ stage: "all", sel: "l3" });
     const panel = await openLot("l3", "LOT-B1", p);
-    await waitFor(() => expect(panel.querySelector(".ord-lede")!.textContent).toContain("used in TESS sub-assembly for P3 #0007"));
-    fireEvent.click(within(panel.querySelector(".ord-lede") as HTMLElement).getByRole("button", { name: "TESS sub-assembly for P3 #0007" }));
+    await waitFor(() => expect(within(panel).getByLabelText("Now").textContent).toContain("used in TESS sub-assembly for P3 #0007"));
+    fireEvent.click(within(within(panel).getByLabelText("Now")).getByRole("button", { name: "TESS sub-assembly for P3 #0007" }));
     expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: "u7" } });
     expect(panel.textContent).not.toContain("Not on hand anywhere");
   });
@@ -177,7 +179,9 @@ describe("Lot panel: what happened", () => {
   it("says why InvenTree is missing, and fetches no receipt for a lot not yet here", async () => {
     fake.onQuery = (path) => (path === "/receipts/l3" ? receipt({ state: "not_configured", message: null, link: null, part: null, batch_items: [] }) : { items: [], next_cursor: null });
     const panel = await openLot("l3", "LOT-B1");
-    await waitFor(() => expect(within(panel).getByLabelText("InvenTree counterpart").textContent).toContain("InvenTree isn't connected to Omega Star."));
+    await waitFor(() => expect(panel.querySelector(".ord-receipt-it .f-sec-headrow")!.textContent).toContain("Not connected"));
+    fireEvent.click(within(panel.querySelector<HTMLElement>(".ord-receipt-it")!).getByRole("button", { name: /InvenTree/ }));
+    expect(panel.querySelector(".ord-receipt-it")!.textContent).toContain("InvenTree isn't connected to Omega Star.");
     cleanup();
     await openLot("l1", "LOT-A1");
     expect(fake.calls.some((c) => c.path === "/receipts/l1")).toBe(false);

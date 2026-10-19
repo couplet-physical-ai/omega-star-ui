@@ -17,22 +17,7 @@
         "id": "manufacturing"
       },
       "expect": {
-        "activeSpace": "rnd"
-      }
-    },
-    {
-      "op": "space_delete",
-      "args": {
-        "id": "rnd"
-      },
-      "expect": {
         "activeSpace": "deployment"
-      }
-    },
-    {
-      "op": "space_select",
-      "args": {
-        "id": "operations"
       }
     },
     {
@@ -45,9 +30,24 @@
       }
     },
     {
+      "op": "space_select",
+      "args": {
+        "id": "rnd"
+      }
+    },
+    {
       "op": "space_delete",
       "args": {
         "id": "operations"
+      },
+      "expect": {
+        "activeSpace": "rnd"
+      }
+    },
+    {
+      "op": "space_delete",
+      "args": {
+        "id": "rnd"
       },
       "expect": {
         "activeSpace": "dodo",
@@ -86,13 +86,13 @@
             "id": "manufacturing"
           },
           {
-            "id": "rnd"
-          },
-          {
             "id": "deployment"
           },
           {
             "id": "operations"
+          },
+          {
+            "id": "rnd"
           },
           {
             "id": "dodo"

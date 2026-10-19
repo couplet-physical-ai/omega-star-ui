@@ -1,358 +1,190 @@
-// A space's Overview, top to bottom: where it sits in the lifecycle, what the space is for, then its
-// live dashboard (is it real data, four numbers, what needs you, its own work, what changed, what's
-// due), its plan (goals, where it stands, milestones; one line when all empty), and its pages and apps
-// in a few words each. R&D leads with its plan (it has no live data of its own yet); Simulations puts
-// its robots and sim computers right under the numbers.
+// space.home: each space's Dashboard (DESIGN.md §3a, §4). Click a space and know four things: this is
+// its dashboard (the header), how the process is going (the stage strip and ≤4 KPIs), what needs
+// someone (Needs attention) and where to go deeper (its pages, then other Exowatt apps, opened outside).
+// The space's plan (goals, where it stands, milestones) sits collapsed at the foot; R&D, with no live
+// data of its own, leads with it.
 
-import { useMemo, useState } from "react";
-import { ArrowRight, Bot, Gauge, Pencil } from "lucide-react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { catalog, omega } from "../../omega";
-import type { CatalogApp, CatalogPage } from "../../omega/types";
-import { asset } from "../../omega/platform";
+import type { CatalogSpace, PageRef } from "../../omega/types";
+import { isHiddenKind } from "../../omega/platform";
 import { Icon } from "../../shell/Icon";
+import { isGlobalKind, isNavKind, openNav, spaceNavItems } from "../../shell/nav";
+import { clock, openAccountSettings } from "../../shell/osFormat";
 import { blurbOf } from "../../shell/pageMeta";
-import { SiteIcon } from "../../shell/Favicon";
-import { siteKey } from "../../shell/favicons";
+import { Badge, Columns, DeeperLinks, Empty, FlowPage, GroupedList, OtherApps, PageHeader, Panel, type DeeperLink, type OtherApp } from "../../ui/flow";
 import type { PageProps } from "../types";
-import { SpaceDashboard } from "./SpaceDashboard";
-import { appsFor, catalogSpace, lifecycles, otherApps, otherPages, pagesFor, personName, progress, spacePurpose } from "./home";
-import {
-  Goals, Links, Machines, Milestones, TextEditor, WhereItStands, useNow, useProfileSave, useSpaceContent, type SpaceContent,
-} from "./SpaceContent";
-import { appWhere, pageBlurb } from "./words";
+import { activityParams } from "../changewatch/area";
+import { dashKind, machineGroups, type Dash, type Target } from "./dash";
+import { catalogSpace, personName, spacePurpose } from "./home";
+import { Plan, useSpaceContent } from "./SpaceContent";
+import { DashBadgeView, DashTop, NeedsAttention, toGroups, useNow, useSpaceDash } from "./SpaceDashboard";
 import "./SpaceHome.css";
 
-export default function SpaceHome({ space, tab, setParams, open }: PageProps) {
+/** ≤ 4 words under each Go-deeper link. */
+const BLURB: Record<string, string> = {
+  "inventory.sheet": "Stock on hand",
+  "procurement.inbound": "Arriving and received",
+  "procurement.orders": "Orders and their status",
+  "mfg.sheet": "Every build, by stage",
+  "build-check": "Inspections and results",
+  "mfg.journey": "One unit, end to end",
+  "cad.viewer": "Open and measure models",
+  "deploy.transit": "Units on the road",
+  "deploy.commission": "Scan a unit onto site",
+  "deploy.sites": "Sites and their units",
+  "deploy.connections": "Cables and materials",
+  "deploy.timeline": "Installs and go-lives",
+  "ops.board": "Faults, NCRs, planned work",
+  "emu.global": "Every site in 3D",
+  "emu.twin": "One site in 3D",
+  "orb.studio": "The world graph",
+  "exodyne.scenes": "Recorded sim scenes",
+  canvas: "Notes and sketches",
+  changewatch: "Every change, live",
+};
+
+/** Go-deeper links that aren't a nav page of their own: a view of one, or a page opened from here. */
+const EXTRA: Record<string, { after: string; links: { key: string; label: string; to: PageRef }[] }> = {
+  manufacturing: {
+    after: "mfg.sheet",
+    links: [
+      { key: "build-check", label: "Build check", to: { kind: "mfg.sheet", params: { live: "bom" } } },
+      { key: "mfg.journey", label: "P3 journey", to: { kind: "mfg.journey" } },
+    ],
+  },
+};
+const MAX_DEEPER = 6;
+
+/** A nav page in its own tab (selected if open; a stage filter lands on that tab), like the sidebar. */
+const goNav = async (spaceId: string, kind: string, params?: Record<string, string>) => openNav(await omega.session(), omega.call, kind, spaceId, params);
+
+export default function SpaceHome({ space, tab, setParams, setTitle, open }: PageProps) {
   const cs = catalogSpace(catalog, space.id);
-  const isDodo = space.id === "dodo";
-  const isRnd = space.id === "rnd";
+  const kind = dashKind(space);
   const content = useSpaceContent(space.id);
-  const { gate, machines } = content;
-  const live = gate.show;
+  const { gate } = content;
+  const { dash, pending } = useSpaceDash(space, kind, gate.show);
   const now = useNow();
-  const hideSim = tab.page.params?.sim === "hide";
 
-  const pages = useMemo(() => pagesFor(catalog, space.id), [space.id]);
-  const apps = useMemo(() => appsFor(catalog, space.id), [space.id]);
-  const morePages = useMemo(() => otherPages(catalog, space.id), [space.id]);
-  const moreApps = useMemo(() => otherApps(catalog, space.id), [space.id]);
-  const [allPages, setAllPages] = useState(false);
-  const [allApps, setAllApps] = useState(false);
+  useEffect(() => setTitle("Dashboard"), [setTitle]);
 
-  const openPage = (p: CatalogPage) => open({ kind: p.kind });
-  const openApp = (a: CatalogApp) => open(a.page ? { kind: a.page } : { kind: "app", params: { app: a.id, url: a.url } });
-  const onOpen = (kind: string, params?: Record<string, string>) => open(params ? { kind, params } : { kind });
-
-  const plan = live && <Plan spaceId={space.id} content={content} onOpen={onOpen} />;
-  const machinesBlock = live && <Machines machines={machines} now={now} />;
-
-  return (
-    <div className="page home" data-color={space.color}>
-      <div className="page-pad home-pad">
-        <LifecycleRail current={space.id} onGlance={() => open({ kind: "exodyne.glance" })} />
-
-        <header className="home-hero">
-          <div className="home-badge" aria-hidden>
-            <Icon name={space.icon} size={28} />
-          </div>
-          <div className="home-hero-text">
-            {cs ? (
-              <Summary spaceId={space.id} name={space.name} purpose={spacePurpose(cs)} content={content} />
-            ) : (
-              <Description name={space.name} value={tab.page.params?.description ?? ""} onSave={(description) => setParams({ description })} />
-            )}
-            <HeroMeta content={content} />
-          </div>
-        </header>
-
-        {isRnd && plan}
-
-        <SpaceDashboard
-          space={space}
-          open={open}
-          hideSim={hideSim}
-          onHideSim={(hide) => setParams({ sim: hide ? "hide" : "" })}
-          belowTiles={isDodo ? machinesBlock : undefined}
-        />
-
-        {/* Elsewhere machines show only if some report to the space. */}
-        {!isDodo && live && machines.length > 0 && machinesBlock}
-
-        {!isRnd && plan}
-
-        <section className="home-section">
-          <div className="home-section-head">
-            <h2 className="home-h">Pages</h2>
-          </div>
-          <div className="grid-cards home-tiles">
-            {pages.map((pg) => (
-              <PageTile key={pg.kind} page={pg} onOpen={() => openPage(pg)} />
-            ))}
-          </div>
-          {morePages.length > 0 && (
-            <div className="home-more">
-              <button className="btn ghost" aria-expanded={allPages} onClick={() => setAllPages((v) => !v)}>
-                {allPages ? "Fewer pages" : `${morePages.length} more pages`}
-              </button>
-              {allPages && (
-                <ul className="home-more-list">
-                  {morePages.map((pg) => (
-                    <li key={pg.kind}>
-                      <button className="home-more-item" onClick={() => openPage(pg)} title={pg.description}>
-                        <Icon name={pg.icon} size={14} />
-                        <span className="home-more-title">{pg.title}</span>
-                        <span className="muted">{pageBlurb(pg)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </section>
-
-        {(apps.length > 0 || moreApps.length > 0) && (
-          <section className="home-section">
-            <div className="home-section-head">
-              <h2 className="home-h">Apps</h2>
-            </div>
-            {/* The sidebar's bookmarks are this space's apps; "none suggested" would contradict them (R1 #34). */}
-            {apps.length === 0 && !allApps && !space.bookmarks?.length && <p className="muted home-none">No apps suggested for this space yet.</p>}
-            {apps.length > 0 && (
-              <div className="grid-cards home-tiles">
-                {apps.map((a) => (
-                  <AppTile key={a.id} app={a} onOpen={() => openApp(a)} />
-                ))}
-              </div>
-            )}
-            {moreApps.length > 0 && (
-              <div className="home-more">
-                <button className="btn ghost" aria-expanded={allApps} onClick={() => setAllApps((v) => !v)}>
-                  {allApps ? "Fewer apps" : apps.length ? `${moreApps.length} more apps` : `Show apps (${moreApps.length})`}
-                </button>
-                {allApps && (
-                  <ul className="home-more-list">
-                    {moreApps.map((a) => (
-                      <li key={a.id}>
-                        <button className="home-more-item" onClick={() => openApp(a)} title={a.page ? a.description : `${a.description} · ${a.url}`}>
-                          <AppIcon app={a} size={14} />
-                          <span className="home-more-title">{a.title}</span>
-                          <span className="muted">{a.page ? "Omega Star" : appWhere(a.url)}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </section>
-        )}
-      </div>
-    </div>
+  // Nav pages (and Activity) reuse their tab; records and other pages open as a trail from here.
+  const go = useMemo(
+    () => (to: Target) => {
+      if (isNavKind(space.id, to.kind) || isGlobalKind(to.kind)) void goNav(space.id, to.kind, to.params).catch(() => {});
+      else open(to);
+    },
+    [space.id, open],
   );
-}
 
-// ---------- tiles ----------
-
-function PageTile({ page: pg, onOpen }: { page: CatalogPage; onOpen(): void }) {
-  return (
-    <button className="card home-tile" onClick={onOpen} title={pg.description}>
-      <span className="home-tile-icon">
-        <Icon name={pg.icon} size={18} />
-      </span>
-      <span className="home-tile-title">{pg.title}</span>
-      <span className="home-tile-desc muted">{pageBlurb(pg)}</span>
-      <ArrowRight size={15} className="home-tile-go" aria-hidden />
-    </button>
-  );
-}
-
-function AppIcon({ app: a, size }: { app: CatalogApp; size: number }) {
-  return !a.page && siteKey(a.url) ? <SiteIcon url={a.url} label={a.title} size={size} className="home-tile-site" /> : <Icon name={a.icon} size={size} />;
-}
-
-function AppTile({ app: a, onOpen }: { app: CatalogApp; onOpen(): void }) {
-  return (
-    <button className="card home-tile" onClick={onOpen} title={a.page ? a.description : `${a.description}\n${a.url}`}>
-      <span className="home-tile-icon">
-        <AppIcon app={a} size={18} />
-      </span>
-      <span className="home-tile-title">{a.title}</span>
-      {blurbOf(a) && <span className="home-tile-desc muted">{blurbOf(a)}</span>}
-      <span className="home-tile-host">{a.page ? "Omega Star" : appWhere(a.url)}</span>
-      <ArrowRight size={15} className="home-tile-go" aria-hidden />
-    </button>
-  );
-}
-
-// ---------- the plan: goals, where it stands, links, milestones ----------
-
-/** Goals, where it stands and milestones; one line with two buttons while all of them are empty. */
-function Plan({ spaceId, content, onOpen }: { spaceId: string; content: SpaceContent; onOpen(kind: string, params?: Record<string, string>): void }) {
-  const { profile, goals, milestones } = content;
-  const [start, setStart] = useState<null | "goal" | "where">(null);
-  const empty = goals.length === 0 && !profile?.where_it_stands && milestones.length === 0 && !(profile?.links.length ?? 0);
-  if (empty && !start)
-    return (
-      <p className="home-plan-empty muted">
-        No goals or status yet ·{" "}
-        <button type="button" className="home-inline-btn" onClick={() => setStart("goal")}>
-          Add a goal
-        </button>{" "}
-        ·{" "}
-        <button type="button" className="home-inline-btn" onClick={() => setStart("where")}>
-          Write where it stands
-        </button>
-      </p>
-    );
-  return (
-    <>
-      <div className="home-grid">
-        <Goals spaceId={spaceId} content={content} onOpen={onOpen} adding={start === "goal"} />
-        <div className="home-side">
-          <WhereItStands spaceId={spaceId} profile={profile} editing={start === "where"} />
-          {profile && profile.links.length > 0 && <Links links={profile.links} />}
-        </div>
-      </div>
-      {milestones.length > 0 && <Milestones items={milestones} />}
-    </>
-  );
-}
-
-// ---------- the hero: title and lede ----------
-
-/** A catalog space's lede: its owner's summary from Omegastar, else the catalog's one-line purpose. */
-function Summary({ spaceId, name, purpose, content }: { spaceId: string; name: string; purpose: string; content: SpaceContent }) {
-  const { save } = useProfileSave(spaceId, content.profile);
-  const summary = content.profile?.summary ?? "";
-  const [editing, setEditing] = useState(false);
-  const canEdit = content.gate.show;
-  return (
-    <>
-      <div className="home-title">
-        <h1>{name}</h1>
-        {canEdit && !editing && (
-          <button className="btn ghost icon home-title-edit" title="Edit the summary" aria-label="Edit the summary" onClick={() => setEditing(true)}>
-            <Pencil />
-          </button>
-        )}
-      </div>
-      {editing ? (
-        <TextEditor
-          value={summary || purpose}
-          label="Summary"
-          placeholder="What this space is for, in a sentence"
-          onCancel={() => setEditing(false)}
-          onSave={(v) => {
-            setEditing(false);
-            if (v !== summary) void save({ summary: v });
-          }}
-        />
-      ) : (
-        (summary || purpose) && <p className="home-summary">{summary || purpose}</p>
-      )}
-    </>
-  );
-}
-
-/** A user-made space's description (its tab params), behind the pencil until written. */
-function Description({ name, value, onSave }: { name: string; value: string; onSave(v: string): void }) {
-  const [editing, setEditing] = useState(false);
-  return (
-    <>
-      <div className="home-title">
-        <h1>{name}</h1>
-        {!editing && (
-          <button
-            className="btn ghost icon home-title-edit"
-            title={value ? "Edit the description" : "Add a description"}
-            aria-label={value ? "Edit the description" : "Add a description"}
-            onClick={() => setEditing(true)}
-          >
-            <Pencil />
-          </button>
-        )}
-      </div>
-      {editing ? (
-        <TextEditor
-          value={value}
-          label="Description"
-          placeholder="What this space is for"
-          onCancel={() => setEditing(false)}
-          onSave={(v) => {
-            onSave(v);
-            setEditing(false);
-          }}
-        />
-      ) : (
-        value && (
-          <p className="home-summary" onDoubleClick={() => setEditing(true)}>
-            {value}
-          </p>
-        )
-      )}
-    </>
-  );
-}
-
-function HeroMeta({ content }: { content: SpaceContent }) {
+  const summary = content.profile?.summary || spacePurpose(cs) || (!cs ? tab.page.params?.description ?? "" : "");
   const owner = personName(content.people, content.profile?.owner_person_id ?? null);
-  const p = progress(content.goals);
-  if (!owner && p.total === 0) return null;
+  const tip = [summary, owner && `Owner: ${owner}.`].filter(Boolean).join(" ");
+
+  const machines = kind === "sims" && gate.show ? <Machines id={`machines-${space.id}`} groups={machineGroups(content.machines, now)} go={go} /> : null;
+  const plan = gate.show && (
+    <Plan
+      spaceId={space.id}
+      content={content}
+      catalogSpace={!!cs}
+      description={tab.page.params?.description ?? ""}
+      onDescription={(description) => setParams({ description })}
+      onOpen={(k, params) => go(params ? { kind: k, params } : { kind: k })}
+      leads={kind === "rnd"}
+    />
+  );
+
+  let main: ReactNode;
+  if (gate.state === "signed-out")
+    main = (
+      <Empty action={<button type="button" className="btn" onClick={openAccountSettings}>Sign in</button>}>
+        Sign in to see how {space.name} is doing
+      </Empty>
+    );
+  else if (kind === "rnd") main = plan;
+  else if (!dash) main = <div className="dash-sk os-sk" aria-busy="true" aria-label="Loading" />;
+  else
+    main = (
+      <>
+        <NeedsAttention dash={dash} go={go} spaceId={space.id} />
+        {machines}
+      </>
+    );
+
   return (
-    <div className="home-meta">
-      {owner && <span className="pill">Owner · {owner}</span>}
-      {p.total > 0 && (
-        <span className={`pill${p.done === p.total ? " ok" : ""}`}>
-          {p.done} of {p.total} goals done
-        </span>
-      )}
+    <div className="dash-host" data-color={space.color}>
+      <FlowPage className="dash">
+        <PageHeader
+          title={space.name}
+          icon={<Icon name={space.icon} size={18} />}
+          sim={dash?.sim}
+          badges={gate.state === "offline" ? <Badge tone="warn" tip={`Showing what was synced at ${clock(gate.status.lastSyncAt)}.`}>Offline</Badge> : undefined}
+          tip={tip || undefined}
+        />
+        {dash && kind !== "rnd" ? (
+          <DashTop dash={dash} pending={pending} go={go} onStage={() => document.getElementById(`machines-${space.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" })} />
+        ) : gate.state !== "signed-out" && kind !== "rnd" ? (
+          <div className="dash-sk-top os-sk" aria-hidden />
+        ) : null}
+        <Columns
+          main={main}
+          side={
+            <Panel title="Go deeper">
+              <DeeperLinks links={deeperLinks(space.id, dash, go)} />
+            </Panel>
+          }
+        />
+        {kind !== "rnd" && plan}
+        <OtherApps apps={outsideApps(cs, space.id)} />
+      </FlowPage>
     </div>
   );
 }
 
-// ---------- the lifecycle rail ----------
-
-/** Procure › Build › Deploy › Operate, then R&D and Simulations; and where every unit is, on At a glance. */
-function LifecycleRail({ current, onGlance }: { current: string; onGlance(): void }) {
-  const steps = lifecycles(catalog);
-  const others = catalog.spaces.filter((s) => !s.lifecycle);
-  const go = (id: string) => void omega.call("space_select", { id }).catch(() => {});
+/** Simulations: its sim computers and robots, each with its last heartbeat. */
+function Machines({ id, groups, go }: { id: string; groups: ReturnType<typeof machineGroups>; go(to: Target): void }) {
+  const total = groups.reduce((n, g) => n + g.count, 0);
   return (
-    <nav className="home-rail" aria-label="Lifecycle">
-      <ol>
-        {steps.map((s, i) => (
-          <li key={s.id} className={s.id === current ? "on" : undefined} data-color={s.color}>
-            {i > 0 && <span className="home-rail-line" aria-hidden />}
-            <button onClick={() => go(s.id)} aria-current={s.id === current ? "page" : undefined} title={s.name}>
-              <span className="home-rail-icon" aria-hidden>
-                <Icon name={s.icon} size={13} />
-              </span>
-              <span className="home-rail-name">{s.short}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      {others.map((s) => (
-        <button
-          key={s.id}
-          className={`home-rail-dodo${current === s.id ? " on" : ""}`}
-          data-color={s.color}
-          data-space={s.id}
-          onClick={() => go(s.id)}
-          aria-current={current === s.id ? "page" : undefined}
-          title={s.name}
-        >
-          {s.id === "dodo" ? <Bot size={14} aria-hidden /> : <Icon name={s.icon} size={14} />} {s.short}
-        </button>
-      ))}
-      <button className="btn ghost home-rail-glance" onClick={onGlance} title="At a glance: every P3 unit by lifecycle stage">
-        <Gauge size={14} aria-hidden /> Where every unit is <ArrowRight size={13} aria-hidden />
-      </button>
-      <span className="home-brand" aria-hidden>
-        <img className="home-brand-light" src={asset("/brand/exowatt-color.png")} alt="" />
-        <img className="home-brand-dark" src={asset("/brand/exowatt-white.png")} alt="" />
-      </span>
-    </nav>
+    <Panel title="Machines" count={total || null} id={id} className="dash-machines">
+      {total ? <GroupedList groups={toGroups(groups, go)} label="Machines" /> : <Empty>No robots or sim computers report here yet</Empty>}
+    </Panel>
   );
 }
+
+/** The space's pages (sidebar order, Dashboard left out), each with one count or badge, then Activity. */
+export function deeperLinks(spaceId: string, dash: Dash | null, go: (to: Target) => void): DeeperLink[] {
+  const counts = dash?.deeper ?? {};
+  const link = (key: string, label: string, to: Target): DeeperLink => {
+    const c = counts[key];
+    return {
+      key,
+      label,
+      blurb: BLURB[key],
+      // A zero says nothing a link needs to: only counts of something.
+      count: c?.badge ? null : c?.count || null,
+      badge: c?.badge ? <DashBadgeView b={c.badge} /> : undefined,
+      onOpen: () => go(to),
+    };
+  };
+  const out: DeeperLink[] = [];
+  const extra = EXTRA[spaceId];
+  for (const item of spaceNavItems(spaceId)) {
+    if (item.kind === "space.home" || isHiddenKind(item.kind)) continue;
+    out.push(link(item.kind, item.label, { kind: item.kind }));
+    if (extra?.after === item.kind) for (const e of extra.links) if (!isHiddenKind(e.to.kind)) out.push(link(e.key, e.label, e.to));
+  }
+  // Activity on this space's changes (its strip stage), other filters cleared; a space with no area of its own gets all.
+  const params = activityParams(spaceId);
+  const activity = { ...link("changewatch", "Activity", { kind: "changewatch", params }), ...(params.stage ? { blurb: "Changes here, live" } : {}) };
+  return [...out.slice(0, MAX_DEEPER - 1), activity];
+}
+
+/** Other Exowatt apps for this space, opened outside; the ones built into Omega Star are its own pages. */
+export function outsideApps(cs: CatalogSpace | undefined, spaceId: string): OtherApp[] {
+  if (!cs) return [];
+  return catalog.apps
+    .filter((a) => a.spaces.includes(spaceId) && !a.page && !/omegastar\.exowatt\.com/i.test(a.url))
+    .map((a) => ({ id: a.id, title: a.title, url: a.url, blurb: blurbOf(a) || undefined }));
+}
+

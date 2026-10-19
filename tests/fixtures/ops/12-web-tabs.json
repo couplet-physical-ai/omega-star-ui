@@ -4,8 +4,9 @@
   "expectInitial": {
     "spaces": {
       "rnd": {
-        "pinned": [
-          "@rnd.pinned.0"
+        "pinned": [],
+        "tabs": [
+          "@rnd.tabs.0"
         ]
       }
     }
@@ -81,6 +82,7 @@
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$0",
               "$2"
             ]

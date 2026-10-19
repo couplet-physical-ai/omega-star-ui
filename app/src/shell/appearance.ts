@@ -56,7 +56,8 @@ function normalize(a: Appearance): Appearance {
     glassTint: int(a.glassTint, 0, 100, D.glassTint),
     textSize: a.textSize === "small" || a.textSize === "large" ? a.textSize : "default",
     corners: a.corners === "square" || a.corners === "round" ? a.corners : "default",
-    chrome: a.chrome === "space" ? "space" : "galactic",
+    // Opt-in only: an earlier build's "galactic" (then the default) reads as the calm default.
+    chrome: a.chrome === "galaxy" ? "galaxy" : "space",
     accent: a.accent === "orange" ? "orange" : "red",
   };
 }

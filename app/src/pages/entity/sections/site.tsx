@@ -2,15 +2,19 @@
 // unit, open faults and quality reports, its documents by kind, its wiring in one line, and where it is.
 
 import { useMemo, useState } from "react";
-import { mirror, useQuery, type Commissioning, type Fault, type FunctionalLocation, type InstalledAsset, type Ncr, type Page, type Site } from "../../../omega/data";
-import { count, isSimulated, scenarioOf, Status, statusWord, When, type Fact } from "../../../ui/human";
+import { mirror, useQuery, type Commissioning, type EmsLink, type Fault, type FunctionalLocation, type InstalledAsset, type Ncr, type Page, type Site } from "../../../omega/data";
+import { fleetFacts, unitsBySite, type FleetRows } from "../../../omega/fleet";
+import { Badge, Group, Groups, Row, StatusBadge } from "../../../ui/flow";
+import { count, isSimulated, scenarioOf, Status, When, type Fact } from "../../../ui/human";
 import type { RawConnection } from "../../wiring/data";
+import { NowLine } from "../frame/Now";
 import { EntityChip, RefTable, Section, useEntityNav, type Col } from "../parts";
 import { SiteDocuments } from "../records/documents";
+import { siteLag, siteLife, siteNowText, type SiteProgress } from "../records/life";
 import { inChangeWatch, inWiring } from "../records/links";
-import { OpenIn, Tiles } from "../records/parts";
-import { UnitChip } from "../records/units";
-import { comparePositions, isSitePrep, nbspPosition, noSimTail, positionWords, shortDay, siteLede, siteTitle, type SiteCounts } from "../records/text";
+import { unitWords } from "../serial/words";
+import { useEntity } from "../useEntity";
+import { comparePositions, isSitePrep, noSimTail, positionWords, shortDay, siteLede, siteTitle, type SiteCounts } from "../records/text";
 import { by, statusSummary, useRelated } from "./common";
 import type { TypeModule } from "./types";
 
@@ -34,6 +38,26 @@ export function countsOf(row: Site, rows: { fls: readonly FunctionalLocation[]; 
 
 const mirrorCounts = (r: Site) =>
   countsOf(r, { fls: ofSite<FunctionalLocation>("functional_locations", r.id), assets: ofSite<InstalledAsset>("installed_assets", r.id), cx: ofSite<Commissioning>("commissionings", r.id), faults: ofSite<Fault>("faults", r.id) });
+
+/** Units in and commissioned, with the first of each (the site's lifetime dates). */
+export function siteProgress(row: Site, assets: readonly InstalledAsset[], cx: readonly Commissioning[], links: readonly EmsLink[] = emsLinksOf(assets)): SiteProgress {
+  const c = countsOf(row, { fls: [], assets, cx, faults: [] });
+  const first = (xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x).sort()[0] ?? null;
+  // Online / not online yet by the fleet's rule, so the record's stage is the one Sites and the Dashboard show.
+  const u = unitsBySite(fleetFacts({ installs: assets, commissionings: cx, emsLinks: links } as unknown as FleetRows)).get(row.id);
+  return {
+    installed: c.installed, commissioned: c.commissioned, online: u?.online ?? 0, notOnlineYet: u?.notOnlineYet ?? 0,
+    firstInstall: first(assets.map((a) => a.valid_from)), firstCommissioned: first(cx.filter((x) => x.status === "complete").map((x) => x.completed_at)),
+  };
+}
+
+/** The EMS links of the units installed here (the fleet needs them to say online). */
+function emsLinksOf(assets: readonly InstalledAsset[]): EmsLink[] {
+  const ids = new Set(assets.map((a) => a.serial_id));
+  return (mirror.rows("ems_links") as unknown as EmsLink[]).filter((l) => ids.has(l.serial_id));
+}
+
+const mirrorProgress = (r: Site) => siteProgress(r, ofSite<InstalledAsset>("installed_assets", r.id), ofSite<Commissioning>("commissionings", r.id));
 
 const faultNoun = (c: SiteCounts) => (c.simulated && isSitePrep(c.scenario) ? "finding" : "fault");
 
@@ -77,50 +101,78 @@ export function unitRows(assets: readonly InstalledAsset[], cx: readonly Commiss
   return rows.sort((a, b) => comparePositions(a.posCode, b.posCode));
 }
 
-const checks = (c: Commissioning) => {
-  const list = c.checklist ?? [];
-  return list.length ? `${list.filter((x) => x.status === "pass").length}/${list.length} checks` : "";
+/** "Passed Oct 15" / "Failed" / "Checking" for a unit's latest run, as one plain badge. */
+function RunBadge({ c }: { c: Commissioning | null }) {
+  if (!c) return <Badge plain>Not started</Badge>;
+  return <StatusBadge entity="commissioning" value={c.status} plain />;
+}
+
+/** "Block 00 · Row 0" (the unit's row on the plan), else "Not placed". */
+export const rowOf = (posCode: string) => {
+  const w = posCode ? positionWords(posCode) : "";
+  const parts = w.split(" · ");
+  return parts.length > 2 ? parts.slice(0, -1).join(" · ") : w || "Not placed";
 };
 
-function CommissionedCell({ r }: { r: UnitRow }) {
-  const c = r.latest;
-  if (!c) return <span className="rec-muted">Not started</span>;
-  const label = `${statusWord("commissioning", c.status).label}${c.completed_at ? ` ${shortDay(c.completed_at)}` : ""}`;
+/**
+ * One unit a line: its name, its run's badge (none when every unit says the same: the header's badge says it),
+ * when; the position and earlier runs on hover. The line opens the run (else the unit): no chip inside it.
+ */
+function UnitLine({ r, sim, same }: { r: UnitRow; sim: boolean; same: boolean }) {
+  const nav = useEntityNav();
+  const slot = r.posCode ? positionWords(r.posCode) : "";
+  const fact = r.removed ? `Removed ${shortDay(r.removed)}` : r.latest?.completed_at ? shortDay(r.latest.completed_at) : r.installed ? `In ${shortDay(r.installed)}${sim && Date.parse(r.installed) > Date.now() ? " (sim)" : ""}` : undefined;
   return (
-    <>
-      <EntityChip type="commissioning" id={c.id} label={label} title={`Open commissioning · ${checks(c)}`} />
-      {checks(c) && <span className="rec-runs">{checks(c)}</span>}
-      {r.earlier > 0 && <span className="rec-runs">+{count(r.earlier, "earlier run")}</span>}
-    </>
+    <Row
+      title={<UnitName id={r.serialId} />}
+      badge={same ? undefined : <RunBadge c={r.latest} />} fact={fact} hint={[slot, r.posCode, r.earlier ? `${count(r.earlier, "earlier run")}` : ""].filter(Boolean).join(" · ") || undefined}
+      onOpen={() => nav.open(r.latest ? "commissioning" : "serial", r.latest?.id ?? r.serialId)}
+    />
   );
 }
 
-/** "Dec 7, 2026 (simulated date)" for a sim install dated ahead of now; "" for none. */
-const installedWords = (at: string | null, sim: boolean) => (at ? `${shortDay(at)}${sim && Date.parse(at) > Date.now() ? " (simulated date)" : ""}` : "");
-
-const unitCols = (sim: boolean): Col<UnitRow>[] => [
-  { label: "Position", cell: (r) => (r.posCode ? <span className="rec-pos" title={r.posCode}>{nbspPosition(positionWords(r.posCode))}</span> : <span className="rec-muted">Not placed</span>) },
-  { label: "Unit", cell: (r) => (r.removed ? <><UnitChip id={r.serialId} /><span className="rec-runs">Removed {shortDay(r.removed)}</span></> : <UnitChip id={r.serialId} />) },
-  { label: "Installed", cell: (r) => (r.installed ? <When ts={r.installed} sim={sim} future={sim ? undefined : "warn"} /> : null), same: (r) => installedWords(r.installed, sim) },
-  { label: "Commissioning", cell: (r) => <CommissionedCell r={r} /> },
-];
+function UnitName({ id }: { id: string }) {
+  const no = useEntity<{ serial_no?: string }>("serial", id).row?.serial_no;
+  return <span className="rec-unit-name">{unitWords(no) || no || "Unit"}</span>;
+}
 
 function SiteUnits({ row, assets, cx }: { row: Site; assets: readonly InstalledAsset[]; cx: readonly Commissioning[] }) {
   const [showRemoved, setShowRemoved] = useState(false);
   const all = useMemo(() => unitRows(assets, cx), [assets, cx]);
   const removed = all.filter((r) => r.removed);
   const rows = showRemoved ? all : all.filter((r) => !r.removed);
-  const cols = useMemo(() => unitCols(isSimulated(row)), [row]);
+  const groups = useMemo(() => {
+    const by = new Map<string, UnitRow[]>();
+    for (const r of rows) by.set(rowOf(r.posCode), [...(by.get(rowOf(r.posCode)) ?? []), r]);
+    return [...by.entries()];
+  }, [rows]);
+  const sim = isSimulated(row);
   if (!all.length) return null;
+  const failed = rows.filter((r) => r.latest?.status === "failed").length;
+  const done = rows.filter((r) => r.latest?.status === "complete").length;
+  // Every unit in the same state: the header's badge says it once, the rows don't each say it again.
+  const same = rows.length > 1 && rows.every((r) => (r.latest?.status ?? "") === (rows[0].latest?.status ?? "") && !r.removed);
   return (
-    <Section title="Units" id="units" count={rows.length} countLabel={`${count(rows.length, "unit")}`}>
-      <div className="rec-units">
-      <RefTable rows={rows} cols={cols} empty="No units here." caption="Units at this site" />
-      </div>
-      {removed.length > 0 && (
-        <button type="button" className="btn ghost rec-toggle" aria-pressed={showRemoved} onClick={() => setShowRemoved((v) => !v)}>
-          {showRemoved ? "Hide removed units" : `Show ${count(removed.length, "removed unit")}`}
+    <Section
+      title="Units" id="units" count={rows.length} countLabel={`${count(rows.length, "unit")}`} defaultOpen={failed > 0}
+      badges={<>{failed > 0 && <Badge plain tone="bad" count={failed}>failed</Badge>}{done > 0 && <Badge plain tone="good" count={done}>commissioned</Badge>}</>}
+      aside={removed.length > 0 ? (
+        <button type="button" className="btn ghost" aria-pressed={showRemoved} onClick={() => setShowRemoved((v) => !v)}>
+          {showRemoved ? "Hide removed" : `Show ${removed.length} removed`}
         </button>
+      ) : undefined}
+    >
+      {groups.length === 1 ? (
+        <div className="rec-rows">{groups[0][1].map((r) => <UnitLine key={r.id} r={r} sim={sim} same={same} />)}</div>
+      ) : (
+        <Groups label="Units by row">
+          {groups.map(([label, rs]) => (
+            <Group key={label} label={label} count={rs.length} attention={rs.some((r) => r.latest?.status === "failed")}
+              mix={[{ label: "failed", tone: "bad", count: rs.filter((r) => r.latest?.status === "failed").length }, { label: "not started", tone: "neutral", count: rs.filter((r) => !r.latest).length }]}>
+              {rs.map((r) => <UnitLine key={r.id} r={r} sim={sim} same={same} />)}
+            </Group>
+          ))}
+        </Groups>
       )}
     </Section>
   );
@@ -155,7 +207,10 @@ function SiteProblems({ faults, ncrs }: { faults: readonly Fault[]; ncrs: readon
   if (!rows.length) return null;
   const open = rows.filter((p) => p.status !== "closed").length;
   return (
-    <Section title="Faults and quality reports" id="faults" count={open} countLabel={`${open} open`} sub={open < rows.length ? `${rows.length - open} closed` : undefined}>
+    <Section
+      title="Faults and quality reports" id="faults" count={rows.length} defaultOpen={open > 0}
+      badges={open ? <Badge plain tone="warn" count={open}>open</Badge> : <Badge plain tone="good">All closed</Badge>}
+    >
       <RefTable rows={rows} cols={problemCols} empty="" caption="Faults and quality reports at this site" />
     </Section>
   );
@@ -164,18 +219,19 @@ function SiteProblems({ faults, ncrs }: { faults: readonly Fault[]; ncrs: readon
 // ---------- wiring ----------
 
 function SiteWiring({ row, fls }: { row: Site; fls: readonly FunctionalLocation[] }) {
-  const nav = useEntityNav();
   const q = useQuery<Page<RawConnection>>("/connections", { site_id: row.id, limit: 500 }, { maxAgeMs: 60_000 });
   const conns = q.data?.items ?? [];
   const planned = cableRuns(fls);
   if (!conns.length && !planned) return null;
-  const line = conns.length ? `${count(conns.length, "cable run")}: ${statusSummary("connection", conns.map((c) => c.status))}` : `${count(planned, "cable run")} on the plan, none recorded as pulled yet`;
+  const tested = conns.filter((c) => c.status === "tested").length;
+  const total = conns.length || planned;
   return (
-    <Section title="Wiring and cables" id="wiring">
-      <p className="rec-line">
-        {line}
-        <button type="button" className="btn ghost" onClick={() => nav.openPage?.(inWiring(row.id))}>Open in Wiring &amp; cables</button>
-      </p>
+    <Section
+      title="Wiring" id="wiring" count={total} countLabel={count(total, "cable run")} collapsible={conns.length > 0}
+      badges={<Badge plain tone={total && tested === total ? "good" : "neutral"}>{conns.length ? `${tested} of ${total} tested` : "None pulled"}</Badge>}
+    >
+      {/* Nothing pulled: the count and the badge say it all ("80 · None pulled"); pulled runs say how they stand. */}
+      {conns.length > 0 && <p className="rec-line">{statusSummary("connection", conns.map((c) => c.status))}</p>}
     </Section>
   );
 }
@@ -189,26 +245,27 @@ function SiteSections({ row }: { row: Site }) {
   const faults = useRelated("faults", by.site, row.id);
   const ncrs = useRelated("ncrs", by.site, row.id);
   const docs = useQuery<Page<{ id: string }>>("/documents", { entity_type: "site", entity_id: row.id, limit: 200 }, { types: ["documents"] });
-  const c = countsOf(row, { fls, assets, cx, faults });
-  const nDocs = docs.data?.items.length ?? 0;
   return (
     <>
-      <Tiles
-        label="This site in numbers"
-        tiles={[
-          { key: "installed", value: c.installed, of: c.positions >= c.installed && c.positions ? c.positions : undefined, label: "units installed", section: c.installed ? "units" : undefined },
-          c.installed > 0 && { key: "commissioned", value: c.commissioned, of: c.installed, label: "units commissioned", section: "units" },
-          { key: "faults", value: c.openFaults, label: `open ${faultNoun(c)}${c.openFaults === 1 ? "" : "s"}`, warn: c.openFaults > 0, section: c.openFaults || faults.length ? "faults" : undefined },
-          nDocs > 0 && { key: "docs", value: nDocs, label: nDocs === 1 ? "document" : "documents", section: "documents" },
-        ]}
-      />
-      <SiteProblems faults={faults} ncrs={ncrs} />
       <SiteUnits row={row} assets={assets} cx={cx} />
-      <SiteDocuments site={row} docs={docs} />
+      <SiteProblems faults={faults} ncrs={ncrs} />
       <SiteWiring row={row} fls={fls} />
-      {!siteStep(row) && <OpenIn links={[{ label: "Open in ChangeWatch", page: inChangeWatch("site", row.id) }]} />}
+      <SiteDocuments site={row} docs={docs} />
     </>
   );
+}
+
+/** "4 units, 3 commissioned · 1 open fault", with "Marked Planned" when the record lags its units. */
+function SiteNow({ row }: { row: Site }) {
+  const fls = useRelated("functional_locations", by.site, row.id);
+  const assets = useRelated("installed_assets", by.site, row.id);
+  const cx = useRelated("commissionings", by.site, row.id);
+  const faults = useRelated("faults", by.site, row.id);
+  const c = countsOf(row, { fls, assets, cx, faults });
+  const lag = siteLag(row.status, siteProgress(row, assets, cx));
+  // The header already says the record's status: the badge says only that it is behind, the words in the hover.
+  const badge = lag ? { label: "Out of date", tone: "warn" as const, tip: `${lag}: the site's record is behind what its units show` } : null;
+  return <NowLine text={siteNowText(c, faultNoun(c))} badge={badge} tip={siteLede(c)} />;
 }
 
 // ---------- facts, lede, next step ----------
@@ -234,24 +291,30 @@ function siteFacts(r: Site): Fact[] {
   ].filter((f): f is Fact => !!f);
 }
 
-/** Open faults first ("3 open findings need review"), else cable runs on the plan. */
+/** Open faults first ("3 open findings need review"), else cable runs on the plan; ChangeWatch always in ⋯. */
 function siteStep(r: Site) {
   const c = mirrorCounts(r);
-  const cw = { label: "Open in ChangeWatch", page: inChangeWatch("site", r.id) };
+  const cw = { label: "Open in Activity", page: inChangeWatch("site", r.id) };
+  const wiring = { label: "Open wiring", page: inWiring(r.id) };
   if (c.openFaults) {
     const noun = faultNoun(c);
     const label = c.openFaults === 1 ? `1 open ${noun} needs review` : `${c.openFaults} open ${noun}s need review`;
-    return { label, page: { kind: "ops.board", params: { kind: "fault", site: r.id } }, action: "Review on the O&M board", more: [cw] };
+    return { label, page: { kind: "ops.board", params: { kind: "fault", site: r.id } }, action: "Review faults", more: runsOf(r) ? [wiring, cw] : [cw] };
   }
-  const runs = cableRuns(ofSite<FunctionalLocation>("functional_locations", r.id));
+  const runs = runsOf(r);
   if (runs && (r.status === "planned" || r.status === "constructing")) {
     return { label: `${count(runs, "cable run")} on the plan`, detail: "Record pulls, connections and tests in Wiring & cables.", page: inWiring(r.id), action: "Open wiring", more: [cw] };
   }
-  return null;
+  return { label: "", more: runs ? [wiring, cw] : [cw] };
 }
+
+const runsOf = (r: Site) => cableRuns(ofSite<FunctionalLocation>("functional_locations", r.id));
 
 export const module: TypeModule<Site> = {
   Sections: SiteSections,
+  life: (r) => siteLife(r, mirrorProgress(r)),
+  Now: SiteNow,
+  tip: "A site is a place where P3 units are installed: its build-out, its units and anything wrong there.",
   title: (r) => siteTitle(r.name) || null,
   lede: (r) => siteLede(mirrorCounts(r)),
   keyFields: ["coordinates", "address", "ems_site_id"],

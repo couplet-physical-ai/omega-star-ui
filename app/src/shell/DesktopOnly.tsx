@@ -40,7 +40,7 @@ export function DesktopOnly({
           )}
           {tabId && (
             <button className={`btn${href ? "" : " primary"}`} onClick={() => void omega.call("tab_close", { id: tabId })}>
-              Close tab
+              Close page
             </button>
           )}
           {children}

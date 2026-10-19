@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { useOsStatus, useRow, type Site } from "../../omega/data";
+import { Badge } from "../../ui/flow";
 import { Empty, IconButton, MoreDetails, Problem, Section, SimBadge } from "../../ui/human";
 import { siteIsSim, siteName } from "../ops/board";
 import type { SceneEntity } from "./evidence";
@@ -53,8 +54,12 @@ export function surveyTitle(name: string): string {
   return `Survey of the ${name}${/\bsite$/i.test(name) ? "" : " site"}`;
 }
 
-/** Survey evidence belongs to its site, whether opened as a record or through a scene. */
-export function NativeSurvey({ site, visible, view }: { site: SceneEntity; visible: boolean; view?: SurveyView }) {
+/**
+ * Survey evidence belongs to its site, whether opened as a record or through a scene. `embedded`: inside a
+ * host's own section (the Scenes page's collapsed "Vehicles & survey data"), so a small heading, no Section
+ * of its own and no Sim badge (the host page already says what's simulated).
+ */
+export function NativeSurvey({ site, visible, view, embedded }: { site: SceneEntity; visible: boolean; view?: SurveyView; embedded?: boolean }) {
   const status = useOsStatus();
   const [nonce, setNonce] = useState(0);
   const identity = `${status.serverUrl}:${status.account?.personId ?? ""}:${status.signedIn}`;
@@ -65,9 +70,8 @@ export function NativeSurvey({ site, visible, view }: { site: SceneEntity; visib
   const { found, error } = state;
   const retry = () => setNonce((n) => n + 1);
   const refresh = <IconButton icon={RotateCw} label="Refresh survey data" onClick={retry} />;
-  const title = <span className="survey-title">{surveyTitle(words.name)}{words.sim && <SimBadge />}</span>;
   const any = !!found && found.videos.length + found.lidars.length > 0;
-  return <Section title={title} action={refresh} className="survey">
+  const body = <>
     {!found && error === undefined && <p className="muted" role="status">Reading this site's survey recordings…</p>}
     {error !== undefined && <Problem error={error} what="this site's survey recordings" title="Couldn't load the survey recordings" onRetry={retry} />}
     {found && !any && <Empty title="No survey recordings for this site yet" compact>Drone and robot-dog survey runs appear here once they're uploaded.</Empty>}
@@ -78,7 +82,13 @@ export function NativeSurvey({ site, visible, view }: { site: SceneEntity; visib
     {vehicles.found && <NativeVehicles found={vehicles.found} simulated={words.sim} />}
     {vehicles.error !== undefined && <Problem error={vehicles.error} what="this site's vehicles" title="Couldn't load the vehicles" onRetry={retry} />}
     {!vehicles.found && vehicles.error === undefined && <p className="muted" role="status">Reading vehicles…</p>}
-  </Section>;
+  </>;
+  if (embedded) return <div className="survey survey-embedded">
+    <div className="survey-head"><h3 className="survey-head-title">{surveyTitle(words.name)}</h3>{refresh}</div>
+    {body}
+  </div>;
+  const title = <span className="survey-title">{surveyTitle(words.name)}{words.sim && <SimBadge />}</span>;
+  return <Section title={title} action={refresh} className="survey">{body}</Section>;
 }
 
 function sameCapture(a: SurveyArtifact, b: SurveyArtifact): boolean {
@@ -114,7 +124,7 @@ function SurveyCapture({ artifact, lidars, visible, view, simulated }: { artifac
   const relative = /declared_simulation/.test(artifact.frame.transformStatus) || /placeholder/.test(artifact.frame.anchorStatus);
   return <>
     <p className="survey-when">Captured {captureWords(artifact.capturedAt, artifact.captureEndedAt)}
-      {relative && <span className="muted"> · Positions are relative to the {simulated ? "simulated " : ""}site, not real GPS.</span>}</p>
+      {relative && <> <Badge tip={`Positions are relative to the ${simulated ? "simulated " : ""}site, not real GPS.`}>Not real GPS</Badge></>}</p>
     {artifact.sensorKind === "video" ? <>
       <MediaPlayer documentId={artifact.documentId} blob={artifact} label={`Survey recording: ${recordingName(artifact)}`} visible={visible} onTime={setSeconds} onPlaying={setPlaying} />
       <VehicleUsage artifact={artifact} seconds={seconds} playing={playing} />

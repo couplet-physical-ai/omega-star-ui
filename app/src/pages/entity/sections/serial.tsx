@@ -1,14 +1,12 @@
-// A serial's Record page. A top-level unit: what's in it, its commissioning (current run, earlier
-// runs folded), quality (or one positive line), people & time, then the timeline. A component
-// (black box, lens panel, sub-assembly): what's in it, quality, people & time, timeline; its rail
-// tells the "built → fitted into P3 #0088" story and its unit carries the rest. The one rail is
-// the frame's LifecycleRail; the timeline's stage filter is `?phase=` in the tab's params.
+// A serial's Record page (DESIGN §5 serial). A top-level unit: History (the timeline), Inside (its build tree),
+// Checks (commissioning), faults / quality reports, installs, work orders, people & time. A component (black box,
+// lens panel): History, Inside, quality, people; its rail tells "built → fitted into P3 #0088" and its unit
+// carries the rest. The stepper is the frame's LifecycleRail; the history's stage filter is `?phase=`.
 
 import { useEffect, useMemo, useRef } from "react";
-import { CircleCheck } from "lucide-react";
-import type { Serial } from "../../../omega/data";
+import { useTypeVersion, type Serial } from "../../../omega/data";
 import { useAsOf, useCommissioningsAt, useInstallsAt } from "../../../omega/replay/context";
-import { Empty } from "../../../ui/human";
+import { Badge } from "../../../ui/flow";
 import { faultCols, installedCols, ncrCols, without, workOrderCols } from "../cols";
 import { Callout } from "../frame/Callout";
 import { BuildTree } from "../Genealogy";
@@ -19,7 +17,9 @@ import { PeopleAndTime } from "../serial/People";
 import { PresentCard } from "../serial/PresentCard";
 import { useRole } from "../serial/role";
 import { CommissioningRuns } from "../serial/Runs";
-import { madeFor, serialFactValues, serialLede, serialNext } from "../serial/state";
+import { componentNow, madeFor, serialFactValues, serialLede, serialNext, serialNow } from "../serial/state";
+import { useEntity } from "../useEntity";
+import { NowLine } from "../frame/Now";
 import { componentWords, moment, siteName, slotName, unitWords } from "../serial/words";
 import { useMilestones, useTrail } from "../trail";
 import { by, Rel, useRelated } from "./common";
@@ -53,55 +53,62 @@ function usePhaseParam(view: SectionView | undefined) {
   }, [phase, setPhase]);
 }
 
-/** Faults and quality reports: tables when there are any, else one positive line; a stub in replay. */
-function Quality({ serialId, asOf, noun = "unit" }: { serialId: string; asOf: boolean; noun?: string }) {
+/** Faults and quality reports, each its own section when there are any; open while one is still open. Not in replay. */
+function Quality({ serialId, asOf }: { serialId: string; asOf: boolean }) {
   const faults = useRelated("faults", by.serial, serialId);
   const ncrs = useRelated("ncrs", by.serial, serialId);
-  if (asOf) return <Empty compact title="Faults and quality reports aren't shown in replay." />;
-  if (!faults.length && !ncrs.length) {
-    return (
-      <p className="es-good-line" role="status">
-        <CircleCheck size={16} aria-hidden /> No faults or quality reports on this {noun}.
-      </p>
-    );
-  }
+  if (asOf) return null;
+  const openFaults = faults.filter((f) => f.status !== "closed").length;
+  const openNcrs = ncrs.filter((n) => n.status !== "closed").length;
   return (
     <>
-      {faults.length > 0 && <Rel title="Faults" rows={faults} cols={faultCols} empty="" />}
-      {ncrs.length > 0 && <Rel title="Quality reports" rows={ncrs} cols={ncrCols} empty="" />}
+      {faults.length > 0 && (
+        <Rel
+          title="Faults" id="faults" rows={faults} cols={faultCols} empty="" defaultOpen={openFaults > 0}
+          badges={openFaults ? <Badge tone="warn" plain count={openFaults}>open</Badge> : undefined}
+        />
+      )}
+      {ncrs.length > 0 && (
+        <Rel
+          title="Quality reports" id="ncrs" rows={ncrs} cols={ncrCols} empty="" defaultOpen={openNcrs > 0}
+          badges={openNcrs ? <Badge tone="warn" plain count={openNcrs}>open</Badge> : undefined}
+        />
+      )}
     </>
   );
 }
 
+/** A unit (DESIGN §5 serial): History, Inside (its build tree), Checks, faults, installs, work orders, people. */
 function UnitSections({ row, asOf, params }: { row: Serial; asOf: boolean; params?: SectionView["params"] }) {
   const installs = useInstallsAt(useRelated("installed_assets", by.serial, row.id), row.id);
   const cxs = useCommissioningsAt(useRelated("commissionings", by.serial, row.id), row.id);
   const wos = useRelated("work_orders", by.serial, row.id);
-  // One install still in place is in the facts and the lede; a history of moves gets its table.
-  // Replay hides the facts, so there the install (as it stood) is its own card.
+  // One install still in place is in Details and the Now line; a history of moves gets its table.
+  // Replay hides Details, so there the install (as it stood) is its own card.
   const moved = installs.length > 1 || installs.some((i) => i.valid_to);
   return (
     <>
+      <SerialTimeline serialId={row.id} params={params} />
       <PresentCard name="builtfrom"><BuildTree serialId={row.id} /></PresentCard>
       <PresentCard name="commissioning"><CommissioningRuns cxs={cxs} /></PresentCard>
-      <PresentCard name="installed">
-        {(moved || (asOf && installs.length > 0)) && <Rel title={asOf ? "Installed" : "Where it has been installed"} rows={installs} cols={installedOfSerial as Col<never>[]} empty="" />}
-      </PresentCard>
       <PresentCard name="quality"><Quality serialId={row.id} asOf={asOf} /></PresentCard>
+      <PresentCard name="installed">
+        {(moved || (asOf && installs.length > 0)) && <Rel title={asOf ? "Installed" : "Installs"} id="installs" rows={installs} cols={installedOfSerial as Col<never>[]} empty="" />}
+      </PresentCard>
       {!asOf && wos.length > 1 && <PresentCard name="workorders"><Rel title="Work orders" rows={wos} cols={workOrdersOfSerial as Col<never>[]} empty="" /></PresentCard>}
       {!asOf && <PresentCard name="people"><PeopleAndTime serialId={row.id} labor={row.attrs?.labor} /></PresentCard>}
-      <SerialTimeline serialId={row.id} params={params} />
     </>
   );
 }
 
+/** A component (black box, lens panel): History, what went into it, quality, people; its unit carries the rest. */
 function ComponentSections({ row, asOf, params }: { row: Serial; asOf: boolean; params?: SectionView["params"] }) {
   return (
     <>
-      <PresentCard name="builtfrom"><BuildTree serialId={row.id} title="What went into it" /></PresentCard>
-      <PresentCard name="quality"><Quality serialId={row.id} asOf={asOf} noun={componentWords(row.serial_no) ?? "part"} /></PresentCard>
-      {!asOf && <PresentCard name="people"><PeopleAndTime serialId={row.id} labor={row.attrs?.labor} /></PresentCard>}
       <SerialTimeline serialId={row.id} params={params} />
+      <PresentCard name="builtfrom"><BuildTree serialId={row.id} /></PresentCard>
+      <PresentCard name="quality"><Quality serialId={row.id} asOf={asOf} /></PresentCard>
+      {!asOf && <PresentCard name="people"><PeopleAndTime serialId={row.id} labor={row.attrs?.labor} /></PresentCard>}
     </>
   );
 }
@@ -120,9 +127,8 @@ function SerialCallouts({ row }: { row: Serial }) {
   const fitted = useMemo(() => milestones?.find((h) => h.kind === "installed_in")?.at ?? null, [milestones]);
   if (role.kind !== "component" || !role.parent || (row.status !== "planned" && row.status !== "in_build")) return null;
   return (
-    <Callout title={`Its status still says ${row.status === "planned" ? "Planned" : "Being built"}`}>
-      It was fitted into <EntityChip type="serial" id={role.parent.serial_id} label={unitWords(role.parent.serial_no)} />
-      {fitted ? ` on ${moment(fitted)}` : ""}, but its own record wasn't updated after that.
+    <Callout title={`Still marked ${row.status === "planned" ? "Planned" : "Being built"}`} compact>
+      Fitted into <EntityChip type="serial" id={role.parent.serial_id} label={unitWords(role.parent.serial_no)} />{fitted ? ` ${moment(fitted)}` : ""}; its own record wasn't updated.
     </Callout>
   );
 }
@@ -143,8 +149,26 @@ const valueFacts = (row: Serial) => {
   ];
 };
 
+/** The Now line: follows the mirror (installs, checks, faults, EMS links) and the unit's milestones. */
+function SerialNow({ row }: { row: Serial }) {
+  const milestones = useMilestones(row.id);
+  const role = useRole(row.id, row.serial_no);
+  const parent = role.kind === "component" ? role.parent : null;
+  const unit = useEntity<Serial>("serial", parent?.serial_id ?? null).row;
+  const v = useTypeVersion("installed_assets") + useTypeVersion("commissionings") + useTypeVersion("faults") + useTypeVersion("ems_links") + useTypeVersion("work_orders");
+  const spec = useMemo(() => {
+    if (!parent) return serialNow(row, milestones);
+    const fitted = milestones?.find((h) => h.kind === "installed_in")?.at ?? null;
+    return componentNow(parent.serial_no, parent.site?.site_id ?? null, unit?.status ?? null, fitted);
+  }, [row, milestones, parent, unit?.status, v]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (role.loading && componentWords(row.serial_no)) return null;
+  return spec ? <NowLine {...spec} /> : null;
+}
+
 export const module: TypeModule<Serial> = {
   Sections: SerialSections,
+  Now: SerialNow,
+  tip: "One built thing with a serial number: a P3 unit, or a part of one (a black box, a lens panel). Its life runs from parts to running on site.",
   Callouts: SerialCallouts,
   // The timeline is the serial's history; the generic activity card only repeated it.
   activity: false,

@@ -21,19 +21,23 @@ const mac = (p: Partial<UpdateStatus> = {}): UpdateStatus => ({
 });
 
 describe("the rail", () => {
-  it("groups sections like Copper's, in order", () => {
+  it("groups sections plainly: General, Advanced, Omega Star; nothing about tabs, pins, bookmarks or browsing", () => {
     const groups = groupSections(extensions.sections);
     expect(groups.map((g) => g.group)).toEqual([...SETTINGS_GROUPS]);
     expect(groups.map((g) => g.sections.map((s) => s.id))).toEqual([
-      ["account", "look", "keyboard", "tabs", "links"],
-      ["connections", "passwords"],
-      ["intelligence", "agents", "jev"],
+      ["account", "look", "keyboard"],
+      ["connections", "passwords", "intelligence", "agents", "jev"],
       ["updates", "about"],
     ]);
+    const browserish = /\b(tabs?|pins?|pinned|bookmarks?|top bar|address bar|url bar|browsing|web tabs?)\b/i;
     for (const s of extensions.sections) {
       expect(s.icon, s.id).toBeTruthy();
       expect(s.blurb, s.id).toBeTruthy();
+      expect(`${s.title} ${s.blurb} ${s.lede ?? ""}`, s.id).not.toMatch(browserish);
     }
+    // The old Recent and Links sections' ids still open where their rows went.
+    expect(resolveSection(extensions.sections, "tabs")?.id).toBe("look");
+    expect(resolveSection(extensions.sections, "links")?.id).toBe("about");
   });
 
   it("puts an ungrouped or unknown group after the known ones", () => {
@@ -70,7 +74,7 @@ describe("the dialog", () => {
     const rail = screen.getByRole("tablist", { name: "Settings sections" });
     expect(within(rail).getByRole("tab", { selected: true }).textContent).toBe("Connections");
     expect(screen.getByRole("heading", { level: 2, name: "Connections" })).toBeTruthy();
-    expect(within(rail).getByText("AI & agents")).toBeTruthy();
+    expect(within(rail).getByText("Advanced")).toBeTruthy();
     fireEvent.click(within(rail).getByRole("tab", { name: "Updates" }));
     expect(screen.getByRole("heading", { level: 2, name: "Updates" })).toBeTruthy();
     expect(screen.getByText("Updates are for the desktop app")).toBeTruthy();
@@ -348,5 +352,10 @@ describe("appearance math", () => {
     // Glass is for the macOS desktop app; in a test (a browser) it is off and says so.
     expect((screen.getByRole("switch", { name: "Glass" }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByRole("switch", { name: "Reduce motion" })).toBeTruthy();
+    // The galaxy is opt-in: Tinted is the default. Recent's clean-up sits with the sidebar.
+    expect(within(screen.getByRole("radiogroup", { name: "Sidebar" })).getByRole("radio", { checked: true }).textContent).toBe("Tinted");
+    expect(screen.getByLabelText("Clear Recent after")).toBeTruthy();
+    // One-line rows: short tips, no paragraphs.
+    for (const sub of document.querySelectorAll(".set-sub")) expect((sub.textContent ?? "").length, sub.textContent ?? "").toBeLessThanOrEqual(60);
   });
 });

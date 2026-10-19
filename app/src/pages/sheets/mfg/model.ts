@@ -6,6 +6,7 @@ import { explainCode, isSimulated, statusWord, type ActorInput } from "../../../
 import { unitSeries } from "../../../ui/human/helpers";
 import { parseLiteral } from "../formula";
 import { newSheet, toA1, uniqueSheetName, type SheetDoc, type WorkbookDoc } from "../workbook/model";
+import { partName, runWords } from "../live/places";
 
 export type LiveKind = "wo" | "bom" | "traveler";
 export const LIVE_KINDS: LiveKind[] = ["wo", "bom", "traveler"];
@@ -427,11 +428,12 @@ export function defaultAssembly(list: readonly Assembly[]): Assembly | undefined
 export const revWords = (rev: string) => (/[0-9a-f]{12,}/i.test(rev) || /^sim-[0-9a-f]{6,}$/i.test(rev) ? "Simulation revision" : `rev ${rev}`);
 
 /** "P3 unit · rev A": the assembly in words. */
-const asmBase = (a: Assembly) => `${plainName(a.part?.name) || a.part?.part_number || "Unnamed part"} · ${revWords(a.rev.rev)}`;
+const asmName = (a: Assembly) => (a.part ? partName(a.part) : "") || "Unnamed part";
+const asmBase = (a: Assembly) => `${asmName(a)} · ${revWords(a.rev.rev)}`;
 
 /**
  * Picker labels for assemblies: the name and revision in words; where two read the same, the run
- * ("· run LIVE4") and then the revision code tell them apart.
+ * ("· Live demo 4"), else a version number, oldest first, tells them apart.
  */
 export function assemblyLabels(list: readonly Assembly[]): Map<string, string> {
   const out = new Map<string, string>();
@@ -444,12 +446,18 @@ export function assemblyLabels(list: readonly Assembly[]): Map<string, string> {
     }
     const tag = (a: Assembly) => {
       const run = a.part ? explainCode(a.part.part_number)?.run : null;
-      return run ? (/^CWT\d/i.test(run) ? `ChangeWatch test ${run}` : `run ${run}`) : (a.part?.part_number ?? "");
+      return run ? (/^CWT\d/i.test(run) ? "Test run" : runWords(run)) : (a.part?.part_number ?? "");
     };
     const tags = same.map(tag);
     // The run tells them apart; else the revision's own code does ("… kit · rev SIM-5b74ca17").
     const unique = new Set(tags).size === tags.length;
-    same.forEach((a, i) => out.set(a.rev.id, unique ? `${base} · ${tags[i]}` : `${plainName(a.part?.name) || a.part?.part_number || "Unnamed part"} · rev ${a.rev.rev.length > 16 ? `${a.rev.rev.slice(0, 14)}…` : a.rev.rev}`));
+    if (unique) {
+      same.forEach((a, i) => out.set(a.rev.id, `${base} · ${tags[i]}`));
+      continue;
+    }
+    // Same name and run: numbered oldest first ("Site kit · version 2"); the revision code is on the picker's hover.
+    const byAge = [...same].sort((a, b) => (a.rev.created_at ?? "").localeCompare(b.rev.created_at ?? "") || a.rev.rev.localeCompare(b.rev.rev));
+    byAge.forEach((a, i) => out.set(a.rev.id, `${asmName(a)} · version ${i + 1}`));
   }
   return out;
 }

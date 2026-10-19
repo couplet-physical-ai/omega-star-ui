@@ -2,11 +2,11 @@
 // old local board (params.local). Elsewhere (a plain browser, signed out) it keeps its local per-tab board.
 
 import { useCallback, useState } from "react";
-import { ArrowLeft, LogIn } from "lucide-react";
+import { ArrowLeft, LogIn, MonitorDown } from "lucide-react";
 import { isDesktop } from "../../omega";
 import { dropJoin, joinToken } from "../../shell/deepLink";
 import { openSettings } from "../../shell/agent/store";
-import { DesktopOnly } from "../../shell/DesktopOnly";
+import { Empty, FlowPage, PageHeader } from "../../ui/flow";
 import type { PageProps } from "../types";
 import { canvasApi } from "./api";
 import { Board } from "./Board";
@@ -29,40 +29,52 @@ export default function CanvasPage(props: PageProps) {
   return <OnlineCanvasPage page={props} identity={identity} />;
 }
 
-/** A shared canvas this tab can't open: in the browser it opens in the desktop app; signed out, after sign-in. */
+/** A shared canvas this window can't open: in the browser it opens in the desktop app; signed out, after sign-in. One line each. */
 function SharedElsewhere({ page, signedOut }: { page: PageProps; signedOut: boolean }) {
   const { canvas, join } = page.tab.page.params ?? {};
   const token = join ? joinToken(join) : null;
   const link = canvas ? `omegastar://canvas/${encodeURIComponent(canvas)}` : token ? `omegastar://canvas/join/${encodeURIComponent(token)}` : null;
   const startHere = () => page.setParams({ canvas: "", join: "" });
-  if (signedOut)
-    return (
-      <div className="canvas-page">
-        <div className="empty stage-problem">
-          <div>
-            <h2>Sign in to open this shared canvas</h2>
-            <p className="muted">Shared canvases need your Exowatt sign-in, so everyone sees the same board.</p>
-            <div className="stage-actions">
-              <button className="btn primary" onClick={() => openSettings("account")}>
-                <LogIn aria-hidden /> Sign in
-              </button>
-              <button className="btn" onClick={startHere}>Start a board of your own</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+  const own = (
+    <button className="btn ghost" onClick={startHere}>
+      Start a board of your own
+    </button>
+  );
   return (
-    <div className="canvas-page">
-      <DesktopOnly
-        title={join ? "This canvas invite" : "This shared canvas"}
-        link={link}
-        tabId={page.tab.id}
-        lede="Shared canvases open in the desktop app, so everyone sees the same board. Anything drawn in a browser tab stays in that tab."
-      >
-        <button className="btn ghost" onClick={startHere}>Start a board of your own</button>
-      </DesktopOnly>
-    </div>
+    <FlowPage width="full" className="canvas-elsewhere">
+      <PageHeader title={join ? "Canvas invite" : "Shared canvas"} tip="Shared canvases need your Exowatt sign-in and the desktop app, so everyone sees the same board." />
+      {signedOut ? (
+        <Empty
+          icon={LogIn}
+          action={
+            <>
+              <button className="btn primary" onClick={() => openSettings("account")}>
+                Sign in
+              </button>
+              {own}
+            </>
+          }
+        >
+          Sign in to open this shared canvas.
+        </Empty>
+      ) : (
+        <Empty
+          icon={MonitorDown}
+          action={
+            <>
+              {link && (
+                <a className="btn primary" href={link}>
+                  Open in the desktop app
+                </a>
+              )}
+              {own}
+            </>
+          }
+        >
+          {join ? "This canvas invite opens in the Omega Star desktop app." : "This shared canvas opens in the Omega Star desktop app."}
+        </Empty>
+      )}
+    </FlowPage>
   );
 }
 
@@ -100,7 +112,7 @@ interface LocalProps {
   onUploaded?(id: string): void;
 }
 
-/** A board kept only here: in this browser tab (the web app), or on this computer (the desktop app). */
+/** A board kept only here: in this browser (the web app), or on this computer (the desktop app). */
 function LocalCanvas({ page, logKey, signedOut, server, onBack, onUploaded }: LocalProps) {
   const docId = logKey.slice("canvas/".length);
   const [error, setError] = useState<string | null>(null);
@@ -117,18 +129,14 @@ function LocalCanvas({ page, logKey, signedOut, server, onBack, onUploaded }: Lo
           </>
         )}
         <span className="title cv-name">
-          <span className="cv-name-text">{name}</span>
+          <h1 className="cv-name-text">{name}</h1>
         </span>
         <SyncPill state={localState(isDesktop)} />
         <span className="spacer" />
-        {!isDesktop && <span className="muted cv-bar-note">Shared canvases open in the Omega Star desktop app.</span>}
         {signedOut && (
-          <>
-            <span className="muted cv-bar-note">Sign in to open shared canvases.</span>
-            <button className="btn primary" onClick={() => openSettings("account")}>
-              <LogIn aria-hidden /> Sign in
-            </button>
-          </>
+          <button className="btn" onClick={() => openSettings("account")} title="Sign in to open and share canvases with others">
+            <LogIn aria-hidden /> Sign in
+          </button>
         )}
         {onBack && onUploaded && <UploadButton api={api} from={logKey} name={page.tab.title || "Canvas"} onDone={onUploaded} onError={setError} primary />}
       </div>

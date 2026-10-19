@@ -41,7 +41,9 @@ function paletteIds(text: string): string[] {
 describe("MCP coverage", () => {
   it("maps every palette command to a tool", () => {
     const ids = [...paletteIds(src("shell/App.tsx")), ...paletteIds(src("shell/Palette.tsx"))];
-    expect(ids.length).toBeGreaterThan(15);
+    // Search is pages, records, a few commands and the other apps (no addresses, spaces or pins).
+    expect(ids.length).toBeGreaterThan(10);
+    for (const gone of ["space", "web:url", "web:search", "cmd:pin", "cmd:layout", "cmd:new-easel"]) expect(ids).not.toContain(gone);
     const map = coverage.paletteCommands as Record<string, string>;
     for (const id of ids) {
       expect(map[id], `palette command ${id}: add it to docs/mcp-coverage.json › paletteCommands with its tool`).toBeTypeOf("string");

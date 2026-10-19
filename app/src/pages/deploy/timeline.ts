@@ -5,6 +5,7 @@
 import type { Commissioning, FunctionalLocation, Site } from "../../omega/data";
 import type { OpenTarget, OpsData } from "../ops/board";
 import { normStatus, siteIndex, siteItems, TUESDAY_STATUS_LABEL, type SiteItem } from "../ops/tuesday";
+import { distinctUnitNames } from "../../ui/human";
 import { slotWords, staleStageNote, unitLabel } from "./words";
 
 export const DAY = 86_400_000;
@@ -67,6 +68,8 @@ export interface Mark {
   unitKey?: string;
   /** That unit in words: "P3 #0002", "Live demo 2 P3 #0001"; its place when the serial isn't known ("Slot 6"). */
   unitName?: string;
+  /** The serial the fact is about (opens the Unit page). */
+  serialId?: string;
   /** A cluster: how many different units its marks are about. */
   units?: number;
   /** A recorded fact dated after today (a simulation clock or a wrong date). */
@@ -134,6 +137,7 @@ function commissioningMark(c: TimelineInput["commissionings"][number], fl: FlNam
     label: `${u.name}${happened({ type: "commissioning", raw: c.status })}`,
     unitKey: u.key,
     unitName: u.name,
+    serialId: c.serial_id,
     raw: c.status,
     future: (c.completed_at ? end : start) > today || undefined,
     id: `commissioning:${c.id}`, siteId: c.site_id, type: "commissioning", plan: false, title: `Commissioning ${fl(c.functional_location_id)}`.trim(),
@@ -151,6 +155,7 @@ function installMark(a: TimelineInput["installed"][number], fl: FlName, today: n
     label: `${u.name}${happened({ type: "install", raw: removed ? "removed" : "in_place" })}`,
     unitKey: u.key,
     unitName: u.name,
+    serialId: a.serial_id,
     raw: removed ? "removed" : "in_place",
     future: start > today || undefined,
     id: `install:${a.id}`, siteId: a.site_id, type: "install", plan: false, title: `Installed ${fl(a.functional_location_id)}`.trim(),
@@ -166,6 +171,7 @@ function emsMark(e: TimelineInput["emsLinks"][number], siteId: string | undefine
     label: `${u.name}${happened({ type: "ems", raw: e.active ? "active" : "inactive" })}`,
     unitKey: u.key,
     unitName: u.name,
+    serialId: e.serial_id,
     raw: e.active ? "active" : "inactive",
     detail: `EMS system ${e.ems_system_id}`,
     future: start > today || undefined,
@@ -232,7 +238,27 @@ export function buildMarks(input: TimelineInput, today: number, serials?: Serial
     ...planned.map((s) => plannedMark(s, today)),
   ].filter((m): m is Mark => m !== null);
   const undated = planned.filter((s) => !marks.some((m) => m.item === s));
-  return { marks, undated };
+  return { marks: serials ? shortNamesPerSite(marks, serials) : marks, undated };
+}
+
+/**
+ * Inside one site's group a unit is "P3 #0001", not "P3 #0001 · Middle East" under the Middle East site:
+ * the run's tail stays only where two of that site's units would read the same.
+ */
+function shortNamesPerSite(marks: Mark[], serials: SerialNos): Mark[] {
+  const bySite = new Map<string, Set<string>>();
+  for (const m of marks) {
+    const no = m.serialId ? serials.get(m.serialId) : undefined;
+    if (no) bySite.set(m.siteId, (bySite.get(m.siteId) ?? new Set()).add(no));
+  }
+  const names = new Map([...bySite].map(([site, nos]) => [site, distinctUnitNames([...nos])]));
+  return marks.map((m) => {
+    const no = m.serialId ? serials.get(m.serialId) : undefined;
+    const full = no ? unitLabel(no) : null;
+    const short = no ? names.get(m.siteId)?.get(no) : undefined;
+    if (!full || !short || short === full || m.unitName !== full) return m;
+    return { ...m, unitName: short, label: m.label?.startsWith(full) ? short + m.label.slice(full.length) : m.label };
+  });
 }
 
 export interface SiteRow {
@@ -597,4 +623,129 @@ export function defaultZoom(marks: readonly Mark[], today: number): Zoom {
   if (!marks.length) return "month";
   const near = marks.every((m) => Math.abs(m.start - today) <= 42 * DAY && Math.abs((m.end ?? m.start) - today) <= 42 * DAY);
   return near ? "week" : "month";
+}
+
+// ---------- the decluttered page: unit stages strip, site groups, per-site lifetime ----------
+
+/** The strip's stages (keys are the Deployment dashboard's `stage=` contract; `ems` is Timeline's own). */
+export type UnitStage = "deploy" | "commission" | "ems" | "operate";
+
+export const UNIT_STAGES: readonly { key: UnitStage; label: string; kind: MarkType | null; hint: string }[] = [
+  { key: "deploy", label: "Installed", kind: "install", hint: "Units installed and in place at a site" },
+  { key: "commission", label: "Commissioned", kind: "commissioning", hint: "Units whose site checks passed" },
+  { key: "ems", label: "Enrolled", kind: "ems", hint: "Units on their site EMS's list" },
+  { key: "operate", label: "Online", kind: null, hint: "Units the site EMS reads right now" },
+];
+
+/** A `stage` param (or an old `kind` link: install, commissioning, ems) as a strip stage. */
+export function unitStageOf(stage: string | null | undefined, kind?: string | null): UnitStage | null {
+  if (UNIT_STAGES.some((s) => s.key === stage)) return stage as UnitStage;
+  return UNIT_STAGES.find((s) => s.kind && s.kind === kind)?.key ?? null;
+}
+
+/** Units of a site at a stage (online is the fleet's number; unknown counts as 0). */
+export function stageUnits(s: SiteStages, k: UnitStage): number {
+  return k === "deploy" ? s.install.units : k === "commission" ? s.commissioning.units : k === "ems" ? s.ems.units : (s.online ?? 0);
+}
+
+/** The strip's counts: units per stage over every site, and installs dated after today (bad data). */
+export function stageTotals(stages: readonly SiteStages[]): Record<UnitStage, number> & { future: number; late: number } {
+  const sum = (k: UnitStage) => stages.reduce((n, s) => n + stageUnits(s, k), 0);
+  return {
+    deploy: sum("deploy"),
+    commission: sum("commission"),
+    ems: sum("ems"),
+    operate: sum("operate"),
+    future: stages.reduce((n, s) => n + s.install.future, 0),
+    late: stages.reduce((n, s) => n + s.overdue, 0),
+  };
+}
+
+/** The events a stage filter keeps, counted like the strip: installs in place, passed commissionings, active enrolments (Online too). */
+export function stageEvents(groups: readonly EventGroup[], k: UnitStage | null): EventGroup[] {
+  if (!k) return [...groups];
+  return groups.filter(REACHED[k === "operate" ? "ems" : k]);
+}
+
+/** Something on the site needs a look: a late plan or a record dated in the future (a lagging site status is only a badge). */
+export const siteAttention = (s: SiteStages) => s.overdue > 0 || s.warnings.some((w) => w.endsWith("(future)"));
+
+export interface LifeStep {
+  key: UnitStage;
+  label: string;
+  state: "done" | "current" | "upcoming" | "problem";
+  note: string;
+  hint: string;
+}
+
+/**
+ * A site's own lifetime, Installed → Commissioned → Enrolled → Online, counted in units: a step is done when
+ * every installed unit reached it, the first step short of that is the current one. A future-dated install
+ * is a problem step. Empty when nothing is recorded at the site.
+ */
+export function siteLife(s: SiteStages, today: number): LifeStep[] {
+  const counts = UNIT_STAGES.map((st) => stageUnits(s, st.key));
+  const base = Math.max(...counts);
+  if (base === 0) return [];
+  const last: (number | null)[] = [s.install.last, s.commissioning.last, s.ems.last, null];
+  let current = counts.findIndex((c) => c < base);
+  if (current < 0) current = counts.length; // all done
+  return UNIT_STAGES.map((st, i) => {
+    const n = counts[i];
+    const when = last[i] !== null ? shortDay(last[i]!, today) : null;
+    const note = n === 0 ? "None" : st.key === "operate" ? `${n} now` : n < base ? `${n} of ${base}` : when ? `${n} · ${when}` : `${n}`;
+    const future = st.key === "deploy" && s.install.future > 0;
+    return {
+      key: st.key,
+      label: st.label,
+      state: future ? "problem" : i < current ? "done" : i === current ? "current" : "upcoming",
+      // The day stays visible, as on the Unit page: "Dec 7 · future".
+      note: future ? (s.install.futureDay !== null ? `${shortDay(s.install.futureDay, today)} · future` : "Future date") : note,
+      hint: `${n} ${n === 1 ? "unit" : "units"} ${st.label.toLowerCase()}${when ? `, latest ${when}` : ""}${future && s.install.futureDay !== null ? `. One is dated ${shortDay(s.install.futureDay, today)}, after today` : ""}`,
+    };
+  });
+}
+
+/** One unit at a site: its furthest milestone, anything wrong with it, and the events behind it. */
+export interface UnitRow {
+  key: string;
+  name: string;
+  serialId: string | null;
+  /** The furthest milestone reached (installed in place, commissioned, enrolled), or null (removed / only failed checks). */
+  stage: Exclude<UnitStage, "operate"> | null;
+  /** The day of the furthest milestone (or of the newest event). */
+  last: number;
+  problem: "failed" | "future" | "removed" | null;
+  events: EventGroup[];
+}
+
+const REACHED: Record<string, (g: EventGroup) => boolean> = {
+  ems: (g) => g.type === "ems" && g.mark.raw === "active",
+  commission: (g) => g.type === "commissioning" && g.mark.raw === "complete",
+  deploy: (g) => g.type === "install" && g.mark.raw !== "removed",
+};
+
+/**
+ * A site's recorded events folded to one row per unit (31 check runs, an install and an enrolment of one
+ * unit are one row). With a stage, only units with that stage's events, dated by them. Problems first.
+ */
+export function unitRows(groups: readonly EventGroup[], k: UnitStage | null = null): UnitRow[] {
+  const by = new Map<string, EventGroup[]>();
+  for (const g of groups) {
+    if (g.type === "planned") continue;
+    const key = g.mark.unitKey ?? g.mark.id;
+    by.set(key, [...(by.get(key) ?? []), g]);
+  }
+  const rows: UnitRow[] = [];
+  for (const [key, events] of by) {
+    const own = k ? stageEvents(events, k) : events;
+    if (!own.length) continue;
+    const stage = (["ems", "commission", "deploy"] as const).find((st) => events.some(REACHED[st])) ?? null;
+    const reached = stage ? events.filter(REACHED[stage]) : events;
+    const dated = k ? own : reached;
+    const problem = own.some((g) => g.mark.future) ? "future" : own.some((g) => g.type === "commissioning" && g.mark.raw === "failed") && stage !== "ems" ? "failed" : !stage ? "removed" : null;
+    const m = events[0].mark;
+    rows.push({ key, name: m.unitName ?? m.label ?? m.title, serialId: events.find((g) => g.mark.serialId)?.mark.serialId ?? null, stage, last: Math.max(...dated.map((g) => g.last)), problem, events });
+  }
+  return rows.sort((a, b) => Number(!!b.problem) - Number(!!a.problem) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 }

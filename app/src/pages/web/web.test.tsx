@@ -1,10 +1,9 @@
-// Web tabs in the plain browser (no Rust): the toolbar and the iframe stand-in; the field's
+// Web pages in the plain browser (no Rust): the quiet header and the open-in-browser line; the field's
 // URL/search rows; what counts as covering the page area.
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "../../omega";
 import { initialSession, apply } from "../../omega/ops";
-import { webCommands } from "../../shell/Palette";
 import { coveredIn } from "./webtab";
 import { addressOrSearch, addressProblem, searchOf, siteName } from "./site";
 import { webTitle } from "../../shell/tabTitle";
@@ -20,42 +19,41 @@ function tabFor(url: string) {
 }
 
 describe("WebPage (browser)", () => {
-  it("shows a card that opens the site in a browser tab, not a blank frame; a typed address updates the tab's params", () => {
+  it("renders an old or agent-opened site quietly: its name, no address field, one way out to the browser", () => {
     const { tab, space } = tabFor("https://example.com/");
-    const setParams = vi.fn();
     const pop = vi.spyOn(window, "open").mockReturnValue(null);
-    const view = render(<WebPage tab={tab} space={space} visible setParams={setParams} setTitle={() => {}} open={() => {}} />);
+    const view = render(<WebPage tab={tab} space={space} visible setParams={() => {}} setTitle={() => {}} open={() => {}} />);
     expect(tab.title).toBe("example.com");
     expect(view.container.querySelector("iframe")).toBeNull();
-    expect(view.getByText("Websites open in your browser here. In the desktop app they open inside Omega Star.")).toBeTruthy();
-    fireEvent.click(view.getByRole("button", { name: /Open example.com in a new tab/ }));
+    // Omega Star isn't a browser: nothing invites typing an address.
+    expect(view.container.querySelector("input")).toBeNull();
+    expect(view.container.textContent).not.toMatch(/Type an address|search|new tab/i);
+    expect(view.getByRole("heading", { level: 1 }).textContent).toBe("example.com");
+    expect(view.getByText("example.com opens in your browser.")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: /Open in browser/ }));
     expect(pop).toHaveBeenCalledWith("https://example.com/", "_blank", "noopener,noreferrer");
     expect(view.queryByRole("button", { name: "Back" })).toBeNull();
-    expect(view.queryByRole("button", { name: "Forward" })).toBeNull();
-    const field = view.container.querySelector<HTMLInputElement>("input.web-url")!;
-    expect(field.value).toBe("https://example.com/");
-    fireEvent.change(field, { target: { value: "exowatt.com/docs" } });
-    fireEvent.submit(field.closest("form")!);
-    expect(setParams).toHaveBeenCalledWith({ url: "https://exowatt.com/docs" });
-    fireEvent.change(field, { target: { value: "lens cleaning robot" } });
-    fireEvent.submit(field.closest("form")!);
-    expect(setParams).toHaveBeenLastCalledWith({ url: "https://www.google.com/search?q=lens%20cleaning%20robot" });
+    // The ⋯ menu holds the same way out.
+    pop.mockClear();
+    fireEvent.click(view.getByRole("button", { name: "More for example.com" }));
+    fireEvent.click(view.getByRole("menuitem", { name: /Open in browser ↗/ }));
+    expect(pop).toHaveBeenCalledWith("https://example.com/", "_blank", "noopener,noreferrer");
     pop.mockRestore();
   });
 
-  it("names the site by its bookmark title", () => {
+  it("names the site by its saved title", () => {
     const { tab, space } = tabFor("https://exowatt.zip.com/home");
     const view = render(<WebPage tab={{ ...tab, title: "Zip" }} space={space} visible setParams={() => {}} setTitle={() => {}} open={() => {}} />);
-    expect(view.getByRole("button", { name: /Open Zip in a new tab/ })).toBeTruthy();
-    expect(view.getByText("exowatt.zip.com")).toBeTruthy();
+    expect(view.getByRole("heading", { level: 1 }).textContent).toBe("Zip");
+    expect(view.getByRole("heading", { level: 1 }).getAttribute("title")).toBe("exowatt.zip.com");
   });
 
-  it("an empty tab asks for an address, and has nothing to open yet", () => {
+  it("an empty web page says so in one line and never asks for an address", () => {
     const { tab, space } = tabFor("");
     const view = render(<WebPage tab={{ ...tab, page: { kind: "web", params: {} } }} space={space} visible setParams={() => {}} setTitle={() => {}} open={() => {}} />);
-    expect(view.getByText("Type an address or search")).toBeTruthy();
-    expect(view.getByRole("button", { name: "Open in your browser" }).hasAttribute("disabled")).toBe(true);
-    expect(document.activeElement).toBe(view.getByLabelText("Address"));
+    expect(view.getByText("Nothing to show here.")).toBeTruthy();
+    expect(view.container.querySelector("input")).toBeNull();
+    expect(view.queryByText(/Type an address/)).toBeNull();
   });
 });
 
@@ -76,6 +74,8 @@ describe("site words", () => {
     expect(siteName("www.github.com", "https://www.github.com/x")).toBe("github.com");
     expect(siteName("https://a.example/x", "https://a.example/x")).toBe("a.example");
     expect(siteName("", "nonsense")).toBe("this site");
+    // An Exowatt app by its name, as the sidebar and breadcrumb call it.
+    expect(siteName("gate.apps.exowatt.com", "https://gate.apps.exowatt.com/")).toBe("Gate");
   });
 });
 
@@ -87,22 +87,6 @@ describe("web tabs and the session", () => {
     expect(s.tabsById[id].title).toBe("github.com");
     s = apply(catalog, s, "tab_update", { id, title: "Exowatt-ExoDyne", params: { url: "https://github.com/Exowatt-ExoDyne/omega-star", favicon: "https://github.com/favicon.ico" } });
     expect(s.tabsById[id]).toMatchObject({ title: "Exowatt-ExoDyne", page: { kind: "web", params: { url: "https://github.com/Exowatt-ExoDyne/omega-star", favicon: "https://github.com/favicon.ico" } } });
-  });
-});
-
-describe("the field's web rows", () => {
-  it("a URL opens as a web tab; anything else can be searched", () => {
-    const open = vi.fn();
-    const a = webCommands("exowatt.zip.com/home", open);
-    expect(a.url?.title).toBe("Open https://exowatt.zip.com/home");
-    a.url!.run();
-    expect(open).toHaveBeenCalledWith("https://exowatt.zip.com/home");
-    expect(webCommands("http://10.0.0.12/", open).url?.title).toBe("Open http://10.0.0.12/");
-    expect(webCommands("localhost:5173", open).url?.title).toBe("Open http://localhost:5173/");
-    const b = webCommands("lens cleaning robot", open);
-    expect(b.url).toBeNull();
-    b.search.run();
-    expect(open).toHaveBeenLastCalledWith("https://www.google.com/search?q=lens%20cleaning%20robot");
   });
 });
 

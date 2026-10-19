@@ -5,6 +5,7 @@
 import { data } from "../../omega/data";
 import { listQuery, parsePage, type ActorKind, type ChangeEvent, type ChangeFilters, type ChangePage } from "../../omega/changewatch/types";
 import type { ViewFilters } from "./model";
+import { AREA_TYPES } from "./area";
 
 export const PAGE = 200;
 /** Older changes kept per filter set (the oldest beyond this are dropped). */
@@ -44,7 +45,11 @@ function actorKinds(f: ViewFilters): ActorKind[] | null {
 /** What the server can filter (it narrows the pages); everything is filtered again here, exactly. */
 export function serverFilters(f: ViewFilters): ChangeFilters {
   const out: ChangeFilters = {};
-  if (f.types.size) out.entity_type = [...f.types].sort();
+  // An area is its record types (a picked type outside the area matches nothing, so the area wins).
+  const area = f.area ? AREA_TYPES[f.area] : null;
+  const types = area ? (f.types.size ? [...f.types].filter((t) => area.includes(t)) : [...area]) : [...f.types];
+  if (types.length) out.entity_type = types.sort();
+  else if (area) out.entity_type = [...area].sort();
   if (f.ops.size) out.op = [...f.ops].sort();
   const kinds = actorKinds(f);
   if (kinds?.length) out.actor_kind = kinds;

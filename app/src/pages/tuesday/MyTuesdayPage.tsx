@@ -1,110 +1,127 @@
-// tuesday.mine ("My Tuesday tasks"): my Tuesday tasks by due date with the records they're linked
-// to; the inbox strip on top, then counts, board filters and search. Edits need delegation.
+// tuesday.mine (My Tuesday): what's due for me, and what's late? My Tuesday items by due date: the due
+// buckets as a stage strip, the late and today's groups open, one line per item; a picked stage groups
+// by board. Items open in Tuesday (outside Omega Star). Edits (delegated only) sit in a row's ⋯ menu.
+// Rules: ~/exowatt/reports/2026-10-19-omegastar-declutter/DESIGN.md §5 tuesday.mine. Model: buckets.ts.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, ExternalLink, Eye, ListOrdered, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ExternalLink, MoreHorizontal, Search, SlidersHorizontal } from "lucide-react";
 import {
-  DUE_LABEL, groupByDue, invalidateTuesday, itemUrl, stateBadge, useMyTuesdayItems, useTuesdayActions, useTuesdayStatus,
-  type DueBucket, type TuesdayActions, type TuesdayItemPatch, type TuesdayLinkedItem, type TuesdayState,
+  invalidateTuesday, itemUrl, stateBadge, useMyTuesdayItems, useTuesdayActions, useTuesdayStatus,
+  type TuesdayItemPatch, type TuesdayLinkedItem, type TuesdayState,
 } from "../../omega/tuesday";
-import { Empty, IconButton, NoMatches, Problem, Segmented } from "../../ui/human";
-import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
-import { entityTypeOf, type EntityType } from "../entity/kinds";
+import { mirror } from "../../omega/data";
+import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
+import { openOutside } from "../../shell/external";
+import { navLabel } from "../../shell/nav";
+import { MenuButton, NoMatches, type MenuItemDef } from "../../ui/human";
+import { Badge, Empty, ErrorLine, FlowPage, Group, PageHeader, Row, StageStrip, toneOf, type Mix } from "../../ui/flow";
+import { describe as describeRow, ENTITIES, entityTypeOf, type EntityType } from "../entity/kinds";
 import { openFromPage } from "../entity/open";
-import { EntityChip, EntityNav } from "../entity/parts";
 import type { PageProps } from "../types";
+import { bucketOf, byBoard, byBucket, daysLate, dueText, lateBadge, stageCounts, BUCKETS, type Bucket, type ItemGroup } from "./buckets";
 import { DueControl, EditNoteLine, StatusControl, useItemEdits, type Overlay } from "./ItemControls";
-import { InboxStrip } from "./Inbox";
+import { InboxSection } from "./Inbox";
 import { useDebounced } from "./LinkExisting";
-import { boardName, flipGroup, groupOpen } from "./words";
-import "../entity/entity.css";
+import { boardName, flipGroup, kindNoun, personLabel, statusText, statusTone } from "./words";
 import "./tuesday.css";
 
-type Show = "open" | "all";
-/** `groups`: the due groups folded or opened against their default (comma list), so a link keeps them. */
-interface View { show: Show; board: string; q: string; groups: string }
-type SetView = (p: Partial<Record<keyof View, string>>) => void;
+/** `stage`: a due bucket or ""; `groups`: groups flipped from their default (comma list), so a link keeps them. */
+interface View { stage: Bucket | ""; board: string; q: string; groups: string; done: boolean }
+type SetView = (p: Record<string, string>) => void;
+
+const TIP_RO = "Your Tuesday items, by due date. Read-only here: edit them in Tuesday.";
+const TIP_RW = "Your Tuesday items, by due date. Change a status or due date from a row (hover it); anything else in Tuesday.";
+
+const isBucket = (s: string | undefined): s is Bucket => !!s && (BUCKETS as readonly string[]).includes(s);
 
 export default function MyTuesdayPage(props: PageProps) {
-  const open = props.open;
-  const spaceId = props.space.id;
-  const nav = useMemo(
-    () => ({
-      open: (t: EntityType, i: string) => void openFromPage(spaceId, t, i, open),
-      openUrl: (url: string) => open({ kind: "app", params: { url } }),
-    }),
-    [open, spaceId],
-  );
   const p = props.tab.page.params ?? {};
-  const view: View = { show: p.show === "all" ? "all" : "open", board: p.board ?? "", q: p.q ?? "", groups: p.groups ?? "" };
+  const view: View = {
+    stage: isBucket(p.stage) ? p.stage : "",
+    board: p.board ?? "",
+    q: p.q ?? "",
+    groups: p.groups ?? "",
+    done: p.done === "1" || p.show === "all",
+  };
   const setParams = props.setParams;
   const set: SetView = useCallback((v) => setParams(v), [setParams]);
+  const { open } = props;
+  const spaceId = props.space.id;
+  const openRecord = useCallback((t: EntityType, id: string) => void openFromPage(spaceId, t, id, open), [open, spaceId]);
+  const gate = useOsGate();
+  const tu = useTuesdayStatus(gate.show);
+  const usable = gate.show && (tu.mode === "delegated" || tu.mode === "service");
+  const q = useMyTuesdayItems(undefined, usable);
+  const today = useMemo(() => new Date(), []);
+  const overdue = (q.data?.items ?? []).filter((i) => bucketOf(i, today) === "overdue").length;
   return (
-    <div className="page ent-page tu-mine">
-      <EntityNav.Provider value={nav}>
-        <SignInGate skeleton={<div className="page-pad"><GateSkeleton rows={10} /></div>}>
-          <Mine view={view} set={set} openUrl={nav.openUrl} />
-        </SignInGate>
-      </EntityNav.Provider>
-    </div>
-  );
-}
-
-interface MineProps {
-  view: View;
-  set: SetView;
-  openUrl(url: string): void;
-}
-
-function Mine({ view, set, openUrl }: MineProps) {
-  const tu = useTuesdayStatus();
-  const usable = tu.mode === "delegated" || tu.mode === "service";
-  return (
-    <>
-      <div className="toolbar tu-toolbar">
-        <ListOrdered size={16} className="tu-toolbar-ico" aria-hidden />
-        <h1 className="title">My Tuesday tasks</h1>
-        <span className="spacer" />
-        {usable && <ShowControls show={view.show} set={set} />}
-        {tu.webUrl && <button type="button" className="btn ghost" aria-label="Open Tuesday" onClick={() => openUrl(tu.webUrl!)}><ExternalLink size={14} aria-hidden /> <span className="tu-open-word">Open Tuesday</span></button>}
-      </div>
-      <div className="page-pad tu-mine-pad">
-        <p className="tu-lede">Your tasks from the Tuesday planner, by due date: overdue first, then this week and later.</p>
-        {usable && !tu.canWrite && tu.hint && <p className="tu-readonly"><Eye size={14} aria-hidden /> {tu.hint}</p>}
-        {usable ? <MineBody tu={tu} view={view} set={set} openUrl={openUrl} /> : <Unusable tu={tu} />}
-      </div>
-    </>
-  );
-}
-
-function ShowControls({ show, set }: { show: Show; set: SetView }) {
-  const options = [{ value: "open" as const, label: "Open" }, { value: "all" as const, label: "All" }];
-  return (
-    <>
-      <Segmented label="Show" size="sm" options={options} value={show} onChange={(v) => set({ show: v })} />
-      <IconButton icon={RefreshCw} label="Refresh" onClick={invalidateTuesday} />
-    </>
+    <FlowPage className="tu-mine">
+      <PageHeader
+        title={navLabel("tuesday.mine", spaceId)}
+        tip={usable && tu.canWrite ? TIP_RW : TIP_RO}
+        badges={usable && overdue > 0 ? <Badge tone="warn" count={overdue} tip="Open items past their due date">overdue</Badge> : null}
+        actions={
+          tu.webUrl ? (
+            <button type="button" className="btn" onClick={() => openOutside(tu.webUrl!)}>
+              Open Tuesday <ExternalLink size={13} aria-label="opens outside Omega Star" />
+            </button>
+          ) : null
+        }
+      />
+      <SignInGate skeleton={<GateSkeleton rows={8} />}>
+        {usable ? <Mine tu={tu} q={q} view={view} set={set} today={today} openRecord={openRecord} /> : <Unusable tu={tu} />}
+      </SignInGate>
+    </FlowPage>
   );
 }
 
 function Unusable({ tu }: { tu: TuesdayState }) {
   if (tu.mode === "loading") return <GateSkeleton rows={6} />;
-  return (
-    <div className="ent-section tu-unusable">
-      <h2>My Tuesday isn't available</h2>
-      <p className="muted">{tu.hint}</p>
-    </div>
-  );
+  return <Empty>My Tuesday isn't available. {tu.hint}</Empty>;
 }
 
-function MineBody({ tu, view, set, openUrl }: { tu: TuesdayState; view: View; set: SetView; openUrl(url: string): void }) {
+interface MineProps {
+  tu: TuesdayState;
+  q: ReturnType<typeof useMyTuesdayItems>;
+  view: View;
+  set: SetView;
+  today: Date;
+  openRecord(t: EntityType, id: string): void;
+}
+
+function Mine({ tu, q, view, set, today, openRecord }: MineProps) {
   const actions = useTuesdayActions(null, null);
   const writable = tu.canWrite ? actions : null;
+  const [over, overlay] = useOverlay(q.data);
+  const edits = useItemEdits(writable, overlay);
+  const items = useMemo(() => (q.data?.items ?? []).map((i) => (over[i.id] ? { ...i, ...over[i.id] } : i)), [q.data, over]);
+  const f = useFiltered(items, view, today);
+  const groups = useMemo(
+    () => (view.stage ? byBoard(f.shown.filter((i) => bucketOf(i, today) === view.stage), today, view.stage, view.groups) : byBucket(f.shown, today, view.groups)),
+    [f.shown, today, view.stage, view.groups],
+  );
+  const ctx: RowCtx = { tu, edits, today, openRecord, byBoard: !!view.stage };
+  if (!q.data && q.loading) return <GateSkeleton rows={8} />;
+  if (!q.data && q.error) return <ErrorLine error={q.error} what="your Tuesday items" onRetry={invalidateTuesday} />;
   return (
-    <>
-      <InboxStrip tu={tu} actions={writable} openUrl={openUrl} />
-      <MyItems tu={tu} view={view} set={set} actions={writable} openUrl={openUrl} />
-    </>
+    <div className="tu-body">
+      <StageStrip
+        label="Items by due date"
+        noun="item"
+        stages={f.stages.map((s) => ({ key: s.key, label: s.label, hint: s.hint, count: s.count, attention: s.blocked || undefined, attentionLabel: "blocked", attentionTone: "bad" as const }))}
+        value={view.stage || null}
+        onSelect={(k) => set({ stage: k ?? "", groups: "" })}
+        noClear
+        tools={<Tools view={view} set={set} boards={f.boards} />}
+      />
+      {edits.last && (
+        <div className="tu-flash">
+          <EditNoteLine key={edits.last.at} item={edits.last.item} note={edits.notes[edits.last.item.id]} edits={edits} prefix={`“${edits.last.item.title}”: `} />
+        </div>
+      )}
+      <List groups={groups} view={view} set={set} ctx={ctx} total={f.base.length} />
+      <InboxSection tu={tu} actions={writable} />
+    </div>
   );
 }
 
@@ -121,89 +138,48 @@ function useOverlay(reset: unknown): [Record<number, TuesdayItemPatch>, Overlay]
 
 const matches = (it: TuesdayLinkedItem, q: string) => !q || `${it.title} ${boardName(it.board)}`.toLowerCase().includes(q.toLowerCase());
 
-function useFiltered(items: TuesdayLinkedItem[], view: View) {
+/** Done items only when asked; board and search narrow the rows; the strip counts what's left. */
+function useFiltered(items: TuesdayLinkedItem[], view: View, today: Date) {
   return useMemo(() => {
-    const base = view.show === "open" ? items.filter((i) => i.status !== "done") : items;
+    const base = view.done ? items : items.filter((i) => i.status !== "done");
     const counts = new Map<string, number>();
-    for (const i of base) if (boardName(i.board)) counts.set(boardName(i.board), (counts.get(boardName(i.board)) ?? 0) + 1);
+    for (const i of base) {
+      const b = boardName(i.board);
+      if (b) counts.set(b, (counts.get(b) ?? 0) + 1);
+    }
     const shown = base.filter((i) => (!view.board || boardName(i.board) === view.board) && matches(i, view.q.trim()));
-    return { base, counts, shown };
-  }, [items, view.show, view.board, view.q]);
+    const boards = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return { base, boards, shown, stages: stageCounts(shown, today, view.done) };
+  }, [items, view.done, view.board, view.q, today]);
 }
 
-interface ItemsProps {
-  tu: TuesdayState;
-  view: View;
-  set: SetView;
-  actions: TuesdayActions | null;
-  openUrl(url: string): void;
-}
-
-function MyItems({ tu, view, set, actions, openUrl }: ItemsProps) {
-  const q = useMyTuesdayItems();
-  const [over, overlay] = useOverlay(q.data);
-  const edits = useItemEdits(actions, overlay);
-  const today = useMemo(() => new Date(), []);
-  const items = useMemo(() => (q.data?.items ?? []).map((i) => (over[i.id] ? { ...i, ...over[i.id] } : i)), [q.data, over]);
-  const f = useFiltered(items, view);
-  const groups = useMemo(() => groupByDue(f.shown, today), [f.shown, today]);
-  if (!q.data && q.loading) return <GateSkeleton rows={8} />;
-  if (!q.data && q.error) return <Problem error={q.error} what="your Tuesday tasks" onRetry={invalidateTuesday} />;
-  if (!f.base.length) return <EmptyMine all={view.show === "all"} onShowAll={() => set({ show: "all" })} />;
-  return (
-    <>
-      <Triage view={view} set={set} counts={f.counts} total={f.base.length} groups={groups} />
-      {edits.last && <EditNoteLine key={edits.last.at} item={edits.last.item} note={edits.notes[edits.last.item.id]} edits={edits} prefix={`“${edits.last.item.title}”: `} />}
-      {!groups.length && <NoMatches what="No task" hidden={f.base.length} onClear={() => set({ board: "", q: "" })} />}
-      {groups.map((g) => (
-        <Group key={g.bucket} bucket={g.bucket} count={g.items.length} open={groups.length === 1 || groupOpen(view.groups, g.bucket)} onToggle={() => set({ groups: flipGroup(view.groups, g.bucket) })}>
-          {g.items.map((it) => (
-            <MyRow key={`${it.kind}:${it.id}`} item={it} webUrl={tu.webUrl} edits={edits} openUrl={openUrl} today={today} />
-          ))}
-        </Group>
-      ))}
-    </>
-  );
-}
-
-function EmptyMine({ all, onShowAll }: { all: boolean; onShowAll(): void }) {
-  const action = all ? undefined : <button type="button" className="btn" onClick={onShowAll}>Show done tasks too</button>;
-  return (
-    <Empty title={all ? "You don't own any Tuesday tasks" : "Nothing open on your plate"} action={action}>
-      Tasks you own in Tuesday show up here, with the Omega Star records they're linked to.
-    </Empty>
-  );
-}
-
-const COUNT_WORDS: [DueBucket, string][] = [["overdue", "overdue"], ["week", "due this week"], ["later", "due later"], ["none", "no due date"]];
-
-interface TriageProps {
-  view: View;
-  set: SetView;
-  counts: Map<string, number>;
-  total: number;
-  groups: { bucket: DueBucket; items: unknown[] }[];
-}
-
-/** Counts by due date, the board filter and search. */
-function Triage({ view, set, counts, total, groups }: TriageProps) {
+/** Search stays a field; board and done items sit in one Filter menu (the list refreshes itself, 30 s). */
+function Tools({ view, set, boards }: { view: View; set: SetView; boards: [string, number][] }) {
   const [text, setText] = useSearch(view.q, set);
-  const n = (b: DueBucket) => groups.find((g) => g.bucket === b)?.items.length ?? 0;
-  const boards = [{ value: "", label: "All boards", count: total }, ...[...counts].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ value: name, label: name, count }))];
+  const board = (name: string, label: string, n?: number, separator?: boolean): MenuItemDef => ({
+    key: `b:${name}`, label, hint: n === undefined ? undefined : String(n), checked: view.board === name, separator, onSelect: () => set({ board: name }),
+  });
+  const items: MenuItemDef[] = [
+    board("", "All boards"),
+    ...boards.map(([name, n]) => board(name, name, n)),
+    { key: "done", label: "Show done items", checked: view.done, separator: true, onSelect: () => set({ done: view.done ? "" : "1", show: "" }) },
+  ];
+  const on = (view.board ? 1 : 0) + (view.done ? 1 : 0);
   return (
-    <div className="tu-triage">
-      <div className="tu-triage-top">
-        <p className="tu-counts" aria-live="polite">
-          {COUNT_WORDS.filter(([b]) => b !== "later" || n(b)).map(([b, w]) => (
-            <span key={b} className={`tu-count is-${b}`}><strong>{n(b)}</strong> {w}</span>
-          ))}
-        </p>
-        <label className="tu-search">
-          <Search size={14} aria-hidden />
-          <input className="field" type="search" placeholder="Search tasks" aria-label="Search tasks" value={text} onChange={(e) => setText(e.target.value)} />
-        </label>
-      </div>
-      {counts.size > 1 && <Segmented label="Board" size="sm" options={boards} value={view.board} onChange={(v) => set({ board: v })} />}
+    <div className="tu-tools">
+      {view.stage && <button type="button" className="btn ghost tu-showall" onClick={() => set({ stage: "", groups: "" })}>Show all dates</button>}
+      <label className="tu-search">
+        <Search aria-hidden />
+        <input className="field" type="search" placeholder="Search items" aria-label="Search items" value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <MenuButton
+        label={on ? `Filter, ${on} on` : "Filter"}
+        menuLabel="Filter"
+        align="end"
+        buttonClass={`btn ghost tu-filter${on ? " on" : ""}`}
+        button={<><SlidersHorizontal size={14} aria-hidden /> Filter{on ? <Badge count={on} plain /> : null}</>}
+        items={items}
+      />
     </div>
   );
 }
@@ -222,57 +198,156 @@ function useSearch(value: string, set: SetView) {
   return [text, setText] as const;
 }
 
-interface GroupProps { bucket: DueBucket; count: number; open: boolean; onToggle(): void; children: ReactNode }
+interface ListProps {
+  groups: ItemGroup<TuesdayLinkedItem>[];
+  view: View;
+  set: SetView;
+  ctx: RowCtx;
+  total: number;
+}
 
-function Group({ bucket, count, open, onToggle, children }: GroupProps) {
-  const id = `tu-group-${bucket}`;
+function List({ groups, view, set, ctx, total }: ListProps) {
+  if (!total) {
+    const action = view.done ? undefined : <button type="button" className="btn ghost" onClick={() => set({ done: "1" })}>Show done items</button>;
+    return <Empty good={!view.done} action={action}>{view.done ? "You don't own any Tuesday items." : "Nothing open on your plate."}</Empty>;
+  }
+  const narrowed = !!(view.board || view.q.trim());
+  if (!groups.length) {
+    if (narrowed) return <NoMatches what="No item" hidden={total} onClear={() => set({ board: "", q: "" })} />;
+    return <Empty good>Nothing {STAGE_WORD[view.stage || "none"]}.</Empty>;
+  }
   return (
-    <section className={`ent-section tu-group is-${bucket}`} aria-labelledby={`${id}-h`}>
-      <header>
-        <h2 id={`${id}-h`}>
-          <button type="button" className="tu-group-toggle" aria-expanded={open} aria-controls={id} onClick={onToggle}>
-            <ChevronRight size={14} aria-hidden className="tu-chev" />
-            {DUE_LABEL[bucket]}
-          </button>
-        </h2>
-        <span className="ent-count">{count}</span>
-        {bucket === "overdue" && open && <span className="tu-sort muted">Most recently due first</span>}
-      </header>
-      {open && <ul className="tu-rows" id={id}>{children}</ul>}
-    </section>
+    <div className="f-glist tu-list" role="region" aria-label={view.stage ? "Items by board" : "Items by due date"}>
+      {groups.map((g) => (
+        <Group
+          key={g.key}
+          label={g.label}
+          count={g.items.length}
+          mix={groupMix(g, ctx)}
+          attention={g.key === "overdue"}
+          open={g.open}
+          onOpenChange={() => set({ groups: flipGroup(view.groups, g.key) })}
+        >
+          <Rows items={g.items} ctx={ctx} />
+        </Group>
+      ))}
+    </div>
   );
 }
 
-interface RowProps {
-  item: TuesdayLinkedItem;
-  webUrl: string | null;
-  edits: ReturnType<typeof useItemEdits>;
-  openUrl(url: string): void;
-  today: Date;
+const ROW_CAP = 12;
+
+/** A long group shows its first rows and "Show all N" (the kit's GroupedList cap, for hand-built groups). */
+function Rows({ items, ctx }: { items: TuesdayLinkedItem[]; ctx: RowCtx }) {
+  const [all, setAll] = useState(false);
+  const over = items.length > ROW_CAP + 2;
+  return (
+    <>
+      <ul className="f-rows">
+        {(over && !all ? items.slice(0, ROW_CAP) : items).map((it) => <ItemRow key={`${it.kind}:${it.id}`} item={it} ctx={ctx} />)}
+      </ul>
+      {over && (
+        <button type="button" className="btn ghost f-rows-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </button>
+      )}
+    </>
+  );
 }
 
-function MyRow({ item, webUrl, edits, openUrl, today }: RowProps) {
-  const url = itemUrl(item, webUrl);
-  const badge = stateBadge(item.state);
+const STAGE_WORD: Record<Bucket, string> = { overdue: "is overdue", today: "is due today", week: "is due this week", later: "is due later", none: "is without a due date", done: "is done yet" };
+
+function groupMix(g: ItemGroup<TuesdayLinkedItem>, ctx: RowCtx): Mix[] {
+  if (!ctx.byBoard || !g.late) {
+    const blocked = g.items.filter((i) => i.status === "blocked").length;
+    return blocked ? [{ label: "blocked", count: blocked, tone: "bad" }] : [];
+  }
+  return [{ label: "late", count: g.late, tone: "warn" }];
+}
+
+interface RowCtx {
+  tu: TuesdayState;
+  edits: ReturnType<typeof useItemEdits>;
+  today: Date;
+  openRecord(t: EntityType, id: string): void;
+  /** Rows sit in board groups (a stage is picked), so the board isn't the fact. */
+  byBoard: boolean;
+}
+
+/** "Alpine" for a linked site: the record's human name from the mirror, else its kind. */
+function recordName(t: EntityType, id: string): string {
+  const table = ENTITIES[t].mirror;
+  const d = table ? describeRow(t, mirror.row(table, id) as never) : null;
+  return d?.title || d?.code || ENTITIES[t].label;
+}
+
+function ItemRow({ item, ctx }: { item: TuesdayLinkedItem; ctx: RowCtx }) {
+  const [editing, setEditing] = useState<"" | "due">("");
+  const url = itemUrl(item, ctx.tu.webUrl);
   const view = { ...item, state: item.state || "ok" };
-  const onPatch = edits.patch ? (p: TuesdayItemPatch) => edits.patch!(view, p) : null;
+  const onPatch = ctx.edits.patch && view.kind === "node" && view.state === "ok" ? (p: TuesdayItemPatch) => ctx.edits.patch!(view, p) : null;
+  const late = daysLate(item, ctx.today);
+  const b = bucketOf(item, ctx.today);
   const board = boardName(item.board);
+  const state = stateBadge(view.state);
+  const badge = late ? (
+    <Badge tone="warn" plain tip={`Was due ${dueText(item, ctx.today)}`}>{lateBadge(late)}</Badge>
+  ) : state ? (
+    <Badge tone={toneOf(state.tone)} plain>{state.label}</Badge>
+  ) : item.status && item.status !== "not_started" ? (
+    <Badge tone={toneOf(statusTone(item.status))} plain>{statusText(item.status)}</Badge>
+  ) : null;
+  const fact = rowFact(item, b, late, board, ctx);
+  const hint = [board, statusText(item.status), personLabel(item.owner_email), linkWords(item), url ? "Opens in Tuesday" : ""].filter(Boolean).join(" · ");
   return (
-    <li className={`tu-row-item${item.status === "done" ? " is-done" : ""}`}>
-      <StatusControl item={view} onPatch={onPatch} />
-      <div className="tu-row-main">
-        <button type="button" className="tu-title" disabled={!url} title={url ? "Open in Tuesday" : undefined} onClick={() => url && openUrl(url)}>{item.title}</button>
-        <div className="tu-row-sub">
-          {board && <span className="muted" title={item.board ?? undefined}>{board}</span>}
-          {badge && <span className={`pill ${badge.tone}`}>{badge.label}</span>}
-          {item.links.map((l) => {
-            const t = entityTypeOf(l.entity_type);
-            return t ? <EntityChip key={l.link_id} type={t} id={l.entity_id} /> : null;
-          })}
-        </div>
-        <EditNoteLine item={view} note={edits.notes[item.id]} edits={edits} errorsOnly />
-      </div>
-      <DueControl item={view} onPatch={onPatch} today={today} />
+    <li className={`tu-item${item.status === "done" ? " is-done" : ""}`}>
+      <Row
+        title={item.title}
+        badge={badge}
+        fact={fact}
+        hint={hint}
+        external={!!url}
+        onOpen={url ? () => openOutside(url) : undefined}
+        actions={
+          editing === "due" && onPatch ? (
+            <DueControl item={view} onPatch={onPatch} today={ctx.today} autoEdit onDone={() => setEditing("")} />
+          ) : (
+            <>
+              {onPatch && <StatusControl item={view} onPatch={onPatch} />}
+              <RowMenu item={item} onPatch={onPatch} onDue={() => setEditing("due")} ctx={ctx} />
+            </>
+          )
+        }
+      />
+      <EditNoteLine item={view} note={ctx.edits.notes[item.id]} edits={ctx.edits} errorsOnly />
     </li>
   );
+}
+
+/** One fact that the group or the picked stage doesn't already say: the board, else the due day. */
+export function rowFact(item: Pick<TuesdayLinkedItem, "end_date" | "status">, b: Bucket, late: number, board: string, ctx: Pick<RowCtx, "byBoard" | "today">): string {
+  if (late) return ctx.byBoard ? dueText(item, ctx.today) : board;
+  if (b === "today" || b === "none") return ctx.byBoard ? "" : board;
+  return dueText(item, ctx.today);
+}
+
+const linkWords = (item: TuesdayLinkedItem) => {
+  const n = item.links.length;
+  return n ? `Linked to ${n} record${n === 1 ? "" : "s"}` : "";
+};
+
+/** ⋯: change due date (delegated), the linked records, Open in Tuesday. */
+function RowMenu({ item, onPatch, onDue, ctx }: { item: TuesdayLinkedItem; onPatch: ((p: TuesdayItemPatch) => void) | null; onDue(): void; ctx: RowCtx }) {
+  const url = itemUrl(item, ctx.tu.webUrl);
+  const records = item.links.flatMap((l) => {
+    const t = entityTypeOf(l.entity_type);
+    return t ? [{ t, id: l.entity_id, key: l.link_id }] : [];
+  });
+  const items: MenuItemDef[] = [
+    ...(onPatch ? [{ key: "due", label: item.end_date ? "Change due date…" : "Set due date…", onSelect: onDue }] : []),
+    ...records.map((r, i): MenuItemDef => ({ key: `r:${r.key}`, label: `Open ${kindNoun(r.t)} ${recordName(r.t, r.id)}`, separator: i === 0 && !!onPatch, onSelect: () => ctx.openRecord(r.t, r.id) })),
+    ...(url ? [{ key: "open", label: "Open in Tuesday ↗", separator: !!onPatch || records.length > 0, onSelect: () => openOutside(url) }] : []),
+  ];
+  if (!onPatch && !records.length) return null;
+  return <MenuButton label={`More for “${item.title}”`} menuLabel={item.title} align="end" buttonClass="btn ghost icon tu-more" button={<MoreHorizontal size={14} aria-hidden />} items={items} />;
 }

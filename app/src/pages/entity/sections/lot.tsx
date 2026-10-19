@@ -3,6 +3,7 @@
 
 import { useMemo } from "react";
 import { mirror, useQuery, type Lot, type Page, type StockLevel } from "../../../omega/data";
+import { Badge } from "../../../ui/flow";
 import { Code, day, explainCode, quantity, statusWord } from "../../../ui/human";
 import { ncrCols } from "../cols";
 import { unitOfPart } from "../fields";
@@ -10,8 +11,11 @@ import { Callout } from "../frame/Callout";
 import { SerialNo, serialOfCase } from "../frame/SerialNo";
 import { placeName, stockTruth } from "../frame/stock";
 import { useTrace } from "../Genealogy";
-import { DateCell, EntityChip, RefTable, Section, StatusPill, unitLabeller, when, type Col } from "../parts";
-import { by, Nothing, Rel, Serials, StockSection, useRelated } from "./common";
+import { NowLine } from "../frame/Now";
+import { EntityChip, RecordRows, Section, StatusPill, unitLabeller, when, type RecordRow } from "../parts";
+import { lotLife } from "../records/life";
+import { shortDay, siteTitle } from "../records/text";
+import { by, Rel, Serials, StockSection, useRelated } from "./common";
 import type { TypeModule } from "./types";
 
 type Attrs = Record<string, unknown>;
@@ -99,25 +103,27 @@ function Through({ unit, lotId, depth }: { unit: string; lotId: string; depth: n
   return <span className="ent-path">{chain.join(" → ")}</span>;
 }
 
+const AFFECTED_TYPES = ["genealogy_edges", "genealogy_events", "serials"];
+const useAffected = (lotId: string) => useQuery<Page<Omit<Affected, "id">>>(`/lots/${lotId}/affected-units`, { limit: 200 }, { types: AFFECTED_TYPES });
+
 function BuiltInto({ lotId }: { lotId: string }) {
-  const q = useQuery<Page<Omit<Affected, "id">>>(`/lots/${lotId}/affected-units`, { limit: 200 }, { types: ["genealogy_edges", "genealogy_events", "serials"] });
+  const q = useAffected(lotId);
   const rows = useMemo<Affected[]>(() => (q.data?.items ?? []).map((r) => ({ ...r, id: r.serial_id })), [q.data]);
-  const placed = rows.some((r) => r.site);
-  const cols: Col<Affected>[] = useMemo(() => {
+  // One line a unit: "P3 #0088 · TESS sub-assembly → Black box", its status, when it was used; the serial number on hover.
+  const lines = useMemo<RecordRow[]>(() => {
     const name = unitLabeller(rows.map((r) => r.serial_no));
-    return [
-    { label: "Unit", cell: (r: Affected) => <EntityChip type="serial" id={r.serial_id} label={name(r.serial_no)} title={`${r.serial_no} · open unit`} /> },
-    { label: "Status", cell: (r) => <StatusPill entity="serial" status={r.status} /> },
-    { label: "Through", cell: (r) => <Through unit={r.serial_id} lotId={lotId} depth={r.via_depth} /> },
-    ...(placed ? [{ label: "Where", cell: (r: Affected) => (r.site ? <EntityChip type="site" id={r.site.site_id} /> : <span className="muted">Not installed yet</span>) }] : []),
-    { label: "Used", cell: (r: Affected) => <DateCell iso={r.consumed_at} /> },
-    ];
-  }, [lotId, placed, rows]);
+    return rows.map((r) => ({
+      key: r.serial_id, type: "serial", id: r.serial_id, hint: r.serial_no,
+      title: <>{name(r.serial_no)}<span className="ent-row-via"> · <Through unit={r.serial_id} lotId={lotId} depth={r.via_depth} />{r.site ? ` · at ${siteTitle((mirror.row("sites", r.site.site_id) as { name?: string } | null)?.name ?? r.site.site_code)}` : null}</span></>,
+      badge: <StatusPill entity="serial" status={r.status} />,
+      fact: shortDay(r.consumed_at),
+    }));
+  }, [lotId, rows]);
   if (!q.data && q.loading) return <Section title="Built into"><div className="ent-loading" aria-busy="true" /></Section>;
   if (!rows.length && !q.error) return null;
   return (
-    <Section title="Built into" count={rows.length} id="built-into" sub={!placed && rows.length ? (rows.length === 1 ? "Not installed at a site yet." : "None installed at a site yet.") : undefined}>
-      {q.error && !q.data ? <p className="ent-empty bad" title={q.error.message}>Couldn't load what this lot was built into.</p> : <RefTable rows={rows} cols={cols} empty="" caption="Units this lot was built into" />}
+    <Section title="Built into" count={rows.length} id="built-into">
+      {q.error && !q.data ? <p className="ent-empty bad" title={q.error.message}>Couldn't load what this lot was built into.</p> : <RecordRows rows={lines} label="Units this lot was built into" />}
     </Section>
   );
 }
@@ -130,16 +136,36 @@ function LotSections({ row }: { row: Lot }) {
   const made = useQuery<Page<{ id: string }>>("/serials", { lot_id: row.id, limit: 1 }, { types: ["serials"] });
   const hasStock = levels.some((l) => Number(l.qty) !== 0);
   const hasUnits = !!made.data?.items?.length;
-  const none = [!ncrs.length && "quality reports (NCRs)", !hasStock && "stock on hand", made.data && !hasUnits && "units made from this lot"].filter(Boolean) as string[];
+  const open = ncrs.filter((n) => n.status !== "closed").length;
   return (
     <>
       <BuiltInto lotId={row.id} />
       {hasStock && <StockSection levels={levels} unit={unitOfPart(row.part_id) ?? null} partId={row.part_id} />}
-      {ncrs.length > 0 && <Rel title="Quality reports" id="ncrs" rows={ncrs} cols={ncrCols} empty="" />}
-      {hasUnits && <Serials title="Units made from this lot" params={{ lot_id: row.id }} empty="No units were made from this lot." />}
-      <Nothing what={none} />
+      {ncrs.length > 0 && <Rel title="Quality reports" id="ncrs" rows={ncrs} cols={ncrCols} empty="" defaultOpen={open > 0} badges={open ? <Badge plain tone="warn" count={open}>open</Badge> : undefined} />}
+      {hasUnits && <Serials title="Units made from this lot" params={{ lot_id: row.id }} empty="" />}
     </>
   );
+}
+
+/** Where the lot is now: the unit it went into, the place it sits, or who it's expected from. */
+function LotNow({ row }: { row: Lot }) {
+  const q = useAffected(row.id);
+  const levels = useRelated("stock_levels", by.lot, row.id);
+  const into = useMemo(() => [...(q.data?.items ?? [])].sort((a, b) => a.via_depth - b.via_depth), [q.data]);
+  const tip = lotLede(row);
+  if (into.length) {
+    const u = into[0];
+    const more = into.length > 1 ? ` and ${into.length - 1} more` : "";
+    const name = unitLabeller(into.map((r) => r.serial_no))(u.serial_no);
+    return <NowLine text={<>Used in <EntityChip type="serial" id={u.serial_id} label={name} title={`${u.serial_no} · open unit`} />{more}</>} at={u.consumed_at} tip={tip} />;
+  }
+  const t = stockTruth(levels, (l) => l.location_id, unitOfPart(row.part_id) ?? null);
+  const here = t.groups.filter((g) => g.net > 0);
+  if (here.length === 1) return <NowLine text={<>At <EntityChip type="location" id={here[0].key || null} label={placeName(here[0].key) || undefined} /></>} tip={tip} />;
+  if (here.length > 1) return <NowLine text={`At ${here.length} places`} tip={tip} />;
+  const from = str(row.supplier);
+  if (row.status === "expected") return <NowLine text={from ? `Expected from ${from}` : "Not received yet"} tip={tip} />;
+  return row.received_at ? <NowLine text={`Received ${day(row.received_at)}`} at={row.received_at} tip={tip} /> : null;
 }
 
 const caseFact = (r: Lot) => {
@@ -150,6 +176,9 @@ const caseFact = (r: Lot) => {
 export const module: TypeModule<Lot> = {
   Sections: LotSections,
   Callouts: LotCallouts,
+  life: lotLife,
+  Now: LotNow,
+  tip: "A lot is one supplier kit or batch, from arrival to the build it went into.",
   lede: lotLede,
   keyFields: ["part_id", "case", "qty_received", "received_at", "supplier", "part_revision_id"],
   hiddenFields: ["lot_code", "part_number"],

@@ -1,4 +1,4 @@
-// The galactic chrome's sky (Settings › Appearance › Chrome): a non-repeating star field and astral
+// The galaxy chrome's sky (Settings › Appearance › Chrome): a non-repeating star field and astral
 // clouds, drawn once as SVG data URIs and handed to CSS as --gal-stars / --gal-clouds.
 
 /** mulberry32: small, fast, deterministic (the same sky every launch). */

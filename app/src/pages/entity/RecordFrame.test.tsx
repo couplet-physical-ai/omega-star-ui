@@ -1,6 +1,5 @@
-// The Record page frame on a lot, a part and a place: the title and lede, contradictions called out,
-// stock by place, what the lot was built into, Activity in sentences (from the server's one list, or
-// the child lists on an older server), deep links to a section or an Activity row, and the finder.
+// The Record page frame on a lot, a part and a place: the title and Now line, contradictions called out,
+// collapsed sections (stock by place, what the lot went into, History in sentences), deep links, the finder.
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,6 +44,11 @@ const move = (id: string, seq: number, from: string, to: string, minute: number)
   id, kind: "move", lot_id: LOT, serial_id: null, part_id: "p-kit", from_location_id: from, to_location_id: to, qty: 1, occurred_at: `2026-10-16T12:${minute}:00Z`, person_id: null, agent_id: "ag-sim", seq,
 });
 const MOVES = [move("m1", 101, "l-line", "l-bin", 10), move("m2", 102, "l-bin", "l-bench", 20)];
+/** Sections start closed (DESIGN §1.7): open one by its toggle, then read inside it. */
+const openSection = async (name: RegExp) => {
+  fireEvent.click(await screen.findByRole("button", { name }));
+  return screen.getByRole("region", { name });
+};
 const auditOf = (m: ReturnType<typeof move>) => ({ seq: m.seq, id: `a${m.seq}`, action: "stock_move.recorded", entity_type: "stock_move", entity_id: m.id, occurred_at: m.occurred_at, person_id: null, agent_id: "ag-sim", payload: m });
 const OWN = [{ seq: 100, id: "a100", action: "lot.created", entity_type: "lot", entity_id: LOT, occurred_at: "2026-10-16T12:00:00Z", person_id: null, agent_id: "ag-sim", payload: { status: "received" } }];
 
@@ -92,60 +96,70 @@ afterEach(() => {
 });
 
 describe("the Record frame", () => {
-  it("a lot: human title over its code, a lede, the contradiction, what it went into, and nothing else", async () => {
+  it("a lot: human title, a Now line, the contradiction, what it went into, and no empty-relation sentence", async () => {
     boot(false);
     const p = props({ type: "lot", id: LOT });
     const { container } = render(<EntityPage {...p} />);
     const h1 = await screen.findByRole("heading", { level: 1 });
     expect(h1.textContent).toBe("Frame + brackets kit for P3 #0088");
     const head = h1.closest(".ent-head")!;
-    expect(head.textContent).toContain("X04R1-E280-6894-0058-00A4");
     expect(head.textContent).toContain("Used in a build");
     // Replay / present find the header and its pill by these hooks (omega/replay/dom.ts).
     expect(head.getAttribute("data-present")).toBe("header");
     expect(head.querySelector('[data-present="status"]')?.textContent).toBe("Used in a build");
-    expect(head.textContent).toMatch(/1 received Oct 16(, 2026)? at Telescopic conveyor from simulated inbound truck\. It has since been used in a build\./);
+    // Now: the unit it went into; the old lede is its hover text.
+    const now = await waitFor(() => {
+      const el = container.querySelector(".ent-now");
+      expect(el?.textContent).toContain("Used in P3 #0088");
+      return el!;
+    });
+    expect(now.querySelector(".ent-now-text")?.getAttribute("title")).toMatch(/1 received Oct 16(, 2026)? at Telescopic conveyor from simulated inbound truck\. It has since been used in a build\./);
     await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("Frame + brackets kit for P3 #0088"));
     // Status says used; the stock rows say one is still on the line.
     await screen.findByText("Stock and status disagree");
     screen.getByText("Marked used in a build, but 1 at Austin P3 assembly line 1 is still recorded on hand.");
     // On hand: by place, net.
-    const onHand = screen.getByRole("region", { name: /On hand/ });
+    const onHand = await openSection(/On hand/);
     within(onHand).getByRole("button", { name: /Austin P3 assembly line 1/ });
     // Built into: the unit, directly, and no Where column until something is placed.
-    const built = await screen.findByRole("region", { name: /Built into/ });
+    const built = await openSection(/Built into/);
     // The unit reads by its name; its serial number is in the tooltip.
+    await within(built).findByText("Directly");
     within(built).getByRole("button", { name: /P3 #0088/ });
-    within(built).getByText("Directly");
-    within(built).getByText("Not installed at a site yet.");
     expect(within(built).queryByText("Where")).toBeNull();
-    // What isn't there is said once, at the end.
-    await screen.findByText(/^Nothing else recorded: no quality reports \(NCRs\)/);
+    expect(within(built).queryByText(/Not installed at a site yet/)).toBeNull();
+    // Absent sections say "nothing recorded": no sentence listing what isn't there.
+    expect(screen.queryByText(/Nothing else recorded/)).toBeNull();
     // One Simulated badge at most, and no raw "null" anywhere.
     expect(container.textContent).not.toMatch(/\bnull\b/);
-    // Pallet sits behind More details, without its prefix.
+    // Pallet sits behind Details › More details, without its prefix.
+    await openSection(/Details/);
     expect(screen.getByText("03").closest("details")?.textContent).toContain("More details");
   });
 
-  it("a person: the eyebrow names the kind, not the name again as a code", async () => {
+  it("a person: the name once, no eyebrow, and a Now line in words", async () => {
     boot(false);
     const p = props({ type: "person", id: "p-ada" });
-    render(<EntityPage {...p} />);
+    const { container } = render(<EntityPage {...p} />);
     const h1 = await screen.findByRole("heading", { level: 1 });
-    const eyebrow = h1.closest(".ent-head")!.querySelector(".h-eyebrow")!;
+    const head = h1.closest(".ent-head")!;
     expect(h1.textContent).toContain("Ada Lovelace");
-    expect(eyebrow.textContent).not.toContain("Ada Lovelace");
+    expect(head.querySelector(".h-eyebrow")).toBeNull();
+    expect(head.textContent?.split("Ada Lovelace").length).toBe(2);
+    expect(container.querySelector(".ent-now")?.textContent).toContain("No department listed");
   });
 
   it("Activity on an older server: own rows plus the lot's moves, in sentences, newest first", async () => {
     boot(false);
     render(<EntityPage {...props({ type: "lot", id: LOT })} />);
-    const acts = await screen.findByRole("region", { name: /What happened/ });
-    await within(acts).findByText("This lot moved from Rack slot B8L to Bench 2");
-    const lines = [...acts.querySelectorAll(".ent-act")].map((e) => e.querySelector(".h-event-text, p, span")?.textContent ?? "");
+    const acts = await openSection(/History/);
+    // One line each, without the lot's own name (the title says it); the simulation that wrote it is in the hover.
+    await within(acts).findByText("Moved from Rack slot B8L to Bench 2");
+    const lines = [...acts.querySelectorAll(".ent-act")].map((e) => e.querySelector(".ent-act-text")?.textContent ?? "");
     expect(lines[0]).toContain("Rack slot B8L to Bench 2");
     expect(lines[1]).toContain("Austin P3 assembly line 1 to Rack slot B8L");
-    within(acts).getAllByText("Manufacturing simulation");
+    expect(within(acts).queryByText("Manufacturing simulation")).toBeNull();
+    expect(acts.querySelector(".ent-act-text")?.getAttribute("title")).toMatch(/Manufacturing simulation/);
     // The about probe was tried once; the server ignored it, so the child list answered.
     expect(fake.calls.some((c) => c.path === "/audit" && c.query?.about === LOT)).toBe(true);
     expect(fake.calls.some((c) => c.path === "/stock-moves" && c.query?.lot_id === LOT)).toBe(true);
@@ -154,19 +168,25 @@ describe("the Record frame", () => {
   it("Activity on a server that answers about=: one list, and focus=audit:<seq> marks that row", async () => {
     boot(true);
     render(<EntityPage {...props({ type: "lot", id: LOT, focus: "audit:101" })} />);
-    const acts = await screen.findByRole("region", { name: /What happened/ });
-    await within(acts).findByText("This lot moved from Austin P3 assembly line 1 to Rack slot B8L");
+    // A focus link opens History by itself.
+    const acts = await screen.findByRole("region", { name: /History/ });
+    await within(acts).findByText("Moved from Austin P3 assembly line 1 to Rack slot B8L");
     await waitFor(() => expect(acts.querySelector(".ent-act.is-focus")?.textContent).toContain("Austin P3 assembly line 1 to Rack slot B8L"));
     expect(fake.calls.some((c) => c.path === "/stock-moves")).toBe(false);
   });
 
-  it("a part counted in metres: net stock with its unit, places below zero warned in words", async () => {
+  it("a part counted in metres: on hand as Inventory counts it, a place below zero short apart, and the section opens", async () => {
     boot(false);
-    render(<EntityPage {...props({ type: "part", id: "p-cbl" })} />);
+    const { container } = render(<EntityPage {...props({ type: "part", id: "p-cbl" })} />);
     const onHand = await screen.findByRole("region", { name: /On hand/ });
-    within(onHand).getByText("7,165.2 m");
-    within(onHand).getByText(/1 row below zero: moved out with no receipt/);
-    expect(within(onHand).getByText(/−1 m/).closest(".ent-neg")).not.toBeNull();
+    within(onHand).getAllByText("7,165.2 m");
+    within(onHand).getAllByText("1 m short");
+    // Inventory's words: what is there is on hand; the bench below zero is short, never netted against it.
+    const now = container.querySelector(".ent-now")!;
+    expect(now.textContent).toContain("7,165.2 m on hand · 1 m short at Bench 2");
+    expect(now.textContent).toContain("Check count");
+    expect(within(onHand).getByText(/1 m\s+short/, { selector: ".ent-neg" })).not.toBeNull();
+    expect(onHand.textContent).not.toContain("−1");
   });
 
   it("a place: where it sits, what it holds, and the lede says so", async () => {
@@ -174,7 +194,10 @@ describe("the Record frame", () => {
     render(<EntityPage {...props({ type: "location", id: "l-bin" })} />);
     const h1 = await screen.findByRole("heading", { level: 1 });
     expect(h1.textContent).toBe("Rack slot B8L");
-    screen.getByText(/Shelf \/ bin in Austin P3 assembly line 1\./);
+    const now = document.querySelector(".ent-now")!;
+    expect(now.textContent).toContain("7,165.2 m of Hive power cable");
+    expect(now.querySelector(".ent-now-text")?.getAttribute("title")).toMatch(/Shelf \/ bin in Austin P3 assembly line 1\./);
+    await openSection(/Details/);
     within(screen.getByRole("navigation", { name: "Inside" })).getByRole("button", { name: /Austin P3 assembly line 1/ });
   });
 

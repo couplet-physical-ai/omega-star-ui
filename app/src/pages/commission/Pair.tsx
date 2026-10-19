@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { Link2, Tablet, X } from "lucide-react";
+import { InfoTip } from "../../ui/flow";
 
 /** The code as an SVG data URL (black modules on white, with a quiet zone). */
 async function qrDataUrl(text: string): Promise<string> {
@@ -36,20 +37,17 @@ export function PairCard({ url, onCopy, onClose }: { url: string; onCopy(): void
         <div className="cm-pair-head">
           <Tablet size={16} aria-hidden />
           <strong>Open Commission on an iPad</strong>
+          <InfoTip label="How pairing works">
+            Sign in with your Exowatt account if asked, and allow Camera and Location (the location is needed to finish). Needs the office network or VPN.
+          </InfoTip>
           {onClose && (
             <button type="button" className="btn ghost icon" onClick={onClose} aria-label="Close">
               <X />
             </button>
           )}
         </div>
-        <ol>
-          <li>Point the iPad's Camera at this code and tap the link.</li>
-          <li>Sign in with your Exowatt Google account if asked.</li>
-          <li>Allow Camera and Location when Safari asks. The location is needed to finish commissioning.</li>
-          <li>Scan the unit's label. Every scan shows up in Recent scans, here and on the iPad.</li>
-        </ol>
+        <p className="cm-pair-line">Point the iPad's camera at this code, then scan labels on the iPad.</p>
         <div className="cm-pair-foot">
-          <span className="muted">Needs the office network or VPN.</span>
           <button type="button" className="btn" onClick={onCopy}>
             <Link2 /> Copy link
           </button>

@@ -23,10 +23,10 @@ pub enum SpaceColor {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Layout {
-    /// Tabs down the left.
+    /// The sidebar down the left (the only layout the app draws).
     #[default]
     Column,
-    /// Tabs across the top.
+    /// Retired top-tabs layout: old sessions still load; session_reconcile resets it to Column.
     Row,
 }
 
@@ -53,20 +53,6 @@ pub struct Tab {
     pub parent: Option<String>,
     pub created_at: String,
     pub last_seen: String,
-    /// The bookmark this tab was opened from (`bookmark_open`), so the bookmark row reuses it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bookmark: Option<String>,
-}
-
-/// A saved page of a space (the Bookmarks section): our own pages first, then live sites (kind `web`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Bookmark {
-    pub id: String,
-    pub title: String,
-    pub page: PageRef,
-    /// A lucide icon name; the page kind's icon when absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +70,8 @@ pub struct Space {
     pub color: SpaceColor,
     #[serde(default)]
     pub lifecycle: Option<String>,
+    /// Legacy: pinned tabs are gone (the catalog's `nav` is fixed). Always empty once
+    /// session_reconcile has folded an old session's pins into `tabs`; kept so pages that read it work.
     #[serde(default)]
     pub pinned: Vec<String>,
     #[serde(default)]
@@ -92,8 +80,6 @@ pub struct Space {
     pub active_tab: Option<String>,
     #[serde(default)]
     pub split: Option<Split>,
-    #[serde(default)]
-    pub bookmarks: Vec<Bookmark>,
     /// Which of name / icon / color the person set themselves (`space_update`): "name", "icon",
     /// "color". The others follow the catalog on `session_reconcile`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -110,6 +96,8 @@ impl Space {
 pub struct ClosedTab {
     pub tab: Tab,
     pub space: String,
+    /// Legacy (pinned tabs are gone): false once reconciled.
+    #[serde(default)]
     pub pinned: bool,
     pub index: usize,
 }
@@ -139,20 +127,13 @@ impl Session {
 
 // catalog/*.json
 
-/// A page or site in catalog/spaces.json (a space's `bookmarks`, the `pinnedSites`).
+/// One row of fixed navigation in catalog/spaces.json (a space's `nav`, the `global` rows).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CatalogBookmark {
+pub struct NavEntry {
     pub kind: String,
+    /// The sidebar's word for it; the page's catalog title when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub params: Option<Params>,
-    /// Defaults to the page's catalog title (a site needs one).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
-    /// A hint shown in the tooltip (e.g. "Needs the tunnel").
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
+    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,12 +144,9 @@ pub struct CatalogSpace {
     pub lifecycle: Option<String>,
     pub icon: String,
     pub color: SpaceColor,
-    /// Page kinds pinned at the top of the space.
+    /// The space's fixed pages, its Dashboard (`space.home`) first; the same for everyone.
     #[serde(default)]
-    pub pinned: Vec<String>,
-    /// Seeded into the space's Bookmarks section: embeds (our pages) first, then live sites.
-    #[serde(default)]
-    pub bookmarks: Vec<CatalogBookmark>,
+    pub nav: Vec<NavEntry>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +159,13 @@ pub struct CatalogPage {
     pub spaces: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<Params>,
+    /// Params that make a nav page a document of its own (a canvas `doc`, a CAD `path`): opened
+    /// with one, it is a record tab, not the page's one nav tab.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub record: Vec<String>,
+    /// Params that name a record of this kind (os.entity: type, id): opened again, its tab is shown.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub key: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,11 +188,44 @@ pub struct Catalog {
     pub spaces: Vec<CatalogSpace>,
     pub pages: Vec<CatalogPage>,
     pub apps: Vec<CatalogApp>,
-    /// Live sites pinned in every catalog space after its pinned pages (none today).
+    /// Rows outside any space (Home, Activity, My Tuesday): they open in the active space.
     #[serde(default)]
-    pub pinned_sites: Vec<CatalogBookmark>,
-    /// URLs of web tabs an earlier build pinned from `pinned_sites` (Slack, Gmail, Calendar);
-    /// `session_reconcile` unpins them.
+    pub global: Vec<NavEntry>,
+    /// URLs of web tabs earlier builds pinned in every space (Slack, Gmail, Calendar);
+    /// `session_reconcile` removes them.
     #[serde(default)]
     pub retired_pinned_sites: Vec<String>,
+}
+
+impl Catalog {
+    /// The space's fixed page kinds plus the global ones: a space's first tab of each is a
+    /// navigation tab (reused by its row), every other tab is a record.
+    pub fn nav_kinds(&self, space: &str) -> Vec<&str> {
+        let own = self.spaces.iter().filter(|s| s.id == space).flat_map(|s| s.nav.iter());
+        own.chain(self.global.iter()).map(|e| e.kind.as_str()).collect()
+    }
+
+    /// Where `page` opens as a nav page, seen from space `here` ([`Catalog::nav_space`]); None when
+    /// it opens as a record: a kind no nav lists, or a document param of its own (`record`).
+    pub fn nav_home(&self, here: &str, page: &PageRef) -> Option<String> {
+        if self.is_doc(page) {
+            return None;
+        }
+        self.nav_space(here, &page.kind)
+    }
+
+    /// Whether `page` is a document of its own (a `record` param set: an easel, a CAD file).
+    pub fn is_doc(&self, page: &PageRef) -> bool {
+        let given = |k: &String| page.params.as_ref().and_then(|ps| ps.get(k)).is_some_and(|v| !v.is_empty());
+        self.page(&page.kind).is_some_and(|p| p.record.iter().any(given))
+    }
+
+    /// Where a nav page lives, seen from space `here`: `here` when its nav (or the global rows)
+    /// lists `kind`, else the first space whose nav does. None for a record kind (os.entity, web, …).
+    pub fn nav_space(&self, here: &str, kind: &str) -> Option<String> {
+        if self.global.iter().any(|e| e.kind == kind) || self.spaces.iter().any(|s| s.id == here && s.nav.iter().any(|e| e.kind == kind)) {
+            return Some(here.to_string());
+        }
+        self.spaces.iter().find(|s| s.nav.iter().any(|e| e.kind == kind)).map(|s| s.id.clone())
+    }
 }

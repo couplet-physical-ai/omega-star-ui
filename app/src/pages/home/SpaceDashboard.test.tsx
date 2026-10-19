@@ -1,44 +1,57 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+// The Dashboard drawn (space.home): header, process strip, ≤4 KPIs, Needs attention, Go deeper, other apps.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { omega } from "../../omega";
 import { clearQueries, mirror, setDataBackend, SIGNED_OUT } from "../../omega/data";
 import { fakeData, signedInStatus, type FakeData } from "../../omega/data/fake";
-import { isoDay } from "./dash";
-import { SpaceDashboard } from "./SpaceDashboard";
+import type { Space, Tab } from "../../omega/types";
+import type { PageProps } from "../types";
+import SpaceHome from "./SpaceHome";
 
 let fake: FakeData;
 const now = new Date().toISOString();
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const entities = {
   faults: [
     { id: "f1", title: "Cracked Fresnel lens", severity: "major", status: "open", site_id: "s1", code: "LENS", occurred_at: now },
-    { id: "f2", title: "Old one", severity: "critical", status: "closed", site_id: "s1", code: "X", occurred_at: now },
+    { id: "f2", title: "Old one", severity: "critical", status: "closed", site_id: "s1", code: "X", occurred_at: now, closed_at: now },
     { id: "f3", title: "Soiled mirror", severity: "minor", status: "acknowledged", site_id: "s1", code: "SOIL", occurred_at: now },
+    { id: "f5", title: "Dusty inverter", severity: "minor", status: "open", site_id: "s1", code: "DUST", occurred_at: hoursAgo(3) },
   ],
   sites: [{ id: "s1", code: "SITE-MARFA", name: "Marfa", status: "operating" }],
   ncrs: [],
 };
-const due = (id: number, title: string, board: string, days: number, links: { entity_type: string; entity_id: string }[] = []) => ({
-  kind: "node", id, title, status: "in_progress", end_date: isoDay(Date.now(), days), board, url: null, links,
-});
 
-function setup(tuesday: { enabled: boolean } | null, mirrorEntities: Record<string, unknown[]> = entities) {
+function setup(mirrorEntities: Record<string, unknown[]> = entities, onQuery: FakeData["onQuery"] = () => null) {
   fake = fakeData({ status: signedInStatus({ seq: 9 }), mirror: { seq: 9, entities: mirrorEntities as never } });
-  fake.onQuery = (path) => {
-    if (path === "/audit")
-      return { items: [{ seq: 5, id: "e5", action: "fault.created", entity_type: "fault", entity_id: "f1", payload: { code: "LENS", site_id: "s1" }, person_id: null, agent_id: null, occurred_at: now }] };
-    if (path === "/tuesday/status") return tuesday ?? Promise.reject(new Error("404"));
-    if (path === "/tuesday/my-items")
-      return {
-        items: [
-          due(7, "Swap lens at Marfa", "O&M", 2, [{ entity_type: "fault", entity_id: "f1" }]),
-          due(8, "Deploy Kener v4 status page", "[I] Internal Tools", -100),
-          due(9, "Yubikeys", "Purchasing", -3),
-        ],
-      };
+  fake.onQuery = (path, q) => {
+    const r = onQuery?.(path, q);
+    if (r !== null && r !== undefined) return r;
     if (path === "/serials") return { items: [] };
+    if (path === "/audit") return { items: [] };
     return null;
   };
   setDataBackend(fake);
 }
+
+function props(space: Partial<Space> & { id: string; name: string }, params: Record<string, string> = {}) {
+  const tab: Tab = { id: "t-1", page: { kind: "space.home", params }, title: "Dashboard", parent: null, createdAt: "", lastSeen: "" };
+  return {
+    tab,
+    space: { icon: "folder", color: "green", lifecycle: null, pinned: [], tabs: [], activeTab: null, split: null, bookmarks: [], ...space } as Space,
+    setParams: vi.fn(),
+    setTitle: vi.fn(),
+    open: vi.fn(),
+    visible: true,
+  } satisfies PageProps;
+}
+/** The page a space shows now (its selected tab). */
+async function shown(spaceId: string) {
+  const s = await omega.session();
+  const sp = s.spaces.find((x) => x.id === spaceId)!;
+  return sp.activeTab ? s.tabsById[sp.activeTab]?.page : undefined;
+}
+const ops = () => props({ id: "operations", name: "Operations", color: "green", icon: "activity", lifecycle: "04" });
 
 beforeEach(() => {
   mirror.dispose();
@@ -49,129 +62,148 @@ afterEach(() => {
   cleanup();
   mirror.dispose();
   setDataBackend(null);
+  vi.restoreAllMocks();
 });
 
-describe("SpaceDashboard", () => {
-  it("asks to sign in when signed out, and never shows numbers", async () => {
+describe("the Dashboard", () => {
+  it("signed out: the header and one line to sign in; no numbers and no reads", async () => {
     setDataBackend((fake = fakeData({ status: { ...SIGNED_OUT } })));
-    render(<SpaceDashboard space={{ id: "operations", name: "Operations" }} open={vi.fn()} />);
-    await screen.findByText(/Sign in to see this space/);
-    expect(document.querySelector(".dash-tile")).toBeNull();
+    const p = ops();
+    render(<SpaceHome {...p} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Operations");
+    await screen.findByText("Sign in to see how Operations is doing");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(document.querySelector(".f-kpis, .f-strip")).toBeNull();
+    expect(screen.queryByText("Plan")).toBeNull();
     expect(fake.calls.filter((c) => c.method === "GET")).toEqual([]);
+    expect(p.setTitle).toHaveBeenCalledWith("Dashboard");
   });
 
-  it("puts what needs you first, then the space's own work; tiles, rows, bars and activity open their targets", async () => {
-    setup({ enabled: false });
-    const open = vi.fn();
-    render(<SpaceDashboard space={{ id: "operations", name: "Operations" }} open={open} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Open faults\s*2/ }));
-    expect(open).toHaveBeenLastCalledWith({ kind: "ops.board" });
-    expect(screen.getByRole("button", { name: /Units online/ }).textContent).toContain("0 of 1 operating site healthy");
-    // The major fault needs you; the list keeps the rest.
-    const needs = screen.getByRole("heading", { name: /Needs you/ }).closest("section")!;
-    expect(needs.textContent).toContain("Cracked Fresnel lens");
-    expect(needs.textContent).toContain("Marfa · reported just now · not acknowledged");
-    fireEvent.click(screen.getByRole("button", { name: "Cracked Fresnel lens" }));
-    expect(open).toHaveBeenLastCalledWith({ kind: "os.entity", params: { type: "fault", id: "f1" } });
-    expect(screen.getByRole("heading", { name: "Open faults (2)" })).toBeTruthy();
-    expect(screen.getByText("Soiled mirror")).toBeTruthy();
+  it("is the space's dashboard: one header with its name, no lede, eyebrow, launcher grid or Hide simulated", async () => {
+    setup();
+    render(<SpaceHome {...ops()} />);
+    await screen.findByText("Cracked Fresnel lens");
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Operations"]);
+    // What the space is for is the header's tip, not a paragraph.
+    expect(screen.queryByText("Keeping units running at site: faults, maintenance and work.")).toBeNull();
+    expect(document.querySelector(".home-hero, .home-rail, .home-tile, .eyebrow")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Hide simulated|Show simulated/ })).toBeNull();
+    expect(screen.queryByText(/Recent activity|Due in the next|Live from Omegastar/)).toBeNull();
+  });
+
+  it("how it's going: the fault strip and four KPIs; a stage opens Faults & work filtered to it", async () => {
+    setup();
+    render(<SpaceHome {...ops()} />);
+    const strip = await screen.findByRole("group", { name: "Process" });
+    expect(within(strip).getAllByRole("button").map((b) => b.textContent)).toEqual([expect.stringMatching(/^New2/), expect.stringMatching(/^Being handled1/), expect.stringMatching(/^Closed \(30 d\)1/)]);
+    expect(document.querySelectorAll(".f-kpi").length).toBe(4);
+    expect(screen.getByRole("button", { name: /Healthy sites/ }).textContent).toContain("0 of 1");
+    fireEvent.click(within(strip).getByRole("button", { name: /^Being handled/ }));
+    await waitFor(async () => expect(await shown("operations")).toMatchObject({ kind: "ops.board", params: { stage: "acknowledged" } }));
+  });
+
+  it("what needs you: serious faults and ones new for over an hour open, each row opening its record", async () => {
+    setup();
+    const p = ops();
+    render(<SpaceHome {...p} />);
+    const panel = (await screen.findByRole("heading", { name: /Needs attention/ })).closest("section")!;
+    const heads = [...panel.querySelectorAll(".f-group-head")].map((h) => h.textContent);
+    expect(heads).toEqual([expect.stringMatching(/^Serious faults1/), expect.stringMatching(/^New for over an hour1/)]);
+    // One line: the name, one badge, one fact; the code waits on hover.
+    const row = screen.getByRole("button", { name: /Cracked Fresnel lens/ });
+    expect(row.textContent).toContain("Marfa · just now");
+    expect(row.getAttribute("title") ?? row.querySelector("[title]")?.getAttribute("title")).toMatch(/LENS/);
+    fireEvent.click(row);
+    expect(p.open).toHaveBeenLastCalledWith({ kind: "os.entity", params: { type: "fault", id: "f1" } });
     expect(screen.queryByText("Old one")).toBeNull();
-    expect(screen.getAllByText("LENS", { selector: ".h-code, .h-code *" }).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Major: 1" }));
-    expect(open).toHaveBeenLastCalledWith({ kind: "ops.board" });
-    // Activity: a sentence, not a log line.
-    const act = await screen.findByText(/Fault reported at Marfa: Cracked Fresnel lens/);
-    fireEvent.click(act);
-    expect(open).toHaveBeenLastCalledWith({ kind: "os.entity", params: { type: "fault", id: "f1" } });
-    // All real: no banner. Tuesday off: no due section and no item read.
-    expect(screen.queryByText("Simulated data")).toBeNull();
-    await waitFor(() => expect(fake.calls.some((c) => c.path === "/tuesday/status")).toBe(true));
-    expect(document.querySelector(".dash-due")).toBeNull();
-    expect(fake.calls.some((c) => c.path === "/tuesday/my-items")).toBe(false);
-    // Nothing above the tiles talks about the plumbing.
-    expect(screen.queryByText(/Live from Omegastar/)).toBeNull();
-    expect(screen.getByText(/^Updated /)).toBeTruthy();
   });
 
-  it("shows only this space's Tuesday items, titled by what they are, below the space's own work", async () => {
-    setup({ enabled: true });
-    const open = vi.fn();
-    render(<SpaceDashboard space={{ id: "operations", name: "Operations" }} open={open} />);
-    const card = await screen.findByText("Swap lens at Marfa");
-    expect(screen.getByRole("heading", { name: "Due in the next 2 weeks (1)" })).toBeTruthy();
-    expect(screen.getByText("Due in 2 days")).toBeTruthy();
-    expect(screen.queryByText(/Kener|Yubikeys/)).toBeNull();
-    fireEvent.click(card);
-    expect(open).toHaveBeenLastCalledWith({ kind: "os.entity", params: { type: "fault", id: "f1" } });
-    expect(fake.calls.find((c) => c.path === "/tuesday/my-items")?.query).toEqual({ due_before: isoDay(Date.now(), 14) });
-    const order = [...document.querySelectorAll(".dash > *")].map((e) => e.className);
-    expect(order.indexOf("dash-due")).toBeGreaterThan(order.indexOf("dash-grid"));
+  it("calm when nothing needs a look", async () => {
+    setup({ ...entities, faults: [] });
+    render(<SpaceHome {...ops()} />);
+    await screen.findByText("Nothing needs a look");
   });
 
-  it("says Overdue (N) in Procurement for its overdue Purchasing items, and asks nothing in a space with no boards", async () => {
-    setup({ enabled: true }, { ...entities, faults: [] });
-    const { unmount } = render(<SpaceDashboard space={{ id: "procurement", name: "Procurement" }} open={vi.fn()} />);
-    await screen.findByText("Yubikeys");
-    expect(screen.getByRole("heading", { name: "Overdue (1)" }).className).toContain("dash-due-overdue");
-    expect(screen.getByText("3 days overdue")).toBeTruthy();
+  it("where to go deeper: the space's pages with one count, then Activity; other apps open outside", async () => {
+    setup();
+    const win = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<SpaceHome {...ops()} />);
+    const deeper = (await screen.findByRole("heading", { name: "Go deeper" })).closest("section")!;
+    const links = within(deeper).getAllByRole("button");
+    expect(links.at(-1)!.textContent).toMatch(/^Activity/);
+    expect(links.length).toBeLessThanOrEqual(6);
+    const board = within(deeper).getByRole("button", { name: /Faults & work/ });
+    expect(board.textContent).toMatch(/serious/);
+    fireEvent.click(board);
+    await waitFor(async () => expect((await shown("operations"))?.kind).toBe("ops.board"));
+    const apps = screen.getByRole("navigation", { name: /Other Exowatt apps/ });
+    const first = within(apps).getAllByRole("link")[0] ?? within(apps).getAllByRole("button")[0];
+    expect(first).toBeTruthy();
+    expect(apps.textContent).not.toMatch(/P3 Commissioning|P3 Transit/);
+    void win;
+  });
+
+  it("says Sim once in the header when everything counted is simulated; marks rows only in a mix", async () => {
+    const simSite = { id: "s2", code: "X04R1-SITE-SIM-MARFAW-01", name: "Marfa West candidate parcel", status: "operating" };
+    const pond = { id: "f4", title: "Ponding after grading (simulated site prep)", severity: "major", status: "open", site_id: "s2", code: "POND", occurred_at: now };
+    setup({ ...entities, sites: [simSite], faults: [pond] });
+    const { unmount } = render(<SpaceHome {...ops()} />);
+    await screen.findByText("Ponding after grading");
+    expect(document.querySelector(".f-head .f-sim, .f-head [data-sim]") ?? screen.getByText("Sim")).toBeTruthy();
+    expect(screen.getByText("Ponding after grading").closest("button")!.querySelector(".f-sim")).toBeNull();
     unmount();
+    mirror.dispose();
     clearQueries();
-    fake.calls.length = 0;
-    render(<SpaceDashboard space={{ id: "s-9", name: "Side quest" }} open={vi.fn()} />);
-    await screen.findByRole("button", { name: /Open faults/ });
-    expect(fake.calls.some((c) => c.path.startsWith("/tuesday"))).toBe(false);
+    setup({ ...entities, sites: [...entities.sites, simSite], faults: [...entities.faults, pond] });
+    render(<SpaceHome {...ops()} />);
+    await screen.findByText("Ponding after grading");
+    expect(screen.queryByText("Sim", { selector: ".f-head *" })).toBeNull();
+    expect(screen.getByText("Cracked Fresnel lens")).toBeTruthy();
   });
 
-  it("says when the data is simulated, marks each simulated row, and can hide them", async () => {
-    setup({ enabled: false }, {
-      ...entities,
-      sites: [...entities.sites, { id: "s2", code: "X04R1-SITE-SIM-MARFAW-01", name: "Marfa West candidate parcel", status: "planned" }],
-      faults: [...entities.faults, { id: "f4", title: "Ponding after grading (simulated site prep)", severity: "minor", status: "open", site_id: "s2", code: "POND", occurred_at: now }],
+  it("Deployment: units by serial number, online counting what the server marks operating, shipments from Transit", async () => {
+    const installs = [
+      { id: "i1", serial_id: "u1", site_id: "s1", valid_to: null },
+      { id: "i2", serial_id: "u2", site_id: "s1", valid_to: null },
+    ];
+    setup({ ...entities, faults: [], installed_assets: installs, commissionings: [], ems_links: [] }, (path, q) => {
+      if (path === "/serials" && q?.status === "operating") return { items: [{ id: "u2", serial_no: "X04R1-P3-SIM-0002", status: "operating" }] };
+      if (path === "/serials" && q?.status === "installed") return { items: [{ id: "u1", serial_no: "X04R1-P3-SIM-0001", status: "installed" }] };
+      return null;
     });
-    const onHideSim = vi.fn();
-    const { rerender } = render(<SpaceDashboard space={{ id: "operations", name: "Operations" }} open={vi.fn()} onHideSim={onHideSim} />);
-    const note = await screen.findByRole("note");
-    expect(note.textContent).toContain("Simulated data · 1 of 3 open faults come from simulation runs; 2 are real.");
-    expect(screen.getByText("Ponding after grading")).toBeTruthy();
-    expect(screen.getByText("Ponding after grading").closest(".dash-row")!.querySelector(".h-sim")).toBeTruthy();
-    expect(screen.getByText("Soiled mirror").closest(".dash-row")!.querySelector(".h-sim")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Hide simulated" }));
-    expect(onHideSim).toHaveBeenCalledWith(true);
-    rerender(<SpaceDashboard space={{ id: "operations", name: "Operations" }} open={vi.fn()} hideSim onHideSim={onHideSim} />);
-    await waitFor(() => expect(screen.queryByText("Ponding after grading")).toBeNull());
-    expect(screen.getByRole("note").textContent).toContain("1 simulated open faults hidden");
-    expect(screen.getByRole("button", { name: "Show simulated" }).getAttribute("aria-pressed")).toBe("true");
+    render(<SpaceHome {...props({ id: "deployment", name: "Deployment", color: "blue", icon: "truck", lifecycle: "03" })} />);
+    const row = await screen.findByRole("button", { name: /P3 #0001/ });
+    expect(row.textContent).toContain("Marfa");
+    const strip = screen.getByRole("group", { name: "Process" });
+    await waitFor(() => expect(within(strip).getByRole("button", { name: /^Online/ }).textContent).toMatch(/^Online1/));
+    expect(within(strip).getAllByRole("button").map((b) => b.textContent?.replace(/\d.*$/, ""))).toEqual(["On the way", "Installed", "Commissioning", "Online"]);
+    expect(fake.calls.some((c) => c.path === "/tracking/shipments")).toBe(true);
   });
 
-  it("fills recent activity with the newest of the main type when the recent window has none", async () => {
-    setup({ enabled: false }, { ...entities, work_orders: [{ id: "w5", wo_number: "WO-X04R1-P3-SIM-0005", serial_id: "u5", status: "complete" }] });
-    const base = fake.onQuery!;
-    const row = (seq: number, serial: string | null) => ({ seq, id: `e${seq}`, action: "commissioning.created", entity_type: "commissioning", entity_id: `c${seq}`, payload: serial ? { serial_id: serial, site_id: "s1" } : null, person_id: null, agent_id: null, occurred_at: now });
-    fake.onQuery = (path, q) => (path === "/audit" && q?.entity_type === "commissioning" ? { items: [row(3, null), row(2, "u5")] } : base(path, q));
-    render(<SpaceDashboard space={{ id: "deployment", name: "Deployment" }} open={vi.fn()} />);
-    expect(await screen.findByText("Commissioning of P3 #0005 started at Marfa")).toBeTruthy();
-    // A row that can't name its unit is left out of the short list (R1 #27).
-    expect(screen.queryByText("Commissioning of a unit started")).toBeNull();
-    // Units online counts what the server marks operating too.
-    await waitFor(() => expect(fake.calls.find((c) => c.path === "/serials")?.query).toMatchObject({ status: "operating" }));
-  });
-
-  it("Simulations: its own numbers, its machines right under them", async () => {
-    setup({ enabled: false }, {
+  it("Simulations: its machines' strip and panel, both kinds open, and no Sim badge", async () => {
+    setup({
       ...entities,
       agents: [],
       machines: [
         { id: "m1", name: "dodo-sim-2", kind: "sim_host", space_id: "dodo", description: "", host: null, agent_id: null, status: "online", last_heartbeat_at: now },
+        { id: "m3", name: "dodo-sim-3", kind: "sim_host", space_id: "dodo", description: "", host: null, agent_id: null, status: "online", last_heartbeat_at: hoursAgo(5) },
         { id: "m2", name: "go2", kind: "robot", space_id: "dodo", description: "", host: null, agent_id: null, status: "unknown", last_heartbeat_at: null },
       ],
     });
-    render(<SpaceDashboard space={{ id: "dodo", name: "Simulations" }} open={vi.fn()} belowTiles={<section id="machines">machines here</section>} />);
-    const hosts = await screen.findByRole("button", { name: /Sim computers online\s*1\s*of 1/ });
-    expect(screen.getByRole("button", { name: /Robots connected\s*0\s*of 1 · none reporting yet/ })).toBeTruthy();
-    expect(screen.getByText("Sim changes, last hour").closest(".dash-tile")!.textContent).toMatch(/—|counting…/);
-    const order = [...document.querySelectorAll(".dash > *")];
-    expect(order.findIndex((e) => e.id === "machines")).toBe(order.findIndex((e) => e.className === "dash-tiles") + 1);
-    expect(screen.queryByText(/Parts|WIP work orders/)).toBeNull();
-    hosts.click();
+    render(<SpaceHome {...props({ id: "dodo", name: "Simulations", color: "purple", icon: "orbit" })} />);
+    const machines = (await screen.findByRole("heading", { name: /^Machines/ })).closest("section")!;
+    expect([...machines.querySelectorAll(".f-group-head")].map((h) => h.textContent)).toEqual([expect.stringMatching(/^Sim computers2/), expect.stringMatching(/^Robots1/)]);
+    expect(within(machines).getByText("Never connected")).toBeTruthy();
+    expect(screen.getByText("Sim computers online").closest(".f-kpi")!.textContent).toContain("1 of 2");
+    // Stopped reporting needs a look; never connected is still being set up.
+    const needs = screen.getByRole("heading", { name: /Needs attention/ }).closest("section")!;
+    expect(needs.textContent).toContain("dodo-sim-3");
+    expect(needs.textContent).not.toContain("go2");
+    expect(screen.queryByText("Sim", { selector: ".f-head *" })).toBeNull();
+    // The strip has no page of its own: a stage scrolls to the machines.
+    const scroll = vi.fn();
+    machines.scrollIntoView = scroll;
+    await act(async () => void fireEvent.click(within(screen.getByRole("group", { name: "Process" })).getByRole("button", { name: /^Not reporting/ })));
+    expect(scroll).toHaveBeenCalled();
   });
 });

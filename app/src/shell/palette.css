@@ -30,11 +30,6 @@
   font-size: var(--fs-lg); letter-spacing: -0.005em;
 }
 .pal-input:focus-visible { box-shadow: none; }
-.pal-mode {
-  flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2);
-  padding: 3px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line);
-}
 .pal-list { overflow-y: auto; overscroll-behavior: contain; padding: 6px; scroll-padding: 6px; }
 .pal-group {
   font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0;
@@ -58,7 +53,6 @@
 .pal-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .pal-code { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
 .pal-row .pal-status { flex: none; transform: scale(0.92); transform-origin: left center; }
-.pal-icon .pal-space-icon { color: inherit; }
 .pal-more {
   width: 100%; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; margin-top: 4px;
   border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-2); font-size: var(--fs-sm); text-align: left;
@@ -71,6 +65,8 @@
 .pal-enter { color: var(--ink-3); flex: none; opacity: 0; margin-left: auto; }
 .pal-hint ~ .pal-enter, kbd ~ .pal-enter, .pal-code ~ .pal-enter { margin-left: 0; }
 .pal-row.on .pal-enter { opacity: 1; }
+/* Another Exowatt app: it opens outside Omega Star, and the row says so. */
+.pal-out { flex: none; color: var(--ink-2); }
 .pal-none { padding: 22px 14px; color: var(--ink-2); text-align: center; }
 .pal-foot {
   flex: none; display: flex; gap: 14px; align-items: center;
@@ -188,7 +184,7 @@
 
 /* Phone widths: the row is the name and its hint; the code and the "in <space>" chip step aside. */
 @media (max-width: 520px) {
-  .pal-code, .pal-mode { display: none; }
+  .pal-code { display: none; }
   .pal-row .pal-hint { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .pal-foot { display: none; }
 }

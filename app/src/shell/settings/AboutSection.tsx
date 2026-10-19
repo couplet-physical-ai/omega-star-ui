@@ -1,6 +1,5 @@
-// Settings › About: one header (Omega Star and its version, what it is), a line about an update
-// only when there is one, where to look for help, and — in a browser only — starting
-// over with the default spaces (it used to sit under Look). The design system's lockup heads it.
+// Settings › About: Omega Star and its version, an update line only when there is one, where to
+// look for help, and, in a browser only, where its links open and starting over.
 
 import { omega } from "../../omega";
 import { asset, isWebDeploy } from "../../omega/platform";
@@ -8,6 +7,7 @@ import { useUpdates } from "../updates/state";
 import { useState } from "react";
 import { ConfirmDialog, keys as shortcut } from "../../ui/human";
 import { Card, Line } from "./Card";
+import { LinksLine } from "./LinksLine";
 import { buildLabel, buildTip } from "./UpdatesSection";
 
 const openSection = (section: string) => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section }, cancelable: true }));
@@ -64,12 +64,13 @@ export function AboutSection() {
       </Card>
       {!omega.isDesktop && (
         <Card title="This browser">
-          <Line title="Start over" sub="Forget every tab and space in this browser and begin with the default spaces">
+          <LinksLine />
+          <Line title="Start over" sub="Forget what's open here; your data is safe">
             <button className="btn" onClick={() => setReset(true)}>
               Start over with the default spaces
             </button>
             <ConfirmDialog open={reset} title="Start over?" verb="Start over" danger onCancel={() => setReset(false)} onConfirm={() => omega.resetLocal()}>
-              Every tab and space in this browser is forgotten. Your Exowatt data isn't touched.
+              Everything open in this browser is forgotten. Your Exowatt data isn't touched.
             </ConfirmDialog>
           </Line>
         </Card>

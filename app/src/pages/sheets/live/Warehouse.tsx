@@ -9,6 +9,7 @@ import { fmtQty } from "./format";
 import type { Column } from "./DataTable";
 import { peekWarehouse, refKey, useWarehouse, warehouseOf, type ItSupplier, type PartRef, type Warehouse } from "./inventree";
 import "./Warehouse.css";
+import { OutsideLink } from "./OutsideLink";
 
 export const WAREHOUSE_GROUP = "Warehouse stock";
 
@@ -60,9 +61,9 @@ export function WarehouseLink({ part }: { part: PartRef | null }) {
   const w = useWarehouse(part);
   if (w?.kind !== "ok" || !w.url) return null;
   return (
-    <a className="it-wh-open" href={w.url} target="_blank" rel="noopener noreferrer" title={`Open in InvenTree (part #${w.id})`} aria-label="Open in InvenTree" onClick={(e) => e.stopPropagation()}>
+    <OutsideLink className="it-wh-open" href={w.url} title={`Open in InvenTree (part #${w.id})`} aria-label="Open in InvenTree" onClick={(e) => e.stopPropagation()}>
       <ExternalLink aria-hidden />
-    </a>
+    </OutsideLink>
   );
 }
 
@@ -133,9 +134,9 @@ export function StockLine({ part, w, quietNone }: { part: PartRef; w: Warehouse 
         </span>
       )}
       {w.url && (
-        <a className="wh-stock-link" href={w.url} target="_blank" rel="noopener noreferrer" aria-label="Open in InvenTree" title={`Open in InvenTree (part #${w.id})`} onClick={(e) => e.stopPropagation()}>
+        <OutsideLink className="wh-stock-link" href={w.url} aria-label="Open in InvenTree" title={`Open in InvenTree (part #${w.id})`} onClick={(e) => e.stopPropagation()}>
           <ExternalLink aria-hidden />
-        </a>
+        </OutsideLink>
       )}
     </div>
   );

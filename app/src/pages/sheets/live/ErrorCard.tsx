@@ -50,8 +50,11 @@ function SettingsAction({ kind }: { kind: Kind }) {
   return null;
 }
 
-/** `since`: when the data on screen was last loaded ("Showing data from 5 min ago"). `title` overrides the headline. */
-export function ErrorCard({ error, onRetry, title, since }: { error: OsError; onRetry(): void; title?: string; since?: string | null }) {
+/**
+ * `since`: when the data on screen was last loaded ("Showing data from 5 min ago"). `title` overrides the headline.
+ * `stale`: rows are still on screen; without a `since` the card says "Showing the last loaded data".
+ */
+export function ErrorCard({ error, onRetry, title, since, stale }: { error: OsError; onRetry(): void; title?: string; since?: string | null; stale?: boolean }) {
   const kind = errorKind(error);
   const tag = [error.status || "", error.code ?? ""].filter(Boolean).join(" · ");
   const headline = title && title !== "Omega Star" ? title : HEADLINE[kind];
@@ -73,6 +76,8 @@ export function ErrorCard({ error, onRetry, title, since }: { error: OsError; on
         <>
           Showing data from <When ts={since} />.{" "}
         </>
+      ) : stale ? (
+        "Showing the last loaded data. "
       ) : null}
       {error.hint ? `${capital(error.hint)}.`.replace(/([.!?])\.$/, "$1") : null}
     </ErrorNote>

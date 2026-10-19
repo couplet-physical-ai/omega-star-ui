@@ -4,7 +4,9 @@
 import { useMemo } from "react";
 import { Check, Minus, X } from "lucide-react";
 import { mirror, useQuery, type Page, type Station, type WorkOrder } from "../../../omega/data";
-import { explainCode, parseSimNote, Section, Who } from "../../../ui/human";
+import { Badge } from "../../../ui/flow";
+import { describeActor, explainCode, parseSimNote, Who } from "../../../ui/human";
+import { Section } from "../parts";
 import { useEntity } from "../useEntity";
 import { actorOf, clock, componentWords, dayKey, measureValue, moment, secs, stepText, utcTip } from "./words";
 import "./serial.css";
@@ -100,11 +102,9 @@ function StepRows({ steps, unitId }: { steps: readonly StepExecution[]; unitId: 
   const sameDay = new Set(steps.map((s) => dayKey(s.occurred_at))).size <= 1;
   const shared = sharedWho(steps);
   const anyCrew = steps.some((s) => crewOf(s.notes).length > 0);
+  // One actor for every step (a simulation's run) is the Steps badge's hover, not a line of its own.
   return (
     <>
-      {shared && (
-        <p className="es-steps-who">Recorded by <Who actor={shared} /></p>
-      )}
       <div className="es-table-wrap">
         <table className="es-table es-steps">
           <thead>
@@ -128,9 +128,9 @@ function StepRows({ steps, unitId }: { steps: readonly StepExecution[]; unitId: 
               return (
                 <tr key={s.id}>
                   <td className="es-mark"><Icon size={14} strokeWidth={3} className={s.result === "fail" ? "es-bad" : s.result === "pass" ? "es-ok" : "es-quiet"} aria-label={s.result === "pass" ? "Passed" : s.result === "fail" ? "Failed" : s.result} /></td>
-                  <td className="es-step" title={s.step_code}>
+                  {/* One line: the station and the step's code are in the hover. */}
+                  <td className="es-step" title={[where && `At ${where}`, s.step_code].filter(Boolean).join("\n")}>
                     {stepText(s.step_code)}
-                    {where && <span className="es-sub">{where}</span>}
                   </td>
                   {multi && <td data-label="On"><PartOf serialId={s.serial_id} unitId={unitId} /></td>}
                   {(!shared || anyCrew) && (
@@ -156,14 +156,28 @@ function StepRows({ steps, unitId }: { steps: readonly StepExecution[]; unitId: 
   );
 }
 
+/** "6 of 9 passed" + "1 failed" as the Steps header's badges; who recorded every step is the hover. */
+function stepBadges(sum: ReturnType<typeof stepSummary>, by?: string) {
+  if (!sum.total) return undefined;
+  return (
+    <>
+      {sum.failed > 0 && <Badge plain tone="bad" count={sum.failed}>failed</Badge>}
+      <Badge plain tone={sum.passed === sum.total ? "good" : "neutral"} tip={by ? `Recorded by ${by}` : undefined}>{`${sum.passed} of ${sum.total} passed`}</Badge>
+    </>
+  );
+}
+
+/** The traveler (DESIGN §5: Inside), open while the build runs or when a step failed. */
 export function WorkOrderSteps({ wo }: { wo: WorkOrder }) {
   const { steps, loading, error, more } = useWorkOrderSteps(wo);
   const sum = stepSummary(steps);
-  const head = steps.length ? `${sum.passed} of ${sum.total} passed${sum.failed ? ` · ${sum.failed} failed` : ""}` : undefined;
+  const shared = sharedWho(steps);
+  if (!loading && !error && !steps.length) return null;
+  // The badge says "6 of 6 passed": the count would say 6 again.
   return (
-    <Section title="Steps" count={steps.length || undefined} className="ent-section es-sec" action={head ? <span className="es-muted es-num">{head}</span> : undefined}>
-      {loading ? <div className="ent-loading" aria-busy="true" /> : error ? <p className="ent-empty bad">Couldn't load the steps.</p> : steps.length ? <StepRows steps={steps} unitId={wo.serial_id} /> : <p className="ent-empty">No steps recorded yet{wo.status === "open" ? ": the build hasn't started" : ""}.</p>}
-      {more && <p className="ent-empty">Showing the first {steps.length} steps.</p>}
+    <Section title="Steps" id="steps" count={sum.total ? undefined : steps.length || undefined} className="es-sec" badges={stepBadges(sum, shared ? describeActor(shared).text : undefined)} defaultOpen={wo.status === "in_progress" || sum.failed > 0}>
+      {loading ? <div className="ent-loading" aria-busy="true" /> : error ? <p className="ent-empty bad">Couldn't load the steps.</p> : <StepRows steps={steps} unitId={wo.serial_id} />}
+      {more && <p className="ent-empty">First {steps.length} steps</p>}
     </Section>
   );
 }
@@ -192,25 +206,29 @@ export function WorkOrderMeasurements({ wo }: { wo: WorkOrder }) {
   if (!rows.length) return null;
   const judged = rows.filter((m) => m.pass !== null);
   const failed = judged.filter((m) => m.pass === false).length;
-  const head = judged.length ? (failed ? `${failed} out of limits` : `All ${judged.length} within limits`) : undefined;
+  const head = judged.length ? (failed ? <Badge plain tone="bad" count={failed}>out of limits</Badge> : <Badge plain tone="good">All within limits</Badge>) : undefined;
+  const stepOf = (m: Measurement) => {
+    const st = m.step_execution_id ? byStep.get(m.step_execution_id) : null;
+    return st ? stepText(st.step_code) : "";
+  };
+  // A column that says the same on every row goes (one step: the hover says it); "Within limits" on every row repeats the badge.
+  const oneStep = new Set(rows.map(stepOf)).size <= 1;
+  const allIn = judged.length === rows.length && !failed;
   return (
-    <Section title="Test results" count={rows.length} className="ent-section es-sec" action={head ? <span className={`es-num ${failed ? "es-bad" : "es-muted"}`}>{head}</span> : undefined}>
+    <Section title="Test results" id="tests" count={rows.length} className="es-sec" badges={head} defaultOpen={failed > 0}>
       <div className="es-table-wrap">
         <table className="es-table">
-          <thead><tr><th>What</th><th>At step</th><th className="num">Value</th><th>Limits</th><th>Result</th></tr></thead>
+          <thead><tr><th>What</th>{!oneStep && <th>At step</th>}<th className="num">Value</th><th>Limits</th>{!allIn && <th>Result</th>}</tr></thead>
           <tbody>
-            {rows.map((m) => {
-              const st = m.step_execution_id ? byStep.get(m.step_execution_id) : null;
-              return (
-                <tr key={m.id}>
-                  <td title={m.name}>{stepText(m.name)}</td>
-                  <td className="es-muted">{st ? stepText(st.step_code) : ""}</td>
-                  <td className="num" title={m.value !== null ? `${m.value} ${m.unit ?? ""}`.trim() : undefined}>{measureValue(m.value, m.unit)}</td>
-                  <td className="es-muted">{limits(m)}</td>
-                  <td>{m.pass === true ? <span className="es-ok">Within limits</span> : m.pass === false ? <span className="es-bad">Out of limits</span> : <span className="es-muted">Recorded</span>}</td>
-                </tr>
-              );
-            })}
+            {rows.map((m) => (
+              <tr key={m.id}>
+                <td title={[m.name, oneStep && stepOf(m) && `At ${stepOf(m)}`].filter(Boolean).join("\n")}>{stepText(m.name)}</td>
+                {!oneStep && <td className="es-muted">{stepOf(m)}</td>}
+                <td className="num" title={m.value !== null ? `${m.value} ${m.unit ?? ""}`.trim() : undefined}>{measureValue(m.value, m.unit)}</td>
+                <td className="es-muted">{limits(m)}</td>
+                {!allIn && <td>{m.pass === true ? <span className="es-ok">Within limits</span> : m.pass === false ? <span className="es-bad">Out of limits</span> : <span className="es-muted">Recorded</span>}</td>}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

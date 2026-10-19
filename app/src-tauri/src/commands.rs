@@ -6,9 +6,8 @@ use std::sync::Arc;
 
 use base64::Engine;
 use omega_core::ops::{
-    BookmarkAddArgs, BookmarkMoveArgs, BookmarkOpenArgs, BookmarkRemoveArgs, IdArgs, LayoutSetArgs, NoArgs,
-    SessionReconcileArgs, SessionSweepArgs, SpaceDeleteArgs, SpaceUpdateArgs, SplitSetArgs, TabMoveArgs, TabOpenArgs,
-    TabPinArgs, TabUpdateArgs,
+    IdArgs, LayoutSetArgs, NoArgs, SessionReconcileArgs, SessionSweepArgs, SpaceDeleteArgs, SpaceUpdateArgs, SplitSetArgs,
+    TabMoveArgs, TabOpenArgs, TabUpdateArgs,
 };
 use omega_core::{Catalog, Op, Session, Settings};
 use serde::{Deserialize, Serialize};
@@ -34,7 +33,6 @@ op_commands! {
     tab_open => TabOpen(TabOpenArgs),
     tab_select => TabSelect(IdArgs),
     tab_close => TabClose(IdArgs),
-    tab_pin => TabPin(TabPinArgs),
     tab_move => TabMove(TabMoveArgs),
     tab_update => TabUpdate(TabUpdateArgs),
     space_select => SpaceSelect(IdArgs),
@@ -42,10 +40,6 @@ op_commands! {
     space_delete => SpaceDelete(SpaceDeleteArgs),
     split_set => SplitSet(SplitSetArgs),
     layout_set => LayoutSet(LayoutSetArgs),
-    bookmark_add => BookmarkAdd(BookmarkAddArgs),
-    bookmark_remove => BookmarkRemove(BookmarkRemoveArgs),
-    bookmark_move => BookmarkMove(BookmarkMoveArgs),
-    bookmark_open => BookmarkOpen(BookmarkOpenArgs),
     session_sweep => SessionSweep(SessionSweepArgs),
     session_reconcile => SessionReconcile(SessionReconcileArgs),
 }
@@ -172,6 +166,22 @@ pub async fn webview_open(app: AppHandle, args: WebviewOpenArgs) -> Res<String> 
         .build()
         .map_err(|e| e.to_string())?;
     Ok(label)
+}
+
+#[derive(Deserialize)]
+pub struct OpenExternalArgs {
+    url: String,
+}
+
+/// Open an http(s) address in the person's default browser, outside Omega Star (the "Other
+/// Exowatt apps ↗" rows, shell/external.ts).
+#[tauri::command]
+pub fn open_external(args: OpenExternalArgs) -> Res<()> {
+    let url: tauri::Url = args.url.parse().map_err(|e| format!("bad url {}: {e}", args.url))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(format!("only http(s) urls open in the browser, not {}", url.scheme()));
+    }
+    crate::omegastar::open_in_browser(url.as_str())
 }
 
 // ---------- settings (docs/agents.md › Settings) ----------

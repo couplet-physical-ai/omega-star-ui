@@ -3,7 +3,10 @@
    sidebar and the agent pane take a share of it. Nothing scrolls sideways: long ids wrap or
    ellipsize, JSON wraps. Touch screens (an iPad at the unit) get 44px+ targets. */
 
-.page.cm { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.page.cm:not(.f-page) { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+/* The declutter pages (FlowPage): the page scrolls itself; the guide drawer covers the root, not the scroll. */
+.cm-root { position: relative; height: 100%; min-height: 0; }
+.page.f-page.cm { container-type: inline-size; container-name: cm cmtop; }
 .cm-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .cm .cm-ico { color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); flex: none; }
 .cm-pad { container-type: inline-size; container-name: cm; }
@@ -40,12 +43,11 @@
 
 /* ---------- blocked (no connection here) ---------- */
 
-.cm-blocked { display: flex; gap: var(--s-3); padding: var(--s-4); border-color: color-mix(in srgb, var(--warn) 30%, var(--line)); background: color-mix(in srgb, var(--warn) 5%, var(--panel)); }
-.cm-blocked-icon { color: var(--warn); flex: none; margin-top: 2px; }
-.cm-blocked-text { min-width: 0; }
-.cm-blocked h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
-.cm-blocked p { margin: 4px 0 0; color: var(--ink-2); line-height: 1.5; }
-.cm-blocked-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+.cm-blocked { border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+.cm-blocked .f-error-icon { color: var(--warn); }
+.cm-blocked .btn { height: 28px; flex: none; }
+/* The one line that says why and the way out: it wraps on a phone rather than cutting the reason off. */
+.cm-blocked .f-error-text { white-space: normal; }
 
 /* ---------- scan card ---------- */
 
@@ -191,8 +193,8 @@
 
 /* ---------- activity ---------- */
 
-.cm-activity { padding: var(--s-4); }
-.cm-activity ol { list-style: none; margin: 10px 0 0; padding: 0; max-height: 300px; overflow-y: auto; overflow-x: hidden; display: grid; gap: 2px; }
+.cm-activity { padding: 0; }
+.cm-activity ol { list-style: none; margin: 0 0 8px; padding: 0; max-height: 300px; overflow-y: auto; overflow-x: hidden; display: grid; gap: 2px; }
 .cm-activity li { display: grid; grid-template-columns: 44px 14px minmax(0, 1fr); align-items: baseline; gap: 6px; padding: 3px 0; font-size: var(--fs); line-height: 1.5; color: var(--ink); }
 .cm-act-time { font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .cm-act-dot { position: relative; width: 14px; display: grid; place-items: center; align-self: center; }
@@ -263,7 +265,6 @@ details[open] > summary > .cm-chev { transform: rotate(90deg); }
 
 /* ---------- recent scans ---------- */
 
-.cm-recent { padding: var(--s-4) var(--s-3) var(--s-2) var(--s-4); }
 .cm-recent-head { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
 .cm-recent-head .muted { font-size: var(--fs-xs); }
 .cm-recent-head .cm-link { margin-left: auto; }
@@ -346,7 +347,7 @@ details[open] > summary > .cm-chev { transform: rotate(90deg); }
 .cm-pair-body { display: grid; gap: var(--s-2); min-width: 0; flex: 1; font-size: var(--fs); line-height: 1.5; }
 .cm-pair-head { display: flex; align-items: center; gap: var(--s-2); }
 .cm-pair-head strong { flex: 1; font-size: var(--fs-md); }
-.cm-pair-body ol { margin: 0; padding-left: 1.2em; display: grid; gap: 3px; color: var(--ink-2); }
+.cm-pair-line { margin: 0; color: var(--ink-2); }
 .cm-pair-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; font-size: var(--fs-sm); }
 @container cm (max-width: 560px) {
   .cm-pair { flex-direction: column; align-items: center; }

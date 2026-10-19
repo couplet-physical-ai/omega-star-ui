@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, ScanLine } from "lucide-react";
+import { InfoTip } from "../../ui/flow";
 import { bytes, ErrorNote, errorText, Problem } from "../../ui/human";
 import type { MediaBlob } from "./media";
 import { LidarPreview } from "./LidarPreview";
@@ -45,7 +46,7 @@ export function LidarArtifact({ artifact, visible, open, onOpen }: { artifact: A
   const show = () => { onOpen?.(); setAttempt((n) => n + 1); };
   return <section className="survey-lidar" aria-label={`3D scan${who ? ` from the ${who}` : ""}`}>
     <h4><ScanLine size={15} aria-hidden /> 3D scan (LiDAR){who ? ` from the ${who}` : ""}</h4>
-    <p className="muted survey-lidar-sub">{bytes(artifact.size)} · not synced to the video</p>
+    <p className="muted survey-lidar-sub">{bytes(artifact.size)} <InfoTip label="About this scan">The scan isn't synced to the video.</InfoTip></p>
     {!state.file && state.error === undefined && <button type="button" className="btn" disabled={state.loading} onClick={show}>
       {state.loading ? "Downloading the scan…" : "Show 3D scan"}
     </button>}

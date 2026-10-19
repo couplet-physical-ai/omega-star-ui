@@ -17,11 +17,8 @@ export const isHiddenKind = (kind: string) => isWebDeploy && WEB_HIDDEN_KINDS.ha
 export function webCatalog(c: Catalog, hidden: ReadonlySet<string> = WEB_HIDDEN_KINDS): Catalog {
   return {
     ...c,
-    spaces: c.spaces.map((s) => ({
-      ...s,
-      pinned: s.pinned.filter((k) => !hidden.has(k)),
-      bookmarks: s.bookmarks?.filter((b) => !hidden.has(b.kind)),
-    })),
+    spaces: c.spaces.map((s) => ({ ...s, nav: s.nav.filter((e) => !hidden.has(e.kind)) })),
+    global: c.global.filter((e) => !hidden.has(e.kind)),
     pages: c.pages.filter((p) => !hidden.has(p.kind)),
   };
 }

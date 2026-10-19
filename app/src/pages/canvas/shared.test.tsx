@@ -27,7 +27,9 @@ describe("a shared canvas where it can't open", () => {
   it("in a browser: opens in the desktop app (with its link), or start a board of your own", () => {
     const p = props({ canvas: C1 });
     render(<CanvasPage {...p} />);
-    expect(screen.getByRole("heading", { name: "This shared canvas opens in the Omega Star desktop app" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Shared canvas");
+    expect(screen.getByText("This shared canvas opens in the Omega Star desktop app.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Close tab|this tab/i);
     expect(screen.getByRole("link", { name: "Open in the desktop app" }).getAttribute("href")).toBe(`omegastar://canvas/${C1}`);
     expect(document.body.textContent).not.toMatch(/Only in this tab|A blank canvas/);
     fireEvent.click(screen.getByRole("button", { name: "Start a board of your own" }));
@@ -37,6 +39,7 @@ describe("a shared canvas where it can't open", () => {
   it("in the desktop app, signed out: asks to sign in", () => {
     who.identity = { signedIn: false };
     render(<CanvasPage {...props({ canvas: C1 })} />);
-    expect(screen.getByRole("heading", { name: "Sign in to open this shared canvas" })).toBeTruthy();
+    expect(screen.getByText("Sign in to open this shared canvas.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
   });
 });

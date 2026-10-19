@@ -25,6 +25,8 @@ export interface FeedListProps {
   onOpen(row: FlatRow): void;
   onToggle(key: string): void;
   onGap(row: FlatRow): void;
+  /** Paused with changes waiting: the pill says how many and resumes. */
+  waiting?: { n: number; onShow(): void } | null;
   /** The last row ("Load older"), placed by the list. */
   more?: ReactNode;
   onFocus?(e: FocusEvent): void;
@@ -38,7 +40,7 @@ export interface FeedListProps {
 const AT_TOP = 4;
 
 const headSeq = (rows: readonly FlatRow[]) => {
-  for (const r of rows) if (r.kind === "event" || r.kind === "child") return r.ev.seq;
+  for (const r of rows) if (r.kind === "event" || r.kind === "child" || r.kind === "run") return r.ev.seq;
   return 0;
 };
 
@@ -140,7 +142,7 @@ export function FeedList(p: FeedListProps) {
   let unseen = 0;
   if (leftAt !== null)
     for (const r of flat.rows) {
-      if (r.kind !== "event") continue;
+      if (r.kind !== "event" && r.kind !== "run") continue;
       if (r.ev.seq <= leftAt) break;
       unseen++;
     }
@@ -180,7 +182,11 @@ export function FeedList(p: FeedListProps) {
   const active = p.selected && keyIndex.current.has(p.selected) ? `cw-row-${p.selected}` : undefined;
   return (
     <div className="cw-list-wrap">
-      {unseen > 0 && (
+      {p.waiting ? (
+        <button type="button" className="cw-newpill waiting" onClick={p.waiting.onShow} title="Resume and show them (P)">
+          <ArrowUp aria-hidden /> {p.waiting.n.toLocaleString("en-US")} new {p.waiting.n === 1 ? "change" : "changes"}
+        </button>
+      ) : unseen > 0 && (
         <button type="button" className="cw-newpill" onClick={() => p.api.current?.toTop()}>
           <ArrowUp aria-hidden /> {unseen.toLocaleString()} new {unseen === 1 ? "change" : "changes"}
         </button>

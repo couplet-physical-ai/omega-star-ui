@@ -3,10 +3,13 @@ import { MOCK_ACTORS, MockServer } from "../../omega/changewatch/__tests__/mockS
 import type { ChangeActor, ChangeEvent } from "../../omega/changewatch/types";
 import { filtersFromParams, filtersToParams } from "./Filters";
 import {
-  agoWords, Feed, facetsOf, filterEvents, flatten, groupEvents, hourLabel, distinctText, isHuman, isSim, NO_FILTERS, sentenceOf, sharedUnitNames, pulseOf, pulseText, rateOf, ROW_H, rowAt, scenarioOf, shortAgo,
+  agoWords, dayLabel, Feed, facetsOf, filterEvents, flatten, foldRuns, groupEvents, distinctText, isHuman, isRun, isSim, locate, NO_FILTERS, rowTime, sentenceOf, sharedUnitNames, pulseOf, pulseText, ROW_H, rowAt, scenarioOf, shortAgo,
   visibleRange, type ViewFilters,
 } from "./model";
 import { OlderPages, serverFilters } from "./older";
+import { activityParams, areaCounts, areaOf } from "./area";
+import { stageOf, withStage } from "./Filters";
+import { rowActorName } from "./Row";
 
 const T0 = Date.parse("2026-10-16T08:00:00Z");
 
@@ -119,8 +122,8 @@ describe("burst groups", () => {
     const closed = flatten(gs, new Set());
     expect(closed.rows.map((r) => r.kind)).toEqual(["event", "event"]);
     const open = flatten(gs, new Set([gs[1].key]));
-    const sep = flatten(gs, new Set(), { now: T0 + 60_000, more: true });
-    expect(sep.rows.map((r) => r.kind)).toEqual(["sep", "event", "event", "more"]);
+    const day = flatten(gs, new Set(), { now: T0 + 60_000, more: true });
+    expect(day.rows.map((r) => r.kind)).toEqual(["day", "event", "event", "more"]);
     expect(open.rows.map((r) => r.kind)).toEqual(["event", "event", "child", "child"]);
     expect(open.offsets).toEqual([0, ROW_H.event, ROW_H.event * 2, ROW_H.event * 2 + ROW_H.child, ROW_H.event * 2 + ROW_H.child * 2]);
     const last = open.rows[3];
@@ -193,18 +196,15 @@ describe("virtual list math", () => {
     expect(rowAt(flat.offsets, 1e9)).toBe(9999);
   });
 
-  it("events per minute for the sparkline; short relative times", () => {
+  it("short relative times; a row's time is minutes within the hour, then the clock", () => {
     const now = T0 + 30 * 60_000;
-    const es = desc([ev(1, { ms: 0 }), ev(2, { ms: 29 * 60_000 + 10 }), ev(3, { ms: 30 * 60_000 - 1000 }), ev(4, { ms: -5 * 60_000 })]);
-    const r = rateOf(es, now);
-    expect(r.buckets.length).toBe(30);
-    expect(r.buckets[29]).toBe(2);
-    expect(r.buckets[0]).toBe(1);
-    expect(r.perMin).toBe(2);
     expect(shortAgo(new Date(now - 2000).toISOString(), now)).toBe("now");
     expect(shortAgo(new Date(now - 42_000).toISOString(), now)).toBe("42s");
     expect(shortAgo(new Date(now - 4 * 60_000).toISOString(), now)).toBe("4m");
     expect(shortAgo(new Date(now - 3 * 3600_000).toISOString(), now)).toBe("3h");
+    expect(rowTime(now - 4 * 60_000, now)).toBe("4 min ago");
+    const at = new Date(2026, 9, 16, 9, 5).getTime();
+    expect(rowTime(at, at + 3 * 3600_000)).toBe("09:05");
   });
 });
 
@@ -230,11 +230,125 @@ describe("what a change is, for people", () => {
     expect(agoWords(3 * 86_400_000)).toBe("3 days ago");
   });
 
-  it("hour separators read like a clock", () => {
+  it("day sections read like a calendar", () => {
     const now = new Date(2026, 9, 16, 18, 30).getTime();
-    expect(hourLabel(new Date(2026, 9, 16, 17, 5).getTime(), now)).toBe("17:00");
-    expect(hourLabel(new Date(2026, 9, 15, 9, 5).getTime(), now)).toBe("Yesterday 09:00");
-    expect(hourLabel(new Date(2026, 9, 12, 9, 5).getTime(), now)).toBe("Oct 12 · 09:00");
+    expect(dayLabel(new Date(2026, 9, 16, 1, 5).getTime(), now)).toBe("Today");
+    expect(dayLabel(new Date(2026, 9, 15, 9, 5).getTime(), now)).toBe("Yesterday");
+    expect(dayLabel(new Date(2026, 9, 12, 9, 5).getTime(), now)).toBe("Oct 12");
+    expect(dayLabel(new Date(2025, 9, 12, 9, 5).getTime(), now)).toBe("Oct 12, 2025");
+  });
+});
+
+describe("days and runs", () => {
+  const sim: ChangeActor = MOCK_ACTORS.qrSim;
+  const move = (seq: number, m: number, id: string, actor: ChangeActor = sim) =>
+    ev(seq, { ms: m * 60_000, actor, action: "stock_move.recorded", entity_type: "stock_move", entity_id: id, link: { type: "lot", id }, label: `LOT-${id}` });
+
+  it("today is open, older days fold with their count; a filtered view opens them all; a choice sticks", () => {
+    const now = new Date(2026, 9, 16, 10, 0).getTime();
+    const at = (d: number, h: number) => new Date(2026, 9, d, h, 0).getTime() - T0;
+    const es = desc([ev(1, { ms: at(14, 9), entity_id: "a", link: { type: "serial", id: "a" } }), ev(2, { ms: at(15, 9), entity_id: "b", link: { type: "serial", id: "b" } }), ev(3, { ms: at(15, 10), entity_id: "c", link: { type: "serial", id: "c" } }), ev(4, { ms: at(16, 9) })]);
+    const gs = groupEvents(es);
+    const flat = flatten(gs, new Set(), { now });
+    expect(flat.rows.map((r) => (r.kind === "day" ? `${r.label}:${r.count}:${r.open ? "open" : "shut"}` : r.kind))).toEqual(["Today:1:open", "event", "Yesterday:2:shut", "Oct 14:1:shut"]);
+    expect(flatten(gs, new Set(), { now, allDays: true }).rows.filter((r) => r.kind === "event")).toHaveLength(4);
+    const yesterday = flat.rows[2].key;
+    const opened = flatten(gs, new Set(), { now, days: new Map([[yesterday, true], [flat.rows[0].key, false]]) });
+    expect(opened.rows.map((r) => r.kind)).toEqual(["day", "day", "event", "event", "day"]);
+    expect(opened.offsets[1]).toBe(ROW_H.day);
+  });
+
+  it("a machine repeating one action folds into one run (others between are fine); people never fold", () => {
+    const es = desc([
+      move(1, 0, "a"), move(2, 2, "b"), ev(3, { ms: 3 * 60_000 }), move(4, 4, "c"), move(5, 6, "d"),
+      move(6, 7, "p", MOCK_ACTORS.felipe), move(7, 8, "q", MOCK_ACTORS.felipe), move(8, 9, "r", MOCK_ACTORS.felipe),
+    ]);
+    const items = foldRuns(groupEvents(es));
+    expect(items.map((i) => (isRun(i) ? `run:${i.size}` : i.events[0].seq))).toEqual([8, 7, 6, "run:4", 3]);
+    const run = items.find(isRun)!;
+    expect(run.key).toBe("r1");
+    const flat = flatten(items, new Set([run.key]));
+    expect(flat.rows.map((r) => (r.kind === "event" ? `${r.ev.seq}@${r.depth}` : r.kind))).toEqual(["8@0", "7@0", "6@0", "run", "5@1", "4@1", "2@1", "1@1", "3@0"]);
+    expect(locate(items, "g2")).toEqual(expect.objectContaining({ run: "r1", group: "g2" }));
+    // Two repeats aren't a run; a 15-min silence starts another.
+    expect(foldRuns(groupEvents(desc([move(1, 0, "a"), move(2, 1, "b")]))).some(isRun)).toBe(false);
+    expect(foldRuns(groupEvents(desc([move(1, 0, "a"), move(2, 1, "b"), ev(3, { ms: 10 * 60_000 }), move(4, 30, "c")]))).some(isRun)).toBe(false);
+  });
+
+  it("a person's very same sentence repeating with nothing between folds; anything between splits it", () => {
+    const intel = (seq: number, h: number) => ev(seq, { ms: h * 3_600_000, action: "intelligence.opened", op: "event", entity_type: "intelligence", entity_id: `i${seq}`, label: null, summary: "Opened an Intelligence summary", link: null });
+    const items = foldRuns(groupEvents(desc([intel(1, 0), intel(2, 1), intel(3, 2), intel(4, 3)])));
+    expect(items).toHaveLength(1);
+    expect(isRun(items[0]) && items[0].size).toBe(4);
+    const split = foldRuns(groupEvents(desc([intel(1, 0), intel(2, 1), ev(3, { ms: 1.5 * 3_600_000 }), intel(4, 2)])));
+    expect(split.some(isRun)).toBe(false);
+  });
+
+  it("many machines' check-ins by one actor are one run", () => {
+    const hb = (seq: number, m: number, id: string) => ev(seq, { ms: m * 60_000, action: "machine.heartbeat", op: "event", entity_type: "machine", entity_id: id, link: null, summary: "Online", actor: MOCK_ACTORS.omegastar });
+    const items = foldRuns(groupEvents(desc([hb(1, 0, "m1"), hb(2, 0, "m2"), hb(3, 1, "m3"), hb(4, 5, "m1"), hb(5, 5, "m2")])));
+    expect(items).toHaveLength(1);
+    expect(isRun(items[0]) && items[0].size).toBe(5);
+  });
+});
+
+describe("the strip: areas and people", () => {
+  it("record types fall in their space; People overlaps them; faults are the attention", () => {
+    expect(areaOf(ev(1, { entity_type: "lot" }))).toBe("procurement");
+    expect(areaOf(ev(1, { entity_type: "step_execution" }))).toBe("manufacturing");
+    expect(areaOf(ev(1, { entity_type: "commissioning" }))).toBe("deployment");
+    expect(areaOf(ev(1, { entity_type: "fault" }))).toBe("operations");
+    expect(areaOf(ev(1, { entity_type: "machine" }))).toBe("dodo");
+    expect(areaOf(ev(1, { entity_type: "api_key" }))).toBeNull();
+    const es = [ev(1, { entity_type: "fault", op: "add", actor: MOCK_ACTORS.qrSim }), ev(2, { entity_type: "lot" }), ev(3, { entity_type: "commissioning", changes: [{ field: "status", from: "running", to: "failed" }] })];
+    const c = areaCounts(es, isHuman);
+    expect(c.areas).toEqual({ procurement: 1, manufacturing: 0, deployment: 1, operations: 1, dodo: 0 });
+    expect(c.people).toBe(2);
+    expect(c.faults).toBe(1);
+    expect(c.failed).toBe(1);
+    expect(filterEvents(desc(es), f({ area: "procurement" })).map((e) => e.seq)).toEqual([2]);
+  });
+
+  it("a space's Dashboard opens Activity on that space: stage= (or space= from tools), the rest cleared", () => {
+    const p = activityParams("manufacturing");
+    expect(p).toMatchObject({ stage: "manufacturing", space: "", q: "", type: "", who: "", hide: "", entity: "" });
+    expect(filtersFromParams({ q: "lens", who: "agents", hide: "sims", ...p })).toEqual(f({ area: "manufacturing" }));
+    // R&D has no area of its own: everything.
+    expect(activityParams("rnd").stage).toBe("");
+    expect(activityParams(null, { who: "sims" })).toMatchObject({ stage: "", who: "sims" });
+    // space= picks the area when no stage says; a stage wins; writing the view clears space=.
+    expect(filtersFromParams({ space: "dodo" }).area).toBe("dodo");
+    expect(filtersFromParams({ space: "dodo", stage: "people" })).toMatchObject({ area: null, who: "humans" });
+    expect(filtersFromParams({ space: "rnd" }).area).toBeNull();
+    expect(filtersToParams(filtersFromParams({ space: "deployment" }))).toMatchObject({ stage: "deployment", space: "" });
+  });
+
+  it("a row whose sentence starts with who did it doesn't say the name again", async () => {
+    const { saysWho } = await import("./Row");
+    const dodo = ev(1, { entity_type: "machine", actor: { kind: "sim", name: "Dodo warehouse simulation" } as ChangeActor });
+    expect(saysWho(dodo, "Dodo warehouse simulation checked in (online)")).toBe(true);
+    expect(saysWho(dodo, "Robot 3 checked in")).toBe(false);
+  });
+
+  it("a sim whose name doesn't say so is named by its area in rows", () => {
+    const named = (name: string, entity_type: string) => ev(1, { entity_type, actor: { kind: "sim", name, on_behalf_of: null, person_id: null, agent_id: "s" } as ChangeActor });
+    const live = named("Live demo", "step_execution");
+    expect(rowActorName(live)).toBe("Manufacturing sim");
+    expect(rowActorName(named("Live demo", "document"))).toBeNull();
+    expect(rowActorName(named("Dodo warehouse simulation", "machine"))).toBeNull();
+    expect(rowActorName(ev(3))).toBeNull();
+  });
+
+  it("stage= is the strip in the tab's params; the old who=humans still means People", () => {
+    expect(filtersFromParams({ stage: "people" }).who).toBe("humans");
+    expect(filtersFromParams({ who: "humans" }).who).toBe("humans");
+    expect(filtersFromParams({ stage: "deployment", who: "agents" })).toEqual(expect.objectContaining({ area: "deployment", who: "agents" }));
+    expect(filtersToParams(f({ who: "humans" }))).toEqual(expect.objectContaining({ stage: "people", who: "" }));
+    expect(filtersToParams(f({ area: "operations", who: "agents" }))).toEqual(expect.objectContaining({ stage: "operations", who: "agents" }));
+    const people = withStage(f({ who: "agents", area: "deployment" }), "people");
+    expect([stageOf(people), people.area]).toEqual(["people", null]);
+    expect(withStage(people, "procurement")).toEqual(expect.objectContaining({ area: "procurement", who: "all" }));
+    expect(serverFilters(f({ area: "operations" }))).toEqual({ entity_type: ["ems_link", "fault"] });
   });
 });
 

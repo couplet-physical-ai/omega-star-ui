@@ -55,7 +55,7 @@ the production web build.
 Every view has one link, and **⌘⇧C** (Ctrl+Shift+C off the Mac) copies the link to the focused
 tab with a quiet "Link copied" toast. In a split, that is the focused pane. ⌘C itself is never
 touched. The same command is in ⌘K, in the tab's right-click menu ("Copy link", or "Copy address" for a
-site), in Settings › Links, and on the Mac in Edit › Copy Link to This View. Pages call
+site), in Settings › About › This browser, and on the Mac in Edit › Copy Link to This View. Pages call
 `copyViewLink(tab)` from `src/shell/share` for their own Copy link buttons.
 
 | What the tab shows | Link (`https://omegastar.exowatt.com…`) | Desktop link |
@@ -96,8 +96,8 @@ non-HTML clients and `?card=1` still get the card. The web app then decides, onc
 |---|---|
 | Desktop app, phone or iPad, bot or headless browser, background tab | Opens here |
 | A reload or back/forward, or the same link handed off in the last minute | Opens here (never loops) |
-| Settings › Links (or the handoff screen) says "This browser" | Opens here |
-| Settings › Links says "The app" | Tries the app |
+| Settings › About › This browser (or the handoff screen) says "This browser" | Opens here |
+| Settings › About › This browser says "The app" | Tries the app |
 | Automatic, and this browser has seen the app answer one of its links in the last 45 days | Tries the app |
 | Automatic, and the desktop app reported itself from this OS in the last 45 days, but never answered here | Opens here, with a quiet "Open in the desktop app" offer |
 | Automatic, no desktop app (or no answer within 1.5 s) | Opens here |

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { useQuery, useTable, type Page } from "../../omega/data";
 import { useTraceAt } from "../../omega/replay/context";
-import { explainCode, Section as HSection } from "../../ui/human";
+import { explainCode } from "../../ui/human";
 import { EntityChip, RefTable, Section, when, type Col } from "./parts";
 import { clock, componentWords, dayKey, moment, unitWords, utcTip } from "./serial/words";
 import "./serial/serial.css";
@@ -126,8 +126,7 @@ function Node({ t, sameDay }: { t: TreeItem; sameDay: boolean }) {
           </button>
         ) : <span aria-hidden />}
         <span className="es-node-name">
-          <b>{t.name}</b>
-          <EntityChip type={type} id={t.n.child_id} label={t.n.code} />
+          <EntityChip type={type} id={t.n.child_id} label={t.name} title={`${t.n.code} · open ${type === "lot" ? "lot" : "part"}`} />
           {!open && inside && <span>{inside}</span>}
           {t.n.qty !== 1 && <span>× {t.n.qty}</span>}
         </span>
@@ -155,21 +154,22 @@ function usePartNames(): (partNumber: string) => string | null {
 }
 
 /** "What's in it": part names first, sub-assemblies open, their lots one click away. Hidden when nothing is built in. */
-export function BuildTree({ serialId, title = "What's in it" }: { serialId: string; title?: string }) {
+export function BuildTree({ serialId, title = "Inside" }: { serialId: string; title?: string }) {
   const q = useTrace(serialId);
   const partName = usePartNames();
   const tree = useMemo(() => buildTree(serialId, q.data?.nodes ?? [], partName), [serialId, q.data, partName]);
   const nodes = q.data?.nodes ?? [];
   const sameDay = new Set(nodes.map((n) => dayKey(n.valid_from))).size <= 1;
-  if (!q.data && q.loading) return <HSection title={title} className="ent-section es-sec"><div className="ent-loading" aria-busy="true" /></HSection>;
-  if (!q.data && q.error) return <HSection title={title} className="ent-section es-sec"><p className="ent-empty bad">Couldn't load what's in this unit.</p></HSection>;
+  if (!q.data && q.loading) return <Section title={title} id="inside" className="es-sec"><div className="ent-loading" aria-busy="true" /></Section>;
+  if (!q.data && q.error) return <Section title={title} id="inside" className="es-sec"><p className="ent-empty bad">Couldn't load what's in this unit.</p></Section>;
   if (!tree.length) return null;
   const first = sameDay && nodes[0] ? `Fitted on ${moment(nodes[0].valid_from).replace(/,.*$/, "")}` : null;
   return (
-    <HSection title={title} count={nodes.length} className="ent-section es-sec" action={first ? <span className="es-muted es-num">{first}</span> : undefined}>
+    <Section title={title} id="inside" count={nodes.length} className="es-sec">
+      {first && <p className="ent-sub es-num">{first}</p>}
       <ul className="es-tree" aria-label={title}>{tree.map((t) => <Node key={t.n.edge_id} t={t} sameDay={sameDay} />)}</ul>
       {q.data?.truncated && <p className="ent-empty">Showing the first {nodes.length} parts.</p>}
-    </HSection>
+    </Section>
   );
 }
 

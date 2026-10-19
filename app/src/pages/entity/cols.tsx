@@ -1,11 +1,12 @@
 // Column sets for related-row tables, shared by every entity page that lists them. Names lead
 // (parts, locations, sites), statuses read in the glossary's words, quantities carry their unit.
 
-import { mirror, type BomLine, type Commissioning, type Fault, type InstalledAsset, type Lot, type Ncr, type PartRevision, type StockLevel, type WorkOrder } from "../../omega/data";
-import { Code, quantity } from "../../ui/human";
+import { mirror, type BomLine, type Commissioning, type Fault, type FunctionalLocation, type InstalledAsset, type Lot, type Ncr, type PartRevision, type StockLevel, type WorkOrder } from "../../omega/data";
+import { Code, displayName, quantity } from "../../ui/human";
 import { revWords } from "./frame/title";
+import { slotName } from "./serial/words";
 import { unitOfPart } from "./fields";
-import { DateCell, EntityChip, StatusPill, type Col } from "./parts";
+import { DateCell, EntityChip, StatusPill, type Col, type RecordRow } from "./parts";
 
 /** Old column names callers may still pass to `without` (the "Serial" columns now read "Unit"). */
 const ALIAS: Record<string, string> = { Serial: "Unit", Checklist: "Checks passed" };
@@ -25,6 +26,8 @@ export const newest = <T,>(at: (r: T) => string | null | undefined) => (a: T, b:
 export const byCode = <T,>(code: (r: T) => string | null | undefined) => (a: T, b: T) => (code(a) ?? "").localeCompare(code(b) ?? "", undefined, { numeric: true });
 
 const position = (id: string | null) => (mirror.row("functional_locations", id) as { code?: string } | null)?.code ?? "";
+/** A position in words ("Slot 6", "Block 0, row 0, spot 1"); `position` is its code, for the hover. */
+const slotWords = (id: string | null) => slotName(mirror.row("functional_locations", id) as FunctionalLocation | null);
 const partOf = (id: string | null) => mirror.row("parts", id) as { part_number?: string; name?: string } | null;
 const revPart = (revId: string | null) => (mirror.row("part_revisions", revId) as { part_id?: string } | null)?.part_id ?? null;
 
@@ -40,6 +43,38 @@ export const qtyOf = (n: unknown, partId: string | null | undefined) => (typeof 
 /** Find numbers that only repeat the child's part number add nothing (hidden then). */
 const findAdds = (r: BomLine) => !!r.find_number && r.find_number !== partOf(r.child_part_id)?.part_number;
 
+/** A part by its name ("Hive power cable", without "(sim)"), else its number. */
+const partWords = (id: string | null) => {
+  const p = partOf(id);
+  return (p?.name && (displayName(p.name) || p.name)) || p?.part_number || "Part";
+};
+
+/** A bill of materials as lines: "Hive power cable · 55,580.4 m"; the part number and find number on hover. */
+export const bomRows = (lines: readonly BomLine[]): RecordRow[] =>
+  lines.map((r) => ({
+    key: r.id, type: "part", id: r.child_part_id, title: partWords(r.child_part_id), fact: qtyOf(r.qty, r.child_part_id),
+    hint: [partOf(r.child_part_id)?.part_number, findAdds(r) ? `Find ${r.find_number}` : ""].filter(Boolean).join(" · ") || undefined,
+  }));
+
+/**
+ * Where a part goes: "Balance-of-system kit for Middle East 01 site · 55,580.4 m". A parent listed more than
+ * once (several revisions) names its revision and opens it; else the line opens the parent part.
+ */
+export function usedInRows(lines: readonly BomLine[]): RecordRow[] {
+  const parents = lines.map((r) => revPart(r.parent_revision_id));
+  const many = (p: string | null) => parents.filter((x) => x === p).length > 1;
+  return lines.map((r, i) => {
+    const parent = parents[i];
+    const rev = (mirror.row("part_revisions", r.parent_revision_id) as { rev?: string } | null)?.rev ?? "";
+    const own = many(parent) && rev;
+    return {
+      key: r.id, type: own ? "part_revision" : "part", id: own ? r.parent_revision_id : parent,
+      title: own ? `${partWords(parent)} · ${revLabel(rev)}` : partWords(parent), fact: qtyOf(r.qty, r.child_part_id),
+      hint: partOf(parent)?.part_number || undefined,
+    };
+  });
+}
+
 export const revisionCols: Col<PartRevision>[] = [
   { label: "Revision", cell: (r) => <EntityChip type="part_revision" id={r.id} label={revLabel(r.rev)} /> },
   { label: "Status", cell: (r) => <StatusPill entity="part_revision" status={r.status} /> },
@@ -53,11 +88,6 @@ export const bomCols: Col<BomLine>[] = [
   { label: "Qty", num: true, cell: (r) => qtyOf(r.qty, r.child_part_id) },
 ];
 
-export const usedInCols: Col<BomLine>[] = [
-  { label: "Used in", cell: (r) => <EntityChip type="part" id={revPart(r.parent_revision_id)} code /> },
-  { label: "Revision", cell: (r) => <EntityChip type="part_revision" id={r.parent_revision_id} label={revLabel((mirror.row("part_revisions", r.parent_revision_id) as { rev?: string } | null)?.rev ?? "")} /> },
-  { label: "Qty", num: true, cell: (r) => qtyOf(r.qty, r.child_part_id) },
-];
 
 export const stockCols: Col<StockLevel>[] = [
   { label: "Location", cell: (r) => <EntityChip type="location" id={r.location_id} /> },
@@ -97,14 +127,14 @@ export const ncrCols: Col<Ncr>[] = [
 ];
 
 export const commissioningCols: Col<Commissioning>[] = [
-  { label: "Commissioning", cell: (r) => <EntityChip type="commissioning" id={r.id} label={position(r.functional_location_id) || "Open"} /> },
+  { label: "Commissioning", cell: (r) => <EntityChip type="commissioning" id={r.id} label={slotWords(r.functional_location_id) || "Open"} title={position(r.functional_location_id) || undefined} /> },
   { label: "Unit", cell: (r) => <EntityChip type="serial" id={r.serial_id} /> },
   { label: "Status", cell: (r) => <StatusPill entity="commissioning" status={r.status} /> },
   { label: "Checks passed", num: true, cell: (r) => `${r.checklist.filter((c) => c.status === "pass").length} of ${r.checklist.length}` },
 ];
 
 export const installedCols: Col<InstalledAsset>[] = [
-  { label: "Position", cell: (r) => <EntityChip type="installed_asset" id={r.id} label={position(r.functional_location_id) || "Asset"} /> },
+  { label: "Position", cell: (r) => <EntityChip type="installed_asset" id={r.id} label={slotWords(r.functional_location_id) || "Asset"} title={position(r.functional_location_id) || undefined} /> },
   { label: "Unit", cell: (r) => <EntityChip type="serial" id={r.serial_id} /> },
   { label: "Site", cell: (r) => <EntityChip type="site" id={r.site_id} /> },
   { label: "Installed", cell: (r) => <DateCell iso={r.valid_from} /> },

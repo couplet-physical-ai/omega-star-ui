@@ -1,5 +1,6 @@
-/* The column: Copper's quiet sidebar, worn in the space's colour. The active tab is a sheet of
-   paper lying on the column; everything else stays out of the way. */
+/* The column: a normal app's sidebar, worn in the space's colour. Who we are, Search, Home, the
+   spaces (the one you're in open on its pages, then Recent), Activity and My Tuesday, the account.
+   The page in front is a sheet of paper lying on the column; everything else stays out of the way. */
 .sidebar {
   position: relative;
   width: var(--side-w, 248px);
@@ -22,86 +23,59 @@
 .side-top.mac { padding-left: 82px; } /* room for the traffic lights */
 .side-top.own-controls { height: 40px; padding: 0 6px 0 8px; }
 .side-top .spacer { flex: 1; align-self: stretch; min-width: 4px; }
-/* The space's name at the top of the column (the chips at the foot are icons only). */
-.side-space {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 8px; margin-left: -6px;
-  border: 0; border-radius: var(--r-md); background: transparent; color: inherit;
-  font-size: 13px; font-weight: 600; letter-spacing: -0.005em; cursor: default;
-}
-.side-space .side-space-ic { flex: none; color: var(--chip-c, var(--tint)); }
-.side-space .tt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.side-space .caret { flex: none; opacity: 0.55; }
-.side-space:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.side-space:hover .caret { opacity: 0.9; }
-.side-space:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.side-top.own-controls .side-space { margin-left: 0; }
+/* Who we are: the Omega Star mark and name, quiet, at the top of the column. */
+.side-id { display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 28px; user-select: none; }
+.side-id-mark { flex: none; width: 18px; height: auto; -webkit-user-drag: none; }
+.side-id-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+.side-top.mac .side-id-name { font-size: 13px; }
 
-.side-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-/* The tab list (pinned, bookmarks, New Tab/Easel, today) is centred vertically and grows both ways;
-   taller than the column, it scrolls from the top (the auto margins collapse to 0). */
+/* Home, the spaces, Recent: one list that scrolls on a short window. */
 .side-scroll {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
+  padding: 0 8px 10px; margin: 0 2px;
   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
 }
 .side-scroll::-webkit-scrollbar { display: none; }
-.side-list { margin-block: auto; display: flex; flex-direction: column; min-height: min-content; }
-.from-right { animation: side-in-right var(--dur-3) var(--ease); }
-.from-left { animation: side-in-left var(--dur-3) var(--ease); }
-@keyframes side-in-right { from { transform: translateX(14px); opacity: 0.3; } }
-@keyframes side-in-left { from { transform: translateX(-14px); opacity: 0.3; } }
+.side-group { display: flex; flex-direction: column; flex: none; }
+.side-spaces { display: flex; flex-direction: column; flex: none; margin-top: 10px; }
 
-/* Spaces (above the account row at the foot): one row of chips on a light, grainy card. Each chip is
-   its space's icon in its colour; the space you're in is a wider chip that also shows its name. */
-.spaces-manager {
-  display: flex; flex-direction: row; align-items: center; gap: 2px; min-width: 0;
-  padding: 4px; border-radius: calc(var(--r-md) + 2px);
-  background:
-    var(--sm-grain, none),
-    color-mix(in srgb, var(--panel) 58%, transparent);
-  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 7%, transparent);
+/* A space: its icon in its colour and its name; the one you're in is open on its pages. */
+.space { display: flex; flex-direction: column; }
+.space.open { padding-bottom: 6px; }
+.space.after-divider { position: relative; margin-top: 9px; padding-top: 8px; }
+.space.after-divider::before { /* the quiet line between the lifecycle (Procurement → Operations) and R&D, Simulations */
+  content: ""; position: absolute; left: 10px; right: 10px; top: 0;
+  height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-:root[data-theme="dark"] .spaces-manager {
-  background: var(--sm-grain-dark, none), color-mix(in srgb, #fff 7%, transparent);
-  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, #fff 6%, transparent);
+.space-row {
+  position: relative; width: 100%; height: var(--row-h); margin-top: 1px;
+  display: flex; align-items: center; gap: 9px; padding: 0 8px 0 10px;
+  border: 0; border-radius: var(--radius); background: transparent;
+  color: var(--ink-2); font-size: var(--fs); font-weight: 500; text-align: left;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
-:root[data-chrome="galactic"] .spaces-manager {
-  background: var(--sm-grain-gal, none), rgba(7, 8, 10, 0.42);
-  box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  backdrop-filter: blur(22px) saturate(1.25);
+.space-row .ti { flex: none; color: var(--chip-c, var(--tint)); opacity: 0.9; }
+.space-row .tt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.space-row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
+.space-row.open { color: var(--ink); font-weight: 600; }
+.space-row.open .ti { opacity: 1; }
+.space-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+:root[data-theme="dark"] .space-row:hover { background: color-mix(in srgb, #fff 6%, transparent); }
+:root[data-chrome="galaxy"] .space-row:hover { background: rgba(255, 255, 255, 0.05); }
+.space-pages { display: flex; flex-direction: column; position: relative; }
+.space-pages::before { /* the open space's pages hang off it */
+  content: ""; position: absolute; left: 17px; top: 3px; bottom: 3px; width: var(--hair);
+  background: color-mix(in srgb, var(--chip-c, var(--ink)) 28%, transparent);
 }
-:root[data-chrome="galactic"] .space-chip:hover { background: rgba(255, 255, 255, 0.08); }
-:root[data-chrome="galactic"] .space-chip.on { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
-:root[data-chrome="galactic"] .tab.on:not(.space-row) { background: rgba(255, 255, 255, 0.09); box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.08); }
-:root[data-chrome="galactic"] .tab:hover:not(.on) { background: rgba(255, 255, 255, 0.05); }
-:root[data-chrome="galactic"] .field-button { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
-:root[data-chrome="galactic"] .field-button:hover { background: rgba(255, 255, 255, 0.08); }
-.space-chip {
-  position: relative; flex: 1 1 0; min-width: 24px; height: 28px; width: auto;
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 0; border: 0; border-radius: var(--r-md); background: transparent;
-  color: var(--chip-c, var(--ink-2)); font-size: 12px; font-weight: 600; letter-spacing: -0.005em;
-  transition: background-color var(--dur-1) var(--ease);
-}
-.space-chip .ti { flex: none; opacity: 0.85; }
-.space-chip:hover { background: color-mix(in srgb, var(--panel) 70%, transparent); }
-.space-chip:hover .ti { opacity: 1; }
-.space-chip.on {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--ink) 6%, transparent);
-}
-.space-chip.on .ti { color: var(--chip-c, var(--tint)); opacity: 1; }
-.space-chip.on::after { /* the space's colour, a short bar under its icon */
-  content: ""; position: absolute; left: 30%; right: 30%; bottom: 2px; height: 2px; border-radius: 2px;
-  background: var(--chip-c, var(--tint)); opacity: 0.8;
-}
-:root[data-theme="dark"] .space-chip:hover { background: color-mix(in srgb, #fff 7%, transparent); }
-:root[data-theme="dark"] .space-chip.on { background: color-mix(in srgb, #fff 13%, transparent); box-shadow: none; }
-.space-chip.drop-target { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.space-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tab.nested { padding-left: 30px; }
 
-/* the one field */
+/* Galaxy chrome (opt-in): the rows on the dark sky. */
+:root[data-chrome="galaxy"] .tab.on { background: rgba(255, 255, 255, 0.09); box-shadow: 0 0 0 var(--hair) rgba(255, 255, 255, 0.08); }
+:root[data-chrome="galaxy"] .tab:hover:not(.on) { background: rgba(255, 255, 255, 0.05); }
+:root[data-chrome="galaxy"] .field-button { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
+:root[data-chrome="galaxy"] .field-button:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* Search (⌘K) */
 .field-button {
   margin: 0 10px 10px;
   height: 34px; flex: none;
@@ -122,28 +96,6 @@
 .field-button:active { background: color-mix(in srgb, var(--ink) 3%, var(--panel)); }
 .field-button kbd { background: transparent; }
 
-/* pinned: the space's few standing pages, full-width rows like bookmarks */
-.pinned {
-  display: flex; flex-direction: column;
-  padding: 0 8px 8px;
-  margin: 0 2px;
-  flex: none;
-}
-.tab.pin { margin-top: 1px; }
-
-/* bookmarks: the space's pages (embeds) first, then live sites; rows like pinned, with a quiet label */
-.sidebar .bookmarks {
-  display: flex; flex-direction: column;
-  padding: 0 8px 6px;
-  margin: 0 2px;
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 38vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-.sidebar .bookmarks::-webkit-scrollbar { display: none; }
 .side-label {
   display: flex; align-items: center; gap: 5px;
   padding: 8px 10px 3px;
@@ -151,60 +103,21 @@
   font-size: 11.5px; font-weight: 600; letter-spacing: 0;
   color: var(--ink-3);
 }
-/* "Bookmarks" folds the section away (remembered per space). */
-button.side-label.fold {
-  width: 100%; border: 0; background: transparent; text-align: left; padding-left: 6px; border-radius: var(--r-sm); cursor: default;
-}
-button.side-label.fold:hover { color: var(--ink-2); }
-button.side-label.fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.side-count { font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; opacity: 0.85; }
-/* "Open tabs · N", and Close all when you point at the section */
-.today-label { padding: 6px 4px 3px 10px; min-height: 24px; }
-.today-label .side-label-action {
-  margin-left: auto; height: 20px; padding: 0 6px; border: 0; border-radius: var(--r-sm); background: transparent;
-  font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3);
-  opacity: 0; transition: opacity var(--dur-1) var(--ease);
-}
-.today:hover .side-label-action, .today-label .side-label-action:focus-visible { opacity: 1; }
-.today-label .side-label-action:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
-@media (hover: none) { .today-label .side-label-action { opacity: 1; } }
-.tab.bm { margin-top: 1px; }
-.tab.bm .open-dot {
-  flex: none; width: 5px; height: 5px; border-radius: 50%; margin-right: 8px;
-  background: color-mix(in srgb, var(--ink) 35%, transparent);
-}
-.tab.bm.site:not(.on):not(:hover) .ti:not(.site-icon) { opacity: 0.75; }
 /* A real website's own icon (or its monogram, ./favicon.css): its true colours at full opacity.
    Kept out of the dimming/tinting .ti rules (opacity 0.9 on rows, 0.75 on idle site bookmarks),
    which let the row's tinted glass show through and made favicons look washed out and off-colour. */
 .tab .ti.site-icon { opacity: 1; }
 
-/* under the hairline: Copper's quiet New Tab / New Easel rows */
-.sidebar .below-line {
-  position: relative;
-  flex: none;
-  padding: 8px 8px 0;
-  margin: 0 2px;
-}
-.sidebar .below-line::before { /* the hairline between what the space keeps and today */
-  content: ""; position: absolute; left: 10px; right: 10px; top: 0;
-  height: var(--hair); background: color-mix(in srgb, var(--ink) 10%, transparent);
-}
-/* Quiet rows: lighter than a tab, still readable (≥ 4.5:1 on the light column and the galactic one). */
-.tab.quiet { color: color-mix(in srgb, var(--ink) 66%, transparent); font-weight: 400; }
-:root[data-chrome="galactic"] .tab.quiet { color: rgba(255, 255, 255, 0.72); }
-.tab.quiet:hover { color: var(--ink); }
-.tab.quiet kbd { background: transparent; opacity: 0; transition: opacity var(--dur-1) var(--ease); }
-.tab.quiet:hover kbd { opacity: 1; }
+/* Recent: the records you opened in this space, newest first; × puts one away. */
+.recent { display: flex; flex-direction: column; }
+.recent .side-label { padding: 8px 10px 2px 30px; }
+.recent-row { position: relative; }
+.recent-row .tab { padding-right: 30px; }
+.recent-row .tx { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+.recent-row:hover .tx, .recent-row.on .tx { opacity: 1; }
+@media (hover: none) { .recent-row .tx { opacity: 1; } }
 
-/* today's tabs (always room for a few rows, however long the bookmarks are) */
-.sidebar .today {
-  flex: none;
-  min-height: 28px; /* room to drop a tab at the end */
-  padding: 2px 8px 10px;
-  margin: 0 2px;
-  position: relative;
-}
+/* A row: Home, a space's page, a record. */
 .tab {
   position: relative;
   width: 100%;
@@ -229,6 +142,9 @@ button.side-label.fold:focus-visible { outline: 2px solid var(--accent); outline
 }
 :root[data-theme="dark"] .tab:hover { background: color-mix(in srgb, #fff 6%, transparent); }
 :root[data-theme="dark"] .tab.on { background: color-mix(in srgb, #fff 10%, var(--panel)); box-shadow: var(--shadow-sm); }
+/* The page a record in front came from: lit in words, not as the sheet. */
+.tab.via { color: var(--ink); font-weight: 600; }
+.tab.via .ti:not(.site-icon) { color: color-mix(in srgb, var(--tint) 75%, var(--ink)); opacity: 1; }
 .tab.split:not(.on) { background: color-mix(in srgb, var(--panel) 45%, transparent); color: var(--ink); }
 .split-mark {
   flex: none; width: 12px; height: 9px; margin-right: 2px; border-radius: 2px;
@@ -241,54 +157,21 @@ button.side-label.fold:focus-visible { outline: 2px solid var(--accent); outline
 .tab .tt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* A title in two parts: the lead may be cut short, the tail that tells it apart ("· P3 #0088") never is. */
 .tab .tt.tt-split { display: flex; flex-direction: row; min-width: 0; }
-/* The lead gives way and keeps a few letters; the tail stays whole. The top bar's narrow tabs draw the
-   short tail (" #0088", TabLabel compact), so they read "Frame + brack… #0088", never "Fr… for P…". */
+/* The lead gives way and keeps a few letters; the tail stays whole: "Frame + brack… #0088", never "Fr… for P…". */
 .tt-lead { flex: 0 1 auto; min-width: min(3.5ch, 40%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tt-tail { flex: none; white-space: pre; }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tab .tx {
+.tab .tx, .recent-row .tx {
   width: 22px; height: 22px; flex: none; border-radius: var(--r-sm); border: 0; background: transparent;
   display: grid; place-items: center; color: var(--ink-3); opacity: 0;
   transition: opacity var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
-.tab:hover .tx, .tab.on .tx { opacity: 1; }
-.tab .tx:hover { background: var(--press); color: var(--ink); }
+.tab .tx:hover, .recent-row .tx:hover { background: var(--press); color: var(--ink); }
 
-/* trails: a tab opened from another hangs off it */
-.tab .trail {
-  position: absolute; top: -9px; height: 25px; width: 8px;
-  border-left: 1.25px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  border-bottom: 1.25px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  border-bottom-left-radius: 6px; pointer-events: none;
-}
-
-/* "N more ↓": tabs below the fold (the list fades out at its bottom edge) */
-.side-scroll.more-below {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
-}
-.side-body { position: relative; }
-.more-cue {
-  position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
-  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 10px;
-  border: 0; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--ink-2);
-  background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: var(--shadow-sm);
-}
-.more-cue:hover { color: var(--ink); }
-:root[data-chrome="galactic"] .more-cue { background: rgba(20, 21, 26, 0.9); color: rgba(255, 255, 255, 0.85); }
-
-/* drag and drop */
-.sidebar.is-dragging .tab:hover:not(.on) { background: transparent; }
-.drop-before::before, .drop-after::after {
-  content: ""; position: absolute; background: var(--accent); border-radius: 2px; pointer-events: none;
-}
-.tab.drop-before::before { left: 6px; right: 6px; top: -2px; height: 2px; }
-.tab.drop-after::after { left: 6px; right: 6px; bottom: -2px; height: 2px; }
-
-/* foot: the Spaces Manager, then the account row (with Settings) at the very bottom */
+/* foot: Activity and My Tuesday, then the account row (with Settings) at the very bottom */
 .side-foot {
   flex: none;
-  display: flex; flex-direction: column; gap: 8px;
+  display: flex; flex-direction: column; gap: 6px;
   padding: 8px 8px 12px 10px;
   position: relative;
 }
@@ -306,60 +189,23 @@ button.side-label.fold:focus-visible { outline: 2px solid var(--accent); outline
 }
 .side-edge:hover::after, html.is-resizing .side-edge::after { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 
-/* ---------- row layout: tabs across the top ---------- */
-.topbar {
-  height: 44px; flex: none;
-  display: flex; align-items: center; gap: 6px;
-  padding: 0 var(--gap, 8px);
-}
-:root[data-density="compact"] .topbar { height: 40px; }
-.topbar.mac { padding-left: 80px; }
-.topbar .row-tabs {
-  display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; align-self: stretch;
-  overflow-x: auto; scrollbar-width: none;
-}
-.topbar .row-tabs::-webkit-scrollbar { display: none; }
-.topbar .tab { width: auto; max-width: 220px; min-width: 150px; margin: 0; flex: 0 1 auto; height: 30px; } /* the row scrolls; a tab keeps room for a few words */
-.topbar .tab.pinned-tab { min-width: 32px; max-width: 32px; width: 32px; padding: 0; justify-content: center; }
-.topbar .tab.pinned-tab .tt, .topbar .tab.pinned-tab .tx { display: none; }
-.topbar .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.topbar .new-tab { width: 30px; height: 30px; }
-.topbar .space-pill {
-  display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px;
-  border-radius: var(--radius); border: 0; background: var(--tint); color: var(--tint-ink); font-weight: 600; font-size: 12.5px;
-  white-space: nowrap; flex: none; max-width: 240px;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--tint) 35%, transparent);
-  transition: background-color var(--dur-3) var(--ease), filter var(--dur-1) var(--ease);
-}
-.topbar .space-pill span { overflow: hidden; text-overflow: ellipsis; }
-.topbar .space-pill .caret { opacity: 0.7; }
-.topbar .space-pill:hover { filter: brightness(1.06); }
-
-/* ---------- narrow windows (< 900 px): the sidebar is a drawer over the page ---------- */
+/* ---------- narrow windows (< 900 px, ./narrow.ts): the sidebar is a drawer over the page ---------- */
 .narrow-bar {
   height: 44px; flex: none; display: flex; align-items: center; gap: 8px; min-width: 0;
   padding: 0 10px 0 6px;
   border-bottom: var(--hair) solid color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .narrow-bar .nb-menu { width: 36px; height: 36px; flex: none; }
-.narrow-bar .nb-space, .drag-strip .nb-space {
-  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 9px; flex: none;
-  border: 0; border-radius: var(--radius); background: var(--tint); color: var(--tint-ink);
-  font-size: 12.5px; font-weight: 600; white-space: nowrap;
-}
-.narrow-bar .nb-space .caret, .drag-strip .nb-space .caret { opacity: 0.7; }
-.narrow-bar .nb-tab, .drag-strip .nb-tab { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; font-weight: 600; color: var(--ink); }
-.narrow-bar .nb-tab .tt, .drag-strip .nb-tab .tt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.narrow-bar .nb-tab .tt.tt-split, .drag-strip .nb-tab .tt.tt-split { display: flex; flex-direction: row; }
-/* Sidebar hidden: the strip's field button ("Search or open…  Ctrl+T"). */
-.drag-strip .nb-tab { font-size: 13px; }
-.drag-strip .nb-find {
-  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 9px; flex: none;
+.narrow-bar .spacer, .drag-strip .spacer { flex: 1; align-self: stretch; min-width: 4px; }
+/* Search (⌘K) on the narrow bar and on the strip left when the sidebar is hidden. */
+.nb-find {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 7px 0 9px; flex: none;
   border: var(--hair) solid var(--line); border-radius: var(--radius); background: transparent;
   color: var(--ink-2); font-size: 12.5px; white-space: nowrap;
 }
-.drag-strip .nb-find:hover { background: var(--hover); color: var(--ink); }
-.drag-strip .nb-find kbd { font: inherit; font-size: 11px; color: var(--ink-2); }
+.nb-find:hover { background: var(--hover); color: var(--ink); }
+.nb-find kbd { font: inherit; font-size: 11px; color: var(--ink-2); background: transparent; }
+.narrow-bar .nb-find kbd { display: none; } /* phones and tablets: no keyboard to name */
 .drawer-scrim {
   position: fixed; inset: 0; z-index: 40;
   background: rgba(10, 10, 14, 0.36);
@@ -372,7 +218,7 @@ button.side-label.fold:focus-visible { outline: 2px solid var(--accent); outline
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
   animation: drawer-in var(--dur-3) var(--ease);
 }
-:root[data-chrome="galactic"] .sidebar.drawer { background: #0b0c10; }
+:root[data-chrome="galaxy"] .sidebar.drawer { background: #0b0c10; }
 .sidebar.drawer .side-top { height: 44px; padding-left: 14px; }
 .sidebar.drawer .tab { height: max(var(--row-h), 36px); }
 @keyframes drawer-in { from { transform: translateX(-24px); opacity: 0.4; } }
@@ -380,7 +226,5 @@ button.side-label.fold:focus-visible { outline: 2px solid var(--accent); outline
 @media (prefers-reduced-motion: reduce) {
   .sidebar.drawer, .drawer-scrim { animation: none; }
 }
-/* A tab scrolled into view stops clear of the "N more ↓" cue at the bottom of the list. */
-.today .tab { scroll-margin-block: 8px 34px; }
 .side-edge:focus-visible { outline: none; }
 .side-edge:focus-visible::after { background: var(--accent); }

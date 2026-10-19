@@ -81,11 +81,18 @@ describe("the canvas list", () => {
     const p = props();
     render(<CanvasPage {...p} />);
     await screen.findByText("Launch plan");
-    expect(screen.getByRole("heading", { name: "Your canvases 2" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Shared with you 1" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Canvases");
+    // Two groups, Mine and Shared: Mine opens, Shared waits closed until it's opened.
+    expect(screen.getByRole("button", { name: /^Your canvases\s*2/ }).getAttribute("aria-expanded")).toBe("true");
+    const sharedGroup = screen.getByRole("button", { name: /^Shared with you\s*1/ });
+    expect(sharedGroup.getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByText("My scratchpad")).toBeTruthy();
-    expect(screen.getByText(/^Only you can see it/)).toBeTruthy();
-    expect(screen.getByText(/^Olga's · 2 people · edited/)).toBeTruthy();
+    expect(screen.getByText(/^Only you · edited/)).toBeTruthy();
+    expect(screen.queryByText("Site walk")).toBeNull();
+    fireEvent.click(sharedGroup);
+    expect(screen.getByText(/^Olga's · edited/)).toBeTruthy();
+    // Whose it is and who's on it, on hover.
+    expect(screen.getByText("Site walk").closest("button")?.getAttribute("title")).toMatch(/^Olga's · 2 people · edited/);
     expect(document.body.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
 
     fireEvent.click(screen.getByRole("button", { name: /New canvas/ }));
@@ -105,7 +112,7 @@ describe("the canvas list", () => {
     const p = props();
     render(<CanvasPage {...p} />);
     fireEvent.click(await screen.findByRole("button", { name: /1 older board on this computer/ }));
-    await screen.findByText("This tab's board");
+    await screen.findByText("This window's board");
     fireEvent.click(screen.getByRole("button", { name: /Move to Omega Star/ }));
     await waitFor(() => expect(p.setParams).toHaveBeenCalledWith({ canvas: NEW, local: "", join: "" }));
     expect(mem.get(`canvas/os/${NEW}`)).toEqual({ v: 1, snapshot: "SNAP", updates: ["u1"], pending: 2 });

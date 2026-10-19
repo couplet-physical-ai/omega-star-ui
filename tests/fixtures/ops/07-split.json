@@ -6,7 +6,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
+          "kind": "os.entity"
         }
       }
     },
@@ -14,7 +14,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "orb.studio"
+          "kind": "mfg.journey"
         }
       }
     },
@@ -22,7 +22,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
         "space": "manufacturing"
       }
@@ -74,10 +74,11 @@
       "error": true
     },
     {
-      "op": "tab_pin",
+      "op": "tab_move",
       "args": {
         "id": "$1",
-        "pinned": true
+        "space": "procurement",
+        "index": 0
       },
       "expect": {
         "spaces": {
@@ -85,7 +86,12 @@
             "split": {
               "left": "$0",
               "right": "$1"
-            }
+            },
+            "tabs": [
+              "$1",
+              "@procurement.tabs.0",
+              "$0"
+            ]
           }
         }
       }
@@ -141,17 +147,17 @@
       "op": "split_set",
       "args": {
         "space": "procurement",
-        "left": "@procurement.pinned.0",
+        "left": "@procurement.tabs.0",
         "right": "$1"
       },
       "expect": {
         "spaces": {
           "procurement": {
             "split": {
-              "left": "@procurement.pinned.0",
+              "left": "@procurement.tabs.0",
               "right": "$1"
             },
-            "activeTab": "@procurement.pinned.0"
+            "activeTab": "@procurement.tabs.0"
           }
         }
       }

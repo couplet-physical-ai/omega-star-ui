@@ -1,6 +1,6 @@
-// Page tools for a space's goals (the Overview page, kind "space.home"). Goals belong to the space
+// Page tools for a space's goals (the Dashboard's Plan, kind "space.home"). Goals belong to the space
 // and live in Omegastar (workspace.space_goals): these tools read the mirror and write through
-// omega.data, so they work whether or not the Overview is open, and every client sees the change.
+// omega.data, so they work whether or not the Dashboard is open, and every client sees the change.
 
 import { data, mirror, uuidv7, type Person, type SpaceGoal } from "../../omega/data";
 import type { Space } from "../../omega/types";
@@ -125,9 +125,9 @@ export const homeTools: PageTool[] = [
   {
     name: "goals_list",
     description:
-      "Lists a space's goals (shown on its Overview page) from Omegastar: {space, name, progress: {done, total}, " +
+      "Lists a space's goals (shown in its Dashboard's Plan) from Omegastar: {space, name, progress: {done, total}, " +
       "goals: [{id, text, done, owner, due_on}]}. Goals belong to the space and are shared by everyone, so this works " +
-      "whether or not the Overview is open. Needs Omegastar sign-in.",
+      "whether or not the Dashboard is open. Needs Omegastar sign-in.",
     inputSchema: { type: "object", properties: { ...ARGS }, additionalProperties: false },
     acts: false,
     kinds,

@@ -1,7 +1,6 @@
-// Plain words the Overview and At a glance need that the shared human layer (ui/human) doesn't have
-// yet: site names without their "(sim)" tails, EMS site ids in words, checklist codes, Tuesday boards
-// per space, short page blurbs and one-line machine names. Each gap is also asked for in
-// audit/requests.md so it can move into ui/human later.
+// Plain words the Dashboard and At a glance need that the shared human layer (ui/human) doesn't have
+// yet: site names without their "(sim)" tails, EMS site ids in words, unit names from work-order and
+// lot codes. Each gap is also asked for in audit/requests.md so it can move into ui/human later.
 
 import { explainCode, isSimulated, scenarioInfo, unitName as kitUnitName } from "../../ui/human";
 import { siteName as kitSiteName, unitSeries } from "../../ui/human/helpers";
@@ -52,90 +51,6 @@ export const serialOfWo = (woNumber: string | null | undefined): string | null =
   const m = (woNumber ?? "").match(/^WO-(.+)$/);
   return m ? m[1] : null;
 };
-
-// ---------- commissioning checks ----------
-
-const CHECKS: Record<string, string> = {
-  "QR-SCAN": "QR scan",
-  "GPS-FIX": "GPS position",
-  "EMS-ENROLL": "EMS enrollment",
-  "EMS-ONLINE": "Online in EMS",
-  "POWER-ON": "Power on",
-  HANDOFF: "Handoff to operations",
-  "FIRST-CHARGE": "First charge",
-  "SAFETY-ESTOP": "E-stop safety",
-  "ELEC-ISO": "Electrical isolation",
-  "MECH-ANCHOR": "Mechanical anchoring",
-};
-
-/** A checklist code in words: "SAFETY-ESTOP" / "SIM-SAFETY-ESTOP" → "E-stop safety". */
-export function checkLabel(code: string): string {
-  const k = code.trim().toUpperCase().replace(/_/g, "-").replace(/^SIM-/, "");
-  if (CHECKS[k]) return CHECKS[k];
-  const w = k.toLowerCase().replace(/-/g, " ").replace(/\b(ems|gps|qr|pcu|tes|plc)\b/g, (m) => m.toUpperCase());
-  return w.charAt(0).toUpperCase() + w.slice(1);
-}
-
-// ---------- Tuesday ----------
-
-/**
- * Which space a Tuesday board's work belongs to, by the board's name. Only unambiguous names map:
- * "Purchasing" is procurement; software boards ("[I] Product SW", "[I] Internal Tools", …) belong to
- * no lifecycle space, so their items stay in My Tuesday rather than showing up in every space.
- */
-const BOARD_SPACE: [RegExp, string][] = [
-  [/purchas|procure|supply chain|inventory|receiving/i, "procurement"],
-  [/manufactur|production|factory|assembly line/i, "manufacturing"],
-  [/deploy|commission|install|construct/i, "deployment"],
-  [/\bo&m\b|operations|maintenance|field service/i, "operations"],
-  [/\br&d\b|research/i, "rnd"],
-  [/simulat|dodo|robot/i, "dodo"],
-];
-
-export function boardSpace(board: string | null | undefined): string | null {
-  if (!board) return null;
-  return BOARD_SPACE.find(([re]) => re.test(board))?.[1] ?? null;
-}
-
-/** "[I] Exowatt Foundry" → "Exowatt Foundry". */
-export const boardLabel = (board: string | null | undefined) => (board ?? "").replace(/^\s*\[[A-Z]\]\s*/, "").trim();
-
-// ---------- pages ----------
-
-/**
- * The words on a page tile: the catalog's own `blurb` (pages.json now has one per page), else the description's
- * first clause, cut at 8 words. The full description stays for agents and the tile's tooltip.
- */
-export function pageBlurb(p: { kind: string; description?: string; blurb?: string }): string {
-  if (p.blurb) return p.blurb;
-  const first = (p.description ?? "").split(/(?<=[.:;])\s/)[0].replace(/[.:;]$/, "");
-  const ws = first.split(/\s+/);
-  return ws.length > 9 ? `${ws.slice(0, 8).join(" ")}…` : first;
-}
-
-/** An app's place in words: "Exowatt app", "Omega Star", "GitHub" or "External site" (the host goes in the tooltip). */
-export function appWhere(url: string): string {
-  try {
-    const host = new URL(url).host;
-    if (/^omegastar\.exowatt\.com$/.test(host)) return "Omega Star";
-    if (/\.apps\.exowatt\.com$/.test(host)) return "Exowatt app";
-    if (/(^|\.)github\.com$/.test(host)) return "GitHub";
-    if (/\.exowatt\.com$/.test(host)) return "Exowatt site";
-    return "External site";
-  } catch {
-    return "Link";
-  }
-}
-
-// ---------- machines ----------
-
-/** A machine in a few words: its description's first clause ("Unitree Go2 Pro robot dog"), else its name. */
-export function machineLabel(m: { name: string; description?: string | null }): string {
-  const d = (m.description ?? "").trim();
-  if (!d) return m.name;
-  const first = d.split(/\s*[(;,]|\.\s|\s[-–—]\s/)[0].trim().replace(/\.$/, "");
-  return first.length >= 3 && first.length <= 60 ? first : m.name;
-}
 
 /** A tag number (RFID EPC, "…-E280-6894-0063-00A3") inside a code. */
 const EPC = /(^|-)E2[0-9A-F]{2}-[0-9A-F]{4}-[0-9A-F]{4}/i;

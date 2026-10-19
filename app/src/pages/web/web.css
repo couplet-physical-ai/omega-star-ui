@@ -1,36 +1,12 @@
 .web-page { display: flex; flex-direction: column; height: 100%; background: var(--panel); }
-.web-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: var(--hair) solid var(--line); flex: none; }
+/* A quiet header: the site's name and a ⋯ menu. No address field: Omega Star isn't a browser. */
+.web-bar { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px 4px 14px; border-bottom: var(--hair) solid var(--line); flex: none; }
 .web-bar .btn.icon { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; }
-.web-bar .web-site { margin: 0 2px 0 6px; }
-.web-url { flex: 1; min-width: 0; height: 28px; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); }
-.web-url::placeholder { font-family: var(--font); }
+.web-bar .web-site { flex: none; color: var(--ink-3); }
+.web-bar .spacer { flex: 1; }
+.web-name { margin: 0; min-width: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .web-body { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 .web-under { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-sm); pointer-events: none; }
-
-/* An empty tab */
-.web-empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: var(--s-6); }
-.web-empty h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.01em; }
-.web-empty p { margin: 6px 0 0; }
-
-/* The web build: the site, and a way to it */
-.web-card-wrap { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--s-6) var(--s-4); overflow: auto; }
-.web-card {
-  width: min(420px, 100%); padding: var(--s-6); text-align: center; display: grid; justify-items: center;
-  background: var(--elev); box-shadow: var(--shadow);
-}
-.web-card .web-card-icon { width: 32px; height: 32px; border-radius: 6px; }
-.web-card h2 { margin: var(--s-3) 0 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; overflow-wrap: break-word; max-width: 100%; }
-.web-card-host { margin: 2px 0 var(--s-4); color: var(--ink-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.web-card-gap { height: var(--s-4); }
-.web-card .btn.primary { max-width: 100%; }
-.web-card-note { margin: var(--s-3) 0 0; font-size: var(--fs-sm); line-height: 1.45; text-wrap: balance; }
-
-/* A typed address that can't be one ("http://exa mple .com/"): said under the field, never searched. */
-.web-error {
-  flex: none;
-  padding: 6px var(--s-3);
-  font-size: var(--fs-sm);
-  color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 6%, var(--panel));
-  border-bottom: var(--hair) solid color-mix(in srgb, var(--bad) 20%, transparent);
-}
+/* No site, or the web build (sites refuse to be framed): one line, centred. */
+.web-center { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--s-6) var(--s-4); overflow: auto; }
+.web-center .f-empty { flex-wrap: wrap; justify-content: center; text-align: center; }

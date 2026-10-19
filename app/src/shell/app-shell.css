@@ -1,5 +1,5 @@
-/* The window: the space's colour is worn by everything around the page (the column, the top
-   row, the gutters), and the page sits on it as one sheet of paper, as in Copper and Arc. */
+/* The window: the space's colour is worn, faintly, by everything around the page (the column and
+   the gutters), and the page sits on it as one sheet of paper. */
 .shell {
   --gap: 8px;
   /* Settings › Appearance: the space's colour (tint → --side-mix), toned towards black or white
@@ -14,11 +14,11 @@
   transition: background-color var(--dur-3) var(--ease);
 }
 
-/* Galactic chrome (Settings › Appearance › Chrome, the default): Raycast's black with a red nebula
+/* Galaxy chrome (Settings › Appearance › Sidebar › Galaxy; opt-in, off by default): black with a red nebula
    low in the column, a faint glow of the space's colour, a scatter of stars and blueprint lines
    (a minor grid every 24px, a major one every 120px). The chrome's text takes the dark inks in
    either theme; the page keeps its own. With glass the ground thins to --glass-a over the blur. */
-:root[data-chrome="galactic"] .shell {
+:root[data-chrome="galaxy"] .shell {
   --gal-a: 100%;
   --gal-ink: rgba(122, 162, 255, 0.055);
   --gal-ink-2: rgba(122, 162, 255, 0.022);
@@ -36,7 +36,7 @@
 }
 /* The sky (GalaxySky): per-space stars and clouds above the ground and under the blueprint lines
    and the chrome; switching space turns the old sky away and the new one in. */
-:root[data-chrome="galactic"] .shell { position: relative; isolation: isolate; }
+:root[data-chrome="galaxy"] .shell { position: relative; isolation: isolate; }
 .gal-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; perspective: 1100px; }
 .gal-sky::after { /* blueprint lines: a minor grid every 24px, a major one every 120px, above the sky */
   content: ""; position: absolute; inset: 0; z-index: 1;
@@ -67,11 +67,10 @@
 @keyframes sky-out-next { to { transform: translateX(-18%) rotateY(16deg) scale(1.06); opacity: 0; } }
 @keyframes sky-out-prev { to { transform: translateX(18%) rotateY(-16deg) scale(1.06); opacity: 0; } }
 
-:root[data-chrome="galactic"][data-glass="on"] .shell { --gal-a: var(--glass-a, 60%); background-color: var(--side-bg); }
-:root[data-chrome="galactic"] .sidebar,
-:root[data-chrome="galactic"] .topbar,
-:root[data-chrome="galactic"] .narrow-bar,
-:root[data-chrome="galactic"] .drag-strip {
+:root[data-chrome="galaxy"][data-glass="on"] .shell { --gal-a: var(--glass-a, 60%); background-color: var(--side-bg); }
+:root[data-chrome="galaxy"] .sidebar,
+:root[data-chrome="galaxy"] .narrow-bar,
+:root[data-chrome="galaxy"] .drag-strip {
   color-scheme: dark;
   --ink: #f4f4f6;
   --ink-2: #c2c7ca;
@@ -157,7 +156,7 @@
 /* While dragging a divider or the sidebar edge: no text selection, the resize cursor everywhere,
    and pages don't eat the pointer (iframes would). */
 html.is-resizing, html.is-resizing * { cursor: col-resize !important; user-select: none !important; }
-html.is-resizing iframe, .stage.is-dragging iframe { pointer-events: none; }
+html.is-resizing iframe, .stage-panes.is-dragging iframe { pointer-events: none; }
 
 /* Narrow windows: the stage takes the full width under the narrow bar. */
 .shell.is-narrow .stage-row { padding: 0; }

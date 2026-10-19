@@ -72,7 +72,7 @@ describe("palette records", () => {
     expect(screen.getByText("Records")).toBeTruthy();
 
     fireEvent.change(input, { target: { value: "inventory" } });
-    expect(screen.getAllByRole("option")[0].textContent).toMatch(/^Inventory/);
+    expect(screen.getAllByRole("option")[0].textContent).toMatch(/^Procurement › Inventory/);
 
     fireEvent.change(input, { target: { value: "P3-000001" } });
     await waitFor(() => expect(screen.getByText("Exact match")).toBeTruthy());
@@ -97,43 +97,80 @@ describe("palette sections and words", () => {
     await act(() => mirror.ready());
     const session = initialSession(catalog);
     const commands: Command[] = sessionCommands(session, vi.fn() as never);
-    render(createElement(Palette, { mode, session, commands, onClose: vi.fn(), openWeb: vi.fn(), ...extra }));
+    render(createElement(Palette, { mode, session, commands, onClose: vi.fn(), ...extra }));
     return { session, input: screen.getByRole("combobox") as HTMLInputElement };
   };
   const headers = () => [...document.querySelectorAll(".pal-group")].map((g) => g.textContent);
 
-  it("⌘T empty: this space's pages first, everything else behind one row, short blurbs as hints", async () => {
-    const { session } = await setup("open");
+  it("empty: this space's pages to go to (Space › Page), Home and the rest; every other page and app behind one row", async () => {
+    const { session } = await setup("switch");
     const sp = session.spaces.find((s) => s.id === session.activeSpace)!;
-    expect(headers()).toContain(`In ${sp.name}`);
-    expect(headers()).not.toContain("Everything else");
-    fireEvent.click(screen.getByRole("button", { name: /All pages and apps/ }));
-    expect(headers()).toContain("Everything else");
+    expect(headers()).toEqual(["Go to"]);
+    const titles = screen.getAllByRole("option").map((o) => o.querySelector(".pal-title")!.textContent);
+    expect(titles).toEqual([
+      `${sp.name} › Dashboard`, `${sp.name} › Inventory`, `${sp.name} › Inbound`, `${sp.name} › Purchase orders`,
+      "Home", "Activity", "My Tuesday",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /Every page and other apps/ }));
+    expect(headers()).toEqual(["Go to", "Every space", "Other Exowatt apps ↗"]);
+    expect(screen.getByRole("option", { name: /Manufacturing › Work orders/ })).toBeTruthy();
     // No hint is the long agent-facing description.
     for (const o of screen.getAllByRole("option")) expect(o.textContent!.length, o.textContent!).toBeLessThan(90);
   });
 
-  it("⌘K empty: tabs here, spaces, other spaces' tabs, commands; one Jump placeholder", async () => {
-    const { input } = await setup("switch");
-    expect(input.placeholder).toBe("Jump to…");
-    const h = headers();
-    expect(h.indexOf("Spaces")).toBeGreaterThan(-1);
-    expect(h).not.toContain("Pages");
+  it("⌘T and ⌘K are the same search: one placeholder, no addresses, no web search, no tab words", async () => {
+    const { input } = await setup("open");
+    expect(input.placeholder).toBe("Search pages and records…");
+    for (const q of ["https://github.com/Exowatt-ExoDyne", "github.com", "weather today", "tab"]) {
+      fireEvent.change(input, { target: { value: q } });
+      await waitFor(() => expect(screen.queryByText("Searching records…")).toBeNull());
+      const words = document.querySelector(".pal")!.textContent!;
+      expect(words, q).not.toMatch(/Web page|Search Google|Search the web|New tab|Open tab|\btabs?\b/i);
+      expect(document.querySelectorAll('[role=option][data-kind="web"]')).toHaveLength(0);
+    }
+    cleanup();
+    await setup("switch");
+    expect((screen.getByRole("combobox") as HTMLInputElement).placeholder).toBe("Search pages and records…");
     expect(document.querySelector(".pal-foot")!.textContent).not.toMatch(/Ctrl|⌘/);
   });
 
-  it("split asks which tab, in one step", async () => {
-    const { input } = await setup("split");
-    expect(screen.getByRole("dialog", { name: "Split view" })).toBeTruthy();
-    expect(input.placeholder).toBe("Split with which tab?");
+  it("a space's name finds its Dashboard first; a page by its nav name", async () => {
+    const { input } = await setup("open");
+    fireEvent.change(input, { target: { value: "manufacturing" } });
+    expect(screen.getAllByRole("option")[0].querySelector(".pal-title")!.textContent).toBe("Manufacturing › Dashboard");
+    fireEvent.change(input, { target: { value: "work orders" } });
+    expect(screen.getAllByRole("option")[0].querySelector(".pal-title")!.textContent).toBe("Manufacturing › Work orders");
+    expect(screen.getAllByRole("option")[0].querySelector(".pal-title")!.textContent).not.toMatch(/Faults/);
   });
 
-  it("says when no page or record matches, and keeps the web search last", async () => {
+  it("other Exowatt apps come last, marked ↗, and open outside Omega Star", async () => {
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+    const { input } = await setup("open");
+    fireEvent.change(input, { target: { value: "gate" } });
+    await waitFor(() => expect(screen.queryByText("Searching records…")).toBeNull());
+    expect(headers()[headers().length - 1]).toBe("Other Exowatt apps ↗");
+    const opts = screen.getAllByRole("option");
+    const outside = opts.map((o) => !!o.querySelector('[aria-label="Opens outside Omega Star"]'));
+    expect(outside.indexOf(true)).toBeGreaterThan(-1);
+    expect(outside.slice(outside.indexOf(true)).every(Boolean)).toBe(true); // nothing of ours after them
+    const gate = opts.find((o) => o.querySelector(".pal-title")!.textContent === "Gate")!;
+    expect(gate.querySelector('[aria-label="Opens outside Omega Star"]')).toBeTruthy();
+    fireEvent.click(gate);
+    expect(opened).toHaveBeenCalledWith("https://gate.apps.exowatt.com/", "_blank", "noopener,noreferrer");
+    opened.mockRestore();
+  });
+
+  it("split asks which page, in one step", async () => {
+    const { input } = await setup("split");
+    expect(screen.getByRole("dialog", { name: "Split view" })).toBeTruthy();
+    expect(input.placeholder).toBe("Split with which page?");
+  });
+
+  it("says when no page or record matches", async () => {
     const { input } = await setup("open");
     fireEvent.change(input, { target: { value: "zzqqxx" } });
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("No pages or records match “zzqqxx”."));
-    const opts = screen.getAllByRole("option");
-    expect(opts[opts.length - 1].textContent).toMatch(/Search Google/);
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
   });
 
   it("record rows lead with the name; the code is the small print", async () => {
@@ -145,7 +182,7 @@ describe("palette sections and words", () => {
     expect(row.querySelector(".pal-code")!.textContent).toBe("SITE-ALPINE");
   });
 
-  it("⌘T Recent lists a closed page once, and not when it's open again", async () => {
+  it("Recent lists a closed record once, and not a page that's open again", async () => {
     const s0 = initialSession(catalog);
     const sp = s0.spaces.find((x) => x.id === s0.activeSpace)!;
     const openTab = s0.tabsById[sp.pinned[0] ?? sp.tabs[0]];
@@ -161,7 +198,7 @@ describe("palette sections and words", () => {
     expect(again[0].textContent).toMatch(/Frame \+ brackets kit/);
   });
 
-  it("a record already open in this space is listed once, as its tab", async () => {
+  it("a record already open in this space is listed once, as its Recent row", async () => {
     resetSearchIndex();
     setDataBackend(fakeData({ status: signedInStatus(), mirror: { seq: 1, entities: { sites: [{ id: "s1", code: "SITE-ALPINE", name: "Alpine", status: "operating" } as never] } } }));
     await act(() => mirror.ready());

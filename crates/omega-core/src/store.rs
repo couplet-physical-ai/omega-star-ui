@@ -21,7 +21,7 @@ pub enum Loaded {
     Ok,
     /// Read, but invariants had to be repaired.
     Repaired,
-    /// Read, and brought in line with this build's catalog (a space added, bookmarks seeded).
+    /// Read, and brought in line with this build's catalog (a space added, old pins folded away).
     Reconciled,
     /// No file: a fresh session.
     Fresh,
@@ -65,12 +65,11 @@ impl Store {
                     tracing::warn!("{} broke the session rules; repaired", self.path.display());
                 }
                 // The catalog is the source of spaces: add what this build has that the file
-                // lacks; a space written before bookmarks existed (no `bookmarks` key) is seeded.
-                let seed = unseeded_spaces(&bytes);
+                // lacks, and fold an old session's pins and seeded sites away.
                 let before = s.clone();
-                crate::ops::reconcile(catalog, &mut s, &seed);
+                crate::ops::reconcile(catalog, &mut s);
                 if s != before {
-                    tracing::info!("{} reconciled with the catalog (seeded: {seed:?})", self.path.display());
+                    tracing::info!("{} reconciled with the catalog", self.path.display());
                     (s, Loaded::Reconciled)
                 } else if repaired {
                     (s, Loaded::Repaired)
@@ -98,22 +97,6 @@ impl Store {
         let bytes = serde_json::to_vec_pretty(session).map_err(io::Error::other)?;
         write_atomic(&self.path, &bytes)
     }
-}
-
-/// The ids of spaces in a stored session whose JSON has no `bookmarks` key (written before
-/// bookmarks existed): their bookmarks and pinned sites get seeded from the catalog.
-pub fn unseeded_spaces(bytes: &[u8]) -> Vec<String> {
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes) else { return vec![] };
-    v.get("spaces")
-        .and_then(|s| s.as_array())
-        .map(|spaces| {
-            spaces
-                .iter()
-                .filter(|sp| sp.get("bookmarks").is_none())
-                .filter_map(|sp| sp.get("id").and_then(|i| i.as_str()).map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 /// Write `bytes` to `path` via a temp file in the same directory and a rename.
@@ -257,7 +240,7 @@ mod tests {
         let c = Catalog::builtin();
         let (s, how) = store.load(c);
         assert_eq!(how, Loaded::Fresh);
-        let s = apply(c, &s, Op::from_parts("layout_set", serde_json::json!({"layout": "row"})).unwrap()).unwrap();
+        let s = apply(c, &s, Op::from_parts("layout_set", serde_json::json!({"sidebarHidden": true})).unwrap()).unwrap();
         store.save(&s).unwrap();
         let (back, how) = store.load(c);
         assert_eq!(how, Loaded::Ok);
@@ -269,16 +252,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::in_dir(dir.path());
         let c = Catalog::builtin();
-        // A session from before bookmarks and the R&D space: no `bookmarks` keys, no rnd space,
-        // and a space the catalog doesn't know (one someone made when that was possible).
+        // A session from the browser-like build: no rnd space, a space the catalog doesn't know,
+        // pinned Dashboards and seeded sites, bookmarks, a tab opened from one, the top-tabs layout.
         let mut v = serde_json::to_value(crate::initial_session(c)).unwrap();
+        let tab = |id: &str, kind: &str, url: Option<&str>| {
+            let params = url.map(|u| serde_json::json!({ "url": u })).unwrap_or(serde_json::json!({}));
+            serde_json::json!({ "id": id, "page": { "kind": kind, "params": params }, "title": id, "parent": null,
+                "createdAt": "2026-10-01T00:00:00.000Z", "lastSeen": "2026-10-01T00:00:00.000Z", "bookmark": "b-1" })
+        };
+        let slack = c.retired_pinned_sites[0].clone();
+        v["tabsById"]["t-slack"] = tab("t-slack", "web", Some(&slack));
+        v["tabsById"]["t-mine"] = tab("t-mine", "inventory.sheet", None);
+        v["layout"] = "row".into();
         let spaces = v["spaces"].as_array_mut().unwrap();
         spaces.retain(|sp| sp["id"] != "rnd");
         for sp in spaces.iter_mut() {
-            sp.as_object_mut().unwrap().remove("bookmarks");
             sp["name"] = serde_json::Value::String(format!("My {}", sp["id"].as_str().unwrap()));
+            sp["bookmarks"] = serde_json::json!([{ "id": "b-1", "title": "Gate", "page": { "kind": "web", "params": { "url": "https://gate.apps.exowatt.com/" } } }]);
+            sp["pinned"] = sp["tabs"].clone();
+            sp["tabs"] = serde_json::json!([]);
         }
         spaces[1]["custom"] = serde_json::json!(["name"]); // …unless the person set it themselves
+        spaces[0]["pinned"].as_array_mut().unwrap().extend([serde_json::json!("t-slack"), serde_json::json!("t-mine")]);
         let mut lab = spaces[0].clone();
         lab["id"] = "s-lab".into();
         lab["pinned"] = serde_json::json!([]);
@@ -295,14 +290,20 @@ mod tests {
         assert_eq!(s.spaces[1].name, "My manufacturing");
         let rnd = s.space("rnd").unwrap();
         assert_eq!(rnd.name, "R&D");
-        assert_eq!(rnd.pinned.len(), 1 + c.pinned_sites.len());
-        assert!(rnd.pinned.len() == 1, "no site is pinned any more");
-        assert!(!rnd.bookmarks.is_empty());
-        assert!(!s.spaces[0].bookmarks.is_empty(), "seeded");
+        assert_eq!(rnd.tabs.len(), 1, "a new space shows its Dashboard");
+        assert!(s.spaces.iter().all(|sp| sp.pinned.is_empty()), "no pins any more");
+        // The seeded site is gone; the Dashboard and the person's own pin are tabs now, in order.
+        let first = &s.spaces[0];
+        assert!(!s.tabs_by_id.contains_key("t-slack"));
+        let kinds: Vec<&str> = first.tabs.iter().map(|id| s.tabs_by_id[id].page.kind.as_str()).collect();
+        assert_eq!(kinds, ["space.home", "inventory.sheet"]);
+        assert_eq!(s.layout, crate::Layout::Column);
         assert_eq!(s.active_space, "procurement");
         assert!(crate::validate::problems(&s).is_empty());
-        // Loading what was saved changes nothing more.
         store.save(&s).unwrap();
+        let saved = fs::read_to_string(store.path()).unwrap();
+        assert!(!saved.contains("bookmark"), "bookmarks are gone from the file");
+        // Loading what was saved changes nothing more.
         assert_eq!(store.load(c), (s, Loaded::Ok));
     }
 

@@ -10,8 +10,13 @@ import {
   eventGroups,
   shortDay,
   shortRange,
+  siteLife,
   siteStages,
+  stageEvents,
+  stageTotals,
   summaryLine,
+  unitRows,
+  unitStageOf,
   unitName,
   fmtDay,
   layoutRow,
@@ -243,6 +248,15 @@ describe("for people", () => {
     expect(marks.find((m) => m.id === "ems:e1")?.label).toBe("P3 #0001 · Live demo 2 enrolled in EMS");
   });
 
+  it("drops the run's tail inside one site when nothing there collides (the group already names the site)", () => {
+    const fls = [flC(1), flC(2)];
+    const inst = [{ ...installed("ser-1", "s1"), functional_location_id: "fl-1" }, { ...installed("ser-2", "s1"), functional_location_id: "fl-2" }];
+    const serials = new Map([["ser-1", "X04R1-P3-SIM-0001"], ["ser-2", "X04R1-P3-SIM-0002"]]);
+    const { marks } = buildMarks(input({ sites: [site("s1", "SITE-A")], fls, installed: inst, emsLinks: [] }), TODAY, serials);
+    expect(marks.map((m) => m.unitName).sort()).toEqual(["P3 #0001", "P3 #0002"]);
+    expect(marks.map((m) => m.label).sort()).toEqual(["P3 #0001 installed", "P3 #0002 installed"]);
+  });
+
   it("counts stages by unit, not by record, and says what looks wrong", () => {
     const [s] = siteStages(loop(), TODAY, () => 0);
     expect([s.install.units, s.commissioning.units, s.commissioning.records, s.commissioning.other, s.ems.units, s.ems.other]).toEqual([2, 1, 4, 1, 1, 1]);
@@ -259,5 +273,42 @@ describe("for people", () => {
     const at = groups.map((g) => g.last);
     expect([...at].sort((a, b) => b - a)).toEqual(at);
     expect(groups[0].mark.label).toBe("Block 0, row 0, spot 2 installed");
+  });
+
+  it("strip totals, stage filters and the old kind links", () => {
+    const stages = siteStages(loop(), TODAY, () => 1);
+    expect(stageTotals(stages)).toEqual({ deploy: 2, commission: 1, ems: 1, operate: 1, future: 1, late: 0 });
+    expect(unitStageOf("commission")).toBe("commission");
+    expect(unitStageOf(null, "install")).toBe("deploy");
+    expect(unitStageOf("", "planned")).toBeNull();
+    const groups = eventGroups(loop()[0].marks);
+    expect(stageEvents(groups, "deploy").every((g) => g.type === "install")).toBe(true);
+    expect(stageEvents(groups, "operate").every((g) => g.type === "ems" && g.mark.raw !== "inactive")).toBe(true);
+    expect(stageEvents(groups, null)).toHaveLength(groups.length);
+  });
+
+  it("a site's own lifetime: done when every unit got there, the first short step is current", () => {
+    const [s] = siteStages(loop(), TODAY, () => 0);
+    const life = siteLife(s, TODAY);
+    expect(life.map((x) => [x.key, x.state, x.note])).toEqual([
+      ["deploy", "problem", "Dec 7 · future"],
+      ["commission", "current", "1 of 2"],
+      ["ems", "upcoming", "1 of 2"],
+      ["operate", "upcoming", "None"],
+    ]);
+    expect(life[0].hint).toMatch(/dated Dec 7, after today/);
+    expect(siteLife(siteStages(siteRows([site("s9", "EMPTY")], []), TODAY)[0], TODAY)).toEqual([]);
+  });
+
+  it("folds a site's events to one row per unit: furthest milestone, problems first", () => {
+    const rows = unitRows(eventGroups(loop()[0].marks));
+    expect(rows.map((r) => [r.name, r.stage, r.problem, r.serialId])).toEqual([
+      ["Block 0, row 0, spot 2", "deploy", "future", "ser-2"],
+      ["Block 0, row 0, spot 1", "ems", null, "ser-1"],
+    ]);
+    expect(rows[1].last).toBe(d("2026-10-09"));
+    // a stage keeps only units with its events, dated by them
+    const commissioned = unitRows(eventGroups(loop()[0].marks), "commission");
+    expect(commissioned.map((r) => [r.name, r.last])).toEqual([["Block 0, row 0, spot 1", d("2026-10-05")]]);
   });
 });

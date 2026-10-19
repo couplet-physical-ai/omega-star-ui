@@ -654,10 +654,10 @@ fn open_sibling(app: &AppHandle, parent: &str, url: &Url) {
     let op = Op::TabOpen(TabOpenArgs {
         page,
         space,
-        pinned: None,
         parent: Some(parent.to_string()),
         activate: Some(true),
         title: None,
+        new: Some(true),
     });
     if let Err(e) = core.apply(op) {
         tracing::warn!("web tab {parent}: opening {url}: {}", e.0);

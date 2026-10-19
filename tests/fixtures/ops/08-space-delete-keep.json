@@ -1,12 +1,12 @@
 {
-  "description": "space_delete (kept for the store and tests; not offered in the UI or over MCP) with keepTabsIn moves a space's tabs, without it drops them; session_reconcile brings a catalog space back, fresh, where the catalog puts it.",
+  "description": "space_delete (kept for the store and tests; not offered in the UI or over MCP) with keepTabsIn moves a space's tabs, without it drops them; session_reconcile brings a catalog space back, fresh (showing its Dashboard), where the catalog puts it.",
   "initial": "catalog",
   "steps": [
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
+          "kind": "os.entity"
         },
         "space": "dodo"
       },
@@ -15,6 +15,7 @@
         "spaces": {
           "dodo": {
             "tabs": [
+              "@dodo.tabs.0",
               "$0"
             ]
           }
@@ -25,7 +26,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "orb.studio"
+          "kind": "mfg.journey"
         },
         "space": "dodo"
       }
@@ -57,22 +58,21 @@
         "spaces": {
           "dodo": "$absent",
           "manufacturing": {
-            "pinned": [
-              "@manufacturing.pinned.0",
-              "@dodo.pinned.0"
-            ],
+            "pinned": [],
             "tabs": [
+              "@manufacturing.tabs.0",
+              "@dodo.tabs.0",
               "$0",
               "$1"
             ],
-            "activeTab": "@manufacturing.pinned.0"
+            "activeTab": "@manufacturing.tabs.0"
           }
         },
         "tabsById": {
           "$0": {
-            "title": "CAD viewer"
+            "title": "Record"
           },
-          "@dodo.pinned.0": {}
+          "@dodo.tabs.0": {}
         }
       }
     },
@@ -88,12 +88,10 @@
           {
             "id": "manufacturing",
             "tabs": [
+              "@manufacturing.tabs.0",
               "$0",
               "$1"
             ]
-          },
-          {
-            "id": "rnd"
           },
           {
             "id": "deployment"
@@ -102,15 +100,23 @@
             "id": "operations"
           },
           {
+            "id": "rnd"
+          },
+          {
             "id": "dodo",
-            "tabs": []
+            "tabs": [
+              "$any"
+            ],
+            "pinned": []
           }
         ],
         "tabsById": {
           "$0": {},
-          "$1": {}
+          "$1": {},
+          "@dodo.tabs.0": "$absent"
         }
-      }
+      },
+      "note": "Simulations' Dashboard, kept in Manufacturing by space_delete, is a second Dashboard there: reconcile drops it (a page lives in one place)."
     },
     {
       "op": "session_reconcile",
@@ -118,7 +124,9 @@
       "expect": {
         "spaces": {
           "dodo": {
-            "tabs": [],
+            "tabs": [
+              "$any"
+            ],
             "name": "Simulations"
           }
         }
@@ -128,7 +136,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
         "space": "procurement"
       }
@@ -145,7 +153,7 @@
         },
         "tabsById": {
           "$7": "$absent",
-          "@procurement.pinned.0": "$absent"
+          "@procurement.tabs.0": "$absent"
         }
       }
     },
@@ -169,13 +177,13 @@
             "id": "manufacturing"
           },
           {
-            "id": "rnd"
-          },
-          {
             "id": "deployment"
           },
           {
             "id": "operations"
+          },
+          {
+            "id": "rnd"
           },
           {
             "id": "dodo"

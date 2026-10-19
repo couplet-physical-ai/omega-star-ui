@@ -1,25 +1,28 @@
-// deploy.transit: P3 shipments, live from Omegastar. The board (params status, scenario) says what is on
-// the road, when it arrives and whether it is late; one shipment (param shipment) says where it is, when
-// it gets there, what is on board, with the route map beside it. Codes stay in chips and "More details".
+// deploy.transit: P3 shipments, live from Omegastar. The board answers "which units are on the road, and
+// when do they arrive?": the shipment's life as the strip (Planned → On the road → Arrived; param stage,
+// older param status), one collapsed group per shipment (truck) with its ETA badge, the units on board and
+// the map in its expand. One shipment (param shipment) is its record: lifetime, now line, sections.
 
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, FlaskConical, Link2, Route, SearchX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowLeft, ChevronRight, MoreHorizontal, Route } from "lucide-react";
 import { useTable } from "../../omega/data";
 import type { Site } from "../../omega/data/types";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
-import { copyViewLink } from "../../shell/share";
 import {
-  Capped, cellTime, Code, displayName, EntityTitle, Empty, explainCode, humanTitle, IconButton, Lede, LivePill, MoreDetails, NextStep, Problem, RowLink, rowLinkProps,
-  scenarioInfo, scenarioName, Section, Segmented, SimNotice, siteName, Status, type SegmentOption,
+  Badge, Empty, ErrorLine, FlowPage, Group, KpiTiles, Lifetime, Meter, PageHeader, Row, Section, StageStrip, StatusBadge, type LifeStage,
+} from "../../ui/flow";
+import {
+  Capped, cellTime, Code, day, displayName, explainCode, humanTitle, LivePill, MenuButton, scenarioInfo, scenarioName, siteName, type MenuItemDef,
 } from "../../ui/human";
 import type { PageProps } from "../types";
+import { etaBadge, isLate, stageCounts, stageFrom, stageOfRow, TRIP_STAGES } from "./board";
 import { ALL_DATA, BOARD_LIMIT, REAL_ONLY, useBoard, useTracking } from "./data";
 import {
-  boardSummary, duration, etaRelative, fastClock, isSimulated, km, lateWords, loadKind, methodInfo, methodPhrase, percent, relative, scenarioOptions, statusFilterOf, tripSeconds, truckKmh,
-  type ShipmentTracking, type ShippedUnit, type StatusFilter, type TrackPoint,
+  duration, etaRelative, fastClock, isSimulated, km, lateWords, loadKind, methodInfo, methodPhrase, percent, relative, scenarioOptions, statusFilterOf, tripSeconds, truckKmh,
+  type ShipmentTracking, type ShippedUnit, type TrackPoint,
 } from "./model";
-import { Progress } from "./parts";
 import { TrailMap } from "./TrailMap";
+import "./transit.css";
 
 type Open = PageProps["open"];
 
@@ -133,61 +136,6 @@ export function tripLede(t: ShipmentTracking, now: number): string {
   return [when, late?.text, `based on ${methodPhrase(t.eta.method)}`].filter(Boolean).join(" · ");
 }
 
-// ---------- the page ----------
-
-export default function TransitPage({ tab, setParams, setTitle, open, visible }: PageProps) {
-  const p = tab.page.params ?? {};
-  const status = statusFilterOf(p.status);
-  const scenario = p.scenario ?? "";
-  const shipment = p.shipment ?? "";
-  const [known, setKnown] = useState<string[]>([]);
-  const addScenarios = useCallback((seen: string[]) => setKnown((k) => (seen.every((x) => k.includes(x)) ? k : scenarioOptions([], [...k, ...seen], ""))), []);
-  useEffect(() => {
-    if (!shipment) setTitle("Transit");
-  }, [shipment, setTitle]);
-  const copyLink = useCallback(() => void copyViewLink({ page: tab.page }), [tab.page]);
-  return (
-    <div className="page tr">
-      <div className="toolbar">
-        <Route size={16} className="tr-ico" aria-hidden />
-        <span className="title">Transit</span>
-        {shipment && (
-          <button className="btn ghost" onClick={() => setParams({ shipment: "" })}>
-            <ArrowLeft /> All shipments
-          </button>
-        )}
-        <div className="spacer" />
-      </div>
-      <SignInGate skeleton={<div className="page-pad"><GateSkeleton rows={8} /></div>}>
-        <div className="tr-scroll">
-          <div className="page-pad tr-pad">
-            {shipment ? (
-              <Detail id={shipment} open={open} setTitle={setTitle} visible={visible} back={() => setParams({ shipment: "" })} copyLink={copyLink} track={p.track === "1"} setTrack={(on) => setParams({ track: on ? "1" : "" })} />
-            ) : (
-              <Board q={{ status, scenario }} known={known} open={open} pick={(id) => setParams({ shipment: id })} setParams={setParams} visible={visible} onScenarios={addScenarios} />
-            )}
-          </div>
-        </div>
-      </SignInGate>
-    </div>
-  );
-}
-
-// ---------- the board ----------
-
-const STATUS_WORDS: Record<string, string> = { live: "Active", in_transit: "On the road", planned: "Planned", arrived: "Arrived", cancelled: "Cancelled", all: "All" };
-const STATUS_OPTIONS: SegmentOption<string>[] = [
-  { value: "live", label: "Active", hint: "On the road or planned" },
-  { value: "in_transit", label: "On the road" },
-  { value: "planned", label: "Planned", hint: "Loaded or booked, not left yet" },
-  { value: "arrived", label: "Arrived", hint: "Reached their site, newest first" },
-  { value: "all", label: "All", hint: "Every shipment, including cancelled ones" },
-];
-
-function statusOptions(current: string): SegmentOption<string>[] {
-  return STATUS_OPTIONS.some((o) => o.value === current) ? STATUS_OPTIONS : [...STATUS_OPTIONS, { value: current, label: STATUS_WORDS[current] ?? current }];
-}
-
 /** "the Middle East deployment simulation (run X04R1)". */
 function simSource(slug: string): string {
   const info = scenarioInfo(slug);
@@ -198,256 +146,357 @@ function simSource(slug: string): string {
 /** The "Data source" choices: real shipments (the default), each simulation, everything. */
 const dataLabel = (s: string) => (s === "" || s === REAL_ONLY ? "Real shipments" : s === ALL_DATA ? "All, real and simulated" : simSource(s).replace(/^./, (c) => c.toUpperCase()));
 
+/** A shipment as people say it: "Power block to the Crane Tank site" (its bill of lading in the expand). */
+const groupName = (t: ShipmentTracking) => `${loadKind(t) ?? "Shipment"} to ${toPlace(placeName(t))}`;
+
+/** When, on the group header: ETA on the road, departure when planned, the arrival when there. */
+function whenFact(t: ShipmentTracking): string {
+  const s = t.shipment;
+  if (s.status === "arrived") return `Arrived ${cellTime(s.arrived_at ?? t.eta.eta)}`;
+  if (s.status === "cancelled") return "";
+  if (s.status === "planned") return s.planned_departure_at ? `Leaves ${cellTime(s.planned_departure_at)}` : "Not left yet";
+  return t.eta.eta ? `ETA ${cellTime(t.eta.eta)}` : "No ETA yet";
+}
+
+// ---------- the page ----------
+
+export default function TransitPage({ tab, setParams, setTitle, open, visible }: PageProps) {
+  const p = tab.page.params ?? {};
+  const shipment = p.shipment ?? "";
+  useEffect(() => {
+    if (!shipment) setTitle("Transit");
+  }, [shipment, setTitle]);
+  return (
+    // The gate outside the page: its full-height wrapper collapses inside FlowPage's auto-height column.
+    <SignInGate
+      skeleton={
+        <FlowPage className="tr">
+          <GateSkeleton rows={8} />
+        </FlowPage>
+      }
+    >
+      <FlowPage className="tr">
+        {shipment ? (
+          <Detail id={shipment} open={open} setTitle={setTitle} visible={visible} back={() => setParams({ shipment: "" })} track={p.track === "1"} setTrack={(on) => setParams({ track: on ? "1" : "" })} />
+        ) : (
+          <Board params={p} open={open} pick={(id) => setParams({ shipment: id })} setParams={setParams} visible={visible} />
+        )}
+      </FlowPage>
+    </SignInGate>
+  );
+}
+
+// ---------- the board ----------
+
 interface BoardProps {
-  q: { status: StatusFilter; scenario: string };
-  known: string[];
+  params: Record<string, string>;
   open: Open;
   pick(id: string): void;
   setParams(p: Record<string, string>): void;
   visible: boolean;
-  onScenarios(s: string[]): void;
 }
 
-function Board({ q, known, open, pick, setParams, visible, onScenarios }: BoardProps) {
-  const b = useBoard(q);
+function Board({ params, open, pick, setParams, visible }: BoardProps) {
+  const scenario = params.scenario ?? "";
+  // Every stage, so the strip can count them: planned + on the road, arrived, cancelled.
+  const live = useBoard({ status: statusFilterOf("live"), scenario });
+  const done = useBoard({ status: statusFilterOf("arrived"), scenario });
+  const gone = useBoard({ status: statusFilterOf("cancelled"), scenario });
+  const boards = [live, done, gone];
   const now = useNow(visible);
-  const settled = !b.loading && !b.missing && !b.error;
-  // Nothing on the road or planned: show the latest arrivals instead of an empty page.
-  const fallback = q.status.id === "live" && settled && b.rows.length === 0;
-  const recent = useBoard({ status: statusFilterOf("arrived"), scenario: q.scenario }, fallback);
-  const all = fallback ? recent.rows : b.rows;
-  // Real shipments by default; when there are none yet, the simulated ones (and say so).
-  const wantsReal = q.scenario === "" || q.scenario === REAL_ONLY;
+  const sites = useTable("sites");
+  const all = useMemo(() => [...live.rows, ...done.rows, ...gone.rows], [live.rows, done.rows, gone.rows]);
+  // Real shipments by default; when there are none yet, the simulated ones (the Sim badge says so).
+  const wantsReal = scenario === "" || scenario === REAL_ONLY;
   const real = useMemo(() => (wantsReal ? all.filter((r) => !isSimulated(r.shipment)) : all), [all, wantsReal]);
-  const simOnly = wantsReal && real.length === 0 && all.length > 0 && q.scenario === "";
+  const simOnly = wantsReal && real.length === 0 && all.length > 0 && scenario === "";
   const rows = simOnly ? all : real;
-  const at = useLoadedAt(all);
+  const at = useLoadedAt(live.rows);
+  const [known, setKnown] = useState<string[]>([]);
   const seen = useMemo(() => scenarioOptions(all, [], ""), [all]);
   useEffect(() => {
-    if (seen.length) onScenarios(seen);
-  }, [seen, onScenarios]);
-  const dataValue = q.scenario === REAL_ONLY ? "" : q.scenario;
-  const choices = ["", ...scenarioOptions([], known, wantsReal || q.scenario === ALL_DATA ? "" : q.scenario), ALL_DATA];
+    if (seen.length) setKnown((k) => (seen.every((x) => k.includes(x)) ? k : scenarioOptions([], [...k, ...seen], "")));
+  }, [seen]);
 
-  const head = (
-    <div className="tr-head">
-      <h1>Shipments</h1>
-      <div className="tr-filters">
-        <Segmented label="Status" options={statusOptions(q.status.id)} value={q.status.id} onChange={(v) => setParams({ status: v === "live" ? "" : v })} />
-        <label className="tr-field">
-          <span>Data source</span>
-          <select className="field tr-select" aria-label="Data source" value={dataValue} onChange={(e) => setParams({ scenario: e.target.value })}>
-            {choices.map((s) => (
-              <option key={s || "real"} value={s}>{dataLabel(s)}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <LivePill at={at} loading={b.loading && !b.rows.length} error={b.problem} className="tr-live" />
-    </div>
+  const counts = stageCounts(rows);
+  const stage = stageFrom({ stage: params.stage, status: params.status }, counts);
+  const shown = stage ? rows.filter((r) => stageOfRow(r) === stage) : rows;
+  const late = rows.filter(isLate).length;
+  const sims = rows.filter((r) => isSimulated(r.shipment));
+  const simScenarios = [...new Set(sims.map((r) => r.shipment.scenario).filter((s): s is string => !!s))];
+  const problem = boards.find((b) => b.problem)?.problem ?? null;
+  const loading = boards.some((b) => b.loading && b.missing);
+  const truncated = boards.some((b) => b.truncated);
+  const choices = ["", ...scenarioOptions([], known, wantsReal || scenario === ALL_DATA ? "" : scenario), ALL_DATA];
+  const dataValue = scenario === REAL_ONLY ? "" : scenario;
+  const dataMenu: MenuItemDef[] = choices.map((s, i) => ({
+    key: s || "real",
+    label: dataLabel(s),
+    checked: dataValue === s,
+    separator: i === 1 && choices.length > 2,
+    onSelect: () => setParams({ scenario: s }),
+  }));
+  const simTip =
+    sims.length === 0
+      ? null
+      : `${simOnly ? "No real shipments yet: these are" : sims.length === rows.length ? "All shipments here are" : `${sims.length} of ${rows.length} shipments are`} from ${
+          simScenarios.length === 1 ? `the ${simSource(simScenarios[0])}` : "simulations"
+        }: not real trucks, and the simulator's clock runs fast.`;
+
+  const header = (
+    <PageHeader
+      title="Transit"
+      icon={<Route size={18} aria-hidden />}
+      badges={
+        <>
+          {sims.length > 0 && (
+            <Badge tone="sim" tip={simTip}>
+              Sim
+            </Badge>
+          )}
+          {late > 0 ? (
+            <Badge tone="warn" count={late} tip="Shipments whose estimated arrival is later than planned">
+              late
+            </Badge>
+          ) : (
+            <LivePill at={at} loading={loading} error={problem} />
+          )}
+        </>
+      }
+      actions={<MenuButton label="Data source" button={<MoreHorizontal size={16} aria-hidden />} buttonClass="btn ghost icon" align="end" menuLabel="Data source" items={dataMenu} />}
+      tip="P3 shipments on the road, when each arrives and whether it's late against the plan. Open a shipment for its units and route."
+    />
   );
 
-  if (b.problem && !b.rows.length)
+  if (problem && !rows.length)
     return (
       <>
-        {head}
-        {b.problem.status === 404 ? (
-          <Empty title="This server doesn't track shipments yet." icon={SearchX}>Shipments appear here once Omega Star records trucks and their loads.</Empty>
-        ) : (
-          <Problem error={b.problem} what="the shipments" />
-        )}
+        {header}
+        {problem.status === 404 ? <Empty>This server doesn't track shipments yet.</Empty> : <ErrorLine error={problem} what="the shipments" />}
       </>
     );
-  if ((b.missing && b.loading) || (fallback && recent.missing && recent.loading))
+  if (loading && !rows.length)
     return (
       <>
-        {head}
+        {header}
         <GateSkeleton rows={6} />
       </>
     );
-  const sims = rows.filter((r) => isSimulated(r.shipment));
-  const simScenarios = [...new Set(sims.map((r) => r.shipment.scenario).filter((s): s is string => !!s))];
-  const simFrom = simScenarios.length === 1 ? `the ${simSource(simScenarios[0])}` : "simulations";
+
+  const onRoad = rows.filter((r) => r.shipment.status === "in_transit");
+  const next = onRoad.filter((r) => r.eta.eta).sort((a, b) => Date.parse(a.eta.eta!) - Date.parse(b.eta.eta!))[0];
+  const onRoadUnits = onRoad.reduce((n, r) => n + r.units.length, 0);
+  const strip = TRIP_STAGES.filter((s) => s.key !== "cancelled" || counts.cancelled > 0).map((s) => ({
+    key: s.key,
+    label: s.label,
+    count: counts[s.key],
+    hint: s.hint,
+    attention: s.key === "in_transit" || s.key === "planned" ? rows.filter((r) => r.shipment.status === s.key && isLate(r)).length || undefined : undefined,
+    attentionLabel: "late",
+  }));
+
   return (
     <>
-      {head}
-      <Summary rows={rows} />
-      {b.error && b.rows.length > 0 && <p className="tr-note warn" role="alert">Couldn't refresh; showing the last answer. {b.error}</p>}
-      {fallback && rows.length > 0 && (
-        <NextStep action="Show only arrivals" onClick={() => setParams({ status: "arrived" })}>
-          Nothing is on the road or planned right now, so these are the latest arrivals, newest first.
-        </NextStep>
-      )}
-      {sims.length > 0 && sims.length === rows.length ? (
-        <div className="h-simnote tr-simnote" role="note">
-          <FlaskConical size={13} aria-hidden />
-          <span className="h-simnote-text">
-            {simOnly ? "No real shipments are recorded yet. " : ""}
-            {rows.length === 1 ? "This shipment is" : `${simOnly ? "These" : "All"} ${rows.length} shipments are`} from {simFrom}: not real trucks, and the simulator's clock runs fast.
-          </span>
-        </div>
-      ) : (
-        <SimNotice count={sims.length} total={rows.length} noun="shipment" hidden={false} onToggle={() => setParams({ scenario: "" })} />
+      {header}
+      <StageStrip stages={strip} value={stage} onSelect={(k) => setParams({ stage: k ?? "", status: "" })} label="Shipment stages" noun="shipment" />
+      {onRoad.length > 0 && (
+        <KpiTiles
+          label="On the road"
+          items={[
+            { key: "units", label: "P3s on the road", value: onRoadUnits, hint: "Units on board the shipments now on the road" },
+            next && {
+              key: "next",
+              label: "Next arrival",
+              value: clock(next.eta.eta),
+              hint: `${placeName(next)}, ${cellTime(next.eta.eta)}${isSimulated(next.shipment) ? " (simulated clock)" : ""}`,
+              onClick: () => setParams({ stage: "in_transit", status: "" }),
+            },
+          ]}
+        />
       )}
       {rows.length === 0 ? (
-        <BoardEmpty q={q} hasSims={all.length > 0} setParams={setParams} />
+        all.length > 0 && wantsReal ? (
+          <Empty action={<button type="button" className="btn" onClick={() => setParams({ scenario: ALL_DATA })}>Show simulated shipments</button>}>No real shipments yet.</Empty>
+        ) : (
+          <Empty>{scenario && scenario !== ALL_DATA && scenario !== REAL_ONLY ? `No shipments in the ${simSource(scenario)}.` : "No shipments yet."}</Empty>
+        )
+      ) : shown.length === 0 ? (
+        <Empty action={<button type="button" className="btn" onClick={() => setParams({ stage: "", status: "" })}>Show all shipments</button>}>
+          No shipments {(TRIP_STAGES.find((s) => s.key === stage)?.label ?? "").toLowerCase()}.
+        </Empty>
       ) : (
-        <BoardTable rows={rows} now={now} open={open} pick={pick} />
+        <ShipmentGroups rows={shown} now={now} open={open} pick={pick} sites={sites} mixed={sims.length > 0 && sims.length < rows.length} />
       )}
-      {(fallback ? recent.truncated : b.truncated) && <p className="tr-note">Showing the newest {BOARD_LIMIT}. Pick a status or data source to narrow it.</p>}
+      {truncated && <p className="tr-note">Showing the newest {BOARD_LIMIT}.</p>}
     </>
   );
 }
 
-function Summary({ rows }: { rows: ShipmentTracking[] }) {
-  const s = boardSummary(rows);
-  const arrived = rows.filter((r) => r.shipment.status === "arrived").length;
-  const parts: ReactNode[] = [];
-  if (s.onRoad) parts.push(<span key="road"><b className="num">{s.onRoad}</b> on the road</span>);
-  if (s.planned) parts.push(<span key="plan"><b className="num">{s.planned}</b> planned</span>);
-  if (s.late) parts.push(<span key="late" className="bad"><b className="num">{s.late}</b> running late</span>);
-  if (s.noGps) parts.push(<span key="gps" className="warn"><b className="num">{s.noGps}</b> with no GPS estimate</span>);
-  if (arrived) parts.push(<span key="arr"><b className="num">{arrived}</b> arrived</span>);
-  if (!s.onRoad && !s.planned) parts.push(<span key="none">nothing on the road</span>);
-  else if (!s.late) parts.push(<span key="ok">none late</span>);
-  return (
-    <p className="tr-summary" aria-label="Summary">
-      {parts.map((x, i) => (
-        <span key={i}>
-          {i > 0 && <span className="tr-dot" aria-hidden> · </span>}
-          {x}
-        </span>
-      ))}
-    </p>
-  );
-}
+/** Late ones on the road open by default (at most three: each draws its route). */
+const MAX_OPEN = 3;
 
-function BoardEmpty({ q, hasSims, setParams }: { q: { status: StatusFilter; scenario: string }; hasSims: boolean; setParams(p: Record<string, string>): void }) {
-  if (hasSims && (q.scenario === "" || q.scenario === REAL_ONLY))
-    return (
-      <Empty title="No real shipments yet." action={<button className="btn" onClick={() => setParams({ scenario: ALL_DATA })}>Show simulated shipments</button>}>
-        Only simulated trucks are recorded so far.
-      </Empty>
-    );
-  const what = q.status.id === "live" ? "on the road, planned or arrived" : q.status.id === "all" ? "recorded" : (STATUS_WORDS[q.status.id] ?? q.status.label).toLowerCase();
-  const scen = q.scenario && q.scenario !== ALL_DATA && q.scenario !== REAL_ONLY ? q.scenario : "";
-  const where = scen ? ` in the ${simSource(scen)}` : "";
+/** Done trips (arrived, cancelled) group by day, newest first; live ones are a group each, with their route inside. */
+function ShipmentGroups({ rows, now, open, pick, sites, mixed }: { rows: ShipmentTracking[]; now: number; open: Open; pick(id: string): void; sites: readonly Site[]; mixed: boolean }) {
+  const live = rows.filter((r) => r.shipment.status === "in_transit" || r.shipment.status === "planned");
+  const done = rows.filter((r) => !live.includes(r));
+  const attention = live.filter((r) => r.shipment.status === "in_transit" && isLate(r)).slice(0, MAX_OPEN).map((r) => r.shipment.id);
+  const days = byDay(done);
+  const simBadge = (r: ShipmentTracking) =>
+    mixed && isSimulated(r.shipment) ? (
+      <Badge tone="sim" plain dot={false}>
+        Sim
+      </Badge>
+    ) : undefined;
   return (
-    <Empty
-      title={`No shipments ${what}${where}.`}
-      action={q.status.id !== "all" ? <button className="btn" onClick={() => setParams({ status: "all" })}>Show all shipments</button> : scen ? <button className="btn" onClick={() => setParams({ scenario: ALL_DATA })}>Show all data</button> : undefined}
-    >
-      Shipments appear here as soon as a truck is loaded with P3s.
-    </Empty>
-  );
-}
-
-/** Up/Down moves between rows' links; Enter opens (the link is a real button). */
-function rowKeys(e: KeyboardEvent<HTMLTableSectionElement>) {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  const links = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(".h-row-link-main"));
-  const i = links.indexOf(document.activeElement as HTMLElement);
-  if (i < 0) return;
-  e.preventDefault();
-  links[Math.max(0, Math.min(links.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
-}
-
-function BoardTable({ rows, now, open, pick }: { rows: ShipmentTracking[]; now: number; open: Open; pick(id: string): void }) {
-  return (
-    <div className="tr-table-wrap h-stack-wrap">
-      <table className="table tr-table tr-board h-stack">
-        <thead>
-          <tr>
-            <th>Shipment</th>
-            <th>Status</th>
-            <th>Arrives / arrived</th>
-            <th>Progress</th>
-            <th>Load</th>
-            <th>Last seen</th>
-          </tr>
-        </thead>
-        <tbody onKeyDown={rowKeys}>
-          {rows.map((r) => (
-            <BoardRow key={r.shipment.id} r={r} now={now} open={open} pick={pick} />
-          ))}
-        </tbody>
-      </table>
+    <div className="f-glist tr-groups" role="region" aria-label="Shipments">
+      {live.map((r) => {
+        const e = etaBadge(r);
+        const s = r.shipment;
+        return (
+          <Group
+            key={s.id}
+            label={
+              <>
+                {groupName(r)} <span className="tr-g-truck">· {truckName(r)}</span>
+              </>
+            }
+            badge={simBadge(r)}
+            count={r.units.length || null}
+            fact={
+              <span className="tr-g-fact">
+                {e.badge && (
+                  <Badge tone={e.tone} plain>
+                    {e.badge}
+                  </Badge>
+                )}
+                <span>{whenFact(r)}</span>
+              </span>
+            }
+            attention={attention.includes(s.id)}
+            className="tr-group"
+          >
+            <ShipmentBody t={r} now={now} open={open} pick={pick} sites={sites} />
+          </Group>
+        );
+      })}
+      {days.map((d, i) => {
+        const late = d.rows.filter((r) => (r.eta.late_by_s ?? 0) >= 60).length;
+        // One destination that day: said once on the day, so each row is just what came and on which truck.
+        const dests = new Set(d.rows.map(placeName));
+        const one = dests.size === 1 ? [...dests][0] : null;
+        return (
+          <Group
+            key={d.key}
+            label={one ? `${d.label} · to ${toPlace(one)}` : d.label}
+            count={d.rows.length}
+            mix={late ? [{ label: "late", count: late, tone: "warn" }] : undefined}
+            fact={plural(d.rows.reduce((n, r) => n + r.units.length, 0), "P3")}
+            // The newest day opens when nothing is on the road: it is what the board is showing.
+            defaultOpen={i === 0 && live.length === 0}
+            className="tr-day"
+          >
+            <ul className="f-rows">
+              {d.rows.map((r) => {
+                const e = etaBadge(r);
+                const s = r.shipment;
+                return (
+                  <li key={s.id}>
+                    <Row
+                      title={one ? `${loadKind(r) ?? "Shipment"} · ${truckName(r)}` : groupName(r)}
+                      sim={mixed && isSimulated(s)}
+                      // "On time" on every arrival would repeat on each row: only early, late or cancelled earns a badge.
+                      badge={e.badge && e.badge !== "On time" ? <Badge tone={e.tone} plain>{e.badge}</Badge> : undefined}
+                      fact={s.status === "arrived" ? clock(s.arrived_at ?? r.eta.eta) : undefined}
+                      hint={[`Shipment ${bolShort(s.reference)}`, one ? "" : truckName(r), r.units.length ? plural(r.units.length, "P3") : ""].filter(Boolean).join(" · ")}
+                      onOpen={() => pick(s.id)}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </Group>
+        );
+      })}
     </div>
   );
 }
 
-function ArriveCell({ t, now }: { t: ShipmentTracking; now: number }) {
+/** "Oct 15, 2026" → "Oct 15" this year. */
+const thisYear = (d: string) => d.replace(new RegExp(`, ${new Date().getFullYear()}$`), "");
+
+/** Arrived and cancelled trips by the day they arrived (or were due), newest first. */
+function byDay(rows: readonly ShipmentTracking[]): { key: string; label: string; rows: ShipmentTracking[] }[] {
+  const out = new Map<string, { key: string; label: string; rows: ShipmentTracking[]; at: number }>();
+  for (const r of rows) {
+    const ts = r.shipment.arrived_at ?? r.eta.eta ?? r.shipment.planned_arrival_at ?? null;
+    const at = ts ? Date.parse(ts) : NaN;
+    const label = Number.isFinite(at) ? thisYear(day(at)) : "No date";
+    const g = out.get(label) ?? { key: label, label, rows: [], at: 0 };
+    g.rows.push(r);
+    g.at = Math.max(g.at, Number.isFinite(at) ? at : 0);
+    out.set(label, g);
+  }
+  return [...out.values()].sort((a, b) => b.at - a.at);
+}
+
+/** An open shipment: how far along, the route (its trail asked now), the units on board, the way to its record. */
+function ShipmentBody({ t: row, now, open, pick, sites }: { t: ShipmentTracking; now: number; open: Open; pick(id: string): void; sites: readonly Site[] }) {
+  const q = useTracking(row.shipment.id, 200);
+  const t = q.data ?? row;
   const s = t.shipment;
-  if (s.status === "arrived") return <span className="tr-when">{cellTime(s.arrived_at ?? t.eta.eta)}</span>;
-  if (s.status === "cancelled") return <span className="tr-quiet">Cancelled</span>;
-  if (!t.eta.eta) return <span className="tr-quiet">No estimate yet</span>;
-  const m = methodInfo(t.eta.method);
-  const rel = isSimulated(s) ? etaRelative(t, now) : relative(t.eta.eta, now);
-  return (
-    <span className="tr-when" title={`${m.hint}.`}>
-      {cellTime(t.eta.eta)}
-      <span className="tr-sub">{[rel, m.gps ? "from GPS" : "from the plan"].filter(Boolean).join(" · ")}</span>
-    </span>
-  );
-}
-
-function Load({ t, open }: { t: ShipmentTracking; open: Open }) {
-  const units = t.units;
+  const p = percent(t.eta.progress);
+  const dest = placeName(t);
+  const from = originPlace(t, sites);
   const kind = loadKind(t);
-  if (!units.length) return <span className={kind ? "" : "tr-quiet"}>{kind && kind !== "Power block" ? kind : "No P3s recorded"}</span>;
   return (
-    <span className="tr-units">
-      {units.length <= 2 ? (
-        units.map((u) => (
-          <button key={u.serial_id} type="button" className="tr-unit" title={`${u.serial_no}: open this unit`} onClick={() => open({ kind: "deploy.unit", params: { serial: u.serial_no } })}>
-            {unitName(u.serial_no)}
+    <div className="tr-body">
+      <div className="tr-body-head">
+        {s.status === "in_transit" && p != null && <Meter value={p} max={100} label={`${p}% · ${km(t.eta.remaining_km)} to go`} width={96} tone="neutral" />}
+        <span className="tr-body-now">{tripLede(t, now)}</span>
+      </div>
+      <div className="tr-body-cols">
+        <div className="tr-body-map">
+          {q.data || !q.loading ? <TrailMap t={t} destName={dest} originName={from} simulatedRoute={isSimulated(s) || s.attrs?.route_source_status === "illustrative"} /> : <div className="tr-map-wait" aria-busy="true" />}
+        </div>
+        <div className="tr-body-side">
+          <UnitRows t={t} open={open} kind={kind} />
+          <button type="button" className="btn tr-open" onClick={() => pick(s.id)}>
+            Trip details <ChevronRight size={14} aria-hidden />
           </button>
-        ))
-      ) : (
-        <span>{plural(units.length, "P3")}</span>
-      )}
-    </span>
+        </div>
+      </div>
+    </div>
   );
 }
 
-function BoardRow({ r, now, open, pick }: { r: ShipmentTracking; now: number; open: Open; pick(id: string): void }) {
-  const s = r.shipment;
-  const late = lateWords(r.eta.late_by_s);
-  const p = percent(r.eta.progress);
-  const name = `Shipment ${bolShort(s.reference)}`;
+function UnitRows({ t, open, kind }: { t: ShipmentTracking; open: Open; kind: string | null }) {
+  if (!t.units.length)
+    return <Empty>{kind && kind !== "Power block" ? `No P3s on board: it carries ${kind.toLowerCase()}.` : "No P3s recorded on this truck."}</Empty>;
   return (
-    <tr {...rowLinkProps(() => pick(s.id), { className: "tr-row" })}>
-      <td className="tr-c-ship">
-        <RowLink onOpen={() => pick(s.id)}>{name}</RowLink>
-        <span className="tr-sub">to {placeName(r)}</span>
-      </td>
-      <td data-label="Status">
-        <Status entity="shipment" value={s.status} />
-        {late && s.status !== "cancelled" && <span className={`tr-sub tr-late ${late.tone}`}>{late.text}</span>}
-      </td>
-      <td data-label="Arrives">
-        <ArriveCell t={r} now={now} />
-      </td>
-      <td data-label="Progress">
-        <Progress eta={r.eta} />
-        <span className="tr-sub">{p === 100 ? `${km(r.eta.total_km)} · done` : r.eta.remaining_km != null ? `${km(r.eta.remaining_km)} to go` : ""}</span>
-      </td>
-      <td data-label="Load">
-        <Load t={r} open={open} />
-      </td>
-      <td data-label="Last seen">
-        {s.status === "arrived" || r.eta.at_destination ? (
-          <span className="tr-quiet">At the site</span>
-        ) : r.last_fix ? (
-          <span className="tr-when">
-            {r.eta.remaining_km != null ? `${km(r.eta.remaining_km)} out` : "On the road"}
-            <span className="tr-sub">{cellTime(r.last_fix.occurred_at)}</span>
-          </span>
-        ) : (
-          <span className="tr-quiet">No GPS yet</span>
-        )}
-      </td>
-    </tr>
+    <ul className="f-rows tr-units-list" aria-label="On board">
+      {t.units.map((u) => (
+        <li key={u.serial_id}>
+          <UnitRow u={u} open={open} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function UnitRow({ u, open }: { u: ShippedUnit; open: Open }) {
+  return (
+    <Row
+      title={unitName(u.serial_no)}
+      badge={<StatusBadge entity="serial" value={u.status} plain />}
+      fact={`Loaded ${cellTime(u.shipped_at)}`}
+      hint={u.serial_no}
+      onOpen={() => open({ kind: "deploy.unit", params: { serial: u.serial_no } })}
+      actions={
+        <button type="button" className="btn ghost" onClick={() => open({ kind: "mfg.journey", params: { serial: u.serial_no } })} aria-label={`Build history of ${unitName(u.serial_no)}`}>
+          Build history
+        </button>
+      }
+    />
   );
 }
 
@@ -459,12 +508,27 @@ interface DetailProps {
   setTitle(t: string): void;
   visible: boolean;
   back(): void;
-  copyLink(): void;
   track: boolean;
   setTrack(on: boolean): void;
 }
 
-function Detail({ id, open, setTitle, visible, back, copyLink, track, setTrack }: DetailProps) {
+/** The trip's life with its dates: Planned (leaves) → On the road (left) → Arrived. */
+function tripLife(t: ShipmentTracking): { stages: LifeStage[]; current: string | null } {
+  const s = t.shipment;
+  const stages: LifeStage[] = [
+    { key: "planned", label: "Planned", note: s.planned_departure_at ? `Leaves ${cellTime(s.planned_departure_at)}` : undefined },
+    { key: "in_transit", label: "On the road", note: s.departed_at ? `Left ${cellTime(s.departed_at)}` : undefined },
+    {
+      key: "arrived",
+      label: "Arrived",
+      note: s.arrived_at ? cellTime(s.arrived_at) : s.status === "in_transit" && t.eta.eta ? `ETA ${cellTime(t.eta.eta)}` : s.planned_arrival_at ? `Due ${cellTime(s.planned_arrival_at)}` : undefined,
+    },
+  ];
+  if (s.status === "cancelled") return { stages: [...stages.slice(0, 1), { key: "cancelled", label: "Cancelled", state: "problem" }], current: "cancelled" };
+  return { stages, current: s.status };
+}
+
+function Detail({ id, open, setTitle, visible, back, track, setTrack }: DetailProps) {
   const q = useTracking(id);
   const sites = useTable("sites");
   const now = useNow(visible);
@@ -473,62 +537,80 @@ function Detail({ id, open, setTitle, visible, back, copyLink, track, setTrack }
   useEffect(() => {
     if (t) setTitle(humanTitle("shipment", t.shipment as unknown as Record<string, unknown>) || `Shipment ${bolShort(t.shipment.reference)}`);
   }, [t, setTitle]);
+  const backBtn = (
+    <button type="button" className="btn ghost" onClick={back}>
+      <ArrowLeft /> All shipments
+    </button>
+  );
   if (!t) {
     if (q.loading) return <GateSkeleton rows={8} />;
     if (q.error?.status === 404 || (!q.error && !q.loading))
       return (
-        <Empty title="We couldn't find that shipment." icon={SearchX} action={<button className="btn" onClick={back}>Back to all shipments</button>}>
-          It may have been removed, or the link is wrong.
-        </Empty>
+        <>
+          <PageHeader title="Shipment" icon={<Route size={18} aria-hidden />} actions={backBtn} />
+          <Empty action={<button className="btn" onClick={back}>Back to all shipments</button>}>We couldn't find that shipment.</Empty>
+        </>
       );
-    return <Problem error={q.error} what="this shipment" />;
+    return (
+      <>
+        <PageHeader title="Shipment" icon={<Route size={18} aria-hidden />} actions={backBtn} />
+        <ErrorLine error={q.error} what="this shipment" />
+      </>
+    );
   }
   const s = t.shipment;
   const sim = isSimulated(s);
   const dest = placeName(t);
   const from = originPlace(t, sites);
   const kind = loadKind(t);
-  const units = t.units.length ? plural(t.units.length, "P3") + " on board" : kind && kind !== "Power block" ? kind : "";
+  const e = etaBadge(t);
+  const p = percent(t.eta.progress);
+  const life = tripLife(t);
   return (
     <>
-      <EntityTitle
-        kind="shipment"
-        kindLabel="Shipment"
-        code={s.reference}
-        status={{ entity: "shipment", value: s.status }}
-        sim={sim}
-        scenario={s.scenario}
+      <PageHeader
         title={`${kind ?? "Shipment"} to ${toPlace(dest)}`}
-        actions={
+        icon={<Route size={18} aria-hidden />}
+        sim={sim}
+        badges={
           <>
-            <LivePill at={at} loading={q.loading && !t} error={q.error} />
-            <IconButton icon={Link2} label="Copy a link to this shipment" onClick={copyLink} />
+            {/* The lifetime says the stage; the header says how it's going. */}
+            {e.badge && s.status !== "cancelled" ? (
+              <Badge tone={e.tone}>{e.badge}</Badge>
+            ) : (
+              <LivePill at={at} loading={q.loading && !t} error={q.error} />
+            )}
           </>
         }
-      >
-        <Lede>{tripLede(t, now)}</Lede>
-        <p className="tr-meta">{[from ? `From ${from}` : "", `Bill of lading ${bolShort(s.reference)}`, truckName(t), units].filter(Boolean).join(" · ")}</p>
-        {s.status === "in_transit" && (
-          <div className="tr-head-progress">
-            <Progress eta={t.eta} />
-            <span className="tr-sub">{km(t.eta.remaining_km)} to go of {km(t.eta.total_km)}</span>
-          </div>
-        )}
-      </EntityTitle>
-      {q.error && <p className="tr-note warn" role="alert">Couldn't refresh; showing the last answer.</p>}
+        actions={backBtn}
+        tip={`Bill of lading ${s.reference} on ${truckName(t)} (${t.vehicle_code}).${sim ? " Simulated: the clock runs fast." : ""}`}
+      />
+      <Lifetime stages={life.stages} current={life.current} label="Shipment stages" />
+      <p className="tr-now" aria-label="Now">
+        {tripLede(t, now)}
+      </p>
+      {s.status === "in_transit" && p != null && (
+        <div className="tr-head-progress">
+          <Meter value={p} max={100} label={`${p}% of the way`} width={200} tone="neutral" />
+          <span className="tr-sub">
+            {km(t.eta.remaining_km)} to go of {km(t.eta.total_km)}
+          </span>
+        </div>
+      )}
+      {q.error && <ErrorLine>Couldn't refresh; showing the last answer.</ErrorLine>}
       <div className="tr-detail">
-        <Section title="Route" className="tr-route">
+        <Section title="Route" className="tr-route" collapsible={false}>
           <TrailMap t={t} destName={dest} originName={from} simulatedRoute={sim || s.attrs?.route_source_status === "illustrative"} />
         </Section>
-        <Trip t={t} now={now} dest={dest} from={from} />
+        <Section title="On board" count={t.units.length} id="on-board">
+          <UnitRows t={t} open={open} kind={kind} />
+        </Section>
       </div>
-      <Section title="On board" count={t.units.length} id="on-board">
-        <OnBoard t={t} open={open} />
-      </Section>
+      <Trip t={t} now={now} dest={dest} from={from} />
       <GpsTrack t={t} open={track} onOpen={setTrack} />
-      <MoreDetails>
+      <Section title="Codes" defaultOpen={false}>
         <ShipmentDetails t={t} />
-      </MoreDetails>
+      </Section>
     </>
   );
 }
@@ -561,8 +643,8 @@ function Trip({ t, now, dest, from }: { t: ShipmentTracking; now: number; dest: 
   const fence = s.geofence_m ? (s.geofence_m < 1000 ? `${Math.round(s.geofence_m)} m` : km(s.geofence_m / 1000)) : "";
   const rel = moving && e.eta ? (isSimulated(s) ? etaRelative(t, now) : relative(e.eta, now)) : null;
   return (
-    <Section title="Trip" id="trip" className="tr-trip">
-      <dl className="tr-kv">
+    <Section title="Trip" id="trip" className="tr-trip" defaultOpen={false}>
+      <dl className="tr-kv tr-more" aria-label="Trip">
         <Kv k="From">{from}</Kv>
         <Kv k="To">{dest.charAt(0).toUpperCase() + dest.slice(1)}</Kv>
         <Kv k={s.departed_at ? "Left" : "Leaves"}>{cellTime(s.departed_at ?? s.planned_departure_at) || "Not yet"}</Kv>
@@ -572,7 +654,16 @@ function Trip({ t, now, dest, from }: { t: ShipmentTracking; now: number; dest: 
             <span className="tr-sub">{[late?.text, tripSeconds(t) != null && `trip took ${duration(tripSeconds(t)!)}${isSimulated(s) ? " (simulated clock)" : ""}`].filter(Boolean).join(" · ")}</span>
           </Kv>
         ) : (
-          <Kv k="Arrives">{e.eta ? <>{cellTime(e.eta)}{rel && <span className="tr-sub">{rel}</span>}</> : "No estimate yet"}</Kv>
+          <Kv k="Arrives">
+            {e.eta ? (
+              <>
+                {cellTime(e.eta)}
+                {rel && <span className="tr-sub">{rel}</span>}
+              </>
+            ) : (
+              "No estimate yet"
+            )}
+          </Kv>
         )}
         <Kv k="Planned">
           {s.planned_departure_at || s.planned_arrival_at ? (
@@ -597,47 +688,9 @@ function Trip({ t, now, dest, from }: { t: ShipmentTracking; now: number; dest: 
         <Kv k="Speed">{speedWords(fix, fast, moving)}</Kv>
         <Kv k="Truck">{truckName(t)}</Kv>
         <Kv k="Site fence">{e.at_destination ? `Inside it (within ${fence})` : fence ? `${fence} around the site` : null}</Kv>
+        <Kv k="Estimate">{methodInfo(t.eta.method).label}</Kv>
       </dl>
     </Section>
-  );
-}
-
-function OnBoard({ t, open }: { t: ShipmentTracking; open: Open }) {
-  const units = t.units;
-  if (!units.length) {
-    const kind = loadKind(t);
-    return <p className="tr-quiet">{kind && kind !== "Power block" ? `No P3s on this truck: it carries ${kind.toLowerCase()}.` : "No P3s recorded on this truck yet."}</p>;
-  }
-  const go = (u: ShippedUnit) => open({ kind: "deploy.unit", params: { serial: u.serial_no } });
-  return (
-    <div className="tr-table-wrap">
-      <table className="table tr-table tr-onboard">
-        <thead>
-          <tr>
-            <th>Unit</th>
-            <th>Status now</th>
-            <th>Loaded</th>
-            <th aria-label="Actions" />
-          </tr>
-        </thead>
-        <tbody onKeyDown={rowKeys}>
-          {units.map((u) => (
-            <tr key={u.serial_id} {...rowLinkProps(() => go(u))}>
-              <td>
-                <RowLink onOpen={() => go(u)}>{unitName(u.serial_no)}</RowLink>
-              </td>
-              <td><Status entity="serial" value={u.status} /></td>
-              <td>{cellTime(u.shipped_at)}</td>
-              <td className="tr-acts">
-                <button type="button" className="btn ghost" onClick={() => open({ kind: "mfg.journey", params: { serial: u.serial_no } })} aria-label={`Build history of ${unitName(u.serial_no)}`}>
-                  Build history
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -645,14 +698,11 @@ function GpsTrack({ t, open, onOpen }: { t: ShipmentTracking; open: boolean; onO
   const trail = t.trail ?? [];
   const fast = fastClock(t);
   const rows = useMemo(() => [...trail].reverse(), [trail]);
+  const toggle = useCallback((v: boolean) => onOpen(v), [onOpen]);
   if (!t.fix_count) return null;
   return (
-    <MoreDetails label={`GPS track (${plural(t.fix_count, "point")}${fast ? ", simulated clock" : ""})`} open={open} onOpenChange={onOpen}>
-      {fast && (
-        <p className="tr-note">
-          Speeds are hidden: the simulator's clock runs fast, so its GPS speeds aren't real truck speeds.
-        </p>
-      )}
+    <Section title={`GPS track (${plural(t.fix_count, "point")}${fast ? ", simulated clock" : ""})`} open={open} onOpenChange={toggle}>
+      {fast && <p className="tr-note">Speeds are hidden: the simulator's clock runs fast.</p>}
       {rows.length === 0 ? (
         <p className="tr-quiet">No GPS points loaded.</p>
       ) : (
@@ -686,8 +736,12 @@ function GpsTrack({ t, open, onOpen }: { t: ShipmentTracking; open: boolean; onO
           )}
         />
       )}
-      {rows.length < t.fix_count && <p className="tr-note">The newest {rows.length.toLocaleString("en-US")} of {t.fix_count.toLocaleString("en-US")} points.</p>}
-    </MoreDetails>
+      {rows.length < t.fix_count && (
+        <p className="tr-note">
+          The newest {rows.length.toLocaleString("en-US")} of {t.fix_count.toLocaleString("en-US")} points.
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -696,14 +750,32 @@ function ShipmentDetails({ t }: { t: ShipmentTracking }) {
   const fix = t.last_fix;
   return (
     <dl className="tr-kv tr-more">
-      <Kv k="Bill of lading"><Code value={s.reference} /></Kv>
-      <Kv k="Truck">{t.vehicle_name} <Code value={t.vehicle_code} /></Kv>
-      <Kv k="Site">{t.destination ? <>{t.destination.name} <Code value={t.destination.code} /></> : null}</Kv>
+      <Kv k="Bill of lading">
+        <Code value={s.reference} />
+      </Kv>
+      <Kv k="Truck">
+        {t.vehicle_name} <Code value={t.vehicle_code} />
+      </Kv>
+      <Kv k="Site">
+        {t.destination ? (
+          <>
+            {t.destination.name} <Code value={t.destination.code} />
+          </>
+        ) : null}
+      </Kv>
       <Kv k="Last position">{fix ? <Code value={`${fix.lat.toFixed(4)}, ${fix.lon.toFixed(4)}`} explain="Latitude, longitude of the last GPS point." /> : null}</Kv>
       <Kv k="Start position">{s.origin_lat != null && s.origin_lon != null ? <Code value={`${s.origin_lat.toFixed(4)}, ${s.origin_lon.toFixed(4)}`} explain="Latitude, longitude where the trip started." /> : null}</Kv>
       <Kv k="Estimate method">{`${methodInfo(t.eta.method).label}: ${methodInfo(t.eta.method).hint.toLowerCase()}.`}</Kv>
-      <Kv k="Simulation">{s.scenario ? <>{scenarioName(s.scenario)} <Code value={s.scenario} /></> : null}</Kv>
-      <Kv k="Shipment ID"><Code value={s.id} truncate="middle" /></Kv>
+      <Kv k="Simulation">
+        {s.scenario ? (
+          <>
+            {scenarioName(s.scenario)} <Code value={s.scenario} />
+          </>
+        ) : null}
+      </Kv>
+      <Kv k="Shipment ID">
+        <Code value={s.id} truncate="middle" />
+      </Kv>
     </dl>
   );
 }

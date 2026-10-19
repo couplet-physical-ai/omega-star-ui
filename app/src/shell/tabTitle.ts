@@ -3,7 +3,7 @@
 // the tooltip, and the distinguishing tail ("for P3 #0088") is split off so truncation never eats it.
 // Titles people typed or pages set in words come back as they are.
 
-import { catalog, type Session, type Tab } from "../omega";
+import { catalog, type Tab } from "../omega";
 import { mirror, useRow, type MirrorType } from "../omega/data";
 import { codeOf, explainCode, kindWord, looksLikeCode, recordTitle, shortenCodes, type TitleContext } from "../ui/human";
 import { mirroredTitle } from "../pages/entity/frame/title";
@@ -87,7 +87,18 @@ export function webTitle(url: string): string {
 }
 
 /** Catalog titles a page had before (tabs keep the title they opened with). */
-const RETIRED_TITLES: Record<string, string[]> = { "mfg.sheet": ["Manufacturing sheet"] };
+const RETIRED_TITLES: Record<string, string[]> = {
+  "space.home": ["Overview"],
+  "exodyne.glance": ["At a glance"],
+  changewatch: ["ChangeWatch"],
+  "procurement.inbound": ["Inbound & receiving"],
+  "mfg.sheet": ["Manufacturing sheet", "Manufacturing"],
+  "deploy.timeline": ["Deployment timeline"],
+  "ops.board": ["O&M board"],
+  "exodyne.scenes": ["ExoDyne scenes"],
+  "emu.twin": ["EMU site twin"],
+  "emu.global": ["EMU Global"],
+};
 
 const isHostOnly = (title: string, url: string) => {
   try {
@@ -136,6 +147,13 @@ export function tabTitleFor(a: TabLike | string, row?: Row | null, ctx?: TitleCo
   const { kind, params } = a.page;
   if (kind === "os.entity") return entityTab(a, raw);
   if (kind === "web" && params?.url && (!raw || isHostOnly(raw, params.url))) return done(webTitle(params.url), params.url);
+  // A record not drawn yet (opened in the background) reads by its code ("P3 #0004"), not "Unit".
+  const def = pageDef(kind);
+  if (def?.key && (!raw || raw === def.title)) {
+    const code = def.key.map((k) => params?.[k] ?? "").find((v) => looksLikeCode(v));
+    const name = code ? codeName(code) : null;
+    if (name) return done(name, code);
+  }
   if (!raw) return done(pageDef(kind)?.title ?? "Untitled");
   // A tab saved under a page's old catalog name reads as the page is called now.
   if (RETIRED_TITLES[kind]?.includes(raw)) return done(pageDef(kind)?.title ?? raw);
@@ -167,12 +185,3 @@ export function tabTip(t: TabTitle, opts: { from?: string | null; space?: string
   return [head, opts.from ? `Opened from ${opts.from}` : "", opts.space ?? ""].filter(Boolean).join("\n");
 }
 
-/** "Untitled canvas", then "Untitled canvas 2", 3…: two new boards never share a tab title. */
-export function untitledCanvas(s: Session | null): string {
-  const base = "Untitled canvas";
-  const used = new Set(s ? Object.values(s.tabsById).filter((t) => t.page.kind === "canvas").map((t) => tabTitleFor(t).title) : []);
-  if (!used.has(base)) return base;
-  let n = 2;
-  while (used.has(`${base} ${n}`)) n++;
-  return `${base} ${n}`;
-}

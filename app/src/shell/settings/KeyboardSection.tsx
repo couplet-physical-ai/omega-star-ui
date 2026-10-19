@@ -6,18 +6,15 @@ import { useExtensions } from "../extensions";
 
 /** The shell's own shortcuts, as `keys()` combos. */
 export const SHELL_SHORTCUTS: [string, string][] = [
-  ["mod+t", "New tab"],
-  ["mod+k", "Jump to a tab, space or command"],
-  ["mod+w", "Close tab"],
-  ["mod+shift+t", "Reopen closed tab"],
-  ["mod+1|mod+9", "Go to tab 1–8 (9 = last)"],
-  ["ctrl+tab", "Next tab (add Shift for the previous)"],
+  ["mod+k", "Search pages and records"],
+  ["mod+1|mod+9", "Go to this space's pages (1 is its Dashboard)"],
+  ["ctrl+alt+1|ctrl+alt+9", "Go to space 1–6"],
   ["ctrl+alt+left|ctrl+alt+right", "Previous / next space"],
-  ["ctrl+alt+1|ctrl+alt+9", "Go to space 1–9"],
-  ["mod+d", "Pin or unpin tab"],
-  ["mod+\\", "Split with the previous tab, or close the split"],
+  ["ctrl+tab", "Next open page (add Shift for the previous)"],
+  ["mod+w", "Close the record or page in front"],
+  ["mod+shift+t", "Reopen what you just closed"],
+  ["mod+\\", "Split with the previous page, or close the split"],
   ["mod+s", "Hide or show the sidebar"],
-  ["mod+shift+s", "Tabs down the side or across the top"],
   ["mod+,", "Settings"],
 ];
 
@@ -35,6 +32,7 @@ export function KeyboardSection() {
     ...ext.commands.filter((c) => c.keys).map((c): [string, string] => [c.keys!, c.title]),
   ];
   return (
+    <>
     <table className="table" aria-label="Keyboard shortcuts">
       <tbody>
         {rows.map(([k, what]) => (
@@ -47,5 +45,7 @@ export function KeyboardSection() {
         ))}
       </tbody>
     </table>
+    <p className="set-note">Tip: {shortcut("mod+k")} finds any command too.</p>
+    </>
   );
 }

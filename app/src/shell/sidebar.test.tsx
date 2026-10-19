@@ -1,18 +1,17 @@
-// The column: pinned pages as full-width rows, Bookmarks (the space's pages, then live sites), the
-// hairline with Copper's New Tab / New Easel rows under it, today's tabs, the Spaces Manager (every
-// space as a row) above the account row, and a two-finger swipe (horizontal wheel) moving one space
-// per gesture.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+// The column, as a normal app's: who we are, Search, Home, the six spaces as an accordion (the one
+// you're in open on its fixed pages, Dashboard first, then Recent), Activity and My Tuesday, and the
+// account row at the very bottom. No pins, bookmarks, New tab or tab wording.
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apply, initialSession } from "../omega/ops";
-import { catalog } from "../omega";
+import { catalog, type Session } from "../omega";
 import type { Actions } from "./actions";
 import { Sidebar } from "./Sidebar";
-import { UndoToast } from "./UndoToast";
 import { __setAccountForTest } from "./account/state";
 import { SIGNED_OUT } from "./account/api";
 import { mirror, setDataBackend } from "../omega/data";
 import { fakeData, signedInStatus } from "../omega/data/fake";
+import { RECENT_LIMIT } from "./nav";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -21,20 +20,17 @@ const sidebarCss = readFileSync(resolve(__dirname, "sidebar.css"), "utf8");
 vi.mock("../pages/registry", () => ({ prefetchPage: () => {} }));
 
 function setup(session = initialSession(catalog)) {
-  const actions: Actions = { call: vi.fn(async () => null), palette: vi.fn(), newEasel: vi.fn(), openWeb: vi.fn(), settings: vi.fn() };
-  const onBookmarkMenu = vi.fn();
-  const view = render(<Sidebar session={session} actions={actions} onContextMenu={() => {}} onSpaceMenu={() => {}} onBookmarkMenu={onBookmarkMenu} />);
-  return { session, actions, onBookmarkMenu, nav: view.container.querySelector("nav.sidebar")! };
+  const actions: Actions = { call: vi.fn(async () => null), palette: vi.fn(), settings: vi.fn() };
+  const onRowMenu = vi.fn();
+  const view = render(<Sidebar session={session} actions={actions} onRowMenu={onRowMenu} />);
+  return { session, actions, onRowMenu, nav: view.container.querySelector("nav.sidebar")! };
 }
 
-/** One gesture: `n` wheel events 16 ms apart (fake timeStamps), as a trackpad sends with momentum. */
-function swipe(nav: Element, dx: number, n: number, start: number) {
-  for (let i = 0; i < n; i++) {
-    const e = new WheelEvent("wheel", { deltaX: dx, deltaY: 0, bubbles: true });
-    Object.defineProperty(e, "timeStamp", { value: start + i * 16 });
-    fireEvent(nav, e);
-  }
-}
+const open = (s: Session, kind: string, params: Record<string, string> = {}, extra: object = {}) =>
+  apply(catalog, s, "tab_open", { page: { kind, params }, space: s.activeSpace, ...extra } as never);
+const select = (s: Session, space: string) => apply(catalog, s, "space_select", { id: space });
+const unit = (n: number) => ({ type: "serial", id: `u-${n}` });
+const navRows = (nav: Element) => [...nav.querySelectorAll<HTMLElement>(".space.open .space-pages > .nav-row")];
 
 describe("Sidebar", () => {
   beforeEach(() => {
@@ -48,46 +44,170 @@ describe("Sidebar", () => {
     setDataBackend(null);
   });
 
-  it("Spaces is one row of chips: every space's icon; the one you're in named at the top; keys and the menu work", () => {
-    const { session, actions, nav } = setup();
-    const sm = nav.querySelector(".side-foot .spaces-manager")!;
-    expect(sm.getAttribute("role")).toBe("tablist");
-    expect(sm.getAttribute("aria-label")).toBe("Spaces");
-    const chips = [...sm.querySelectorAll<HTMLElement>(".space-chip")];
-    // Each chip is named for screen readers and tooltips by the space's full name.
-    expect(chips.map((r) => r.getAttribute("aria-label"))).toEqual(session.spaces.map((s) => s.name));
-    expect(chips.map((r) => r.getAttribute("aria-selected"))).toEqual(session.spaces.map((_, i) => String(i === 0)));
-    // Every chip is an icon (equal widths, nothing truncated); the space's name is at the top of the column.
-    expect(chips.filter((c) => c.querySelector(".tt")).length).toBe(0);
-    expect(chips.every((c) => c.querySelector("svg"))).toBe(true);
-    const top = nav.querySelector(".side-top .side-space")!;
-    expect(top.getAttribute("aria-haspopup")).toBe("menu");
-    expect(top.textContent).toBe("Procurement");
-    expect(nav.textContent).not.toMatch(/\b0\d\b/); // no "01", "02"… anywhere in the column
-    fireEvent.click(chips[2]);
-    expect(actions.call).toHaveBeenLastCalledWith("space_select", { id: session.spaces[2].id });
-    // ← → move along the row and switch.
-    fireEvent.keyDown(chips[0], { key: "ArrowRight" });
-    expect(actions.call).toHaveBeenLastCalledWith("space_select", { id: session.spaces[1].id });
-    // Spaces come from the catalog: no New space.
-    expect(within(sm as HTMLElement).queryByText("New space")).toBeNull();
-    expect(sm.querySelectorAll(".space-chip")).toHaveLength(session.spaces.length);
-    // One row, never a tall list of rows.
-    const at = sidebarCss.indexOf(".spaces-manager {");
-    expect(sidebarCss.slice(at, sidebarCss.indexOf("}", at))).toMatch(/flex-direction: row/);
-  });
-
-  it("the account row is at the very bottom, under the Spaces Manager, with Settings on its far right", () => {
+  it("reads top to bottom: who we are, Search, Home, the six spaces, then Activity and My Tuesday, then the account", () => {
     const { actions, nav } = setup();
+    expect(nav.querySelector(".side-top .side-id")?.textContent).toBe("Omega Star");
+    const search = nav.querySelector<HTMLElement>(".field-button")!;
+    expect(search.textContent).toMatch(/^Search/);
+    fireEvent.click(search);
+    expect(actions.palette).toHaveBeenCalledWith("switch");
+    // Home first in the scroll area, then the spaces in lifecycle order (R&D and Simulations after a line).
+    expect(nav.querySelector(".side-scroll .nav-row")?.textContent).toBe("Home");
+    const spaces = [...nav.querySelectorAll<HTMLElement>(".space-row")];
+    expect(spaces.map((r) => r.textContent)).toEqual(["Procurement", "Manufacturing", "Deployment", "Operations", "R&D", "Simulations"]);
+    expect(nav.querySelector(".space.after-divider .space-row")?.textContent).toBe("R&D");
+    // Only the space you're in is open.
+    expect(spaces.map((r) => r.getAttribute("aria-expanded"))).toEqual(["true", "false", "false", "false", "false", "false"]);
+    // The foot: Activity and My Tuesday, then the account row with Settings on its far right.
     const foot = nav.querySelector(".side-foot")!;
-    expect([...foot.children].map((c) => c.className)).toEqual(["spaces-manager", "account-row"]);
-    const row = foot.querySelector(".account-row")!;
+    expect([...foot.querySelectorAll(".nav-row")].map((r) => r.textContent)).toEqual(["Activity", "My Tuesday"]);
+    expect(foot.lastElementChild?.className).toBe("account-row");
     const gear = screen.getByRole("button", { name: "Settings" });
-    expect(row.lastElementChild).toBe(gear);
+    expect(foot.lastElementChild?.lastElementChild).toBe(gear);
     fireEvent.click(gear);
     expect(actions.settings).toHaveBeenCalled();
     // Signed out of Omegastar (the app gate normally prevents it): Omegastar's own sign-in.
-    expect(within(row as HTMLElement).getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
+    expect(within(foot.lastElementChild as HTMLElement).getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
+  });
+
+  it("each space, open, lists its fixed pages from the catalog, Dashboard first", () => {
+    const want: Record<string, string[]> = {
+      procurement: ["Dashboard", "Inventory", "Inbound", "Purchase orders"],
+      manufacturing: ["Dashboard", "Work orders", "CAD viewer"],
+      deployment: ["Dashboard", "Transit", "Commission", "Sites", "Wiring & cables", "Timeline"],
+      operations: ["Dashboard", "Faults & work", "Fleet in 3D", "Site in 3D"],
+      rnd: ["Dashboard", "Orb", "CAD viewer"],
+      dodo: ["Dashboard", "Scenes", "Orb", "Canvas"],
+    };
+    for (const s of catalog.spaces) {
+      const { nav } = setup(select(initialSession(catalog), s.id));
+      const rows = navRows(nav);
+      expect(rows.map((r) => r.textContent), s.id).toEqual(want[s.id]);
+      expect(rows.length, s.id).toBeLessThanOrEqual(6);
+      // A fresh space shows its Dashboard, lit as the page in front.
+      expect(rows[0].getAttribute("aria-current"), s.id).toBe("page");
+      cleanup();
+    }
+  });
+
+  it("clicking a space opens its Dashboard; a page row reuses its tab, or opens it in this space the first time", () => {
+    let s = initialSession(catalog);
+    s = open(s, "inventory.sheet");
+    const inv = s.spaces[0].activeTab!;
+    s = apply(catalog, s, "tab_select", { id: s.spaces[0].tabs[0] });
+    const { actions, nav } = setup(s);
+    const call = actions.call as ReturnType<typeof vi.fn>;
+    const mfg = s.spaces.find((x) => x.id === "manufacturing")!;
+    fireEvent.click(within(nav as HTMLElement).getByRole("button", { name: "Manufacturing" }));
+    expect(call).toHaveBeenLastCalledWith("tab_select", { id: mfg.tabs[0] });
+    fireEvent.click(navRows(nav).find((r) => r.textContent === "Inventory")!);
+    expect(call).toHaveBeenLastCalledWith("tab_select", { id: inv });
+    fireEvent.click(navRows(nav).find((r) => r.textContent === "Inbound")!);
+    expect(call).toHaveBeenLastCalledWith("tab_open", { page: { kind: "procurement.inbound" }, space: "procurement" });
+    // Home and Activity open in the space you're in.
+    fireEvent.click(within(nav as HTMLElement).getByRole("button", { name: "Activity" }));
+    expect(call).toHaveBeenLastCalledWith("tab_open", { page: { kind: "changewatch" }, space: "procurement" });
+  });
+
+  it("Recent: hidden when nothing's open; then the space's records, newest first, at most five, each with ×", () => {
+    const empty = setup();
+    expect(empty.nav.querySelector(".recent")).toBeNull();
+    expect(screen.queryByText("Recent")).toBeNull();
+    cleanup();
+
+    let s = initialSession(catalog);
+    s = open(s, "inventory.sheet"); // a nav page: never Recent
+    for (let n = 1; n <= 7; n++) s = open(s, "os.entity", unit(n), { title: `Unit ${n}` });
+    s = apply(catalog, s, "tab_select", { id: s.spaces[0].tabs[0] }); // back to the Dashboard
+    const { actions, nav } = setup(s);
+    const recent = within(nav as HTMLElement).getByRole("group", { name: "Recent" });
+    const rows = [...recent.querySelectorAll<HTMLElement>("[data-tab-id]")];
+    expect(RECENT_LIMIT).toBe(5);
+    expect(rows).toHaveLength(5);
+    expect(rows.map((r) => s.tabsById[r.dataset.tabId!].title)).toEqual(["Unit 7", "Unit 6", "Unit 5", "Unit 4", "Unit 3"]);
+    // × puts one away (closes the tab underneath); no "tab" in the words.
+    fireEvent.click(within(recent).getAllByRole("button", { name: /Remove .* from Recent/ })[0]);
+    expect(actions.call).toHaveBeenLastCalledWith("tab_close", { id: rows[0].dataset.tabId });
+    expect(nav.textContent).not.toMatch(/\btabs?\b/i);
+    // Another space's records aren't listed here.
+    cleanup();
+    const other = setup(select(s, "manufacturing"));
+    expect(other.nav.querySelector(".recent")).toBeNull();
+  });
+
+  it("Recent never lists a page of the nav: opened again (with params, from anywhere) it is the one page; a stray copy stays hidden", () => {
+    let s = select(initialSession(catalog), "deployment");
+    s = open(s, "deploy.timeline");
+    const timeline = s.spaces.find((x) => x.id === "deployment")!.activeTab!;
+    // From Procurement, with a filter, as a page's link or omega.open would: Deployment's one Timeline.
+    s = select(s, "procurement");
+    s = apply(catalog, s, "tab_open", { page: { kind: "deploy.timeline", params: { site: "S1", stage: "install" } }, space: "procurement", parent: s.spaces[0].tabs[0] });
+    expect(s.activeSpace).toBe("deployment");
+    expect(s.spaces.find((x) => x.id === "deployment")!.activeTab).toBe(timeline);
+    expect(s.spaces[0].tabs).toHaveLength(1);
+    // An older session's (or an agent's tab_move's) second Timeline: not in Recent.
+    s = apply(catalog, s, "tab_open", { page: { kind: "os.entity", params: unit(1) }, space: "procurement", title: "Unit 1" });
+    const stray = s.spaces[0].activeTab!;
+    s = structuredClone(s);
+    s.tabsById[stray].page = { kind: "deploy.timeline", params: { site: "S2" } };
+    s = apply(catalog, s, "tab_move", { id: stray, space: "deployment", index: 9 });
+    s = select(s, "deployment");
+    const { nav } = setup(s);
+    expect(nav.querySelector(".recent")).toBeNull();
+    expect(navRows(nav).filter((r) => r.textContent === "Timeline")).toHaveLength(1);
+    // An easel (a canvas document of its own) is a record: it is listed.
+    cleanup();
+    s = apply(catalog, s, "tab_open", { page: { kind: "canvas", params: { doc: "c-1" } }, space: "deployment", title: "Site plan" });
+    const again = setup(s);
+    expect([...again.nav.querySelectorAll(".recent [data-tab-id]")].map((r) => r.textContent)).toEqual(["Site plan"]);
+  });
+
+  it("a record in front lights its row and the page it came from; Recent keys move, show and close", () => {
+    let s = initialSession(catalog);
+    s = open(s, "inventory.sheet");
+    const inv = s.spaces[0].activeTab!;
+    s = open(s, "os.entity", unit(1), { title: "Unit 1", parent: inv });
+    s = open(s, "os.entity", unit(2), { title: "Unit 2", parent: s.spaces[0].activeTab });
+    const front = s.spaces[0].activeTab!;
+    const { actions, onRowMenu, nav } = setup(s);
+    const rows = navRows(nav);
+    const invRow = rows.find((r) => r.textContent === "Inventory")!;
+    expect(invRow.classList.contains("via")).toBe(true);
+    expect(rows.filter((r) => r.classList.contains("on"))).toHaveLength(0);
+    const recent = within(nav as HTMLElement).getByRole("group", { name: "Recent" });
+    const recs = [...recent.querySelectorAll<HTMLElement>("[data-tab-id]")];
+    expect(recs.find((r) => r.classList.contains("on"))?.dataset.tabId).toBe(front);
+    recs[0].focus();
+    fireEvent.keyDown(recs[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(recs[1]);
+    fireEvent.keyDown(recs[1], { key: "Enter" });
+    expect(actions.call).toHaveBeenCalledWith("tab_select", { id: recs[1].dataset.tabId });
+    fireEvent.keyDown(recs[1], { key: "Delete" });
+    expect(actions.call).toHaveBeenCalledWith("tab_close", { id: recs[1].dataset.tabId });
+    // Right-click: the row's menu (closable); a page row's menu isn't.
+    fireEvent.contextMenu(recs[0]);
+    expect(onRowMenu).toHaveBeenLastCalledWith(s.tabsById[recs[0].dataset.tabId!], expect.anything(), true);
+    fireEvent.contextMenu(invRow);
+    expect(onRowMenu).toHaveBeenLastCalledWith(s.tabsById[inv], expect.anything(), false);
+  });
+
+  it("on Home, Home is lit and the space stays open with none of its pages lit", () => {
+    let s = initialSession(catalog);
+    s = open(s, "exodyne.glance");
+    const { nav } = setup(s);
+    const home = within(nav as HTMLElement).getByRole("button", { name: "Home" });
+    expect(home.getAttribute("aria-current")).toBe("page");
+    expect(nav.querySelector(".space.open .space-row")?.textContent).toBe("Procurement");
+    expect(navRows(nav).some((r) => r.classList.contains("on"))).toBe(false);
+  });
+
+  it("nothing of the browser is left: no pins, bookmarks, New tab, New canvas, space chips or drag", () => {
+    const { nav } = setup();
+    expect(nav.textContent).not.toMatch(/Pinned|Bookmarks|New tab|New canvas|Open tabs|Close all|Spaces/);
+    expect(nav.querySelector(".spaces-manager, .space-chip, .pinned, .bm, .below-line, .today, [draggable='true']")).toBeNull();
+    // Every row is a real button, and no button sits inside another.
+    for (const b of nav.querySelectorAll("button")) expect(b.parentElement?.closest("button")).toBeNull();
+    for (const sel of [".spaces-manager", ".space-chip", ".bm ", ".below-line", ".topbar", ".more-cue"]) expect(sidebarCss).not.toContain(sel);
   });
 
   it("signed in to Omegastar: the account row shows the person with the sync dot, one account widget, no sign-in", async () => {
@@ -98,175 +218,5 @@ describe("Sidebar", () => {
     expect(who.querySelector(".os-dot.live")).toBeTruthy();
     expect(row.querySelectorAll(".account-who, .os-pill, .account-signin")).toHaveLength(1);
     expect(row.textContent).not.toMatch(/Sign in|Google/);
-  });
-
-  it("sections run pinned → bookmarks (embeds, then sites) → the line with New tab / New canvas → open tabs", () => {
-    const { session, actions, nav } = setup();
-    const sp = session.spaces[0];
-    const body = nav.querySelector(".side-body")!;
-    expect([...body.children].map((c) => c.className)).toEqual(["field-button", "side-scroll"]);
-    // The list sits centred in a scroller (auto margins), growing outward as it gets longer.
-    const list = body.querySelector(".side-scroll > .side-list")!;
-    expect([...list.children].map((c) => c.className)).toEqual(["pinned", "bookmarks", "below-line", "today"]);
-    expect(sidebarCss).toMatch(/\.side-list \{ margin-block: auto;/);
-    // Pinned: just Overview (Slack, Gmail and Calendar are no longer pinned in every space).
-    const pins = nav.querySelectorAll(".pinned .tab.pin");
-    expect(pins).toHaveLength(sp.pinned.length);
-    expect([...pins].map((r) => r.textContent)).toEqual(["Overview"]);
-    // Bookmarks: the space's own pages first, then at least five live sites.
-    const bms = [...nav.querySelectorAll(".bookmarks .tab.bm")];
-    expect(bms).toHaveLength(sp.bookmarks.length);
-    expect(bms.map((b) => b.textContent)).toEqual(sp.bookmarks.map((b) => b.title));
-    const kinds = bms.map((b) => (b.classList.contains("site") ? "site" : "embed"));
-    const firstSite = kinds.indexOf("site");
-    expect(firstSite).toBeGreaterThan(0);
-    expect(kinds.slice(firstSite).every((k) => k === "site")).toBe(true);
-    expect(kinds.filter((k) => k === "site").length).toBeGreaterThanOrEqual(5);
-    expect(nav.querySelector(".bookmarks .side-label")!.textContent).toBe("Bookmarks");
-    // Under the hairline: New tab opens the field, New canvas makes a canvas (one word for it everywhere).
-    const below = nav.querySelector(".below-line")!;
-    expect([...below.querySelectorAll(".tab.quiet .tt")].map((t) => t.textContent)).toEqual(["New tab", "New canvas"]);
-    fireEvent.click(screen.getByRole("button", { name: /New tab/ }));
-    expect(actions.palette).toHaveBeenCalledWith("open");
-    fireEvent.click(screen.getByRole("button", { name: /New canvas/ }));
-    expect(actions.newEasel).toHaveBeenCalled();
-    expect(nav.textContent).not.toMatch(/easel/i);
-    // No open tabs: no "Open tabs" heading either.
-    expect(nav.querySelector(".today")!.querySelectorAll(".tab")).toHaveLength(0);
-    expect(nav.querySelector(".today-label")).toBeNull();
-  });
-
-  it("a bookmark row opens its one tab, lights up when that tab is in front, and has a menu", () => {
-    const s0 = initialSession(catalog);
-    const sp0 = s0.spaces[0];
-    const bm = sp0.bookmarks[0];
-    const s1 = apply(catalog, s0, "bookmark_open", { id: bm.id, space: sp0.id });
-    const { session, actions, onBookmarkMenu, nav } = setup(s1);
-    const sp = session.spaces[0];
-    const row = nav.querySelector(`.bookmarks .tab.bm[data-bookmark="${bm.id}"]`)!;
-    expect(row.classList.contains("on")).toBe(true);
-    expect(row.getAttribute("aria-current")).toBe("page");
-    // The tab it opened sits in today's tabs, once.
-    const todayRows = [...nav.querySelectorAll(".today .tab")];
-    expect(todayRows).toHaveLength(1);
-    expect(todayRows[0].textContent).toContain(bm.title);
-    expect(session.tabsById[sp.tabs[0]].bookmark).toBe(bm.id);
-    fireEvent.click(row);
-    expect(actions.call).toHaveBeenLastCalledWith("bookmark_open", { id: bm.id, space: sp.id });
-    fireEvent.contextMenu(row);
-    expect(onBookmarkMenu).toHaveBeenCalledWith(bm, sp.id, expect.anything());
-    // A site row shows its address in the tooltip; a web tab's favicon replaces the icon once known.
-    const site = sp.bookmarks.find((b) => b.page.kind === "web")!;
-    expect(nav.querySelector(`[data-bookmark="${site.id}"]`)!.getAttribute("title")).toContain(site.page.params!.url);
-    const s2a = apply(catalog, s1, "tab_open", { page: { kind: "web", params: { url: "https://example.com/" } }, space: sp.id, pinned: true, activate: false });
-    const pinnedSite = s2a.spaces[0].pinned[s2a.spaces[0].pinned.length - 1];
-    const s2 = apply(catalog, s2a, "tab_update", { id: pinnedSite, params: { favicon: "https://example.com/favicon.ico" } });
-    cleanup();
-    const again = setup(s2);
-    const pinRows = [...again.nav.querySelectorAll(".pinned .tab.pin")];
-    expect(pinRows[pinRows.length - 1].querySelector("img.favicon")?.getAttribute("src")).toBe("https://example.com/favicon.ico");
-  });
-
-  it("a second swipe during the first one's momentum switches again (no waiting for it to die down)", () => {
-    const { session, actions, nav } = setup();
-    // Swipe 1: the finger (deltas growing), then seconds of momentum (deltas shrinking).
-    const finger = [2, 5, 9, 14, 20, 26, 30];
-    const momentum = Array.from({ length: 120 }, (_, i) => Math.max(1, Math.round(30 * 0.97 ** i)));
-    let t = 1000;
-    const send = (ds: number[]) => ds.forEach((d) => {
-      const e = new WheelEvent("wheel", { deltaX: d, deltaY: 0, bubbles: true });
-      Object.defineProperty(e, "timeStamp", { value: (t += 16) });
-      fireEvent(nav, e);
-    });
-    send([...finger, ...momentum.slice(0, 40)]);
-    expect(actions.call).toHaveBeenCalledTimes(1);
-    expect(actions.call).toHaveBeenLastCalledWith("space_select", { id: session.spaces[1].id });
-    // Swipe 2 starts while the tail is still coming: deltas grow again.
-    send(finger);
-    expect(actions.call).toHaveBeenCalledTimes(2);
-    // Its momentum alone doesn't switch a third time.
-    send(momentum);
-    expect(actions.call).toHaveBeenCalledTimes(2);
-    // A click ends the gesture too, so the next swipe counts at once.
-    fireEvent.pointerDown(nav);
-    send([4, 8]);
-    send([30, 30]);
-    expect(actions.call).toHaveBeenCalledTimes(3);
-  });
-
-  it("a horizontal swipe moves one space per gesture, and vertical scrolling doesn't", () => {
-    const { session, actions, nav } = setup();
-    swipe(nav, 12, 40, 1000);
-    expect(actions.call).toHaveBeenCalledTimes(1);
-    expect(actions.call).toHaveBeenLastCalledWith("space_select", { id: session.spaces[1].id });
-    // From the first space there is no previous one.
-    swipe(nav, -12, 40, 5000);
-    expect(actions.call).toHaveBeenCalledTimes(1);
-    act(() => {
-      const e = new WheelEvent("wheel", { deltaX: 30, deltaY: 200, bubbles: true });
-      Object.defineProperty(e, "timeStamp", { value: 9000 });
-      fireEvent(nav, e);
-    });
-    expect(actions.call).toHaveBeenCalledTimes(1);
-  });
-
-  it("open tabs: labelled with a count, arrows move between rows, Return shows, Delete closes, Close all can be undone", () => {
-    vi.useFakeTimers();
-    let s = initialSession(catalog);
-    const sp = s.spaces.find((x) => x.id === s.activeSpace)!;
-    for (const kind of ["inventory.sheet", "mfg.sheet", "changewatch"]) s = apply(catalog, s, "tab_open", { page: { kind }, space: sp.id } as never);
-    const { actions } = setup(s);
-    render(<UndoToast />);
-    const group = screen.getByRole("group", { name: "Open tabs" });
-    expect(group.querySelector(".side-count")?.textContent).toBe("3");
-    const rows = [...group.querySelectorAll<HTMLElement>("[data-tab-id]")];
-    expect(rows).toHaveLength(3);
-    // The tab in front is the one Tab lands on.
-    expect(rows.filter((r) => r.tabIndex === 0)).toHaveLength(1);
-    rows[0].focus();
-    fireEvent.keyDown(rows[0], { key: "ArrowDown" });
-    expect(document.activeElement).toBe(rows[1]);
-    fireEvent.keyDown(rows[1], { key: "Enter" });
-    expect(actions.call).toHaveBeenCalledWith("tab_select", { id: rows[1].dataset.tabId });
-    fireEvent.keyDown(rows[1], { key: "Delete" });
-    expect(actions.call).toHaveBeenCalledWith("tab_close", { id: rows[1].dataset.tabId });
-
-    (actions.call as ReturnType<typeof vi.fn>).mockClear();
-    fireEvent.click(within(group).getByRole("button", { name: "Close all" }));
-    expect(screen.getByRole("status").textContent).toMatch(/Closed 3 tabs/);
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    vi.useRealTimers();
-  });
-
-  it("bookmarks fold away and stay folded for that space", () => {
-    localStorage.removeItem("omega.sidebar.bookmarksFolded");
-    setup();
-    const fold = screen.getByRole("button", { name: /Bookmarks/ });
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
-    const list = screen.getByRole("list", { name: "Bookmarks" });
-    expect(list.querySelectorAll(".tab.bm").length).toBeGreaterThan(1);
-    fireEvent.click(fold);
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
-    // Folded: only the bookmark whose tab is in front (if any) stays, with the count on the label.
-    expect(list.querySelectorAll(".tab.bm").length).toBeLessThanOrEqual(1);
-    expect(fold.querySelector(".side-count")).toBeTruthy();
-    cleanup();
-    setup();
-    expect(screen.getByRole("button", { name: /Bookmarks/ }).getAttribute("aria-expanded")).toBe("false");
-    localStorage.removeItem("omega.sidebar.bookmarksFolded");
-  });
-
-  it("pinned rows get a Pinned heading once there is more than the space's Overview", () => {
-    let s = initialSession(catalog);
-    const sp = s.spaces.find((x) => x.id === s.activeSpace)!;
-    const one = sp.pinned.length;
-    setup(s);
-    const group = () => screen.queryByRole("group", { name: "Pinned" });
-    if (one <= 1) expect(group()?.querySelector(".pinned-label") ?? null).toBeNull();
-    cleanup();
-    s = apply(catalog, s, "tab_open", { page: { kind: "inventory.sheet" }, space: sp.id, pinned: true } as never);
-    s = apply(catalog, s, "tab_open", { page: { kind: "mfg.sheet" }, space: sp.id, pinned: true } as never);
-    setup(s);
-    expect(group()!.querySelector(".pinned-label")?.textContent).toBe("Pinned");
   });
 });

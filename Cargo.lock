@@ -2895,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "omega-account"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2911,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "omega-agent"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2933,7 +2933,7 @@ dependencies = [
 
 [[package]]
 name = "omega-core"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2946,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "omega-data"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2969,7 +2969,7 @@ dependencies = [
 
 [[package]]
 name = "omega-mcp"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "axum",
  "hex",
@@ -2984,7 +2984,7 @@ dependencies = [
 
 [[package]]
 name = "omega-star"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3015,7 +3015,7 @@ dependencies = [
 
 [[package]]
 name = "omega-update"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "hex",
@@ -3030,7 +3030,7 @@ dependencies = [
 
 [[package]]
 name = "omega-vault"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "aes",
  "argon2",

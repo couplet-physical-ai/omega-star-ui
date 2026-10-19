@@ -4,12 +4,16 @@
 
 import { useMemo } from "react";
 import type { Part, PartRevision } from "../../../omega/data";
-import { Code, statusWord, workerName } from "../../../ui/human";
-import { bomCols, lotCols, newest, revisionCols, usedInCols } from "../cols";
+import { Code, count, quantity, statusWord, workerName } from "../../../ui/human";
+import { bomRows, lotCols, newest, revisionCols, usedInRows } from "../cols";
 import { unitOfPart } from "../fields";
 import { revWords } from "../frame/title";
-import { RefTable, Section } from "../parts";
-import { by, Nothing, Rel, Serials, sortedBom, StockSection, statusSummary, useRelated } from "./common";
+import { Badge } from "../../../ui/flow";
+import { NowLine } from "../frame/Now";
+import { placeName, stockTruth } from "../frame/stock";
+import { shortPlaces, splitLevels, STATE_WORD } from "../../sheets/inventory/model";
+import { RecordRows, Section } from "../parts";
+import { by, Rel, Serials, sortedBom, statusBadges, StockSection, useRelated } from "./common";
 import type { SectionView, TypeModule } from "./types";
 
 type Attrs = Record<string, unknown>;
@@ -62,35 +66,58 @@ function PartSections({ row, view }: { row: Part; view?: SectionView }) {
   const lots = useMemo(() => [...lotsRaw].sort(newest((l) => l.received_at ?? l.created_at)), [lotsRaw]);
   const hasStock = levels.some((l) => Number(l.qty) !== 0);
   const tracked = row.trace_level === "serial";
-  const none = [
-    !bom.length && "bill of materials",
-    !hasStock && "stock on hand",
-    !lots.length && "lots",
-    !usedIn.length && "assemblies using it",
-    !revs.length && "revisions",
-  ].filter(Boolean) as string[];
   return (
     <>
       {tracked && <Serials params={{ part_id: row.id }} empty="No units of this part yet." fold />}
       {hasStock && <StockSection levels={levels} unit={unitOfPart(row.id) ?? null} partId={row.id} />}
       {bom.length > 0 && cur && (
-        <Section title="Bill of materials" count={bom.length} id="bom" aside={<RevSwitch revs={revs} cur={cur} view={view} />} sub={revs.length < 2 ? `Revision ${revWords(cur.rev)}` : undefined}>
+        <Section title="Bill of materials" count={bom.length} id="bom" aside={<RevSwitch revs={revs} cur={cur} view={view} />} badges={revs.length < 2 ? <Badge plain>rev {revWords(cur.rev)}</Badge> : undefined}>
           <BomTable lines={bom} />
         </Section>
       )}
-      {lots.length > 0 && <Rel title="Lots" rows={lots} cols={lotCols} empty="" sub={statusSummary("lot", lots.map((l) => l.status))} />}
-      {usedIn.length > 0 && <Rel title="Used in" rows={usedIn} cols={usedInCols} empty="" />}
+      {lots.length > 0 && <Rel title="Lots" rows={lots} cols={lotCols} empty="" badges={statusBadges("lot", lots.map((l) => l.status))} />}
+      {usedIn.length > 0 && (
+        <Section title="Used in" count={usedIn.length} id="used-in">
+          <RecordRows rows={usedInRows(usedIn)} label="Used in" />
+        </Section>
+      )}
       {revs.length > 1 && <Rel title="Revisions" rows={revs} cols={revisionCols} empty="" />}
       {!tracked && <Serials params={{ part_id: row.id }} empty="No units of this part." fold />}
-      <Nothing what={none} />
     </>
   );
 }
 
-const BomTable = ({ lines }: { lines: Parameters<typeof sortedBom>[0] }) => <RefTable rows={lines} cols={bomCols} empty="" caption="Bill of materials" />;
+/**
+ * "24 on hand at 3 places" / "1 on hand · 1 short at Test lab" / "None on hand", by Inventory's rule (one
+ * truth for stock): on hand adds up what is there (levels above zero); a place below zero is short, said
+ * apart, never netted against what is on hand elsewhere.
+ */
+export function partStockWords(levels: Parameters<typeof stockTruth>[0], unit: string | null): string {
+  const { onHand } = splitLevels(levels);
+  const t = stockTruth(levels, (l) => l.location_id, unit);
+  const here = t.groups.filter((g) => g.net > 0).length;
+  const has = onHand > 0 ? `${quantity(onHand, t.unit)} on hand${here > 1 ? ` at ${count(here, "place")}` : ""}` : "None on hand";
+  const places = shortPlaces(levels);
+  if (!places.length) return has;
+  const more = places.length > 1 ? ` and ${count(places.length - 1, "other place")}` : "";
+  return `${has} · ${quantity(places[0].short, t.unit)} short at ${placeName(places[0].locationId)}${more}`;
+}
+
+function PartNow({ row }: { row: Part }) {
+  const levels = useRelated("stock_levels", by.part, row.id);
+  const short = useMemo(() => shortPlaces(levels).length, [levels]);
+  if (row.trace_level === "none" && !levels.length) return null;
+  const text = partStockWords(levels, unitOfPart(row.id) ?? null);
+  // Inventory's word for a place below zero ("Check count"), with what it means on hover.
+  return <NowLine text={text} badge={short ? { label: STATE_WORD.check.label, tone: "warn", tip: STATE_WORD.check.meaning } : null} tip={module.lede?.(row) ?? null} />;
+}
+
+const BomTable = ({ lines }: { lines: Parameters<typeof sortedBom>[0] }) => <RecordRows rows={bomRows(lines)} label="Bill of materials" />;
 
 export const module: TypeModule<Part> = {
   Sections: PartSections,
+  Now: PartNow,
+  tip: "A part is a kind of thing we buy or build; its stock, lots and units are the real items.",
   title: (r) => r.name || null,
   lede: (r) => {
     const how = statusWord("part", r.trace_level, "trace_level").label.toLowerCase();

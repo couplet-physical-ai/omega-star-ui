@@ -1,14 +1,16 @@
 # Omega Star architecture
 
-Omega Star is a desktop workspace with Copper's shape (spaces, a column of tabs, one field,
-a command palette, split view, canvases, an agent server), except a tab holds one of our own
-pages instead of a website. Each space is one part of the lifecycle (see
-[`catalog/spaces.json`](../catalog/spaces.json)).
+Omega Star is a normal app: a sidebar with six spaces, each with a fixed list of pages
+(Dashboard first), one search (⌘K), a slim stage bar saying where you are, and the page. Each
+space is one part of the lifecycle (see [`catalog/spaces.json`](../catalog/spaces.json)). Under the
+hood every open page or record is a *tab* in the session, so agents (MCP) and the window share one
+model; the words on screen never say "tab".
 
 ```
 ┌──────────────────────── Omega Star (one window) ────────────────────────┐
 │  React shell (app/src)            │  Feature pages (app/src/pages/*)    │
-│  sidebar · palette · split · keys │  sheets · CAD · Orb · EMU · canvas  │
+│  sidebar · stage bar · search ·   │  sheets · CAD · Orb · EMU · canvas  │
+│  split · keys                     │                                     │
 ├───────────────── window.omega bridge (app/src/omega) ───────────────────┤
 │  Tauri commands + "session" event │  in a plain browser: local fallback │
 ├─────────────────────────── Rust (app/src-tauri) ────────────────────────┤
@@ -22,8 +24,8 @@ pages instead of a website. Each space is one part of the lifecycle (see
 ```
 
 Rust keeps the state. The UI renders the session it is given and asks for changes; it never
-edits the session itself. The MCP server applies the same ops, so an agent opening a tab and
-a person pressing Ctrl+T go through one code path, and the window follows either.
+edits the session itself. The MCP server applies the same ops, so an agent opening a page and
+a person clicking it in the sidebar go through one code path, and the window follows either.
 
 ## Session (the one model)
 
@@ -33,21 +35,17 @@ Stored as `session.json` in the app data directory, written atomically after eac
 {
   "version": 1,
   "activeSpace": "manufacturing",
-  "layout": "column",            // "column" (tabs down the left) | "row" (across the top)
+  "layout": "column",            // always "column" (an old "row", tabs across the top, loads as column)
   "sidebarHidden": false,
   "spaces": [
     {
-      "id": "manufacturing",     // stable; catalog ids for the defaults, "s-<uuid>" for new ones
-      "name": "Manufacturing & R&D",
+      "id": "manufacturing",     // a catalog space id
+      "name": "Manufacturing",
       "icon": "sun",             // a lucide icon name
       "color": "orange",         // one of: orange amber green blue purple pink slate red
       "lifecycle": "02",         // or null
-      "pinned": ["t-…"],         // tab ids, in order (kept across days): Overview, then any page the person pinned
-      "bookmarks": [             // the Bookmarks section: the space's pages (embeds), then live sites
-        { "id": "b-…", "title": "Inventory", "page": { "kind": "inventory.sheet", "params": {} } },
-        { "id": "b-…", "title": "Zip", "page": { "kind": "web", "params": { "url": "https://exowatt.zip.com/home" } }, "icon": "globe" }
-      ],
-      "tabs":   ["t-…"],         // today's tabs, in order (archived after Settings › Tabs › archiveAfter)
+      "pinned": [],              // always empty (pins are gone; kept so older readers load)
+      "tabs":   ["t-…"],         // the space's open pages and records, in order
       "activeTab": "t-…",        // or null
       "split": null              // or { "left": "t-…", "right": "t-…" }
     }
@@ -57,33 +55,53 @@ Stored as `session.json` in the app data directory, written atomically after eac
       "id": "t-…",
       "page": { "kind": "cad.viewer", "params": { } },   // params: string → string
       "title": "CAD viewer",
-      "parent": null,            // the tab it was opened from (trails), or null
+      "parent": null,            // the tab it was opened from (a record's origin page), or null
       "createdAt": "2026-10-14T20:00:00Z",
-      "lastSeen": "2026-10-14T20:05:00Z",
-      "bookmark": "b-…"          // only on a tab opened from a bookmark (one tab per bookmark)
+      "lastSeen": "2026-10-14T20:05:00Z"
     }
   },
   "closed": [ /* up to 25 recently closed tabs, newest first: {tab, space, pinned, index} */ ]
 }
 ```
 
-Rules omega-core enforces: a tab id lives in exactly one space's `pinned` or `tabs`;
-`activeTab` is a tab of that space or null; `split` names two different tabs of that space;
-`page.kind` is in `catalog/pages.json`; bookmark ids are unique and a tab's `bookmark` names one.
-Unknown kinds load (a newer build wrote them) but render as a "can't open" page.
+Rules omega-core enforces: a tab id lives in exactly one space's `tabs`; `activeTab` is a tab of
+that space or null; `split` names two different tabs of that space; `page.kind` is in
+`catalog/pages.json`. Unknown kinds load (a newer build wrote them) but render as a "can't open" page.
 
-**Spaces come from the catalog.** `catalog/spaces.json` is the only source of spaces: nobody makes
-or deletes one in the app (no `space_create`; `space_delete` exists for the store and tests only
-and isn't offered in the UI or over MCP), renaming and recolouring are allowed. On load the store
-reconciles the saved session with this build's catalog (`session_reconcile`): a catalog space the
-session lacks is added where the catalog puts it (its pinned pages, its bookmarks); a space no longer in the catalog is folded into the first space (its tabs become
-today's tabs there, its bookmarks follow) rather than lost; a space saved before bookmarks existed
-(no `bookmarks` key) is seeded; and the pinned web tabs on the catalog's `retiredPinnedSites` URLs (Slack, Gmail and Calendar, which older builds pinned in every space) are removed from every space, by exact URL, so a site the person pinned themselves stays. So adding a space to `spaces.json` in a release shows it to
-everyone, with their own tabs and names untouched.
+**Nav tabs and records.** A space's *nav* is fixed in the catalog (`spaces.json` › `nav`, its
+Dashboard `space.home` first, at most six) plus the `global` rows (Home `exodyne.glance`, Activity
+`changewatch`, My Tuesday `tuesday.mine`). The first tab of each of those kinds in a space that
+isn't a document (`isDoc` / `Catalog::is_doc`: a catalog `record` param set, e.g. a canvas `doc` or
+`join`, a CAD `path`) is its **nav tab**: the sidebar row shows it. Every path that opens a page
+ends in `tab_open`, which keeps it that way: a nav kind, from any space, from the palette, a page's
+`open()`, `omega.open`, a deep link or MCP, shows that one tab in the space whose nav lists it (the
+active space for a global row). Bare, it shows the page as left; with params it shows exactly that
+view (`landView` / `land_view`: earlier filters such as `site` or `q` go, the page's setup, its
+catalog default params like a twin's `url`, stays). `tab_update` still merges.
 
-**Web tabs** (kind `web`, `params.url`, plus `favicon` and `icon` as the page and the catalog
-supply them) are live websites in native child webviews; see docs/agents.md › Web tabs. In a plain
-browser the page falls back to an iframe. **Easels** are canvas tabs with their own document
+Every other tab is a **record** (a lot, a unit, a document): Recent lists the newest five, one row
+per record, and a space keeps at most eight (`RECORD_TAB_LIMIT`; opening one more closes the least
+recently seen into `closed`, never what's on screen). A record has one tab per space too:
+`tab_open` of one already open (same kind and catalog `key` params, e.g. `os.entity` type + id,
+`recordKey` / `record_key`; every param for kinds without a `key`) shows it, as left, or with
+exactly the view asked for; `new: true` opens a second.
+
+**Spaces come from the catalog.** `catalog/spaces.json` is the only source of spaces and their
+pages: nobody makes, deletes, renames or reorders one in the app (no `space_create`; `space_delete`
+and `space_update` are for the store, tests and MCP only). On load the store reconciles the saved
+session with this build's catalog (`session_reconcile`, Rust `ops.rs` and its TS mirror
+`omega/ops.ts`, kept in parity by `tests/fixtures/ops`): a catalog space the session lacks is added
+where the catalog puts it, showing its Dashboard; a space no longer in the catalog is folded into
+the first space (its tabs follow) rather than lost; every pin is unpinned in place; old bookmarks
+(and a tab's `bookmark` link) are dropped; the `layout` goes back to column; and the web tabs on
+`retiredPinnedSites` (Slack, Gmail and Calendar, which older builds pinned everywhere) are removed,
+by exact URL. So a release that changes `spaces.json` shows it to everyone, with their open records
+untouched.
+
+**Web tabs** (kind `web`, `params.url`) are live websites in native child webviews. Only agents open
+them now (`omega_web_open`); people reach the other Exowatt apps through search's "Other Exowatt
+apps ↗", which opens the browser (`shell/external.ts` `openOutside`, Tauri `open_external`). See
+docs/agents.md › Web tabs. In a plain browser the page falls back to an iframe. **Easels** are canvas tabs with their own document
 (`params.doc`); see Easels below.
 
 ## Ops (Tauri commands, same names as MCP tools minus the `omega_` prefix)
@@ -95,26 +113,19 @@ made by agents.
 | Command | Args | Does |
 |---|---|---|
 | `session_get` | – | the session |
-| `catalog_get` | – | `{spaces, pages, apps}` from `catalog/` |
-| `tab_open` | `{page, space?, pinned?, parent?, activate?=true, title?}` | adds a tab (to today's tabs unless pinned) |
+| `catalog_get` | – | `{spaces, pages, apps, global, retiredPinnedSites}` from `catalog/` |
+| `tab_open` | `{page, space?, parent?, activate?=true, title?}` | adds a tab (after its parent, else at the end); may close the oldest record over the cap |
 | `tab_select` | `{id}` | makes it the active tab, switching space if needed; updates `lastSeen` |
 | `tab_close` | `{id}` | removes it, remembers it in `closed`; selects the neighbour |
 | `tab_reopen` | – | brings back the newest closed tab where it was |
-| `tab_pin` | `{id, pinned}` | moves between `pinned` and `tabs` |
-| `tab_move` | `{id, space, index, pinned?}` | reorders, or moves to another space |
+| `tab_move` | `{id, space, index}` | reorders, or moves to another space (agents only; the UI has no drag) |
 | `tab_update` | `{id, title?, params?}` | renames, or stores page state in params (merge) |
 | `space_select` | `{id}` | |
-| `space_create` | `{name, icon?, color?}` | |
-| `space_update` | `{id, name?, icon?, color?}` | |
-| `space_delete` | `{id, keepTabsIn?}` | refuses to delete the last space |
+| `space_update` | `{id, name?, icon?, color?}` | MCP only (the UI can't rename spaces) |
 | `split_set` | `{space, left, right}` / `{space}` with no left/right to clear | |
-| `layout_set` | `{layout?, sidebarHidden?}` | |
-| `bookmark_add` | `{space?, page, title?, icon?, index?}` | saves a page or site in the space's Bookmarks (title defaults to the catalog title, or a site's host) |
-| `bookmark_remove` | `{space, id}` | removes it; a tab opened from it stays as an ordinary tab |
-| `bookmark_move` | `{space, id, index}` | reorders (index clamped) |
-| `bookmark_open` | `{id, space?, activate?=true}` | shows the tab opened from it, or opens one (today's tabs, `tab.bookmark` set) |
-| `session_sweep` | `{maxAgeHours, now?}` | Copper's Today archive: closes today's tabs not seen for that long (never pinned, never what's on screen); `now` RFC 3339 for tests |
-| `session_reconcile` | `{seed?}` | brings the session in line with the catalog's spaces (run by the store on load; not over MCP) |
+| `layout_set` | `{sidebarHidden?}` | shows or hides the sidebar (`layout` is ignored) |
+| `session_sweep` | `{maxAgeHours, now?}` | the archive: closes records not seen for that long (never a nav tab, never what's on screen); `now` RFC 3339 for tests |
+| `session_reconcile` | – | brings the session in line with the catalog (run by the store on load; not over MCP) |
 | `space_delete` | `{id, keepTabsIn?}` | kept for the store and tests; not in the UI or over MCP |
 
 `tab_select` also stamps `lastSeen` on the tab it replaces, so the archive counts from when you
@@ -179,7 +190,7 @@ Pages and the shell only talk to `omega` (`app/src/omega/index.ts`), never to Ta
 
 ```ts
 import { omega } from "../omega";
-await omega.open({ kind: "cad.viewer" });          // tab_open
+await omega.open({ kind: "cad.viewer" });          // its nav tab (tab_select), else tab_open
 omega.onSession((s) => …);                          // the "session" event
 await omega.tool("orb", ["plan", "--json"]);        // tool_run
 const tab = omega.tab;                              // in a page: its own tab (via usePage())
@@ -200,9 +211,30 @@ export interface PageProps {
   space: Space;
   setParams(p: Record<string, string>): void // persist small state in the tab (tab_update)
   setTitle(t: string): void
-  open(page: PageRef, opts?: { pinned?: boolean }): void  // opens a child tab (trail parent = this tab)
+  open(page: PageRef): void                   // a nav page (bare, or with a view) goes to its one tab (openNav);
+                                             // a record opens under this page, or shows its open tab
 }
 ```
+
+The shell around a page (`app/src/shell/`):
+
+- **Sidebar** (`Sidebar.tsx`, `nav.ts`): Omega Star, Search (⌘K), Home, the six spaces as an
+  accordion (click: its Dashboard; the one you're in shows its nav rows, then **Recent**, the five
+  newest records with ×, hidden when empty), Activity and My Tuesday, the update pill, the
+  connection pill and the account row. The page in front is lit; a record lights the page it came
+  from (`originKind`: up its `parent` trail to the first nav tab). Narrow windows (< 900 px,
+  `narrow.ts`) draw it as a drawer behind `NarrowBar`'s menu button.
+- **Stage bar** (`Stage.tsx` `StageBar`): `Space › Page`; a record adds `‹ Back` (its parent tab,
+  else its origin page) and `Space › Origin › Record`; the space goes to its Dashboard. Right: Copy
+  link and the agent pane. Never a title: each page draws its own `PageHeader` under it.
+- **Search** (`Palette.tsx`, ⌘K and ⌘T): Recent records, pages as "Space › Page" (plus Home,
+  Activity, My Tuesday), Omegastar records (`useRecordSearch`), a few commands, then "Other Exowatt
+  apps ↗" (catalog apps with a URL and no page of ours). No address entry, no web search.
+- **Row menu** (`Menus.tsx` `rowMenu`): Copy link, and Close on a Recent row.
+- **Settings** (`settings/`): General (Account, Appearance with the sidebar's style, the opt-in
+  galaxy, its width and how long Recent keeps a record; Keyboard), Advanced (Connections, Passwords,
+  Intelligence, Agents/MCP, Jev) and Omega Star (Updates, About; in a browser, where links open).
+  One-line rows. Old ids still open: `tabs` → Appearance, `links` → About.
 
 Pages are web code (React + TypeScript). Heavy state (a sheet's cells, a model file) lives in
 the page's own storage (`app/src/omega/store.ts`, a keyed blob store: IndexedDB in the page,
@@ -345,9 +377,9 @@ Both show each part line's **InvenTree (warehouse)** group, read-only (`live/inv
   `integration_upstream` shows "InvenTree unavailable" and asks again after a minute. Neither
   blocks the page.
 
-### At a glance (`app/src/pages/glance/`)
+### Home (`app/src/pages/glance/`)
 
-**`exodyne.glance`** is a bookmark in every space. It reads Omegastar live only (`omegastarReady`
+**`exodyne.glance`** is Home, a global row at the top of the sidebar (it opens in the space you're in). It reads Omegastar live only (`omegastarReady`
 in `omega/osRest.ts`); signed out, without a key or offline it shows a sign-in or error state, never
 bundled data. Nothing has a route of its own; it is summed up in the page.
 
@@ -440,24 +472,18 @@ state; `commission.mode` does not apply). It opens on the site of the newest run
 - Tests read a fake Omegastar (`__tests__/fakeOmegastar.ts` over `__tests__/fixtures/`, a devbox
   capture); no app code imports it, so the bundle has no sample data.
 
-## The sidebar's foot: the account row and the Spaces Manager
+## The sidebar's foot: Activity, My Tuesday and the account row
 
-The sidebar's body (`app/src/shell/Sidebar.tsx`), top to bottom: the field (⌘T), **pinned** rows
-(the space's Overview, then whatever the person pinned; the catalog's `pinnedSites` is empty, and its `retiredPinnedSites` makes `session_reconcile` unpin the Slack, Gmail and Calendar tabs older builds seeded), **Bookmarks** (the space's own
-pages, then at least five live sites, seeded from `catalog/spaces.json`; drag to reorder, drop a tab
-to save it, right-click for the menu), the hairline, Copper's **New Tab** (opens the field) and
-**New Easel** rows, then **today's tabs** (trails nest). The foot of the sidebar has two parts. On top, the **account row**
-(`app/src/shell/account/`): the person signed in to **Omegastar** (the app's one identity, see
-"Account" below): a round picture (or initials on the space's colour) carrying Omegastar's sync dot
-(green live, amber offline, grey signed out) and their name, with email and sync state in the
-tooltip, and a menu (name/email/sync, Open Bingo profile, Account settings, Sign out of
-Omegastar). Signed out of Omegastar (the app gate normally prevents it) it shows Omegastar's own
-**Sign in with Google**. The Settings gear sits at the row's far right. In row layout the same
-person and dot are the top bar's account pill, which opens the same menu.
-Below it, the **Spaces Manager** (`.spaces-manager`): the active space's title — just the title,
-wrapping rather than cut short, no lifecycle number and no icon — above the space chips (the chips
-carry the icons). Lifecycle numbers ("01"…"04") are kept in the data (`lifecycle`, for tools) but
-are never drawn: the home rail and hero tile show the space's icon, eyebrows its short name.
+The sidebar's foot (`app/src/shell/Sidebar.tsx`), under the spaces: **Activity** and **My Tuesday**
+(the catalog's `global` rows after Home), the update pill, the connection pill (only when the data
+isn't live), then the **account row** (`app/src/shell/account/`): the person signed in to
+**Omegastar** (the app's one identity, see "Account" below): a round picture (or initials on the
+space's colour) carrying Omegastar's sync dot (green live, amber offline, grey signed out) and their
+name, with email and sync state in the tooltip, and a menu (name/email/sync, Open Bingo profile,
+Account settings, Sign out of Omegastar). Signed out of Omegastar (the app gate normally prevents it)
+it shows Omegastar's own **Sign in with Google**. The Settings gear sits at the row's far right.
+Lifecycle numbers ("01"…"04") are kept in the data (`lifecycle`, for tools and the quiet line
+between Operations and R&D) but are never drawn.
 
 ## Account (Omegastar), and the picture from Bingo
 

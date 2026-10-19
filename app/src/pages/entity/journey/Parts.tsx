@@ -1,10 +1,9 @@
-// Parts that went in: one as-built tree (P3 › black box › sub-assembly › kit) merging the BOM and the
-// lots received, each line with what filled it (a link), when, and by whom. Engineering detail (find
-// numbers, part numbers, units of measure) waits behind a disclosure.
+// The Parts step: one as-built tree (P3 › black box › sub-assembly › kit) merging the BOM and the lots
+// received, each line with what filled it (a link) and when. The BOM table waits behind a disclosure.
 
 import { AlertTriangle, Check, Circle, X } from "lucide-react";
-import { Empty, MoreDetails, personName, Section } from "../../../ui/human";
-import { partsCount, partsTree, partsText, type PartNode } from "./model";
+import { MoreDetails, personName } from "../../../ui/human";
+import { partsCount, partsTree, type PartNode } from "./model";
 import { LotChip, RecordLink } from "./links";
 import type { BomLine, Journey } from "./types";
 import { fullTime, placeName, shortDay } from "./words";
@@ -16,33 +15,41 @@ const STATE: Record<PartNode["state"], { label: string; Icon: typeof Check }> = 
   extra: { label: "Not in the BOM", Icon: AlertTriangle },
 };
 
-export function PartsSection({ j }: { j: Journey }) {
+/** The as-built tree (and the BOM behind a disclosure); null when nothing went in yet. */
+export function PartsBody({ j }: { j: Journey }) {
   const tree = partsTree(j);
   // Built for this unit but not in it yet (a planned unit's lens panels), per BOM part.
   const loose = new Map<string, number>();
   for (const u of j.loose ?? []) loose.set(u.part_id, (loose.get(u.part_id) ?? 0) + 1);
-  const c = partsCount(j.bom);
   // Before the build is done an unfilled line is still to come, not missing.
   const early = j.journey_status === "planned" || j.journey_status === "in_build";
+  if (!tree.length && !j.bom?.length) return null;
   return (
-    <Section id="jr-parts" title="Parts" action={c ? <span className="jr-sum">{partsText(c)}</span> : undefined}>
-      {tree.length ? (
+    <>
+      {tree.length > 0 && (
         <ul className="jr-tree" aria-label="Parts, as built">
           {tree.map((n) => <Node key={n.key} n={n} early={early} loose={loose} />)}
         </ul>
-      ) : (
-        <Empty compact title={c?.expected ? `No parts used yet — 0 of ${c.expected} fitted.` : "No parts recorded yet."} />
       )}
       {j.bom?.length ? <Engineering lines={j.bom} /> : null}
-    </Section>
+    </>
   );
+}
+
+/** The section's header badge: "11 of 11 fitted", "2 missing" once the build is done. */
+export function partsBadge(j: Journey): { text: string; tone: "good" | "warn" | "neutral" } | null {
+  const c = partsCount(j.bom);
+  if (!c) return null;
+  const early = j.journey_status === "planned" || j.journey_status === "in_build";
+  if (c.missing && !early) return { text: `${c.missing} missing`, tone: "warn" };
+  if (!c.expected) return { text: `${c.extra} fitted`, tone: "neutral" };
+  return { text: `${c.filled} of ${c.expected} fitted`, tone: c.missing ? "neutral" : "good" };
 }
 
 function Node({ n, early, loose }: { n: PartNode; early: boolean; loose: ReadonlyMap<string, number> }) {
   const toCome = early && n.state === "missing";
   const built = toCome && n.line?.part_id ? (loose.get(n.line.part_id) ?? 0) : 0;
   const s = toCome ? { label: built ? `${built} built, not fitted yet` : "Not fitted yet", Icon: Circle } : STATE[n.state];
-  const m = n.material;
   const f = n.fill;
   const name = f?.kind === "serial" ? <RecordLink type="serial" id={f.id} title={`${f.code} · open the unit`}>{n.name}</RecordLink> : n.name;
   return (
@@ -53,10 +60,7 @@ function Node({ n, early, loose }: { n: PartNode; early: boolean; loose: Readonl
         {n.state !== "fitted" && <span className="jr-node-state">{s.label}{n.qty ? ` · ${n.qty}` : ""}</span>}
         <span className="h-sr">{n.state === "fitted" ? "Fitted" : ""}</span>
         {f?.kind === "lot" && <LotChip id={f.id} code={f.code} />}
-        <span className="jr-node-meta">
-          {m?.received_at && <span title={fullTime(m.received_at)}>Received {shortDay(m.received_at)}{m.supplier ? ` from ${placeName(m.supplier).replace(/^simulated\s+/i, "")}` : ""}</span>}
-          {f?.at && <span title={fullTime(f.at)}>{m ? "Used" : "Fitted"} {shortDay(f.at)}{f.by ? ` · ${personName(f.by)}` : ""}</span>}
-        </span>
+        <NodeWhen n={n} />
       </div>
       {n.children.length > 0 && (
         <ul className="jr-tree">
@@ -65,6 +69,17 @@ function Node({ n, early, loose }: { n: PartNode; early: boolean; loose: Readonl
       )}
     </li>
   );
+}
+
+/** One date per line (fitted / used, else received); the supplier, the other date and who did it on hover. */
+function NodeWhen({ n }: { n: PartNode }) {
+  const m = n.material;
+  const f = n.fill;
+  const at = f?.at || m?.received_at;
+  if (!at) return null;
+  const from = m?.supplier ? ` from ${placeName(m.supplier).replace(/^simulated\s+/i, "")}` : "";
+  const hover = [m?.received_at ? `Received ${fullTime(m.received_at)}${from}` : "", f?.at ? `${m ? "Used" : "Fitted"} ${fullTime(f.at)}${f.by ? ` by ${personName(f.by)}` : ""}` : ""].filter(Boolean).join(" · ");
+  return <time className="jr-node-meta" dateTime={at} title={hover}>{shortDay(at)}</time>;
 }
 
 function Engineering({ lines }: { lines: readonly BomLine[] }) {

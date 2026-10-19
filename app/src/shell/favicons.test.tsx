@@ -13,7 +13,7 @@ import { Sidebar } from "./Sidebar";
 import { sessionCommands } from "./Palette";
 import { SiteIcon, TabGlyph } from "./Favicon";
 import {
-  __setBundledFaviconsForTest, __setFaviconResolverForTest, bundledFavicon, bundledKey, monogram, prefetchFavicons, requestFavicon, setFavicon, siteKey, sessionSiteUrls,
+  __setBundledFaviconsForTest, __setFaviconResolverForTest, bundledFavicon, monogram, prefetchFavicons, requestFavicon, setFavicon, siteKey, sessionSiteUrls,
 } from "./favicons";
 
 vi.mock("../pages/registry", () => ({ prefetchPage: () => {} }));
@@ -198,62 +198,40 @@ describe("favicons", () => {
     expect(container.querySelector("img.site-icon")!.getAttribute("src")).toBe("/favicons/gate.png");
   });
 
-  it("every space's site urls, the active space's first", () => {
-    const s = initialSession(catalog);
-    const urls = sessionSiteUrls(s);
-    const active = s.spaces.find((x) => x.id === s.activeSpace)!;
-    const first = active.bookmarks.find((b) => b.page.kind === "web")!;
-    expect(urls[0]).toBe(first.page.params!.url);
-    expect(urls.length).toBeGreaterThan(3);
-    expect(urls.every((u) => /^https?:\/\//.test(u))).toBe(true);
-    // Other spaces' bookmarks too (not just the active space's).
-    const other = s.spaces[1].bookmarks.find((b) => b.page.kind === "web")!;
-    expect(urls).toContain(other.page.params!.url);
+  it("the session's open websites (an agent's web pages), the active space's first", () => {
+    let s = initialSession(catalog);
+    expect(sessionSiteUrls(s)).toEqual([]); // nothing seeded: no bookmarks, no pinned sites
+    s = apply(catalog, s, "tab_open", { page: { kind: "web", params: { url: "https://github.com/x" } }, space: "manufacturing" });
+    s = apply(catalog, s, "tab_open", { page: { kind: "web", params: { url: "https://app.slack.com/" } }, space: "procurement" });
+    s = apply(catalog, s, "space_select", { id: "procurement" });
+    expect(sessionSiteUrls(s)).toEqual(["https://app.slack.com/", "https://github.com/x"]);
   });
 });
 
-describe("sidebar site rows", () => {
-  const actions = (): Actions => ({ call: vi.fn(async () => null), palette: vi.fn(), newEasel: vi.fn(), openWeb: vi.fn(), settings: vi.fn() });
+describe("site rows", () => {
+  const actions = (): Actions => ({ call: vi.fn(async () => null), palette: vi.fn(), settings: vi.fn() });
   const show = (session = initialSession(catalog)) =>
-    render(<Sidebar session={session} actions={actions()} onContextMenu={() => {}} onSpaceMenu={() => {}} />).container.querySelector("nav.sidebar")!;
+    render(<Sidebar session={session} actions={actions()} />).container.querySelector("nav.sidebar")!;
 
-  it("never-opened site bookmarks show their bundled favicon (else resolved, else a monogram); our pages keep lucide icons", async () => {
-    const resolver = vi.fn(async (url: string) => (url.includes("cloud-ems") ? PNG : null));
-    __setFaviconResolverForTest(resolver);
+  it("our pages keep their lucide icons; no site icon in a fresh sidebar", () => {
     const nav = show();
-    await waitFor(() => expect(nav.querySelector(".favicon-wait")).toBeNull());
-    const site = [...nav.querySelectorAll(".bookmarks .tab.bm.site")];
-    const embed = [...nav.querySelectorAll(".bookmarks .tab.bm.embed")];
-    expect(site.length).toBeGreaterThan(2);
-    for (const row of site) {
-      expect(row.querySelector("img.site-icon, .monogram.site-icon")).toBeTruthy();
-      expect(row.querySelector("svg")).toBeNull(); // never a lucide glyph
-    }
-    for (const row of embed) {
-      expect(row.querySelector("svg")).toBeTruthy();
-      expect(row.querySelector(".site-icon")).toBeNull();
-    }
-    const src = (host: string) => site.find((r) => r.getAttribute("title")!.includes(host))!.querySelector("img.site-icon")!.getAttribute("src");
-    expect(src("monday.com")).toBe("/favicons/exowatt2023.monday.com.png");
-    expect(src("zip.com")).toBe("/favicons/exowatt.zip.com.svg");
-    expect(src("lightspeed.exowatt.com")).toBe("/favicons/lightspeed.exowatt.com.png");
-    // Bundled sites are never asked of Rust; the rest still are.
-    expect(resolver.mock.calls.map(([u]) => u).filter((u) => bundledKey(u))).toEqual([]);
+    expect(nav.querySelector(".site-icon")).toBeNull();
+    for (const row of nav.querySelectorAll(".nav-row, .space-row")) expect(row.querySelector("svg")).toBeTruthy();
   });
 
-  it("a web tab in Today shows its site's icon by its current address", async () => {
+  it("a website an agent opened shows in Recent with its site's icon by its current address", async () => {
     __setFaviconResolverForTest(async () => SVG);
     const s0 = initialSession(catalog);
     const s1 = apply(catalog, s0, "tab_open", { page: { kind: "web", params: { url: "https://news.ycombinator.com/item?id=1" } }, title: "HN" }); // nothing bundled: asks Rust
     const nav = show(s1);
-    await waitFor(() => expect(nav.querySelector(".today img.site-icon")?.getAttribute("src")).toBe(SVG));
+    await waitFor(() => expect(nav.querySelector(".recent img.site-icon")?.getAttribute("src")).toBe(SVG));
   });
 
-  it("the palette's web tab rows carry their address for the site icon", () => {
+  it("search rows for an open website carry its address for the site icon; pages don't", () => {
     const s0 = initialSession(catalog);
     const s = apply(catalog, s0, "tab_open", { page: { kind: "web", params: { url: "https://github.com/Exowatt-ExoDyne" } }, title: "GitHub" });
     const cmds = sessionCommands(s, vi.fn());
-    const gh = cmds.find((c) => c.group === "Tabs" && c.title === "GitHub")!;
+    const gh = cmds.find((c) => c.group === "Recent" && c.title === "GitHub")!;
     expect(siteKey(gh.site)).toBe("https://github.com");
     expect(cmds.find((c) => c.group === "Pages")!.site).toBeUndefined();
   });
@@ -263,7 +241,7 @@ describe("sidebar site rows", () => {
     // Every rule that dims or tints a row icon excludes site icons.
     for (const m of sidebar.matchAll(/([^{}]*\.ti[^{}]*)\{([^}]*)\}/g)) {
       const [, sel, body] = m;
-      if (!/opacity:\s*0\.|color:/.test(body) || sel.includes("space-row") || sel.includes("space-chip")) continue;
+      if (!/opacity:\s*0\.|color:/.test(body) || sel.includes("space-row")) continue;
       expect(sel, sel.trim()).toMatch(/:not\(\.site-icon\)/);
     }
     expect(sidebar).toMatch(/\.tab \.ti\.site-icon \{ opacity: 1; \}/);

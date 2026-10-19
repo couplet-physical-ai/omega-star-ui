@@ -46,8 +46,11 @@ describe("site vehicles and survey evidence", () => {
     const video = await screen.findByLabelText("Survey recording: DEXI-5 drone camera");
     expect(screen.getByText("Recording")).toBeTruthy();
     expect(screen.getByLabelText("Recorded vehicle state").textContent).toMatch(/^Not playing/);
-    expect(screen.getByText(/Recorded run: In use 0:00–1:52, then available\./)).toBeTruthy();
-    expect(screen.getByText(/doesn't move any vehicle/)).toBeTruthy();
+    // The run's story and "playback only" sit behind one tip, not as sentences under the player.
+    expect(screen.queryByText(/Recorded run:/)).toBeNull();
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "About this run" }), { pointerType: "mouse" });
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Recorded run: In use 0:00–1:52, then available. Playback only: this doesn't move any vehicle.");
+    fireEvent.pointerLeave(screen.getByRole("button", { name: "About this run" }), { pointerType: "mouse" });
     expect(screen.getByText(/^Captured Oct 1[56], /)).toBeTruthy();
     expect(screen.getAllByText(/SURVEY-SIM3/).every((el) => el.closest("details:not([open])"))).toBe(true);
     expect(loadSurveyFile).not.toHaveBeenCalled();

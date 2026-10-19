@@ -28,7 +28,7 @@ function PersonSections({ row }: { row: Person }) {
       <RunsFor person={row} agents={agents} tally={tally} />
       <RecentWork person={row} agentIds={ids} />
       {quals.length > 0 && (
-        <Section title="Qualifications" count={quals.length}>
+        <Section title="Qualifications" id="qualifications" count={quals.length}>
           <RefTable rows={quals} cols={qualCols} empty="" caption="Qualifications" />
         </Section>
       )}
@@ -69,8 +69,10 @@ export const module: TypeModule<Person> = {
   keyFields: ["email", "department"],
   hiddenFields: ["name", "source", "active", "bingo_id", "synced_at"],
   facts: personFacts,
-  nextStep: (p) =>
-    owned(p).length
-      ? { label: "Everything they and their agents changed is in ChangeWatch.", page: peopleChangeWatch(p.name || p.email), action: "Open in ChangeWatch" }
-      : null,
+  now: (p) => ({
+    text: isTestAccount(p) ? "A test account, not a person" : p.department || "No department listed",
+    badge: p.active ? null : { label: "Left", tone: "neutral", tip: "No longer in the company directory" },
+  }),
+  tip: "A person at Exowatt, from the company directory, and the agents and simulations that act for them.",
+  nextStep: (p) => ({ label: "", more: [{ label: "Open in Activity", page: peopleChangeWatch(p.name || p.email) }] }),
 };

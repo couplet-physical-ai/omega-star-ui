@@ -4,7 +4,9 @@
 import { mirror, type Station, type WorkOrder } from "../../../omega/data";
 import { explainCode } from "../../../ui/human";
 import { SerialChip } from "../serial/SerialChip";
-import { WorkOrderMeasurements, WorkOrderSteps } from "../serial/WorkOrderBody";
+import { NowLine } from "../frame/Now";
+import { isStuck, workOrderLife } from "../records/life";
+import { stepSummary, useWorkOrderSteps, WorkOrderMeasurements, WorkOrderSteps } from "../serial/WorkOrderBody";
 import { between, moment } from "../serial/words";
 import { relabel } from "../serial/state";
 import type { TypeModule } from "./types";
@@ -31,6 +33,30 @@ export function workOrderLede(r: WorkOrder): string {
   return `Not started${where}.`;
 }
 
+/** "6 steps done · 2 h so far" / "9 steps · took 13 min" / "Not started at the inbound station". */
+export function workOrderNowText(r: WorkOrder, sum: { passed: number; failed: number; total: number }, now = Date.now()): string {
+  const steps = sum.total ? `${sum.passed} of ${sum.total} steps passed` : "";
+  if (r.status === "in_progress") {
+    const so = r.started_at ? between(r.started_at, new Date(now).toISOString()) : "";
+    return [steps || "Being built", so && `${so} so far`].filter(Boolean).join(" · ");
+  }
+  if (r.status === "complete") {
+    const took = between(r.started_at, r.completed_at);
+    return [steps || "Built", took && `took ${took}`].filter(Boolean).join(" · ");
+  }
+  if (r.status === "cancelled") return "Cancelled before it finished";
+  const at = stationOf(r.station_id);
+  return `Not started${at ? ` at the ${lower(at)}` : ""}`;
+}
+
+function WorkOrderNow({ row }: { row: WorkOrder }) {
+  const { steps } = useWorkOrderSteps(row);
+  const sum = stepSummary(steps);
+  const at = row.status === "complete" ? row.completed_at : row.status === "in_progress" ? row.started_at : null;
+  const badge = sum.failed ? { label: `${sum.failed} failed`, tone: "bad" as const } : isStuck(row) ? { label: "Stuck", tone: "warn" as const, tip: "In build for over a day" } : null;
+  return <NowLine text={workOrderNowText(row, sum)} at={at} badge={badge} tip={workOrderLede(row)} />;
+}
+
 function Sections({ row }: { row: WorkOrder }) {
   return (
     <>
@@ -42,6 +68,9 @@ function Sections({ row }: { row: WorkOrder }) {
 
 export const module: TypeModule<WorkOrder> = {
   Sections,
+  life: (r) => workOrderLife(r),
+  Now: WorkOrderNow,
+  tip: "A work order is the job of building one unit, step by step at the factory's stations.",
   // Its steps are the body; the side card keeps the order's own changes.
   activity: "own",
   lede: workOrderLede,

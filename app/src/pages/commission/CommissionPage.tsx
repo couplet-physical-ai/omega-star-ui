@@ -1,17 +1,19 @@
-// Deployment › Commission: scan a P3's label and watch it go from "label read" to "online" in one
-// card (./RunView.tsx over ./flow.ts and ./words.ts). The run lives in ./live.ts so agents
+// Deployment › Commission: scan a P3's label and watch it go Scan → Find slot → Add to site → Online (the
+// Lifetime stepper over ./flow.ts via ./words.ts runStages). The run lives in ./live.ts so agents
 // (./tools.ts) and people share it; Recent scans come from Omegastar, so every device sees them.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, BookOpen, Camera, Check, ExternalLink, QrCode, ScanQrCode, Settings2, Tablet, X } from "lucide-react";
+import { AlertTriangle, BookOpen, Camera, Check, MoreHorizontal, QrCode, ScanQrCode, Settings2, Tablet, X } from "lucide-react";
 import { isDesktop } from "../../omega";
 import { asConnectError } from "../../omega/connect";
 import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
 import { onlineAt, useFleet } from "../../omega/fleet";
 import { hasOmegastarKey } from "../../omega/settings";
 import { useSettings } from "../../shell/agent/store";
+import { openOutside } from "../../shell/external";
 import { copyViewLink, linkFor, shareServer } from "../../shell/share";
-import { Empty, LivePill, MoreDetails, Problem, SimBadge, Status, When, type Tone } from "../../ui/human";
+import { Badge, ErrorLine, FlowPage, GroupedList, Lifetime, PageHeader, Panel, Sim, type GroupDef, type ListRow } from "../../ui/flow";
+import { LivePill, MenuButton, statusWord, When } from "../../ui/human";
 import type { PageProps } from "../types";
 import { CameraPanel } from "./CameraPanel";
 import { nextStep, outcome, type StepId } from "./flow";
@@ -19,10 +21,10 @@ import { CommissionGuide } from "./Guide";
 import { clear, rerunFrom, resume, start, useCommission } from "./live";
 import { parseP3Qr } from "./p3Qr";
 import { PairCard } from "./Pair";
-import { ActivityList, RunCard, RunDetails, usePersonName, WEB_APP } from "./RunView";
-import { liveGaps, liveTransport, viaRelay } from "./runtime";
+import { ActivityList, RunCard, RunDetails, usePersonName, useRunOperating, WEB_APP } from "./RunView";
+import { devReads, liveGaps, liveTransport, viaRelay } from "./runtime";
 import { loadAllProvisionings, loadSites, recentScans, type RecentScan } from "./sitesData";
-import { builtOn, isSimUnit, outcomeWords, siteName, slotName, unitName } from "./words";
+import { builtOn, isSimUnit, outcomeWords, runStages, siteName, slotName, unitName } from "./words";
 import "./commission.css";
 
 const openSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "connections" } }));
@@ -69,18 +71,15 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
   const stepMode = tab.page.params?.step === "1";
   const { doc, busy } = useCommission(tab.id);
   const run = doc.current;
+  const operating = useRunOperating(run);
   const [qr, setQr] = useState(() => tab.page.params?.qr ?? "");
   const [camera, setCamera] = useState(() => tab.page.params?.camera === "1");
   const [guide, setGuide] = useState(() => tab.page.params?.guide === "1");
   const input = useRef<HTMLInputElement>(null);
   const conn = `${settings?.omegastar.url ?? ""}|${hasOmegastarKey(settings)}`;
-  const recent = useRecentScans(canRun, visible, conn, busy);
-
-  // Keep the code's tail (the unit number) in view on a narrow field (#48).
-  useEffect(() => {
-    const el = input.current;
-    if (el && qr) requestAnimationFrame(() => (el.scrollLeft = el.scrollWidth));
-  }, [qr]);
+  // Reads work wherever Omegastar answers (the dev server's proxy too), even where scanning can't.
+  const reads = canRun || devReads();
+  const recent = useRecentScans(reads, visible, conn, busy);
 
   // Opened with a code (Sites › Commission): put it in the field (it never runs by itself).
   const paramQr = tab.page.params?.qr;
@@ -104,10 +103,10 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
     if (!runQr) return;
     setQr((cur) => cur || runQr);
   }, [runQr]);
-  // A long code shows its end (the unit number), not its start.
+  // A long code shows its end (the unit number), not its start (#48).
   useEffect(() => {
     const el = input.current;
-    if (el && document.activeElement !== el) el.scrollLeft = el.scrollWidth;
+    if (el && qr && document.activeElement !== el) requestAnimationFrame(() => (el.scrollLeft = el.scrollWidth));
   }, [qr]);
 
   const parsed = useMemo(() => (qr.trim() ? parseP3Qr(qr) : null), [qr]);
@@ -150,172 +149,165 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
 
   const unit = parsed?.ok ? unitName(parsed.serial) : "";
   const pairCard = pairing ? <PairCard url={pairing} onCopy={() => void copyViewLink(PAIR_TAB)} onClose={canRun ? () => setPair(false) : undefined} /> : null;
+  const stages = runStages(run, { operating });
 
-  return (
-    <div className="page cm">
-      <div className="toolbar">
-        <ScanQrCode size={16} className="cm-ico" />
-        <span className="title">Commission</span>
-        <div className="spacer" />
-        {pairing && canRun && (
-          <button className={`btn ghost cm-tb cm-pair-btn${pair ? " on" : ""}`} aria-pressed={pair} onClick={() => setPair((v) => !v)} aria-label="Open on iPad">
-            <Tablet /> <span className="cm-tb-text">Open on iPad</span>
+  const header = (
+    <PageHeader
+      title="Commission"
+      icon={<ScanQrCode size={18} aria-hidden />}
+      // Can't commission here: the one blocked line below says so (a header badge would repeat it).
+      badges={reads ? <LivePill at={recent.at} loading={recent.loading} error={recent.error} onRefresh={recent.reload} /> : null}
+      actions={
+        <>
+          {pairing && canRun && !touch && (
+            <button type="button" className={`btn${pair ? " on" : ""}`} aria-pressed={pair} onClick={() => setPair((v) => !v)}>
+              <Tablet /> Open on iPad
+            </button>
+          )}
+          <button type="button" className="btn" onClick={() => setGuide(true)}>
+            <BookOpen /> Guide
           </button>
-        )}
-        {canRun ? <LivePill at={recent.at} loading={recent.loading} error={recent.error} onRefresh={recent.reload} /> : <span className="pill warn">Can't commission here</span>}
-        <button className="btn ghost cm-tb" onClick={() => setGuide(true)} aria-label="Open the guide">
-          <BookOpen /> <span className="cm-tb-text">Guide</span>
-        </button>
-        {isDesktop && (
-          <button className="btn ghost icon" onClick={openSettings} aria-label="Connection settings" title="Settings › Connections">
-            <Settings2 />
+        </>
+      }
+      tip="Scan a P3's label to put it on its site and bring it online. Scanning again is always safe."
+    />
+  );
+
+  const scanCard = (
+    <section className="card cm-scan" aria-label="Scan a label">
+      <form
+        className="cm-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          // A scanner types the code and Enter: the same code again continues or restarts it.
+          if (canRun && parsed?.ok && !busy) void go();
+        }}
+      >
+        <div className="cm-form-row">
+          <button type="button" className={`btn primary cm-cam-btn${camera ? " on" : ""}`} aria-pressed={camera} disabled={!canRun} onClick={() => setCamera((c) => !c)}>
+            <Camera /> {camera ? "Close camera" : "Scan with camera"}
           </button>
-        )}
-      </div>
-
-      <div className="cm-scroll">
-        <div className="page-pad cm-pad">
-          <div className="cm-layout">
-            <div className="cm-col">
-              <header className="cm-head">
-                <h1>Commission a P3</h1>
-                <p className="sub">Scan the unit's label to register it at its site and bring it online.</p>
-              </header>
-
-              {!canRun && (
-                <section className="card cm-blocked" aria-label="Can't commission here">
-                  <AlertTriangle size={18} aria-hidden className="cm-blocked-icon" />
-                  <div className="cm-blocked-text">
-                    {web ? (
-                      <>
-                        <h2>This browser can't commission</h2>
-                        <p>
-                          Open Omega Star at omegastar.exowatt.com/app, or use the desktop app.
-                          {!touch && <span className="cm-pair-hint"> An iPad works too: point its camera at the code below.</span>}
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <h2>Set up the connection to commission</h2>
-                        <p>Add the {gaps.slice(0, 3).join(", ")} in Settings.</p>
-                      </>
-                    )}
-                    <div className="cm-blocked-acts">
-                      {web ? (
-                        <a className="btn primary" href={WEB_APP} target="_blank" rel="noreferrer">
-                          <ExternalLink /> Open the web app
-                        </a>
-                      ) : (
-                        <button type="button" className="btn primary" onClick={openSettings}>
-                          <Settings2 /> Open settings
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </section>
-              )}
-              {/* Not on a phone or tablet: it is the device the code would open (R3 P2 6). */}
-              {(pair || (!canRun && web && !touch)) && pairCard}
-
-              <section className="card cm-scan" aria-label="Scan a label">
-                <form
-                  className="cm-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    // A scanner types the code and Enter: the same code again continues or restarts it.
-                    if (canRun && parsed?.ok && !busy) void go();
-                  }}
-                >
-                  <div className="cm-form-row">
-                    <label className="cm-qr" data-state={parsed ? (parsed.ok ? "ok" : "bad") : "empty"}>
-                      <QrCode size={20} aria-hidden />
-                      <input
-                        ref={input}
-                        autoFocus={canRun}
-                        disabled={!canRun}
-                        spellCheck={false}
-                        autoComplete="off"
-                        autoCapitalize="off"
-                        aria-label="P3 label code"
-                        aria-describedby="cm-parse"
-                        aria-invalid={parsed?.ok === false}
-                        placeholder="Scan or paste the label code"
-                        value={qr}
-                        onChange={(e) => setQr(e.target.value)}
-                        onFocus={(e) => e.currentTarget.select()}
-                        onBlur={(e) => (e.currentTarget.scrollLeft = e.currentTarget.scrollWidth)}
-                      />
-                      {qr && canRun && (
-                        <button type="button" className="btn ghost icon cm-clear" aria-label="Clear the code" onClick={() => (setQr(""), input.current?.focus())}>
-                          <X />
-                        </button>
-                      )}
-                    </label>
-                    <button type="button" className={`btn cm-cam-btn${camera ? " on" : ""}`} aria-pressed={camera} disabled={!canRun} onClick={() => setCamera((c) => !c)}>
-                      <Camera /> Camera
-                    </button>
-                  </div>
-                  <div className="cm-parse-row">
-                    <div id="cm-parse" className="cm-parse" aria-live="polite">
-                      {!parsed ? (
-                        <span className="muted">Point a scanner at the label, use the camera, or paste the code.</span>
-                      ) : parsed.ok ? (
-                        <span className="cm-parse-ok" title={`Serial ${parsed.serial} · hardware ${parsed.hw}`}>
-                          <Check size={15} aria-hidden />
-                          <b>{unit}</b>
-                          <span className="muted">· built {builtOn(parsed.manufacturedOn)}</span>
-                          {isSimUnit(parsed.serial) && <SimBadge compact />}
-                        </span>
-                      ) : (
-                        <span className="cm-parse-bad" title={parsed.error}>
-                          <AlertTriangle size={14} aria-hidden /> This code is incomplete or isn't a P3 label. Type the code printed under the QR.
-                        </span>
-                      )}
-                    </div>
-                    {showGo && (
-                      <button type="submit" className="btn primary cm-go" disabled={busy}>
-                        Commission {unit}
-                      </button>
-                    )}
-                  </div>
-                </form>
-                {camera && canRun && <CameraPanel onCode={onCode} onClose={() => setCamera(false)} />}
-                {!run && canRun && (
-                  <MoreDetails label="Options" className="cm-options">
-                    <label className="cm-check">
-                      <input type="checkbox" checked={stepMode} onChange={(e) => setParams({ step: e.target.checked ? "1" : "" })} /> Pause after each step
-                    </label>
-                  </MoreDetails>
-                )}
-              </section>
-
-              {run && (
-                <>
-                  <RunCard
-                    run={run}
-                    busy={busy}
-                    web={web}
-                    onContinue={onContinue}
-                    onRerunFrom={onRerunFrom}
-                    onScanNext={onScanNext}
-                    onOpen={(page) => open(page)}
-                    onSignIn={() => location.reload()}
-                    onSettings={openSettings}
-                  />
-                  <ActivityList run={run} web={web} />
-                  <RunDetails run={run} busy={busy} stepMode={stepMode} onStepMode={(on) => setParams({ step: on ? "1" : "" })} onRerunFrom={onRerunFrom} />
-                </>
-              )}
+          <label className="cm-qr" data-state={parsed ? (parsed.ok ? "ok" : "bad") : "empty"}>
+            <QrCode size={20} aria-hidden />
+            <input
+              ref={input}
+              autoFocus={canRun}
+              disabled={!canRun}
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="off"
+              aria-label="P3 label code"
+              aria-describedby="cm-parse"
+              aria-invalid={parsed?.ok === false}
+              placeholder="…or scan / paste the label code"
+              value={qr}
+              onChange={(e) => setQr(e.target.value)}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => (e.currentTarget.scrollLeft = e.currentTarget.scrollWidth)}
+            />
+            {qr && canRun && (
+              <button type="button" className="btn ghost icon cm-clear" aria-label="Clear the code" onClick={() => (setQr(""), input.current?.focus())}>
+                <X />
+              </button>
+            )}
+          </label>
+        </div>
+        {/* The run card already names the unit its code belongs to. */}
+        {((parsed && !(sameAsRun && parsed.ok)) || showGo) && (
+          <div className="cm-parse-row">
+            <div id="cm-parse" className="cm-parse" aria-live="polite">
+              {parsed?.ok ? (
+                <span className="cm-parse-ok" title={`Serial ${parsed.serial} · hardware ${parsed.hw}`}>
+                  <Check size={15} aria-hidden />
+                  <b>{unit}</b>
+                  <span className="muted">· built {builtOn(parsed.manufacturedOn)}</span>
+                  {isSimUnit(parsed.serial) && <Sim compact />}
+                </span>
+              ) : parsed ? (
+                <span className="cm-parse-bad" title={parsed.error}>
+                  <AlertTriangle size={14} aria-hidden /> Not a P3 label. Type the code printed under the QR.
+                </span>
+              ) : null}
             </div>
-
-            {canRun && (
-              <aside className="cm-side">
-                <RecentScans recent={recent} history={doc.history} onPick={(code) => (setQr(code), input.current?.focus())} onSites={() => open({ kind: "deploy.sites" })} />
-              </aside>
+            {showGo && (
+              <button type="submit" className="btn primary cm-go" disabled={busy}>
+                Commission {unit}
+              </button>
             )}
           </div>
-        </div>
-      </div>
+        )}
+      </form>
+      {camera && canRun && <CameraPanel onCode={onCode} onClose={() => setCamera(false)} />}
+    </section>
+  );
+
+  const blocked = !canRun && (
+    <div className="f-error cm-blocked" role="alert" title={web ? "Scanning needs the Omega Star web app, an iPad or the desktop app." : undefined}>
+      <AlertTriangle size={14} aria-hidden className="f-error-icon" />
+      <span className="f-error-text">{web ? "Can't commission here" : `Add the ${gaps.slice(0, 3).join(", ")} to commission`}</span>
+      {web ? (
+        <button type="button" className="btn primary" onClick={() => openOutside(WEB_APP)}>
+          Open the web app ↗
+        </button>
+      ) : (
+        <button type="button" className="btn primary" onClick={openSettings}>
+          <Settings2 /> Open settings
+        </button>
+      )}
+    </div>
+  );
+
+  const main = (
+    <>
+      {/* Where nothing can scan, the steps and the scan field would only read as broken. */}
+      {(canRun || run) && <Lifetime stages={stages} label={run ? `Commissioning ${unitName(run.serial)}` : "Commissioning steps"} className="cm-life" />}
+      {blocked}
+      {/* Not on a phone or tablet: it is the device the code would open (R3 P2 6). */}
+      {(pair || (!canRun && web && !touch && !run)) && pairCard}
+      {canRun && scanCard}
+      {run && (
+        <>
+          <RunCard
+            run={run}
+            busy={busy}
+            web={web}
+            onContinue={onContinue}
+            onRerunFrom={onRerunFrom}
+            onScanNext={onScanNext}
+            onOpen={(page) => open(page)}
+            onSignIn={() => location.reload()}
+            onSettings={openSettings}
+          />
+          <ActivityList run={run} web={web} />
+          <RunDetails run={run} busy={busy} stepMode={stepMode} onStepMode={(on) => setParams({ step: on ? "1" : "" })} onRerunFrom={onRerunFrom} />
+        </>
+      )}
+    </>
+  );
+
+  // A scan row puts its code in the field; where nothing can scan, it opens the unit instead.
+  const pick = (code: string, serial: string) => {
+    if (canRun) return void (setQr(code), input.current?.focus());
+    if (serial && serial !== "—") open({ kind: "deploy.unit", params: { serial } });
+  };
+  const side = reads ? (
+    <RecentScans
+      recent={recent}
+      history={doc.history}
+      stepMode={stepMode}
+      onStepMode={run || !canRun ? undefined : (on) => setParams({ step: on ? "1" : "" })}
+      onPick={pick}
+      onSites={() => open({ kind: "deploy.sites" })}
+    />
+  ) : undefined;
+
+  return (
+    <div className="cm-root">
+      <FlowPage className="cm">
+        {header}
+        {main}
+        {side}
+      </FlowPage>
       {guide && (
         <CommissionGuide
           relay={relay || !isDesktop}
@@ -334,78 +326,107 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
 
 type Hist = ReturnType<typeof useCommission>["doc"]["history"][number];
 const DAY = 86_400_000;
+const LOCAL = "\u0000local";
 
-function RecentScans({ recent, history, onPick, onSites }: { recent: ReturnType<typeof useRecentScans>; history: Hist[]; onPick(qr: string): void; onSites(): void }) {
+interface RecentProps {
+  recent: ReturnType<typeof useRecentScans>;
+  history: Hist[];
+  stepMode: boolean;
+  /** Absent while a run is on screen (its More details has the same switch). */
+  onStepMode?(on: boolean): void;
+  onPick(qr: string, serial: string): void;
+  onSites(): void;
+}
+
+/** Recent scans by site: unit · status · when. A row puts the unit's code in the scan field. */
+export function recentGroups(
+  items: readonly RecentScan[],
+  local: readonly Hist[],
+  isOnline: (r: RecentScan) => boolean,
+  onPick: (qr: string, serial: string) => void,
+  who: (email: string | null | undefined) => string,
+): GroupDef[] {
+  const bySite = new Map<string, { label: string; rows: ListRow[]; failed: number; newest: string }>();
+  for (const it of items) {
+    const { row, site, slot } = it;
+    const key = site?.id ?? row.siteId ?? "?";
+    const g = bySite.get(key) ?? { label: site ? siteName(site.name, site.code) : "No site", rows: [], failed: 0, newest: "" };
+    const online = isOnline(it);
+    const w = statusWord("provisioning", row.status);
+    if (row.status === "failed") g.failed += 1;
+    g.newest = g.newest || (row.lastScan?.at ?? "");
+    g.rows.push({
+      key: row.id,
+      title: unitName(row.serial),
+      sim: isSimUnit(row.serial, row.scenario),
+      badge: online ? <Badge tone="good" plain>Online</Badge> : <Badge tone={row.status === "failed" ? "bad" : row.status === "enrolled" ? "info" : "neutral"} plain>{w.label}</Badge>,
+      fact: <When ts={row.lastScan?.at} sim={!!row.scenario} />,
+      hint: [slotName(slot), row.serial, row.lastScan?.operator ? `scanned by ${who(row.lastScan.operator)}` : ""].filter(Boolean).join(" · "),
+      onOpen: row.qr ? () => onPick(row.qr!, row.serial) : undefined,
+    });
+    bySite.set(key, g);
+  }
+  const groups: GroupDef[] = [...bySite.entries()].map(([key, g], i) => ({
+    key,
+    label: g.label,
+    rows: g.rows,
+    mix: g.failed ? [{ label: "failed", count: g.failed, tone: "bad" as const }] : undefined,
+    attention: g.failed > 0,
+    // The site with the newest scan opens: it is where the person is working.
+    open: i === 0,
+  }));
+  if (local.length)
+    groups.push({
+      key: LOCAL,
+      label: "On this device only",
+      attention: true,
+      rows: local.map((h) => {
+        const w = outcomeWords(h);
+        return {
+          key: h.id,
+          title: h.serial ? unitName(h.serial) : "Unknown label",
+          badge: <Badge tone={w.tone === "ok" ? "good" : w.tone === "bad" || w.tone === "warn" || w.tone === "info" ? w.tone : "neutral"} plain>{w.label}</Badge>,
+          fact: <When ts={h.startedAt} />,
+          hint: "Never reached Omega Star: not a P3 label, or not planned at any site",
+          onOpen: () => onPick(h.qr, h.serial ?? ""),
+        };
+      }),
+    });
+  return groups;
+}
+
+function RecentScans({ recent, history, stepMode, onStepMode, onPick, onSites }: RecentProps) {
   const fleet = useFleet();
   const personOf = usePersonName();
   // Runs on this tab that never reached Omegastar (not a label, not planned) show only here.
   const local = history.filter((h) => h.outcome === "failed" && (h.failedStep === "parse" || h.failedStep === "resolve") && Date.now() - Date.parse(h.startedAt) < DAY).slice(0, 3);
   const items = recent.items;
+  // A scan reads Online when it is the unit's live enrollment and the fleet counts the unit online there.
+  const isOnline = ({ row }: RecentScan) => row.status === "enrolled" && !!row.serialId && onlineAt(fleet.bySerial.get(row.serialId), row.siteId);
+  const groups = useMemo(() => recentGroups(items ?? [], local, isOnline, onPick, personOf), [items, local.length, fleet, onPick, personOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = (items?.length ?? 0) + local.length;
+  const more = [
+    { key: "sites", label: "All sites", onSelect: onSites },
+    ...(onStepMode ? [{ key: "step", label: "Pause after each step", checked: stepMode, onSelect: () => onStepMode(!stepMode), separator: true }] : []),
+  ];
   return (
-    <section className="card cm-recent" aria-labelledby="cm-recent-h">
-      <div className="cm-recent-head">
-        <h3 id="cm-recent-h" className="cm-h3">
-          Recent scans
-        </h3>
-        <span className="muted">{recent.today || !items?.length ? "everyone · last 24 h" : "everyone · none today, the latest"}</span>
-        <button type="button" className="cm-link" onClick={onSites}>
-          All sites
-        </button>
-      </div>
+    <Panel
+      title={recent.today || !items?.length ? "Recent scans" : "Latest scans"}
+      count={items ? total : null}
+      className="cm-recent"
+      action={<MenuButton label="Recent scans options" button={<MoreHorizontal size={16} aria-hidden />} buttonClass="btn ghost icon" align="end" items={more} />}
+    >
       {recent.error && !items ? (
-        <Problem error={recent.error} what="the recent scans" onRetry={recent.reload} />
+        <ErrorLine error={recent.error} what="the recent scans" onRetry={recent.reload} />
       ) : items === null ? (
         <ul className="cm-recent-list" aria-busy="true">
           {[0, 1, 2].map((i) => (
             <li key={i} className="cm-skel" aria-hidden />
           ))}
         </ul>
-      ) : items.length === 0 && local.length === 0 ? (
-        <Empty compact title="No scans yet">
-          Units to commission are listed on Sites.
-        </Empty>
       ) : (
-        <ul className="cm-recent-list">
-          {items.map(({ row, site, slot }) => {
-            // A scan reads Online when it is the unit's live enrollment and the fleet counts the unit online there.
-            const online = row.status === "enrolled" && !!row.serialId && onlineAt(fleet.bySerial.get(row.serialId), row.siteId);
-            const where = [slotName(slot), site ? siteName(site.name, site.code) : null].filter(Boolean).join(" · ");
-            return (
-              <li key={row.id}>
-                <button type="button" onClick={() => row.qr && onPick(row.qr)} disabled={!row.qr} title={row.qr ? "Put this unit's code in the scan field" : undefined}>
-                  <span className="cm-recent-name">
-                    <b>{unitName(row.serial)}</b>
-                    {isSimUnit(row.serial, row.scenario) && <SimBadge compact scenario={row.scenario} />}
-                  </span>
-                  {online ? <Status label="Online" tone="ok" value="online" /> : <Status entity="provisioning" value={row.status} />}
-                  <span className="cm-recent-where muted">{where}</span>
-                  <span className="cm-recent-when muted">
-                    <When ts={row.lastScan?.at} sim={!!row.scenario} />
-                    {row.lastScan?.operator ? ` · ${personOf(row.lastScan.operator)}` : ""}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-          {local.map((h) => {
-            const w = outcomeWords(h);
-            return (
-              <li key={h.id}>
-                <button type="button" onClick={() => onPick(h.qr)}>
-                  <span className="cm-recent-name">
-                    <b>{h.serial ? unitName(h.serial) : "Unknown label"}</b>
-                  </span>
-                  <Status label={w.label} tone={w.tone as Tone} value={h.outcome} />
-                  <span className="cm-recent-where muted">Only on this tab</span>
-                  <span className="cm-recent-when muted">
-                    <When ts={h.startedAt} />
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <GroupedList groups={groups} label="Recent scans by site" empty="No scans yet" />
       )}
-    </section>
+    </Panel>
   );
 }

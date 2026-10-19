@@ -1,17 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import type { Bookmark, Session, Space, SpaceColor, Tab } from "../omega";
-import { newId } from "../omega/ops";
-import { Palette, sessionCommands, type Command } from "./Palette";
-import { bookmarkMenu, Menu, RenameDialog, SpaceDialog, spaceMenu, spacesMenu, tabMenu, type MenuEntry } from "./Menus";
+import type { Session, Tab } from "../omega";
+import { Palette, sessionCommands, tabKind, type Command } from "./Palette";
+import { Menu, rowMenu, type MenuEntry } from "./Menus";
 import { useArchiveSweep } from "./archive";
 import { usePrefetchFavicons } from "./favicons";
 import { Sidebar } from "./Sidebar";
 import { Stage } from "./Stage";
-import { TopBar } from "./TopBar";
 import { PanelLeft } from "lucide-react";
 import { activeSpace, isMac, orderedTabs, useSession } from "./session";
 import { keys as shortcut } from "../ui/human";
-import { tabTitleFor, untitledCanvas, useTabTitle } from "./tabTitle";
+import { tabTitleFor, useTabTitle } from "./tabTitle";
+import { TabGlyph } from "./Favicon";
+import { openNav, spaceNav } from "./nav";
 import { rememberCode } from "./recordCodes";
 import { useRecent } from "../pages/entity/recent";
 import { useNarrow } from "./narrow";
@@ -59,11 +59,7 @@ function LearnRecordCodes() {
   return null;
 }
 
-type Dialog =
-  | { kind: "space"; space: Space }
-  | { kind: "rename"; tab: Tab }
-  | { kind: "settings"; section?: string }
-  | null;
+type Dialog = { kind: "settings"; section?: string } | null;
 
 export function App() {
   const { session, call, error, clearError } = useSession();
@@ -72,7 +68,7 @@ export function App() {
   const narrow = useNarrow();
   const [drawer, setDrawer] = useState(false); // narrow windows: the sidebar as a drawer over the page
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [mru, setMru] = useState<string[]>([]); // tabs most recently active, for ⌘\ split
+  const [mru, setMru] = useState<string[]>([]); // pages most recently in front, for ⌘\ split
   const [panel, setPanel] = useState<string | null>(null);
   const ext = useExtensions();
   const ctx: ShellContext | null = useMemo(() => (session ? { session, panel, setPanel } : null), [session, panel]);
@@ -80,7 +76,7 @@ export function App() {
   useArchiveSweep(session, call); // Copper's Today archive: at launch, every half hour, on space switch
   usePrefetchFavicons(session); // every space's sites' icons, at idle after launch
 
-  // An Omega Star link typed into ⌘T or opened by a page as a site opens as its own tab instead.
+  // An Omega Star link a page opens as a site opens as our own page instead.
   const liveSession = useRef(session);
   liveSession.current = session;
   const linkCall = useMemo(() => withOurLinks(call, () => liveSession.current), [call]);
@@ -88,12 +84,9 @@ export function App() {
     () => ({
       call: linkCall,
       palette: setPalette,
-      // Copper's New Easel: a fresh canvas document of its own (params.doc), under the line.
-      newEasel: () => void call("tab_open", { page: { kind: "canvas", params: { doc: newId("c") } }, title: untitledCanvas(liveSession.current) }),
-      openWeb: (url: string) => void linkCall("tab_open", { page: { kind: "web", params: { url } } }),
       settings: () => setDialog({ kind: "settings" }),
     }),
-    [call, linkCall],
+    [linkCall],
   );
 
   const sp = session ? activeSpace(session) : null;
@@ -173,18 +166,18 @@ export function App() {
     if (sp) document.documentElement.dataset.color = sp.color;
   }, [sp?.color]);
 
-  // Once the shell is up and idle, fetch the code for this space's pinned pages, so the first
-  // switch to each is instant.
-  const pinnedKinds = session && sp ? sp.pinned.map((id) => session.tabsById[id]?.page.kind).join() : "";
+  // Once the shell is up and idle, fetch the code for this space's pages, so the first switch to
+  // each is instant.
+  const navKinds = sp ? spaceNav(sp.id).join() : "";
   useEffect(() => {
-    if (!pinnedKinds) return;
+    if (!navKinds) return;
     const idle = (window as { requestIdleCallback?: (f: () => void, o?: object) => number }).requestIdleCallback;
-    const go = () => pinnedKinds.split(",").forEach((k) => k && prefetchPage(k));
+    const go = () => navKinds.split(",").forEach((k) => k && prefetchPage(k));
     const h = idle ? idle(go, { timeout: 3000 }) : window.setTimeout(go, 1200);
     return () => (idle ? (window as unknown as { cancelIdleCallback(h: number): void }).cancelIdleCallback(h) : clearTimeout(h));
-  }, [pinnedKinds]);
+  }, [navKinds]);
 
-  // The drawer closes once you've picked something (a tab, a space) and when the window widens.
+  // The drawer closes once you've picked something (a page, a space) and when the window widens.
   useEffect(() => setDrawer(false), [sp?.activeTab, sp?.id, narrow]);
   // …and when the palette or a dialog takes over (⌘T from the drawer's field).
   useEffect(() => {
@@ -223,8 +216,6 @@ export function App() {
       else if (mod && !e.shiftKey && k === "k") setPalette("switch");
       else if (mod && e.shiftKey && k === "t") call("tab_reopen", {});
       else if (mod && !e.shiftKey && k === "w") cur && call("tab_close", { id: cur });
-      else if (mod && !e.shiftKey && k === "d") cur && call("tab_pin", { id: cur, pinned: !sp.pinned.includes(cur) });
-      else if (mod && e.shiftKey && k === "s") call("layout_set", { layout: session.layout === "column" ? "row" : "column" });
       else if (mod && !e.shiftKey && k === "s") narrow ? setDrawer((d) => !d) : call("layout_set", { sidebarHidden: !session.sidebarHidden });
       else if (mod && k === ",") setDialog({ kind: "settings" });
       else if (mod && k === "\\") {
@@ -234,17 +225,17 @@ export function App() {
           if (cur && other) call("split_set", { space: sp.id, left: cur, right: other });
         }
       } else if (mod && !e.altKey && /^[1-9]$/.test(e.key)) {
-        const n = Number(e.key);
-        const id = n === 9 ? tabs[tabs.length - 1] : tabs[n - 1];
-        if (id) call("tab_select", { id });
+        // ⌘1 … the space's pages in sidebar order (⌘1 its Dashboard).
+        const kind = spaceNav(sp.id)[Number(e.key) - 1];
+        if (kind) openNav(session, call, kind, sp.id);
       } else if (e.ctrlKey && e.altKey && /^Digit[1-9]$/.test(e.code)) {
         const s = spaces[Number(e.code.slice(5)) - 1];
-        if (s) call("space_select", { id: s.id });
+        if (s) openNav(session, call, "space.home", s.id);
       } else if (e.ctrlKey && e.key === "Tab" && tabs.length) {
         const i = cur ? tabs.indexOf(cur) : -1;
         call("tab_select", { id: tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length] });
       } else if (e.ctrlKey && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        call("space_select", { id: spaces[(si + (e.key === "ArrowLeft" ? -1 : 1) + spaces.length) % spaces.length].id });
+        openNav(session, call, "space.home", spaces[(si + (e.key === "ArrowLeft" ? -1 : 1) + spaces.length) % spaces.length].id);
       } else handled = false;
       if (handled) {
         e.preventDefault();
@@ -258,41 +249,13 @@ export function App() {
   // Stable for the shell's life (rows are memoised on them); they read the latest session.
   const sessionRef = useRef(session);
   sessionRef.current = session;
-  const onTabMenu = useCallback(
-    (tab: Tab, e: MouseEvent) => {
+  const onRowMenu = useCallback(
+    (tab: Tab, e: MouseEvent, closable: boolean) => {
       const session = sessionRef.current;
       if (!session) return;
       e.preventDefault();
-      setMenu({ x: e.clientX, y: e.clientY, items: tabMenu(session, tab, actions, (t) => setDialog({ kind: "rename", tab: t })), label: `${tabTitleFor(tab).title}: tab` });
-    },
-    [actions],
-  );
-  const onSpaceMenu = useCallback(
-    (space: Space, e: MouseEvent) => {
-      const session = sessionRef.current;
-      if (!session) return;
-      e.preventDefault();
-      setMenu({ x: e.clientX, y: e.clientY, items: spaceMenu(session, space, actions, (s) => setDialog({ kind: "space", space: s })) });
-    },
-    [actions],
-  );
-  // The top bar's space pill and the active space chip: every space, then rename/recolour.
-  const onSpacesMenu = useCallback(
-    (e: { clientX: number; clientY: number; preventDefault?(): void }) => {
-      const session = sessionRef.current;
-      if (!session) return;
-      e.preventDefault?.();
-      setMenu({ x: e.clientX, y: e.clientY, items: spacesMenu(session, actions, (s) => setDialog({ kind: "space", space: s })), label: "Spaces" });
-    },
-    [actions],
-  );
-  const onBookmarkMenu = useCallback(
-    (bookmark: Bookmark, spaceId: string, e: MouseEvent) => {
-      const session = sessionRef.current;
-      const space = session?.spaces.find((s) => s.id === spaceId);
-      if (!session || !space) return;
-      e.preventDefault();
-      setMenu({ x: e.clientX, y: e.clientY, items: bookmarkMenu(session, bookmark, space, actions) });
+      const items = rowMenu(session, tab, actions, closable);
+      if (items.length) setMenu({ x: e.clientX, y: e.clientY, items, label: tabTitleFor(tab).title });
     },
     [actions],
   );
@@ -302,27 +265,25 @@ export function App() {
   const commands: Command[] = useMemo(() => {
     if (!palette || !session || !sp) return [];
     const cur = sp.activeTab;
-    // "Split view…": one command, then a second step listing the tabs (not one command per tab).
+    // "Split view…": one command, then a second step listing this space's open pages.
     if (palette === "split") {
-      const rows = new Map(sessionCommands(session, call).map((c) => [c.id, c]));
       return orderedTabs(session, sp)
-        .filter((t) => t.id !== cur && rows.has(`tab:${t.id}`))
-        .map((t): Command => ({ ...rows.get(`tab:${t.id}`)!, id: `cmd:split:${t.id}`, run: () => cur && call("split_set", { space: sp.id, left: cur, right: t.id }) }));
+        .filter((t) => t.id !== cur)
+        .map((t): Command => ({
+          id: `cmd:split:${t.id}`, title: tabTitleFor(t).title, hint: tabKind(t), icon: "circle", iconNode: <TabGlyph tab={t} size={15} className="" />,
+          group: "Recent", run: () => cur && call("split_set", { space: sp.id, left: cur, right: t.id }),
+        }));
     }
     const K = shortcut;
     return [
       ...sessionCommands(session, call),
-      { id: "cmd:new-easel", title: "New canvas", hint: "A blank board for notes and sketches", icon: "pen-tool", group: "Commands", run: () => actions.newEasel() },
-      { id: "cmd:edit-space", title: "Rename or recolour this space", hint: sp.name, icon: "pencil", group: "Commands", run: () => setDialog({ kind: "space", space: sp }) },
-      { id: "cmd:reopen", title: "Reopen closed tab", keys: K("mod+shift+t"), icon: "rotate-ccw", group: "Commands", run: () => call("tab_reopen", {}) },
-      { id: "cmd:layout", title: session.layout === "column" ? "Tabs across the top" : "Tabs down the side", keys: K("mod+shift+s"), icon: session.layout === "column" ? "layout-panel-top" : "panel-left", group: "Commands", run: () => call("layout_set", { layout: session.layout === "column" ? "row" : "column" }) },
+      { id: "cmd:reopen", title: "Reopen what you just closed", keys: K("mod+shift+t"), icon: "rotate-ccw", group: "Commands", run: () => call("tab_reopen", {}) },
       { id: "cmd:sidebar", title: session.sidebarHidden ? "Show the sidebar" : "Hide the sidebar", keys: K("mod+s"), icon: "panel-left", group: "Commands", run: () => call("layout_set", { sidebarHidden: !session.sidebarHidden }) },
       ...(sp.split
         ? [{ id: "cmd:unsplit", title: "Close the split", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => call("split_set", { space: sp.id }) } as Command]
         : cur && orderedTabs(session, sp).length > 1
-          ? [{ id: "cmd:split", title: "Split view…", hint: "Two tabs side by side", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => setTimeout(() => setPalette("split"), 0) } as Command]
+          ? [{ id: "cmd:split", title: "Split view…", hint: "Two pages side by side", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => setTimeout(() => setPalette("split"), 0) } as Command]
           : []),
-      ...(cur ? [{ id: "cmd:pin", title: sp.pinned.includes(cur) ? "Unpin tab" : "Pin tab", keys: K("mod+d"), icon: sp.pinned.includes(cur) ? "pin-off" : "pin", group: "Commands", run: () => call("tab_pin", { id: cur, pinned: !sp.pinned.includes(cur) }) } as Command] : []),
       { id: "cmd:settings", title: "Settings", keys: K("mod+,"), icon: "settings", group: "Commands", run: () => setDialog({ kind: "settings" }) },
       ...(["system", "light", "dark"] as const)
         .filter((t) => t !== appearance.theme)
@@ -332,7 +293,7 @@ export function App() {
         .filter((c) => !c.hidden)
         .map((c): Command => ({ id: `ext:${c.id}`, title: c.title, keys: c.keys, icon: c.icon, group: "Commands", run: () => ctx && c.run(ctx) })),
     ];
-  }, [palette, session, sp, call, actions, ext, ctx, appearance]);
+  }, [palette, session, sp, call, ext, ctx, appearance]);
 
   if (!session || !sp)
     return (
@@ -341,50 +302,42 @@ export function App() {
       </div>
     );
 
-  // Narrow windows: the sidebar is a drawer (whatever the layout), behind a slim bar with the space and the tab.
-  const column = session.layout === "column" || narrow;
+  // Narrow windows: the sidebar is a drawer, behind a slim bar with the menu button and Search.
   const sidebar = (
     <OnChrome>
-      <Sidebar
-        session={session}
-        actions={actions}
-        onContextMenu={onTabMenu}
-        onSpaceMenu={onSpaceMenu}
-        onSpacesMenu={onSpacesMenu}
-        onBookmarkMenu={onBookmarkMenu}
-        drawer={narrow}
-        onCloseDrawer={() => setDrawer(false)}
-      />
+      <Sidebar session={session} actions={actions} onRowMenu={onRowMenu} drawer={narrow} onCloseDrawer={() => setDrawer(false)} />
     </OnChrome>
   );
+  const agent = ext.panels.some((p) => p.id === "agent") ? { open: panel === "agent", toggle: () => setPanel((p) => (p === "agent" ? null : "agent")) } : undefined;
   return (
-    <div className={`shell ${column ? "is-column" : "is-row"}${narrow ? " is-narrow" : ""}`}>
-      {sp && appearance.chrome === "galactic" && <GalaxySky space={sp} index={session!.spaces.findIndex((x) => x.id === sp.id)} />}
-      {!narrow && column && !session.sidebarHidden && sidebar}
+    <div className={`shell is-column${narrow ? " is-narrow" : ""}`}>
+      {sp && appearance.chrome === "galaxy" && <GalaxySky space={sp} index={session!.spaces.findIndex((x) => x.id === sp.id)} />}
+      {!narrow && !session.sidebarHidden && sidebar}
       {narrow && drawer && (
         <div className="drawer-scrim" onMouseDown={(e) => e.target === e.currentTarget && setDrawer(false)}>
           {sidebar}
         </div>
       )}
       <div className="main" inert={narrow && drawer}>
-        <OnChrome>
-          {narrow && <NarrowBar session={session} open={drawer} onMenu={() => setDrawer((d) => !d)} onSpaces={onSpacesMenu} />}
-          {!column && <TopBar session={session} actions={actions} onContextMenu={onTabMenu} onSpaceMenu={onSpaceMenu} onSpacesMenu={onSpacesMenu} />}
-        </OnChrome>
-        {!narrow && column && session.sidebarHidden && (
+        {narrow && (
+          <OnChrome>
+            <NarrowBar open={drawer} onMenu={() => setDrawer((d) => !d)} onSearch={() => setPalette("switch")} />
+          </OnChrome>
+        )}
+        {!narrow && session.sidebarHidden && (
           <div className={`drag-strip${isMac ? " mac" : ""}${hasOwnWindowControls() ? " own-controls" : ""}`} data-tauri-drag-region="deep">
             <button className="side-icon-btn" title={`Show the sidebar (${shortcut("mod+s")})`} aria-label="Show the sidebar" onClick={() => call("layout_set", { sidebarHidden: false })}>
               <PanelLeft size={15} />
             </button>
             <OnChrome>
-              <HiddenSidebarBar session={session} onSpaces={onSpacesMenu} onSearch={() => setPalette("open")} />
+              <HiddenSidebarBar onSearch={() => setPalette("switch")} />
             </OnChrome>
             {hasOwnWindowControls() && <WindowControls />}
           </div>
         )}
         <div className="stage-row">
           <div className="stage-wrap">
-            <Stage session={session} actions={actions} />
+            <Stage session={session} actions={actions} agent={agent} />
             {ctx && ext.overlays.length > 0 && (
               <div className="overlays">
                 <Suspense fallback={null}>
@@ -399,39 +352,17 @@ export function App() {
         </div>
       </div>
 
-      {!narrow && column && session.sidebarHidden && !isWebDeploy && <UpdateCorner color={sp.color} />}
+      {!narrow && session.sidebarHidden && !isWebDeploy && <UpdateCorner color={sp.color} />}
       {palette && (
         <Palette
           mode={palette}
           session={session}
           commands={commands}
-          openWeb={actions.openWeb}
-          recent={mru}
           reopen={(c) => (session.closed[0] === c ? call("tab_reopen", {}) : call("tab_open", { page: c.tab.page, space: c.space, title: c.tab.title }))}
           onClose={() => setPalette(null)}
         />
       )}
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
-      {dialog?.kind === "space" && (
-        <SpaceDialog
-          space={dialog.space}
-          onCancel={() => setDialog(null)}
-          onDone={(v: { name: string; icon: string; color: SpaceColor }) => {
-            setDialog(null);
-            call("space_update", { id: dialog.space.id, ...v });
-          }}
-        />
-      )}
-      {dialog?.kind === "rename" && (
-        <RenameDialog
-          tab={dialog.tab}
-          onCancel={() => setDialog(null)}
-          onDone={(title) => {
-            setDialog(null);
-            call("tab_update", { id: dialog.tab.id, title });
-          }}
-        />
-      )}
       {dialog?.kind === "settings" && (
         <Suspense fallback={null}>
           <Settings session={session} actions={actions} section={dialog.section} onClose={() => setDialog(null)} />

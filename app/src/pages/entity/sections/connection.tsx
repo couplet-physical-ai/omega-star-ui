@@ -4,12 +4,13 @@
 
 import { mirror, type Row } from "../../../omega/data";
 import { Status, statusWord, type Fact } from "../../../ui/human";
-import { LIFECYCLE, fmtLength, type RawConnection } from "../../wiring/data";
+import { fmtLength, type RawConnection } from "../../wiring/data";
 import { EntityChip, Section } from "../parts";
-import { classWord, nextRunStep, runWords, stageOf } from "../records/cable";
+import { classWord, nextRunStep, runWords } from "../records/cable";
 import { BlobFile } from "../records/File";
 import { inChangeWatch, inWiring } from "../records/links";
-import { OpenIn, Stages } from "../records/parts";
+import { Badge } from "../../../ui/flow";
+import { connectionLife } from "../records/life";
 import { nbspPosition, siteTitle } from "../records/text";
 import type { TypeModule } from "./types";
 
@@ -51,7 +52,7 @@ function Route({ route, from, to }: { route: unknown; from: string; to: string }
   if (!p) return null;
   const [a, b] = [p.points[0], p.points[p.points.length - 1]];
   return (
-    <Section title="Route" id="route" sub={p.label}>
+    <Section title="Route" id="route" badges={<Badge plain>{p.label}</Badge>}>
       <svg className="rec-route" viewBox="0 0 320 120" role="img" aria-label={`${p.label}, from ${from || "start"} to ${to || "end"}`}>
         <polyline points={p.points.map((q) => q.join(",")).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
         <circle cx={a[0]} cy={a[1]} r="4" fill="currentColor" />
@@ -67,30 +68,25 @@ function Route({ route, from, to }: { route: unknown; from: string; to: string }
 
 // ---------- the page ----------
 
-const STAGES = LIFECYCLE.map((s) => (s === "planned" ? "Planned" : statusWord("connection", s).label));
-
 function ConnectionSections({ row }: { row: Conn }) {
   const w = runWords(row);
-  const at = stageOf(row.status);
   return (
     <>
-      {at >= 0 && (
-        <Section title="Progress" id="progress">
-          <Stages stages={STAGES} at={at} />
-        </Section>
-      )}
-      {row.status === "removed" && <p className="rec-line">This run was taken out.</p>}
       {row.test_blob_id && (
-        <Section title="Test record" id="test">
+        <Section title="Evidence" id="test" badges={<Badge plain tone="good">Test record</Badge>}>
           <BlobFile blobId={row.test_blob_id} />
         </Section>
       )}
       <Route route={row.route} from={w.from} to={w.to} />
-      {!nextRunStep(row.status) && (
-        <OpenIn links={[{ label: "Open in Wiring & cables", page: inWiring(row.site_id, row.id) }, { label: "Open in ChangeWatch", page: inChangeWatch("connection", row.id) }]} />
-      )}
     </>
   );
+}
+
+/** "PCU → Hive 4 · 8.1 m" (the run's two ends and its length). */
+export function connNowText(c: Pick<Conn, "length_m">, w: { from: string; to: string }): string {
+  const len = Number.isFinite(c.length_m) && c.length_m > 0 ? fmtLength(c.length_m) : "";
+  const ends = w.from && w.to ? `${w.from} → ${w.to}` : w.from || w.to || "Ends not recorded";
+  return len ? `${ends} · ${len}` : ends;
 }
 
 function connFacts(c: Conn): Fact[] {
@@ -111,15 +107,16 @@ function connFacts(c: Conn): Fact[] {
 
 function connStep(c: Conn) {
   const step = nextRunStep(c.status);
-  if (!step) return null;
-  return {
-    label: `${step.verb} ${step.detail}`, detail: "Recorded in Wiring & cables.", page: inWiring(c.site_id, c.id), action: "Open in Wiring & cables",
-    more: [{ label: "Open in ChangeWatch", page: inChangeWatch("connection", c.id) }],
-  };
+  const cw = { label: "Open in Activity", page: inChangeWatch("connection", c.id) };
+  if (!step) return { label: "", more: [{ label: "Open in Wiring & cables", page: inWiring(c.site_id, c.id) }, cw] };
+  return { label: `${step.verb} ${step.detail}`, detail: "Recorded in Wiring & cables.", page: inWiring(c.site_id, c.id), action: "Open wiring", more: [cw] };
 }
 
 export const module: TypeModule<Conn> = {
   Sections: ConnectionSections,
+  life: (c) => connectionLife(c.status),
+  now: (c) => ({ text: connNowText(c, runWords(c)), badge: c.status === "removed" ? { label: "Taken out", tone: "neutral" } : null }),
+  tip: "A cable run is one cable between two points on a site: planned, pulled, connected at both ends, then tested.",
   title: (c) => runWords(c).title,
   lede: (c) => connLede(c, runWords(c)),
   keyFields: ["place", "from_functional_location_id", "to_functional_location_id", "length_m", "cable_part_id", "lot_id"],

@@ -1,0 +1,579 @@
+{
+  "description": "A nav page asked for with params shows exactly that view on its one tab: earlier view state (a site filter, a search) goes, the page's setup (its catalog default params' keys, e.g. a twin's url) stays; tab_update still merges. A document of a nav page (catalog `record`: a canvas doc or join link, a CAD path) is a record, never the page's nav tab: the Canvas or CAD viewer row still opens its own tab. A record has one tab per space as well: opened again (same kind and catalog `key` params, e.g. os.entity type + id) its tab is shown, as it was left, or with exactly the view asked for; new: true still opens a second.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "deploy.sites",
+          "params": {
+            "site": "s1",
+            "q": "frame"
+          }
+        }
+      },
+      "expect": {
+        "activeSpace": "deployment",
+        "spaces": {
+          "deployment": {
+            "tabs": [
+              "@deployment.tabs.0",
+              "$0"
+            ],
+            "activeTab": "$0"
+          }
+        },
+        "tabsById": {
+          "$0": {
+            "parent": null,
+            "page": {
+              "kind": "deploy.sites",
+              "params": {
+                "site": "s1",
+                "q": "frame"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "deploy.sites",
+          "params": {
+            "stage": "install"
+          }
+        },
+        "space": "procurement",
+        "parent": "@procurement.tabs.0"
+      },
+      "note": "From a Dashboard's stage link: the same tab, showing exactly that stage (the site filter and search are gone).",
+      "expect": {
+        "activeSpace": "deployment",
+        "spaces": {
+          "deployment": {
+            "tabs": [
+              "@deployment.tabs.0",
+              "$0"
+            ],
+            "activeTab": "$0"
+          },
+          "procurement": {
+            "tabs": [
+              "@procurement.tabs.0"
+            ]
+          }
+        },
+        "tabsById": {
+          "$0": {
+            "parent": null,
+            "page": {
+              "params": {
+                "stage": "install",
+                "site": "$absent",
+                "q": "$absent"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "deploy.sites"
+        }
+      },
+      "note": "The sidebar row (no params): the page as it was left.",
+      "expect": {
+        "tabsById": {
+          "$0": {
+            "page": {
+              "params": {
+                "stage": "install",
+                "site": "$absent"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_update",
+      "args": {
+        "id": "$0",
+        "params": {
+          "q": "x"
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$0": {
+            "page": {
+              "params": {
+                "stage": "install",
+                "q": "x"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "emu.twin",
+          "params": {
+            "url": "http://127.0.0.1:8810/?site=s1"
+          }
+        }
+      },
+      "expect": {
+        "activeSpace": "operations",
+        "spaces": {
+          "operations": {
+            "tabs": [
+              "@operations.tabs.0",
+              "$4"
+            ],
+            "activeTab": "$4"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "emu.twin",
+          "params": {
+            "stage": "live"
+          }
+        }
+      },
+      "note": "The twin's url is its setup (a catalog default param): it stays.",
+      "expect": {
+        "spaces": {
+          "operations": {
+            "tabs": [
+              "@operations.tabs.0",
+              "$4"
+            ]
+          }
+        },
+        "tabsById": {
+          "$4": {
+            "page": {
+              "params": {
+                "url": "http://127.0.0.1:8810/?site=s1",
+                "stage": "live"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas",
+          "params": {
+            "join": "tok"
+          }
+        },
+        "space": "dodo"
+      },
+      "note": "A canvas join link is a document: a record in the space asked for.",
+      "expect": {
+        "activeSpace": "dodo",
+        "spaces": {
+          "dodo": {
+            "tabs": [
+              "@dodo.tabs.0",
+              "$6"
+            ],
+            "activeTab": "$6"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        }
+      },
+      "note": "The Canvas row: its own tab, not the document opened first.",
+      "expect": {
+        "spaces": {
+          "dodo": {
+            "tabs": [
+              "@dodo.tabs.0",
+              "$6",
+              "$7"
+            ],
+            "activeTab": "$7"
+          }
+        },
+        "tabsById": {
+          "$7": {
+            "page": {
+              "kind": "canvas",
+              "params": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        },
+        "space": "rnd"
+      },
+      "note": "Asked for in R&D (whose nav doesn't list it): Simulations' one Canvas tab.",
+      "expect": {
+        "activeSpace": "dodo",
+        "spaces": {
+          "dodo": {
+            "tabs": [
+              "@dodo.tabs.0",
+              "$6",
+              "$7"
+            ],
+            "activeTab": "$7"
+          },
+          "rnd": {
+            "tabs": [
+              "@rnd.tabs.0"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer",
+          "params": {
+            "path": "/m/a.step"
+          }
+        },
+        "space": "manufacturing"
+      },
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "@manufacturing.tabs.0",
+              "$9"
+            ],
+            "activeTab": "$9"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer"
+        },
+        "space": "manufacturing"
+      },
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "@manufacturing.tabs.0",
+              "$9",
+              "$10"
+            ],
+            "activeTab": "$10"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer",
+          "params": {
+            "stage": ""
+          }
+        },
+        "space": "manufacturing"
+      },
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "@manufacturing.tabs.0",
+              "$9",
+              "$10"
+            ],
+            "activeTab": "$10"
+          }
+        },
+        "tabsById": {
+          "$9": {
+            "page": {
+              "params": {
+                "path": "/m/a.step"
+              }
+            }
+          },
+          "$10": {
+            "page": {
+              "params": {
+                "stage": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "serial",
+            "id": "u-3"
+          }
+        },
+        "space": "deployment",
+        "title": "P3 #0003"
+      },
+      "expect": {
+        "activeSpace": "deployment",
+        "spaces": {
+          "deployment": {
+            "tabs": [
+              "@deployment.tabs.0",
+              "$0",
+              "$12"
+            ],
+            "activeTab": "$12"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_update",
+      "args": {
+        "id": "$12",
+        "params": {
+          "section": "history"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "serial",
+            "id": "u-3"
+          }
+        },
+        "space": "deployment",
+        "parent": "$0"
+      },
+      "note": "The same unit from another page: its one tab, as it was left, now trailing from where it was opened.",
+      "expect": {
+        "spaces": {
+          "deployment": {
+            "tabs": [
+              "@deployment.tabs.0",
+              "$0",
+              "$12"
+            ],
+            "activeTab": "$12"
+          }
+        },
+        "tabsById": {
+          "$12": {
+            "parent": "$0",
+            "title": "P3 #0003",
+            "page": {
+              "params": {
+                "type": "serial",
+                "id": "u-3",
+                "section": "history"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "serial",
+            "id": "u-3",
+            "focus": "e9"
+          }
+        },
+        "space": "deployment"
+      },
+      "note": "With a view of it (a focus): exactly that view.",
+      "expect": {
+        "spaces": {
+          "deployment": {
+            "tabs": [
+              "@deployment.tabs.0",
+              "$0",
+              "$12"
+            ]
+          }
+        },
+        "tabsById": {
+          "$12": {
+            "page": {
+              "params": {
+                "type": "serial",
+                "id": "u-3",
+                "focus": "e9",
+                "section": "$absent"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "deploy.unit",
+          "params": {
+            "serial": "X-0003"
+          }
+        },
+        "space": "deployment"
+      },
+      "expect": {
+        "spaces": {
+          "deployment": {
+            "tabs": [
+              "@deployment.tabs.0",
+              "$0",
+              "$12",
+              "$16"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "deploy.unit",
+          "params": {
+            "serial": "X-0003",
+            "tile": "",
+            "more": "1"
+          }
+        },
+        "space": "deployment"
+      },
+      "expect": {
+        "spaces": {
+          "deployment": {
+            "tabs": [
+              "@deployment.tabs.0",
+              "$0",
+              "$12",
+              "$16"
+            ],
+            "activeTab": "$16"
+          }
+        },
+        "tabsById": {
+          "$16": {
+            "page": {
+              "params": {
+                "serial": "X-0003",
+                "more": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "serial",
+            "id": "u-3"
+          }
+        },
+        "space": "operations"
+      },
+      "note": "Another space has a Recent of its own: a tab there.",
+      "expect": {
+        "activeSpace": "operations",
+        "spaces": {
+          "operations": {
+            "tabs": [
+              "@operations.tabs.0",
+              "$4",
+              "$18"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "serial",
+            "id": "u-3"
+          }
+        },
+        "space": "deployment",
+        "new": true
+      },
+      "expect": {
+        "spaces": {
+          "deployment": {
+            "tabs": [
+              "@deployment.tabs.0",
+              "$0",
+              "$12",
+              "$16",
+              "$19"
+            ],
+            "activeTab": "$19"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProvisioningRow, Site } from "./contract";
 import type { SiteUnits, UnitFacts } from "../../omega/fleet";
-import { askFleet, countUnits, defaultSite, filterFor, filterParam, matches, siteSummaries, summaryLine, unitsOf } from "./sitesModel";
+import { askFleet, countUnits, defaultSite, filterFor, filterParam, lagging, matches, selectionOf, siteMix, siteStageOf, siteSummaries, summaryLine, unitsOf, unscannedRows } from "./sitesModel";
 
 let n = 0;
 const row = (serialId: string, status: string, extra: Partial<ProvisioningRow> = {}): ProvisioningRow => {
@@ -119,5 +119,57 @@ describe("Sites: one row per unit", () => {
     expect(filterFor(undefined, c, units, "")).toMatchObject({ filter: "todo", moved: false, unit: null });
     // A hand-written link may name the unit by its serial id instead.
     expect(filterFor(undefined, c, units, "b")).toMatchObject({ filter: "online", moved: true, unit: { key: "b" } });
+  });
+});
+
+describe("a site's build-out (the Sites strip)", () => {
+  const u = (installed: number, online = 0, notOnlineYet = 0) => ({ installed, online, notOnlineYet });
+
+  it("follows its units when they say more than the record", () => {
+    expect(siteStageOf("planned", undefined)).toBe("planned");
+    expect(siteStageOf("planned", u(3))).toBe("constructing");
+    expect(siteStageOf("planned", u(3, 0, 2))).toBe("commissioning");
+    expect(siteStageOf("constructing", u(3, 1, 2))).toBe("operating");
+    // never moves a site back, and leaves statuses off the ladder alone
+    expect(siteStageOf("operating", u(0))).toBe("operating");
+    expect(siteStageOf("decommissioned", u(3, 3))).toBe("decommissioned");
+  });
+
+  it("says a record is behind only on the ladder", () => {
+    expect(lagging("planned", "operating")).toBe(true);
+    expect(lagging("operating", "operating")).toBe(false);
+    expect(lagging("decommissioned", "decommissioned")).toBe(false);
+  });
+
+  it("reads the page's params: a site stage for the strip, a unit filter (the dashboard's unit stages too)", () => {
+    const counts = countUnits([]);
+    expect(selectionOf({}, counts)).toEqual({ siteStage: null, filter: "all" });
+    expect(selectionOf({ stage: "operating" }, counts)).toEqual({ siteStage: "operating", filter: "all" });
+    expect(selectionOf({ stage: "deploy" }, counts)).toEqual({ siteStage: null, filter: "todo" });
+    expect(selectionOf({ stage: "commission" }, counts).filter).toBe("waiting");
+    expect(selectionOf({ stage: "operate" }, counts).filter).toBe("online");
+    expect(selectionOf({ stage: "planned", status: "failed" }, counts)).toEqual({ siteStage: "planned", filter: "failed" });
+  });
+
+  it("puts the worst first in a site header's mix", () => {
+    expect(siteMix(undefined)).toEqual([]);
+    const mix = siteMix({ failed: 1, todo: 2, waiting: 0, online: 4, planned: 0 } as never);
+    expect(mix.map((m) => m.label)).toEqual(["failed", "to commission", "not online yet", "online", "planned"]);
+    expect(mix[0]).toMatchObject({ count: 1, tone: "bad" });
+  });
+});
+
+describe("installed units never scanned here", () => {
+  const fact = (serialId: string, over: Partial<UnitFacts> = {}): UnitFacts => ({ serialId, state: null, online: false, commissioned: false, commissionedAt: null, installed: true, siteId: "s1", emsSiteId: null, ...over });
+
+  it("get a row each, named by serial, bucketed by the fleet's step", () => {
+    const nos = new Map([["a", "X04R1-P3-SIM-0002"], ["b", "X04R1-P3-SIM-0001"]]);
+    const rows = unscannedRows([fact("a", { commissioned: true }), fact("b", { online: true, state: "operating" }), fact("c")], nos);
+    expect(rows.map((r) => [r.name, r.bucket, r.serialNo])).toEqual([
+      ["P3 #0001", "online", "X04R1-P3-SIM-0001"],
+      ["P3 #0002", "waiting", "X04R1-P3-SIM-0002"],
+      ["P3 unit", "todo", null],
+    ]);
+    expect(rows[0].sim).toBe(true);
   });
 });

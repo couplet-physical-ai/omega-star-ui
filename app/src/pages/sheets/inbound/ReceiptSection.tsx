@@ -5,7 +5,9 @@
 import { ExternalLink } from "lucide-react";
 import { useQuery, type Json, type Lot } from "../../../omega/data";
 import { count, quantity } from "../../../ui/human";
+import { Badge, Section } from "../../../ui/flow";
 import { useWarehouse, type PartRef } from "../live/inventree";
+import { OutsideLink } from "../live/OutsideLink";
 
 export interface Place {
   id: string;
@@ -95,13 +97,9 @@ const STATE_SHORT: Record<InventreeSide["state"], string> = { linked: "Linked", 
 export function InvenTreeSide({ it, lotCode }: { it: InventreeSide; lotCode: string }) {
   const linked = it.state === "linked" && it.part;
   return (
-    <details className="ord-receipt-it" aria-label="InvenTree counterpart">
-      <summary>
-        <span className="eyebrow">InvenTree</span>
-        <span className="muted">{linked ? it.part!.name ?? "Linked" : STATE_SHORT[it.state]}</span>
-      </summary>
-      {linked ? <Linked it={it} lotCode={lotCode} /> : <p className="lt-none" title={it.message ?? undefined}>{STATE_TEXT[it.state]}</p>}
-    </details>
+    <Section title="InvenTree" level={3} defaultOpen={false} className="ord-receipt-it" badges={<Badge plain>{linked ? it.part!.name ?? "Linked" : STATE_SHORT[it.state]}</Badge>}>
+      {linked ? <Linked it={it} lotCode={lotCode} /> : <p className="rp-text" title={it.message ?? undefined}>{STATE_TEXT[it.state]}</p>}
+    </Section>
   );
 }
 
@@ -119,9 +117,9 @@ function Linked({ it, lotCode }: { it: InventreeSide; lotCode: string }) {
         <dd title={lotCode}>{it.batch_items.length ? `${quantity(batchQty, p.units)} in ${count(it.batch_items.length, "stock item")}` : "Not in InvenTree"}</dd>
       </dl>
       {p.url && (
-        <a className="btn ghost ord-it-open" href={p.url} target="_blank" rel="noopener noreferrer">
+        <OutsideLink className="btn ghost ord-it-open" href={p.url}>
           Open in InvenTree <ExternalLink aria-hidden />
-        </a>
+        </OutsideLink>
       )}
     </>
   );
@@ -136,11 +134,7 @@ export function PartInvenTree({ part }: { part: PartRef }) {
   if (!w) return null;
   const ok = w.kind === "ok";
   return (
-    <details className="ord-receipt-it" aria-label="InvenTree counterpart">
-      <summary>
-        <span className="eyebrow">InvenTree</span>
-        <span className="muted">{ok ? `${quantity(w.total, w.units)} in stock` : WAREHOUSE_SHORT[w.kind]}</span>
-      </summary>
+    <Section title="InvenTree" level={3} defaultOpen={false} className="ord-receipt-it" badges={<Badge plain>{ok ? `${quantity(w.total, w.units)} in stock` : WAREHOUSE_SHORT[w.kind]}</Badge>}>
       {ok ? (
         <>
           <dl className="lt-kv">
@@ -154,16 +148,16 @@ export function PartInvenTree({ part }: { part: PartRef }) {
             )}
           </dl>
           {w.url && (
-            <a className="btn ghost ord-it-open" href={w.url} target="_blank" rel="noopener noreferrer">
+            <OutsideLink className="btn ghost ord-it-open" href={w.url}>
               Open in InvenTree <ExternalLink aria-hidden />
-            </a>
+            </OutsideLink>
           )}
         </>
       ) : (
-        <p className="lt-none" title={w.kind === "unavailable" ? w.why : undefined}>
+        <p className="rp-text" title={w.kind === "unavailable" ? w.why : undefined}>
           {WAREHOUSE_TEXT[w.kind]}
         </p>
       )}
-    </details>
+    </Section>
   );
 }

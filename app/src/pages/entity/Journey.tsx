@@ -1,19 +1,19 @@
-// A P3's journey from GET /serials/{id}/journey: raw lots → sub-assemblies → black box → P3 + lens
-// panels → shipped → in transit → deployment site → operating. Read-only. The pieces live in ./journey/.
+// A P3's journey from GET /serials/{id}/journey, read as its six-step life (Parts → … → Operate): header,
+// lifetime, Now, one section per step, then Timeline and Details. Read-only. The pieces live in ./journey/.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "../../omega/data";
-import { BuildSection, MeasurementsSection, PeopleSection, realTests } from "./journey/Build";
-import { JourneyHeader, StageRail } from "./journey/Header";
-import { provenance, stagesOf } from "./journey/model";
+import { JourneyHeader, JourneyLife, JourneyNow } from "./journey/Header";
+import { sectionOf, STEPS } from "./journey/life";
+import { provenance } from "./journey/model";
 import { useWithLoose } from "./journey/data";
-import { PartsSection } from "./journey/Parts";
-import { hasShipping, hasSite, RawDetails, ShippingSection, SiteSection } from "./journey/Site";
-import type { TlFilter, TlView } from "./journey/timeline";
-import { TimelineSection } from "./journey/TimelineSection";
+import { RawDetails } from "./journey/Site";
+import { StepSections } from "./journey/Steps";
+import { timelineRows, type TlFilter, type TlView } from "./journey/timeline";
+import { TimelineBody } from "./journey/TimelineSection";
 import type { Journey } from "./journey/types";
 import { setSimClock } from "./journey/words";
-import { Section, StatusPill } from "./parts";
+import { FoldContext, Section, useEntityNav, useFold } from "./parts";
 import "./journey.css";
 
 export type * from "./journey/types";
@@ -38,15 +38,11 @@ export function useJourney(serialId: string | null) {
   return q;
 }
 
-/** The sections, in reading order (the `section` param scrolls to one). */
+/** The sections, in reading order (the `section` param opens and scrolls to one; older ids still work). */
 export const SECTIONS = [
-  { id: "parts", label: "Parts" },
-  { id: "build", label: "How it was built" },
-  { id: "people", label: "People" },
-  { id: "checks", label: "Measurements" },
-  { id: "shipping", label: "Shipping" },
-  { id: "site", label: "At the site" },
+  ...STEPS.map((s) => ({ id: s.id, label: s.label })),
   { id: "timeline", label: "Timeline" },
+  { id: "details", label: "Details" },
 ] as const;
 
 const FILTERS: readonly TlFilter[] = ["all", "factory", "site", "status", "steps"];
@@ -54,7 +50,7 @@ const FILTERS: readonly TlFilter[] = ["all", "factory", "site", "status", "steps
 /** The view state a link can carry: section, the open sub-unit, the timeline's filter, sub-units and length. */
 export function viewOf(params: Record<string, string>): { section: string; unit: string; tl: TlView } {
   const f = params.tl as TlFilter;
-  return { section: params.section ?? "", unit: params.unit ?? "", tl: { filter: FILTERS.includes(f) ? f : "all", sub: params.tlsub === "1", all: params.tlall === "1" } };
+  return { section: sectionOf(params.section), unit: params.unit ?? "", tl: { filter: FILTERS.includes(f) ? f : "all", sub: params.tlsub === "1", all: params.tlall === "1" } };
 }
 
 export function JourneyView({ j: served, params = {}, setParams = () => {}, actions }: { j: Journey; params?: Record<string, string>; setParams?(p: Record<string, string>): void; actions?: ReactNode }) {
@@ -62,51 +58,50 @@ export function JourneyView({ j: served, params = {}, setParams = () => {}, acti
   const j = useWithLoose(served);
   const p = useMemo(() => provenance(j), [j]);
   setSimClock(p.simClock);
-  const stages = useMemo(() => stagesOf(j), [j]);
   const v = viewOf(params);
+  const outer = useFold();
+  const fold = useMemo(() => ({ openAll: outer.openAll, target: v.section || null }), [outer.openAll, v.section]);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!v.section) return;
-    ref.current?.querySelector(`#jr-${CSS.escape(v.section)}`)?.scrollIntoView?.({ block: "start" });
+    ref.current?.querySelector(`#ent-${CSS.escape(v.section)}`)?.scrollIntoView?.({ block: "start" });
   }, [v.section]);
-  const shown: Record<string, boolean> = { people: !!j.people?.length, checks: realTests(j.tests).length > 0, shipping: hasShipping(j), site: hasSite(j) };
-  const present = SECTIONS.filter((s) => shown[s.id] ?? true);
+  const tlCount = useMemo(() => timelineRows(j, p).filter((r) => v.tl.sub || !r.sub).length, [j, p, v.tl.sub]);
   return (
-    <div className="jr" ref={ref}>
-      <JourneyHeader j={j} p={p} actions={actions} />
-      <StageRail j={j} stages={stages} />
-      <nav className="jr-toc" aria-label="On this page">
-        {present.map((s) => (
-          <button key={s.id} type="button" className="jr-link" aria-current={v.section === s.id ? "true" : undefined} onClick={() => (v.section === s.id ? ref.current?.querySelector(`#jr-${s.id}`)?.scrollIntoView?.({ block: "start" }) : setParams({ section: s.id }))}>
-            {s.label}
-          </button>
-        ))}
-      </nav>
-      <PartsSection j={j} />
-      <BuildSection j={j} open={v.unit} onOpen={(unit) => setParams({ unit })} />
-      <PeopleSection j={j} />
-      <MeasurementsSection j={j} sim={p.sim} />
-      <ShippingSection j={j} />
-      <SiteSection j={j} p={p} />
-      <TimelineSection
-        j={j} p={p} view={v.tl}
-        setView={(x) => setParams({ ...(x.filter !== undefined ? { tl: x.filter === "all" ? "" : x.filter } : {}), ...(x.sub !== undefined ? { tlsub: x.sub ? "1" : "" } : {}), ...(x.all !== undefined ? { tlall: x.all ? "1" : "" } : {}) })}
-      />
-      <RawDetails j={j} />
-    </div>
+    <FoldContext.Provider value={fold}>
+      <div className="jr" ref={ref}>
+        <JourneyHeader j={j} p={p} actions={actions} />
+        <JourneyLife j={j} />
+        <JourneyNow j={j} p={p} />
+        <div className="ent-main jr-main">
+          <StepSections j={j} p={p} unit={v.unit} onUnit={(unit) => setParams({ unit })} />
+          {tlCount > 0 && (
+            <Section title="Timeline" id="timeline" count={tlCount} defaultOpen={!!(params.tl || params.tlsub || params.tlall)}>
+              <TimelineBody
+                j={j} p={p} view={v.tl}
+                setView={(x) => setParams({ ...(x.filter !== undefined ? { tl: x.filter === "all" ? "" : x.filter } : {}), ...(x.sub !== undefined ? { tlsub: x.sub ? "1" : "" } : {}), ...(x.all !== undefined ? { tlall: x.all ? "1" : "" } : {}) })}
+              />
+            </Section>
+          )}
+          <Section title="Details" id="details" aside={<UnitRecord j={j} />}>
+            <RawDetails j={j} />
+          </Section>
+        </div>
+      </div>
+    </FoldContext.Provider>
   );
 }
 
-/** The rail alone, for a serial page that wants the journey at a glance. */
+/** The serial record, from the Details row (the journey is that record's life, expanded). */
+function UnitRecord({ j }: { j: Journey }) {
+  const nav = useEntityNav();
+  return <button type="button" className="btn jr-record" onClick={() => nav.open("serial", j.serial_id)}>Open unit record</button>;
+}
+
+/** The six-step lifetime alone, for a page that wants the journey at a glance. */
 export function SerialJourney({ serialId }: { serialId: string }) {
   const q = useJourney(serialId);
   const j = isJourney(q.data) ? q.data : null;
-  if (!j) return q.loading && !q.data ? <Section title="Journey"><div className="ent-loading" aria-busy="true" /></Section> : null;
-  return (
-    <Section title="Journey" aside={<StatusPill status={j.journey_status} entity="serial" />}>
-      <div className="jr">
-        <StageRail j={j} stages={stagesOf(j)} />
-      </div>
-    </Section>
-  );
+  if (!j) return null;
+  return <JourneyLife j={j} />;
 }

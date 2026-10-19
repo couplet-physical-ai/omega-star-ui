@@ -1,11 +1,12 @@
-// My Tuesday inbox as a strip above the tasks (GET /tuesday/notifications, delegated only): the 3
-// newest unread first, "See all" for the rest. Field names are taken in snake_case or camelCase.
+// My Tuesday inbox (GET /tuesday/notifications, delegated only): a collapsed section at the foot of the
+// page, "N unread" on its header; unread first, "See all" for the rest. Field names come in either case.
 
 import { useMemo, useState } from "react";
-import { Inbox as InboxIcon } from "lucide-react";
 import { OsError } from "../../omega/data";
-import { absoluteUrl, type TuesdayActions, type TuesdayNotification, type TuesdayState, useTuesdayNotifications } from "../../omega/tuesday";
-import { Problem, When } from "../../ui/human";
+import { absoluteUrl, invalidateTuesday, type TuesdayActions, type TuesdayNotification, type TuesdayState, useTuesdayNotifications } from "../../omega/tuesday";
+import { openOutside } from "../../shell/external";
+import { when } from "../../ui/human";
+import { Badge, Empty, ErrorLine, Row, Section } from "../../ui/flow";
 import { personLabel } from "./words";
 
 type Loose = Record<string, unknown>;
@@ -33,24 +34,14 @@ const previewText = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g,
 interface Props {
   tu: TuesdayState;
   actions: TuesdayActions | null;
-  openUrl(url: string): void;
 }
 
-const SHOWN = 3;
+const SHOWN = 5;
 
-export function InboxStrip({ tu, actions, openUrl }: Props) {
-  if (!tu.canWrite) return <InboxOff />;
-  return <LiveInbox tu={tu} actions={actions} openUrl={openUrl} />;
-}
-
-/** One line instead of an inbox when Omega Star can't read it as you; the toolbar's Open Tuesday is the way there (one, not two: R3 P2 18). */
-function InboxOff() {
-  return (
-    <p className="tu-inbox-off" role="note">
-      <InboxIcon size={14} aria-hidden />
-      <span>Your Tuesday inbox isn't available here yet.</span>
-    </p>
-  );
+/** Nothing when Omega Star can't read the inbox as you (read-only): the header's Open Tuesday is the way there. */
+export function InboxSection({ tu, actions }: Props) {
+  if (!tu.canWrite) return null;
+  return <LiveInbox tu={tu} actions={actions} />;
 }
 
 const needsYou = (e: unknown) => e instanceof OsError && e.code === "requires_delegation";
@@ -65,58 +56,56 @@ function useInbox(actions: TuesdayActions | null) {
     setRead((s) => new Set(s).add(id));
     actions.markRead(id).catch(() => setRead((s) => { const n = new Set(s); n.delete(id); return n; }));
   };
-  return { q, items, isRead, markRead, unread: items.filter((n) => !isRead(n)) };
+  const unread = items.filter((n) => !isRead(n));
+  return { q, items: [...unread, ...items.filter(isRead)], isRead, markRead, unread };
 }
 
-function LiveInbox({ tu, actions, openUrl }: Props) {
+function LiveInbox({ tu, actions }: Props) {
   const box = useInbox(actions);
   const [all, setAll] = useState(false);
+  if (!box.q.data && needsYou(box.q.error)) return null;
   const list = all ? box.items : box.unread.slice(0, SHOWN);
-  const more = all ? 0 : box.items.length - list.length;
-  if (!box.q.data && needsYou(box.q.error)) return <InboxOff />;
+  const more = box.items.length - list.length;
+  const n = box.unread.length;
   return (
-    <section className="tu-inbox-strip" aria-labelledby="tu-inbox-h">
-      <header>
-        <h2 id="tu-inbox-h">Inbox</h2>
-        {box.q.data && <span className="muted">{box.unread.length ? `${box.unread.length} unread` : "All caught up"}</span>}
-        <span className="spacer" />
-        {(more > 0 || all) && <button type="button" className="btn ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show unread only" : `See all ${box.items.length}`}</button>}
-      </header>
+    <Section
+      title="Inbox"
+      className="tu-inbox-sec"
+      defaultOpen={false}
+      persistKey="tuesday.inbox"
+      badges={n ? <Badge tone="info" count={n}>unread</Badge> : null}
+      action={(more > 0 || all) && box.items.length > SHOWN ? <button type="button" className="btn ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Unread only" : `See all ${box.items.length}`}</button> : null}
+    >
       {!box.q.data && box.q.loading && <div className="ent-loading" aria-busy="true" />}
-      {!box.q.data && box.q.error && <Problem error={box.q.error} what="your inbox" />}
+      {!box.q.data && box.q.error && <ErrorLine error={box.q.error} what="your inbox" onRetry={invalidateTuesday} />}
+      {box.q.data && !list.length && <Empty good>All caught up</Empty>}
       {list.length > 0 && (
-        <ul className="tu-inbox">
-          {list.map((n) => <InboxRow key={n.id} n={n} read={box.isRead(n)} href={absoluteUrl(n.href, tu.webUrl)} openUrl={openUrl} onRead={actions ? () => box.markRead(n.id) : null} />)}
+        <ul className="f-rows tu-inbox">
+          {list.map((n) => <InboxRow key={n.id} n={n} read={box.isRead(n)} href={absoluteUrl(n.href, tu.webUrl)} onRead={actions ? () => box.markRead(n.id) : null} />)}
         </ul>
       )}
-    </section>
+    </Section>
   );
 }
 
-interface RowProps {
-  n: TuesdayNotification;
-  read: boolean;
-  href: string | null;
-  openUrl(url: string): void;
-  onRead: (() => void) | null;
-}
-
-function InboxRow({ n, read, href, openUrl, onRead }: RowProps) {
+function InboxRow({ n, read, href, onRead }: { n: TuesdayNotification; read: boolean; href: string | null; onRead: (() => void) | null }) {
   const who = n.actor ? n.actor.name || personLabel(n.actor.email) : "";
+  const at = n.created_at ? when(n.created_at).rel : "";
   return (
     <li className={read ? "is-read" : "is-unread"}>
-      <span className="tu-dot" aria-hidden />
-      <div className="tu-inbox-main">
-        <button type="button" className="tu-title" disabled={!href} onClick={() => href && openUrl(href)}>
-          {!read && <span className="tu-sr">Unread: </span>}{n.title}
-        </button>
-        <div className="tu-row-sub muted">
-          {who && <span>{who}</span>}
-          {n.created_at && <When ts={n.created_at} />}
-          {n.preview && <span className="tu-preview">{previewText(n.preview)}</span>}
-        </div>
-      </div>
-      {!read && onRead && <button type="button" className="btn ghost tu-mark" onClick={onRead}>Mark read</button>}
+      <Row
+        title={
+          <>
+            {!read && <span className="sr-only">Unread: </span>}
+            {n.title}
+          </>
+        }
+        fact={at}
+        hint={[who, n.preview ? previewText(n.preview) : ""].filter(Boolean).join(" · ") || undefined}
+        external={!!href}
+        onOpen={href ? () => openOutside(href) : undefined}
+        actions={!read && onRead ? <button type="button" className="btn ghost tu-mark" onClick={onRead}>Mark read</button> : undefined}
+      />
     </li>
   );
 }

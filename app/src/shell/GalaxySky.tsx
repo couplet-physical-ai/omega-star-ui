@@ -1,4 +1,4 @@
-// The galactic chrome's sky (Settings › Appearance › Chrome): each space has its own stars and
+// The galaxy chrome's sky (Settings › Appearance › Chrome): each space has its own stars and
 // clouds; switching space slides the new sky in from the side you went to with a slight 3D turn,
 // while the old one turns away (the blueprint lines stay put, so the sky moves past them).
 

@@ -107,7 +107,7 @@ describe("⌘⇧C", () => {
   });
 });
 
-describe("Settings › Links as commands (R4a-30)", () => {
+describe("the link choice as commands (R4a-30)", () => {
   it("⌘K and omega_command_run can set where links open", async () => {
     await import("./index");
     const { extensions } = await import("../extensions");

@@ -8,7 +8,7 @@ const full: Catalog = {
   spaces: spacesJson.spaces as Catalog["spaces"],
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
-  pinnedSites: (spacesJson as { pinnedSites?: Catalog["pinnedSites"] }).pinnedSites ?? [],
+  global: (spacesJson as { global?: Catalog["global"] }).global ?? [],
   retiredPinnedSites: (spacesJson as { retiredPinnedSites?: string[] }).retiredPinnedSites ?? [],
 };
 const HIDDEN = ["emu.twin", "emu.global", "orb.studio"];
@@ -35,17 +35,19 @@ afterEach(() => {
 });
 
 describe("the web build's catalog", () => {
-  it("drops the EMU twins and Orb, from the pages and from every space's pins", () => {
+  it("drops the EMU twins and Orb, from the pages and from every space's nav", () => {
     expect([...WEB_HIDDEN_KINDS].sort()).toEqual([...HIDDEN].sort());
     const c = webCatalog(full);
     const kinds = c.pages.map((p) => p.kind);
     for (const k of HIDDEN) expect(kinds).not.toContain(k);
     expect(kinds).toEqual(full.pages.map((p) => p.kind).filter((k) => !HIDDEN.includes(k)));
-    for (const s of c.spaces) for (const k of s.pinned) expect(HIDDEN, `${s.id} pins ${k}`).not.toContain(k);
-    for (const s of c.spaces) for (const b of s.bookmarks ?? []) expect(HIDDEN, `${s.id} bookmarks ${b.kind}`).not.toContain(b.kind);
+    for (const s of c.spaces) for (const e of s.nav) expect(HIDDEN, `${s.id} lists ${e.kind}`).not.toContain(e.kind);
+    for (const e of c.global) expect(HIDDEN).not.toContain(e.kind);
+    // Operations keeps Dashboard and Faults & work; the 3D views are desktop-only.
+    expect(c.spaces.find((s) => s.id === "operations")!.nav.map((e) => e.kind)).toEqual(["space.home", "ops.board"]);
     const deploy = c.spaces.find((s) => s.id === "deployment")!;
-    expect(deploy.pinned).toEqual(["space.home", "deploy.commission", "deploy.transit"]);
-    expect(deploy.bookmarks?.map((b) => b.kind)).toEqual(expect.arrayContaining(["deploy.timeline", ...WEB_DEPLOY_PAGES]));
+    expect(deploy.nav[0].kind).toBe("space.home");
+    expect(deploy.nav.map((e) => e.kind)).toEqual(expect.arrayContaining(["deploy.timeline", ...WEB_DEPLOY_PAGES]));
     expect(kinds).toEqual(expect.arrayContaining(WEB_DEPLOY_PAGES));
     expect(c.apps).toEqual(full.apps);
   });

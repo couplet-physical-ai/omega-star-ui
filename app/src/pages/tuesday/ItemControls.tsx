@@ -3,16 +3,19 @@
 
 import { useCallback, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
-import { dueWords, STATUS_LABEL, STATUSES, statusTone, type TuesdayActions, type TuesdayItem, type TuesdayItemPatch } from "../../omega/tuesday";
+import { dueWords, STATUS_LABEL, STATUSES, type TuesdayActions, type TuesdayItem, type TuesdayItemPatch } from "../../omega/tuesday";
 import { errorText, SavedNote } from "../../ui/human";
 import { Menu } from "./Menu";
-import { people, personLabel, resolvePerson, statusText } from "./words";
+import { people, personLabel, resolvePerson, statusText, statusTone } from "./words";
 
 export interface ControlProps {
   item: TuesdayItem;
   /** Omit (or pass null) for read-only. */
   onPatch?: ((patch: TuesdayItemPatch) => void) | null;
   today?: Date;
+  /** Start in the editing form (opened from a menu); `onDone` when it closes either way. */
+  autoEdit?: boolean;
+  onDone?(): void;
 }
 
 const editable = (p: ControlProps) => !!p.onPatch && p.item.kind === "node" && p.item.state === "ok";
@@ -30,7 +33,8 @@ export function StatusControl(p: ControlProps) {
 export function DueControl(p: ControlProps) {
   const today = p.today ?? new Date();
   const due = dueWords(p.item, today);
-  const [editing, setEditing] = useState(false);
+  const [editing, setOpen] = useState(!!p.autoEdit);
+  const setEditing = (on: boolean) => (setOpen(on), !on && p.onDone?.());
   if (!editable(p)) return <span className={`tu-due${due.late ? " late" : ""}`}>{due.text}</span>;
   if (!editing) {
     return (
@@ -68,7 +72,8 @@ function DueForm({ value, onSave, onCancel }: { value: string; onSave(v: string)
 export const ownerName = personLabel;
 
 export function OwnerControl(p: ControlProps) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setOpen] = useState(!!p.autoEdit);
+  const setEditing = (on: boolean) => (setOpen(on), !on && p.onDone?.());
   if (!editable(p)) return <span className="tu-owner">{personLabel(p.item.owner_email)}</span>;
   if (!editing) {
     return (

@@ -75,31 +75,42 @@ describe("deploy.unit", () => {
     render(<UnitPage {...p} />);
     expect(await screen.findByRole("heading", { level: 1, name: "P3 #0018 · Middle East" })).toBeTruthy();
     await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("P3 #0018 · Middle East"));
-    // One sim badge, the hero sentence, and where it is from its journey.
-    expect(screen.getAllByText("Simulated")).toHaveLength(1);
-    screen.getByText(`${statusWord("serial", "in_deployment").label}. Not on a site EMS yet.`);
-    screen.getByText(/In the Middle East 01 laydown yard, bay Y-04 · arrived Oct 15/);
-    fireEvent.click(await screen.findByRole("button", { name: "shipment LV0022 →" }));
+    // One header: Sim and its status as badges, no kind label or code; its life; one Now line.
+    expect(screen.getAllByLabelText(/^Simulated/)).toHaveLength(1);
+    expect(screen.queryByText("P3 unit")).toBeNull();
+    expect(screen.queryByText("X04R1-P3-SIM-0018")).toBeNull();
+    const life = screen.getByRole("list", { name: "Life of P3 #0018 · Middle East" });
+    expect(within(life).getByText("Ship").closest("li")?.getAttribute("aria-current")).toBeNull();
+    expect(life.querySelector('[aria-current="step"]')?.textContent).toMatch(/^Install/);
+    const nowLine = screen.getByLabelText("Now");
+    expect(within(nowLine).getByText("Not on EMS")).toBeTruthy();
+    expect(nowLine.textContent).toMatch(/In the Middle East 01 laydown yard, bay Y-04 · arrived Oct 15/);
+    fireEvent.click(await within(nowLine).findByRole("button", { name: "shipment LV0022 →" }));
     expect(p.open).toHaveBeenCalledWith({ kind: "deploy.transit", params: { shipment: "ship-22" } });
-    // Inside: built with, and why there are no live readings.
-    screen.getByText(/Not on a site EMS yet, so there are no live readings/);
+    // Details, History and Inside start collapsed; Inside holds what it's built with.
+    const inside = screen.getByRole("heading", { name: /^Inside/ });
+    expect(within(inside).getByRole("button").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(within(inside).getByRole("button"));
     const built = screen.getByText("Black box").closest("button")!;
     fireEvent.click(built);
     expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "serial", id: "bb" } });
     screen.getByText("Lens panel 3");
-    // The history in words, the station step folded with its time, agents named.
+    // The history in words, the station step folded with its time, agents named, one list (no source filter).
+    const hist = await screen.findByRole("heading", { name: /^History/ });
+    await waitFor(() => expect(hist.textContent).toMatch(/3/));
+    fireEvent.click(within(hist).getByRole("button"));
     await screen.findByText("Unloaded from container truck 03 to the Middle East 01 laydown yard, bay Y-04");
     screen.getByText(`Now ${statusWord("serial", "in_deployment").label.toLowerCase()}`);
     screen.getByText("Shipping station passed (74 s)");
-    // One source only: each line names who, not the source.
     expect(screen.getAllByText("Deployment simulation").length).toBeGreaterThan(0);
-    expect(screen.queryByText(/^Records ·/)).toBeNull();
-    expect(document.body.textContent).not.toMatch(/Status ->|station_cycle_time|Omega Star(?! id)|nebula/);
-    // Zero-count sources are hidden from the filter.
-    const filter = screen.getByRole("group", { name: "Show history from" });
-    expect(within(filter).getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Records3"]);
-    fireEvent.click(within(filter).getByRole("button", { name: /Records/ }));
-    expect(p.setParams).toHaveBeenCalledWith({ log: "omegastar" });
+    expect(screen.queryByRole("group", { name: "Show history from" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Status ->|station_cycle_time|nebula/);
+    // the serial code lives in Details
+    fireEvent.click(within(screen.getByRole("heading", { name: /^Details/ })).getByRole("button"));
+    expect(p.setParams).toHaveBeenCalledWith({ more: "1" });
+    // Full journey is the one primary action
+    fireEvent.click(screen.getByRole("button", { name: "Full journey" }));
+    expect(p.open).toHaveBeenCalledWith({ kind: "mfg.journey", params: { serial: "X04R1-P3-SIM-0018" } });
   });
 
   it("offers a search and recent units when no unit is picked, and reads a scanned QR label", async () => {

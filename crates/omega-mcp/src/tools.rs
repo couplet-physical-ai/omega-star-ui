@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use omega_core::{Op, Session};
+use omega_core::{Catalog, Op, Session};
 use serde_json::{json, Map, Value};
 
 use crate::SessionHost;
@@ -14,6 +14,21 @@ pub const PREFIX: &str = "omega_";
 /// Ops that exist for the store and tests but aren't offered to agents: spaces come from the
 /// catalog (no creating or deleting them), and reconciling with it happens on load.
 pub const HIDDEN: [&str; 2] = ["space_delete", "session_reconcile"];
+
+/// Tools of the browser-like build (pins, bookmarks): still listed and answered so an older
+/// agent's call doesn't break, but they change nothing and say why.
+pub const RETIRED: [(&str, &str); 5] = [
+    ("tab_pin", "Pins are gone: every space's pages are its fixed navigation (its Dashboard first, the same for everyone; omega_catalog › spaces[].nav) and anything else opened is a record under Recent. Nothing changed."),
+    ("bookmark_add", "Bookmarks are gone: every space's pages are its fixed navigation (omega_catalog › spaces[].nav); open a page with omega_open_page. Nothing changed."),
+    ("bookmark_remove", "Bookmarks are gone (spaces have fixed navigation instead), so there is nothing to remove. Nothing changed."),
+    ("bookmark_move", "Bookmarks are gone and a space's navigation is fixed, so nothing can be reordered. Nothing changed."),
+    ("bookmark_open", "Bookmarks are gone: open the page with omega_open_page {kind} (or a website with omega_web_open {url}). Nothing changed."),
+];
+
+/// What a retired tool says when called, if `bare` (its name without omega_) is one.
+pub fn retired(bare: &str) -> Option<&'static str> {
+    RETIRED.iter().find(|(n, _)| *n == bare).map(|(_, why)| *why)
+}
 
 /// One tool's definition.
 pub struct ToolDef {
@@ -66,22 +81,22 @@ pub fn defs() -> Vec<ToolDef> {
         properties,
         required,
     };
-    vec![
+    let mut out = vec![
         def(
             "session",
-            "The Omega Star session: spaces (one per lifecycle part), their pinned and today's tabs with ids, kinds and titles, the active space and tab, splits. Compact by default; full: true returns the raw session JSON.",
+            "The Omega Star session: spaces (one per lifecycle part) and their open tabs with ids, kinds and titles (nav: true marks a space's fixed navigation pages, its Dashboard first; the rest are records), the active space and tab, splits. Compact by default; full: true returns the raw session JSON.",
             json!({ "full": b("Return the whole session JSON instead of the compact summary.") }),
             &[],
         ),
         def(
             "catalog",
-            "The catalog: the default spaces, every page kind a tab can hold (kind, title, description, suggested spaces, default params), and the internal web apps (open one with kind \"app\" and params.app = its id).",
+            "The catalog: the spaces with their fixed navigation (nav: page kinds, Dashboard first), the global pages (Home, Activity, My Tuesday), every page kind a tab can hold (kind, title, description, suggested spaces, default params), and the internal web apps (open one with kind \"app\" and params.app = its id).",
             json!({}),
             &[],
         ),
         def(
             "tab_open",
-            "Open a page in a new tab (today's tabs unless pinned) and, by default, show it. page.kind must be a catalog kind. A tab opened from another tab (parent) goes right after it and its siblings.",
+            "Open a page and, by default, show it. page.kind must be a catalog kind. A nav page (Dashboard, Inventory…) has one tab, in the space whose nav lists it: that tab is shown, with params showing exactly that view. A record the space already has open (same kind and key params, e.g. os.entity type + id) is shown too, unless new: true; otherwise a new tab opens, after its parent (and siblings) when given. A space keeps at most 8 record tabs: one more closes the least recently seen into the reopen list.",
             json!({
                 "page": {
                     "type": "object",
@@ -92,10 +107,10 @@ pub fn defs() -> Vec<ToolDef> {
                     "required": ["kind"],
                 },
                 "space": s("The space to open it in. Defaults to the active space."),
-                "pinned": b("Pin it (kept across days) instead of adding to today's tabs."),
                 "parent": s("The tab it was opened from (for trails)."),
                 "activate": b("Show it (default true)."),
                 "title": s("A title. Defaults to the page's catalog title."),
+                "new": b("A second tab even if the space has this record open (default false)."),
             }),
             &["page"],
         ),
@@ -113,19 +128,12 @@ pub fn defs() -> Vec<ToolDef> {
         ),
         def("tab_reopen", "Bring back the most recently closed tab where it was.", json!({}), &[]),
         def(
-            "tab_pin",
-            "Pin a tab (move it to the end of the space's pinned tabs) or unpin it (to the end of today's tabs).",
-            json!({ "id": tab_id(), "pinned": b("true to pin, false to unpin.") }),
-            &["id", "pinned"],
-        ),
-        def(
             "tab_move",
-            "Move a tab to a position in a space (the same one to reorder, or another).",
+            "Move a tab to a position in a space (another space, usually: a record shows under that space's Recent). A space's own order no longer shows: its nav pages are fixed and Recent lists records newest first.",
             json!({
                 "id": tab_id(),
                 "space": space_id(),
-                "index": { "type": "integer", "description": "Position in the target list (clamped)." },
-                "pinned": b("Put it among pinned (true) or today's tabs (false). Defaults to where it is now."),
+                "index": { "type": "integer", "description": "Position among the space's tabs (clamped)." },
             }),
             &["id", "space", "index"],
         ),
@@ -150,63 +158,42 @@ pub fn defs() -> Vec<ToolDef> {
         ),
         def(
             "layout_set",
-            "Put the tabs in a column down the left or a row across the top, or hide/show the sidebar.",
-            json!({
-                "layout": { "type": "string", "enum": ["column", "row"] },
-                "sidebarHidden": b("Hide the sidebar."),
-            }),
+            "Hide or show the sidebar.",
+            json!({ "sidebarHidden": b("Hide the sidebar.") }),
             &[],
         ),
         def(
-            "bookmark_add",
-            "Save a page or a site in a space's Bookmarks section (the rows between the pinned pages and today's tabs; omega_session lists them). A live site is page {kind: \"web\", params: {url}}; the title defaults to the site's host.",
-            json!({
-                "space": s("The space (default: the active one)."),
-                "page": {
-                    "type": "object",
-                    "properties": {
-                        "kind": s("A page kind from omega_catalog, e.g. web, inventory.sheet, canvas."),
-                        "params": params("Page params, e.g. {\"url\": \"https://…\"} for kind web."),
-                    },
-                    "required": ["kind"],
-                },
-                "title": s("The row's title."),
-                "icon": s("A lucide icon name (default: the page kind's)."),
-                "index": { "type": "integer", "description": "Where to put it (default: the end)." },
-            }),
-            &["page"],
-        ),
-        def(
-            "bookmark_remove",
-            "Remove a bookmark from a space (its open tab, if any, stays as an ordinary tab).",
-            json!({ "space": space_id(), "id": s("A bookmark id (b-…) from omega_session.") }),
-            &["space", "id"],
-        ),
-        def(
-            "bookmark_move",
-            "Reorder a space's bookmarks: move one to an index (clamped).",
-            json!({ "space": space_id(), "id": s("A bookmark id (b-…)."), "index": { "type": "integer" } }),
-            &["space", "id", "index"],
-        ),
-        def(
-            "bookmark_open",
-            "Open a bookmark: one tab per bookmark, so the tab opened from it earlier is shown again rather than a second one. Returns the session; createdTabs says when a tab was made.",
-            json!({ "id": s("A bookmark id (b-…) from omega_session."), "space": s("Its space (default: wherever it is)."), "activate": b("Show it (default true).") }),
-            &["id"],
-        ),
-        def(
             "session_sweep",
-            "Copper's Today archive, now: close today's tabs (any space) nobody has looked at for maxAgeHours, into the reopen list. Pinned pages, bookmarks and what is on screen are never touched. The app runs it at launch, every half hour and on space switch with Settings › tabs.archiveAfter (12h/24h/48h/7d/never; omega_settings_set).",
+            "The archive, now: close record tabs (any space) nobody has looked at for maxAgeHours, into the reopen list. A space's nav pages (its Dashboard, Inventory…) and what is on screen are never touched. The app runs it at launch, every half hour and on space switch with Settings › tabs.archiveAfter (12h/24h/48h/7d/never; omega_settings_set).",
             json!({
                 "maxAgeHours": { "type": "integer", "minimum": 0, "description": "Hours a tab may go unseen (0 does nothing)." },
                 "now": s("RFC 3339 time to count from (default: now)."),
             }),
             &["maxAgeHours"],
         ),
-    ]
+    ];
+    out.extend(retired_defs());
+    out
 }
 
-fn tab_line(s: &Session, id: &str) -> Value {
+/// The retired tools' definitions: their old arguments, all optional, so old calls still validate.
+fn retired_defs() -> Vec<ToolDef> {
+    let page = || json!({ "type": "object", "description": "Ignored.", "additionalProperties": true });
+    let int = || json!({ "type": "integer", "description": "Ignored." });
+    let props = |name: &str| match name {
+        "tab_pin" => json!({ "id": s("Ignored."), "pinned": b("Ignored.") }),
+        "bookmark_add" => json!({ "space": s("Ignored."), "page": page(), "title": s("Ignored."), "icon": s("Ignored."), "index": int() }),
+        "bookmark_move" => json!({ "space": s("Ignored."), "id": s("Ignored."), "index": int() }),
+        "bookmark_open" => json!({ "id": s("Ignored."), "space": s("Ignored."), "activate": b("Ignored.") }),
+        _ => json!({ "space": s("Ignored."), "id": s("Ignored.") }),
+    };
+    RETIRED
+        .iter()
+        .map(|(name, why)| ToolDef { name: format!("{PREFIX}{name}"), description: why, properties: props(name), required: &[] })
+        .collect()
+}
+
+fn tab_line(s: &Session, id: &str, nav: &BTreeSet<String>) -> Value {
     let Some(t) = s.tabs_by_id.get(id) else { return json!({ "id": id }) };
     let mut o = Map::new();
     o.insert("id".into(), id.into());
@@ -223,38 +210,25 @@ fn tab_line(s: &Session, id: &str) -> Value {
     if let Some(parent) = &t.parent {
         o.insert("parent".into(), parent.clone().into());
     }
-    if let Some(b) = &t.bookmark {
-        o.insert("bookmark".into(), b.clone().into());
-    }
-    Value::Object(o)
-}
-
-/// One bookmark row: id, title, kind, and the url for a site.
-fn bookmark_line(b: &omega_core::Bookmark) -> Value {
-    let mut o = Map::new();
-    o.insert("id".into(), b.id.clone().into());
-    o.insert("title".into(), b.title.clone().into());
-    o.insert("kind".into(), b.page.kind.clone().into());
-    if let Some(url) = b.page.params.as_ref().and_then(|p| p.get("url")) {
-        o.insert("url".into(), url.clone().into());
+    if nav.contains(id) {
+        o.insert("nav".into(), true.into());
     }
     Value::Object(o)
 }
 
 /// The compact view of a session agents get back.
-pub fn summary(s: &Session) -> Value {
+pub fn summary(catalog: &Catalog, s: &Session) -> Value {
     let spaces: Vec<Value> = s
         .spaces
         .iter()
         .map(|sp| {
+            let nav = omega_core::nav_tabs(catalog, s, sp);
             json!({
                 "id": sp.id,
                 "name": sp.name,
                 "activeTab": sp.active_tab,
                 "split": sp.split,
-                "pinned": sp.pinned.iter().map(|id| tab_line(s, id)).collect::<Vec<_>>(),
-                "bookmarks": sp.bookmarks.iter().map(bookmark_line).collect::<Vec<_>>(),
-                "tabs": sp.tabs.iter().map(|id| tab_line(s, id)).collect::<Vec<_>>(),
+                "tabs": sp.pinned.iter().chain(sp.tabs.iter()).map(|id| tab_line(s, id, &nav)).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -262,7 +236,6 @@ pub fn summary(s: &Session) -> Value {
     json!({
         "activeSpace": s.active_space,
         "activeTab": active_tab,
-        "layout": s.layout,
         "sidebarHidden": s.sidebar_hidden,
         "spaces": spaces,
         "closed": s.closed.len(),
@@ -295,43 +268,46 @@ pub fn call(host: &dyn SessionHost, name: &str, args: Value) -> Result<Value, Ca
             if args.get("full").and_then(Value::as_bool) == Some(true) {
                 Ok(text(&serde_json::to_value(&s).unwrap_or_default()))
             } else {
-                Ok(text(&summary(&s)))
+                Ok(text(&summary(host.catalog(), &s)))
             }
         }
         "catalog" | "catalog_get" => Ok(text(&serde_json::to_value(host.catalog()).unwrap_or_default())),
-        op if Op::NAMES.contains(&op) && !HIDDEN.contains(&op) => {
-            let mut args = match args {
-                Value::Object(o) => o,
-                _ => Map::new(),
-            };
-            args.remove("reason");
-            let op = match Op::from_parts(op, Value::Object(args)) {
-                Ok(op) => op,
-                Err(e) => return Ok(tool_error(&e.0)),
-            };
-            let before: BTreeSet<String> = host.session().tabs_by_id.keys().cloned().collect();
-            let spaces_before: BTreeSet<String> = host.session().spaces.iter().map(|s| s.id.clone()).collect();
-            match host.apply(op) {
-                Ok(s) => {
-                    let mut out = summary(&s);
-                    let created: Vec<&String> = s.tabs_by_id.keys().filter(|k| !before.contains(*k)).collect();
-                    if !created.is_empty() {
-                        out["createdTabs"] = json!(created);
-                    }
-                    let new_spaces: Vec<&String> =
-                        s.spaces.iter().map(|x| &x.id).filter(|k| !spaces_before.contains(*k)).collect();
-                    if !new_spaces.is_empty() {
-                        out["createdSpaces"] = json!(new_spaces);
-                    }
-                    Ok(text(&out))
-                }
-                Err(e) => {
-                    tracing::info!(target: "omega_mcp", tool = name, "refused: {e}");
-                    Ok(tool_error(&e.0))
-                }
-            }
-        }
+        gone if retired(gone).is_some() => Ok(text(&json!({ "changed": false, "note": retired(gone) }))),
+        op if Op::NAMES.contains(&op) && !HIDDEN.contains(&op) => Ok(call_op(host, name, op, args)),
         _ => Err(CallError::UnknownTool(name.into())),
+    }
+}
+
+/// One session op as a tool: applied, answered with the summary and what it created.
+fn call_op(host: &dyn SessionHost, name: &str, op: &str, args: Value) -> Value {
+    let mut args = match args {
+        Value::Object(o) => o,
+        _ => Map::new(),
+    };
+    args.remove("reason");
+    let op = match Op::from_parts(op, Value::Object(args)) {
+        Ok(op) => op,
+        Err(e) => return tool_error(&e.0),
+    };
+    let before: BTreeSet<String> = host.session().tabs_by_id.keys().cloned().collect();
+    let spaces_before: BTreeSet<String> = host.session().spaces.iter().map(|s| s.id.clone()).collect();
+    match host.apply(op) {
+        Ok(s) => {
+            let mut out = summary(host.catalog(), &s);
+            let created: Vec<&String> = s.tabs_by_id.keys().filter(|k| !before.contains(*k)).collect();
+            if !created.is_empty() {
+                out["createdTabs"] = json!(created);
+            }
+            let new_spaces: Vec<&String> = s.spaces.iter().map(|x| &x.id).filter(|k| !spaces_before.contains(*k)).collect();
+            if !new_spaces.is_empty() {
+                out["createdSpaces"] = json!(new_spaces);
+            }
+            text(&out)
+        }
+        Err(e) => {
+            tracing::info!(target: "omega_mcp", tool = name, "refused: {e}");
+            tool_error(&e.0)
+        }
     }
 }
 
@@ -352,10 +328,18 @@ mod tests {
         }
         assert!(names.contains(&"omega_session".to_string()));
         assert!(names.contains(&"omega_catalog".to_string()));
-        assert_eq!(names.len(), Op::NAMES.len() - 1 - HIDDEN.len() + 2);
+        assert_eq!(names.len(), Op::NAMES.len() - 1 - HIDDEN.len() + 2 + RETIRED.len());
         let host = crate::MemoryHost::new(Catalog::builtin().clone());
         assert!(matches!(call(&host, "omega_space_delete", json!({"id": "dodo"})), Err(CallError::UnknownTool(_))));
         assert!(matches!(call(&host, "omega_session_reconcile", json!({})), Err(CallError::UnknownTool(_))));
+        // A retired tool answers (not an error), says why, and leaves the session alone.
+        let before = host.session();
+        for (name, _) in RETIRED {
+            let out = call(&host, &format!("omega_{name}"), json!({"id": "t-x", "pinned": true})).unwrap();
+            assert!(out.get("isError").is_none(), "{name}");
+            assert!(out["content"][0]["text"].as_str().unwrap().contains("Nothing changed"), "{name}");
+        }
+        assert_eq!(host.session(), before);
         for d in defs() {
             let j = d.to_json();
             assert!(j["inputSchema"]["properties"]["reason"].is_object());

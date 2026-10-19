@@ -1,15 +1,17 @@
 // Shared building blocks for the per-type sections. Mirrored relations come from useIndex
-// (instant); tall ones (serials, genealogy) from useQuery. Empty relations fold into one quiet
-// line; stock is always the net quantity per place, never a count of level rows.
+// (instant); tall ones (serials, genealogy) from useQuery. Empty relations render nothing (absent =
+// nothing recorded); stock is always the net quantity per place, never a count of level rows.
 
 import { TriangleAlert } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import {
   useIndex, useQuery, type BomLine, type Location, type Ncr, type Page, type Qualification, type Row, type Serial, type StockLevel, type MirrorRows, type MirrorType,
 } from "../../../omega/data";
+import { Badge, toneOf } from "../../../ui/flow";
 import { count, quantity, statusWord } from "../../../ui/human";
 import { byCode, byFind, qtyOf } from "../cols";
 import { stockTruth, type StockGroup, type StockTruth } from "../frame/stock";
+import { splitLevels } from "../../sheets/inventory/model";
 import { DateCell, EntityChip, QueryTable, RefTable, Section, StatusPill, unitLabeller, type Col } from "../parts";
 
 const NONE: never[] = [];
@@ -39,9 +41,9 @@ export const by = {
 export const onHand = (levels: StockLevel[]) => levels.filter((l) => Number(l.qty) !== 0);
 export const sortedBom = (lines: BomLine[]) => [...lines].sort(byFind);
 
-export function Rel<T extends Row>({ title, rows, cols, empty, sub, id }: { title: string; rows: readonly T[]; cols: Col<T>[]; empty: string; sub?: ReactNode; id?: string }) {
+export function Rel<T extends Row>({ title, rows, cols, empty, sub, id, badges, defaultOpen }: { title: string; rows: readonly T[]; cols: Col<T>[]; empty: string; sub?: ReactNode; id?: string; badges?: ReactNode; defaultOpen?: boolean }) {
   return (
-    <Section title={title} count={rows.length} sub={sub} id={id}>
+    <Section title={title} count={rows.length} sub={sub} id={id} badges={badges} defaultOpen={defaultOpen}>
       <RefTable rows={rows} cols={cols} empty={empty} caption={title} />
     </Section>
   );
@@ -56,21 +58,23 @@ export interface RelSpec {
   none?: string;
 }
 
-/** "Nothing else recorded: no quality reports, no units made from it." */
-export function Nothing({ what, lead = "Nothing else recorded" }: { what: readonly string[]; lead?: string }) {
-  if (!what.length) return null;
-  return <p className="ent-empty ent-none">{lead}: {what.map((w) => `no ${w}`).join(", ")}.</p>;
+/** Kept for callers: an absent section already says "nothing recorded" (DESIGN §5), so this renders nothing. */
+export function Nothing(_: { what: readonly string[]; lead?: string }) {
+  return null;
 }
 
-/** Relations with rows get a section each; the empty ones share one quiet line. */
+/** Relations with rows get a section each; empty ones are absent. */
 export function Rels({ specs }: { specs: RelSpec[] }) {
-  const empty = specs.filter((r) => r.rows.length === 0);
-  return (
-    <>
-      {specs.filter((r) => r.rows.length > 0).map((r) => <Rel key={r.title} title={r.title} rows={r.rows} cols={r.cols as Col<Row>[]} empty={r.empty} />)}
-      <Nothing what={empty.map((r) => r.none ?? r.title.toLowerCase())} />
-    </>
-  );
+  return <>{specs.filter((r) => r.rows.length > 0).map((r) => <Rel key={r.title} title={r.title} rows={r.rows} cols={r.cols as Col<Row>[]} empty={r.empty} />)}</>;
+}
+
+/** The ≤ 2 commonest statuses as small badges for a section header ("75 tested", "12 deploying"). */
+export function statusBadges(entity: string, statuses: readonly (string | null | undefined)[], max = 2): ReactNode {
+  const n = new Map<string, number>();
+  for (const s of statuses) if (s) n.set(s, (n.get(s) ?? 0) + 1);
+  const top = [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, n.size > 1 ? max : 0);
+  if (!top.length) return null;
+  return <>{top.map(([s, k]) => { const w = statusWord(entity, s); return <Badge key={s} plain tone={toneOf(w.tone)} count={k} tip={w.meaning || undefined}>{w.label.toLowerCase()}</Badge>; })}</>;
 }
 
 /** "75 tested · 12 deploying · 1 in build": statuses by count, most first, in the glossary's words. */
@@ -102,7 +106,7 @@ export function Serials({ params, empty, title = "Units", fold }: { params: Reco
   const n = q.data ? (more ? `${rows.length}+` : rows.length) : undefined;
   if (fold && q.data && !rows.length) return null;
   return (
-    <Section title={title} count={n} sub={rows.length ? statusSummary("serial", rows.map((r) => r.status)) : undefined}>
+    <Section title={title} count={n} id="units" badges={statusBadges("serial", rows.map((r) => r.status))}>
       {!q.data && q.loading ? <div className="ent-loading" aria-busy="true" /> : !q.data && q.error ? (
         <p className="ent-empty bad" title={q.error.message}>Couldn't load the units. Check your connection and open the record again.</p>
       ) : <RefTable rows={rows} cols={cols} empty={empty} caption={title} />}
@@ -128,6 +132,8 @@ export function StockSection({ levels, groupBy = "location", unit, title = "On h
     () => stockTruth(levels, groupBy === "part" ? (l) => l.part_id : (l) => l.location_id, unit),
     [levels, groupBy, unit],
   );
+  // One part's stock counts as Inventory does: on hand = what is there (levels above zero), short apart.
+  const split = useMemo(() => splitLevels(levels), [levels]);
   if (!truth.groups.length) return null;
   const rows: GroupRow[] = truth.groups.map((g) => ({ ...g, id: g.key }));
   const all: Col<GroupRow>[] = [
@@ -138,8 +144,9 @@ export function StockSection({ levels, groupBy = "location", unit, title = "On h
     { label: "Made of", cell: (g) => rowsWord(g) },
   ];
   const cols = all.filter((c) => c.label !== "Made of" || truth.groups.some((g) => g.rows.length > 1));
+  const onHandLabel = groupBy === "location" ? quantity(split.onHand, truth.unit) || "0" : netLabel(truth);
   return (
-    <Section title={title} count={netLabel(truth)} countLabel={`${netLabel(truth)} on hand`} sub={stockSub(truth)} id="on-hand">
+    <Section title={title} count={onHandLabel} countLabel={`${onHandLabel} on hand`} badges={stockBadges(truth, groupBy === "location" ? split.short : 0)} defaultOpen={truth.negativeRows > 0} id="on-hand">
       <RefTable rows={rows} cols={cols} empty="None in stock." caption={title} />
     </Section>
   );
@@ -147,23 +154,22 @@ export function StockSection({ levels, groupBy = "location", unit, title = "On h
 
 const netLabel = (t: StockTruth) => quantity(t.net, t.unit) || "0";
 
-function stockSub(t: StockTruth): ReactNode {
-  const where = t.groups.length > 1 ? `In ${count(t.groups.length, "place")}` : null;
-  const neg = t.negativeRows ? (
-    <span className="ent-warn-text"><TriangleAlert size={12} aria-hidden /> {count(t.negativeRows, "row")} below zero: moved out with no receipt recorded</span>
-  ) : null;
-  if (!where && !neg) return null;
-  // Two lines, not "In 2 places ·" with the warning wrapped under a dangling separator.
-  // .ent-sub is a wrapping flex row: a full-width break puts the warning on its own line.
-  return <>{where}{where && neg ? <span className="ent-sub-break" aria-hidden /> : null}{neg}</>;
+/** "3 places" and "1 m short" (Inventory's word: a place below zero is short) as header badges (attention opens the section). */
+function stockBadges(t: StockTruth, short: number): ReactNode {
+  const where = t.groups.length > 1 ? <Badge plain>{count(t.groups.length, "place")}</Badge> : null;
+  const neg = short > 0
+    ? <Badge plain tone="warn" tip="More left these places than was ever recorded there: count them">{`${quantity(short, t.unit)} short`}</Badge>
+    : t.negativeRows ? <Badge plain tone="warn" count={t.negativeRows} tip="Moved out with no receipt recorded">below zero</Badge> : null;
+  return where || neg ? <>{neg}{where}</> : null;
 }
 
 function NetCell({ g, unit, partId }: { g: StockGroup; unit?: string | null; partId?: string | null }) {
-  const text = unit !== undefined ? quantity(g.net, unit) : qtyOf(g.net, partId);
-  if (g.net >= 0) return <>{text}</>;
+  const of = (n: number) => (unit !== undefined ? quantity(n, unit) : qtyOf(n, partId));
+  if (g.net >= 0) return <>{of(g.net)}</>;
+  // "1 m short", never "−1 m" (Inventory's rule: below zero is a gap in the records, not negative stock).
   return (
-    <span className="ent-neg" title="Below zero: more moved out than was ever received here">
-      <TriangleAlert size={12} aria-hidden /> {text}
+    <span className="ent-neg" title="Short: more moved out than was ever received here">
+      <TriangleAlert size={12} aria-hidden /> {of(-g.net)} short
     </span>
   );
 }

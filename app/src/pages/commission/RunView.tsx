@@ -3,11 +3,13 @@
 // technical trace (the seven steps, ids, every server call) behind "More details".
 
 import { useCallback, useEffect, useRef } from "react";
-import { AlertTriangle, Check, ChevronRight, ClipboardCheck, Cpu, ExternalLink, Loader2, MapPin, RotateCcw, ScanQrCode, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, ClipboardCheck, Cpu, ExternalLink, Loader2, MapPin, MoreHorizontal, RotateCcw, ScanQrCode } from "lucide-react";
 import { useLookup } from "../../omega/data";
 import { useUnitState } from "../../omega/data/operating";
 import type { PageRef } from "../../omega/types";
-import { Code, ErrorNote, MoreDetails, SimBadge } from "../../ui/human";
+import { openOutside } from "../../shell/external";
+import { Section, Sim } from "../../ui/flow";
+import { Code, ErrorNote, MenuButton, MoreDetails, type MenuItemDef } from "../../ui/human";
 import { fmtMs, nextStep, openItems, outcome, stepsFor, type Exchange, type Run, type StepId, type StepState } from "./flow";
 import {
   ACTION_LABEL,
@@ -17,7 +19,6 @@ import {
   isSimUnit,
   STEP_WORD,
   WHERE_WORD,
-  milestones,
   noLocation,
   nth,
   placeOf,
@@ -25,7 +26,6 @@ import {
   runLede,
   runPill,
   unitName,
-  type Milestone,
   type Pill,
   type ProblemAction,
 } from "./words";
@@ -57,52 +57,6 @@ export function PillView({ pill }: { pill: Pill }) {
   );
 }
 
-// ---------- milestones ----------
-
-function Mark({ m, n }: { m: Milestone; n: number }) {
-  const st = m.status;
-  return (
-    <span className="cm-mark" data-status={st} aria-hidden>
-      {st === "ok" ? (
-        <Check size={14} strokeWidth={2.5} />
-      ) : st === "fail" ? (
-        <X size={14} strokeWidth={2.5} />
-      ) : st === "warn" ? (
-        "!"
-      ) : st === "running" ? (
-        <span className="cm-ring" />
-      ) : (
-        n
-      )}
-    </span>
-  );
-}
-
-const MILESTONE_WORD: Record<Milestone["status"], string> = {
-  idle: "not started",
-  running: "in progress",
-  partial: "in progress",
-  ok: "done",
-  warn: "done, with a note",
-  fail: "stopped",
-};
-
-export function Milestones({ items }: { items: Milestone[] }) {
-  return (
-    <ol className="cm-ms-list" aria-label="Progress">
-      {items.map((m, i) => (
-        <li key={m.id} className="cm-ms-item" data-status={m.status} aria-label={`${m.title}: ${MILESTONE_WORD[m.status]}. ${m.detail}`}>
-          <Mark m={m} n={i + 1} />
-          <div className="cm-ms-text">
-            <span className="cm-ms-title">{m.title}</span>
-            <span className="cm-ms-detail">{m.detail}</span>
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 // ---------- the unit card ----------
 
 export interface RunActions {
@@ -115,11 +69,17 @@ export interface RunActions {
   onSettings(): void;
 }
 
+/** The scanned unit is operating per the mirror (only asked once the run is done). */
+export function useRunOperating(run: Run | null): boolean {
+  const o = run ? outcome(run) : null;
+  const serialId = run?.resolved?.unit.omegastar_serial_id ?? run?.scanned?.unit.omegastar_serial_id ?? null;
+  return useUnitState(o === "done" || o === "warn" ? serialId : null).state === "operating";
+}
+
 export function RunCard({ run, busy, web, ...act }: { run: Run; busy: boolean; web: boolean } & RunActions) {
   const o = outcome(run);
   const personOf = usePersonName();
-  const serialId = run.resolved?.unit.omegastar_serial_id ?? run.scanned?.unit.omegastar_serial_id ?? null;
-  const operating = useUnitState(o === "done" || o === "warn" ? serialId : null).state === "operating";
+  const operating = useRunOperating(run);
   const pill = runPill(run, busy, operating);
   const problem = busy ? null : problemFor(run, { web });
   const d = run.resolved?.deployment;
@@ -150,47 +110,46 @@ export function RunCard({ run, busy, web, ...act }: { run: Run; busy: boolean; w
   };
   const problemButton =
     problem?.action === "open-web" ? (
-      <a className="btn primary" href={WEB_APP} target="_blank" rel="noreferrer">
-        <ExternalLink /> {ACTION_LABEL["open-web"]}
-      </a>
+      <button type="button" className="btn primary" onClick={() => openOutside(WEB_APP)}>
+        <ExternalLink /> {ACTION_LABEL["open-web"]} ↗
+      </button>
     ) : problem?.action ? (
       <button type="button" className="btn primary" onClick={() => runAction(problem.action!)}>
         {problem.retryable ? <RotateCcw /> : problem.action === "scan-again" ? <ScanQrCode /> : null}
         {ACTION_LABEL[problem.action]}
       </button>
     ) : null;
+  const more: MenuItemDef[] = [
+    ...(commissioning ? [{ key: "checklist", label: "Checklist", icon: <ClipboardCheck size={14} />, onSelect: () => act.onOpen({ kind: "os.entity", params: { type: "commissioning", id: commissioning } }) }] : []),
+    ...(d?.omegastar_site_id ? [{ key: "site", label: "Site", icon: <MapPin size={14} />, onSelect: () => act.onOpen({ kind: "os.entity", params: { type: "site", id: d.omegastar_site_id! } }) }] : []),
+    ...(d?.omegastar_site_id || run.resolved ? [{ key: "sites", label: "On Sites", icon: <MapPin size={14} />, onSelect: sites }] : []),
+    ...(emsSite && run.result ? [{ key: "ems", label: "Cloud EMS ↗", icon: <ExternalLink size={14} />, onSelect: () => openOutside(`${EMS_CONSOLE}/${encodeURIComponent(emsSite)}/`) }] : []),
+  ];
 
   return (
     <section className="card cm-run" aria-label={`${name}: ${pill.label}`}>
       <header className="cm-run-head">
-        <div className="cm-run-title">
+        <div className="cm-run-title" title={run.serial ? `Serial ${run.serial}` : undefined}>
           <h2>{name}</h2>
-          {sim && <SimBadge scenario={d?.scenario} />}
-          {run.serial && <Code value={run.serial} />}
+          {sim && run.mode !== "demo" && <Sim scenario={d?.scenario} />}
+          {run.mode === "demo" && <Sim label="Demo" tip="A practice run against a simulated Omega Star and site: nothing is saved." />}
         </div>
-        <PillView pill={pill} />
+        <span title={problem ? undefined : runLede(run, busy, operating)}>
+          <PillView pill={pill} />
+        </span>
       </header>
-      {(place || o !== "failed") && (
+      {place && (
         <p className="cm-run-lede">
-          {place ? (
-            <>
-              <MapPin size={13} aria-hidden /> {place}
-              {scan?.scanned_at && (
-                <span className="muted">
-                  {" "}
-                  · scanned {clock(scan.scanned_at)}
-                  {scan.operator ? ` by ${personOf(scan.operator)}` : ""}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="muted">Not found yet</span>
+          <MapPin size={13} aria-hidden /> {place}
+          {scan?.scanned_at && (
+            <span className="muted">
+              {" "}
+              · {clock(scan.scanned_at)}
+              {scan.operator ? ` · ${personOf(scan.operator)}` : ""}
+            </span>
           )}
         </p>
       )}
-      {!problem && <p className="cm-run-next">{runLede(run, busy, operating)}</p>}
-
-      <Milestones items={milestones(run, { operating })} />
 
       {!problem && run.steps.locate.status !== "idle" && run.steps.locate.status !== "running" && !run.gps && (
         <p className="cm-run-warn" role="note">
@@ -223,71 +182,27 @@ export function RunCard({ run, busy, web, ...act }: { run: Run; busy: boolean; w
         </ErrorNote>
       )}
 
-      {checks.length > 0 && (
-        <div className="cm-checks-row">
-          <span className="cm-checks-label">Checklist</span>
-          <ul className="cm-checks" aria-label="Commissioning checklist">
-            {checks.map((c) => (
-              <li key={c.code} data-tone={c.tone} title={c.note ?? `${c.name}: ${c.label}`}>
-                {c.status === "pass" ? <Check size={13} strokeWidth={2.5} aria-hidden /> : <span className="cm-check-open" aria-hidden />}
-                <span>{c.name}</span>
-                {c.status !== "pass" && <span className="cm-check-st">{c.label}</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
+      {checks.length > 0 && checks.some((c) => c.status !== "pass") && (
+        <ul className="cm-checks" aria-label="Commissioning checklist">
+          {checks.map((c) => (
+            <li key={c.code} data-tone={c.tone} title={c.note ?? `${c.name}: ${c.label}`}>
+              {c.status === "pass" ? <Check size={13} strokeWidth={2.5} aria-hidden /> : <span className="cm-check-open" aria-hidden />}
+              <span>{c.name}</span>
+              {c.status !== "pass" && <span className="cm-check-st">{c.label}</span>}
+            </li>
+          ))}
+        </ul>
       )}
 
       {(run.resolved || !problem) && (
         <div className="cm-run-acts">
           <div className="cm-run-links">
             {run.serial && run.resolved && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  act.onOpen({
-                    kind: "deploy.unit",
-                    params: { serial: run.serial! },
-                  })
-                }
-              >
+              <button type="button" className="btn" onClick={() => act.onOpen({ kind: "deploy.unit", params: { serial: run.serial! } })}>
                 <Cpu /> Open unit
               </button>
             )}
-            {commissioning && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  act.onOpen({
-                    kind: "os.entity",
-                    params: { type: "commissioning", id: commissioning },
-                  })
-                }
-              >
-                <ClipboardCheck /> Checklist
-              </button>
-            )}
-            {d?.omegastar_site_id && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  act.onOpen({
-                    kind: "os.entity",
-                    params: { type: "site", id: d.omegastar_site_id! },
-                  })
-                }
-              >
-                <MapPin /> Site
-              </button>
-            )}
-            {emsSite && run.result && (
-              <a className="btn" href={`${EMS_CONSOLE}/${encodeURIComponent(emsSite)}/`} target="_blank" rel="noreferrer">
-                <ExternalLink /> Open in Cloud EMS
-              </a>
-            )}
+            {more.length > 0 && <MenuButton label="More for this unit" button={<MoreHorizontal size={16} aria-hidden />} buttonClass="btn ghost icon" items={more} />}
           </div>
           <div className="cm-run-main">
             {paused && (
@@ -346,8 +261,7 @@ export function ActivityList({ run, web }: { run: Run; web: boolean }) {
   }, [lines.length]);
   if (!lines.length) return null;
   return (
-    <section className="card cm-activity" aria-label="Activity">
-      <h3 className="cm-h3">Activity</h3>
+    <Section title="Activity" count={lines.length} defaultOpen={false} persistKey="commission.activity" className="cm-activity">
       <ol ref={box}>
         {lines.map((l, i) => (
           <li key={i} data-tone={l.tone}>
@@ -361,7 +275,7 @@ export function ActivityList({ run, web }: { run: Run; web: boolean }) {
           </li>
         ))}
       </ol>
-    </section>
+    </Section>
   );
 }
 

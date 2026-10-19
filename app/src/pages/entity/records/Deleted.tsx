@@ -9,7 +9,7 @@ import { ErrorNote, Facts, humanTitle, keys, Status, When, Who, type Fact } from
 import { kindInText } from "../frame/Header";
 import { recordFacts } from "../frame/facts";
 import type { EntityType } from "../kinds";
-import { useEntityNav } from "../parts";
+import { Section, useEntityNav } from "../parts";
 import type { TypeModule } from "../sections/types";
 import "./records.css";
 
@@ -47,7 +47,7 @@ export function DeletedRecord({ type, id, mod }: { type: EntityType; id: string;
         title={`We can't find this ${what}`}
         action={nav.openPage ? <button type="button" className="btn" onClick={() => nav.openPage?.({ kind: "os.entity", params: {} })}>Find a record</button> : undefined}
       >
-        Check the link, or you may not have access to it. Search for its name or code with {keys("mod+t")}.
+        Check the link or search for it with {keys("mod+t")}
       </ErrorNote>
     );
   }
@@ -58,8 +58,8 @@ export function DeletedRecord({ type, id, mod }: { type: EntityType; id: string;
       <ErrorNote title={`This ${what} was deleted`}>
         <p className="rec-line">
           <When ts={del.occurred_at} /> by <Who actor={actorOf(del.person_id, del.agent_id, del.payload)} />
+          {reason && <span title="Reason">· {reason}</span>}
         </p>
-        {reason && <p className="rec-line">Reason: {reason}</p>}
       </ErrorNote>
       {before && <LastSaved type={type} row={before} mod={mod} />}
     </section>
@@ -71,12 +71,8 @@ function LastSaved({ type, row, mod }: { type: EntityType; row: Row; mod?: Pick<
   const title = mod?.title?.(row) ?? humanTitle(type, row as unknown as Record<string, unknown>);
   const status = (row as { status?: unknown }).status;
   return (
-    <div>
-      <p className="rec-line">
-        The last saved version{title ? <>: <strong>{title}</strong></> : null}
-        {typeof status === "string" && <Status entity={type} value={status} />}
-      </p>
+    <Section title={title ? `Last saved: ${title}` : "Last saved version"} id="last-saved" badges={typeof status === "string" ? <Status entity={type} value={status} /> : undefined}>
       <Facts facts={facts} entity={type} />
-    </div>
+    </Section>
   );
 }

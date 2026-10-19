@@ -1,5 +1,6 @@
 // Pure helpers for web tabs: what a typed line means, and what to call a site.
 
+import { catalog } from "../../omega";
 import { normalizeUrl } from "../embed/embed";
 
 const URLISH = /^[a-z][a-z0-9+.-]*:\/\//i;
@@ -46,10 +47,21 @@ export function siteHost(url: string): string {
   }
 }
 
-/** What to call a site: the tab's own title (a bookmark's "Zip") unless it is just the address. */
+/** What to call a site: the tab's own title (a bookmark's "Zip") unless it is just the address; an Exowatt app by its name (as the sidebar does). */
 export function siteName(title: string | null | undefined, url: string): string {
   const host = siteHost(url);
   const t = (title ?? "").trim();
-  if (!t || t === url || t.replace(/^www\./, "") === host || /^https?:\/\//i.test(t)) return host || "this site";
+  if (!t || t === url || t.replace(/^www\./, "") === host || /^https?:\/\//i.test(t)) return appName(url) || host || "this site";
   return t;
+}
+
+/** "Gate" for https://gate.apps.exowatt.com/…: the catalog's name for an Exowatt app's host. */
+function appName(url: string): string {
+  let host = "";
+  try {
+    host = new URL(url).host;
+  } catch {
+    return "";
+  }
+  return catalog.apps.find((a) => !a.page && a.url.includes(`//${host}/`))?.title ?? "";
 }

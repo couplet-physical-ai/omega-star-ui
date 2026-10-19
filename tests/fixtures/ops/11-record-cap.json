@@ -1,0 +1,369 @@
+{
+  "description": "A space keeps at most 8 record tabs (RECORD_TAB_LIMIT): opening (or reopening) one more closes the least recently seen record into the reopen list (ties: the earlier one). Nav tabs (the one tab of each of the space's nav kinds and the global ones: the Dashboard, Inventory, Activity…) don't count, and a nav page never gets a second tab. What is on screen (the tab in front, both sides of a split) and the tab just opened are never closed. Other spaces are counted on their own.",
+  "initial": "catalog",
+  "steps": [
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "c0"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "c1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "c2"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "c3"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "c4"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "c5"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "c6"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "c7"
+          }
+        }
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "@procurement.tabs.0",
+              "$0",
+              "$1",
+              "$2",
+              "$3",
+              "$4",
+              "$5",
+              "$6",
+              "$7"
+            ]
+          }
+        },
+        "closed": []
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "inventory.sheet"
+        }
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "@procurement.tabs.0",
+              "$0",
+              "$1",
+              "$2",
+              "$3",
+              "$4",
+              "$5",
+              "$6",
+              "$7",
+              "$8"
+            ]
+          }
+        },
+        "closed": []
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "serial",
+            "id": "s1"
+          }
+        }
+      },
+      "expect": {
+        "tabsById": {
+          "$0": "$absent"
+        },
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "@procurement.tabs.0",
+              "$1",
+              "$2",
+              "$3",
+              "$4",
+              "$5",
+              "$6",
+              "$7",
+              "$8",
+              "$9"
+            ],
+            "activeTab": "$9"
+          }
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "$0"
+            },
+            "space": "procurement",
+            "index": 1
+          }
+        ]
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "changewatch"
+        }
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "tabs": [
+              "@procurement.tabs.0",
+              "$1",
+              "$2",
+              "$3",
+              "$4",
+              "$5",
+              "$6",
+              "$7",
+              "$8",
+              "$9",
+              "$10"
+            ]
+          }
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "$0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "split_set",
+      "args": {
+        "space": "procurement",
+        "left": "$1",
+        "right": "$2"
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "activeTab": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "x0"
+          }
+        },
+        "activate": false
+      },
+      "expect": {
+        "tabsById": {
+          "$3": "$absent",
+          "$1": {},
+          "$2": {},
+          "$12": {}
+        },
+        "spaces": {
+          "procurement": {
+            "activeTab": "$1",
+            "split": {
+              "left": "$1",
+              "right": "$2"
+            },
+            "tabs": [
+              "@procurement.tabs.0",
+              "$1",
+              "$2",
+              "$4",
+              "$5",
+              "$6",
+              "$7",
+              "$8",
+              "$9",
+              "$10",
+              "$12"
+            ]
+          }
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "$3"
+            }
+          },
+          {
+            "tab": {
+              "id": "$0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "tab_reopen",
+      "args": {},
+      "expect": {
+        "tabsById": {
+          "$3": {},
+          "$4": "$absent"
+        },
+        "spaces": {
+          "procurement": {
+            "activeTab": "$3",
+            "tabs": [
+              "@procurement.tabs.0",
+              "$1",
+              "$2",
+              "$3",
+              "$5",
+              "$6",
+              "$7",
+              "$8",
+              "$9",
+              "$10",
+              "$12"
+            ]
+          }
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "$4"
+            }
+          },
+          {
+            "tab": {
+              "id": "$0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "x1"
+          }
+        },
+        "space": "manufacturing"
+      },
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "@manufacturing.tabs.0",
+              "$14"
+            ]
+          }
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "$4"
+            }
+          },
+          {
+            "tab": {
+              "id": "$0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

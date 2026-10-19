@@ -1,0 +1,489 @@
+{
+  "description": "A session the browser-like build stored: pinned tabs, bookmarks (and a tab opened from one), the top-tabs layout, a space someone made, no R&D yet. As read (serde / normalize) it has no bookmarks; session_reconcile folds every pin into the front of the space's tabs in order (the Dashboard first), puts the spaces in catalog order (R&D added, showing its Dashboard; the made-up space's tabs moved to the first space, except a nav page, which goes to the space whose nav lists it), resets the layout to the sidebar column and unpins the reopen list, which reopens among the tabs (a nav page in the space it lives in). An old `pinned` arg to tab_open is ignored.",
+  "initial": {
+    "version": 1,
+    "activeSpace": "s-lab",
+    "layout": "row",
+    "sidebarHidden": false,
+    "spaces": [
+      {
+        "id": "procurement",
+        "name": "Procurement",
+        "icon": "package",
+        "color": "amber",
+        "lifecycle": "01",
+        "pinned": [
+          "h-procurement",
+          "t-orders"
+        ],
+        "tabs": [
+          "t-gate",
+          "t-unit"
+        ],
+        "activeTab": "t-unit",
+        "split": null,
+        "bookmarks": [
+          {
+            "id": "b-procurement",
+            "title": "Gate",
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://gate.apps.exowatt.com/"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "manufacturing",
+        "name": "Manufacturing",
+        "icon": "sun",
+        "color": "orange",
+        "lifecycle": "02",
+        "pinned": [
+          "h-manufacturing"
+        ],
+        "tabs": [],
+        "activeTab": "h-manufacturing",
+        "split": null,
+        "bookmarks": [
+          {
+            "id": "b-manufacturing",
+            "title": "Gate",
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://gate.apps.exowatt.com/"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "deployment",
+        "name": "Deployment",
+        "icon": "truck",
+        "color": "blue",
+        "lifecycle": "03",
+        "pinned": [
+          "h-deployment"
+        ],
+        "tabs": [],
+        "activeTab": "h-deployment",
+        "split": null,
+        "bookmarks": [
+          {
+            "id": "b-deployment",
+            "title": "Gate",
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://gate.apps.exowatt.com/"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "operations",
+        "name": "My operations",
+        "icon": "activity",
+        "color": "green",
+        "lifecycle": "04",
+        "pinned": [
+          "h-operations"
+        ],
+        "tabs": [],
+        "activeTab": "h-operations",
+        "split": null,
+        "bookmarks": [
+          {
+            "id": "b-operations",
+            "title": "Gate",
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://gate.apps.exowatt.com/"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "dodo",
+        "name": "Simulations",
+        "icon": "orbit",
+        "color": "purple",
+        "lifecycle": null,
+        "pinned": [
+          "h-dodo"
+        ],
+        "tabs": [],
+        "activeTab": "h-dodo",
+        "split": null,
+        "bookmarks": [
+          {
+            "id": "b-dodo",
+            "title": "Gate",
+            "page": {
+              "kind": "web",
+              "params": {
+                "url": "https://gate.apps.exowatt.com/"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "s-lab",
+        "name": "Lab",
+        "icon": "flask",
+        "color": "slate",
+        "lifecycle": null,
+        "pinned": [],
+        "tabs": [
+          "t-lab"
+        ],
+        "activeTab": "t-lab",
+        "split": null,
+        "bookmarks": []
+      }
+    ],
+    "tabsById": {
+      "h-procurement": {
+        "id": "h-procurement",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Overview",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "t-orders": {
+        "id": "t-orders",
+        "page": {
+          "kind": "procurement.orders",
+          "params": {}
+        },
+        "title": "Orders I pinned",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "t-gate": {
+        "id": "t-gate",
+        "page": {
+          "kind": "web",
+          "params": {
+            "url": "https://gate.apps.exowatt.com/"
+          }
+        },
+        "title": "Gate",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z",
+        "bookmark": "b-procurement"
+      },
+      "t-unit": {
+        "id": "t-unit",
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "unit",
+            "id": "u1"
+          }
+        },
+        "title": "P3 #0088",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "h-manufacturing": {
+        "id": "h-manufacturing",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Overview",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "h-deployment": {
+        "id": "h-deployment",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Overview",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "h-operations": {
+        "id": "h-operations",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Overview",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "h-dodo": {
+        "id": "h-dodo",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Overview",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "t-lab": {
+        "id": "t-lab",
+        "page": {
+          "kind": "canvas",
+          "params": {}
+        },
+        "title": "Lab notes",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      }
+    },
+    "closed": [
+      {
+        "tab": {
+          "id": "t-old",
+          "page": {
+            "kind": "cad.viewer",
+            "params": {}
+          },
+          "title": "CAD",
+          "parent": null,
+          "createdAt": "2026-10-01T00:00:00.000Z",
+          "lastSeen": "2026-10-01T00:00:00.000Z",
+          "bookmark": "b-procurement"
+        },
+        "space": "procurement",
+        "pinned": true,
+        "index": 1
+      }
+    ]
+  },
+  "expectInitial": {
+    "layout": "row",
+    "spaces": {
+      "procurement": {
+        "bookmarks": "$absent",
+        "pinned": [
+          "h-procurement",
+          "t-orders"
+        ]
+      }
+    },
+    "tabsById": {
+      "t-gate": {
+        "bookmark": "$absent",
+        "title": "Gate"
+      }
+    },
+    "closed": [
+      {
+        "tab": {
+          "bookmark": "$absent"
+        },
+        "pinned": true
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "activeSpace": "procurement",
+        "layout": "column",
+        "spaces": [
+          {
+            "id": "procurement",
+            "pinned": [],
+            "tabs": [
+              "h-procurement",
+              "t-orders",
+              "t-gate",
+              "t-unit"
+            ],
+            "activeTab": "t-unit",
+            "bookmarks": "$absent"
+          },
+          {
+            "id": "manufacturing",
+            "pinned": [],
+            "tabs": [
+              "h-manufacturing"
+            ],
+            "activeTab": "h-manufacturing"
+          },
+          {
+            "id": "deployment",
+            "pinned": [],
+            "tabs": [
+              "h-deployment"
+            ]
+          },
+          {
+            "id": "operations",
+            "name": "Operations",
+            "tabs": [
+              "h-operations"
+            ]
+          },
+          {
+            "id": "rnd",
+            "name": "R&D",
+            "pinned": [],
+            "tabs": [
+              "$any"
+            ],
+            "split": null
+          },
+          {
+            "id": "dodo",
+            "tabs": [
+              "h-dodo",
+              "t-lab"
+            ]
+          }
+        ],
+        "tabsById": {
+          "t-gate": {
+            "bookmark": "$absent"
+          },
+          "h-procurement": {
+            "title": "Overview"
+          },
+          "t-lab": {
+            "parent": null,
+            "page": {
+              "kind": "canvas"
+            }
+          }
+        },
+        "closed": [
+          {
+            "tab": {
+              "id": "t-old",
+              "bookmark": "$absent"
+            },
+            "pinned": false,
+            "index": 1
+          }
+        ]
+      },
+      "note": "The made-up space's Canvas is a nav page of Simulations, which has none: it moves there instead of into Procurement."
+    },
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "spaces": [
+          {
+            "id": "procurement"
+          },
+          {
+            "id": "manufacturing"
+          },
+          {
+            "id": "deployment"
+          },
+          {
+            "id": "operations"
+          },
+          {
+            "id": "rnd"
+          },
+          {
+            "id": "dodo"
+          }
+        ]
+      }
+    },
+    {
+      "op": "tab_reopen",
+      "args": {},
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": {
+          "procurement": {
+            "pinned": [],
+            "tabs": [
+              "h-procurement",
+              "t-orders",
+              "t-gate",
+              "t-unit"
+            ]
+          },
+          "manufacturing": {
+            "tabs": [
+              "h-manufacturing",
+              "t-old"
+            ],
+            "activeTab": "t-old"
+          }
+        },
+        "closed": []
+      },
+      "note": "The closed CAD viewer (a nav page of Manufacturing, closed in Procurement) comes back where it lives."
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "deploy.unit"
+        },
+        "pinned": true
+      },
+      "expect": {
+        "spaces": {
+          "manufacturing": {
+            "pinned": [],
+            "tabs": [
+              "h-manufacturing",
+              "t-old",
+              "$3"
+            ],
+            "activeTab": "$3"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas"
+        }
+      },
+      "note": "Canvas from Manufacturing: Simulations' one Canvas tab is shown.",
+      "expect": {
+        "activeSpace": "dodo",
+        "spaces": {
+          "dodo": {
+            "tabs": [
+              "h-dodo",
+              "t-lab"
+            ],
+            "activeTab": "t-lab"
+          }
+        }
+      }
+    }
+  ]
+}

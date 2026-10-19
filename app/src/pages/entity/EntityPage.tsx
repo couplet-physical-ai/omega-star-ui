@@ -6,17 +6,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { type Row } from "../../omega/data";
 import { ReplayRoot } from "../../omega/replay/ReplayRoot";
-import { ReplayLots } from "../../omega/replay/ReplayLots";
 import { useAsOf, useStatusAt, useUnitStateAt } from "../../omega/replay/context";
 import { releaseBootParams, replayParamsFor, type ReplayParams } from "../../omega/replay/params";
-import { ReplayBanner } from "../../omega/replay/ReplayBanner";
-import { isLinkable } from "../../omega/tuesday";
+import { isLinkable, useTuesdayLinks, useTuesdayStatus } from "../../omega/tuesday";
+import { openOutside } from "../../shell/external";
 import { copyViewLink } from "../../shell/share";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
-import { cellTime, ErrorNote, Facts, looksLikeCode, NextStep } from "../../ui/human";
+import { Lifetime } from "../../ui/flow";
+import { ErrorNote, Facts, looksLikeCode } from "../../ui/human";
 import type { PageProps } from "../types";
 import type { Tab } from "../../omega";
-import { TuesdayPanel, type Form as TuesdayForm } from "../tuesday/TuesdayPanel";
+import { TuesdayPanel, tuesdayBadges, type Form as TuesdayForm } from "../tuesday/TuesdayPanel";
 import { tabTitleFor } from "../../shell/tabTitle";
 import { NativeSurvey } from "../scenes/NativeSurvey";
 import { Activity } from "./Activity";
@@ -24,13 +24,17 @@ import { longText } from "./fields";
 import { DeletedRecord } from "./records/Deleted";
 import { recordFacts } from "./frame/facts";
 import { Header, kindInText } from "./frame/Header";
+import { NowLine } from "./frame/Now";
+import { ReplayLine, replayTime } from "./frame/ReplayLine";
+import { ReplayStock } from "./frame/ReplayStock";
 import { revealInPage } from "./frame/scroll";
 import { recordCode, recordTitle, titleContext } from "./frame/title";
 import { ENTITIES, isEntityType, type EntityType } from "./kinds";
 import { Finder } from "./Finder";
 import { noteRecent } from "./recent";
 import { openFromPage } from "./open";
-import { EntityNav, useEntityNav } from "./parts";
+import { EntityNav, FoldContext, Section, useEntityNav } from "./parts";
+import { componentWords } from "./serial/words";
 import { emsUrlOf } from "./ems";
 import { LifecycleRail } from "./LifecycleRail";
 import { usePinTop } from "./pinTop";
@@ -66,7 +70,8 @@ export default function EntityPage(props: PageProps) {
   const nav = useMemo(
     () => ({
       open: (t: EntityType, i: string) => void openFromPage(spaceId, t, i, open),
-      openUrl: (url: string) => open({ kind: "app", params: { url } }),
+      // Other apps (the site EMS, Tuesday, a map) open outside Omega Star.
+      openUrl: (url: string) => openOutside(url),
       openUnit: (serialId: string) => open({ kind: "deploy.unit", params: { serial: serialId } }),
       openTransit: (shipment: string) => open({ kind: "deploy.transit", params: { shipment } }),
       openPage: open,
@@ -135,7 +140,7 @@ function EntityViewOnce({ type, id, title, setTitle, replay, visible, view, retr
   const lost = failed ? (bad(status) ? `${capital(kindInText(type))} not found` : `Couldn't load ${kindInText(type)}`) : "";
   const base = (e.row && head.title ? tabWords(type, e.row, head.title) : head.title) || (missing ? `Missing ${kindInText(type)}` : lost);
   // A replayed tab says so, so it is never mistaken for today.
-  const tabTitle = base && replay && (replay.asOf || replay.replay) ? `${base} · ${replay.asOf && !replay.replay ? `as of ${cellTime(replay.asOf)}` : "replay"}` : base;
+  const tabTitle = base && replay && (replay.asOf || replay.replay) ? `${base} · ${replay.asOf && !replay.replay ? `as of ${replayTime(replay.asOf)}` : "replay"}` : base;
   useEffect(() => {
     if (tabTitle && tabTitle !== title) setTitle(tabTitle);
   }, [tabTitle, title, setTitle]);
@@ -178,7 +183,7 @@ function EntityViewOnce({ type, id, title, setTitle, replay, visible, view, retr
         </ErrorNote>
       )}
       {/* A removed record still has its history: what happened to it, and who removed it. */}
-      {gone && <Activity type={type} id={id} label="" self={`This ${what}`} scope="own" focus={view.params.focus} />}
+      {gone && <Activity type={type} id={id} label="" self={`This ${what}`} scope="own" focus={view.params.focus} defaultOpen />}
     </div>
   );
 }
@@ -252,6 +257,20 @@ function useSectionScroll(section: string | undefined, root: RefObject<HTMLEleme
   }, [section, root]);
 }
 
+type Step = NonNullable<ReturnType<NonNullable<(typeof TYPE_MODULES)[EntityType]["nextStep"]>>>;
+
+/** "Needs a decision." → "Needs a decision": the Now line is one sentence without its full stop. */
+const sentence = (s: string) => s.replace(/\.\s*$/, "");
+
+/** The serial's journey page from its record (⋯ › Open journey), for a top-level unit. */
+const journeyOf = (type: EntityType, row: Row) =>
+  type === "serial" && !componentWords((row as { serial_no?: string }).serial_no) ? [{ label: "Open journey", page: { kind: "mfg.journey", params: { serial: (row as { id: string }).id } } }] : [];
+
+/**
+ * The record page (DESIGN §3c): header → lifetime → Now → collapsed sections (Details · History · the type's
+ * Inside and own sections · Links). Replay / present open every section and keep the serial's cards in
+ * `.ent-main` (present mode orders those).
+ */
 function EntityBody({ type, id, row, visible = false, view, replaying = false }: { type: EntityType; id: string; row: Row; visible?: boolean; view: ViewState; replaying?: boolean }) {
   const mod = TYPE_MODULES[type];
   const Sections = mod.Sections;
@@ -271,63 +290,74 @@ function EntityBody({ type, id, row, visible = false, view, replaying = false }:
   const milestones = useMilestones(type === "serial" ? id : null);
   const lede = mod.lede?.(row, milestones) ?? null;
   const next = mod.nextStep?.(row) ?? null;
+  const life = type === "serial" ? null : (mod.life?.(row) ?? null);
   const p = view.params;
   const sectionView = useMemo(() => ({ params: view.params, setParams: view.setParams }), [view.params, view.setParams]);
-  // The rail spans the page above both columns; under ReplayRoot it stays a card of the main column (present focus orders those).
+  const fold = useMemo(() => ({ openAll: replaying, target: p.section || (p.focus ? "activity" : p.tuesday ? "tuesday" : null) }), [replaying, p.section, p.focus, p.tuesday]);
+  // The serial's stepper sits under the header; under ReplayRoot it is a card of the main column (present focus orders those).
   const rail = type === "serial" ? <LifecycleRail serialId={id} status={at} /> : null;
   return (
-    <div className="page-pad ent-pad" ref={root} data-type={type}>
-      {asOf && <ReplayBanner serialId={id} onBack={view.backToNow} />}
-      <Header
-        type={type} id={id} row={row} title={head.title} code={head.code} status={shown.status} online={shown.online}
-        ems={emsUrlOf(type, row)} lede={lede} copyLink={view.copyLink} past={asOf}
-      />
-      {!asOf && Callouts && <Callouts row={row} />}
-      {!replaying && rail}
-      <div className={`ent-grid${asOf ? " is-one" : ""}`}>
+    <FoldContext.Provider value={fold}>
+      <div className="page-pad ent-pad" ref={root} data-type={type}>
+        <Header
+          type={type} id={id} row={row} title={head.title} code={head.rawCode} status={shown.status} online={shown.online}
+          ems={emsUrlOf(type, row)} copyLink={view.copyLink} past={asOf} step={next} extra={journeyOf(type, row)} tip={mod.tip}
+        />
+        {!replaying && rail}
+        {life && <Lifetime className="ent-life" stages={life.stages} current={life.current} label={`Life of ${head.title || kindInText(type)}`} />}
+        {asOf && <ReplayLine serialId={id} asOf={p.asOf ?? p.asof} onBack={view.backToNow} />}
+        {!asOf && <NowFor type={type} row={row} next={next} lede={lede} />}
+        {!asOf && Callouts && <Callouts row={row} />}
         <div className="ent-main">
           {replaying && rail}
-          {asOf && <ReplayLots serialId={id} />}
+          {asOf && <ReplayStock serialId={id} />}
           {!asOf && (
-            <section className="ent-section ent-details" aria-label="Details">
+            <Section title="Details" id="details" defaultOpen={p.more === "1"}>
               <Facts facts={facts} entity={type} open={p.more === "1"} onOpenChange={(o) => view.setParams({ more: o ? "1" : "" })} />
               {text && <p className="ent-desc">{text}</p>}
-            </section>
+            </Section>
           )}
-          {!asOf && next && <Next step={next} />}
+          {!asOf && activity && <Activity type={type} id={id} label={head.title || shortHashes(head.rawCode ?? "")} self={`This ${kindInText(type)}`} names={[head.rawCode]} focus={p.focus} scope={activity} />}
           {Sections && <Sections row={row} view={sectionView} />}
-          {type === "site" && <NativeSurvey site={{ type: "site", id, code: head.rawCode ?? "" }} visible={visible} />}
+          {type === "site" && (
+            <Section title="Survey" id="survey" className="ent-survey">
+              <NativeSurvey site={{ type: "site", id, code: head.rawCode ?? "" }} visible={visible} embedded />
+            </Section>
+          )}
+          {!asOf && isLinkable(type) && <TuesdayFor kind={type} id={id} label={[head.title, head.code].filter(Boolean).join(" · ")} view={view} />}
         </div>
-        {!asOf && (
-          <aside className="ent-side">
-            {activity && <Activity type={type} id={id} label={head.title || shortHashes(head.rawCode ?? "")} self={`This ${kindInText(type)}`} focus={p.focus} scope={activity} />}
-            {isLinkable(type) && <TuesdayFor kind={type} id={id} label={[head.title, head.code].filter(Boolean).join(" · ")} view={view} />}
-          </aside>
-        )}
       </div>
-    </div>
+    </FoldContext.Provider>
   );
 }
 
-function Next({ step }: { step: NonNullable<ReturnType<NonNullable<(typeof TYPE_MODULES)[EntityType]["nextStep"]>>> }) {
-  const nav = useEntityNav();
-  const page = step.page;
-  return (
-    <NextStep
-      className="ent-next" action={page ? (step.action ?? "Open") : undefined} onClick={page ? () => nav.openPage?.(page) : undefined}
-      more={step.more?.length ? step.more.map((m) => <button key={m.label} type="button" className="btn ghost" onClick={() => nav.openPage?.(m.page)}>{m.label}</button>) : undefined}
-    >
-      <strong>{step.label}</strong>
-      {step.detail && <span className="ent-next-detail"> {step.detail}</span>}
-    </NextStep>
-  );
+/** The Now line: the type's own (a component when it needs hooks), else its next step in one sentence. */
+function NowFor({ type, row, next, lede }: { type: EntityType; row: Row; next: Step | null; lede: string | null }) {
+  const mod = TYPE_MODULES[type];
+  if (mod.Now) {
+    const Now = mod.Now;
+    return <Now row={row} />;
+  }
+  const spec = mod.now?.(row) ?? (next ? { text: sentence(next.label), tip: next.detail ?? null } : null);
+  return spec ? <NowLine {...spec} tip={spec.tip ?? lede} /> : null;
 }
 
-/** `params.tuesday` (create | link) keeps the panel's open form in the link, so sharing it reopens the form. */
+/**
+ * Links: the Tuesday tasks linked to this record (a site rolls up its members'), with New task / Link existing when
+ * Omega Star acts as you. Absent when nothing is linked and you can't link (nothing to say). `params.tuesday`
+ * (create | link) keeps the open form in the link, so sharing it reopens the form.
+ */
 function TuesdayFor({ kind, id, label, view }: { kind: EntityType; id: string; label: string; view: ViewState }) {
-  const nav = useEntityNav();
+  const tu = useTuesdayStatus();
+  const links = useTuesdayLinks(kind, id);
   const t = view.params.tuesday;
   const form: TuesdayForm = t === "create" || t === "link" ? t : null;
   const onForm = (f: TuesdayForm) => view.setParams({ tuesday: f ?? "" });
-  return isLinkable(kind) ? <TuesdayPanel kind={kind} id={id} label={label} openUrl={nav.openUrl} form={form} onForm={onForm} /> : null;
+  const n = links.links.length;
+  if (!isLinkable(kind) || (!n && !tu.canWrite)) return null;
+  return (
+    <Section title="Links" id="tuesday" count={n || undefined} badges={tuesdayBadges(links.links)} className="ent-links">
+      <TuesdayPanel kind={kind} id={id} label={label} form={form} onForm={onForm} />
+    </Section>
+  );
 }

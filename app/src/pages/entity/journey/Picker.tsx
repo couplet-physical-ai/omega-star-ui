@@ -1,10 +1,10 @@
-// Finding a P3: the "P3 units" list (no serial open; stage chips with true counts, search, hide
-// simulated, Show more), the compact "Change unit" popover in an open journey's header, and the
-// not-found state with "Did you mean".
+// Finding a P3: the "P3 units" list (no serial open; search, stage chips with true counts, the units
+// grouped by life stage, Show more), the "Change unit" popover in a journey's header, and not-found.
 
 import { ChevronsUpDown, Search } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Empty, ErrorNote, explainCode, Lede, NoMatches, Problem, RowLink, rowLinkProps, Segmented, SimBadge, Status, statusWord, unitName, When } from "../../../ui/human";
+import { Empty, GroupedList, PageHeader, type GroupDef } from "../../../ui/flow";
+import { ErrorNote, explainCode, NoMatches, Problem, Segmented, SimBadge, Status, statusWord, unitName } from "../../../ui/human";
 import { unitLabeller } from "../parts";
 import { resolveSerial, useUnits, type Candidate, type SimFilter, type UnitFilter } from "./data";
 import type { JourneyUnitRow } from "./types";
@@ -56,13 +56,7 @@ export function UnitPicker({ params, setParams, pick }: { params: Record<string,
   ];
   return (
     <div className="jr-picker">
-      <header className="h-title ent-head">
-        <div className="h-title-text">
-          <div className="h-eyebrow"><span className="h-kind">Manufacturing</span></div>
-          <h1 className="h-title-h">P3 units</h1>
-          <Lede>Every P3 from the factory floor to a working site.</Lede>
-        </div>
-      </header>
+      <PageHeader title="P3 units" tip="Every P3 from the factory floor to a working site, by where it is in its life. Pick one to see its whole journey." />
       <div className="jr-pick-bar">
         <form role="search" className="jr-search" onSubmit={(e) => void submit(e)}>
           <Search size={14} aria-hidden />
@@ -73,41 +67,51 @@ export function UnitPicker({ params, setParams, pick }: { params: Record<string,
         </label>
       </div>
       <Segmented className="jr-stages" label="Stage" keepZero options={options} value={f.status} onChange={(stage) => setParams({ stage })} />
-      {u.error ? <Problem error={u.error} what="the P3 units" onRetry={u.retry} /> : <UnitTable u={u} f={f} pick={pick} clear={() => (setText(""), setParams({ q: "", stage: "", sim: "" }))} />}
+      {u.error ? <Problem error={u.error} what="the P3 units" onRetry={u.retry} /> : <UnitList u={u} f={f} pick={pick} clear={() => (setText(""), setParams({ q: "", stage: "", sim: "" }))} stage={(stage) => setParams({ stage })} />}
     </div>
   );
 }
 
-function UnitTable({ u, f, pick, clear }: { u: ReturnType<typeof useUnits>; f: UnitFilter; pick(serial: string): void; clear(): void }) {
+/** Groups open by default: units being built (where the line's attention is), or the only stage shown. */
+const OPEN = new Set(["in_build"]);
+
+/** The loaded units by life stage, in lifecycle order; one line each: name · where · Sim. */
+export function unitGroups(rows: readonly JourneyUnitRow[], counts: Record<string, number>, filtered: boolean): GroupDef[] {
+  const by = new Map<string, JourneyUnitRow[]>();
+  for (const r of rows) by.set(r.journey_status, [...(by.get(r.journey_status) ?? []), r]);
+  const name = unitLabeller(rows.map((r) => r.serial_no));
+  for (const k of Object.keys(counts)) if (counts[k] > 0 && !by.has(k)) by.set(k, []);
+  const order = [...STAGES, ...[...by.keys()].filter((k) => !(STAGES as readonly string[]).includes(k))];
+  return order.filter((k) => by.has(k)).map((k) => ({
+    key: k,
+    label: statusWord("serial", k).label,
+    count: Math.max(counts[k] ?? 0, by.get(k)!.length),
+    open: filtered || OPEN.has(k),
+    rows: by.get(k)!.map((r) => ({
+      key: r.serial_id,
+      title: explainCode(r.serial_no)?.kind === "serial" ? name(r.serial_no) : unitTitle(r.serial_no, r.part_name),
+      fact: rowWhere(r) === "—" ? undefined : rowWhere(r),
+      hint: r.serial_no,
+      sim: r.simulated,
+      onOpen: () => {},
+    })),
+  }));
+}
+
+function UnitList({ u, f, pick, clear, stage }: { u: ReturnType<typeof useUnits>; f: UnitFilter; pick(serial: string): void; clear(): void; stage(k: string): void }) {
   if (!u.rows.length) {
     if (u.loading) return <div className="ent-loading" aria-busy="true" />;
     if (f.q || f.sim) return <NoMatches what="No P3 units" onClear={clear} />;
-    return <Empty title={f.status ? "No units at this stage." : "No P3 units yet."} />;
+    return <Empty>{f.status ? "No units at this stage" : "No P3 units yet"}</Empty>;
   }
   const shown = f.status ? (u.counts[f.status] ?? u.total) : u.total;
+  const bySerial = new Map(u.rows.map((r) => [r.serial_id, r.serial_no]));
+  // The list is paged across stages: a group with units not loaded yet opens its stage to read them all.
+  const more = (g: GroupDef) => (!f.status && g.rows.length < (g.count ?? 0) ? <button type="button" className="btn ghost jr-group-more" onClick={() => stage(g.key)}>Show all {g.count}</button> : undefined);
+  const groups = unitGroups(u.rows, u.counts, !!f.status || !!f.q).map((g) => ({ ...g, content: more(g), rows: g.rows.map((r) => ({ ...r, onOpen: () => pick(bySerial.get(r.key)!) })) }));
   return (
     <>
-      <div className="h-stack-wrap">
-        <table className="table h-stack jr-units-table">
-          <thead>
-            <tr><th>Unit</th><th>Where</th><th>Stage</th><th>Last change</th></tr>
-          </thead>
-          <tbody>
-            {u.rows.map((r) => (
-              <tr key={r.serial_id} {...rowLinkProps(() => pick(r.serial_no))}>
-                <td data-label="Unit">
-                  <RowLink onOpen={() => pick(r.serial_no)}>{unitTitle(r.serial_no, r.part_name)}</RowLink>
-                  {r.simulated && <SimBadge compact scenario={r.scenario} />}
-                  <span className="jr-code">{r.serial_no}</span>
-                </td>
-                <td data-label="Where">{rowWhere(r)}</td>
-                <td data-label="Stage"><Status entity="serial" value={r.journey_status} /></td>
-                <td data-label="Last change">{r.last_at ? <When ts={r.last_at} sim={r.simulated} /> : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <GroupedList groups={groups} persistKey="mfg.journey.units" label="P3 units" />
       <div className="jr-pick-foot">
         <span className="muted">Showing {u.rows.length} of {shown}{u.approx ? "+" : ""}</span>
         {u.more && <button type="button" className="btn" disabled={u.loading} onClick={u.loadMore}>Show more</button>}
@@ -184,7 +188,7 @@ function ChangePanel({ current, pick, browse, close }: { current: string; pick(s
               {r.serial_no === current && <span className="jr-this">This unit</span>}
               {r.simulated && <SimBadge compact scenario={r.scenario} />}
             </span>
-            <span className="jr-change-where"><span className="mono">{r.serial_no}</span>{rowWhere(r) !== "—" ? ` · ${rowWhere(r)}` : ""}</span>
+            <span className="jr-change-where" title={r.serial_no}>{rowWhere(r) !== "—" ? rowWhere(r) : ""}</span>
             <Status entity="serial" value={r.journey_status} />
           </li>
         ))}

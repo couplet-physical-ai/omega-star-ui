@@ -1,12 +1,15 @@
 // Building blocks of entity pages: the nav context (open another os.entity tab), chips that
 // open entities, titled sections, compact reference tables and the key-field list.
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { createContext, useContext, useEffect, useState, type ReactNode, type Ref } from "react";
 import type { PageRef } from "../../omega";
 import { mirror, useQuery, type Row } from "../../omega/data";
 import { displayZone } from "../../omega/replay/clock";
+import { Rows } from "../../ui/flow";
 import { cellTime, displayName, explainCode, isFuture, middle, Status, unitName } from "../../ui/human";
 import { mirroredTitle } from "./frame/title";
+import { siteTitle } from "./records/text";
 import { describe, ENTITIES, type EntityType } from "./kinds";
 import { useEntity } from "./useEntity";
 
@@ -43,7 +46,9 @@ function nameFirst(type: EntityType, row: Row | null): { label: string; sub?: st
   const name = displayName(r.name) || r.name;
   if (type === "location") return { label: name, code: r.code ?? "" };
   if (type === "part") return { label: name, code: r.part_number ?? "" };
-  if (type === "site" || type === "person") return { label: name, code: r.code ?? "" };
+  // A site reads as its page does ("Middle East deployment site"), every chip the same.
+  if (type === "site") return { label: siteTitle(r.name) || name, code: r.code ?? "" };
+  if (type === "person") return { label: name, code: r.code ?? "" };
   return null;
 }
 
@@ -70,25 +75,26 @@ export function unitLabeller(codes: readonly (string | null | undefined)[]): (co
 export function EntityChip({ type, id, label, sub, code, title, distinct }: { type: EntityType; id: string | null | undefined; label?: string; sub?: string; code?: boolean; title?: string; distinct?: boolean }) {
   const nav = useEntityNav();
   if (!id) return <span className="muted">—</span>;
+  void code;
   const kind = ENTITIES[type].label.toLowerCase();
   const text = label ? chipCode(chipLabel(type, label, distinct)) : null;
   return (
     <button type="button" className="ent-chip" onClick={() => nav.open(type, id)} title={title ?? (label && text !== label ? `${label} · open ${kind}` : `Open ${kind}`)} aria-label={label ? `Open ${kind} ${label}` : undefined}>
       <KindIcon type={type} size={13} />
-      {text ? <span className="ent-chip-code">{text}</span> : <ChipLabel type={type} id={id} withCode={code} distinct={distinct} />}
+      {text ? <span className="ent-chip-code">{text}</span> : <ChipLabel type={type} id={id} distinct={distinct} />}
       {sub && <span className="ent-chip-sub">{sub}</span>}
     </button>
   );
 }
 
-function ChipLabel({ type, id, withCode, distinct }: { type: EntityType; id: string; withCode?: boolean; distinct?: boolean }) {
+function ChipLabel({ type, id, distinct }: { type: EntityType; id: string; withCode?: boolean; distinct?: boolean }) {
   const { row } = useEntity(type, id);
   const n = nameFirst(type, row);
   if (n) {
     return (
       <>
+        {/* The code is the hover's (DESIGN §1.4: codes on hover only), never a second line. */}
         <span className="ent-chip-code" title={n.code || undefined}>{n.label}</span>
-        {withCode && n.code && n.code !== n.label && <span className="ent-chip-sub mono">{chipCode(n.code, 22)}</span>}
       </>
     );
   }
@@ -114,19 +120,98 @@ export const SerialChip = ({ id, no }: { id: string | null; no?: string | null }
 /** Section id for `params.section` deep links: "Built into" → "built-into". */
 export const sectionId = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** A titled card; `id` (default from the title) is the `section` deep-link target; `sub` is a one-line summary. */
-export function Section({ title, count, children, aside, id, sub, countLabel }: { title: string; count?: number | string; children: ReactNode; aside?: ReactNode; id?: string; sub?: ReactNode; countLabel?: string }) {
+/**
+ * How the page's sections start (DESIGN §1.7: collapsed): `openAll` while replaying or presenting (a film shows
+ * every card), `target` = the `?section=` deep link, which opens itself.
+ */
+export const FoldContext = createContext<{ openAll: boolean; target?: string | null }>({ openAll: false });
+export const useFold = () => useContext(FoldContext);
+
+export interface SectionProps {
+  title: string;
+  /** Shown as a small count chip after the title (never part of the section's name). */
+  count?: number | string;
+  children?: ReactNode;
+  /** Buttons on the right of the heading row; always visible, outside the toggle. */
+  aside?: ReactNode;
+  id?: string;
+  /** A one-line summary under the heading, inside the open section. */
+  sub?: ReactNode;
+  countLabel?: string;
+  /** ≤ 2 small badges after the count ("1 failed"): why it is worth opening. */
+  badges?: ReactNode;
+  /** Open on first render (attention: an open NCR, a failed check). Default closed. */
+  defaultOpen?: boolean;
+  /** Controlled: forces the state. */
+  open?: boolean;
+  /** Opens the section each time this turns truthy or changes (a lifetime stage picked for the history). */
+  openWhen?: unknown;
+  onOpenChange?(open: boolean): void;
+  className?: string;
+  /** Replay / present card name (omega/replay/dom.ts). */
+  card?: string;
+  sectionRef?: Ref<HTMLElement>;
+  /** false: a plain titled block, always open (no chevron). */
+  collapsible?: boolean;
+}
+
+/**
+ * A collapsible titled section (the flow kit's look, the entity page's hooks): title + count + ≤ 2 badges in a
+ * toggle, actions beside it. Closed sections don't render their content. `id` (default from the title) is the
+ * `section` deep-link target; the region is named by the title alone.
+ */
+const hasContent = (n: ReactNode): boolean => (Array.isArray(n) ? n.some(hasContent) : n !== null && n !== undefined && n !== false && n !== "");
+
+export function Section({ title, count, children, aside, id, sub, countLabel, badges, defaultOpen = false, open, openWhen, onOpenChange, className, card, sectionRef, collapsible = true }: SectionProps) {
   const sid = id ?? sectionId(title);
+  const fold = useFold();
+  const targeted = fold.target === sid;
+  const [own, setOwn] = useState<boolean | null>(null);
+  // A deep link to this section opens it, even when the page is already showing.
+  useEffect(() => {
+    if (targeted) setOwn(true);
+  }, [targeted]);
+  useEffect(() => {
+    if (openWhen) setOwn(true);
+  }, [openWhen]);
+  const isOpen = !collapsible || (open ?? own ?? (fold.openAll || targeted || defaultOpen));
+  const set = (v: boolean) => {
+    setOwn(v);
+    onOpenChange?.(v);
+  };
+  const hid = `ent-${sid}-h`;
+  const bid = `ent-${sid}-b`;
+  const head = (
+    <>
+      {collapsible && <ChevronRight className="ent-fold-chev" size={14} aria-hidden />}
+      <span className="ent-fold-title" id={hid}>{title}</span>
+      {count !== undefined && count !== "" && <span className="ent-count" aria-label={countLabel ?? `(${count})`}>{typeof count === "number" ? count.toLocaleString() : count}</span>}
+      {badges && <span className="ent-fold-badges">{badges}</span>}
+    </>
+  );
   return (
-    <section className="ent-section" id={`ent-${sid}`} data-section={sid} aria-labelledby={`ent-${sid}-h`}>
-      <header>
-        <h2 id={`ent-${sid}-h`}>{title}</h2>
-        {count !== undefined && <span className="ent-count" aria-label={countLabel ?? `(${count})`}>{typeof count === "number" ? count.toLocaleString() : count}</span>}
-        <span className="spacer" />
-        {aside}
-      </header>
-      {sub && <p className="ent-sub">{sub}</p>}
-      {children}
+    <section
+      ref={sectionRef}
+      className={["ent-section ent-fold", isOpen && "is-open", !collapsible && "static", className].filter(Boolean).join(" ")}
+      id={`ent-${sid}`} data-section={sid} data-present-card={card} aria-labelledby={hid}
+    >
+      <div className="ent-fold-row">
+        <h2 className="ent-fold-h">
+          {collapsible ? (
+            <button type="button" className="ent-fold-btn" aria-expanded={isOpen} aria-controls={bid} onClick={() => set(!isOpen)}>{head}</button>
+          ) : (
+            <span className="ent-fold-btn">{head}</span>
+          )}
+        </h2>
+        {aside && <div className="ent-fold-aside">{aside}</div>}
+      </div>
+      {/* A static header with nothing under it (Wiring "80 · None pulled") has no empty body under it either. */}
+      {isOpen && (collapsible || sub || hasContent(children)) && (
+        <div className="ent-fold-body" id={bid}>
+          {sub && <p className="ent-sub">{sub}</p>}
+          {children}
+        </div>
+      )}
     </section>
   );
 }
@@ -181,6 +266,40 @@ export function RefTable<T extends Row>({ rows, cols, empty, caption, first = FI
         </div>
       )}
     </div>
+  );
+}
+
+/** One related record as a line: its name · one badge · one fact; the code on hover; opens the record. */
+export interface RecordRow {
+  key: string;
+  type: EntityType;
+  id: string | null | undefined;
+  title: ReactNode;
+  badge?: ReactNode;
+  fact?: ReactNode;
+  hint?: string;
+  dim?: boolean;
+}
+
+/** Related records as the kit's one-line rows (DESIGN §1.4), the first ten then "Show all N". */
+export function RecordRows({ rows, label, first = FIRST }: { rows: readonly RecordRow[]; label?: string; first?: number }) {
+  const nav = useEntityNav();
+  const [all, setAll] = useState(false);
+  if (!rows.length) return null;
+  const shown = all ? rows.slice(0, LIMIT) : rows.slice(0, first);
+  return (
+    <>
+      <Rows
+        label={label}
+        rowCap={LIMIT}
+        rows={shown.map((r) => ({ key: r.key, title: r.title, badge: r.badge, fact: r.fact, hint: r.hint, dim: r.dim, onOpen: r.id ? () => nav.open(r.type, r.id as string) : undefined }))}
+      />
+      {rows.length > first && (
+        <div className="ent-more">
+          <button type="button" className="btn ghost ent-more-btn" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length.toLocaleString()}`}</button>
+        </div>
+      )}
+    </>
   );
 }
 

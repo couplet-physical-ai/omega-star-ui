@@ -228,7 +228,7 @@ describe("the P3 lifecycle", () => {
       text: "1 installed unit isn't commissioned yet",
       detail: "1 more is commissioned but not online in a site EMS",
     });
-    expect(lifecycleSentence(us)).toBe("3 P3 units: 2 installed (none online yet) and 1 with no install recorded.");
+    expect(lifecycleSentence(us)).toBe("3 P3 units: 2 installed (none online yet) and 1 being installed.");
   });
 
   it("names units as people say them, and marks a minted sim serial simulated even on an unflagged part", () => {

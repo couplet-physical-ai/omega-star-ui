@@ -35,19 +35,6 @@ const ICONS: Record<string, LucideIcon> = {
 /** Whether `name` draws its own icon (not the empty-circle fallback). */
 export const hasIcon = (name: string) => Object.hasOwn(ICONS, name);
 
-/** An icon's name in words, for the space dialog's buttons ("activity" → "Pulse"). */
-const ICON_WORDS: Record<string, string> = {
-  package: "Box", sun: "Sun", truck: "Truck", activity: "Pulse", bot: "Robot", folder: "Folder", flask: "Flask", factory: "Factory",
-  rocket: "Rocket", flag: "Flag", globe: "Globe", zap: "Lightning", star: "Star", heart: "Heart", map: "Map", wrench: "Wrench", orbit: "Orbit",
-};
-export const iconLabel = (name: string) => ICON_WORDS[name] ?? name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
-
-/** Icons offered when someone makes or edits a space. */
-export const SPACE_ICONS = [
-  "package", "sun", "truck", "activity", "bot", "folder", "flask", "factory", "rocket", "flag",
-  "globe", "zap", "star", "heart", "map", "wrench",
-];
-
 export function Icon({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
   const C = ICONS[name] ?? Circle;
   return <C size={size} strokeWidth={1.75} className={className} aria-hidden />;

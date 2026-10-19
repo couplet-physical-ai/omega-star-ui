@@ -18,10 +18,11 @@ const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789a
 const EXPECTED: &[&str] = &[
     // session
     "omega_session", "omega_catalog", "omega_tab_open", "omega_tab_select", "omega_tab_close", "omega_tab_reopen",
-    "omega_tab_pin", "omega_tab_move", "omega_tab_update", "omega_space_select",
-    "omega_space_update", "omega_split_set", "omega_layout_set", "omega_open_page",
-    "omega_bookmark_add", "omega_bookmark_remove", "omega_bookmark_move", "omega_bookmark_open", "omega_session_sweep",
+    "omega_tab_move", "omega_tab_update", "omega_space_select",
+    "omega_space_update", "omega_split_set", "omega_layout_set", "omega_open_page", "omega_session_sweep",
     "omega_web_open", "omega_easel_new", "omega_easel_rename",
+    // retired (pins, bookmarks): answered, change nothing
+    "omega_tab_pin", "omega_bookmark_add", "omega_bookmark_remove", "omega_bookmark_move", "omega_bookmark_open",
     // settings
     "omega_settings_get", "omega_settings_set", "omega_secret_set", "omega_secret_status",
     // the page in front
@@ -185,6 +186,11 @@ async fn every_tool_is_listed_and_reachable() {
     let tab = opened["createdTabs"][0].as_str().or(opened["shownTab"].as_str()).unwrap().to_string();
     let again: Value = serde_json::from_str(&text(&call(port, &sid, "omega_open_page", json!({"kind": "Purchase orders", "space": "procurement"})).await)).unwrap();
     assert_eq!(again["shownTab"], tab.as_str(), "an open page is shown, not opened twice");
+    // From another space, with a stage and new: true: still its one tab, the stage landed on it.
+    let staged: Value = serde_json::from_str(&text(&call(port, &sid, "omega_open_page", json!({"kind": "procurement.orders", "space": "operations", "params": {"stage": "late"}, "new": true})).await)).unwrap();
+    assert_eq!(staged["shownTab"], tab.as_str(), "a nav page never gets a second tab");
+    assert!(staged.get("createdTabs").is_none());
+    assert_eq!(staged["activeSpace"], "procurement");
     assert_eq!(call(port, &sid, "omega_open_page", json!({"app": "nope"})).await["isError"], true);
 
     // The page bridge: ops, tab, caller.

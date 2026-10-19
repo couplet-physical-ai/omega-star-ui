@@ -1,12 +1,12 @@
-// Every live site the catalog ships (each space's web bookmarks, the pinned sites, the external apps) has its
-// real favicon bundled in public/favicons, or is listed in the manifest's `missing` with a reason.
-// And the folder holds only what the manifest names, each file a real image and small.
+// Every live site the catalog ships (the other Exowatt apps, in ⌘K's "Other Exowatt apps ↗") has its real
+// favicon bundled in public/favicons, or is listed in the manifest's `missing` with a reason. The folder
+// also keeps the sites people used to keep in the sidebar (an agent can still open them), and holds only
+// what the manifest names, each file a real image and small.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import spacesJson from "../../../catalog/spaces.json";
 import pagesJson from "../../../catalog/pages.json";
-import type { CatalogApp, CatalogBookmark, CatalogSpace } from "../omega/types";
+import type { CatalogApp } from "../omega/types";
 import { createHash } from "node:crypto";
 import { bundledKey, SHARED_ICON_SITES, siteKey, type BundledManifest } from "./favicons";
 
@@ -17,11 +17,6 @@ const files = (e: BundledManifest["sites"][string]) => (typeof e === "string" ? 
 /** Every live site in the catalog: [where, url]. */
 function catalogSites(): [string, string][] {
   const out: [string, string][] = [];
-  const web = (where: string, b: CatalogBookmark) => {
-    if (b.kind === "web" && b.params?.url) out.push([`${where} ${b.title ?? ""}`.trim(), b.params.url]);
-  };
-  for (const sp of spacesJson.spaces as CatalogSpace[]) for (const b of sp.bookmarks ?? []) web(`spaces.${sp.id}`, b);
-  for (const b of ((spacesJson as { pinnedSites?: CatalogBookmark[] }).pinnedSites ?? [])) web("pinnedSites", b);
   // An app built into Omega Star (`page`) shows its own icon, not a site's.
   for (const a of pagesJson.apps as CatalogApp[]) if (!a.page) out.push([`apps.${a.id}`, a.url]);
   return out.filter(([, u]) => siteKey(u));
@@ -30,15 +25,14 @@ function catalogSites(): [string, string][] {
 describe("bundled favicons", () => {
   it("every catalog site has a bundled favicon, or a reason in `missing`", () => {
     const sites = catalogSites();
-    expect(sites.length).toBeGreaterThan(30);
+    expect(sites.length).toBeGreaterThan(10);
     const uncovered = sites.filter(([, u]) => !bundledKey(u) && !manifest.missing?.[siteKey(u)!]?.trim());
     expect(uncovered, "add the site's favicon to public/favicons/manifest.json, or say why in `missing`").toEqual([]);
   });
 
-  it("`missing` only lists catalog sites that really have nothing bundled", () => {
-    const keys = new Set(catalogSites().map(([, u]) => siteKey(u)));
+  it("`missing` only lists sites that really have nothing bundled, each with its reason", () => {
     for (const [k, why] of Object.entries(manifest.missing ?? {})) {
-      expect(keys.has(k), `${k} is not in the catalog any more`).toBe(true);
+      expect(siteKey(k), k).toBeTruthy();
       expect(bundledKey(k), `${k} is bundled and listed missing`).toBeNull();
       expect(why.length).toBeGreaterThan(10);
     }

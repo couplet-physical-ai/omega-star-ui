@@ -649,10 +649,11 @@ describe("open pages reload when a tool writes", () => {
     const po = tab("t-po", "procurement.inbound", { stage: "all" });
     const { ctx } = fakeCtx([po]);
     render(createElement(InboundPage, props(po)));
-    const grid = await screen.findByRole("grid", { name: "Inbound lots" });
-    await waitFor(() => expect(grid.querySelector('[data-key="l2"]')!.textContent).toContain("Received"));
+    // The page's list is the kit GroupedList: a lot is a one-line row by part name, its status as a badge.
+    const frame = () => [...screen.getByRole("region", { name: "Inbound lots" }).querySelectorAll(".f-row")].find((r) => r.querySelector(".f-row-title")?.textContent === "Lens frame")!;
+    await waitFor(() => expect(frame().textContent).toContain("Received"));
     void run("inbound_set_status", { id: "LOT-A2", status: "release" }, ctx);
-    await waitFor(() => expect(grid.querySelector('[data-key="l2"]')!.textContent).toContain("Ready to use"));
+    await waitFor(() => expect(frame().textContent).toContain("Ready to use"));
     mirror.dispose();
     setDataBackend(null);
   });

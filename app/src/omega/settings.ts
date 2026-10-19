@@ -6,7 +6,8 @@ export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
 export type TextSize = "small" | "default" | "large";
 export type Corners = "square" | "default" | "round";
-export type Chrome = "galactic" | "space";
+/** "space": the space's calm colour wash (the default). "galaxy": opt-in dark ground with a starfield (earlier builds' "galactic", which now loads as the default). */
+export type Chrome = "space" | "galaxy";
 /** The UI accent: Raycast red (the design system's) or Exowatt orange. */
 export type Accent = "red" | "orange";
 export type ModelTier = "haiku" | "sonnet" | "opus";
@@ -55,7 +56,7 @@ export interface Settings {
     glassTint: number;
     textSize: TextSize;
     corners: Corners;
-    /** The chrome around the page: galactic (dark ground, Raycast red glow, blueprint lines) or the space's colour. */
+    /** The chrome around the page: the space's calm colour wash, or (opt-in) the galaxy: dark ground, starfield, blueprint lines. */
     chrome: Chrome;
     /** The accent on buttons, focus, selection and highlights: Raycast red (default) or Exowatt orange. */
     accent: Accent;
@@ -147,7 +148,7 @@ export const DEFAULT_SETTINGS: Settings = {
     glassTint: 50,
     textSize: "default",
     corners: "default",
-    chrome: "galactic",
+    chrome: "space",
     accent: "red",
   },
   agent: {
@@ -210,7 +211,7 @@ export const SETTINGS_SHAPE: Shape = {
     glassTint: { type: "int", min: 0, max: 100 },
     textSize: { type: "enum", values: ["small", "default", "large"] },
     corners: { type: "enum", values: ["square", "default", "round"] },
-    chrome: { type: "enum", values: ["galactic", "space"] },
+    chrome: { type: "enum", values: ["space", "galaxy"] },
     accent: { type: "enum", values: ["red", "orange"] },
   },
   agent: {

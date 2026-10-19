@@ -6,7 +6,7 @@
 import { onlineAt, siteStep, type SiteStep, type SiteUnits, type UnitFacts } from "../../omega/fleet";
 import { explainCode } from "../../ui/human";
 import type { ProvisioningRow, Site } from "./contract";
-import { isSimUnit } from "./words";
+import { isSimUnit, unitName } from "./words";
 
 /**
  * Where a unit stands, one bucket each (the filter chips partition the units). From the fleet first
@@ -201,6 +201,18 @@ export function unscannedAt(units: readonly UnitRow[], installed: SiteUnits | un
   return (installed?.units ?? []).filter((f) => !listed.has(f.serialId));
 }
 
+/** Installed units the fleet knows here that were never scanned here, named by their serial when known. */
+export function unscannedRows(facts: readonly UnitFacts[], serialNos: ReadonlyMap<string, string>) {
+  return facts
+    .map((f) => {
+      const serialNo = serialNos.get(f.serialId) ?? null;
+      const step = siteStep(f);
+      const bucket: Bucket = step === "online" ? "online" : step === "commission" ? "waiting" : "todo";
+      return { f, serialNo, name: serialNo ? unitName(serialNo) : "P3 unit", bucket, sim: !!serialNo && isSimUnit(serialNo) };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
 /**
  * "12 installed · 11 online now · 1 not online yet", "1 installed · 1 online now · 5 planned, not installed
  * yet" ("No units yet"): the Overview's words for installed units, then what is only planned here.
@@ -249,4 +261,57 @@ export function defaultSite(sites: readonly Site[], sums: Map<string, SiteSummar
 /** A site is simulated when its code or name says so, or every unit there is. */
 export function isSimSite(site: Site, sum?: SiteSummary): boolean {
   return /\((?:sim|simulated)\b/i.test(site.name) || !!explainCode(site.code)?.isSim || !!sum?.sim;
+}
+
+// ---------- the page's process: each site's build-out ----------
+
+/** A site's life, in order (the record's `status`), with the strip's 1-2 word labels. */
+export const SITE_STAGES = [
+  { key: "planned", label: "Planned", hint: "On the plan; nothing installed yet." },
+  { key: "constructing", label: "Building", hint: "Units installed; none commissioned yet." },
+  { key: "commissioning", label: "Commissioning", hint: "Units commissioned or under way; none online yet." },
+  { key: "operating", label: "Operating", hint: "At least one unit is online." },
+] as const;
+export type SiteStage = (typeof SITE_STAGES)[number]["key"];
+const STAGE_KEYS: readonly string[] = SITE_STAGES.map((s) => s.key);
+
+/**
+ * Where a site is in its build-out: its record's status, or further along when its units say so
+ * (installed → Building, commissioned → Commissioning, online → Operating). Same rule as the
+ * Deployment dashboard. Statuses off the ladder (decommissioned) stay as they are.
+ */
+export function siteStageOf(status: string, u: { installed: number; online: number; notOnlineYet: number } | undefined): string {
+  const r = STAGE_KEYS.indexOf(status);
+  if (r < 0) return status;
+  const fromUnits = !u?.installed ? 0 : u.online ? 3 : u.notOnlineYet ? 2 : 1;
+  return STAGE_KEYS[Math.max(r, fromUnits)];
+}
+
+/** The record says less than its units: "Still marked Planned". */
+export const lagging = (status: string, stage: string) => STAGE_KEYS.includes(status) && stage !== status;
+
+/** `stage=` from the Deployment dashboard names a unit stage: the unit filter it means. */
+const UNIT_STAGE: Record<string, Filter> = { deploy: "todo", commission: "waiting", operate: "online" };
+
+/**
+ * The page's selection from its params: a site stage (strip) and a unit filter. `status` wins for units;
+ * a unit-stage `stage` (deploy | commission | operate) filters units, not sites. Default: every unit.
+ */
+export function selectionOf(params: { stage?: string; status?: string }, counts: UnitCounts): { siteStage: SiteStage | null; filter: Filter } {
+  const stage = params.stage ?? "";
+  const siteStage = (STAGE_KEYS.includes(stage) ? stage : null) as SiteStage | null;
+  if (params.status) return { siteStage, filter: filterParam(params.status, counts) };
+  return { siteStage, filter: UNIT_STAGE[stage] ?? "all" };
+}
+
+/** A site header's status mix: the worst first (the kit shows ≤ 3). */
+export function siteMix(s: SiteSummary | undefined): { label: string; count: number; tone: "bad" | "warn" | "info" | "good" | "neutral" }[] {
+  if (!s) return [];
+  return [
+    { label: "failed", count: s.failed, tone: "bad" },
+    { label: "to commission", count: s.todo, tone: "warn" },
+    { label: "not online yet", count: s.waiting, tone: "info" },
+    { label: "online", count: s.online, tone: "good" },
+    { label: "planned", count: s.planned, tone: "neutral" },
+  ];
 }

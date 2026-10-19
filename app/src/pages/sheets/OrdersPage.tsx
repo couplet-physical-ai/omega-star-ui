@@ -1,18 +1,22 @@
-// procurement.orders: Omegastar's purchase orders, live from the mirror (vendors, orders, lines).
-// Requests made here are written to Omegastar; orders imported from Ramp / InvenTree are read-only.
-// Tab params: selected, status, q, sort, dir, and new=1 (+ part, qty, desc, title) for a prefilled request.
+// procurement.orders: Omegastar's purchase orders, live from the mirror (vendors, orders, lines), as
+// their lifetime (declutter DESIGN §5): one header (New request), the strip Requested → Approved →
+// Ordered → Received → Closed (rejected / cancelled fold into Closed; "partly received" flags Ordered),
+// then orders grouped by vendor (or status), one line each with its amount. Requests made here are
+// written to Omegastar; orders imported from Ramp / InvenTree are read-only and open outside.
+// Tab params: selected, status (a stage; old values still land), q, group=status, sort, dir, and
+// new=1 (+ part, qty, desc, title) for a prefilled request.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, CircleDot, ExternalLink, FileText, Package, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, CircleDot, ExternalLink, Package, Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
 import type { PageProps } from "../types";
 import type { PageRef } from "../../omega/types";
 import { useQuery, useRow, useTable, type Id, type Lot, type PurchaseOrder } from "../../omega/data";
 import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
 import { hostOf } from "../../shell/osFormat";
-import { Code, Empty, ErrorNote, MoreDetails, Status, When } from "../../ui/human";
+import { Code, Empty, ErrorNote, MoreDetails, Segmented, Status, statusWord, When } from "../../ui/human";
+import { Badge, Empty as FlowEmpty, FlowPage, GroupedList, PageHeader, StageStrip, toneOf, type GroupDef, type ListRow, type Mix, type Stage } from "../../ui/flow";
 import {
-  ALL_STATUSES,
   ENDED,
   MOVE_LABEL,
   MOVE_VERB,
@@ -27,10 +31,7 @@ import {
   linesTotal,
   matchesQuery,
   nextStatus,
-  parseFilter,
   parseSort,
-  passesFilter,
-  pipeline,
   poLabel,
   poTitle,
   receipt,
@@ -43,20 +44,20 @@ import {
   type NewRequest,
   type Order,
   type Receipt,
-  type SortKey,
   type Status as PoStatus,
-  type StatusFilter,
 } from "./orders/model";
 import { createOrder, procurementMirrored, setOrderStatus } from "./orders/omegastar";
 import { errorWords } from "./orders/errors";
 import { noneStocked, StockLine, useWarehouses } from "./live/Warehouse";
-import { LiveStatus } from "./live/LiveStatus";
+import { OutsideLink } from "./live/OutsideLink";
+import "./InventoryPage.css";
 import "./OrdersPage.css";
 
 const PO = "purchase_order";
 const qtyFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 // Order lines carry no unit of their own (a reel, a box, a metre…), so quantities are plain numbers.
 const fmtN = (n: number) => qtyFmt.format(n);
+const TIP = "Purchase requests from ask to arrival. Orders from Ramp and InvenTree appear here automatically (read-only); requests made here are written to Omega Star.";
 
 function PoStatusPill({ status }: { status: PoStatus }) {
   return <Status entity={PO} value={status} />;
@@ -91,77 +92,116 @@ export interface Prefill {
   title: string;
 }
 
+// ---------- the strip ----------
+
+/** The strip's stages: the five steps; a rejected or cancelled order is on Closed. */
+export type PoStage = Exclude<PoStatus, "rejected" | "cancelled">;
+export const stageOfOrder = (o: Pick<Order, "status">): PoStage => (ENDED.includes(o.status) ? "closed" : (o.status as PoStage));
+const STAGE_HINT: Record<PoStage, string> = {
+  requested: "Asked for, waiting for approval.",
+  approved: "Approved, not ordered from the vendor yet.",
+  ordered: "Ordered from the vendor, not all here yet.",
+  received: "Everything ordered has arrived.",
+  closed: "Done. Rejected and cancelled requests are here too.",
+};
+/** The strip's selection from `status=`: a stage, or all. Old links (ended, rejected, cancelled) land on Closed. */
+export function stageFromStatus(v: string | undefined): PoStage | null {
+  if (!v || v === "all") return null;
+  if (v === "ended" || ENDED.includes(v as PoStatus)) return "closed";
+  return STAGES.includes(v as PoStatus) ? (v as PoStage) : null;
+}
+/** Ordered with some lines (or some quantity) in, some still to come. */
+export const partlyReceived = (o: Order) => {
+  const r = receipt(o.lines);
+  return o.status === "ordered" && !!r && r.known && r.received > 0 && r.open > 0;
+};
+/** Needed by a day already gone and not here yet. */
+export const isLate = (o: Order, today = new Date().toISOString().slice(0, 10)) => !!o.needBy && o.needBy.slice(0, 10) < today && (o.status === "requested" || o.status === "approved" || o.status === "ordered");
+
+/** "$1,250" for the known USD totals of some orders (rejected and cancelled ones don't count); "" when none has one. */
+function sumOf(orders: readonly Order[]): string {
+  const priced = orders.filter((o) => o.currency === "USD" && o.total !== null && !ENDED.includes(o.status));
+  return priced.length ? fmtMoneyCompact(priced.reduce((n, o) => n + (o.total ?? 0), 0)) : "";
+}
+
+// ---------- the page ----------
+
 export default function OrdersPage({ tab, setParams, open }: PageProps) {
   const gate = useOsGate();
   const orders = useOrders();
   const mirrored = gate.signedIn && (orders.length > 0 || procurementMirrored());
   const params = tab.page.params ?? {};
-  const filter = parseFilter(params.status);
+  const stage = stageFromStatus(params.status);
   const query = params.q ?? "";
+  const byStatus = params.group === "status";
   const sort = parseSort(params.sort, params.dir);
   const selected = params.selected || null;
   const creating = params.new === "1";
   const empty = orders.length === 0;
   const prefill: Prefill | null = creating && (params.part || params.desc) ? { part: params.part ?? "", qty: params.qty ?? "", desc: params.desc ?? "", title: params.title ?? "" } : null;
 
-  const setFilter = useCallback((f: StatusFilter) => setParams({ status: f === "all" ? "" : f }), [setParams]);
+  const setStage = useCallback((s: PoStage | null) => setParams({ status: s ?? "" }), [setParams]);
   const setQuery = useCallback((q: string) => setParams({ q }), [setParams]);
-  const setSort = useCallback((key: SortKey, dir: 1 | -1) => setParams({ sort: key, dir: dir === 1 ? "asc" : "desc" }), [setParams]);
   const select = useCallback((id: string | null) => setParams({ selected: id ?? "", new: "", part: "", qty: "", desc: "", title: "" }), [setParams]);
   const startNew = () => setParams({ new: "1", selected: "" });
   const closeNew = () => setParams({ new: "", part: "", qty: "", desc: "", title: "" });
+  const late = useMemo(() => orders.filter((o) => isLate(o)).length, [orders]);
 
   return (
-    <div className="page po">
-      <div className="toolbar">
-        <h1 className="title po-h1">Purchase orders</h1>
-        {/* With no orders at all, search, filter and the second New request have nothing to act on (R1 #37, R5 F40). */}
-        {!empty && <input className="field po-search" type="search" placeholder="Search requests, vendors, parts" aria-label="Search requests" value={query} onChange={(e) => setQuery(e.target.value)} />}
-        {!empty && <select className="field po-select" aria-label="Status filter" value={filter} onChange={(e) => setFilter(e.target.value as StatusFilter)}>
-          <option value="all">All statuses</option>
-          {ALL_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}
-            </option>
-          ))}
-          <option value="ended">Ended (rejected or cancelled)</option>
-        </select>}
-        <LiveStatus gate={gate} />
-        <span className="spacer" />
-        {!empty && (
-          <button type="button" className="btn primary" disabled={!mirrored} title={mirrored ? "A purchase request, written to Omega Star" : "Sign in to an Omega Star server that keeps purchase orders"} onClick={startNew}>
-            <Plus aria-hidden /> New request
-          </button>
-        )}
+    <FlowPage width="wide" className="po">
+      <PageHeader
+        title="Purchase orders"
+        badges={
+          late > 0 ? (
+            <Badge tone="warn" count={late} tip="Needed by a day that has passed, and not here yet.">
+              late
+            </Badge>
+          ) : null
+        }
+        tip={TIP}
+        actions={
+          // With no orders at all, the empty state carries the one New request (R1 #37, R5 F40).
+          !empty && gate.signedIn
+            ? [
+                <button key="new" type="button" className="btn primary" disabled={!mirrored} title={mirrored ? "A purchase request, written to Omega Star" : "Sign in to an Omega Star server that keeps purchase orders"} onClick={startNew}>
+                  <Plus aria-hidden /> New request
+                </button>,
+              ]
+            : undefined
+        }
+      />
+      <div className="po-body">
+        <SignInGate skeleton={<GateSkeleton rows={10} />}>
+          {mirrored ? (
+            <Body
+              orders={orders}
+              query={query}
+              setQuery={setQuery}
+              stage={stage}
+              setStage={setStage}
+              byStatus={byStatus}
+              setByStatus={(v) => setParams({ group: v ? "status" : "" })}
+              sort={sort}
+              sorted={!!params.sort}
+              selected={selected}
+              select={select}
+              creating={creating}
+              prefill={prefill}
+              startNew={startNew}
+              closeNew={closeNew}
+              open={open}
+            />
+          ) : (
+            <div className="po-pad">
+              <Empty title="Purchase orders aren't available on this server yet">
+                They show up here once the server is updated.
+                <MoreDetails label="Which server">{hostOf(gate.status.serverUrl)} has no procurement area.</MoreDetails>
+              </Empty>
+            </div>
+          )}
+        </SignInGate>
       </div>
-      <SignInGate skeleton={<GateSkeleton rows={10} />}>
-        {mirrored ? (
-          <Body
-            orders={orders}
-            query={query}
-            setQuery={setQuery}
-            filter={filter}
-            setFilter={setFilter}
-            sort={sort}
-            setSort={setSort}
-            selected={selected}
-            select={select}
-            creating={creating}
-            prefill={prefill}
-            startNew={startNew}
-            closeNew={closeNew}
-            open={open}
-          />
-        ) : (
-          <div className="po-pad">
-            <Empty title="Purchase orders aren't available on this server yet">
-              They show up here once the server is updated.
-              <MoreDetails label="Which server">{hostOf(gate.status.serverUrl)} has no procurement area.</MoreDetails>
-            </Empty>
-          </div>
-        )}
-      </SignInGate>
-    </div>
+    </FlowPage>
   );
 }
 
@@ -169,10 +209,13 @@ interface BodyProps {
   orders: Order[];
   query: string;
   setQuery(q: string): void;
-  filter: StatusFilter;
-  setFilter(f: StatusFilter): void;
-  sort: { key: SortKey; dir: 1 | -1 };
-  setSort(key: SortKey, dir: 1 | -1): void;
+  stage: PoStage | null;
+  setStage(s: PoStage | null): void;
+  byStatus: boolean;
+  setByStatus(v: boolean): void;
+  sort: ReturnType<typeof parseSort>;
+  /** The tab asked for a sort (sort=…); otherwise rows go by stage. */
+  sorted: boolean;
   selected: string | null;
   select(id: string | null): void;
   creating: boolean;
@@ -182,35 +225,101 @@ interface BodyProps {
   open(p: PageRef): void;
 }
 
-const COLUMNS: { key: SortKey; label: string; cls: string; right?: boolean; first: 1 | -1 }[] = [
-  { key: "id", label: "Order", cls: "po-c-order", first: -1 },
-  { key: "amount", label: "Amount", cls: "po-c-amt", right: true, first: -1 },
-  { key: "needBy", label: "Need by", cls: "po-c-need", first: 1 },
-  { key: "status", label: "Status", cls: "po-c-status", first: 1 },
-];
+/** The order's one badge: its status, unless the stage already says it (then only "Partly received" / "Rejected" / "Cancelled"). */
+function orderBadge(o: Order, stage: PoStage | null, byStatus: boolean) {
+  if (partlyReceived(o))
+    return (
+      <Badge tone="warn" plain tip="Some of it has arrived; the rest is still to come.">
+        Partly received
+      </Badge>
+    );
+  if ((stage && o.status === stage) || (byStatus && !ENDED.includes(o.status))) return null;
+  const w = statusWord(PO, o.status);
+  return (
+    <Badge tone={toneOf(w.tone)} plain tip={w.meaning || undefined}>
+      {w.label}
+    </Badge>
+  );
+}
 
-function Body({ orders, query, setQuery, filter, setFilter, sort, setSort, selected, select, creating, prefill, startNew, closeNew, open }: BodyProps) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const visibleRows = useMemo(() => sortOrders(orders.filter((o) => passesFilter(o, filter) && matchesQuery(o, query)), sort.key, sort.dir), [orders, filter, query, sort]);
+function orderHint(o: Order) {
+  const id = poLabel(o);
+  return [id.placeholder ? "" : id.text, o.vendor, o.requester, o.needBy ? `need by ${fmtDate(o.needBy)}` : "", o.source === "omegastar" ? "Omega Star" : `from ${SOURCE_LABEL[o.source]}`].filter(Boolean).join(" · ");
+}
+
+interface OrderGroup {
+  key: string;
+  label: string;
+  orders: Order[];
+}
+
+function groupOrders(list: readonly Order[], byStatus: boolean): OrderGroup[] {
+  const m = new Map<string, OrderGroup>();
+  for (const o of list) {
+    const key = byStatus ? o.status : `v:${o.vendor || ""}`;
+    const label = byStatus ? STATUS_LABEL[o.status] : o.vendor || "No vendor yet";
+    let g = m.get(key);
+    if (!g) m.set(key, (g = { key, label, orders: [] }));
+    g.orders.push(o);
+  }
+  const groups = [...m.values()];
+  const order = [...STAGES, ...ENDED];
+  return byStatus
+    ? groups.sort((a, b) => order.indexOf(a.key as PoStatus) - order.indexOf(b.key as PoStatus))
+    : groups.sort((a, b) => Number(a.key === "v:") - Number(b.key === "v:") || b.orders.filter((o) => isLate(o)).length - a.orders.filter((o) => isLate(o)).length || a.label.localeCompare(b.label));
+}
+
+const STATUS_ORDER: PoStatus[] = [...STAGES, ...ENDED];
+/** Up to this many orders in view, every group starts open; beyond it, the ones with late orders. */
+const OPEN_ALL_UNDER = 30;
+const byStage = (xs: readonly Order[]) => [...xs].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || (a.id < b.id ? 1 : -1));
+
+function Body({ orders, query, setQuery, stage, setStage, byStatus, setByStatus, sort, sorted, selected, select, creating, prefill, startNew, closeNew, open }: BodyProps) {
+  const searched = useMemo(() => orders.filter((o) => matchesQuery(o, query)), [orders, query]);
+  // In a group: by stage (what's waiting first), newest first; an explicit sort= from an older tab still applies.
+  const visible = useMemo(() => {
+    const xs = searched.filter((o) => !stage || stageOfOrder(o) === stage);
+    return sorted ? sortOrders(xs, sort.key, sort.dir) : byStage(xs);
+  }, [searched, stage, sort, sorted]);
   const current = orders.find((o) => o.id === selected) ?? null;
-  const hiddenByFilter = !!current && !visibleRows.includes(current);
+  const hiddenByFilter = !!current && !visible.includes(current);
   const panelOpen = creating || current !== null;
   const closePanel = () => (creating ? closeNew() : select(null));
 
-  const onSort = (key: SortKey) => {
-    const c = COLUMNS.find((x) => x.key === key)!;
-    setSort(key, sort.key === key ? (sort.dir === 1 ? -1 : 1) : c.first);
-  };
+  const stages: Stage[] = STAGES.map((s) => {
+    const xs = searched.filter((o) => stageOfOrder(o) === s);
+    const partly = s === "ordered" ? xs.filter(partlyReceived).length : 0;
+    const total = sumOf(xs);
+    return {
+      key: s,
+      label: STATUS_LABEL[s],
+      count: xs.length,
+      hint: `${STAGE_HINT[s as PoStage]}${total ? ` ${total} in these orders.` : ""}`,
+      ...(partly ? { attention: partly, attentionLabel: "partly received", attentionTone: "warn" as const } : {}),
+    };
+  });
 
-  const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || visibleRows.length === 0) return;
-    e.preventDefault();
-    const i = visibleRows.findIndex((o) => o.id === selected);
-    const next = e.key === "ArrowDown" ? Math.min(visibleRows.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
-    const id = visibleRows[next].id;
-    select(id);
-    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-key="${id}"] .po-row-btn`)?.focus({ preventScroll: false }));
-  };
+  const groups: GroupDef[] = groupOrders(visible, byStatus).map((g) => {
+    const lines = g.orders.reduce((n, o) => n + (ENDED.includes(o.status) ? 0 : o.lines.length), 0);
+    const total = sumOf(g.orders);
+    const mix: Mix[] = [
+      { label: "late", count: g.orders.filter((o) => isLate(o)).length, tone: "warn" },
+      ...(byStatus ? [] : [{ label: "to approve", count: g.orders.filter((o) => o.status === "requested").length, tone: "info" as const }]),
+    ];
+    const rows: ListRow[] = g.orders.map((o) => {
+      const t = poTitle(o);
+      return {
+        key: o.id,
+        title: <span className={t.derived ? "po-derived" : undefined}>{t.text}</span>,
+        badge: orderBadge(o, stage, byStatus),
+        fact: o.total !== null ? fmtMoney(o.total, o.currency) : undefined,
+        hint: orderHint(o),
+        selected: o.id === selected,
+        onOpen: () => select(o.id),
+      };
+    });
+    return { key: g.key, label: g.label, rows, mix, fact: [lines ? `${lines.toLocaleString("en-US")} ${lines === 1 ? "line" : "lines"}` : "", total].filter(Boolean).join(" · "), attention: mix[0].count > 0, open: visible.length <= OPEN_ALL_UNDER || g.orders.some((o) => o.id === selected) };
+  });
 
   const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape" && panelOpen) {
@@ -218,73 +327,66 @@ function Body({ orders, query, setQuery, filter, setFilter, sort, setSort, selec
       closePanel();
     }
   };
+  const clear = () => {
+    setQuery("");
+    setStage(null);
+  };
 
   return (
-    <div className="po-body" onKeyDown={onRootKey}>
-      {orders.length > 0 && <Pipeline orders={orders} filter={filter} setFilter={setFilter} />}
+    <div className="po-wrap" onKeyDown={onRootKey}>
+      {orders.length > 0 && (
+        <StageStrip
+          stages={stages}
+          value={stage}
+          onSelect={(k) => setStage(k as PoStage | null)}
+          label="Order stages"
+          noun="order"
+          tools={
+            <>
+              <div className="lt-search inv-search">
+                <Search aria-hidden />
+                <input className="field" type="search" placeholder="Search orders or parts" aria-label="Search requests" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
+              <Segmented
+                size="sm"
+                label="Group by"
+                value={byStatus ? "status" : "vendor"}
+                onChange={(v) => setByStatus(v === "status")}
+                options={[
+                  { value: "vendor", label: "By vendor" },
+                  { value: "status", label: "By status" },
+                ]}
+              />
+            </>
+          }
+        />
+      )}
 
-      <div className={`po-main${panelOpen ? " with-panel" : ""}`}>
-        <div className="po-list" ref={listRef} onKeyDown={onListKey} aria-label="Requests" role="region">
+      <div className={`lt-main po-main${panelOpen ? " with-panel" : ""}${!panelOpen && visible.length === 0 ? " is-empty" : ""}`}>
+        <div className="po-list">
           {hiddenByFilter && (
             <div className="po-hidden-note" role="status">
               <span>
-                <b>{poTitle(current).text}</b> is hidden by the {filter !== "all" ? "status filter" : "search"}.
+                <b>{poTitle(current).text}</b> is hidden by the {stage ? "stage" : "search"}.
               </span>
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => {
-                  setFilter("all");
-                  setQuery("");
-                }}
-              >
+              <button type="button" className="btn ghost" onClick={clear}>
                 Show anyway
               </button>
             </div>
           )}
-          {visibleRows.length === 0 ? (
-            <ListEmpty
-              total={orders.length}
-              startNew={startNew}
-              clear={() => {
-                setQuery("");
-                setFilter("all");
-              }}
-            />
+          {visible.length === 0 ? (
+            <ListEmpty total={orders.length} startNew={startNew} clear={clear} />
           ) : (
-            <table className="table po-table">
-              <colgroup>
-                {COLUMNS.map((c) => (
-                  <col key={c.key} className={c.cls} />
-                ))}
-              </colgroup>
-              <thead>
-                <tr>
-                  {COLUMNS.map((c) => (
-                    <th key={c.key} className={`${c.cls}${c.right ? " po-r" : ""}`} aria-sort={sort.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
-                      <button type="button" className="po-th" onClick={() => onSort(c.key)}>
-                        {c.label}
-                        {sort.key === c.key && (sort.dir === 1 ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />)}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visibleRows.map((o) => (
-                  <OrderRow key={o.id} o={o} selected={o.id === selected} onSelect={() => select(o.id)} />
-                ))}
-              </tbody>
-            </table>
+            <GroupedList key={byStatus ? "s" : "v"} groups={groups} label="Requests" rowCap={50} groupCap={20} flush />
           )}
-          <span className="po-sr" aria-live="polite">
+          <span className="h-sr" aria-live="polite">
             {current && !creating ? `Showing ${poTitle(current).text}` : ""}
           </span>
         </div>
 
         {creating && (
           <aside className="po-panel" aria-label="New purchase request">
-            <NewRequestForm orders={orders} prefill={prefill} onCancel={closePanel} onCreated={(id) => (setFilter("all"), select(id))} />
+            <NewRequestForm orders={orders} prefill={prefill} onCancel={closePanel} onCreated={(id) => (setStage(null), select(id))} />
           </aside>
         )}
         {!creating && current && (
@@ -297,97 +399,33 @@ function Body({ orders, query, setQuery, filter, setFilter, sort, setSort, selec
   );
 }
 
-function OrderRow({ o, selected, onSelect }: { o: Order; selected: boolean; onSelect(): void }) {
-  const id = poLabel(o);
-  const title = poTitle(o);
-  const r = receipt(o.lines);
-  const showReceipt = r && r.known && (o.status === "ordered" || o.status === "received" || o.status === "closed" || r.received > 0);
-  return (
-    <tr data-key={o.id} className={selected ? "sel" : undefined} aria-selected={selected} onClick={onSelect}>
-      <td className="po-c-order">
-        <button type="button" className={`po-row-btn${title.derived ? " derived" : ""}`} onClick={(e) => (e.stopPropagation(), onSelect())} title={title.text}>
-          {title.text}
-        </button>
-        <div className="po-row-meta">
-          <span className={id.placeholder ? "po-ph" : "mono"}>{id.text}</span>
-          {o.vendor && <span>{o.vendor}</span>}
-          {/* Beside the open panel the row is narrow: the requester waits in the panel (R1 #36). */}
-          {o.requester && <span className="po-row-req">{o.requester}</span>}
-          <span className="po-row-src">{o.source === "omegastar" ? "Omega Star" : SOURCE_LABEL[o.source]}</span>
-        </div>
-      </td>
-      <td className="po-c-amt po-r">{fmtMoney(o.total, o.currency)}</td>
-      <td className={`po-c-need${o.needBy ? "" : " none"}`}>{o.needBy ? <><span className="po-need-k">Need by </span>{fmtDate(o.needBy)}</> : <span className="muted">—</span>}</td>
-      <td className="po-c-status">
-        <PoStatusPill status={o.status} />
-        {showReceipt && r && <div className={`po-row-rcv${r.open > 0 ? "" : " full"}`}>{r.lines === 1 ? `${fmtN(r.received)} of ${fmtN(r.ordered)} received` : `${r.done} of ${r.lines} lines received`}</div>}
-      </td>
-    </tr>
-  );
-}
-
-/** Requested 2 › Approved 1 › Ordered 2 ($250) › Received 1 › Closed · Ended 1: one line that wraps. */
-function Pipeline({ orders, filter, setFilter }: { orders: Order[]; filter: StatusFilter; setFilter(f: StatusFilter): void }) {
-  const stages = pipeline(orders);
-  const ended = stages.filter((s) => ENDED.includes(s.status)).reduce((n, s) => n + s.count, 0);
-  const seg = (f: StatusFilter, label: string, count: number, total: number | null | undefined, tone: string) => (
-    <button key={f} type="button" className={`po-seg${filter === f ? " on" : ""}${count ? "" : " zero"}`} aria-pressed={filter === f} data-stage={f} onClick={() => setFilter(filter === f ? "all" : f)}>
-      <span className={`po-seg-dot ${tone}`} aria-hidden />
-      <span className="po-seg-l">{label}</span>
-      <span className="po-seg-n">{count}</span>
-      {total !== undefined && count > 0 && (
-        <span className="po-seg-t" title={total === null ? "No totals on these orders" : `${fmtMoney(total)} in USD orders`}>
-          {total === null ? "—" : fmtMoneyCompact(total)}
-        </span>
-      )}
-    </button>
-  );
-  return (
-    <div className="po-pipeline" role="group" aria-label="Pipeline">
-      {STAGES.map((s, i) => {
-        const st = stages.find((x) => x.status === s)!;
-        return (
-          <span className="po-seg-wrap" key={s}>
-            {i > 0 && <ChevronRight className="po-sep" aria-hidden />}
-            {seg(s, STATUS_LABEL[s], st.count, st.total, s)}
-          </span>
-        );
-      })}
-      <span className="po-seg-gap" aria-hidden />
-      {seg("ended", "Ended", ended, undefined, "ended")}
-    </div>
-  );
-}
-
+/** One line and one action (DESIGN §5): where orders come from is the header's tip, not a second sentence. */
 function ListEmpty({ total, clear, startNew }: { total: number; clear(): void; startNew(): void }) {
   if (!total)
     return (
       <div className="po-pad">
-        <Empty
-          title="No purchase orders yet"
-          icon={FileText}
+        <FlowEmpty
           action={
-            <button type="button" className="btn primary" onClick={startNew}>
+            <button type="button" className="btn" onClick={startNew}>
               <Plus aria-hidden /> New request
             </button>
           }
         >
-          Orders from Ramp and InvenTree appear here automatically.
-        </Empty>
+          No purchase orders yet
+        </FlowEmpty>
       </div>
     );
   return (
     <div className="po-pad">
-      <Empty
-        title="No requests match"
+      <FlowEmpty
         action={
           <button type="button" className="btn" onClick={clear}>
-            Clear filters
+            Show all
           </button>
         }
       >
-        Try a different search or status, or start a new request.
-      </Empty>
+        No requests match
+      </FlowEmpty>
     </div>
   );
 }
@@ -417,16 +455,20 @@ function Detail({ order: o, onClose, open }: { order: Order; onClose(): void; op
     <div className="po-detail">
       <header className="po-dhead">
         <div className="po-dhead-top">
-          <span className="po-kind">Purchase order</span>
-          <PoStatusPill status={o.status} />
           <span className="spacer" />
           <button type="button" className="btn icon ghost" aria-label="Close panel" onClick={onClose}>
             <X aria-hidden />
           </button>
         </div>
-        <h2 className={`po-h${title.derived ? " derived" : ""}`}>{title.text}</h2>
+        {/* Title + status on one line; the PO number on hover (DESIGN §1.7). */}
+        <div className="po-dtitle">
+          <h2 className={`po-h${title.derived ? " derived" : ""}`} title={label.placeholder ? undefined : label.text}>
+            {title.text}
+          </h2>
+          <PoStatusPill status={o.status} />
+        </div>
         <div className="po-dmeta">
-          {label.placeholder ? <span className="po-ph">{label.text}</span> : <Code value={label.text} />}
+          {label.placeholder && <span className="po-ph">{label.text}</span>}
           {o.vendor && <span>{o.vendor}</span>}
           <span className="po-dmeta-src">
             <SourceMark source={o.source} /> {SOURCE_LABEL[o.source]}
@@ -506,9 +548,9 @@ function Actions({ o, row, title }: { o: Order; row: PurchaseOrder; title: strin
       <div className="po-managed">
         Managed in {SOURCE_LABEL[o.source]}.
         {o.externalUrl && (
-          <a href={o.externalUrl} target="_blank" rel="noreferrer" className="po-ext">
+          <OutsideLink href={o.externalUrl} className="po-ext">
             Open in {SOURCE_LABEL[o.source]} <ExternalLink aria-hidden />
-          </a>
+          </OutsideLink>
         )}
       </div>
     );

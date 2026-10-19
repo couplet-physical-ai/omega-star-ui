@@ -148,11 +148,28 @@ async function viaDevProxy(d: DevProxy, service: Service, method: Method, path: 
 
 // ---------- calls ----------
 
+/**
+ * `npm run dev` in a plain browser (no desktop app, no dev proxy, not the hosted build): Omegastar
+ * reads go through the data layer's /os-api proxy, so pages load; writes still need an app.
+ */
+export const devBrowserReads = (): boolean => !isDesktop && !isWebDeploy && !devProxy() && !!import.meta.env?.DEV && import.meta.env.MODE !== "test";
+
+async function devRead(path: string): Promise<Reply> {
+  const { data } = await import("./data");
+  const t0 = performance.now();
+  const [p, qs] = path.split("?");
+  const body = await data.query(p, Object.fromEntries(new URLSearchParams(qs ?? "")), { networkOnly: true }).catch((e: unknown) => {
+    throw asConnectError(e);
+  });
+  return { status: 200, body, contentType: "application/json", ms: Math.round(performance.now() - t0) };
+}
+
 /** One call. Resolves with the 2xx answer; rejects with a ConnectError. `emsSite` picks the site EMS when more than one is reachable. */
 export async function request(service: Service, method: Method, path: string, body?: unknown, opts: { emsSite?: string } = {}): Promise<Reply> {
   const d = devProxy();
   if (d) return viaDevProxy(d, service, method, path, body, opts.emsSite);
   if (!isDesktop && isWebDeploy && service === "omegastar") return sameOriginRequest(method, path, body);
+  if (service === "omegastar" && method === "GET" && devBrowserReads()) return devRead(path);
   if (!isDesktop)
     throw new ConnectError({
       code: "needs_desktop",

@@ -4,6 +4,7 @@
 import { ExternalLink, RotateCw } from "lucide-react";
 import { useQuery } from "../../../omega/data";
 import { Code, quantity } from "../../../ui/human";
+import { OutsideLink } from "../live/OutsideLink";
 
 interface ItLocation {
   location_id: number | null;
@@ -79,9 +80,9 @@ function ItCard({ it, link, stale }: { it: ItPart; link: { inventree_part_id: nu
         <span className="spacer" />
         {stale && <RotateCw className="inv-it-spin" aria-label="Refreshing" />}
         {it.url && (
-          <a className="btn ghost inv-it-open" href={it.url} target="_blank" rel="noopener noreferrer">
+          <OutsideLink className="btn ghost inv-it-open" href={it.url}>
             Open in InvenTree <ExternalLink aria-hidden />
-          </a>
+          </OutsideLink>
         )}
       </div>
       <dl className="lt-kv">

@@ -1,45 +1,107 @@
 // "Wiring design": the published wiring model for this site (simulated power, network and design
-// materials), after the cable progress and materials. One line says what it is and whether the runs
-// follow it; the loss budget, design materials, version hash and source sit behind More details.
+// materials), last on the page and collapsed. Its header says, as badges, that it's simulated and whether
+// the runs follow this version of the design (the wiring hash check); the body keeps three facts and puts
+// the loss budget, design materials, version hash and source behind More details.
 
 import { Download, ExternalLink, FileText } from "lucide-react";
-import { Code, MoreDetails, SimBadge, Status, Term, When, scenarioName, statusWord } from "../../ui/human";
+import { Code, MoreDetails, Status, Term, When, scenarioName, statusWord } from "../../ui/human";
+import { Badge, Section, Sim } from "../../ui/flow";
+import { openOutside } from "../../shell/external";
 import type { RawConnection } from "./data";
 import { metres } from "./design";
 import { evidenceAlignment, type EvidenceLoad, type EvidencePlane } from "./evidence";
+
+type Alignment = ReturnType<typeof evidenceAlignment>["status"];
 import "./evidence.css";
 
 const n = (value: number) => value.toLocaleString("en-US");
 const kw = (w: number | null) => (w === null ? "Unknown" : `${(w / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })} kW`);
+const SOURCE = "https://github.com/Exowatt-ExoDyne/wiring";
 
 const PLANE_WORDS: Record<EvidencePlane, string> = { power_ac: "AC power", power_dc: "DC power", control: "Control", network: "Network", ground: "Ground" };
 
-/** How the published runs relate to this design, in words. */
-const ALIGN_WORDS = { aligned: "Matches the cable runs", mismatch: "The runs come from a different design version", unverified: "Can't tell which design the runs follow" } as const;
+/** How the published runs relate to this design (the wiring hash check), as one badge. */
+const ALIGN_BADGE: Record<Alignment, { tone: "good" | "warn" | "neutral"; label: string; tip: string }> = {
+  aligned: { tone: "good", label: "Matches runs", tip: "The published cable runs carry this design's version." },
+  mismatch: { tone: "warn", label: "Other version", tip: "The published cable runs come from a different version of the design." },
+  unverified: { tone: "neutral", label: "Unverified", tip: "The runs don't say which design version they follow, so the match can't be checked." },
+};
 
 /** Evidence source statuses read through the spec_status words (derived → Calculated, unresolved → Not chosen yet). */
 const SourceStatus = ({ value }: { value: string }) => <Status entity="spec_status" value={value} />;
 
-/** The design's evidence problems (unreadable, invalid documents) as one quiet line; nothing when all is well. */
+/** The design's load problems (unreadable, invalid or cut-off documents) as one line; nothing when all is well. */
+function loadWarning(load: EvidenceLoad): string {
+  return [
+    load.error && !load.evidence ? "Couldn't read the wiring design." : "",
+    load.rejected ? `${n(load.rejected)} unreadable design ${load.rejected === 1 ? "document was" : "documents were"} left out.` : "",
+    load.truncated ? (load.evidence ? "Older design history wasn't read; a newer design may exist." : "Older design history wasn't read.") : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** The design's evidence problems or absence as one quiet line (the body of the section when nothing is published). */
 export function DesignNote({ load, fromLayout = false }: { load: EvidenceLoad; /** The runs on the page come from the site layout (designed, none published). */ fromLayout?: boolean }) {
   if (load.evidence) return null;
-  if (!load.error && !load.rejected && !load.truncated) {
+  const warn = loadWarning(load);
+  if (!warn) {
     const term = <Term name="wiring design" def="The wiring model's power, network and cable plan for this site. The wiring tool publishes it to Omega Star; until then this page shows the runs and the kit only.">wiring design</Term>;
     return fromLayout ? (
-      <p className="wr-quiet">No electrical {term} is published for this site yet: the runs above come from the site layout.</p>
+      <p className="wr-quiet">No electrical {term} is published for this site yet: the cables above come from the site layout.</p>
     ) : (
       <p className="wr-quiet">No {term} published for this site.</p>
     );
   }
   return (
     <p className="wr-evidence-warning" role="status">
-      {load.error ? "Couldn't read the wiring design. " : ""}
-      {load.rejected ? `${n(load.rejected)} wiring design ${load.rejected === 1 ? "document was" : "documents were"} unreadable and left out. ` : ""}
-      {load.truncated ? "Older design history wasn't read." : ""}
+      {warn}
     </p>
   );
 }
 
+interface DesignSectionProps {
+  load: EvidenceLoad;
+  connections: RawConnection[];
+  fromLayout?: boolean;
+  /** Open at first (e.g. when the site has no runs and the design is all there is). */
+  defaultOpen?: boolean;
+  onRecord(id: string): void;
+}
+
+/** The collapsed "Wiring design" section: Sim + hash-check badges in its header, the design inside. */
+export function DesignSection({ load, connections, fromLayout = false, defaultOpen = false, onRecord }: DesignSectionProps) {
+  const e = load.evidence;
+  const align = e ? ALIGN_BADGE[evidenceAlignment(e, connections).status] : null;
+  const partial = !!e && (load.rejected > 0 || load.truncated);
+  const badges = e ? (
+    <>
+      <Sim compact scenario={e.scenario} />
+      {partial ? (
+        <Badge tone="warn" tip={loadWarning(load)}>
+          Partial
+        </Badge>
+      ) : (
+        <Badge tone={align!.tone} tip={align!.tip}>
+          {align!.label}
+        </Badge>
+      )}
+    </>
+  ) : load.error || load.rejected ? (
+    <Badge tone="warn" tip={loadWarning(load)}>
+      Unreadable
+    </Badge>
+  ) : (
+    <Badge tip="The wiring tool hasn't published a design for this site">Not published</Badge>
+  );
+  return (
+    <Section id="design" title="Wiring design" badges={badges} defaultOpen={defaultOpen} persistKey={defaultOpen ? undefined : "deploy.connections.design"} className="wr-evidence">
+      {e ? <EvidenceCard load={load} connections={connections} onRecord={onRecord} /> : <DesignNote load={load} fromLayout={fromLayout} />}
+    </Section>
+  );
+}
+
+/** The published design's body: three facts, the rest behind More details. */
 export function EvidenceCard({ load, connections, onRecord }: { load: EvidenceLoad; connections: RawConnection[]; onRecord(id: string): void }) {
   const e = load.evidence;
   if (!e) return null;
@@ -53,20 +115,9 @@ export function EvidenceCard({ load, connections, onRecord }: { load: EvidenceLo
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const p = e.power;
-  const line = [
-    ALIGN_WORDS[alignment.status],
-    p.available ? `${kw(p.poi_w.value)} at the grid (modelled)` : "",
-    `${n(e.network.connections)} network link${e.network.connections === 1 ? "" : "s"}`,
-  ].filter(Boolean);
+  const warn = loadWarning(load);
   return (
-    <section className="card wr-evidence" aria-labelledby="wr-design-h">
-      <div className="wr-card-head">
-        <h2 id="wr-design-h">Wiring design</h2>
-        <SimBadge scenario={e.scenario} />
-      </div>
-      <p className="wr-design-line" role="status" data-align={alignment.status}>
-        {line.join(" · ")}
-      </p>
+    <div className="wr-design" data-align={alignment.status}>
       <dl className="wr-design-facts">
         <div>
           <dt>Power at the grid</dt>
@@ -95,6 +146,11 @@ export function EvidenceCard({ load, connections, onRecord }: { load: EvidenceLo
           </dd>
         </div>
       </dl>
+      {warn && (
+        <p className="wr-evidence-warning" role="status">
+          {warn}
+        </p>
+      )}
       <MoreDetails>
         {p.available && (
           <>
@@ -204,23 +260,17 @@ export function EvidenceCard({ load, connections, onRecord }: { load: EvidenceLo
           </div>
         </dl>
         <div className="wr-design-actions">
-          <button className="btn ghost" onClick={() => onRecord(e.documentId)}>
+          <button type="button" className="btn ghost" onClick={() => onRecord(e.documentId)}>
             <FileText size={14} /> Open record
           </button>
-          <button className="btn ghost" onClick={download}>
+          <button type="button" className="btn ghost" onClick={download}>
             <Download size={14} /> Download
           </button>
-          <a className="btn ghost" href="https://github.com/Exowatt-ExoDyne/wiring" target="_blank" rel="noreferrer">
+          <button type="button" className="btn ghost" onClick={() => openOutside(SOURCE)}>
             <ExternalLink size={14} /> Wiring model source
-          </a>
+          </button>
         </div>
       </MoreDetails>
-      {(load.rejected > 0 || load.truncated) && (
-        <p className="wr-evidence-warning" role="status">
-          {load.rejected > 0 && `${n(load.rejected)} unreadable design ${load.rejected === 1 ? "document was" : "documents were"} left out. `}
-          {load.truncated && "Older design history wasn't read; a newer design may exist."}
-        </p>
-      )}
-    </section>
+    </div>
   );
 }

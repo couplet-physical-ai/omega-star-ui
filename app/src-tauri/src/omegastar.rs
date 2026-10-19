@@ -162,7 +162,7 @@ impl DataHost for OsHost {
 
 /// The default browser, where Google's session (or saved password) already is. As agent.rs opens
 /// files (`rundll32` on Windows: `start` would split the URL at `&`).
-fn open_in_browser(url: &str) -> Result<(), String> {
+pub(crate) fn open_in_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let child = std::process::Command::new("open").arg(url).spawn();
     #[cfg(target_os = "linux")]

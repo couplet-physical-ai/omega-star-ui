@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { demo, demoTransport } from "./demo";
 import { advance, newRun, type Deps, type Run, type StepError } from "./flow";
-import { activity, builtOn, checklistWords, milestones, noLocation, outcomeWords, problemFor, problemOf, runLede, runPill, slotName, unitName } from "./words";
+import { activity, builtOn, checklistWords, milestones, noLocation, outcomeWords, problemFor, problemOf, runLede, runPill, runStages, slotName, unitName } from "./words";
 
 const fix = { lat: 30.26731, lon: -97.74296, accuracy_m: 5, captured_at: "2026-10-15T14:02:11Z", source: "manual" as const };
 const deps = (over: Partial<Deps> = {}): Deps => ({
@@ -100,5 +100,43 @@ describe("errors", () => {
     expect(outcomeWords({ outcome: "failed", failedStep: "resolve", error: err(404, "not_found") }).label).toBe("Not planned in Omega Star");
     expect(outcomeWords({ outcome: "warn", failedStep: null, openItems: ["EMS-ONLINE"] }).label).toBe("Waiting to come online");
     expect(checklistWords([{ code: "EMS-ONLINE", status: "pending" }])[0]).toMatchObject({ name: "Online in EMS", label: "Not checked" });
+  });
+});
+
+describe("the stepper: Scan → Find slot → Add to site → Online", () => {
+  const qr = (serial: string) => `exowatt://p3-v0-5-1-20261015-${serial}`;
+  const states = (stages: ReturnType<typeof runStages>) => stages.map((s) => `${s.key}:${s.state}`);
+
+  it("is ready to scan with no run", () => {
+    const s = runStages(null);
+    expect(states(s)).toEqual(["scan:current", "locate:upcoming", "enroll:upcoming", "online:upcoming"]);
+    expect(s[0].note).toBe("Ready");
+    expect(s.map((x) => x.label)).toEqual(["Scan", "Find slot", "Add to site", "Online"]);
+  });
+
+  it("reads a clean run as four done stages, Online once the unit operates", async () => {
+    const r = await run(qr("P3-SIM-0101"));
+    expect(states(runStages(r))).toEqual(["scan:done", "locate:done", "enroll:done", "online:done"]);
+    expect(runStages(r).map((s) => s.note)).toEqual(["P3 #0101", slotName(r.resolved?.deployment.slot_code), "Added", "Commissioned"]);
+    expect(runStages(r, { operating: true })[3].note).toBe("Online");
+  });
+
+  it("marks the stage that failed and leaves the rest upcoming", async () => {
+    const r = await run(qr("P3-QRSIM-0104"));
+    expect(states(runStages(r))).toEqual(["scan:done", "locate:done", "enroll:problem", "online:upcoming"]);
+    const nf = await run(qr("P3-NOPE-9999"));
+    expect(states(runStages(nf))).toEqual(["scan:done", "locate:problem", "enroll:upcoming", "online:upcoming"]);
+  });
+
+  it("keeps Online current while the site can't read the unit yet", async () => {
+    const r = await run(qr("P3-QRSIM-0108"));
+    const s = runStages(r);
+    expect(s[3]).toMatchObject({ state: "current", note: "Not online yet" });
+  });
+
+  it("stops at the step a paused run is on", async () => {
+    const r = await run(qr("P3-SIM-0101"), deps(), true);
+    expect(states(runStages(r))[0]).toBe("scan:done");
+    expect(runStages(r).filter((s) => s.state === "current")).toHaveLength(1);
   });
 });

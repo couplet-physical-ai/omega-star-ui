@@ -1,16 +1,19 @@
-// The selected part: how many, where (per place and batch, each with Adjust), the reorder point,
-// recent scans as sentences, and InvenTree's live read-only view beside it. A level below zero
-// is never netted away: it gets a "Check count" callout with an Adjust for that place.
+// The selected part, drawn like its record page: name + status (part number on hover), one Now line
+// (how many, and where it's short, with Count), then sections: where it is (each place and batch with
+// Adjust), reorder point, recent scans, InvenTree's read-only view and the details. A level below
+// zero is never netted away: Now says where to count.
 
 import { useCallback, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, ExternalLink, SlidersHorizontal, X } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { useQuery, useRow, useTable, uuidv7, type Location, type OsError, type Page, type Part, type Scan, type StockLevel } from "../../../omega/data";
 import type { PageRef } from "../../../omega/types";
-import { count, EntityTitle, ErrorNote, eventSentence, Facts, quantity, scenarioName, scenarioOf, Segmented, When, type Fact } from "../../../ui/human";
+import { count, ErrorNote, eventSentence, Facts, quantity, scenarioName, scenarioOf, Segmented, When, type Fact } from "../../../ui/human";
+import { Badge, Group, Groups, Row, Section, Sim, toneOf } from "../../../ui/flow";
 import { entityPage } from "../live/format";
 import { errorKind } from "../live/ErrorCard";
-import { ActorWho, TrackingLabel, useActor } from "../live/labels";
-import { placeName, runOf } from "../live/places";
+import { TrackingLabel, useActor, useTracking } from "../live/labels";
+import { placeName, runOf, runWords } from "../live/places";
+import { PanelHead, PanelNow, PanelTitle } from "../live/RecordPanel";
 import { step, useSteps, type Step } from "../live/steps";
 import { adjustMove, classLabel, locLabel, parseQty, shortPlaces, shortSentence, STATE_WORD, traceLabel, unitOf, type LocQty, type PartRow, type ShortPlace } from "./model";
 import { InvenTreeBody } from "./InvenTreePanel";
@@ -27,46 +30,41 @@ interface DetailProps {
   canWrite?: boolean;
   /** Below ~900 px the panel is a full sheet with a Back button. */
   sheet?: boolean;
+  /** The page mixes real and simulated parts: a simulated one says so (otherwise the page's header does). */
+  mixedSim?: boolean;
 }
 
 type Flash = (text: string, bad?: boolean) => void;
 
-export function InventoryDetail({ row, open, onClose, flash, inventreeOpen, setInventreeOpen, canWrite = true, sheet }: DetailProps) {
+export function InventoryDetail({ row, open, onClose, flash, inventreeOpen, setInventreeOpen, canWrite = true, sheet, mixedSim }: DetailProps) {
   const p = row.part;
   const [adjusting, setAdjusting] = useState<string | null>(null);
+  const w = STATE_WORD[row.state];
   return (
-    <aside className={"lt-panel inv-panel" + (sheet ? " lt-sheet" : "")} aria-label={`Part ${p.part_number}`}>
-      <div className="lt-panel-head">
-        {sheet && (
-          <button type="button" className="btn ghost" onClick={onClose}>
-            <ArrowLeft aria-hidden /> Back
-          </button>
-        )}
-        <span className="spacer" />
-        <button type="button" className="btn ghost" title="Open the part's own page" onClick={() => open(entityPage("part", p.id))}>
-          Open part <ExternalLink aria-hidden />
-        </button>
-        {!sheet && (
-          <button type="button" className="btn icon ghost" aria-label="Close panel" onClick={onClose}>
-            <X aria-hidden />
-          </button>
-        )}
-      </div>
-      <EntityTitle level={2} kind="part" title={row.name} code={p.part_number} sim={row.sim} scenario={scenarioOf(p)} className="inv-title">
-        <p className="inv-lede">{traceLede(p)}</p>
-      </EntityTitle>
-      <Stats row={row} flash={flash} canWrite={canWrite} />
-      <CheckCount row={row} canWrite={canWrite} flash={flash} />
-      <WhereItIs row={row} adjusting={adjusting} setAdjusting={canWrite ? setAdjusting : undefined} flash={flash} open={open} />
+    <aside className={"lt-panel inv-panel rp" + (sheet ? " lt-sheet" : "")} aria-label={`Part ${row.name}`}>
+      <PanelHead sheet={sheet} onClose={onClose} openLabel="Open part" openTip="The part's own page" onOpen={() => open(entityPage("part", p.id))} />
+      <PanelTitle
+        title={row.name}
+        hint={[p.part_number, traceLede(p)].join(" · ")}
+        badges={
+          <>
+            <Badge tone={toneOf(w.tone)} tip={w.meaning}>
+              {w.label}
+            </Badge>
+            {mixedSim && row.sim && <Sim compact />}
+          </>
+        }
+      />
+      <StockNow row={row} canWrite={canWrite} flash={flash} open={open} />
+      <WhereItIs row={row} adjusting={adjusting} setAdjusting={canWrite ? setAdjusting : undefined} flash={flash} />
+      <ReorderSection part={row.part} reorder={row.reorder} flash={flash} canWrite={canWrite} />
       <RecentScans row={row} />
-      <section className="lt-sec inv-it">
-        <button type="button" className="inv-it-toggle" aria-expanded={inventreeOpen} onClick={() => setInventreeOpen(!inventreeOpen)} title="InvenTree's own numbers, read live; read-only here">
-          {inventreeOpen ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
-          <span>InvenTree</span>
-        </button>
-        {inventreeOpen && <InvenTreeBody partId={p.id} partNumber={p.part_number} />}
-      </section>
-      <Facts facts={partFacts(p, row)} max={0} moreLabel="More details" className="inv-facts" />
+      <Section title="InvenTree" level={3} open={inventreeOpen} onOpenChange={setInventreeOpen} className="inv-itsec">
+        <InvenTreeBody partId={p.id} partNumber={p.part_number} />
+      </Section>
+      <Section title="Details" level={3} defaultOpen={false} persistKey="inventory.sheet.part.details">
+        <Facts facts={partFacts(p, row)} max={20} fill />
+      </Section>
     </aside>
   );
 }
@@ -77,42 +75,83 @@ function partFacts(p: Part, row: PartRow): Fact[] {
   const run = runOf(p.part_number);
   const sc = scenarioOf(p);
   return [
-    { key: "part_number", label: "Part number", value: p.part_number, tier: "details" },
-    { label: "Class", value: classLabel(p.part_class), tier: "details" },
-    { label: "Tracked", value: traceLabel(p.trace_level), tier: "details" },
-    { label: "Unit", value: unitOf(row) || "Each", tier: "details" },
-    { label: "Description", value: p.description || null, tier: "details", wide: true },
-    { label: "Simulation run", value: run || null, tier: "details" },
-    { label: "Simulation", value: sc ? scenarioName(sc) : null, tier: "details" },
-    { label: "NetSuite item", value: p.netsuite_item_id, tier: "details" },
-    { label: "ID", value: p.id, tier: "details" },
+    { key: "part_number", label: "Part number", value: p.part_number, tier: "secondary" },
+    { label: "Class", value: classLabel(p.part_class), tier: "secondary" },
+    { label: "Tracked", value: traceLabel(p.trace_level), tier: "secondary" },
+    { label: "Unit", value: unitOf(row) || "Each", tier: "secondary" },
+    { label: "Description", value: p.description || null, tier: "secondary", wide: true },
+    { label: "Run", value: run ? `${runWords(run)} (${run})` : null, tier: "secondary" },
+    { label: "Simulation", value: sc ? scenarioName(sc) : null, tier: "secondary" },
+    { label: "NetSuite item", value: p.netsuite_item_id, tier: "secondary" },
+    { label: "ID", value: p.id, tier: "secondary" },
   ];
 }
 
-function Stats({ row, flash, canWrite }: { row: PartRow; flash: Flash; canWrite: boolean }) {
-  const w = STATE_WORD[row.state];
+/** "12 on hand at 2 places" / "1 on hand · 1 short at Test lab" (with Count), "None on hand", "Never received". */
+function StockNow({ row, canWrite, flash, open }: { row: PartRow; canWrite: boolean; flash: Flash; open(page: PageRef): void }) {
+  const places = shortPlaces(row.levels);
+  const first = places[0];
+  const loc = useRow("locations", first?.locationId ?? null);
+  const top = row.locations.find((l) => l.qty > 0) ?? null;
+  const [counting, setCounting] = useState(false);
+  const unit = unitOf(row);
+  const held = row.locations.filter((l) => l.qty > 0).length;
+  const total = (
+    <span className="num" data-testid="inv-total">
+      {row.state === "none" ? "—" : quantity(row.onHand, unit)}
+    </span>
+  );
+  if (!first) {
+    if (row.state === "none") return <NeverStocked row={row} open={open} />;
+    const where = held === 1 && top ? ` at ${placeName(top.location, top.locationId)}` : held > 1 ? ` at ${count(held, "place")}` : "";
+    return <PanelNow>{row.onHand > 0 ? <>{total} on hand{where}</> : "None on hand"}</PanelNow>;
+  }
+  const where = placeName(loc, first.locationId);
+  const more = places.length > 1 ? ` and ${count(places.length - 1, "other place")}` : "";
+  // The old callout, in full, on hover: what the gap means and what to do.
+  const tip = `${shortSentence(first, where, unit, places.length - 1)} ${row.onHand > 0 ? `On record elsewhere: ${quantity(row.onHand, unit)}.` : "Nothing is on record anywhere else."} Count what is there, then save the count.`;
   return (
-    <div className="lt-stats inv-stats">
-      <div className="lt-stat">
-        <span className="eyebrow">On hand</span>
-        <span className="lt-big" data-testid="inv-total">
-          {row.state === "none" ? "—" : quantity(row.onHand, unitOf(row))}
-        </span>
-        {row.short > 0 && <span className="inv-short">{quantity(row.short, unitOf(row))} short</span>}
-      </div>
-      <ReorderStat part={row.part} reorder={row.reorder} flash={flash} canWrite={canWrite} />
-      <div className="lt-stat">
-        <span className="eyebrow">Status</span>
-        <span className={`pill h-status ${w.tone}`} title={w.meaning}>
-          <span className="h-dot" aria-hidden />
-          {w.label}
-        </span>
-      </div>
-    </div>
+    <>
+      <PanelNow
+        tip={tip}
+        action={
+          canWrite && !counting ? (
+            <button type="button" className="btn" aria-label={`Count ${where}`} onClick={() => setCounting(true)}>
+              Count
+            </button>
+          ) : null
+        }
+      >
+        {total} on hand · {quantity(first.short, unit)} short at {where}
+        {more}
+      </PanelNow>
+      {counting && <CountPlace place={first} location={loc} unit={unit} flash={flash} onDone={() => setCounting(false)} />}
+    </>
   );
 }
 
-function ReorderStat({ part, reorder, flash, canWrite }: { part: Part; reorder: number | null; flash: Flash; canWrite: boolean }) {
+/** Never received into a place; "2 expected ›" opens them on Inbound. */
+function NeverStocked({ row, open }: { row: PartRow; open(page: PageRef): void }) {
+  const lots = useTable("lots");
+  const expected = lots.filter((l) => l.part_id === row.part.id && l.status === "expected").length;
+  return (
+    <PanelNow
+      tip="This part has never been received into a place."
+      action={
+        expected > 0 ? (
+          <button type="button" className="btn ghost" onClick={() => open({ kind: "procurement.inbound", params: { q: row.part.part_number, stage: "expected" } })}>
+            {count(expected, "batch", { pluralForm: "batches" })} expected
+          </button>
+        ) : null
+      }
+    >
+      Never received into a place
+    </PanelNow>
+  );
+}
+
+/** Reorder point: one line, its value as a badge with Set / Change; the form (explicit Save) opens under it. */
+function ReorderSection({ part, reorder, flash, canWrite }: { part: Part; reorder: number | null; flash: Flash; canWrite: boolean }) {
   const [value, setValue] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const n = value === null ? null : parseQty(value);
@@ -129,65 +168,39 @@ function ReorderStat({ part, reorder, flash, canWrite }: { part: Part; reorder: 
       setSaving(false);
     }
   };
-  if (value === null)
-    return (
-      <div className="lt-stat">
-        <span className="eyebrow">Reorder at</span>
-        <span className="inv-reorder">
-          <span className="inv-reorder-val">{reorder === null ? "—" : quantity(reorder)}</span>
-          {canWrite && (
-            <button type="button" className="btn ghost inv-set" onClick={() => setValue(reorder === null ? "" : String(reorder))}>
-              {reorder === null ? "Set" : "Change"}
-            </button>
-          )}
-        </span>
-        {reorder !== null && <span className="inv-help">Shows Low at or under {quantity(reorder)}</span>}
-      </div>
-    );
   return (
-    <form className="lt-stat inv-reorder-form" onSubmit={(e) => (e.preventDefault(), void save())} onKeyDown={(e) => e.key === "Escape" && setValue(null)}>
-      <span className="eyebrow">Reorder at</span>
-      <input className="field" autoFocus inputMode="decimal" aria-label="Reorder point" value={value} disabled={saving} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.currentTarget.select()} />
-      <span className="inv-reorder-actions">
-        <button type="submit" className="btn primary" disabled={n === null || saving}>
-          {saving ? "Saving…" : "Save"}
-        </button>
-        <button type="button" className="btn ghost" disabled={saving} onClick={() => setValue(null)}>
-          Cancel
-        </button>
-      </span>
-    </form>
-  );
-}
-
-/**
- * "12 units left Shipping bay D7 without being recorded there." One line for the worst place (its
- * short levels added up, not one level of it), with Count opening a count of exactly that place:
- * each unit Here / Not here, each batch an empty number. Nothing is prefilled.
- */
-function CheckCount({ row, canWrite, flash }: { row: PartRow; canWrite: boolean; flash: Flash }) {
-  const places = shortPlaces(row.levels);
-  const first = places[0];
-  const loc = useRow("locations", first?.locationId ?? null);
-  const [counting, setCounting] = useState(false);
-  if (!first) return null;
-  const where = placeName(loc, first.locationId);
-  return (
-    <>
-      <div className="inv-callout" role="note">
-        <AlertTriangle aria-hidden />
-        <div>
-          <b>{shortSentence(first, where, unitOf(row), places.length - 1)}</b>{" "}
-          {row.onHand > 0 ? `On record elsewhere: ${quantity(row.onHand, unitOf(row))}.` : "Nothing is on record anywhere else."} Count what is there, then save the count.
-        </div>
-        {canWrite && !counting && (
-          <button type="button" className="btn" onClick={() => setCounting(true)}>
-            Count {where}
+    <Section
+      title="Reorder point"
+      level={3}
+      collapsible={false}
+      className="rp-line"
+      badges={
+        <Badge plain tip={reorder === null ? "Not set: this part never shows Running low" : `Running low at or under ${quantity(reorder)}`}>
+          {reorder === null ? "Not set" : quantity(reorder)}
+        </Badge>
+      }
+      action={
+        canWrite && value === null ? (
+          <button type="button" className="btn ghost" onClick={() => setValue(reorder === null ? "" : String(reorder))}>
+            {reorder === null ? "Set" : "Change"}
           </button>
-        )}
-      </div>
-      {counting && <CountPlace place={first} location={loc} unit={unitOf(row)} flash={flash} onDone={() => setCounting(false)} />}
-    </>
+        ) : null
+      }
+    >
+      {value !== null && (
+        <form className="lt-form inv-reorder-form" onSubmit={(e) => (e.preventDefault(), void save())} onKeyDown={(e) => e.key === "Escape" && setValue(null)}>
+          <input className="field" autoFocus inputMode="decimal" aria-label="Reorder point" value={value} disabled={saving} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.currentTarget.select()} />
+          <span className="inv-reorder-actions">
+            <button type="submit" className="btn primary" disabled={n === null || saving}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+            <button type="button" className="btn ghost" disabled={saving} onClick={() => setValue(null)}>
+              Cancel
+            </button>
+          </span>
+        </form>
+      )}
+    </Section>
   );
 }
 
@@ -301,84 +314,83 @@ interface WhereProps {
   adjusting: string | null;
   setAdjusting?(id: string | null): void;
   flash: Flash;
-  open(page: PageRef): void;
 }
 
-function WhereItIs({ row, adjusting, setAdjusting, flash, open }: WhereProps) {
-  if (!row.locations.length) return <NotStocked row={row} open={open} />;
+/** Each place on one line (its batch / unit on hover, Adjust beside it); a place holding several is a group. */
+function WhereItIs({ row, adjusting, setAdjusting, flash }: WhereProps) {
+  if (!row.locations.length) return null;
+  const unit = unitOf(row);
+  const few = row.locations.length <= 3;
   return (
-    <section className="lt-sec">
-      <div className="lt-sec-head">
-        <span className="eyebrow">Where it is</span>
-        <span className="spacer" />
-        <span className="muted">{count(row.locations.length, "place")}</span>
-      </div>
-      <ul className="lt-list">
-        {row.locations.map((l) => (
-          <PlaceLevels key={l.locationId} l={l} unit={unitOf(row)} adjusting={adjusting} setAdjusting={setAdjusting} flash={flash} />
-        ))}
-      </ul>
-    </section>
+    <Section title="Where it is" count={row.locations.length} level={3} persistKey="inventory.sheet.part.where">
+      <Groups label="Where it is" flush>
+        {row.locations.map((l) =>
+          l.levels.length === 1 ? (
+            <LevelLine key={l.locationId} lv={l.levels[0]} place={l} unit={unit} adjusting={adjusting} setAdjusting={setAdjusting} flash={flash} />
+          ) : (
+            <Group
+              key={l.locationId}
+              label={placeName(l.location, l.locationId)}
+              count={l.levels.length}
+              fact={<QtyWords qty={l.qty} unit={unit} />}
+              defaultOpen={few || l.qty < 0}
+              attention={l.qty < 0 || l.levels.some((x) => Number(x.qty) < 0)}
+            >
+              {l.levels.map((lv) => (
+                <LevelLine key={lv.id} lv={lv} unit={unit} adjusting={adjusting} setAdjusting={setAdjusting} flash={flash} placeName={placeName(l.location, l.locationId)} location={l.location} />
+              ))}
+            </Group>
+          ),
+        )}
+      </Groups>
+    </Section>
   );
 }
 
-function NotStocked({ row, open }: { row: PartRow; open(page: PageRef): void }) {
-  const lots = useTable("lots");
-  const expected = lots.filter((l) => l.part_id === row.part.id && l.status === "expected").length;
-  return (
-    <section className="lt-sec">
-      <p className="lt-none">
-        <b>{row.state === "none" ? "Not stocked." : "Out of stock."}</b> {row.state === "none" ? "This part has never been received into a place." : "Nothing of it is on hand anywhere."}
-      </p>
-      {expected > 0 && (
-        <button type="button" className="lt-link" onClick={() => open({ kind: "procurement.inbound", params: { q: row.part.part_number, stage: "expected" } })}>
-          {count(expected, "batch", { pluralForm: "batches" })} expected on Inbound →
-        </button>
-      )}
-    </section>
-  );
+/** "12" / "1 short" (never "−1": a count below zero is a gap in the records, not negative stock, R1 #20). */
+function QtyWords({ qty, unit }: { qty: number; unit: string }) {
+  return qty < 0 ? <span className="rp-place-neg">{quantity(-qty, unit)} short</span> : <span className="num">{quantity(qty, unit)}</span>;
 }
 
-interface LevelsProps {
-  l: LocQty;
+interface LineProps {
+  lv: StockLevel;
+  /** A place holding just this level: the line is the place (its batch / unit on hover). */
+  place?: LocQty;
+  /** Inside a place's group: the line is the batch / unit. */
+  placeName?: string;
+  location?: Location | null;
   unit: string;
   adjusting: string | null;
   setAdjusting?(id: string | null): void;
   flash: Flash;
 }
 
-function PlaceLevels({ l, unit, adjusting, setAdjusting, flash }: LevelsProps) {
-  const name = placeName(l.location, l.locationId);
+function LevelLine({ lv, place, placeName: inPlace, location, unit, adjusting, setAdjusting, flash }: LineProps) {
+  const t = useTracking(lv.lot_id, lv.serial_id);
+  const loc = place?.location ?? location ?? null;
+  const where = inPlace ?? placeName(loc, lv.location_id);
+  const q = Number(lv.qty);
+  if (adjusting === lv.id && setAdjusting)
+    return (
+      <div className="rp-adjust">
+        <AdjustForm level={lv} location={loc} unit={unit} flash={flash} onDone={() => setAdjusting(null)} />
+      </div>
+    );
+  const hint = place ? [t.words, t.code, loc ? locLabel(loc, lv.location_id) : ""].filter(Boolean).join(" · ") : t.code || undefined;
   return (
-    <>
-      <li className="inv-loc-head">
-        <span className="grow" title={locLabel(l.location, l.locationId)}>
-          <b>{name}</b>
-        </span>
-        {l.qty < 0 && <span className="pill h-status warn">Check count</span>}
-        {/* "1 short", never "−1": a count below zero is a gap in the records, not negative stock (R1 #20). */}
-        <span className={"num" + (l.qty < 0 ? " inv-neg" : "")}>{l.qty < 0 ? `${quantity(-l.qty, unit)} short` : quantity(l.qty, unit)}</span>
-      </li>
-      {l.levels.map((lv) =>
-        adjusting === lv.id && setAdjusting ? (
-          <li key={lv.id} className="inv-adjust-li">
-            <AdjustForm level={lv} location={l.location} unit={unit} flash={flash} onDone={() => setAdjusting(null)} />
-          </li>
-        ) : (
-          <li key={lv.id} className="inv-level">
-            <span className="grow">
-              <TrackingLabel lotId={lv.lot_id} serialId={lv.serial_id} />
-            </span>
-            <span className={"num" + (Number(lv.qty) < 0 ? " inv-neg" : Number(lv.qty) === 0 ? " inv-zero" : "")}>{Number(lv.qty) < 0 ? `${quantity(-Number(lv.qty), unit)} short` : quantity(Number(lv.qty), unit)}</span>
-            {setAdjusting && (
-              <button type="button" className="btn inv-adj-btn" aria-label={`Adjust the count at ${name}`} onClick={() => setAdjusting(lv.id)}>
-                <SlidersHorizontal aria-hidden /> Adjust
-              </button>
-            )}
-          </li>
-        ),
-      )}
-    </>
+    <Row
+      title={place ? where : t.words}
+      hint={hint}
+      fact={<QtyWords qty={q} unit={unit} />}
+      showActions
+      actions={
+        setAdjusting ? (
+          <button type="button" className="btn ghost" aria-label={`Adjust the count at ${where}`} onClick={() => setAdjusting(lv.id)}>
+            <SlidersHorizontal aria-hidden /> Adjust
+          </button>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -563,45 +575,44 @@ function useScans(targets: ScanTarget[]) {
 
 const dedupe = (scans: Scan[]) => [...new Map(scans.map((s) => [s.id, s])).values()];
 
-/** Retry remounts the list: its queries start over. */
+/** Recent scans, newest first, one line each (the scanned code and who on hover); fetched when opened. */
 function RecentScans({ row }: { row: PartRow }) {
   const [nonce, setNonce] = useState(0);
-  return <ScanList key={nonce} row={row} retry={() => setNonce((n) => n + 1)} />;
+  return (
+    <Section title="Recent scans" level={3} persistKey="inventory.sheet.part.scans">
+      <ScanList key={nonce} row={row} retry={() => setNonce((n) => n + 1)} />
+    </Section>
+  );
 }
 
 function ScanList({ row, retry }: { row: PartRow; retry(): void }) {
   const { scans, loading, error } = useScans(scanTargets(row));
   const [all, setAll] = useState(false);
   const shown = all ? scans : scans.slice(0, SHOWN);
+  if (error && !scans.length)
+    return (
+      <p className="rp-text" title={error.message}>
+        Couldn't load scans.{" "}
+        <button type="button" className="lt-link" onClick={retry}>
+          Retry
+        </button>
+      </p>
+    );
+  if (loading) return <p className="rp-text">—</p>;
+  if (!scans.length) return <p className="rp-text">No scans yet</p>;
   return (
-    <section className="lt-sec">
-      <div className="lt-sec-head">
-        <span className="eyebrow">Recent scans</span>
-        <span className="spacer" />
-        {loading && <span className="muted">Loading…</span>}
+    <>
+      <div className="f-plainrows inv-scans">
+        {shown.map((s) => (
+          <ScanItem key={s.id} s={s} sim={row.sim} />
+        ))}
       </div>
-      {error && !scans.length ? (
-        <p className="lt-none" title={error.message}>
-          Couldn't load scans.{" "}
-          <button type="button" className="lt-link" onClick={retry}>
-            Retry
-          </button>
-        </p>
-      ) : null}
-      {!loading && !error && !scans.length ? <p className="lt-none">No scans of this part or its batches yet.</p> : null}
-      {shown.length > 0 && (
-        <ul className="lt-list inv-scans">
-          {shown.map((s) => (
-            <ScanItem key={s.id} s={s} sim={row.sim} />
-          ))}
-        </ul>
-      )}
       {scans.length > SHOWN && (
-        <button type="button" className="lt-link inv-more-link" onClick={() => setAll(!all)}>
+        <button type="button" className="btn ghost inv-more-link" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${scans.length}`}
         </button>
       )}
-    </section>
+    </>
   );
 }
 
@@ -610,12 +621,7 @@ function ScanItem({ s, sim }: { s: Scan; sim: boolean }) {
   const actor = useActor(s.person_id, s.agent_id);
   const device = typeof s.meta?.device === "string" ? s.meta.device : null;
   const text = eventSentence({ action: "scan.recorded", entity_type: "scan", label: s.payload, facts: { scan_kind: s.kind, location_label: loc ? placeName(loc) : null, device }, actor }).text;
-  return (
-    <li className="inv-scan" title={s.payload}>
-      <span className="inv-scan-text">{text}</span>
-      <span className="inv-scan-meta">
-        <ActorWho personId={s.person_id} agentId={s.agent_id} compact /> <When ts={s.occurred_at} sim={sim} />
-      </span>
-    </li>
-  );
+  // One line: what happened · when; who and the scanned code on hover.
+  const who = actor?.name ? (actor.onBehalfOf ? `${actor.name} for ${actor.onBehalfOf}` : actor.name) : "";
+  return <Row title={<span className="inv-scan-text">{text}</span>} fact={<When ts={s.occurred_at} sim={sim} />} hint={[text, who && `by ${who}`, s.payload].filter(Boolean).join(" · ")} />;
 }

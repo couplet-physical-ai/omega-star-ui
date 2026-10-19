@@ -62,7 +62,10 @@ describe("Wiring page live-read lifecycle", () => {
     calls.data = vi.fn().mockResolvedValue(data());
     const view = render(<WiringPage {...props()} />);
     await flush();
-    expect(screen.getByRole("heading", { name: "Wiring design" })).toBeTruthy();
+    // no runs yet: the design is all there is, so its section opens itself, marked Sim with the hash check as a badge
+    const design = screen.getByRole("heading", { name: /^Wiring design/ });
+    expect(design.textContent).toMatch(/Unverified/);
+    expect(within(design).getByRole("button").getAttribute("aria-expanded")).toBe("true");
     expect(screen.getAllByText(/19\.9 kW/).length).toBeGreaterThan(0);
     expect(calls.data).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(10_000));
@@ -86,8 +89,8 @@ describe("Wiring page live-read lifecycle", () => {
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(calls.data).toHaveBeenCalledTimes(2);
     await act(async () => reject(new Error("Read failed")));
-    expect(screen.getByText(/Couldn't update/)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Wiring design" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/Couldn't update this site's wiring/);
+    expect(screen.getByRole("heading", { name: /^Wiring design/ })).toBeTruthy();
   });
 
   it("discards a response from a previously selected site", async () => {
@@ -103,7 +106,7 @@ describe("Wiring page live-read lifecycle", () => {
     view.rerender(<WiringPage {...props({ site: "s2" })} />);
     await flush();
     await act(async () => resolve(data()));
-    expect(screen.queryByRole("heading", { name: "Wiring design" })).toBeNull();
+    expect(screen.queryByText(/19\.9 kW/)).toBeNull();
     expect(screen.getByText("No cabling planned for Other site yet")).toBeTruthy();
   });
 });
@@ -113,62 +116,80 @@ describe("Wiring page with designed runs only (production today)", () => {
     fake.onQuery = (path, q) => mideast(path, q);
   });
 
-  it("opens the site with the most wiring, not the first by name, and says it in words", async () => {
+  it("opens the site with the most wiring, not the first by name, with one header and the cable's life as a strip", async () => {
     const p = props({});
     render(<WiringPage {...p} />);
     await flush();
     await flush();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Middle East deployment/);
-    expect(screen.getByText("Deployment")).toBeTruthy();
-    expect(screen.queryByText(/Procurement/)).toBeNull();
-    expect(screen.getByText("4 cable runs designed · none pulled yet · 298 m")).toBeTruthy();
-    expect(screen.getByText("Under construction")).toBeTruthy();
-    // The site code is only in the closed Technical details.
-    expect((screen.getByText("X04R1-SITE-SIM-MIDEAST-01").closest("details") as HTMLDetailsElement).open).toBe(false);
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.textContent).toMatch(/^Wiring & cables/);
+    // no eyebrow, lede, next step or technical details; the site's state is one badge
+    expect(screen.queryByText("Deployment")).toBeNull();
+    expect(screen.queryByText(/cable runs designed/)).toBeNull();
+    expect(screen.queryByText("Technical details")).toBeNull();
+    expect(screen.queryByText("X04R1-SITE-SIM-MIDEAST-01")).toBeNull();
+    // the stage in Sites' words: Building, not the record's "Under construction"
+    expect(screen.getByText("Building")).toBeTruthy();
+    expect(screen.queryByText("Under construction")).toBeNull();
     expect(p.setTitle).toHaveBeenLastCalledWith("Wiring · Middle East deployment site");
+    const strip = screen.getByRole("group", { name: /Cable life/ });
+    expect(within(strip).getByRole("button", { name: /^Planned, 4 runs/ })).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: /^Tested, 0 runs/ })).toBeTruthy();
     // The switcher names sites without "(sim)" tails and says what each holds.
     const sw = screen.getByRole("combobox", { name: "Site" }) as HTMLSelectElement;
-    expect([...sw.options].map((o) => o.textContent)).toEqual(["Austin Lighthouse – Nucleus · No wiring yet", "Middle East deployment site · 4 runs · 0 pulled · 140 km kit"]);
+    expect([...sw.options].map((o) => o.textContent)).toEqual(["Austin Lighthouse – Nucleus · No wiring yet", "Middle East deployment site · 4 cables"]);
     expect(sw.value).toBe(MIDEAST_ID);
+    fireEvent.click(within(strip).getByRole("button", { name: /^Pulled/ }));
+    expect(p.setParams).toHaveBeenLastCalledWith({ stage: "pulled", status: "", conn: "" });
   });
 
-  it("shows designed runs as not pulled, hives counted from 1, the detail inline", async () => {
+  it("groups runs by unit, one line each, hives counted from 1, codes only on hover", async () => {
     const p = props({ site: MIDEAST_ID, groups: "slot-c5" });
-    const view = render(<WiringPage {...p} />);
+    render(<WiringPage {...p} />);
     await flush();
     await flush();
-    expect(screen.queryByText(/No cable runs/)).toBeNull();
-    const runs = screen.getByRole("region", { name: /^Runs/ });
-    // run code "…:Hive-0:power" is the position HIVE-1
-    expect(within(runs).getAllByText("Trench tap → Hive 1").length).toBe(2);
-    expect(within(runs).getAllByText("Not pulled").length).toBeGreaterThan(0);
+    const runs = screen.getByRole("region", { name: "Runs" });
+    const open = within(runs).getAllByRole("button", { expanded: true });
+    expect(open).toHaveLength(1);
+    expect(open[0].textContent).toMatch(/m$/);
+    // run code "…:Hive-0:power" is the position HIVE-1; Planned is the quiet default, so no badge
+    const row = within(runs).getByText("LV power to Hive 1").closest(".f-row") as HTMLElement;
+    expect(row.textContent).not.toMatch(/Planned|Not pulled/);
+    expect(row.getAttribute("title")).toMatch(/Cable not chosen yet · No test result yet/);
+    expect(within(runs).getByText("Control to Hive 1")).toBeTruthy();
     expect(within(runs).queryByText(/run:unit/)).toBeNull();
-    fireEvent.click(within(runs).getAllByText("Trench tap → Hive 1")[0]);
-    expect(p.setParams).toHaveBeenLastCalledWith({ conn: expect.stringMatching(/^fl:/) });
-    const conn = (p.setParams as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0].conn as string;
-    view.rerender(<WiringPage {...props({ site: MIDEAST_ID, groups: "slot-c5", conn })} />);
-    const detail = screen.getByRole("region", { name: /^Run Trench tap → Hive 1/ });
-    expect(within(detail).getByText("Cable not chosen yet")).toBeTruthy();
-    expect(within(detail).getByText("No test result yet")).toBeTruthy();
-    expect(within(detail).queryByText("Open record")).toBeNull();
+    // designed runs have no record to open
+    expect(row.tagName).toBe("DIV");
+    // a stage filter keeps only its runs
+    cleanup();
+    render(<WiringPage {...props({ site: MIDEAST_ID, stage: "tested" })} />);
+    await flush();
+    await flush();
+    expect(screen.getByText(/No run/)).toBeTruthy();
   });
 
-  it("shows one Materials table with the kit, the design and the gap, even with no connections", async () => {
+  it("keeps Materials and the wiring design collapsed after the runs; Materials is one small table", async () => {
     render(<WiringPage {...props({ site: MIDEAST_ID })} />);
     await flush();
     await flush();
-    const mats = screen.getByRole("region", { name: /Materials/ });
-    const row = within(mats).getByText("Hive control/comms cable").closest("tr")!;
+    const head = screen.getByRole("heading", { name: /^Materials/ });
+    // Several lines over the design: one badge, each row keeps its ratio (R3 P2 12).
+    expect(head.textContent).toMatch(/over design/);
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.click(within(head).getByRole("button"));
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("columnheader").length).toBeLessThanOrEqual(6);
+    const row = within(table).getByText("Hive control/comms cable").closest("tr")!;
     expect(within(row).getByText("55.6 km")).toBeTruthy();
-    // Several lines over the design: one roll-up line, each row keeps its ratio (R3 P2 12).
     expect(within(row).getByText(/^About \d+× the design$/)).toBeTruthy();
-    expect(within(mats).getByText(/The kit holds far more cable than the design on .* lines\. Check the kit\./)).toBeTruthy();
-    expect(within(row).getByText("SIM-CBL-HIVE-CONTROL")).toBeTruthy();
-    expect(within(mats).getByText("Block trunk cable")).toBeTruthy();
-    expect(within(mats).getByText(/Cable not chosen yet/)).toBeTruthy();
+    expect(row.querySelector("td")?.getAttribute("title")).toMatch(/SIM-CBL-HIVE-CONTROL/);
+    expect(within(table).getByText("Block trunk cable")).toBeTruthy();
     expect(screen.queryByText(/wiring omegastar-evidence/)).toBeNull();
-    // The runs are designed (from the site layout), so the note and the next step don't contradict the header (R3 P1-9).
-    expect(screen.getByText(/published for this site/).textContent).toBe("No electrical wiring design is published for this site yet: the runs above come from the site layout.");
+    // No design published: a badge says so; opened, one line that doesn't contradict the runs (R3 P1-9).
+    const design = screen.getByRole("heading", { name: /^Wiring design/ });
+    expect(design.textContent).toMatch(/Not published/);
+    fireEvent.click(within(design).getByRole("button"));
+    expect(screen.getByText(/published for this site/).textContent).toBe("No electrical wiring design is published for this site yet: the cables above come from the site layout.");
   });
 
   it("says plainly when a site has nothing yet and points at the one that does", async () => {

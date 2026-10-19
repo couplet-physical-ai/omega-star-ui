@@ -135,24 +135,45 @@ describe("InventoryPage", () => {
     expect(screen.queryByText("P3-LENS-01")).toBeNull();
   });
 
-  it("paints parts by name with totals and low / out highlight; never-stocked behind the footer", async () => {
+  it("paints one-line rows grouped by part family, codes on hover; never-stocked behind Filter", async () => {
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     await within(grid).findByText("Fresnel lens");
     const lens = grid.querySelector('[data-key="p-lens"]')!;
     expect(lens.className).toContain("low");
-    expect(lens.textContent).toContain("P3-LENS-01");
+    expect(lens.textContent).not.toContain("P3-LENS-01"); // the code is on hover only
+    expect(lens.querySelector('[title^="P3-LENS-01"]')).toBeTruthy();
+    expect(lens.textContent).toContain("Running low");
     expect(grid.querySelector('[data-key="p-frame"]')!.className).toContain("zero");
     expect(grid.querySelector('[data-key="p-bolt"]')!.textContent).toContain("350");
     expect(grid.querySelector('[data-key="p-bolt"]')!.textContent).toContain("Bin A-01");
     expect(grid.querySelector('[data-key="p-cable"]')).toBeNull();
-    expect(screen.getByText(/3 of 4 parts/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Show 1 never-stocked part" }));
+    // Families (a short list opens every group): Optics, Assemblies, Consumables.
+    const heads = [...grid.querySelectorAll(".inv-grow .inv-glabel")].map((e) => e.textContent);
+    expect(heads).toEqual(["Assemblies", "Optics", "Consumables"]);
+    // The strip counts; no lede sentence, no Live chip, no footer.
+    expect(screen.getByRole("button", { name: "In stock, 1 part" })).toBeTruthy();
+    expect(screen.queryByText(/of 4 parts/)).toBeNull();
+    expect(screen.queryByText("Live")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Show never-stocked parts/ }));
     await waitFor(() => expect(grid.querySelector('[data-key="p-cable"]')!.textContent).toContain("Not stocked"));
-    expect(screen.getByText(/1 part in stock/)).toBeTruthy();
-    expect(screen.getByText("Live")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/127\.0\.0\.1|ea\b/);
     expect(fake.calls.filter((c) => c.method === "GET")).toEqual([]);
+  });
+
+  it("a group header folds its rows: click, Enter, ← / →", async () => {
+    render(<InventoryPage {...props()} />);
+    const grid = await screen.findByRole("grid", { name: "Inventory" });
+    await within(grid).findByText("M8 bolt");
+    const head = grid.querySelector<HTMLElement>('[data-key="g:Consumables"]')!;
+    fireEvent.click(within(head).getByRole("button", { name: /Consumables/ }));
+    await waitFor(() => expect(grid.querySelector('[data-key="p-bolt"]')).toBeNull());
+    fireEvent.click(head);
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    await waitFor(() => expect(grid.querySelector('[data-key="p-bolt"]')).toBeTruthy());
+    fireEvent.keyDown(grid, { key: "Enter" });
+    await waitFor(() => expect(grid.querySelector('[data-key="p-bolt"]')).toBeNull());
   });
 
   it("a level below zero shows as Check count with what's short, and the panel says where to count", async () => {
@@ -164,12 +185,16 @@ describe("InventoryPage", () => {
     const frame = await waitFor(() => grid.querySelector<HTMLElement>('[data-key="p-frame"]')!);
     expect(frame.className).toContain("check");
     expect(frame.textContent).toMatch(/Check count/);
-    expect(frame.textContent).toMatch(/12 short/);
-    expect(frame.textContent).not.toMatch(/−12 short/); // no double negative (R1 #20)
-    expect(grid.querySelector(".lt-row")!.getAttribute("data-key")).toBe("p-frame"); // worst first
+    const badge = frame.querySelector<HTMLElement>('.f-badge[data-tone="warn"]')!;
+    expect(badge.title).toMatch(/^12 short: below zero at Test lab\./); // the old second line, on hover
+    expect(badge.title).not.toMatch(/−12 short/); // no double negative (R1 #20)
+    expect(document.querySelector(".f-head-badges")?.textContent ?? "").not.toMatch(/to count/); // the strip says it; no header repeat
+    expect(grid.querySelector(".lt-row:not(.inv-grow)")!.getAttribute("data-key")).toBe("p-frame"); // worst first
     fireEvent.click(frame);
-    const panel = await screen.findByRole("complementary", { name: "Part P3-FRAME-02" });
-    expect(within(panel).getByRole("note").textContent).toMatch(/12 more left Test lab than were ever recorded there/);
+    const panel = await screen.findByRole("complementary", { name: "Part Lens frame" });
+    const now = within(panel).getByLabelText("Now");
+    expect(now.textContent).toMatch(/12 short at Test lab/); // one Now line; the long sentence on hover
+    expect(now.querySelector<HTMLElement>(".rp-now-text")!.title).toMatch(/12 more left Test lab than were ever recorded there/);
     fireEvent.click(within(panel).getByRole("button", { name: "Count Test lab" }));
     const form = within(panel).getByRole("form", { name: "Count at Test lab" });
     // Never prefilled with the negative level: the count starts empty (R1 #2).
@@ -186,9 +211,10 @@ describe("InventoryPage", () => {
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     fireEvent.click(await waitFor(() => grid.querySelector<HTMLElement>('[data-key="p-frame"]')!));
-    const panel = await screen.findByRole("complementary", { name: "Part P3-FRAME-02" });
-    expect(within(panel).getByRole("note").textContent).toMatch(/^3 units left Test lab without being recorded there\./);
-    expect(within(panel).getByRole("note").textContent).not.toMatch(/other place/);
+    const panel = await screen.findByRole("complementary", { name: "Part Lens frame" });
+    const tip = within(panel).getByLabelText("Now").querySelector<HTMLElement>(".rp-now-text")!.title;
+    expect(tip).toMatch(/^3 units left Test lab without being recorded there\./);
+    expect(tip).not.toMatch(/other place/);
     fireEvent.click(within(panel).getByRole("button", { name: "Count Test lab" }));
     const form = within(panel).getByRole("form", { name: "Count at Test lab" });
     expect(within(form).queryByLabelText("Counted quantity")).toBeNull();
@@ -203,19 +229,20 @@ describe("InventoryPage", () => {
     expect(post.body).toMatchObject({ kind: "adjust", serial_id: expect.stringMatching(/^u[123]$/), qty: 1, to_location_id: "L-lab", reference: "cycle count" });
   });
 
-  it("filters by status chip and place (kept in the tab's params)", async () => {
+  it("filters by stage and place (kept in the tab's params); an old status= link still works", async () => {
     const p = props();
     render(<InventoryPage {...p} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     await within(grid).findByText("Fresnel lens");
-    fireEvent.click(screen.getByRole("button", { name: /^Low/ }));
-    expect(grid.querySelectorAll(".lt-row")).toHaveLength(1);
-    expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ status: "low" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Low/ }));
+    const rows = () => grid.querySelectorAll(".lt-row:not(.inv-grow)");
+    fireEvent.click(screen.getByRole("button", { name: /^Running low/ }));
+    expect(rows()).toHaveLength(1);
+    expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ stage: "low", status: "" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Running low/ }));
     const picker = screen.getByRole("combobox", { name: "Location" });
     fireEvent.change(picker, { target: { value: "test lab" } });
     fireEvent.click(await screen.findByRole("option", { name: /Test lab/ }));
-    await waitFor(() => expect(grid.querySelectorAll(".lt-row")).toHaveLength(1));
+    await waitFor(() => expect(rows()).toHaveLength(1));
     expect(grid.textContent).toContain("M8 bolt");
     expect(p.setParams).toHaveBeenLastCalledWith(expect.objectContaining({ loc: "L-lab" }));
   });
@@ -235,11 +262,11 @@ describe("InventoryPage", () => {
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     fireEvent.click(grid.querySelector('[data-key="p-lens"]')!);
-    const panel = await screen.findByRole("complementary", { name: "Part P3-LENS-01" });
+    const panel = await screen.findByRole("complementary", { name: "Part Fresnel lens" });
     expect(within(panel).getByRole("heading", { name: /Fresnel lens/ })).toBeTruthy();
     expect(within(panel).getByTestId("inv-total").textContent).toBe("12");
     expect(within(panel).getByText("Bin A-01")).toBeTruthy();
-    await within(panel).findByText(/Ada Lovelace/);
+    await waitFor(() => expect(panel.querySelector('[title*="by Ada Lovelace"]')).toBeTruthy()); // who, on hover
     expect(panel.querySelector(".inv-scan-text")!.textContent).toMatch(/Bin A-01/);
     expect(fake.calls.filter((c) => c.path === "/scans").map((c) => c.query?.entity_id)).toEqual(["p-lens", "lot-lens-1"]);
 
@@ -259,7 +286,7 @@ describe("InventoryPage", () => {
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     fireEvent.click(grid.querySelector('[data-key="p-lens"]')!);
-    const panel = await screen.findByRole("complementary", { name: "Part P3-LENS-01" });
+    const panel = await screen.findByRole("complementary", { name: "Part Fresnel lens" });
     fireEvent.click(within(panel).getByRole("button", { name: /Adjust the count/ }));
     fireEvent.change(within(panel).getByLabelText("Counted quantity"), { target: { value: "1" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Save count" }));
@@ -274,8 +301,8 @@ describe("InventoryPage", () => {
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     fireEvent.click(grid.querySelector('[data-key="p-lens"]')!);
-    const panel = await screen.findByRole("complementary", { name: "Part P3-LENS-01" });
-    expect(within(panel).getByText(/Shows Low at or under 20/)).toBeTruthy();
+    const panel = await screen.findByRole("complementary", { name: "Part Fresnel lens" });
+    expect(within(panel).getByTitle(/Running low at or under 20/).textContent).toBe("20");
     fireEvent.click(within(panel).getByRole("button", { name: "Change" }));
     expect(within(panel).getByRole("button", { name: "Save" })).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "Cancel" }));
@@ -290,12 +317,37 @@ describe("InventoryPage", () => {
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" });
     fireEvent.click(grid.querySelector('[data-key="p-bolt"]')!);
-    const panel = await screen.findByRole("complementary", { name: "Part HW-BOLT-M8" });
+    const panel = await screen.findByRole("complementary", { name: "Part M8 bolt" });
     expect(fake.calls.some((c) => c.path.endsWith("/inventree"))).toBe(false);
     fireEvent.click(within(panel).getByRole("button", { name: /InvenTree/ }));
     await within(panel).findByText("Main/Shelf 2");
     expect(within(panel).getByTestId("inv-total").textContent).toContain("350");
     expect(panel.textContent).toMatch(/Matched by part number/);
+  });
+
+  it("By location: stock held at the site itself says so instead of repeating the group's site (W2)", async () => {
+    render(<InventoryPage {...props()} tab={{ ...props().tab, page: { kind: "inventory.sheet", params: { view: "location" } } }} />);
+    const grid = await screen.findByRole("grid", { name: "Inventory" });
+    const atLab = await waitFor(() => grid.querySelector<HTMLElement>('[data-key="p-bolt:L-lab"]')!);
+    expect(atLab.textContent).toContain("At the site"); // Test lab is its own top-level place: its group says "Test lab"
+    expect(atLab.textContent).not.toContain("Test lab");
+    expect(grid.querySelector('[data-key="p-bolt:L-a1"]')!.textContent).toContain("Bin A-01");
+  });
+
+  it("a picked stage drops the Status column; Check count says how many are short instead (W2)", async () => {
+    mirror.dispose();
+    fake = fakeData({ status: signedInStatus(), mirror: negativeMirror() });
+    setDataBackend(fake);
+    render(<InventoryPage {...props()} />);
+    const grid = await screen.findByRole("grid", { name: "Inventory" });
+    await within(grid).findByText("Fresnel lens");
+    const heads = () => [...grid.querySelectorAll('[role="columnheader"]')].map((h) => h.textContent?.trim());
+    expect(heads()).toContain("Status");
+    fireEvent.click(screen.getByRole("button", { name: /^In stock/ }));
+    await waitFor(() => expect(heads()).not.toContain("Status"));
+    fireEvent.click(screen.getByRole("button", { name: /^Check count/ }));
+    await waitFor(() => expect(heads()).toContain("Short"));
+    expect(grid.querySelector('[data-key="p-frame"]')!.textContent).toContain("12 short");
   });
 
   it("shows 100k parts with only a window of rows in the DOM", async () => {
@@ -305,7 +357,7 @@ describe("InventoryPage", () => {
     const t0 = performance.now();
     render(<InventoryPage {...props()} />);
     const grid = await screen.findByRole("grid", { name: "Inventory" }, { timeout: 10_000 });
-    await waitFor(() => expect(grid.getAttribute("aria-rowcount")).toBe("100001"), { timeout: 10_000 });
+    await waitFor(() => expect(grid.getAttribute("aria-rowcount")).toBe("100002"), { timeout: 10_000 }); // 100k rows under one family header
     expect(grid.querySelectorAll(".lt-row").length).toBeLessThan(80);
     expect(performance.now() - t0).toBeLessThan(8000);
   }, 20_000);

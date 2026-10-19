@@ -12,30 +12,16 @@
 .tu-inline-link:hover { text-decoration-color: var(--ink); }
 .tu-inline-link:focus-visible { box-shadow: var(--focus); outline: none; }
 
-/* Linked task cards */
-.tu-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.tu-link-card {
-  border: 1px solid var(--line); border-radius: var(--r-md); padding: 9px 10px 6px 12px; background: var(--panel);
-  transition: border-color var(--dur-1) var(--ease);
-}
-.tu-link-card:hover { border-color: var(--line-2); }
-.tu-link-card.is-deleted .tu-title, .tu-link-card.is-hidden .tu-title { color: var(--ink-2); }
-.tu-link-card.is-deleted .tu-title { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-2) 60%, transparent); }
-.tu-link-card.is-pending { opacity: 0.7; }
-.tu-link-head { display: flex; align-items: flex-start; gap: 8px; }
-.tu-title {
-  flex: 1; min-width: 0; border: 0; padding: 0; background: none; text-align: left; color: var(--ink);
-  font-weight: 600; font-size: var(--fs); line-height: 1.35; overflow-wrap: anywhere; border-radius: 4px;
-}
-.tu-title:not([disabled]) { cursor: pointer; }
-.tu-title:not([disabled]):hover { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent); }
-.tu-title:focus-visible { box-shadow: var(--focus); outline: none; }
-.tu-title-ext { margin-left: 4px; vertical-align: -1px; color: var(--ink-3); }
-.tu-link-head .pill { height: 20px; font-size: var(--fs-xs); flex: none; }
-
-.tu-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: var(--fs-sm); color: var(--ink-2); }
-.tu-meta .pill { height: 20px; font-size: var(--fs-xs); }
-.tu-board { color: var(--ink-2); font-size: var(--fs-xs); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Linked tasks: one-line kit rows inside the record's Tuesday section */
+.tu-panel { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tu-panel-actions { display: flex; justify-content: flex-end; gap: 4px; }
+.tu-links { margin: 0; }
+.tu-link-row.is-deleted .f-row-title, .tu-link-row.is-hidden .f-row-title { color: var(--ink-2); }
+.tu-link-row.is-deleted .f-row-title { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-2) 60%, transparent); }
+.tu-link-row.is-pending { opacity: 0.7; }
+.tu-link-row > .tu-edit-note, .tu-link-row > .tu-row-error { margin: 0 10px 6px 32px; }
+.tu-talk-body { padding: 0 10px 10px 32px; }
+.tu-talk-body .tu-comments { margin-top: 0; }
 .tu-owner { color: var(--ink-2); font-size: var(--fs-sm); }
 .tu-link {
   border: 0; background: none; padding: 2px 3px; margin: -2px -1px; border-radius: 4px; color: var(--ink-2); font-size: var(--fs-sm); cursor: pointer;
@@ -85,14 +71,6 @@ button.tu-status:hover { filter: brightness(0.97); }
 .tu-row-error .btn { height: 26px; font-size: var(--fs-xs); }
 .tu-unlinked { margin: 0 0 8px; }
 
-.tu-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-height: 28px; flex-wrap: wrap; }
-.tu-foot .spacer { flex: 1; }
-.tu-foot .ent-chip { height: 20px; font-size: var(--fs-xs); }
-.tu-rel-label { font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
-.tu-panel .tu-icon, .tu-icon { width: 28px; height: 28px; padding: 0; color: var(--ink-2); }
-.tu-icon svg { width: 14px; height: 14px; }
-.tu-panel .tu-talk { height: 28px; padding: 0 8px; gap: 5px; color: var(--ink-2); font-size: var(--fs-xs); }
-.tu-talk[aria-pressed="true"] { background: var(--press); color: var(--ink); }
 
 .tu-comments { margin-top: 6px; padding-top: 8px; border-top: var(--hair) solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .tu-comments ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -128,100 +106,38 @@ button.tu-status:hover { filter: brightness(0.97); }
   margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--panel-2); color: var(--ink-2); font-size: var(--fs-sm);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-/* Read-only with nothing linked: two quiet lines instead of an empty card. */
-.tu-quiet { padding: 2px 2px 4px; }
-.tu-quiet h2 { margin: 0; font-size: var(--fs); font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
-.tu-quiet h2 .muted { font-weight: 400; font-size: var(--fs-sm); }
-.tu-quiet p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.45; }
 
-/* My Tuesday */
-.tu-toolbar { position: sticky; top: 0; z-index: 4; }
-.tu-toolbar-ico { color: var(--ink-2); flex: none; }
-.tu-toolbar h1.title { flex: 0 1 auto; min-width: 0; margin: 0 8px 0 0; font-size: var(--fs-md); font-weight: 600; }
-.tu-toolbar .btn svg { width: 14px; height: 14px; }
-.tu-mine-pad { container: tumine / inline-size; display: flex; flex-direction: column; gap: 14px; max-width: 1080px; padding-top: 18px; }
-.tu-lede { margin: 0; color: var(--ink-2); font-size: var(--fs-md); }
-.tu-readonly { display: flex; align-items: center; gap: 8px; margin: -6px 0 0; color: var(--ink-2); font-size: var(--fs-sm); }
-.tu-unusable h2 { margin: 2px 0 4px; font-size: var(--fs-md); }
-.tu-unusable p { margin: 0 0 2px; font-size: var(--fs-sm); }
+/* My Tuesday (tuesday.mine): strip, groups of one-line rows (ui/flow), the inbox section at the foot. */
+.tu-body { display: flex; flex-direction: column; gap: var(--f-gap); min-width: 0; }
+.tu-mine .os-skeleton { padding: 0; }
+.tu-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tu-showall { margin-right: auto; }
+.tu-search { position: relative; display: inline-flex; align-items: center; min-width: 0; width: 240px; flex: 0 1 auto; }
+.tu-search svg { position: absolute; left: 8px; width: 13px; height: 13px; color: var(--ink-3); pointer-events: none; }
+.tu-tools .tu-search .field { width: 100%; height: 28px; padding-left: 26px; font-size: var(--fs-sm); }
+.tu-filter, .tu-showall { height: 28px; gap: 5px; font-size: var(--fs-sm); color: var(--ink-2); }
+.tu-filter.on { color: var(--ink); font-weight: 600; }
+.tu-filter .pill.f-badge-n { height: 18px; min-width: 18px; }
+@container (max-width: 520px) { .tu-search { width: auto; flex: 1 1 auto; } .tu-tools { flex: 1 1 auto; } }
+.tu-flash { min-height: 20px; }
+.tu-flash .tu-edit-note { margin: 0; font-size: var(--fs-sm); }
 
-.tu-inbox-off {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; padding: 8px 8px 8px 12px; border: 1px dashed var(--line-2);
-  border-radius: var(--r-md); color: var(--ink-2); font-size: var(--fs-sm);
-}
-.tu-inbox-off > span { flex: 1 1 200px; }
-.tu-inbox-off .btn { height: 28px; font-size: var(--fs-sm); }
-.tu-inbox-strip { padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow-xs); }
-.tu-inbox-strip > header { display: flex; align-items: center; gap: 10px; min-height: 28px; }
-.tu-inbox-strip h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
-.tu-inbox-strip header .spacer { flex: 1; }
-.tu-inbox-strip header .muted { font-size: var(--fs-sm); }
-.tu-inbox-strip header .btn { height: 28px; font-size: var(--fs-sm); }
-.tu-inbox { list-style: none; margin: 4px 0 0; padding: 0; }
-.tu-inbox li { display: flex; align-items: flex-start; gap: 8px; padding: 7px 0; border-top: var(--hair) solid var(--line); }
-.tu-inbox-main { flex: 1; min-width: 0; }
-.tu-inbox .is-read .tu-title { font-weight: 500; color: var(--ink-2); }
-.tu-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; margin-top: 7px; background: transparent; }
-.tu-inbox .is-unread .tu-dot { background: var(--info); }
-.tu-preview { min-width: 0; flex: 1 1 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tu-mark { height: 26px; font-size: var(--fs-xs); flex: none; opacity: 0; }
-.tu-inbox li:hover .tu-mark, .tu-inbox li:focus-within .tu-mark { opacity: 1; }
-@media (hover: none) { .tu-mark { opacity: 1; } }
+.tu-item.is-done .f-row-title { color: var(--ink-2); }
+/* a long title gives way first, so the fact (board, due day) never clips mid-word */
+.tu-list .f-row-title, .tu-links .f-row-title, .tu-inbox .f-row-title { flex-basis: 0; }
+.tu-item > .tu-row-error { margin: 0 10px 6px 32px; }
+.btn.tu-more, .tu-panel .btn.tu-more { width: 26px; height: 26px; padding: 0; color: var(--ink-2); }
+.tu-more svg { width: 14px; height: 14px; }
+.tu-list .f-row-actions .tu-inline-form .field, .tu-links .f-row-actions .tu-inline-form .field { height: 26px; }
+.tu-list .f-row-actions .tu-inline-form .btn, .tu-links .f-row-actions .tu-inline-form .btn { height: 26px; }
+.f-row-actions .tu-status { height: 24px; font-size: var(--fs-xs); }
 
-.tu-triage { display: flex; flex-direction: column; gap: 10px; }
-.tu-triage-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.tu-triage > .h-seg { align-self: flex-start; }
-.tu-counts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }
-.tu-count strong { font-size: var(--fs-md); color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 2px; }
-.tu-count.is-overdue strong { color: var(--bad); }
-.tu-search { position: relative; display: inline-flex; align-items: center; flex: 0 1 240px; min-width: 160px; margin-left: auto; }
-.tu-search svg { position: absolute; left: 9px; color: var(--ink-3); pointer-events: none; }
-.tu-search .field { width: 100%; height: 30px; padding-left: 28px; }
+.tu-inbox .is-unread .f-row-title { font-weight: 600; }
+.tu-inbox .is-read .f-row-title { color: var(--ink-2); }
+.tu-mark { height: 26px; font-size: var(--fs-sm); }
 
-.tu-group > header { margin-bottom: 4px; }
-.tu-group h2 { font-size: var(--fs); }
-.tu-group-toggle {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-left: -6px; padding: 0 6px; border: 0; border-radius: 6px;
-  background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
-}
-.tu-group-toggle:hover { background: var(--hover); }
-.tu-group-toggle:focus-visible { box-shadow: var(--focus); outline: none; }
-.tu-chev { color: var(--ink-3); transition: transform var(--dur-1) var(--ease); }
-.tu-group-toggle[aria-expanded="true"] .tu-chev { transform: rotate(90deg); }
-.tu-group.is-overdue .tu-group-toggle { color: var(--bad); }
-.tu-group.is-done .tu-group-toggle { color: var(--ink-2); }
-.tu-sort { margin-left: auto; font-size: var(--fs-xs); }
-.tu-rows { list-style: none; margin: 0 -16px -14px; padding: 0; }
-.tu-row-item {
-  display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; align-items: start; gap: 12px;
-  padding: 9px 16px; border-top: var(--hair) solid var(--line);
-}
-.tu-row-item > .pill, .tu-row-item > .tu-menu { justify-self: start; margin-top: 1px; }
-.tu-row-item > .pill, .tu-row-item .tu-status { height: 22px; font-size: var(--fs-xs); }
-.tu-row-item.is-done .tu-title { color: var(--ink-2); }
-.tu-row-main { min-width: 0; }
-.tu-row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: var(--fs-xs); }
-.tu-row-sub .ent-chip { height: 20px; font-size: var(--fs-xs); }
-.tu-row-sub .pill { height: 18px; font-size: var(--fs-xs); }
-.tu-row-item > .tu-due, .tu-row-item > .tu-inline-form { font-size: var(--fs-sm); white-space: nowrap; margin-top: 2px; justify-self: end; }
-.tu-row-item > .tu-due:not(.late) { color: var(--ink-2); }
-.tu-row-item > .tu-due.late { color: var(--bad); }
-
-/* Narrow (iPad split, phones): status and due share the first line, the title wraps below. */
-@container tumine (max-width: 560px) {
-  .tu-row-item { grid-template-columns: auto 1fr; gap: 4px 10px; }
-  .tu-row-item > .pill, .tu-row-item > .tu-menu { grid-column: 1; grid-row: 1; }
-  .tu-row-main { grid-column: 1 / -1; grid-row: 2; }
-  .tu-row-item > .tu-due, .tu-row-item > .tu-inline-form { grid-column: 2; grid-row: 1; justify-self: end; }
-  .tu-search { flex: 1 1 100%; margin-left: 0; }
-}
-.tu-mine { container-name: tupage; }
-@container tupage (max-width: 480px) {
-  .tu-toolbar-ico, .tu-open-word { display: none; }
-  .tu-toolbar h1.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tu-toolbar .h-seg { flex: none; flex-wrap: nowrap; }
-}
 @media (pointer: coarse) {
-  .tu-group-toggle, .tu-menu-item, .tu-panel .btn, .tu-inline-form .btn, .tu-inline-form .field { min-height: 44px; }
+  .tu-menu-item, .tu-panel .btn, .tu-inline-form .btn, .tu-inline-form .field, .tu-tools .tu-search .field, .tu-filter, .tu-showall { min-height: 40px; }
+  .tu-more { width: 40px; height: 40px; }
   button.tu-status::after { inset: -12px -4px; }
 }

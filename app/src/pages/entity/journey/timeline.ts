@@ -123,8 +123,9 @@ const SAY: Record<string, (c: Ctx, e: TimelineEvent) => Said> = {
     return { text: `${what} ${statusWord("cable_connection", status).label.toLowerCase()}`, cat: "site" };
   },
   provisioning(_c, e) {
-    const status = e.title.replace(/^Controller /, "");
-    return { text: `Site EMS enrollment: ${statusWord("provisioning", status).label.toLowerCase()}`, cat: "site" };
+    const w = statusWord("provisioning", e.title.replace(/^Controller /, "")).label;
+    // "Enrolled in site EMS" says it already; keep EMS in capitals either way.
+    return { text: /\bEMS\b/.test(w) ? w : `Site EMS enrollment: ${w.toLowerCase()}`, cat: "site" };
   },
   commissioning(c, e) {
     const status = e.title.replace(/^Commissioning /, "");

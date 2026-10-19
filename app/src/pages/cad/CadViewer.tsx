@@ -27,6 +27,7 @@ import { useTabApi } from "../../omega/bridge";
 import { store } from "../../omega/store";
 import { Menu, type MenuEntry } from "../../shell/Menus";
 import { IconButton, MoreDetails, Segmented, When } from "../../ui/human";
+import { InfoTip } from "../../ui/flow";
 import type { PageProps } from "../types";
 import { ACCEPT, baseName, detectFormat, dirName, EXTENSIONS, formatInfo } from "./formats";
 import { loadModel } from "./loaders";
@@ -431,13 +432,19 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
     e.preventDefault();
   };
 
-  const moreItems: MenuEntry[] = [
+  /** Behind ⋯ at full width: the standard views, the projection and the up axis. */
+  const viewItems: MenuEntry[] = [
     { label: "Views", header: true },
     ...(["front", "top", "right", "iso"] as const).map((v, i) => ({ label: `${cap(v)} view`, keys: ["1", "2", "3", "0"][i], run: () => setView(v) })),
     "sep",
-    { label: projection === "perspective" ? "Flat view" : "Perspective view", run: () => setProjection((p) => (p === "perspective" ? "orthographic" : "perspective")) },
+    { label: projection === "perspective" ? "Flat view (no perspective)" : "Perspective view", run: () => setProjection((p) => (p === "perspective" ? "orthographic" : "perspective")) },
     { label: `Up axis: ${upAxis === "y" ? "Z" : "Y"} instead`, run: () => ((upChosen.current = true), setUpAxis((u) => (u === "y" ? "z" : "y"))) },
+  ];
+  /** Under 700 px the view tools fold into ⋯ too. */
+  const moreItems: MenuEntry[] = [
+    ...viewItems,
     "sep",
+    { label: "Fit to view", keys: "F", run: () => viewerRef.current?.fit("iso") },
     { label: "Edges", note: edges ? "On" : undefined, keys: "E", run: () => setEdges((x) => !x) },
     { label: "Cut", note: section ? "On" : undefined, run: toggleSection },
     { label: "Measure", note: measuring ? "On" : undefined, keys: "M", run: () => setMeasuring((x) => !x) },
@@ -448,65 +455,36 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
 
   return (
     <div ref={pageRef} className={"page cad" + (narrow ? " narrow" : "")} tabIndex={-1} onKeyDown={onKey} onDragOver={onDragOver} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
+      {/* A quiet tool header: the file's name (or the tool's), Open…, and the view tools; the rest is behind ⋯. */}
       <div className="toolbar cad-toolbar">
-        <button className="btn" onClick={pick} title={`Open a ${FORMATS} file`}>
-          <FolderOpen aria-hidden /> <span className="cad-open-label">Open…</span>
-        </button>
-        <input ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(e) => e.target.files?.[0] && openFile(e.target.files[0]).finally(() => (e.target.value = ""))} />
         {status.kind === "error" && status.name ? (
           // A failed open names the file that failed, not the model still drawn behind it.
           <span className="cad-file" title={status.name}>
-            <span className="title">{status.name}</span>
+            <h1 className="cad-title">{status.name}</h1>
             <span className="pill">not opened</span>
           </span>
+        ) : info ? (
+          <span className="cad-file" title={`${params.path || info.name} · ${info.format}`}>
+            <h1 className="cad-title">{info.name}</h1>
+          </span>
         ) : (
-          info && (
-            <span className="cad-file" title={params.path || info.name}>
-              <span className="title">{info.name}</span>
-              <span className="pill">{info.format}</span>
-            </span>
-          )
+          <span className="cad-file">
+            <h1 className="cad-title">CAD viewer</h1>
+            <InfoTip label="About the CAD viewer">A viewer for {FORMATS.replace(" or ", " and ")} models. Files stay on this computer; nothing is uploaded.</InfoTip>
+          </span>
         )}
+        <input ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(e) => e.target.files?.[0] && openFile(e.target.files[0]).finally(() => (e.target.value = ""))} />
         <span className="spacer" />
+        {(hasModel || status.kind === "error") && (
+          // With nothing open, the one Open button is the big one in the middle.
+          <button className="btn ghost" onClick={pick} title={`Open a ${FORMATS} file`}>
+            <FolderOpen aria-hidden /> <span className="cad-open-label">Open…</span>
+          </button>
+        )}
         {hasModel && (
           <>
-            <IconButton icon={Maximize2} label="Fit to view (F)" disabled={!ready} onClick={() => viewerRef.current?.fit("iso")} className="cad-fit" />
-            <div className="cad-group cad-wide" role="group" aria-label="Views">
-              {(["front", "top", "right", "iso"] as const).map((v, i) => (
-                <button key={v} className="btn ghost cad-view" disabled={!ready} onClick={() => setView(v)} title={`${cap(v)} view (${["1", "2", "3", "0"][i]})`}>
-                  {cap(v)}
-                </button>
-              ))}
-            </div>
-            <div className="cad-group cad-wide">
-              <Segmented<Projection>
-                size="sm"
-                label="Projection"
-                value={projection}
-                onChange={setProjection}
-                options={[
-                  { value: "perspective", label: "Perspective", hint: "Things farther away look smaller" },
-                  { value: "orthographic", label: "Flat", hint: "No perspective: parallel edges stay parallel (orthographic)" },
-                ]}
-              />
-              <label className="cad-up" title="Which of the model's axes points up">
-                <span>Up:</span>
-                <select
-                  className="field"
-                  value={upAxis}
-                  disabled={!ready}
-                  aria-label="Up axis"
-                  onChange={(e) => {
-                    upChosen.current = true;
-                    setUpAxis(e.target.value as UpAxis);
-                  }}
-                >
-                  <option value="y">Y</option>
-                  <option value="z">Z</option>
-                </select>
-              </label>
-            </div>
-            <div className="cad-group cad-wide">
+            <div className="cad-group cad-wide" role="group" aria-label="View tools">
+              <IconButton icon={Maximize2} label="Fit to view (F)" disabled={!ready} onClick={() => viewerRef.current?.fit("iso")} />
               <IconButton icon={Spline} label="Edges (E)" pressed={edges} disabled={!ready} onClick={() => setEdges((x) => !x)} />
               <IconButton icon={Scissors} label="Cut through the model" pressed={!!section} disabled={!ready} onClick={toggleSection} />
               <IconButton icon={Ruler} label="Measure: click two points (M)" pressed={measuring} disabled={!ready} onClick={() => setMeasuring((x) => !x)} />
@@ -516,7 +494,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
               ref={moreRef}
               className="btn ghost icon cad-more"
               aria-label="More view options"
-              title="More view options"
+              title="Views, projection, up axis"
               aria-haspopup="menu"
               aria-expanded={!!menuAt}
               disabled={!ready}
@@ -528,7 +506,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
             >
               <MoreHorizontal aria-hidden />
             </button>
-            {menuAt && <Menu x={menuAt.x} y={menuAt.y} items={moreItems} onClose={() => setMenuAt(null)} label="View options" />}
+            {menuAt && <Menu x={menuAt.x} y={menuAt.y} items={narrow ? moreItems : viewItems} onClose={() => setMenuAt(null)} label="View options" />}
           </>
         )}
       </div>
@@ -580,15 +558,10 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
                 {sharedPath ? (
                   <>
                     <h2>{sharedPath} is on someone else's computer</h2>
-                    <p className="muted">This link points to a file on the computer it was opened on. Ask for a copy of the file, then open it here.</p>
+                    <p className="muted">Ask for a copy of the file, then open it here.</p>
                   </>
                 ) : (
-                  <>
-                    <h2>Open a 3D model</h2>
-                    <p className="muted">
-                      {FORMATS}. {omega.isDesktop ? "Choose a file" : "Drop a file here or choose one"} — it stays on this computer.
-                    </p>
-                  </>
+                  <h2>Open a 3D model</h2>
                 )}
                 <div className="cad-empty-actions">
                   <button className="btn primary" onClick={pick}>

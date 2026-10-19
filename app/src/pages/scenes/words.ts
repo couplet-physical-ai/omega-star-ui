@@ -18,7 +18,7 @@ const page = (kind: string): PageRef => ({ kind, params: {} });
 /** Keyed by scene slug (the documents' `scene.id`); titles written for someone new to the story. */
 export const SCENE_WORDS: Record<string, SceneWords> = {
   orb: { title: "From site plan to 3D twin", lede: "The site's layout file (Orb) becomes a 3D twin the robots plan against.", related: { label: "Open Orb", page: page("orb.studio") } },
-  manufacturing: { title: "Building the P3 in Austin", lede: "Technicians and a gantry assemble receivers and the core module into a power block on the Austin line.", related: { label: "Open the manufacturing sheet", page: page("mfg.sheet") } },
+  manufacturing: { title: "Building the P3 in Austin", lede: "Technicians and a gantry assemble receivers and the core module into a power block on the Austin line.", related: { label: "Open Work orders", page: page("mfg.sheet") } },
   transit: { title: "Transit: GPS and arrival time", lede: "The finished power block leaves Austin by truck, tracked by GPS with a live arrival estimate.", related: { label: "Open Transit", page: page("deploy.transit") } },
   arrival: { title: "Arrival at the site gate and yard", lede: "The power block passes the site gate and a straddle carrier moves it into the yard.", related: { label: "Open Transit", page: page("deploy.transit") } },
   survey: { title: "Site survey by drone and robot dog", lede: "A DEXI-5 drone and a Go2 robot dog record video and a 3D scan of the site before work starts." },
@@ -26,8 +26,8 @@ export const SCENE_WORDS: Record<string, SceneWords> = {
   assembly: { title: "Autonomous assembly and placement", lede: "Robots set each power block and its two Hives on their pile caps.", related: { label: "Open the deployment timeline", page: page("deploy.timeline") } },
   lifecycle: { title: "One P3's life, start to finish", lede: "Every step a single P3 goes through, from parts to operation, as Omega Star records it.", related: { label: "Open a P3's journey", page: page("mfg.journey") } },
   enrollment: { title: "Scan, enroll and commission a P3", lede: "A QR scan enrolls the P3 at its site, then commissioning checks bring it into service.", related: { label: "Open Commission", page: page("deploy.commission") } },
-  operation: { title: "Operating the fleet: live status and faults", lede: "Project EMU shows the P3 field, one unit's live status card and the fleet on the globe.", related: { label: "Open the O&M board", page: page("ops.board") } },
-  events: { title: "An Omega Star event and its readback", lede: "A change recorded in Omega Star, then read back to confirm what every system now knows.", related: { label: "Open ChangeWatch", page: page("changewatch") } },
+  operation: { title: "Operating the fleet: live status and faults", lede: "Project EMU shows the P3 field, one unit's live status card and the fleet on the globe.", related: { label: "Open Faults & work", page: page("ops.board") } },
+  events: { title: "An Omega Star event and its readback", lede: "A change recorded in Omega Star, then read back to confirm what every system now knows.", related: { label: "Open Activity", page: page("changewatch") } },
   refresh: { title: "Refreshing the 3D twin", lede: "Simulated cameras and LiDAR rescan the site so the 3D twin stays current.", related: { label: "Open Orb", page: page("orb.studio") } },
 };
 

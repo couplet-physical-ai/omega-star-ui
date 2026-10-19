@@ -1,19 +1,18 @@
-// Traveler: one work order's recorded steps (fetched on demand) in words: the step, the result,
-// who did it (the person, or the simulation and who it ran for), the station, how long it took.
-// Verifier, qualification, tool and serial columns appear only when some step has them. A step
-// opens in a side panel (`step` param) with its codes and snapshots.
+// Traveler: one build's life, station by station. One line says where it is ("P3 #0100 · Middle East ·
+// Station 4 of 7 · 2 h so far"), the stepper shows the route, and the steps (fetched on demand) group
+// under the station they belong to: the current station and any with a failed step open. A step opens
+// in a side panel (`step` param) with who, where, how long, its codes and snapshots.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { useQuery, useTable, type Page, type Serial } from "../../../omega/data";
-import { Code, describeActor, duration, Empty, explainCode, MoreDetails, noteText, parseSimNote, Problem, scenarioInfo, SimBadge, skillName, Status, statusWord, stepLabel, When } from "../../../ui/human";
-import { DataTable, visibleColumns, type Column } from "../live/DataTable";
-import { fmtDate, fmtStamp } from "../live/format";
+import { Code, describeActor, duration, explainCode, MoreDetails, noteText, parseSimNote, scenarioInfo, skillName, Status, stepLabel, When, type MenuItemDef } from "../../../ui/human";
+import { Badge, ErrorLine, GroupedList, Lifetime, type GroupDef, type LifeStage, type Mix } from "../../../ui/flow";
+import { entityPage, fmtDate, fmtStamp } from "../live/format";
 import { SerialNo, Who as IdWho } from "../live/labels";
-import { LiveBar, type ViewProps } from "./LiveView";
+import { ViewHead, type ViewProps } from "./LiveView";
+import { buildPosition, isStationStep, routeFor, runOf, shortDay, STAGE_BADGE, positionWords, stationLegs, stationRoute, stationShort, unitTitle } from "./build";
 import {
-  plainName,
-  routeTemplate,
   stationWords,
   stepActor,
   stepDurations,
@@ -32,6 +31,7 @@ import {
   type WoRow,
 } from "./model";
 import { useMfgData } from "./useMfgData";
+import "../live/DataTable.css";
 
 const MAX_OPTIONS = 60;
 
@@ -54,26 +54,6 @@ export function whoWords(s: StepExecution, d: Pick<MfgData, "people" | "agents">
   return { top: "", sub: "", title: "", known: false };
 }
 
-function WhoCell({ s, d, simMarked }: { s: StepExecution; d: MfgData; simMarked: boolean }) {
-  const w = whoWords(s, d, simMarked);
-  if (!w.known) {
-    const personId = s.performed_by ?? s.person_id ?? null;
-    const agentId = s.performed_by_agent_id ?? s.agent_id ?? null;
-    // Ids the mirror doesn't hold yet: the short id, never a blank.
-    return personId || agentId ? <IdWho personId={personId} agentId={agentId} /> : <span className="muted">Not recorded</span>;
-  }
-  return (
-    <span className="mfg-two" title={w.title}>
-      <span className="mfg-two-top mfg-ell">{w.top}</span>
-      {w.sub && <span className="mfg-two-sub">{w.sub}</span>}
-    </span>
-  );
-}
-
-const day = (iso: string) => iso.slice(0, 10);
-const timeFmt = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
-/** "Oct 16, 18:02" for a step on a new day, "18:03" for the next ones that day. */
-const stepTime = (s: StepExecution, prev: StepExecution | undefined) => (prev && day(prev.occurred_at) === day(s.occurred_at) ? timeFmt.format(new Date(s.occurred_at)) : fmtStamp(s.occurred_at));
 
 const calWords = (c: CalibrationSnapshot | null) =>
   !c ? "" : c.valid === false ? `Calibration expired ${fmtDate(c.due_at)}` : `Calibrated · due ${fmtDate(c.due_at)}`;
@@ -82,18 +62,6 @@ const qualWords = (s: StepExecution) => {
   const skill = skillName(s.skill ?? q?.skill);
   return q?.valid === false ? `${skill} · expired` : skill;
 };
-
-function ToolCell({ s, d }: { s: StepExecution; d: MfgData }) {
-  if (!s.tool_id) return null;
-  const c = s.calibration_snapshot;
-  const tag = d.tools.get(s.tool_id)?.asset_tag;
-  return (
-    <span className="mfg-two">
-      <span className={"mfg-two-top" + (c?.valid === false ? " neg" : "")}>{calWords(c) || "No calibration recorded"}</span>
-      <span className="mfg-two-sub">{tag ? <span className="mono">{tag}</span> : "Unknown tool"}</span>
-    </span>
-  );
-}
 
 
 /** "Harness sub-assembly" for a step done on another serial than the work order's (" · P3 #0017" dropped when it's this unit). */
@@ -121,71 +89,12 @@ function StepUnit({ s, cur, full }: { s: StepExecution; cur: WoRow | undefined; 
   );
 }
 
-type Layout = "full" | "panel" | "narrow";
-
-function columns(d: MfgData, steps: readonly StepExecution[], cur: WoRow | undefined, layout: Layout): Column<StepExecution>[] {
-  const took = stepDurations(steps);
-  const idx = new Map(steps.map((s, i) => [s.id, i]));
-  const num: Column<StepExecution> = { key: "n", label: "#", width: "44px", num: true, cell: (s) => <span className="muted">{(idx.get(s.id) ?? 0) + 1}</span> };
-  // A step done on a sub-assembly's serial says so under its name (the unit itself is in the header).
-  const other = (s: StepExecution) => !!s.serial_id && !!cur?.wo.serial_id && s.serial_id !== cur.wo.serial_id;
-  const step: Column<StepExecution> = {
-    key: "step",
-    label: "Step",
-    width: "minmax(220px, 1.6fr)",
-    cell: (s) =>
-      layout === "narrow" || other(s) ? (
-        <span className="mfg-two">
-          <span className="mfg-two-top mfg-ell">{stepLabel(s.step_code)}</span>
-          <span className="mfg-two-sub">{layout === "narrow" ? whoWords(s, d).top || " " : <StepUnit s={s} cur={cur} />}</span>
-        </span>
-      ) : (
-        <span className="mfg-ell">{stepLabel(s.step_code)}</span>
-      ),
-    title: (s) => `${stepLabel(s.step_code)} (${s.step_code})`,
-  };
-  const result: Column<StepExecution> = { key: "result", label: "Result", width: "96px", cell: (s) => <Result s={s} /> };
-  if (layout === "narrow") return [num, step, result];
-  const simMarked = !!cur && woIsSim(cur);
-  const who: Column<StepExecution> = { key: "who", label: "Who", width: "minmax(190px, 1.3fr)", cell: (s) => <WhoCell s={s} d={d} simMarked={simMarked} /> };
-  const tookCol: Column<StepExecution> = {
-    key: "took",
-    label: "Took",
-    width: "92px",
-    num: true,
-    // Steps recorded in the same second (simulations do this) read "<1 s", not "0 s".
-    cell: (s) => {
-      const t = took.get(s.id);
-      return t == null ? null : t < 1000 ? <span className="muted">&lt;1 s</span> : duration(t);
-    },
-    title: (s) => (took.get(s.id) == null ? "No start time recorded" : "From the step's start (or the step before) to when it was done"),
-  };
-  if (layout === "panel") return [num, step, result, who, tookCol];
-  const out: Column<StepExecution>[] = [num, step, result, who];
-  // Columns nobody filled in on this traveler drop out (TR-6): DataTable's hideEmpty.
-  out.push({ key: "verified", label: "Verified by", width: "minmax(120px, 0.7fr)", hideEmpty: (s) => s.verified_by, cell: (s) => (s.verified_by ? d.people.get(s.verified_by)?.name ?? <IdWho personId={s.verified_by} /> : null) });
-  out.push({
-    key: "qual",
-    label: "Qualification",
-    width: "minmax(130px, 0.8fr)",
-    hideEmpty: (s) => s.skill || s.qualification_snapshot,
-    cell: (s) => (s.skill || s.qualification_snapshot ? <span className={s.qualification_snapshot?.valid === false ? "neg" : ""}>{qualWords(s)}</span> : null),
-    title: (s) => (s.skill ? `${s.skill}` : undefined),
-  });
-  out.push({ key: "tool", label: "Tool", width: "minmax(150px, 0.9fr)", hideEmpty: (s) => s.tool_id, cell: (s) => <ToolCell s={s} d={d} /> });
-  out.push({ key: "station", label: "Station", width: "minmax(120px, 0.8fr)", cell: (s) => (s.station_id ? stationWords(d.stations.get(s.station_id)) || <span className="muted">Unknown station</span> : null), title: (s) => (s.station_id ? d.stations.get(s.station_id)?.code : undefined) });
-  out.push(tookCol);
-  out.push({ key: "when", label: "When", width: "104px", cell: (s) => <time className="muted" dateTime={s.occurred_at} title={fmtStamp(s.occurred_at)}>{stepTime(s, steps[(idx.get(s.id) ?? 0) - 1])}</time> });
-  // Notes people wrote (not the simulations' provenance, which is in the step's details).
-  out.push({ key: "notes", label: "Notes", width: "minmax(160px, 1fr)", hideEmpty: (s) => s.notes && !noteText(s.notes).producer, cell: (s) => (noteText(s.notes).producer ? null : <span className="muted">{s.notes}</span>), title: (s) => s.notes });
-  return out;
-}
-
-/** "P3 #0017 · Run X04R1 · Done · 16 Oct": a work order as the picker lists it. */
+/** "P3 #0017 · Middle East · Built · Oct 16": a work order as the picker lists it. */
 const woOption = (r: WoRow) => {
   const u = unitOfWo(r.wo.wo_number);
   const when = r.wo.completed_at ?? r.wo.started_at ?? r.wo.created_at;
-  return [u.title, u.run ?? "", statusWord("work_order", r.wo.status).label, when ? fmtDate(when) : ""].filter(Boolean).join(" · ");
+  const run = runOf(r);
+  return [u.title, run.detail ?? run.label, STAGE_BADGE[r.wo.status]?.label ?? r.wo.status, shortDay(when)].filter(Boolean).join(" · ");
 };
 
 /** A searchable work-order picker (ARIA combobox): type a unit, part or run; ↑↓ Enter picks. */
@@ -206,7 +115,7 @@ function WoCombobox({ all, cur, onPick, id }: { all: readonly WoRow[]; cur: WoRo
   };
   return (
     <div className="mfg-combo">
-      <label className="mfg-inline" htmlFor={id}>
+      <label className="sr-only" htmlFor={id}>
         Work order
       </label>
       <div className="mfg-combo-box">
@@ -269,12 +178,16 @@ function WoCombobox({ all, cur, onPick, id }: { all: readonly WoRow[]; cur: WoRo
   );
 }
 
+
+const expired = (s: StepExecution) => s.calibration_snapshot?.valid === false || s.qualification_snapshot?.valid === false;
+
 export function TravelerView(p: ViewProps) {
   const [retry, setRetry] = useState(0);
   return <TravelerBody key={retry} {...p} onRetry={() => setRetry((n) => n + 1)} />;
 }
 
-function TravelerBody({ params, setParams, open, onSnapshot, flash, width, onRetry }: ViewProps & { onRetry(): void }) {
+function TravelerBody({ onRetry, ...view }: ViewProps & { onRetry(): void }) {
+  const { params, setParams, open, width } = view;
   const d = useMfgData();
   const comboId = useId();
   const wos = useTable("work_orders");
@@ -282,116 +195,145 @@ function TravelerBody({ params, setParams, open, onSnapshot, flash, width, onRet
   const chosen = all.find((r) => r.key === params.wo);
   // No work order in the link: the most recent one in progress (rows sort in-progress first, newest first),
   // written back so the link keeps showing the same one.
-  const [auto, setAuto] = useState(false);
   const cur = chosen ?? (params.wo ? undefined : all[0]);
   useEffect(() => {
-    if (!params.wo && all[0]) {
-      setAuto(true);
-      setParams({ wo: all[0].key });
-    }
+    if (!params.wo && all[0]) setParams({ wo: all[0].key });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.wo, all[0]?.key]);
 
   const q = useQuery<Page<StepExecution>>(cur ? "/step-executions" : null, { work_order_id: cur?.key ?? "", limit: 200 }, { maxAgeMs: 30_000, types: ["step_executions"] });
   const steps = useMemo(() => travelerRows(q.data?.items ?? []), [q.data]);
-  // The route (the newest finished build of the same revision), so an open build says "25 of 26 steps done",
-  // as its work-order panel does, not "25 of 25 passed" (R1 #12).
-  const tpl = cur && cur.wo.status !== "complete" ? routeTemplate(all, cur) : null;
+  // The route: the stations of the newest finished build of the same revision (this one's own once it's built).
+  const building = !!cur && cur.wo.status !== "complete";
+  const tpl = cur && building ? routeFor(all, cur) : null;
   const tq = useQuery<Page<StepExecution>>(tpl ? "/step-executions" : null, { work_order_id: tpl?.key ?? "", limit: 200 }, { maxAgeMs: 300_000, types: ["step_executions"] });
-  const routeTotal = tq.data ? Math.max(travelerRows(tq.data.items).length, steps.length) : null;
-  const sel = params.step ? steps.find((s) => s.id === params.step) : undefined;
-  // With a step open, the table keeps what the panel (380 px, at most 45%) leaves: under ~600 px, three columns.
-  // Under ~880 px (or beside the panel) the station and time move to the step's panel.
-  const layout: Layout = width && (width < 640 || (sel && width - Math.min(380, width * 0.45) < 600)) ? "narrow" : sel || (width && width < 880) ? "panel" : "full";
-  const cols = useMemo(() => columns(d, steps, cur, layout), [d, steps, cur, layout]);
+  const tplSteps = useMemo(() => (tq.data ? travelerRows(tq.data.items) : null), [tq.data]);
+  // The stations it passed, in its own order, then the ones still ahead of it on the route.
+  const route = useMemo(() => {
+    const own = stationRoute(steps);
+    const ahead = (tplSteps ? stationRoute(tplSteps) : []).filter((c) => !own.includes(c));
+    return own.length + ahead.length ? [...own, ...ahead] : null;
+  }, [steps, tplSteps]);
+  const pos = buildPosition(steps, route, d);
+  const inBuild = cur?.wo.status === "in_progress";
+  const legs = useMemo(() => stationLegs(steps, d, inBuild ? pos.station : null), [steps, d, inBuild, pos.station]);
   const sum = travelerSummary(steps);
-  // Built in (start → finish), or how long it has been running (start → now, as the Work orders panel says).
-  const span = cur?.wo.status === "in_progress" ? (woElapsed(cur.wo) ?? travelerSpan(cur.wo, steps)) : travelerSpan(cur?.wo, steps);
+  // Built in (start → finish), or how long it has been running (start → now).
+  const span = inBuild ? (woElapsed(cur!.wo) ?? travelerSpan(cur!.wo, steps)) : travelerSpan(cur?.wo, steps);
+  const sel = params.step ? steps.find((s) => s.id === params.step) : undefined;
   const u = cur ? unitOfWo(cur.wo.wo_number) : null;
   const serial = useQuery<Serial>(cur?.wo.serial_id ? `/serials/${cur.wo.serial_id}` : null, undefined, { maxAgeMs: 600_000 });
   const serialNo = serial.data?.serial_no ?? null;
   const words = { step: stepLabel, who: (s: StepExecution) => { const w = whoWords(s, d); return [w.top, w.sub].filter(Boolean).join(" · "); }, note: (s: StepExecution) => noteText(s.notes).text };
   const scenario = steps.find((s) => typeof s.scenario === "string")?.scenario as string | undefined;
+  const simMarked = !!cur && woIsSim(cur);
+
+  // The route as a stepper: stations passed (with when), the one it's at, any with a failed step.
+  const doneAt = new Map(steps.filter((s) => isStationStep(s.step_code)).map((s) => [s.step_code, s.occurred_at]));
+  const failedAt = new Set(legs.filter((l) => l.steps.some((s) => s.result === "fail")).map((l) => l.code ?? l.key));
+  const life: LifeStage[] = (route ?? []).map((code) => ({
+    key: code,
+    label: stationShort(code),
+    date: doneAt.get(code) ?? null,
+    note: !doneAt.has(code) && code === pos.station && inBuild ? "Now" : undefined,
+    state: failedAt.has(code) ? "problem" : doneAt.has(code) ? "done" : code === pos.station && inBuild ? "current" : "upcoming",
+  }));
+
+  const groups: GroupDef[] = useMemo(
+    () =>
+      legs.map((leg): GroupDef => {
+        const fails = leg.steps.filter((s) => s.result === "fail").length;
+        const flags = leg.steps.filter(expired).length;
+        const now = leg.code === null && inBuild;
+        const mix: Mix[] = [
+          { label: "failed", count: fails, tone: "bad" },
+          { label: "expired", count: flags, tone: "warn", tip: "Done with an expired calibration or qualification" },
+        ];
+        return {
+          key: `${cur?.key}:${leg.key}`,
+          label: leg.label,
+          mix,
+          fact: now ? "Now" : leg.doneAt ? fmtStamp(leg.doneAt) : undefined,
+          attention: fails + flags > 0,
+          open: now || legs.length <= 2,
+          rows: leg.steps.map((s) => {
+            const w = whoWords(s, d, simMarked);
+            return {
+              key: s.id,
+              title: stepLabel(s.step_code),
+              badge: s.result === "fail" ? <Badge tone="bad" plain>Failed</Badge> : expired(s) ? <Badge tone="warn" plain tip={s.calibration_snapshot?.valid === false ? calWords(s.calibration_snapshot) : `${qualWords(s)}`}>Expired</Badge> : undefined,
+              fact: w.known ? w.top : undefined,
+              hint: `${s.step_code} · ${fmtStamp(s.occurred_at)}${w.title ? ` · ${w.title}` : ""}`,
+              selected: params.step === s.id,
+              onOpen: () => setParams({ step: params.step === s.id ? "" : s.id }),
+            };
+          }),
+        };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [legs, cur?.key, inBuild, d, simMarked, params.step],
+  );
+
+  const more: MenuItemDef[] = [
+    ...(serialNo ? [{ key: "journey", label: "Unit journey", onSelect: () => open({ kind: "mfg.journey", params: { serial: serialNo } }) }] : []),
+    ...(cur ? [{ key: "record", label: "Work order record", onSelect: () => open(entityPage("work_order", cur.key)) }] : []),
+  ];
+  const where = cur ? (route?.length ? positionWords(pos) : steps.length ? progressLine(sum, cur.wo.status === "complete", null, !!q.data?.next_cursor) : "") : "";
+  const narrow = !!width && width < 760;
+  const empty = !all.length
+    ? "No work orders yet"
+    : !cur
+      ? "That work order isn't here. Pick another above."
+      : q.loading && !steps.length
+        ? "Getting this traveler's steps"
+        : cur.wo.status === "open"
+          ? "Not started: the first step shows up when the unit reaches a station"
+          : "No steps recorded yet";
 
   return (
     <>
-      <LiveBar
-        name={u ? `Traveler ${u.title}` : "Traveler"}
-        short={u ? [`${u.title} traveler`, u.title] : []}
-        what={u ? `Traveler of ${u.title}` : "Traveler"}
-        table={() => travelerSheetTable(steps, d, words)}
-        rows={steps.length}
-        onSnapshot={onSnapshot}
-        flash={flash}
-      >
-        <WoCombobox
-          id={comboId}
-          all={all}
-          cur={cur}
-          onPick={(wo) => {
-            setAuto(false);
-            setParams({ wo, step: "" });
-          }}
-        />
-      </LiveBar>
+      <ViewHead
+        view={view}
+        title="Traveler"
+        sim={simMarked ? (scenario ?? u?.runCode ?? true) : null}
+        badge={sum.fail ? <Badge tone="bad" count={sum.fail} tip="Steps on this traveler that failed">failed</Badge> : cur ? <Badge tone={STAGE_BADGE[cur.wo.status].tone}>{STAGE_BADGE[cur.wo.status].label}</Badge> : null}
+        tip="One build, station by station: each step, who did it and when. Steps done on a sub-assembly count toward the unit."
+        more={more}
+        exp={{
+          name: u ? `Traveler ${u.title}` : "Traveler",
+          short: u ? [`${u.title} traveler`, u.title] : [],
+          what: u ? `Traveler of ${u.title}` : "Traveler",
+          table: () => travelerSheetTable(steps, d, words),
+          rows: steps.length,
+        }}
+        tools={
+          <WoCombobox
+            id={comboId}
+            all={all}
+            cur={cur}
+            onPick={(wo) => setParams({ wo, step: "" })}
+          />
+        }
+      />
       {cur && u && (
-        <div className="mfg-trav-head">
-          <div className="mfg-trav-title">
-            <h2>
-              {u.title}
-              {u.run && <span className="muted"> · {u.run}</span>}
-            </h2>
-            {woIsSim(cur) && <SimBadge scenario={scenario ?? u.runCode} />}
-            <Status entity="work_order" value={cur.wo.status} />
-            {serialNo && (
-              <button type="button" className="btn ghost mfg-journey" onClick={() => open({ kind: "mfg.journey", params: { serial: serialNo } })}>
-                Unit journey →
-              </button>
+        <p className="mfg-trav-line">
+          <b>{unitTitle(cur, true)}</b>
+          {where && <span>{where}</span>}
+          {span !== null && <span>{cur.wo.status === "complete" ? `Built in ${duration(span)}` : `${duration(span)} so far`}</span>}
+        </p>
+      )}
+      {life.length > 1 && life.length <= 9 && <Lifetime label={u ? `Stations of ${u.title}` : "Stations"} stages={life} current={inBuild ? pos.station : null} />}
+      <div className={"mfg-split" + (sel ? " has-panel" : "") + (sel && narrow ? " narrow" : "")}>
+        {!(sel && narrow) && (
+          <div className="mfg-split-main">
+            {q.error && !steps.length ? (
+              <ErrorLine error={q.error} what="this traveler" onRetry={onRetry} />
+            ) : (
+              <GroupedList groups={groups} persistKey="mfg.sheet.traveler" label="Steps by station" empty={empty} />
             )}
           </div>
-          <div className="mfg-trav-sum">
-            <span>{plainName(cur.part?.name) || "Unknown part"}{cur.rev ? ` · rev ${cur.rev.rev}` : ""}</span>
-            {steps.length > 0 && <span className={sum.fail ? "neg" : ""}>{progressLine(sum, cur.wo.status === "complete", routeTotal, !!q.data?.next_cursor)}</span>}
-            {span !== null && <span>{cur.wo.status === "complete" ? `Built in ${duration(span)}` : `${duration(span)} so far`}</span>}
-            {sum.flags > 0 && <span className="warn-text">{sum.flags} done with an expired calibration or qualification</span>}
-          </div>
-          {auto && params.wo === cur.key && (
-            <p className="mfg-auto" role="note">
-              Showing the most recent work order {cur.wo.status === "in_progress" ? "in progress" : ""}.{" "}
-              <button type="button" className="lt-link" onClick={() => document.getElementById(comboId)?.focus()}>
-                Pick another
-              </button>
-            </p>
-          )}
-        </div>
-      )}
-      <div className="lt-main">
-        {q.error && !steps.length ? (
-          <div className="mfg-problem">
-            <Problem error={q.error} what="this traveler" title="Couldn't load this traveler" onRetry={onRetry} />
-          </div>
-        ) : (
-          <DataTable
-            label="Traveler"
-            rows={steps}
-            columns={cols}
-            rowKey={(s) => s.id}
-            selected={params.step || null}
-            onSelect={(s) => setParams({ step: s.id })}
-            rowClass={(s) => (s.result === "fail" ? "mfg-fail" : "")}
-            rowHeight={layout === "narrow" || cols.some((c) => c.key === "who" || c.key === "tool") ? 46 : 36}
-            minWidth={layout === "full" ? 860 : undefined}
-            empty={<TravelerEmpty loading={q.loading} cur={cur} any={all.length > 0} />}
-          />
         )}
         {sel && cur && <StepPanel s={sel} i={steps.indexOf(sel)} n={steps.length} d={d} cur={cur} took={stepDurations(steps).get(sel.id) ?? null} onClose={() => setParams({ step: "" })} />}
-      </div>
-      <div className="lt-foot">
-        <span>
-          {steps.length} step{steps.length === 1 ? "" : "s"}
-        </span>
-        <span className="spacer" />
-        {steps.length > 0 && <span className="muted lt-hint">{snapshotHint(visibleColumns(cols, steps).map((c) => c.key))}</span>}
       </div>
     </>
   );
@@ -403,24 +345,6 @@ export function progressLine(sum: { steps: number; pass: number; fail: number },
   const verdict = sum.fail ? `${sum.fail} failed` : sum.pass === sum.steps ? "all passed" : `${sum.pass} passed`;
   if (complete) return sum.fail ? `${sum.pass} of ${n} passed · ${sum.fail} failed` : sum.pass === sum.steps ? `All ${n} steps passed` : `${n} steps · ${sum.pass} passed`;
   return `${route && route > sum.steps ? `${n} of ${route}` : n} step${sum.steps === 1 && !route ? "" : "s"} done · ${verdict}`;
-}
-
-/** The footer hint names only the snapshot columns the table shows (DataTable hides empty ones) (R1 #13). */
-export function snapshotHint(visible: readonly string[]): string {
-  const tool = visible.includes("tool");
-  const qual = visible.includes("qual");
-  if (tool && qual) return "Calibration and qualification as they stood when each step was done";
-  if (tool) return "Tool calibration as it stood when each step was done";
-  if (qual) return "Qualification as it stood when each step was done";
-  return "Select a step for its details";
-}
-
-function TravelerEmpty({ loading, cur, any }: { loading: boolean; cur: WoRow | undefined; any: boolean }) {
-  if (!any) return <Empty title="No work orders yet">Work orders created in Omega Star appear here.</Empty>;
-  if (!cur) return <Empty title="That work order isn't here">It may have been removed. Pick another above.</Empty>;
-  if (loading) return <Empty title="Loading the traveler…">Fetching this work order's steps from Omega Star.</Empty>;
-  if (cur.wo.status === "open") return <Empty title="Not started: no steps recorded">The first step appears here when the unit reaches a station.</Empty>;
-  return <Empty title="No steps recorded yet">Steps appear here as they're recorded against this work order.</Empty>;
 }
 
 /** One step in full: who, where, how long, the snapshots; codes and the simulation's reference under More details. */
@@ -435,7 +359,7 @@ function StepPanel({ s, i, n, d, cur, took, onClose }: { s: StepExecution; i: nu
   return (
     <aside className="lt-panel mfg-panel" aria-label={`Step ${i + 1}: ${stepLabel(s.step_code)}`}>
       <div className="lt-panel-head">
-        <span className="eyebrow">
+        <span className="mfg-panel-count">
           Step {i + 1} of {n}
         </span>
         <span className="spacer" />

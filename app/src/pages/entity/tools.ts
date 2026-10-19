@@ -104,7 +104,7 @@ export const recordTools: PageTool[] = [
   {
     name: "record_open",
     description:
-      "Open a record's page (an os.entity tab) in a space and show it; a tab of that record already in the space is shown instead (as clicking it in ⌘K does). The page's tab params take section (scroll target: on-hand, built-into, bom, activity…), focus (audit:<seq>, a change to mark in What happened) and, on a part, rev (the revision whose BOM shows); set them with tab_update. Returns {tab, created}.",
+      "Open a record's page (an os.entity tab) in a space and show it; a tab of that record already in the space is shown instead (as clicking it in ⌘K does). The page's tab params take section (scroll target: on-hand, built-into, bom, activity…), focus (audit:<seq>, a change to mark in History) and, on a part, rev (the revision whose BOM shows); set them with tab_update. Returns {tab, created}.",
     inputSchema: {
       type: "object",
       properties: {

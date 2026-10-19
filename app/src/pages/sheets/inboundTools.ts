@@ -144,7 +144,7 @@ function newLotBody(args: Args, live: Live) {
 const inboundExpect: PageTool = {
   name: "inbound_expect",
   description:
-    "Registers an expected lot against a NetSuite PO ref (the PO itself, its prices and payment are in NetSuite / Zip): {po, part, qty, supplier?, supplierLot?, lotCode?}. The lot shows as Expected (under Needs action) on the page until received; Omegastar mints the lot code when none is given. Returns the lot.",
+    "Registers an expected lot against a NetSuite PO ref (the PO itself, its prices and payment are in NetSuite / Zip): {po, part, qty, supplier?, supplierLot?, lotCode?}. The lot shows as Expected on the page (the Expected stage) until received; Omegastar mints the lot code when none is given. Returns the lot.",
   inputSchema: {
     type: "object",
     properties: {

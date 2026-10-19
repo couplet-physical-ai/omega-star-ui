@@ -8,7 +8,7 @@ import { initialSession } from "../omega/ops";
 import { catalog, type Tab } from "../omega";
 import type { OsStatus } from "../omega/data";
 import type { Actions } from "./actions";
-import { Menu, spacesMenu, tabMenu, type MenuEntry } from "./Menus";
+import { Menu, rowMenu, type MenuEntry } from "./Menus";
 import { rovingKeyDown } from "./rovingTabs";
 import { UNDO_MS, UndoToast, dismissUndo, showUndo } from "./UndoToast";
 import { NARROW_PX, useNarrow } from "./narrow";
@@ -27,7 +27,7 @@ afterEach(() => {
   dismissUndo();
 });
 
-const actions = (): Actions => ({ call: vi.fn(async () => null), palette: vi.fn(), newEasel: vi.fn(), openWeb: vi.fn(), settings: vi.fn() });
+const actions = (): Actions => ({ call: vi.fn(async () => null), palette: vi.fn(), settings: vi.fn() });
 
 describe("Menu", () => {
   const items = (run = vi.fn()): MenuEntry[] => [
@@ -101,38 +101,21 @@ describe("Menu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("the tab menu: pin and link icons, Close not red, Move to as one submenu", () => {
+  it("a row's menu: Copy link, and Close (not red) on a record in Recent; nothing else", () => {
     let s = initialSession(catalog);
     const sp = s.spaces.find((x) => x.id === s.activeSpace)!;
     const tab: Tab = { id: "t1", title: "Inventory", page: { kind: "inventory.sheet" } } as Tab;
     s = { ...s, tabsById: { ...s.tabsById, t1: tab }, spaces: s.spaces.map((x) => (x.id === sp.id ? { ...x, tabs: [...x.tabs, "t1"] } : x)) };
-    const m = tabMenu(s, tab, actions(), () => {}).filter((e): e is Exclude<MenuEntry, "sep" | { header: true; label: string }> => e !== "sep" && !("header" in e));
-    const by = (label: string) => m.find((e) => e.label === label);
-    expect(by("Pin")?.icon).toBe("pin");
-    expect(by("Close")?.icon).toBe("x");
-    expect(by("Close")?.danger).toBeFalsy();
-    expect(by("Move to")?.items).toHaveLength(s.spaces.length - 1);
-    expect(m.length).toBeLessThan(11);
-  });
-});
-
-describe("spacesMenu", () => {
-  it("lists every space with its colour and where you are, then Rename or recolour", () => {
-    const s = initialSession(catalog);
     const a = actions();
-    const edit = vi.fn();
-    const m = spacesMenu(s, a, edit);
-    expect(m[0]).toEqual({ label: "Spaces", header: true });
-    const rows = m.slice(1, 1 + s.spaces.length) as { label: string; note?: string; dot?: string; run(): void }[];
-    expect(rows.map((r) => r.label)).toEqual(s.spaces.map((x) => x.name));
-    expect(rows.every((r) => r.dot)).toBe(true);
-    expect(rows.find((r) => r.note === "Here")?.label).toBe(s.spaces.find((x) => x.id === s.activeSpace)!.name);
-    rows[1].run();
-    expect(a.call).toHaveBeenCalledWith("space_select", { id: s.spaces[1].id });
-    const last = m[m.length - 1] as { label: string; run(): void };
-    expect(last.label).toBe("Rename or recolour this space…");
-    last.run();
-    expect(edit).toHaveBeenCalledWith(s.spaces.find((x) => x.id === s.activeSpace));
+    const m = rowMenu(s, tab, a, true) as Exclude<MenuEntry, "sep" | { header: true; label: string }>[];
+    expect(m.map((e) => e.label)).toEqual(["Copy link", "Close"]);
+    expect(m[0].icon).toBe("link");
+    expect(m[1].icon).toBe("x");
+    expect(m[1].danger).toBeFalsy();
+    m[1].run?.();
+    expect(a.call).toHaveBeenCalledWith("tab_close", { id: "t1" });
+    // A page row (Dashboard, Work orders) is always there: only Copy link.
+    expect((rowMenu(s, tab, a, false) as { label: string }[]).map((e) => e.label)).toEqual(["Copy link"]);
   });
 });
 
@@ -305,11 +288,11 @@ describe("the live/offline pill", () => {
 });
 
 describe("catalog icons", () => {
-  it("every page, app, space and bookmark icon the catalog names is drawn (no empty-circle fallback)", () => {
+  it("every page, app and space icon the catalog names is drawn (no empty-circle fallback)", () => {
     const named = [
       ...catalog.pages.map((p) => p.icon),
       ...catalog.apps.map((a) => a.icon),
-      ...catalog.spaces.flatMap((s) => [s.icon, ...(s.bookmarks ?? []).map((b) => b.icon)]),
+      ...catalog.spaces.map((s) => s.icon),
     ].filter((n): n is string => !!n);
     expect(named.filter((n) => !hasIcon(n))).toEqual([]);
   });

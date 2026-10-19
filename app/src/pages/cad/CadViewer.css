@@ -13,44 +13,31 @@
 .cad-group::before {
   content: ""; flex: none; width: 1px; height: 18px; margin: 0 var(--s-1) 0 2px; background: var(--line);
 }
-.cad-view { padding: 0 var(--s-2); }
-.cad-up { display: inline-flex; align-items: center; gap: 4px; margin-left: var(--s-1); font-size: var(--fs-sm); color: var(--ink-2); }
-.cad-up select { height: 26px; width: auto; padding-right: 22px; font-size: var(--fs-sm); }
-.cad-group .h-seg { flex: none; }
-.cad-more { display: none; }
-.cad-fit { flex: none; }
-.cad-file { display: inline-flex; align-items: center; gap: var(--s-2); flex: 0 1 auto; min-width: 0; margin-left: 6px; }
-.cad-file .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; min-width: 0; margin: 0; }
-.cad-file .pill { flex: none; }
-/* Narrow pane (a split, a small window): drop the format pill and tighten the view buttons
-   so the file name keeps some room before the row has to scroll. */
-@container cad (max-width: 940px) {
-  .cad-file .pill { display: none; }
-  .cad-view { padding: 0 6px; }
-  .cad-file .title { min-width: 6ch; }
+.cad-more { flex: none; }
+.cad-file { display: inline-flex; align-items: center; gap: var(--s-2); flex: 0 1 auto; min-width: 0; margin-left: 4px; }
+.cad-title {
+  margin: 0; min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-page-title); font-weight: 600; color: var(--ink); letter-spacing: var(--tracking-tight, -0.005em);
 }
-/* Under 700: Open, the file name, Fit and a ⋯ menu for the rest. */
+.cad-file .pill { flex: none; }
+/* Narrow pane (a split, a small window): the file name gives way before the row has to scroll. */
+@container cad (max-width: 940px) {
+  .cad-title { max-width: 28ch; min-width: 6ch; }
+}
+/* Under 700: the file name, Open and a ⋯ menu for the rest. */
 @container cad (max-width: 699px) {
   .cad-wide { display: none; }
-  .cad-more { display: inline-flex; flex: none; }
   .cad-open-label { display: none; }
-  .cad-file .title { max-width: none; }
+  .cad-title { max-width: none; }
   .cad-readout { max-width: calc(100% - 24px); }
   .cad-panels { width: auto; left: var(--s-3); top: auto; bottom: 56px; max-height: 50%; }
 }
 
 .cad-body { flex: 1; display: flex; min-height: 0; }
 
-/* stage: the canvas, with a soft studio backdrop that suits either theme */
-.cad-stage {
-  position: relative; flex: 1; min-width: 0; overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 50% 18%, color-mix(in srgb, var(--panel) 96%, var(--ex-white)) 0%, var(--panel-2) 72%, color-mix(in srgb, var(--panel-2) 88%, var(--ink) 4%) 100%);
-}
-:root[data-theme="dark"] .cad-stage {
-  background:
-    radial-gradient(120% 90% at 50% 18%, var(--panel-2) 0%, var(--panel) 72%, var(--bg) 100%);
-}
+/* stage: the model on a flat, quiet backdrop that suits either theme */
+.cad-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--panel-2); }
+:root[data-theme="dark"] .cad-stage { background: var(--panel); }
 .cad-stage.drop { box-shadow: inset 0 0 0 2px var(--accent); }
 .cad-host { position: absolute; inset: 0; }
 .cad-canvas { display: block; width: 100%; height: 100%; touch-action: none; }

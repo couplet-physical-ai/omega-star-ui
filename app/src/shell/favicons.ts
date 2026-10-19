@@ -96,14 +96,15 @@ export function bundledFavicon(url: string | null | undefined, dark = false): { 
 
 /**
  * Sites whose bundled icon is byte-for-byte another internal app's (the apps platform's default
- * icon): Gate, Forge and Floor look alike, as do Xit and ExoLoop, and PhiMech, EMU Bench and the
- * system model. Their rows draw the app's own catalog icon instead, so five rows don't look the
+ * icon): Gate, Forge and Floor look alike, as do Xit and ExoLoop, and PhiMech, EMU Bench, the
+ * system model and Lightspeed. Their rows draw the app's own catalog icon instead, so five rows don't look the
  * same. favicons.catalog.test.ts keeps this list honest against the files.
  */
 export const SHARED_ICON_SITES: readonly string[] = [
   "https://gate.apps.exowatt.com", "https://forge.apps.exowatt.com", "https://floor.apps.exowatt.com",
   "https://xit.apps.exowatt.com", "https://exoloop.apps.exowatt.com",
   "https://phimech.apps.exowatt.com", "https://emu-bench.apps.exowatt.com", "https://simulink-systemmodel-dashboard.apps.exowatt.com",
+  "https://lightspeed.exowatt.com",
 ];
 export const hasSharedIcon = (url: string | null | undefined) => {
   const k = siteKey(url);
@@ -213,19 +214,14 @@ export function prefetchFavicons(urls: string[]): () => void {
   };
 }
 
-/**
- * Every real website the session keeps, the active space's first: each space's pinned sites,
- * site bookmarks and open web tabs.
- */
+/** Every real website the session has open (web tabs, an agent's or an old session's), the active space's first. */
 export function sessionSiteUrls(session: Session): string[] {
   const first = activeSpace(session);
   const spaces = [first, ...session.spaces.filter((s) => s !== first)];
   const out: (string | undefined)[] = [];
   for (const sp of spaces) {
     const tabs = [...sp.pinned, ...sp.tabs].map((id) => session.tabsById[id]).filter((t) => t?.page.kind === "web");
-    out.push(...tabs.slice(0, sp.pinned.length).map((t) => t.page.params?.url));
-    out.push(...sp.bookmarks.filter((b) => b.page.kind === "web").map((b) => b.page.params?.url));
-    out.push(...tabs.slice(sp.pinned.length).map((t) => t.page.params?.url));
+    out.push(...tabs.map((t) => t.page.params?.url));
   }
   return out.filter((u): u is string => !!siteKey(u));
 }

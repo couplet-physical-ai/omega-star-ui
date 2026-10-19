@@ -93,8 +93,8 @@ async fn initialize_list_and_open_a_tab() {
     for n in ["omega_session", "omega_catalog", "omega_tab_open", "omega_tab_close", "omega_split_set", "omega_layout_set"] {
         assert!(names.contains(&n), "{n} missing from {names:?}");
     }
-    // The session ops (minus the hidden space_delete / session_reconcile), omega_open_page,
-    // omega_web_open, omega_easel_new, omega_easel_rename, and omega_driver_status.
+    // The session ops but the hidden two, the five retired pin/bookmark tools, open_page,
+    // web_open, easel_new, easel_rename and driver_status.
     assert_eq!(tools.len(), 23);
 
     let before = host.session();
@@ -115,8 +115,11 @@ async fn initialize_list_and_open_a_tab() {
 
     let after = host.session();
     assert_ne!(after, before);
+    // Every space starts on its Dashboard; the new tab opens after it.
     let mfg = after.space("manufacturing").unwrap();
-    assert_eq!(mfg.tabs, vec![created.clone()]);
+    assert_eq!(mfg.tabs.len(), 2);
+    assert_eq!(after.tabs_by_id[&mfg.tabs[0]].page.kind, "space.home");
+    assert_eq!(mfg.tabs[1], created);
     assert_eq!(after.tabs_by_id[&created].page.kind, "cad.viewer");
 
     // An op that fails is a tool error, not a protocol error.

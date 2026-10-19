@@ -1,63 +1,100 @@
-// Deployment › Wiring & cables (deploy.connections): one site's cabling, for people. It answers, in
-// order: how far along is the cabling (one lede line, one cumulative meter), what is left per unit
-// (small multiples), which runs (grouped by unit, a detail row inline), what cable the site needs or
-// has to buy (one Materials table: kit · designed · pulled, the gap in words), and which wiring design
-// this is (last, one line). Designed runs (functional locations of kind cable_run) show as "Not pulled"
-// until a cable operation record exists. Reads Omega Star through omega.data (SignInGate), GET only.
+// Deployment › Wiring & cables (deploy.connections). One question: which cables are pulled, connected and
+// tested at this site? The strip is the cable's life (Planned → Pulled → Connected → Tested) and filters the
+// runs below; runs are grouped by the P3 unit they serve (plus the site's own cables), one line each. The
+// topology diagram, the Materials table (kit · designed · pulled) and the published wiring design sit in
+// collapsed sections after the runs. Designed runs (functional locations of kind cable_run) count as Planned
+// until a cable operation record exists. Reads Omega Star through omega.data (SignInGate), GET only; the
+// open site re-reads every 10 s while the page is on screen.
 
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { ArrowUpRight, Cable, ChevronRight, Link2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Cable } from "lucide-react";
 import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
-import { copyViewLink } from "../../shell/share";
 import type { Site } from "../commission/contract";
 import type { PageProps } from "../types";
+import { distinctUnitNames, NoMatches, Segmented, scenarioName, statusWord } from "../../ui/human";
+import { Badge, Empty, ErrorLine, FlowPage, Group, Groups, PageHeader, Row, Section, Sim, StageStrip, StatusBadge, type Mix } from "../../ui/flow";
 import {
-  Code,
-  distinctUnitNames,
-  Empty,
-  LivePill,
-  MoreDetails,
-  NextStep,
-  NoMatches,
-  NotYet,
-  Problem,
-  RowLink,
-  Section,
-  Segmented,
-  SimBadge,
-  Status,
-  Term,
-  rowLinkProps,
-  scenarioName,
-  statusWord,
-} from "../../ui/human";
-import { CABLE_PENDING, CLASS_LABEL, exceptions, loadKitParts, loadSiteFacts, loadSites, loadWiring, majoritySource, toRows, type ConnectionRow, type End, type KitPartRow, type WiringData } from "./data";
+  CABLE_PENDING,
+  CLASS_LABEL,
+  exceptions,
+  loadKitParts,
+  loadSiteFacts,
+  loadSites,
+  loadWiring,
+  majoritySource,
+  toRows,
+  type ConnectionRow,
+  type End,
+  type KitPartRow,
+  type WiringData,
+} from "./data";
 import { dataCall } from "../../ui/dataCall";
-import { classMix, defaultSite, factsLine, feederLine, isDesigned, lede, materials, metres, pageRows, progressOf, stepLine, unitTiles, type Materials, type Progress, type SiteFacts, type UnitTile } from "./design";
-import { NODE_H, NODE_W, PLANES, defaultPlane, inPlane, layout, planeOf, rowPlane, type GEdge, type GNode, type Graph, type Plane } from "./graph";
-import { DesignNote, EvidenceCard } from "./EvidenceCard";
+import { defaultSite, factsLine, feederLine, isDesigned, materials, metres, pageRows, progressOf, unitTiles, type Materials, type SiteFacts } from "./design";
+import { NODE_H, NODE_W, PLANES, defaultPlane, inPlane, layout, planeOf, type GEdge, type GNode, type Graph, type Plane } from "./graph";
+import { DesignSection } from "./EvidenceCard";
 import { siteIsSim, siteName, siteScenario } from "../deploy/siteName";
 import { useSerialNos } from "../deploy/useSerialNos";
 import { slotWords } from "../deploy/words";
+import { SiteStageBadge } from "../deploy/SiteStage";
+import { useFleet } from "../../omega/fleet";
 import { useTable } from "../../omega/data";
-import "../commission/commission.css";
 import "./wiring.css";
 
 const call = dataCall({ page: "Wiring & cables", maxAgeMs: 5_000 });
 const REFRESH_MS = 10_000;
 /** Ids kept in a link (open groups / nodes): enough to reproduce a view, small enough to share. */
 const MAX_IDS = 10;
+/** Rows an open group shows before "Show all". */
+const ROW_CAP = 50;
+const TIP = "Every cable run at one site, by the P3 unit it serves. A run counts as Planned until the crew records its pull; lengths come from the design until measured.";
 
 const ids = (s: string | undefined) => new Set((s ?? "").split(",").filter(Boolean));
 const toggle = (set: Set<string>, id: string) => (set.has(id) ? [...set].filter((x) => x !== id) : [...set, id]).slice(-MAX_IDS).join(",");
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-/** Run statuses for the filter, in lifecycle order; "planned" reads "Not pulled". */
-const STATUS_FILTER = ["planned", "pulled", "terminated", "tested", "removed"] as const;
-type StatusFilter = "" | (typeof STATUS_FILTER)[number];
-const statusLabel = (s: string) => (s === "planned" ? "Not pulled" : s === "pulled" ? "Pulled" : statusWord("cable_connection", s).label);
+/** The cable's life, in order: the strip's stages (keys are the run statuses). */
+const STAGES = [
+  {
+    key: "planned",
+    label: "Planned",
+    hint: "Designed or planned; no pull recorded yet",
+  },
+  {
+    key: "pulled",
+    label: "Pulled",
+    hint: "Cable pulled through the trench, not yet terminated",
+  },
+  {
+    key: "terminated",
+    label: "Connected",
+    hint: "Both ends terminated, not yet tested",
+  },
+  { key: "tested", label: "Tested", hint: "Tested end to end" },
+] as const;
+type StageKey = (typeof STAGES)[number]["key"];
+/** A `stage` param, or an old `status` link (removed included), as the runs filter. */
+const stageOf = (p: Record<string, string>): StageKey | "removed" | null => {
+  const v = p.stage || p.status;
+  return STAGES.some((s) => s.key === v) || v === "removed" ? (v as StageKey | "removed") : null;
+};
+const STATUS_WORD: Record<string, string> = {
+  planned: "Planned",
+  pulled: "Pulled",
+  terminated: "Connected",
+  tested: "Tested",
+};
 
-const PORT_WORDS: Record<string, string> = { tap: "trench tap", pe: "earth", bond: "bond", net: "network", pwr: "power in", lan: "network", aux_in: "aux in", dc_out: "DC out", access: "access" };
+const PORT_WORDS: Record<string, string> = {
+  tap: "trench tap",
+  pe: "earth",
+  bond: "bond",
+  net: "network",
+  pwr: "power in",
+  lan: "network",
+  aux_in: "aux in",
+  dc_out: "DC out",
+  access: "access",
+};
 const portWords = (p: string) => PORT_WORDS[p] ?? p.replace(/[-_]/g, " ");
 
 /** An end in the words of its group: "Hive 1" or "Trench tap" inside Spot 5, else the full name. */
@@ -66,6 +103,22 @@ export function endWords(e: End, group: ConnectionRow["group"]): string {
   if (group && e.id === group.id) return port ? cap(port) : e.label;
   if (group && e.label.startsWith(`${group.label} · `)) return e.label.slice(group.label.length + 3);
   return port && e.kind !== "design_end" ? `${e.label} ${port}` : e.label;
+}
+
+/** A run's one-line name: "LV power to Hive 1" from the unit's own tap, else "MV power: Combiner → Substation". */
+export function runTitle(r: ConnectionRow): string {
+  const cls = CLASS_LABEL[r.cls] ?? cap(r.cls);
+  const g = r.group;
+  if (g && r.from.id === g.id) return `${cls} to ${endWords(r.to, g)}`;
+  if (g && r.to.id === g.id) return `${cls} from ${endWords(r.from, g)}`;
+  return `${cls}: ${endWords(r.from, g)} → ${endWords(r.to, g)}`;
+}
+
+/** The run's facts for its hover: code, cable, test, unusual length basis, simulation. */
+function runHint(r: ConnectionRow, majority: string): string {
+  const test = r.testBlobId ? "Test result recorded" : r.status === "tested" ? "Tested; no result file" : "No test result yet";
+  const odd = exceptions(r, majority).map((x) => x.replace(/^(\w+) length$/, (_m, s: string) => `${statusWord("cable_source_status", s).label} length`));
+  return [r.code, r.part ?? CABLE_PENDING, test, ...odd, r.trenches.length ? `Trench ${r.trenches.join(", ")}` : "", r.scenario ? scenarioName(r.scenario) : ""].filter(Boolean).join(" · ");
 }
 
 export default function WiringPage({ tab, setParams, setTitle, open, visible }: PageProps) {
@@ -78,11 +131,9 @@ export default function WiringPage({ tab, setParams, setTitle, open, visible }: 
   const [data, setData] = useState<WiringData | null>(null);
   const [parts, setParts] = useState<KitPartRow[]>([]);
   const [error, setError] = useState<unknown>(null);
-  const [manual, setManual] = useState(false);
-  const [loadedAt, setLoadedAt] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const partCache = useRef(new Map<string, KitPartRow>());
-  const reload = () => (setManual(true), setReloads((n) => n + 1));
+  const reload = () => setReloads((n) => n + 1);
 
   useEffect(() => {
     if (!live) return;
@@ -106,7 +157,11 @@ export default function WiringPage({ tab, setParams, setTitle, open, visible }: 
 
   const factsOf = useMemo(() => {
     const m = new Map<string, SiteFacts>();
-    for (const s of sites ?? []) m.set(s.id, { ...(facts?.get(s.id) ?? { recorded: 0, pulled: 0, kitM: null }), designed: designed[s.id] ?? 0 });
+    for (const s of sites ?? [])
+      m.set(s.id, {
+        ...(facts?.get(s.id) ?? { recorded: 0, pulled: 0, kitM: null }),
+        designed: designed[s.id] ?? 0,
+      });
     return m;
   }, [sites, facts, designed]);
   const picked = sites?.find((s) => s.id === p.site) ?? null;
@@ -126,15 +181,14 @@ export default function WiringPage({ tab, setParams, setTitle, open, visible }: 
         setData(next);
         setParts(kit);
         setError(null);
-        setLoadedAt(new Date().toISOString());
-        setDesigned((d) => ({ ...d, [site.id]: next.fls.filter((f) => f.kind === "cable_run").length }));
+        setDesigned((d) => ({
+          ...d,
+          [site.id]: next.fls.filter((f) => f.kind === "cable_run").length,
+        }));
       } catch (e) {
         if (alive) setError(e);
       } finally {
-        if (alive) {
-          setManual(false);
-          timer = setTimeout(refresh, REFRESH_MS);
-        }
+        if (alive) timer = setTimeout(refresh, REFRESH_MS);
       }
     };
     void refresh();
@@ -150,47 +204,74 @@ export default function WiringPage({ tab, setParams, setTitle, open, visible }: 
     setTitle(name ? `Wiring · ${name}` : "Wiring & cables");
   }, [name]);
 
-  const pick = (id: string) => setParams({ site: id, conn: "", plane: "", open: "", groups: "", status: "" });
+  const pick = (id: string) =>
+    setParams({
+      site: id,
+      conn: "",
+      plane: "",
+      open: "",
+      groups: "",
+      status: "",
+      stage: "",
+    });
+  const sim = !!site && siteIsSim(site);
+  const fleet = useFleet();
   return (
-    <div className="page cm wr">
-      <div className="toolbar">
-        <Cable size={16} className="cm-ico" />
-        <span className="title wr-hide-narrow">Wiring &amp; cables</span>
-        {sites && sites.length > 1 && site && <SiteSwitch sites={sites} value={site.id} facts={factsOf} onPick={pick} />}
-        <div className="spacer" />
-        {live && current && <LivePill label="Updated" at={loadedAt} loading={manual} error={error} onRefresh={reload} />}
-        <button type="button" className="btn ghost" aria-label="Copy link" title="Copy a link to this view" onClick={() => void copyViewLink({ page: tab.page })}>
-          <Link2 size={14} aria-hidden /> <span className="wr-hide-narrow">Copy link</span>
-        </button>
-      </div>
-      <SignInGate skeleton={<GateSkeleton rows={8} />}>
-        <div className="cm-scroll">
-          <div className="page-pad cm-pad wr-pad">
-            {sites === null ? (
-              error ? <Problem error={error} what="the sites" onRetry={reload} /> : <GateSkeleton rows={6} />
-            ) : sites.length === 0 ? (
-              error ? <Problem error={error} what="the sites" onRetry={reload} /> : <Empty title="No sites yet">Cable runs belong to a site. Sites show here once they're in Omega Star.</Empty>
-            ) : !site ? (
-              <GateSkeleton rows={6} />
-            ) : (
-              <SiteView
-                site={site}
-                data={current}
-                parts={parts}
-                error={error}
-                params={p}
-                sites={sites}
-                facts={factsOf}
-                setParams={setParams}
-                onRetry={reload}
-                onPick={pick}
-                open={open}
-              />
-            )}
-          </div>
-        </div>
-      </SignInGate>
-    </div>
+    <SignInGate
+      skeleton={
+        <FlowPage className="wr">
+          <PageHeader title="Wiring & cables" icon={<Cable />} tip={TIP} />
+          <GateSkeleton rows={8} />
+        </FlowPage>
+      }
+    >
+      <FlowPage className="wr">
+        <PageHeader
+          title="Wiring & cables"
+          icon={<Cable />}
+          sim={sim ? (siteScenario(site!) ?? true) : false}
+          // The stage in Sites' words (its units move it on), not the record's raw status.
+          badges={site ? <SiteStageBadge status={site.status} units={fleet.bySite.get(site.id)} /> : null}
+          tip={TIP}
+          actions={
+            site && sites ? (
+              <>
+                {sites.length > 1 && <SiteSwitch sites={sites} value={site.id} facts={factsOf} onPick={pick} />}
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    open({
+                      kind: "os.entity",
+                      params: { type: "site", id: site.id },
+                    })
+                  }
+                >
+                  Open site
+                </button>
+              </>
+            ) : null
+          }
+        />
+        {sites === null ? (
+          error ? (
+            <ErrorLine error={error} what="the sites" onRetry={reload} />
+          ) : (
+            <GateSkeleton rows={6} />
+          )
+        ) : sites.length === 0 ? (
+          error ? (
+            <ErrorLine error={error} what="the sites" onRetry={reload} />
+          ) : (
+            <Empty icon={Cable}>No sites yet</Empty>
+          )
+        ) : !site ? (
+          <GateSkeleton rows={6} />
+        ) : (
+          <SiteView site={site} data={current} parts={parts} error={error} params={p} sites={sites} facts={factsOf} setParams={setParams} onRetry={reload} onPick={pick} open={open} sim={sim} />
+        )}
+      </FlowPage>
+    </SignInGate>
   );
 }
 
@@ -201,7 +282,8 @@ function SiteSwitch({ sites, value, facts, onPick }: { sites: Site[]; value: str
       <span className="sr-only">Site</span>
       <select value={value} onChange={(e) => onPick(e.target.value)} aria-label="Site">
         {sorted.map((s) => {
-          const line = factsLine(facts.get(s.id));
+          // "80 runs" or "No wiring yet": enough to pick a site, short enough for the header
+          const line = factsLine(facts.get(s.id)).split(" · ")[0];
           return (
             <option key={s.id} value={s.id} title={s.code}>
               {siteName(s)}
@@ -226,199 +308,124 @@ interface SiteViewProps {
   onRetry(): void;
   onPick(id: string): void;
   open: PageProps["open"];
+  /** The page header already says Sim. */
+  sim: boolean;
 }
 
-function SiteView({ site, data, parts, error, params: p, sites, facts, setParams, onRetry, onPick, open }: SiteViewProps) {
+function SiteView({ site, data, parts, error, params: p, sites, facts, setParams, onRetry, onPick, open, sim }: SiteViewProps) {
   const recorded = useMemo(() => (data ? toRows(data) : []), [data]);
   const rows = useMemo(() => (data ? pageRows(recorded, data.fls, parts) : []), [data, recorded, parts]);
   const plane = (PLANES.some((x) => x.id === p.plane) ? p.plane : defaultPlane(rows)) as Plane;
   const shown = useMemo(() => rows.filter((r) => inPlane(r, plane)), [rows, plane]);
   const mats = useMemo(() => materials(data?.bom ?? null, parts, rows), [data, parts, rows]);
-  const progress = useMemo(() => progressOf(rows), [rows]);
-  const majority = useMemo(() => majoritySource(rows), [rows]);
   const selected = rows.find((r) => r.id === p.conn) ?? null;
   const openRecord = (type: string, id: string) => open({ kind: "os.entity", params: { type, id } });
   const openUnit = (fl: string) => open({ kind: "deploy.unit", params: { fl } });
   const name = siteName(site);
-  const sim = siteIsSim(site);
   const setPlane = (x: Plane) => setParams({ plane: x === defaultPlane(rows) ? "" : x, open: "", conn: "" });
   const nothing = data && rows.length === 0 && mats.rows.length === 0 && !data.evidence.evidence;
   const best = nothing ? defaultSite(sites, facts, siteName) : null;
+  const stage = stageOf(p);
+  const counts = useMemo(() => Object.fromEntries(STAGES.map((s) => [s.key, shown.filter((r) => r.status === s.key).length])) as Record<StageKey, number>, [shown]);
+  const filtered = useMemo(() => (stage ? shown.filter((r) => r.status === stage) : shown), [shown, stage]);
 
   return (
     <>
-      <header className="wr-head">
-        <div className="eyebrow">Deployment</div>
-        <h1 className="wr-h1">
-          <span>{name}</span>
-          {sim && <SimBadge scenario={siteScenario(site)} />}
-          <Status entity="site" value={site.status} />
-        </h1>
-        {data && <p className="h-lede wr-lede">{lede(rows)}</p>}
-      </header>
-
-      <Problem error={error} what="this site's wiring" onRetry={onRetry} />
-
+      {error !== null && error !== undefined && (
+        <ErrorLine error={error} onRetry={onRetry}>
+          {data ? "Couldn't update this site's wiring" : undefined}
+        </ErrorLine>
+      )}
       {!data ? (
-        error ? null : <GateSkeleton rows={6} />
+        error ? null : (
+          <GateSkeleton rows={6} />
+        )
       ) : nothing ? (
         <Empty
-          title={`No cabling planned for ${name} yet`}
+          icon={Cable}
           action={
             best && best.id !== site.id ? (
-              <button type="button" className="btn" onClick={() => onPick(best.id)}>
+              <button type="button" className="btn ghost sm" onClick={() => onPick(best.id)}>
                 See {siteName(best)}
               </button>
             ) : undefined
           }
-          icon={Cable}
         >
-          Runs show here once a cable schedule or wiring model is planned for this site.
+          No cabling planned for {name} yet
         </Empty>
       ) : (
         <>
-          {rows.length > 0 && <Meter progress={progress} majority={majority} designedOnly={rows.every(isDesigned)} />}
-          {rows.length > 0 && <Units rows={shown} all={rows} plane={plane} onPlane={setPlane} params={p} setParams={setParams} onUnit={openUnit} siteId={site.id} />}
           {rows.length > 0 && (
-            <DiagramSection
-              rows={shown}
-              fls={data.fls}
-              all={rows}
-              plane={plane}
-              params={p}
-              selected={selected?.id ?? null}
-              setParams={setParams}
-              onPlane={setPlane}
-              onUnit={openUnit}
+            <StageStrip
+              label="Cable life"
+              noun="run"
+              value={stage === "removed" ? null : stage}
+              onSelect={(v) => setParams({ stage: v ?? "", status: "", conn: "" })}
+              stages={STAGES.map((s) => ({
+                key: s.key,
+                label: s.label,
+                count: counts[s.key],
+                hint: s.hint,
+              }))}
+              tools={<PlaneFilter all={rows} plane={plane} onPlane={setPlane} />}
             />
           )}
           {rows.length > 0 && (
-            <Runs
-              rows={shown}
-              majority={majority}
+            <RunGroups
+              rows={filtered}
+              all={rows}
+              stage={stage}
+              majority={majoritySource(rows)}
+              siteId={site.id}
               params={p}
               selected={selected}
               setParams={setParams}
               onRecord={openRecord}
               onUnit={openUnit}
-              planeNote={
-                plane !== "all" && shown.length < rows.length ? (
-                  <p className="wr-quiet wr-plane-note">
-                    {PLANES.find((x) => x.id === plane)?.label} cables only: {shown.length.toLocaleString("en-US")} of {rows.length.toLocaleString("en-US")} runs.{" "}
-                    <button type="button" className="wr-textbtn" onClick={() => setPlane("all")}>
-                      Show every plane
-                    </button>
-                  </p>
-                ) : null
-              }
+              onPlane={plane !== "all" && shown.length < rows.length ? () => setPlane("all") : null}
             />
           )}
-          <MaterialsSection mats={mats} bomError={data.bomError} hasBom={!!data.bom} onPart={(id) => openRecord("part", id)} />
-          <DesignSection data={data} fromLayout={rows.length > 0 && rows.every(isDesigned)} onRecord={(id) => openRecord("document", id)} />
-          <NextStep
-            action={
-              <button type="button" className="btn" onClick={() => openRecord("site", site.id)} title={`Open ${name}`}>
-                Open the site
-              </button>
-            }
-          >
-            {rows.length && rows.every(isDesigned)
-              ? "Each run becomes trackable (pulled, terminated, tested) once electrical design publishes it."
-              : progress.tested === progress.total && progress.total > 0
-                ? "Every run is tested. The site's commissioning comes next."
-                : "Record pulls and tests as the crew works; this page follows them."}
-          </NextStep>
-          <MoreDetails label="Technical details" className="wr-tech">
-            <dl className="wr-tech-facts">
-              <div>
-                <dt>Site code</dt>
-                <dd>
-                  <Code value={site.code} />
-                </dd>
-              </div>
-              {data.truncated.length > 0 && (
-                <div>
-                  <dt>Lists cut off</dt>
-                  <dd>Only the first pages of {data.truncated.join(" and ")} were read.</dd>
-                </div>
-              )}
-              {[...new Set(rows.map((r) => r.scenario).filter((s): s is string => !!s))].map((s) => (
-                <div key={s}>
-                  <dt>Simulation</dt>
-                  <dd>{scenarioName(s)}</dd>
-                </div>
-              ))}
-            </dl>
-          </MoreDetails>
+          {rows.length > 0 && (
+            <DiagramSection rows={shown} fls={data.fls} all={rows} plane={plane} params={p} selected={selected?.id ?? null} setParams={setParams} onPlane={setPlane} onUnit={openUnit} />
+          )}
+          <MaterialsSection mats={mats} bomError={data.bomError} hasBom={!!data.bom} sim={sim} defaultOpen={rows.length === 0 && !data.evidence.evidence} onPart={(id) => openRecord("part", id)} />
+          <DesignSection
+            load={data.evidence}
+            connections={data.connections}
+            fromLayout={rows.length > 0 && rows.every(isDesigned)}
+            defaultOpen={rows.length === 0}
+            onRecord={(id) => openRecord("document", id)}
+          />
+          {data.truncated.length > 0 && <p className="wr-quiet">Only the first pages of {data.truncated.join(" and ")} were read.</p>}
         </>
       )}
     </>
   );
 }
 
-// ---------- progress ----------
-
-/** One cumulative meter: tested ⊂ terminated ⊂ pulled ⊂ all runs. */
-function Meter({ progress: g, majority, designedOnly }: { progress: Progress; majority: string; designedOnly: boolean }) {
-  const pct = (n: number) => (g.total ? (n / g.total) * 100 : 0);
-  const src = statusWord("cable_source_status", majority);
-  return (
-    <div className="wr-meter-wrap">
-      <div className="wr-meter" role="img" aria-label={`${g.pulled} of ${g.total} runs pulled, ${g.terminated} terminated, ${g.tested} tested`}>
-        <i data-s="tested" style={{ width: `${pct(g.tested)}%` }} />
-        <i data-s="terminated" style={{ width: `${pct(g.terminated - g.tested)}%` }} />
-        <i data-s="pulled" style={{ width: `${pct(g.pulled - g.terminated)}%` }} />
-      </div>
-      <div className="wr-meter-legend">
-        <span>
-          <b>{g.pulled.toLocaleString("en-US")}</b> of {g.total.toLocaleString("en-US")} pulled
-        </span>
-        <span className={g.pulled ? "" : "zero"}>
-          <i data-s="pulled" aria-hidden /> Pulled {g.pulled}
-        </span>
-        <span className={g.terminated ? "" : "zero"}>
-          <i data-s="terminated" aria-hidden /> Terminated {g.terminated}
-        </span>
-        <span className={g.tested ? "" : "zero"}>
-          <i data-s="tested" aria-hidden /> Tested {g.tested}
-        </span>
-        {g.removed > 0 && <span className="zero">{g.removed} removed</span>}
-        <span className="wr-meter-note">
-          {majority === "measured" ? (
-            "Lengths measured"
-          ) : (
-            <Term name="lengths" def={`${src.label}: ${src.meaning || "not measured in place"}. ${designedOnly ? "Taken from the design." : ""}`.trim()}>
-              Lengths are estimates
-            </Term>
-          )}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function MiniMeter({ progress: g }: { progress: Progress }) {
-  const pct = (n: number) => (g.total ? (n / g.total) * 100 : 0);
-  return (
-    <span className="wr-mini" aria-hidden>
-      <i data-s="tested" style={{ width: `${pct(g.tested)}%` }} />
-      <i data-s="terminated" style={{ width: `${pct(g.terminated - g.tested)}%` }} />
-      <i data-s="pulled" style={{ width: `${pct(g.pulled - g.terminated)}%` }} />
-    </span>
-  );
-}
-
-// ---------- by unit ----------
-
 function PlaneFilter({ all, plane, onPlane }: { all: ConnectionRow[]; plane: Plane; onPlane(p: Plane): void }) {
   const counts = Object.fromEntries(PLANES.map((x) => [x.id, all.filter((r) => inPlane(r, x.id)).length]));
   const used = PLANES.filter((x) => x.id !== "all" && counts[x.id] > 0);
   if (used.length < 2) return null;
-  return <Segmented size="sm" label="Cable plane" value={plane} onChange={onPlane} options={PLANES.map((x) => ({ value: x.id, label: x.label, count: counts[x.id] }))} />;
+  return (
+    <Segmented
+      size="sm"
+      label="Cable plane"
+      value={plane}
+      onChange={onPlane}
+      options={PLANES.map((x) => ({
+        value: x.id,
+        label: x.label,
+        count: counts[x.id],
+      }))}
+    />
+  );
 }
 
+// ---------- runs, grouped by unit ----------
+
 /**
- * Slot id → the name of the unit installed in it ("P3 #0001"), so a tile is named by its unit the way the
+ * Slot id → the name of the unit installed in it ("P3 #0001"), so a group is named by its unit the way the
  * Unit page and Timeline name it (R3 P1-4); empty slots keep their place ("Spot 4").
  */
 function useUnitsInSlots(siteId: string): ReadonlyMap<string, string> {
@@ -435,76 +442,281 @@ function useUnitsInSlots(siteId: string): ReadonlyMap<string, string> {
   }, [installs, serialNos, siteId]);
 }
 
-function Units({ rows, all, plane, onPlane, params: p, setParams, onUnit, siteId }: { rows: ConnectionRow[]; all: ConnectionRow[]; plane: Plane; onPlane(p: Plane): void; params: Record<string, string>; setParams(p: Record<string, string>): void; onUnit(fl: string): void; siteId: string }) {
-  const { units, site } = useMemo(() => unitTiles(rows), [rows]);
+interface RunGroup {
+  id: string;
+  label: string;
+  /** The slot's place in words, on hover. */
+  place: string | null;
+  /** A unit slot (opens the Unit page); sub-blocks and site cables don't. */
+  unit: boolean;
+  rows: ConnectionRow[];
+}
+
+function runGroups(rows: ConnectionRow[], unitIn: ReadonlyMap<string, string>): RunGroup[] {
+  const { units, site } = unitTiles(rows);
+  const out: RunGroup[] = units.map((u) => ({
+    id: u.id,
+    label: unitIn.get(u.id) ?? u.label,
+    place: [unitIn.has(u.id) ? u.label : null, slotWords(u.code)].filter(Boolean).join(" · ") || null,
+    unit: u.kind !== "subblock",
+    rows: u.rows,
+  }));
+  if (site.length)
+    out.push({
+      id: "site",
+      label: "Site cables",
+      place: null,
+      unit: false,
+      rows: site,
+    });
+  return out;
+}
+
+const byTitle = (a: ConnectionRow, b: ConnectionRow) =>
+  endWords(a.to, a.group).localeCompare(endWords(b.to, b.group), undefined, {
+    numeric: true,
+  }) || a.cls.localeCompare(b.cls);
+
+/** Status mix of a group's runs: what moved past Planned (zeros hidden). */
+function runMix(rows: readonly ConnectionRow[]): Mix[] {
+  const n = (s: string) => rows.filter((r) => r.status === s).length;
+  return [
+    { label: "tested", count: n("tested"), tone: "good" },
+    { label: "connected", count: n("terminated"), tone: "info" },
+    { label: "pulled", count: n("pulled"), tone: "info" },
+    {
+      label: "removed",
+      count: n("removed"),
+      tone: "neutral",
+      tip: "Removed runs leave the kit",
+    },
+  ];
+}
+
+interface RunGroupsProps {
+  rows: ConnectionRow[];
+  all: ConnectionRow[];
+  stage: string | null;
+  majority: string;
+  siteId: string;
+  params: Record<string, string>;
+  selected: ConnectionRow | null;
+  setParams(p: Record<string, string>): void;
+  onRecord(type: string, id: string): void;
+  onUnit(fl: string): void;
+  /** Some planes are hidden: show them all. */
+  onPlane: (() => void) | null;
+}
+
+function RunGroups({ rows, all, stage, majority, siteId, params: p, selected, setParams, onRecord, onUnit, onPlane }: RunGroupsProps) {
   const unitIn = useUnitsInSlots(siteId);
+  const groups = useMemo(() => runGroups(rows, unitIn), [rows, unitIn]);
   const feeder = useMemo(() => feederLine(all, unitTiles(all).units), [all]);
-  const groups = ids(p.groups);
-  if (!units.length && !site.length) return null;
-  const show = (id: string) => {
-    setParams({ groups: groups.has(id) ? p.groups : toggle(groups, id) });
-    requestAnimationFrame(() => document.getElementById(`wr-g-${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
-  };
+  const open = ids(p.groups);
+  const isOpen = (g: RunGroup) => open.has(g.id) || groups.length === 1 || g.rows.some((r) => r.id === selected?.id);
+  useEffect(() => {
+    if (!selected) return;
+    requestAnimationFrame(() => document.getElementById(`wr-run-${selected.id}`)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
+  }, [selected?.id]);
+  if (!rows.length)
+    return (
+      <Groups label="Runs" className="wr-runs">
+        <NoMatches what="No run" onClear={() => (stage ? setParams({ stage: "", status: "" }) : onPlane?.())} />
+      </Groups>
+    );
   return (
-    <Section id="units" title="By unit" count={units.length || undefined} action={<PlaneFilter all={all} plane={plane} onPlane={onPlane} />}>
-      {units.length > 0 && (
-        <ul className="wr-tiles">
-          {units.map((u) => (
-            <UnitTileView key={u.id} u={u} unit={unitIn.get(u.id) ?? null} open={groups.has(u.id)} onShow={() => show(u.id)} onUnit={() => onUnit(u.id)} />
-          ))}
-        </ul>
+    <Groups label="Runs" className="wr-runs">
+      {groups.map((g) => (
+        <Group
+          key={g.id}
+          label={<span title={g.place ?? undefined}>{g.label}</span>}
+          count={g.rows.length}
+          mix={stage ? [] : runMix(g.rows)}
+          fact={metres(progressOf(g.rows).metres)}
+          open={isOpen(g)}
+          onOpenChange={() => setParams({ groups: toggle(open, g.id) })}
+        >
+          <GroupRuns g={g} stage={stage} majority={majority} selected={selected} onRecord={onRecord} />
+          {(g.unit || (g.id === "site" && feeder)) && (
+            <div className="wr-group-foot">
+              {g.id === "site" && feeder && <span className="wr-quiet">{feeder}</span>}
+              {g.unit && (
+                <button type="button" className="btn ghost sm" onClick={() => onUnit(g.id)}>
+                  Open {g.label}
+                </button>
+              )}
+            </div>
+          )}
+        </Group>
+      ))}
+      {onPlane && (
+        <button type="button" className="btn ghost sm wr-planes" onClick={onPlane}>
+          Show every plane
+        </button>
       )}
-      {(site.length > 0 || feeder) && (
-        <div className="wr-site-lines">
-          {site.length > 0 && <SiteCables rows={site} onShow={() => show("site")} />}
-          {feeder && <p className="wr-quiet">{feeder}.</p>}
-        </div>
+    </Groups>
+  );
+}
+
+function GroupRuns({ g, stage, majority, selected, onRecord }: { g: RunGroup; stage: string | null; majority: string; selected: ConnectionRow | null; onRecord(type: string, id: string): void }) {
+  const [all, setAll] = useState(false);
+  const sorted = useMemo(() => [...g.rows].sort(byTitle), [g.rows]);
+  const over = sorted.length > ROW_CAP + 5;
+  const shown = all || !over ? sorted : sorted.slice(0, ROW_CAP);
+  return (
+    <>
+      <ul className="f-rows">
+        {shown.map((r) => (
+          <li key={r.id} id={`wr-run-${r.id}`}>
+            <Row
+              title={runTitle(r)}
+              // the stage filter already says the status; Planned is the quiet default
+              badge={!stage && r.status !== "planned" ? <StatusBadge entity="cable_connection" value={r.status} label={STATUS_WORD[r.status]} plain /> : undefined}
+              fact={metres(r.lengthM)}
+              hint={runHint(r, majority)}
+              selected={selected?.id === r.id}
+              onOpen={isDesigned(r) ? undefined : () => onRecord("connection", r.id)}
+              actions={
+                r.lotId ? (
+                  <button type="button" className="btn ghost sm" onClick={() => onRecord("lot", r.lotId!)}>
+                    Cable lot
+                  </button>
+                ) : undefined
+              }
+            />
+          </li>
+        ))}
+      </ul>
+      {over && (
+        <button type="button" className="btn ghost f-rows-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? "Show fewer" : `Show all ${sorted.length}`}
+        </button>
+      )}
+    </>
+  );
+}
+
+// ---------- materials ----------
+
+const CHECK_ICON: Record<string, string> = {
+  ok: "✓",
+  warn: "⚠",
+  bad: "⚠",
+  neutral: "",
+};
+const OVER = /^Kit is about (.+?) the design\. Check the kit\.$/;
+
+function MaterialsSection({
+  mats,
+  bomError,
+  hasBom,
+  sim,
+  defaultOpen,
+  onPart,
+}: {
+  mats: Materials;
+  bomError: string | null;
+  hasBom: boolean;
+  sim: boolean;
+  defaultOpen: boolean;
+  onPart(id: string): void;
+}) {
+  const anyKit = mats.rows.some((r) => r.kitM !== null);
+  const anyPulled = mats.rows.some((r) => r.pulledM > 0);
+  const recordedOnly = mats.rows.every((r) => r.kitM === null);
+  // Lines with far more kit than design: one badge, each row keeps only its ratio (R3 P2 12).
+  const over = mats.rows.filter((m) => m.check.tone === "warn" && OVER.test(m.check.text));
+  const checkText = (t: string) => t.replace(OVER, "About $1 the design");
+  const badges = (
+    <>
+      {mats.simulated && !sim && <Sim compact />}
+      {over.length > 0 && (
+        <Badge tone="warn" count={over.length} tip="Lines where the kit holds far more cable than the design. Check the kit.">
+          over design
+        </Badge>
+      )}
+      {!over.length && mats.pending > 0 && (
+        <Badge count={mats.pending} tip="Electrical design picks each cable's type and gauge. Until then the kit and runs carry lengths and classes only.">
+          not chosen
+        </Badge>
+      )}
+    </>
+  );
+  return (
+    <Section id="materials" title="Materials" count={mats.rows.length || undefined} badges={badges} defaultOpen={defaultOpen} persistKey={defaultOpen ? undefined : "deploy.connections.materials"}>
+      {bomError && <ErrorLine>Couldn't read the site kit; showing the runs' own lengths</ErrorLine>}
+      {mats.rows.length === 0 ? (
+        <Empty>{hasBom ? "No cable in the site kit or the runs yet" : "No site kit yet"}</Empty>
+      ) : (
+        <table className="table wr-mat">
+          <thead>
+            <tr>
+              <th scope="col">Cable</th>
+              {anyKit && (
+                <th scope="col" className="num">
+                  In kit
+                </th>
+              )}
+              <th scope="col" className="num">
+                {recordedOnly ? "Run length" : "Designed"}
+              </th>
+              <th scope="col" className="num">
+                Pulled
+              </th>
+              {anyKit && <th scope="col">Check</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {mats.rows.map((m) => (
+              <tr key={m.key}>
+                <td title={[m.partNumber, m.partId ? null : CABLE_PENDING].filter(Boolean).join(" · ") || undefined}>
+                  {m.partId ? (
+                    <button type="button" className="h-row-link-main wr-link" onClick={() => onPart(m.partId!)}>
+                      {m.name}
+                    </button>
+                  ) : (
+                    m.name
+                  )}
+                </td>
+                {anyKit && (
+                  <td className="num" data-label="In kit">
+                    {m.kitM === null ? <span className="muted">Not in kit</span> : metres(m.kitM)}
+                  </td>
+                )}
+                <td className="num" data-label={recordedOnly ? "Run length" : "Designed"}>
+                  {m.designedRuns ? (
+                    <>
+                      {metres(m.designedM)} <span className="muted">({m.designedRuns})</span>
+                    </>
+                  ) : (
+                    <span className="muted">None</span>
+                  )}
+                </td>
+                <td className="num" data-label="Pulled">
+                  {m.pulledM > 0 ? metres(m.pulledM) : anyPulled ? "0 m" : <span className="muted">None yet</span>}
+                </td>
+                {anyKit && (
+                  <td className={`wr-check ${m.check.tone}`}>
+                    {m.check.text && (
+                      <>
+                        <span aria-hidden>{CHECK_ICON[m.check.tone]} </span>
+                        {checkText(m.check.text)}
+                      </>
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {mats.slots && (
+        <p className="wr-quiet">
+          {mats.slots.installed} of {mats.slots.planned} units installed
+          {mats.slots.mismatched ? ` · ${mats.slots.mismatched} not the kit's part` : ""}
+        </p>
       )}
     </Section>
-  );
-}
-
-function UnitTileView({ u, unit, open, onShow, onUnit }: { u: UnitTile; /** The unit installed in this slot ("P3 #0001"). */ unit: string | null; open: boolean; onShow(): void; onUnit(): void }) {
-  const name = unit ?? u.label;
-  const place = slotWords(u.code);
-  return (
-    <li className="wr-tile" data-open={open || undefined}>
-      <button type="button" className="wr-tile-main" onClick={onShow} aria-label={`${name}${unit ? ` (${u.label})` : ""}: ${stepLine(u.progress)}. Show its runs`} title={place ?? undefined}>
-        <span className="wr-tile-name">
-          {name}
-          {unit && <span className="wr-tile-place">{u.label}</span>}
-        </span>
-        <span className="wr-tile-step">{stepLine(u.progress)}</span>
-        <MiniMeter progress={u.progress} />
-        <span className="wr-tile-mix">{u.mix}</span>
-        <span className="wr-tile-len">{metres(u.progress.metres)}</span>
-      </button>
-      {u.kind !== "subblock" && (
-        <button type="button" className="wr-tile-open" onClick={onUnit} aria-label={`Open ${name}`} title={`Open ${name}`}>
-          <ArrowUpRight size={14} aria-hidden />
-        </button>
-      )}
-    </li>
-  );
-}
-
-/** "Site cables: Block 0 combiner → Substation · MV power · 273 m · Not pulled" (one line each, at most three). */
-function SiteCables({ rows, onShow }: { rows: ConnectionRow[]; onShow(): void }) {
-  const head = rows.slice(0, 3);
-  return (
-    <p className="wr-site-cables">
-      <span className="wr-site-label">Site cables</span>
-      {head.map((r) => (
-        <span key={r.id} className="wr-site-run">
-          {endWords(r.from, null)} → {endWords(r.to, null)} · {CLASS_LABEL[r.cls] ?? r.cls} · {metres(r.lengthM)} · {statusLabel(r.status).toLowerCase()}
-        </span>
-      ))}
-      {rows.length > 3 && (
-        <button type="button" className="btn ghost sm" onClick={onShow}>
-          All {rows.length}
-        </button>
-      )}
-    </p>
   );
 }
 
@@ -528,6 +740,18 @@ interface DiagramSectionProps {
 }
 
 function DiagramSection({ rows, fls, all, plane, params: p, selected, setParams, onPlane, onUnit }: DiagramSectionProps) {
+  const expanded = useMemo(() => ids(p.open), [p.open]);
+  const bundled = useMemo(() => layout(all, fls), [all, fls]);
+  if (!worthDrawing(bundled)) return null;
+  return (
+    <Section id="diagram" title="Diagram" className="wr-graph-card" defaultOpen={false} persistKey="deploy.connections.diagram">
+      <DiagramBox rows={rows} fls={fls} expanded={expanded} plane={plane} params={p} selected={selected} setParams={setParams} onPlane={onPlane} onUnit={onUnit} />
+    </Section>
+  );
+}
+
+/** The drawing itself: mounted only while the Diagram section is open, so its layout costs nothing closed. */
+function DiagramBox({ rows, fls, expanded, plane, params: p, selected, setParams, onPlane, onUnit }: Omit<DiagramSectionProps, "all"> & { expanded: Set<string> }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -537,30 +761,25 @@ function DiagramSection({ rows, fls, all, plane, params: p, selected, setParams,
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const expanded = useMemo(() => ids(p.open), [p.open]);
   const graph = useMemo(() => layout(rows, fls, expanded, { width: width || undefined }), [rows, fls, expanded, width]);
-  const bundled = useMemo(() => layout(all, fls), [all, fls]);
-  if (!worthDrawing(bundled)) return null;
   return (
-    <Section id="diagram" title="Diagram" className="wr-graph-card">
-      <div ref={box} className="wr-graph-box">
-        {rows.length ? (
-          <Diagram
-            graph={graph}
-            rows={rows}
-            plane={plane}
-            selected={selected}
-            onPlane={onPlane}
-            onSelect={(id) => setParams({ conn: p.conn === id ? "" : id })}
-            onToggle={(id) => setParams({ open: toggle(expanded, id) })}
-            onCollapse={() => setParams({ open: "" })}
-            onUnit={onUnit}
-          />
-        ) : (
-          <NoMatches what="No run" onClear={() => onPlane("all")} />
-        )}
-      </div>
-    </Section>
+    <div ref={box} className="wr-graph-box">
+      {rows.length ? (
+        <Diagram
+          graph={graph}
+          rows={rows}
+          plane={plane}
+          selected={selected}
+          onPlane={onPlane}
+          onSelect={(id) => setParams({ conn: p.conn === id ? "" : id })}
+          onToggle={(id) => setParams({ open: toggle(expanded, id) })}
+          onCollapse={() => setParams({ open: "" })}
+          onUnit={onUnit}
+        />
+      ) : (
+        <NoMatches what="No run" onClear={() => onPlane("all")} />
+      )}
+    </div>
   );
 }
 
@@ -598,7 +817,11 @@ function Diagram({ graph, rows, plane, selected, onPlane, onSelect, onToggle, on
     if (!b) return;
     const x = ev.clientX - b.left,
       y = ev.clientY - b.top;
-    setTip({ edge, x: x > b.width - 340 ? Math.max(4, x - 334) : x + 14, y: y > b.height - 90 ? y - 82 : y + 12 });
+    setTip({
+      edge,
+      x: x > b.width - 340 ? Math.max(4, x - 334) : x + 14,
+      y: y > b.height - 90 ? y - 82 : y + 12,
+    });
   };
   // A bundle of runs opens its folded ends; a single run is selected.
   const clickEdge = (e: GEdge) => {
@@ -609,17 +832,22 @@ function Diagram({ graph, rows, plane, selected, onPlane, onSelect, onToggle, on
   const classes = [...new Set(rows.map((r) => r.cls))];
   return (
     <>
-      <div className="wr-graph-head">
-        <span className="wr-hint">Click a unit to see its cables · ↗ opens the unit.</span>
-        {anyOpen && (
+      {anyOpen && (
+        <div className="wr-graph-head">
           <button type="button" className="btn ghost sm" onClick={onCollapse}>
             Fold all
           </button>
-        )}
-      </div>
+        </div>
+      )}
       <div className="wr-graph-frame" ref={wrap} onMouseLeave={() => (setTip(null), setNode(null))}>
         <div className="wr-graph">
-          <svg width="100%" viewBox={`0 0 ${graph.width} ${graph.height}`} style={{ maxWidth: graph.width }} role="group" aria-label={`Wiring diagram: ${rows.length} runs between ${graph.nodes.length} places. The Runs table lists them.`}>
+          <svg
+            width="100%"
+            viewBox={`0 0 ${graph.width} ${graph.height}`}
+            style={{ maxWidth: graph.width }}
+            role="group"
+            aria-label={`Wiring diagram: ${rows.length} runs between ${graph.nodes.length} places. The runs list above has them all.`}
+          >
             {graph.columns.map((c) => (
               <text key={c.id} className="wr-col" x={c.x} y={14}>
                 {c.label}
@@ -724,7 +952,7 @@ function EdgeTip({ tip, nodes, rows }: { tip: EdgeTipState; nodes: Map<string, G
       </div>
       {one ? (
         <div className="muted">
-          {endWords(one.from, null)} → {endWords(one.to, null)} · {statusLabel(one.status)}
+          {endWords(one.from, null)} → {endWords(one.to, null)} · {STATUS_WORD[one.status] ?? statusWord("cable_connection", one.status).label}
         </div>
       ) : (
         <div className="muted">Click to show the units at its ends.</div>
@@ -741,7 +969,15 @@ function Legend({ classes, plane, onPlane }: { classes: string[]; plane: Plane; 
         const pl = planeOf(cls);
         const on = plane !== "all" && plane === pl;
         return (
-          <button key={cls} type="button" className="wr-legend-item" data-cls={cls} aria-pressed={on} onClick={() => onPlane(on ? "all" : pl)} title={on ? "Show all planes" : `Show the ${PLANES.find((x) => x.id === pl)?.label.toLowerCase() ?? ""} plane only`}>
+          <button
+            key={cls}
+            type="button"
+            className="wr-legend-item"
+            data-cls={cls}
+            aria-pressed={on}
+            onClick={() => onPlane(on ? "all" : pl)}
+            title={on ? "Show all planes" : `Show the ${PLANES.find((x) => x.id === pl)?.label.toLowerCase() ?? ""} plane only`}
+          >
             <svg width="26" height="8" aria-hidden>
               <path className="wr-line" d="M1 4 H25" />
             </svg>
@@ -751,361 +987,4 @@ function Legend({ classes, plane, onPlane }: { classes: string[]; plane: Plane; 
       })}
     </div>
   );
-}
-
-// ---------- runs ----------
-
-interface RunGroupView {
-  id: string;
-  label: string;
-  rows: ConnectionRow[];
-  progress: Progress;
-}
-
-function runGroups(rows: ConnectionRow[]): RunGroupView[] {
-  const { units, site } = unitTiles(rows);
-  const out: RunGroupView[] = units.map((u) => ({ id: u.id, label: u.label, rows: u.rows, progress: u.progress }));
-  if (site.length) out.push({ id: "site", label: "Site cables", rows: site, progress: progressOf(site) });
-  return out;
-}
-
-const byEnds = (a: ConnectionRow, b: ConnectionRow) => endWords(a.to, a.group).localeCompare(endWords(b.to, b.group), undefined, { numeric: true }) || a.cls.localeCompare(b.cls);
-
-function Runs({ rows, majority, params: p, selected, setParams, onRecord, onUnit, planeNote }: { rows: ConnectionRow[]; majority: string; params: Record<string, string>; selected: ConnectionRow | null; setParams(p: Record<string, string>): void; onRecord(type: string, id: string): void; onUnit(fl: string): void; planeNote?: ReactNode }) {
-  const status = (STATUS_FILTER as readonly string[]).includes(p.status) ? (p.status as StatusFilter) : "";
-  const filtered = useMemo(() => (status ? rows.filter((r) => r.status === status) : rows), [rows, status]);
-  const groups = useMemo(() => runGroups(filtered), [filtered]);
-  const open = ids(p.groups);
-  const counts = Object.fromEntries(STATUS_FILTER.map((s) => [s, rows.filter((r) => r.status === s).length]));
-  const options = [{ value: "" as StatusFilter, label: "All", count: rows.length }, ...STATUS_FILTER.map((s) => ({ value: s as StatusFilter, label: statusLabel(s), count: counts[s] }))];
-  const isOpen = (id: string) => open.has(id) || groups.length === 1 || !!status || groups.some((g) => g.id === id && g.rows.some((r) => r.id === selected?.id));
-  const select = (id: string) => setParams({ conn: selected?.id === id ? "" : id });
-  return (
-    <Section id="runs" title="Runs" count={filtered.length} action={<Segmented size="sm" label="Run status" value={status} onChange={(v) => setParams({ status: v })} options={options} />}>
-      {planeNote}
-      {filtered.length === 0 ? (
-        <NoMatches what="No run" onClear={() => setParams({ status: "" })} />
-      ) : (
-        <table className="table wr-table">
-          <thead>
-            <tr>
-              <th scope="col">Run</th>
-              <th scope="col" className="wr-c-cls">
-                Cable
-              </th>
-              <th scope="col" className="wr-c-len num">
-                Length
-              </th>
-              <th scope="col" className="wr-c-st">
-                Status
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((g) => {
-              const on = isOpen(g.id);
-              return (
-                <Fragment key={g.id}>
-                  <tr className={`wr-group${on ? " open" : ""}`} id={`wr-g-${g.id}`}>
-                    <td>
-                      <button type="button" className="wr-group-btn" aria-expanded={on} onClick={() => setParams({ groups: toggle(open, g.id) })}>
-                        <ChevronRight size={14} className="wr-chev" aria-hidden />
-                        <span className="wr-group-name">{g.label}</span>
-                      </button>
-                    </td>
-                    <td className="wr-c-cls">
-                      <span className="wr-mix">{classMix(g.rows)}</span>
-                    </td>
-                    <td className="num">{metres(g.progress.metres)}</td>
-                    <td className="wr-c-st">
-                      <span className="wr-group-step">
-                        <MiniMeter progress={g.progress} />
-                        {stepLine(g.progress)}
-                      </span>
-                    </td>
-                  </tr>
-                  {on &&
-                    [...g.rows].sort(byEnds).map((r) => (
-                      <Fragment key={r.id}>
-                        <tr {...rowLinkProps(() => select(r.id), { selected: selected?.id === r.id, className: "wr-row" })} data-s={r.status}>
-                          <td>
-                            <RowLink onOpen={() => select(r.id)} current={selected?.id === r.id}>
-                              <span className="wr-ends">
-                                {endWords(r.from, r.group)} → {endWords(r.to, r.group)}
-                              </span>
-                            </RowLink>
-                          </td>
-                          <td className="wr-c-cls">
-                            <span className="wr-cls" data-cls={r.cls}>
-                              <i className="wr-swatch" aria-hidden />
-                              {CLASS_LABEL[r.cls] ?? r.cls}
-                            </span>
-                            {exceptions(r, majority).map((x) => (
-                              <span key={x} className="wr-exc">
-                                {x.replace(/^(\w+) length$/, (_m, s: string) => `${statusWord("cable_source_status", s).label} length`)}
-                              </span>
-                            ))}
-                          </td>
-                          <td className="num">{metres(r.lengthM)}</td>
-                          <td className="wr-c-st">
-                            <RunStatus status={r.status} />
-                          </td>
-                        </tr>
-                        {selected?.id === r.id && (
-                          <tr className="wr-detail-row">
-                            <td colSpan={4}>
-                              <RunDetail row={r} onClose={() => setParams({ conn: "" })} onRecord={onRecord} onUnit={onUnit} />
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    ))}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </Section>
-  );
-}
-
-function RunStatus({ status }: { status: string }) {
-  if (status === "planned") return <NotYet title="Designed; no pull recorded yet.">Not pulled</NotYet>;
-  return <Status entity="cable_connection" value={status} label={status === "pulled" ? "Pulled" : undefined} />;
-}
-
-function RunDetail({ row: r, onClose, onRecord, onUnit }: { row: ConnectionRow; onClose(): void; onRecord(type: string, id: string): void; onUnit(fl: string): void }) {
-  const src = statusWord("cable_source_status", r.sourceStatus);
-  const designed = isDesigned(r);
-  const title = `${endWords(r.from, r.group)} → ${endWords(r.to, r.group)} · ${CLASS_LABEL[r.cls] ?? r.cls}`;
-  const plane = rowPlane(r);
-  return (
-    <div className="wr-detail" role="region" aria-label={`Run ${title}`}>
-      <div className="wr-detail-head">
-        <strong>
-          <i className="wr-swatch" data-cls={r.cls} aria-hidden /> {title}
-        </strong>
-        <button type="button" className="btn ghost sm" onClick={onClose}>
-          Close
-        </button>
-      </div>
-      <dl className="wr-detail-facts">
-        <div>
-          <dt>Status</dt>
-          <dd>
-            <RunStatus status={r.status} />
-          </dd>
-        </div>
-        <div>
-          <dt>Length</dt>
-          <dd>
-            {metres(r.lengthM)} <span className="muted">({src.label.toLowerCase()})</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Cable</dt>
-          <dd>
-            {r.part ? (
-              <Code value={r.part} />
-            ) : (
-              <Term name="cable not chosen" def="Electrical design picks this run's cable (type and gauge). Until then the run has a class and a length only.">
-                {CABLE_PENDING}
-              </Term>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Test</dt>
-          <dd>{r.testBlobId ? "Test result recorded" : r.status === "tested" ? "Tested; no result file attached" : "No test result yet"}</dd>
-        </div>
-        <div>
-          <dt>From</dt>
-          <dd>{endWords(r.from, null)}</dd>
-        </div>
-        <div>
-          <dt>To</dt>
-          <dd>{endWords(r.to, null)}</dd>
-        </div>
-      </dl>
-      <div className="wr-detail-actions">
-        {!designed && (
-          <button type="button" className="btn ghost sm" onClick={() => onRecord("connection", r.id)}>
-            Open record
-          </button>
-        )}
-        {r.lotId && (
-          <button type="button" className="btn ghost sm" onClick={() => onRecord("lot", r.lotId!)}>
-            Open cable lot
-          </button>
-        )}
-        {r.group && r.group.kind !== "subblock" && (
-          <button type="button" className="btn ghost sm" onClick={() => onUnit(r.group!.id)}>
-            Open {r.group.label}
-          </button>
-        )}
-      </div>
-      <MoreDetails>
-        <dl className="wr-detail-facts">
-          <div>
-            <dt>Run code</dt>
-            <dd>
-              <Code value={r.code} truncate="middle" explain={designed ? "The design's id for this run. It counts hives from 0; the names above count from 1." : undefined} />
-            </dd>
-          </div>
-          {r.spec && (
-            <div>
-              <dt>Cable spec</dt>
-              <dd>
-                <Code value={r.spec.replace(/^spec:/, "")} />
-              </dd>
-            </div>
-          )}
-          {r.plane === "network" && r.cls === "control" && (
-            <div>
-              <dt>Plane</dt>
-              <dd>Network (copper Ethernet, stored as a control cable)</dd>
-            </div>
-          )}
-          {plane !== "all" && r.plane !== "network" && (
-            <div>
-              <dt>Plane</dt>
-              <dd>{PLANES.find((x) => x.id === plane)?.label}</dd>
-            </div>
-          )}
-          {r.trenches.length > 0 && (
-            <div>
-              <dt>Trenches</dt>
-              <dd>{r.trenches.join(", ")}</dd>
-            </div>
-          )}
-          {r.scenario && (
-            <div>
-              <dt>Simulation</dt>
-              <dd>{scenarioName(r.scenario)}</dd>
-            </div>
-          )}
-          {designed && (
-            <div>
-              <dt>Source</dt>
-              <dd>Designed run (not yet published as a cable operation)</dd>
-            </div>
-          )}
-        </dl>
-      </MoreDetails>
-    </div>
-  );
-}
-
-// ---------- materials ----------
-
-const CHECK_ICON: Record<string, string> = { ok: "✓", warn: "⚠", bad: "⚠", neutral: "" };
-
-function MaterialsSection({ mats, bomError, hasBom, onPart }: { mats: Materials; bomError: string | null; hasBom: boolean; onPart(id: string): void }) {
-  const anyKit = mats.rows.some((r) => r.kitM !== null);
-  const anyPulled = mats.rows.some((r) => r.pulledM > 0);
-  const recordedOnly = mats.rows.every((r) => r.kitM === null);
-  // Several lines with far more kit than design: one roll-up line, each row keeps only its ratio (R3 P2 12).
-  const OVER = /^Kit is about (.+?) the design\. Check the kit\.$/;
-  const over = mats.rows.filter((m) => m.check.tone === "warn" && OVER.test(m.check.text));
-  const rollUp = over.length >= 2;
-  const checkText = (t: string) => (rollUp ? t.replace(OVER, "About $1 the design") : t);
-  return (
-    <Section
-      id="materials"
-      title="Materials"
-      count={mats.rows.length || undefined}
-      action={mats.simulated ? <SimBadge compact /> : undefined}
-    >
-      {bomError && <p className="wr-evidence-warning">Couldn't read the site kit. Showing the runs' own lengths.</p>}
-      {rollUp && (
-        <p className="wr-evidence-warning" role="note">
-          The kit holds far more cable than the design on {over.length === mats.rows.length ? `all ${over.length}` : `${over.length} of ${mats.rows.length}`} lines. Check the kit.
-        </p>
-      )}
-      {mats.rows.length === 0 ? (
-        <Empty compact title={hasBom ? "No cable in the site kit or the runs yet" : "No site kit yet"} />
-      ) : (
-        <table className="table wr-mat">
-          <thead>
-            <tr>
-              <th scope="col">Cable</th>
-              {anyKit && (
-                <th scope="col" className="num">
-                  In kit
-                </th>
-              )}
-              <th scope="col" className="num">
-                {recordedOnly ? "Run length" : "Designed"}
-              </th>
-              <th scope="col" className="num">
-                Pulled
-              </th>
-              {anyKit && <th scope="col">Check</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {mats.rows.map((m) => (
-              <tr key={m.key}>
-                <td>
-                  <span className="wr-mat-name">
-                    {m.cls && <i className="wr-swatch" data-cls={m.cls} aria-hidden />}
-                    {m.partId ? (
-                      <button type="button" className="h-row-link-main wr-link" onClick={() => onPart(m.partId!)}>
-                        {m.name}
-                      </button>
-                    ) : (
-                      m.name
-                    )}
-                  </span>
-                  {m.partNumber && <Code value={m.partNumber} className="wr-mat-code" />}
-                </td>
-                {anyKit && <td className="num" data-label="In kit">{m.kitM === null ? <span className="muted">Not in kit</span> : metres(m.kitM)}</td>}
-                <td className="num" data-label={recordedOnly ? "Run length" : "Designed"}>
-                  {m.designedRuns ? (
-                    <>
-                      {metres(m.designedM)} <span className="muted">({m.designedRuns})</span>
-                    </>
-                  ) : (
-                    <span className="muted">None</span>
-                  )}
-                </td>
-                <td className="num" data-label="Pulled">{m.pulledM > 0 ? metres(m.pulledM) : anyPulled ? "0 m" : <NotYet>None yet</NotYet>}</td>
-                {anyKit && (
-                  <td className={`wr-check ${m.check.tone}`}>
-                    {m.check.text && (
-                      <>
-                        <span aria-hidden>{CHECK_ICON[m.check.tone]} </span>
-                        {checkText(m.check.text)}
-                      </>
-                    )}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {mats.pending > 0 && (
-        <p className="wr-quiet">
-          <Term name="cable not chosen" def="Electrical design picks each cable's type and gauge. Until then the kit and the runs carry lengths and classes only.">
-            {mats.pending === mats.rows.length ? `${CABLE_PENDING} for any of these` : `${CABLE_PENDING} for ${mats.pending} of these`}
-          </Term>
-          : electrical design picks the gauge.
-        </p>
-      )}
-      {mats.slots && (
-        <p className="wr-quiet">
-          Units: {mats.slots.installed} of {mats.slots.planned} installed{mats.slots.mismatched ? ` · ${mats.slots.mismatched} not the part the kit names` : ""}.
-        </p>
-      )}
-    </Section>
-  );
-}
-
-// ---------- design ----------
-
-function DesignSection({ data, fromLayout, onRecord }: { data: WiringData; fromLayout: boolean; onRecord(id: string): void }) {
-  if (data.evidence.evidence) return <EvidenceCard load={data.evidence} connections={data.connections} onRecord={onRecord} />;
-  return <DesignNote load={data.evidence} fromLayout={fromLayout} />;
 }

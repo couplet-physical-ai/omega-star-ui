@@ -47,7 +47,7 @@ export function ReplayLots({ serialId }: { serialId: string }) {
     return at === undefined ? [] : lotsAsOf(trace?.nodes ?? [], (id) => mirror.row("lots", id) as Lot | null, at);
   }, [trace, at, v]);
   if (!a) return null;
-  // A used lot is under "What's in it" already: this card lists the lots still waiting, so the two never repeat.
+  // A used lot is under "Inside" already: this card lists the lots still waiting, so the two never repeat.
   const waiting = rows.filter((r) => !r.consumedAt);
   const used = rows.length - waiting.length;
   return (
@@ -69,9 +69,9 @@ export function ReplayLots({ serialId }: { serialId: string }) {
             </table>
           </div>
         ) : (
-          <p className="ent-empty">{used ? `${used === 1 ? "Its one lot is" : `All ${used} lots are`} built in; see What's in it.` : "No lots received for this unit yet."}</p>
+          <p className="ent-empty">{used ? `${used === 1 ? "Its one lot is" : `All ${used} lots are`} built in; see Inside.` : "No lots received for this unit yet."}</p>
         )}
-        {waiting.length > 0 && used > 0 && <p className="ent-empty">{used === 1 ? "1 more is" : `${used} more are`} built in already; see What's in it.</p>}
+        {waiting.length > 0 && used > 0 && <p className="ent-empty">{used === 1 ? "1 more is" : `${used} more are`} built in already; see Inside.</p>}
       </Section>
     </div>
   );

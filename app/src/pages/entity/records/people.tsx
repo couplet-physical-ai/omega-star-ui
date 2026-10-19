@@ -10,6 +10,7 @@ import { useQuery, useTable, type Agent, type Page, type Person } from "../../..
 import { agentName, count, day, describeActor, duration, EventLine, num, plural, statusWord, When, type EventInput } from "../../../ui/human";
 import { actorOf, type AuditEvent } from "../Activity";
 import { isEntityType, type EntityType } from "../kinds";
+import { Badge } from "../../../ui/flow";
 import { EntityChip, Section } from "../parts";
 
 // ---------- agents ----------
@@ -169,7 +170,7 @@ export function RunsFor({ person, agents, tally }: { person: Person; agents: rea
   const counted = tally !== null;
   const when = counted ? "Last active" : "Added";
   return (
-    <Section title="Runs for them" count={agents.length} sub={tallyWords(tally, person)}>
+    <Section title="Runs for them" id="agents" count={agents.length} badges={tally?.changes ? <Badge plain count={tally.changes} tip={tallyWords(tally, person) ?? undefined}>changes</Badge> : undefined}>
       <div className="ent-table-wrap">
         <table className="table ent-table">
           <caption className="h-sr">Agents and simulations that run for {person.name}</caption>
@@ -332,7 +333,7 @@ export function RecentWork({ person, agentIds }: { person: Person; agentIds: Rea
   if (w.loading && !w.items.length) return <Section title="Recent work"><div className="ent-loading" aria-busy="true" /></Section>;
   if (!w.items.length) return null;
   return (
-    <Section title="Recent work" sub={`What ${person.name || "they"} or their agents changed lately`}>
+    <Section title="Recent work" id="recent">
       {days.map((d) => (
         <ul key={d.day} className="rec-day" aria-label={d.day}>
           <li aria-hidden>{d.day}</li>

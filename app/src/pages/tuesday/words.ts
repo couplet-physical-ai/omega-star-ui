@@ -11,6 +11,10 @@ export const boardName = (b: string | null | undefined) => (b ?? "").replace(/^\
 /** "Not started", "In progress"…, or "Not set" for an item with no status. */
 export const statusText = (s: string | null | undefined) => (s ? statusLabel(s) : "Not set");
 
+/** A status's tone: in progress is moving (info), not a warning; blocked is bad; done is ok. */
+const STATUS_TONE: Record<string, string> = { in_progress: "info", blocked: "bad", done: "ok" };
+export const statusTone = (s: string | null | undefined) => STATUS_TONE[s ?? ""] ?? "";
+
 const RELATION: Record<string, string> = { tracks: "Tracks", related: "Related to", blocks: "Blocks", caused_by: "Caused by" };
 
 /** A record kind inside a sentence: "fault", "installed unit", "NCR" (acronyms keep their capitals). */
@@ -64,15 +68,12 @@ export function resolvePerson(text: string): string | null {
   return people().find((p) => p.name.toLowerCase() === t.toLowerCase())?.email ?? null;
 }
 
-const COLLAPSED = ["none", "done"];
 const flipped = (groups: string) => new Set(groups.split(",").filter(Boolean));
 
-/** My Tuesday due groups: "No due date" and "Done" start folded; tab param `groups` lists the ones flipped. */
-export const groupOpen = (groups: string, bucket: string) => COLLAPSED.includes(bucket) === flipped(groups).has(bucket);
-
-export function flipGroup(groups: string, bucket: string): string {
+/** Toggle one key in a comma list (tab param `groups`: the groups flipped from their default open state). */
+export function flipGroup(groups: string, key: string): string {
   const set = flipped(groups);
-  if (set.has(bucket)) set.delete(bucket);
-  else set.add(bucket);
+  if (set.has(key)) set.delete(key);
+  else set.add(key);
   return [...set].join(",");
 }

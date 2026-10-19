@@ -1,11 +1,12 @@
-// ChangeWatch's feed: the events this tab holds (newest first, deduped by seq, capped), what
-// arrived while paused, and the pure steps from events to the rows on screen: filter → burst
-// groups (same actor + record within 60 s; routine check-ins fold per machine) → flat rows with
-// hour separators and fixed heights for the virtual list.
+// Activity's feed (ChangeWatch underneath): the events this tab holds (newest first, deduped by seq,
+// capped), what arrived while paused, and the pure steps from events to rows: filter → burst groups
+// (same actor + record within 60 s; check-ins fold per machine) → runs (a machine repeating one action)
+// → day sections of one-line rows with fixed heights for the virtual list.
 
 import { describeActor, eventSentence, explainCode, scenarioName, type EventInput } from "../../ui/human";
 import { unitSeries } from "../../ui/human/helpers";
 import type { ActorKind, ChangeEvent, ChangeOp } from "../../omega/changewatch/types";
+import { areaOf, type Area } from "./area";
 
 // ---------- the feed store ----------
 
@@ -245,12 +246,14 @@ export interface ViewFilters {
   q: string;
   /** Hide simulated changes (sims, scenarios, test data). */
   hideSims: boolean;
+  /** Only changes to this space's record types (the strip). */
+  area?: Area | null;
 }
 
-export const NO_FILTERS: ViewFilters = { ops: new Set(), types: new Set(), actors: new Set(), who: "all", scenario: null, q: "", hideSims: false };
+export const NO_FILTERS: ViewFilters = { ops: new Set(), types: new Set(), actors: new Set(), who: "all", scenario: null, q: "", hideSims: false, area: null };
 
 export const isFiltered = (f: ViewFilters) =>
-  f.ops.size > 0 || f.types.size > 0 || f.actors.size > 0 || f.who !== "all" || f.scenario !== null || f.q.trim() !== "" || f.hideSims;
+  f.ops.size > 0 || f.types.size > 0 || f.actors.size > 0 || f.who !== "all" || f.scenario !== null || f.q.trim() !== "" || f.hideSims || !!f.area;
 
 /** A sim's work: a sim actor (by kind or by name, "heartbeat-dodo-sim-3"), anything a scenario wrote, or test data. */
 export const isSim = (e: ChangeEvent) => e.actor.kind === "sim" || !!e.scenario || whoOf(e).kind === "sim" || isTestData(e);
@@ -296,6 +299,7 @@ function matchesWho(e: ChangeEvent, who: Who): boolean {
 export function matches(e: ChangeEvent, f: ViewFilters): boolean {
   if (f.ops.size && !f.ops.has(e.op)) return false;
   if (f.types.size && !f.types.has(e.entity_type)) return false;
+  if (f.area && areaOf(e) !== f.area) return false;
   if (f.actors.size && !f.actors.has(e.actor.kind)) return false;
   if (!matchesWho(e, f.who)) return false;
   if (f.hideSims && isSim(e)) return false;
@@ -400,22 +404,92 @@ export function groupEvents(events: readonly ChangeEvent[], windowMs = BURST_MS)
   return groups;
 }
 
+// ---------- runs: a machine repeating itself ----------
+
+/** A run: one non-person actor doing the same action again and again (a sim moving 36 kits), folded into one row. */
+export interface Run {
+  /** Stable while the run grows: its oldest change's seq. */
+  key: string;
+  /** Newest first. */
+  groups: Group[];
+  /** Every change in the run. */
+  size: number;
+}
+
+export type Item = Group | Run;
+export const isRun = (i: Item): i is Run => "groups" in i;
+/** The change an item's row shows. */
+export const headOf = (i: Item): ChangeEvent => (isRun(i) ? i.groups[0].events[0] : i.events[0]);
+
+/** At least this many groups make a run; a gap longer than RUN_GAP_MS (or a new day) starts another. */
+export const RUN_MIN = 3;
+export const RUN_GAP_MS = 15 * 60_000;
+
+/** Where a group's chain continues from: its oldest change, or for check-ins (which span hours) its newest. */
+const edgeMs = (g: Group) => ms(g.routine ? g.events[0] : g.events[g.events.length - 1]);
+
+/**
+ * Folds repeats into runs of 3+ groups, placed where the newest was. A machine's (agent's, sim's) repeats of
+ * one action fold when within 15 min of each other, even with other rows between, or with nothing between
+ * them; check-ins of many machines by one actor fold together. A person's changes fold only when the very
+ * same sentence repeats with nothing between (an hourly "Opened an Intelligence summary"); their other
+ * changes stay on their own lines. Runs stay inside a day. Newest first.
+ */
+export function foldRuns(groups: readonly Group[], o: { gapMs?: number; min?: number } = {}): Item[] {
+  const gap = o.gapMs ?? RUN_GAP_MS;
+  const min = o.min ?? RUN_MIN;
+  const open = new Map<string, { gs: Group[]; edge: number }>();
+  const of = new Map<Group, Group[]>();
+  let prev: Group[] | null = null;
+  for (const g of groups) {
+    const head = g.events[0];
+    const t = ms(head);
+    const human = isHuman(head);
+    const what = g.routine ? "routine" : human ? `said:${sentenceOf(head).text}` : head.action;
+    const k = `${actorKey(head)}|${what}|${dayNo(t)}`;
+    const c = open.get(k);
+    if (c && (prev === c.gs || (!human && c.edge - t <= gap))) {
+      c.gs.push(g);
+      c.edge = Math.min(c.edge, edgeMs(g));
+    } else open.set(k, { gs: [g], edge: edgeMs(g) });
+    prev = open.get(k)!.gs;
+    of.set(g, prev);
+  }
+  const out: Item[] = [];
+  const placed = new Set<Group[]>();
+  for (const g of groups) {
+    const gs = of.get(g);
+    if (!gs || gs.length < min) {
+      out.push(g);
+      continue;
+    }
+    if (placed.has(gs)) continue;
+    placed.add(gs);
+    let low = Infinity;
+    let size = 0;
+    for (const x of gs) {
+      size += x.events.length;
+      for (const e of x.events) low = Math.min(low, e.seq);
+    }
+    out.push({ key: `r${low}`, groups: gs, size });
+  }
+  return out;
+}
+
 // ---------- flat rows for the virtual list ----------
 
 export type FlatRow =
-  | { kind: "event"; key: string; group: Group; ev: ChangeEvent; expanded: boolean }
-  | { kind: "child"; key: string; group: Group; ev: ChangeEvent; index: number; last: boolean }
+  | { kind: "day"; key: string; label: string; count: number; open: boolean }
+  | { kind: "run"; key: string; run: Run; ev: ChangeEvent; expanded: boolean }
+  | { kind: "event"; key: string; group: Group; ev: ChangeEvent; expanded: boolean; depth: number; parent: string | null }
+  | { kind: "child"; key: string; group: Group; ev: ChangeEvent; index: number; last: boolean; depth: number; parent: string }
   | { kind: "gap"; key: string; missing: number | null; seq: number }
-  | { kind: "sep"; key: string; label: string }
   | { kind: "more"; key: string };
 
 export type RowHeights = Record<FlatRow["kind"], number>;
 
-/** Wide rows: sentence + context line. */
-export const ROW_H: RowHeights = { event: 60, child: 40, gap: 34, sep: 30, more: 64 };
-/** Narrow feeds (< NARROW_PX): the sentence may wrap to two lines, then who · when. */
-export const ROW_H_NARROW: RowHeights = { event: 84, child: 56, gap: 46, sep: 30, more: 84 };
-export const NARROW_PX = 700;
+/** Every row is one line. */
+export const ROW_H: RowHeights = { day: 40, run: 36, event: 36, child: 32, gap: 34, more: 52 };
 
 export interface Flat {
   rows: FlatRow[];
@@ -425,56 +499,92 @@ export interface Flat {
 
 export interface FlatOpts {
   gaps?: ReadonlyMap<number, number>;
-  /** Hour separators, worded against this clock ("18:00", "Yesterday 18:00"). */
+  /** Day sections, worded against this clock ("Today", "Yesterday", "Oct 14"). Without it, no day rows. */
   now?: number;
+  /** Days the person opened (true) or closed (false); the rest follow `allDays`. */
+  days?: ReadonlyMap<string, boolean>;
+  /** Every day opens by default (a filtered view), not only the newest. */
+  allDays?: boolean;
   /** A last row: load older / the start of what's held. */
   more?: boolean;
   heights?: RowHeights;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
 const dayNo = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() * 60_000) / 86_400_000);
+export const dayKey = (t: number) => `d${dayNo(t)}`;
 
-/** "18:00" today, "Yesterday 18:00", else "Oct 14 · 18:00". */
-export function hourLabel(t: number, now: number): string {
-  const d = new Date(t);
-  const hh = `${pad(d.getHours())}:00`;
+/** "Today", "Yesterday", else "Oct 14" (with the year when it isn't this one). */
+export function dayLabel(t: number, now: number): string {
   const days = dayNo(now) - dayNo(t);
-  if (days <= 0) return hh;
-  if (days === 1) return `Yesterday ${hh}`;
-  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${hh}`;
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  const d = new Date(t);
+  const year = d.getFullYear() !== new Date(now).getFullYear();
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) });
 }
 
-const hourOf = (t: number) => Math.floor(t / 3_600_000);
+const sizeOf = (i: Item) => (isRun(i) ? i.size : i.events.length);
 
-function groupRows(rows: FlatRow[], g: Group, open: boolean) {
-  rows.push({ kind: "event", key: g.key, group: g, ev: g.events[0], expanded: open });
+function groupRows(rows: FlatRow[], g: Group, expanded: ReadonlySet<string>, depth: number, parent: string | null) {
+  const open = g.events.length > 1 && expanded.has(g.key);
+  rows.push({ kind: "event", key: g.key, group: g, ev: g.events[0], expanded: open, depth, parent });
   if (!open) return;
   for (let i = 1; i < g.events.length; i++)
-    rows.push({ kind: "child", key: `${g.key}:${g.events[i].seq}`, group: g, ev: g.events[i], index: i, last: i === g.events.length - 1 });
+    rows.push({ kind: "child", key: `${g.key}:${g.events[i].seq}`, group: g, ev: g.events[i], index: i, last: i === g.events.length - 1, depth: depth + 1, parent: g.key });
 }
 
-/** Groups to rows: hour separators, each group's head, its other events when expanded, gap rows, and the load-older row. */
-export function flatten(groups: readonly Group[], expanded: ReadonlySet<string>, o: FlatOpts | ReadonlyMap<number, number> = {}): Flat {
+function itemRows(rows: FlatRow[], it: Item, expanded: ReadonlySet<string>) {
+  if (!isRun(it)) return groupRows(rows, it, expanded, 0, null);
+  const open = expanded.has(it.key);
+  rows.push({ kind: "run", key: it.key, run: it, ev: headOf(it), expanded: open });
+  if (open) for (const g of it.groups) groupRows(rows, g, expanded, 1, it.key);
+}
+
+function gapRow(it: Item, gaps: ReadonlyMap<number, number>): FlatRow | null {
+  const events = isRun(it) ? it.groups.flatMap((g) => g.events) : it.events;
+  const at = events.find((e) => gaps.has(e.seq));
+  return at ? { kind: "gap", key: `gap${at.seq}`, missing: gaps.get(at.seq) ?? null, seq: at.seq } : null;
+}
+
+/** Items in day sections (an item joins the day of its newest change; days only move back in time). */
+function byDay(items: readonly Item[]): { day: number; t: number; items: Item[]; count: number }[] {
+  const out: { day: number; t: number; items: Item[]; count: number }[] = [];
+  for (const it of items) {
+    const t = ms(headOf(it));
+    const d = dayNo(t);
+    const cur = out[out.length - 1];
+    if (cur && d >= cur.day) {
+      cur.items.push(it);
+      cur.count += sizeOf(it);
+    } else out.push({ day: d, t, items: [it], count: sizeOf(it) });
+  }
+  return out;
+}
+
+/** Items to rows: day headers (the newest day open), each item's row, its parts when expanded, gap rows, and the load-older row. */
+export function flatten(items: readonly Item[], expanded: ReadonlySet<string>, o: FlatOpts | ReadonlyMap<number, number> = {}): Flat {
   const opts: FlatOpts = o instanceof Map ? { gaps: o } : (o as FlatOpts);
   const gaps = opts.gaps ?? new Map<number, number>();
   const h = opts.heights ?? ROW_H;
   const rows: FlatRow[] = [];
-  let hour: number | null = null;
-  for (let gi = 0; gi < groups.length; gi++) {
-    const g = groups[gi];
-    if (gaps.size && gi > 0) {
-      const at = g.events.find((e) => gaps.has(e.seq));
-      if (at) rows.push({ kind: "gap", key: `gap${at.seq}`, missing: gaps.get(at.seq) ?? null, seq: at.seq });
+  let first = true;
+  const emit = (list: readonly Item[]) => {
+    for (const it of list) {
+      const gap = gaps.size && !first ? gapRow(it, gaps) : null;
+      if (gap) rows.push(gap);
+      first = false;
+      itemRows(rows, it, expanded);
     }
-    if (opts.now !== undefined) {
-      const t = ms(g.events[0]);
-      const hr = hourOf(t);
-      if (hr !== hour && (hour === null || hr < hour)) rows.push({ kind: "sep", key: `sep${hr}`, label: hourLabel(t, opts.now) });
-      if (hour === null || hr < hour) hour = hr;
-    }
-    groupRows(rows, g, g.events.length > 1 && expanded.has(g.key));
-  }
+  };
+  if (opts.now === undefined) emit(items);
+  else
+    byDay(items).forEach((sec, i) => {
+      const key = `d${sec.day}`;
+      const open = opts.days?.get(key) ?? (i === 0 || !!opts.allDays);
+      rows.push({ kind: "day", key, label: dayLabel(sec.t, opts.now!), count: sec.count, open });
+      if (open) emit(sec.items);
+      else first = false;
+    });
   if (opts.more) rows.push({ kind: "more", key: "more" });
   const offsets = new Array<number>(rows.length + 1);
   offsets[0] = 0;
@@ -504,26 +614,7 @@ export function visibleRange(offsets: readonly number[], top: number, height: nu
   return [first, last];
 }
 
-// ---------- rate (events per minute) ----------
-
-export const RATE_MINUTES = 30;
-
-/** Changes per minute for the last `minutes` minutes (oldest first) and the last 60 s. */
-export function rateOf(events: readonly ChangeEvent[], now: number, minutes = RATE_MINUTES): { buckets: number[]; perMin: number } {
-  const buckets = new Array<number>(minutes).fill(0);
-  const start = now - minutes * 60_000;
-  let perMin = 0;
-  for (const e of events) {
-    const t = Math.min(now, ms(e)); // a server clock a little ahead still counts as now
-    if (t < start) continue; // seq order is commit order; `at` can be back-dated
-    const i = Math.min(minutes - 1, Math.floor((t - start) / 60_000));
-    if (i >= 0) buckets[i]++;
-    if (now - t <= 60_000) perMin++;
-  }
-  return { buckets, perMin };
-}
-
-// ---------- is anything happening? (the header's sentence) ----------
+// ---------- is anything happening? (the live badge's tip) ----------
 
 export interface Pulse {
   /** When the newest change happened (ms), or null. */
@@ -566,6 +657,8 @@ export function pulseText(p: Pulse, now: number): string {
   return `${head} · ${p.recent.toLocaleString("en-US")} in the last 5 min${p.mostly ? `, mostly ${p.mostly}` : ""}`;
 }
 
+// ---------- time ----------
+
 /** "just now", "12 s ago", "4 min ago", "3 h ago", "2 days ago". */
 export function agoWords(d: number): string {
   const s = Math.max(0, Math.round(d / 1000));
@@ -577,7 +670,14 @@ export function agoWords(d: number): string {
   return `${days} ${days === 1 ? "day" : "days"} ago`;
 }
 
-// ---------- time ----------
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** A row's time: "4 min ago" within the hour, else the clock ("14:32"); the day is its section's header. */
+export function rowTime(t: number, now: number): string {
+  if (now - t < 3_600_000) return agoWords(now - t);
+  const d = new Date(t);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 /** "now", "12s", "4m", "3h", "2d", then the date. */
 export function shortAgo(iso: string, now: number): string {
@@ -644,4 +744,18 @@ export function distinctText(e: ChangeEvent, shared: ReadonlySet<string>): strin
   const at = text.indexOf(u.short);
   if (at < 0 || text.startsWith(" ·", at + u.short.length)) return text;
   return `${text.slice(0, at + u.short.length)} · ${u.series}${text.slice(at + u.short.length)}`;
+}
+
+// ---------- finding a row ----------
+
+/** Where a row key (a group "g12" or one of its changes "g12:9") sits: its run (if folded) and its day. */
+export function locate(items: readonly Item[], key: string): { run: string | null; group: string; day: string } | null {
+  const g = key.split(":")[0];
+  for (const it of items) {
+    if (isRun(it)) {
+      if (it.key === key) return { run: null, group: key, day: dayKey(ms(headOf(it))) };
+      if (it.groups.some((x) => x.key === g)) return { run: it.key, group: g, day: dayKey(ms(headOf(it))) };
+    } else if (it.key === g) return { run: null, group: g, day: dayKey(ms(headOf(it))) };
+  }
+  return null;
 }

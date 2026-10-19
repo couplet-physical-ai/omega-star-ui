@@ -1,5 +1,5 @@
 // Links to exactly what you're looking at: the builder, ⌘⇧C, the toast, the address bar, the handoff.
-// Importing this registers "Copy link to this view" (⌘K, Settings › Keyboard, the key itself).
+// Importing this registers "Copy link to this page" (⌘K, Settings › Keyboard, the key itself).
 
 import { registerCommand } from "../extensions";
 import { isMac } from "../session";
@@ -18,8 +18,8 @@ export { COPY_LINK_KEYS };
 
 registerCommand({
   id: "share.copy-view-link",
-  title: "Copy link to this view",
-  icon: "clipboard-list",
+  title: "Copy link to this page",
+  icon: "link",
   keys: COPY_LINK_KEYS,
   match: (e) => isCopyLinkKey(e, isMac),
   run: (ctx) => {
@@ -28,7 +28,7 @@ registerCommand({
   },
 });
 
-// Settings › Links as commands, so ⌘K and agents (omega_command_run) can set it too (R4a-30).
+// Settings › About › This browser's link choice as commands, so ⌘K and agents (omega_command_run) can set it too (R4a-30).
 const OPEN_IN: [string, LinkPref, string][] = [
   ["auto", null, "Open Omega Star links automatically"],
   ["app", "app", "Open Omega Star links in the desktop app"],

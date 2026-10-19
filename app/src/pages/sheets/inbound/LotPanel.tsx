@@ -1,16 +1,19 @@
-// The selected lot: what it is and where it is now in one sentence, Receive / Release for use / Put
-// on hold (each says what it will do; optimistic, resumable), its story as one timeline, InvenTree
-// beside it, and the codes under More details. Contradictions (used but still on hand) are flagged.
+// The selected lot, drawn like its record page: name + stage (lot code on hover), one Now line (what
+// it's for, how many, when), Receive / Release for use / Put on hold (each says what it will do;
+// optimistic, resumable), then sections: where it is, what happened, InvenTree beside it, and the
+// codes under Details. Contradictions (used but still on hand) are flagged on one line.
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, ExternalLink, X } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useIndex, useQuery, useRow, useTable, uuidv7, type Lot, type Page, type StockLevel } from "../../../omega/data";
 import type { PageRef } from "../../../omega/types";
-import { cellTime, Code, count, EntityTitle, Facts, quantity, scenarioName, scenarioOf, Status, When, Who, type Fact } from "../../../ui/human";
+import { cellTime, Code, Facts, quantity, scenarioName, scenarioOf, Status, When, Who, type Fact } from "../../../ui/human";
+import { Row, Section, Sim, StatusBadge } from "../../../ui/flow";
 import { entityPage } from "../live/format";
 import { ActorWho } from "../live/labels";
 import { PlacePicker } from "../live/PlacePicker";
-import { placeName, placeOptions, runOf } from "../live/places";
+import { placeName, placeOptions, runOf, runWords } from "../live/places";
+import { PanelHead, PanelNow, PanelTitle } from "../live/RecordPanel";
 import { step, useSteps } from "../live/steps";
 import { WriteError } from "../inventory/InventoryDetail";
 import { InvenTreeSide, PartInvenTree, useReceipt, type ReceiptDetail } from "./ReceiptSection";
@@ -50,9 +53,11 @@ interface Props {
   onNext?(): void;
   /** Below ~900 px the panel is a full sheet with a Back button. */
   sheet?: boolean;
+  /** The page mixes real and simulated lots: a simulated one says so (otherwise the page's header does). */
+  mixedSim?: boolean;
 }
 
-export function LotPanel({ lot, action, setAction, open, onClose, canWrite = true, onNext, sheet }: Props) {
+export function LotPanel({ lot, action, setAction, open, onClose, canWrite = true, onNext, sheet, mixedSim }: Props) {
   const part = useRow("parts", lot.part_id);
   const words = lotWords(lot, part ?? undefined);
   const { receipt, loading } = useReceipt(lot);
@@ -60,36 +65,33 @@ export function LotPanel({ lot, action, setAction, open, onClose, canWrite = tru
   const levels = useIndex("stock_levels", byLot).get(lot.id) ?? [];
   const [done, setDone] = useState<string | null>(null);
   return (
-    <aside className={"lt-panel ord-panel" + (sheet ? " lt-sheet" : "")} aria-label={`Lot ${lot.lot_code}`}>
-      <div className="lt-panel-head">
-        {sheet && (
-          <button type="button" className="btn ghost" onClick={onClose}>
-            <ArrowLeft aria-hidden /> Back
-          </button>
-        )}
-        <span className="spacer" />
-        <button type="button" className="btn ghost" title="Open the lot's own page (a lot is a batch of one part that arrived together)" onClick={() => open(entityPage("lot", lot.id))}>
-          Open lot <ExternalLink aria-hidden />
-        </button>
-        {!sheet && (
-          <button type="button" className="btn icon ghost" aria-label="Close panel" onClick={onClose}>
-            <X aria-hidden />
-          </button>
-        )}
-      </div>
-      <EntityTitle level={2} kind="lot" title={words.name} code={lot.lot_code} codeTruncate="middle" status={{ value: lot.status }} sim={words.sim} scenario={scenarioOf(lot) ?? scenarioOf(part)} className="ord-title">
+    <aside className={"lt-panel ord-panel rp" + (sheet ? " lt-sheet" : "")} aria-label={`Lot ${lot.lot_code}`}>
+      <PanelHead sheet={sheet} onClose={onClose} openLabel="Open lot" openTip="The lot's own page (a lot is a batch of one part that arrived together)" onOpen={() => open(entityPage("lot", lot.id))} />
+      <PanelTitle
+        title={words.name}
+        hint={lot.lot_code}
+        badges={
+          <>
+            <StatusBadge entity="lot" value={lot.status} />
+            {mixedSim && words.sim && <Sim compact />}
+          </>
+        }
+      />
+      <PanelNow>
         <Summary lot={lot} unit={words.unit} sim={words.sim} receipt={receipt} open={open} />
-      </EntityTitle>
+      </PanelNow>
       <UsedButOnHand lot={lot} levels={levels} />
-      <WhereNow lot={lot} levels={levels} receipt={receipt} />
       {done && !action ? (
         <DoneNote text={done} onNext={onNext} />
       ) : (
         <Actions lot={lot} name={words.name} action={action} setAction={setAction} canWrite={canWrite} onSaved={setDone} />
       )}
+      <WhereNow lot={lot} levels={levels} receipt={receipt} />
       <WhatHappened steps={lotSteps(receipt, audit.items)} loading={loading || audit.loading} error={!!audit.error && !audit.items.length} sim={words.sim} open={open} />
       {receipt ? <InvenTreeSide it={receipt.inventree} lotCode={lot.lot_code} /> : lot.status === "expected" && part ? <PartInvenTree part={{ partId: part.id, partNumber: part.part_number }} /> : null}
-      <Facts facts={lotFacts(lot, part?.part_number ?? null, receipt, simNotes(audit.items))} max={0} moreLabel="More details" className="ord-facts" />
+      <Section title="Details" level={3} defaultOpen={false} persistKey="procurement.inbound.lot.details">
+        <Facts facts={lotFacts(lot, part?.part_number ?? null, receipt, simNotes(audit.items))} max={20} fill className="ord-facts" />
+      </Section>
     </aside>
   );
 }
@@ -101,39 +103,38 @@ function Summary({ lot, unit, sim, receipt, open }: { lot: Lot; unit: string; si
   const into = receipt?.consumed_into ?? [];
   const last = into[into.length - 1];
   const lead = unit ? `For ${unit} · ` : "";
-  if (lot.status === "expected") return <p className="ord-lede">{`${lead}${quantity(qtyOf(lot))} expected`}</p>;
+  if (lot.status === "expected") return <>{`${lead}${quantity(qtyOf(lot))} expected`}</>;
   // A lot packed for P3 #0001 and built into P3 #0001 says the unit once.
   const same = !!last && unitLabel(last.serial_no) === unit;
   if (lot.status === "consumed" && last)
     return (
-      <p className="ord-lede">
+      <>
         {same ? "Built into" : `${lead}used in`}{" "}
         <button type="button" className="lt-link" onClick={() => open(entityPage("serial", last.serial_id))}>
           {unitLabel(last.serial_no)}
         </button>{" "}
-        <When ts={last.occurred_at} sim={sim} />
-      </p>
+        <When ts={last.occurred_at} sim={sim} prefix="·" />
+      </>
     );
   return (
-    <p className="ord-lede">
+    <>
       {lead}
-      {quantity(qtyOf(lot))} received {lot.received_at ? <When ts={lot.received_at} sim={sim} /> : null}
-    </p>
+      {quantity(qtyOf(lot))} {lot.received_at ? <When ts={lot.received_at} sim={sim} prefix="received" /> : "received"}
+    </>
   );
 }
 
+/** One line: "Marked used in a build, but 1 is still recorded at Test lab." (what to do on hover). */
 function UsedButOnHand({ lot, levels }: { lot: Lot; levels: StockLevel[] }) {
   const held = levels.filter((l) => Number(l.qty) > 0);
   const loc = useRow("locations", held[0]?.location_id ?? null);
   if (lot.status !== "consumed" || !held.length) return null;
   const n = held.reduce((s, l) => s + Number(l.qty), 0);
   return (
-    <div className="inv-callout" role="note">
+    <p className="rp-warn" role="note" title="Count it there and save the count on Inventory.">
       <AlertTriangle aria-hidden />
-      <div>
-        <b>Marked used in a build, but {quantity(n)} is still recorded at {placeName(loc, held[0].location_id)}.</b> Check the count.
-      </div>
-    </div>
+      Marked used in a build, but {quantity(n)} is still recorded at {placeName(loc, held[0].location_id)}.
+    </p>
   );
 }
 
@@ -142,22 +143,23 @@ function WhereNow({ lot, levels, receipt }: { lot: Lot; levels: StockLevel[]; re
   // The live stock wins; the receipt's own on-hand covers stock the mirror hasn't loaded.
   const fromReceipt = held.length ? [] : (receipt?.on_hand ?? []).filter((o) => o.qty !== 0);
   if (lot.status === "expected" && !held.length) return null;
-  if (!held.length && !fromReceipt.length) return lot.status === "consumed" || lot.status === "scrapped" ? null : <p className="lt-none">Not on hand anywhere.</p>;
+  const n = held.length + fromReceipt.length;
+  if (!n && (lot.status === "consumed" || lot.status === "scrapped")) return null;
   return (
-    <section className="lt-sec">
-      <span className="eyebrow">Where it is now</span>
-      <ul className="lt-list">
-        {held.map((l) => (
-          <LevelItem key={l.id} l={l} fallback={receipt?.on_hand.find((o) => o.location.id === l.location_id)?.location} />
-        ))}
-        {fromReceipt.map((o) => (
-          <li key={o.location.id} title={o.location.code}>
-            <span className="grow">{placeName(o.location, o.location.id)}</span>
-            <span className="num">{quantity(o.qty)}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Section title="Where it is" count={n || null} level={3} persistKey="procurement.inbound.lot.where">
+      {!n ? (
+        <p className="rp-text">Not on hand anywhere</p>
+      ) : (
+        <div className="f-plainrows">
+          {held.map((l) => (
+            <LevelItem key={l.id} l={l} fallback={receipt?.on_hand.find((o) => o.location.id === l.location_id)?.location} />
+          ))}
+          {fromReceipt.map((o) => (
+            <Row key={o.location.id} title={placeName(o.location, o.location.id)} hint={o.location.code} fact={<span className="num">{quantity(o.qty)}</span>} />
+          ))}
+        </div>
+      )}
+    </Section>
   );
 }
 
@@ -165,11 +167,11 @@ function LevelItem({ l, fallback }: { l: StockLevel; fallback?: { code: string; 
   const loc = useRow("locations", l.location_id);
   const q = Number(l.qty);
   return (
-    <li title={loc?.code ?? fallback?.code}>
-      <span className="grow">{placeName(loc ?? fallback ?? null, l.location_id)}</span>
-      {q < 0 && <span className="pill h-status warn">Check count</span>}
-      <span className={"num" + (q < 0 ? " inv-neg" : "")}>{quantity(q)}</span>
-    </li>
+    <Row
+      title={placeName(loc ?? fallback ?? null, l.location_id)}
+      hint={loc?.code ?? fallback?.code}
+      fact={q < 0 ? <span className="rp-place-neg">{quantity(-q)} short · check count</span> : <span className="num">{quantity(q)}</span>}
+    />
   );
 }
 
@@ -317,19 +319,10 @@ function WhatHappened({ steps, loading, error, sim, open }: { steps: Step[]; loa
   const [all, setAll] = useState(false);
   const shown = all ? steps : steps.slice(-SHOWN);
   return (
-    <section className="lt-sec">
-      <div className="lt-sec-head">
-        <span className="eyebrow">What happened</span>
-        <span className="spacer" />
-        {loading && <span className="muted">Loading…</span>}
-      </div>
-      {error && !steps.length && <p className="lt-none">Couldn't load its history.</p>}
-      {!loading && !error && !steps.length && <p className="lt-none">Nothing recorded yet.</p>}
-      {steps.length > SHOWN && (
-        <button type="button" className="lt-link ord-more" onClick={() => setAll(!all)}>
-          {all ? "Show fewer" : `Show all ${count(steps.length, "step")}`}
-        </button>
-      )}
+    <Section title="What happened" count={steps.length || null} level={3} persistKey="procurement.inbound.lot.history">
+      {error && !steps.length && <p className="rp-text">Couldn't load its history</p>}
+      {loading && !steps.length && <p className="rp-text">—</p>}
+      {!loading && !error && !steps.length && <p className="rp-text">Nothing recorded yet</p>}
       {shown.length > 0 && (
         <ol className="ord-history">
           {shown.map((s) => (
@@ -337,7 +330,12 @@ function WhatHappened({ steps, loading, error, sim, open }: { steps: Step[]; loa
           ))}
         </ol>
       )}
-    </section>
+      {steps.length > SHOWN && (
+        <button type="button" className="btn ghost ord-more" onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${steps.length}`}
+        </button>
+      )}
+    </Section>
   );
 }
 
@@ -375,18 +373,18 @@ function lotFacts(lot: Lot, partNumber: string | null, r: ReceiptDetail | null, 
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const sc = scenarioOf(lot);
   return [
-    { label: "Lot code", value: <Code value={lot.lot_code} truncate="middle" />, tier: "details" },
-    { label: "Part number", value: partNumber ? <Code value={partNumber} /> : null, tier: "details" },
-    { label: "RFID tag", value: r?.rfid_epc || str(a.rfid_epc) ? <Code value={(r?.rfid_epc || str(a.rfid_epc))!} /> : null, tier: "details" },
-    { label: "Supplier", value: lot.supplier, tier: "details" },
-    { label: "Supplier's lot", value: lot.supplier_lot, tier: "details" },
-    { label: "NetSuite PO", value: lot.netsuite_po_ref, tier: "details" },
-    { label: "Pallet", value: str(a.pallet), tier: "details" },
-    { label: "Received by", value: deviceName(str(a.received_by)), tier: "details" },
-    { label: "Simulation", value: sc ? scenarioName(sc) : null, tier: "details" },
-    { label: "Simulation run", value: runOf(lot.lot_code) || null, tier: "details" },
-    { label: "Simulation notes", value: notes.length ? notes.join(" · ") : null, tier: "details", wide: true },
-    { label: "Recorded", value: cellTime(lot.created_at), tier: "details" },
-    { label: "ID", value: lot.id, tier: "details" },
+    { label: "Lot code", value: <Code value={lot.lot_code} truncate="middle" />, tier: "secondary" },
+    { label: "Part number", value: partNumber ? <Code value={partNumber} /> : null, tier: "secondary" },
+    { label: "RFID tag", value: r?.rfid_epc || str(a.rfid_epc) ? <Code value={(r?.rfid_epc || str(a.rfid_epc))!} /> : null, tier: "secondary" },
+    { label: "Supplier", value: lot.supplier, tier: "secondary" },
+    { label: "Supplier's lot", value: lot.supplier_lot, tier: "secondary" },
+    { label: "NetSuite PO", value: lot.netsuite_po_ref, tier: "secondary" },
+    { label: "Pallet", value: str(a.pallet), tier: "secondary" },
+    { label: "Received by", value: deviceName(str(a.received_by)), tier: "secondary" },
+    { label: "Simulation", value: sc ? scenarioName(sc) : null, tier: "secondary" },
+    { label: "Simulation run", value: runOf(lot.lot_code) ? `${runWords(runOf(lot.lot_code))} (${runOf(lot.lot_code)})` : null, tier: "secondary" },
+    { label: "Simulation notes", value: notes.length ? notes.join(" · ") : null, tier: "secondary", wide: true },
+    { label: "Recorded", value: cellTime(lot.created_at), tier: "secondary" },
+    { label: "ID", value: lot.id, tier: "secondary" },
   ];
 }

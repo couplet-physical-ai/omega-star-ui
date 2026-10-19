@@ -138,8 +138,8 @@ describe("the site switcher", () => {
       ["m", { recorded: 0, pulled: 0, designed: 0, kitM: 140121.5 }],
     ]);
     expect(defaultSite(sites, facts, siteName)?.id).toBe("m");
-    expect(factsLine({ recorded: 0, pulled: 0, designed: 80, kitM: 140121.5 })).toBe("80 runs · 0 pulled · 140 km kit");
+    expect(factsLine({ recorded: 0, pulled: 0, designed: 80, kitM: 140121.5 })).toBe("80 cables · 0 pulled · 140 km kit");
     expect(factsLine({ recorded: 0, pulled: 0, designed: 0, kitM: null })).toBe("No wiring yet");
-    expect(factsLine({ recorded: 18, pulled: 8, designed: 0, kitM: null })).toBe("18 runs · 8 pulled");
+    expect(factsLine({ recorded: 18, pulled: 8, designed: 0, kitM: null })).toBe("18 cables · 8 pulled");
   });
 });

@@ -411,8 +411,9 @@ export function factsLine(f: SiteFacts | undefined): string {
   if (!f) return "";
   const n = Math.max(f.recorded, f.designed);
   const kit = f.kitM ? `${metres(f.kitM)} kit` : "";
-  if (!n) return kit ? `No runs · ${kit}` : "No wiring yet";
-  return [`${n.toLocaleString("en-US")} run${n === 1 ? "" : "s"}`, `${f.pulled} pulled`, kit].filter(Boolean).join(" · ");
+  // "cables", not "runs": the site picker reads it, and that is the word the page leads with.
+  if (!n) return kit ? `No cables yet · ${kit}` : "No wiring yet";
+  return [`${n.toLocaleString("en-US")} cable${n === 1 ? "" : "s"}`, `${f.pulled} pulled`, kit].filter(Boolean).join(" · ");
 }
 
 /** The site the page opens on without a `site` param: most runs, then most kit, then the first by name. */

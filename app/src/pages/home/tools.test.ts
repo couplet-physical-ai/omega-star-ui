@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearQueries, mirror, setDataBackend, SIGNED_OUT, type Person, type SpaceGoal } from "../../omega/data";
@@ -66,6 +66,7 @@ function signedIn(goals: SpaceGoal[]) {
 beforeEach(() => {
   mirror.dispose();
   clearQueries();
+  localStorage.clear();
 });
 afterEach(() => {
   cleanup();
@@ -149,10 +150,12 @@ describe("goals tools", () => {
     expect(fake.calls.filter((c) => c.method !== "GET")).toEqual([]);
   });
 
-  it("an open Overview shows an agent's goal at once", async () => {
+  it("an open Dashboard shows an agent's goal at once", async () => {
     signedIn([goal("g1", "deployment", "Vehicle logistics", 1)]);
     const sp = { ...space("deployment", "Deployment"), lifecycle: "03" };
     render(createElement(SpaceHome, { tab: tab("t-home"), space: sp, setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true }));
+    // Goals live in the Dashboard's Plan section.
+    fireEvent.click(await screen.findByRole("button", { name: /^Plan/ }));
     await screen.findByText("Vehicle logistics");
     await act(() => tool("goals_add").run({ text: "From the agent" }, fakeCtx()));
     expect(await screen.findByText("From the agent")).toBeTruthy();

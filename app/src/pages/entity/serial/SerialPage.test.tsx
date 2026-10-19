@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 describe("serial record", () => {
-  it("titles the unit in words with its code in the eyebrow, and reads its build tree by name", async () => {
+  it("titles the unit in words with its code on hover, and reads its build tree (Inside) by name", async () => {
     boot();
     answers[`/serials/${SERIAL}`] = unit(SERIAL, "P3-000001");
     answers[`/serials/${SERIAL}/trace`] = {
@@ -77,11 +77,16 @@ describe("serial record", () => {
     render(<EntityPage {...p} />);
     const h1 = await screen.findByRole("heading", { level: 1 });
     expect(h1.textContent).toBe("P3 #000001");
-    expect(h1.closest(".ent-head")?.textContent).toContain("P3-000001");
-    // (The kit's Section names its region only when given an id; find it by its heading.)
-    const tree = (await screen.findByRole("heading", { name: /^What's in it/ })).closest("section")!;
-    await within(tree).findByText("Harness sub-assembly");
-    within(tree).getByRole("button", { name: /P3H-000101/ });
+    // No eyebrow: the code is the title's tooltip (and in Details), not a line of its own.
+    expect(h1.querySelector("[title]")?.getAttribute("title")).toBe("P3-000001");
+    expect(h1.closest(".ent-head")?.textContent).not.toContain("P3-000001");
+    // Inside starts collapsed; opening it shows the parts by name, their codes on hover.
+    const toggle = await screen.findByRole("button", { name: /^Inside/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    const tree = screen.getByRole("region", { name: "Inside" });
+    const part = await within(tree).findByRole("button", { name: /Harness sub-assembly/ });
+    expect(part.getAttribute("title")).toContain("P3H-000101");
     // The facts carry no labor or JSON blobs.
     expect(document.body.textContent).not.toMatch(/\[object Object\]|"time_on_task_s"/);
   });
@@ -108,9 +113,13 @@ describe("serial record", () => {
     const { container } = render(<EntityPage {...p} />);
 
     await screen.findByRole("heading", { level: 1 });
-    await waitFor(() => expect(container.querySelector(".ent-head .h-eyebrow")?.textContent).toContain("Operating"));
+    await waitFor(() => expect(container.querySelector('.ent-head [data-present="status"]')?.textContent).toContain("Operating"));
     // EMS-ONLINE passed and the link is active: only then is there a live view to open.
     screen.getByRole("button", { name: /Open live view/ });
+    // The Now line: where it runs, and the Online badge the header's status doesn't say.
+    const now = container.querySelector(".ent-now")!;
+    expect(now.textContent).toContain("Running at Alpine");
+    expect(now.textContent).toContain("Online");
 
     // One rail, six plain stages; commission comes from the run; operate is where it stands.
     const rail = screen.getByRole("region", { name: "Lifecycle" });
@@ -119,13 +128,16 @@ describe("serial record", () => {
     within(rail).getByRole("button", { name: /^Install: done/ });
     expect(rail.querySelector('[data-state="failed"]')).toBeNull();
 
-    // Timeline: dated sentences, who did it, a day heading per day.
-    const tl = screen.getByRole("region", { name: "Timeline" });
+    // History (the timeline): collapsed; opened, dated sentences, who did it, a day heading per day.
+    fireEvent.click(screen.getByRole("button", { name: /^History/ }));
+    const tl = screen.getByRole("region", { name: "History" });
     await within(tl).findByText("Online in the site EMS");
     within(tl).getByText("QR label scanned on site");
     within(tl).getByText("Installed on site");
     within(tl).getAllByText("Ada Lovelace");
-    expect(within(tl).getAllByText("Deployment simulation").length).toBeGreaterThan(0);
+    // One line per row: the simulation that wrote a row sits in its hover, never on the line.
+    expect(within(tl).queryByText("Deployment simulation")).toBeNull();
+    expect([...tl.querySelectorAll(".ent-event-title")].some((e) => /Deployment simulation/.test(e.getAttribute("title") ?? ""))).toBe(true);
     expect(tl.querySelectorAll(".es-tl-day").length).toBe(3);
 
     // A stage asks the server for its kinds; the rail shows the same stage pressed; the URL keeps it.
@@ -140,7 +152,7 @@ describe("serial record", () => {
     await within(tl).findByText("Installed on site");
   });
 
-  it("opens at the top (an old #timeline link too); the rail's Timeline button scrolls; older events chain on the cursor", async () => {
+  it("opens at the top (an old #timeline link too); a picked stage scrolls to History and opens it; older events chain on the cursor", async () => {
     boot();
     answers[`/serials/${SERIAL}`] = unit(SERIAL, "P3-000001", "shipped");
     const ref = (kind: string, id: string, code: string) => ({ kind, id, code, title: code });
@@ -156,17 +168,21 @@ describe("serial record", () => {
     try {
       const p = props({ type: "serial", id: SERIAL, at: "timeline" });
       const { container } = render(<EntityPage {...p} />);
-      const tl = await screen.findByRole("region", { name: "Timeline" });
-      await within(tl).findByText("Shipped");
+      const tl = await screen.findByRole("region", { name: "History" });
+      expect(within(tl).queryByText("Shipped")).toBeNull();
       await new Promise((r) => setTimeout(r, 60));
       expect(scrollTo).not.toHaveBeenCalled();
       expect(scrollIntoView).not.toHaveBeenCalled();
       expect(p.setParams).not.toHaveBeenCalled();
 
+      // A stage on the stepper opens History filtered to it, and scrolls there.
       const rail = screen.getByRole("region", { name: "Lifecycle" });
-      fireEvent.click(within(rail).getByRole("button", { name: "Timeline" }));
+      fireEvent.click(await within(rail).findByRole("button", { name: /^Ship:/ }));
       await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
       expect(scrollTo.mock.contexts[0]).toBe(container.querySelector(".ent-page"));
+      expect(screen.getByRole("button", { name: /^History/ }).getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(await within(tl).findByRole("button", { name: /^All/ }));
+      await within(tl).findByText("Shipped");
 
       fireEvent.click(within(tl).getByRole("button", { name: "Load older events" }));
       await within(tl).findByText("Used LOT-2026-0917");
@@ -190,7 +206,10 @@ describe("serial record", () => {
     within(rail).getByRole("button", { name: /^Ship: done/ });
     expect(fake.calls.some((c) => c.path.endsWith("/history") && c.query?.kinds === MILESTONE_KINDS.join(","))).toBe(true);
 
-    const tl = screen.getByRole("region", { name: "Timeline" });
+    fireEvent.click(screen.getByRole("button", { name: /^History/ }));
+    const tl = screen.getByRole("region", { name: "History" });
+    // The newest 8 lines, then "Show all".
+    fireEvent.click(await within(tl).findByRole("button", { name: /^Show all \d+/ }));
     const fold = await within(tl).findByRole("button", { name: /^34 earlier commissioning runs \(soak test\)$/ });
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     expect(within(tl).getAllByText("Online in the site EMS")).toHaveLength(1);
@@ -213,9 +232,9 @@ describe("serial record", () => {
     answers[`/serials/${SERIAL}`] = unit(SERIAL, "P3-000001", "operating");
     const { container } = render(<EntityPage {...props({ type: "serial", id: SERIAL })} />);
     await screen.findByRole("heading", { level: 1 });
-    await waitFor(() => expect(container.querySelector(".ent-head .h-eyebrow")?.textContent).toContain("Operating"));
+    await waitFor(() => expect(container.querySelector('.ent-head [data-present="status"]')?.textContent).toContain("Operating"));
     expect(screen.queryByRole("button", { name: /Open live view/ })).toBeNull();
-    expect(container.querySelector(".ent-ems-on")).toBeNull();
+    expect(container.querySelector(".ent-now")?.textContent).not.toContain("Online");
   });
 
   it("a component serial tells its own short story: built, then fitted into its unit, no P3 rail or EMS", async () => {
@@ -229,7 +248,7 @@ describe("serial record", () => {
     expect(h1.textContent).toBe("Black box for P3 #0088");
     const story = await screen.findByRole("region", { name: "Lifecycle" });
     await within(story).findByRole("button", { name: /^Fitted into P3 #0088: done/ });
-    within(story).getByText("From here on it follows its unit");
+    within(story).getByText("Then follows its unit");
     expect(within(story).queryByRole("button", { name: /^Operate/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Open live view/ })).toBeNull();
     expect(story.getAttribute("data-kind")).toBe("component");
@@ -260,8 +279,10 @@ describe("a link to the timeline", () => {
     proto.scrollTo = scrollTo;
     try {
       render(<EntityPage {...props({ type: "serial", id: SERIAL, section: "timeline" })} />);
-      const tl = await screen.findByRole("region", { name: "Timeline" });
+      const tl = await screen.findByRole("region", { name: "History" });
       await waitFor(() => expect(tl.getAttribute("data-section")).toBe("timeline"));
+      // The link's section opens itself.
+      expect(screen.getByRole("button", { name: /^History/ }).getAttribute("aria-expanded")).toBe("true");
       await waitFor(() => expect(scrollTo).toHaveBeenCalled(), { timeout: 2000 });
       expect((scrollTo.mock.contexts[0] as HTMLElement).classList.contains("ent-page")).toBe(true);
     } finally {

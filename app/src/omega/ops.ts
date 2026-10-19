@@ -2,11 +2,17 @@
 // Rust versions in crates/omega-core; this copy backs the plain-browser fallback and the tests,
 // and is the reference the Rust side is checked against (tests/fixtures).
 
-import type { Bookmark, Catalog, CatalogBookmark, OpArgs, PageRef, Session, Space, Tab } from "./types";
+import type { Catalog, CatalogSpace, OpArgs, PageRef, Session, Space, Tab } from "./types";
 import pagesJson from "../../../catalog/pages.json";
 import { WEB_HIDDEN_KINDS } from "./platform";
 
 export const CLOSED_LIMIT = 25;
+
+/**
+ * How many record tabs (anything but a space's navigation tabs) a space keeps; opening one more
+ * closes the least recently seen (into the reopen list).
+ */
+export const RECORD_TAB_LIMIT = 8;
 
 export class OpError extends Error {}
 
@@ -76,9 +82,9 @@ function titleFor(catalog: Catalog, kind: string, params?: Record<string, string
   return catalog.pages.find((p) => p.kind === kind)?.title ?? fullTitle(kind) ?? kind;
 }
 
-function makeTab(catalog: Catalog, page: Tab["page"], parent: string | null, title?: string, bookmark?: string): Tab {
+function makeTab(catalog: Catalog, page: Tab["page"], parent: string | null, title?: string): Tab {
   const t = now();
-  const tab: Tab = {
+  return {
     id: newId("t"),
     page: { kind: page.kind, params: { ...(page.params ?? {}) } },
     title: title ?? titleFor(catalog, page.kind, page.params),
@@ -86,53 +92,22 @@ function makeTab(catalog: Catalog, page: Tab["page"], parent: string | null, tit
     createdAt: t,
     lastSeen: t,
   };
-  if (bookmark) tab.bookmark = bookmark;
-  return tab;
 }
 
-/** A catalog page or site as a PageRef: the page's default params under the entry's own. */
-function pageOf(catalog: Catalog, e: CatalogBookmark): PageRef {
-  const def = catalog.pages.find((p) => p.kind === e.kind);
-  const params = { ...(def?.params ?? {}), ...(e.params ?? {}) };
-  if (e.kind === "web" && e.icon && !params.icon) params.icon = e.icon;
-  return { kind: e.kind, params };
+/** A catalog page as a PageRef, with the page's default params. */
+const pageFor = (catalog: Catalog, kind: string): PageRef => ({ kind, params: { ...(catalog.pages.find((p) => p.kind === kind)?.params ?? {}) } });
+
+/** A catalog space with its Dashboard open. */
+function spaceFromCatalog(catalog: Catalog, cs: CatalogSpace, tabsById: Record<string, Tab>): Space {
+  const home = makeTab(catalog, pageFor(catalog, "space.home"), null);
+  tabsById[home.id] = home;
+  return { id: cs.id, name: cs.name, icon: cs.icon, color: cs.color, lifecycle: cs.lifecycle, pinned: [], tabs: [home.id], activeTab: home.id, split: null };
 }
 
-function bookmarkOf(catalog: Catalog, e: CatalogBookmark): Bookmark {
-  const page = pageOf(catalog, e);
-  const b: Bookmark = { id: newId("b"), title: e.title ?? titleFor(catalog, e.kind, page.params), page };
-  if (e.icon) b.icon = e.icon;
-  return b;
-}
-
-/** The tabs pinned in a catalog space: its pinned page kinds, then the sites pinned everywhere. */
-function pinnedOf(catalog: Catalog, kinds: string[], tabsById: Record<string, Tab>): string[] {
-  const entries: CatalogBookmark[] = [...kinds.map((kind) => ({ kind })), ...catalog.pinnedSites];
-  return entries.map((e) => {
-    const tab = makeTab(catalog, pageOf(catalog, e), null, e.title);
-    tabsById[tab.id] = tab;
-    return tab.id;
-  });
-}
-
-/** A fresh session from the catalog: one space per catalog space, its pinned pages open. */
+/** A fresh session from the catalog: one space per catalog space, each showing its Dashboard. */
 export function initialSession(catalog: Catalog): Session {
   const tabsById: Record<string, Tab> = {};
-  const spaces: Space[] = catalog.spaces.map((cs) => {
-    const pinned = pinnedOf(catalog, cs.pinned, tabsById);
-    return {
-      id: cs.id,
-      name: cs.name,
-      icon: cs.icon,
-      color: cs.color,
-      lifecycle: cs.lifecycle,
-      pinned,
-      tabs: [],
-      activeTab: pinned[0] ?? null,
-      split: null,
-      bookmarks: cs.bookmarks.map((e) => bookmarkOf(catalog, e)),
-    };
-  });
+  const spaces = catalog.spaces.map((cs) => spaceFromCatalog(catalog, cs, tabsById));
   return {
     version: 1,
     activeSpace: spaces[0]?.id ?? "",
@@ -144,22 +119,94 @@ export function initialSession(catalog: Catalog): Session {
   };
 }
 
-/** A bookmark's page without the icon hint, for "is this site already bookmarked". */
-const pageKey = (p: PageRef) => {
-  const { icon: _icon, ...rest } = p.params ?? {};
-  void _icon;
-  return JSON.stringify([p.kind, Object.entries(rest).sort()]);
+/** The space's fixed page kinds plus the global ones (Rust: Catalog::nav_kinds). */
+export function navKinds(catalog: Catalog, spaceId: string): string[] {
+  const own = catalog.spaces.find((s) => s.id === spaceId)?.nav ?? [];
+  return [...own, ...catalog.global].map((e) => e.kind);
+}
+
+/**
+ * Where a page kind lives in navigation, seen from `active`: the active space when its nav (or the
+ * global rows) lists the kind, else the first space whose nav does; null when no nav lists it (a
+ * record, a site). crates/omega-mcp's omega_open_page picks its default space the same way.
+ */
+export function navSpace(catalog: Catalog, active: string, kind: string): string | null {
+  if (navKinds(catalog, active).includes(kind)) return active;
+  return catalog.spaces.find((s) => s.nav.some((e) => e.kind === kind))?.id ?? null;
+}
+
+/**
+ * Where `page` opens as a nav page, seen from space `here` (navSpace); null when it opens as a
+ * record: a kind no nav lists, or a document param of its own (catalog `record`). Rust: Catalog::nav_home.
+ */
+export function navHome(catalog: Catalog, here: string, page: PageRef): string | null {
+  return isDoc(catalog, page) ? null : navSpace(catalog, here, page.kind);
+}
+
+/** A page that is a document of its own (catalog `record` params: an easel, a CAD file), so a record. Rust: Catalog::is_doc. */
+export const isDoc = (catalog: Catalog, page: PageRef) => !!catalog.pages.find((p) => p.kind === page.kind)?.record?.some((k) => !!page.params?.[k]);
+
+/**
+ * Which record a page shows, for "is it open already?": its kind plus the catalog's `key` params
+ * (os.entity: type and id), or every param when none of those is given. Empty values don't count.
+ */
+export function recordKey(catalog: Catalog, page: PageRef): string {
+  const key = catalog.pages.find((p) => p.kind === page.kind)?.key;
+  const ps = page.params ?? {};
+  const given = (ks: string[]) => ks.filter((k) => !!ps[k]).sort();
+  const named = given(key ?? []);
+  const names = named.length ? named : given(Object.keys(ps));
+  return JSON.stringify([page.kind, ...names.map((k) => [k, ps[k]])]);
+}
+
+/**
+ * A space's navigation tabs: the first tab of each of its nav (and global) kinds that isn't a
+ * document (isDoc). Its row in the sidebar shows that tab; every other tab is a record.
+ */
+export function navTabIds(catalog: Catalog, s: Session, sp: Space): Set<string> {
+  const kinds = new Set(navKinds(catalog, sp.id));
+  const seen = new Set<string>();
+  const out = new Set<string>();
+  for (const id of sp.tabs) {
+    const page = s.tabsById[id]?.page;
+    const kind = page?.kind;
+    if (page && kind && kinds.has(kind) && !seen.has(kind) && !isDoc(catalog, page)) {
+      seen.add(kind);
+      out.add(id);
+    }
+  }
+  return out;
+}
+
+/** RFC 3339 → Unix milliseconds (0 when unreadable, as in Rust's cap). */
+const seenAt = (t: Tab | undefined) => {
+  const ms = t ? Date.parse(t.lastSeen) : NaN;
+  return Number.isNaN(ms) ? 0 : ms;
 };
 
 /**
- * Drop the pinned sites the catalog has retired (`retiredPinnedSites`, exact URLs) from every
- * space: a build that once seeded them into every space (Slack, Gmail, Calendar) no longer
- * wants them. Only pinned web tabs on a retired URL go; anything else the person pinned or
- * opened stays. A site the catalog pins again is never dropped.
+ * Keep `sp` to RECORD_TAB_LIMIT record tabs: close the least recently seen (ties: the earlier
+ * one), never what is on screen or `keep`.
+ */
+function capRecords(catalog: Catalog, s: Session, sp: Space, keep: string) {
+  const nav = navTabIds(catalog, s, sp);
+  const records = sp.tabs.filter((id) => !nav.has(id));
+  const extra = records.length - RECORD_TAB_LIMIT;
+  if (extra <= 0) return;
+  const protect = new Set([sp.activeTab, sp.split?.left, sp.split?.right, keep].filter(Boolean));
+  const old = records
+    .map((id, i) => ({ id, i, seen: seenAt(s.tabsById[id]) }))
+    .filter((r) => !protect.has(r.id))
+    .sort((x, y) => x.seen - y.seen || x.i - y.i);
+  for (const { id } of old.slice(0, extra)) closeTab(s, id);
+}
+
+/**
+ * Drop the pinned sites earlier builds seeded into every space (`retiredPinnedSites`, exact
+ * URLs: Slack, Gmail, Calendar). Only pinned web tabs on a retired URL go; anything else stays.
  */
 function retirePinnedSites(catalog: Catalog, s: Session) {
-  const live = new Set(catalog.pinnedSites.map((e) => e.params?.url));
-  const retired = new Set(catalog.retiredPinnedSites.filter((u) => !live.has(u)));
+  const retired = new Set(catalog.retiredPinnedSites);
   if (retired.size === 0) return;
   const isRetired = (t: Tab | undefined) => t?.page.kind === "web" && retired.has(String(t.page.params?.url ?? ""));
   for (const sp of s.spaces) {
@@ -178,77 +225,78 @@ function retirePinnedSites(catalog: Catalog, s: Session) {
 }
 
 /**
- * session_reconcile's work: the catalog is the source of spaces. A catalog space the session
- * lacks is added where the catalog puts it (its pinned pages, the sites pinned everywhere, its
- * bookmarks); spaces no longer in the catalog are folded into the first space (their tabs as
- * today's tabs, their bookmarks after its own) rather than lost; pinned sites the catalog has
- * retired are removed first; `seed` names catalog spaces
- * whose bookmarks and pinned sites must be (re)seeded (a session a build before bookmarks
- * wrote: the store passes the spaces whose JSON had no `bookmarks` key). Names, colours, tabs
- * and the active tab of a space the person has are kept.
+ * Pinned tabs are gone: an old session's pins (the Dashboard, a page someone pinned) become the
+ * first of the space's tabs, so its nav rows and records find them.
  */
-function reconcile(catalog: Catalog, s: Session, seed: string[]) {
+function unpinAll(s: Session) {
+  for (const sp of s.spaces) {
+    if (sp.pinned.length) sp.tabs = [...sp.pinned, ...sp.tabs];
+    sp.pinned = [];
+  }
+  for (const c of s.closed) c.pinned = false;
+  s.layout = "column";
+}
+
+/**
+ * A stored session as this build reads it (Rust: serde on load): the keys earlier builds wrote
+ * and this one no longer has (bookmarks, a tab's bookmark) are dropped, missing lists default.
+ */
+export function normalize(raw: Session): Session {
+  const s = clone(raw);
+  for (const sp of s.spaces) {
+    delete (sp as { bookmarks?: unknown }).bookmarks;
+    sp.pinned ??= [];
+    sp.tabs ??= [];
+  }
+  for (const t of Object.values(s.tabsById)) delete (t as { bookmark?: unknown }).bookmark;
+  s.closed ??= [];
+  for (const c of s.closed) {
+    delete (c.tab as { bookmark?: unknown }).bookmark;
+    c.pinned ??= false;
+  }
+  return s;
+}
+
+/**
+ * session_reconcile's work: the catalog is the source of spaces. A catalog space the session
+ * lacks is added where the catalog puts it (showing its Dashboard); spaces no longer in the
+ * catalog are folded into the first space rather than lost. Seeded pinned sites are removed and
+ * every other pin becomes an ordinary tab (bookmarks are gone). Names, colours, tabs and the
+ * active tab of a space the person has are kept.
+ */
+function reconcile(catalog: Catalog, s: Session) {
   retirePinnedSites(catalog, s);
+  unpinAll(s);
   const byId = new Map(s.spaces.map((sp) => [sp.id, sp]));
   const spaces: Space[] = catalog.spaces.map((cs) => {
     const have = byId.get(cs.id);
-    if (have) {
-      // A catalog rename / new icon / colour reaches everyone, unless the person set their own.
-      const custom = new Set(have.custom ?? []);
-      if (!custom.has("name")) have.name = cs.name;
-      if (!custom.has("icon")) have.icon = cs.icon;
-      if (!custom.has("color")) have.color = cs.color;
-      have.lifecycle = cs.lifecycle;
-      return have;
-    }
-    const pinned = pinnedOf(catalog, cs.pinned, s.tabsById);
-    return {
-      id: cs.id, name: cs.name, icon: cs.icon, color: cs.color, lifecycle: cs.lifecycle,
-      pinned, tabs: [], activeTab: pinned[0] ?? null, split: null,
-      bookmarks: cs.bookmarks.map((e) => bookmarkOf(catalog, e)),
-    };
+    if (!have) return spaceFromCatalog(catalog, cs, s.tabsById);
+    // A catalog rename / new icon / colour reaches everyone, unless the person set their own.
+    const custom = new Set(have.custom ?? []);
+    if (!custom.has("name")) have.name = cs.name;
+    if (!custom.has("icon")) have.icon = cs.icon;
+    if (!custom.has("color")) have.color = cs.color;
+    have.lifecycle = cs.lifecycle;
+    return have;
   });
   const first = spaces[0];
   for (const sp of s.spaces) {
     if (catalog.spaces.some((cs) => cs.id === sp.id)) continue;
-    first.tabs.push(...sp.pinned, ...sp.tabs);
-    first.bookmarks.push(...sp.bookmarks);
+    first.tabs.push(...sp.tabs);
     if (s.activeSpace === sp.id) s.activeSpace = first.id;
-  }
-  for (const id of seed) {
-    const sp = spaces.find((x) => x.id === id);
-    const cs = catalog.spaces.find((c) => c.id === id);
-    if (!sp || !cs) continue;
-    const have = new Set(sp.bookmarks.map((b) => pageKey(b.page)));
-    for (const e of cs.bookmarks) {
-      const b = bookmarkOf(catalog, e);
-      if (!have.has(pageKey(b.page))) sp.bookmarks.push(b);
-    }
-    const pinnedUrls = new Set(sp.pinned.map((t) => s.tabsById[t]?.page.params?.url).filter(Boolean));
-    for (const site of catalog.pinnedSites) {
-      if (pinnedUrls.has(site.params?.url)) continue;
-      const tab = makeTab(catalog, pageOf(catalog, site), null, site.title);
-      s.tabsById[tab.id] = tab;
-      sp.pinned.push(tab.id);
-    }
   }
   s.spaces = spaces;
   if (!s.spaces.some((x) => x.id === s.activeSpace)) s.activeSpace = first.id;
+  foldNavTabs(catalog, s);
 }
 
 /**
  * A stored session as this build's catalog wants it (the web fallback's load; Rust's store does
- * the same): every space gets a `bookmarks` list, catalog spaces that never had one are seeded,
- * and session_reconcile adds the catalog's spaces.
+ * the same): legacy keys dropped, then session_reconcile.
  */
 export function migrate(catalog: Catalog, raw: Session): Session {
-  const s = clone(raw);
-  const seed: string[] = [];
-  for (const sp of s.spaces) {
-    if ((sp as Partial<Space>).bookmarks === undefined) seed.push(sp.id);
-    sp.bookmarks ??= [];
-  }
-  reconcile(catalog, s, seed);
+  const s = normalize(raw);
+  reconcile(catalog, s);
   return s;
 }
 
@@ -277,23 +325,80 @@ function show(s: Session, sp: Space, id: string) {
 
 /** tab_close's work: remember the tab in `closed`, relink its children, select the neighbour. */
 function closeTab(s: Session, id: string): boolean {
-  const tab = s.tabsById[id];
-  const loc = detach(s, id);
-  if (!tab || !loc) return false;
-  delete s.tabsById[id];
+  const out = removeTab(s, id);
+  if (!out) return false;
+  const { tab, loc } = out;
   s.closed.unshift({ tab, space: loc.space.id, pinned: loc.pinned, index: loc.index });
   s.closed.length = Math.min(s.closed.length, CLOSED_LIMIT);
+  return true;
+}
+
+/** Take a tab out of the session (not into `closed`): relink its children, select the neighbour. */
+function removeTab(s: Session, id: string) {
+  const tab = s.tabsById[id];
+  const loc = detach(s, id);
+  if (!tab || !loc) return null;
+  delete s.tabsById[id];
   // Children of a closed tab keep their place but lose the link.
   for (const t of Object.values(s.tabsById)) if (t.parent === id) t.parent = tab.parent;
   if (loc.space.activeTab === id) loc.space.activeTab = neighbour(loc.space, loc.pinned, loc.index);
   fixSplit(loc.space);
-  return true;
+  return { tab, loc };
 }
 
-function bookmarkIn(sp: Space, id: string): number {
-  const i = sp.bookmarks.findIndex((b) => b.id === id);
-  if (i < 0) throw new OpError(`no bookmark ${id} in space ${sp.id}`);
-  return i;
+/**
+ * A nav page asked for with params shows exactly that view: the page's own setup (the keys of its
+ * catalog default params, e.g. a twin's url) stays, any earlier view state (a search, a focus) goes.
+ * (Rust: land_view.)
+ */
+function landView(catalog: Catalog, tab: Tab, params: Record<string, string>) {
+  const setup = Object.keys(catalog.pages.find((p) => p.kind === tab.page.kind)?.params ?? {});
+  const cur = tab.page.params ?? {};
+  const kept = Object.fromEntries(setup.filter((k) => k in cur).map((k) => [k, cur[k]]));
+  tab.page.params = { ...kept, ...params };
+}
+
+/** The nav tab of `kind` in `sp`, if it has one: the first of that kind that isn't a document. */
+const tabOfKind = (catalog: Catalog, s: Session, sp: Space, kind: string) =>
+  sp.tabs.find((id) => s.tabsById[id]?.page.kind === kind && !isDoc(catalog, s.tabsById[id].page)) ?? null;
+
+/**
+ * A page lives in one place: each nav page (a space's row, or a global one) has at most one tab in
+ * a space whose nav lists it, and none elsewhere. What older builds left folds in: a duplicate is
+ * dropped (the first tab of the kind stays), a nav page in a space that doesn't list it moves to the
+ * first space whose nav does, or is dropped when that space already has it. (Rust: fold_nav_tabs.)
+ */
+function foldNavTabs(catalog: Catalog, s: Session) {
+  for (const sp of s.spaces) {
+    const seen = new Set<string>();
+    for (const id of [...sp.tabs]) {
+      const page = s.tabsById[id]?.page;
+      if (!page) continue;
+      const kind = page.kind;
+      const home = navHome(catalog, sp.id, page);
+      if (!home) continue; // a record
+      let drop: boolean;
+      if (home === sp.id) {
+        drop = seen.has(kind);
+        seen.add(kind);
+      } else {
+        const to = s.spaces.find((x) => x.id === home);
+        if (!to) continue;
+        if (tabOfKind(catalog, s, to, kind)) drop = true;
+        else {
+          const loc = detach(s, id);
+          if (loc) {
+            if (loc.space.activeTab === id) loc.space.activeTab = neighbour(loc.space, false, loc.index);
+            fixSplit(loc.space);
+          }
+          to.tabs.push(id);
+          s.tabsById[id].parent = null;
+          drop = false;
+        }
+      }
+      if (drop) removeTab(s, id); // a copy of a page that is still there: nothing to bring back
+    }
+  }
 }
 
 function fixSplit(sp: Space) {
@@ -312,20 +417,48 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
       const args = a as OpArgs["tab_open"];
       // docs/architecture.md: page.kind is in catalog/pages.json (stored unknown kinds still load).
       if (!knownKind(catalog, args.page.kind)) throw new OpError(`unknown page kind ${args.page.kind}`);
-      const sp = space(s, args.space ?? s.activeSpace);
-      const tab = makeTab(catalog, args.page, args.parent ?? null, args.title);
+      const want = args.space ?? s.activeSpace;
+      let sp = space(s, want);
+      let parent = args.parent ?? null;
+      const home = navHome(catalog, want, args.page);
+      if (home) {
+        // A nav page has one tab, in the space whose nav lists it: opening it again shows that tab
+        // (with params, exactly that view: landView), never a second one in Recent.
+        sp = space(s, home);
+        parent = null;
+        const id = tabOfKind(catalog, s, sp, args.page.kind);
+        if (id) {
+          const params = args.page.params;
+          if (params && Object.keys(params).length) landView(catalog, s.tabsById[id], params);
+          if (args.activate !== false) show(s, sp, id);
+          return s;
+        }
+      }
+      // A record has one tab per space too: opened again (from another page, ⌘K, a link) it's shown.
+      const same = args.new ? undefined : sp.tabs.find((id) => s.tabsById[id] && recordKey(catalog, s.tabsById[id].page) === recordKey(catalog, args.page));
+      if (same) {
+        // Just the record: as it was left. With a view of it too (a focus, a section): exactly that.
+        const t = s.tabsById[same];
+        const key = catalog.pages.find((p) => p.kind === t.page.kind)?.key ?? [];
+        const view = Object.keys(args.page.params ?? {}).some((k) => !key.includes(k) && args.page.params![k]);
+        if (view) t.page = { ...t.page, params: { ...args.page.params } };
+        if (parent && parent !== same && sp.tabs.includes(parent)) t.parent = parent;
+        if (args.activate !== false) show(s, sp, same);
+        return s;
+      }
+      const tab = makeTab(catalog, args.page, parent, args.title);
       s.tabsById[tab.id] = tab;
-      if (args.pinned) sp.pinned.push(tab.id);
-      else if (args.parent && sp.tabs.includes(args.parent)) {
+      if (parent && sp.tabs.includes(parent)) {
         // A child opens after its parent and any siblings already opened from it.
-        let i = sp.tabs.indexOf(args.parent) + 1;
-        while (i < sp.tabs.length && s.tabsById[sp.tabs[i]]?.parent === args.parent) i++;
+        let i = sp.tabs.indexOf(parent) + 1;
+        while (i < sp.tabs.length && s.tabsById[sp.tabs[i]]?.parent === parent) i++;
         sp.tabs.splice(i, 0, tab.id);
       } else sp.tabs.push(tab.id);
       if (args.activate !== false) {
         sp.activeTab = tab.id;
         s.activeSpace = sp.id;
       }
+      capRecords(catalog, s, sp, tab.id);
       return s;
     }
 
@@ -346,23 +479,25 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
     case "tab_reopen": {
       const c = s.closed.shift();
       if (!c) return s;
-      const sp = s.spaces.find((x) => x.id === c.space) ?? space(s, s.activeSpace);
-      const list = c.pinned ? sp.pinned : sp.tabs;
-      list.splice(Math.min(c.index, list.length), 0, c.tab.id);
+      let sp = s.spaces.find((x) => x.id === c.space) ?? space(s, s.activeSpace);
+      const home = navHome(catalog, sp.id, c.tab.page);
+      if (home) {
+        // A nav page comes back where it lives; if it's already there, that tab is shown.
+        sp = space(s, home);
+        c.tab = { ...c.tab, parent: null };
+        const open = tabOfKind(catalog, s, sp, c.tab.page.kind);
+        if (open) {
+          show(s, sp, open);
+          return s;
+        }
+      }
+      // Back among the tabs (a legacy pinned tab too: pins are gone).
+      sp.tabs.splice(Math.min(c.index, sp.tabs.length), 0, c.tab.id);
       if (c.tab.parent && !s.tabsById[c.tab.parent]) c.tab.parent = null;
       s.tabsById[c.tab.id] = { ...c.tab, lastSeen: now() };
       sp.activeTab = c.tab.id;
       s.activeSpace = sp.id;
-      return s;
-    }
-
-    case "tab_pin": {
-      const { id, pinned } = a as OpArgs["tab_pin"];
-      const loc = locate(s, id);
-      if (!loc) throw new OpError(`no tab ${id}`);
-      if (loc.pinned === pinned) return s;
-      detach(s, id);
-      (pinned ? loc.space.pinned : loc.space.tabs).push(id);
+      capRecords(catalog, s, sp, c.tab.id);
       return s;
     }
 
@@ -371,12 +506,10 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
       const loc = locate(s, args.id);
       if (!loc) throw new OpError(`no tab ${args.id}`);
       const to = space(s, args.space);
-      const pinned = args.pinned ?? loc.pinned;
       detach(s, args.id);
       if (loc.space.activeTab === args.id && loc.space !== to)
         loc.space.activeTab = neighbour(loc.space, loc.pinned, loc.index);
-      const list = pinned ? to.pinned : to.tabs;
-      list.splice(Math.max(0, Math.min(args.index, list.length)), 0, args.id);
+      to.tabs.splice(Math.max(0, Math.min(args.index, to.tabs.length)), 0, args.id);
       fixSplit(loc.space);
       return s;
     }
@@ -449,63 +582,17 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
     }
 
     case "layout_set": {
+      // `layout` is retired (the top-tabs layout is gone): an old caller's value is ignored.
       const args = a as OpArgs["layout_set"];
-      if (args.layout) s.layout = args.layout;
       if (args.sidebarHidden !== undefined) s.sidebarHidden = args.sidebarHidden;
       return s;
     }
 
-    case "bookmark_add": {
-      const args = a as OpArgs["bookmark_add"];
-      if (!knownKind(catalog, args.page.kind)) throw new OpError(`unknown page kind ${args.page.kind}`);
-      const sp = space(s, args.space ?? s.activeSpace);
-      const page: PageRef = { kind: args.page.kind, params: { ...(args.page.params ?? {}) } };
-      const title = args.title?.trim() || titleFor(catalog, page.kind, page.params);
-      const b: Bookmark = { id: newId("b"), title, page };
-      if (args.icon) b.icon = args.icon;
-      const at = args.index === undefined ? sp.bookmarks.length : Math.max(0, Math.min(args.index, sp.bookmarks.length));
-      sp.bookmarks.splice(at, 0, b);
-      return s;
-    }
-
-    case "bookmark_remove": {
-      const { space: spaceId, id } = a as OpArgs["bookmark_remove"];
-      const sp = space(s, spaceId);
-      sp.bookmarks.splice(bookmarkIn(sp, id), 1);
-      // Its tab, if open, becomes an ordinary tab.
-      for (const t of Object.values(s.tabsById)) if (t.bookmark === id) delete t.bookmark;
-      return s;
-    }
-
-    case "bookmark_move": {
-      const args = a as OpArgs["bookmark_move"];
-      const sp = space(s, args.space);
-      const [b] = sp.bookmarks.splice(bookmarkIn(sp, args.id), 1);
-      sp.bookmarks.splice(Math.max(0, Math.min(args.index, sp.bookmarks.length)), 0, b);
-      return s;
-    }
-
-    case "bookmark_open": {
-      const args = a as OpArgs["bookmark_open"];
-      const sp = args.space ? space(s, args.space) : s.spaces.find((x) => x.bookmarks.some((b) => b.id === args.id));
-      if (!sp) throw new OpError(`no bookmark ${args.id}`);
-      const b = sp.bookmarks[bookmarkIn(sp, args.id)];
-      // One tab per bookmark: the tab opened from it is shown again rather than a second one.
-      let id = [...sp.pinned, ...sp.tabs].find((t) => s.tabsById[t]?.bookmark === b.id);
-      if (!id) {
-        const tab = makeTab(catalog, b.page, null, b.title, b.id);
-        s.tabsById[tab.id] = tab;
-        sp.tabs.push(tab.id);
-        id = tab.id;
-      }
-      if (args.activate !== false) show(s, sp, id);
-      return s;
-    }
-
     case "session_reconcile": {
-      const args = a as OpArgs["session_reconcile"];
-      reconcile(catalog, s, args.seed ?? []);
-      return s;
+      // A session in memory that an older build made: drop its legacy keys as Rust's load does.
+      const n = normalize(s);
+      reconcile(catalog, n);
+      return n;
     }
 
     case "session_sweep": {
@@ -519,13 +606,16 @@ export function apply<O extends keyof OpArgs>(catalog: Catalog, input: Session, 
       const front = space(s, s.activeSpace);
       const keep = new Set([front.activeTab, front.split?.left, front.split?.right].filter(Boolean));
       const stale: { id: string; seen: number }[] = [];
-      for (const sp of s.spaces)
+      for (const sp of s.spaces) {
+        // Nor a space's navigation tabs (its Dashboard, Inventory…): only records age out.
+        const nav = navTabIds(catalog, s, sp);
         for (const id of sp.tabs) {
           const t = s.tabsById[id];
-          if (!t || keep.has(id)) continue;
+          if (!t || keep.has(id) || nav.has(id)) continue;
           const seen = Date.parse(t.lastSeen);
           if (!Number.isNaN(seen) && seen < cutoff) stale.push({ id, seen });
         }
+      }
       // Oldest first, so the most recently seen ends up first in the reopen list.
       stale.sort((x, y) => x.seen - y.seen || x.id.localeCompare(y.id));
       for (const { id } of stale) closeTab(s, id);

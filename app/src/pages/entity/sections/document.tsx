@@ -11,9 +11,9 @@ import { EntityChip, Section } from "../parts";
 import { DocBody } from "../records/Body";
 import { BlobFile } from "../records/File";
 import { inChangeWatch } from "../records/links";
-import { OpenIn } from "../records/parts";
 import { docKindWord, docTitle, siteTitle } from "../records/text";
 import { madeBy } from "../records/who";
+import { NowLine } from "../frame/Now";
 import type { SectionView, TypeModule } from "./types";
 
 export type DocumentRow = Row & {
@@ -43,16 +43,15 @@ function DocumentSections({ row, view }: { row: DocumentRow; view?: SectionView 
   return (
     <>
       {row.blob_id && (
-        <Section title="File" id="file">
+        <Section title="File" id="file" defaultOpen>
           <BlobFile blobId={row.blob_id} preview />
         </Section>
       )}
       {body.trim() && (
-        <Section title="Contents" id="contents">
+        <Section title="Contents" id="contents" defaultOpen={!row.blob_id}>
           <DocBody body={body} raw={view?.params.raw === "1"} onRaw={(open) => view?.setParams({ raw: open ? "1" : "" })} />
         </Section>
       )}
-      <OpenIn links={[{ label: "Open in ChangeWatch", page: inChangeWatch("document", row.id) }]} />
     </>
   );
 }
@@ -76,8 +75,18 @@ function documentFacts(d: DocumentRow): Fact[] {
   ];
 }
 
+function DocumentNow({ row }: { row: DocumentRow }) {
+  const kind = docKindWord(row) || "Document";
+  const t = row.entity_type;
+  const about = isEntityType(t) && row.entity_id ? <> for <EntityChip type={t} id={row.entity_id} label={t === "site" ? aboutName(row) || undefined : undefined} /></> : null;
+  return <NowLine text={<>{kind}{about}</>} at={row.created_at ?? null} tip={docLede(row, madeBy(row))} />;
+}
+
 export const module: TypeModule<DocumentRow> = {
   Sections: DocumentSections,
+  Now: DocumentNow,
+  tip: "A document is a file or report attached to a record: a survey, a plan, shipping papers, a run's results.",
+  nextStep: (d) => ({ label: "", more: [{ label: "Open in Activity", page: inChangeWatch("document", d.id) }] }),
   title: (d) => docTitle(d.title, aboutName(d)) || null,
   lede: (d) => docLede(d, madeBy(d)),
   keyFields: ["kind", "entity_id"],

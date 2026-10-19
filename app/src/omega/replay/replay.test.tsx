@@ -83,9 +83,9 @@ describe("serial page as of an instant", () => {
     within(rail).getByRole("button", { name: /^Ship: (done|now)/ });
     within(rail).getByRole("button", { name: /^Install: (now|not yet)/ });
     expect(rail.querySelector('[data-state="failed"]')).toBeNull();
-    // What's in it, cut at the instant: the three kit lots, by name, their codes on the chips.
-    await within(card(container, "builtfrom")!).findByRole("button", { name: /QRS1-E280-6894-00C9/ });
-    const tl = screen.getByRole("region", { name: "Timeline" });
+    // Inside, cut at the instant: the three kit lots, by name, their codes on the chips' hover.
+    await waitFor(() => expect(card(container, "builtfrom")!.querySelector('button.ent-chip[title*="QRS1-E280-6894-00C9"]')).toBeTruthy());
+    const tl = screen.getByRole("region", { name: "History" });
     await within(tl).findByText("Shipped to Austin Nucleus site (sim)");
     expect(within(tl).queryByText("Installed on site")).toBeNull();
     expect(container.querySelector('[data-present-card="rail"]')).toBeTruthy();
@@ -141,8 +141,8 @@ describe("serial page as of an instant", () => {
     const subs = () => [...container.querySelectorAll(".sr-g .sr-g-sub")].map((e) => e.textContent ?? "");
     await waitFor(() => expect(subs()).toContain("Oct 14"));
     expect(subs().some((t) => /^\d\d:\d\d$/.test(t))).toBe(true);
-    // The timeline: dated day headings and clock times, the newest row at the instant.
-    const tl = screen.getByRole("region", { name: "Timeline" });
+    // The timeline (History): dated day headings and clock times, the newest row at the instant.
+    const tl = screen.getByRole("region", { name: "History" });
     expect([...tl.querySelectorAll(".es-tl-day")].map((e) => e.textContent)).toEqual(["Thu, Oct 15", "Wed, Oct 14"]);
     expect(tl.querySelector(".ent-tl-when")?.textContent).toBe("07:30");
     expect(within(tl).queryByText(/ago$/)).toBeNull();

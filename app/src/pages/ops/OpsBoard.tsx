@@ -1,58 +1,71 @@
+// Faults & work (ops.board): what needs attention at each site, and who's on it. One kind at a time
+// (Faults · NCRs · Tasks), its life as a stage strip, open work grouped by site, one line per item.
+// Rules: ~/exowatt/reports/2026-10-19-omegastar-declutter/DESIGN.md §5 ops.board. Model: board.ts + stages.ts.
+
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { AlertTriangle, CircleCheck, ClipboardList, ExternalLink, Search, SlidersHorizontal, User, Wrench } from "lucide-react";
+import { ExternalLink, Search, SlidersHorizontal, User, X } from "lucide-react";
 import type { PageProps } from "../types";
-import { SignInGate, GateSkeleton } from "../../shell/SignInGate";
+import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
+import { openOutside } from "../../shell/external";
+import { navLabel } from "../../shell/nav";
 import { useOsStatus, useWrite, type OsError, type Site } from "../../omega/data";
-import { Code, Empty, InlineConfirm, NoMatches, Problem, SavedNote, Segmented, SimBadge, SimNotice, Who, statusWord, type SegmentOption } from "../../ui/human";
+import { errorText, InlineConfirm, MenuButton, SavedNote, Segmented, type MenuItemDef, type SegmentOption } from "../../ui/human";
+import { Badge, Empty, ErrorLine, FlowPage, Group, PageHeader, Row, StageStrip, StatusBadge, type Mix } from "../../ui/flow";
 import {
   actionLabel,
   actionRequest,
   actionsFor,
-  ageWords,
   buildCards,
-  buildLanes,
-  COLUMN_LABEL,
-  COLUMNS,
   dayOf,
   DISPOSITION_LABEL,
   dueWords,
   filterCards,
-  isFiltered,
   NO_FILTER,
   siteIsSim,
   siteName,
-  siteStatusWords,
-  summarise,
   tuesdayPatch,
   type ActionExtra,
   type ActionId,
   type CardKind,
-  type Column,
   type Filter,
-  type Lane,
+  type OpenTarget,
   type OpsCard,
   type SeverityFilter,
   type WriteReq,
 } from "./board";
 import { DispositionDialog } from "./DispositionDialog";
 import { useOpsInput, useTuesdayStatus } from "./data";
+import {
+  ago,
+  isBlocked,
+  isClosed,
+  isSerious,
+  kindCounts,
+  kindFilter,
+  lateWords,
+  siteGroups,
+  stageCounts,
+  stageOf,
+  STAGES,
+  VIEW_HINT,
+  VIEW_KINDS,
+  VIEW_LABEL,
+  viewCards,
+  viewKind,
+  viewStage,
+  type SiteGroup,
+} from "./stages";
 import { normStatus, tuesdayWritable, TUESDAY_STATUS_LABEL } from "./tuesday";
 import "./OpsBoard.css";
 
-const CELL_CAP = 8;
-/** New, In work and Planned get full columns; Done (last 30 days) is a count that opens under the row. */
-const OPEN_COLUMNS: Column[] = COLUMNS.filter((c) => c !== "done");
-const KIND_WORD: Record<CardKind, string> = { fault: "Fault", ncr: "NCR", tuesday: "Tuesday task" };
-const KIND_PLURAL: Record<CardKind, string> = { fault: "Faults", ncr: "NCRs", tuesday: "Tuesday tasks" };
 const SEVERITIES: [SeverityFilter, string][] = [["all", "Any severity"], ["major", "Major and up"], ["critical", "Critical only"]];
-const KIND_ICON = { fault: AlertTriangle, ncr: ClipboardList, tuesday: CircleCheck };
-const KIND_VALUES = ["all", "fault", "ncr", "tuesday"] as const;
+const NOUN: Record<CardKind, string> = { fault: "fault", ncr: "NCR", tuesday: "task" };
+const MINE_TIP = "Tuesday tasks you own, and faults or NCRs you raised or last updated";
 
-/** Filters live in the tab params, so each board tab (and a shared link) keeps its own view. */
+/** Filters live in the tab params, so each tab (and a shared link) keeps its own view. */
 function filterOf(p: Record<string, string> | undefined): Filter {
-  const kind = KIND_VALUES.some((k) => k === p?.kind) ? (p!.kind as Filter["kind"]) : "all";
   const severity = SEVERITIES.some(([s]) => s === p?.severity) ? (p!.severity as SeverityFilter) : "all";
-  return { ...NO_FILTER, site: p?.site || "all", kind, severity, mine: p?.mine === "1", search: p?.q ?? "" };
+  return { ...NO_FILTER, site: p?.site || "all", severity, mine: p?.mine === "1", search: p?.q ?? "" };
 }
 
 /** The search box: typing is instant, the tab param (`q`, for links) follows 300 ms later. */
@@ -71,100 +84,86 @@ function useSearch(initial: string, setParams: PageProps["setParams"]) {
   return [q, set] as const;
 }
 
-export default function OpsBoard({ tab, setParams, open }: PageProps) {
-  const params = tab.page.params;
+/** Made-up records of the kind on screen (and their sites): all → one Sim badge in the header; some → per row; none shown → no badge. */
+export function simMix(cards: readonly OpsCard[], sites: readonly Site[], kind: CardKind) {
+  const live = cards.filter((c) => c.kind === kind && !isClosed(c));
+  const at = new Set(live.map((c) => c.siteId));
+  const items = [...live.map((c) => !!c.sim), ...sites.filter((s) => at.has(s.id)).map(siteIsSim)];
+  const n = items.filter(Boolean).length;
+  return { all: n > 0 && n === items.length, some: n > 0 && n < items.length };
+}
+
+const TIP = "Faults, quality issues (NCRs) and Tuesday tasks at each site. Closed ones stay listed for 30 days.";
+
+export default function OpsBoard({ tab, space, setParams, open }: PageProps) {
+  const params = tab.page.params ?? {};
   const filter = filterOf(params);
   const [search, setSearch] = useSearch(filter.search, setParams);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const gate = useOsGate();
   const input = useOpsInput();
   const status = useOsStatus();
+  const tuesday = useTuesdayStatus(gate.show);
   const me = useMemo(() => ({ email: status.account?.email ?? null, personId: status.account?.personId ?? null }), [status.account]);
   const now = useMemo(() => Date.now(), [input]);
   const all = useMemo(() => buildCards(input, me, now), [input, me, now]);
-  const clear = () => {
-    setSearch("");
-    setParams({ kind: "", severity: "", mine: "", site: "", q: "", done: "" });
-  };
-  const live = { ...filter, search };
-  const shown = [live.site !== "all", live.kind !== "all", live.severity !== "all", live.mine].filter(Boolean).length;
+  const focus = params.focus ? (all.find((c) => c.key === params.focus) ?? null) : null;
+  const kind = viewKind(params.kind, focus);
+  const stage = viewStage(kind, params.stage, focus);
+  const live: Filter = { ...filter, search };
+  const sim = useMemo(() => simMix(all, input.sites, kind), [all, input.sites, kind]);
+  const serious = all.filter((c) => c.kind === "fault" && !isClosed(c) && isSerious(c)).length;
+  const readOnly = kind === "tuesday" && !!tuesday?.enabled && tuesday.identity !== "delegated";
+  const url = tuesday?.tuesday_web_url;
+  const tip =
+    kind === "tuesday"
+      ? `Tuesday tasks linked to each site, its units, faults or NCRs.${readOnly ? " Read-only here: change them in Tuesday." : ""}`
+      : TIP;
+  const toggleMine = () => setParams({ mine: filter.mine ? "" : "1" });
   return (
-    <div className="page ops-board">
-      <div className="toolbar ops-toolbar">
-        <Wrench size={16} className="ops-ico" aria-hidden />
-        <h1 className="title ops-title">O&amp;M board</h1>
-        <div className="spacer" />
-        <label className="ops-search">
-          <Search aria-hidden />
-          <input className="field" type="search" placeholder="Search cards" aria-label="Search cards" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-        <button type="button" className={`btn ghost ops-filters-btn${shown ? " on" : ""}`} aria-expanded={filtersOpen} aria-controls="ops-filters" onClick={() => setFiltersOpen((o) => !o)}>
-          <SlidersHorizontal aria-hidden /><span className="ops-filters-word">Filters</span>{shown ? ` (${shown})` : ""}
-        </button>
-      </div>
+    <FlowPage className="ops-board">
+      <PageHeader
+        title={navLabel("ops.board", space?.id)}
+        sim={gate.show && sim.all}
+        tip={tip}
+        badges={gate.show && serious > 0 ? <Badge tone="bad" count={serious} tip="Open faults that are major or critical">serious</Badge> : null}
+        actions={
+          <>
+            <button type="button" className={`btn ops-mine${filter.mine ? " on" : ""}`} aria-pressed={filter.mine} title={MINE_TIP} onClick={toggleMine}>
+              <User size={14} aria-hidden /> My items
+            </button>
+            {kind === "tuesday" && url && (
+              <button type="button" className="btn" onClick={() => openOutside(url)}>
+                Open Tuesday <ExternalLink size={13} aria-label="opens outside Omega Star" />
+              </button>
+            )}
+          </>
+        }
+      />
       <SignInGate skeleton={<GateSkeleton rows={10} />}>
-        <Board input={input} all={all} now={now} filter={live} params={params ?? {}} setParams={setParams} open={open} onClear={clear} filtersOpen={filtersOpen} />
+        <Board
+          input={input}
+          all={all}
+          now={now}
+          kind={kind}
+          stage={stage}
+          filter={live}
+          search={search}
+          setSearch={setSearch}
+          params={params}
+          setParams={setParams}
+          open={open}
+          tuesday={tuesday}
+          showSim={sim.some}
+        />
       </SignInGate>
-    </div>
+    </FlowPage>
   );
 }
 
-interface FilterBarProps {
-  filter: Filter;
-  sites: readonly Site[];
-  counts: Record<CardKind | "all", number>;
-  open: boolean;
-  setParams: PageProps["setParams"];
-}
-
-/** Site, kind, severity and "My items": inline on a wide board, a panel under the toolbar when narrow. */
-function FilterBar({ filter, sites, counts, open, setParams }: FilterBarProps) {
-  const set = (p: Partial<Record<keyof Filter, string>>) => setParams(p as Record<string, string>);
-  const kinds: SegmentOption<Filter["kind"]>[] = [
-    { value: "all", label: "All", count: counts.all },
-    ...(["fault", "ncr", "tuesday"] as const).map((k) => ({ value: k, label: KIND_PLURAL[k], count: counts[k] })),
-  ];
-  const named = [...sites].sort((a, b) => siteName(a).localeCompare(siteName(b)));
-  return (
-    <div id="ops-filters" className={`ops-filterbar${open ? " open" : ""}`} role="group" aria-label="Filters">
-      <label className="ops-filter">
-        <span>Site</span>
-        <select className="field ops-site" value={filter.site} onChange={(e) => set({ site: e.target.value === "all" ? "" : e.target.value })}>
-          <option value="all">All sites</option>
-          {named.map((s) => (
-            <option key={s.id} value={s.id} title={s.code}>{siteName(s)}</option>
-          ))}
-          <option value="none">Not tied to a site</option>
-        </select>
-      </label>
-      <Segmented label="Kind" options={kinds} value={filter.kind} keepZero onChange={(kind) => set({ kind: kind === "all" ? "" : kind })} />
-      <label className="ops-filter">
-        <span>Severity</span>
-        <select className="field" value={filter.severity} onChange={(e) => set({ severity: e.target.value === "all" ? "" : e.target.value })}>
-          {SEVERITIES.map(([v, l]) => (
-            <option key={v} value={v}>{l}</option>
-          ))}
-        </select>
-      </label>
-      <MineToggle on={filter.mine} onToggle={() => set({ mine: filter.mine ? "" : "1" })} />
-    </div>
-  );
-}
-
-const MINE_TIP = "Tuesday tasks you own, and faults or NCRs you raised or last updated";
-
-function MineToggle({ on, onToggle }: { on: boolean; onToggle(): void }) {
-  return (
-    <button type="button" className={`btn ops-mine${on ? " on" : ""}`} aria-pressed={on} title={MINE_TIP} onClick={onToggle}>
-      <User aria-hidden /> My items
-    </button>
-  );
-}
-
-// ---------- writes: errors on the card that failed, "Saved · Undo" in its lane ----------
+// ---------- writes: an error under the row that failed, "Saved · Undo" over the list ----------
 
 interface Flash {
   id: number;
-  lane: string;
   text: string;
   undo?: () => void;
 }
@@ -177,9 +176,9 @@ const short = (t: string) => (t.length > 48 ? `${t.slice(0, 46).trimEnd()}…` :
 const TUESDAY_TARGET_LABEL: Partial<Record<ActionId, string>> = { plan: "Not started", start: "In progress", block: "Blocked", finish: "Done" };
 
 function doneText(card: OpsCard, a: ActionId, x: ActionExtra | undefined): string {
-  const name = card.kind === "ncr" ? card.ref : `“${short(card.title)}”`;
-  if (a === "ack") return `Acknowledged ${name}: it's now under In work.`;
-  if (a === "close") return `Closed ${name}. It's under Done (last 30 days).`;
+  const name = card.kind === "ncr" ? card.ref : `“${short(cardTitle(card.title))}”`;
+  if (a === "ack") return `Acknowledged ${name}: it's now Being handled.`;
+  if (a === "close") return `Closed ${name}.`;
   if (a === "disposition") return `Decision saved for ${card.ref}${x?.disposition ? `: ${DISPOSITION_LABEL[x.disposition] ?? x.disposition}` : ""}.`;
   const to = TUESDAY_TARGET_LABEL[a];
   return to ? `${name} is now ${to}.` : "Saved.";
@@ -190,7 +189,7 @@ interface RunResult {
   error?: OsError;
 }
 
-/** One write per click: its error stays on that card (with Retry); success says so in the lane, with Undo for Tuesday. */
+/** One write per click: its error stays under that row (with Retry); success says so over the list, with Undo for Tuesday. */
 function useBoardActions() {
   const { write } = useWrite();
   const [busy, setBusy] = useState<string | null>(null);
@@ -218,9 +217,8 @@ function useBoardActions() {
   );
   const run = useCallback(
     (card: OpsCard, a: ActionId, extra?: ActionExtra): Promise<RunResult> => {
-      const lane = card.siteId ?? "none";
       const was = card.tuesday ? normStatus(card.status) : null;
-      const say = (text: string, undo?: () => void) => setFlash({ id: ++seq.current, lane, text, undo });
+      const say = (text: string, undo?: () => void) => setFlash({ id: ++seq.current, text, undo });
       const undo = card.tuesday && was ? () => void send(card, () => tuesdayPatch(card.tuesday!, { status: was }), () => say(`Undone: back to ${TUESDAY_STATUS_LABEL[was]}.`)) : undefined;
       return send(card, () => actionRequest(card, a, extra), () => say(doneText(card, a, extra), undo));
     },
@@ -237,64 +235,109 @@ interface BoardProps {
   input: ReturnType<typeof useOpsInput>;
   all: OpsCard[];
   now: number;
+  kind: CardKind;
+  stage: string | null;
   filter: Filter;
+  search: string;
+  setSearch(v: string): void;
   params: Record<string, string>;
   setParams: PageProps["setParams"];
   open: PageProps["open"];
-  onClear(): void;
-  filtersOpen: boolean;
+  tuesday: ReturnType<typeof useTuesdayStatus>;
+  showSim: boolean;
 }
 
-function kindCounts(cards: readonly OpsCard[], f: Filter): Record<CardKind | "all", number> {
-  const base = filterCards(cards, { ...f, kind: "all" }).filter((c) => c.column !== "done");
-  return { all: base.length, fault: base.filter((c) => c.kind === "fault").length, ncr: base.filter((c) => c.kind === "ncr").length, tuesday: base.filter((c) => c.kind === "tuesday").length };
-}
-
-function Board({ input, all, now, filter, params, setParams, open, onClear, filtersOpen }: BoardProps) {
-  const tuesday = useTuesdayStatus(true);
+function Board({ input, all, now, kind, stage, filter, search, setSearch, params, setParams, open, tuesday, showSim }: BoardProps) {
   const writable = tuesdayWritable(tuesday);
-  const visible = useMemo(() => filterCards(all, filter), [all, filter]);
-  const lanes = useMemo(() => buildLanes(visible, input.sites, filter.site), [visible, input.sites, filter.site]);
-  const summary = useMemo(() => summarise(all), [all]);
   const counts = useMemo(() => kindCounts(all, filter), [all, filter]);
+  const stages = useMemo(() => stageCounts(filterCards(all, kindFilter(filter, kind)), kind), [all, kind, filter]);
+  const shown = useMemo(() => viewCards(all, kind, filter, stage), [all, kind, filter, stage]);
+  const groups = useMemo(() => siteGroups(shown, input.sites), [shown, input.sites]);
   const actions = useBoardActions();
   const disposing = params.dispose ? (all.find((c) => c.kind === "ncr" && c.id === params.dispose) ?? null) : null;
   const onAction = useCallback((c: OpsCard, a: ActionId) => (a === "disposition" ? setParams({ dispose: c.id }) : void actions.run(c, a)), [actions.run, setParams]);
-  const sim = useMemo(() => simCount(all, input.sites), [all, input.sites]);
   const body = useRef<HTMLDivElement>(null);
-  const lit = useFocusCard(body, params.focus, all.length > 0);
-  const ctx: CardCtx = {
-    today: dayOf(now), now, writable, onAction, open, busy: actions.busy, errors: actions.errors, dismiss: actions.dismiss,
-    showSim: sim.count > 0 && sim.count < sim.total, flash: actions.flash, clearFlash: actions.clearFlash,
-    done: params.done || doneLaneOf(all, params.focus), toggleDone: (id: string) => setParams({ done: params.done === id ? "" : id }), lit,
+  const lit = useFocusCard(body, params.focus, shown.length > 0);
+  const filtered = filter.site !== "all" || (kind !== "tuesday" && filter.severity !== "all") || filter.mine || filter.search.trim() !== "";
+  const clear = () => {
+    setSearch("");
+    setParams({ severity: "", mine: "", site: "", q: "" });
   };
+  const ctx: RowCtx = { today: dayOf(now), now, writable, onAction, open, busy: actions.busy, errors: actions.errors, dismiss: actions.dismiss, showSim, lit, stage };
+  const kinds: SegmentOption<CardKind>[] = VIEW_KINDS.map((k) => ({ value: k, label: VIEW_LABEL[k], count: counts[k], hint: VIEW_HINT[k] }));
   return (
     <div className="ops-body" ref={body}>
-      <p className="ops-lede">What needs attention at each site.</p>
-      <FilterBar filter={filter} sites={input.sites} counts={counts} open={filtersOpen} setParams={setParams} />
-      <SummaryStrip summary={summary} filter={filter} onClear={onClear} />
-      <SimNotice count={sim.count} total={sim.total} noun="record" className="ops-simnote" />
-      <TuesdayNote tuesday={tuesday} cards={all} filter={filter} open={open} />
-      <Lanes lanes={lanes} all={all} filter={filter} hasSites={input.sites.length > 0} ctx={ctx} onClear={onClear} />
+      <Segmented label="Kind" className="ops-kinds" options={kinds} value={kind} keepZero onChange={(k) => setParams({ kind: k, stage: "", dispose: "" })} />
+      <StageStrip
+        label={`${VIEW_LABEL[kind]} by stage`}
+        noun={NOUN[kind]}
+        stages={stages.map((s) => ({ key: s.key, label: s.label, hint: s.hint, count: s.count, attention: s.attention, attentionLabel: s.attentionLabel, attentionTone: s.attentionTone }))}
+        value={stage}
+        onSelect={(k) => setParams({ stage: k ?? "" })}
+        noClear
+        tools={
+          <div className="ops-tools">
+            {stage && (
+              <button type="button" className="btn ghost ops-showopen" onClick={() => setParams({ stage: "" })}>
+                <X size={13} aria-hidden /> Show open
+              </button>
+            )}
+            <label className="ops-search">
+              <Search aria-hidden />
+              <input type="search" className="field" placeholder={`Search ${VIEW_LABEL[kind].toLowerCase()}`} aria-label={`Search ${VIEW_LABEL[kind].toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <FilterMenu kind={kind} filter={filter} sites={input.sites} hasOrphans={all.some((c) => !c.siteId)} setParams={setParams} />
+          </div>
+        }
+      />
+      {actions.flash && (
+        <div className="ops-flash">
+          <SavedNote key={actions.flash.id} text={actions.flash.text} onUndo={actions.flash.undo} onDone={actions.clearFlash} />
+        </div>
+      )}
+      <List kind={kind} groups={groups} all={all} stage={stage} filtered={filtered} hasSites={input.sites.length > 0} tuesday={tuesday} focus={params.focus} ctx={ctx} onClear={clear} />
       {disposing && <DispositionDialog key={disposing.key} card={disposing} onClose={() => setParams({ dispose: "" })} onSubmit={(x) => actions.run(disposing, "disposition", x)} />}
     </div>
   );
 }
 
-/** A focused card that is already done opens its lane's Done list, so the link still lands on it. */
-function doneLaneOf(all: readonly OpsCard[], focus: string | undefined): string {
-  const c = focus ? all.find((x) => x.key === focus) : undefined;
-  return c?.column === "done" ? (c.siteId ?? "none") : "";
+/** Site, severity: one quiet menu (the strip is the status filter; search sits beside it). */
+function FilterMenu({ kind, filter, sites, hasOrphans, setParams }: { kind: CardKind; filter: Filter; sites: readonly Site[]; hasOrphans: boolean; setParams: PageProps["setParams"] }) {
+  const named = [...sites].sort((a, b) => siteName(a).localeCompare(siteName(b)));
+  const site = (id: string, label: string, separator?: boolean): MenuItemDef => ({ key: `site:${id}`, label, checked: filter.site === id, separator, onSelect: () => setParams({ site: id === "all" ? "" : id }) });
+  const items: MenuItemDef[] = [
+    site("all", "All sites"),
+    ...named.map((s) => site(s.id, siteName(s))),
+    ...(hasOrphans ? [site("none", "Not tied to a site")] : []),
+    ...(kind === "tuesday"
+      ? []
+      : SEVERITIES.map(([v, l], i): MenuItemDef => ({ key: `sev:${v}`, label: l, checked: filter.severity === v, separator: i === 0, onSelect: () => setParams({ severity: v === "all" ? "" : v }) }))),
+  ];
+  const on = (filter.site !== "all" ? 1 : 0) + (kind !== "tuesday" && filter.severity !== "all" ? 1 : 0);
+  return (
+    <MenuButton
+      label={on ? `Filter, ${on} on` : "Filter"}
+      menuLabel="Filter"
+      buttonClass={`btn ghost ops-filter${on ? " on" : ""}`}
+      align="end"
+      button={
+        <>
+          <SlidersHorizontal size={14} aria-hidden /> Filter{on ? <Badge count={on} plain /> : null}
+        </>
+      }
+      items={items}
+    />
+  );
 }
 
-/** Tab param `focus` = a card key ("fault:<id>", "ncr:<id>"): scroll to that card once and light it briefly. */
+/** Tab param `focus` = a card key ("fault:<id>", "ncr:<id>"): scroll to that row once and light it briefly. */
 function useFocusCard(body: RefObject<HTMLDivElement | null>, focus: string | undefined, ready: boolean): string {
   const [lit, setLit] = useState("");
   useEffect(() => {
     const el = focus && ready ? body.current?.querySelector<HTMLElement>(`[data-card="${focus.replace(/"/g, "")}"]`) : null;
     if (!el || !focus) return;
     el.scrollIntoView?.({ block: "center", behavior: "smooth" });
-    el.querySelector<HTMLElement>(".ops-card-title")?.focus({ preventScroll: true });
+    el.querySelector<HTMLElement>(".f-row")?.focus({ preventScroll: true });
     setLit(focus);
     const t = setTimeout(() => setLit(""), 2400);
     return () => clearTimeout(t);
@@ -302,219 +345,75 @@ function useFocusCard(body: RefObject<HTMLDivElement | null>, focus: string | un
   return lit;
 }
 
-/** Made-up records on the board (cards, and the sites they sit at): marked once, at the top, when they all are. */
-function simCount(cards: readonly OpsCard[], sites: readonly Site[]) {
-  const live = cards.filter((c) => c.column !== "done");
-  const items = [...live.map((c) => !!c.sim), ...sites.map(siteIsSim)];
-  return { count: items.filter(Boolean).length, total: items.length };
-}
-
-const ONLY: Record<CardKind, string> = { fault: "faults", ncr: "NCRs", tuesday: "Tuesday tasks" };
-
-/** Counts over the whole board, never just the filtered cards; a filter says so next to them. */
-function SummaryStrip({ summary, filter, onClear }: { summary: ReturnType<typeof summarise>; filter: Filter; onClear(): void }) {
-  const stat = (n: number, one: string, many: string, tone = "") => (
-    <span className={`ops-stat${n > 0 && tone ? ` ${tone}` : ""}`}>
-      <b className="num">{n}</b> {n === 1 ? one : many}
-    </span>
-  );
-  const parts = [filter.kind !== "all" && `${ONLY[filter.kind]} only`, filter.severity !== "all" && SEVERITIES.find(([v]) => v === filter.severity)?.[1].toLowerCase(), filter.mine && "my items", filter.search.trim() && `matching “${filter.search.trim()}”`].filter(Boolean);
-  return (
-    <div className="ops-summary" aria-label="Open work on every site">
-      {stat(summary.faults, "open fault", "open faults", "warn")}
-      {stat(summary.critical, "critical", "critical", "bad")}
-      {stat(summary.ncrs, "open NCR", "open NCRs", "warn")}
-      <span className="ops-stat">
-        <b className="num">{summary.planned}</b> {summary.planned === 1 ? "Tuesday task" : "Tuesday tasks"}
-        {summary.overdue > 0 && <span className="ops-late"> ({summary.overdue} overdue)</span>}
-      </span>
-      {(parts.length > 0 || isFiltered(filter)) && (
-        <span className="ops-showing">
-          Showing {parts.join(", ") || "filtered cards"} ·{" "}
-          <button type="button" className="ops-link" onClick={onClear}>Clear</button>
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** Why Tuesday cards have no buttons, said once, and only when Tuesday cards are on the board. */
-function TuesdayNote({ tuesday, cards, filter, open }: { tuesday: ReturnType<typeof useTuesdayStatus>; cards: readonly OpsCard[]; filter: Filter; open: PageProps["open"] }) {
-  const any = cards.some((c) => c.kind === "tuesday") || filter.kind === "tuesday";
-  if (!any) return null;
-  if (!tuesday?.enabled) return <p className="ops-tnote">Tuesday isn't connected, so planned work can't show here.</p>;
-  if (tuesday.identity === "delegated") return null;
-  const url = tuesday.tuesday_web_url;
-  return (
-    <p className="ops-tnote">
-      View only: change Tuesday tasks in Tuesday.{" "}
-      {url && (
-        <button type="button" className="ops-link" onClick={() => open({ kind: "app", params: { url } })}>
-          Open Tuesday <ExternalLink aria-hidden />
-        </button>
-      )}
-    </p>
-  );
-}
-
-interface LanesProps {
-  lanes: Lane[];
+interface ListProps {
+  kind: CardKind;
+  groups: SiteGroup[];
   all: readonly OpsCard[];
-  filter: Filter;
+  stage: string | null;
+  filtered: boolean;
   hasSites: boolean;
-  ctx: CardCtx;
+  tuesday: ReturnType<typeof useTuesdayStatus>;
+  focus: string | undefined;
+  ctx: RowCtx;
   onClear(): void;
 }
 
-const hasCards = (l: Lane) => COLUMNS.some((c) => l.columns[c].length > 0);
-const hasOpen = (l: Lane) => OPEN_COLUMNS.some((c) => l.columns[c].length > 0);
+const NONE_OPEN: Record<CardKind, string> = { fault: "No open faults at any site", ncr: "No open NCRs at any site", tuesday: "No open Tuesday tasks at any site" };
 
-/** The empty board in words: no data of that kind anywhere is not the same as a filter hiding it. */
-function emptyState(all: readonly OpsCard[], f: Filter, onClear: () => void) {
-  const open = all.filter((c) => c.column !== "done");
-  if (f.kind !== "all" && !open.some((c) => c.kind === f.kind)) {
-    const title = f.kind === "ncr" ? "No open NCRs at any site" : f.kind === "fault" ? "No open faults at any site" : "No Tuesday tasks are linked to a site yet";
-    const body = f.kind === "tuesday" ? "Link a task from a site, fault or NCR page (Tuesday tasks › Link existing) and it shows here." : "When one is reported, it appears in its site's row under New.";
-    return <Empty title={title} action={<button type="button" className="btn" onClick={onClear}>Show everything</button>}>{body}</Empty>;
-  }
-  return <NoMatches onClear={onClear} what="Nothing" />;
+/** The empty list in one line: no data of that kind is not the same as a filter hiding it. */
+function emptyLine({ kind, all, stage, filtered, hasSites, onClear }: ListProps) {
+  if (!hasSites && !all.length) return <Empty>No sites yet. Faults and NCRs show here once they're recorded.</Empty>;
+  if (filtered) return <Empty action={<button type="button" className="btn ghost" onClick={onClear}>Clear filters</button>}>Nothing matches these filters.</Empty>;
+  if (stage) return <Empty>{STAGES[kind].find((s) => s.key === stage)!.empty}</Empty>;
+  if (kind === "tuesday" && !all.some((c) => c.kind === "tuesday")) return <Empty>No Tuesday tasks are linked to a site yet.</Empty>;
+  return <Empty good>{NONE_OPEN[kind]}</Empty>;
 }
 
-function Lanes({ lanes, all, filter, hasSites, ctx, onClear }: LanesProps) {
-  const [showHealthy, setShowHealthy] = useState(false);
-  if (!hasSites && !lanes.length) return <Empty title="No sites yet">Sites, faults and NCRs appear here as soon as they're recorded in Omega Star.</Empty>;
-  const busy = lanes.filter(hasCards);
-  const quiet = lanes.filter((l) => !hasCards(l));
-  if (isFiltered(filter) && !busy.length) return emptyState(all, filter, onClear);
-  const single = filter.site !== "all";
-  const rows = single || showHealthy ? lanes : busy;
+function List(p: ListProps) {
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const { groups, focus, ctx } = p;
+  if (p.kind === "tuesday" && p.tuesday && !p.tuesday.enabled) return <Empty>Tuesday isn't connected, so planned work can't show here.</Empty>;
+  if (!groups.length) return emptyLine(p);
+  const anyAttention = groups.some((g) => g.attention);
+  const focusSite = focus ? groups.find((g) => g.cards.some((c) => c.key === focus))?.id : undefined;
+  const auto = (g: SiteGroup, i: number) => g.attention || g.id === focusSite || groups.length <= 2 || (!anyAttention && i === 0) || (p.filtered && groups.length <= 4);
   return (
-    <>
-      {rows.length > 0 && (
-        <div className="ops-grid" role="table" aria-label="O&M board: sites and their work by status">
-          <div className="ops-grid-head" role="row">
-            <span role="columnheader" className="ops-lane-col">Site</span>
-            {OPEN_COLUMNS.map((c) => (
-              <span role="columnheader" key={c}>{COLUMN_LABEL[c]}</span>
+    <div className="f-glist ops-list" role="region" aria-label={`${VIEW_LABEL[p.kind]} by site`}>
+      {groups.map((g, i) => (
+        <Group
+          key={g.id}
+          label={g.label}
+          count={g.cards.length}
+          mix={groupMix(g, p.kind)}
+          badge={g.status ? <Badge plain tip="Where this site is in its life">{g.status}</Badge> : undefined}
+          attention={g.attention}
+          open={opened[g.id] ?? auto(g, i)}
+          onOpenChange={(v) => setOpened((m) => ({ ...m, [g.id]: v }))}
+        >
+          <ul className="f-rows">
+            {g.cards.map((c) => (
+              <CardRow key={c.key} card={c} ctx={ctx} />
             ))}
-            <span role="columnheader" className="ops-done-col" title={COLUMN_LABEL.done}>Done</span>
-          </div>
-          {rows.map((l) => (
-            <LaneRow key={l.id} lane={l} ctx={ctx} />
-          ))}
-        </div>
-      )}
-      {!single && quiet.length > 0 && !isFiltered(filter) && <HealthySummary quiet={quiet} none={!busy.length} shown={showHealthy} onToggle={() => setShowHealthy((s) => !s)} />}
-      {!single && isFiltered(filter) && quiet.length > 0 && <p className="ops-hidden muted">{quiet.length === 1 ? "1 site has" : `${quiet.length} sites have`} nothing matching these filters.</p>}
-    </>
-  );
-}
-
-/** Sites with nothing open, in one line, instead of a full empty row each. */
-function HealthySummary({ quiet, none, shown, onToggle }: { quiet: Lane[]; none: boolean; shown: boolean; onToggle(): void }) {
-  const names = quiet.map((l) => (l.site ? siteName(l.site) : "No site"));
-  const n = quiet.length;
-  const lead = none ? `Nothing open at any site. ${n === 1 ? "1 site is" : `All ${n} sites are`} quiet` : `${n === 1 ? "1 other site has" : `${n} other sites have`} nothing open`;
-  return (
-    <div className="ops-healthy" role="status">
-      <CircleCheck aria-hidden className="ops-healthy-icon" />
-      <span className="ops-healthy-text">
-        {lead}: {names.join(" · ")}
-      </span>
-      <button type="button" className="btn ghost ops-healthy-btn" aria-expanded={shown} onClick={onToggle}>
-        {shown ? "Hide quiet sites" : "Show them"}
-      </button>
-    </div>
-  );
-}
-
-function LaneHead({ lane, ctx }: { lane: Lane; ctx: CardCtx }) {
-  const s = lane.site;
-  const tone = lane.worst ?? (lane.open ? "minor" : "ok");
-  const late = lane.overdue;
-  return (
-    <div className="ops-lane-head" role="rowheader">
-      <span className={`ops-health ${tone}`} aria-hidden />
-      <div className="ops-lane-name">
-        {s ? (
-          <button type="button" className="ops-site-name" onClick={() => ctx.open({ kind: "os.entity", params: { type: "site", id: s.id } })}>
-            {siteName(s)}
-          </button>
-        ) : (
-          <span className="ops-site-name plain">Not tied to a site</span>
-        )}
-        {s && (siteName(s) !== s.code || (ctx.showSim && siteIsSim(s))) && (
-          <span className="ops-site-code">
-            {siteName(s) !== s.code && <Code value={s.code} truncate="middle" />}
-            {ctx.showSim && siteIsSim(s) && <SimBadge compact />}
-          </span>
-        )}
-        <span className="ops-lane-meta">
-          {[s && siteStatusWords(s.status), lane.open ? `${lane.open} open` : "Nothing open"].filter(Boolean).join(" · ")}
-          {late > 0 && <span className="ops-overdue"> · {late === 1 ? "1 task late" : `${late} tasks late`}</span>}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function LaneRow({ lane, ctx }: { lane: Lane; ctx: CardCtx }) {
-  const done = lane.columns.done;
-  const expanded = ctx.done === lane.id && done.length > 0;
-  const flash = ctx.flash && ctx.flash.lane === lane.id ? ctx.flash : null;
-  return (
-    <div className={`ops-lane${hasOpen(lane) ? "" : " quiet"}`} role="row" aria-label={lane.site ? siteName(lane.site) : "Not tied to a site"}>
-      <LaneHead lane={lane} ctx={ctx} />
-      {OPEN_COLUMNS.map((c) => (
-        <Cell key={c} column={c} cards={lane.columns[c]} ctx={ctx} />
+          </ul>
+          {g.site && (
+            <button type="button" className="btn ghost f-rows-more ops-site-link" onClick={() => ctx.open({ kind: "os.entity", params: { type: "site", id: g.site!.id } })}>
+              Open {g.label}
+            </button>
+          )}
+        </Group>
       ))}
-      <div className="ops-cell done-count" role="cell" data-label={COLUMN_LABEL.done}>
-        {done.length > 0 ? (
-          <button type="button" className={`btn ghost ops-done-btn${expanded ? " on" : ""}`} aria-expanded={expanded} onClick={() => ctx.toggleDone(lane.id)}>
-            {done.length} done <span aria-hidden>{expanded ? "▾" : "›"}</span>
-            <span className="ops-sr"> in the last 30 days</span>
-          </button>
-        ) : (
-          <span className="ops-done-none" title="Nothing finished here in the last 30 days">—</span>
-        )}
-      </div>
-      {expanded && (
-        <div className="ops-done-row" role="cell" aria-label={COLUMN_LABEL.done}>
-          <span className="ops-done-h">{COLUMN_LABEL.done}</span>
-          <div className="ops-done-cards">
-            {done.map((c) => (
-              <Card key={c.key} card={c} ctx={ctx} />
-            ))}
-          </div>
-        </div>
-      )}
-      {flash && (
-        <div className="ops-flash" role="cell">
-          <SavedNote key={flash.id} text={flash.text} onUndo={flash.undo} onDone={ctx.clearFlash} />
-        </div>
-      )}
     </div>
   );
 }
 
-function Cell({ column, cards, ctx }: { column: Column; cards: OpsCard[]; ctx: CardCtx }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? cards : cards.slice(0, CELL_CAP);
-  return (
-    <div className={`ops-cell ${column}`} role="cell" aria-label={COLUMN_LABEL[column]} data-label={COLUMN_LABEL[column]}>
-      {shown.map((c) => (
-        <Card key={c.key} card={c} ctx={ctx} />
-      ))}
-      {cards.length > shown.length && (
-        <button type="button" className="btn ghost ops-more" onClick={() => setAll(true)}>
-          Show {cards.length - shown.length} more
-        </button>
-      )}
-    </div>
-  );
+function groupMix(g: SiteGroup, kind: CardKind): Mix[] {
+  if (kind === "tuesday") return [{ label: "blocked", count: g.blocked, tone: "bad" }, { label: "late", count: g.late, tone: "warn" }];
+  return [{ label: "critical", count: g.critical, tone: "bad" }, { label: "major", count: g.major, tone: "warn" }];
 }
 
-interface CardCtx {
+// ---------- rows ----------
+
+interface RowCtx {
   today: string;
   now: number;
   writable: boolean;
@@ -523,119 +422,102 @@ interface CardCtx {
   busy: string | null;
   errors: Record<string, CardError>;
   dismiss(key: string): void;
-  /** Mark simulated cards and sites one by one (only when the board mixes real and made-up records). */
+  /** Mark simulated rows one by one (only when the page mixes real and made-up records). */
   showSim: boolean;
-  flash: Flash | null;
-  clearFlash(): void;
-  /** The lane whose Done cards are open (tab param `done`). */
-  done: string;
-  toggleDone(id: string): void;
-  /** The card a link just landed on (tab param `focus`), lit for a moment. */
+  /** The row a link just landed on (tab param `focus`), lit for a moment. */
   lit: string;
+  /** The picked stage (rows then skip saying it). */
+  stage: string | null;
 }
 
-/** "Due tomorrow", "Overdue 3 days", "Open 24 h": when, in words. */
-function whenText(card: OpsCard, ctx: CardCtx): { text: string; tone: string } {
-  if (card.due) return { text: dueWords(card.due, ctx.today), tone: card.overdue ? "overdue" : "" };
-  if (card.kind === "tuesday") return { text: "No due date", tone: "" };
-  if (card.column === "done") return { text: "", tone: "" };
-  return { text: ageWords(card.openedAt, ctx.now), tone: "" };
-}
-
-/** The title without the producer's "(simulated …)" tail: the Simulated mark says it once. */
 /** "Drainage swale (sim)" → "Drainage swale"; "5 spot(s)" → "5 spots", "1 spot(s)" → "1 spot" (R3 P2 15, until the server pluralises). */
 export const cardTitle = (t: string) =>
   (t.replace(/\s*\((?:sim|simulated|simulation)\b[^)]*\)\s*$/i, "").trim() || t).replace(/\b(\d+)\s+([A-Za-z]+)\(s\)/g, (_m, n: string, w: string) => `${n} ${n === "1" ? w : `${w}s`}`);
 
-/**
- * A status pill that isn't a tab stop: a card already has its title, actions and owner to tab through
- * (R3 P2 14). Same words and tone as the kit's Status; the meaning is the hover title.
- */
-function CardStatus({ entity, value, field, label, className }: { entity: string; value: string | null | undefined; field?: string; label?: string; className?: string }) {
-  if (!value && !label) return null;
-  const w = statusWord(entity, value ?? "", field);
-  return (
-    <span className={`pill h-status${w.tone !== "neutral" ? ` ${w.tone}` : ""}${className ? ` ${className}` : ""}`} title={w.meaning || undefined}>
-      <span className="h-dot" aria-hidden />
-      {label ?? w.label}
-    </span>
-  );
+const closedAt = (c: OpsCard) => Date.parse(c.fault?.closed_at ?? c.ncr?.closed_at ?? c.tuesday?.item.updated_at ?? "") || null;
+
+/** One badge: severity for faults and NCRs; late / blocked (else the status, when no stage is picked) for tasks. */
+function rowBadge(c: OpsCard, ctx: RowCtx) {
+  if (c.kind !== "tuesday") return c.severity ? <StatusBadge entity={c.kind === "ncr" ? "ncr" : "fault"} field="severity" value={c.severity} plain /> : null;
+  if (c.overdue && c.due) return <Badge tone="warn" plain>{lateWords(c.due, ctx.today)}</Badge>;
+  if (isBlocked(c)) return <Badge tone="bad" plain>Blocked</Badge>;
+  return ctx.stage ? null : <StatusBadge entity="tuesday" value={c.status} label={c.statusLabel} plain />;
 }
 
-const Card = memo(function Card({ card, ctx }: { card: OpsCard; ctx: CardCtx }) {
-  const Icon = KIND_ICON[card.kind];
-  const w = whenText(card, ctx);
+/** One fact: how long ago (open), the stage when it isn't picked, the decision, or the due day. */
+function rowFact(c: OpsCard, ctx: RowCtx): string {
+  if (isClosed(c)) return c.kind === "tuesday" ? "Done" : `Closed ${ago(closedAt(c), ctx.now)}`;
+  if (c.kind === "tuesday") return c.overdue ? (c.board ?? "") : c.due ? dueWords(c.due, ctx.today) : "No due date";
+  if (c.kind === "ncr" && c.status === "dispositioned") return c.statusLabel;
+  const st = stageOf(c);
+  if (!ctx.stage && st && st !== STAGES[c.kind][0]) return st.label;
+  return ago(c.openedAt, ctx.now);
+}
+
+/** Hover text: the code, the status and, for tasks, what it tracks. */
+function rowHint(c: OpsCard): string {
+  const parts = c.kind === "tuesday" ? [c.tracks, c.board, `${c.statusLabel} · ${c.owner}`, "Opens in Tuesday"] : [c.ref, c.statusLabel, c.title !== cardTitle(c.title) ? c.title : null];
+  return parts.filter(Boolean).join(" · ");
+}
+
+function go(target: OpenTarget | null, open: PageProps["open"]) {
+  if (!target) return;
+  // Tuesday is its own Exowatt app: its items open outside Omega Star.
+  if (target.kind === "app") openOutside(target.params.url);
+  else open(target);
+}
+
+const CardRow = memo(function CardRow({ card, ctx }: { card: OpsCard; ctx: RowCtx }) {
+  const err = ctx.errors[card.key];
   const title = cardTitle(card.title);
-  const go = () => card.open && ctx.open(card.open);
-  const statusEntity = card.kind === "tuesday" ? "tuesday" : card.kind;
+  const outside = card.open?.kind === "app";
   return (
-    <article className={`ops-card ${card.kind} sev-${card.severity ?? "none"}${card.column === "done" ? " done" : ""}${ctx.lit === card.key ? " is-focus" : ""}`} data-card={card.key}>
-      <div className="ops-card-top">
-        <span className="ops-kind"><Icon aria-hidden /> {KIND_WORD[card.kind]}</span>
-        {card.severity && <CardStatus entity={card.kind === "ncr" ? "ncr" : "fault"} field="severity" value={card.severity} className="ops-sev" />}
-        {ctx.showSim && card.sim && <SimBadge compact />}
-      </div>
-      <h3 className="ops-card-h">
-        <button type="button" className="ops-card-title" title={card.title} onClick={go} disabled={!card.open}>
-          {title}
-          {card.kind === "tuesday" && <ExternalLink className="ops-ext" aria-label="opens in Tuesday" />}
-        </button>
-      </h3>
-      {card.kind === "tuesday" && (card.tracks || card.board) && (
-        <div className="ops-card-sub" title={[card.tracks, card.board].filter(Boolean).join(" · ")}>
-          {[card.tracks, card.board].filter(Boolean).join(" · ")}
+    <li data-card={card.key} className={`ops-row${ctx.lit === card.key ? " is-focus" : ""}`}>
+      <Row
+        title={title}
+        badge={rowBadge(card, ctx)}
+        fact={rowFact(card, ctx)}
+        sim={ctx.showSim && !!card.sim}
+        hint={rowHint(card)}
+        external={!!outside}
+        onOpen={card.open ? () => go(card.open, ctx.open) : undefined}
+        actions={<RowActions card={card} ctx={ctx} />}
+      />
+      {err && (
+        <div className="ops-row-error">
+          <ErrorLine error={err.error} onRetry={err.retry}>
+            That change didn't go through: {errorText(err.error, { what: card.kind === "ncr" ? "this NCR" : card.kind === "fault" ? "this fault" : "this task", writing: true }).title.replace(/\.$/, "")}.
+          </ErrorLine>
+          <button type="button" className="btn ghost ops-err-dismiss" onClick={() => ctx.dismiss(card.key)}>Dismiss</button>
         </div>
       )}
-      <div className="ops-card-meta">
-        <CardStatus entity={statusEntity} value={card.status} label={card.statusLabel} />
-        {w.text && <span className={`ops-when ${w.tone}`}>{w.text}</span>}
-        {card.reporter && (
-          <span className="ops-who" title={`${card.kind === "tuesday" ? "Owner" : "Reported by"}`}>
-            <span className="ops-sr">{card.kind === "tuesday" ? "Owner: " : "Reported by: "}</span>
-            <Who actor={card.reporter} compact />
-          </span>
-        )}
-      </div>
-      <CardActions card={card} ctx={ctx} />
-    </article>
+    </li>
   );
 });
 
-function CardActions({ card, ctx }: { card: OpsCard; ctx: CardCtx }) {
+function RowActions({ card, ctx }: { card: OpsCard; ctx: RowCtx }) {
   const acts = ctx.onAction ? actionsFor(card, ctx.writable) : [];
-  const err = ctx.errors[card.key];
-  if (!acts.length && !err) return null;
+  if (!acts.length) return null;
   const busy = ctx.busy === card.key;
   return (
     <>
-      {acts.length > 0 && (
-        <div className="ops-card-actions">
-          {acts.map((a) =>
-            a === "close" ? (
-              <InlineConfirm
-                key={a}
-                label={actionLabel(card, a)}
-                question={card.kind === "ncr" ? "Close this NCR? It moves to Done." : "Close this fault? It moves to Done."}
-                confirmLabel={card.kind === "ncr" ? "Close NCR" : "Close fault"}
-                busy={busy}
-                className="ops-act"
-                onConfirm={() => ctx.onAction?.(card, a)}
-              />
-            ) : (
-              <button key={a} type="button" className="btn ops-act" disabled={busy} onClick={() => ctx.onAction?.(card, a)}>
-                {actionLabel(card, a)}
-              </button>
-            ),
-          )}
-        </div>
-      )}
-      {err && (
-        <div className="ops-card-error">
-          <Problem error={err.error} writing what={card.kind === "ncr" ? "this NCR" : card.kind === "fault" ? "this fault" : "this task"} title="That change didn't go through" onRetry={err.retry} />
-          <button type="button" className="btn ghost ops-err-dismiss" onClick={() => ctx.dismiss(card.key)}>Dismiss</button>
-        </div>
+      {acts.map((a) =>
+        a === "close" ? (
+          <InlineConfirm
+            key={a}
+            label={actionLabel(card, a)}
+            question={card.kind === "ncr" ? "Close this NCR?" : "Close this fault?"}
+            confirmLabel={card.kind === "ncr" ? "Close NCR" : "Close fault"}
+            busy={busy}
+            className="ghost"
+            onConfirm={() => ctx.onAction?.(card, a)}
+          />
+        ) : (
+          <button key={a} type="button" className="btn ghost" disabled={busy} onClick={() => ctx.onAction?.(card, a)}>
+            {actionLabel(card, a)}
+          </button>
+        ),
       )}
     </>
   );
 }
-

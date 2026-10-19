@@ -1,6 +1,6 @@
-// A serial's timeline (OS 3.2): what happened, as dated sentences, newest first, under day
-// headings. Who is the kit's one actor line (a simulation leads, "for" the person whose key it
-// used); the time is the clock on that day (full time in the tooltip). A phase filter asks the
+// A serial's timeline (OS 3.2): what happened, one line each, newest first, under day headings,
+// the newest 8 then "Show all". A person is named when they change; a simulation, the place and
+// the scenario sit in the hover. The time is the clock on that day (full time in the tooltip). A phase filter asks the
 // server for just that phase's kinds, so "Build" on a soak-tested unit finds the build rows past
 // hundreds of commissioning cycles. Earlier commissioning runs fold into one row per run.
 
@@ -8,13 +8,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElem
 import { Check, ChevronRight, Link as LinkIcon } from "lucide-react";
 import { useQuery, useTypeVersion, type HistoryItem, type Page } from "../../omega/data";
 import { useCommissioningsAt, useItemsAt } from "../../omega/replay/context";
-import { Who } from "../../ui/human";
+import { describeActor } from "../../ui/human";
+import { whoOf } from "./history";
 import { dedupeStatus, groupCycles, groupLabel, groupPassed, liveOf, rowsShown, spanText, type CycleGroup, type TimelineEntry } from "./cycles";
 import type { PageRef } from "../../omega/types";
 import { copyViewLink } from "../../shell/share";
 import { entityTypeOf, words } from "./kinds";
 import { PHASES, phaseKinds, phaseOf, statusOf, type Phase } from "./lifecycle";
-import { EntityChip } from "./parts";
+import { EntityChip, Section } from "./parts";
 import { useSerialCommissionings } from "./serial/role";
 import { clock, dayHeading, dayKey, historyActor, historySaid, secs, utcTip } from "./serial/words";
 import { HISTORY_TYPES, historyPath, itemKey, MORE_LIMIT, TrailProvider, useTrail, type Trail } from "./trail";
@@ -34,6 +35,8 @@ export function timelinePage(serialId: string, params: Readonly<Record<string, s
 const NO_TOOK: ReadonlyMap<string, string> = new Map();
 /** Fold-heavy first pages load on until this many plain rows show… */
 const MIN_ROWS = 12;
+/** Rows shown before "Show all" (DESIGN §3c: history lists 8). */
+const SHOW = 8;
 /** …but at most this many extra pages on their own. */
 const AUTO_PAGES = 3;
 const DAY = 86400;
@@ -153,7 +156,9 @@ function RefChip({ h, self, runs }: { h: HistoryItem; self: string; runs: Readon
   if (h.ref.kind === "commissioning") {
     if (h.kind !== "commissioning_created" && h.kind !== "commissioning_completed") return null;
     const r = runs.get(h.ref.id);
-    return <EntityChip type="commissioning" id={h.ref.id} label={r && r.of > 1 ? `Run ${r.n} of ${r.of}` : "Commissioning record"} />;
+    // One run: the Checks section below opens it; several: which run this was.
+    if (!r || r.of < 2) return null;
+    return <EntityChip type="commissioning" id={h.ref.id} label={`Run ${r.n} of ${r.of}`} />;
   }
   if (h.ref.kind === "installed_asset") return <EntityChip type="installed_asset" id={h.ref.id} label="Installation record" />;
   const type = entityTypeOf(h.ref.kind);
@@ -164,22 +169,19 @@ function RefChip({ h, self, runs }: { h: HistoryItem; self: string; runs: Readon
 /** `names` changes when people or agents do, so memoized rows pick up names that arrive later. */
 const TimelineRow = memo(function TimelineRow({ h, self, runs, took, showWho = true }: { h: HistoryItem; self: string; names: number; runs: ReadonlyMap<string, { n: number; of: number }>; took?: string; showWho?: boolean }) {
   const said = historySaid(h);
-  const detail = [said.detail, took && (said.detail ? took : took.charAt(0).toUpperCase() + took.slice(1))].filter(Boolean).join(" · ");
-  const tip = [said.tip, h.provenance?.scenario && `Scenario: ${h.provenance.scenario}`, h.provenance?.source && `Source: ${h.provenance.source}`].filter(Boolean).join(" · ");
+  const actor = historyActor(h);
+  // One line (DESIGN §1.4): where and how long, the simulation that wrote it and its scenario sit in the hover.
+  const tip = [
+    said.tip, said.detail, took, describeActor(actor ?? null).title, h.provenance?.scenario && `Scenario: ${h.provenance.scenario}`, h.provenance?.source && `Source: ${h.provenance.source}`,
+  ].filter(Boolean).join("\n");
+  const who = showWho ? whoOf(actor) : null;
   return (
     <li className="ent-event ent-tl">
       <span className="ent-event-dot" aria-hidden />
-      <div className="ent-event-body">
-        <div className="ent-tl-what">
-          <span className="ent-event-title" data-tone={said.tone} title={tip || undefined}>{said.text}</span>
-          <RefChip h={h} self={self} runs={runs} />
-        </div>
-        {detail && <span className="es-tl-detail">{detail}</span>}
-        {showWho && (
-          <div className="ent-event-meta">
-            <Who actor={historyActor(h)} />
-          </div>
-        )}
+      <div className="ent-tl-what">
+        <span className="ent-event-title" data-tone={said.tone} title={tip || undefined}>{said.text}</span>
+        <RefChip h={h} self={self} runs={runs} />
+        {who && <span className="ent-tl-who">{who}</span>}
       </div>
       <time className="ent-tl-when" dateTime={h.at} title={utcTip(h.at)}>
         <span>{clock(h.at)}</span>
@@ -205,28 +207,23 @@ interface GroupProps {
   runs: ReadonlyMap<string, { n: number; of: number }>;
 }
 
-/** Earlier runs, folded: how many, when, whether they passed; expands in place. */
+/** Earlier runs, folded: how many and whether they passed on one line (when and who in the hover); expands in place. */
 const GroupRow = memo(function GroupRow({ g, self, names, open, more, toggle, runs }: GroupProps) {
   const who = sharedActor(g.items);
   const label = groupLabel(g, more);
   const span = spanText(g.oldest, g.newest);
   const passed = groupPassed(g);
   const flip = () => toggle(g.key);
+  const tip = [span, `${g.items.length}${more ? "+" : ""} events`, who && describeActor(who).title].filter(Boolean).join(" · ");
   return (
     <li className="ent-event ent-tl ent-tl-group" data-open={open || undefined}>
       <span className="ent-event-dot" aria-hidden />
-      <div className="ent-event-body">
-        <button type="button" className="ent-tl-fold" aria-expanded={open} onClick={flip}>
+      <div className="ent-tl-what">
+        <button type="button" className="ent-tl-fold" aria-expanded={open} onClick={flip} title={tip}>
           <ChevronRight size={14} className="ent-tl-chev" aria-hidden />
           <span className="ent-event-title">{label}</span>
         </button>
-        {/* The span sits with the counts, so a narrow row never starts its second line with a stray "·". */}
-        <div className="ent-event-meta">
-          {span && <span className="ent-tl-span">{span}</span>}
-          <span className="ent-tl-n">{g.items.length}{more ? "+" : ""} events</span>
-          {passed !== null && <span className={passed ? "es-ok" : "es-bad"}>{passed ? "All passed" : "Some failed"}</span>}
-          {who && <Who actor={who} />}
-        </div>
+        {passed !== null && <span className={passed ? "es-ok ent-tl-who" : "es-bad ent-tl-who"}>{passed ? "All passed" : "Some failed"}</span>}
       </div>
       <time className="ent-tl-when" dateTime={g.newest} title={utcTip(g.newest)}>
         <span>{clock(g.newest)}</span>
@@ -269,7 +266,7 @@ function CopyTrailLink({ serialId, params, phase }: { serialId: string; params?:
     });
   }, [serialId, params, phase]);
   return (
-    <button type="button" className="btn ghost icon ent-tl-copy" onClick={copy} title={done ? "Copied" : "Copy a link to this timeline"} aria-label="Copy a link to this timeline">
+    <button type="button" className="btn ghost icon ent-tl-copy" onClick={copy} title={done ? "Copied" : "Copy a link to this history"} aria-label="Copy a link to this history">
       {done ? <Check /> : <LinkIcon />}
     </button>
   );
@@ -313,15 +310,15 @@ function useFolds() {
   return { open, toggle };
 }
 
-/** Rows and folds under day headings (a fold sits under its newest row's day). */
-function Entries({ t, entries, names, more, runs, took }: { t: Trail; entries: readonly TimelineEntry[]; names: number; more: boolean; runs: ReadonlyMap<string, { n: number; of: number }>; took: ReadonlyMap<string, string> }) {
+/** Rows and folds under day headings (a fold sits under its newest row's day); the newest SHOW, then "Show all". */
+function Entries({ t, entries, names, more, runs, took, all }: { t: Trail; entries: readonly TimelineEntry[]; names: number; more: boolean; runs: ReadonlyMap<string, { n: number; of: number }>; took: ReadonlyMap<string, string>; all: boolean }) {
   const { open, toggle } = useFolds();
   const last = entries.length - 1;
   const out: ReactElement[] = [];
   let day = "";
   // Who shows when it changes (a run of rows by the same actor names it once, on the newest).
   let who: string | null = null;
-  entries.forEach((e, i) => {
+  (all ? entries : entries.slice(0, SHOW)).forEach((e, i) => {
     const at = e.type === "row" ? e.h.at : e.g.newest;
     const k = dayKey(at);
     if (k !== day) {
@@ -372,7 +369,12 @@ function TimelineView({ t, params }: { t: Trail; params?: Readonly<Record<string
   const present = useMemo(() => new Set(all.map(phaseOf)), [all]);
   const entries = useMemo(() => (items ? groupCycles(items, live) : []), [items, live]);
   useAutoMore(t, entries, !t.phase);
-  const total = `${all.length}${t.hasMore ? "+" : ""}`;
+  // The newest SHOW rows first (DESIGN §3c); a stage picked above shows all of its rows.
+  const [showAll, setShowAll] = useState(false);
+  const expanded = showAll || !!t.phase;
+  // The badge counts the lines History shows (repeats and earlier runs folded), like "Show all N".
+  const lines = useMemo(() => (t.phase ? groupCycles(foldCycleTimes(dedupeSaid(all)).items, live).length : entries.length), [t.phase, all, live, entries]);
+  const total = `${lines}${t.hasMore ? "+" : ""}`;
   // The chip counts the rows it shows (after the same-moment repeats fold), not the raw records.
   const count = t.phase && items ? `${items.length}${phased.more ? "+" : ""}` : null;
   let body;
@@ -388,25 +390,30 @@ function TimelineView({ t, params }: { t: Trail; params?: Readonly<Record<string
         ) : t.phase && phased.error ? (
           <p className="ent-empty bad">Couldn't load these events.</p>
         ) : entries.length ? (
-          <Entries t={t} entries={entries} names={names} more={!t.phase && t.hasMore} runs={runs} took={folded?.took ?? NO_TOOK} />
+          <>
+            <Entries t={t} entries={entries} names={names} more={!t.phase && t.hasMore} runs={runs} took={folded?.took ?? NO_TOOK} all={expanded} />
+            {entries.length > SHOW && !t.phase && (
+              <button type="button" className="btn ghost ent-more-btn" aria-expanded={expanded} onClick={() => setShowAll((v) => !v)}>
+                {expanded ? "Show fewer" : `Show all ${entries.length}${t.hasMore ? "+" : ""}`}
+              </button>
+            )}
+          </>
         ) : (
           <p className="ent-empty">Nothing recorded for {PHASES.find((p) => p.id === t.phase)?.label.toLowerCase() ?? "this stage"} yet.</p>
         )}
         {t.phase && phased.more && <p className="ent-tl-foot muted">Showing the newest {MORE_LIMIT}.</p>}
       </>
     );
+  // History (DESIGN §3c): collapsed; a lifetime stage picked above opens it filtered to that stage.
   return (
-    // data-section: the frame's ?section= scroll target, once there are rows to land on.
-    <section className="ent-section ent-trail es-tl" ref={t.anchor} aria-label="Timeline" data-present-card="timeline" data-section={t.loading ? undefined : TIMELINE_ANCHOR}>
-      <header>
-        <h2>Timeline</h2>
-        {!t.loading && all.length > 0 && <span className="ent-count">{total}</span>}
-        <span className="spacer" />
-        <CopyTrailLink serialId={t.serialId} params={params} phase={t.phase} />
-      </header>
+    <Section
+      title="History" id={TIMELINE_ANCHOR} card="timeline" className="ent-trail es-tl" sectionRef={t.anchor} openWhen={t.phase}
+      count={!t.loading && all.length > 0 ? total : undefined} countLabel={`${total} lines`}
+      aside={!t.loading && all.length > 0 ? <CopyTrailLink serialId={t.serialId} params={params} phase={t.phase} /> : undefined}
+    >
       {body}
-      {!t.loading && !t.phase && footer(t)}
-    </section>
+      {!t.loading && !t.phase && (expanded || entries.length <= SHOW) && footer(t)}
+    </Section>
   );
 }
 

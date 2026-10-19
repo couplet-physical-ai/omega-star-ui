@@ -1,6 +1,6 @@
 //! The session's invariants (docs/architecture.md, "Rules omega-core enforces"):
 //!
-//! * a tab id lives in exactly one space's `pinned` or `tabs`, and in `tabsById`;
+//! * a tab id lives in exactly one space's `tabs` (or a legacy `pinned`), and in `tabsById`;
 //! * `activeTab` is a tab of that space or null;
 //! * `split` names two different tabs of that space;
 //! * `activeSpace` is one of the spaces.
@@ -44,26 +44,12 @@ pub fn problems(s: &Session) -> Vec<String> {
             }
         }
     }
-    let bookmarks: BTreeSet<&str> = s.spaces.iter().flat_map(|sp| sp.bookmarks.iter().map(|b| b.id.as_str())).collect();
     for (key, tab) in &s.tabs_by_id {
         if !seen.contains(key.as_str()) {
             out.push(format!("tab {key} is in no space"));
         }
         if &tab.id != key {
             out.push(format!("tabsById key {key} holds tab {}", tab.id));
-        }
-        if let Some(b) = &tab.bookmark {
-            if !bookmarks.contains(b.as_str()) {
-                out.push(format!("tab {key} is from a bookmark {b} that is gone"));
-            }
-        }
-    }
-    let mut bm_ids = BTreeSet::new();
-    for sp in &s.spaces {
-        for b in &sp.bookmarks {
-            if !bm_ids.insert(b.id.as_str()) {
-                out.push(format!("bookmark {} appears twice", b.id));
-            }
         }
     }
     if !space_ids.contains(s.active_space.as_str()) {
@@ -104,15 +90,6 @@ pub fn repair(s: &mut Session) -> bool {
         }
     }
     s.tabs_by_id.retain(|id, _| seen.contains(id));
-    let mut bm_ids = BTreeSet::new();
-    for sp in &mut s.spaces {
-        sp.bookmarks.retain(|b| bm_ids.insert(b.id.clone()));
-    }
-    for t in s.tabs_by_id.values_mut() {
-        if t.bookmark.as_ref().is_some_and(|b| !bm_ids.contains(b)) {
-            t.bookmark = None;
-        }
-    }
     if !s.spaces.iter().any(|sp| sp.id == s.active_space) {
         if let Some(first) = s.spaces.first() {
             s.active_space = first.id.clone();
@@ -133,7 +110,7 @@ mod tests {
         let mut s = initial_session(c);
         assert!(problems(&s).is_empty(), "{:?}", problems(&s));
         assert!(!repair(&mut s));
-        let a = s.spaces[0].pinned[0].clone();
+        let a = s.spaces[0].tabs[0].clone();
         s.spaces[1].tabs.push(a.clone()); // listed twice
         s.spaces[1].tabs.push("t-ghost".into()); // not in tabsById
         s.spaces[1].active_tab = Some("t-nope".into());

@@ -1,16 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight } from "lucide-react";
-import type { Bookmark, Session, Space, SpaceColor, Tab } from "../omega";
+import type { Session, Tab } from "../omega";
 import { keys as shortcut } from "../ui/human";
 import { COPY_LINK_KEYS } from "./share/keys";
-import { Icon, SPACE_ICONS, iconLabel } from "./Icon";
-import { activeSpace, orderedTabs } from "./session";
-import { SWATCH } from "./spaceColors";
+import { Icon } from "./Icon";
+import { activeSpace } from "./session";
 import type { Actions } from "./actions";
 import { copyViewLink } from "./share/copy";
 import { linkFor } from "./share/linkFor";
-import { tabTitleFor } from "./tabTitle";
 
 export interface MenuItem {
   label: string;
@@ -20,10 +18,10 @@ export interface MenuItem {
   disabled?: boolean;
   /** A colour dot instead of an icon (a space). */
   dot?: string;
-  /** A quiet note on the right (a space's tab count). */
+  /** A quiet note on the right. */
   note?: string;
   run?(): void;
-  /** A submenu (Move to ▸). */
+  /** A submenu. */
   items?: MenuEntry[];
 }
 export type MenuEntry = MenuItem | "sep" | { label: string; header: true };
@@ -175,183 +173,18 @@ function MenuList({
   );
 }
 
-/** "⌘W" on macOS, "Ctrl+W" elsewhere (the kit's `keys`, never mixed). */
-const K = (combo: string) => shortcut(combo);
-
-export function tabMenu(session: Session, tab: Tab, actions: Actions, rename: (t: Tab) => void): MenuEntry[] {
-  const sp = session.spaces.find((s) => s.pinned.includes(tab.id) || s.tabs.includes(tab.id)) ?? activeSpace(session);
-  const pinned = sp.pinned.includes(tab.id);
-  const others = session.spaces.filter((s) => s.id !== sp.id);
-  const active = sp.activeTab && sp.activeTab !== tab.id ? sp.activeTab : null;
-  const fromBookmark = tab.bookmark && sp.bookmarks.some((b) => b.id === tab.bookmark) ? tab.bookmark : null;
-  const rest = sp.tabs.filter((id) => id !== tab.id);
-  const title = tabTitleFor(tab).title;
-  return [
-    { label: pinned ? "Unpin" : "Pin", icon: pinned ? "pin-off" : "pin", keys: K("mod+d"), run: () => actions.call("tab_pin", { id: tab.id, pinned: !pinned }) },
-    ...copyItem(tab.page, sp.id, sp.activeTab === tab.id),
-    { label: "Rename…", icon: "pencil", run: () => rename(tab) },
-    fromBookmark
-      ? { label: "Remove from bookmarks", icon: "bookmark", run: () => actions.call("bookmark_remove", { space: sp.id, id: fromBookmark }) }
-      : { label: "Add to bookmarks", icon: "bookmark", run: () => actions.call("bookmark_add", { space: sp.id, page: tab.page, title }) },
-    { label: "Duplicate", icon: "copy", run: () => actions.call("tab_open", { page: tab.page, space: sp.id, title: tab.title }) },
-    ...(active
-      ? [{ label: "Split with the current tab", icon: "columns-2", run: () => actions.call("split_set", { space: sp.id, left: active, right: tab.id }) } as MenuItem]
-      : []),
-    ...(others.length
-      ? [{
-          label: "Move to",
-          icon: "move-right",
-          items: others.map((s): MenuItem => ({
-            label: s.name, dot: SWATCH[s.color], run: () => actions.call("tab_move", { id: tab.id, space: s.id, index: s.tabs.length, pinned: false }),
-          })),
-        } as MenuItem]
-      : []),
-    "sep",
-    // Not red: a closed tab comes back with Reopen closed tab.
-    { label: "Close", icon: "x", keys: K("mod+w"), run: () => actions.call("tab_close", { id: tab.id }) },
-    ...(rest.length && !pinned
-      ? [{ label: "Close other tabs", icon: "x-square", note: `${rest.length}`, run: () => rest.forEach((id) => actions.call("tab_close", { id })) } as MenuItem]
-      : []),
-  ];
-}
-
-/** "Copy link" (a site: "Copy address"): the Omega Star link to that view in its space; the key shows on the focused tab. */
-function copyItem(page: Tab["page"], space: string, focused: boolean): MenuItem[] {
-  if (!linkFor({ page })) return [];
-  const site = page.kind === "web" || page.kind === "app";
-  return [{ label: site ? "Copy address" : "Copy link", icon: site ? "globe" : "link", keys: focused ? COPY_LINK_KEYS : undefined, run: () => void copyViewLink({ page, space }) }];
-}
-
-/** Spaces come from the catalog (catalog/spaces.json): they can be renamed and recoloured, not made or deleted. */
-export function spaceMenu(session: Session, space: Space, actions: Actions, edit: (s: Space) => void): MenuEntry[] {
-  const here = activeSpace(session).id === space.id;
-  return [
-    ...(here ? [] : [{ label: `Switch to ${space.name}`, dot: SWATCH[space.color], run: () => actions.call("space_select", { id: space.id }) } as MenuItem]),
-    { label: "Rename or recolour…", icon: "pencil", run: () => edit(space) },
-  ];
-}
-
 /**
- * Every space, for the top bar's space pill and the active space chip: its colour, name and how many
- * tabs it has open, with its shortcut; then "Rename or recolour this space…".
+ * A sidebar row's menu: Copy link (the Omega Star link to that page, in its space); a Recent row
+ * (a record you opened) also Close, which takes it off Recent. The key shows on the page in front.
  */
-export function spacesMenu(session: Session, actions: Actions, edit: (s: Space) => void): MenuEntry[] {
-  const cur = activeSpace(session);
-  return [
-    { label: "Spaces", header: true },
-    ...session.spaces.map((s, i): MenuItem => {
-      const n = orderedTabs(session, s).length;
-      return {
-        label: s.name, dot: SWATCH[s.color], note: s.id === cur.id ? "Here" : n ? `${n} ${n === 1 ? "tab" : "tabs"}` : undefined,
-        keys: i < 9 ? K(`ctrl+alt+${i + 1}`) : undefined, run: () => actions.call("space_select", { id: s.id }),
-      };
-    }),
-    "sep",
-    { label: "Rename or recolour this space…", icon: "pencil", run: () => edit(cur) },
-  ];
-}
-
-/** A bookmark row's menu: open it (its one tab), close that tab, or remove the bookmark. */
-export function bookmarkMenu(session: Session, bookmark: Bookmark, space: Space, actions: Actions): MenuEntry[] {
-  const tab = [...space.pinned, ...space.tabs].map((id) => session.tabsById[id]).find((t) => t?.bookmark === bookmark.id);
-  return [
-    { label: tab ? "Show its tab" : "Open", icon: bookmark.icon ?? "bookmark", run: () => actions.call("bookmark_open", { id: bookmark.id, space: space.id }) },
-    ...(tab ? [{ label: "Close its tab", icon: "x", run: () => actions.call("tab_close", { id: tab.id }) } as MenuItem] : []),
-    ...copyItem(bookmark.page, space.id, false),
-    "sep",
-    { label: "Remove from bookmarks", icon: "bookmark-minus", danger: true, run: () => actions.call("bookmark_remove", { space: space.id, id: bookmark.id }) },
-  ];
-}
-
-const COLORS: SpaceColor[] = ["orange", "amber", "green", "blue", "purple", "pink", "slate", "red"];
-const COLOR_WORDS: Record<SpaceColor, string> = { orange: "Orange", amber: "Amber", green: "Green", blue: "Blue", purple: "Purple", pink: "Pink", slate: "Slate", red: "Red" };
-
-/** New space or Edit space: name, icon, colour. */
-export function SpaceDialog({
-  space,
-  onDone,
-  onCancel,
-}: {
-  space: Space | null;
-  onDone(v: { name: string; icon: string; color: SpaceColor }): void;
-  onCancel(): void;
-}) {
-  const [name, setName] = useState(space?.name ?? "");
-  const [icon, setIcon] = useState(space?.icon ?? "folder");
-  const [color, setColor] = useState<SpaceColor>(space?.color ?? "slate");
-  const head = useId();
-  return (
-    <Scrim onClose={onCancel}>
-      <form
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={head}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim()) onDone({ name: name.trim(), icon, color });
-        }}
-      >
-        <h2 id={head}>{space ? `Rename or recolour ${space.name}` : "New space"}</h2>
-        <p className="muted">A space is one part of the lifecycle, with its own tabs.</p>
-        <div className="row">
-          <label htmlFor="sp-name">Name</label>
-          <input id="sp-name" className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Quality" />
-        </div>
-        <div className="row">
-          <label>Colour</label>
-          <div className="swatches">
-            {COLORS.map((c) => (
-              <button
-                type="button"
-                key={c}
-                title={COLOR_WORDS[c]}
-                aria-label={COLOR_WORDS[c]}
-                aria-pressed={c === color}
-                className={`swatch ${c === color ? "on" : ""}`}
-                style={{ background: SWATCH[c] }}
-                onClick={() => setColor(c)}
-              />
-            ))}
-          </div>
-        </div>
-        <div className="row">
-          <label>Icon</label>
-          <div className="icons-pick">
-            {SPACE_ICONS.map((n) => (
-              <button type="button" key={n} className={`btn icon ${n === icon ? "on" : ""}`} onClick={() => setIcon(n)} title={iconLabel(n)} aria-label={iconLabel(n)} aria-pressed={n === icon}>
-                <Icon name={n} size={15} />
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="actions">
-          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-          <button className="btn primary" disabled={!name.trim()}>{space ? "Save" : "Create space"}</button>
-        </div>
-      </form>
-    </Scrim>
-  );
-}
-
-export function RenameDialog({ tab, onDone, onCancel }: { tab: Tab; onDone(title: string): void; onCancel(): void }) {
-  // Start from the words the tab shows, not a code it may still carry.
-  const [title, setTitle] = useState(() => tabTitleFor(tab).title);
-  const head = useId();
-  return (
-    <Scrim onClose={onCancel}>
-      <form className="dialog" role="dialog" aria-modal="true" aria-labelledby={head} onSubmit={(e) => (e.preventDefault(), title.trim() && onDone(title.trim()))}>
-        <h2 id={head}>Rename tab</h2>
-        <div className="row">
-          <input className="field" aria-label="Tab name" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onFocus={(e) => e.target.select()} />
-        </div>
-        <div className="actions">
-          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-          <button className="btn primary">Rename</button>
-        </div>
-      </form>
-    </Scrim>
-  );
+export function rowMenu(session: Session, tab: Tab, actions: Actions, closable: boolean): MenuEntry[] {
+  const sp = session.spaces.find((s) => s.pinned.includes(tab.id) || s.tabs.includes(tab.id)) ?? activeSpace(session);
+  const copy: MenuItem[] = linkFor({ page: tab.page })
+    ? [{ label: "Copy link", icon: "link", keys: sp.activeTab === tab.id ? COPY_LINK_KEYS : undefined, run: () => void copyViewLink({ page: tab.page, space: sp.id }) }]
+    : [];
+  // Not red: a closed record comes back with ⌘⇧T.
+  const close: MenuItem[] = closable ? [{ label: "Close", icon: "x", keys: sp.activeTab === tab.id ? shortcut("mod+w") : undefined, run: () => actions.call("tab_close", { id: tab.id }) }] : [];
+  return [...copy, ...close];
 }
 
 export function Scrim({ children, onClose }: { children: ReactNode; onClose(): void }) {

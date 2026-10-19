@@ -1,6 +1,6 @@
 // Re-render hygiene: an op that touches one tab must not re-render every sidebar row and every
-// mounted page. Counts renders of instrumented pages and of Icon (one per sidebar row, tile and
-// chip) after an op, with the plain-browser backend standing in for Rust.
+// mounted page. Counts renders of instrumented pages and of Icon (one per sidebar row and tile)
+// after an op, with the plain-browser backend standing in for Rust.
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,9 +42,9 @@ async function setup() {
   await act(async () => {});
   let s: Session = await omega.session();
   const sp = s.spaces.find((x) => x.id === s.activeSpace)!;
-  // Wake every pinned tab of the space and a few of today's, so several pages are mounted.
-  for (const kind of ["canvas", "deploy.timeline", "ops.board"]) {
-    await act(async () => void (s = await omega.call("tab_open", { page: { kind }, space: sp.id })));
+  // Open a few records in the space and show each, so several pages are mounted.
+  for (const [kind, params] of [["os.entity", { type: "lot", id: "L1" }], ["deploy.unit", { serial: "P3-1" }], ["mfg.journey", { serial: "P3-2" }]] as const) {
+    await act(async () => void (s = await omega.call("tab_open", { page: { kind, params }, space: sp.id })));
   }
   const all = [...s.spaces.find((x) => x.id === sp.id)!.pinned, ...s.spaces.find((x) => x.id === sp.id)!.tabs];
   for (const id of all) await act(async () => void (s = await omega.call("tab_select", { id })));
@@ -86,7 +86,7 @@ describe("share", () => {
     const a = await omega.session();
     const b = structuredClone(a);
     expect(share(a, b)).toBe(a);
-    const id = a.spaces[0].pinned[0];
+    const id = a.spaces[0].tabs[0];
     const c = structuredClone(a);
     c.tabsById[id].title = "Renamed";
     const out = share(a, c);

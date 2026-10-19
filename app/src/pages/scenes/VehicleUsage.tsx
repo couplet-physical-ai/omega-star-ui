@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { InfoTip } from "../../ui/flow";
 import { Status } from "../../ui/human";
 import type { SurveyArtifact } from "./surveyEvidence";
 import { usageAt, usageEvents, type RecordedUsageState } from "./surveyUsage";
@@ -25,18 +26,18 @@ export function runStory(artifact: SurveyArtifact): string {
   }).join(", ");
 }
 
-/** The vehicle's state at the video's playhead; before playback, an invitation instead of a guess. */
+/** The vehicle's state at the video's playhead ("Not playing" before playback); the run's story on hover. */
 export function VehicleUsage({ artifact, seconds, playing }: { artifact: SurveyArtifact; seconds: number; playing?: boolean }) {
   const story = useMemo(() => runStory(artifact), [artifact]);
   const state = usageAt(artifact, seconds);
   const started = playing || seconds > 0;
   const name = robotName(artifact.robotId);
+  const about = `${story ? `Recorded run: ${story}. ` : ""}Playback only: this doesn't move any vehicle.`;
   return <div className="survey-state" aria-label={`${name} during the run`}>
     <span className="survey-state-name">{name}</span>
-    {!started ? <span className="survey-state-wait" aria-label="Recorded vehicle state">Not playing · press play to follow the run</span>
+    <InfoTip label="About this run">{about}</InfoTip>
+    {!started ? <span className="survey-state-wait" aria-label="Recorded vehicle state">Not playing</span>
       : state ? <span aria-label="Recorded vehicle state"><Status entity="vehicle" value={state === "released" ? "available" : state} label={`${WORD[state]} · ${clock(seconds)}`} tone={state === "in_use" ? "info" : "neutral"} /></span>
         : <span className="muted" aria-label="Recorded vehicle state">No recorded state at {clock(seconds)}</span>}
-    {story && <span className="survey-state-story muted">Recorded run: {story}.</span>}
-    <span className="survey-state-note muted">Playback only: this doesn't move any vehicle.</span>
   </div>;
 }

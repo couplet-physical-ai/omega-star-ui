@@ -2,120 +2,97 @@
 
 # Omega Star
 
-The ExoDyne workspace: one desktop app where each space is one part of the P3 lifecycle, and
-each tab is one of our own pages. It works like Copper (spaces, a column of tabs, one field,
-a command palette, split view, canvases, an agent server), but instead of websites the tabs hold
-inventory, manufacturing sheets, CAD, Orb, the EMU twin and the rest of the stack.
+The ExoDyne workspace: one app where each space is one part of the P3 lifecycle and each page is
+one of our own: inventory, work orders, sites, faults, CAD, Orb, the EMU twin and the rest of the
+stack. It reads like any normal app: a sidebar with the spaces and their pages, one search, and
+the page.
 
 ExoDyne = Dodo + OS. Dodo is the robots (DEXI-5 drones supervised by Jev, the Unitree Go2, and
 their sims). Omega Star is the OS they and we run on.
 
 ## Spaces
 
-From the Oct 14 whiteboard ([`catalog/spaces.json`](catalog/spaces.json)):
+Six spaces, each with a fixed list of pages, the same for everyone
+([`catalog/spaces.json`](catalog/spaces.json) › `nav`; titles in [`catalog/pages.json`](catalog/pages.json)):
 
-| | Space | Pages it starts with |
+| | Space | Pages |
 |---|---|---|
-| 01 | **Procurement** | Overview · Inventory · Purchase orders |
-| 02 | **Manufacturing** | Overview · Manufacturing sheet · CAD viewer |
-| | **R&D** | Overview · Orb · CAD viewer |
-| 03 | **Deployment** | Overview · Commission · Transit · Deployment timeline · Sites · Wiring & cables · EMU site twin · ExoDyne scenes |
-| 04 | **Operations** | Overview · O&M board · EMU Global · EMU site twin |
-| | **Simulations** | Overview · Orb · Canvas · ExoDyne scenes |
+| 01 | **Procurement** | Dashboard · Inventory · Inbound · Purchase orders |
+| 02 | **Manufacturing** | Dashboard · Work orders · CAD viewer |
+| 03 | **Deployment** | Dashboard · Transit · Commission · Sites · Wiring & cables · Timeline |
+| 04 | **Operations** | Dashboard · Faults & work · Fleet in 3D · Site in 3D |
+| | **R&D** | Dashboard · Orb · CAD viewer |
+| | **Simulations** | Dashboard · Scenes · Orb · Canvas |
 
-Every space also has **At a glance** and **ChangeWatch**.
+Outside the spaces: **Home** (the whole lifecycle, every P3 by stage), **Activity** (every change,
+live) and **My Tuesday**. They open in the space you're in. People can't make, rename or delete
+spaces; the catalog is the list (`session_reconcile` brings every session in line on load).
 
-Any page opens in any space. Internal apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD
-editor, EMU Bench, Orchestra, …) open as tabs too ([`catalog/pages.json`](catalog/pages.json)).
-
-**ExoDyne scenes** in Deployment and Simulations lists the scenes Omegastar holds as
-`scene-evidence` documents and plays their recorded clips (blobs) with the signed-in
-person's session. Site records and scene-linked sites show **Vehicles & survey data**: recorded
-Available → In use → Released usage alongside survey video, matching LiDAR previews and verified
-CSV downloads. These are explicitly recorded simulation events, not live fleet status or vehicle
-commands. With nothing uploaded it says so. See [`docs/scene-review.md`](docs/scene-review.md).
-
-**P3 Commissioning** (an app in Deployment, pinned there as Commission) scans a P3's QR label on
-an iPad or this screen. Omegastar records the scan through the P3 QR connector and the site relay
-enrolls the unit in its site EMS; At a glance, Sites, Unit, Journey and the serial's history follow
-it live. See [`docs/web.md`](docs/web.md) › Commissioning on the web.
+The other Exowatt apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD editor, EMU Bench,
+Orchestra, …) are listed last in search as **Other Exowatt apps ↗** and open in the browser, outside
+Omega Star.
 
 ## What it does
 
-- **Spaces** with a name, icon and colour the whole window wears. Ctrl+Alt+← / → or the chips at
-  the foot of the column switch them; right-click a chip to edit or delete.
-- **Tabs** down the side or across the top (⌘⇧S). Pinned tabs sit as icons above today's tabs.
-  Drag to reorder, or drop on a space chip to move a tab there. A page opened from another page
-  sits under it as a trail.
-- **One field** (⌘T): open a page or an app in this space. **⌘K**: jump to any tab in any space,
-  switch space, or run a command.
-- **Split view** (⌘\\): two tabs side by side, with a divider you can drag.
-- **Canvas**: Copper's whiteboard, offline, saved with the tab.
+- **The sidebar**: Omega Star, Search (⌘K), Home, then the six spaces. Click a space for its
+  Dashboard. The space you're in is open on its pages, then **Recent**: the last five records you
+  opened there (a lot, a unit, a site), each with × to put it away. Activity, My Tuesday and your
+  account sit at the foot. ⌘1… go to the space's pages (⌘1 is its Dashboard); Ctrl+Alt+1… or
+  Ctrl+Alt+← / → switch space. In a narrow window the sidebar is a drawer behind the menu button.
+- **The stage bar** over every page says where you are: `Space › Page`, or `‹ Back · Space › Inventory
+  › Lot L-1` for a record. The space goes to its Dashboard; Copy link (⌘⇧C) and the agent pane are
+  on the right. Each page draws its own header under it.
+- **Search** (⌘K): pages by where they live ("Manufacturing › Work orders"), the records you
+  have open, every Omegastar record by name or code, a few commands, and the other Exowatt apps.
+- **Pages, not tabs**: a page you go to again is the same page, as you left it; a link to a view of
+  it (a Dashboard's "Open faults") shows exactly that view on it. A record you open again is its
+  one row in Recent, not a second (at most eight a space; the oldest drops off, ⌘⇧T brings it
+  back). No pins or bookmarks. Everything comes back after a restart.
+- **Split view** (⌘\\): two pages side by side, with a divider you can drag.
 - **The agent pane** (⌘E, ⌘⇧E with the page in front): Claude (Haiku, Sonnet, Opus) through the
   Exowatt gateway with the key Omegastar provides at sign-in, or your own Anthropic key. It uses Omega Star's
-  own tools plus your MCP servers from `mcp.json`, with Copper's prompt caching and activity rows.
+  own tools plus your MCP servers from `mcp.json`, with prompt caching and activity rows.
 - **Jev**: `jev_run` / `jev_step` / `jev_observe` / `jev_extract`. Hand over a goal and the
-  ultrafast loop (TypeSafe System One, as in Copper) works the page until DONE or BLOCKED.
+  ultrafast loop works the page until DONE or BLOCKED.
 - **Who is driving**: a pill and a warm ring whenever an agent acts, a card per driver with its
   steps (⌥⌘J), and Stop, which refuses that driver's next calls for 30 s.
-- **MCP for everything**: about 70 tools on `127.0.0.1:4124`. They cover the session (spaces,
-  tabs, split, layout, open any page or app), every setting (keys are write-only, kept in the OS
-  keychain), the page in front (`page_snapshot`, `page_click`, `page_type`, `page_screenshot`, …),
-  each page's own data (`sheet_read`/`sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`,
+- **MCP for everything**: about 65 tools on `127.0.0.1:4124`. They cover the session (spaces, pages
+  and records, split, open any page), every setting (keys are write-only, kept in the OS keychain),
+  the page in front (`page_snapshot`, `page_click`, `page_type`, `page_screenshot`, …), each page's
+  own data (`sheet_read`/`sheet_write`, `inventory_query`, `orders_create`, `inbound_set_status`,
   `timeline_add`, `ops_move`, `goals_set`, `cad_open`, `orb_plan`, `canvas_apply`,
-  `commission_scan_qr`, `sites_list_provisionings`, …), the shell's
-  commands, and Jev. Settings › Agents has the `claude mcp add` line. See [`docs/agents.md`](docs/agents.md).
-- **One-scan commissioning** (Deployment › Commission): scan a P3's QR with a keyboard-wedge
-  scanner, paste it, or use the camera. One scan records the unit in Omegastar and enrolls it in
-  the site's EMS: parse, resolve, locate, record, enroll, link back. Each step shows its time and
-  fields, and a failed step shows the server's hint with Retry from there. **Sites** lists every
-  provisioned unit with its status, last scan, EMS id and QR label.
-  - Set the services up in Settings › Connections: the Omegastar URL and key, the site-EMS URL,
-    and either email + password or an `exwk_` key. You can also accept one site's self-signed
-    certificate there.
-  - Without those settings (or in a browser), both pages run in a labelled demo mode, scenario
-    `p3-qr-sim`.
-  - The guide is in the app (Guide, or the "Enrollment → EMS" goal); the flow is in
-    [`docs/architecture.md`](docs/architecture.md#connections-omegastar-and-a-sites-ems).
-- **Inventory from Omegastar** (Procurement › Inventory): with the Omegastar URL and key in
-  Settings › Connections, the page shows Omegastar's stock levels (one row per part, location and
-  lot, with the last RFID sighting) under a "Live · Omegastar <host>" pill, and editing On hand
-  records a cycle count as an `adjust` stock move instead of overwriting the number. Without
-  them (or in a browser) it shows the sample data as before. `inventory_query`,
-  `inventory_update` and `inventory_export` use the same source. See
-  [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
-- **Unit** (Deployment, Operations; opened from At a glance, Sites, Wiring and a serial's page): one P3
-  in plain English: where it is, one sentence on what it is doing now from its site-EMS controller
-  (polled every 4 s while shown, with power and battery sparklines), its components (PCU, output,
-  storage, each hive, the controller, its cables) with their raw signals a click away, what the
-  controller and the site policy are doing, and one log across Omega Star, the EMS, wiring and
-  commands. Read-only.
-- **At a glance** (a bookmark in every space): the P3 lifecycle from planned to online, what each
-  workstream is writing to Omegastar right now (from the audit log, mapped in
-  [`catalog/feeds.json`](catalog/feeds.json)), and at most three things that need attention.
-- **Wiring & cables** (Deployment): recorded cable operations, network and power planes, cable lots/test
-  evidence and the computed site BOM, refreshed while visible. Versioned wiring design evidence adds
-  the modelled power/loss budget, network topology counts and equipment/cable design BoM, with source
-  status and revision-alignment warnings. Design quantities are not a released procurement BOM or live
-  telemetry. Without Omegastar it shows a connection state, never bundled sample records.
-  See [`docs/wiring-ops.md`](docs/wiring-ops.md).
-- **Transit** (Deployment, pinned there; the P3 Transit app in Deployment and Operations): every truck
-  carrying P3s from Omegastar's fleet board (`GET /tracking/shipments`), live (planned and in transit by
-  default; filter by status and scenario). Each row has the bill of lading, truck, destination, ETA (UTC
-  and relative), how the ETA was found (GPS pace, GPS speed, or "Plan · no GPS"), late or early against the
-  plan, progress, km to go, the last fix's age and the units on board. A shipment opens its trail on a plain
-  SVG plot (origin, fixes, last position and heading, destination and geofence; no map tiles), the ETA
-  panel, the units (to their journey or Unit page) and the fixes. Simulated trips are labelled with their
-  scenario and their times are sim time, never compared with this clock. The P3 journey's In transit card
-  shows the same tracking. See [`../docs/guides/transit-tracking.md`](../docs/guides/transit-tracking.md).
-- **Purchase orders stay local**: purchasing isn't in Omegastar yet, so the page keeps its own
-  requests (sample data) and says so.
-- Tabs and spaces come back after a restart. ⌘⇧T reopens closed tabs.
-- **Links to exactly what you see** (⌘⇧C): copies the focused tab's link (a record, a page with its
-  filters, a canvas, or a site's own address). Omega Star links open in the desktop app when you have it,
-  else in the web app. See [docs/web.md › Links](docs/web.md#links).
+  `commission_scan_qr`, `sites_list_provisionings`, …), the shell's commands, and Jev. The old
+  pin and bookmark tools still answer, changing nothing. Settings › Agents has the `claude mcp add`
+  line. See [`docs/agents.md`](docs/agents.md).
+- **Settings** (⌘,): General (Account; Appearance, where the starry galaxy sidebar is an opt-in;
+  Keyboard), Advanced (Connections, Passwords, the model, agents and MCP, Jev), and Updates / About.
+- **Links to exactly what you see** (⌘⇧C): a record, a page with its filters, a canvas. Omega Star
+  links open in the desktop app when you have it, else in the web app. See [docs/web.md › Links](docs/web.md#links).
 
-(⌘ is Ctrl on Windows and Linux. All shortcuts are in Settings.)
+The pages themselves:
+
+- **Commission** (Deployment): one scan of a P3's QR records the unit in Omegastar and enrolls it in
+  its site's EMS (parse, resolve, locate, record, enroll, link back; a failed step offers Retry).
+  **Sites** lists every provisioned unit. Set the services up in Settings › Connections; without them
+  (or in a browser) both run a labelled demo, scenario `p3-qr-sim`. Flow:
+  [`docs/architecture.md`](docs/architecture.md#connections-omegastar-and-a-sites-ems); on the web:
+  [`docs/web.md`](docs/web.md) › Commissioning on the web.
+- **Inventory** (Procurement): Omegastar's stock levels by part, place and lot, with the last RFID
+  sighting; editing On hand records a cycle count. Sample data without a connection. See
+  [`docs/architecture.md`](docs/architecture.md#inventory-appsrcpagessheetsinventory).
+- **Unit** (opened from Home, Sites, Wiring and a serial's page): one P3 in plain words, live from
+  its site-EMS controller every 4 s while shown, its components, and one log. Read-only.
+- **Home**: the P3 lifecycle from planned to online, and what needs a look
+  (feeds mapped in [`catalog/feeds.json`](catalog/feeds.json)).
+- **Wiring & cables** (Deployment): cable operations, network and power planes, cable lots and the
+  site BOM, with the versioned wiring design next to it. See [`docs/wiring-ops.md`](docs/wiring-ops.md).
+- **Transit** (Deployment): every truck carrying P3s, live from Omegastar's fleet board, each with its
+  ETA, trail and units; simulated trips say so. See [`../docs/guides/transit-tracking.md`](../docs/guides/transit-tracking.md).
+- **Scenes** (Simulations): the recorded simulation scenes Omegastar holds, and their clips. See
+  [`docs/scene-review.md`](docs/scene-review.md).
+- **Purchase orders** stay local (sample data) until purchasing is in Omegastar, and say so.
+
+(⌘ is Ctrl on Windows and Linux. All shortcuts are in Settings › Keyboard.)
 
 ## How it's built
 
@@ -160,7 +137,7 @@ npm run dev:web         # just the UI, in a browser at http://127.0.0.1:5288 (st
 dev server forwards them to the loopback Omegastar (127.0.0.1:8080) and the loopback site-EMS
 controllers it finds in `~/.config/exodyne/*.env`, adding their keys itself. Keys never reach the
 page; targets must be loopback; only GETs pass (`OMEGA_DEV_PROXY_WRITES=1` lets writes through to
-Omegastar, never to an EMS). Then At a glance, Wiring & cables and the Unit page run live in the browser
+Omegastar, never to an EMS). Then Home, Wiring & cables and the Unit page run live in the browser
 (pages on `omega/data` use the `/os-api` proxy with `OMEGASTAR_DEV_KEY` instead): tunnel :5288 from your laptop (`ssh -L 5288:127.0.0.1:5288 …`).
 Every `/__dev/` route requires a real loopback socket peer, including status and sim logs; forwarded
 headers cannot grant access. Remote tailnet clients must use the SSH local forward above. Upstream

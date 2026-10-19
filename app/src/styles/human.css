@@ -416,3 +416,6 @@ button.h-live:hover { color: var(--ink); background: var(--hover); }
   .h-menu-list { animation: h-menu-in 110ms ease-out; }
   @keyframes h-menu-in { from { opacity: 0; transform: translateY(-2px); } }
 }
+
+/* a link drawn as a button (an Empty action, "Open in the desktop app") never underlines */
+a.btn, a.btn:hover, a.btn:focus-visible { text-decoration: none; }

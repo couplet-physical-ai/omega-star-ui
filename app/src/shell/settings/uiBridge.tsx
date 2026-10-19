@@ -1,6 +1,6 @@
 // Shell actions for agents (MCP omega_commands / omega_command_run, page ops "commands" and
 // "command"): every feature command (../extensions registerCommand: the agent pane, the driver
-// timeline, …) and the shell's own dialogs (Settings, the one field, ⌘K). Registered from here
+// timeline, Copy link, …) and the shell's own actions (Settings, search). Registered from here
 // because the settings feature is imported by the shell; it needs the ShellContext, which an
 // invisible overlay picks up. Also: "open_link" (omega_open_link: an omegastar:// link or a
 // server /c/ link, routed as a clicked link is) and "connection_test" (omega_connection_test:
@@ -25,8 +25,8 @@ registerOverlay({ id: "omega.ui-bridge", component: ContextProbe });
 /** The shell's own actions, run as the shortcut a person would press. */
 const BUILTIN: { id: string; title: string; key: string; shift?: boolean }[] = [
   { id: "shell.settings", title: "Open Settings", key: "," },
-  { id: "shell.open", title: "Open the one field (open a page, an app or a tab)", key: "t" },
-  { id: "shell.switch", title: "Open ⌘K (jump to a tab, space or command)", key: "k" },
+  { id: "shell.open", title: "Open search (⌘T; the same as ⌘K)", key: "t" },
+  { id: "shell.switch", title: "Open search (⌘K: pages, records, commands)", key: "k" },
 ];
 
 function press(key: string, shift = false) {

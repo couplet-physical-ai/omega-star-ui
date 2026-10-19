@@ -5,6 +5,7 @@ import { mirror, type Row } from "../../../omega/data";
 import { codeOf, displayName, humanTitle, type TitleContext } from "../../../ui/human";
 import { describe, ENTITIES, type EntityType } from "../kinds";
 import type { TypeModule } from "../sections/types";
+import { siteTitle } from "../records/text";
 
 type AnyRow = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -68,6 +69,7 @@ export function mirroredTitle(type: EntityType, id: string): string | null {
   if (!table) return null;
   const row = mirror.row(table as never, id) as Row | null;
   if (!row) return null;
-  const t = recordTitle(type, row, {}, titleContext(type, row));
+  // A site reads the same on a chip as on its own page ("Omega Star live demo site").
+  const t = recordTitle(type, row, type === "site" ? { title: (r) => siteTitle((r as { name?: string }).name) || null } : {}, titleContext(type, row));
   return t && !t.startsWith("Unnamed ") ? t : null;
 }

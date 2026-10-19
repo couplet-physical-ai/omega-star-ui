@@ -55,7 +55,7 @@ export function Face({ me, size = 26 }: { me: Identity; size?: number }) {
 
 /** Opens away from the anchor's edge: upwards from the sidebar foot, downwards from the top bar.
  *  Drawn on document.body, like the app's other menus, so it takes the page's theme rather than
- *  the dark chrome's (galactic) colours. */
+ *  the dark chrome's (galaxy) colours. */
 export function AccountMenu({ anchor, onClose, onSignOut }: { anchor: HTMLElement; onClose(): void; onSignOut(): void }) {
   const me = useIdentity();
   const ref = useRef<HTMLDivElement>(null);

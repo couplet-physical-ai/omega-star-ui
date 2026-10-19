@@ -1,5 +1,5 @@
 {
-  "description": "space_update trims names (spaces come from the catalog: there is no space_create), tab_select switches space, tab_update merges params, layout_set sets either field.",
+  "description": "space_update trims names (spaces come from the catalog: there is no space_create), tab_select switches space, tab_update merges params, layout_set shows/hides the sidebar (its retired `layout` field is ignored: the layout is always the sidebar column).",
   "initial": "catalog",
   "steps": [
     {
@@ -65,7 +65,7 @@
         "layout": "row"
       },
       "expect": {
-        "layout": "row",
+        "layout": "column",
         "sidebarHidden": false
       }
     },
@@ -75,7 +75,7 @@
         "sidebarHidden": true
       },
       "expect": {
-        "layout": "row",
+        "layout": "column",
         "sidebarHidden": true
       }
     },
@@ -83,23 +83,23 @@
       "op": "layout_set",
       "args": {},
       "expect": {
-        "layout": "row",
+        "layout": "column",
         "sidebarHidden": true
       }
     },
     {
       "op": "tab_select",
       "args": {
-        "id": "@deployment.pinned.0"
+        "id": "@deployment.tabs.0"
       },
       "expect": {
         "activeSpace": "deployment",
         "spaces": {
           "deployment": {
-            "activeTab": "@deployment.pinned.0"
+            "activeTab": "@deployment.tabs.0"
           },
           "manufacturing": {
-            "activeTab": "@manufacturing.pinned.0"
+            "activeTab": "@manufacturing.tabs.0"
           }
         }
       }
@@ -107,7 +107,7 @@
     {
       "op": "tab_update",
       "args": {
-        "id": "@deployment.pinned.0",
+        "id": "@deployment.tabs.0",
         "title": "Timeline",
         "params": {
           "zoom": "2"
@@ -115,7 +115,7 @@
       },
       "expect": {
         "tabsById": {
-          "@deployment.pinned.0": {
+          "@deployment.tabs.0": {
             "title": "Timeline",
             "page": {
               "kind": "space.home",
@@ -130,7 +130,7 @@
     {
       "op": "tab_update",
       "args": {
-        "id": "@deployment.pinned.0",
+        "id": "@deployment.tabs.0",
         "params": {
           "pan": "5",
           "zoom": "3"
@@ -138,7 +138,7 @@
       },
       "expect": {
         "tabsById": {
-          "@deployment.pinned.0": {
+          "@deployment.tabs.0": {
             "title": "Timeline",
             "page": {
               "params": {
@@ -154,7 +154,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "emu.twin",
+          "kind": "deploy.unit",
           "params": {
             "url": "http://127.0.0.1:8810/"
           }
@@ -167,19 +167,18 @@
         "activeSpace": "deployment",
         "spaces": {
           "deployment": {
-            "pinned": [
-              "@deployment.pinned.0",
-              "@deployment.pinned.1",
-              "@deployment.pinned.2",
+            "pinned": [],
+            "tabs": [
+              "@deployment.tabs.0",
               "$11"
             ],
-            "activeTab": "@deployment.pinned.0"
+            "activeTab": "@deployment.tabs.0"
           }
         },
         "tabsById": {
           "$11": {
             "page": {
-              "kind": "emu.twin",
+              "kind": "deploy.unit",
               "params": {
                 "url": "http://127.0.0.1:8810/"
               }

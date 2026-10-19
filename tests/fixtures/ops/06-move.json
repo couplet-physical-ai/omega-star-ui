@@ -1,29 +1,32 @@
 {
-  "description": "tab_move reorders within a space (index clamped), moves across spaces (the source selects a neighbour), into pinned, and clears a split it breaks.",
+  "description": "tab_move reorders within a space (index clamped), moves across spaces (the source selects a neighbour) and clears a split it breaks. An old `pinned` arg is ignored: there are no pinned tabs.",
   "initial": "catalog",
   "steps": [
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
-        }
+          "kind": "os.entity"
+        },
+        "new": true
       }
     },
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "orb.studio"
-        }
+          "kind": "mfg.journey"
+        },
+        "new": true
       }
     },
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
-        }
+          "kind": "deploy.unit"
+        },
+        "new": true
       }
     },
     {
@@ -38,6 +41,7 @@
           "procurement": {
             "tabs": [
               "$2",
+              "@procurement.tabs.0",
               "$0",
               "$1"
             ],
@@ -57,6 +61,7 @@
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$0",
               "$1",
               "$2"
@@ -77,6 +82,7 @@
           "procurement": {
             "tabs": [
               "$2",
+              "@procurement.tabs.0",
               "$0",
               "$1"
             ]
@@ -96,16 +102,18 @@
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$0",
               "$1"
             ],
-            "activeTab": "$0"
+            "activeTab": "@procurement.tabs.0"
           },
           "manufacturing": {
             "tabs": [
-              "$2"
+              "$2",
+              "@manufacturing.tabs.0"
             ],
-            "activeTab": "@manufacturing.pinned.0"
+            "activeTab": "@manufacturing.tabs.0"
           }
         }
       }
@@ -122,17 +130,17 @@
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$1"
             ],
-            "activeTab": "$1"
+            "activeTab": "@procurement.tabs.0"
           },
           "manufacturing": {
-            "pinned": [
-              "@manufacturing.pinned.0",
-              "$0"
-            ],
+            "pinned": [],
             "tabs": [
-              "$2"
+              "$2",
+              "$0",
+              "@manufacturing.tabs.0"
             ]
           }
         }
@@ -149,12 +157,12 @@
       "expect": {
         "spaces": {
           "procurement": {
-            "pinned": [
+            "pinned": [],
+            "tabs": [
               "$1",
-              "@procurement.pinned.0"
+              "@procurement.tabs.0"
             ],
-            "tabs": [],
-            "activeTab": "$1"
+            "activeTab": "@procurement.tabs.0"
           }
         }
       }
@@ -181,16 +189,18 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
-        }
+          "kind": "os.entity"
+        },
+        "new": true
       }
     },
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
-        }
+          "kind": "os.entity"
+        },
+        "new": true
       }
     },
     {
@@ -223,6 +233,8 @@
           "procurement": {
             "split": null,
             "tabs": [
+              "$1",
+              "@procurement.tabs.0",
               "$11"
             ],
             "activeTab": "$11"
@@ -230,7 +242,9 @@
           "manufacturing": {
             "tabs": [
               "$12",
-              "$2"
+              "$2",
+              "$0",
+              "@manufacturing.tabs.0"
             ]
           }
         }

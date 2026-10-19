@@ -1,17 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { DesignNote, EvidenceCard } from "./EvidenceCard";
+const outside = vi.hoisted(() => vi.fn());
+vi.mock("../../shell/external", () => ({ openOutside: outside }));
+import { DesignNote, DesignSection, EvidenceCard } from "./EvidenceCard";
 import { evidenceFixture } from "./__tests__/evidenceFixture";
 
 afterEach(cleanup);
 
 describe("Wiring design card", () => {
-  it("says the design in one line, marks it simulated once, and keeps the rest behind More details", () => {
+  it("is a collapsed section whose badges say Sim and the hash check; three facts inside, the rest behind More details", () => {
     const onRecord = vi.fn();
-    render(<EvidenceCard load={evidenceFixture} connections={[]} onRecord={onRecord} />);
-    expect(screen.getByRole("heading", { name: "Wiring design" })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("Can't tell which design the runs follow · 19.9 kW at the grid (modelled) · 29 network links");
-    expect(screen.getAllByText("Simulated")).toHaveLength(1);
+    render(<DesignSection load={evidenceFixture} connections={[]} onRecord={onRecord} />);
+    const head = screen.getByRole("heading", { name: /^Wiring design/ });
+    expect(screen.getAllByLabelText(/^Simulated/)).toHaveLength(1);
+    expect(within(head).getByText("Unverified")).toBeTruthy();
+    expect(screen.queryByText("29 links")).toBeNull();
+    fireEvent.click(within(head).getByRole("button"));
+    expect(screen.getByText("19.9 kW")).toBeTruthy();
     expect(screen.getByText("29 links")).toBeTruthy();
     // unknowns stay unknown, and words replace enums
     expect(screen.getByText("Unknown")).toBeTruthy();
@@ -38,7 +43,7 @@ describe("Wiring design card", () => {
     render(<DesignNote load={{ evidence: null, error: "HTTP 503", rejected: 2, truncated: true }} />);
     const note = screen.getByRole("status");
     expect(note.textContent).toMatch(/Couldn't read the wiring design/);
-    expect(note.textContent).toMatch(/2 wiring design documents were unreadable/);
+    expect(note.textContent).toMatch(/2 unreadable design documents were left out/);
     expect(note.textContent).not.toMatch(/HTTP 503/);
   });
   it("renders untrusted text as text and never follows body URLs", () => {
@@ -47,6 +52,16 @@ describe("Wiring design card", () => {
     render(<EvidenceCard load={load} connections={[]} onRecord={vi.fn()} />);
     expect(screen.getByText('<img src=x onerror="alert(1)">')).toBeTruthy();
     expect(document.querySelector("img")).toBeNull();
-    expect(document.querySelector("a")?.getAttribute("href")).toBe("https://github.com/Exowatt-ExoDyne/wiring");
+    expect(document.querySelector("a")).toBeNull();
+    fireEvent.click(screen.getByText("Wiring model source"));
+    expect(outside).toHaveBeenCalledWith("https://github.com/Exowatt-ExoDyne/wiring");
+  });
+  it("flags a design the runs don't follow, and a partial history, as badges", () => {
+    const load = { ...structuredClone(evidenceFixture), truncated: true };
+    render(<DesignSection load={load} connections={[]} onRecord={vi.fn()} />);
+    expect(within(screen.getByRole("heading", { name: /^Wiring design/ })).getByText("Partial")).toBeTruthy();
+    cleanup();
+    render(<DesignSection load={{ evidence: null, error: "HTTP 503", rejected: 0, truncated: false }} connections={[]} onRecord={vi.fn()} />);
+    expect(within(screen.getByRole("heading", { name: /^Wiring design/ })).getByText("Unreadable")).toBeTruthy();
   });
 });

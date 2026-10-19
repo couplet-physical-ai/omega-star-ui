@@ -1,5 +1,5 @@
 {
-  "description": "tab_open: defaults, titles from the catalog, apps and a site's host, activate:false, pinned, unknown kinds and spaces refused. Deployment starts with Overview and Commissioning demo pinned; other spaces start with Overview.",
+  "description": "tab_open: defaults, titles from the catalog, apps and a site's host, activate:false, unknown kinds and spaces refused. Every space starts with its Dashboard (space.home) open as its one tab; nothing is pinned. An old `pinned` arg is ignored. A nav page (a space's or a global row) has one tab, in a space whose nav lists it: tab_open of it elsewhere goes there, and again shows that tab, landing any params.",
   "initial": "catalog",
   "expectInitial": {
     "version": 1,
@@ -9,14 +9,15 @@
     "closed": [],
     "spaces": {
       "procurement": {
-        "tabs": [],
-        "activeTab": "@procurement.pinned.0",
+        "tabs": [
+          "@procurement.tabs.0"
+        ],
+        "activeTab": "@procurement.tabs.0",
         "split": null,
         "lifecycle": "01",
         "color": "amber",
-        "pinned": [
-          "@procurement.pinned.0"
-        ]
+        "pinned": [],
+        "bookmarks": "$absent"
       },
       "dodo": {
         "lifecycle": null
@@ -24,16 +25,23 @@
       "rnd": {
         "lifecycle": null,
         "color": "pink"
+      },
+      "deployment": {
+        "tabs": [
+          "@deployment.tabs.0"
+        ],
+        "pinned": []
       }
     },
     "tabsById": {
-      "@procurement.pinned.0": {
-        "title": "Overview",
+      "@procurement.tabs.0": {
+        "title": "Dashboard",
         "parent": null,
         "page": {
           "kind": "space.home",
           "params": {}
-        }
+        },
+        "bookmark": "$absent"
       }
     }
   },
@@ -42,7 +50,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
+          "kind": "os.entity"
         }
       },
       "expect": {
@@ -50,6 +58,7 @@
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$0"
             ],
             "activeTab": "$0"
@@ -58,10 +67,10 @@
         "tabsById": {
           "$0": {
             "id": "$0",
-            "title": "CAD viewer",
+            "title": "Record",
             "parent": null,
             "page": {
-              "kind": "cad.viewer",
+              "kind": "os.entity",
               "params": {}
             }
           }
@@ -72,7 +81,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "orb.studio"
+          "kind": "mfg.journey"
         },
         "space": "manufacturing",
         "activate": false,
@@ -83,9 +92,10 @@
         "spaces": {
           "manufacturing": {
             "tabs": [
+              "@manufacturing.tabs.0",
               "$1"
             ],
-            "activeTab": "@manufacturing.pinned.0"
+            "activeTab": "@manufacturing.tabs.0"
           },
           "procurement": {
             "activeTab": "$0"
@@ -153,21 +163,20 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
         "pinned": true
       },
       "expect": {
         "spaces": {
           "procurement": {
-            "pinned": [
-              "@procurement.pinned.0",
-              "$5"
-            ],
+            "pinned": [],
             "tabs": [
+              "@procurement.tabs.0",
               "$0",
               "$2",
-              "$3"
+              "$3",
+              "$5"
             ],
             "activeTab": "$5"
           }
@@ -178,7 +187,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
         "space": "nope"
       },
@@ -188,7 +197,7 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
         "space": "dodo"
       },
@@ -197,6 +206,7 @@
         "spaces": {
           "dodo": {
             "tabs": [
+              "@dodo.tabs.0",
               "$7"
             ],
             "activeTab": "$7"
@@ -217,13 +227,17 @@
         "pinned": true
       },
       "expect": {
-        "activeSpace": "deployment",
+        "activeSpace": "operations",
         "spaces": {
           "deployment": {
-            "pinned": [
-              "@deployment.pinned.0",
-              "@deployment.pinned.1",
-              "@deployment.pinned.2",
+            "pinned": [],
+            "tabs": [
+              "@deployment.tabs.0"
+            ]
+          },
+          "operations": {
+            "tabs": [
+              "@operations.tabs.0",
               "$8"
             ],
             "activeTab": "$8"
@@ -231,12 +245,142 @@
         },
         "tabsById": {
           "$8": {
-            "title": "EMU site twin",
+            "title": "Site in 3D",
             "parent": null,
             "page": {
               "kind": "emu.twin",
               "params": {
                 "url": "http://127.0.0.1:8810/"
+              }
+            }
+          }
+        }
+      },
+      "note": "Site in 3D lives in Operations' nav: asked for in Deployment, it opens there (no parent, no second copy)."
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "emu.twin",
+          "params": {
+            "stage": "install"
+          }
+        },
+        "space": "procurement",
+        "parent": "$0"
+      },
+      "note": "A nav page opened again (from anywhere, with a stage): its one tab is shown with the params landed; no new tab.",
+      "expect": {
+        "activeSpace": "operations",
+        "spaces": {
+          "operations": {
+            "tabs": [
+              "@operations.tabs.0",
+              "$8"
+            ],
+            "activeTab": "$8"
+          },
+          "procurement": {
+            "activeTab": "$5"
+          }
+        },
+        "tabsById": {
+          "$8": {
+            "parent": null,
+            "page": {
+              "kind": "emu.twin",
+              "params": {
+                "url": "http://127.0.0.1:8810/",
+                "stage": "install"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "space.home"
+        },
+        "space": "procurement",
+        "activate": false
+      },
+      "note": "Dashboard is nav everywhere: the space's one Dashboard tab, not shown (activate:false), nothing new.",
+      "expect": {
+        "activeSpace": "operations",
+        "spaces": {
+          "procurement": {
+            "activeTab": "$5"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "canvas",
+          "params": {
+            "doc": "c-1"
+          }
+        },
+        "space": "dodo",
+        "title": "Plan"
+      },
+      "note": "A canvas document (catalog `record`: doc) is a record of its own, in the space asked for, even though Canvas is a nav page.",
+      "expect": {
+        "activeSpace": "dodo",
+        "spaces": {
+          "dodo": {
+            "tabs": [
+              "@dodo.tabs.0",
+              "$7",
+              "$11"
+            ],
+            "activeTab": "$11"
+          }
+        },
+        "tabsById": {
+          "$11": {
+            "title": "Plan",
+            "page": {
+              "kind": "canvas",
+              "params": {
+                "doc": "c-1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "cad.viewer",
+          "params": {
+            "path": "/m/frame.step"
+          }
+        },
+        "space": "procurement"
+      },
+      "note": "So is a CAD file, even outside the spaces whose nav lists the CAD viewer.",
+      "expect": {
+        "activeSpace": "procurement",
+        "spaces": {
+          "procurement": {
+            "activeTab": "$12"
+          }
+        },
+        "tabsById": {
+          "$12": {
+            "page": {
+              "kind": "cad.viewer",
+              "params": {
+                "path": "/m/frame.step"
               }
             }
           }

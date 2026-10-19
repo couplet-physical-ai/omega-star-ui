@@ -247,10 +247,10 @@ describe("ManufacturingSheet", () => {
     render(<ManufacturingSheet {...props} />);
     await screen.findByRole("tab", { name: /^Plan/ });
     typeInto("K1", "7");
-    await screen.findByText("Couldn't save changes");
+    await screen.findByText(/^Couldn't save your sheets/);
     expect(screen.getByText(/only in this window until saving works again/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(screen.queryByText("Couldn't save changes")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^Couldn't save your sheets/)).toBeNull());
     expect(store.set).toHaveBeenCalledTimes(2);
   });
 

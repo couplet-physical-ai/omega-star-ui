@@ -1,16 +1,16 @@
-// mfg.sheet: "Manufacturing". Live Omegastar views (Work orders, Build check, Traveler) and the
-// tab's own formula workbook ("My sheets": "mfg.sheet/<tab id>", .xlsx/.csv in and out), picked
-// with one switcher at the top. Live views copy into the workbook as dated snapshot sheets.
-// Tab params: live (wo|bom|traveler|sheets), the views' own filters, sheet + cell for the workbook.
+// mfg.sheet: the Manufacturing page. Live Omegastar views of the build process (Work orders, Build
+// check, Traveler) and the tab's own formula workbook ("My sheets": "mfg.sheet/<tab id>", .xlsx/.csv in
+// and out, opened from ⋯). Each view has one slim header, then the view switcher. Live views copy into the
+// workbook as dated snapshot sheets. Tab params: live (wo|bom|traveler|sheets), the views' own filters, sheet + cell.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bold, Camera, ChevronDown, Plus, Redo2, Undo2, Upload, X } from "lucide-react";
-import { useOsStatus } from "../../omega/data";
+import { Bold, Camera, ChevronDown, MoreHorizontal, Plus, Redo2, Undo2, Upload, X } from "lucide-react";
 import { debounce, store } from "../../omega/store";
 import { useStoreReload } from "../../omega/storeEvents";
-import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
+import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
 import { Menu } from "../../shell/Menus";
-import { ErrorNote, LivePill, Problem, Segmented } from "../../ui/human";
+import { MenuButton, Segmented } from "../../ui/human";
+import { ErrorLine, FlowPage, PageHeader } from "../../ui/flow";
 import type { PageProps } from "../types";
 import type { Engine } from "./formula";
 import { isError, shiftFormula } from "./formula";
@@ -80,11 +80,13 @@ interface Note {
   bad?: boolean;
 }
 
-/** The params only other views read, cleared on the way to `v`, so a copied link carries nothing unrelated (R1 #15). */
+/** Each view's own params. */
+const USES: Record<MfgView, string[]> = { wo: ["stage", "sim", "q"], bom: ["wo", "asm", "build"], traveler: ["wo", "step"], sheets: ["sheet", "cell"] };
+const ALL_PARAMS = ["wo", "stage", "status", "sort", "sim", "q", "asm", "build", "depth", "step", "sheet", "cell"];
+
+/** The params only other views read (and retired ones), cleared on the way to `v`, so a copied link carries nothing unrelated (R1 #15). */
 export function staleParams(v: MfgView): Record<string, string> {
-  const uses: Record<MfgView, string[]> = { wo: ["wo", "status", "sort", "sim", "q"], bom: ["wo", "asm", "build", "depth"], traveler: ["wo", "step"], sheets: ["sheet", "cell"] };
-  const all = ["wo", "status", "sort", "sim", "q", "asm", "build", "depth", "step", "sheet", "cell"];
-  return Object.fromEntries(all.filter((k) => !uses[v].includes(k)).map((k) => [k, ""]));
+  return Object.fromEntries(ALL_PARAMS.filter((k) => !USES[v].includes(k)).map((k) => [k, ""]));
 }
 
 export default function ManufacturingSheet({ tab, setTitle, setParams, open }: PageProps) {
@@ -110,9 +112,11 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
   const [importing, setImporting] = useState<{ wb: WorkbookDoc; file: string } | null>(null);
 
   // The view: the tab's choice, else Work orders unless this tab's workbook holds something.
-  const chosen = viewOfParam(params.live);
+  // A link with another view's own params (the Dashboard's `stage=in_progress`) opens that view.
+  const chosen = viewOfParam(params.live) ?? (params.stage || params.status || params.q ? "wo" : params.asm || params.build ? "bom" : params.step ? "traveler" : null);
   const view: MfgView | null = chosen ?? (doc ? (hasContent(doc) ? "sheets" : "wo") : loadErr ? "wo" : null);
-  const setView = (v: MfgView) => setParams({ live: v, ...staleParams(v) });
+  // Where each view was when the page left it (Work orders' stage and search come back with it).
+  const memo = useRef<Record<string, Record<string, string>>>({});
 
   // ---------- load + save ----------
   const write = useCallback(
@@ -422,22 +426,27 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
   }, [sel, engine, sheet, doc]);
 
   const live = view && view !== "sheets" ? view : null;
-
-  return (
-    <div className="page mfg">
-      <header className="mfg-head">
-        <h1 className="mfg-h1">Manufacturing</h1>
-        <Segmented
-          className="mfg-switch"
-          label="View"
-          value={view ?? "wo"}
-          onChange={setView}
-          options={VIEWS.map((v) => ({ value: v, label: VIEW_LABEL[v], hint: VIEW_HINT[v] }))}
-        />
-        <span className="spacer" />
-        {live ? <LiveState /> : view === "sheets" ? <span className="mfg-head-note">Saved with this tab; formulas work across sheets</span> : null}
-      </header>
-
+  const gate = useOsGate();
+  // Switching views keeps where the other view was (Work orders' stage and search; a traveler's step).
+  const go = useCallback(
+    (v: MfgView, extra: Record<string, string> = {}) => {
+      const p = paramsRef.current;
+      if (p.live && p.live !== v) memo.current[p.live] = Object.fromEntries(USES[p.live as MfgView]?.map((k) => [k, p[k] ?? ""]) ?? []);
+      setParams({ live: v, ...staleParams(v), ...(memo.current[v] ?? {}), ...extra });
+    },
+    [setParams],
+  );
+  const switcher = (
+    <Segmented
+      className="mfg-switch"
+      label="View"
+      value={view ?? "wo"}
+      onChange={(v) => go(v)}
+      options={VIEWS.filter((v) => v !== "sheets" || view === "sheets").map((v) => ({ value: v, label: VIEW_LABEL[v], hint: VIEW_HINT[v] }))}
+    />
+  );
+  const notes = (
+    <>
       {note && (
         <div className={"mfg-note" + (note.bad ? " bad" : "")} role={note.bad ? "alert" : "status"}>
           <span className="mfg-note-text">{note.text}</span>
@@ -447,31 +456,64 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
         </div>
       )}
       {saveErr ? (
-        <ErrorNote
-          className="mfg-banner"
-          title="Couldn't save changes"
-          detail={saveErr instanceof Error ? saveErr.message : String(saveErr)}
-          action={
-            <button type="button" className="btn" onClick={() => docRef.current && void write(docRef.current)}>
-              Retry
-            </button>
-          }
-        >
-          They're only in this window until saving works again.
-        </ErrorNote>
+        <ErrorLine error={saveErr} onRetry={() => docRef.current && void write(docRef.current)}>
+          Couldn't save your sheets: changes are only in this window until saving works again.
+        </ErrorLine>
       ) : null}
+    </>
+  );
 
-      {live ? (
-        <SignInGate skeleton={<GateSkeleton rows={10} />}>
-          <LiveView kind={live} params={params} setParams={setParams} open={open} onSnapshot={snapshot} flash={flash} />
-        </SignInGate>
-      ) : view === "sheets" && loadErr ? (
-        <div className="mfg-load-err">
-          <Problem error={loadErr} title="Couldn't open this workbook" onRetry={() => setReload((n) => n + 1)} />
-        </div>
-      ) : view === "sheets" && doc && sheet && engine ? (
-        <>
-          <div className="toolbar mfg-bar">
+  if (live) {
+    const viewProps = { params, setParams, open, onSnapshot: snapshot, flash, go, switcher };
+    return (
+      <FlowPage width={live === "wo" ? "normal" : "wide"} className="mfg">
+        {notes}
+        {gate.state === "ready" ? (
+          <LiveView kind={live} {...viewProps} />
+        ) : (
+          <>
+            {!gate.show && (
+              <>
+                <PageHeader title={VIEW_LABEL[live]} actions={<MenuButton label="More" button={<MoreHorizontal aria-hidden />} buttonClass="btn icon" align="end" items={[{ key: "sheets", label: "My sheets", hint: "your workbook", onSelect: () => go("sheets") }]} />} />
+                <div className="mfg-views">{switcher}</div>
+              </>
+            )}
+            <SignInGate skeleton={<GateSkeleton rows={10} />}>
+              <LiveView kind={live} {...viewProps} />
+            </SignInGate>
+          </>
+        )}
+      </FlowPage>
+    );
+  }
+
+  return (
+    <FlowPage width="full" className="mfg mfg-book">
+      <PageHeader
+        title="My sheets"
+        tip="Your own workbook, saved with this tab. Formulas work across sheets; Copy to my sheets from a live view lands here as a dated snapshot."
+        actions={
+          view === "sheets" && doc
+            ? [
+                <button key="import" className="btn" onClick={() => void importFile()} title="Open an .xlsx, .xls, .ods or .csv file: add its sheets here, or replace this workbook">
+                  <Upload /> Import…
+                </button>,
+                <ExportMenu
+                  key="export"
+                  title="Download the workbook or this sheet"
+                  items={[
+                    { label: "Whole workbook (.xlsx, with formulas)", run: () => void exportXlsx() },
+                    { label: `This sheet's values (.csv)`, run: () => void exportCsv() },
+                  ]}
+                />,
+              ]
+            : undefined
+        }
+      />
+      <div className="mfg-views">
+        {switcher}
+        {view === "sheets" && doc && sheet && engine && (
+          <div className="mfg-views-tools mfg-bar" role="toolbar" aria-label="Sheet tools">
             {renamingBook !== null ? (
               <input
                 className="field mfg-bookname"
@@ -517,18 +559,16 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
                 </option>
               ))}
             </select>
-            <div className="spacer" />
-            <button className="btn" onClick={() => void importFile()} title="Open an .xlsx, .xls, .ods or .csv file: add its sheets here, or replace this workbook">
-              <Upload /> Import…
-            </button>
-            <ExportMenu
-              title="Download the workbook or this sheet"
-              items={[
-                { label: "Whole workbook (.xlsx, with formulas)", run: () => void exportXlsx() },
-                { label: `This sheet's values (.csv)`, run: () => void exportCsv() },
-              ]}
-            />
           </div>
+        )}
+      </div>
+      {notes}
+      {view === "sheets" && loadErr ? (
+        <ErrorLine error={loadErr} what="this workbook" onRetry={() => setReload((n) => n + 1)}>
+          Couldn't open this workbook
+        </ErrorLine>
+      ) : view === "sheets" && doc && sheet && engine ? (
+        <div className="mfg-sheet">
           {importing && (
             <ImportAsk
               file={importing.file}
@@ -609,19 +649,12 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
               ]}
             />
           )}
-        </>
+        </div>
       ) : (
         <div className="mfg-body-wait" aria-busy="true" />
       )}
-    </div>
+    </FlowPage>
   );
-}
-
-/** "● Live · 2 min ago", as the other live pages say it (offline: when the data on screen is from). */
-function LiveState() {
-  const st = useOsStatus();
-  if (!st.signedIn) return null;
-  return <LivePill className="mfg-livepill" label="Live" streaming at={st.lastSyncAt} offline={!st.online} />;
 }
 
 function ImportAsk({ file, sheets, book, bookSheets, onAdd, onReplace, onCancel }: { file: string; sheets: number; book: string; bookSheets: number; onAdd(): void; onReplace(): void; onCancel(): void }) {

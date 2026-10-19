@@ -1,17 +1,21 @@
-import { Component, Suspense, memo, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, RotateCcw, X } from "lucide-react";
-import type { Session, Space, Tab } from "../omega";
+import { Component, Suspense, memo, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { Bot, Check, ChevronLeft, ChevronRight, Copy, Link2, RotateCcw, X } from "lucide-react";
+import { catalog, type PageRef, type Session, type Space, type Tab } from "../omega";
+import { navHome } from "../omega/ops";
 import { pages } from "../pages/registry";
 import { asset, isHiddenKind } from "../omega/platform";
 import type { PageProps } from "../pages/types";
 import { TabGlyph } from "./Favicon";
-import { activeSpace, orderedTabs } from "./session";
+import { activeSpace } from "./session";
 import { keys as shortcut } from "../ui/human";
 import { Icon } from "./Icon";
-import { iconForTab } from "./pageMeta";
 import { TabLabel } from "./TabLabel";
 import { tabTip, tabTitleFor, useTabTitle } from "./tabTitle";
 import { DesktopOnly } from "./DesktopOnly";
+import { copyViewLink } from "./share/copy";
+import { linkFor } from "./share/linkFor";
+import { COPY_LINK_KEYS } from "./share/keys";
+import { isGlobalKind, navLabel, navTabs, openNav, originKind, spaceNavItems } from "./nav";
 import type { Actions } from "./actions";
 import "./stage.css";
 
@@ -40,7 +44,7 @@ function CopyDetails({ text }: { text: string }) {
   );
 }
 
-/** A page that throws: the rest of Omega Star is fine; try again, close the tab, or copy the details for a bug report. */
+/** A page that throws: the rest of Omega Star is fine; try again, close the page, or copy the details for a bug report. */
 class Boundary extends Component<{ children: ReactNode; tab: Tab; onClose(): void }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
@@ -52,12 +56,12 @@ class Boundary extends Component<{ children: ReactNode; tab: Tab; onClose(): voi
       <div className="empty stage-problem" role="alert">
         <div>
           <h2>This page hit a problem</h2>
-          <p className="muted">Your other tabs are fine. Try again, or close this tab.</p>
+          <p className="muted">The rest of Omega Star is fine. Try again, or close this page.</p>
           <div className="stage-actions">
             <button className="btn primary" onClick={() => this.setState({ error: null })}>
               <RotateCcw size={14} aria-hidden /> Try again
             </button>
-            <button className="btn" onClick={this.props.onClose}>Close tab</button>
+            <button className="btn" onClick={this.props.onClose}>Close page</button>
             <CopyDetails text={details(this.props.tab, this.state.error)} />
           </div>
         </div>
@@ -66,7 +70,7 @@ class Boundary extends Component<{ children: ReactNode; tab: Tab; onClose(): voi
   }
 }
 
-/** A tab whose page this copy of Omega Star can't show: a desktop-only page in the browser, or one an update removed. */
+/** A page this copy of Omega Star can't show: a desktop-only page in the browser, or one an update removed. */
 function CantOpen({ tab, actions }: { tab: Tab; actions: Actions }) {
   const title = tabTitleFor(tab).title;
   if (isHiddenKind(tab.page.kind)) return <DesktopOnly title={title} page={tab.page} tabId={tab.id} />;
@@ -76,7 +80,7 @@ function CantOpen({ tab, actions }: { tab: Tab; actions: Actions }) {
         <h2>This page isn't available here</h2>
         <p className="muted">“{title}” was removed in an update.</p>
         <div className="stage-actions">
-          <button className="btn primary" onClick={() => actions.call("tab_close", { id: tab.id })}>Close tab</button>
+          <button className="btn primary" onClick={() => actions.call("tab_close", { id: tab.id })}>Close page</button>
         </div>
         <details className="stage-details">
           <summary>Details</summary>
@@ -98,6 +102,19 @@ interface HostProps {
   space: Space;
   visible: boolean;
   actions: Actions;
+  /** The live session (a stable ref, so it never re-renders the page). */
+  live: MutableRefObject<Session>;
+}
+
+/**
+ * A page's `open()`: a nav page (Work orders, a Dashboard, with or without a view such as a stage)
+ * goes to its one tab in the space whose nav lists it (openNav); a record (a lot, a canvas doc)
+ * opens under this page.
+ */
+function openFrom(live: Session, actions: Actions, from: Tab, space: Space, page: PageRef) {
+  const target = navHome(catalog, space.id, page);
+  if (target) return void openNav(live, actions.call, page.kind, target, page.params);
+  void actions.call("tab_open", { page, parent: from.id, space: space.id });
 }
 
 /**
@@ -107,7 +124,7 @@ interface HostProps {
  * props can be stale; pages that need the live lists read the session.)
  */
 const PageHost = memo(
-  function PageHost({ tab, space, visible, actions }: HostProps) {
+  function PageHost({ tab, space, visible, actions, live }: HostProps) {
     const Page = pages[tab.page.kind];
     // The callbacks read the latest tab through a ref, so they are stable for the page's life.
     const latest = useRef({ tab, space, actions });
@@ -119,10 +136,10 @@ const PageHost = memo(
         setTitle: (title: string) => {
           if (title !== latest.current.tab.title) void latest.current.actions.call("tab_update", { id: latest.current.tab.id, title });
         },
-        open: (page: PageProps["tab"]["page"], opts?: { pinned?: boolean }) =>
-          latest.current.actions.call("tab_open", { page, parent: latest.current.tab.id, space: latest.current.space.id, pinned: opts?.pinned }),
+        // (A page may still pass { pinned }: nothing is pinned any more, so it is ignored.)
+        open: (page: PageRef) => openFrom(live.current, latest.current.actions, latest.current.tab, latest.current.space, page),
       }),
-      [],
+      [], // eslint-disable-line react-hooks/exhaustive-deps
     );
     const props: PageProps = useMemo(() => ({ tab, space, visible, ...cbs }), [tab, space, visible, cbs]);
     if (!Page) return <CantOpen tab={tab} actions={actions} />;
@@ -138,8 +155,8 @@ const PageHost = memo(
 );
 
 function EmptyStage({ space, actions, session }: { space: Space; actions: Actions; session: Session }) {
-  // A few of the space's own bookmarks, to start from.
-  const picks = space.bookmarks.filter((b) => b.page.kind !== "web").slice(0, 3);
+  // The space's own pages, to start from (its Dashboard first).
+  const picks = spaceNavItems(space.id).slice(0, 4);
   return (
     <div className="stage-empty">
       <div className="stage-empty-inner">
@@ -147,22 +164,123 @@ function EmptyStage({ space, actions, session }: { space: Space; actions: Action
         <h2>Nothing open in {space.name}</h2>
         {picks.length > 0 && (
           <div className="stage-picks">
-            {picks.map((b) => (
-              <button key={b.id} className="btn" onClick={() => actions.call("bookmark_open", { id: b.id, space: space.id })}>
-                <Icon name={b.icon ?? iconForTab({ page: b.page })} size={14} /> {b.title}
+            {picks.map((p) => (
+              <button key={p.kind} className="btn" onClick={() => void openNav(session, actions.call, p.kind, space.id)}>
+                <Icon name={p.icon} size={14} /> {p.label}
               </button>
             ))}
           </div>
         )}
-        <button className="btn primary" onClick={() => actions.palette("open")}>
-          Open a page <kbd className="on-accent">{shortcut("mod+t")}</kbd>
+        <button className="btn primary" onClick={() => actions.palette("switch")}>
+          Search <kbd className="on-accent">{shortcut("mod+k")}</kbd>
         </button>
-        {orderedTabs(session, space).length > 0 || session.spaces.some((s) => s.tabs.length) ? (
-          <button className="btn ghost" onClick={() => actions.palette("switch")}>
-            Jump to a tab <kbd>{shortcut("mod+k")}</kbd>
-          </button>
-        ) : null}
       </div>
+    </div>
+  );
+}
+
+/** One step of the stage bar's trail: a nav page it links to (`kind`), or the page in front (no `kind`). */
+export interface Crumb {
+  label: string;
+  kind?: string;
+}
+
+/**
+ * Where the page in front sits, for the stage bar: `Space › Page` for a nav page (a global one is
+ * just "Home"); a record adds the page it came from and goes back (`‹ Back · Space › Origin ›`,
+ * then its own title, which the bar draws from the tab).
+ */
+export function stageTrail(session: Session, sp: Space, tab: Tab | null): { back: boolean; trail: Crumb[] } {
+  const spaceCrumb: Crumb = { label: sp.name, kind: "space.home" };
+  if (!tab) return { back: false, trail: [{ label: sp.name }] };
+  const kind = tab.page.kind;
+  if (navTabs(session, sp).get(kind)?.id === tab.id) {
+    if (isGlobalKind(kind)) return { back: false, trail: [{ label: navLabel(kind) }] };
+    return { back: false, trail: [spaceCrumb, { label: navLabel(kind, sp.id) }] };
+  }
+  const origin = originKind(session, sp, tab);
+  if (origin && isGlobalKind(origin)) return { back: true, trail: [{ label: navLabel(origin), kind: origin }] };
+  const from = origin && origin !== "space.home" ? [{ label: navLabel(origin, sp.id), kind: origin }] : [];
+  return { back: true, trail: [spaceCrumb, ...from] };
+}
+
+/** The record in front, by its title in words (never its code); the code is in the tooltip. */
+function RecordCrumb({ tab, space }: { tab: Tab; space: string }) {
+  const t = useTabTitle(tab);
+  return (
+    <span className="crumb here" aria-current="page" title={tabTip(t, { space })}>
+      <TabLabel t={t} className="crumb-tt" />
+    </span>
+  );
+}
+
+/**
+ * The slim bar over every page: where you are (`Space › Page`, a record adds `‹ Back` and the page
+ * it came from; the space goes to its Dashboard), then Copy link and the agent pane. Never a
+ * title: each page draws its own header under it.
+ */
+export function StageBar({
+  session, space, tab, actions, agent,
+}: { session: Session; space: Space; tab: Tab | null; actions: Actions; agent?: { open: boolean; toggle(): void } }) {
+  const { back, trail } = stageTrail(session, space, tab);
+  const goBack = () => {
+    if (!tab) return;
+    const parent = tab.parent ? session.tabsById[tab.parent] : undefined;
+    if (parent) return void actions.call("tab_select", { id: parent.id });
+    void openNav(session, actions.call, trail[trail.length - 1]?.kind ?? "space.home", space.id);
+  };
+  const link = tab && linkFor({ page: tab.page, space: space.id }) ? tab : null;
+  const last = trail.length - 1;
+  return (
+    <div className="stage-bar">
+      {back && (
+        <button className="stage-back" onClick={goBack} title="Back to where you opened this">
+          <ChevronLeft size={15} aria-hidden /> Back
+        </button>
+      )}
+      <nav className="crumbs" aria-label="You are here">
+        {trail.map((c, i) => (
+          <span key={`${i}:${c.label}`} className="crumb-step">
+            {i > 0 && <ChevronRight size={12} className="crumb-sep" aria-hidden />}
+            {c.kind ? (
+              <button className="crumb" onClick={() => void openNav(session, actions.call, c.kind!, space.id)}>
+                {c.label}
+              </button>
+            ) : (
+              <span className="crumb here" aria-current={!back && i === last ? "page" : undefined}>{c.label}</span>
+            )}
+          </span>
+        ))}
+        {back && tab && (
+          <span className="crumb-step">
+            <ChevronRight size={12} className="crumb-sep" aria-hidden />
+            <RecordCrumb tab={tab} space={space.name} />
+          </span>
+        )}
+      </nav>
+      <span className="stage-bar-tools">
+        {link && (
+          <button
+            className="side-icon-btn"
+            aria-label="Copy link"
+            title={`Copy link (${COPY_LINK_KEYS})`}
+            onClick={() => void copyViewLink({ page: link.page, space: space.id })}
+          >
+            <Link2 size={15} />
+          </button>
+        )}
+        {agent && (
+          <button
+            className="side-icon-btn"
+            aria-label="Agent"
+            aria-pressed={agent.open}
+            title={`Agent (${shortcut("mod+e")})`}
+            onClick={agent.toggle}
+          >
+            <Bot size={15} />
+          </button>
+        )}
+      </span>
     </div>
   );
 }
@@ -179,8 +297,10 @@ function PaneTitle({ tab }: { tab: Tab }) {
   );
 }
 
-export function Stage({ session, actions }: { session: Session; actions: Actions }) {
+export function Stage({ session, actions, agent }: { session: Session; actions: Actions; agent?: { open: boolean; toggle(): void } }) {
   const sp = activeSpace(session);
+  const live = useRef(session);
+  live.current = session;
   const split = sp.split && (sp.activeTab === sp.split.left || sp.activeTab === sp.split.right) ? sp.split : null;
   const shown = split ? [split.left, split.right] : sp.activeTab ? [sp.activeTab] : [];
   const shownKey = shown.join();
@@ -199,7 +319,7 @@ export function Stage({ session, actions }: { session: Session; actions: Actions
 
   // The split ratio: live through a CSS variable while dragging, kept in state on release.
   const [ratio, setRatio] = useState(0.5);
-  const box = useRef<HTMLElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const dragDivider = (e: React.PointerEvent) => {
     const el = box.current;
     if (!el) return;
@@ -229,63 +349,67 @@ export function Stage({ session, actions }: { session: Session; actions: Actions
 
   const spaceOf = (id: string) => session.spaces.find((s) => s.pinned.includes(id) || s.tabs.includes(id)) ?? sp;
 
+  const front = sp.activeTab ? session.tabsById[sp.activeTab] ?? null : null;
   return (
-    <main
-      className={`stage${split ? " is-split" : ""}`}
-      ref={box}
-      style={split ? ({ "--split": `${ratio * 100}%` } as React.CSSProperties) : undefined}
-    >
-      {awake.map((id) => {
-        const tab = session.tabsById[id];
-        const slot = split ? (id === split.left ? "left" : id === split.right ? "right" : null) : shown[0] === id ? "full" : null;
-        const focus = !!split && sp.activeTab === id;
-        return (
-          <section
-            key={id}
-            data-tab-id={id}
-            className={`pane${slot ? ` shown ${slot}` : ""}${focus ? " focus" : ""}`}
-            aria-hidden={!slot}
-            onPointerDown={() => split && sp.activeTab !== id && actions.call("tab_select", { id })}
-          >
-            {split && slot && (
-              <div className="pane-head">
-                <TabGlyph tab={tab} size={13} className="pane-icon" />
-                <PaneTitle tab={tab} />
-                <button className="pane-x" title={`Close the split (${shortcut("mod+\\")})`} aria-label="Close the split" onClick={() => actions.call("split_set", { space: sp.id })}>
-                  <X size={13} />
-                </button>
+    <main className={`stage${split ? " is-split" : ""}`}>
+      <StageBar session={session} space={sp} tab={front} actions={actions} agent={agent} />
+      <div
+        className="stage-panes"
+        ref={box}
+        style={split ? ({ "--split": `${ratio * 100}%` } as React.CSSProperties) : undefined}
+      >
+        {awake.map((id) => {
+          const tab = session.tabsById[id];
+          const slot = split ? (id === split.left ? "left" : id === split.right ? "right" : null) : shown[0] === id ? "full" : null;
+          const focus = !!split && sp.activeTab === id;
+          return (
+            <section
+              key={id}
+              data-tab-id={id}
+              className={`pane${slot ? ` shown ${slot}` : ""}${focus ? " focus" : ""}`}
+              aria-hidden={!slot}
+              onPointerDown={() => split && sp.activeTab !== id && actions.call("tab_select", { id })}
+            >
+              {split && slot && (
+                <div className="pane-head">
+                  <TabGlyph tab={tab} size={13} className="pane-icon" />
+                  <PaneTitle tab={tab} />
+                  <button className="pane-x" title={`Close the split (${shortcut("mod+\\")})`} aria-label="Close the split" onClick={() => actions.call("split_set", { space: sp.id })}>
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+              <div className="pane-body">
+                <PageHost tab={tab} space={spaceOf(id)} visible={!!slot} actions={actions} live={live} />
               </div>
-            )}
-            <div className="pane-body">
-              <PageHost tab={tab} space={spaceOf(id)} visible={!!slot} actions={actions} />
-            </div>
-          </section>
-        );
-      })}
-      {split && (
-        <div
-          className="divider"
-          role="separator"
-          tabIndex={0}
-          aria-orientation="vertical"
-          aria-label="Resize the split"
-          aria-valuemin={20}
-          aria-valuemax={80}
-          aria-valuenow={Math.round(ratio * 100)}
-          aria-valuetext={`Left ${Math.round(ratio * 100)}%`}
-          title="Drag, or use ← → · double-click for half and half"
-          onPointerDown={dragDivider}
-          onDoubleClick={() => setSplit(0.5)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowLeft") setSplit(ratio - STEP);
-            else if (e.key === "ArrowRight") setSplit(ratio + STEP);
-            else if (e.key === "Home") setSplit(0.5);
-            else return;
-            e.preventDefault();
-          }}
-        />
-      )}
-      {!shown.length && <EmptyStage space={sp} actions={actions} session={session} />}
+            </section>
+          );
+        })}
+        {split && (
+          <div
+            className="divider"
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label="Resize the split"
+            aria-valuemin={20}
+            aria-valuemax={80}
+            aria-valuenow={Math.round(ratio * 100)}
+            aria-valuetext={`Left ${Math.round(ratio * 100)}%`}
+            title="Drag, or use ← → · double-click for half and half"
+            onPointerDown={dragDivider}
+            onDoubleClick={() => setSplit(0.5)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") setSplit(ratio - STEP);
+              else if (e.key === "ArrowRight") setSplit(ratio + STEP);
+              else if (e.key === "Home") setSplit(0.5);
+              else return;
+              e.preventDefault();
+            }}
+          />
+        )}
+        {!shown.length && <EmptyStage space={sp} actions={actions} session={session} />}
+      </div>
     </main>
   );
 }

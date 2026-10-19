@@ -3,7 +3,7 @@
 
 import type { Location, Lot, LotStatus, Part, StockLevel } from "../../../omega/data";
 import { explainCode, isSimulated, statusWord } from "../../../ui/human";
-import { partName, unitOfCode } from "../live/places";
+import { partName, runWords, unitOfCode } from "../live/places";
 
 export const STAGES: LotStatus[] = ["expected", "received", "quarantined", "released", "consumed", "scrapped"];
 /** The stages with a filter chip (scrapped shows under All when there are none). */
@@ -29,6 +29,8 @@ export const STAGE_MEANING: Record<LotStatus, string> = {
   consumed: "Built into a unit.",
   scrapped: "Thrown away.",
 };
+/** The glossary's tone for a held lot (header badge, strip and group mix use it, like the row's badge). */
+export const HOLD_TONE = statusWord("lot", "quarantined").tone;
 export const STAGE_TONE: Record<LotStatus, string> = { expected: "pending", received: "warn", quarantined: "bad", released: "ok", consumed: "", scrapped: "" };
 
 export type LotAction = "receive" | "release" | "quarantine";
@@ -230,4 +232,141 @@ const txt = (v: string | null | undefined) => v ?? "";
 function lotLine(l: Lot, p: Part | undefined): (string | number)[] {
   const qty = Number(l.qty_received) || 0;
   return [txt(l.netsuite_po_ref), l.lot_code, txt(p?.part_number), txt(p?.name), txt(l.supplier), txt(l.supplier_lot), qty, txt(l.received_at), STAGE_LABEL[l.status] ?? l.status];
+}
+
+// ---------- the page's process strip and groups (declutter) ----------
+
+/** The lot life on the strip (`stage=`; the Procurement Dashboard links to these keys). */
+export type InbStage = "expected" | "received" | "released" | "consumed";
+export const INB_STAGES: InbStage[] = ["expected", "received", "released", "consumed"];
+/** Strip labels (short): a held lot is still Received, with an "on hold" badge. */
+export const INB_LABEL: Record<InbStage, string> = { expected: "Expected", received: "Received", released: "Ready", consumed: "Used" };
+export const INB_HINT: Record<InbStage, string> = {
+  expected: "Ordered, not here yet.",
+  received: "Here, waiting for a check before it can be used. Lots on hold count here too.",
+  released: "Checked and ready to use in builds.",
+  consumed: "Built into a unit.",
+};
+
+/** A lot's stage on the strip (held → Received; scrapped is on no stage). */
+export const stageOfLot = (l: Lot): InbStage | null => (l.status === "quarantined" ? "received" : l.status === "scrapped" ? null : l.status);
+
+export function stageCounts(lots: readonly Lot[]): Record<InbStage, number> {
+  const c: Record<InbStage, number> = { expected: 0, received: 0, released: 0, consumed: 0 };
+  for (const l of lots) {
+    const s = stageOfLot(l);
+    if (s) c[s]++;
+  }
+  return c;
+}
+
+/**
+ * The strip's selection from the tab's params: a stage key, "all" (null), or nothing yet (the default:
+ * Received when anything waits there). Older tabs' keys still land: action → the default, quarantined →
+ * received, scrapped → all.
+ */
+export function stageFromParam(raw: string | undefined, counts: Record<InbStage, number>): InbStage | null {
+  if (raw && (INB_STAGES as string[]).includes(raw)) return raw as InbStage;
+  if (raw === "quarantined") return "received";
+  if (raw === "all" || raw === "scrapped") return null;
+  return counts.received > 0 ? "received" : null;
+}
+
+/** A lot that waited more than two days at receiving (received, not checked). */
+export const WAIT_MS = 2 * 24 * 3600 * 1000;
+export const waitingLong = (l: Lot, now = Date.now()) => l.status === "received" && !!l.received_at && now - Date.parse(l.received_at) > WAIT_MS;
+
+const capital = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+/** "simulated inbound truck" → "Inbound truck" (the Sim badge says simulated once). */
+export const supplierName = (s: string | null | undefined) => capital((s ?? "").replace(/^simulated\s+/i, "").trim()) || "Unknown supplier";
+
+const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const dayOf = (iso: string | null) => (iso ? DAY.format(new Date(iso)) : "");
+
+export interface LotGroup {
+  key: string;
+  label: string;
+  /** "po" (a NetSuite PO), "arrival" (a shipment or a supplier's day) or "unit" (the build the lots are for). */
+  kind: "po" | "arrival" | "unit";
+  lots: Lot[];
+  counts: Record<LotStatus, number>;
+  /** Latest arrival (received_at) or, for unit groups, the latest use (updated_at). */
+  lastAt: string | null;
+  /** Lots on hold or waiting more than two days: the group opens and draws in the attention tone. */
+  attention: boolean;
+  waiting: number;
+}
+
+/** The simulation run a lot belongs to ("LIVE5" from case "LIVE5-P3-SIM-0001/fluid-kit"), "" for real lots. */
+export function runOfLot(l: Lot): string {
+  const a = (l.attrs ?? {}) as Record<string, unknown>;
+  for (const v of [a.case, a.for_serial, l.lot_code]) {
+    const run = typeof v === "string" ? explainCode(v)?.run : undefined;
+    if (run) return run;
+  }
+  return "";
+}
+
+/** Where a lot came in: its PO, else its supplier's shipment (supplier lot / ASN), else the supplier and the day. */
+export function arrivalOf(l: Lot): { key: string; label: string; kind: "po" | "arrival" } {
+  const po = l.netsuite_po_ref?.trim();
+  if (po) return { key: `po:${po}`, label: poTitle(po), kind: "po" };
+  const sup = supplierName(l.supplier);
+  if (l.supplier_lot) return { key: `asn:${l.supplier ?? ""}|${l.supplier_lot}`, label: `${sup} ${l.supplier_lot}`, kind: "arrival" };
+  const d = l.received_at ? dayOf(l.received_at) : "";
+  return { key: `day:${l.supplier ?? ""}|${d || "expected"}`, label: d ? `${sup} · ${d}` : `${sup} · expected`, kind: "arrival" };
+}
+
+/**
+ * Lots grouped by where they came in: their PO, else the unit (build) they were kitted for, else the
+ * supplier's shipment or day. `byUnit` (used lots): by the unit they went into first. Attention first,
+ * then newest first.
+ */
+export function groupLots(lots: readonly Lot[], parts: Map<string, Part>, byUnit: boolean, now = Date.now()): LotGroup[] {
+  const m = new Map<string, LotGroup>();
+  for (const l of lots) {
+    let key: string, label: string, kind: LotGroup["kind"];
+    const unit = lotWords(l, parts.get(l.part_id)).unit;
+    const po = l.netsuite_po_ref?.trim();
+    if (unit && (byUnit || !po)) {
+      // Each simulation run builds its own P3 #0001: the run keeps them apart.
+      const run = runOfLot(l);
+      key = `unit:${unit}|${run}`;
+      label = `For ${unit}`;
+      kind = "unit";
+    } else if (byUnit && !po) {
+      key = `part:${l.part_id}`;
+      label = lotWords(l, parts.get(l.part_id)).name;
+      kind = "unit";
+    } else ({ key, label, kind } = arrivalOf(l));
+  let g = m.get(key);
+    if (!g) m.set(key, (g = { key, label, kind, lots: [], counts: emptyCounts(), lastAt: null, attention: false, waiting: 0 }));
+    g.lots.push(l);
+    g.counts[l.status]++;
+    const at = l.status === "consumed" ? l.updated_at : l.received_at ?? null;
+    if (at && (!g.lastAt || at > g.lastAt)) g.lastAt = at;
+    if (waitingLong(l, now)) g.waiting++;
+    if (l.status === "quarantined" || waitingLong(l, now)) g.attention = true;
+  }
+  const groups = [...m.values()];
+  // The same unit from more than one run: the label says which run.
+  const sameLabel = new Map<string, number>();
+  for (const g of groups) sameLabel.set(g.label, (sameLabel.get(g.label) ?? 0) + 1);
+  for (const g of groups) {
+    const run = g.kind === "unit" && (sameLabel.get(g.label) ?? 0) > 1 ? g.key.split("|")[1] : "";
+    if (run) g.label = `${g.label} · ${runWords(run)}`;
+  }
+  // Held lots first in their group (they need someone), then by stage, newest first.
+  const held = (l: Lot) => (l.status === "quarantined" ? 0 : 1);
+  for (const g of groups) g.lots.sort((a, b) => held(a) - held(b) || rank(a.status) - rank(b.status) || (b.received_at ?? "").localeCompare(a.received_at ?? "") || a.lot_code.localeCompare(b.lot_code, undefined, { numeric: true }));
+  if (!byUnit) {
+    // A PO's group says who it's from: "PO-1001 · Lumen Optics".
+    for (const g of groups) if (g.kind === "po") {
+      const sups = [...new Set(g.lots.map((l) => l.supplier).filter(Boolean))] as string[];
+      if (sups.length) g.label = `${g.label} · ${sups.map(supplierName).join(", ")}`;
+    }
+  }
+  // On hold first, then lots waiting long at receiving, then newest first.
+  const weight = (g: LotGroup) => (g.counts.quarantined ? 2 : g.attention ? 1 : 0);
+  return groups.sort((a, b) => weight(b) - weight(a) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "") || a.label.localeCompare(b.label, undefined, { numeric: true }));
 }

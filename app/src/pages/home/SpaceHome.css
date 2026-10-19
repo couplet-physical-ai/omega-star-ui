@@ -1,119 +1,48 @@
-/* The space overview. Colours come from app.css tokens; --tint is the space's own colour
-   (set here from the space too, so the page is right even in a split or a fresh window). */
-.home[data-color="red"],    .home [data-color="red"]    { --tint: #ff6363; --tint-ink: #151515; }
-.home[data-color="orange"], .home [data-color="orange"] { --tint: #ff8a4c; --tint-ink: #151515; }
-.home[data-color="amber"],  .home [data-color="amber"]  { --tint: #ffc533; --tint-ink: #151515; }
-.home[data-color="green"],  .home [data-color="green"]  { --tint: #59d499; --tint-ink: #151515; }
-.home[data-color="blue"],   .home [data-color="blue"]   { --tint: #57c1ff; --tint-ink: #151515; }
-.home[data-color="purple"], .home [data-color="purple"] { --tint: #9d7bff; --tint-ink: #151515; }
-.home[data-color="pink"],   .home [data-color="pink"]   { --tint: #ff6fb5; --tint-ink: #151515; }
-.home[data-color="slate"],  .home [data-color="slate"]  { --tint: #78787c; --tint-ink: #ffffff; }
+/* The space Dashboard (space.home). Layout and lists are the flow kit's (ui/flow, f-*); this file only
+   pins the space's own tint (so a split or a fresh window is right) and styles the Plan's contents. */
 
-.page.home { container: home / inline-size; }
-.home-pad { margin: 0 auto; padding-top: var(--s-5); }
-.home-h { margin: 0 0 var(--s-3); font-size: var(--fs); font-weight: 600; color: var(--ink); }
-.home-none { margin: 0; font-size: var(--fs); }
-.home-section { margin-top: var(--s-6); }
-.home-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-3); }
-.home-section-head .home-h { margin: 0; }
+.dash-host[data-color="red"]    { --tint: #ff6363; --tint-ink: #151515; }
+.dash-host[data-color="orange"] { --tint: #ff8a4c; --tint-ink: #151515; }
+.dash-host[data-color="amber"]  { --tint: #ffc533; --tint-ink: #151515; }
+.dash-host[data-color="green"]  { --tint: #59d499; --tint-ink: #151515; }
+.dash-host[data-color="blue"]   { --tint: #57c1ff; --tint-ink: #151515; }
+.dash-host[data-color="purple"] { --tint: #9d7bff; --tint-ink: #151515; }
+.dash-host[data-color="pink"]   { --tint: #ff6fb5; --tint-ink: #151515; }
+.dash-host[data-color="slate"]  { --tint: #78787c; --tint-ink: #ffffff; }
+/* the kit computes its tint mark at :root; recompute it from this space's tint */
+.dash-host[data-color] {
+  --f-tint: var(--tint);
+  --f-tint-mark: color-mix(in srgb, var(--f-tint) var(--tint-text-mix), var(--ink));
+}
+.dash-host { height: 100%; }
 
-/* ---------- rail ---------- */
-.home-rail { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-4); }
-/* Stages never shrink under their pills; the rest of the rail wraps to a second line instead. */
-.home-rail ol { display: flex; align-items: center; list-style: none; margin: 0; padding: 0; flex: 1 1 auto; }
-.home-rail li { display: flex; align-items: center; flex: 1 1 auto; }
-.home-rail li:first-child { flex: 0 0 auto; }
-.home-rail-line { flex: 1; height: 1px; min-width: var(--s-3); margin: 0 6px; background: var(--line-2); }
-.home-rail li button, .home-rail-dodo {
-  display: inline-flex; align-items: center; gap: 6px; height: var(--control-h); padding: 0 var(--s-3) 0 var(--s-1);
-  border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2);
-  font-size: var(--fs-sm); white-space: nowrap; cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
-}
-.home-rail li button:hover, .home-rail-dodo:hover {
-  background: color-mix(in srgb, var(--ink) 4%, var(--panel)); color: var(--ink);
-}
-.home-rail li button:active, .home-rail-dodo:active { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }
-.home-rail-icon {
-  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px;
-  color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); background: color-mix(in srgb, var(--tint) 14%, transparent);
-}
-.home-rail li.on button {
-  color: var(--ink); font-weight: 600;
-  border-color: color-mix(in srgb, var(--tint) 55%, transparent);
-  background: color-mix(in srgb, var(--tint) 10%, var(--panel));
-}
-.home-rail li.on .home-rail-icon { background: var(--tint); color: var(--tint-ink); }
-.home-rail-dodo { padding: 0 var(--s-3); }
-.home-rail-dodo svg { color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); }
-.home-rail-dodo.on {
-  color: var(--ink); font-weight: 600;
-  border-color: color-mix(in srgb, var(--tint) 55%, transparent);
-  background: color-mix(in srgb, var(--tint) 10%, var(--panel));
-}
-.home-rail-glance { flex: none; height: var(--control-h); gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); }
-.home-rail-glance:hover { color: var(--ink); }
-.home-brand { display: flex; flex: none; }
-.home-brand img { height: 18px; width: auto; opacity: 0.9; }
-/* The app's theme (data-theme on <html>) picks the wordmark, not the OS scheme. */
-.home-brand-dark { display: none; }
-:root[data-theme="dark"] .home-brand-light { display: none; }
-:root[data-theme="dark"] .home-brand-dark { display: block; }
-/* The pane's width, not the window's, decides (a split pane is half the window): R1 #39, R4a-07. */
-@container home (max-width: 1100px) { .home-brand { display: none; } }
-/* Narrow: the sidebar already lists the spaces. */
-@media (max-width: 600px) { .home-rail { display: none; } }
+/* loading: the strip + KPIs' footprint, so nothing jumps when the numbers land */
+.dash-sk-top { height: 150px; border-radius: var(--radius); }
+.dash-sk { height: 120px; border-radius: var(--radius); }
 
-/* ---------- hero ---------- */
-.home-hero {
-  position: relative; display: flex; gap: var(--s-5); align-items: flex-start;
-  padding: var(--s-4) var(--s-5); border-radius: var(--radius-lg); border: 1px solid var(--line);
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 60%),
-    var(--panel);
-  box-shadow: var(--shadow-xs);
-  overflow: hidden;
-}
-:root[data-theme="dark"] .home-hero {
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--tint) 12%, transparent), transparent 60%),
-    var(--panel);
-}
-.home-hero::after {
-  content: ""; position: absolute; inset: auto 0 0 0; height: 3px;
-  background: linear-gradient(90deg, var(--tint), color-mix(in srgb, var(--tint) 0%, transparent));
-}
-.home-badge {
-  flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-xl);
-  color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink));
-  background: color-mix(in srgb, var(--tint) 13%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--tint) 35%, transparent);
-}
-.home-hero-text { min-width: 0; flex: 1; }
-.home-hero h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
-.home-title { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
-.home-title-edit { width: 28px; height: 28px; color: var(--ink-3); opacity: 0.6; transition: opacity var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
-.home-hero:hover .home-title-edit, .home-title-edit:focus-visible { opacity: 1; }
-.home-title-edit:hover { color: var(--ink); }
-@media (hover: none) { .home-title-edit { opacity: 1; } }
-.home-summary { margin: 0; max-width: 680px; font-size: var(--fs-md); color: var(--ink-2); line-height: 1.5; }
-.home-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s-3); }
+/* ---------- the Plan (a collapsed Section at the foot; open on R&D) ---------- */
+.home-plan .f-sec-body > * + * { margin-top: var(--s-3); }
+.home-h { margin: 0; font-size: var(--fs); font-weight: 600; color: var(--ink); }
+.home-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-2); }
+.home-none, .home-empty { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--s-4); }
+@container (max-width: 760px) { .home-grid { grid-template-columns: 1fr; } }
+.home-side { display: grid; gap: var(--s-4); align-content: start; }
+.home-block { min-width: 0; }
+.home-empty-actions { display: inline-flex; gap: var(--s-1); }
+.home-about { align-self: flex-start; gap: 6px; margin-left: -8px; color: var(--ink-2); }
 
 .home-desc-edit { display: grid; gap: var(--s-2); max-width: 680px; }
 .home-desc-edit textarea { height: auto; padding: var(--s-2) 10px; resize: vertical; line-height: 1.45; }
 .home-desc-actions { display: flex; gap: 6px; }
 
-/* ---------- goals + side ---------- */
-.home-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--s-3); margin-top: var(--s-4); }
-@media (max-width: 860px) { .home-grid { grid-template-columns: 1fr; } }
-.home-side { display: grid; gap: var(--s-3); align-content: start; }
-
+/* goals */
 .home-goals { display: flex; flex-direction: column; }
 .home-goals-count { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .home-progress { height: 4px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; margin-bottom: var(--s-2); }
-.home-progress span { display: block; height: 100%; background: var(--tint); }
+.home-progress span { display: block; height: 100%; background: var(--f-tint-mark, var(--tint)); }
 .home-goal-list { list-style: none; margin: 0; padding: 0; }
-.home-goal { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: var(--s-1); border-bottom: 1px solid var(--line); }
+.home-goal { display: flex; align-items: center; gap: 10px; min-height: var(--f-row-h, 36px); padding: 2px var(--s-1); border-bottom: 1px solid var(--line); }
 .home-goal:last-child { border-bottom: 0; }
 .home-check {
   flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0;
@@ -122,13 +51,13 @@
 }
 .home-check:hover { border-color: var(--tint); }
 .home-goal.done .home-check { background: var(--tint); border-color: var(--tint); }
-.home-goal-text { flex: 1; min-width: 0; font-size: var(--fs-md); }
+.home-goal-text { flex: 1; min-width: 0; font-size: var(--fs); }
 .home-goal.done .home-goal-text { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-2); }
 .home-goal-edit { flex: 1; }
 .home-goal-link {
-  display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 8px; border-radius: var(--r-sm);
-  border: 1px solid var(--line); background: var(--panel-2); color: var(--ink-2); font-size: var(--fs-sm); white-space: nowrap;
-  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+  display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 8px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2);
+  font-size: var(--fs-sm); cursor: pointer;
 }
 .home-goal-link:hover { color: var(--ink); border-color: var(--line-2); }
 .home-goal-link svg { color: var(--ink-3); }
@@ -136,31 +65,29 @@
 .home-goal:hover .home-goal-tools, .home-goal:focus-within .home-goal-tools { opacity: 1; }
 .home-goal-tools .btn { width: 26px; height: 26px; color: var(--ink-3); }
 .home-goal-tools .btn:hover { color: var(--ink); }
-.home-goal-add { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px dashed var(--line-2); }
+.home-goal-add { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px dashed var(--line-2); }
 .home-goal-add .field { flex: 1; }
-.home-goal-new { align-self: flex-start; margin-top: var(--s-2); margin-left: -8px; gap: 6px; color: var(--ink-2); }
-/* Goals, where it stands and milestones, while all empty: one line. */
-.home-plan-empty { margin: var(--s-4) 0 0; font-size: var(--fs); }
+.home-goal-new { align-self: flex-start; margin-top: var(--s-1); margin-left: -8px; gap: 6px; color: var(--ink-2); }
+.home-goal-meta { display: block; margin-top: 1px; font-size: var(--fs-sm); }
+.home-goal-error { margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--bad); }
+.home-goal-list .home-empty { padding: var(--s-2) 0; }
 .home-inline-btn {
-  padding: 0; border: 0; background: none; font: inherit; color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); font-weight: 500; cursor: pointer;
-  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--tint) 40%, transparent); text-underline-offset: 3px; border-radius: 2px;
+  padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px;
 }
 .home-inline-btn:hover { text-decoration-color: currentColor; }
 .home-inline-btn:focus-visible { outline: none; box-shadow: var(--focus); }
 
+/* where it stands */
 .home-now p { margin: 0; color: var(--ink-2); }
-.home-now .home-section-head { margin-bottom: var(--s-2); }
 .home-now .home-section-head .btn { width: 26px; height: 26px; color: var(--ink-3); }
 .home-now .home-section-head .btn:hover { color: var(--ink); }
-/* Empty states: a plain sentence saying what goes here and where it comes from. */
-.home-empty { font-size: var(--fs-sm); line-height: 1.5; max-width: 560px; }
-.home-goal-list .home-empty { padding: var(--s-2) 0; }
-.home-goal-meta { display: block; margin-top: 1px; font-size: var(--fs-sm); }
-.home-goal-error { margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--bad); }
 
+/* repos & boards */
+.home-links .home-h { margin-bottom: var(--s-1); }
 .home-links ul { list-style: none; margin: 0 calc(-1 * var(--s-2)); padding: 0; }
 .home-link {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: var(--s-2); border: 0;
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px var(--s-2); border: 0;
   border-radius: var(--radius); background: transparent; text-align: left; cursor: pointer;
   transition: background-color var(--dur-1) var(--ease);
 }
@@ -172,75 +99,16 @@
 .home-link-text .muted { font-size: var(--fs-sm); }
 .home-link-go { color: var(--ink-3); flex: none; }
 
-/* ---------- tiles ---------- */
-.home-tile {
-  position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
-  column-gap: var(--s-3); row-gap: 2px; align-items: start; text-align: left; cursor: pointer;
-  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
-}
-.home-tile:hover { border-color: color-mix(in srgb, var(--tint) 45%, var(--line)); box-shadow: var(--shadow); }
-.home-tile:active { transform: translateY(1px); }
-.home-tile-icon {
-  grid-row: span 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-md);
-  color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); background: color-mix(in srgb, var(--tint) 13%, transparent);
-}
-.home-tile-title { font-weight: 600; font-size: var(--fs-md); padding-right: var(--s-5); }
-.home-tile-desc { font-size: var(--fs-sm); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.home-tile-host { margin-top: var(--s-1); font-size: var(--fs-xs); color: var(--ink-3); }
-.home-tile:focus-visible { outline: none; box-shadow: var(--focus); }
-/* The other pages and apps: a compact list, not a second wall of tiles. */
-.home-more { margin-top: var(--s-2); }
-.home-more > .btn { margin-left: -8px; color: var(--ink-2); }
-.home-more-list { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0 var(--s-4); }
-.home-more-item {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: var(--r-sm);
-  background: none; font: inherit; font-size: var(--fs-sm); color: var(--ink); text-align: left; cursor: pointer;
-}
-.home-more-item:hover { background: var(--hover); }
-.home-more-item:focus-visible { outline: none; box-shadow: inset var(--focus); }
-.home-more-item > svg, .home-more-item > img { flex: none; color: var(--ink-3); }
-.home-more-title { font-weight: 600; flex: none; }
-.home-more-item .muted { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 600px) { .home-tiles { grid-template-columns: 1fr; } .home-tile-desc { -webkit-line-clamp: 1; } }
-.home-tile-go {
-  position: absolute; top: var(--s-4); right: var(--s-3); color: var(--ink-3); opacity: 0;
-  transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
-}
-.home-tile:hover .home-tile-go { opacity: 1; transform: translateX(2px); color: color-mix(in srgb, var(--tint) var(--tint-text-mix), var(--ink)); }
-
-/* ---------- machines and milestones ---------- */
-.home-robots { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
-.home-robot p { margin: var(--s-3) 0 0; font-size: var(--fs); }
-.home-robot-head { display: flex; align-items: center; gap: var(--s-3); }
-.home-robot-head > div { flex: 1; min-width: 0; }
-.home-robot-head .muted { font-size: var(--fs-sm); }
-.home-machines-sum { font-size: var(--fs-sm); }
-.home-robot-more { margin-top: var(--s-2); font-size: var(--fs-sm); color: var(--ink-2); }
-.home-robot-more summary { cursor: pointer; width: max-content; border-radius: 2px; }
-.home-robot-more summary:focus-visible { outline: none; box-shadow: var(--focus); }
-.home-robot-more dl { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--s-3); margin: var(--s-2) 0 0; }
-.home-robot-more dt { color: var(--ink-3); }
-.home-robot-more dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.home-robot-head .home-tile-title { overflow-wrap: anywhere; padding-right: 0; }
-.home-robot-head .home-tile-icon { grid-row: auto; }
-.home-robot-head .pill { flex: none; }
-
+/* milestones */
+.home-sofar .home-h { margin-bottom: var(--s-1); }
 .home-sofar ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.home-sofar li { position: relative; display: grid; grid-template-columns: 52px 12px 1fr; gap: var(--s-3); align-items: baseline; padding: 6px 0; font-size: var(--fs); }
+.home-sofar li { position: relative; display: grid; grid-template-columns: 52px 12px 1fr; gap: var(--s-3); align-items: baseline; padding: 4px 0; font-size: var(--fs); }
 .home-sofar-date { color: var(--ink-2); text-align: right; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.home-sofar-mark { width: 8px; height: 8px; transform: rotate(45deg); background: var(--tint); align-self: center; }
-.home-sofar li.planned .home-sofar-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tint); }
+.home-sofar-mark { width: 8px; height: 8px; transform: rotate(45deg); background: var(--f-tint-mark, var(--tint)); align-self: center; }
+.home-sofar li.planned .home-sofar-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--f-tint-mark, var(--tint)); }
 .home-sofar li.planned .home-sofar-date { color: var(--ink-3); }
 .home-sofar-link {
   padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
   text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px;
 }
 .home-sofar-link:hover { text-decoration-color: var(--tint); }
-
-/* A half pane: the stepper stays on one line and scrolls rather than wrapping under itself (R4a-07). */
-@container home (max-width: 640px) {
-  .home-rail { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .home-rail::-webkit-scrollbar { display: none; }
-  .home-rail ol, .home-rail li { flex: none; }
-  .home-rail-line { min-width: 12px; }
-}

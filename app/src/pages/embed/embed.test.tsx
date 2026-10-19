@@ -21,7 +21,7 @@ describe("resolveTarget", () => {
   it("uses the page's default params for the EMU pages", () => {
     expect(resolveTarget("emu.twin", {}, catalog).url).toBe("http://127.0.0.1:8810/");
     expect(resolveTarget("emu.global", undefined, catalog)).toMatchObject({
-      title: "EMU Global",
+      title: catalog.pages.find((p) => p.kind === "emu.global")?.title,
       url: "https://cloud-ems.dev.example.internal/emu",
     });
   });
@@ -97,17 +97,19 @@ describe("EmbedPage", () => {
     vi.useRealTimers();
   });
 
-  it("names a catalog app with its blurb (not the agents' description) and, in a browser, sends it to its own window instead of a blank frame", () => {
+  it("names a catalog app with its blurb (not the agents' description) and, in a browser, sends it to its own window instead of a blank frame", async () => {
     const pop = vi.spyOn(window, "open").mockReturnValue(null);
     const p = props("app", { app: "gate" });
     const { container } = render(<EmbedPage {...p} />);
-    expect(screen.getByText("Gate")).toBeTruthy();
-    expect(screen.getByText("Drawing approvals")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Gate" })).toBeTruthy();
+    // The blurb is the header's tip now, not a subtitle.
+    expect(screen.queryByText("Drawing approvals")).toBeNull();
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "About this page" }), { pointerType: "mouse" });
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Drawing approvals");
     expect(container.textContent).not.toContain("Windchill");
     expect(p.setTitle).toHaveBeenCalledWith("Gate");
     expect(container.querySelector("iframe")).toBeNull();
-    expect(screen.getByText("Gate opens in its own window")).toBeTruthy();
-    expect(screen.getByText("It can't be shown inside Omega Star.")).toBeTruthy();
+    expect(screen.getByText("Gate can't show inside Omega Star")).toBeTruthy();
     expect(screen.queryByLabelText("Address")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Open Gate/ }));
     expect(pop).toHaveBeenCalledWith("https://gate.apps.exowatt.com/", "_blank", "noopener,noreferrer");
@@ -129,18 +131,31 @@ describe("EmbedPage", () => {
     expect(container.textContent).not.toMatch(/Xit → ExoWalls|ExoLoop\./);
   });
 
-  it("keeps the address behind Edit address and says plainly when it isn't one", () => {
-    const p = props("app", { app: "gate" });
+  it("the EMU twin keeps its address behind Edit address and says plainly when it isn't one", () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null));
+    const p = props("emu.twin", {}, "Site in 3D");
     render(<EmbedPage {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Edit address" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit address…" }));
     const field = screen.getByLabelText("Address");
-    fireEvent.change(field, { target: { value: "gate dot apps" } });
+    expect(field.getAttribute("placeholder")).toBe("http://127.0.0.1:8810/");
+    fireEvent.change(field, { target: { value: "twin dot local" } });
     fireEvent.submit(field.closest("form")!);
-    expect(screen.getByRole("alert").textContent).toMatch(/That isn't a web address/);
+    expect(screen.getByRole("alert").textContent).toBe("That isn't a web address. Try something like 127.0.0.1:8810.");
     expect(p.setParams).not.toHaveBeenCalled();
-    fireEvent.change(field, { target: { value: "floor.apps.exowatt.com" } });
+    fireEvent.change(field, { target: { value: "127.0.0.1:8811" } });
     fireEvent.submit(field.closest("form")!);
-    expect(p.setParams).toHaveBeenCalledWith({ url: "https://floor.apps.exowatt.com/" });
+    expect(p.setParams).toHaveBeenCalledWith({ url: "http://127.0.0.1:8811/" });
+  });
+
+  it("an app tab never offers to browse: no address to edit", () => {
+    render(<EmbedPage {...props("app", { app: "gate" })} />);
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    cleanup();
+    render(<EmbedPage {...props("app", { url: "http://10.255.255.1/", title: "Floor" }, "Floor")} />);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Reload"]);
+    expect(screen.queryByLabelText("Address")).toBeNull();
   });
 
   it("frames another address, says it's opening, offers a way out when slow, and says when it never answers", () => {
@@ -152,9 +167,9 @@ describe("EmbedPage", () => {
     act(() => void vi.advanceTimersByTime(SLOW_MS + 10));
     expect(screen.getByText(/Taking a while/)).toBeTruthy();
     act(() => void vi.advanceTimersByTime(LOAD_TIMEOUT_MS));
-    expect(screen.getByText("Floor isn't answering")).toBeTruthy();
-    expect(screen.getByText("Check your connection, then try again.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("Floor isn't answering. Check your connection.Retry");
+    // Said once, by that line: no Offline badge repeating it in the header.
+    expect(screen.queryByText("Offline")).toBeNull();
   });
 
   it("says the site twin isn't running, with the command to copy, and looks again by itself", async () => {
@@ -164,39 +179,57 @@ describe("EmbedPage", () => {
     await waitFor(() => expect(screen.getByText("The site twin isn't running")).toBeTruthy());
     expect(screen.getByText("emu-server")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
-    expect(screen.getByText(/Start it on this computer, then press Retry/)).toBeTruthy();
+    expect(screen.getByText("emu-server").closest(".embed-cmd")?.getAttribute("title")).toBe("Start it on this computer with this command, then Retry.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    // Gone: the "looking again every 10 s" sentence (the behaviour stays).
+    expect(screen.queryByText(/Looking again/)).toBeNull();
     expect(screen.queryByText(/drawn on its GPU|NOT RUNNING/i)).toBeNull();
     const calls = fetch.mock.calls.length;
     await act(async () => void (await vi.advanceTimersByTimeAsync(DOWN_RETRY_MS + 10)));
     await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(calls));
   });
 
-  it("frames the local twin when EMU answers", async () => {
+  it("frames the local twin when EMU answers, full-bleed under one header", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null));
     const { container } = render(<EmbedPage {...props("emu.twin", {}, "EMU site twin")} />);
     await waitFor(() => expect(container.querySelector("iframe")?.getAttribute("src")).toBe("http://127.0.0.1:8810/"));
+    expect(container.querySelector(".f-page.is-tool .embed-body > iframe")).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Reload", "Edit address…"]);
   });
 
   it("says EMU Global runs in the EMU app instead of framing its fleet service", () => {
     const pop = vi.spyOn(window, "open").mockReturnValue(null);
     const { container } = render(<EmbedPage {...props("emu.global", {}, "EMU Global")} />);
     expect(container.querySelector("iframe")).toBeNull();
-    expect(screen.getByText("EMU Global runs in the EMU app")).toBeTruthy();
+    expect(screen.getByText(/ runs in the EMU app$/)).toBeTruthy();
+    expect(screen.queryByText(/not a web page/)).toBeNull();
     expect(screen.getByText("emu-desktop")).toBeTruthy();
     expect(screen.queryByText(/not_found/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Open the fleet overview/ }));
     expect(pop).toHaveBeenCalledWith("https://cloud-ems.dev.example.internal/fleet", "_blank", "noopener,noreferrer");
   });
 
-  it("with no address, offers the space's apps", () => {
+  it("an app tab with no app: one line and the space's other apps, which open outside Omega Star", () => {
+    const pop = vi.spyOn(window, "open").mockReturnValue(null);
     const p = props("app");
     render(<EmbedPage {...p} />);
-    expect(screen.getByText("Open an app")).toBeTruthy();
-    expect(screen.queryByText("No address yet")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /EMU Bench/ }));
-    expect(p.setParams).toHaveBeenCalledWith({ app: "emu-bench", url: "" });
-    expect(p.setTitle).toHaveBeenCalledWith("EMU Bench");
-    fireEvent.click(screen.getByRole("button", { name: /P3 Commissioning/ }));
-    expect(p.open).toHaveBeenCalledWith({ kind: "deploy.commission" });
+    expect(screen.getByText("Nothing open here")).toBeTruthy();
+    // Gone: the address field and the tile grid that loaded apps inside Omega Star.
+    expect(screen.queryByText("Open an app")).toBeNull();
+    expect(screen.queryByLabelText("Address")).toBeNull();
+    expect(screen.queryByRole("link", { name: /P3 Commissioning/ })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: /EMU Bench/ }));
+    expect(pop).toHaveBeenCalledWith("https://emu-bench.apps.exowatt.com/", "_blank", "noopener,noreferrer");
+    expect(p.setParams).not.toHaveBeenCalled();
+    expect(p.open).not.toHaveBeenCalled();
+  });
+
+  it("the EMU pages explain themselves in people's words", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("refused"));
+    render(<EmbedPage {...props("emu.twin", {}, "Site in 3D")} />);
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "About this page" }), { pointerType: "mouse" });
+    expect((await screen.findByRole("tooltip")).textContent).toBe("A live 3D view of one site. It runs on this computer: start it with emu-server.");
   });
 });

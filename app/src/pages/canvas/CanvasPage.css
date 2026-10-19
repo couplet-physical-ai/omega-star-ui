@@ -40,10 +40,9 @@
 .cv-bar { gap: var(--s-2); flex-wrap: nowrap; }
 .cv-bar .btn.on { background: var(--press); }
 .cv-bar .btn { flex: none; }
-.cv-name { display: inline-flex; align-items: center; gap: 2px; min-width: min(30%, 140px); flex: 0 1 auto; position: relative; }
-.cv-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-name { display: inline-flex; align-items: center; gap: 2px; min-width: 48px; flex: 0 1 auto; position: relative; margin-right: 4px; }
+.cv-name-text { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-page-title); font-weight: 600; letter-spacing: var(--tracking-tight, -0.005em); }
 .cv-name-error { position: absolute; left: 0; top: calc(100% + 6px); z-index: 2; white-space: nowrap; padding: 4px 8px; border-radius: var(--r-sm); background: var(--elev); box-shadow: var(--shadow); }
-.cv-bar-note { font-size: var(--fs-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv-sync {
   display: inline-flex; align-items: center; gap: 6px; flex: none; height: 22px; padding: 0 8px; border-radius: 999px;
   font-size: var(--fs-sm); color: var(--ink-2); background: var(--panel-2); border: 1px solid var(--line); white-space: nowrap; cursor: default;
@@ -140,33 +139,12 @@
 .cv-links { gap: var(--s-2); margin-top: var(--s-2); }
 .cv-link-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 
-/* list page */
-.cv-home { display: flex; flex-direction: column; gap: var(--s-5); }
-.cv-home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
-.cv-home-head .btn { flex: none; }
-.cv-home-section { display: flex; flex-direction: column; gap: var(--s-2); }
+/* list page: header, then the Mine / Shared groups (ui/flow), then older boards on this computer */
 .cv-new { display: flex; gap: var(--s-2); max-width: 560px; }
 .cv-new input { flex: 1; min-width: 0; }
-.cv-canvases .cv-row { border-bottom: var(--hair) solid var(--line); border-radius: 0; }
-.cv-invite { border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); }
-.cv-rename { flex: 1; min-width: 0; }
-.cv-problem {
-  display: flex; align-items: center; gap: var(--s-3); padding: 10px 12px; border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--bad) 30%, var(--line)); background: color-mix(in srgb, var(--bad) 5%, var(--panel)); font-size: var(--fs);
-}
-.cv-problem > div { flex: 1; min-width: 0; }
-.cv-problem details { margin-top: 4px; font-size: var(--fs-sm); color: var(--ink-2); }
-.cv-problem .btn { flex: none; }
+.cv-rename-row { padding-block: 2px; }
+.cv-rename { flex: 1; min-width: 0; height: 28px; }
 .cv-more-list { align-self: flex-start; }
-.cv-local { gap: var(--s-2); }
-.cv-disclose {
-  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 4px 6px 4px 2px; border: 0; border-radius: var(--r-sm);
-  background: none; color: var(--ink-2); font: inherit; font-size: var(--fs); cursor: pointer;
-}
-.cv-disclose:hover { color: var(--ink); background: var(--hover); }
-.cv-disclose:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
-.cv-disclose-icon { width: 15px; height: 15px; transition: transform var(--dur-1, 120ms); }
-.cv-disclose[aria-expanded="true"] .cv-disclose-icon { transform: rotate(90deg); }
 
 /* no access / unreachable */
 .cv-gone { height: 100%; }
@@ -189,9 +167,6 @@
 @container canvas (max-width: 1023px) {
   .cv-wide { display: none; }
 }
-@container canvas (max-width: 760px) {
-  .cv-bar-note { display: none; }
-}
 @container canvas (max-width: 699px) {
   .cv-back-label { display: none; }
   .cv-bar > .sep { display: none; }
@@ -201,7 +176,6 @@
   .cv-panel { position: absolute; inset: 0; z-index: 5; width: auto; max-width: none; border-left: 0; }
   .cv-panel-back { display: inline-grid; }
   .cv-panel-close { display: none; }
-  .cv-home-head { flex-direction: column; }
 }
 @container canvas (max-width: 480px) {
   .cv-people { display: none; }
@@ -213,11 +187,13 @@
 }
 /* The canvas list page sits in .page, not .canvas-page. */
 @media (max-width: 520px) {
-  .cv-home-head { flex-direction: column; }
   .cv-new { flex-wrap: wrap; }
-  .cv-invite { flex-wrap: wrap; }
-  .cv-invite .cv-who { flex-basis: 100%; }
 }
 @container (max-width: 300px) {
   .cv-tab-label { display: none; }
 }
+.canvas-elsewhere a.btn { text-decoration: none; }
+.canvas-elsewhere > .f-page-inner > .f-empty { padding-inline: 0; }
+/* A pending invitation needs an answer: its Join / Decline stay on screen, not on hover. */
+.cv-invites .f-row-actions { position: static; transform: none; box-shadow: none; background: transparent; padding: 0 10px 0 0; opacity: 1; pointer-events: auto; }
+.cv-invites .f-row-actions::before { display: none; }

@@ -1,27 +1,31 @@
-// Deployment › Deployment timeline (deploy.timeline). It answers "where is each site?" first (Stages:
-// units installed, commissioned and on EMS, counted by unit, not by record), then "when did things
-// happen and what is next?" (Calendar: sites as lanes, recorded facts solid, Tuesday plans hollow), then
-// the events behind both (grouped per site × milestone × unit, newest first). People plan, reschedule
-// and remove milestones here (Tuesday items tracking a site) when the server allows Tuesday writes.
+// Deployment › Timeline (deploy.timeline). One question: when does each site install and go live, and is
+// anything late? The strip counts units (not records) by stage: Installed → Commissioned → Enrolled → Online,
+// and filters what's below. Stages view: one collapsed group per site (its own small lifetime, then its
+// events and Tuesday plans, one line each; late or odd sites open themselves). Calendar view: sites as lanes,
+// recorded facts solid, Tuesday plans hollow. People plan, reschedule and remove milestones (Tuesday items
+// tracking a site) when the server allows Tuesday writes.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
-import { CalendarPlus, CalendarRange, ClipboardCheck, Diamond, Link2, LocateFixed, Radio, Wrench, type LucideIcon } from "lucide-react";
+import { CalendarPlus, CalendarRange, ClipboardCheck, Diamond, LocateFixed, Radio, Wrench, type LucideIcon } from "lucide-react";
 import type { PageProps } from "../types";
 import { GateSkeleton, SignInGate, useOsGate } from "../../shell/SignInGate";
-import { copyViewLink } from "../../shell/share";
+import { openOutside } from "../../shell/external";
 import { data, mirror, uuidv7, type Person as PersonRow, type Site } from "../../omega/data";
 import { useOpsInput, useTuesdayStatus } from "../ops/data";
-import { tuesdayPatch, type WriteReq } from "../ops/board";
-import { tuesdayWritable } from "../ops/tuesday";
-import { Code, Empty, InlineConfirm, NoMatches, Problem, RowLink, Section, Segmented, SimBadge, Status, Term, Tip, rowLinkProps } from "../../ui/human";
-import { useFleet } from "../../omega/fleet";
+import { tuesdayPatch, type OpenTarget, type WriteReq } from "../ops/board";
+import { tuesdayWritable, type SiteItem } from "../ops/tuesday";
+import { InlineConfirm, Problem, Segmented, Tip } from "../../ui/human";
+import { Badge, Empty, FlowPage, Group, Groups, Lifetime, PageHeader, Row, Sim, StageStrip, StatusBadge, stageParam, type Mix } from "../../ui/flow";
+import { useOpenMap } from "../../ui/flow/util";
+import { useFleet, type SiteUnits } from "../../omega/fleet";
+import { SiteStageBadge } from "./SiteStage";
 import { siteIsSim, siteName, siteScenario } from "./siteName";
 import { useSerialNos } from "./useSerialNos";
-import { EMS_TERMS } from "./words";
 import {
   DAY,
-  clusterMarks,
+  UNIT_STAGES,
   buildMarks,
+  clusterMarks,
   defaultZoom,
   eventGroups,
   fmtDay,
@@ -31,10 +35,15 @@ import {
   scaleFor,
   shortDay,
   shortRange,
+  siteAttention,
+  siteLife,
   siteRows,
   siteStages,
-  summaryLine,
+  stageTotals,
+  stageUnits,
   timeWindow,
+  unitRows,
+  unitStageOf,
   ZOOMS,
   type EventGroup,
   type Mark,
@@ -42,7 +51,8 @@ import {
   type Scale,
   type SiteRow,
   type SiteStages,
-  type Stage,
+  type UnitRow,
+  type UnitStage,
   type Zoom,
 } from "./timeline";
 import "./TimelinePage.css";
@@ -53,11 +63,21 @@ const zoomOf = (z: string | undefined): Zoom | null => (ZOOMS.includes(z as Zoom
 type View = "stages" | "calendar";
 const viewOf = (v: string | undefined): View => (v === "calendar" ? "calendar" : "stages");
 const KINDS: MarkType[] = ["install", "commissioning", "ems", "planned"];
-const kindOf = (k: string | undefined): MarkType | "" => (KINDS.includes(k as MarkType) ? (k as MarkType) : "");
 export const KIND_ICON: Record<MarkType, LucideIcon> = { install: Wrench, commissioning: ClipboardCheck, ems: Radio, planned: Diamond };
-// Events count records (a removed EMS link is one too), so the EMS filter says "EMS links", not "Enrolled".
-const KIND_WORD: Record<MarkType, string> = { install: "Installed", commissioning: "Commissioned", ems: "EMS links", planned: "Planned" };
-const PAGE = 50;
+const KIND_WORD: Record<MarkType, string> = { install: "Installed", commissioning: "Commissioning", ems: "Enrolled", planned: "Planned" };
+const KIND_STAGE: Partial<Record<MarkType, UnitStage>> = { install: "deploy", commissioning: "commission", ems: "ems" };
+const TIP = "When each site installs, commissions and goes live, and which planned milestones are late. Units count once, however many records they have; plans come from Tuesday.";
+
+/** A record opens in Omega Star; a Tuesday item is another Exowatt app, so it opens outside. */
+export function openMark(target: OpenTarget | null, open: PageProps["open"]): void {
+  if (!target) return;
+  if (target.kind === "app") {
+    const url = (target.params as { url?: string } | undefined)?.url;
+    if (url) openOutside(url);
+    return;
+  }
+  open(target as Parameters<PageProps["open"]>[0]);
+}
 
 export default function TimelinePage({ tab, setParams, setTitle, open }: PageProps) {
   const p = tab.page.params ?? {};
@@ -66,40 +86,19 @@ export default function TimelinePage({ tab, setParams, setTitle, open }: PagePro
   const zoom = zoomOf(p.zoom) ?? auto;
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    setTitle?.("Deployment timeline");
+    setTitle?.("Timeline");
   }, []);
   return (
-    <div className="page tl">
-      <div className="toolbar">
-        <CalendarRange size={16} className="tl-ico" />
-        <h1 className="title">Deployment timeline</h1>
-        <Segmented
-          size="sm"
-          label="View"
-          value={view}
-          onChange={(v) => setParams({ view: v === "stages" ? "" : v })}
-          options={[
-            { value: "stages", label: "Stages" },
-            { value: "calendar", label: "Calendar" },
-          ]}
-        />
-        {view === "calendar" && (
-          <>
-            <Segmented size="sm" label="Zoom" value={zoom} onChange={(z) => setParams({ zoom: z })} options={ZOOMS.map((z) => ({ value: z, label: ZOOM_LABEL[z] }))} />
-            <button type="button" className="btn ghost" title="Scroll to today (T)" aria-label="Today" onClick={() => scroller.current?.dispatchEvent(new CustomEvent("tl-today", { detail: { flash: true } }))}>
-              <LocateFixed size={14} aria-hidden /> <span className="tl-hide-narrow">Today</span>
-            </button>
-          </>
-        )}
-        <div className="spacer" />
-        <button type="button" className="btn ghost" aria-label="Copy link" title="Copy a link to this view" onClick={() => void copyViewLink({ page: tab.page })}>
-          <Link2 size={14} aria-hidden /> <span className="tl-hide-narrow">Copy link</span>
-        </button>
-      </div>
-      <SignInGate skeleton={<GateSkeleton rows={8} />}>
-        <Body view={view} zoom={zoom} onAuto={setAuto} params={p} setParams={setParams} open={open} scroller={scroller} />
-      </SignInGate>
-    </div>
+    <SignInGate
+      skeleton={
+        <FlowPage>
+          <PageHeader title="Timeline" icon={<CalendarRange />} />
+          <GateSkeleton rows={8} />
+        </FlowPage>
+      }
+    >
+      <Body view={view} zoom={zoom} onAuto={setAuto} params={p} setParams={setParams} open={open} scroller={scroller} />
+    </SignInGate>
   );
 }
 
@@ -128,8 +127,9 @@ function Body({ view, zoom, onAuto, params: p, setParams, open, scroller }: Body
   const fleet = useFleet();
   const built = useMemo(() => buildMarks(input, today, serials), [input, today, serials]);
   const rows = useMemo(() => ordered(siteRows(input.sites, built.marks)), [input.sites, built.marks]);
-  // Online now is the Overview's number (omega/fleet), counted where each unit is installed.
+  // Online now is the Dashboard's number (omega/fleet), counted where each unit is installed.
   const stages = useMemo(() => siteStages(rows, today, (id) => fleet.bySite.get(id)?.online ?? 0), [rows, today, fleet.bySite]);
+  const totals = useMemo(() => stageTotals(stages), [stages]);
   const auto = useMemo(() => defaultZoom(built.marks, today), [built.marks, today]);
   useEffect(() => {
     onAuto(auto);
@@ -137,115 +137,159 @@ function Body({ view, zoom, onAuto, params: p, setParams, open, scroller }: Body
   const people = useMemo(() => new Map(input.people.map((x) => [x.email.toLowerCase(), x])), [input.people]);
   const [planning, setPlanning] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const filter = (site: string, kind: MarkType | "") => {
-    setParams({ site, kind });
-    requestAnimationFrame(() => document.getElementById("tl-events")?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
-  };
-  const go = (m: Mark) => (m.count ? filter(m.siteId, m.type) : m.open && open(m.open));
-  const plans = stages.reduce((n, s) => n + s.plans, 0);
-  const late = stages.reduce((n, s) => n + s.overdue, 0);
+  const [rawStage] = stageParam(p, setParams);
+  const stage = unitStageOf(rawStage, p.kind);
+  const setStage = (v: string | null) => setParams({ stage: v ?? "", kind: "" });
+  const onlyPlans = p.kind === "planned";
   const me = gate.status.account?.email ?? null;
   const plan = (siteId: string | null) => (setSaved(null), setPlanning(siteId ?? rows[0]?.site.id ?? null));
 
+  // Simulated sites: one Sim badge when every site with activity is made up, else a flask on each made-up site.
+  const active = rows.filter((r) => r.marks.length > 0);
+  const simSites = active.filter((r) => siteIsSim(r.site));
+  const allSim = active.length > 0 && simSites.length === active.length;
+  const mixed = simSites.length > 0 && !allSim;
+  const shown = stage ? stages.filter((s) => stageUnits(s, stage) > 0) : stages;
+  const shownIds = new Set(shown.map((s) => s.site.id));
+
+  const header = (
+    <PageHeader
+      title="Timeline"
+      icon={<CalendarRange />}
+      sim={allSim ? (siteScenario(simSites[0].site) ?? true) : false}
+      badges={totals.late > 0 ? <Badge tone="warn" count={totals.late} tip="Planned milestones past their due date">late</Badge> : null}
+      tip={TIP}
+      actions={
+        <>
+          <Segmented
+            size="sm"
+            label="View"
+            value={view}
+            onChange={(v) => setParams({ view: v === "stages" ? "" : v })}
+            options={[
+              { value: "stages", label: "Stages" },
+              { value: "calendar", label: "Calendar" },
+            ]}
+          />
+          {writable && (
+            <button type="button" className="btn" onClick={() => plan(p.site || null)}>
+              <CalendarPlus size={14} aria-hidden /> Plan
+            </button>
+          )}
+        </>
+      }
+    />
+  );
+
   if (!rows.length)
     return (
-      <div className="tl-body">
-        <div className="tl-pad">
-          <Empty title="No sites yet">Sites show here with their installs, commissioning and EMS go-live once they're in Omega Star.</Empty>
-        </div>
-      </div>
+      <FlowPage>
+        {header}
+        <Empty>No sites yet</Empty>
+      </FlowPage>
     );
   return (
-    <div className="tl-body">
-      <div className="tl-pad">
-        <header className="tl-head">
-          <div className="eyebrow">Deployment</div>
-          <p className={`h-lede tl-lede${late ? " late" : ""}`}>{summaryLine(stages)}</p>
-          <PlansLine plans={plans} undated={built.undated.length} tuesdayOn={!!tuesday?.enabled} writable={writable} onPlan={() => plan(p.site || null)} />
-          {saved && (
-            <p className="tl-saved" role="status">
-              {saved}
-            </p>
-          )}
-        </header>
-        {planning && writable && (
-          <PlanForm
-            sites={rows.map((r) => r.site)}
-            siteId={planning}
-            me={me}
-            people={input.people}
-            onDone={(msg) => (setPlanning(null), msg && setSaved(msg))}
-          />
-        )}
-        {view === "stages" ? (
-          <Stages stages={stages} today={today} writable={writable} people={people} onFilter={filter} onPlan={plan} onOpen={(m) => m.open && open(m.open)} onSite={(id) => open({ kind: "os.entity", params: { type: "site", id } })} />
-        ) : (
-          <Calendar
-            rows={rows}
-            zoom={zoom}
-            today={today}
-            at={parseDay(p.at)}
-            onAt={(day) => day !== (p.at ?? "") && setParams({ at: day })}
-            onPick={go}
-            scroller={scroller}
-            setZoom={(z) => setParams({ zoom: z })}
-            people={people}
-          />
-        )}
-        <Events rows={rows} params={p} setParams={setParams} today={today} writable={writable} people={people} open={open} />
-      </div>
-    </div>
-  );
-}
-
-function PlansLine({ plans, undated, tuesdayOn, writable, onPlan }: { plans: number; undated: number; tuesdayOn: boolean; writable: boolean; onPlan(): void }) {
-  const action = writable ? (
-    <button type="button" className="btn ghost sm" onClick={onPlan}>
-      <CalendarPlus size={14} /> Plan a milestone
-    </button>
-  ) : null;
-  if (!tuesdayOn) return <p className="tl-quiet">Planned milestones come from Tuesday, which isn't connected to Omega Star here.</p>;
-  return (
-    <p className="tl-quiet tl-plans">
-      {plans === 0 ? "No Tuesday tasks are linked to these sites yet." : `${plans} planned ${plans === 1 ? "milestone" : "milestones"} from Tuesday.`}
-      {undated > 0 && ` ${undated} more ${undated === 1 ? "has" : "have"} no date yet.`}
-      {action}
-    </p>
+    <FlowPage width={view === "calendar" ? "wide" : "normal"} className="tl">
+      {header}
+      <StageStrip
+        label="Unit stages"
+        noun="unit"
+        value={onlyPlans ? null : stage}
+        onSelect={setStage}
+        stages={UNIT_STAGES.map((s) => ({
+          key: s.key,
+          label: s.label,
+          count: totals[s.key],
+          hint: s.hint,
+          ...(s.key === "deploy" && totals.future ? { attention: totals.future, attentionLabel: "future date", attentionTone: "warn" as const } : {}),
+        }))}
+        tools={
+          view === "calendar" ? (
+            <>
+              <Segmented size="sm" label="Zoom" value={zoom} onChange={(z) => setParams({ zoom: z })} options={ZOOMS.map((z) => ({ value: z, label: ZOOM_LABEL[z] }))} />
+              <button type="button" className="btn ghost" title="Scroll to today (T)" onClick={() => scroller.current?.dispatchEvent(new CustomEvent("tl-today", { detail: { flash: true } }))}>
+                <LocateFixed size={14} aria-hidden /> Today
+              </button>
+            </>
+          ) : onlyPlans ? (
+            <button type="button" className="btn ghost" onClick={() => setParams({ kind: "" })}>
+              Only plans · show all
+            </button>
+          ) : undefined
+        }
+      />
+      {saved && (
+        <p className="tl-saved" role="status">
+          {saved}
+        </p>
+      )}
+      {planning && writable && (
+        <PlanForm sites={rows.map((r) => r.site)} siteId={planning} me={me} people={input.people} onDone={(msg) => (setPlanning(null), msg && setSaved(msg))} />
+      )}
+      {view === "stages" ? (
+        <SiteGroups
+          stages={shown}
+          rows={rows}
+          undated={built.undated}
+          stage={stage}
+          onlyPlans={onlyPlans}
+          focus={p.site ?? ""}
+          today={today}
+          writable={writable}
+          people={people}
+          mixed={mixed}
+          fleet={fleet.bySite}
+          onPlan={plan}
+          onOpen={(m) => openMark(m.open, open)}
+          onSite={(id) => open({ kind: "os.entity", params: { type: "site", id } })}
+          onUnit={(id) => {
+            const no = serials.get(id);
+            if (no) open({ kind: "deploy.unit", params: { serial: no } });
+            return !!no;
+          }}
+        />
+      ) : (
+        <Calendar
+          rows={rows
+            .filter((r) => shownIds.has(r.site.id))
+            .map((r) => (stage ? { ...r, marks: r.marks.filter((m) => m.type === UNIT_STAGES.find((s) => s.key === stage)?.kind || (stage === "operate" && m.type === "ems" && m.raw !== "inactive")) } : r))}
+          zoom={zoom}
+          today={today}
+          at={parseDay(p.at)}
+          onAt={(day) => day !== (p.at ?? "") && setParams({ at: day })}
+          onPick={(m) => (m.count ? setParams({ view: "", site: m.siteId, stage: KIND_STAGE[m.type] ?? "", kind: m.type === "planned" ? "planned" : "" }) : openMark(m.open, open))}
+          scroller={scroller}
+          setZoom={(z) => setParams({ zoom: z })}
+          people={people}
+          mixed={mixed}
+        />
+      )}
+    </FlowPage>
   );
 }
 
 // ---------- names, owners, statuses ----------
 
-function SiteLabel({ site, onOpen }: { site: Site; onOpen?(): void }) {
-  const name = siteName(site);
+function SiteLabel({ site, mixed }: { site: Site; mixed: boolean }) {
   return (
     <span className="tl-sitelabel">
-      <Tip content={<Code value={site.code} />}>
-        {onOpen ? (
-          <button type="button" className="tl-sitename tl-link" onClick={onOpen}>
-            {name}
-          </button>
-        ) : (
-          <span className="tl-sitename" tabIndex={0}>
-            {name}
-          </span>
-        )}
-      </Tip>
-      <span className="tl-sitemeta">
-        <Status entity="site" value={site.status} />
-        {siteIsSim(site) && <SimBadge scenario={siteScenario(site)} compact />}
+      <span className="tl-sitename" title={site.code}>
+        {siteName(site)}
       </span>
+      {mixed && siteIsSim(site) && <Sim compact plain scenario={siteScenario(site)} />}
     </span>
   );
 }
 
 const ownerName = (email: string | null, people: Map<string, PersonRow>) => (email ? (people.get(email.toLowerCase())?.name ?? email) : null);
 
-function MarkStatus({ m }: { m: Mark }) {
-  if (m.type === "planned") return m.state === "overdue" ? <Status value="late" label="Late" tone="bad" /> : <Status entity="tuesday_item" value={m.raw ?? "not_started"} />;
-  if (m.type === "commissioning") return <Status entity="commissioning" value={m.raw ?? "open"} />;
-  if (m.type === "ems") return <Status entity="ems_link" value={m.raw ?? "active"} />;
-  return m.raw === "removed" ? <Status value="removed" label="Removed" tone="neutral" /> : <Status value="installed" label="Installed" tone="ok" />;
+/** A row's badge: only states worth a look (late, failed, future date, removed); a plain fact has none. */
+function markBadge(m: Mark) {
+  if (m.type === "planned") return m.state === "overdue" ? <Badge tone="warn" plain>Overdue</Badge> : <StatusBadge entity="tuesday_item" value={m.raw ?? "not_started"} plain />;
+  if (m.future) return <Badge tone="warn" plain tip="Dated after today: a simulation clock runs ahead, or the date is wrong">Future date</Badge>;
+  if (m.type === "commissioning" && m.raw !== "complete") return <StatusBadge entity="commissioning" value={m.raw ?? "open"} plain />;
+  if ((m.type === "ems" && m.raw === "inactive") || (m.type === "install" && m.raw === "removed")) return <Badge plain>Removed</Badge>;
+  return null;
 }
 
 function markTip(m: Mark, today: number, people: Map<string, PersonRow>): string {
@@ -253,102 +297,230 @@ function markTip(m: Mark, today: number, people: Map<string, PersonRow>): string
   return [m.label ?? m.title, shortRange(m, today) + (m.future ? " (future date)" : ""), m.state === "overdue" && "Late", m.detail, owner && `Owner: ${owner}`].filter(Boolean).join(" · ");
 }
 
-// ---------- stages ----------
+// ---------- site groups (the Stages view) ----------
 
-interface StagesProps {
+interface SiteGroupsProps {
   stages: SiteStages[];
+  rows: SiteRow[];
+  undated: SiteItem[];
+  stage: UnitStage | null;
+  onlyPlans: boolean;
+  /** A site from the link (`site=`): opened and scrolled to. */
+  focus: string;
   today: number;
   writable: boolean;
   people: Map<string, PersonRow>;
-  onFilter(site: string, kind: MarkType | ""): void;
+  mixed: boolean;
+  /** omega/fleet's units per site: the stage badge says what Sites says. */
+  fleet: ReadonlyMap<string, SiteUnits>;
   onPlan(site: string): void;
   onOpen(m: Mark): void;
   onSite(id: string): void;
+  /** Open a unit's own page (by serial id); false when its serial number isn't known. */
+  onUnit(serialId: string): boolean;
 }
 
-function Stages({ stages, today, writable, people, onFilter, onPlan, onOpen, onSite }: StagesProps) {
+function SiteGroups({ stages, rows, undated, stage, onlyPlans, focus, today, writable, people, mixed, fleet, onPlan, onOpen, onSite, onUnit }: SiteGroupsProps) {
+  const marks = useMemo(() => new Map(rows.map((r) => [r.site.id, r.marks])), [rows]);
+  const anyAttention = stages.some(siteAttention);
+  const { isOpen, set } = useOpenMap("deploy.timeline.sites", (id) => {
+    const s = stages.find((x) => x.site.id === id);
+    return !!s && (id === focus || siteAttention(s) || (!anyAttention && stages.length <= 2 && stages[0]?.site.id === id));
+  });
+  useEffect(() => {
+    if (!focus) return;
+    set(focus, true);
+    requestAnimationFrame(() => document.getElementById(`tl-site-${focus}`)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
+  }, [focus]);
+  if (!stages.length) return <Empty>No site has units at this stage</Empty>;
   return (
-    <Section id="stages" title="Where each site is">
-      <table className="table tl-stages" aria-label="Where each site is">
-        <thead>
-          <tr>
-            <th scope="col">Site</th>
-            <th scope="col">Installed</th>
-            <th scope="col">Commissioned</th>
-            <th scope="col">
-              <Term name={EMS_TERMS.enrolled.name}>
-                {EMS_TERMS.enrolled.label}
-              </Term>
-            </th>
-            <th scope="col">Next planned</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stages.map((s) => (
-            <tr key={s.site.id}>
-              <th scope="row" className="tl-st-site">
-                <SiteLabel site={s.site} onOpen={() => onSite(s.site.id)} />
-                {s.warnings.includes("Site still marked Planned") && <span className="tl-warn">Site still marked Planned</span>}
-                {!s.active && <span className="tl-quiet">Nothing yet</span>}
-              </th>
-              <StageCell label="Installed" stage={s.install} today={today} onClick={() => onFilter(s.site.id, "install")} note={s.install.futureDay !== null ? `Dated ${shortDay(s.install.futureDay, today)} (future)` : null} />
-              <StageCell label="Commissioned" stage={s.commissioning} today={today} onClick={() => onFilter(s.site.id, "commissioning")} note={s.commissioning.records > s.commissioning.units && s.commissioning.units ? `${s.commissioning.records.toLocaleString("en-US")} check runs` : s.commissioning.other ? `${s.commissioning.other} with checks open` : null} />
-              <StageCell
-                label={EMS_TERMS.enrolled.label}
-                stage={s.ems}
-                today={today}
-                onClick={() => onFilter(s.site.id, "ems")}
-                note={[s.online !== null && (s.ems.units || s.online) ? `${s.online} ${EMS_TERMS.online.label.toLowerCase()}` : null, s.ems.other ? `${s.ems.other} ${s.ems.other === 1 ? "link" : "links"} removed` : null].filter(Boolean).join(" · ") || null}
-              />
-              <td className="tl-st-next" data-label="Next planned">
-                {s.next ? (
-                  <span className="tl-next">
-                    <RowLink onOpen={() => onOpen(s.next!)}>{s.next.label ?? s.next.title}</RowLink>
-                    <span className={s.next.state === "overdue" ? "tl-next-due late" : "tl-next-due"}>
-                      {s.next.state === "overdue" ? "Late · " : "Due "}
-                      {shortDay(s.next.end ?? s.next.start, today)}
-                      {s.next.owner && ` · ${ownerName(s.next.owner, people)}`}
-                    </span>
-                    {s.plans > 1 && (
-                      <button type="button" className="tl-more-plans tl-link" onClick={() => onFilter(s.site.id, "planned")}>
-                        {s.plans} planned
-                      </button>
-                    )}
-                  </span>
-                ) : (
-                  <span className="tl-quiet">Nothing planned</span>
-                )}
-                {writable && (
-                  <button type="button" className="btn ghost sm tl-plan-btn" onClick={() => onPlan(s.site.id)} aria-label={`Plan a milestone for ${siteName(s.site)}`}>
-                    <CalendarPlus size={14} aria-hidden /> Plan
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Section>
+    <Groups label="Sites" className="tl-sites">
+      {stages.map((s) => (
+        <div key={s.site.id} id={`tl-site-${s.site.id}`}>
+          <SiteGroup
+            s={s}
+            marks={marks.get(s.site.id) ?? []}
+            undated={undated.filter((u) => u.siteId === s.site.id)}
+            stage={stage}
+            onlyPlans={onlyPlans}
+            open={isOpen(s.site.id)}
+            onOpenChange={(v) => set(s.site.id, v)}
+            today={today}
+            writable={writable}
+            people={people}
+            mixed={mixed}
+            units={fleet.get(s.site.id)}
+            onPlan={onPlan}
+            onOpen={onOpen}
+            onSite={onSite}
+            onUnit={onUnit}
+          />
+        </div>
+      ))}
+    </Groups>
   );
 }
 
-function StageCell({ label, stage, today, onClick, note }: { label: string; stage: Stage; today: number; onClick(): void; note: string | null }) {
-  if (!stage.units && !stage.records)
-    return (
-      <td className="tl-st" data-label={label}>
-        <span className="tl-none" aria-label="None">
-          —
-        </span>
-      </td>
-    );
+interface SiteGroupProps {
+  s: SiteStages;
+  marks: Mark[];
+  undated: SiteItem[];
+  stage: UnitStage | null;
+  onlyPlans: boolean;
+  open: boolean;
+  onOpenChange(v: boolean): void;
+  today: number;
+  writable: boolean;
+  people: Map<string, PersonRow>;
+  mixed: boolean;
+  /** The fleet's units here, when it knows them. */
+  units?: SiteUnits;
+  onPlan(site: string): void;
+  onOpen(m: Mark): void;
+  onSite(id: string): void;
+  onUnit(serialId: string): boolean;
+}
+
+/** "Due Nov 2" for the next open plan, else "Updated Oct 16" (the last thing that happened), else "Nothing yet". */
+function siteFact(s: SiteStages, marks: Mark[], today: number): string {
+  if (s.next) return `${s.next.state === "overdue" ? "Was due" : "Due"} ${shortDay(s.next.end ?? s.next.start, today)}`;
+  const facts = marks.filter((m) => !m.plan);
+  if (!facts.length) return "Nothing yet";
+  // Future-dated records aren't news yet: the mix already counts them.
+  const past = facts.filter((m) => !m.future);
+  return past.length ? `Updated ${shortDay(Math.max(...past.map((m) => m.end ?? m.start)), today)}` : "";
+}
+
+function SiteGroup({ s, marks, undated, stage, onlyPlans, open, onOpenChange, today, writable, people, mixed, units, onPlan, onOpen, onSite, onUnit }: SiteGroupProps) {
+  const name = siteName(s.site);
+  const mix: Mix[] = [
+    { label: "overdue", count: s.overdue, tone: "warn", tip: "Planned milestones past their due date" },
+    { label: "future date", count: s.install.future, tone: "warn", tip: "Installs dated after today" },
+    { label: "installed", count: s.install.units, tip: "Units installed and in place" },
+  ];
+  const label = (
+    <>
+      {name}
+      {mixed && siteIsSim(s.site) && <Sim compact plain scenario={siteScenario(s.site)} />}
+    </>
+  );
+  // The stage in Sites' words (Planned · Building · Commissioning · Operating); without the fleet, this page's own records.
+  const factUnits = { installed: s.install.units, online: s.online ?? 0, notOnlineYet: Math.max(0, s.commissioning.units - (s.online ?? 0)) };
+  const badge = <SiteStageBadge status={s.site.status} units={units ?? factUnits} plain />;
   return (
-    <td className="tl-st" data-label={label}>
-      <button type="button" className="tl-cell" onClick={onClick} aria-label={`${label}: ${stage.units} ${stage.units === 1 ? "unit" : "units"}${stage.last !== null ? `, latest ${shortDay(stage.last, today)}` : ""}. Show them in Events`}>
-        <b className="num">{stage.units}</b>
-        {stage.last !== null && <span className={stage.future ? "tl-cell-day future" : "tl-cell-day"}>· {shortDay(stage.last, today)}</span>}
-      </button>
-      {note && <span className={stage.future ? "tl-cell-note warn" : "tl-cell-note"}>{note}</span>}
-    </td>
+    <Group label={label} badge={badge} mix={mix} fact={siteFact(s, marks, today)} attention={siteAttention(s)} open={open} onOpenChange={onOpenChange}>
+      <SiteBody s={s} marks={marks} undated={undated} stage={stage} onlyPlans={onlyPlans} today={today} writable={writable} people={people} onPlan={onPlan} onOpen={onOpen} onSite={onSite} onUnit={onUnit} />
+    </Group>
+  );
+}
+
+function SiteBody({ s, marks, undated, stage, onlyPlans, today, writable, people, onPlan, onOpen, onSite, onUnit }: Omit<SiteGroupProps, "open" | "onOpenChange" | "mixed">) {
+  const name = siteName(s.site);
+  const life = useMemo(() => siteLife(s, today), [s, today]);
+  const all = useMemo(() => eventGroups(marks), [marks]);
+  const plans = all.filter((g) => g.type === "planned").sort((a, b) => Number(b.mark.state === "overdue") - Number(a.mark.state === "overdue") || a.last - b.last);
+  const units = useMemo(() => (onlyPlans ? [] : unitRows(all, stage)), [all, stage, onlyPlans]);
+  // a unit's stage is worth a badge only when it lags the site's furthest
+  const top = units.reduce((n, u) => Math.max(n, u.stage ? STAGE_RANK[u.stage] : -1), -1);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [limit, setLimit] = useState(50);
+  const shownUnits = units.slice(0, limit);
+  // Every unit future-dated: the group's mix and its life already say so, once.
+  const allFuture = units.length > 1 && units.every((u) => u.problem === "future");
+  const showPlans = !stage || onlyPlans;
+  return (
+    <>
+      {life.length > 0 && !onlyPlans && <Lifetime label={`Life of ${name}`} stages={life} className="tl-life" />}
+      <ul className="f-rows">
+        {showPlans &&
+          plans.map((g) => (
+            <PlanRow key={g.key} g={g} today={today} people={people} writable={writable} editing={editing === g.key} onEdit={(on) => setEditing(on ? g.key : null)} onOpen={() => onOpen(g.mark)} />
+          ))}
+        {showPlans &&
+          undated.map((u) => (
+            <li key={u.key}>
+              <Row title={u.item.title?.trim() || "Untitled Tuesday task"} badge={<Badge plain>No date</Badge>} fact="Tuesday" onOpen={u.item.url ? () => openOutside(u.item.url!) : undefined} />
+            </li>
+          ))}
+        {shownUnits.map((u) => (
+          <UnitLine key={u.key} u={u} today={today} lags={!stage && !!u.stage && STAGE_RANK[u.stage] < top} quietFuture={allFuture} onOpen={() => (u.serialId && onUnit(u.serialId)) || onOpen(u.events[0].mark)} />
+        ))}
+      </ul>
+      {units.length > limit && (
+        <button type="button" className="btn ghost f-rows-more" onClick={() => setLimit((n) => n + 50)}>
+          Show {Math.min(50, units.length - limit)} more
+        </button>
+      )}
+      {!plans.length && !undated.length && !units.length && <Empty>Nothing recorded yet</Empty>}
+      <div className="tl-site-acts">
+        <button type="button" className="btn ghost sm" onClick={() => onSite(s.site.id)}>
+          Open site
+        </button>
+        {writable && (
+          <button type="button" className="btn ghost sm" onClick={() => onPlan(s.site.id)} aria-label={`Plan a milestone for ${name}`}>
+            <CalendarPlus size={14} aria-hidden /> Plan a milestone
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+const STAGE_RANK: Record<NonNullable<UnitRow["stage"]>, number> = { deploy: 0, commission: 1, ems: 2 };
+const STAGE_WORD: Record<NonNullable<UnitRow["stage"]>, string> = { deploy: "Installed", commission: "Commissioned", ems: "Enrolled" };
+
+/** One unit: name · a problem (or its stage when it lags the site) · the day · its milestones on hover. */
+function UnitLine({ u, today, lags, quietFuture, onOpen }: { u: UnitRow; today: number; lags: boolean; quietFuture?: boolean; onOpen(): void }) {
+  const badge =
+    u.problem === "future" ? (
+      quietFuture ? null : (
+        <Badge tone="warn" plain tip="Dated after today: a simulation clock runs ahead, or the date is wrong">
+          Future date
+        </Badge>
+      )
+    ) : u.problem === "failed" ? (
+      <Badge tone="bad" plain>Failed check</Badge>
+    ) : u.problem === "removed" ? (
+      <Badge plain>Removed</Badge>
+    ) : lags && u.stage ? (
+      <Badge plain>{STAGE_WORD[u.stage]}</Badge>
+    ) : null;
+  const hint = [...u.events]
+    .sort((a, b) => a.last - b.last)
+    .map((g) => `${g.type === "commissioning" && g.mark.raw === "complete" ? "Commissioned" : KIND_WORD[g.type]} ${shortDay(g.last, today)}${g.runs > 1 ? ` (${g.runs.toLocaleString("en-US")} ${g.type === "commissioning" ? "check runs" : "records"})` : ""}${g.mark.raw === "failed" ? ", failed" : g.mark.raw === "removed" || g.mark.raw === "inactive" ? ", removed" : ""}`)
+    .join(" · ");
+  return (
+    <li>
+      <Row title={u.name} badge={badge} fact={shortDay(u.last, today)} hint={hint} onOpen={onOpen} />
+    </li>
+  );
+}
+
+function PlanRow({ g, today, people, writable, editing, onEdit, onOpen }: { g: EventGroup; today: number; people: Map<string, PersonRow>; writable: boolean; editing: boolean; onEdit(on: boolean): void; onOpen(): void }) {
+  const m = g.mark;
+  const owner = ownerName(m.owner, people);
+  const editable = writable && m.item?.item.kind === "node";
+  return (
+    <li>
+      <Row
+        title={m.label ?? m.title}
+        badge={markBadge(m)}
+        fact={`Due ${shortRange(m, today)}`}
+        hint={owner ? `Owner: ${owner}` : undefined}
+        onOpen={m.open ? onOpen : undefined}
+        actions={
+          editable && !editing ? (
+            <>
+              <button type="button" className="btn ghost sm" onClick={() => onEdit(true)}>
+                Reschedule
+              </button>
+              <RemovePlan m={m} />
+            </>
+          ) : undefined
+        }
+      />
+      {editing && <Reschedule m={m} onDone={() => onEdit(false)} />}
+    </li>
   );
 }
 
@@ -365,6 +537,7 @@ interface CalendarProps {
   scroller: React.RefObject<HTMLDivElement | null>;
   setZoom(z: Zoom): void;
   people: Map<string, PersonRow>;
+  mixed: boolean;
 }
 
 function useWidth(ref: React.RefObject<HTMLElement | null>): number {
@@ -379,7 +552,7 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number {
   return w;
 }
 
-function Calendar({ rows, zoom, today, at, onAt, onPick, scroller, setZoom, people }: CalendarProps) {
+function Calendar({ rows, zoom, today, at, onAt, onPick, scroller, setZoom, people, mixed }: CalendarProps) {
   const box = useRef<HTMLElement>(null);
   const width = useWidth(box);
   const left = width < 820 ? 156 : 196;
@@ -398,7 +571,7 @@ function Calendar({ rows, zoom, today, at, onAt, onPick, scroller, setZoom, peop
               <Grid scale={scale} left={left} />
               <div key={flash} className={flash ? "tl-now flash" : "tl-now"} style={{ left: left + todayX }} title={`Today, ${shortDay(today, today)}`} />
               {rows.map((r) => (
-                <Lane key={r.site.id} row={r} scale={scale} left={left} today={today} onPick={onPick} people={people} />
+                <Lane key={r.site.id} row={r} scale={scale} left={left} today={today} onPick={onPick} people={people} mixed={mixed} />
               ))}
             </div>
           </div>
@@ -499,13 +672,13 @@ function Grid({ scale, left }: { scale: Scale; left: number }) {
   );
 }
 
-function Lane({ row, scale, left, today, onPick, people }: { row: SiteRow; scale: Scale; left: number; today: number; onPick(m: Mark): void; people: Map<string, PersonRow> }) {
+function Lane({ row, scale, left, today, onPick, people, mixed }: { row: SiteRow; scale: Scale; left: number; today: number; onPick(m: Mark): void; people: Map<string, PersonRow>; mixed: boolean }) {
   const { placed, lanes } = useMemo(() => layoutRow(clusterMarks(row.marks), scale), [row.marks, scale]);
   return (
     <div className="tl-row" data-testid="tl-row" style={{ minHeight: Math.max(64, lanes * LANE + 14) }}>
       <div className="tl-site">
-        <SiteLabel site={row.site} />
-        {row.overdue > 0 && <span className="tl-overdue">{row.overdue} late</span>}
+        <SiteLabel site={row.site} mixed={mixed} />
+        {row.overdue > 0 && <Badge tone="warn" count={row.overdue} plain>late</Badge>}
         {placed.length === 0 && <span className="tl-quiet">Nothing yet</span>}
       </div>
       {placed.map((p) => (
@@ -559,192 +732,6 @@ function Legend() {
         <i className="tl-key now" /> Today
       </span>
     </div>
-  );
-}
-
-// ---------- events ----------
-
-interface EventsProps {
-  rows: SiteRow[];
-  params: Record<string, string>;
-  setParams(p: Record<string, string>): void;
-  today: number;
-  writable: boolean;
-  people: Map<string, PersonRow>;
-  open: PageProps["open"];
-}
-
-function Events({ rows, params: p, setParams, today, writable, people, open }: EventsProps) {
-  const site = rows.some((r) => r.site.id === p.site) ? p.site : "";
-  const kind = kindOf(p.kind);
-  const sites = useMemo(() => new Map(rows.map((r) => [r.site.id, r.site])), [rows]);
-  const all = useMemo(() => eventGroups(rows.flatMap((r) => r.marks)), [rows]);
-  const inSite = useMemo(() => (site ? all.filter((g) => g.siteId === site) : all), [all, site]);
-  const shown = useMemo(() => (kind ? inSite.filter((g) => g.type === kind) : inSite), [inSite, kind]);
-  const [limit, setLimit] = useState(PAGE);
-  useEffect(() => setLimit(PAGE), [site, kind]);
-  const [editing, setEditing] = useState<string | null>(null);
-  const counts = Object.fromEntries(KINDS.map((k) => [k, inSite.filter((g) => g.type === k).length]));
-  const options = [{ value: "" as MarkType | "", label: "All", count: inSite.length }, ...KINDS.map((k) => ({ value: k as MarkType | "", label: KIND_WORD[k], count: counts[k] }))];
-  const canEdit = writable && shown.some((g) => g.type === "planned" && g.mark.item?.item.kind === "node");
-  if (!all.length)
-    return (
-      <Section id="tl-events" title="Events">
-        <Empty compact title="Nothing recorded yet">Installs, commissioning and EMS go-live show here as they're recorded.</Empty>
-      </Section>
-    );
-  return (
-    <Section
-      id="tl-events"
-      title="Events"
-      count={shown.length}
-      action={
-        <div className="tl-ev-filters">
-          <label className="tl-select">
-            <span className="sr-only">Site</span>
-            <select aria-label="Site" value={site} onChange={(e) => setParams({ site: e.target.value })}>
-              <option value="">All sites</option>
-              {rows.map((r) => (
-                <option key={r.site.id} value={r.site.id}>
-                  {siteName(r.site)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Segmented size="sm" label="Kind" value={kind} onChange={(k) => setParams({ kind: k })} options={options} />
-        </div>
-      }
-    >
-      {shown.length === 0 ? (
-        <NoMatches what="No event" onClear={() => setParams({ site: "", kind: "" })} />
-      ) : (
-        <>
-          <table className="table tl-events">
-            <thead>
-              <tr>
-                <th scope="col" className="tl-ev-date">
-                  Date
-                </th>
-                <th scope="col">Event</th>
-                <th scope="col" className="tl-ev-site">
-                  Site
-                </th>
-                <th scope="col" className="tl-ev-st">
-                  Status
-                </th>
-                {canEdit && (
-                  <th scope="col" className="tl-ev-act">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {shown.slice(0, limit).map((g) => (
-                <EventRow
-                  key={g.key}
-                  g={g}
-                  site={sites.get(g.siteId)!}
-                  today={today}
-                  people={people}
-                  canEdit={canEdit}
-                  editing={editing === g.key}
-                  onEdit={(on) => setEditing(on ? g.key : null)}
-                  onOpen={() => g.mark.open && open(g.mark.open)}
-                  onSite={() => setParams({ site: g.siteId })}
-                />
-              ))}
-            </tbody>
-          </table>
-          <div className="tl-ev-foot">
-            <span className="tl-quiet" role="status">
-              Showing {Math.min(limit, shown.length).toLocaleString("en-US")} of {shown.length.toLocaleString("en-US")}
-              {shown.length < all.length ? ` (${all.length.toLocaleString("en-US")} in all)` : ""}
-            </span>
-            {limit < shown.length && (
-              <button type="button" className="btn ghost sm" onClick={() => setLimit((n) => n + PAGE)}>
-                Show {Math.min(PAGE, shown.length - limit)} more
-              </button>
-            )}
-            {(site || kind) && (
-              <button type="button" className="btn ghost sm" onClick={() => setParams({ site: "", kind: "" })}>
-                Clear filters
-              </button>
-            )}
-          </div>
-        </>
-      )}
-    </Section>
-  );
-}
-
-interface EventRowProps {
-  g: EventGroup;
-  site: Site;
-  today: number;
-  people: Map<string, PersonRow>;
-  canEdit: boolean;
-  editing: boolean;
-  onEdit(on: boolean): void;
-  onOpen(): void;
-  onSite(): void;
-}
-
-function EventRow({ g, site, today, people, canEdit, editing, onEdit, onOpen, onSite }: EventRowProps) {
-  const m = g.mark;
-  const Icon = KIND_ICON[m.type];
-  const date = m.plan ? shortRange(m, today) : shortDay(g.last, today);
-  const owner = ownerName(m.owner, people);
-  const editable = canEdit && m.type === "planned" && m.item?.item.kind === "node";
-  const cols = canEdit ? 5 : 4;
-  return (
-    <>
-      <tr {...rowLinkProps(m.open ? onOpen : () => undefined, { className: `tl-ev ${m.type}${m.state === "overdue" ? " late" : ""}` })}>
-        <td className={m.future ? "tl-ev-date future" : "tl-ev-date"}>
-          {date}
-          {m.future && <span className="tl-future-flag"> · future date</span>}
-        </td>
-        <td>
-          <span className="tl-ev-what" title={m.type === "ems" ? m.detail : undefined}>
-            <Icon size={14} aria-hidden className="tl-ev-icon" />
-            {m.open ? <RowLink onOpen={onOpen}>{m.label ?? m.title}</RowLink> : <span>{m.label ?? m.title}</span>}
-            {g.runs > 1 && (
-              <span className="tl-runs" title={`${g.runs} records for this unit, ${shortDay(g.first, today)} – ${shortDay(g.last, today)}`}>
-                {g.runs.toLocaleString("en-US")} {m.type === "commissioning" ? "runs" : "records"}
-              </span>
-            )}
-          </span>
-          {(owner || m.detail) && <span className="tl-ev-sub">{[owner && `Owner: ${owner}`, m.type !== "ems" && m.detail].filter(Boolean).join(" · ")}</span>}
-        </td>
-        <td className="tl-ev-site">
-          <button type="button" className="tl-link" onClick={(e) => (e.stopPropagation(), onSite())} title={`Only ${siteName(site)}`}>
-            {siteName(site)}
-          </button>
-        </td>
-        <td className="tl-ev-st">
-          <MarkStatus m={m} />
-        </td>
-        {canEdit && (
-          <td className="tl-ev-act" onClick={(e) => e.stopPropagation()}>
-            {editable && !editing && (
-              <span className="tl-ev-acts">
-                <button type="button" className="btn ghost sm" onClick={() => onEdit(true)}>
-                  Reschedule
-                </button>
-                <RemovePlan m={m} />
-              </span>
-            )}
-          </td>
-        )}
-      </tr>
-      {editing && (
-        <tr className="tl-edit-row">
-          <td colSpan={cols}>
-            <Reschedule m={m} onDone={() => onEdit(false)} />
-          </td>
-        </tr>
-      )}
-    </>
   );
 }
 

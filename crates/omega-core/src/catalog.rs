@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
-use crate::types::{Catalog, CatalogApp, CatalogBookmark, CatalogPage, CatalogSpace};
+use crate::types::{Catalog, CatalogApp, CatalogPage, CatalogSpace, NavEntry};
 
 pub const SPACES_JSON: &str = include_str!("../../../catalog/spaces.json");
 pub const PAGES_JSON: &str = include_str!("../../../catalog/pages.json");
@@ -14,7 +14,7 @@ pub const PAGES_JSON: &str = include_str!("../../../catalog/pages.json");
 struct SpacesFile {
     spaces: Vec<CatalogSpace>,
     #[serde(default)]
-    pinned_sites: Vec<CatalogBookmark>,
+    global: Vec<NavEntry>,
     #[serde(default)]
     retired_pinned_sites: Vec<String>,
 }
@@ -31,7 +31,7 @@ impl Catalog {
     pub fn from_json(spaces: &str, pages: &str) -> Result<Catalog, serde_json::Error> {
         let s: SpacesFile = serde_json::from_str(spaces)?;
         let p: PagesFile = serde_json::from_str(pages)?;
-        Ok(Catalog { spaces: s.spaces, pages: p.pages, apps: p.apps, pinned_sites: s.pinned_sites, retired_pinned_sites: s.retired_pinned_sites })
+        Ok(Catalog { spaces: s.spaces, pages: p.pages, apps: p.apps, global: s.global, retired_pinned_sites: s.retired_pinned_sites })
     }
 
     /// The catalog this build ships with.
@@ -60,33 +60,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builtin_parses_and_pinned_kinds_exist() {
+    fn builtin_parses_and_every_space_has_its_fixed_nav() {
         let c = Catalog::builtin();
         assert!(!c.spaces.is_empty());
         assert!(c.has_kind("space.home"));
         for s in &c.spaces {
-            for k in &s.pinned {
-                assert!(c.has_kind(k), "space {} pins unknown kind {k}", s.id);
+            assert!(!s.nav.is_empty() && s.nav.len() <= 6, "space {} has {} nav rows", s.id, s.nav.len());
+            assert_eq!(s.nav[0].kind, "space.home", "space {}: the Dashboard comes first", s.id);
+            assert_eq!(s.nav[0].label.as_deref(), Some("Dashboard"));
+            let mut kinds = std::collections::BTreeSet::new();
+            for e in &s.nav {
+                assert!(c.has_kind(&e.kind), "space {} navigates to unknown kind {}", s.id, e.kind);
+                assert!(!["web", "app", "os.entity"].contains(&e.kind.as_str()), "space {}: {} isn't a page of ours", s.id, e.kind);
+                assert!(kinds.insert(e.kind.as_str()), "space {} lists {} twice", s.id, e.kind);
+                // A label never repeats the space's name ("Manufacturing › Manufacturing").
+                let label = e.label.clone().unwrap_or_else(|| c.page(&e.kind).unwrap().title.clone());
+                assert_ne!(label, s.name, "space {}: {} is labelled with the space's name", s.id, e.kind);
             }
-            assert!(s.bookmarks.len() >= 5, "space {} has {} bookmarks", s.id, s.bookmarks.len());
-            let sites = s.bookmarks.iter().filter(|b| b.kind == "web").count();
-            assert!(sites >= 5, "space {} has only {sites} live sites bookmarked", s.id);
-            for b in &s.bookmarks {
-                assert!(c.has_kind(&b.kind), "space {} bookmarks unknown kind {}", s.id, b.kind);
-                if b.kind == "web" {
-                    let url = b.params.as_ref().and_then(|p| p.get("url")).cloned().unwrap_or_default();
-                    assert!(url.starts_with("http"), "space {} bookmark {:?} has no url", s.id, b.title);
-                    assert!(b.title.is_some(), "a site bookmark needs a title: {url}");
-                }
-            }
-            // Embeds (our pages) come before the live sites.
-            let first_site = s.bookmarks.iter().position(|b| b.kind == "web").unwrap_or(s.bookmarks.len());
-            assert!(s.bookmarks[first_site..].iter().all(|b| b.kind == "web"), "space {}: pages after sites", s.id);
         }
-        assert!(c.pinned_sites.iter().all(|b| b.kind == "web" && b.title.is_some()));
+        let global: Vec<&str> = c.global.iter().map(|e| e.kind.as_str()).collect();
+        assert_eq!(global, ["exodyne.glance", "changewatch", "tuesday.mine"]);
         assert!(c.retired_pinned_sites.iter().all(|u| u.starts_with("http")));
-        // A site can't be pinned and retired at once.
-        assert!(c.pinned_sites.iter().all(|b| !c.retired_pinned_sites.iter().any(|u| Some(u) == b.params.as_ref().and_then(|p| p.get("url")))));
-        assert!(c.spaces.iter().any(|s| s.id == "rnd") && c.spaces.iter().any(|s| s.id == "manufacturing"));
+        let order: Vec<&str> = c.spaces.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(order, ["procurement", "manufacturing", "deployment", "operations", "rnd", "dodo"], "lifecycle order");
+        assert_eq!(c.nav_kinds("procurement")[..2], ["space.home", "inventory.sheet"]);
+        assert!(c.nav_kinds("procurement").contains(&"changewatch"));
     }
 }

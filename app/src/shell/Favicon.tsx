@@ -23,8 +23,8 @@ const subscribeTheme = (f: () => void) => {
   return () => window.removeEventListener("omega:theme", f);
 };
 const isDark = () => typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
-/** The dark sidebar (chrome "galactic") stays dark in the light theme too. */
-const isDarkChrome = () => isDark() || (typeof document !== "undefined" && document.documentElement.dataset.chrome === "galactic");
+/** The dark sidebar (chrome "galaxy", opt-in) stays dark in the light theme too. */
+const isDarkChrome = () => isDark() || (typeof document !== "undefined" && document.documentElement.dataset.chrome === "galaxy");
 const Chrome = createContext(false);
 /** Icons inside are drawn on the window chrome (sidebar, top bar, narrow bar): dark whenever the chrome is. */
 export function OnChrome({ children }: { children: ReactNode }) {

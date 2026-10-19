@@ -1,12 +1,31 @@
-/* The P3 journey: header and stage rail, parts tree, build units with step bars, people, shipping
-   stepper, the site, the day-grouped timeline and the unit picker. Shared tokens only (both themes from
-   app.css); narrow layouts follow the page container (.ent-page), not the window. */
+/* The P3 journey: the six step sections (sub-steps, parts tree, build units, people, the road, the site,
+   checks, events), the timeline and the unit picker. Shared tokens only (both themes from app.css); narrow
+   layouts follow the page container (.ent-page), not the window. */
 
-.jr { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.jr .h-section { scroll-margin-top: 12px; }
-.jr-head { display: grid; gap: 12px; min-width: 0; }
-.jr-head .h-title { margin-bottom: 0; }
-.jr-head .h-title-actions .btn svg, .jr-change .btn svg { width: 14px; height: 14px; }
+.jr { display: flex; flex-direction: column; gap: var(--f-gap, 16px); min-width: 0; }
+.jr .ent-head .btn svg, .jr-change .btn svg { width: 14px; height: 14px; }
+.jr .ent-section { scroll-margin-top: 12px; }
+.jr-record { font-size: var(--fs-sm); }
+/* A step with nothing on record: a header line only, its title aligned with the chevroned ones. */
+.jr-step.is-empty .ent-fold-title { color: var(--ink-2); font-weight: 500; }
+.jr-step.is-empty .ent-fold-btn { padding-left: 23px; }
+.jr-step.is-empty .ent-fold-body { display: none; }
+.jr .ent-fold-body > * + * { margin-top: 12px; }
+
+/* A step's sub-steps and its own events: one quiet line each. */
+.jr-subs, .jr-lines { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
+.jr-sub, .jr-line { display: flex; align-items: center; gap: 8px; min-height: 28px; min-width: 0; font-size: var(--fs-sm); }
+.jr-sub-mark { width: 16px; display: grid; place-items: center; color: var(--ink-2); flex: none; }
+.jr-sub.pending { color: var(--ink-2); }
+.jr-sub.pending .jr-sub-mark { color: var(--ink-3); }
+.jr-sub.current .jr-sub-label { font-weight: 600; }
+.jr-sub-label { min-width: 0; color: inherit; }
+.jr-sub-when, .jr-line-when { margin-left: auto; color: var(--ink-2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jr-lines { border-top: 1px solid var(--line); padding-top: 4px; }
+.jr .ent-fold-body > .jr-lines:first-child { border-top: 0; padding-top: 0; }
+.jr-line-icon { flex: none; color: var(--ink-3); }
+.jr-line-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.jr-line.bad .jr-line-text { color: var(--bad); }
 
 .jr-link {
   appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left;
@@ -31,58 +50,6 @@
 .jr .muted, .jr-picker .muted { color: var(--ink-2); }
 .jr .num { font-variant-numeric: tabular-nums; }
 .jr td.num, .jr th.num { text-align: right; white-space: nowrap; }
-
-/* ---------- stage rail ---------- */
-.jr-rail-wrap { min-width: 0; }
-.jr-phases { display: grid; gap: 0; margin-bottom: 8px; color: var(--ink-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-.jr-phases span { padding: 0 6px 4px; border-bottom: 1px solid var(--line); }
-.jr-phases span + span { border-left: 1px solid var(--line); }
-.jr-phase { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.jr-rail { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
-.jr-stage { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; text-align: center; padding: 0 4px; min-width: 0; }
-.jr-stage::before { content: ""; position: absolute; top: 9px; left: -50%; width: 100%; height: 2px; background: var(--line-2); }
-.jr-stage:first-child::before { display: none; }
-.jr-stage.done::before, .jr-stage.current::before { background: var(--ink-3); }
-.jr-stage.implied::before { background: repeating-linear-gradient(90deg, var(--ink-3) 0 5px, transparent 5px 9px); }
-.jr-dot {
-  position: relative; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-2); background: var(--panel);
-  display: grid; place-items: center; color: var(--ink);
-}
-/* As the serial's rail: done is neutral ink, now is bold ink, red only for a failure; the brand red is never a status. */
-.jr-stage.done .jr-dot { background: var(--panel-2); border-color: var(--ink-3); border-width: 1.5px; }
-.jr-stage.implied .jr-dot { background: var(--panel); border-style: dashed; border-color: var(--ink-3); color: var(--ink-2); }
-.jr-stage.current .jr-dot { border-color: var(--ink); }
-.jr-stage.current .jr-dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
-.jr-stage.next .jr-dot { border-color: var(--ink-2); border-style: dashed; }
-.jr-stage-text { display: grid; justify-items: center; gap: 2px; min-width: 0; }
-.jr-stage-label { font-weight: 600; font-size: var(--fs-sm); line-height: 1.25; color: var(--ink); overflow-wrap: break-word; }
-.jr-stage.pending .jr-stage-label { font-weight: 400; color: var(--ink-2); }
-.jr-now {
-  font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink);
-}
-.jr-now.next { color: var(--ink-2); }
-.jr-stage time { font-size: var(--fs-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.jr-stage-detail { font-size: var(--fs-xs); color: var(--ink-2); overflow-wrap: anywhere; line-height: 1.3; }
-/* Below 820 px of page the rail turns vertical: one row per stage, the phase label above its first stage. */
-@container (max-width: 700px) {
-  .jr-phases { display: none; }
-  .jr-phase {
-    position: static; width: auto; height: auto; clip-path: none; grid-column: 1 / -1; margin: 6px 0 4px;
-    color: var(--ink-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
-  }
-  .jr-rail { grid-template-columns: minmax(0, 1fr); }
-  .jr-stage { grid-template-columns: 20px minmax(0, 1fr); justify-items: start; text-align: left; column-gap: 10px; padding: 0 0 10px; }
-  .jr-stage::before { top: -10px; left: 9px; width: 2px; height: 20px; }
-  .jr-stage:has(.jr-phase)::before { display: none; }
-  .jr-stage-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; justify-items: start; padding-top: 1px; }
-  .jr-dot { grid-column: 1; }
-  .jr-stage-text { grid-column: 2; }
-}
-
-/* ---------- on this page ---------- */
-.jr-toc { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-sm); padding: 2px 0; }
-.jr-toc .jr-link { color: var(--ink-2); text-decoration: none; }
-.jr-toc .jr-link:hover, .jr-toc .jr-link[aria-current] { color: var(--ink); text-decoration: underline; }
 
 /* ---------- parts tree ---------- */
 .jr-tree { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; min-width: 0; }
@@ -200,9 +167,9 @@
 .jr-kv .wide { grid-column: 1 / -1; }
 .jr-kv dt { color: var(--ink-2); font-size: var(--fs-sm); margin-bottom: 2px; }
 .jr-kv dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
-.jr-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
+.jr-block { display: grid; gap: 6px; min-width: 0; }
 .jr-block p { margin: 0; }
-.jr-block-h { margin: 0 0 8px; font-size: var(--fs); font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.jr-block-h { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .jr-note { color: var(--ink-2); font-size: var(--fs-sm); margin: 0 0 6px !important; }
 .jr-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .jr-checks li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
@@ -298,3 +265,16 @@ li.jr-change-empty { display: block; cursor: default; color: var(--ink-2); font-
 @media (max-width: 560px) { .jr-change-panel { left: 0; right: auto; } }
 .jr-maybe { display: block; margin-top: 4px; }
 .jr-maybe .jr-code { display: inline; }
+
+/* Declutter (W2): the install's place as one line; checks one line; timeline events one line. */
+.jr-place { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-checks li { flex-wrap: nowrap; min-width: 0; }
+.jr-check-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jr-checks li .jr-check-note { flex-basis: auto; padding-left: 0; color: var(--bad); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-ev { align-items: center; }
+.jr-ev-text { flex-wrap: nowrap; min-width: 0; }
+.jr-ev-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jr-ev-time { padding-top: 0; }
+.jr-checks li, .jr-place, .jr-ev-text { font-size: var(--fs-sm); }
+.jr-checks li { min-height: 28px; }
+.jr-ev { padding: 3px 0; }

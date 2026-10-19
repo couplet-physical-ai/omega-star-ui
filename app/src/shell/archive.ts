@@ -1,7 +1,7 @@
-// Copper's Today archive, scheduled: tabs under the line that nobody has looked at for
-// Settings › Tabs › Archive Today after are closed into the reopen list (session_sweep, in
-// omega-core, which never touches pinned pages, bookmarks or what is on screen). Runs shortly
-// after launch, every half hour, and whenever the space changes, as Copper does.
+// Recent's clean-up, scheduled: records nobody has looked at for Settings › Appearance › Clear
+// Recent after are closed into the reopen list (session_sweep, in omega-core, which never touches a
+// space's nav pages or what is on screen). Runs shortly after launch, every half hour, and whenever
+// the space changes.
 
 import { useCallback, useEffect, useRef } from "react";
 import { omega, type Op, type OpArgs, type Session } from "../omega";

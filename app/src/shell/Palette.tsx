@@ -1,24 +1,26 @@
-// The one field (Ctrl/⌘T, ⌘K): open a page, jump to any tab in any space, switch space, run a
-// command — or find an Omegastar record (mirror hits at once, the server's /search and /resolve
-// after a pause) and open it as an os.entity tab. Everything reads in words: tabs by what they show,
-// pages by their catalog `blurb`, records by name with the code small and last.
+// ⌘K (⌘T too): one search over Omega Star. Pages by where they live ("Manufacturing › Work orders"),
+// the records you have open and every Omegastar record (mirror hits at once, the server's /search
+// and /resolve after a pause), a few commands, and last the other Exowatt apps, which open outside
+// Omega Star (↗). Everything reads in words: pages by their nav name and catalog `blurb`, records by
+// name with the code small and last. No addresses, no web search: this is an app, not a browser.
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, CornerDownLeft, Search } from "lucide-react";
+import { ArrowUpRight, ChevronDown, CornerDownLeft, Search } from "lucide-react";
 import { catalog, omega, type ClosedTab, type Session, type Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
-import { normalizeUrl } from "../pages/embed/embed";
 import { ENTITIES } from "../pages/entity/kinds";
 import { openRecord } from "../pages/entity/open";
 import { mirroredTitle } from "../pages/entity/frame/title";
 import { useRecordSearch, type RecordHit } from "../pages/entity/search";
-import { explainCode, keys as shortcut, kindWord, middle, Status } from "../ui/human";
+import { explainCode, kindWord, middle, Status } from "../ui/human";
 import { Icon } from "./Icon";
 import { SiteIcon, TabGlyph, siteOfTab } from "./Favicon";
 import { blurbOf, pageDef } from "./pageMeta";
-import { activeSpace, orderedTabs } from "./session";
+import { activeSpace } from "./session";
 import { SWATCH } from "./spaceColors";
 import { tabTitleFor } from "./tabTitle";
 import { distinctUnit, rememberCode } from "./recordCodes";
+import { globalNav, isGlobalKind, openNav, recentRecords, recordTabs, spaceNavItems } from "./nav";
+import { openOutside } from "./external";
 import type { Actions, PaletteMode } from "./actions";
 import "./palette.css";
 
@@ -32,17 +34,23 @@ export interface Command {
   iconNode?: ReactNode;
   /** A real website's address: the row shows the site's own icon instead of `icon`. */
   site?: string;
-  group: "Tabs" | "Pages" | "Apps" | "Spaces" | "Commands" | "Records";
+  /**
+   * Recent: a record open in a space · Pages: a page to go to · Records: a record to find ·
+   * Commands · Apps: another Exowatt app, opened outside Omega Star.
+   */
+  group: "Recent" | "Pages" | "Records" | "Commands" | "Apps";
   /** A record's code (or a tab's), drawn small and last; searched too. */
   code?: string;
   /** A record's status, drawn as the kit's status chip. */
   status?: { entity: string; value: string };
   /** The space's colour, as a dot before the hint (another space's tab). */
   dot?: string;
-  /** Belongs to the space you're in: its tabs, the pages and apps suggested for it. */
+  /** Belongs to the space you're in: its records and pages (and Home, Activity, My Tuesday). */
   here?: boolean;
-  /** The tab in front. */
+  /** The page in front. */
   current?: boolean;
+  /** Opens outside Omega Star (another Exowatt app): the row says so with ↗. */
+  outside?: boolean;
   run(): void;
 }
 
@@ -153,6 +161,7 @@ const Row = memo(function Row({
         </span>
       )}
       {c.keys && <kbd>{c.keys}</kbd>}
+      {c.outside && <ArrowUpRight size={14} className="pal-out" aria-label="Opens outside Omega Star" />}
       <CornerDownLeft size={13} className="pal-enter" aria-hidden />
     </div>
   );
@@ -173,7 +182,7 @@ export function recordCommand(h: RecordHit, session: Session, open = false): Com
   return {
     id: `rec:${h.type}:${h.id}`,
     title,
-    hint: [def.label, h.context ?? "", open ? "open in a tab" : ""].filter(Boolean).join(" · "),
+    hint: [def.label, h.context ?? "", open ? "open" : ""].filter(Boolean).join(" · "),
     code: h.code && h.code !== title ? h.code : undefined,
     status: h.status ? { entity: h.type, value: h.status } : undefined,
     icon: "box",
@@ -215,75 +224,49 @@ export function foldRecords(rows: Command[], query: string, openFinder: (kind: s
   return [...lead, ...folded];
 }
 
-/** What typed text opens as a web tab: a URL when it looks like one, else a Google search. */
-export function webCommands(query: string, openWeb: (url: string) => void): { url: Command | null; search: Command } {
-  const q = query.trim();
-  const looksLikeUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(q) || (/^[^\s]+\.[a-z]{2,}(\/|$|:)/i.test(q) && !/\s/.test(q)) || /^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(q);
-  const url = looksLikeUrl ? normalizeUrl(q) : null;
-  return {
-    url: url ? { id: "web:url", title: `Open ${url}`, hint: "Website", icon: "globe", group: "Pages", run: () => openWeb(url) } : null,
-    search: { id: "web:search", title: `Search Google for “${q}”`, hint: "Search the web", icon: "globe", group: "Pages", run: () => openWeb(`https://www.google.com/search?q=${encodeURIComponent(q)}`) },
-  };
-}
-
 /** The record finder's kind filter for a record type (its `kind` param). */
 const FINDER_KIND: Record<string, string> = { serial: "serial", lot: "lot", part: "part", part_revision: "part", location: "location", site: "site", ncr: "ncr" };
 
-/** With records showing, how many other matches stay above them. */
-const ABOVE_RECORDS = 6;
-/** A substring match (score() ≥ ~700) rather than scattered letters. */
-const STRONG = 700;
+/** How many of each a typed search lists. */
+const LIMIT: Record<Command["group"], number> = { Pages: 6, Recent: 5, Records: 10, Commands: 5, Apps: 5 };
 
-/** How many recent tabs the empty ⌘T lists. */
+/** How many records the empty field lists under Recent. */
 const RECENT = 5;
 
-/** Empty field, ⌘T: Recent, then what this space suggests, then (on request) everything else. */
-function openSections(commands: Command[], recent: Command[], all: boolean, spaceName: string): { label: string; rows: Command[] }[] {
-  const pages = commands.filter((c) => c.group === "Pages" || c.group === "Apps");
-  const here = pages.filter((c) => c.here);
-  const rest = pages.filter((c) => !c.here);
-  return [
-    { label: "Recent", rows: recent },
-    { label: `In ${spaceName}`, rows: here },
-    { label: "Everything else", rows: all ? rest : [] },
-  ];
-}
-
-/** Empty field, ⌘K: this space's tabs, the spaces, other spaces' tabs, commands. */
-function switchSections(commands: Command[]): { label: string; rows: Command[] }[] {
-  const tabs = commands.filter((c) => c.group === "Tabs");
-  return [
-    { label: "In this space", rows: tabs.filter((c) => c.here) },
-    { label: "Spaces", rows: commands.filter((c) => c.group === "Spaces") },
-    { label: "Other spaces' tabs", rows: tabs.filter((c) => !c.here) },
-    { label: "Commands", rows: commands.filter((c) => c.group === "Commands") },
-  ];
-}
+/** The headings, in the order the field lists them. Other apps are always last. */
+const LABEL: Record<Command["group"], string> = {
+  Recent: "Recent",
+  Pages: "Go to",
+  Records: "Records",
+  Commands: "Commands",
+  Apps: "Other Exowatt apps ↗",
+};
 
 const PLACEHOLDER: Record<PaletteMode, string> = {
-  open: "Open a page, a record or a website…",
-  switch: "Jump to…",
-  split: "Split with which tab?",
+  open: "Search pages and records…",
+  switch: "Search pages and records…",
+  split: "Split with which page?",
 };
+
+interface Section {
+  label: string;
+  rows: Command[];
+  /** Draw "Every page and other apps · N more" after this section. */
+  more?: number;
+}
 
 export function Palette({
   mode,
   session,
   commands,
-  openWeb,
   onClose,
-  recent = [],
   reopen,
 }: {
   mode: PaletteMode;
   session: Session;
   commands: Command[];
-  /** Open a website in a web tab (typed URLs and searches in the "open" mode). */
-  openWeb?(url: string): void;
   onClose(): void;
-  /** Tabs most recently in front, newest first (for ⌘T's Recent). */
-  recent?: string[];
-  /** Open a closed tab again (⌘T's Recent). */
+  /** Open a closed record or page again (Recent, when the field is empty). */
   reopen?(closed: ClosedTab): void;
 }) {
   const [query, setQuery] = useState("");
@@ -303,31 +286,34 @@ export function Palette({
     };
   }, []);
 
-  const records = useRecordSearch(mode === "split" ? "" : query, 10);
+  const split = mode === "split";
+  const records = useRecordSearch(split ? "" : query, 10);
   const sp = activeSpace(session);
   const typed = !!query.trim();
 
-  const matches = useMemo(() => {
-    const groupBoost = (g: Command["group"]) =>
-      mode === "open" ? ({ Pages: 30, Apps: 20, Tabs: 10, Spaces: 0, Commands: 0, Records: 0 })[g] : ({ Tabs: 30, Spaces: 20, Commands: 15, Pages: 5, Apps: 0, Records: 0 })[g];
+  // Typing: every row that matches, best first, by group. A space's own rows lead; a space's name
+  // finds its Dashboard first.
+  const matched = useMemo(() => {
+    const by = new Map<Command["group"], Command[]>();
+    if (!typed) return by;
     const scored = commands
       .map((c) => ({ c, s: Math.max(score(query, `${c.title} ${c.hint ?? ""}`), c.code ? score(query, c.code) * 0.9 : 0) }))
       .filter((x) => x.s > 0)
-      .map((x) => ({ ...x, s: x.s + groupBoost(x.c.group) + (x.c.here ? 8 : 0) }));
-    const best = scored.sort((a, b) => b.s - a.s).slice(0, 40);
-    const strong = best.filter((x) => x.s >= STRONG).length;
-    return { list: best.map((x) => x.c), strong };
-  }, [commands, query, mode]);
+      .map((x) => ({ ...x, s: x.s + (x.c.here ? 8 : 0) + (x.c.id.endsWith(":space.home") ? 5 : 0) }))
+      .sort((a, b) => b.s - a.s);
+    for (const { c } of scored) by.set(c.group, [...(by.get(c.group) ?? []), c]);
+    return by;
+  }, [commands, query, typed]);
 
-  // A record open in this space is listed once: by its tab row when that matched the words typed, else
-  // as a record row ("open in a tab") that goes to the tab, so a scanned code always finds it.
+  // A record open in this space is listed once: by its Recent row when that matched the words typed,
+  // else as a record row ("open") that goes to it, so a scanned code always finds it.
   const recordRows = useMemo(() => {
     const tabOf = new Map<string, string>();
-    for (const id of [...sp.pinned, ...sp.tabs]) {
-      const p = session.tabsById[id]?.page;
-      if (p?.kind === "os.entity" && p.params?.type && p.params?.id) tabOf.set(`rec:${p.params.type}:${p.params.id}`, id);
+    for (const t of recordTabs(session, sp)) {
+      const p = t.page;
+      if (p.kind === "os.entity" && p.params?.type && p.params?.id) tabOf.set(`rec:${p.params.type}:${p.params.id}`, t.id);
     }
-    const shown = new Set(matches.list.map((c) => c.id));
+    const shown = new Set((matched.get("Recent") ?? []).slice(0, LIMIT.Recent).map((c) => c.id));
     const rows = records.hits
       .map((h) => recordCommand(h, session, tabOf.has(`rec:${h.type}:${h.id}`)))
       .filter((c) => !shown.has(`tab:${tabOf.get(c.id)}`));
@@ -336,16 +322,16 @@ export function Palette({
     const finder = (type: string) =>
       void omega.call("tab_open", { page: { kind: "os.entity", params: { q: query.trim(), kind: FINDER_KIND[type] ?? "" } }, space: sp.id });
     return { rows: foldRecords(rows, query, finder, exact), exact };
-  }, [records.hits, session, sp, matches.list, query]);
-  const exactHit = recordRows.exact;
+  }, [records.hits, session, sp, matched, query]);
 
-  // ⌘T's Recent: tabs of this space you were just in (not the one in front), then ones you closed here.
+  // Recent, with nothing typed: the records open in this space, newest first (not the one in
+  // front), then ones closed here, to open again.
   const recentRows = useMemo(() => {
-    if (mode !== "open") return [];
-    const byId = new Map(commands.filter((c) => c.group === "Tabs").map((c) => [c.id, c]));
-    const open = recent
-      .filter((id) => id !== sp.activeTab && (sp.tabs.includes(id) || sp.pinned.includes(id)))
-      .map((id) => byId.get(`tab:${id}`))
+    if (split) return [];
+    const byId = new Map(commands.filter((c) => c.group === "Recent").map((c) => [c.id, c]));
+    const open = recentRecords(session, sp, RECENT + 1)
+      .filter((t) => t.id !== sp.activeTab)
+      .map((t) => byId.get(`tab:${t.id}`))
       .filter((c): c is Command => !!c)
       .slice(0, RECENT);
     // Closed here, newest first: once per page, and not a page that's open again already.
@@ -353,52 +339,52 @@ export function Palette({
     const seen = new Set([...sp.tabs, ...sp.pinned].map((id) => session.tabsById[id]).filter(Boolean).map(pageKey));
     const closed = (reopen ? (session.closed ?? []) : [])
       .filter((c) => c.space === sp.id && !seen.has(pageKey(c.tab)) && (seen.add(pageKey(c.tab)), true))
-      .slice(0, RECENT - open.length)
+      .slice(0, Math.max(0, RECENT - open.length))
       .map((c, i): Command => {
         const t = tabTitleFor(c.tab);
         return {
           id: `cmd:reopen:${i}:${c.tab.id}`, title: t.title, hint: "Closed · open again", icon: "rotate-ccw",
-          iconNode: <TabGlyph tab={c.tab} size={15} className="" />, group: "Tabs",
+          iconNode: <TabGlyph tab={c.tab} size={15} className="" />, group: "Recent",
           run: () => reopen?.(c),
         };
       });
     return [...open, ...closed];
-  }, [mode, commands, recent, session.closed, session.tabsById, sp, reopen]);
+  }, [split, commands, session, sp, reopen]);
 
-  // Typing: an exact code (a scan) leads; then the few strong page/tab/command matches, records, the rest;
-  // in ⌘T a typed address opens as a site, and the web search is always last. Each row carries its heading.
-  const typedRows = useMemo((): { c: Command; section: string }[] => {
-    if (!typed) return [];
-    const recs = recordRows.rows;
-    const exact = exactHit ? 1 : 0;
-    // Strong matches go above records, and so does an open tab or page with every typed word in its name.
-    const strong = matches.list.filter((c, i) => i < matches.strong || allWordsIn(query, c.title));
-    const lead = strong.slice(0, ABOVE_RECORDS);
-    const rest = matches.list.filter((c) => !lead.includes(c));
-    const tag = (section: string) => (c: Command) => ({ c, section: recs.length ? section : "" });
-    const ranked = recs.length
-      ? [
-          ...recs.slice(0, exact).map(tag("Exact match")),
-          ...lead.map(tag("Matches")),
-          ...recs.slice(exact).map(tag("Records")),
-          ...rest.map(tag(lead.length ? "More matches" : "Matches")),
-        ]
-      : matches.list.map(tag(""));
-    if (mode !== "open" || !openWeb) return ranked;
-    const web = webCommands(query, openWeb);
-    return [...(web.url ? [tag("Website")(web.url)] : []), ...ranked, tag("Web")(web.search)];
-  }, [typed, matches, recordRows, exactHit, mode, openWeb, query]);
+  const sections = useMemo((): Section[] => {
+    if (split) {
+      const rows = typed ? commands.map((c) => ({ c, s: score(query, c.title) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.c) : commands;
+      return [{ label: "Split with the page in front", rows }];
+    }
+    if (typed) {
+      const take = (g: Command["group"]) => (matched.get(g) ?? []).slice(0, LIMIT[g]);
+      const exact = recordRows.exact ? recordRows.rows.slice(0, 1) : [];
+      return [
+        { label: "Exact match", rows: exact },
+        { label: LABEL.Pages, rows: take("Pages") },
+        { label: LABEL.Recent, rows: take("Recent") },
+        { label: LABEL.Records, rows: recordRows.rows.slice(exact.length) },
+        { label: LABEL.Commands, rows: take("Commands") },
+        { label: LABEL.Apps, rows: take("Apps") },
+      ];
+    }
+    // Nothing typed: Recent, this space's pages (then Home, Activity, My Tuesday), commands; every
+    // other space's pages and the other apps behind one row.
+    const pages = commands.filter((c) => c.group === "Pages");
+    const here = pages.filter((c) => c.here);
+    const goTo = [...here.filter((c) => c.dot), ...here.filter((c) => !c.dot)];
+    const elsewhere = pages.filter((c) => !c.here);
+    const apps = commands.filter((c) => c.group === "Apps");
+    return [
+      { label: LABEL.Recent, rows: recentRows },
+      { label: LABEL.Pages, rows: goTo, more: all ? 0 : elsewhere.length + apps.length },
+      { label: "Every space", rows: all ? elsewhere : [] },
+      { label: LABEL.Commands, rows: commands.filter((c) => c.group === "Commands") },
+      { label: LABEL.Apps, rows: all ? apps : [] },
+    ];
+  }, [split, typed, commands, query, matched, recordRows, recentRows, all]);
 
-  // Empty field: sections for what this mode is for.
-  const sections = useMemo(() => {
-    if (typed) return [];
-    if (mode === "open") return openSections(commands, recentRows, all, sp.name);
-    if (mode === "split") return [{ label: `Split with the tab in front`, rows: commands }];
-    return switchSections(commands);
-  }, [typed, mode, commands, recentRows, all, sp.name]);
-  const hiddenCount = mode === "open" && !typed && !all ? commands.filter((c) => (c.group === "Pages" || c.group === "Apps") && !c.here).length : 0;
-
-  const results = useMemo(() => (typed ? typedRows.map((r) => r.c) : sections.flatMap((x) => x.rows)), [typed, typedRows, sections]);
+  const results = useMemo(() => sections.flatMap((x) => x.rows), [sections]);
 
   useEffect(() => setSel(0), [query]);
   useEffect(() => {
@@ -408,7 +394,7 @@ export function Palette({
   // The page you're about to open starts loading while you decide.
   useEffect(() => {
     const id = results[sel]?.id;
-    if (id?.startsWith("page:")) prefetchPage(id.slice(5));
+    if (id?.startsWith("page:")) prefetchPage(id.split(":").pop()!);
   }, [results, sel]);
 
   const closeRef = useRef(onClose);
@@ -422,43 +408,31 @@ export function Palette({
     [],
   );
 
-  // Typing: headers only once records join the list.
   const rows: ReactNode[] = [];
   let n = 0;
-  if (typed) {
-    let last = "";
-    const nothing = mode === "open" ? typedRows.filter(({ c }) => c.id !== "web:search" && c.id !== "web:url").length === 0 : typedRows.length === 0;
-    typedRows.forEach(({ c, section }, i) => {
-      if (c.id === "web:search" && nothing)
-        rows.push(
-          <div key="none" className="pal-none inline" role="status">
-            {records.searching ? "Searching records…" : `No pages or records match “${query.trim()}”.`}
-          </div>,
-        );
-      if (section && section !== last) rows.push(<div key={`g-${i}-${section}`} className="pal-group">{section}</div>);
-      last = section;
-      rows.push(<Row key={c.id} c={c} i={n++} on={n - 1 === sel} query={query} onHover={setSel} onRun={run} />);
-    });
-    if (records.searching && !nothing && typedRows.length) rows.push(<div key="searching" className="pal-searching" role="status">Searching records…</div>);
-  } else {
-    for (const sec of sections) {
-      if (!sec.rows.length) continue;
+  for (const sec of sections) {
+    if (sec.rows.length) {
       rows.push(<div key={`g-${sec.label}`} className="pal-group">{sec.label}</div>);
-      for (const c of sec.rows) {
-        rows.push(<Row key={`${sec.label}:${c.id}`} c={c} i={n++} on={n - 1 === sel} query="" onHover={setSel} onRun={run} />);
-      }
+      for (const c of sec.rows) rows.push(<Row key={`${sec.label}:${c.id}`} c={c} i={n++} on={n - 1 === sel} query={typed ? query : ""} onHover={setSel} onRun={run} />);
     }
-    if (hiddenCount)
+    if (sec.more)
       rows.push(
-        <button key="all" type="button" className="pal-more" onClick={() => (setAll(true), input.current?.focus())}>
-          <ChevronDown size={14} aria-hidden /> All pages and apps <span className="muted">· {hiddenCount} more</span>
+        <button key={`more-${sec.label}`} type="button" className="pal-more" onClick={() => (setAll(true), input.current?.focus())}>
+          <ChevronDown size={14} aria-hidden /> Every page and other apps <span className="muted">· {sec.more} more</span>
         </button>,
       );
   }
+  if (typed && !split && !results.length)
+    rows.push(
+      <div key="none" className="pal-none" role="status">
+        {records.searching ? "Searching records…" : `No pages or records match “${query.trim()}”.`}
+      </div>,
+    );
+  else if (typed && records.searching) rows.push(<div key="searching" className="pal-searching" role="status">Searching records…</div>);
 
   return (
     <div className="pal-scrim" onMouseDown={onClose}>
-      <div className="pal" role="dialog" aria-label={mode === "open" ? "Open a page" : mode === "split" ? "Split view" : "Jump"} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="pal" role="dialog" aria-label={split ? "Split view" : "Search"} onMouseDown={(e) => e.stopPropagation()}>
         <div className="pal-field">
           <Search size={17} className="pal-glass" aria-hidden />
           <input
@@ -482,10 +456,9 @@ export function Palette({
               e.preventDefault();
             }}
           />
-          {mode === "open" && <span className="pal-mode">in {sp.name}</span>}
         </div>
         <div className="pal-list" id="pal-list" ref={list} role="listbox">
-          {rows.length ? rows : <div className="pal-none">{records.searching ? "Searching records…" : typed ? `Nothing matches “${query.trim()}”.` : "Nothing here yet."}</div>}
+          {rows.length ? rows : <div className="pal-none">{records.searching ? "Searching records…" : "Nothing here yet."}</div>}
         </div>
         <div className="pal-foot">
           <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
@@ -497,32 +470,32 @@ export function Palette({
   );
 }
 
-/** What a tab shows, in a word or two, for its hint ("Lot", "Website", "Space overview"). */
+/** What a record shows, in a word or two, for its hint ("Lot", "Unit", "P3 journey"). */
 export function tabKind(t: Pick<Tab, "page" | "title">): string {
   const k = t.page.kind;
   if (k === "os.entity") return t.page.params?.type ? kindWord(t.page.params.type).label : "Record";
   if (k === "web") return "Website";
   if (k === "app") return "App";
-  if (k === "space.home") return "Space overview";
+  if (k === "space.home") return "Dashboard";
   const def = pageDef(k);
   return def && def.title !== t.title ? def.title : "Page";
 }
 
-/** Tabs (every space), pages, apps and spaces for the palette. Commands are added by App. */
+/**
+ * The search's rows, App adds the commands: the records open in each space (Recent), every page by
+ * where it lives (Home; "Manufacturing › Work orders"; Activity, My Tuesday), and the other Exowatt
+ * apps, which open outside Omega Star.
+ */
 export function sessionCommands(session: Session, c: Actions["call"]): Command[] {
   const sp = activeSpace(session);
   const out: Command[] = [];
   for (const s of session.spaces)
-    for (const id of [...s.pinned, ...s.tabs]) {
-      const t = session.tabsById[id];
-      if (!t) continue;
+    for (const t of recordTabs(session, s)) {
       const here = s.id === sp.id;
-      // Another space's Overview is that space: its Spaces row stands for it.
-      if (!here && t.page.kind === "space.home") continue;
       const tt = tabTitleFor(t);
-      const current = here && sp.activeTab === id;
+      const current = here && sp.activeTab === t.id;
       out.push({
-        id: `tab:${id}`,
+        id: `tab:${t.id}`,
         title: tt.title,
         hint: current ? "Showing now" : here ? tabKind(t) : `${s.name} · ${tabKind(t)}`,
         dot: here ? undefined : SWATCH[s.color],
@@ -530,50 +503,52 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
         icon: "circle",
         iconNode: <TabGlyph tab={t} size={15} className="" />,
         site: siteOfTab(t),
-        group: "Tabs",
+        group: "Recent",
         here,
         current,
-        run: () => c("tab_select", { id }),
+        run: () => c("tab_select", { id: t.id }),
       });
     }
-  const suggested = (spaces: string[]) => spaces.includes(sp.id) || spaces.includes("*");
-  for (const p of catalog.pages) {
-    if (p.kind === "app") continue;
-    out.push({
-      id: `page:${p.kind}`,
-      title: p.title,
-      hint: blurbOf(p),
-      icon: p.icon,
-      group: "Pages",
-      here: suggested(p.spaces),
-      run: () => c("tab_open", { page: { kind: p.kind, params: { ...(p.params ?? {}) } }, space: sp.id }),
-    });
-  }
-  for (const a of catalog.apps)
+  const blurb = (kind: string) => {
+    const def = pageDef(kind);
+    return def ? blurbOf(def) : "";
+  };
+  const front = sp.activeTab ? session.tabsById[sp.activeTab]?.page.kind : undefined;
+  // Home, Activity and My Tuesday open in the space you're in.
+  const global = globalNav().map(
+    (g): Command => ({
+      id: `page:${g.kind}`, title: g.label, hint: blurb(g.kind), icon: g.icon, group: "Pages", here: true, current: front === g.kind,
+      run: () => void openNav(session, c, g.kind),
+    }),
+  );
+  out.push(...global.filter((g) => g.id === "page:exodyne.glance"));
+  for (const s of session.spaces)
+    for (const p of spaceNavItems(s.id))
+      out.push({
+        id: `page:${s.id}:${p.kind}`,
+        title: `${s.name} › ${p.label}`,
+        hint: blurb(p.kind),
+        icon: p.icon,
+        dot: SWATCH[s.color],
+        group: "Pages",
+        here: s.id === sp.id,
+        current: s.id === sp.id && front === p.kind && !isGlobalKind(p.kind),
+        run: () => void openNav(session, c, p.kind, s.id),
+      });
+  out.push(...global.filter((g) => g.id !== "page:exodyne.glance"));
+  for (const a of catalog.apps) {
+    if (a.page || !a.url) continue; // an app that is one of our pages is listed as that page
     out.push({
       id: `app:${a.id}`,
       title: a.title,
       hint: blurbOf(a),
       icon: a.icon,
-      site: a.page ? undefined : a.url,
+      site: a.url,
       group: "Apps",
       here: a.spaces.includes(sp.id),
-      run: () => c("tab_open", { page: a.page ? { kind: a.page } : { kind: "app", params: { app: a.id, url: a.url } }, space: sp.id }),
+      outside: true,
+      run: () => openOutside(a.url),
     });
-  session.spaces.forEach((s, i) => {
-    const n = orderedTabs(session, s).length;
-    out.push({
-      id: `space:${s.id}`,
-      title: s.name,
-      hint: s.id === sp.id ? "You're here" : n ? `${n} ${n === 1 ? "tab" : "tabs"}` : "No tabs open",
-      keys: i < 9 ? shortcut(`ctrl+alt+${i + 1}`) : undefined,
-      icon: s.icon,
-      iconNode: <Icon name={s.icon} size={15} className="pal-space-icon" />,
-      dot: SWATCH[s.color],
-      group: "Spaces",
-      here: s.id === sp.id,
-      run: () => c("space_select", { id: s.id }),
-    });
-  });
+  }
   return out;
 }

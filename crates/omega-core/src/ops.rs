@@ -4,12 +4,18 @@
 //! run against both.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use crate::types::{Bookmark, Catalog, CatalogBookmark, ClosedTab, Layout, PageRef, Params, Session, Space, SpaceColor, Split, Tab};
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::types::{Catalog, ClosedTab, Layout, PageRef, Params, Session, Space, SpaceColor, Split, Tab};
 
 /// How many recently closed tabs the session remembers.
 pub const CLOSED_LIMIT: usize = 25;
+
+/// How many record tabs (anything but a space's navigation tabs) a space keeps; opening one more
+/// closes the least recently seen (into the reopen list).
+pub const RECORD_TAB_LIMIT: usize = 8;
 
 /// An op that can't be applied. The message is shown to the user / the agent.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -43,10 +49,12 @@ pub struct NoArgs {}
 pub struct TabOpenArgs {
     pub page: PageRef,
     pub space: Option<String>,
-    pub pinned: Option<bool>,
     pub parent: Option<String>,
     pub activate: Option<bool>,
     pub title: Option<String>,
+    /// A second tab even when the space already has this record open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,17 +63,10 @@ pub struct IdArgs {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TabPinArgs {
-    pub id: String,
-    pub pinned: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TabMoveArgs {
     pub id: String,
     pub space: String,
     pub index: i64,
-    pub pinned: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,37 +101,9 @@ pub struct SplitSetArgs {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayoutSetArgs {
+    /// Retired (the top-tabs layout is gone): accepted from old callers, ignored.
     pub layout: Option<Layout>,
     pub sidebar_hidden: Option<bool>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BookmarkAddArgs {
-    pub space: Option<String>,
-    pub page: PageRef,
-    pub title: Option<String>,
-    pub icon: Option<String>,
-    pub index: Option<i64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BookmarkRemoveArgs {
-    pub space: String,
-    pub id: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BookmarkMoveArgs {
-    pub space: String,
-    pub id: String,
-    pub index: i64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BookmarkOpenArgs {
-    pub id: String,
-    pub space: Option<String>,
-    pub activate: Option<bool>,
 }
 
 /// Copper's Today archive: close today's tabs nobody has looked at for `max_age_hours`.
@@ -143,12 +116,9 @@ pub struct SessionSweepArgs {
     pub now: Option<String>,
 }
 
-/// The catalog is the source of spaces: `seed` names catalog spaces whose bookmarks and pinned
-/// sites must be (re)seeded (the store passes the spaces whose JSON had no `bookmarks` key).
+/// The catalog is the source of spaces (no args; an old `seed` is ignored).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionReconcileArgs {
-    pub seed: Option<Vec<String>>,
-}
+pub struct SessionReconcileArgs {}
 
 /// One session op. Names match the Tauri commands and the MCP tools minus `omega_`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -158,7 +128,6 @@ pub enum Op {
     TabSelect(IdArgs),
     TabClose(IdArgs),
     TabReopen,
-    TabPin(TabPinArgs),
     TabMove(TabMoveArgs),
     TabUpdate(TabUpdateArgs),
     SpaceSelect(IdArgs),
@@ -167,23 +136,18 @@ pub enum Op {
     SpaceDelete(SpaceDeleteArgs),
     SplitSet(SplitSetArgs),
     LayoutSet(LayoutSetArgs),
-    BookmarkAdd(BookmarkAddArgs),
-    BookmarkRemove(BookmarkRemoveArgs),
-    BookmarkMove(BookmarkMoveArgs),
-    BookmarkOpen(BookmarkOpenArgs),
     SessionSweep(SessionSweepArgs),
     SessionReconcile(SessionReconcileArgs),
 }
 
 impl Op {
     /// Every op name, in the order of the architecture table.
-    pub const NAMES: [&'static str; 19] = [
+    pub const NAMES: [&'static str; 14] = [
         "session_get",
         "tab_open",
         "tab_select",
         "tab_close",
         "tab_reopen",
-        "tab_pin",
         "tab_move",
         "tab_update",
         "space_select",
@@ -191,10 +155,6 @@ impl Op {
         "space_delete",
         "split_set",
         "layout_set",
-        "bookmark_add",
-        "bookmark_remove",
-        "bookmark_move",
-        "bookmark_open",
         "session_sweep",
         "session_reconcile",
     ];
@@ -206,7 +166,6 @@ impl Op {
             Op::TabSelect(_) => "tab_select",
             Op::TabClose(_) => "tab_close",
             Op::TabReopen => "tab_reopen",
-            Op::TabPin(_) => "tab_pin",
             Op::TabMove(_) => "tab_move",
             Op::TabUpdate(_) => "tab_update",
             Op::SpaceSelect(_) => "space_select",
@@ -214,10 +173,6 @@ impl Op {
             Op::SpaceDelete(_) => "space_delete",
             Op::SplitSet(_) => "split_set",
             Op::LayoutSet(_) => "layout_set",
-            Op::BookmarkAdd(_) => "bookmark_add",
-            Op::BookmarkRemove(_) => "bookmark_remove",
-            Op::BookmarkMove(_) => "bookmark_move",
-            Op::BookmarkOpen(_) => "bookmark_open",
             Op::SessionSweep(_) => "session_sweep",
             Op::SessionReconcile(_) => "session_reconcile",
         }
@@ -241,7 +196,6 @@ impl Op {
             "tab_select" => Op::TabSelect(de(name, args)?),
             "tab_close" => Op::TabClose(de(name, args)?),
             "tab_reopen" => Op::TabReopen,
-            "tab_pin" => Op::TabPin(de(name, args)?),
             "tab_move" => Op::TabMove(de(name, args)?),
             "tab_update" => Op::TabUpdate(de(name, args)?),
             "space_select" => Op::SpaceSelect(de(name, args)?),
@@ -249,10 +203,6 @@ impl Op {
             "space_delete" => Op::SpaceDelete(de(name, args)?),
             "split_set" => Op::SplitSet(de(name, args)?),
             "layout_set" => Op::LayoutSet(de(name, args)?),
-            "bookmark_add" => Op::BookmarkAdd(de(name, args)?),
-            "bookmark_remove" => Op::BookmarkRemove(de(name, args)?),
-            "bookmark_move" => Op::BookmarkMove(de(name, args)?),
-            "bookmark_open" => Op::BookmarkOpen(de(name, args)?),
             "session_sweep" => Op::SessionSweep(de(name, args)?),
             "session_reconcile" => Op::SessionReconcile(de(name, args)?),
             other => return Err(OpError(format!("unknown op {other}"))),
@@ -343,70 +293,36 @@ fn make_tab(catalog: &Catalog, page: &PageRef, parent: Option<String>, title: Op
         parent,
         created_at: t.clone(),
         last_seen: t,
-        bookmark: None,
     }
 }
 
-/// A catalog page or site as a PageRef: the page's default params under the entry's own.
-fn page_of(catalog: &Catalog, e: &CatalogBookmark) -> PageRef {
-    let mut params = catalog.page(&e.kind).and_then(|d| d.params.clone()).unwrap_or_default();
-    if let Some(p) = &e.params {
-        params.extend(p.iter().map(|(k, v)| (k.clone(), v.clone())));
-    }
-    if e.kind == "web" {
-        if let Some(icon) = &e.icon {
-            params.entry("icon".into()).or_insert_with(|| icon.clone());
-        }
-    }
-    PageRef { kind: e.kind.clone(), params: Some(params) }
+/// A catalog page as a PageRef, with the page's default params.
+fn page_for(catalog: &Catalog, kind: &str) -> PageRef {
+    PageRef { kind: kind.into(), params: Some(catalog.page(kind).and_then(|d| d.params.clone()).unwrap_or_default()) }
 }
 
-fn bookmark_of(catalog: &Catalog, e: &CatalogBookmark) -> Bookmark {
-    let page = page_of(catalog, e);
-    Bookmark {
-        id: new_id("b"),
-        title: e.title.clone().unwrap_or_else(|| title_for(catalog, &e.kind, page.params.as_ref())),
-        page,
-        icon: e.icon.clone(),
-    }
-}
-
-/// The tabs pinned in a catalog space: its pinned page kinds, then the sites pinned everywhere.
-fn pinned_of(catalog: &Catalog, kinds: &[String], tabs_by_id: &mut std::collections::BTreeMap<String, Tab>) -> Vec<String> {
-    let entries = kinds
-        .iter()
-        .map(|kind| CatalogBookmark { kind: kind.clone(), params: None, title: None, icon: None, note: None })
-        .chain(catalog.pinned_sites.iter().cloned());
-    entries
-        .map(|e| {
-            let tab = make_tab(catalog, &page_of(catalog, &e), None, e.title.clone());
-            let id = tab.id.clone();
-            tabs_by_id.insert(id.clone(), tab);
-            id
-        })
-        .collect()
-}
-
-fn space_from_catalog(catalog: &Catalog, cs: &crate::types::CatalogSpace, tabs_by_id: &mut std::collections::BTreeMap<String, Tab>) -> Space {
-    let pinned = pinned_of(catalog, &cs.pinned, tabs_by_id);
+/// A catalog space with its Dashboard open.
+fn space_from_catalog(catalog: &Catalog, cs: &crate::types::CatalogSpace, tabs_by_id: &mut BTreeMap<String, Tab>) -> Space {
+    let home = make_tab(catalog, &page_for(catalog, "space.home"), None, None);
+    let id = home.id.clone();
+    tabs_by_id.insert(id.clone(), home);
     Space {
         id: cs.id.clone(),
         name: cs.name.clone(),
         icon: cs.icon.clone(),
         color: cs.color,
         lifecycle: cs.lifecycle.clone(),
-        active_tab: pinned.first().cloned(),
-        pinned,
-        tabs: vec![],
+        pinned: vec![],
+        tabs: vec![id.clone()],
+        active_tab: Some(id),
         split: None,
-        bookmarks: cs.bookmarks.iter().map(|e| bookmark_of(catalog, e)).collect(),
         custom: vec![],
     }
 }
 
-/// A fresh session from the catalog: one space per catalog space, its pinned pages open.
+/// A fresh session from the catalog: one space per catalog space, each showing its Dashboard.
 pub fn initial_session(catalog: &Catalog) -> Session {
-    let mut tabs_by_id = std::collections::BTreeMap::new();
+    let mut tabs_by_id = BTreeMap::new();
     let spaces: Vec<Space> = catalog.spaces.iter().map(|cs| space_from_catalog(catalog, cs, &mut tabs_by_id)).collect();
     Session {
         version: 1,
@@ -419,21 +335,44 @@ pub fn initial_session(catalog: &Catalog) -> Session {
     }
 }
 
-/// A bookmark's page without the icon hint, for "is this site already bookmarked".
-fn page_key(p: &PageRef) -> String {
-    let mut params = p.params.clone().unwrap_or_default();
-    params.remove("icon");
-    format!("{}|{}", p.kind, serde_json::to_string(&params).unwrap_or_default())
+/// A space's navigation tabs: the first non-document tab of each of its nav (and global) kinds.
+/// Its row in the sidebar shows that tab; every other tab is a record.
+pub fn nav_tabs(catalog: &Catalog, s: &Session, sp: &Space) -> BTreeSet<String> {
+    let kinds = catalog.nav_kinds(&sp.id);
+    let mut seen = BTreeSet::new();
+    let nav = |t: &Tab| kinds.contains(&t.page.kind.as_str()) && !catalog.is_doc(&t.page);
+    sp.tabs
+        .iter()
+        .filter(|id| s.tabs_by_id.get(*id).is_some_and(|t| nav(t) && seen.insert(t.page.kind.clone())))
+        .cloned()
+        .collect()
 }
 
-/// Drop the pinned sites the catalog has retired (`retired_pinned_sites`, exact URLs) from every
-/// space: a build that once seeded them into every space (Slack, Gmail, Calendar) no longer
-/// wants them. Only pinned web tabs on a retired URL go; anything else the person pinned or
-/// opened stays. A site the catalog pins again is never dropped.
+/// Keep space `si` to [`RECORD_TAB_LIMIT`] record tabs: close the least recently seen (ties: the
+/// earlier one), never what is on screen or `keep`.
+fn cap_records(catalog: &Catalog, s: &mut Session, si: usize, keep: &str) {
+    let sp = &s.spaces[si];
+    let nav = nav_tabs(catalog, s, sp);
+    let records: Vec<&String> = sp.tabs.iter().filter(|id| !nav.contains(*id)).collect();
+    let Some(extra) = records.len().checked_sub(RECORD_TAB_LIMIT).filter(|n| *n > 0) else { return };
+    let split = sp.split.iter().flat_map(|x| [x.left.as_str(), x.right.as_str()]);
+    let protected: BTreeSet<&str> = sp.active_tab.as_deref().into_iter().chain(split).chain([keep]).collect();
+    let mut old: Vec<(i64, usize, String)> = records
+        .iter()
+        .enumerate()
+        .filter(|(_, id)| !protected.contains(id.as_str()))
+        .map(|(i, id)| (s.tabs_by_id.get(*id).and_then(|t| parse_time(&t.last_seen)).unwrap_or(0), i, (*id).clone()))
+        .collect();
+    old.sort();
+    for (_, _, id) in old.into_iter().take(extra) {
+        close_tab(s, &id);
+    }
+}
+
+/// Drop the pinned sites earlier builds seeded into every space (`retired_pinned_sites`, exact
+/// URLs: Slack, Gmail, Calendar). Only pinned web tabs on a retired URL go; anything else stays.
 fn retire_pinned_sites(catalog: &Catalog, s: &mut Session) {
-    let live: std::collections::BTreeSet<&String> =
-        catalog.pinned_sites.iter().filter_map(|e| e.params.as_ref().and_then(|p| p.get("url"))).collect();
-    let retired: std::collections::BTreeSet<&String> = catalog.retired_pinned_sites.iter().filter(|u| !live.contains(u)).collect();
+    let retired: BTreeSet<&String> = catalog.retired_pinned_sites.iter().collect();
     if retired.is_empty() {
         return;
     }
@@ -462,19 +401,34 @@ fn retire_pinned_sites(catalog: &Catalog, s: &mut Session) {
     s.closed.retain(|c| !(c.pinned && is_retired(&c.tab)));
 }
 
+/// Pinned tabs are gone: an old session's pins (the Dashboard, a page someone pinned) become
+/// the first of the space's tabs, so its nav rows and records find them.
+fn unpin_all(s: &mut Session) {
+    for sp in &mut s.spaces {
+        if !sp.pinned.is_empty() {
+            let mut tabs = std::mem::take(&mut sp.pinned);
+            tabs.append(&mut sp.tabs);
+            sp.tabs = tabs;
+        }
+    }
+    for c in &mut s.closed {
+        c.pinned = false;
+    }
+    s.layout = Layout::Column;
+}
+
 /// session_reconcile's work: the catalog is the source of spaces. A catalog space the session
-/// lacks is added where the catalog puts it (its pinned pages, the sites pinned everywhere, its
-/// bookmarks); spaces no longer in the catalog are folded into the first space (their tabs as
-/// today's tabs, their bookmarks after its own) rather than lost; pinned sites the catalog has
-/// retired are removed first; `seed` names catalog spaces
-/// whose bookmarks and pinned sites must be (re)seeded. Names, colours, tabs and the active tab
-/// of a space the person has are kept.
-pub fn reconcile(catalog: &Catalog, s: &mut Session, seed: &[String]) {
+/// lacks is added where the catalog puts it (showing its Dashboard); spaces no longer in the
+/// catalog are folded into the first space rather than lost. Seeded pinned sites are removed and
+/// every other pin becomes an ordinary tab (bookmarks are gone: serde drops them on load). Names,
+/// colours, tabs and the active tab of a space the person has are kept.
+pub fn reconcile(catalog: &Catalog, s: &mut Session) {
     retire_pinned_sites(catalog, s);
+    unpin_all(s);
     let old = std::mem::take(&mut s.spaces);
+    let order: Vec<String> = old.iter().map(|sp| sp.id.clone()).collect();
     let mut spaces: Vec<Space> = Vec::with_capacity(catalog.spaces.len());
-    let mut leftovers: Vec<Space> = Vec::new();
-    let mut by_id: std::collections::BTreeMap<String, Space> = old.into_iter().map(|sp| (sp.id.clone(), sp)).collect();
+    let mut by_id: BTreeMap<String, Space> = old.into_iter().map(|sp| (sp.id.clone(), sp)).collect();
     for cs in &catalog.spaces {
         spaces.push(match by_id.remove(&cs.id) {
             Some(mut sp) => {
@@ -495,46 +449,118 @@ pub fn reconcile(catalog: &Catalog, s: &mut Session, seed: &[String]) {
             None => space_from_catalog(catalog, cs, &mut s.tabs_by_id),
         });
     }
-    leftovers.extend(by_id.into_values());
     if let Some(first) = spaces.first_mut() {
-        for sp in leftovers {
-            first.tabs.extend(sp.pinned.iter().cloned());
+        // In the session's order (the TypeScript copy walks it the same way).
+        for sp in order.iter().filter_map(|id| by_id.remove(id)) {
             first.tabs.extend(sp.tabs.iter().cloned());
-            first.bookmarks.extend(sp.bookmarks.iter().cloned());
             if s.active_space == sp.id {
                 s.active_space = first.id.clone();
             }
-        }
-    }
-    for id in seed {
-        let Some(cs) = catalog.spaces.iter().find(|c| &c.id == id) else { continue };
-        let Some(sp) = spaces.iter_mut().find(|x| &x.id == id) else { continue };
-        let have: std::collections::BTreeSet<String> = sp.bookmarks.iter().map(|b| page_key(&b.page)).collect();
-        for e in &cs.bookmarks {
-            let b = bookmark_of(catalog, e);
-            if !have.contains(&page_key(&b.page)) {
-                sp.bookmarks.push(b);
-            }
-        }
-        let pinned_urls: std::collections::BTreeSet<String> = sp
-            .pinned
-            .iter()
-            .filter_map(|t| s.tabs_by_id.get(t).and_then(|t| t.page.params.as_ref()).and_then(|p| p.get("url")).cloned())
-            .collect();
-        for site in &catalog.pinned_sites {
-            if site.params.as_ref().and_then(|p| p.get("url")).is_some_and(|u| pinned_urls.contains(u)) {
-                continue;
-            }
-            let tab = make_tab(catalog, &page_of(catalog, site), None, site.title.clone());
-            let id = tab.id.clone();
-            s.tabs_by_id.insert(id.clone(), tab);
-            sp.pinned.push(id);
         }
     }
     s.spaces = spaces;
     if !s.spaces.iter().any(|x| x.id == s.active_space) {
         if let Some(first) = s.spaces.first() {
             s.active_space = first.id.clone();
+        }
+    }
+    fold_nav_tabs(catalog, s);
+}
+
+/// A nav page asked for with params shows exactly that view: its setup (the catalog default
+/// params' keys, e.g. a twin's url) stays, earlier view state goes. (TS: landView.)
+fn land_view(catalog: &Catalog, tab: &mut Tab, params: Params) {
+    let setup = catalog.page(&tab.page.kind).and_then(|p| p.params.as_ref());
+    let cur = tab.page.params.take().unwrap_or_default();
+    let mut next: Params = cur.into_iter().filter(|(k, _)| setup.is_some_and(|d| d.contains_key(k))).collect();
+    next.extend(params);
+    tab.page.params = Some(next);
+}
+
+/// Which record a page shows: its kind plus the catalog's `key` params given (os.entity: type, id),
+/// or every param when none of those is. Empty values don't count. (TS: recordKey.)
+pub fn record_key(catalog: &Catalog, page: &PageRef) -> String {
+    let empty = Params::new();
+    let ps = page.params.as_ref().unwrap_or(&empty);
+    let key = catalog.page(&page.kind).map(|p| p.key.as_slice()).unwrap_or_default();
+    let given = |ks: &mut dyn Iterator<Item = &String>| -> BTreeSet<String> {
+        ks.filter(|k| ps.get(*k).is_some_and(|v| !v.is_empty())).cloned().collect()
+    };
+    let mut names = given(&mut key.iter());
+    if names.is_empty() {
+        names = given(&mut ps.keys());
+    }
+    let pairs: Vec<Value> = names.iter().map(|k| json!([k, ps[k]])).collect();
+    json!([page.kind, pairs]).to_string()
+}
+
+/// tab_open of a record space `si` already has open: show that tab, as it was left, or with
+/// exactly the view asked for (a param beyond the record's `key`). False when it isn't open.
+fn reshow_record(catalog: &Catalog, s: &mut Session, si: usize, page: &PageRef, parent: Option<&str>, activate: Option<bool>) -> bool {
+    let want = record_key(catalog, page);
+    let same = s.spaces[si].tabs.iter().find(|id| s.tabs_by_id.get(*id).is_some_and(|t| record_key(catalog, &t.page) == want)).cloned();
+    let Some(id) = same else { return false };
+    let key = catalog.page(&page.kind).map(|p| p.key.clone()).unwrap_or_default();
+    let view = page.params.iter().flatten().any(|(k, v)| !key.contains(k) && !v.is_empty());
+    let parent = parent.filter(|p| *p != id && s.spaces[si].tabs.iter().any(|t| t == p)).map(str::to_string);
+    if let Some(t) = s.tabs_by_id.get_mut(&id) {
+        if view {
+            t.page.params = page.params.clone();
+        }
+        if parent.is_some() {
+            t.parent = parent;
+        }
+    }
+    if activate != Some(false) {
+        show(s, si, &id);
+    }
+    true
+}
+
+/// The nav tab of `kind` in space `si`, if it has one: the first of that kind that isn't a document.
+fn tab_of_kind(catalog: &Catalog, s: &Session, si: usize, kind: &str) -> Option<String> {
+    let nav = |t: &Tab| t.page.kind == kind && !catalog.is_doc(&t.page);
+    s.spaces[si].tabs.iter().find(|id| s.tabs_by_id.get(*id).is_some_and(nav)).cloned()
+}
+
+/// A page lives in one place: each nav page (a space's row, or a global one) has at most one tab in
+/// a space whose nav lists it, and none elsewhere. What older builds left (a pinned Overview next to
+/// its bookmark's tab, Timeline opened in Procurement) folds in: a duplicate is dropped (the first
+/// tab of the kind stays), a nav page in a space that doesn't list it moves to the first space whose
+/// nav does, or is dropped when that space already has it.
+fn fold_nav_tabs(catalog: &Catalog, s: &mut Session) {
+    for si in 0..s.spaces.len() {
+        let here = s.spaces[si].id.clone();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for id in s.spaces[si].tabs.clone() {
+            let Some(kind) = s.tabs_by_id.get(&id).map(|t| t.page.kind.clone()) else { continue };
+            let Some(page) = s.tabs_by_id.get(&id).map(|t| t.page.clone()) else { continue };
+            let Some(home) = catalog.nav_home(&here, &page) else { continue }; // a record
+            let drop = if home == here {
+                !seen.insert(kind)
+            } else {
+                let Some(hi) = s.spaces.iter().position(|x| x.id == home) else { continue };
+                if tab_of_kind(catalog, s, hi, &kind).is_some() {
+                    true
+                } else {
+                    let loc = detach(s, &id);
+                    if let Some(loc) = loc {
+                        let from = &mut s.spaces[loc.space];
+                        if from.active_tab.as_deref() == Some(id.as_str()) {
+                            from.active_tab = neighbour(from, false, loc.index);
+                        }
+                        fix_split(from);
+                    }
+                    s.spaces[hi].tabs.push(id.clone());
+                    if let Some(t) = s.tabs_by_id.get_mut(&id) {
+                        t.parent = None;
+                    }
+                    false
+                }
+            };
+            if drop {
+                remove_tab(s, &id); // a copy of a page that is still there: nothing to bring back
+            }
         }
     }
 }
@@ -578,12 +604,18 @@ fn show(s: &mut Session, si: usize, id: &str) {
 
 /// tab_close's work: remember the tab in `closed`, relink its children, select the neighbour.
 fn close_tab(s: &mut Session, id: &str) -> bool {
+    let Some((tab, loc)) = remove_tab(s, id) else { return false };
+    s.closed.insert(0, ClosedTab { tab, space: s.spaces[loc.space].id.clone(), pinned: loc.pinned, index: loc.index });
+    s.closed.truncate(CLOSED_LIMIT);
+    true
+}
+
+/// Take a tab out of the session (not into `closed`): relink its children, select the neighbour.
+fn remove_tab(s: &mut Session, id: &str) -> Option<(Tab, Loc)> {
     let tab = s.tabs_by_id.get(id).cloned();
     let loc = detach(s, id);
-    let (Some(tab), Some(loc)) = (tab, loc) else { return false };
+    let (Some(tab), Some(loc)) = (tab, loc) else { return None };
     s.tabs_by_id.remove(id);
-    s.closed.insert(0, ClosedTab { tab: tab.clone(), space: s.spaces[loc.space].id.clone(), pinned: loc.pinned, index: loc.index });
-    s.closed.truncate(CLOSED_LIMIT);
     // Children of a closed tab keep their place but lose the link.
     for t in s.tabs_by_id.values_mut() {
         if t.parent.as_deref() == Some(id) {
@@ -595,14 +627,7 @@ fn close_tab(s: &mut Session, id: &str) -> bool {
         sp.active_tab = neighbour(sp, loc.pinned, loc.index);
     }
     fix_split(sp);
-    true
-}
-
-fn bookmark_in(sp: &Space, id: &str) -> Result<usize, OpError> {
-    sp.bookmarks
-        .iter()
-        .position(|b| b.id == id)
-        .ok_or_else(|| OpError(format!("no bookmark {id} in space {}", sp.id)))
+    Some((tab, loc))
 }
 
 /// RFC 3339 → Unix milliseconds.
@@ -631,14 +656,35 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
             if !catalog.has_kind(&args.page.kind) {
                 return Err(OpError(format!("unknown page kind {}", args.page.kind)));
             }
-            let si = space_idx(&s, args.space.as_deref().unwrap_or(&s.active_space))?;
-            let tab = make_tab(catalog, &args.page, args.parent.clone(), args.title);
+            let want = args.space.clone().unwrap_or_else(|| s.active_space.clone());
+            let mut si = space_idx(&s, &want)?;
+            let mut parent = args.parent.clone();
+            if let Some(home) = catalog.nav_home(&want, &args.page) {
+                // A nav page has one tab, where its nav lists it: opening it again shows that tab
+                // (with params, exactly that view: land_view), never a second one in Recent.
+                si = space_idx(&s, &home)?;
+                parent = None;
+                if let Some(id) = tab_of_kind(catalog, &s, si, &args.page.kind) {
+                    if let Some(params) = args.page.params.filter(|p| !p.is_empty()) {
+                        if let Some(t) = s.tabs_by_id.get_mut(&id) {
+                            land_view(catalog, t, params);
+                        }
+                    }
+                    if args.activate != Some(false) {
+                        show(&mut s, si, &id);
+                    }
+                    return Ok(s);
+                }
+            }
+            // A record has one tab per space too: opened again (another page, ⌘K, a link) it's shown.
+            if args.new != Some(true) && reshow_record(catalog, &mut s, si, &args.page, parent.as_deref(), args.activate) {
+                return Ok(s);
+            }
+            let tab = make_tab(catalog, &args.page, parent.clone(), args.title);
             let id = tab.id.clone();
             s.tabs_by_id.insert(id.clone(), tab);
-            let parent_in_tabs = args.parent.as_ref().filter(|p| s.spaces[si].tabs.contains(p));
-            if args.pinned.unwrap_or(false) {
-                s.spaces[si].pinned.push(id.clone());
-            } else if let Some(parent) = parent_in_tabs {
+            let parent_in_tabs = parent.as_ref().filter(|p| s.spaces[si].tabs.contains(p));
+            if let Some(parent) = parent_in_tabs {
                 // A child opens after its parent and any siblings already opened from it.
                 let tabs = &s.spaces[si].tabs;
                 let mut i = tabs.iter().position(|t| t == parent).unwrap() + 1;
@@ -652,9 +698,10 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
                 s.spaces[si].tabs.push(id.clone());
             }
             if args.activate != Some(false) {
-                s.spaces[si].active_tab = Some(id);
+                s.spaces[si].active_tab = Some(id.clone());
                 s.active_space = s.spaces[si].id.clone();
             }
+            cap_records(catalog, &mut s, si, &id);
         }
 
         Op::TabSelect(IdArgs { id }) => {
@@ -673,16 +720,25 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
                 return Ok(s);
             }
             let mut c = s.closed.remove(0);
-            let si = match s.spaces.iter().position(|x| x.id == c.space) {
+            let mut si = match s.spaces.iter().position(|x| x.id == c.space) {
                 Some(i) => i,
                 None => space_idx(&s, &s.active_space.clone())?,
             };
+            if let Some(home) = catalog.nav_home(&s.spaces[si].id.clone(), &c.tab.page) {
+                // A nav page comes back where it lives; if it's already there, that tab is shown.
+                si = space_idx(&s, &home)?;
+                c.tab.parent = None;
+                if let Some(open) = tab_of_kind(catalog, &s, si, &c.tab.page.kind) {
+                    show(&mut s, si, &open);
+                    return Ok(s);
+                }
+            }
             let id = c.tab.id.clone();
             {
-                let sp = &mut s.spaces[si];
-                let list = if c.pinned { &mut sp.pinned } else { &mut sp.tabs };
-                let at = c.index.min(list.len());
-                list.insert(at, id.clone());
+                // Back among the tabs (a legacy pinned tab too: pins are gone).
+                let tabs = &mut s.spaces[si].tabs;
+                let at = c.index.min(tabs.len());
+                tabs.insert(at, id.clone());
             }
             if let Some(p) = &c.tab.parent {
                 if !s.tabs_by_id.contains_key(p) {
@@ -691,24 +747,14 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
             }
             c.tab.last_seen = now();
             s.tabs_by_id.insert(id.clone(), c.tab);
-            s.spaces[si].active_tab = Some(id);
+            s.spaces[si].active_tab = Some(id.clone());
             s.active_space = s.spaces[si].id.clone();
-        }
-
-        Op::TabPin(TabPinArgs { id, pinned }) => {
-            let loc = locate(&s, &id).ok_or_else(|| no_tab(&id))?;
-            if loc.pinned == pinned {
-                return Ok(s);
-            }
-            detach(&mut s, &id);
-            let sp = &mut s.spaces[loc.space];
-            if pinned { sp.pinned.push(id) } else { sp.tabs.push(id) }
+            cap_records(catalog, &mut s, si, &id);
         }
 
         Op::TabMove(args) => {
             let loc = locate(&s, &args.id).ok_or_else(|| no_tab(&args.id))?;
             let to = space_idx(&s, &args.space)?;
-            let pinned = args.pinned.unwrap_or(loc.pinned);
             detach(&mut s, &args.id);
             {
                 let from = &mut s.spaces[loc.space];
@@ -716,10 +762,9 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
                     from.active_tab = neighbour(from, loc.pinned, loc.index);
                 }
             }
-            let sp = &mut s.spaces[to];
-            let list = if pinned { &mut sp.pinned } else { &mut sp.tabs };
-            let at = args.index.clamp(0, list.len() as i64) as usize;
-            list.insert(at, args.id);
+            let tabs = &mut s.spaces[to].tabs;
+            let at = args.index.clamp(0, tabs.len() as i64) as usize;
+            tabs.insert(at, args.id);
             fix_split(&mut s.spaces[loc.space]);
         }
 
@@ -824,87 +869,8 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
         }
 
         Op::LayoutSet(args) => {
-            if let Some(layout) = args.layout {
-                s.layout = layout;
-            }
             if let Some(h) = args.sidebar_hidden {
                 s.sidebar_hidden = h;
-            }
-        }
-
-        Op::BookmarkAdd(args) => {
-            if !catalog.has_kind(&args.page.kind) {
-                return Err(OpError(format!("unknown page kind {}", args.page.kind)));
-            }
-            let si = space_idx(&s, args.space.as_deref().unwrap_or(&s.active_space))?;
-            let page = PageRef { kind: args.page.kind.clone(), params: Some(args.page.params.clone().unwrap_or_default()) };
-            let title = args
-                .title
-                .as_deref()
-                .map(str::trim)
-                .filter(|t| !t.is_empty())
-                .map(str::to_string)
-                .unwrap_or_else(|| title_for(catalog, &page.kind, page.params.as_ref()));
-            let b = Bookmark { id: new_id("b"), title, page, icon: args.icon };
-            let sp = &mut s.spaces[si];
-            let at = args.index.map(|i| i.clamp(0, sp.bookmarks.len() as i64) as usize).unwrap_or(sp.bookmarks.len());
-            sp.bookmarks.insert(at, b);
-        }
-
-        Op::BookmarkRemove(args) => {
-            let si = space_idx(&s, &args.space)?;
-            let at = bookmark_in(&s.spaces[si], &args.id)?;
-            s.spaces[si].bookmarks.remove(at);
-            // Its tab, if open, becomes an ordinary tab.
-            for t in s.tabs_by_id.values_mut() {
-                if t.bookmark.as_deref() == Some(args.id.as_str()) {
-                    t.bookmark = None;
-                }
-            }
-        }
-
-        Op::BookmarkMove(args) => {
-            let si = space_idx(&s, &args.space)?;
-            let at = bookmark_in(&s.spaces[si], &args.id)?;
-            let sp = &mut s.spaces[si];
-            let b = sp.bookmarks.remove(at);
-            let to = args.index.clamp(0, sp.bookmarks.len() as i64) as usize;
-            sp.bookmarks.insert(to, b);
-        }
-
-        Op::BookmarkOpen(args) => {
-            let si = match &args.space {
-                Some(sp) => space_idx(&s, sp)?,
-                None => s
-                    .spaces
-                    .iter()
-                    .position(|x| x.bookmarks.iter().any(|b| b.id == args.id))
-                    .ok_or_else(|| OpError(format!("no bookmark {}", args.id)))?,
-            };
-            let at = bookmark_in(&s.spaces[si], &args.id)?;
-            let b = s.spaces[si].bookmarks[at].clone();
-            // One tab per bookmark: the tab opened from it is shown again rather than a second one.
-            let existing = {
-                let sp = &s.spaces[si];
-                sp.pinned
-                    .iter()
-                    .chain(sp.tabs.iter())
-                    .find(|t| s.tabs_by_id.get(*t).is_some_and(|t| t.bookmark.as_deref() == Some(b.id.as_str())))
-                    .cloned()
-            };
-            let id = match existing {
-                Some(id) => id,
-                None => {
-                    let mut tab = make_tab(catalog, &b.page, None, Some(b.title.clone()));
-                    tab.bookmark = Some(b.id.clone());
-                    let id = tab.id.clone();
-                    s.tabs_by_id.insert(id.clone(), tab);
-                    s.spaces[si].tabs.push(id.clone());
-                    id
-                }
-            };
-            if args.activate != Some(false) {
-                show(&mut s, si, &id);
             }
         }
 
@@ -927,8 +893,10 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
             }
             let mut stale: Vec<(i64, String)> = Vec::new();
             for sp in &s.spaces {
+                // Nor a space's navigation tabs (its Dashboard, Inventory…): only records age out.
+                let nav = nav_tabs(catalog, &s, sp);
                 for id in &sp.tabs {
-                    if keep.contains(id) {
+                    if keep.contains(id) || nav.contains(id) {
                         continue;
                     }
                     let Some(t) = s.tabs_by_id.get(id) else { continue };
@@ -946,8 +914,8 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
             }
         }
 
-        Op::SessionReconcile(args) => {
-            reconcile(catalog, &mut s, args.seed.as_deref().unwrap_or(&[]));
+        Op::SessionReconcile(_) => {
+            reconcile(catalog, &mut s);
         }
     }
     Ok(s)

@@ -1,4 +1,4 @@
-// What happened to one record, newest first, as sentences (the kit's EventLine): its own audit rows
+// A record's History (what happened to it), newest first, one line each (history.ts): its own audit rows
 // plus its child facts (stock moves, scans, build steps). `focus` = "audit:<seq>" (ChangeWatch)
 // scrolls to that change and marks it.
 //
@@ -7,11 +7,13 @@
 // about this record, or not newest first, mean "unsupported" for the session, and the page falls back
 // to the record's own rows (oldest first, paged) plus the child lists the server filters by id.
 
+import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mirror, useQuery, type Agent, type Page, type Person } from "../../omega/data";
-import { displayName, Empty, ErrorNote, EventLine, eventSentence, parseSimNote, recordEvent, type ActorInput, type EventBurst, type EventInput } from "../../ui/human";
+import { displayName, ErrorNote, eventSentence, explainCode, parseSimNote, recordEvent, When, type ActorInput, type EventBurst, type EventInput } from "../../ui/human";
 import { mirroredTitle } from "./frame/title";
 import { revealInPage } from "./frame/scroll";
+import { foreignLabel, historyLines, type HistoryLine } from "./history";
 import { ENTITIES, type EntityType } from "./kinds";
 import { Section } from "./parts";
 
@@ -104,6 +106,12 @@ const nameOfId = (id: string): string | null => {
 
 /** What a child row is about, in words: this record (its label) when it names it, else the lot / unit it moved. */
 function subjectOf(row: Record<string, unknown>, own: string | undefined, label: string): string | null {
+  // A build entry that used this record: what it went into ("TESS sub-assembly for P3 #0088"), from the note's code.
+  if (own && row.child_id === own) {
+    const into = typeof row.note === "string" ? row.note.match(/\binto\s+([A-Z0-9][\w-]+)/)?.[1] : undefined;
+    const c = into ? explainCode(into) : null;
+    if (c && c.kind !== "uuid") return c.short.replace(" · ", " for ");
+  }
   if (!own || row.lot_id === own || row.serial_id === own || row.entity_id === own || row.work_order_id === own) return label || null;
   const lot = typeof row.lot_id === "string" ? nameOfId(row.lot_id) : null;
   return lot ?? (typeof row.payload === "string" ? row.payload : null);
@@ -136,7 +144,8 @@ export function auditItems(rows: readonly AuditEvent[], label: string, type: str
     const kid = !mine && CHILD.has(r.entity_type) ? recordEvent(r.entity_type, payload, { label: subjectOf(payload, own, self), name: nameOfId, actor }) : null;
     out.push({
       key: `audit:${r.seq}`, seq: r.seq, refId: r.entity_id, at: r.occurred_at, action: kid?.action ?? r.action, entity_type: r.entity_type || type,
-      label: kid ? kid.label : label, payload, facts: kid?.facts ?? null,
+      // A row about another record (a shipment, a document naming this site) reads by its own name.
+      label: kid ? kid.label : mine ? label : foreignLabel(payload) || label, payload, facts: kid?.facts ?? null,
       changes: changes.length ? changes : null, actor, scenario: typeof payload.scenario === "string" ? payload.scenario : null, note: n.note,
       tech: [`#${r.seq} ${r.action}`, n.tech].filter(Boolean).join(" · "),
     });
@@ -245,6 +254,10 @@ export interface ActivityProps {
   focus?: string;
   /** "own": only the record's own rows (its type shows child facts elsewhere). */
   scope?: "full" | "own";
+  /** Start open (a deleted record's page is its history). A focused row opens it too. */
+  defaultOpen?: boolean;
+  /** More names the record goes by (its code): dropped from each line like `label`. */
+  names?: readonly (string | null | undefined)[];
 }
 
 /**
@@ -267,7 +280,7 @@ export function bursts(items: readonly ActivityItem[], windowMs = 10 * 60_000): 
 
 const byTime = (x: ActivityItem, y: ActivityItem) => Date.parse(y.at) - Date.parse(x.at) || (y.seq ?? 0) - (x.seq ?? 0);
 
-export function Activity({ type, id, label, self = label, focus, scope = "full" }: ActivityProps) {
+export function Activity({ type, id, label, self = label, focus, scope = "full", defaultOpen = false, names: names0 }: ActivityProps) {
   const full = scope === "full";
   const about = useAbout(type, id, full);
   const fallback = !full || (!about.rows && !about.deciding);
@@ -291,8 +304,9 @@ export function Activity({ type, id, label, self = label, focus, scope = "full" 
     if (items.some((i) => i.seq === seq)) return `audit:${seq}`;
     return extra ? (items.find((i) => i.refId === extra.entity_id)?.key ?? null) : null;
   }, [items, seq, extra]);
-  const groups = useMemo(() => bursts(items), [items]);
-  const focusAt = focusKey ? groups.findIndex((b) => b.events.some((e) => e.key === focusKey)) : -1;
+  const names = useMemo(() => [label, self, ...(names0 ?? [])], [label, self, names0]);
+  const groups = useMemo(() => historyLines(items, { names, own: id }), [items, names, id]);
+  const focusAt = focusKey ? groups.findIndex((b) => b.items.some((e) => e.key === focusKey)) : -1;
   const [all, setAll] = useState(false);
   const expanded = all || focusAt >= SHOW;
   const shown = expanded ? groups : groups.slice(0, SHOW);
@@ -307,34 +321,66 @@ export function Activity({ type, id, label, self = label, focus, scope = "full" 
   }, [focusKey, shown.length]);
   const loading = about.deciding || (fallback && own.loading);
   const error = about.rows ? null : own.error ?? about.error;
+  const capped = about.more || own.partial;
   let body;
   if (loading && !items.length) body = <div className="ent-loading" aria-busy="true" />;
   else if (error && !items.length) body = <ErrorNote title="Couldn't load what happened" detail={error.message}>Check your connection, then open the record again.</ErrorNote>;
-  else if (!items.length) {
-    // A record that isn't there and has no history: the note above says it all.
-    if (scope === "own" && !label) return null;
-    body = <Empty compact title="Nothing recorded yet" />;
-  }
+  // Nothing happened (yet): the section is simply absent (DESIGN §5: absent = nothing recorded).
+  else if (!items.length) return null;
   else body = (
     <>
       <ol className="ent-acts" ref={list}>
-        {shown.map((b) => {
-          const hit = !!focusKey && b.events.some((e) => e.key === focusKey);
-          return (
-            <li key={b.first.key} data-key={hit ? focusKey! : b.first.key} className={hit ? "ent-act is-focus" : "ent-act"} aria-current={hit ? "true" : undefined} title={b.events.map((e) => e.tech).join("\n")}>
-              <EventLine event={b.first} at={b.first.at} count={b.events.length} code={false} />
-              {b.first.note && <div className="ent-act-note">{b.first.note}</div>}
-            </li>
-          );
-        })}
+        {shown.map((l) => <HistoryRow key={l.key} line={l} focusKey={focusKey} />)}
       </ol>
       {groups.length > SHOW && (
         <button type="button" className="btn ghost ent-more-btn" onClick={() => setAll((v) => !v)} aria-expanded={expanded}>
           {expanded ? "Show fewer" : `Show all ${groups.length}`}
         </button>
       )}
-      {(about.more || own.partial) && <p className="ent-more">Showing the {about.more ? `newest ${ABOUT}` : `first ${PAGE * 4}`} changes.</p>}
     </>
   );
-  return <Section id="activity" title="What happened" count={items.length || undefined}>{body}</Section>;
+  // The count is the lines shown ("37+" when the server has older changes than the newest 100).
+  const n = groups.length;
+  const count = n ? `${n}${capped ? "+" : ""}` : undefined;
+  const countLabel = n ? (capped ? `${n} lines, the newest ${about.more ? ABOUT : PAGE * 4} changes` : `${n} lines`) : undefined;
+  return <Section id="activity" title="History" count={count} countLabel={countLabel} defaultOpen={defaultOpen || seq !== null}>{body}</Section>;
+}
+
+/** One line: what happened (the record's own name dropped), who when it's a person, when. A folded run opens. */
+function HistoryRow({ line, focusKey }: { line: HistoryLine<ActivityItem>; focusKey: string | null }) {
+  const inside = !!focusKey && !!line.fold && line.items.some((e) => e.key === focusKey);
+  const [open, setOpen] = useState(inside);
+  useEffect(() => {
+    if (inside) setOpen(true);
+  }, [inside]);
+  const hit = !!focusKey && line.items.some((e) => e.key === focusKey);
+  const note = line.items[0].note;
+  const main = (
+    <>
+      <span className="ent-act-text" title={line.tip}>{line.text}</span>
+      {line.who && <span className="ent-act-who">{line.who}</span>}
+      <When ts={line.at} className="ent-act-when" />
+    </>
+  );
+  if (!line.fold) {
+    return (
+      <li data-key={hit ? focusKey! : line.key} className={hit ? "ent-act is-focus" : "ent-act"} aria-current={hit ? "true" : undefined}>
+        <div className="ent-act-line">{main}</div>
+        {note && <div className="ent-act-note">{note}</div>}
+      </li>
+    );
+  }
+  return (
+    <li data-key={line.key} className="ent-act ent-act-fold">
+      <button type="button" className="ent-act-line ent-act-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <ChevronRight size={14} className="ent-act-chev" aria-hidden />
+        {main}
+      </button>
+      {open && (
+        <ol className="ent-acts ent-acts-sub">
+          {line.fold.map((l) => <HistoryRow key={l.key} line={l} focusKey={focusKey} />)}
+        </ol>
+      )}
+    </li>
+  );
 }

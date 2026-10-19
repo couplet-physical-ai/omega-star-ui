@@ -124,6 +124,70 @@ function detailOf(id: MilestoneId, status: MilestoneStatus, run: Run, operating:
   }
 }
 
+// ---------- the run's lifetime (the page's stepper) ----------
+
+export type RunStageId = "scan" | "locate" | "enroll" | "online";
+export type RunStageState = "done" | "current" | "upcoming" | "problem";
+
+export interface RunStage {
+  key: RunStageId;
+  label: string;
+  state: RunStageState;
+  /** ≤ 4 words under the step. */
+  note: string;
+  /** What the step does, on hover. */
+  hint: string;
+  steps: StepId[];
+}
+
+/** Scan → Locate → Enroll → Online: the seven flow steps as the four a person waits through. */
+export const RUN_STAGES: readonly { key: RunStageId; label: string; hint: string; steps: StepId[] }[] = [
+  { key: "scan", label: "Scan", hint: "Reads the code on the unit's label.", steps: ["parse"] },
+  { key: "locate", label: "Find slot", hint: "Finds its site and slot in Omega Star and records where the scan happened.", steps: ["resolve", "locate"] },
+  { key: "enroll", label: "Add to site", hint: "Saves the scan in Omega Star; the site adds the unit to its EMS.", steps: ["scan", "enroll"] },
+  { key: "online", label: "Online", hint: "The site EMS reads the unit and the checklist is ticked.", steps: ["link", "done"] },
+];
+
+function stageNote(key: RunStageId, status: MilestoneStatus, run: Run, operating: boolean): string {
+  if (status === "fail") return problemFor(run)?.short ?? "Stopped";
+  const s = run.steps;
+  switch (key) {
+    case "scan":
+      return status === "ok" || status === "warn" ? unitName(run.serial) : status === "running" ? "Reading…" : "";
+    case "locate": {
+      if (s.resolve.status === "running") return "Looking it up…";
+      const d = run.resolved?.deployment;
+      const where = d ? (slotName(d.slot_code) ?? siteName(d.site_name, d.site_code)) : "";
+      return s.locate.status === "warn" ? `${where ? `${where} · ` : ""}no location` : where;
+    }
+    case "enroll":
+      if (s.enroll.status === "running") return run.relay ? "Site adding it…" : "Adding it…";
+      if (s.scan.status === "running") return "Saving…";
+      return status === "ok" || status === "warn" ? "Added" : status === "partial" ? "Saved" : "";
+    case "online":
+      if (s.link.status === "running") return "Checking…";
+      if (openItems(run).length && (status === "ok" || status === "warn")) return "Not online yet";
+      return status === "ok" || status === "warn" ? (operating ? "Online" : "Commissioned") : "";
+  }
+}
+
+/**
+ * The stepper's four stages for a run (no run: Scan is current). A failed step marks its stage as the
+ * problem; the first stage not done yet is current; an enrolled unit the site can't read yet stays current.
+ */
+export function runStages(run: Run | null, opts: { operating?: boolean } = {}): RunStage[] {
+  if (!run) return RUN_STAGES.map((m, i) => ({ ...m, state: i === 0 ? "current" : "upcoming", note: i === 0 ? "Ready" : "" }));
+  const statuses = RUN_STAGES.map((m) => statusOf(m.steps.map((id) => run.steps[id])));
+  const waiting = openItems(run).length > 0;
+  let current = statuses.findIndex((st) => st === "fail" || st === "running" || st === "partial" || st === "idle");
+  if (current < 0 && waiting) current = RUN_STAGES.length - 1;
+  return RUN_STAGES.map((m, i) => {
+    const st = statuses[i];
+    const state: RunStageState = st === "fail" ? "problem" : i === current ? "current" : current >= 0 && i > current ? "upcoming" : "done";
+    return { ...m, state, note: stageNote(m.key, st, run, opts.operating === true) };
+  });
+}
+
 // ---------- the run's status ----------
 
 export interface Pill {

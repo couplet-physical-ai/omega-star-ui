@@ -3,7 +3,8 @@
 // (attrs.labor, which the Fields card used to print as JSON).
 
 import { useMemo, useState } from "react";
-import { agentName, explainCode, Section, workerName } from "../../../ui/human";
+import { agentName, explainCode, workerName } from "../../../ui/human";
+import { Section } from "../parts";
 import { useSerialJourney, type JWorker } from "./journey";
 import { clock, dayKey, moment, secs, stepText, utcTip } from "./words";
 import "./serial.css";
@@ -75,18 +76,22 @@ export function PeopleTable({ workers }: { workers: readonly Worker[] }) {
   const days = new Set(sorted.flatMap((w) => [w.first, w.last]).filter(Boolean).map((d) => dayKey(d as string)));
   const sameDay = days.size <= 1;
   const total = sorted.reduce((n, w) => n + (w.seconds ?? 0), 0);
+  // Columns only when they say something: the kind when not everyone is a person, time when any was logged.
+  const kinds = new Set(sorted.map((w) => w.kind).filter(Boolean));
+  const showKind = kinds.size > 1 || (kinds.size === 1 && !kinds.has("Person"));
+  const timed = sorted.some((w) => w.seconds !== null && w.seconds >= 1);
   return (
     <div className="es-table-wrap">
       <table className="es-table es-stack">
-        <thead><tr><th>Who</th><th>Where</th><th className="num">Time on task</th><th className="num">When</th></tr></thead>
+        <thead><tr><th>Who</th><th>Where</th>{timed && <th className="num">Time on task</th>}<th className="num">When</th></tr></thead>
         <tbody>
           {shown.map((w) => (
             <tr key={w.name}>
-              <td>{w.name}{w.kind && <span className="es-sub">{w.kind}</span>}</td>
+              <td>{w.name}{showKind && w.kind && <span className="es-sub">{w.kind}</span>}</td>
               <td data-label="Where" title={w.did.length > MAX_DID ? w.did.join(", ") : undefined}>
                 {w.did.slice(0, MAX_DID).join(", ")}{w.did.length > MAX_DID && <span className="es-muted"> and {w.did.length - MAX_DID} more</span>}
               </td>
-              <td className="num" data-label={w.seconds !== null && w.seconds >= 1 ? "Time on task" : undefined}>{w.seconds !== null && w.seconds >= 1 ? secs(w.seconds) : ""}</td>
+              {timed && <td className="num" data-label={w.seconds !== null && w.seconds >= 1 ? "Time on task" : undefined}>{w.seconds !== null && w.seconds >= 1 ? secs(w.seconds) : ""}</td>}
               <td className="num" data-label="When" title={[w.first && utcTip(w.first), w.last && utcTip(w.last)].filter(Boolean).join(" → ")}>{span(w, sameDay)}</td>
             </tr>
           ))}
@@ -111,7 +116,7 @@ export function PeopleAndTime({ serialId, labor, enabled = true }: { serialId: s
   }, [j.data, labor]);
   if (!workers.length) return null;
   return (
-    <Section title="People & time" count={workers.length} className="ent-section es-sec">
+    <Section title="People & time" id="people" count={workers.length} className="es-sec">
       <PeopleTable workers={workers} />
     </Section>
   );

@@ -41,11 +41,14 @@ export function groupDocs<T extends DocListRow>(docs: readonly T[]): { group: Do
 
 function DocLine({ d, group, about }: { d: DocListRow; group: DocGroup; about: string }) {
   const nav = useEntityNav();
-  const who = describeActor(actorOf(d.person_id, d.agent_id)).primary;
-  const meta = [d.created_at ? shortDay(d.created_at) : "", who && who !== "System" ? who : ""].filter(Boolean).join(" · ");
+  const actor = actorOf(d.person_id, d.agent_id);
+  const who = describeActor(actor).primary;
+  // A person who added it shows; a simulation or the system is the hover's (the page's Sim badge says it once).
+  const shown = actor && actor.kind !== "sim" && actor.kind !== "system" && who && who !== "System" ? who : "";
+  const meta = [d.created_at ? shortDay(d.created_at) : "", shown].filter(Boolean).join(" · ");
   return (
     <li>
-      <button type="button" className="rec-doc" onClick={() => nav.open("document", d.id)}>
+      <button type="button" className="rec-doc" onClick={() => nav.open("document", d.id)} title={who && !shown ? `Added by ${who}` : undefined}>
         <FileText aria-hidden />
         <span className="rec-doc-t">{rowTitle(d, group, about)}</span>
         {meta && <span className="rec-doc-m">{meta}</span>}

@@ -30,10 +30,10 @@ describe("desktop-only pages on the web", () => {
     expect(tab.title).toBe("Orb");
     expect(() => ops.apply(catalog, s, "tab_open", { page: { kind: "does.not.exist" }, space: s.activeSpace })).toThrow(/unknown page kind/);
     const call = vi.fn(async () => null);
-    render(<Stage session={s} actions={{ call, palette: vi.fn(), newEasel: vi.fn(), openWeb: vi.fn(), settings: vi.fn() }} />);
+    render(<Stage session={s} actions={{ call, palette: vi.fn(), settings: vi.fn() }} />);
     expect(screen.getByRole("heading", { name: "Orb opens in the Omega Star desktop app" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open in the desktop app" }).getAttribute("href")).toMatch(/^omegastar:\/\/page\/orb\.studio/);
-    expect(screen.getByRole("button", { name: "Close tab" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Close page" })).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/unknown page kind|orb\.studio/);
   });
 });

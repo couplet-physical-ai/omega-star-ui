@@ -1,29 +1,19 @@
-.page.mfg {
+/* mfg.sheet: FlowPage (ui/flow) for every view. My sheets fills the page: header, the switcher row with the
+   sheet tools, then the grid and its tabs take the rest (the grid scrolls, the page doesn't). */
+.page.mfg { container: mfg / inline-size; }
+.page.mfg.mfg-book { overflow: hidden; }
+.page.mfg.mfg-book > .f-page-inner { height: 100%; min-height: 0; padding-bottom: var(--s-3); }
+.mfg-sheet {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--panel);
-  container: mfg / inline-size;
 }
-
-/* Header: "Manufacturing", the view switcher, where the data comes from. */
-.mfg-head {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-  padding: var(--s-2) var(--s-3);
-  border-bottom: var(--hair) solid var(--line);
-  background: var(--panel);
-}
-.mfg-head .spacer { flex: 1; }
-/* Every page's h1 at the one page-title size (R5 F24): never smaller than the table under it. */
-.mfg-h1 { margin: 0; font-size: var(--fs-page-title); font-weight: 650; letter-spacing: var(--tracking-tight); line-height: 1.2; color: var(--ink); }
-.mfg-switch { flex: none; }
-/* Takes the room that's left (never wraps the header): right-aligned, cut with an ellipsis. */
-.mfg-head-note { flex: 1 1 0; text-align: right; font-size: var(--fs-sm); color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mfg-livepill { flex: none; }
+.mfg-body-wait { flex: 1; }
 
 /* Notes: success fades (role=status); errors stay until dismissed (role=alert). */
 .mfg-note {
@@ -31,7 +21,6 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  margin: var(--s-2) var(--s-3) 0;
   padding: 4px 4px 4px 12px;
   border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, var(--ok) 30%, var(--line));
@@ -43,18 +32,16 @@
 .mfg-note-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .mfg-note .btn.icon { width: 24px; height: 24px; }
 .mfg-note .btn.icon svg { width: 13px; height: 13px; }
-.mfg-banner { flex: none; margin: var(--s-2) var(--s-3) 0; }
-.mfg-load-err { padding: var(--s-4); max-width: 640px; }
-.mfg-body-wait { flex: 1; }
 
-/* My sheets: the workbook toolbar */
-.mfg .toolbar.mfg-bar { flex: none; flex-wrap: nowrap; }
-.mfg-title { font-weight: 600; font-size: var(--fs); max-width: 320px; min-width: 0; flex-shrink: 1; }
+/* My sheets: the sheet tools, right of the switcher */
+.mfg-bar { flex-wrap: nowrap; gap: 4px; }
+.mfg-bar > .btn, .mfg-bar > select { flex-shrink: 0; }
+.mfg-bar .btn.icon { width: 28px; height: 28px; }
+.mfg-title { font-weight: 600; font-size: var(--fs); max-width: 260px; min-width: 0; flex-shrink: 1; height: 28px; }
 .mfg-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mfg .toolbar > .btn, .mfg .toolbar > select { flex-shrink: 0; }
-.mfg-bookname { width: 260px; font-weight: 600; }
+.mfg-bookname { width: 220px; height: 28px; font-weight: 600; }
 .mfg-sep { width: 1px; height: 18px; background: var(--line); margin: 0 var(--s-1); flex: none; }
-.mfg-fmt { width: 170px; padding-right: 4px; }
+.mfg-fmt { width: 160px; height: 28px; padding-right: 4px; }
 .btn.mfg-on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--ink); }
 
 /* Import: add the file's sheets (default) or replace the workbook */
@@ -74,9 +61,7 @@
 .mfg-narrow-note { display: none; }
 @container mfg (max-width: 600px) {
   .mfg-narrow-note { display: block; flex: none; margin: 0; padding: var(--s-2) var(--s-3); font-size: var(--fs-sm); color: var(--ink-2); background: var(--panel-2); border-bottom: var(--hair) solid var(--line); }
-  .mfg-head-note { display: none; }
-  /* Phones: the toolbar wraps so Import and Export stay reachable. */
-  .mfg .toolbar.mfg-bar { flex-wrap: wrap; row-gap: var(--s-1); height: auto; padding-block: var(--s-1); }
+  .mfg-bar { flex-wrap: wrap; row-gap: var(--s-1); }
   .mfg-fmt { width: 140px; }
 }
 
@@ -149,4 +134,3 @@
 
 .mfg-status { display: flex; gap: var(--s-4); color: var(--ink-2); font-size: var(--fs-sm); padding-right: var(--s-1); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; overflow: hidden; }
 .mfg-err { color: var(--bad); }
-.page.mfg > .os-gate, .page.mfg > .os-gate-card, .page.mfg > .os-skeleton { flex: 1; min-height: 0; }

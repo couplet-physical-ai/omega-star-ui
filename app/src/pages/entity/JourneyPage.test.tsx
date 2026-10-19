@@ -49,6 +49,7 @@ beforeEach(() => {
   answers = {};
   asked = [];
   forgetServer();
+  localStorage.clear();
 });
 afterEach(() => {
   cleanup();
@@ -57,7 +58,7 @@ afterEach(() => {
 });
 
 describe("mfg.journey — one unit", () => {
-  it("leads with a human title, one sentence, key facts and the next step; the picker folds to Change unit", async () => {
+  it("leads with the record's header, the six-step life and one Now line; the picker folds to Change unit", async () => {
     boot();
     answers["/serials/P3-SIM-0001/journey"] = fixture;
     const p = props({ serial: "P3-SIM-0001" });
@@ -65,17 +66,24 @@ describe("mfg.journey — one unit", () => {
     const h1 = await screen.findByRole("heading", { level: 1 });
     expect(h1.textContent).toBe("P3 #0001");
     await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("P3 #0001 · journey"));
-    screen.getByText("Simulated");
-    expect(screen.getAllByText("P3-SIM-0001").length).toBeGreaterThan(0);
-    screen.getByText("On the way, since Sep 1, 2026.");
+    // One header line: title, Sim, status, two actions; no eyebrow, code, lede or Copy link.
+    const head = h1.closest("header")!;
+    within(head).getByText("Sim");
+    expect(head.querySelector('[data-present="status"]')?.textContent).toBe("In transit");
+    expect(head.textContent).not.toContain("P3-SIM-0001");
+    expect(screen.queryByText("P3 journey")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Copy link/ })).toBeNull();
+    expect(document.querySelector('[data-present="now"]')?.textContent).toMatch(/^NowOn the way · Outbound flatbed/);
     screen.getByRole("button", { name: /Change unit/ });
     expect(screen.queryByRole("heading", { name: "P3 units" })).toBeNull();
-    const rail = screen.getByRole("list", { name: "Journey stages" });
-    const stages = within(rail).getAllByRole("listitem");
-    expect(stages.map((s) => s.className.split(" ")[1])).toEqual(["done", "done", "done", "done", "done", "current", "pending", "pending", "pending"]);
-    expect(stages[5].getAttribute("aria-current")).toBe("step");
-    within(stages[4]).getByText("Outbound flatbed");
-    expect(within(stages[7]).queryByText(/\d/)).toBeNull();
+    const life = screen.getByRole("list", { name: "Life of P3 #0001" });
+    const steps = within(life).getAllByRole("listitem");
+    expect(steps.map((s) => /is-(\w+)/.exec(s.className)?.[1])).toEqual(["done", "done", "current", "upcoming", "upcoming", "upcoming"]);
+    expect(steps[2].getAttribute("aria-current")).toBe("step");
+    within(steps[1]).getByText("Sep 1");
+    // The step it is in now is open; the others wait closed.
+    expect(screen.getByRole("button", { name: /^Ship/ }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Build/ }).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("says where it is on the road once, with the bill of lading as a chip and the live track", async () => {
@@ -158,29 +166,39 @@ describe("mfg.journey — one unit", () => {
     const p = props({ serial: "P3-SIM-0007" });
     render(<JourneyPage {...p} />);
     await screen.findByRole("heading", { level: 1 });
-    const rail = screen.getByRole("list", { name: "Journey stages" });
-    expect(within(rail).getAllByRole("listitem").map((s) => s.className.split(" ")[1])).toEqual([...Array(8).fill("done"), "current"]);
+    const life = within(screen.getByRole("list", { name: "Life of P3 #0007" })).getAllByRole("listitem");
+    expect(life.map((s) => /is-(\w+)/.exec(s.className)?.[1])).toEqual(["done", "done", "done", "done", "done", "current"]);
+    // Sections are closed until opened; the header badge says what is inside.
+    expect(screen.queryByRole("list", { name: "Parts, as built" })).toBeNull();
+    const partsBtn = screen.getByRole("button", { name: /^Parts/ });
+    within(partsBtn).getByText("11 of 11 fitted");
+    fireEvent.click(partsBtn);
     // Parts: one tree, plain names, lots as short chips; no BOM table up front.
     const tree = within(screen.getByRole("list", { name: "Parts, as built" }));
     expect(tree.getAllByRole("button", { name: /^Lot / }).length).toBe(6);
-    expect(screen.getByText("11 of 11 fitted", { selector: ".jr-sum" })).toBeTruthy();
     expect(tree.queryByText(/E280-6894/)).toBeNull();
-    // How it was built: the P3 open, sub-units folded; a lens panel says when it was fitted.
-    const build = within(document.getElementById("jr-build")!);
-    build.getByText("The P3");
-    build.getByText("Black box");
+    // Build: the P3 open, sub-units folded; a lens panel says when it was fitted.
+    fireEvent.click(screen.getByRole("button", { name: /^Build/ }));
+    const build = within(document.getElementById("ent-build")!);
+    build.getByText("The P3", { selector: ".jr-unit-name" });
+    build.getByText("Black box", { selector: ".jr-unit-name" });
     expect(build.getAllByText(/^Fitted to the P3 on Sep 1/).length).toBeGreaterThan(0);
-    // People and measurements in words.
+    // People and measurements in words, inside Build.
     within(document.getElementById("jr-people")!).getByText("Technician A", { selector: ".jr-person-name" });
     expect(screen.queryByText("station_cycle_time")).toBeNull();
-    // The site: name, slot in words, commissioning summary, EMS.
-    const site = within(document.getElementById("jr-site")!);
-    site.getByText(/checks passed/);
-    site.getByText("Linked to the site EMS");
-    expect(site.getByText("Slot").nextElementSibling?.textContent).toMatch(/^Block 0, row 0, spot 7/);
+    // Install: site, slot in words; Commission and Operate say their verdict in the header.
+    fireEvent.click(screen.getByRole("button", { name: /^Install/ }));
+    const site = within(document.getElementById("ent-install")!);
+    // One place line: the site and the slot in words; the codes, the position and the scans on its hover.
+    const place = document.querySelector("#ent-install .jr-place")!;
+    expect(place.textContent).toMatch(/ · Block 0, row 0, spot 7/);
+    expect(site.queryByText("Slot")).toBeNull();
+    within(screen.getByRole("button", { name: /^Commission/ })).getByText(/^\d+ of \d+ passed$/);
+    within(screen.getByRole("button", { name: /^Operate/ })).getByText("Linked");
     // Timeline: sentences by day, milestones first, raw titles behind Details.
+    fireEvent.click(screen.getByRole("button", { name: /^Timeline/ }));
     const tl = within(document.getElementById("jr-timeline")!);
-    tl.getByText(/^Times in (?!UTC · simulated)/); // this run was recorded as it ran: its times are real
+    tl.getByRole("button", { name: /^Times in (?!UTC · simulated)/ }); // this run was recorded as it ran: its times are real
     const said = [...document.querySelectorAll("#jr-timeline .jr-ev-text")].map((e) => e.textContent ?? "");
     expect(said.length).toBeGreaterThan(5);
     expect(said.filter((t) => /→|_/.test(t))).toEqual([]);
@@ -212,18 +230,24 @@ describe("mfg.journey — one unit", () => {
     const j = { ...fixture, journey_status: "tested", in_transit: null, units: [...fixture.units.filter((u) => u.role !== "lens_panel"), lens], bom, timeline: [] };
     answers["/serials/P3-SIM-0001/journey"] = j;
     render(<JourneyPage {...props({ serial: "P3-SIM-0001" })} />);
-    await screen.findByText("0 of 2 fitted", { selector: ".jr-sum" });
+    const partsBtn = await screen.findByRole("button", { name: /^Parts/ });
+    within(partsBtn).getByText("2 missing");
+    fireEvent.click(partsBtn);
     let tree = within(screen.getByRole("list", { name: "Parts, as built" }));
     tree.getByText("Lens panel 1");
     tree.getByText("Missing · 1 of 3");
     tree.getByText("Missing");
-    screen.getByText("2 parts missing from the BOM — check before it ships.");
+    const now = document.querySelector('[data-present="now"]')!;
+    within(now as HTMLElement).getByText("2 missing");
+    expect(now.textContent).toContain("Built and tested · waiting to ship");
+    expect(screen.getByRole("button", { name: "Open serial record" }).getAttribute("title")).toBe("2 parts missing from the BOM — check before it ships.");
     // While it's being built, an empty line is still to come.
     cleanup();
     clearQueries();
     answers["/serials/P3-SIM-0001/journey"] = { ...j, journey_status: "in_build" };
     render(<JourneyPage {...props({ serial: "P3-SIM-0001" })} />);
-    await screen.findByText("Being built — 2 parts still to fit.");
+    await screen.findByText("Being built · 0 of 2 parts fitted");
+    fireEvent.click(screen.getByRole("button", { name: /^Parts/ }));
     tree = within(screen.getByRole("list", { name: "Parts, as built" }));
     tree.getByText("Not fitted yet · 1 of 3");
     expect(tree.queryByText(/^Missing/)).toBeNull();
@@ -241,8 +265,14 @@ describe("mfg.journey — the P3 list", () => {
     render(<JourneyPage {...p} />);
     await screen.findByRole("heading", { level: 1, name: "P3 units" });
     await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("P3 units"));
-    await screen.findByText("Middle East 01 site · Block 0, row 0, spot 0");
-    screen.getByText("Factory");
+    // Grouped by life stage: units being built open, the rest folded with their true count.
+    const list = within(await screen.findByRole("region", { name: "P3 units" }));
+    list.getByText("Factory");
+    const installed = list.getByRole("button", { name: /^Installed/ });
+    expect(installed.getAttribute("aria-expanded")).toBe("false");
+    expect(installed.textContent).toContain("22");
+    fireEvent.click(installed);
+    list.getByText("Middle East 01 site · Block 0, row 0, spot 0");
     const chips = within(screen.getByRole("group", { name: "Stage" }));
     expect(chips.getByRole("button", { name: /^All/ }).textContent).toContain("123");
     expect(chips.getByRole("button", { name: /^Installed/ }).textContent).toContain("22");
@@ -250,7 +280,7 @@ describe("mfg.journey — the P3 list", () => {
     screen.getByText("Showing 2 of 123");
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     await waitFor(() => expect(asked.some((a) => a.path === "/journeys" && a.q?.cursor === "c1")).toBe(true));
-    fireEvent.click(screen.getAllByRole("button", { name: "P3 #0098" })[0]);
+    fireEvent.click(list.getAllByRole("button", { name: /^P3 #0098/ })[0]);
     expect(p.setParams).toHaveBeenCalledWith({ serial: "X04R1-P3-SIM-0098", ...VIEW });
     fireEvent.click(chips.getByRole("button", { name: /^Installed/ }));
     expect(p.setParams).toHaveBeenCalledWith({ stage: "installed" });
@@ -267,18 +297,21 @@ describe("mfg.journey — the P3 list", () => {
     expect(screen.queryByText("X04R1-P3-SIM-0001-BB")).toBeNull();
     const chips = within(screen.getByRole("group", { name: "Stage" }));
     expect(chips.getByRole("button", { name: /^In transit/ }).textContent).toContain("1");
-    screen.getByText("On the road");
+    const list = within(screen.getByRole("region", { name: "P3 units" }));
+    const road = list.getAllByRole("button", { name: /^In transit|^Shipped/ })[0];
+    if (road.getAttribute("aria-expanded") === "false") fireEvent.click(road);
+    list.getByText("On the road");
   });
 
   it("an empty list, an empty stage and a failed read each say so", async () => {
     boot();
     answers["/journeys"] = { items: [], next_cursor: null, total: 0, counts: [] };
     render(<JourneyPage {...props()} />);
-    await screen.findByText("No P3 units yet.");
+    await screen.findByText("No P3 units yet");
     cleanup();
     clearQueries();
     render(<JourneyPage {...props({ stage: "operating" })} />);
-    await screen.findByText("No units at this stage.");
+    await screen.findByText("No units at this stage");
     cleanup();
     clearQueries();
     answers["/journeys"] = new OsError("upstream", 502, "bad_gateway");

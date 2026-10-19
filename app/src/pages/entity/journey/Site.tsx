@@ -1,10 +1,10 @@
-// Shipping (one vertical stepper: shipped → checked in at the gate → staged → installed, with the truck's
-// live position while it is on the road) and At the site (site, slot, commissioning, site EMS, cables,
-// scans). Raw ids and endpoints wait in the page's More details.
+// The Ship, Install, Commission and Operate steps' bodies: the road (legs, the truck's live position), the
+// site (one place line; slot codes, position and scans on its hover; cables), the checklist and the site EMS link.
+// Raw ids go to Details.
 
 import { Check, MapPin, Truck, X } from "lucide-react";
 import { useQuery, type Page } from "../../../omega/data";
-import { accuracy, Empty, explainCode, looksLikeCode, MoreDetails, noteText, Section, Status, statusWord, Who } from "../../../ui/human";
+import { accuracy, explainCode, looksLikeCode, MoreDetails, noteText, Status, statusWord, Who } from "../../../ui/human";
 import { useEntityNav } from "../parts";
 import { allMoves, checksOf, commissioning, ems, vehicleName, where, type Provenance } from "./model";
 import { CodeChip, RecordLink } from "./links";
@@ -48,14 +48,15 @@ export function legs(j: Journey): Leg[] {
   return out.sort((a, b) => ms(a.at) - ms(b.at));
 }
 
-export function ShippingSection({ j }: { j: Journey }) {
-  const steps = legs(j);
+/** The road: the truck's live position while it is on it, then each leg once; null when nothing shipped. */
+export function ShippingBody({ j }: { j: Journey }) {
+  const steps = legs(j).filter((l) => !l.key.startsWith("i:") && !l.key.endsWith(":site_install"));
   if (!hasShipping(j)) return null;
   // One actor for every leg (a simulation, one crew) is said once under the list.
   const bys = [...new Set(steps.map((l) => l.by ?? ""))];
   const oneBy = bys.length === 1 && bys[0] ? bys[0] : null;
   return (
-    <Section id="jr-shipping" title="Shipping">
+    <>
       {j.in_transit && <OnTheRoad j={j} />}
       {steps.length > 0 && (
         <ol className="jr-legs">
@@ -74,7 +75,7 @@ export function ShippingSection({ j }: { j: Journey }) {
         </ol>
       )}
       {oneBy && <p className="jr-foot jr-by">All by <Who actor={actorOf(oneBy)} /></p>}
-    </Section>
+    </>
   );
 }
 
@@ -120,64 +121,53 @@ export function hasSite(j: Journey): boolean {
 /** A road to tell: in transit, or a leg other than the install (which "At the site" already says). */
 export const hasShipping = (j: Journey) => !!j.in_transit || legs(j).some((l) => !l.key.startsWith("i:") && !l.key.endsWith(":site_install"));
 
-export function SiteSection({ j, p }: { j: Journey; p: Provenance }) {
+/** Where it went in: the site, slot and position, its cables and the scans there; null when nothing is known. */
+export function InstallBody({ j, p }: { j: Journey; p: Provenance }) {
   const d = j.deployment;
   const sightings = sightingsOf(j);
   if (!hasSite(j)) return null;
+  void p;
   return (
-    <Section id="jr-site" title="At the site">
-      <SiteFacts j={j} />
-      <CommissioningBlock j={j} simClock={p.simClock} />
-      <EmsBlock j={j} />
+    <>
+      <SiteFacts j={j} scans={sightings} />
       {d && d.cables.length > 0 && <Cables j={j} />}
-      {sightings.length > 0 && <Scans scans={sightings} sim={p.sim} />}
-    </Section>
+    </>
   );
 }
 
-function SiteFacts({ j }: { j: Journey }) {
-  const nav = useEntityNav();
+/** Scans at the site (check-ins are shipping legs), for the Install step's badge. */
+export const scanCount = (j: Journey) => sightingsOf(j).length;
+
+/**
+ * Where it went in, one line: "P3 QR commissioning bench · Slot 6", the site opening its record. The slot's
+ * codes, the coordinates and the scans there are the hover (DESIGN §1.4: codes and raw values on hover).
+ */
+function SiteFacts({ j, scans }: { j: Journey; scans: readonly DeployScan[] }) {
   const d = j.deployment;
   const w = where(j);
   const site = d?.site;
   const pos = d?.position ?? (site?.lat != null && site?.lon != null ? ([site.lat, site.lon] as [number, number]) : null);
   const leaf = d?.slot_path.at(-1);
+  if (!site && !w.site && !leaf) return null;
+  const tip = [
+    d?.slot_path.length ? d.slot_path.map((s) => s.code).join(" › ") : "",
+    pos ? `At ${pos[0].toFixed(4)}, ${pos[1].toFixed(4)}` : "",
+    ...groupScans(scans).map(scanLine),
+  ].filter(Boolean).join("\n");
   return (
-    <dl className="jr-kv">
-      {w.kind === "yard" && (
-        <div className="wide"><dt>Now</dt><dd>At {w.text} — not installed in a slot yet.</dd></div>
-      )}
-      {(site || w.site) && (
-        <div>
-          <dt>Site</dt>
-          <dd>
-            <RecordLink type="site" id={site?.id ?? w.site?.id} title={site?.code ?? w.site?.code}>{siteWords(site?.code ?? w.site?.code, site?.name ?? w.site?.name)}</RecordLink>
-            {site?.status && <Status entity="site" value={site.status} label={site.status === "planned" && w.kind === "site" ? "Planned · units already installed" : undefined} />}
-          </dd>
-        </div>
-      )}
-      {leaf && (
-        <div>
-          <dt>Slot</dt>
-          <dd title={d!.slot_path.map((s) => s.code).join(" › ")}>{slotWords(leaf.code) || leaf.name}</dd>
-        </div>
-      )}
-      {pos && (
-        <div>
-          <dt>Location</dt>
-          <dd>
-            <span className="num">{pos[0].toFixed(4)}, {pos[1].toFixed(4)}</span>{" "}
-            <button type="button" className="jr-link" onClick={() => nav.openUrl(`https://www.openstreetmap.org/?mlat=${pos[0]}&mlon=${pos[1]}#map=17/${pos[0]}/${pos[1]}`, "Map")}>
-              <MapPin size={12} aria-hidden /> Map
-            </button>
-          </dd>
-        </div>
-      )}
-    </dl>
+    <p className="jr-place" title={tip || undefined}>
+      <MapPin size={13} aria-hidden className="jr-line-icon" />
+      {(site || w.site) && <RecordLink type="site" id={site?.id ?? w.site?.id} title={site?.code ?? w.site?.code}>{siteWords(site?.code ?? w.site?.code, site?.name ?? w.site?.name)}</RecordLink>}
+      {leaf && <span>{site || w.site ? " · " : ""}{slotWords(leaf.code) || leaf.name}</span>}
+    </p>
   );
 }
 
-function CommissioningBlock({ j, simClock }: { j: Journey; simClock: boolean }) {
+/** "QR label scanned 2 times at 30.2672, −97.7431 (±8 m) · Oct 16" for the place line's hover. */
+const scanLine = (g: ScanGroup) =>
+  `${scanWord(g.kind)}${g.n > 1 ? ` ${g.n} times` : ""}${g.where ? ` at ${g.where}` : ""}${g.acc ? ` (${accuracy(g.acc)})` : ""} · ${shortDay(g.first)}`;
+
+export function CommissioningBlock({ j, simClock }: { j: Journey; simClock: boolean }) {
   const c = commissioning(j);
   if (!c) return null;
   const at = c.latest.completed_at ?? c.latest.created_at;
@@ -186,26 +176,20 @@ function CommissioningBlock({ j, simClock }: { j: Journey; simClock: boolean }) 
   const earlier = (j.deployment?.commissionings ?? []).filter((x) => x !== c.latest).sort((a, b) => ms(b.completed_at ?? b.created_at) - ms(a.completed_at ?? a.created_at));
   return (
     <div className="jr-block">
-      <h3 className="jr-block-h">
-        Commissioning <Status entity="commissioning" value={c.latest.status} />
-        <span className="jr-sum">
-          {c.passed} of {c.checks.length} checks passed
-          {at && (simClock ? <span title={`Omega Star recorded this on ${fullTime(at)}; the simulation's own time for it isn't known`}> · recorded {shortDay(at)}</span> : ` · ${shortDay(at)}`)}
-        </span>
-      </h3>
-      {shared && <p className="jr-note">{shared}</p>}
-      <ul className="jr-checks">
+      {/* The note every check shares is the list's hover, not a sentence above it. */}
+      <ul className="jr-checks" title={[shared, at ? (simClock ? `Omega Star recorded this on ${fullTime(at)}` : fullTime(at)) : ""].filter(Boolean).join("\n") || undefined}>
         {c.checks.map((k, i) => {
           const pass = k.status === "pass";
           // The serial page's words for the same notes: a name for the email, rounded coordinates, no controller ids.
           const said = k.note && k.note !== sharedRaw ? checkNote({ title: k.title ?? "", note: noteText(k.note).text || k.note, status: k.status ?? "" } as Parameters<typeof checkNote>[0]) : null;
           const note = said?.text ?? "";
           return (
-            <li key={`${k.code}${i}`} className={pass ? "ok" : k.status === "fail" ? "bad" : ""} title={said?.tip ? `${k.code} · ${said.tip}` : k.code}>
+            // One line: what was checked; its note and code on hover (a failed check keeps its note in sight).
+            <li key={`${k.code}${i}`} className={pass ? "ok" : k.status === "fail" ? "bad" : ""} title={[note, said?.tip, k.code].filter(Boolean).join("\n")}>
               <span className="jr-check-mark" aria-hidden>{pass ? <Check size={13} /> : k.status === "fail" ? <X size={13} /> : "·"}</span>
-              <span>{checkTitle(k.title, k.code)}</span>
+              <span className="jr-check-title">{checkTitle(k.title, k.code)}</span>
               <span className="h-sr">{statusWord("commissioning_checklist", k.status).label}</span>
-              {note && <span className="jr-check-note">{note}</span>}
+              {note && k.status === "fail" && <span className="jr-check-note">{note}</span>}
             </li>
           );
         })}
@@ -228,19 +212,16 @@ function CommissioningBlock({ j, simClock }: { j: Journey; simClock: boolean }) 
   );
 }
 
-function EmsBlock({ j }: { j: Journey }) {
-  const nav = useEntityNav();
+export function EmsBlock({ j }: { j: Journey }) {
   const e = ems(j);
   const prov = j.deployment?.provisionings.at(-1);
   if (!e) return null;
   return (
     <div className="jr-block jr-ems">
-      <h3 className="jr-block-h">Site EMS</h3>
       <p>
         {e.link ? <span className="jr-ok"><Check size={13} aria-hidden /> Linked to the site EMS</span> : <span>{e.label}</span>}
         {prov && (e.link ? prov.status !== "enrolled" : false) && <> · controller {statusWord("provisioning", prov.status).label.toLowerCase()}</>}
-        {prov?.nameplate_kw ? <> · {prov.nameplate_kw} kW</> : null}
-        {e.link && nav.openUnit && <> <button type="button" className="jr-link" onClick={() => nav.openUnit!(j.serial_no)}>Open live view</button></>}
+        {prov?.nameplate_kw ? <span title="The controller's nameplate rating"> · {prov.nameplate_kw} kW</span> : null}
       </p>
     </div>
   );
@@ -302,31 +283,9 @@ function groupScans(scans: readonly DeployScan[]): ScanGroup[] {
   return out;
 }
 
-function Scans({ scans, sim }: { scans: readonly DeployScan[]; sim: boolean }) {
-  const groups = groupScans(scans);
-  const label = explainCode(scans[0].payload)?.short;
-  return (
-    <div className="jr-block">
-      <h3 className="jr-block-h">Scans <span className="h-count">{scans.length}</span>{label && <span className="jr-sum">{label}</span>}</h3>
-      <ul className="jr-scans">
-        {groups.map((g) => (
-          <li key={g.key}>
-            <strong>{scanWord(g.kind)}{g.n > 1 ? ` ${g.n} times` : ""}</strong>
-            {g.where && <> at <span className={/^\d/.test(g.where) ? "num" : ""}>{g.where}</span></>}
-            {g.acc ? <span className="muted"> ({accuracy(g.acc)})</span> : null}
-            {" · "}
-            <time dateTime={g.first} title={fullTime(g.first)}>{shortDay(g.first)}</time>
-            {g.n > 1 && dayText(g.first) !== dayText(g.last) && <> – <time dateTime={g.last} title={fullTime(g.last)}>{shortDay(g.last)}</time></>}
-          </li>
-        ))}
-      </ul>
-      {sim && scans.length > 1 && groups.length === 1 && <p className="jr-foot">Scans from a simulation or a test device.</p>}
-    </div>
-  );
-}
-
 // ---------- the record's raw facts ----------
 
+/** The record's codes and ids (the Details section): serial number, QR, site code, EMS system, controller. */
 export function RawDetails({ j }: { j: Journey }) {
   const d = j.deployment;
   const prov = d?.provisionings.at(-1);
@@ -346,17 +305,14 @@ export function RawDetails({ j }: { j: Journey }) {
   ];
   const shown = rows.filter(([, v]) => v);
   return (
-    <MoreDetails label="More details" className="jr-raw">
-      <dl className="jr-dl">
-        {shown.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd className="mono">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </MoreDetails>
+    <dl className="jr-dl jr-raw">
+      {shown.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd className="mono">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-export const NoDeployment = () => <Empty compact title="Not shipped yet." />;

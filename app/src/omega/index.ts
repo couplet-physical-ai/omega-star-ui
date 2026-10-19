@@ -18,7 +18,7 @@ const fullCatalog: Catalog = {
   spaces: spacesJson.spaces as Catalog["spaces"],
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
-  pinnedSites: (spacesJson as { pinnedSites?: Catalog["pinnedSites"] }).pinnedSites ?? [],
+  global: (spacesJson as { global?: Catalog["global"] }).global ?? [],
   retiredPinnedSites: (spacesJson as { retiredPinnedSites?: string[] }).retiredPinnedSites ?? [],
 };
 /** What this build offers: the web build (omega/platform.ts) leaves out the EMS pages and Orb. */
@@ -199,6 +199,11 @@ export const omega = {
   call: backend.call,
   session: () => backend.call("session_get", {}),
   onSession: backend.listen,
+  /**
+   * Open a page the way the sidebar does (tab_open, omega/ops.ts): a nav page (Dashboard, Inventory,
+   * Work orders…) goes to its one tab where its nav lists it, with params showing exactly that view;
+   * a record (a lot, a canvas doc) opens a new tab in `space` (default: the active one).
+   */
   open: (page: PageRef, opts: Omit<OpArgs["tab_open"], "page"> = {}) => backend.call("tab_open", { page, ...opts }),
   tool: backend.tool,
   readFile: backend.readFile,

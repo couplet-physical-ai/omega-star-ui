@@ -112,7 +112,11 @@ describe("OrdersPage", () => {
     await screen.findByText("Local request");
     return p;
   }
-  const bodyRows = () => within(screen.getByLabelText("Requests")).queryAllByRole("row").slice(1);
+  /** The list's one-line rows (kit GroupedList), in order. */
+  const bodyRows = () => [...screen.getByRole("region", { name: "Requests" }).querySelectorAll<HTMLElement>(".f-row")];
+  const rowNamed = (name: string) => bodyRows().find((r) => r.querySelector(".f-row-title")?.textContent === name)!;
+  const strip = () => screen.getByRole("group", { name: "Order stages" });
+  const stage = (name: RegExp) => within(strip()).getByRole("button", { name });
   /** The page with its tab params kept in state, as the shell does. */
   async function mountHost(initial: Record<string, string> = {}, open = vi.fn()) {
     const spy = vi.fn();
@@ -136,25 +140,29 @@ describe("OrdersPage", () => {
     return spy;
   }
 
-  it("lists Omegastar's purchase orders live, with no sample or placeholder text", async () => {
+  it("lists Omegastar's purchase orders by vendor, one line each, with no sample or placeholder text", async () => {
     await mount();
     expect(bodyRows()).toHaveLength(3);
-    // The kit's one "Live" pill (R5 F20); the server address stays out of the page.
-    expect(screen.getByText("Live").closest(".lt-live.h-live")).toBeTruthy();
+    // DESIGN §5: no Live chip; the server address stays out of the page.
+    expect(document.querySelector(".lt-live")).toBeNull();
     expect(screen.queryByText(/sample|placeholder|not connected|127\.0\.0\.1/i)).toBeNull();
-    const strip = screen.getByRole("group", { name: "Pipeline" });
-    expect(within(strip).getAllByRole("button")).toHaveLength(6);
-    expect(within(strip.querySelector('[data-stage="ordered"]') as HTMLElement).getByText("2")).toBeTruthy();
-    // a stage whose orders have no totals says "—", never "$0"
-    expect(strip.querySelector('[data-stage="ordered"]')!.textContent).toContain("$250");
-    expect(bodyRows()[1].querySelector(".po-row-src")!.textContent).toBe("Ramp"); // the source as a word (R1 #36)
-    expect(within(bodyRows()[2]).getAllByText("—").length).toBeGreaterThan(0);
+    // The lifetime strip: five stages, rejected / cancelled fold into Closed.
+    expect(strip().querySelectorAll(".f-stage")).toHaveLength(5);
+    expect(stage(/^Ordered, 2 orders/)).toBeTruthy();
+    // Groups by vendor, with lines and the known total (never "$0" for unknown totals).
+    const heads = [...document.querySelectorAll(".f-group-head")].map((h) => h.querySelector(".f-group-label")!.textContent);
+    expect(heads).toEqual(["Vendor One", "Vendor Two", "No vendor yet"]);
+    expect(document.querySelectorAll(".f-group-head")[1].textContent).toContain("$250");
+    // The source and the PO number are on hover (R1 #36), not a second line.
+    expect(rowNamed("Imported order").title).toMatch(/from Ramp/);
+    expect(rowNamed("Local request").title).toMatch(/^PO-000003-K · Vendor One/);
     // an untitled import reads as what its first line is, never an id tail
     expect(bodyRows()[2].textContent).toContain("Derived line");
     expect(bodyRows()[2].textContent).not.toContain("-po-1");
     // tones from the glossary: Ordered is info, never the brand accent
-    expect(bodyRows()[1].querySelector(".pill")!.className).toContain("info");
+    expect(rowNamed("Imported order").querySelector(".f-badge")!.getAttribute("data-tone")).toBe("info");
     expect(document.querySelector(".pill.accent")).toBeNull();
+    expect(screen.getByRole("button", { name: /New request/ }).className).toContain("primary");
   });
 
   it("signed out: the sign-in card and no orders", async () => {
@@ -165,18 +173,18 @@ describe("OrdersPage", () => {
     expect(screen.queryByText("Local request")).toBeNull();
   });
 
-  it("empty: one line on where orders come from, a New request button, no pipeline of zeros", async () => {
+  it("empty: one line and a New request button (where orders come from is the header's tip), no pipeline of zeros", async () => {
     fake.mirrorValue = { seq: 2, entities: { people: [], vendors: [], purchase_orders: [], purchase_order_lines: [] } };
     const p = props();
     render(<OrdersPage {...p} />);
     await screen.findByText("No purchase orders yet");
-    expect(screen.getByText("Orders from Ramp and InvenTree appear here automatically.")).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Pipeline" })).toBeNull();
+    expect(screen.queryByText(/appear here automatically/)).toBeNull(); // the second sentence went to the tip
+    expect(screen.queryByRole("group", { name: "Order stages" })).toBeNull();
     // One New request, and no search or status filter that could only match nothing (R1 #37, R5 F40).
     const buttons = screen.getAllByRole("button", { name: /New request/ });
     expect(buttons).toHaveLength(1);
     expect(screen.queryByRole("searchbox", { name: "Search requests" })).toBeNull();
-    expect(screen.queryByLabelText("Status filter")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Group by" })).toBeNull();
     fireEvent.click(buttons[0]);
     expect(p.setParams).toHaveBeenCalledWith({ new: "1", selected: "" });
   });
@@ -189,30 +197,43 @@ describe("OrdersPage", () => {
     expect(screen.queryByRole("button", { name: /New request/ })).toBeNull();
   });
 
-  it("filters by status and search; both live in the tab params", async () => {
+  it("filters by stage and search; both live in the tab params; old status values land on Closed", async () => {
     const setParams = await mountHost();
-    fireEvent.click(screen.getByRole("group", { name: "Pipeline" }).querySelector('[data-stage="ordered"]') as HTMLElement);
+    fireEvent.click(stage(/^Ordered/));
     expect(bodyRows()).toHaveLength(2);
     expect(setParams).toHaveBeenLastCalledWith({ status: "ordered" });
-    fireEvent.change(screen.getByLabelText("Status filter"), { target: { value: "requested" } });
+    fireEvent.click(stage(/^Requested/));
     expect(bodyRows()).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText("Status filter"), { target: { value: "all" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(setParams).toHaveBeenLastCalledWith({ status: "" });
     fireEvent.change(screen.getByLabelText("Search requests"), { target: { value: "zzzz-nothing" } });
     expect(screen.getByText("No requests match")).toBeTruthy();
     expect(setParams).toHaveBeenLastCalledWith({ q: "zzzz-nothing" });
+    cleanup();
+    await mountHost({ status: "ended", selected: "po-3" });
+    expect(stage(/^Closed/).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("a selection the filter hides says so and offers to show it", async () => {
+  it("groups by status on request (kept in the tab)", async () => {
+    const setParams = await mountHost();
+    fireEvent.click(screen.getByRole("button", { name: "By status" }));
+    expect(setParams).toHaveBeenLastCalledWith({ group: "status" });
+    const heads = [...document.querySelectorAll(".f-group-head .f-group-label")].map((h) => h.textContent);
+    expect(heads).toEqual(["Requested", "Ordered"]);
+    expect(rowNamed("Local request").querySelector(".f-badge")).toBeNull(); // its group says it
+  });
+
+  it("a selection the stage hides says so and offers to show it", async () => {
     await mountHost({ selected: "po-3", status: "ordered" });
     expect(bodyRows()).toHaveLength(2);
-    expect(screen.getByText(/is hidden by the status filter/)).toBeTruthy();
+    expect(screen.getByText(/is hidden by the stage/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show anyway" }));
     expect(bodyRows()).toHaveLength(3);
   });
 
   it("detail: actions up top, inferred status steps, receipt, and an imported order is read-only", async () => {
     const setParams = await mountHost();
-    fireEvent.click(within(bodyRows()[0]).getByRole("button", { name: "Local request" }));
+    fireEvent.click(rowNamed("Local request"));
     const panel = screen.getByRole("complementary", { name: "Request detail" });
     expect(within(panel).getByTestId("po-total").textContent).toBe("$40.00");
     await waitFor(() => expect(fake.calls.some((c) => c.path === "/purchase-orders/po-3/history")).toBe(true));
@@ -224,7 +245,7 @@ describe("OrdersPage", () => {
     // the part links to its page
     expect(within(panel).getByRole("button", { name: "P3-LENS-01" })).toBeTruthy();
 
-    fireEvent.click(within(bodyRows()[1]).getByRole("button", { name: "Imported order" }));
+    fireEvent.click(rowNamed("Imported order"));
     const imported = screen.getByRole("complementary", { name: "Request detail" });
     expect(within(imported).getByRole("link", { name: /Open in Ramp/ }).getAttribute("href")).toBe("https://app.ramp.test/po/rpo-2");
     expect(within(imported).queryByRole("button", { name: /Approve|Mark/ })).toBeNull();
@@ -240,12 +261,13 @@ describe("OrdersPage", () => {
     expect(screen.queryByRole("complementary", { name: "Request detail" })).toBeNull();
   });
 
-  it("a received quantity shows on the row, in the panel and per line", async () => {
+  it("a partly received order is flagged on the row and the strip; the panel and lines say how much", async () => {
     fake.mirrorValue = procurementMirror();
     const lines = fake.mirrorValue.entities.purchase_order_lines as { id: string; received_qty: number | null; qty: number | null }[];
     lines.find((l) => l.id === "l-2")!.received_qty = 3;
     await mountHost({ selected: "po-2" });
-    expect(bodyRows()[1].textContent).toContain("3 of 5 received");
+    expect(rowNamed("Imported order").textContent).toContain("Partly received");
+    expect(stage(/^Ordered, 2 orders, 1 partly received/)).toBeTruthy();
     const panel = screen.getByRole("complementary", { name: "Request detail" });
     expect(within(panel).getByLabelText("Received").textContent).toBe("3 of 5 received · 2 still to come");
     expect(panel.querySelector(".po-lcard")!.textContent).toMatch(/Ordered 5.*Received 3.*Open 2/);
@@ -342,7 +364,7 @@ describe("OrdersPage", () => {
           : null;
     await mountHost();
     expect(fake.calls.filter((c) => c.path === "/integrations/inventree/parts")).toEqual([]);
-    fireEvent.click(bodyRows()[0]);
+    fireEvent.click(rowNamed("Local request"));
     const panel = screen.getByRole("complementary", { name: "Request detail" });
     const line = await within(panel).findByLabelText("Warehouse stock for P3-LENS-01");
     await waitFor(() => expect(line.textContent).toContain("Warehouse stock: 12 on hand"));

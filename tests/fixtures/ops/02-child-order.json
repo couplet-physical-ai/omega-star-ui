@@ -1,35 +1,39 @@
 {
-  "description": "A child tab opens after its parent and the siblings already opened from it; pinned parents and other spaces append.",
+  "description": "A child tab opens after its parent and the siblings already opened from it (the Dashboard too: it is an ordinary tab now); a parent in another space appends. An old `pinned` arg is ignored.",
   "initial": "catalog",
   "steps": [
     {
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "cad.viewer"
-        }
-      }
-    },
-    {
-      "op": "tab_open",
-      "args": {
-        "page": {
-          "kind": "orb.studio"
-        }
-      }
-    },
-    {
-      "op": "tab_open",
-      "args": {
-        "page": {
-          "kind": "canvas"
+          "kind": "os.entity"
         },
-        "parent": "$0"
+        "new": true
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "mfg.journey"
+        },
+        "new": true
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "deploy.unit"
+        },
+        "parent": "$0",
+        "new": true
       },
       "expect": {
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$0",
               "$2",
               "$1"
@@ -48,14 +52,16 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
-        "parent": "$0"
+        "parent": "$0",
+        "new": true
       },
       "expect": {
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$0",
               "$2",
               "$3",
@@ -69,14 +75,16 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
-        "parent": "$2"
+        "parent": "$2",
+        "new": true
       },
       "expect": {
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$0",
               "$2",
               "$4",
@@ -91,14 +99,16 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
-        "parent": "$0"
+        "parent": "$0",
+        "new": true
       },
       "expect": {
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
               "$0",
               "$2",
               "$5",
@@ -114,45 +124,56 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
-        "parent": "@procurement.pinned.0"
+        "parent": "@procurement.tabs.0",
+        "new": true
       },
       "expect": {
         "spaces": {
           "procurement": {
             "tabs": [
+              "@procurement.tabs.0",
+              "$6",
+              "$0",
+              "$2",
+              "$5",
+              "$4",
+              "$3",
+              "$1"
+            ]
+          }
+        },
+        "tabsById": {
+          "$6": {
+            "parent": "@procurement.tabs.0"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "deploy.unit"
+        },
+        "parent": "$1",
+        "pinned": true,
+        "new": true
+      },
+      "expect": {
+        "spaces": {
+          "procurement": {
+            "pinned": [],
+            "tabs": [
+              "@procurement.tabs.0",
+              "$6",
               "$0",
               "$2",
               "$5",
               "$4",
               "$3",
               "$1",
-              "$6"
-            ]
-          }
-        },
-        "tabsById": {
-          "$6": {
-            "parent": "@procurement.pinned.0"
-          }
-        }
-      }
-    },
-    {
-      "op": "tab_open",
-      "args": {
-        "page": {
-          "kind": "canvas"
-        },
-        "parent": "$1",
-        "pinned": true
-      },
-      "expect": {
-        "spaces": {
-          "procurement": {
-            "pinned": [
-              "@procurement.pinned.0",
               "$7"
             ],
             "activeTab": "$7"
@@ -169,16 +190,18 @@
       "op": "tab_open",
       "args": {
         "page": {
-          "kind": "canvas"
+          "kind": "deploy.unit"
         },
         "parent": "$0",
-        "space": "manufacturing"
+        "space": "manufacturing",
+        "new": true
       },
       "expect": {
         "activeSpace": "manufacturing",
         "spaces": {
           "manufacturing": {
             "tabs": [
+              "@manufacturing.tabs.0",
               "$8"
             ]
           }

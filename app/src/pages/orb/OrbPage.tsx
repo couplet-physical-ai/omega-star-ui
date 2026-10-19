@@ -12,11 +12,12 @@ import {
   FileCode,
   FolderOpen,
   LoaderCircle,
+  MonitorDown,
+  MoreHorizontal,
   Orbit,
   PanelRightClose,
   PanelRightOpen,
   Play,
-  RotateCcw,
   Rocket,
   Save,
 } from "lucide-react";
@@ -24,7 +25,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { omega } from "../../omega";
 import { ConfirmDialog, MoreDetails } from "../../ui/human";
 import type { PageProps } from "../types";
-import { DesktopOnly } from "../../shell/DesktopOnly";
+import { Menu, type MenuEntry } from "../../shell/Menus";
+import { appLinkFor } from "../../shell/share/linkFor";
+import { openOutside } from "../../shell/external";
+import { Empty, FlowPage, InfoTip, PageHeader } from "../../ui/flow";
 import { baseName, dirName } from "../cad/formats";
 import { isToolMissing, parseEvents, parsePlanText, seamArgs, SEAMS, summarize, type Diagnostic, type Plan, type RunSummary } from "./events";
 import {
@@ -85,6 +89,9 @@ const CAD_EXT = /\.(glb|gltf|step|stp|stl|obj)$/i;
 const thisComputer = () =>
   omega.isDesktop && typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent) ? "this Mac" : "this computer";
 
+/** What Orb is, behind the header's (i): the page's explanation is never a paragraph. */
+const ORB_TIP = "An Orb project describes a site's 3D model in .orb files. Preview and Apply run Orb on this computer.";
+
 /** The compile / read stages: the files themselves are wrong. */
 const READ_STAGES = /^(compile|parse|load|check|plan)$/;
 
@@ -112,6 +119,8 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   const [confirming, setConfirming] = useState(false);
   const [folded, setFolded] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
 
   const files = project?.files ?? [];
   const name = project ? baseName(project.dir) : "";
@@ -326,45 +335,59 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
   const buf = buffers[active];
   const busy = running !== null;
 
-  if (!omega.isDesktop)
+  if (!omega.isDesktop) {
+    const href = appLinkFor({ page: tab.page }) ?? undefined;
     return (
-      <div className="page orb">
-        <div className="toolbar">
-          <Orbit className="orb-logo" aria-hidden />
-          <span className="title">Orb</span>
-        </div>
-        <DesktopOnly
-          title="Orb"
-          page={tab.page}
-          tabId={tab.id}
-          lede="Open Orb there to edit a project, preview what changes, and apply it to the twin."
-        />
-      </div>
+      <FlowPage width="full" className="orb-web">
+        <PageHeader title="Orb" icon={<Orbit />} tip={ORB_TIP} />
+        <Empty
+          icon={MonitorDown}
+          action={
+            <a className="btn" href={href}>
+              Open in the desktop app
+            </a>
+          }
+        >
+          Orb runs in the Omega Star desktop app.
+        </Empty>
+      </FlowPage>
     );
+  }
+
+  const moreItems: MenuEntry[] = [
+    { label: project ? "Open another project…" : "Open project…", run: () => void pickProject() },
+    ...(project
+      ? ([
+          { label: "Reload files from disk", run: () => void loadDisk(project.dir, project.files) },
+          "sep",
+          { label: "Export to", header: true },
+          ...[{ v: "", l: "Project default" }, ...SEAMS.map((v) => ({ v, l: seamLabel(v) }))].map(({ v, l }) => ({
+            label: l,
+            note: seam === v ? "✓" : undefined,
+            run: () => {
+              setSeam(v);
+              setParams({ seam: v });
+            },
+          })),
+        ] as MenuEntry[])
+      : []),
+  ];
+  const toggleMore = () => {
+    if (menuAt) return setMenuAt(null);
+    const r = moreRef.current?.getBoundingClientRect();
+    if (r) setMenuAt({ x: Math.max(8, r.right - 240), y: r.bottom + 4 });
+  };
 
   return (
     <div className="page orb">
-      <div className="toolbar">
+      {/* A quiet tool header: the project's name, Preview and Apply; opening, reloading and the export target sit behind ⋯. */}
+      <div className="toolbar orb-bar">
         <Orbit className="orb-logo" aria-hidden />
-        <span className="title">Orb</span>
-        {project && (
-          <span className="pill" title={project.dir}>
-            {name}
-          </span>
-        )}
-        <button className="btn ghost" onClick={pickProject} title="Pick the .orb files of a project folder">
-          <FolderOpen aria-hidden /> <span className="orb-wide">Open project…</span>
-        </button>
-        {project && (
-          <button
-            className="btn ghost icon"
-            onClick={() => loadDisk(project.dir, project.files)}
-            aria-label="Reload files from disk"
-            title="Reload files from disk"
-          >
-            <RotateCcw aria-hidden />
-          </button>
-        )}
+        <h1 className="orb-title" title={project?.dir}>
+          {project ? name : "Orb"}
+        </h1>
+        <InfoTip label="About Orb">{ORB_TIP}</InfoTip>
+        {project && seam && <span className="pill orb-seam-pill" title="Where Apply writes the exports">{seamLabel(seam)}</span>}
         <span className="spacer" />
         {notice && (
           <span className={"pill " + (notice.bad ? "bad" : "ok")} role="status">
@@ -373,25 +396,18 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
         )}
         {project && (
           <>
-            <label className="orb-export">
-              <span className="orb-wide muted">Export to:</span>
-              <select
-                className="field orb-seam"
-                value={seam}
-                aria-label="Export to"
-                onChange={(e) => {
-                  setSeam(e.target.value);
-                  setParams({ seam: e.target.value });
-                }}
-              >
-                <option value="">Project default</option>
-                {SEAMS.map((s) => (
-                  <option key={s} value={s}>
-                    {seamLabel(s)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <button
+              ref={moreRef}
+              className="btn ghost icon"
+              aria-label="More for this project"
+              title="Open, reload, export to"
+              aria-haspopup="menu"
+              aria-expanded={!!menuAt}
+              onClick={toggleMore}
+            >
+              <MoreHorizontal aria-hidden />
+            </button>
+            {menuAt && <Menu x={menuAt.x} y={menuAt.y} items={moreItems} onClose={() => setMenuAt(null)} label="Project options" />}
             <button className="btn" disabled={busy} onClick={() => void run("plan")} title="Preview what Apply will change">
               {running === "plan" ? <LoaderCircle className="spin" aria-hidden /> : <Play aria-hidden />} Preview
             </button>
@@ -407,13 +423,12 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
           <div className="orb-start">
             <Orbit className="orb-start-icon" aria-hidden />
             <h2>Open an Orb project</h2>
-            <p className="muted">Pick the .orb files in a project folder. Preview and Apply run Orb on {thisComputer()}.</p>
             <div className="orb-start-actions">
               <button className="btn primary" onClick={pickProject}>
                 <FolderOpen aria-hidden /> Open project…
               </button>
             </div>
-            {cli === "missing" && <InstallCard onGuide={() => open({ kind: "web", params: { url: INSTALL_GUIDE } })} />}
+            {cli === "missing" && <InstallCard onGuide={() => openOutside(INSTALL_GUIDE)} />}
           </div>
         </div>
       ) : (
@@ -494,7 +509,7 @@ export default function OrbPage({ tab, setParams, setTitle, open, visible }: Pag
 
               <div className="orb-pane">
                 {cli === "missing" && pane !== "world" ? (
-                  <InstallCard onGuide={() => open({ kind: "web", params: { url: INSTALL_GUIDE } })} />
+                  <InstallCard onGuide={() => openOutside(INSTALL_GUIDE)} />
                 ) : (
                   <>
                     {running && pane !== "world" && (

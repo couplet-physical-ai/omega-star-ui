@@ -13,6 +13,7 @@ import { nextFrame } from "./frame";
 import { useEffect, useRef } from "react";
 import { omega, isDesktop } from "..";
 import type { PageRef, Session, Tab } from "../types";
+import { navHome, navTabIds } from "../ops";
 import type { ToolCaller, ToolContext } from "../../pages/tools";
 
 export interface PageOpContext {
@@ -156,12 +157,19 @@ async function findTab(kinds: string | string[], tab?: string): Promise<Tab | nu
   return all[0] ?? null;
 }
 
-async function openPage(page: PageRef, opts: { space?: string; activate?: boolean; title?: string; pinned?: boolean } = {}): Promise<Tab> {
-  const before = new Set(Object.keys((await omega.session()).tabsById));
-  const s = await omega.call("tab_open", { page, space: opts.space, activate: opts.activate ?? true, title: opts.title, pinned: opts.pinned });
+async function openPage(page: PageRef, opts: { space?: string; activate?: boolean; title?: string } = {}): Promise<Tab> {
+  const prev = await omega.session();
+  const before = new Set(Object.keys(prev.tabsById));
+  const s = await omega.call("tab_open", { page, space: opts.space, activate: opts.activate ?? true, title: opts.title });
   const id = Object.keys(s.tabsById).find((k) => !before.has(k));
-  if (!id) throw new Error("the tab didn't open");
-  return s.tabsById[id];
+  if (id) return s.tabsById[id];
+  // A nav page has one tab (omega/ops.ts tab_open): it was shown, with exactly the params given.
+  const home = navHome(omega.catalog, opts.space ?? prev.activeSpace, page);
+  const sp = home ? s.spaces.find((x) => x.id === home) : undefined;
+  const nav = sp ? navTabIds(omega.catalog, s, sp) : new Set<string>();
+  const shown = [...nav].map((t) => s.tabsById[t]).find((t) => t?.page.kind === page.kind);
+  if (!shown) throw new Error("the tab didn't open");
+  return shown;
 }
 
 function toolContext(caller?: ToolCaller): ToolContext {

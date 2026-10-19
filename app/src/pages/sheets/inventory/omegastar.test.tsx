@@ -129,12 +129,13 @@ const props = () => ({
 });
 
 describe("the page", () => {
-  it("shows Omegastar's rows with a Live pill (no server address) and refreshes on demand", async () => {
+  it("shows Omegastar's rows (no server address, no Live chip) and refreshes from ⋯", async () => {
     render(<InventoryPage {...props()} />);
-    await screen.findByText("CBL-CAT6A");
-    expect(document.querySelector(".lt-live")!.textContent).toMatch(/^\s*Live$/); // the kit's LivePill (R5 F20)
+    await screen.findByText("Shielded Cat6A cable");
+    expect(document.querySelector(".lt-live")).toBeNull(); // DESIGN §5: the Live chip is cut
     expect(document.body.textContent).not.toContain("127.0.0.1");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh from Omega Star" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Refresh from Omega Star" }));
     expect(fake.calls.some((c) => c.method === "SYNC")).toBe(true);
   });
 
@@ -146,8 +147,8 @@ describe("the page", () => {
     expect(within(card).getByText(/Sign in again\./)).toBeTruthy();
     expect(card.querySelector("details")!.textContent).toMatch(/Omegastar refused the pasted key \(unauthorized\)/);
     expect(within(card).getByRole("button", { name: /Account settings/ })).toBeTruthy();
-    expect(screen.getByText("CBL-CAT6A")).toBeTruthy();
-    expect(screen.getByText("Showing the last loaded data")).toBeTruthy();
+    expect(screen.getByText("Shielded Cat6A cable")).toBeTruthy();
+    expect(card.textContent).toMatch(/Showing (the last loaded data|data from)/);
     fireEvent.click(within(card).getByRole("button", { name: /Retry/ }));
     expect(fake.calls.some((c) => c.method === "SYNC")).toBe(true);
   });
@@ -155,7 +156,7 @@ describe("the page", () => {
   it("a write still on its way shows its row as pending", async () => {
     fake.onWrite = () => new Promise(() => {});
     const { container } = render(<InventoryPage {...props()} />);
-    await screen.findByText("CBL-CAT6A");
+    await screen.findByText("Shielded Cat6A cable");
     const lvl = levels.find((l) => l.part_id === pn("CBL-CAT6A").id)!;
     void recordCount(lvl, 1, "t");
     await waitFor(() => expect(container.querySelector(`[data-key="${pn("CBL-CAT6A").id}"]`)!.className).toContain("lt-pending"));

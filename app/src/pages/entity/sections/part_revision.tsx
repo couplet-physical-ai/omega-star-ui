@@ -4,9 +4,11 @@
 import { useMemo } from "react";
 import { mirror, type PartRevision } from "../../../omega/data";
 import { day, statusWord } from "../../../ui/human";
-import { bomCols, byCode, lotCols, newest, without, workOrderCols } from "../cols";
-import { EntityChip, RefTable, Section } from "../parts";
-import { by, Nothing, Rel, sortedBom, statusSummary, useRelated } from "./common";
+import { bomRows, byCode, lotCols, newest, without, workOrderCols } from "../cols";
+import { EntityChip, RecordRows, Section } from "../parts";
+import { Badge } from "../../../ui/flow";
+import { revisionLife } from "../records/life";
+import { by, Rel, sortedBom, statusBadges, useRelated } from "./common";
 import type { TypeModule } from "./types";
 
 const partName = (id: string | null) => (mirror.row("parts", id) as { name?: string } | null)?.name ?? "";
@@ -37,23 +39,28 @@ function RevisionSections({ row }: { row: PartRevision }) {
   const woCols = useMemo(() => (wos.every((w) => namesUnit(w.wo_number)) ? without(workOrderCols, "Unit") : workOrderCols), [wos]);
   const lotsRaw = useRelated("lots", by.partRev, row.id);
   const lots = useMemo(() => [...lotsRaw].sort(newest((l) => l.received_at ?? l.created_at)), [lotsRaw]);
-  const none = [!bom.length && "bill of materials", !wos.length && "work orders", !lots.length && "lots"].filter(Boolean) as string[];
   return (
     <>
       {bom.length > 0 && (
-        <Section title="Bill of materials" count={bom.length} id="bom">
-          <RefTable rows={bom} cols={bomCols} empty="" caption="Bill of materials" />
+        <Section title="Bill of materials" count={bom.length} id="bom" badges={isIllustrative(row) ? <Badge plain tip="Modelled for a simulation, not an engineering bill of materials">Illustrative</Badge> : undefined}>
+          <RecordRows rows={bomRows(bom)} label="Bill of materials" />
         </Section>
       )}
-      {wos.length > 0 && <Rel title="Work orders" rows={wos} cols={woCols} empty="" sub={statusSummary("work_order", wos.map((w) => w.status))} />}
-      {lots.length > 0 && <Rel title="Lots" rows={lots} cols={lotCols} empty="" sub={statusSummary("lot", lots.map((l) => l.status))} />}
-      <Nothing what={none} />
+      {wos.length > 0 && <Rel title="Units built from it" id="work-orders" rows={wos} cols={woCols} empty="" badges={statusBadges("work_order", wos.map((w) => w.status))} />}
+      {lots.length > 0 && <Rel title="Lots" rows={lots} cols={lotCols} empty="" badges={statusBadges("lot", lots.map((l) => l.status))} />}
     </>
   );
 }
 
 export const module: TypeModule<PartRevision> = {
   Sections: RevisionSections,
+  life: revisionLife,
+  now: (r) => ({
+    text: r.status === "draft" ? "Not released yet" : r.status === "obsolete" ? "Replaced; don't build to it" : "Build to this version",
+    at: r.status === "draft" ? null : r.released_at,
+    badge: isIllustrative(r) ? { label: "Illustrative", tip: "Modelled for a simulation, not an engineering bill of materials" } : null,
+  }),
+  tip: "A revision is one version of a part's design and bill of materials; units are built to a released one.",
   title: (r) => `${partName(r.part_id) || "Part"} rev ${shortRev(r.rev)}`,
   lede: (r) => {
     const st = statusWord("part_revision", r.status).label;
