@@ -1,129 +1,101 @@
-#!/usr/bin/env python3
-# A stand-in for the 1Password CLI (`op` 2.x) for omega-vault's tests, state in $FAKE_OP_HOME.
-# One known account (user id U1, my.1password.com, me@example.com, password "op-password");
-# a service token "ops_fakeServiceToken01"; $FAKE_OP_HOME/app = "on" means the desktop app
-# approves `op signin` (no token). Every call goes to calls.log as argv + OP_* variable names.
-import json, os, sys, uuid
+#!/usr/bin/env bash
+# 1Password CLI (`op` 2.x) stand-in for omega-vault's tests; state in $FAKE_OP_HOME, account U1 / "op-password",
+# service token "ops_fakeServiceToken01", $FAKE_OP_HOME/app = "on" lets `op signin` approve via the desktop app.
+set -uo pipefail
+HOME_DIR="$FAKE_OP_HOME"
+PASSWORD=op-password
+SERVICE=ops_fakeServiceToken01
+ACCOUNT='{"url": "my.1password.com", "email": "me@example.com", "user_uuid": "U1", "account_uuid": "A1", "shorthand": "my"}'
+VAULTS='[{"id": "v-private", "name": "Private"}, {"id": "v-agents", "name": "Agents"}]'
 
-HOME = os.environ["FAKE_OP_HOME"]
-ACCOUNT = {"url": "my.1password.com", "email": "me@example.com", "user_uuid": "U1", "account_uuid": "A1", "shorthand": "my"}
-PASSWORD = "op-password"
-SERVICE = "ops_fakeServiceToken01"
+state() { local v; v=$(cat "$HOME_DIR/$1" 2>/dev/null) || v="${2:-}"; v="${v#"${v%%[![:space:]]*}"}"; printf '%s' "${v%"${v##*[![:space:]]}"}"; }
+save() { printf '%s' "$2" >"$HOME_DIR/$1"; }
+fail() { printf '[ERROR] 2026/10/15 10:00:00 %s\n' "$1" >&2; exit 1; }
+hex() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
+items() { if [ -f "$HOME_DIR/items.json" ]; then cat "$HOME_DIR/items.json"; else echo '[]'; fi; }
+has() { local want=$1; shift; printf '%s\n' "$@" | grep -qx -- "$want"; }
+line() { local l; IFS= read -r l || true; l="${l#"${l%%[![:space:]]*}"}"; printf '%s' "${l%"${l##*[![:space:]]}"}"; }
+new_token() { local t; t="tok-$(hex 16)"; save session "$t"; echo "$t"; }
 
+log_call() {
+  local names; names=$(compgen -e | grep '^OP_' | LC_ALL=C sort | jq -Rn '[inputs]')
+  local argv; argv=$(for a in "$@"; do jq -cn --arg a "$a" '$a'; done | jq -cs .)
+  jq -cn --argjson argv "$argv" --argjson env "$names" '{argv: $argv, env: $env}' >>"$HOME_DIR/calls.log"
+}
 
-def path(n):
-    return os.path.join(HOME, n)
+authed() {
+  if [ "${OP_SERVICE_ACCOUNT_TOKEN:-}" = "$SERVICE" ]; then echo service; return; fi
+  local tok; tok=$(state session)
+  if [ -n "$tok" ] && [ "${OP_SESSION_U1:-}" = "$tok" ]; then echo password; return; fi
+  if [ "$(state app)" = on ] && [ "$(state approved)" = yes ]; then echo app; fi
+}
 
+cmd_signin() {
+  if has --raw "$@" && [ "$(state app)" != on ]; then
+    [ "$(line)" = "$PASSWORD" ] || fail "Authentication: (401) Unauthorized, You aren't authorized to perform this action."
+    new_token
+  elif [ "$(state app)" = on ]; then
+    save approved yes
+  else
+    fail "connecting to desktop app: cannot connect to 1Password app"
+  fi
+}
 
-def read(n, d=""):
-    try:
-        with open(path(n)) as f:
-            return f.read().strip()
-    except FileNotFoundError:
-        return d
+item_get() {
+  if [ "$3" = - ]; then
+    local want; want=$(jq -c 'map(.id)') || exit 1
+    items | jq -c --argjson want "$want" '.[] | select(.id as $i | $want | any(.[]; . == $i))'
+    return
+  fi
+  local it; it=$(items | jq -c --arg id "$3" 'map(select(.id == $id)) | first // empty')
+  [ -n "$it" ] || fail "\"$3\" isn't an item."
+  if has --otp "$@"; then echo 654321; else printf '%s\n' "$it"; fi
+}
 
+item_create() {
+  local vid body; vid=$(printf '%s\n' "$@" | grep -A1 -x -- --vault | sed -n 2p)
+  body=$(jq -c --arg id "new-$(hex 4)" --arg vid "$vid" --argjson vaults "$VAULTS" \
+    '.id = $id | .vault = ($vaults | map(select(.id == $vid)) | first)
+     | .additional_information = ((.fields | map(select(.purpose == "USERNAME")) | first | .value) // "")') || exit 1
+  items | jq -c --argjson b "$body" '. + [$b]' >"$HOME_DIR/items.tmp" && mv "$HOME_DIR/items.tmp" "$HOME_DIR/items.json"
+  printf '%s\n' "$body"
+}
 
-def write(n, v):
-    with open(path(n), "w") as f:
-        f.write(v)
+item_edit() {
+  local body; body=$(jq -c .) || exit 1
+  items | jq -c --argjson b "$body" --arg id "$3" 'map(if .id == $id then $b else . end)' >"$HOME_DIR/items.tmp" &&
+    mv "$HOME_DIR/items.tmp" "$HOME_DIR/items.json"
+  jq -cn --arg id "$3" '{id: $id}'
+}
 
+whoami() {
+  jq -cn --arg who "$1" --argjson a "$ACCOUNT" '{url: $a.url, email: $a.email,
+    user_uuid: (if $who != "service" then "U1" else "S1" end), account_uuid: "A1",
+    user_type: (if $who == "service" then "SERVICE_ACCOUNT" else "HUMAN" end)}'
+}
 
-def fail(m):
-    sys.stderr.write("[ERROR] 2026/10/15 10:00:00 " + m + "\n")
-    sys.exit(1)
+signed_in() {
+  local who; who=$(authed)
+  [ -n "$who" ] || fail "You are not currently signed in. Please run \`op signin --help\` for instructions"
+  case "$1 ${2:-}" in
+    "whoami "*) whoami "$who" ;;
+    "vault list") if has --permission "$@" && [ "$who" = service ]; then echo '[]'; else echo "$VAULTS"; fi ;;
+    "item list") items | jq -c 'map(del(.fields))' ;;
+    "item get") item_get "$@" ;;
+    "item edit") item_edit "$@" ;;
+    "item create") item_create "$@" ;;
+    *) fail "unknown command $*" ;;
+  esac
+}
 
-
-VAULTS = [{"id": "v-private", "name": "Private"}, {"id": "v-agents", "name": "Agents"}]
-
-
-def items():
-    try:
-        with open(path("items.json")) as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return []
-
-
-args = sys.argv[1:]
-with open(path("calls.log"), "a") as log:
-    log.write(json.dumps({"argv": args, "env": sorted(k for k in os.environ if k.startswith("OP_"))}) + "\n")
-
-
-def authed():
-    if os.environ.get("OP_SERVICE_ACCOUNT_TOKEN") == SERVICE:
-        return "service"
-    tok = read("session")
-    if tok and os.environ.get("OP_SESSION_U1") == tok:
-        return "password"
-    if read("app") == "on" and read("approved") == "yes":
-        return "app"
-    return None
-
-
-cmd = args[:2]
-if args[:1] == ["--version"]:
-    print("2.32.0")
-elif cmd == ["account", "list"]:
-    print(json.dumps([ACCOUNT]))
-elif args[:1] == ["signin"]:
-    if "--raw" in args and read("app") != "on":
-        if sys.stdin.readline().strip() != PASSWORD:
-            fail("Authentication: (401) Unauthorized, You aren't authorized to perform this action.")
-        tok = "tok-" + uuid.uuid4().hex
-        write("session", tok)
-        print(tok)
-    elif read("app") == "on":
-        write("approved", "yes")
-    else:
-        fail("connecting to desktop app: cannot connect to 1Password app")
-elif cmd == ["account", "add"]:
-    if os.environ.get("OP_SECRET_KEY") != "A3-FAKE" or sys.stdin.readline().strip() != PASSWORD:
-        fail("Authentication: invalid credentials")
-    tok = "tok-" + uuid.uuid4().hex
-    write("session", tok)
-    print(tok)
-elif args[:1] == ["signout"]:
-    write("session", "")
-    write("approved", "")
-else:
-    who = authed()
-    if who is None:
-        fail("You are not currently signed in. Please run `op signin --help` for instructions")
-    if args[:1] == ["whoami"]:
-        print(json.dumps({"url": ACCOUNT["url"], "email": ACCOUNT["email"], "user_uuid": "U1" if who != "service" else "S1", "account_uuid": "A1", "user_type": "SERVICE_ACCOUNT" if who == "service" else "HUMAN"}))
-    elif cmd == ["vault", "list"]:
-        if "--permission" in args and who == "service":
-            print("[]")
-        else:
-            print(json.dumps(VAULTS))
-    elif cmd == ["item", "list"]:
-        print(json.dumps([{k: v for k, v in i.items() if k != "fields"} for i in items()]))
-    elif cmd == ["item", "get"]:
-        if args[2] == "-":
-            want = {s["id"] for s in json.loads(sys.stdin.read())}
-            for i in items():
-                if i["id"] in want:
-                    print(json.dumps(i))
-        else:
-            it = next((i for i in items() if i["id"] == args[2]), None)
-            if it is None:
-                fail('"' + args[2] + '" isn\'t an item.')
-            print("654321" if "--otp" in args else json.dumps(it))
-    elif cmd == ["item", "edit"]:
-        body = json.loads(sys.stdin.read())
-        all_items = [body if i["id"] == args[2] else i for i in items()]
-        with open(path("items.json"), "w") as f:
-            json.dump(all_items, f)
-        print(json.dumps({"id": args[2]}))
-    elif cmd == ["item", "create"]:
-        body = json.loads(sys.stdin.read())
-        body["id"] = "new-" + uuid.uuid4().hex[:8]
-        vid = args[args.index("--vault") + 1]
-        body["vault"] = next(v for v in VAULTS if v["id"] == vid)
-        body["additional_information"] = next((f["value"] for f in body["fields"] if f.get("purpose") == "USERNAME"), "")
-        all_items = items() + [body]
-        with open(path("items.json"), "w") as f:
-            json.dump(all_items, f)
-        print(json.dumps(body))
-    else:
-        fail("unknown command " + " ".join(args))
+log_call "$@"
+case "${1:-} ${2:-}" in
+  "--version "*) echo 2.32.0 ;;
+  "account list") echo "[$ACCOUNT]" ;;
+  "signin "*) cmd_signin "$@" ;;
+  "account add")
+    if [ "${OP_SECRET_KEY:-}" != A3-FAKE ] || [ "$(line)" != "$PASSWORD" ]; then fail "Authentication: invalid credentials"; fi
+    new_token ;;
+  "signout "*) save session ""; save approved "" ;;
+  *) signed_in "$@" ;;
+esac

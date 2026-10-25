@@ -159,7 +159,7 @@ a build of `mvp` that was days ahead of it.
 
 - **Never a downgrade.** `app/src-tauri/build.rs` embeds the build's commit time
   (`OMEGA_BUILD_COMMIT_TIME`); release.yml writes `commit` and `commit_time` into latest.json
-  (`packaging/update-manifest.py`). The feed check skips any release whose `commit_time` is at or
+  (`packaging/update-manifest.sh`). The feed check skips any release whose `commit_time` is at or
   before this build's (`older_than_this_build` in `updates.rs`), whatever the versions say.
 - **The rest of the stamp.** build.rs also stamps the commit SHA, the branch and the CI run
   (`OMEGA_STAR_BUILD_SHA`, `_BRANCH`, `_RUN`; client.yml sets them, else the checkout's `git`, else
@@ -225,7 +225,7 @@ toolbar with tabs across the top, and as a corner badge with the sidebar hidden.
 
 1. uploads the release to `s3://$OMEGASTAR_ARTIFACTS_BUCKET/client/releases/<version>/` (repo
    variables, the `AWS_RELEASE_ROLE_ARN` role via OIDC);
-2. writes `client/latest.json` last (`packaging/update-manifest.py`), never moving it to an older
+2. writes `client/latest.json` last (`packaging/update-manifest.sh`), never moving it to an older
    version.
 
 The public key is in `tauri.conf.json`. If the private key is lost, installed apps can never

@@ -240,7 +240,7 @@ builds macOS and Linux with that version, signed for the updater (`TAURI_SIGNING
 
 - publishes a GitHub release of this (private) repo;
 - publishes the update feed to S3 (`client/releases/<version>/`, then `client/latest.json`, built by
-  [`packaging/update-manifest.py`](packaging/update-manifest.py) and never moved backwards), using
+  [`packaging/update-manifest.sh`](packaging/update-manifest.sh) and never moved backwards), using
   the repo variables `OMEGASTAR_ARTIFACTS_BUCKET` and `AWS_RELEASE_ROLE_ARN`;
 - pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the tap
   with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).

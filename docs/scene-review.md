@@ -88,8 +88,8 @@ and partial counts, and neither downloads sensor files nor returns unvalidated r
 
 ## Uploading scenes
 
-Scenes are uploaded with `scripts/upload_scene_evidence.py` in the Omegastar server repository
-(`main`; guide: Documents and scene evidence). It reads a checked-in manifest, uploads a 60 fps
+Scenes are uploaded with `omegastar-web scene-evidence` in the Omegastar server repository
+(`cargo run --release --bin omegastar-web -- scene-evidence`; `main`; guide: Documents and scene evidence). It reads a checked-in manifest, uploads a 60 fps
 web rendition of each recorded plate as a blob and creates or updates one document per scene.
 
 ## Validation

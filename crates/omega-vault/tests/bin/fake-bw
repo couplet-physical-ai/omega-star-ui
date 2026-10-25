@@ -1,164 +1,120 @@
-#!/usr/bin/env python3
-# A stand-in for the Bitwarden CLI (`bw`) for omega-vault's tests: the subcommands and JSON
-# shapes Omega Star uses, with state in $FAKE_BW_HOME. The master password is
-# "correct-horse"; two-step codes are "123456". $FAKE_BW_HOME/scenario picks what `login`
-# asks for: none | code | methods | newdevice. Every call is appended to calls.log as argv and
-# the *names* of the BW_* variables it got (never their values).
-import base64, json, os, sys, uuid
+#!/usr/bin/env bash
+# Bitwarden CLI (`bw`) stand-in for omega-vault's tests; state in $FAKE_BW_HOME, password "correct-horse", codes
+# "123456", $FAKE_BW_HOME/scenario = none|code|methods|newdevice. calls.log gets argv + BW_* names, never values.
+set -uo pipefail
+HOME_DIR="$FAKE_BW_HOME"
+PASSWORD=correct-horse
+CODE=123456
 
-HOME = os.environ["FAKE_BW_HOME"]
-PASSWORD = "correct-horse"
-CODE = "123456"
+state() { local v; v=$(cat "$HOME_DIR/$1" 2>/dev/null) || v="${2:-}"; v="${v#"${v%%[![:space:]]*}"}"; printf '%s' "${v%"${v##*[![:space:]]}"}"; }
+save() { printf '%s' "$2" >"$HOME_DIR/$1"; }
+fail() { printf '%s\n' "$1" >&2; exit "${2:-1}"; }
+hex() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
+items() { if [ -f "$HOME_DIR/items.json" ]; then cat "$HOME_DIR/items.json"; else echo '[]'; fi; }
+unlocked() { [ "$(state status unauthenticated)" = unlocked ] && [ -n "$(state session)" ] && [ "${BW_SESSION:-}" = "$(state session)" ]; }
+new_session() { local s; s="sess-$(hex 16)"; save session "$s"; save status unlocked; echo "$s"; }
+flag() { local want=$1; shift; while [ $# -gt 0 ]; do [ "$1" = "$want" ] && { printf '%s' "${2:-}"; return 0; }; shift; done; return 1; }
 
+log_call() {
+  local names; names=$(compgen -e | grep '^BW_' | LC_ALL=C sort | jq -Rn '[inputs]')
+  local argv; argv=$(for a in "$@"; do jq -cn --arg a "$a" '$a'; done | jq -cs .)
+  jq -cn --argjson argv "$argv" --argjson env "$names" '{argv: $argv, env: $env}' >>"$HOME_DIR/calls.log"
+}
 
-def path(n):
-    return os.path.join(HOME, n)
+cmd_status() {
+  local st; st=$(state status unauthenticated)
+  if [ "$st" = unlocked ] && ! unlocked; then st=locked; fi
+  jq -cn --arg st "$st" --arg server "$(state server)" --arg email "$(state email)" \
+    '{serverUrl: (if $server == "" then null else $server end),
+      lastSync: (if $st != "unauthenticated" then "2026-10-15T10:00:00.000Z" else null end), status: $st}
+     + (if $st != "unauthenticated" then {userEmail: $email} else {} end)'
+}
 
+login_apikey() {
+  if [ "${BW_CLIENTID:-}" != user.client ] || [ "${BW_CLIENTSECRET:-}" != client-secret-1 ]; then
+    fail "client_id or client_secret is incorrect. Try again."
+  fi
+  save status locked; save email api@example.com; echo "You are logged in!"; exit 0
+}
 
-def read(n, default=""):
-    try:
-        with open(path(n)) as f:
-            return f.read().strip()
-    except FileNotFoundError:
-        return default
+ask_code() {
+  local prompt="? Two-step login code: "
+  [ "$scenario" = newdevice ] && prompt="? New device verification required. Enter OTP sent to login email: "
+  printf '\033[32m%s\033[39m' "$prompt" >&2
+  IFS= read -r code || code=""
+  code=$(printf '%s' "$code" | tr -d '\r'); code="${code#"${code%%[![:space:]]*}"}"; code="${code%"${code##*[![:space:]]}"}"
+  printf '\r%s%s\n' "$prompt" "$code" >&2
+}
 
+cmd_login() {
+  if printf '%s\n' "$@" | grep -qx -- --apikey; then login_apikey; fi
+  [ -z "${BW_NOINTERACTION:-}" ] || fail "login must be interactive in this fake"
+  local email=${2:-} method code has_code=1; scenario=$(state scenario none)
+  [ "${BW_PASSWORD:-}" = "$PASSWORD" ] || fail "Username or password is incorrect. Try again."
+  method=$(flag --method "$@") || method="<none>"
+  code=$(flag --code "$@") || has_code=0
+  if [ "$scenario" = methods ] && [ "$method" = "<none>" ] && [ $has_code = 0 ]; then
+    printf '? Two-step login method: (Use arrow keys)\n❯ Authenticator App\n  Email\n  Yubikey OTP Security Key\n  ──────\n  Cancel\n' >&2
+    IFS= read -r _ || true; fail cancelled
+  fi
+  if [[ $scenario == code || $scenario == methods || $scenario == newdevice ]] && [ $has_code = 0 ]; then
+    [ "$method" = 1 ] && save emails "$(( $(state emails 0) + 1 ))"
+    ask_code
+  fi
+  [ "$scenario" = none ] || [ "$code" = "$CODE" ] || fail "Invalid two-step token."
+  save email "$email"; new_session
+}
 
-def write(n, v):
-    with open(path(n), "w") as f:
-        f.write(v)
+cmd_get() {
+  local it; it=$(items | jq -c --arg id "$3" 'map(select(.id == $id)) | first // empty')
+  [ -n "$it" ] || fail "Not found."
+  case "$2" in
+    item) printf '%s\n' "$it" ;;
+    password) jq -r '.login.password' <<<"$it" ;;
+    totp) echo 654321 ;;
+  esac
+}
 
+cmd_save() {
+  local max=2 body all; [ "$1" = edit ] && max=3
+  [ $# -le $max ] || fail "item JSON must come on stdin in this fake"
+  body=$(jq -Rs 'gsub("[\\s]"; "") | @base64d | fromjson') || exit 1
+  if [ "$1" = create ]; then
+    body=$(jq -c --arg id "new-$(hex 4)" '.id = $id' <<<"$body")
+    all=$(items | jq -c --argjson b "$body" '. + [$b]'); printf '%s\n' "$body"
+  else
+    all=$(items | jq -c --argjson b "$body" --arg id "$3" 'map(if .id == $id then $b else . end)')
+    jq -cn --arg id "$3" '{id: $id}'
+  fi
+  printf '%s' "$all" >"$HOME_DIR/items.json"
+}
 
-def fail(msg, code=1):
-    sys.stderr.write(msg + "\n")
-    sys.exit(code)
+cmd_vault() {
+  unlocked || fail "Vault is locked."
+  case "$1 ${2:-}" in
+    "sync "*) echo "Syncing complete." ;;
+    "list items") items | jq -c . ;;
+    "list folders") echo '[{"id": "f-agents", "name": "Agents"}]' ;;
+    "get "*) cmd_get "$@" ;;
+    "create "* | "edit "*) cmd_save "$@" ;;
+  esac
+}
 
-
-def items():
-    try:
-        with open(path("items.json")) as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return []
-
-
-def save_items(v):
-    with open(path("items.json"), "w") as f:
-        json.dump(v, f)
-
-
-def unlocked():
-    return read("status", "unauthenticated") == "unlocked" and os.environ.get("BW_SESSION", "") == read("session") != ""
-
-
-def new_session():
-    s = "sess-" + uuid.uuid4().hex
-    write("session", s)
-    write("status", "unlocked")
-    print(s)
-
-
-args = sys.argv[1:]
-with open(path("calls.log"), "a") as log:
-    log.write(json.dumps({"argv": args, "env": sorted(k for k in os.environ if k.startswith("BW_"))}) + "\n")
-if os.environ.get("BITWARDENCLI_APPDATA_DIR", "") == "":
-    fail("no BITWARDENCLI_APPDATA_DIR")
-
-cmd = args[0] if args else ""
-if cmd == "--version":
-    print("2026.9.0")
-elif cmd == "status":
-    st = read("status", "unauthenticated")
-    if st == "unlocked" and not unlocked():
-        st = "locked"
-    out = {"serverUrl": read("server") or None, "lastSync": "2026-10-15T10:00:00.000Z" if st != "unauthenticated" else None, "status": st}
-    if st != "unauthenticated":
-        out["userEmail"] = read("email")
-    print(json.dumps(out))
-elif cmd == "config":
-    if read("status", "unauthenticated") != "unauthenticated":
-        fail("Logout required before server config update.")
-    write("server", args[2])
-    print("Saved setting `config`.")
-elif cmd == "login":
-    if "--apikey" in args:
-        if os.environ.get("BW_CLIENTID") != "user.client" or os.environ.get("BW_CLIENTSECRET") != "client-secret-1":
-            fail("client_id or client_secret is incorrect. Try again.")
-        write("status", "locked")
-        write("email", "api@example.com")
-        print("You are logged in!")
-        sys.exit(0)
-    if os.environ.get("BW_NOINTERACTION"):
-        fail("login must be interactive in this fake")
-    email = args[1]
-    if os.environ.get("BW_PASSWORD") != PASSWORD:
-        fail("Username or password is incorrect. Try again.")
-    scenario = read("scenario", "none")
-    method = args[args.index("--method") + 1] if "--method" in args else None
-    code = args[args.index("--code") + 1] if "--code" in args else None
-    if scenario == "methods" and method is None and code is None:
-        sys.stderr.write("? Two-step login method: (Use arrow keys)\n❯ Authenticator App\n  Email\n  Yubikey OTP Security Key\n  ──────\n  Cancel\n")
-        sys.stderr.flush()
-        sys.stdin.readline()
-        fail("cancelled")
-    if scenario in ("code", "methods", "newdevice") and code is None:
-        if method == "1" or scenario == "methods" and method == "1":
-            write("emails", str(int(read("emails", "0")) + 1))
-        prompt = "? New device verification required. Enter OTP sent to login email: " if scenario == "newdevice" else "? Two-step login code: "
-        sys.stderr.write("\x1b[32m" + prompt + "\x1b[39m")
-        sys.stderr.flush()
-        code = sys.stdin.readline().strip()
-        sys.stderr.write("\r" + prompt + code + "\n")
-        sys.stderr.flush()
-    if scenario != "none" and code != CODE:
-        fail("Invalid two-step token.")
-    write("email", email)
-    new_session()
-elif cmd == "unlock":
-    if read("status", "unauthenticated") == "unauthenticated":
-        fail("You are not logged in.")
-    if os.environ.get("BW_PASSWORD") != PASSWORD:
-        fail("Invalid master password.")
-    new_session()
-elif cmd == "lock":
-    if read("status") == "unlocked":
-        write("status", "locked")
-    write("session", "")
-    print("Your vault is locked.")
-elif cmd == "logout":
-    write("status", "unauthenticated")
-    write("session", "")
-    print("You have logged out.")
-elif cmd in ("sync", "list", "get", "create", "edit"):
-    if not unlocked():
-        fail("Vault is locked.")
-    if cmd == "sync":
-        print("Syncing complete.")
-    elif cmd == "list" and args[1] == "items":
-        print(json.dumps(items()))
-    elif cmd == "list" and args[1] == "folders":
-        print(json.dumps([{"id": "f-agents", "name": "Agents"}]))
-    elif cmd == "get":
-        what, ident = args[1], args[2]
-        it = next((i for i in items() if i["id"] == ident), None)
-        if it is None:
-            fail("Not found.")
-        if what == "item":
-            print(json.dumps(it))
-        elif what == "password":
-            print(it["login"]["password"])
-        elif what == "totp":
-            print("654321")
-    elif cmd in ("create", "edit"):
-        if len(args) > (2 if cmd == "create" else 3):
-            fail("item JSON must come on stdin in this fake")
-        body = json.loads(base64.b64decode(sys.stdin.read()))
-        all_items = items()
-        if cmd == "create":
-            body["id"] = "new-" + uuid.uuid4().hex[:8]
-            all_items.append(body)
-        else:
-            all_items = [body if i["id"] == args[2] else i for i in all_items]
-        save_items(all_items)
-        print(json.dumps(body if cmd == "create" else {"id": args[2]}))
-else:
-    fail("unknown command " + cmd, 2)
+log_call "$@"
+[ -n "${BITWARDENCLI_APPDATA_DIR:-}" ] || fail "no BITWARDENCLI_APPDATA_DIR"
+case "${1:-}" in
+  --version) echo 2026.9.0 ;;
+  status) cmd_status ;;
+  config)
+    [ "$(state status unauthenticated)" = unauthenticated ] || fail "Logout required before server config update."
+    save server "${3:-}"; echo "Saved setting \`config\`." ;;
+  login) cmd_login "$@" ;;
+  unlock)
+    [ "$(state status unauthenticated)" != unauthenticated ] || fail "You are not logged in."
+    [ "${BW_PASSWORD:-}" = "$PASSWORD" ] || fail "Invalid master password."
+    new_session ;;
+  lock) [ "$(state status)" = unlocked ] && save status locked; save session ""; echo "Your vault is locked." ;;
+  logout) save status unauthenticated; save session ""; echo "You have logged out." ;;
+  sync | list | get | create | edit) cmd_vault "$@" ;;
+  *) fail "unknown command ${1:-}" 2 ;;
+esac
