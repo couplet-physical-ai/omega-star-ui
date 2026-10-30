@@ -3,7 +3,7 @@
 import { catalog as builtinCatalog, omega, setCatalog } from "../../omega";
 import type { Catalog, CatalogNavEntry, CatalogPage, CatalogSpace, SpaceColor } from "../../omega/types";
 import * as api from "../api";
-import { devPluginOverlays, onLayoutRefreshRequest, setPluginInputs, subscribeDevPlugins } from "../plugins/seam";
+import { devPluginOverlays, onLayoutRefreshRequest, setPluginInputs, subscribeDevPlugins } from "../plugins/runtime";
 import type { OverlayOpsResult, PlatformMe } from "../types";
 import { formatSegment } from "./address";
 import { builtinBase } from "./base";
