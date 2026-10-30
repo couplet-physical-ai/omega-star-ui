@@ -20,6 +20,7 @@ import {
   type DeeperLink, type GroupDef,
 } from "../../ui/flow";
 import { LivePill } from "../../ui/human";
+import { useLayout } from "../../platform/layout/hooks";
 import type { LayoutNode } from "../../platform/layout/types";
 import { columnsBand, SectionList, titleOf } from "../../platform/sections";
 import { emsSiteName, unitName } from "../home/words";
@@ -290,7 +291,12 @@ function Spaces({ title, badges }: { title: string; badges: ReturnType<typeof sp
       onOpen: () => go({ kind: "space.home" }, s.id),
     };
   };
-  const spaces = omega.catalog.spaces;
+  const layout = useLayout();
+  // The layout's visible spaces, in its order and with its names; a space the layout hides is not offered here.
+  const spaces = layout.spaces.flatMap((n) => {
+    const s = omega.catalog.spaces.find((c) => c.id === n.id);
+    return s && !n.hidden ? [{ ...s, name: n.title || s.name }] : [];
+  });
   const life = spaces.filter((s) => s.lifecycle).map(link);
   const more = [...spaces.filter((s) => !s.lifecycle).map(link), { key: "activity", label: "Activity", blurb: "Every change, live", onOpen: () => go({ kind: "changewatch" }) }];
   return (
