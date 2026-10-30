@@ -9,16 +9,20 @@ This is an **Omega Star plugin**. It is a Module Federation remote that Omegasta
 | Path | What |
 |---|---|
 | `omegastar-plugin.json` | The manifest (`omegastar-plugin/1`): id, version, `host` ranges, `exposes`, `contributes`, `apis`, `settings` |
-| `src/Page.tsx` | The default export of the `./Page` expose. Each expose `./X` is `src/X.tsx` by default |
-| `src/page.css` | Styles. Every selector starts with `.exowatt_purchase_requests-` |
+| `src/RequestsPage.tsx` | `./RequestsPage` (page `requests`): status strip, filters/search, table, `?new=1` and `?id=` drawers |
+| `src/PartRequests.tsx` | `./PartRequests` (section on `os.entity` when `entity = part`): that part's requests, "Request this part" |
+| `src/OpenRequests.tsx` | `./OpenRequests` (widget): open requests per status |
+| `src/NewRequestDrawer.tsx`, `src/RequestDrawer.tsx`, `src/CreatePoForm.tsx` | New request, one request's moves, Create PO |
+| `src/api.ts` | API slug, the typed `Api`, statuses, who may approve (`approverEmails` setting or admin), mirror lookups |
+| `src/plugin.css` | Styles. Every selector starts with `.exowatt_purchase_requests-` |
 | `apis/purchase-requests.json` | The config API this plugin uses (`omegastar-api/1`). `publish` saves it on the server |
-| `src/Page.test.tsx` | Vitest against a fake host (`@exowatt/omegastar-sdk/testing`) |
+| `src/plugin.test.tsx` | Vitest against a fake host (`@exowatt/omegastar-sdk/testing`): the whole flow in one file |
 | `src/generated/<slug>.ts` | Typed `Api` interfaces from `npm run types` (generated; do not edit) |
 
 ## Commands
 
 ```sh
-npm install                # @exowatt packages come from https://npm.dev.example.internal/ (.npmrc)
+npm install                # in-repo: file: links to client/packages (build them first; .npmrc install-links)
 npm run dev                # serve on :5173; prints the "Load from URL" link for Settings › Plugins › Developer
 npm test                   # vitest: renders pages with renderWithHost
 npm run typecheck
