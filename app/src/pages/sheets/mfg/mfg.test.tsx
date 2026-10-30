@@ -320,7 +320,7 @@ describe("ManufacturingSheet live tabs", () => {
     if (head.getAttribute("aria-expanded") !== "true") fireEvent.click(head);
     await waitFor(() => expect(builds.querySelectorAll(".f-row").length).toBeGreaterThan(0));
     expect(builds.querySelectorAll(".f-row").length).toBeLessThanOrEqual(50);
-  });
+  }, 20_000); // 100k rows: past vitest's 5 s default on a loaded CI runner
 });
 
 describe("traveler words (R1 #12, #13, #16)", () => {

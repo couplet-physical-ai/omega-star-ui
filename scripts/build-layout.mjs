@@ -67,16 +67,18 @@ export function buildLayout() {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
+/** The committed file with LF endings: a Windows checkout (core.autocrlf) has CRLF, which is not a stale layout. */
+const committed = () => (existsSync(OUT) ? readFileSync(OUT, "utf8").replace(/\r\n/g, "\n") : "");
+
 const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMain) {
   const text = buildLayout();
   if (process.argv.includes("--check")) {
-    const current = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
-    if (current !== text) {
+    if (committed() !== text) {
       console.error("client/catalog/layout.json is out of date: run `npm run build:layout` in client/app and commit it");
       process.exit(1);
     }
-  } else if (!existsSync(OUT) || readFileSync(OUT, "utf8") !== text) {
+  } else if (committed() !== text) {
     writeFileSync(OUT, text);
   }
 }
