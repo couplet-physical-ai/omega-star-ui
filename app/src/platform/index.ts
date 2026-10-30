@@ -16,3 +16,6 @@ export { PluginsSection } from "./plugins/PluginsSection";
 export { platformTools } from "./tools";
 export * from "./customize";
 export { SectionList, whenMatches, type SectionCtx, type SectionListProps } from "./sections/SectionList";
+export { NOCODE_REFS, registerNocode } from "./nocode";
+import { registerNocode } from "./nocode";
+registerNocode();

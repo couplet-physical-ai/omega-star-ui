@@ -3,7 +3,12 @@
 import type { PageProps } from "../pages/types";
 import { usePageNode } from "./layout/hooks";
 import type { PageNode } from "./layout/types";
+import { registerNocode } from "./nocode";
 import { lazyComponent, useComponent } from "./registry";
+
+// Stage imports this module at startup, so `os.*` (os.page for `cfg:` pages, and os.* sections on any
+// page) are registered even when nothing imports platform/index.ts. Idempotent.
+registerNocode();
 
 export const isPlatformKind = (kind: string): boolean => kind.startsWith("cfg:") || kind.startsWith("plugin:");
 

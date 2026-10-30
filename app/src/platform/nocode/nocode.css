@@ -1,0 +1,44 @@
+/* No-code components (os.*): layout only; controls come from @exowatt/omegastar-ui, page parts from ui/flow.
+   App CSS variables only, so light and dark both hold. */
+
+.nc-table { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.nc-filter { min-width: 140px; }
+.nc-json textarea { font-family: var(--mono); font-size: var(--fs-sm); }
+
+.nc-grid { display: grid; grid-template-columns: repeat(var(--nc-cols, 2), minmax(0, 1fr)); gap: var(--s-4); }
+@media (max-width: 760px) { .nc-grid { grid-template-columns: minmax(0, 1fr); } }
+.nc-grid-cell { min-width: 0; }
+
+.nc-record { margin: 0; display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 6px var(--s-4); }
+.nc-record-row { display: contents; }
+.nc-record dt { color: var(--ink-2); font-size: var(--fs-sm); }
+.nc-record dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.nc-list-wrap { display: flex; flex-direction: column; gap: var(--s-3); }
+.nc-list-group { margin: 0 0 4px; font-size: var(--fs-xs); font-weight: var(--fw-semibold, 600); text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--ink-2); }
+.nc-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
+.nc-list-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.nc-list-item:last-child { border-bottom: 0; }
+.nc-list-title { color: var(--ink); }
+.nc-list-sub { color: var(--ink-2); font-size: var(--fs-sm); }
+
+.nc-markdown { color: var(--ink); line-height: var(--lh-loose, 1.6); max-width: 72ch; }
+.nc-markdown :is(h1, h2, h3, h4) { margin: 1em 0 0.4em; line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); }
+.nc-markdown h1 { font-size: var(--fs-xl); }
+.nc-markdown h2 { font-size: var(--fs-lg); }
+.nc-markdown :is(p, ul, ol, table, pre, blockquote) { margin: 0 0 0.8em; }
+.nc-markdown a { color: var(--accent-text, var(--accent)); }
+.nc-markdown code { font-family: var(--mono); font-size: 0.92em; background: var(--panel-2); padding: 1px 4px; border-radius: var(--r-xs); }
+.nc-markdown pre { background: var(--panel-2); padding: var(--s-3); border-radius: var(--r-md); overflow: auto; }
+.nc-markdown pre code { background: none; padding: 0; }
+.nc-markdown blockquote { border-inline-start: 3px solid var(--line-2); padding-inline-start: var(--s-3); color: var(--ink-2); }
+.nc-markdown table { border-collapse: collapse; }
+.nc-markdown :is(th, td) { border: 1px solid var(--line); padding: 4px 8px; }
+
+.nc-links ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.nc-link {
+  all: unset; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; cursor: pointer;
+  border: 1px solid var(--line-2); border-radius: var(--r-pill); color: var(--ink); background: var(--panel); font-size: var(--fs-sm);
+}
+.nc-link:hover { background: var(--hover); }
+.nc-link:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
