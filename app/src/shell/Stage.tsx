@@ -1,6 +1,6 @@
 import { Component, Suspense, memo, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Bot, Check, ChevronLeft, ChevronRight, Copy, Link2, RotateCcw, X } from "lucide-react";
-import { catalog, type PageRef, type Session, type Space, type Tab } from "../omega";
+import { currentCatalog, type PageRef, type Session, type Space, type Tab } from "../omega";
 import { navHome } from "../omega/ops";
 import { pages } from "../pages/registry";
 import { asset, isHiddenKind } from "../omega/platform";
@@ -113,7 +113,7 @@ interface HostProps {
  * opens under this page.
  */
 function openFrom(live: Session, actions: Actions, from: Tab, space: Space, page: PageRef) {
-  const target = navHome(catalog, space.id, page);
+  const target = navHome(currentCatalog(), space.id, page);
   if (target) return void openNav(live, actions.call, page.kind, target, page.params);
   void actions.call("tab_open", { page, parent: from.id, space: space.id });
 }

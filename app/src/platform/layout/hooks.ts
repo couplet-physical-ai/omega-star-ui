@@ -1,18 +1,25 @@
 // owned by T-08
-// The layout hooks pages and the shell use (CONTRACT §6.1). Base-only for now: T-08 swaps in the store.
-import { useMemo } from "react";
+// The layout hooks pages and the shell use (CONTRACT §6.1), over the layout store (./store.ts).
+import { useMemo, useSyncExternalStore } from "react";
 import type { PlatformMe } from "../types";
 import { parseAddress } from "./address";
-import { builtinBase } from "./base";
+import { currentMe, layoutStore, subscribeLayout, subscribeMe, type LayoutSnapshot } from "./store";
 import type { Layout, LayoutNode, NavNode, PageNode, SpaceNode } from "./types";
 
 /** The resolved layout this window renders, outside React (page tools, the palette). */
 export function currentLayout(): Layout {
-  return builtinBase();
+  return layoutStore.snapshot().layout;
 }
 
 export function useLayout(): Layout {
-  return currentLayout();
+  return useSyncExternalStore(subscribeLayout, currentLayout, currentLayout);
+}
+
+const snapshot = () => layoutStore.snapshot();
+
+/** The layout with where it came from (server, cache, base), its warnings and unsaved local ops (Settings › Layout). */
+export function useLayoutSnapshot(): LayoutSnapshot {
+  return useSyncExternalStore(subscribeLayout, snapshot, snapshot);
 }
 
 export interface VisibleNav {
@@ -21,8 +28,11 @@ export interface VisibleNav {
   spaces: SpaceNode[];
 }
 
+/** A row shows when its page is in the layout and neither it nor that page is hidden. */
+export const navShown = (layout: Layout, e: NavNode): boolean => !e.hidden && !!layout.pages[e.page] && !layout.pages[e.page].hidden;
+
 export function visibleNav(layout: Layout): VisibleNav {
-  const shown = (n: NavNode[]) => n.filter((e) => !e.hidden);
+  const shown = (n: NavNode[]) => n.filter((e) => navShown(layout, e));
   return {
     global: shown(layout.global),
     spaces: layout.spaces.filter((s) => !s.hidden).map((s) => ({ ...s, nav: shown(s.nav) })),
@@ -81,5 +91,5 @@ export function useColumns<T extends { id: string; title?: string }>(address: st
 
 /** Who the caller is to the platform (`GET /platform/me`); null until known or when signed out. */
 export function useMe(): PlatformMe | null {
-  return null;
+  return useSyncExternalStore(subscribeMe, currentMe, currentMe);
 }

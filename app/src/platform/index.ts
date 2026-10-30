@@ -6,6 +6,10 @@ export { baseFile, buildBase, builtinBase } from "./layout/base";
 export { resolve, type Resolved } from "./layout/resolve";
 export { compact } from "./layout/compact";
 export * from "./layout/hooks";
+export {
+  applyLocalOps, saveOps, resetMyLayout, refreshLayout, effectiveCatalog, INPUTS_KEY,
+  type LayoutTarget, type LayoutSnapshot, type LayoutSource,
+} from "./layout/store";
 export * from "./registry";
 export type * from "./types";
 export * as platformApi from "./api";
