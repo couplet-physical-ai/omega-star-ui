@@ -1,0 +1,44 @@
+{
+  "manifest": {
+    "schema": "omegastar-plugin/1",
+    "id": "exowatt.hello",
+    "name": "Hello",
+    "version": "1.0.0",
+    "host": {
+      "sdk": "^1.0.0",
+      "app": ">=0.5.0"
+    },
+    "remote": {
+      "name": "exowatt_hello",
+      "entry": "remoteEntry.js"
+    },
+    "exposes": {
+      "./Page": {
+        "kind": "page"
+      }
+    },
+    "contributes": {
+      "pages": [
+        {
+          "id": "hello",
+          "title": "Hello",
+          "component": "./Page",
+          "sections": []
+        }
+      ],
+      "nav": [
+        {
+          "space": "procurement",
+          "page": "hello",
+          "label": "Hello"
+        }
+      ]
+    }
+  },
+  "files": {
+    "remoteEntry.js": "export const hello = 1;\n",
+    "assets/page.css": ".exowatt_hello-x{color:red}\n"
+  },
+  "index": "{\"files\":[{\"path\":\"assets/page.css\",\"sha256\":\"8cb2efc67a831079b56ab2a2aed90f20f622134391e2744c001fbf527be7d49a\",\"size\":28,\"type\":\"text/css; charset=utf-8\"},{\"path\":\"remoteEntry.js\",\"sha256\":\"b7c5b5787d774017d8966619f1670377e7db3d9c67d81ace145b028ba550af64\",\"size\":24,\"type\":\"text/javascript; charset=utf-8\"}],\"manifest\":{\"contributes\":{\"nav\":[{\"label\":\"Hello\",\"page\":\"hello\",\"space\":\"procurement\"}],\"pages\":[{\"component\":\"./Page\",\"id\":\"hello\",\"sections\":[],\"title\":\"Hello\"}]},\"exposes\":{\"./Page\":{\"kind\":\"page\"}},\"host\":{\"app\":\">=0.5.0\",\"sdk\":\"^1.0.0\"},\"id\":\"exowatt.hello\",\"name\":\"Hello\",\"remote\":{\"entry\":\"remoteEntry.js\",\"name\":\"exowatt_hello\"},\"schema\":\"omegastar-plugin/1\",\"version\":\"1.0.0\"},\"schema\":\"omegastar-plugin-bundle/1\"}",
+  "digest": "3bc9eb04a0f9df370e6b5dd3fe915d2d7f7794aee71dd1ebce94856b64afd9d3"
+}
