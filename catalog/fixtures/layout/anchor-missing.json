@@ -1,0 +1,271 @@
+{
+  "name": "anchor-missing",
+  "description": "a missing before/after anchor still applies the op at the end, with anchor_missing",
+  "base": "mini",
+  "overlays": [
+    {
+      "overlay": "org",
+      "ops": [
+        {
+          "op": "add",
+          "parent": "global",
+          "node": {
+            "id": "web",
+            "page": "web",
+            "label": "Web"
+          },
+          "before": "nope"
+        },
+        {
+          "op": "move",
+          "target": "space:mfg/nav:mfg.sheet",
+          "after": "gone"
+        },
+        {
+          "op": "add",
+          "parent": "page:os.entity",
+          "node": {
+            "id": "extra"
+          },
+          "after": "missing",
+          "index": 0
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "layout": {
+      "base": "client-mini",
+      "global": [
+        {
+          "hidden": false,
+          "id": "space.home",
+          "label": "Home",
+          "page": "space.home"
+        },
+        {
+          "hidden": false,
+          "id": "changewatch",
+          "label": "Activity",
+          "page": "changewatch"
+        },
+        {
+          "hidden": true,
+          "id": "tuesday.mine",
+          "label": "My Tuesday",
+          "page": "tuesday.mine"
+        },
+        {
+          "hidden": false,
+          "id": "web",
+          "label": "Web",
+          "page": "web"
+        }
+      ],
+      "pages": {
+        "inventory.sheet": {
+          "component": "builtin:inventory.sheet",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "inventory.sheet",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Stock"
+        },
+        "os.entity": {
+          "component": "builtin:os.entity",
+          "hidden": false,
+          "icon": "box",
+          "id": "os.entity",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "header",
+              "kind": "section"
+            },
+            {
+              "hidden": false,
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "children": [
+                {
+                  "hidden": false,
+                  "id": "history",
+                  "kind": "tab",
+                  "title": "History"
+                },
+                {
+                  "hidden": false,
+                  "id": "files",
+                  "kind": "tab",
+                  "title": "Files"
+                }
+              ],
+              "hidden": false,
+              "id": "tabs",
+              "kind": "tabs"
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "notes",
+                      "kind": "section"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "left",
+                  "kind": "column"
+                },
+                {
+                  "hidden": false,
+                  "id": "right",
+                  "kind": "column"
+                }
+              ],
+              "hidden": false,
+              "id": "cols",
+              "kind": "columns"
+            },
+            {
+              "hidden": false,
+              "id": "related",
+              "kind": "section",
+              "props": {
+                "limit": 5,
+                "style": {
+                  "dense": true,
+                  "tone": "muted"
+                }
+              }
+            },
+            {
+              "hidden": false,
+              "id": "extra",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Entity"
+        },
+        "procurement.orders": {
+          "component": "builtin:procurement.orders",
+          "hidden": false,
+          "icon": "receipt",
+          "id": "procurement.orders",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Orders"
+        }
+      },
+      "revision": "base-mini",
+      "schema": "omegastar-layout/1",
+      "spaces": [
+        {
+          "color": "blue",
+          "hidden": false,
+          "icon": "cart",
+          "id": "procurement",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "procurement.orders",
+              "page": "procurement.orders"
+            },
+            {
+              "hidden": false,
+              "id": "procurement.inbound",
+              "page": "procurement.inbound"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "label": "Stock",
+              "page": "inventory.sheet"
+            }
+          ],
+          "short": "Proc",
+          "title": "Procurement"
+        },
+        {
+          "color": "green",
+          "hidden": false,
+          "icon": "factory",
+          "id": "mfg",
+          "lifecycle": "build",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "mfg.journey",
+              "page": "mfg.journey"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "page": "inventory.sheet"
+            },
+            {
+              "hidden": false,
+              "id": "mfg.sheet",
+              "page": "mfg.sheet"
+            }
+          ],
+          "title": "Manufacturing"
+        },
+        {
+          "color": "orange",
+          "hidden": false,
+          "icon": "truck",
+          "id": "deploy",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "deploy.sites",
+              "page": "deploy.sites"
+            }
+          ],
+          "title": "Deployment"
+        }
+      ]
+    },
+    "warnings": [
+      {
+        "overlay": "org",
+        "op": 0,
+        "code": "anchor_missing",
+        "target": "global"
+      },
+      {
+        "overlay": "org",
+        "op": 1,
+        "code": "anchor_missing",
+        "target": "space:mfg/nav:mfg.sheet"
+      },
+      {
+        "overlay": "org",
+        "op": 2,
+        "code": "anchor_missing",
+        "target": "page:os.entity"
+      }
+    ]
+  }
+}

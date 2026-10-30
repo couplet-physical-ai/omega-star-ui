@@ -1,0 +1,345 @@
+{
+  "name": "plugin-update-status",
+  "description": "status update carries the installed version's contributions, and they stay applied",
+  "base": "mini",
+  "plugins": [
+    {
+      "id": "exowatt.purchase-requests",
+      "version": "1.1.0",
+      "digest": "sha256-exowatt-purchase-requests",
+      "remote": {
+        "name": "exowatt_purchase_requests",
+        "entry": "/api/v1/platform/plugins/exowatt.purchase-requests/files/d/remoteEntry.js"
+      },
+      "exposes": {
+        "./RequestsPage": {
+          "kind": "page"
+        },
+        "./PartRequests": {
+          "kind": "section"
+        },
+        "./OpenRequests": {
+          "kind": "widget"
+        }
+      },
+      "contributes": {
+        "pages": [
+          {
+            "id": "requests",
+            "title": "Purchase requests",
+            "icon": "shopping-cart",
+            "component": "./RequestsPage",
+            "sections": [
+              {
+                "id": "list",
+                "kind": "section"
+              },
+              {
+                "id": "summary",
+                "kind": "section",
+                "title": "Summary"
+              }
+            ]
+          }
+        ],
+        "nav": [
+          {
+            "space": "procurement",
+            "page": "requests",
+            "label": "Requests",
+            "after": "procurement.orders"
+          }
+        ],
+        "sections": [
+          {
+            "page": "os.entity",
+            "parent": "page:os.entity",
+            "id": "part-requests",
+            "component": "./PartRequests",
+            "title": "Purchase requests",
+            "after": "details",
+            "when": {
+              "entity": "part"
+            }
+          }
+        ],
+        "widgets": [
+          {
+            "id": "open-requests",
+            "component": "./OpenRequests",
+            "title": "Open requests"
+          }
+        ],
+        "commands": [
+          {
+            "id": "new",
+            "title": "New purchase request",
+            "page": "requests",
+            "params": {
+              "new": "1"
+            }
+          }
+        ]
+      },
+      "settings": {},
+      "status": "update"
+    }
+  ],
+  "overlays": [
+    {
+      "overlay": "person-0193",
+      "ops": [
+        {
+          "op": "set",
+          "target": "space:procurement/nav:plugin%3Aexowatt.purchase-requests%2Frequests",
+          "values": {
+            "label": "Mine"
+          }
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "layout": {
+      "base": "client-mini",
+      "global": [
+        {
+          "hidden": false,
+          "id": "space.home",
+          "label": "Home",
+          "page": "space.home"
+        },
+        {
+          "hidden": false,
+          "id": "changewatch",
+          "label": "Activity",
+          "page": "changewatch"
+        },
+        {
+          "hidden": true,
+          "id": "tuesday.mine",
+          "label": "My Tuesday",
+          "page": "tuesday.mine"
+        }
+      ],
+      "pages": {
+        "inventory.sheet": {
+          "component": "builtin:inventory.sheet",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "inventory.sheet",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Stock"
+        },
+        "os.entity": {
+          "component": "builtin:os.entity",
+          "hidden": false,
+          "icon": "box",
+          "id": "os.entity",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "header",
+              "kind": "section"
+            },
+            {
+              "hidden": false,
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "component": "plugin:exowatt.purchase-requests/./PartRequests",
+              "hidden": false,
+              "id": "part-requests",
+              "kind": "section",
+              "title": "Purchase requests",
+              "when": {
+                "entity": "part"
+              }
+            },
+            {
+              "children": [
+                {
+                  "hidden": false,
+                  "id": "history",
+                  "kind": "tab",
+                  "title": "History"
+                },
+                {
+                  "hidden": false,
+                  "id": "files",
+                  "kind": "tab",
+                  "title": "Files"
+                }
+              ],
+              "hidden": false,
+              "id": "tabs",
+              "kind": "tabs"
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "notes",
+                      "kind": "section"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "left",
+                  "kind": "column"
+                },
+                {
+                  "hidden": false,
+                  "id": "right",
+                  "kind": "column"
+                }
+              ],
+              "hidden": false,
+              "id": "cols",
+              "kind": "columns"
+            },
+            {
+              "hidden": false,
+              "id": "related",
+              "kind": "section",
+              "props": {
+                "limit": 5,
+                "style": {
+                  "dense": true,
+                  "tone": "muted"
+                }
+              }
+            }
+          ],
+          "source": "builtin",
+          "title": "Entity"
+        },
+        "plugin:exowatt.purchase-requests/requests": {
+          "component": "plugin:exowatt.purchase-requests/./RequestsPage",
+          "hidden": false,
+          "icon": "shopping-cart",
+          "id": "plugin:exowatt.purchase-requests/requests",
+          "plugin": "exowatt.purchase-requests",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "list",
+              "kind": "section"
+            },
+            {
+              "hidden": false,
+              "id": "summary",
+              "kind": "section",
+              "title": "Summary"
+            }
+          ],
+          "source": "plugin",
+          "title": "Purchase requests"
+        },
+        "procurement.orders": {
+          "component": "builtin:procurement.orders",
+          "hidden": false,
+          "icon": "receipt",
+          "id": "procurement.orders",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Orders"
+        }
+      },
+      "revision": "base-mini",
+      "schema": "omegastar-layout/1",
+      "spaces": [
+        {
+          "color": "blue",
+          "hidden": false,
+          "icon": "cart",
+          "id": "procurement",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "procurement.orders",
+              "page": "procurement.orders"
+            },
+            {
+              "hidden": false,
+              "id": "plugin:exowatt.purchase-requests/requests",
+              "label": "Mine",
+              "page": "plugin:exowatt.purchase-requests/requests"
+            },
+            {
+              "hidden": false,
+              "id": "procurement.inbound",
+              "page": "procurement.inbound"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "label": "Stock",
+              "page": "inventory.sheet"
+            }
+          ],
+          "short": "Proc",
+          "title": "Procurement"
+        },
+        {
+          "color": "green",
+          "hidden": false,
+          "icon": "factory",
+          "id": "mfg",
+          "lifecycle": "build",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "mfg.sheet",
+              "page": "mfg.sheet"
+            },
+            {
+              "hidden": false,
+              "id": "mfg.journey",
+              "page": "mfg.journey"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "page": "inventory.sheet"
+            }
+          ],
+          "title": "Manufacturing"
+        },
+        {
+          "color": "orange",
+          "hidden": false,
+          "icon": "truck",
+          "id": "deploy",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "deploy.sites",
+              "page": "deploy.sites"
+            }
+          ],
+          "title": "Deployment"
+        }
+      ]
+    },
+    "warnings": []
+  }
+}

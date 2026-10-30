@@ -4,6 +4,7 @@ export * from "./layout/types";
 export * from "./layout/address";
 export { baseFile, buildBase, builtinBase } from "./layout/base";
 export { resolve, type Resolved } from "./layout/resolve";
+export { canonicalJson, inputsOverlays, pluginOps, pluginOverlays, pluginPageId } from "./layout/resolve";
 export { compact } from "./layout/compact";
 export * from "./layout/hooks";
 export * from "./registry";
