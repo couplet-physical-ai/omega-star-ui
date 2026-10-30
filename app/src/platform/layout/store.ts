@@ -1,6 +1,7 @@
 // owned by T-08
 // The layout runtime (CONTRACT §6.1–6.2): cached inputs + local ops resolved on this build's base; each layout feeds the effective catalog.
 import { catalog as builtinCatalog, omega, setCatalog } from "../../omega";
+import { hasIcon } from "../../shell/Icon";
 import type { Catalog, CatalogNavEntry, CatalogPage, CatalogSpace, SpaceColor } from "../../omega/types";
 import * as api from "../api";
 import { devPluginOverlays, onLayoutRefreshRequest, setPluginInputs, subscribeDevPlugins } from "../plugins/runtime";
@@ -344,7 +345,7 @@ function pageEntry(node: PageNode | undefined, own: CatalogPage): CatalogPage {
 const addedPage = (node: PageNode): CatalogPage => ({
   kind: node.id,
   title: node.title || node.id,
-  icon: node.icon ?? (node.source === "plugin" ? "box" : "layout-dashboard"),
+  icon: node.icon && hasIcon(node.icon) ? node.icon : node.source === "plugin" ? "box" : "layout-dashboard",
   description: node.description ?? "",
   spaces: [],
 });

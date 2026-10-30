@@ -96,7 +96,7 @@ describe("effective catalog", () => {
     proc.hidden = true;
     proc.nav.push({ id: PAGE, page: PAGE, label: "Requests", hidden: false }, { id: "nope", page: "nope", hidden: false });
     proc.nav.push({ ...proc.nav[1], id: `${proc.nav[1].id}~2` });
-    l.pages[PAGE] = { id: PAGE, title: "Purchase requests", source: "plugin", plugin: "exowatt.purchase-requests", component: "plugin:exowatt.purchase-requests/./RequestsPage", sections: [] };
+    l.pages[PAGE] = { id: PAGE, title: "Purchase requests", icon: "no-such-icon", source: "plugin", plugin: "exowatt.purchase-requests", component: "plugin:exowatt.purchase-requests/./RequestsPage", sections: [] };
     l.pages["inventory.sheet"].title = "Stock";
     l.spaces.push({ id: "labs", title: "Labs", hidden: false, nav: [{ id: "space.home", page: "space.home", label: "Dashboard", hidden: false }] });
     const c = effectiveCatalog(l, catalog);

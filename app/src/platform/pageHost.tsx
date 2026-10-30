@@ -4,6 +4,7 @@ import type { PageProps } from "../pages/types";
 import { usePageNode } from "./layout/hooks";
 import type { PageNode } from "./layout/types";
 import { registerNocode } from "./nocode";
+import { pluginName, usePluginNames } from "./plugins/inputs";
 import { lazyComponent, useComponent } from "./registry";
 
 // Stage imports this module at startup, so `os.*` (os.page for `cfg:` pages, and os.* sections on any
@@ -35,13 +36,14 @@ function componentRef(kind: string, node: PageNode | null): string | null {
 
 function Missing({ kind, node, onClose }: { kind: string; node: PageNode | null; onClose(): void }) {
   const plugin = pluginOf(kind);
+  usePluginNames();
   const title = node?.title ?? kind;
   return (
     <div className="empty stage-problem">
       <div>
         <h2>This page isn't available here</h2>
         <p className="muted">
-          {plugin ? `This page came from ${node?.plugin ?? plugin}, which isn't installed.` : `“${title}” isn't in your layout any more.`}
+          {plugin ? `This page came from ${pluginName(node?.plugin ?? plugin)}, which isn't installed.` : `“${title}” isn't in your layout any more.`}
         </p>
         <div className="stage-actions">
           <button className="btn primary" onClick={onClose}>Close page</button>

@@ -281,7 +281,9 @@ describe("primitives", () => {
     fireEvent.keyDown(confirm, { key: "Escape" });
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    // Focus that fell to <body> (a control disabled while pending) still closes the topmost modal.
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
   });

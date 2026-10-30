@@ -13,6 +13,7 @@ import { Icon } from "./Icon";
 import { TabLabel } from "./TabLabel";
 import { tabTip, tabTitleFor, useTabTitle } from "./tabTitle";
 import { DesktopOnly } from "./DesktopOnly";
+import { PortalHost } from "../../../packages/omegastar-ui/src/primitives/Dialog";
 import { copyViewLink } from "./share/copy";
 import { linkFor } from "./share/linkFor";
 import { COPY_LINK_KEYS } from "./share/keys";
@@ -383,7 +384,9 @@ export function Stage({ session, actions, agent }: { session: Session; actions: 
                 </div>
               )}
               <div className="pane-body">
-                <PageHost tab={tab} space={spaceOf(id)} visible={!!slot} actions={actions} live={live} />
+                <PortalHost>
+                  <PageHost tab={tab} space={spaceOf(id)} visible={!!slot} actions={actions} live={live} />
+                </PortalHost>
               </div>
             </section>
           );

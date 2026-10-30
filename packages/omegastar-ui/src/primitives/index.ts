@@ -6,7 +6,7 @@ export { Field, FieldShell, type FieldIds, type FieldProps, type FieldShellProps
 export { Form, focusFirstInvalid, type FormProps } from "./Form";
 export { DataTable, sortRows, type Column, type DataTableProps, type SortState } from "./DataTable";
 export { Tabs, type TabItem, type TabsProps } from "./Tabs";
-export { ConfirmDialog, Dialog, Drawer, type ConfirmDialogProps } from "./Dialog";
+export { ConfirmDialog, Dialog, Drawer, PortalHost, type ConfirmDialogProps } from "./Dialog";
 export { SearchInput, Toolbar, ToolbarSpacer, type SearchInputProps } from "./Toolbar";
 export { optionOf, RecordPicker, type RecordOption, type RecordPickerProps, type RecordSource } from "./RecordPicker";
 export { cx as osuiClass, useFocusTrap } from "./util";

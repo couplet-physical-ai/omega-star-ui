@@ -4,7 +4,7 @@ import {
   ArrowRightLeft, BookmarkMinus, Check, Columns2, Copy, Link, PanelLeft, PanelTop, Pencil, Pin, PinOff, RotateCcw, Settings, SquareX, X, Keyboard, Search,
   Activity, AppWindow, BookOpen, Bookmark, Bot, Box, Boxes, Cable, Calendar, CalendarRange, Cpu, ChartLine, Circle, ClipboardList, Cloud, Cuboid, Database, Factory, Flag,
   Folder, FlaskConical, Glasses, Globe, Gauge, Hammer, Heart, Kanban, LayoutDashboard, ListOrdered, Mail, Map,
-  MapPinned, MessageSquare, Monitor, Moon, Network, Orbit, Rows3, Package, PackageCheck, PenTool, Plane, Plus, Receipt, Rocket, Route, ScanQrCode, Sheet, Shield, Stamp, Star, Sun,
+  MapPinned, MessageSquare, Monitor, Moon, Network, Orbit, Rows3, Package, PackageCheck, PenTool, Plane, Plus, Receipt, Rocket, Route, ScanQrCode, Sheet, Shield, ShoppingCart, Stamp, Star, Sun,
   Truck, Wrench, Zap, Download, Trash2, Clapperboard, Film, type LucideIcon,
 } from "lucide-react";
 
@@ -21,7 +21,7 @@ const ICONS: Record<string, LucideIcon> = {
   cuboid: Cuboid, factory: Factory, flag: Flag, folder: Folder, flask: FlaskConical, glasses: Glasses,
   globe: Globe, gauge: Gauge, hammer: Hammer, heart: Heart, "layout-dashboard": LayoutDashboard,
   "list-ordered": ListOrdered, map: Map, "map-pinned": MapPinned, monitor: Monitor, moon: Moon, rows: Rows3, network: Network, orbit: Orbit, package: Package, "package-check": PackageCheck,
-  "pen-tool": PenTool, plane: Plane, receipt: Receipt, rocket: Rocket, route: Route, "scan-qr-code": ScanQrCode, sheet: Sheet, stamp: Stamp,
+  "pen-tool": PenTool, plane: Plane, receipt: Receipt, rocket: Rocket, route: Route, "scan-qr-code": ScanQrCode, sheet: Sheet, "shopping-cart": ShoppingCart, stamp: Stamp,
   star: Star, sun: Sun, truck: Truck, wrench: Wrench, zap: Zap, film: Film, clapperboard: Clapperboard,
   // bookmarks and web tabs
   "book-open": BookOpen, bookmark: Bookmark, calendar: Calendar, "clipboard-list": ClipboardList, cloud: Cloud, database: Database,
