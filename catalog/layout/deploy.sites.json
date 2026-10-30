@@ -1,9 +1,15 @@
 {
   "page": "deploy.sites",
-  "layout": "fixed",
   "sections": [
     {
-      "id": "main"
+      "id": "table",
+      "title": "Sites",
+      "children": [
+        { "id": "unit", "kind": "field", "title": "Unit", "props": { "required": true } },
+        { "id": "status", "kind": "field", "title": "Status" },
+        { "id": "where", "kind": "field", "title": "Slot or last scan" },
+        { "id": "action", "kind": "field", "title": "Action" }
+      ]
     }
   ]
 }

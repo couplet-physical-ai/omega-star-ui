@@ -43,10 +43,14 @@ import {
 } from "./inbound/model";
 import { saveFile } from "./workbook/files";
 import { encodeCsv, tableToXlsx } from "./workbook/xlsx";
+import { useSections } from "../../platform/layout/hooks";
+import { SectionList } from "../../platform/sections/SectionList";
 import "./InventoryPage.css";
 import "./InboundPage.css";
 
 const byId = (p: Part) => p.id;
+/** Sections: the lots list, the lot panel (its receipt block nested under it, see LotPanel) and the PO panel. */
+const PAGE = "page:procurement.inbound";
 const HOLD = toneOf(HOLD_TONE);
 const TIP = "Supplier lots from arrival to use. A received lot waits for a check before it can be used.";
 /** Up to this many lots, every group starts open. */
@@ -191,9 +195,12 @@ export default function InboundPage({ tab, setParams, open }: PageProps) {
   const gate = useOsGate();
   const [rootRef, width] = useWidth();
   const selLot = useRow("lots", s.lotId);
+  const shownIds = useSections(PAGE).map((n) => n.id);
   const selPo = s.poKey ? v.allPos.find((g) => g.po && `po:${g.key}` === s.poKey) : undefined;
   const { select } = s;
-  const panel = !!(selLot || selPo);
+  const lotShown = !!selLot && shownIds.includes("lot");
+  const poShown = !selLot && !!selPo && shownIds.includes("po");
+  const panel = lotShown || poShown;
   const sheet = width < 900;
   const syncError = syncErrorOf(gate);
   const flat = useMemo(() => v.groups.flatMap((g) => g.lots), [v.groups]);
@@ -282,11 +289,13 @@ export default function InboundPage({ tab, setParams, open }: PageProps) {
       />
     </div>
   );
-  const side = selLot ? (
+  const lotPanel = selLot ? (
     <LotPanel lot={selLot} action={s.action} setAction={s.setAction} open={open} onClose={() => select(null)} canWrite={canWrite} onNext={next ? () => select(next) : undefined} sheet={sheet} mixedSim={v.mixedSim} />
-  ) : selPo ? (
+  ) : null;
+  const poPanel = !selLot && selPo ? (
     <PoPanel g={selPo} parts={v.parts} onPick={(id) => select(id)} onClose={() => select(null)} onShowAll={() => (setFilter({ ...filter, q: selPo.po ?? "" }), pickStage(null), select(null))} sheet={sheet} />
   ) : null;
+  const side = lotShown ? lotPanel : poShown ? poPanel : null;
 
   return (
     <FlowPage width="wide" className={"inb" + (panel ? " has-panel" : "") + (sheet ? " is-sheet" : "")}>
@@ -326,8 +335,7 @@ export default function InboundPage({ tab, setParams, open }: PageProps) {
             <div className="inb-sheet">{side}</div>
           ) : (
             <div className="lt-main inb-main">
-              {list}
-              {side}
+              <SectionList address={PAGE} render={{ lots: () => list, lot: () => lotPanel, po: () => poPanel }} />
             </div>
           )}
         </SignInGate>

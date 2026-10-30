@@ -25,7 +25,8 @@ vi.mock("../../omega/store", async (orig) => {
 });
 
 const desk = vi.hoisted(() => ({ isDesktop: false, files: new Map<string, Uint8Array>() }));
-vi.mock("../../omega", () => ({
+vi.mock("../../omega", async (orig) => ({
+  ...(await orig<typeof import("../../omega")>()),
   omega: {
     get isDesktop() {
       return desk.isDesktop;

@@ -1,9 +1,14 @@
 {
   "page": "ops.board",
-  "layout": "fixed",
   "sections": [
     {
-      "id": "main"
+      "id": "board",
+      "title": "Board",
+      "children": [
+        { "id": "fault", "kind": "tab", "title": "Faults" },
+        { "id": "ncr", "kind": "tab", "title": "NCRs" },
+        { "id": "tuesday", "kind": "tab", "title": "Tasks" }
+      ]
     }
   ]
 }

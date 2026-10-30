@@ -17,6 +17,7 @@ import { PanelHead, PanelNow, PanelTitle } from "../live/RecordPanel";
 import { step, useSteps } from "../live/steps";
 import { WriteError } from "../inventory/InventoryDetail";
 import { InvenTreeSide, PartInvenTree, useReceipt, type ReceiptDetail } from "./ReceiptSection";
+import { SectionList } from "../../../platform/sections/SectionList";
 import { deviceName, lotSteps, simNotes, unitLabel, type AuditEntry, type Step } from "./timeline";
 import {
   ACTION_STATUS,
@@ -34,6 +35,8 @@ import {
 
 const toSteps = (specs: WriteSpec[]) => specs.map((w) => step(w.method, w.path, w.body, w.lot ? { type: "lots", row: w.lot } : undefined));
 const byLot = (l: StockLevel) => l.lot_id;
+/** The lot section's own children (the receipt's InvenTree block, anything a layout adds there). */
+const LOT_AT = "page:procurement.inbound/section:lot";
 type Open = (page: PageRef) => void;
 
 /** The lot's stage as the glossary says it, with its meaning on hover. */
@@ -88,7 +91,17 @@ export function LotPanel({ lot, action, setAction, open, onClose, canWrite = tru
       )}
       <WhereNow lot={lot} levels={levels} receipt={receipt} />
       <WhatHappened steps={lotSteps(receipt, audit.items)} loading={loading || audit.loading} error={!!audit.error && !audit.items.length} sim={words.sim} open={open} />
-      {receipt ? <InvenTreeSide it={receipt.inventree} lotCode={lot.lot_code} /> : lot.status === "expected" && part ? <PartInvenTree part={{ partId: part.id, partNumber: part.part_number }} /> : null}
+      <SectionList
+        address={LOT_AT}
+        render={{
+          receipt: (n) =>
+            receipt ? (
+              <InvenTreeSide it={receipt.inventree} lotCode={lot.lot_code} title={n.title} />
+            ) : lot.status === "expected" && part ? (
+              <PartInvenTree part={{ partId: part.id, partNumber: part.part_number }} title={n.title} />
+            ) : null,
+        }}
+      />
       <Section title="Details" level={3} defaultOpen={false} persistKey="procurement.inbound.lot.details">
         <Facts facts={lotFacts(lot, part?.part_number ?? null, receipt, simNotes(audit.items))} max={20} fill className="ord-facts" />
       </Section>

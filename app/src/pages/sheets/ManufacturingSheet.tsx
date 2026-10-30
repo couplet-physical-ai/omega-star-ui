@@ -37,12 +37,27 @@ import { pickFile, safeFileName, saveFile } from "./workbook/files";
 import { encodeCsv, readWorkbook, sheetToCsv, workbookToXlsx } from "./workbook/xlsx";
 import { LiveView } from "./mfg/LiveView";
 import { isSnapshotSheet, SNAPSHOT_MAX_ROWS, snapshotNote, snapshotSheet, snapshotStamp, VIEW_HINT, VIEW_LABEL, VIEWS, type MfgView, type Table } from "./mfg/model";
+import { TabChrome } from "../../platform/customize";
+import { useTabs } from "../../platform/layout/hooks";
 import "./ManufacturingSheet.css";
 
 const MIN_ROWS = 500;
 const MIN_COLS = 26;
 
 const viewOfParam = (v: string | undefined): MfgView | null => (VIEWS.includes(v as MfgView) ? (v as MfgView) : null);
+/** The view tabs (ids = the `live` param), arranged by the layout. */
+const TABS_AT = "page:mfg.sheet/section:views";
+const TABS: readonly { id: MfgView; title: string }[] = VIEWS.map((v) => ({ id: v, title: VIEW_LABEL[v] }));
+type Tab = (typeof TABS)[number];
+const shownView = (want: MfgView | null, tabs: readonly Tab[]): MfgView | null => (want === null || tabs.length === 0 || tabs.some((t) => t.id === want) ? want : tabs[0].id);
+
+function tabLabel(t: Tab) {
+  return (
+    <TabChrome address={`${TABS_AT}/tab:${t.id}`} node={{ id: t.id, kind: "tab", title: t.title }}>
+      {t.title}
+    </TabChrome>
+  );
+}
 
 /** Anything worth opening "My sheets" for: more than the blank Sheet 1 of a new tab. */
 export const hasContent = (d: WorkbookDoc | null | undefined) =>
@@ -114,7 +129,9 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
   // The view: the tab's choice, else Work orders unless this tab's workbook holds something.
   // A link with another view's own params (the Dashboard's `stage=in_progress`) opens that view.
   const chosen = viewOfParam(params.live) ?? (params.stage || params.status || params.q ? "wo" : params.asm || params.build ? "bom" : params.step ? "traveler" : null);
-  const view: MfgView | null = chosen ?? (doc ? (hasContent(doc) ? "sheets" : "wo") : loadErr ? "wo" : null);
+  const tabs = useTabs(TABS_AT, TABS);
+  const view = shownView(chosen ?? (doc ? (hasContent(doc) ? "sheets" : "wo") : loadErr ? "wo" : null), tabs);
+  const sheetsTab = tabs.find((t) => t.id === "sheets") ?? null;
   // Where each view was when the page left it (Work orders' stage and search come back with it).
   const memo = useRef<Record<string, Record<string, string>>>({});
 
@@ -442,7 +459,7 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
       label="View"
       value={view ?? "wo"}
       onChange={(v) => go(v)}
-      options={VIEWS.filter((v) => v !== "sheets" || view === "sheets").map((v) => ({ value: v, label: VIEW_LABEL[v], hint: VIEW_HINT[v] }))}
+      options={tabs.filter((t) => t.id !== "sheets" || view === "sheets").map((t) => ({ value: t.id, label: tabLabel(t), hint: VIEW_HINT[t.id] }))}
     />
   );
   const notes = (
@@ -464,7 +481,7 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
   );
 
   if (live) {
-    const viewProps = { params, setParams, open, onSnapshot: snapshot, flash, go, switcher };
+    const viewProps = { params, setParams, open, onSnapshot: snapshot, flash, go, switcher, sheetsLabel: sheetsTab?.title ?? null };
     return (
       <FlowPage width={live === "wo" ? "normal" : "wide"} className="mfg">
         {notes}
@@ -474,7 +491,10 @@ export default function ManufacturingSheet({ tab, setTitle, setParams, open }: P
           <>
             {!gate.show && (
               <>
-                <PageHeader title={VIEW_LABEL[live]} actions={<MenuButton label="More" button={<MoreHorizontal aria-hidden />} buttonClass="btn icon" align="end" items={[{ key: "sheets", label: "My sheets", hint: "your workbook", onSelect: () => go("sheets") }]} />} />
+                <PageHeader
+                  title={VIEW_LABEL[live]}
+                  actions={sheetsTab && <MenuButton label="More" button={<MoreHorizontal aria-hidden />} buttonClass="btn icon" align="end" items={[{ key: "sheets", label: sheetsTab.title, hint: "your workbook", onSelect: () => go("sheets") }]} />}
+                />
                 <div className="mfg-views">{switcher}</div>
               </>
             )}

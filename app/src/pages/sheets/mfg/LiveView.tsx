@@ -30,6 +30,8 @@ export interface ViewProps {
   go(view: MfgView, extra?: Record<string, string>): void;
   /** The page's view switcher, drawn by the view under its header. */
   switcher: ReactNode;
+  /** The "My sheets" ⋯ entry's label (the layout may rename it); null when the layout hides that view. */
+  sheetsLabel?: string | null;
 }
 
 const VIEWS: Record<LiveKind, (p: ViewProps) => ReactNode> = { wo: WorkOrdersView, bom: BomView, traveler: TravelerView };
@@ -84,7 +86,7 @@ interface HeadProps {
 
 /** The view's header line, then the switcher row: one header per page, explanations in the tip. */
 export function ViewHead({ title, sim, badge, tip, exp, more = [], tools, view }: HeadProps) {
-  const { onSnapshot, flash, go, switcher } = view;
+  const { onSnapshot, flash, go, switcher, sheetsLabel = "My sheets" } = view;
   const csv = async () => {
     try {
       const where = await saveFile(`${safeFileName(exp.name)} ${new Date().toISOString().slice(0, 10)}.csv`, encodeCsv(csvOf(exp.table())));
@@ -94,7 +96,8 @@ export function ViewHead({ title, sim, badge, tip, exp, more = [], tools, view }
     }
   };
   const copy = exp.rows > SNAPSHOT_MAX_ROWS ? `Copy the first ${SNAPSHOT_MAX_ROWS.toLocaleString()} rows to my sheets` : "Copy to my sheets";
-  const items: MenuItemDef[] = [...more, { key: "sheets", label: "My sheets", hint: "your workbook", onSelect: () => go("sheets"), separator: more.length > 0 }];
+  const sheets: MenuItemDef[] = sheetsLabel === null ? [] : [{ key: "sheets", label: sheetsLabel, hint: "your workbook", onSelect: () => go("sheets"), separator: more.length > 0 }];
+  const items: MenuItemDef[] = [...more, ...sheets];
   return (
     <>
       <PageHeader
@@ -112,7 +115,7 @@ export function ViewHead({ title, sim, badge, tip, exp, more = [], tools, view }
               { label: "Download .csv", run: () => void csv() },
             ]}
           />,
-          <MenuButton key="more" label="More" button={<MoreHorizontal aria-hidden />} buttonClass="btn icon" align="end" items={items} />,
+          items.length > 0 && <MenuButton key="more" label="More" button={<MoreHorizontal aria-hidden />} buttonClass="btn icon" align="end" items={items} />,
         ]}
       />
       <div className="mfg-views">

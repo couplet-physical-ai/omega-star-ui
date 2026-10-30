@@ -4,6 +4,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { ColumnHeaderChrome } from "../../../platform/customize";
+import { useColumns } from "../../../platform/layout/hooks";
 import { compareValues } from "./format";
 import "./DataTable.css";
 
@@ -59,6 +61,16 @@ function groupClass<R>(columns: Column<R>[], i: number): string {
   return columns[i - 1]?.group === g ? " lt-gcol" : " lt-gcol lt-gfirst";
 }
 
+/** The columns arranged by the layout's column nodes at `address` (order, hidden, header titles); the same array when it changes nothing. */
+export function useLayoutColumns<R>(address: string, columns: Column<R>[]): Column<R>[] {
+  const defaults = useMemo(() => columns.map((c) => ({ id: c.key, title: c.label, col: c })), [columns]);
+  const arranged = useColumns(address, defaults);
+  return useMemo(() => {
+    const out = arranged.map((d) => (d.title === undefined || d.title === d.col.label ? d.col : { ...d.col, label: d.title }));
+    return out.length === columns.length && out.every((c, i) => c === columns[i]) ? columns : out;
+  }, [arranged, columns]);
+}
+
 export interface SortState {
   key: string;
   dir: 1 | -1;
@@ -94,6 +106,8 @@ interface Props<R> {
   empty?: ReactNode;
   rowHeight?: number;
   minWidth?: number;
+  /** The layout address of these columns' parent (`page:…/section:…`): headers get the Customize chrome. */
+  layoutAt?: string;
 }
 
 const OVERSCAN = 6;
@@ -179,7 +193,7 @@ export function DataTable<R>(props: Props<R>) {
   return (
     <div className="lt-scroller" ref={scroller} onScroll={(e) => setVp({ top: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}>
       <div className="lt-table" role="grid" aria-label={p.label} aria-rowcount={rows.length + 1} tabIndex={0} onKeyDown={onKey} style={{ minWidth: p.minWidth }}>
-        <Header columns={columns} template={template} sort={p.sort ?? null} onSort={p.onSort} />
+        <Header columns={columns} template={template} sort={p.sort ?? null} onSort={p.onSort} layoutAt={p.layoutAt} />
         {rows.length === 0 ? (
           <div className="lt-empty" style={{ width: scroller.current?.clientWidth || undefined }}>
             {p.empty}
@@ -209,9 +223,19 @@ interface HeaderProps<R> {
   template: string;
   sort: SortState | null;
   onSort?: (k: string) => void;
+  layoutAt?: string;
 }
 
-function Header<R>({ columns, template, sort, onSort }: HeaderProps<R>) {
+function HeadLabel({ at, k, label }: { at?: string; k: string; label: string }) {
+  if (!at) return label;
+  return (
+    <ColumnHeaderChrome address={`${at}/column:${encodeURIComponent(k)}`} node={{ id: k, kind: "column", title: label }}>
+      {label}
+    </ColumnHeaderChrome>
+  );
+}
+
+function Header<R>({ columns, template, sort, onSort, layoutAt }: HeaderProps<R>) {
   const grouped = columns.some((c) => c.group);
   return (
     <div className={"lt-head" + (grouped ? " grouped" : "")} role="row" style={{ gridTemplateColumns: template }}>
@@ -228,7 +252,7 @@ function Header<R>({ columns, template, sort, onSort }: HeaderProps<R>) {
             className={"lt-th" + (c.num ? " num" : "") + (on ? " sorted" : "") + (can ? " can" : "") + groupClass(columns, i)}
             onClick={can ? () => onSort!(c.key) : undefined}
           >
-            {c.label}
+            <HeadLabel at={layoutAt} k={c.key} label={c.label} />
             {on && (sort!.dir === 1 ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />)}
           </div>
         );

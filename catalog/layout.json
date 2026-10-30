@@ -177,18 +177,55 @@
       ]
     },
     "deploy.sites": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "table",
+          "title": "Sites",
+          "children": [
+            {
+              "id": "unit",
+              "kind": "field",
+              "title": "Unit",
+              "props": {
+                "required": true
+              }
+            },
+            {
+              "id": "status",
+              "kind": "field",
+              "title": "Status"
+            },
+            {
+              "id": "where",
+              "kind": "field",
+              "title": "Slot or last scan"
+            },
+            {
+              "id": "action",
+              "kind": "field",
+              "title": "Action"
+            }
+          ]
         }
       ]
     },
     "deploy.timeline": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "view",
+          "title": "Sites over time",
+          "children": [
+            {
+              "id": "stages",
+              "kind": "tab",
+              "title": "Stages"
+            },
+            {
+              "id": "calendar",
+              "kind": "tab",
+              "title": "Calendar"
+            }
+          ]
         }
       ]
     },
@@ -241,10 +278,45 @@
       ]
     },
     "inventory.sheet": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "filters",
+          "title": "Filters"
+        },
+        {
+          "id": "stock",
+          "title": "Stock",
+          "children": [
+            {
+              "id": "part",
+              "kind": "column",
+              "title": "Part"
+            },
+            {
+              "id": "location",
+              "kind": "column",
+              "title": "Place"
+            },
+            {
+              "id": "qty",
+              "kind": "column",
+              "title": "On hand"
+            },
+            {
+              "id": "where",
+              "kind": "column",
+              "title": "Where"
+            },
+            {
+              "id": "status",
+              "kind": "column"
+            },
+            {
+              "id": "updated",
+              "kind": "column",
+              "title": "Updated"
+            }
+          ]
         }
       ]
     },
@@ -257,18 +329,57 @@
       ]
     },
     "mfg.sheet": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "views",
+          "title": "Views",
+          "children": [
+            {
+              "id": "wo",
+              "kind": "tab",
+              "title": "Work orders"
+            },
+            {
+              "id": "bom",
+              "kind": "tab",
+              "title": "Build check"
+            },
+            {
+              "id": "traveler",
+              "kind": "tab",
+              "title": "Traveler"
+            },
+            {
+              "id": "sheets",
+              "kind": "tab",
+              "title": "My sheets"
+            }
+          ]
         }
       ]
     },
     "ops.board": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "board",
+          "title": "Board",
+          "children": [
+            {
+              "id": "fault",
+              "kind": "tab",
+              "title": "Faults"
+            },
+            {
+              "id": "ncr",
+              "kind": "tab",
+              "title": "NCRs"
+            },
+            {
+              "id": "tuesday",
+              "kind": "tab",
+              "title": "Tasks"
+            }
+          ]
         }
       ]
     },
@@ -289,18 +400,89 @@
       ]
     },
     "procurement.inbound": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "lots",
+          "title": "Lots"
+        },
+        {
+          "id": "lot",
+          "title": "Lot",
+          "children": [
+            {
+              "id": "receipt",
+              "kind": "section",
+              "title": "InvenTree"
+            }
+          ]
+        },
+        {
+          "id": "po",
+          "title": "PO progress"
         }
       ]
     },
     "procurement.orders": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "list",
+          "title": "Requests",
+          "children": [
+            {
+              "id": "title",
+              "kind": "field",
+              "title": "Request",
+              "props": {
+                "required": true
+              }
+            },
+            {
+              "id": "status",
+              "kind": "field",
+              "title": "Status"
+            },
+            {
+              "id": "total",
+              "kind": "field",
+              "title": "Total"
+            }
+          ]
+        },
+        {
+          "id": "detail",
+          "title": "Request detail",
+          "children": [
+            {
+              "id": "receipt",
+              "kind": "section",
+              "title": "Received"
+            },
+            {
+              "id": "lots",
+              "kind": "section",
+              "title": "Received lots"
+            },
+            {
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "id": "lines",
+              "kind": "section",
+              "title": "Line items"
+            },
+            {
+              "id": "status",
+              "kind": "section",
+              "title": "Status"
+            },
+            {
+              "id": "notes",
+              "kind": "section",
+              "title": "Notes"
+            }
+          ]
         }
       ]
     },

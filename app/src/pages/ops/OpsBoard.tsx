@@ -56,11 +56,22 @@ import {
   type SiteGroup,
 } from "./stages";
 import { normStatus, tuesdayWritable, TUESDAY_STATUS_LABEL } from "./tuesday";
+import { TabChrome } from "../../platform/customize";
+import { useTabs } from "../../platform/layout/hooks";
+import { SectionList } from "../../platform/sections/SectionList";
 import "./OpsBoard.css";
 
 const SEVERITIES: [SeverityFilter, string][] = [["all", "Any severity"], ["major", "Major and up"], ["critical", "Critical only"]];
 const NOUN: Record<CardKind, string> = { fault: "fault", ncr: "NCR", tuesday: "task" };
 const MINE_TIP = "Tuesday tasks you own, and faults or NCRs you raised or last updated";
+const PAGE = "page:ops.board";
+/** The kind tabs (ids = the `kind` param), arranged by the layout. */
+const TABS_AT = `${PAGE}/section:board`;
+const TABS: readonly { id: CardKind; title: string }[] = VIEW_KINDS.map((k) => ({ id: k, title: VIEW_LABEL[k] }));
+type Tab = (typeof TABS)[number];
+
+/** The kind the link asks for, unless the layout hides it: then the first tab shown. */
+export const shownKind = (want: CardKind, tabs: readonly Tab[]): CardKind => (tabs.length === 0 || tabs.some((t) => t.id === want) ? want : tabs[0].id);
 
 /** Filters live in the tab params, so each tab (and a shared link) keeps its own view. */
 function filterOf(p: Record<string, string> | undefined): Filter {
@@ -107,7 +118,8 @@ export default function OpsBoard({ tab, space, setParams, open }: PageProps) {
   const now = useMemo(() => Date.now(), [input]);
   const all = useMemo(() => buildCards(input, me, now), [input, me, now]);
   const focus = params.focus ? (all.find((c) => c.key === params.focus) ?? null) : null;
-  const kind = viewKind(params.kind, focus);
+  const tabs = useTabs(TABS_AT, TABS);
+  const kind = shownKind(viewKind(params.kind, focus), tabs);
   const stage = viewStage(kind, params.stage, focus);
   const live: Filter = { ...filter, search };
   const sim = useMemo(() => simMix(all, input.sites, kind), [all, input.sites, kind]);
@@ -139,23 +151,31 @@ export default function OpsBoard({ tab, space, setParams, open }: PageProps) {
           </>
         }
       />
-      <SignInGate skeleton={<GateSkeleton rows={10} />}>
-        <Board
-          input={input}
-          all={all}
-          now={now}
-          kind={kind}
-          stage={stage}
-          filter={live}
-          search={search}
-          setSearch={setSearch}
-          params={params}
-          setParams={setParams}
-          open={open}
-          tuesday={tuesday}
-          showSim={sim.some}
-        />
-      </SignInGate>
+      <SectionList
+        address={PAGE}
+        render={{
+          board: () => (
+            <SignInGate skeleton={<GateSkeleton rows={10} />}>
+              <Board
+                tabs={tabs}
+                input={input}
+                all={all}
+                now={now}
+                kind={kind}
+                stage={stage}
+                filter={live}
+                search={search}
+                setSearch={setSearch}
+                params={params}
+                setParams={setParams}
+                open={open}
+                tuesday={tuesday}
+                showSim={sim.some}
+              />
+            </SignInGate>
+          ),
+        }}
+      />
     </FlowPage>
   );
 }
@@ -232,6 +252,7 @@ function useBoardActions() {
 // ---------- the board ----------
 
 interface BoardProps {
+  tabs: readonly Tab[];
   input: ReturnType<typeof useOpsInput>;
   all: OpsCard[];
   now: number;
@@ -247,7 +268,7 @@ interface BoardProps {
   showSim: boolean;
 }
 
-function Board({ input, all, now, kind, stage, filter, search, setSearch, params, setParams, open, tuesday, showSim }: BoardProps) {
+function Board({ tabs, input, all, now, kind, stage, filter, search, setSearch, params, setParams, open, tuesday, showSim }: BoardProps) {
   const writable = tuesdayWritable(tuesday);
   const counts = useMemo(() => kindCounts(all, filter), [all, filter]);
   const stages = useMemo(() => stageCounts(filterCards(all, kindFilter(filter, kind)), kind), [all, kind, filter]);
@@ -264,12 +285,13 @@ function Board({ input, all, now, kind, stage, filter, search, setSearch, params
     setParams({ severity: "", mine: "", site: "", q: "" });
   };
   const ctx: RowCtx = { today: dayOf(now), now, writable, onAction, open, busy: actions.busy, errors: actions.errors, dismiss: actions.dismiss, showSim, lit, stage };
-  const kinds: SegmentOption<CardKind>[] = VIEW_KINDS.map((k) => ({ value: k, label: VIEW_LABEL[k], count: counts[k], hint: VIEW_HINT[k] }));
+  const label = tabs.find((t) => t.id === kind)?.title ?? VIEW_LABEL[kind];
+  const kinds: SegmentOption<CardKind>[] = tabs.map((t) => ({ value: t.id, label: tabLabel(t), count: counts[t.id], hint: VIEW_HINT[t.id] }));
   return (
     <div className="ops-body" ref={body}>
       <Segmented label="Kind" className="ops-kinds" options={kinds} value={kind} keepZero onChange={(k) => setParams({ kind: k, stage: "", dispose: "" })} />
       <StageStrip
-        label={`${VIEW_LABEL[kind]} by stage`}
+        label={`${label} by stage`}
         noun={NOUN[kind]}
         stages={stages.map((s) => ({ key: s.key, label: s.label, hint: s.hint, count: s.count, attention: s.attention, attentionLabel: s.attentionLabel, attentionTone: s.attentionTone }))}
         value={stage}
@@ -284,7 +306,7 @@ function Board({ input, all, now, kind, stage, filter, search, setSearch, params
             )}
             <label className="ops-search">
               <Search aria-hidden />
-              <input type="search" className="field" placeholder={`Search ${VIEW_LABEL[kind].toLowerCase()}`} aria-label={`Search ${VIEW_LABEL[kind].toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <input type="search" className="field" placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label.toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
             </label>
             <FilterMenu kind={kind} filter={filter} sites={input.sites} hasOrphans={all.some((c) => !c.siteId)} setParams={setParams} />
           </div>
@@ -298,6 +320,14 @@ function Board({ input, all, now, kind, stage, filter, search, setSearch, params
       <List kind={kind} groups={groups} all={all} stage={stage} filtered={filtered} hasSites={input.sites.length > 0} tuesday={tuesday} focus={params.focus} ctx={ctx} onClear={clear} />
       {disposing && <DispositionDialog key={disposing.key} card={disposing} onClose={() => setParams({ dispose: "" })} onSubmit={(x) => actions.run(disposing, "disposition", x)} />}
     </div>
+  );
+}
+
+function tabLabel(t: Tab) {
+  return (
+    <TabChrome address={`${TABS_AT}/tab:${t.id}`} node={{ id: t.id, kind: "tab", title: t.title }}>
+      {t.title}
+    </TabChrome>
   );
 }
 

@@ -94,10 +94,10 @@ const STATE_TEXT: Record<InventreeSide["state"], string> = {
 const STATE_SHORT: Record<InventreeSide["state"], string> = { linked: "Linked", unlinked: "Not linked", not_configured: "Not connected", unavailable: "Didn't answer" };
 
 /** InvenTree's side of this lot: its part and the stock it has under this batch code. */
-export function InvenTreeSide({ it, lotCode }: { it: InventreeSide; lotCode: string }) {
+export function InvenTreeSide({ it, lotCode, title = "InvenTree" }: { it: InventreeSide; lotCode: string; title?: string }) {
   const linked = it.state === "linked" && it.part;
   return (
-    <Section title="InvenTree" level={3} defaultOpen={false} className="ord-receipt-it" badges={<Badge plain>{linked ? it.part!.name ?? "Linked" : STATE_SHORT[it.state]}</Badge>}>
+    <Section title={title} level={3} defaultOpen={false} className="ord-receipt-it" badges={<Badge plain>{linked ? it.part!.name ?? "Linked" : STATE_SHORT[it.state]}</Badge>}>
       {linked ? <Linked it={it} lotCode={lotCode} /> : <p className="rp-text" title={it.message ?? undefined}>{STATE_TEXT[it.state]}</p>}
     </Section>
   );
@@ -129,12 +129,12 @@ const WAREHOUSE_SHORT = { none: "Not linked", unavailable: "Didn't answer", "sig
 const WAREHOUSE_TEXT = { none: "Not linked to InvenTree.", unavailable: "InvenTree didn't answer.", "signed-out": "Sign in to see its warehouse stock." };
 
 /** Before a lot arrives there is no batch yet: InvenTree's stock of the part, and its supplier parts. */
-export function PartInvenTree({ part }: { part: PartRef }) {
+export function PartInvenTree({ part, title = "InvenTree" }: { part: PartRef; title?: string }) {
   const w = useWarehouse(part);
   if (!w) return null;
   const ok = w.kind === "ok";
   return (
-    <Section title="InvenTree" level={3} defaultOpen={false} className="ord-receipt-it" badges={<Badge plain>{ok ? `${quantity(w.total, w.units)} in stock` : WAREHOUSE_SHORT[w.kind]}</Badge>}>
+    <Section title={title} level={3} defaultOpen={false} className="ord-receipt-it" badges={<Badge plain>{ok ? `${quantity(w.total, w.units)} in stock` : WAREHOUSE_SHORT[w.kind]}</Badge>}>
       {ok ? (
         <>
           <dl className="lt-kv">
