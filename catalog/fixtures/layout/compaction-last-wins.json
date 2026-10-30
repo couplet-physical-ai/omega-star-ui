@@ -1,0 +1,341 @@
+{
+  "name": "compaction-last-wins",
+  "description": "a long person overlay: superseded hides/shows, sets and moves compact away without changing the result",
+  "base": "mini",
+  "overlays": [
+    {
+      "overlay": "person-0193",
+      "ops": [
+        {
+          "op": "hide",
+          "target": "space:mfg"
+        },
+        {
+          "op": "show",
+          "target": "space:mfg"
+        },
+        {
+          "op": "hide",
+          "target": "space:mfg"
+        },
+        {
+          "op": "set",
+          "target": "space:mfg",
+          "values": {
+            "title": "A",
+            "icon": "x",
+            "props": {
+              "k": 1,
+              "o": {
+                "a": 1
+              }
+            }
+          }
+        },
+        {
+          "op": "set",
+          "target": "space:mfg",
+          "values": {
+            "title": "B",
+            "props": {
+              "k": 2
+            }
+          }
+        },
+        {
+          "op": "move",
+          "target": "space:procurement/nav:inventory.sheet",
+          "index": 0
+        },
+        {
+          "op": "move",
+          "target": "space:procurement/nav:inventory.sheet",
+          "index": 2
+        },
+        {
+          "op": "move",
+          "target": "space:procurement/nav:procurement.orders",
+          "after": "inventory.sheet"
+        },
+        {
+          "op": "move",
+          "target": "space:procurement/nav:inventory.sheet",
+          "index": 1
+        },
+        {
+          "op": "set",
+          "target": "space:mfg",
+          "values": {
+            "title": "C"
+          }
+        },
+        {
+          "op": "show",
+          "target": "space:mfg"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "layout": {
+      "base": "client-mini",
+      "global": [
+        {
+          "hidden": false,
+          "id": "space.home",
+          "label": "Home",
+          "page": "space.home"
+        },
+        {
+          "hidden": false,
+          "id": "changewatch",
+          "label": "Activity",
+          "page": "changewatch"
+        },
+        {
+          "hidden": true,
+          "id": "tuesday.mine",
+          "label": "My Tuesday",
+          "page": "tuesday.mine"
+        }
+      ],
+      "pages": {
+        "inventory.sheet": {
+          "component": "builtin:inventory.sheet",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "inventory.sheet",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Stock"
+        },
+        "os.entity": {
+          "component": "builtin:os.entity",
+          "hidden": false,
+          "icon": "box",
+          "id": "os.entity",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "header",
+              "kind": "section"
+            },
+            {
+              "hidden": false,
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "children": [
+                {
+                  "hidden": false,
+                  "id": "history",
+                  "kind": "tab",
+                  "title": "History"
+                },
+                {
+                  "hidden": false,
+                  "id": "files",
+                  "kind": "tab",
+                  "title": "Files"
+                }
+              ],
+              "hidden": false,
+              "id": "tabs",
+              "kind": "tabs"
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "notes",
+                      "kind": "section"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "left",
+                  "kind": "column"
+                },
+                {
+                  "hidden": false,
+                  "id": "right",
+                  "kind": "column"
+                }
+              ],
+              "hidden": false,
+              "id": "cols",
+              "kind": "columns"
+            },
+            {
+              "hidden": false,
+              "id": "related",
+              "kind": "section",
+              "props": {
+                "limit": 5,
+                "style": {
+                  "dense": true,
+                  "tone": "muted"
+                }
+              }
+            }
+          ],
+          "source": "builtin",
+          "title": "Entity"
+        },
+        "procurement.orders": {
+          "component": "builtin:procurement.orders",
+          "hidden": false,
+          "icon": "receipt",
+          "id": "procurement.orders",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Orders"
+        }
+      },
+      "revision": "base-mini",
+      "schema": "omegastar-layout/1",
+      "spaces": [
+        {
+          "color": "blue",
+          "hidden": false,
+          "icon": "cart",
+          "id": "procurement",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "procurement.inbound",
+              "page": "procurement.inbound"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "label": "Stock",
+              "page": "inventory.sheet"
+            },
+            {
+              "hidden": false,
+              "id": "procurement.orders",
+              "page": "procurement.orders"
+            }
+          ],
+          "short": "Proc",
+          "title": "Procurement"
+        },
+        {
+          "color": "green",
+          "hidden": false,
+          "icon": "x",
+          "id": "mfg",
+          "lifecycle": "build",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "mfg.sheet",
+              "page": "mfg.sheet"
+            },
+            {
+              "hidden": false,
+              "id": "mfg.journey",
+              "page": "mfg.journey"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "page": "inventory.sheet"
+            }
+          ],
+          "props": {
+            "k": 2,
+            "o": {
+              "a": 1
+            }
+          },
+          "title": "C"
+        },
+        {
+          "color": "orange",
+          "hidden": false,
+          "icon": "truck",
+          "id": "deploy",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "deploy.sites",
+              "page": "deploy.sites"
+            }
+          ],
+          "title": "Deployment"
+        }
+      ]
+    },
+    "warnings": [],
+    "compacted": {
+      "person-0193": [
+        {
+          "op": "set",
+          "target": "space:mfg",
+          "values": {
+            "icon": "x",
+            "props": {
+              "o": {
+                "a": 1
+              }
+            }
+          }
+        },
+        {
+          "op": "set",
+          "target": "space:mfg",
+          "values": {
+            "props": {
+              "k": 2
+            }
+          }
+        },
+        {
+          "op": "move",
+          "target": "space:procurement/nav:inventory.sheet",
+          "index": 2
+        },
+        {
+          "op": "move",
+          "target": "space:procurement/nav:procurement.orders",
+          "after": "inventory.sheet"
+        },
+        {
+          "op": "move",
+          "target": "space:procurement/nav:inventory.sheet",
+          "index": 1
+        },
+        {
+          "op": "set",
+          "target": "space:mfg",
+          "values": {
+            "title": "C"
+          }
+        },
+        {
+          "op": "show",
+          "target": "space:mfg"
+        }
+      ]
+    }
+  }
+}

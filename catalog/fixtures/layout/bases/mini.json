@@ -1,0 +1,70 @@
+{
+  "schema": "omegastar-layout/1",
+  "revision": "base-mini",
+  "base": "client-mini",
+  "global": [
+    { "id": "space.home", "page": "space.home", "label": "Home", "hidden": false },
+    { "id": "changewatch", "page": "changewatch", "label": "Activity", "hidden": false },
+    { "id": "tuesday.mine", "page": "tuesday.mine", "label": "My Tuesday", "hidden": true }
+  ],
+  "spaces": [
+    {
+      "id": "procurement", "title": "Procurement", "short": "Proc", "icon": "cart", "color": "blue", "lifecycle": null,
+      "hidden": false,
+      "nav": [
+        { "id": "procurement.orders", "page": "procurement.orders", "hidden": false },
+        { "id": "procurement.inbound", "page": "procurement.inbound", "hidden": false },
+        { "id": "inventory.sheet", "page": "inventory.sheet", "label": "Stock", "hidden": false }
+      ]
+    },
+    {
+      "id": "mfg", "title": "Manufacturing", "icon": "factory", "color": "green", "lifecycle": "build",
+      "hidden": false,
+      "nav": [
+        { "id": "mfg.sheet", "page": "mfg.sheet", "hidden": false },
+        { "id": "mfg.journey", "page": "mfg.journey", "hidden": false },
+        { "id": "inventory.sheet", "page": "inventory.sheet", "hidden": false }
+      ]
+    },
+    {
+      "id": "deploy", "title": "Deployment", "icon": "truck", "color": "orange", "hidden": false,
+      "nav": [{ "id": "deploy.sites", "page": "deploy.sites", "hidden": false }]
+    }
+  ],
+  "pages": {
+    "os.entity": {
+      "id": "os.entity", "title": "Entity", "icon": "box", "source": "builtin", "component": "builtin:os.entity",
+      "hidden": false,
+      "sections": [
+        { "id": "header", "kind": "section", "hidden": false },
+        { "id": "details", "kind": "section", "title": "Details", "hidden": false },
+        {
+          "id": "tabs", "kind": "tabs", "hidden": false,
+          "children": [
+            { "id": "history", "kind": "tab", "title": "History", "hidden": false },
+            { "id": "files", "kind": "tab", "title": "Files", "hidden": false }
+          ]
+        },
+        {
+          "id": "cols", "kind": "columns", "hidden": false,
+          "children": [
+            { "id": "left", "kind": "column", "hidden": false, "children": [{ "id": "notes", "kind": "section", "hidden": false }] },
+            { "id": "right", "kind": "column", "hidden": false }
+          ]
+        },
+        { "id": "related", "kind": "section", "hidden": false, "props": { "limit": 5, "style": { "dense": true, "tone": "muted" } } }
+      ]
+    },
+    "procurement.orders": {
+      "id": "procurement.orders", "title": "Orders", "icon": "receipt", "source": "builtin",
+      "component": "builtin:procurement.orders", "layout": "fixed", "hidden": false,
+      "sections": [{ "id": "main", "kind": "section", "hidden": false }]
+    },
+    "inventory.sheet": {
+      "id": "inventory.sheet", "title": "Stock", "icon": "boxes", "source": "builtin",
+      "component": "builtin:inventory.sheet", "layout": "fixed", "hidden": false,
+      "sections": [{ "id": "main", "kind": "section", "hidden": false }]
+    }
+  },
+  "warnings": []
+}
