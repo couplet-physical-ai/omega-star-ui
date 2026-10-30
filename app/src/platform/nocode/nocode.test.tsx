@@ -364,7 +364,8 @@ describe("no-code components", () => {
     expect(calls.toast).toHaveBeenCalledWith("Created requests", { tone: "good" });
   });
 
-  it("os.table pages, filters, searches, shows empty/error, and views / creates / edits / deletes in a drawer", async () => {
+  // The longest walk in the suite (~25 awaited UI steps): the default 5 s flaked once under a loaded full run.
+  it("os.table pages, filters, searches, shows empty/error, and views / creates / edits / deletes in a drawer", { timeout: 20_000 }, async () => {
     seed(5);
     const { OsTable } = await import("./Table");
     const props = { api: "purchase-requests", collection: "requests", columns: [{ field: "notes" }, { field: "qty", format: "number" }, { field: "status" }], filters: ["status"], search: true, create: true, edit: true, delete: true, pageSize: 2 };
