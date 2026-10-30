@@ -1,7 +1,7 @@
 // owned by T-03
 // Drops ops a later op on the same target fully supersedes (CONTRACT §3.3, "Compaction"). A port of
-// src/platform/layout/{compact,pairs}.rs: fixtures with `expected.compacted` hold both to the same output.
-import { NODE_ID, parseAddress, type Address } from "./address";
+// src/platform/layout/compact.rs; add … remove pairs stay (the add may have hit an existing node).
+import { parseAddress, type Address } from "./address";
 import type { LayoutNode, LayoutOp, SettableValues } from "./types";
 
 /** An overlay longer than this is compacted when ops are appended to it (the server does it too). */
@@ -170,77 +170,6 @@ function keep(op: LayoutOp, entries: [Key, Mode, boolean][]): LayoutOp | null {
 
 /** Same resolved result as `ops` for any base, with fewer ops (warnings and their op indexes may differ). */
 export function compact(ops: readonly LayoutOp[]): LayoutOp[] {
-  const kept = dropPairs(ops);
-  const sup = superseded(kept);
-  return kept.flatMap((op, i) => keep(op, sup[i]) ?? []);
-}
-
-// ---- add … remove pairs (pairs.rs) ----------------------------------------------------------------------------
-interface Shape {
-  kind: "add" | "remove" | "other";
-  at: Address | null;
-  movedTo: Address | null;
-  order: Order;
-}
-
-function moveShape(target: string, parent: string | undefined, p: Placement): Shape {
-  const at = node(target);
-  const src = at ? parentOf(at) : null;
-  const dest = parent == null ? src : parseAddress(parent);
-  const last = at?.path[at.path.length - 1];
-  const movedTo = dest && last && !same(dest, src) ? child(dest, last.kind, last.id) : null;
-  return { kind: "other", at, movedTo, order: dest ? order(dest, p) : null };
-}
-
-function shape(op: LayoutOp): Shape {
-  switch (op.op) {
-    case "remove":
-      return { kind: "remove", at: node(op.target), movedTo: null, order: null };
-    case "move":
-      return moveShape(op.target, op.parent ?? undefined, placement(op));
-    case "add": {
-      const par = parseAddress(op.parent);
-      const n = op.node as Partial<LayoutNode>;
-      const at = par && typeof n.id === "string" && NODE_ID.test(n.id) ? addedAt(par, n) : null;
-      return { kind: "add", at, movedTo: null, order: par ? order(par, placement(op)) : null };
-    }
-    default:
-      return { kind: "other", at: node(op.target), movedTo: null, order: null };
-  }
-}
-
-function verdict(x: Shape, a: Address, ctr: Address): "inner" | "outer" | "abort" {
-  const landsInside = x.movedTo != null && within(x.movedTo, a);
-  if (x.at && within(x.at, a)) return x.movedTo == null || landsInside ? "inner" : "abort";
-  const carriesA = x.movedTo != null && x.at != null && within(a, x.at);
-  const id = a.path[a.path.length - 1]?.id;
-  const reads = x.order != null && same(x.order.ctr, ctr) && (x.order.anchor == null || x.order.anchor === id);
-  return landsInside || carriesA || reads ? "abort" : "outer";
-}
-
-function pair(s: Shape[], i: number): number[] | null {
-  const a = s[i].kind === "add" ? s[i].at : null;
-  const ctr = a && parentOf(a);
-  if (!a || !ctr) return null;
-  const inner = [i];
-  for (let m = i + 1; m < s.length; m++) {
-    const x = s[m];
-    if (x.kind === "remove" && same(x.at, a)) return [...inner, m];
-    const v = verdict(x, a, ctr);
-    if (v === "abort") return null;
-    if (v === "inner") inner.push(m);
-  }
-  return null;
-}
-
-/** `ops` without every droppable add/remove pair (earliest add first). */
-function dropPairs(ops: readonly LayoutOp[]): LayoutOp[] {
-  const shapes = ops.map(shape);
-  const gone = ops.map(() => false);
-  for (let i = 0; i < ops.length; i++) {
-    const drop = pair(shapes, i);
-    if (!drop || drop.some((j) => gone[j])) continue;
-    for (const j of drop) gone[j] = true;
-  }
-  return ops.filter((_, i) => !gone[i]);
+  const sup = superseded(ops);
+  return ops.flatMap((op, i) => keep(op, sup[i]) ?? []);
 }
