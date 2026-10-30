@@ -16,3 +16,4 @@ export { PluginsSection } from "./plugins/PluginsSection";
 export { platformTools } from "./tools";
 export * from "./customize";
 export { SectionList, whenMatches, type SectionCtx, type SectionListProps } from "./sections/SectionList";
+export { createHost, currentHost, installHost, PluginScope, usePluginScope, showToast, type HostDeps, type OmegaStarHost, type PluginScopeProps } from "./host";
