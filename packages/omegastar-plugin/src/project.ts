@@ -49,9 +49,28 @@ function checkApiSpec(a: ApiSpecFile, m: PluginManifest, r: Report): void {
 
 const isKeyframe = (sel: string): boolean => /^(from|to|[\d.]+%)(\s*,\s*(from|to|[\d.]+%))*$/.test(sel.trim());
 
+/** `css.replace(/\/\*[\s\S]*?\*\//g, "")`: closed comments dropped, an unclosed one left as is. */
+function withoutComments(css: string): string {
+  let out = "";
+  let at = 0;
+  for (let a = css.indexOf("/*"), b = a < 0 ? -1 : css.indexOf("*/", a + 2); b >= 0; a = css.indexOf("/*", at), b = a < 0 ? -1 : css.indexOf("*/", a + 2)) {
+    out += css.slice(at, a);
+    at = b + 2;
+  }
+  return out + css.slice(at);
+}
+
 /** Selectors in `css` that are not scoped to a `.<prefix>…` class (plugin CSS is global and never unloaded). */
 export function unscopedSelectors(css: string, prefix: string): string[] {
-  const preludes = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim());
+  // Comments out, then each non-empty run before a "{" since the last "{", "}" or ";": linear, unlike the regexes.
+  const src = withoutComments(css);
+  const preludes: string[] = [];
+  for (let i = 0, start = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch !== "{" && ch !== "}" && ch !== ";") continue;
+    if (ch === "{" && i > start) preludes.push(src.slice(start, i).trim());
+    start = i + 1;
+  }
   const rules = preludes.filter((p) => !p.startsWith("@") && !isKeyframe(p));
   return rules.flatMap((p) => p.split(",").map((s) => s.trim())).filter((s) => s && !s.includes(`.${prefix}`));
 }

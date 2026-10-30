@@ -103,8 +103,23 @@ function comparator(token: string): Comparator[] | null {
   return relational(op as Op, p);
 }
 
+/** `set.split(/\s+-\s+/)` in linear time: split at each " - ", the spaces around it dropped. */
+function hyphenParts(set: string): string[] {
+  const dash = /\s-\s/g;
+  const parts: string[] = [];
+  let at = 0;
+  for (let m = dash.exec(set); m; m = dash.exec(set)) {
+    parts.push(set.slice(at, m.index + 1).trimEnd());
+    at = m.index + 2;
+    while (at < set.length && /\s/.test(set[at])) at++;
+    dash.lastIndex = at;
+  }
+  parts.push(set.slice(at));
+  return parts;
+}
+
 function hyphen(set: string): Comparator[] | null {
-  const [lo, hi] = set.split(/\s+-\s+/);
+  const [lo, hi] = hyphenParts(set);
   const a = parsePartial(lo);
   const b = parsePartial(hi);
   if (!a || !b) return null;

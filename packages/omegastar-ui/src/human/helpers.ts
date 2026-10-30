@@ -3,6 +3,7 @@
 
 import { cleanLabel, explainCode, lowerFirst, measureLabel, parseSimNote, scenarioInfo, shortenCodes, stepLabel } from "./codes";
 import { count, dayTime, num, plural, seconds, when, type WhenOpts } from "./format";
+import { dropSpaced, findRe } from "./scan";
 import { codeOf, humanTitle, type TitleContext } from "./titles";
 import { checkName, kindWord, statusWord } from "./vocab";
 import type { Tone } from "./glossary";
@@ -175,20 +176,33 @@ function polishName(n: string): string {
 
 /** A simulation run's code leading a name: "X04R1 Shipping bay D7" → "Shipping bay D7". */
 const RUN_LEAD = /^(?:X\d{2}R\d+|LIVE\d*|QRS\d+)\s+(?=[A-Z])/;
-const NAME_TAIL = /^(.*?)\s*[([]\s*([^)\]]*)\s*[)\]]\s*$/;
+/**
+ * A name's bracketed tail as [, head, inside], like `/^(.*?)\s*[([]\s*([^)\]]*)\s*[)\]]\s*$/` in linear time: the
+ * last ")"/"]" ends the name, its tail opens at the first "("/"[" after the closer before it. null without one.
+ */
+function nameTail(s: string): [string, string, string] | null {
+  const e = s.trimEnd();
+  const close = e.length - 1;
+  if (close < 0 || (e[close] !== ")" && e[close] !== "]")) return null;
+  let open = Math.max(e.lastIndexOf(")", close - 1), e.lastIndexOf("]", close - 1)) + 1;
+  while (open < close && e[open] !== "(" && e[open] !== "[") open++;
+  if (open >= close) return null;
+  const head = e.slice(0, open).trimEnd();
+  return /[\n\r\u2028\u2029]/.test(head) ? null : [s, head, e.slice(open + 1, close).trimStart()];
+}
 const SIM_WORDS = /\bsim(?:ulated|ulation)?\b|-sim\b/i;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+(?:\/[A-Za-z0-9-]+)?$/;
 
 /** The scenario slug a name carries in its tail: "Simulated deployment (mideast-deployment-sim/X04R1)" → "mideast-deployment-sim/X04R1". */
 export function nameScenario(name: string | null | undefined): string | null {
-  const m = typeof name === "string" ? NAME_TAIL.exec(name.trim()) : null;
+  const m = typeof name === "string" ? nameTail(name.trim()) : null;
   const inner = m?.[2].trim().replace(/^scenario\s+/i, "") ?? "";
   return SLUG.test(inner) ? inner : null;
 }
 
 /** Drops a "(simulated site prep)" / "(mideast-deployment-sim/X04R1)" tail; a bare "Simulated …" lead then reads as the scenario's name. */
 function nameWithoutTail(n: string): string {
-  const m = NAME_TAIL.exec(n);
+  const m = nameTail(n);
   if (!m) return n;
   const inner = m[2].trim();
   const slug = nameScenario(n);
@@ -439,6 +453,8 @@ export function isProducerNote(note: string | null | undefined): boolean {
   return !!parseSimNote(note) || /^sim(ulated)?\b/i.test(note.trim());
 }
 
+const SIMULATED_TAIL = findRe(/\(simulated\)$/);
+
 /**
  * A free-text note for people: producer prefixes and codes turned into words, the scenario pulled out
  * (`producer: true` → show it muted or behind More details). "" for nothing.
@@ -449,7 +465,7 @@ export function noteText(note: string | null | undefined): { text: string; produ
   const raw = note.trim();
   const tidy = (t: string) => t.replace(/^(.+?) at \1 (station \d+)/i, "$1 at $2").replace(/\bconsumed into\b/g, "used in").replace(/ · (P3 #\d+)/g, " for $1");
   const sim = parseSimNote(raw);
-  if (sim) return { text: tidy(sim.short.replace(/\s*\(simulated\)$/, "")), producer: true, scenario: sim.scenario };
+  if (sim) return { text: tidy(dropSpaced(sim.short, SIMULATED_TAIL)), producer: true, scenario: sim.scenario };
   const by = raw.match(PROVENANCE);
   if (by) return { text: `Recorded by ${simByName(by[1])}`, producer: true, scenario: by[1] };
   if (/^sim/i.test(raw)) {
@@ -482,7 +498,8 @@ export function summarize(v: unknown, max = 80): string {
 
 // ---------- place labels ----------
 
-const TRAILING_CODE = /\s*\(([A-Z0-9][A-Z0-9/_-]+)\)\s*$/;
+const TRAILING_CODE = /\(([A-Z0-9][A-Z0-9/_-]+)\)\s*$/;
+const TRAILING_TAG = findRe(TRAILING_CODE);
 
 /**
  * A location label or code as people say it. A label that ends in its code ("Simulated 20 ft container chassis
@@ -497,7 +514,7 @@ export function placeLabel(label: string | null | undefined): string {
     const c = explainCode(code);
     if (c && c.kind !== "uuid" && c.kind !== "other") return c.short.replace(/ \(sim\)$/, "");
   }
-  return displayName(shortenCodes(t.replace(TRAILING_CODE, "")).replace(/^Simulated\s+/i, "").replace(/^./, (ch) => ch.toUpperCase()));
+  return displayName(shortenCodes(dropSpaced(t, TRAILING_TAG)).replace(/^Simulated\s+/i, "").replace(/^./, (ch) => ch.toUpperCase()));
 }
 
 // ---------- sites, EMS ids, units, links, machines (lifted from pages/home/words.ts) ----------
@@ -604,13 +621,21 @@ export function appWhere(url: string): string {
   }
 }
 
+/** `d.split(/\s*[(;,]|\.\s|\s[-–—]\s/)[0]` in linear time: `d` up to its first "(", ";", ",", ". " or " – ". */
+function firstClause(d: string): string {
+  let mark = d.search(/[(;,]/);
+  if (mark >= 0) mark = d.slice(0, mark).trimEnd().length;
+  const cut = [mark, d.search(/\.\s/), d.search(/\s[-–—]\s/)].filter((i) => i >= 0);
+  return cut.length ? d.slice(0, Math.min(...cut)) : d;
+}
+
 /** A machine in a few words: its description's first clause ("Unitree Go2 Pro robot dog"), else its name. */
 export function machineLabel(m: { name: string; description?: string | null }): string {
   const d = (m.description ?? "").trim();
   // (v4) One name per robot: a Go2 is "Go2 robot dog" here, in vehicle codes and in scenes.
   if (/\bgo2\b/i.test(`${m.name} ${d}`)) return "Go2 robot dog";
   if (!d) return m.name;
-  const first = d.split(/\s*[(;,]|\.\s|\s[-–—]\s/)[0].trim().replace(/\.$/, "");
+  const first = firstClause(d).trim().replace(/\.$/, "");
   return first.length >= 3 && first.length <= 60 ? first : m.name;
 }
 

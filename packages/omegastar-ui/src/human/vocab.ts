@@ -4,6 +4,7 @@
 import { explainCode } from "./codes";
 import { day, dayTime, isSimulated, num, plural, scenarioName, when, yesNo } from "./format";
 import { CHECKS, ENTITY_FIELDS, FIELDS, KIND_WORDS, STATUS_FAMILY, STATUSES, TERMS, type FieldWord, type StatusWord, type TermDef, type Tier, type Tone } from "./glossary";
+import { findParens, replaceSpaced } from "./scan";
 
 export type { FieldWord, StatusWord, TermDef, Tier, Tone };
 
@@ -69,6 +70,13 @@ export function statusWord(entity: string | null | undefined, value: string | nu
   return { label: enumWords(v), tone: guessTone(v), meaning: "" };
 }
 
+/** `s` split at each "/" with the spaces around it dropped (a `\s*\/\s*` split), in linear time. */
+const slashParts = (s: string) =>
+  s.split("/").map((p, i, all) => {
+    const q = i > 0 ? p.trimStart() : p;
+    return i < all.length - 1 ? q.trimEnd() : q;
+  });
+
 /**
  * A count of a status/kind value in words, plural from the label: `statusCount(20, "location", "bin", "kind")`
  * → "20 shelves and bins", 1 → "1 shelf or bin", `(3, "location", "warehouse", "kind")` → "3 warehouses".
@@ -77,7 +85,7 @@ export function statusWord(entity: string | null | undefined, value: string | nu
 export function statusCount(n: number, entity: string | null | undefined, value: string | null | undefined, field?: string): string {
   const label = statusWord(entity, value, field).label;
   if (!label || typeof n !== "number" || !Number.isFinite(n)) return "";
-  const parts = label.replace(/\s*\([^)]*\)/g, "").split(/\s*\/\s*/).filter(Boolean).map((w) => (/^[A-Z][a-z]/.test(w) ? w.charAt(0).toLowerCase() + w.slice(1) : w));
+  const parts = slashParts(replaceSpaced(label, findParens)).filter(Boolean).map((w) => (/^[A-Z][a-z]/.test(w) ? w.charAt(0).toLowerCase() + w.slice(1) : w));
   const nouns = n === 1 ? parts : parts.map(plural);
   return `${num(n)} ${nouns.join(n === 1 ? " or " : " and ")}`;
 }

@@ -96,8 +96,34 @@ export function docKindWord(d: DocMeta): string {
   return hit ?? (k ? cap(k.replace(/[-_]/g, " ")) : "");
 }
 
-const HASHES = /\s*\((?:[^()]*\b(?:sha256:|rev [0-9a-f]{8,})[^()]*)\)/gi;
-const TRAIL_CODE = /\s*\((?:[A-Z0-9]+-){2,}[A-Z0-9]+(?:T\d+Z)?\)\s*$/;
+const HASH = /\b(?:sha256:|rev [0-9a-f]{8,})/i;
+const TRAIL_CODE = /\((?:[A-Z0-9]+-){2,}[A-Z0-9]+(?:T\d+Z)?\)\s*$/;
+
+/**
+ * `s.replace(/\s*\((?:[^()]*\b(?:sha256:|rev [0-9a-f]{8,})[^()]*)\)/gi, "")` in linear time: each "(…)" with no
+ * parens inside that holds a hash or a "rev <hex>" goes, with the spaces before it.
+ */
+function noHashes(s: string): string {
+  let out = "";
+  let at = 0;
+  for (let open = s.indexOf("("); open >= 0; ) {
+    let end = open + 1;
+    while (end < s.length && s[end] !== "(" && s[end] !== ")") end++;
+    if (end === s.length) break;
+    if (s[end] === ")" && HASH.test(s.slice(open + 1, end))) {
+      out += s.slice(at, open).trimEnd();
+      at = end + 1;
+      open = s.indexOf("(", at);
+    } else open = s[end] === "(" ? end : s.indexOf("(", end + 1);
+  }
+  return out + s.slice(at);
+}
+
+/** `s.replace(/\s*<TRAIL_CODE>/, "")`: a trailing run-id code and the spaces before it dropped. */
+function noTrailCode(s: string): string {
+  const m = TRAIL_CODE.exec(s);
+  return m ? s.slice(0, m.index).trimEnd() : s;
+}
 /** "p3-cable-schedule@1 X04R1-SITE-SIM-MIDEAST-01" → "Cable schedule". */
 const SCHEMA_TITLE = /^(?:p3-)?([a-z][a-z0-9-]+)@\d+\b.*$/i;
 /** "X04R1 recorded simulation survey: bundle/artifacts/robot-0/video.mp4" → "Robot 0 video (MP4)". */
@@ -121,7 +147,7 @@ export function pathWords(path: string): string {
  * "Site prep Orb render: graded pads (…, rev 60a6…)" → "Site prep Orb render: graded pads". `about` drops a repeated site name.
  */
 export function docTitle(raw: unknown, about?: string | null): string {
-  let t = str(raw).replace(HASHES, "").replace(TRAIL_CODE, "");
+  let t = noTrailCode(noHashes(str(raw)));
   t = noSimTail(t).replace(/\s*\[scenario [^\]]*\]\s*$/i, "");
   const schema = SCHEMA_TITLE.exec(t);
   if (schema) return cap(schema[1].replace(/-/g, " "));

@@ -18,7 +18,10 @@ export class OmegastarHttpError extends Error {
 }
 
 export function serverUrl(flag: string | undefined): string {
-  return (flag || process.env.OMEGASTAR_URL || DEFAULT_SERVER).replace(/\/+$/, "");
+  const url = flag || process.env.OMEGASTAR_URL || DEFAULT_SERVER;
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end--; // trailing slashes off, without a /\/+$/ rescan per slash
+  return url.slice(0, end);
 }
 
 /** The key from `OMEGASTAR_KEY`, else `~/.config/omegastar/key`. */

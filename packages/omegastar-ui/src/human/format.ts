@@ -2,6 +2,7 @@
 // with units, yes/no, simulation names and "who did it". Pure functions; never throw.
 
 import { explainCode, scenarioInfo } from "./codes";
+import { findParens, replaceSpaced } from "./scan";
 
 let displayZone: () => string | undefined = () => undefined;
 
@@ -306,14 +307,17 @@ export function personName(s: string | null | undefined): string {
   if (!s) return "";
   const t = s.trim();
   // A directory name for an automation account ("Marketplace Bot") gets the same tag as its email.
-  if (!t.includes("@")) return /\S\s+bot$/i.test(t) ? t.replace(/\s+bot$/i, " (bot)") : t;
+  if (!t.includes("@")) return /\S\s+bot$/i.test(t) ? `${noBotWord(t)} (bot)` : t;
   const name = t.split("@")[0].split(/[._-]+/).filter((w) => w && !(isBotAccount(t) && /^bot$/i.test(w))).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   return isBotAccount(t) ? `${name || "Automation"} (bot)` : name;
 }
 
+/** `s.replace(/\s+bot$/i, "")` in linear time. */
+const noBotWord = (s: string) => (/\sbot$/i.test(s) ? s.slice(0, -3).trimEnd() : s);
+
 /** "Ada Lovelace" → "AL", "ada" → "AD"; a "(bot)" tag doesn't count. */
 export function initialsOf(name: string): string {
-  const w = name.replace(/\s*\([^)]*\)/g, " ").trim().split(/\s+/).filter(Boolean);
+  const w = replaceSpaced(name, findParens, " ").trim().split(/\s+/).filter(Boolean);
   if (!w.length) return "?";
   return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : w[0].slice(0, 2)).toUpperCase();
 }
@@ -353,7 +357,7 @@ export function agentName(name: string | null | undefined, kind?: string | null)
 }
 
 /** Tags producers put on device names: a role ("(robot)"), a reader ("(RFID)") or what the thing is ("(drone)"). */
-const DEVICE_TAG = /\s*\((robot|vehicle|equipment|rfid|qr|scanner|reader|drone|dog|robot dog|forklift|conveyor)\)\s*$/i;
+const DEVICE_TAG = /\((robot|vehicle|equipment|rfid|qr|scanner|reader|drone|dog|robot dog|forklift|conveyor)\)\s*$/i;
 const DEVICE_NOUN = /^(drone|dog|robot dog|forklift|conveyor)$/i;
 
 /**
@@ -374,7 +378,7 @@ export function deviceName(name: string | null | undefined): string {
 /** Service agents with a plain name. */
 const AGENT_WORDS: Record<string, string> = { "ems-bridge": "EMS bridge", "netsuite-sync": "NetSuite sync", "bingo-sync": "Bingo directory sync", "inventree-sync": "InvenTree sync" };
 /** A role tag the producers append to device and crew names: "DEXI-5 drone (RFID) (robot)". */
-const ROLE_TAG = /\s*\((robot|vehicle|equipment|technician|operator|person)\)$/i;
+const ROLE_TAG = /\((robot|vehicle|equipment|technician|operator|person)\)$/i;
 
 /** The machine number in a sim agent's name ("heartbeat-dodo-sim-3" → "3"), for tooltips. */
 const simMachine = (name: string) => name.match(/-sim-(\d+)$/)?.[1];
@@ -410,7 +414,7 @@ export function describeActor(a: ActorInput | null | undefined, opts: { personFi
   if (kind === "person") {
     const dir = a?.displayName?.trim();
     const isBot = !!a?.bot || isBotAccount(raw);
-    const name = (dir ? (isBot && !/\(bot\)$/.test(personName(dir)) ? `${dir.replace(/\s+bot$/i, "")} (bot)` : personName(dir)) : personName(raw)) || "Someone";
+    const name = (dir ? (isBot && !/\(bot\)$/.test(personName(dir)) ? `${noBotWord(dir)} (bot)` : personName(dir)) : personName(raw)) || "Someone";
     return { kind, primary: name, via: "", text: name, initials: initialsOf(name), title: raw && raw !== name ? `${name} · ${raw}` : name };
   }
   const tool = agentName(raw, kind === "sim" ? "sim" : null);

@@ -4,6 +4,7 @@
 
 import { checkWords, cleanLabel, explainCode, lowerFirst, measureLabel, scenarioInfo, shortenCodes, stepParts, type CodeInfo } from "./codes";
 import { agentName, describeActor, deviceName, duration, num, plural, quantity, seconds, type ActorInput, type ActorText } from "./format";
+import { dropSpaced, findRe } from "./scan";
 import { fieldLabel, kindWord, statusWord, valueText } from "./vocab";
 
 export interface EventInput {
@@ -112,7 +113,8 @@ function verdictOf(v: unknown): string {
 }
 
 /** A role suffix the sims add to devices and people: "DEXI-5 drone (RFID) (robot)" → "DEXI-5 drone (RFID)". */
-const noRole = (s: string) => deviceName(s.replace(/\s*\((technician|operator|person)\)$/i, ""));
+const noRole = (s: string) => deviceName(dropSpaced(s, PERSON_ROLE));
+const PERSON_ROLE = findRe(/\((technician|operator|person)\)$/i);
 
 /** A reading with its unit: "42 s", "1 h 5 min" (seconds past a minute), "37.5 °C". */
 function reading(v: number, unit: string): string {
@@ -275,9 +277,16 @@ function statusVerb(kind: string, s: string, info: CodeInfo | null, subject: str
   return `${cap(subject)} is now ${w.label.toLowerCase()}`;
 }
 
+/** `s.replace(/\s*\(.*\)$/, "")` in linear time: from the first "(" after the last line break, when `s` ends in ")". */
+function noParenTail(s: string): string {
+  if (!s.endsWith(")")) return s;
+  const open = s.indexOf("(", Math.max(s.lastIndexOf("\n"), s.lastIndexOf("\r"), s.lastIndexOf("\u2028"), s.lastIndexOf("\u2029")) + 1);
+  return open < 0 ? s : s.slice(0, open).trimEnd();
+}
+
 /** Who an API key is for, from its label: a simulation by name, an app by machine, anything else quoted. */
 function keyOwner(label: string): string {
-  const base = label.replace(/\s*\(.*\)$/, "").split(/\s+/)[0];
+  const base = noParenTail(label).split(/\s+/)[0];
   if (/^heartbeat-/.test(base)) return `the ${agentName(base)} heartbeat`;
   const sc = scenarioInfo(base);
   if (sc) return `the ${sc.name}`;

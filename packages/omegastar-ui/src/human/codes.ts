@@ -2,6 +2,7 @@
 // orders, part numbers, sim notes, QR payloads, UUIDs…) and say what they are. Never throws.
 
 import { CODE_PATTERNS, KIT_BY_TAG, PART_WORDS, PLACE_WORDS, RUNS, SERIAL_PARTS, SIMULATIONS, TRUCK_WORDS } from "./glossary";
+import { findRe, replaceSpaced, type FindTag } from "./scan";
 
 export type CodeKind =
   | "lot" | "rfid" | "serial" | "work_order" | "part" | "revision" | "site" | "shipment" | "vehicle" | "location"
@@ -532,18 +533,40 @@ export function measureLabel(name: string | null | undefined): string {
   return titleCase(parts.length > 1 ? `${parts.slice(0, -1).join(" ")}: ${parts[parts.length - 1]}` : parts[0]);
 }
 
+/** cleanLabel's producer tags, each dropped with the spaces before it. */
+const BRACKET_TAG = findRe(/\[[^\]]*(\]|$)/);
+/** `/\((?:simulated|sim)(?:[,;][^)]*)?\)/i`: "(sim)", "(simulated, …)"; one scan per "(", where the regex rescans to the end. */
+const SIM_TAG: FindTag = (s, from) => {
+  for (let open = s.indexOf("(", from); open >= 0; open = s.indexOf("(", open + 1)) {
+    SIM_HEAD.lastIndex = open;
+    const head = SIM_HEAD.exec(s);
+    if (!head) continue;
+    const at = open + head[0].length;
+    if (s[at] === ")") return [open, at + 1];
+    if (s[at] !== "," && s[at] !== ";") continue;
+    const close = s.indexOf(")", at + 1);
+    return close < 0 ? null : [open, close + 1];
+  }
+  return null;
+};
+const SIM_HEAD = /\((?:simulated|sim)/iy;
+const SHA_TAG = findRe(/\(sha256:[0-9a-f]+\)/i);
+
 /**
  * A free-text name without its producer tags: "Bill of lading BOL-LIVE3-0001 (simulated)" → "Bill of lading
  * BOL-LIVE3-0001"; drops "(simulated, sha256:…)", "[scenario …]" and a cut-off tail. The sim badge says the rest.
  */
 export function cleanLabel(s: string | null | undefined): string {
   if (typeof s !== "string") return "";
-  return s
-    .replace(/\s*\[[^\]]*(\]|$)/g, "")
-    .replace(/\s*\((?:simulated|sim)(?:[,;][^)]*)?\)/gi, "")
-    .replace(/\s*\(sha256:[0-9a-f]+\)/gi, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const t = replaceSpaced(replaceSpaced(replaceSpaced(s, BRACKET_TAG), SIM_TAG), SHA_TAG);
+  return t.replace(/\s+/g, " ").trim();
+}
+
+/** `simulated (<scenario>); <free text>` as [, scenario, text], like `/^simulated \(([^)]+)\);\s*(.+)$/` on trimmed `n`, in linear time. */
+function freeSimNote(n: string): [string, string, string] | null {
+  const m = /^simulated \(([^)]+)\);/.exec(n);
+  const text = m ? n.slice(m[0].length).trimStart() : "";
+  return m && text && !/[\n\r\u2028\u2029]/.test(text) ? [n, m[1], text] : null;
 }
 
 /** Route-step codes the factory templates use (`EOL-TEST`, `TORQUE-LENS`), keyed lower case. */
@@ -635,7 +658,7 @@ export function parseSimNote(note: string | null | undefined): SimNote | null {
       const i = simNote(short);
       return { short: `${i.short} (simulated)`, crew: [], materials: [], scenario: short[1], unit: i.short.split(" · ")[1], step: Number(short[3]) };
     }
-    const free = n.match(/^simulated \(([^)]+)\);\s*(.+)$/);
+    const free = freeSimNote(n);
     if (free) return { short: `${cap(shortenCodes(free[2]))} (simulated)`, crew: [], materials: [], scenario: free[1] };
     if (!/^simulated;/.test(n)) return null;
     const parts = n.split(/;\s*/).slice(1);

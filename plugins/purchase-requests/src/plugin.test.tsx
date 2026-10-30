@@ -68,7 +68,7 @@ const dialog = () => document.body.querySelector<HTMLElement>("[role=dialog]");
 
 /** The control a visible label names (FieldShell wires label[for] → id). */
 function field<E extends HTMLElement = HTMLInputElement>(label: string): E {
-  const l = all<HTMLLabelElement>("label").find((x) => x.textContent?.replace("*", "").trim() === label);
+  const l = all<HTMLLabelElement>("label").find((x) => x.textContent?.replace(/\*/g, "").trim() === label);
   if (!l) throw new Error(`no field labelled ${label}`);
   return document.getElementById(l.htmlFor) as E;
 }
