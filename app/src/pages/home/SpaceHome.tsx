@@ -12,7 +12,9 @@ import { Icon } from "../../shell/Icon";
 import { isGlobalKind, isNavKind, openNav, spaceNavItems } from "../../shell/nav";
 import { clock, openAccountSettings } from "../../shell/osFormat";
 import { blurbOf } from "../../shell/pageMeta";
-import { Badge, Columns, DeeperLinks, Empty, FlowPage, GroupedList, OtherApps, PageHeader, Panel, type DeeperLink, type OtherApp } from "../../ui/flow";
+import { Badge, DeeperLinks, Empty, FlowPage, GroupedList, OtherApps, PageHeader, Panel, type DeeperLink, type OtherApp } from "../../ui/flow";
+import type { LayoutNode } from "../../platform/layout/types";
+import { columnsBand, SectionList, titleOf } from "../../platform/sections";
 import type { PageProps } from "../types";
 import { activityParams } from "../changewatch/area";
 import { dashKind, machineGroups, type Dash, type Target } from "./dash";
@@ -82,71 +84,89 @@ export default function SpaceHome({ space, tab, setParams, setTitle, open }: Pag
   const owner = personName(content.people, content.profile?.owner_person_id ?? null);
   const tip = [summary, owner && `Owner: ${owner}.`].filter(Boolean).join(" ");
 
-  const machines = kind === "sims" && gate.show ? <Machines id={`machines-${space.id}`} groups={machineGroups(content.machines, now)} go={go} /> : null;
-  const plan = gate.show && (
-    <Plan
-      spaceId={space.id}
-      content={content}
-      catalogSpace={!!cs}
-      description={tab.page.params?.description ?? ""}
-      onDescription={(description) => setParams({ description })}
-      onOpen={(k, params) => go(params ? { kind: k, params } : { kind: k })}
-      leads={kind === "rnd"}
-    />
-  );
+  const machines = kind === "sims" && gate.show ? (node: LayoutNode) => <Machines id={`machines-${space.id}`} title={titleOf(node, "Machines")} groups={machineGroups(content.machines, now)} go={go} /> : null;
+  const plan = (node: LayoutNode) =>
+    gate.show && (
+      <Plan
+        title={titleOf(node, "Plan")}
+        spaceId={space.id}
+        content={content}
+        catalogSpace={!!cs}
+        description={tab.page.params?.description ?? ""}
+        onDescription={(description) => setParams({ description })}
+        onOpen={(k, params) => go(params ? { kind: k, params } : { kind: k })}
+        leads={kind === "rnd"}
+      />
+    );
+  const live = gate.state !== "signed-out" && kind !== "rnd";
+  // `when` on a section can pick spaces (`space`) or dashboard kinds (`dash`).
+  const params = tab.page.params;
+  const ctx = useMemo(() => ({ space: space.id, dash: kind, params: params ?? {} }), [space.id, kind, params]);
 
-  let main: ReactNode;
-  if (gate.state === "signed-out")
-    main = (
-      <Empty action={<button type="button" className="btn" onClick={openAccountSettings}>Sign in</button>}>
-        Sign in to see how {space.name} is doing
-      </Empty>
-    );
-  else if (kind === "rnd") main = plan;
-  else if (!dash) main = <div className="dash-sk os-sk" aria-busy="true" aria-label="Loading" />;
-  else
-    main = (
-      <>
-        <NeedsAttention dash={dash} go={go} spaceId={space.id} />
-        {machines}
-      </>
-    );
+  // Sections in layout order (CONTRACT §6.3); attention, machines and Go deeper share the two columns.
+  const render: Record<string, (node: LayoutNode) => ReactNode> = {
+    header: () => (
+      <PageHeader
+        title={space.name}
+        icon={<Icon name={space.icon} size={18} />}
+        sim={dash?.sim}
+        badges={gate.state === "offline" ? <Badge tone="warn" tip={`Showing what was synced at ${clock(gate.status.lastSyncAt)}.`}>Offline</Badge> : undefined}
+        tip={tip || undefined}
+      />
+    ),
+    kpis: () =>
+      dash && kind !== "rnd" ? (
+        <DashTop dash={dash} pending={pending} go={go} onStage={() => document.getElementById(`machines-${space.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" })} />
+      ) : live ? (
+        <div className="dash-sk-top os-sk" aria-hidden />
+      ) : null,
+    attention: (node) => {
+      if (gate.state === "signed-out")
+        return (
+          <Empty action={<button type="button" className="btn" onClick={openAccountSettings}>Sign in</button>}>
+            Sign in to see how {space.name} is doing
+          </Empty>
+        );
+      if (kind === "rnd") return null;
+      if (!dash) return <div className="dash-sk os-sk" aria-busy="true" aria-label="Loading" />;
+      return <NeedsAttention dash={dash} go={go} spaceId={space.id} title={titleOf(node, "Needs attention")} />;
+    },
+    machines: (node) => (live && dash && machines ? machines(node) : null),
+    deeper: (node) => (
+      <Panel title={titleOf(node, "Go deeper")}>
+        <DeeperLinks links={deeperLinks(space.id, dash, go)} />
+      </Panel>
+    ),
+    plan,
+    "other-apps": (node) => <OtherApps apps={outsideApps(cs, space.id)} label={titleOf(node, "Other Exowatt apps")} />,
+  };
 
   return (
     <div className="dash-host" data-color={space.color}>
       <FlowPage className="dash">
-        <PageHeader
-          title={space.name}
-          icon={<Icon name={space.icon} size={18} />}
-          sim={dash?.sim}
-          badges={gate.state === "offline" ? <Badge tone="warn" tip={`Showing what was synced at ${clock(gate.status.lastSyncAt)}.`}>Offline</Badge> : undefined}
-          tip={tip || undefined}
-        />
-        {dash && kind !== "rnd" ? (
-          <DashTop dash={dash} pending={pending} go={go} onStage={() => document.getElementById(`machines-${space.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" })} />
-        ) : gate.state !== "signed-out" && kind !== "rnd" ? (
-          <div className="dash-sk-top os-sk" aria-hidden />
-        ) : null}
-        <Columns
-          main={main}
-          side={
-            <Panel title="Go deeper">
-              <DeeperLinks links={deeperLinks(space.id, dash, go)} />
-            </Panel>
-          }
-        />
-        {kind !== "rnd" && plan}
-        <OtherApps apps={outsideApps(cs, space.id)} />
+        <SectionList address="page:space.home" render={render} ctx={ctx} arrange={kind === "rnd" ? leadWithPlan : undefined} bands={BANDS} />
       </FlowPage>
     </div>
   );
 }
 
+const BANDS = { columns: columnsBand };
+
+/** R&D has no live data: its plan leads, in the main column where Needs attention sits elsewhere. */
+export function leadWithPlan(nodes: LayoutNode[]): LayoutNode[] {
+  const plan = nodes.find((n) => n.id === "plan");
+  if (!plan) return nodes;
+  const rest = nodes.filter((n) => n !== plan);
+  const at = rest.findIndex((n) => n.props?.band === "columns" && n.props?.column !== "side");
+  if (at < 0) return nodes;
+  return [...rest.slice(0, at), { ...plan, props: { ...plan.props, band: "columns", column: "main" } }, ...rest.slice(at)];
+}
+
 /** Simulations: its sim computers and robots, each with its last heartbeat. */
-function Machines({ id, groups, go }: { id: string; groups: ReturnType<typeof machineGroups>; go(to: Target): void }) {
+function Machines({ id, title, groups, go }: { id: string; title: string; groups: ReturnType<typeof machineGroups>; go(to: Target): void }) {
   const total = groups.reduce((n, g) => n + g.count, 0);
   return (
-    <Panel title="Machines" count={total || null} id={id} className="dash-machines">
+    <Panel title={title} count={total || null} id={id} className="dash-machines">
       {total ? <GroupedList groups={toGroups(groups, go)} label="Machines" /> : <Empty>No robots or sim computers report here yet</Empty>}
     </Panel>
   );

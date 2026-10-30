@@ -180,9 +180,9 @@ export function DashTop({ dash, pending, go, onStage }: { dash: Dash; pending: R
 }
 
 /** "Needs attention": the groups, worst first, at most two open; calm when there's nothing. */
-export function NeedsAttention({ dash, go, spaceId }: { dash: Dash; go: Go; spaceId: string }) {
+export function NeedsAttention({ dash, go, spaceId, title = "Needs attention" }: { dash: Dash; go: Go; spaceId: string; title?: string }) {
   return (
-    <Panel title="Needs attention" count={dash.attentionTotal || null}>
+    <Panel title={title} count={dash.attentionTotal || null}>
       {dash.attention.length ? (
         <GroupedList groups={toGroups(dash.attention, go)} rowCap={5} persistKey={`space.home.${spaceId}.attention`} label="Needs attention" />
       ) : (
