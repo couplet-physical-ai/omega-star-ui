@@ -300,6 +300,32 @@ export function migrate(catalog: Catalog, raw: Session): Session {
   return s;
 }
 
+/** Duplicates in `items` by `key`, as "<what> <key> appears twice". */
+function twice<T>(items: readonly T[], key: (t: T) => string, what: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const k of items.map(key)) {
+    if (seen.has(k)) out.push(`${what} ${k} appears twice`);
+    seen.add(k);
+  }
+  return out;
+}
+
+/** Why a catalog (the layout's effective one) is unusable for the ops; empty when sound. Rust: Catalog::problems. */
+export function catalogProblems(c: Catalog): string[] {
+  if (!c || !Array.isArray(c.spaces) || !Array.isArray(c.pages) || !Array.isArray(c.apps) || !Array.isArray(c.global)) return ["not a catalog"];
+  const kinds = new Set(c.pages.map((p) => p.kind));
+  const out = [...twice(c.spaces, (s) => s.id, "space"), ...twice(c.pages, (p) => p.kind, "page")];
+  if (c.spaces.length === 0) out.push("no spaces");
+  if (!kinds.has("space.home")) out.push("no space.home page");
+  for (const s of c.spaces) {
+    out.push(...twice(s.nav, (e) => e.kind, `space ${s.id} nav row`));
+    for (const e of s.nav) if (!kinds.has(e.kind)) out.push(`space ${s.id} navigates to unknown kind ${e.kind}`);
+  }
+  for (const e of c.global) if (!kinds.has(e.kind)) out.push(`global row ${e.kind} is not a page`);
+  return out;
+}
+
 function detach(s: Session, tabId: string) {
   const loc = locate(s, tabId);
   if (!loc) return null;

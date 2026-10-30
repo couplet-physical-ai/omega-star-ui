@@ -1,7 +1,7 @@
 // Runs tests/fixtures/ops/*.json against ops.ts. crates/omega-core/tests/parity.rs runs the
 // same files against the Rust ops, so the browser fallback and the desktop app can't drift.
-// The fixture format (refs like "$0", "@space.tabs.1"; "$absent", "$any"; an `initial` that is
-// "catalog" or a stored session) is described at the top of parity.rs.
+// The fixture format (refs like "$0", "@space.tabs.1"; "$absent", "$any"; an `initial` that is "catalog" or a
+// stored session; an optional `catalog` in place of the built-in one) is described at the top of parity.rs.
 
 import { describe, expect, it } from "vitest";
 import spacesJson from "../../../catalog/spaces.json";
@@ -9,7 +9,7 @@ import pagesJson from "../../../catalog/pages.json";
 import { apply, CLOSED_LIMIT, initialSession, migrate, normalize, RECORD_TAB_LIMIT } from "./ops";
 import type { Catalog, Op, Session, Space } from "./types";
 
-const catalog: Catalog = {
+const builtin: Catalog = {
   spaces: spacesJson.spaces as Catalog["spaces"],
   pages: pagesJson.pages as Catalog["pages"],
   apps: pagesJson.apps as Catalog["apps"],
@@ -26,6 +26,8 @@ interface Step {
 interface Fixture {
   description?: string;
   initial: "catalog" | Session;
+  /** The catalog the fixture runs against (an effective catalog, CONTRACT §6.2); the built-in one when absent. */
+  catalog?: Catalog;
   expectInitial?: unknown;
   steps: Step[];
 }
@@ -129,6 +131,7 @@ function problems(s: Session): string[] {
 }
 
 function run(fx: Fixture): void {
+  const catalog = fx.catalog ?? builtin;
   // A stored session is read as Rust's serde reads it (legacy keys dropped), not reconciled yet.
   let session = fx.initial === "catalog" ? initialSession(catalog) : normalize(fx.initial);
   const made = new Map<string, string>();
@@ -160,6 +163,7 @@ describe("ops parity fixtures (tests/fixtures/ops)", () => {
 });
 
 describe("ops extras", () => {
+  const catalog = builtin;
   const kinds = (s: Session, sp: Space) => sp.tabs.map((id) => s.tabsById[id].page.kind);
 
   it("a fresh session shows each space's Dashboard, nothing pinned, no bookmarks", () => {

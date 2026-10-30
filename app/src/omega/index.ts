@@ -4,7 +4,7 @@
 
 import spacesJson from "../../../catalog/spaces.json";
 import pagesJson from "../../../catalog/pages.json";
-import { apply, initialSession, migrate, OpError } from "./ops";
+import { apply, catalogProblems, initialSession, migrate, OpError } from "./ops";
 import { applyPatch, DEFAULT_SETTINGS, SECRET_NAMES, settingsFrom, type SecretName, type Settings, type SettingsPatch } from "./settings";
 import type { Catalog, Op, OpArgs, PageRef, Session, ToolResult } from "./types";
 import { data } from "./data/client";
@@ -24,12 +24,60 @@ const fullCatalog: Catalog = {
 /** What this build offers: the web build (omega/platform.ts) leaves out the EMS pages and Orb. */
 export const catalog: Catalog = isWebDeploy ? webCatalog(fullCatalog) : fullCatalog;
 
+// ---------- the effective catalog (CONTRACT §6.2): this build's catalog as the layout arranges it ----------
+// platform/layout/store.ts sets it; it is saved, so a reload reconciles with it and layout-added spaces survive.
+
+const CATALOG_KEY = "omega-star.catalog.v1";
+
+/** FNV-1a over the JSON: which build's catalog a saved effective catalog was made from. */
+function fingerprint(c: Catalog): string {
+  const text = JSON.stringify(c);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16);
+}
+
+/** The effective catalog saved by this build, if it is still sound; else this build's own. */
+function savedCatalog(): Catalog {
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(CATALOG_KEY);
+    const saved = raw ? (JSON.parse(raw) as { base?: unknown; catalog?: Catalog }) : null;
+    if (saved?.catalog && saved.base === fingerprint(catalog) && catalogProblems(saved.catalog).length === 0) return saved.catalog;
+  } catch {
+    /* unreadable: this build's */
+  }
+  return catalog;
+}
+
+function saveCatalog(c: Catalog) {
+  try {
+    if (c === catalog) localStorage.removeItem(CATALOG_KEY);
+    else localStorage.setItem(CATALOG_KEY, JSON.stringify({ base: fingerprint(catalog), catalog: c }));
+  } catch {
+    /* private mode: this run only */
+  }
+}
+
+let effective: Catalog = savedCatalog();
+const catalogListeners = new Set<(c: Catalog) => void>();
+
+/** The catalog the session ops use now (spaces, nav and pages as the layout arranges them). */
+export const currentCatalog = (): Catalog => effective;
+
+/** Calls `fn` with each new effective catalog; returns the unsubscribe. */
+export function onCatalog(fn: (c: Catalog) => void): () => void {
+  catalogListeners.add(fn);
+  return () => void catalogListeners.delete(fn);
+}
+
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 type Listener = (s: Session) => void;
 
 interface Backend {
   call<O extends Op>(op: O, args: OpArgs[O]): Promise<Session>;
+  /** Swap the catalog the ops use and reconcile the session with it (desktop: Rust's catalog_set). */
+  setCatalog(c: Catalog): Promise<void>;
   listen(fn: Listener): () => void;
   tool(tool: string, args: string[], cwd?: string): Promise<ToolResult>;
   readFile(path: string): Promise<Uint8Array>;
@@ -60,6 +108,7 @@ function desktopBackend(): Backend {
   const invoke = async <T>(cmd: string, args?: Record<string, unknown>) => (await core).invoke<T>(cmd, args);
   return {
     call: (op, args) => invoke<Session>(op, { args }),
+    setCatalog: async (c) => void (await invoke<Session>("catalog_set", { args: { catalog: c } })),
     listen(fn) {
       let off: (() => void) | null = null;
       let dead = false;
@@ -157,11 +206,11 @@ function webBackend(): Backend {
   let session: Session = (() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) return migrate(catalog, JSON.parse(raw));
+      if (raw) return migrate(effective, JSON.parse(raw));
     } catch {
       /* a broken store starts fresh */
     }
-    return initialSession(catalog);
+    return initialSession(effective);
   })();
   const save = () => localStorage.setItem(KEY, JSON.stringify(session));
   save();
@@ -174,10 +223,17 @@ function webBackend(): Backend {
   const needsDesktop = () => Promise.reject(new Error("This needs the Omega Star desktop app."));
   return {
     async call(op, args) {
-      session = apply(catalog, session, op, args);
+      session = apply(effective, session, op, args);
       save();
       listeners.forEach((l) => l(session));
       return session;
+    },
+    async setCatalog(c) {
+      const next = migrate(c, session);
+      if (JSON.stringify(next) === JSON.stringify(session)) return;
+      session = next;
+      save();
+      listeners.forEach((l) => l(session));
     },
     listen(fn) {
       listeners.add(fn);
@@ -193,8 +249,36 @@ function webBackend(): Backend {
 
 const backend: Backend = isDesktop ? desktopBackend() : webBackend();
 
+/** What the backend was last told (JSON): the first call always reaches it, later ones only on a change. */
+let sent: string | null = null;
+
+/** Makes `next` the catalog the ops use and reconciles the session with it; refused when catalogProblems objects. */
+
+export async function setCatalog(next: Catalog): Promise<void> {
+  const text = JSON.stringify(next);
+  if (text === sent) return;
+  const problems = catalogProblems(next);
+  if (problems.length) throw new Error(`That catalog can't be used: ${problems.join("; ")}`);
+  if (text === JSON.stringify(catalog)) next = catalog;
+  if (next !== effective && text !== JSON.stringify(effective)) {
+    effective = next;
+    saveCatalog(next);
+    catalogListeners.forEach((l) => l(next));
+  }
+  sent = text;
+  try {
+    await backend.setCatalog(next);
+  } catch (e) {
+    sent = null;
+    throw e;
+  }
+}
+
 export const omega = {
-  catalog,
+  /** The effective catalog (currentCatalog); `catalog` (the export) is this build's own. */
+  get catalog(): Catalog {
+    return effective;
+  },
   isDesktop,
   call: backend.call,
   session: () => backend.call("session_get", {}),

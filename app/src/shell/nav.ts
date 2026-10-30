@@ -1,51 +1,98 @@
-// The app's fixed navigation, from catalog/spaces.json: every space's `nav` (its Dashboard
-// first, then at most five pages) and the `global` rows (Home, Activity, My Tuesday). The same
-// for everyone; nothing here is per person.
+// The app's navigation: every space's `nav` (Dashboard first) and the `global` rows (Home, Activity, My Tuesday), as
+// the resolved layout arranges them (order, labels, icons, hidden); with no overlays, exactly catalog/spaces.json.
 //
 // A space's first tab of each of these kinds is its *nav tab*: the sidebar row shows it, and
 // clicking the row (or `openNav`) selects it instead of opening another. Every other tab is a
-// record (a unit, a lot, a filtered child view): those are what Recent lists.
+// record (a unit, a lot, a filtered child view): those are what Recent lists. Hidden rows keep their nav tabs.
 
-import { catalog, type CatalogNavEntry, type Op, type OpArgs, type Session, type Space, type Tab } from "../omega";
+import { currentCatalog, type Catalog, type Op, type OpArgs, type Session, type Space, type Tab } from "../omega";
 import { navHome, navTabIds, recordKey } from "../omega/ops";
+import { currentLayout, navShown } from "../platform/layout/hooks";
+import type { Layout, NavNode } from "../platform/layout/types";
 
 export interface NavItem {
   kind: string;
-  /** The row's word ("Work orders"): the catalog `label`, else the page's title. */
+  /** The row's word ("Work orders"): the layout's `label`, else the page's title. */
   label: string;
-  /** A lucide icon name (the page's). */
+  /** A lucide icon name (the row's own, else the page's). */
   icon: string;
+  /** Hidden by the layout: only listed with `all` (Customize shows it dimmed). */
+  hidden?: boolean;
 }
 
-function item(e: CatalogNavEntry): NavItem | null {
-  const page = catalog.pages.find((p) => p.kind === e.kind);
-  return page ? { kind: e.kind, label: e.label ?? page.title, icon: page.icon } : null;
+/** The rows are rebuilt only when the layout or the catalog changes, so memoised rows keep their props. */
+let builtFor: { layout: Layout; catalog: Catalog } | null = null;
+let itemsBySpace = new Map<string, NavItem[]>();
+let globalItems = new Map<boolean, NavItem[]>();
+
+function fresh(): { layout: Layout; catalog: Catalog } {
+  const layout = currentLayout();
+  const catalog = currentCatalog();
+  if (builtFor?.layout !== layout || builtFor.catalog !== catalog) {
+    builtFor = { layout, catalog };
+    itemsBySpace = new Map();
+    globalItems = new Map();
+  }
+  return builtFor;
 }
 
-const spaceEntries = (spaceId: string) => catalog.spaces.find((s) => s.id === spaceId)?.nav ?? [];
-
-// The catalog never changes while the app runs: the rows are built once, so memoised rows keep their props.
-const itemsBySpace = new Map<string, NavItem[]>();
-let globalItems: NavItem[] | null = null;
-
-/** The space's fixed pages, in order, Dashboard (space.home) first. */
-export function spaceNavItems(spaceId: string): NavItem[] {
-  let items = itemsBySpace.get(spaceId);
-  if (!items) itemsBySpace.set(spaceId, (items = spaceEntries(spaceId).map(item).filter((x): x is NavItem => !!x)));
-  return items;
+/** One row, or null for a page the catalog lacks. */
+function item(layout: Layout, catalog: Catalog, n: NavNode): NavItem | null {
+  const page = catalog.pages.find((p) => p.kind === n.page);
+  if (!page) return null;
+  const row: NavItem = { kind: n.page, label: n.label ?? page.title, icon: n.icon ?? page.icon };
+  return navShown(layout, n) ? row : { ...row, hidden: true };
 }
 
-/** The space's fixed page kinds, in order: `space.home` first. */
+/** A list's rows: one per page kind (the first), hidden ones only with `all`. */
+function items(nodes: readonly NavNode[], all: boolean): NavItem[] {
+  const { layout, catalog } = fresh();
+  const seen = new Set<string>();
+  const out: NavItem[] = [];
+  for (const n of nodes) {
+    const row = seen.has(n.page) ? null : item(layout, catalog, n);
+    if (!row || (row.hidden && !all)) continue;
+    seen.add(n.page);
+    out.push(row);
+  }
+  return out;
+}
+
+const spaceEntries = (spaceId: string) => currentCatalog().spaces.find((s) => s.id === spaceId)?.nav ?? [];
+
+/** The space's pages, in order, Dashboard (space.home) first; `all` adds the hidden ones (Customize). */
+export function spaceNavItems(spaceId: string, all = false): NavItem[] {
+  const { layout } = fresh();
+  const key = `${all ? "all" : "shown"}:${spaceId}`;
+  let list = itemsBySpace.get(key);
+  if (!list) itemsBySpace.set(key, (list = items(layout.spaces.find((s) => s.id === spaceId)?.nav ?? [], all)));
+  return list;
+}
+
+/** The space's visible page kinds, in order (⌘1…⌘9): `space.home` first. */
 export function spaceNav(spaceId: string): string[] {
   return spaceNavItems(spaceId).map((i) => i.kind);
 }
 
 /** The rows outside any space: Home (exodyne.glance), Activity (changewatch), My Tuesday (tuesday.mine). */
-export function globalNav(): NavItem[] {
-  return (globalItems ??= catalog.global.map(item).filter((x): x is NavItem => !!x));
+export function globalNav(all = false): NavItem[] {
+  const { layout } = fresh();
+  let list = globalItems.get(all);
+  if (!list) globalItems.set(all, (list = items(layout.global, all)));
+  return list;
 }
 
-export const isGlobalKind = (kind: string) => catalog.global.some((e) => e.kind === kind);
+/** Whether the layout hides space `id` (its tabs stay; the sidebar and space cycling skip it). */
+export const isSpaceHidden = (id: string): boolean => !!fresh().layout.spaces.find((s) => s.id === id)?.hidden;
+
+/** The spaces ⌃⌥1…9 / ⌃⌥←→ cycle through and the sidebar lists: not hidden ones (`all`: every one). */
+// A layout that hides every space is ignored rather than leaving nothing to show.
+export function visibleSpaces(session: Session, all = false): Space[] {
+  const shown = all ? session.spaces : session.spaces.filter((s) => !isSpaceHidden(s.id));
+  return shown.length ? shown : session.spaces;
+}
+
+export const isGlobalKind = (kind: string) => currentCatalog().global.some((e) => e.kind === kind);
 
 /** Whether `kind` is one of the space's nav pages (its own or a global one). */
 export const isNavKind = (spaceId: string, kind: string) => isGlobalKind(kind) || spaceEntries(spaceId).some((e) => e.kind === kind);
@@ -56,6 +103,7 @@ export const isNavKind = (spaceId: string, kind: string) => isGlobalKind(kind) |
  */
 export function navLabel(kind: string, spaceId?: string): string {
   const own = spaceId ? spaceEntries(spaceId).find((e) => e.kind === kind) : undefined;
+  const catalog = currentCatalog();
   const any = own ?? catalog.global.find((e) => e.kind === kind) ?? catalog.spaces.flatMap((s) => s.nav).find((e) => e.kind === kind && e.kind !== "space.home");
   return any?.label ?? catalog.pages.find((p) => p.kind === kind)?.title ?? kind;
 }
@@ -63,13 +111,13 @@ export function navLabel(kind: string, spaceId?: string): string {
 /** The space a page belongs to in navigation: `preferred` when its nav lists it, else the first that does. */
 export function navSpaceOf(kind: string, preferred?: string): string | undefined {
   if (preferred && spaceEntries(preferred).some((e) => e.kind === kind)) return preferred;
-  return catalog.spaces.find((s) => s.nav.some((e) => e.kind === kind))?.id;
+  return currentCatalog().spaces.find((s) => s.nav.some((e) => e.kind === kind))?.id;
 }
 
 /** The space's nav tabs by kind (the first tab of each nav kind). */
 export function navTabs(session: Session, sp: Space): Map<string, Tab> {
   const out = new Map<string, Tab>();
-  for (const id of navTabIds(catalog, session, sp)) {
+  for (const id of navTabIds(currentCatalog(), session, sp)) {
     const t = session.tabsById[id];
     if (t) out.set(t.page.kind, t);
   }
@@ -82,6 +130,7 @@ export function navTabs(session: Session, sp: Space): Map<string, Tab> {
  * A nav page opened as a document of its own (an easel, a CAD file: catalog `record`) is a record.
  */
 export function recordTabs(session: Session, sp: Space): Tab[] {
+  const catalog = currentCatalog();
   const nav = navTabIds(catalog, session, sp);
   return [...sp.pinned, ...sp.tabs]
     .filter((id) => !nav.has(id))
@@ -102,6 +151,7 @@ export function recentRecords(session: Session, sp: Space, limit = RECENT_LIMIT)
     .sort((a, b) => (b.t.createdAt ?? "").localeCompare(a.t.createdAt ?? "") || b.i - a.i)
     .map((x) => x.t);
   // One row per record: an older session's second tab of the same one stays out (unless in front).
+  const catalog = currentCatalog();
   const key = (t: Tab) => recordKey(catalog, t.page);
   const lead = new Map<string, Tab>();
   for (const t of sorted) if (!lead.has(key(t)) || t.id === sp.activeTab) lead.set(key(t), t);
@@ -118,7 +168,7 @@ export function recentRecords(session: Session, sp: Space, limit = RECENT_LIMIT)
  * null when nothing says (a record opened from ⌘K or a link).
  */
 export function originKind(session: Session, sp: Space, tab: Tab): string | null {
-  const nav = navTabIds(catalog, session, sp);
+  const nav = navTabIds(currentCatalog(), session, sp);
   if (nav.has(tab.id)) return tab.page.kind;
   const seen = new Set<string>([tab.id]);
   for (let p = tab.parent; p && !seen.has(p); ) {

@@ -56,9 +56,31 @@ pub fn tab_reopen(core: State<'_, Arc<Core>>, args: Option<NoArgs>) -> Res<Sessi
     core.apply(Op::TabReopen).map_err(|e| e.0)
 }
 
+/// The effective catalog (the build's own until the layout sets one): what omega_catalog answers.
 #[tauri::command]
-pub fn catalog_get() -> Catalog {
-    Catalog::builtin().clone()
+pub fn catalog_get(core: State<'_, Arc<Core>>) -> Catalog {
+    core.catalog.get().clone()
+}
+
+/// Where the effective catalog is kept between starts, in the app's data dir.
+pub const CATALOG_FILE: &str = "catalog.json";
+
+#[derive(Deserialize)]
+pub struct CatalogSetArgs {
+    catalog: Catalog,
+}
+
+/// The layout store's effective catalog (CONTRACT §6.2): the ops use it from now on, the session
+/// is reconciled with it (new spaces appear, hidden ones keep their tabs), and it is saved.
+#[tauri::command]
+pub fn catalog_set(core: State<'_, Arc<Core>>, args: CatalogSetArgs) -> Res<Session> {
+    if core.catalog.set(args.catalog)? {
+        let path = core.dir.join(CATALOG_FILE);
+        if let Err(e) = core.catalog.save(&path) {
+            tracing::warn!("saving {}: {e}", path.display());
+        }
+    }
+    core.apply(Op::SessionReconcile(Default::default())).map_err(|e| e.0)
 }
 
 #[derive(Deserialize)]
