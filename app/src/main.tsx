@@ -4,6 +4,7 @@ import "./styles/app.css";
 import "./styles/human.css";
 // ?asOf / ?replay / ?present: captured before the shell rewrites the URL (omega/replay).
 import "./omega/replay/boot";
+import "./platform/host/boot";
 import { probeDevProxy } from "./omega/connect";
 import { App } from "./shell/App";
 import { AppGate } from "./shell/AppGate";
