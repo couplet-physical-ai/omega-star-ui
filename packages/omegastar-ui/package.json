@@ -13,7 +13,7 @@
     "./tokens.css": "./dist/tokens.css",
     "./package.json": "./package.json"
   },
-  "sideEffects": ["*.css"],
+  "sideEffects": ["*.css", "./src/primitives/index.ts"],
   "dependencies": { "lucide-react": "^1.57.0" },
   "peerDependencies": {
     "@exowatt/omegastar-sdk": "^1.0.0",

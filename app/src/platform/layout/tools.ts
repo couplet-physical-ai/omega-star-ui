@@ -1,6 +1,8 @@
 // owned by T-08
 // The layout's page tools (CONTRACT §6.6). layout_get and layout_apply_ops are T-08's; layout_customize is T-19's.
 import type { PageTool } from "../../pages/toolTypes";
+import { finish, sessionView } from "../customize/session";
+import { customizeState, customizeTargetOf, layoutTargetOf, startCustomize } from "../customize/state";
 import { currentLayout } from "./hooks";
 import { layoutStore, saveOps, type LayoutTarget } from "./store";
 import type { LayoutOp } from "./types";
@@ -36,6 +38,18 @@ async function applyOps(args: Record<string, unknown>) {
   const snap = layoutStore.snapshot();
   const slug = target === "me" ? (snap.inputs?.overlays.find((o) => o.scope === "person")?.slug ?? result.overlay.slug) : target;
   return { target, overlay: result.overlay.slug, revision: result.revision, layout: currentLayout(), warnings: snap.warnings.filter((w) => w.overlay === slug) };
+}
+
+/** layout_customize: on starts (or retargets) Customize; off saves what waits, then leaves it, unless the save fails. */
+async function customize(args: Record<string, unknown>) {
+  if (typeof args.on !== "boolean") throw new Error("on must be true (start Customize) or false (finish it)");
+  if (args.on) startCustomize(customizeTargetOf(toolTarget(args.target)));
+  else if (customizeState().active && !(await finish())) {
+    const e = sessionView().error;
+    throw new Error(`Customize stayed on: the last changes weren't saved (${e?.message ?? "unknown error"}).${e?.hint ? ` ${e.hint}` : ""}`);
+  }
+  const s = customizeState();
+  return { on: s.active, target: layoutTargetOf(s.target) };
 }
 
 export const layoutTools: PageTool[] = [
@@ -82,8 +96,6 @@ export const layoutTools: PageTool[] = [
     },
     acts: true,
     kinds: ["settings"],
-    run: async () => {
-      throw new Error("layout_customize is not available yet");
-    },
+    run: customize,
   },
 ];

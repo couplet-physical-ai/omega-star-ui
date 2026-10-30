@@ -1,6 +1,7 @@
 // owned by T-08
 // The layout hooks pages and the shell use (CONTRACT §6.1), over the layout store (./store.ts).
 import { useMemo, useSyncExternalStore } from "react";
+import { useCustomizing } from "../customize/state";
 import type { PlatformMe } from "../types";
 import { parseAddress } from "./address";
 import { currentMe, layoutStore, subscribeLayout, subscribeMe, type LayoutSnapshot } from "./store";
@@ -64,9 +65,9 @@ export function useSections(address: string): LayoutNode[] {
   return useMemo(() => (childrenAt(layout, address) ?? []).filter((n) => !n.hidden), [layout, address]);
 }
 
-/** A page's own list (tabs, columns) arranged by the layout: its order, hidden ones dropped, titles
- *  overridden; entries the layout doesn't mention follow in their own order. */
-export function arrange<T extends { id: string; title?: string }>(defaults: readonly T[], nodes: readonly LayoutNode[] | null): T[] {
+/** A page's own list (tabs, columns) arranged by the layout: its order, hidden ones dropped (kept with
+ *  `hidden: true` when `keepHidden`, i.e. while customizing), titles overridden; unmentioned entries follow. */
+export function arrange<T extends { id: string; title?: string }>(defaults: readonly T[], nodes: readonly LayoutNode[] | null, keepHidden = false): T[] {
   if (!nodes || nodes.length === 0) return [...defaults];
   const byId = new Map(defaults.map((d) => [d.id, d]));
   const out: T[] = [];
@@ -74,19 +75,23 @@ export function arrange<T extends { id: string; title?: string }>(defaults: read
     const d = byId.get(n.id);
     if (!d) continue;
     byId.delete(n.id);
-    if (!n.hidden) out.push(n.title === undefined ? d : { ...d, title: n.title });
+    const item = n.title === undefined ? d : { ...d, title: n.title };
+    if (!n.hidden) out.push(item);
+    else if (keepHidden) out.push({ ...item, hidden: true });
   }
   return [...out, ...defaults.filter((d) => byId.has(d.id))];
 }
 
 export function useTabs<T extends { id: string; title?: string }>(address: string, defaults: readonly T[]): T[] {
   const layout = useLayout();
-  return useMemo(() => arrange(defaults, childrenAt(layout, address)), [layout, address, defaults]);
+  const customizing = useCustomizing();
+  return useMemo(() => arrange(defaults, childrenAt(layout, address), customizing), [layout, address, defaults, customizing]);
 }
 
 export function useColumns<T extends { id: string; title?: string }>(address: string, defaults: readonly T[]): T[] {
   const layout = useLayout();
-  return useMemo(() => arrange(defaults, childrenAt(layout, address)), [layout, address, defaults]);
+  const customizing = useCustomizing();
+  return useMemo(() => arrange(defaults, childrenAt(layout, address), customizing), [layout, address, defaults, customizing]);
 }
 
 /** Who the caller is to the platform (`GET /platform/me`); null until known or when signed out. */

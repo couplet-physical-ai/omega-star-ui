@@ -9,12 +9,13 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react";
+import { ExternalLink, LogOut, Settings, SlidersHorizontal, UserRound } from "lucide-react";
 import { isDesktop } from "../../omega";
 import { GoogleG, signInError } from "../SignInCard";
 import { data } from "../../omega/data";
 import { openInWindow } from "../../pages/embed/embed";
 import { openAccountSettings, syncLabel, syncTone } from "../osFormat";
+import { startCustomize } from "../../platform/customize";
 import { keys as shortcut } from "../../ui/human";
 import { useSignOut } from "./SignOut";
 import { useIdentity, type Identity } from "./identity";
@@ -111,6 +112,10 @@ export function AccountMenu({ anchor, onClose, onSignOut }: { anchor: HTMLElemen
       <button role="menuitem" className="menu-item" onClick={item(openAccountSettings)}>
         <Settings size={14} aria-hidden />
         Account settings
+      </button>
+      <button role="menuitem" className="menu-item" onClick={item(() => startCustomize({ kind: "me" }))}>
+        <SlidersHorizontal size={14} aria-hidden />
+        Customize…
       </button>
       <button role="menuitem" className="menu-item" onClick={item(onSignOut)}>
         <LogOut size={14} aria-hidden />

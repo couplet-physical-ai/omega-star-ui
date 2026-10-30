@@ -22,6 +22,7 @@ import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
 import { PlatformSidebarSlot } from "../platform/SidebarSlot";
 import { useCustomizing } from "../platform/customize";
+import { AddPage, NavEdit, SpaceEdit } from "../platform/customize/sidebar";
 import { useLayout } from "../platform/layout/hooks";
 import { asset, isWebDeploy } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
@@ -269,7 +270,9 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
       <div className="side-scroll">
         {home && (
           <div className="side-group">
-            <NavRow item={home} on={lit(home.kind) && !here.record} via={lit(home.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+            <NavEdit parent="global" page={home.kind} pinned>
+              <NavRow item={home} on={lit(home.kind) && !here.record} via={lit(home.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+            </NavEdit>
           </div>
         )}
         <div className="side-spaces" role="list" aria-label="Spaces">
@@ -277,20 +280,17 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
             const open = s.id === sp.id;
             return (
               <div key={s.id} role="listitem" className={`space${open ? " open" : ""}${dividerBefore(spaces, i) ? " after-divider" : ""}`}>
-                <SpaceRow space={s} open={open} hidden={isSpaceHidden(s.id)} onOpen={rows.space} />
+                <SpaceEdit id={s.id}>
+                  <SpaceRow space={s} open={open} hidden={isSpaceHidden(s.id)} onOpen={rows.space} />
+                </SpaceEdit>
                 {open && (
                   <div className="space-pages" role="group" aria-label={`${s.name} pages`}>
                     {pages.map((p) => (
-                      <NavRow
-                        key={p.kind}
-                        item={p}
-                        nested
-                        on={lit(p.kind) && !here.record}
-                        via={lit(p.kind) && !!here.record}
-                        onOpen={rows.open}
-                        onMenu={rows.menu}
-                      />
+                      <NavEdit key={p.kind} parent={`space:${s.id}`} page={p.kind}>
+                        <NavRow item={p} nested on={lit(p.kind) && !here.record} via={lit(p.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+                      </NavEdit>
                     ))}
+                    <AddPage parent={`space:${s.id}`} label={s.name} />
                     {recent.length > 0 && (
                       <div className="recent" role="group" aria-label="Recent" onKeyDown={recentKeys}>
                         <div className="side-label">Recent</div>
@@ -314,8 +314,11 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
         {foot.length > 0 && (
           <div className="side-group foot-pages">
             {foot.map((g) => (
-              <NavRow key={g.kind} item={g} on={lit(g.kind) && !here.record} via={lit(g.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+              <NavEdit key={g.kind} parent="global" page={g.kind}>
+                <NavRow item={g} on={lit(g.kind) && !here.record} via={lit(g.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+              </NavEdit>
             ))}
+            <AddPage parent="global" label="every space" />
           </div>
         )}
         {/* Only when the data isn't live: "Offline · updated 3 min ago" (click tries again). */}
