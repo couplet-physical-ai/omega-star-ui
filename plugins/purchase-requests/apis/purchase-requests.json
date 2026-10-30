@@ -31,9 +31,9 @@
       "query": {
         "from": "stock_level",
         "join": [{ "rel": "part", "as": "p" }],
-        "select": ["p.part_number", "p.name", { "field": "on_hand", "as": "on_hand" }],
-        "where": [{ "field": "on_hand", "op": "lte", "param": "max_on_hand" }],
-        "order": [{ "field": "on_hand", "dir": "asc" }],
+        "select": ["p.part_number", "p.name", { "field": "qty", "as": "on_hand" }],
+        "where": [{ "field": "qty", "op": "lte", "param": "max_on_hand" }],
+        "order": [{ "field": "qty", "dir": "asc" }],
         "limit": { "default": 50, "max": 200 }
       }
     },
