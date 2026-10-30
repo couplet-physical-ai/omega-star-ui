@@ -2,7 +2,7 @@
 // strip (a stage opens its units, grouped by site or run), four numbers, what needs someone (grouped,
 // worst first), the spaces, and a folded list of where the data comes from. Pure logic: ./home.ts.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Gauge } from "lucide-react";
 import { omega } from "../../omega";
 import { asConnectError, reachableEmsSites, type ConnectError } from "../../omega/connect";
@@ -16,10 +16,12 @@ import { navLabel, navSpaceOf, navTabs } from "../../shell/nav";
 import { openAccountSettings } from "../../shell/osFormat";
 import { dataCall } from "../../ui/dataCall";
 import {
-  Badge, Columns, DeeperLinks, Empty, ErrorLine, FlowPage, GroupedList, KpiTiles, PageHeader, Panel, Section, StageStrip, StatusBadge, stageParam,
+  Badge, DeeperLinks, Empty, ErrorLine, FlowPage, GroupedList, KpiTiles, PageHeader, Panel, Section, StageStrip, StatusBadge, stageParam,
   type DeeperLink, type GroupDef,
 } from "../../ui/flow";
 import { LivePill } from "../../ui/human";
+import type { LayoutNode } from "../../platform/layout/types";
+import { columnsBand, SectionList, titleOf } from "../../platform/sections";
 import { emsSiteName, unitName } from "../home/words";
 import { emsCall, siteLive, type SiteLive } from "../unit/data";
 import type { PageProps } from "../types";
@@ -137,56 +139,74 @@ export default function GlancePage({ tab, setParams, setTitle, open, visible }: 
   const us = useMemo(() => (base ? units(base.data) : []), [base]);
   const facts = useMemo(() => (base ? homeFacts(base.data, us, m, now) : null), [base, us, m, now]);
   const attn = useMemo(() => (snap && facts ? homeAttention(facts, m, snap.data.sites, now) : []), [snap, facts, m, now]);
+  const params = tab.page.params;
+  const ctx = useMemo(() => ({ params: params ?? {} }), [params]);
+
+  const signIn = (
+    <Empty
+      action={
+        <button type="button" className="btn primary" onClick={openAccountSettings}>
+          Sign in
+        </button>
+      }
+    >
+      Sign in to see where every unit is
+    </Empty>
+  );
+  const errorLine = error && (
+    <div className="gl-error">
+      <ErrorLine error={error} what="Omega Star" onRetry={() => setReloads((n) => n + 1)}>
+        {error.hint || undefined}
+      </ErrorLine>
+      {!viaData && (
+        <button type="button" className="btn ghost" onClick={() => openSettings()}>
+          Connection settings
+        </button>
+      )}
+    </div>
+  );
+  // Sections in layout order (CONTRACT §6.3); signed out, only the header shows, and says so.
+  const render: Record<string, (node: LayoutNode) => ReactNode> = {
+    header: () => (
+      <>
+        <PageHeader
+          title="Home"
+          icon={<Gauge />}
+          sim={facts?.allSim}
+          badges={ready && <LivePill at={snap?.now ?? null} loading={loading} error={error} onRefresh={() => setReloads((n) => n + 1)} />}
+          tip={TIP}
+        />
+        {ready ? errorLine : signIn}
+      </>
+    ),
+    life: () => (
+      <>
+        <StageStrip label="P3 life" noun="unit" value={stage} onSelect={(k) => setStage(k)} stages={homeStrip(facts)} />
+        {stage && facts && <StageUnits stage={stage} facts={facts} now={now} sites={base?.data.sites ?? []} onUnit={openUnit} />}
+      </>
+    ),
+    kpis: () => (
+      <KpiTiles
+        label="How it's going"
+        items={homeKpis(facts, snap?.data ?? null, m, now).map((k) => ({ key: k.key, label: k.label, value: k.value, tone: k.tone, hint: k.hint, onClick: k.to ? () => go(k.to!) : undefined }))}
+      />
+    ),
+    attention: (node) => <NeedsAttention title={titleOf(node, "Needs attention")} groups={snap ? attn : null} onOpen={(to) => (to.kind === "deploy.unit" || to.kind === "os.entity" ? open(to) : go(to))} />,
+    spaces: (node) => <Spaces title={titleOf(node, "Spaces")} badges={spaceBadges(attn, facts, m)} />,
+    sources: (node) => snap && <Sources title={titleOf(node, "Data sources")} snap={snap.data} now={now} sites={sites} onOpen={(to) => (to.kind === "deploy.unit" ? open(to) : go(to))} />,
+  };
 
   return (
     <FlowPage className="gl">
-      <PageHeader
-        title="Home"
-        icon={<Gauge />}
-        sim={facts?.allSim}
-        badges={ready && <LivePill at={snap?.now ?? null} loading={loading} error={error} onRefresh={() => setReloads((n) => n + 1)} />}
-        tip={TIP}
-      />
-      {!ready ? (
-        <Empty
-          action={
-            <button type="button" className="btn primary" onClick={openAccountSettings}>
-              Sign in
-            </button>
-          }
-        >
-          Sign in to see where every unit is
-        </Empty>
-      ) : (
-        <>
-          {error && (
-            <div className="gl-error">
-              <ErrorLine error={error} what="Omega Star" onRetry={() => setReloads((n) => n + 1)}>
-                {error.hint || undefined}
-              </ErrorLine>
-              {!viaData && (
-                <button type="button" className="btn ghost" onClick={() => openSettings()}>
-                  Connection settings
-                </button>
-              )}
-            </div>
-          )}
-          <StageStrip label="P3 life" noun="unit" value={stage} onSelect={(k) => setStage(k)} stages={homeStrip(facts)} />
-          {stage && facts && <StageUnits stage={stage} facts={facts} now={now} sites={base?.data.sites ?? []} onUnit={openUnit} />}
-          <KpiTiles
-            label="How it's going"
-            items={homeKpis(facts, snap?.data ?? null, m, now).map((k) => ({ key: k.key, label: k.label, value: k.value, tone: k.tone, hint: k.hint, onClick: k.to ? () => go(k.to!) : undefined }))}
-          />
-          <Columns
-            main={<NeedsAttention groups={snap ? attn : null} onOpen={(to) => (to.kind === "deploy.unit" || to.kind === "os.entity" ? open(to) : go(to))} />}
-            side={<Spaces badges={spaceBadges(attn, facts, m)} />}
-          />
-          {snap && <Sources snap={snap.data} now={now} sites={sites} onOpen={(to) => (to.kind === "deploy.unit" ? open(to) : go(to))} />}
-        </>
-      )}
+      <SectionList address="page:exodyne.glance" render={render} ctx={ctx} bands={BANDS} arrange={ready ? undefined : headerOnly} />
     </FlowPage>
   );
 }
+
+const BANDS = { columns: columnsBand };
+
+/** Signed out: the header alone (hidden or not), since it carries the Sign in. */
+const headerOnly = (nodes: LayoutNode[]): LayoutNode[] => [nodes.find((n) => n.id === "header") ?? { id: "header" }];
 
 /** The selected stage's units, grouped by site (Install on) or by the run that made them. */
 function StageUnits({ stage, facts, now, sites, onUnit }: { stage: NonNullable<ReturnType<typeof stageOf>>; facts: NonNullable<ReturnType<typeof homeFacts>>; now: number; sites: GlanceSnapshot["sites"]; onUnit(serial: string): void }) {
@@ -231,7 +251,7 @@ function StageUnits({ stage, facts, now, sites, onUnit }: { stage: NonNullable<R
   );
 }
 
-function NeedsAttention({ groups, onOpen }: { groups: ReturnType<typeof homeAttention> | null; onOpen(to: PageRef): void }) {
+function NeedsAttention({ title, groups, onOpen }: { title: string; groups: ReturnType<typeof homeAttention> | null; onOpen(to: PageRef): void }) {
   const total = groups?.reduce((n, g) => n + g.rows.length, 0) ?? null;
   const defs: GroupDef[] = (groups ?? []).map((g) => ({
     key: g.key,
@@ -248,14 +268,14 @@ function NeedsAttention({ groups, onOpen }: { groups: ReturnType<typeof homeAtte
     rows: g.rows.map((r) => ({ key: r.key, title: r.title, badge: badgeOf(r.badge), fact: r.fact, hint: r.hint, sim: r.sim, onOpen: () => onOpen(r.to) })),
   }));
   return (
-    <Panel title="Needs attention" count={total}>
+    <Panel title={title} count={total}>
       {groups === null ? <Empty>Checking…</Empty> : <GroupedList groups={defs} persistKey="exodyne.glance.attention" rowCap={5} label="Needs attention" empty={<Empty good>Nothing needs a look</Empty>} />}
     </Panel>
   );
 }
 
 /** Every space's Dashboard, lifecycle spaces first, with what needs someone there. */
-function Spaces({ badges }: { badges: ReturnType<typeof spaceBadges> }) {
+function Spaces({ title, badges }: { title: string; badges: ReturnType<typeof spaceBadges> }) {
   const link = (s: (typeof omega.catalog.spaces)[number]): DeeperLink => {
     const b = badges[s.id as SpaceId];
     return {
@@ -274,7 +294,7 @@ function Spaces({ badges }: { badges: ReturnType<typeof spaceBadges> }) {
   const life = spaces.filter((s) => s.lifecycle).map(link);
   const more = [...spaces.filter((s) => !s.lifecycle).map(link), { key: "activity", label: "Activity", blurb: "Every change, live", onOpen: () => go({ kind: "changewatch" }) }];
   return (
-    <Panel title="Spaces">
+    <Panel title={title}>
       <DeeperLinks links={life} label="Spaces" />
       <DeeperLinks links={more} label="More" className="gl-more" />
     </Panel>
@@ -288,7 +308,7 @@ const FRESH: Record<Freshness, { label: string; tone: "good" | "neutral"; tip: s
 };
 
 /** Where the data comes from: workstreams writing to Omega Star, the site EMSs, other writers. Folded. */
-function Sources({ snap, now, sites, onOpen }: { snap: GlanceSnapshot; now: number; sites: SitesLive | null; onOpen(to: PageRef): void }) {
+function Sources({ title, snap, now, sites, onOpen }: { title: string; snap: GlanceSnapshot; now: number; sites: SitesLive | null; onOpen(to: PageRef): void }) {
   const feeds = useMemo(() => feedStats(snap, now), [snap, now]);
   const { rows, mix } = useMemo(() => sourceRows(feeds, now), [feeds, now]);
   const away = sites ? unreachableLinks(snap.emsLinks, sites.reachable, snap.sites) : [];
@@ -336,7 +356,7 @@ function Sources({ snap, now, sites, onOpen }: { snap: GlanceSnapshot; now: numb
   const unreachable = away.length + failed.length;
   return (
     <Section
-      title="Data sources"
+      title={title}
       count={rows.length}
       defaultOpen={false}
       persistKey="exodyne.glance.sources"
