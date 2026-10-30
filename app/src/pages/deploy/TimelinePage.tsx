@@ -21,6 +21,9 @@ import { useFleet, type SiteUnits } from "../../omega/fleet";
 import { SiteStageBadge } from "./SiteStage";
 import { siteIsSim, siteName, siteScenario } from "./siteName";
 import { useSerialNos } from "./useSerialNos";
+import { TabChrome } from "../../platform/customize";
+import { useTabs } from "../../platform/layout/hooks";
+import { SectionList } from "../../platform/sections/SectionList";
 import {
   DAY,
   UNIT_STAGES,
@@ -62,6 +65,15 @@ const ZOOM_LABEL: Record<Zoom, string> = { week: "Week", month: "Month", quarter
 const zoomOf = (z: string | undefined): Zoom | null => (ZOOMS.includes(z as Zoom) ? (z as Zoom) : null);
 type View = "stages" | "calendar";
 const viewOf = (v: string | undefined): View => (v === "calendar" ? "calendar" : "stages");
+const PAGE = "page:deploy.timeline";
+/** The view tabs (ids = the `view` param; Stages is its empty default), arranged by the layout. */
+const TABS_AT = `${PAGE}/section:view`;
+const TABS: readonly { id: View; title: string }[] = [
+  { id: "stages", title: "Stages" },
+  { id: "calendar", title: "Calendar" },
+];
+type Tab = (typeof TABS)[number];
+const shownView = (want: View, tabs: readonly Tab[]): View => (tabs.length === 0 || tabs.some((t) => t.id === want) ? want : tabs[0].id);
 const KINDS: MarkType[] = ["install", "commissioning", "ems", "planned"];
 export const KIND_ICON: Record<MarkType, LucideIcon> = { install: Wrench, commissioning: ClipboardCheck, ems: Radio, planned: Diamond };
 const KIND_WORD: Record<MarkType, string> = { install: "Installed", commissioning: "Commissioning", ems: "Enrolled", planned: "Planned" };
@@ -81,7 +93,8 @@ export function openMark(target: OpenTarget | null, open: PageProps["open"]): vo
 
 export default function TimelinePage({ tab, setParams, setTitle, open }: PageProps) {
   const p = tab.page.params ?? {};
-  const view = viewOf(p.view);
+  const tabs = useTabs(TABS_AT, TABS);
+  const view = shownView(viewOf(p.view), tabs);
   const [auto, setAuto] = useState<Zoom>("month");
   const zoom = zoomOf(p.zoom) ?? auto;
   const scroller = useRef<HTMLDivElement>(null);
@@ -97,13 +110,14 @@ export default function TimelinePage({ tab, setParams, setTitle, open }: PagePro
         </FlowPage>
       }
     >
-      <Body view={view} zoom={zoom} onAuto={setAuto} params={p} setParams={setParams} open={open} scroller={scroller} />
+      <Body view={view} tabs={tabs} zoom={zoom} onAuto={setAuto} params={p} setParams={setParams} open={open} scroller={scroller} />
     </SignInGate>
   );
 }
 
 interface BodyProps {
   view: View;
+  tabs: readonly Tab[];
   zoom: Zoom;
   onAuto(z: Zoom): void;
   params: Record<string, string>;
@@ -117,7 +131,7 @@ function ordered(rows: SiteRow[]): SiteRow[] {
   return [...rows].sort((a, b) => Number(b.marks.length > 0) - Number(a.marks.length > 0) || siteName(a.site).localeCompare(siteName(b.site)));
 }
 
-function Body({ view, zoom, onAuto, params: p, setParams, open, scroller }: BodyProps) {
+function Body({ view, tabs, zoom, onAuto, params: p, setParams, open, scroller }: BodyProps) {
   const input = useOpsInput();
   const gate = useOsGate();
   const tuesday = useTuesdayStatus(true);
@@ -166,10 +180,7 @@ function Body({ view, zoom, onAuto, params: p, setParams, open, scroller }: Body
             label="View"
             value={view}
             onChange={(v) => setParams({ view: v === "stages" ? "" : v })}
-            options={[
-              { value: "stages", label: "Stages" },
-              { value: "calendar", label: "Calendar" },
-            ]}
+            options={tabs.map((t) => ({ value: t.id, label: tabLabel(t) }))}
           />
           {writable && (
             <button type="button" className="btn" onClick={() => plan(p.site || null)}>
@@ -226,45 +237,59 @@ function Body({ view, zoom, onAuto, params: p, setParams, open, scroller }: Body
       {planning && writable && (
         <PlanForm sites={rows.map((r) => r.site)} siteId={planning} me={me} people={input.people} onDone={(msg) => (setPlanning(null), msg && setSaved(msg))} />
       )}
-      {view === "stages" ? (
-        <SiteGroups
-          stages={shown}
-          rows={rows}
-          undated={built.undated}
-          stage={stage}
-          onlyPlans={onlyPlans}
-          focus={p.site ?? ""}
-          today={today}
-          writable={writable}
-          people={people}
-          mixed={mixed}
-          fleet={fleet.bySite}
-          onPlan={plan}
-          onOpen={(m) => openMark(m.open, open)}
-          onSite={(id) => open({ kind: "os.entity", params: { type: "site", id } })}
-          onUnit={(id) => {
-            const no = serials.get(id);
-            if (no) open({ kind: "deploy.unit", params: { serial: no } });
-            return !!no;
-          }}
-        />
-      ) : (
-        <Calendar
-          rows={rows
-            .filter((r) => shownIds.has(r.site.id))
-            .map((r) => (stage ? { ...r, marks: r.marks.filter((m) => m.type === UNIT_STAGES.find((s) => s.key === stage)?.kind || (stage === "operate" && m.type === "ems" && m.raw !== "inactive")) } : r))}
-          zoom={zoom}
-          today={today}
-          at={parseDay(p.at)}
-          onAt={(day) => day !== (p.at ?? "") && setParams({ at: day })}
-          onPick={(m) => (m.count ? setParams({ view: "", site: m.siteId, stage: KIND_STAGE[m.type] ?? "", kind: m.type === "planned" ? "planned" : "" }) : openMark(m.open, open))}
-          scroller={scroller}
-          setZoom={(z) => setParams({ zoom: z })}
-          people={people}
-          mixed={mixed}
-        />
-      )}
+      <SectionList
+        address={PAGE}
+        render={{
+          view: () =>
+            view === "stages" ? (
+              <SiteGroups
+                stages={shown}
+                rows={rows}
+                undated={built.undated}
+                stage={stage}
+                onlyPlans={onlyPlans}
+                focus={p.site ?? ""}
+                today={today}
+                writable={writable}
+                people={people}
+                mixed={mixed}
+                fleet={fleet.bySite}
+                onPlan={plan}
+                onOpen={(m) => openMark(m.open, open)}
+                onSite={(id) => open({ kind: "os.entity", params: { type: "site", id } })}
+                onUnit={(id) => {
+                  const no = serials.get(id);
+                  if (no) open({ kind: "deploy.unit", params: { serial: no } });
+                  return !!no;
+                }}
+              />
+            ) : (
+              <Calendar
+                rows={rows
+                  .filter((r) => shownIds.has(r.site.id))
+                  .map((r) => (stage ? { ...r, marks: r.marks.filter((m) => m.type === UNIT_STAGES.find((s) => s.key === stage)?.kind || (stage === "operate" && m.type === "ems" && m.raw !== "inactive")) } : r))}
+                zoom={zoom}
+                today={today}
+                at={parseDay(p.at)}
+                onAt={(day) => day !== (p.at ?? "") && setParams({ at: day })}
+                onPick={(m) => (m.count ? setParams({ view: "", site: m.siteId, stage: KIND_STAGE[m.type] ?? "", kind: m.type === "planned" ? "planned" : "" }) : openMark(m.open, open))}
+                scroller={scroller}
+                setZoom={(z) => setParams({ zoom: z })}
+                people={people}
+                mixed={mixed}
+              />
+            ),
+        }}
+      />
     </FlowPage>
+  );
+}
+
+function tabLabel(t: Tab) {
+  return (
+    <TabChrome address={`${TABS_AT}/tab:${t.id}`} node={{ id: t.id, kind: "tab", title: t.title }}>
+      {t.title}
+    </TabChrome>
   );
 }
 

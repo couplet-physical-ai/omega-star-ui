@@ -1,9 +1,18 @@
 {
   "page": "inventory.sheet",
-  "layout": "fixed",
   "sections": [
+    { "id": "filters", "title": "Filters" },
     {
-      "id": "main"
+      "id": "stock",
+      "title": "Stock",
+      "children": [
+        { "id": "part", "kind": "column", "title": "Part" },
+        { "id": "location", "kind": "column", "title": "Place" },
+        { "id": "qty", "kind": "column", "title": "On hand" },
+        { "id": "where", "kind": "column", "title": "Where" },
+        { "id": "status", "kind": "column" },
+        { "id": "updated", "kind": "column", "title": "Updated" }
+      ]
     }
   ]
 }

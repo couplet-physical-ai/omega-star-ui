@@ -1,9 +1,13 @@
 {
   "page": "deploy.timeline",
-  "layout": "fixed",
   "sections": [
     {
-      "id": "main"
+      "id": "view",
+      "title": "Sites over time",
+      "children": [
+        { "id": "stages", "kind": "tab", "title": "Stages" },
+        { "id": "calendar", "kind": "tab", "title": "Calendar" }
+      ]
     }
   ]
 }

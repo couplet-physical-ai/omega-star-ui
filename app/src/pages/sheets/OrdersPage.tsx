@@ -50,6 +50,8 @@ import { createOrder, procurementMirrored, setOrderStatus } from "./orders/omega
 import { errorWords } from "./orders/errors";
 import { noneStocked, StockLine, useWarehouses } from "./live/Warehouse";
 import { OutsideLink } from "./live/OutsideLink";
+import { useColumns, useSections } from "../../platform/layout/hooks";
+import { SectionList } from "../../platform/sections/SectionList";
 import "./InventoryPage.css";
 import "./OrdersPage.css";
 
@@ -57,6 +59,12 @@ const PO = "purchase_order";
 const qtyFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 // Order lines carry no unit of their own (a reel, a box, a metre…), so quantities are plain numbers.
 const fmtN = (n: number) => qtyFmt.format(n);
+const PAGE = "page:procurement.orders";
+/** The list rows' fields: the layout may hide the status badge or the total (a row always has its title). */
+const LIST_AT = `${PAGE}/section:list`;
+const FIELDS = [{ id: "title" }, { id: "status" }, { id: "total" }] as const;
+/** The request panel's own sections, in layout order. */
+const DETAIL_AT = `${PAGE}/section:detail`;
 const TIP = "Purchase requests from ask to arrival. Orders from Ramp and InvenTree appear here automatically (read-only); requests made here are written to Omega Star.";
 
 function PoStatusPill({ status }: { status: PoStatus }) {
@@ -281,9 +289,11 @@ function Body({ orders, query, setQuery, stage, setStage, byStatus, setByStatus,
     const xs = searched.filter((o) => !stage || stageOfOrder(o) === stage);
     return sorted ? sortOrders(xs, sort.key, sort.dir) : byStage(xs);
   }, [searched, stage, sort, sorted]);
+  const shown = new Set<string>(useColumns(LIST_AT, FIELDS).map((f) => f.id));
+  const detailShown = useSections(PAGE).some((n) => n.id === "detail");
   const current = orders.find((o) => o.id === selected) ?? null;
   const hiddenByFilter = !!current && !visible.includes(current);
-  const panelOpen = creating || current !== null;
+  const panelOpen = creating || (current !== null && detailShown);
   const closePanel = () => (creating ? closeNew() : select(null));
 
   const stages: Stage[] = STAGES.map((s) => {
@@ -311,8 +321,8 @@ function Body({ orders, query, setQuery, stage, setStage, byStatus, setByStatus,
       return {
         key: o.id,
         title: <span className={t.derived ? "po-derived" : undefined}>{t.text}</span>,
-        badge: orderBadge(o, stage, byStatus),
-        fact: o.total !== null ? fmtMoney(o.total, o.currency) : undefined,
+        badge: shown.has("status") ? orderBadge(o, stage, byStatus) : null,
+        fact: shown.has("total") && o.total !== null ? fmtMoney(o.total, o.currency) : undefined,
         hint: orderHint(o),
         selected: o.id === selected,
         onOpen: () => select(o.id),
@@ -363,35 +373,42 @@ function Body({ orders, query, setQuery, stage, setStage, byStatus, setByStatus,
       )}
 
       <div className={`lt-main po-main${panelOpen ? " with-panel" : ""}${!panelOpen && visible.length === 0 ? " is-empty" : ""}`}>
-        <div className="po-list">
-          {hiddenByFilter && (
-            <div className="po-hidden-note" role="status">
-              <span>
-                <b>{poTitle(current).text}</b> is hidden by the {stage ? "stage" : "search"}.
-              </span>
-              <button type="button" className="btn ghost" onClick={clear}>
-                Show anyway
-              </button>
-            </div>
-          )}
-          {visible.length === 0 ? (
-            <ListEmpty total={orders.length} startNew={startNew} clear={clear} />
-          ) : (
-            <GroupedList key={byStatus ? "s" : "v"} groups={groups} label="Requests" rowCap={50} groupCap={20} flush />
-          )}
-          <span className="h-sr" aria-live="polite">
-            {current && !creating ? `Showing ${poTitle(current).text}` : ""}
-          </span>
-        </div>
-
+        <SectionList
+          address={PAGE}
+          render={{
+            list: () => (
+              <div className="po-list">
+                {hiddenByFilter && (
+                  <div className="po-hidden-note" role="status">
+                    <span>
+                      <b>{poTitle(current).text}</b> is hidden by the {stage ? "stage" : "search"}.
+                    </span>
+                    <button type="button" className="btn ghost" onClick={clear}>
+                      Show anyway
+                    </button>
+                  </div>
+                )}
+                {visible.length === 0 ? (
+                  <ListEmpty total={orders.length} startNew={startNew} clear={clear} />
+                ) : (
+                  <GroupedList key={byStatus ? "s" : "v"} groups={groups} label="Requests" rowCap={50} groupCap={20} flush />
+                )}
+                <span className="h-sr" aria-live="polite">
+                  {current && !creating ? `Showing ${poTitle(current).text}` : ""}
+                </span>
+              </div>
+            ),
+            detail: () =>
+              !creating && current ? (
+                <aside className="po-panel" aria-label="Request detail">
+                  <Detail key={current.id} order={current} onClose={closePanel} open={open} />
+                </aside>
+              ) : null,
+          }}
+        />
         {creating && (
           <aside className="po-panel" aria-label="New purchase request">
             <NewRequestForm orders={orders} prefill={prefill} onCancel={closePanel} onCreated={(id) => (setStage(null), select(id))} />
-          </aside>
-        )}
-        {!creating && current && (
-          <aside className="po-panel" aria-label="Request detail">
-            <Detail key={current.id} order={current} onClose={closePanel} open={open} />
           </aside>
         )}
       </div>
@@ -478,44 +495,57 @@ function Detail({ order: o, onClose, open }: { order: Order; onClose(): void; op
       </header>
 
       <div className="po-dbody">
-        {r && (ordered || r.received > 0) && <ReceiptFact r={r} />}
-        <ReceivedLots o={o} open={open} />
-        <OrderFacts o={o} />
-        <Lines o={o} open={open} />
-        <section className="po-sec" aria-label="Status">
-          <h3 className="po-sec-h">Status</h3>
-          <ol className="po-tl">
-            {timeline(o, steps).map((s) => (
-              <li key={s.status} className={`${s.state}${ENDED.includes(s.status) ? ` end ${s.status}` : ""}`} aria-current={s.state === "now" ? "step" : undefined}>
-                <span className="po-tl-dot">{s.state === "done" ? <Check aria-hidden /> : ENDED.includes(s.status) ? <X aria-hidden /> : null}</span>
-                <span className="po-tl-name">
-                  {STATUS_LABEL[s.status]}
-                  {s.state === "now" && !ENDED.includes(s.status) && <span className="po-now">Now</span>}
-                </span>
-                <span className="po-tl-at">{s.how ? `${s.how}${s.at ? ` on ${fmtDate(s.at)}` : ""}` : s.at ? <When ts={s.at} /> : ""}</span>
-              </li>
-            ))}
-          </ol>
-          {steps.some((h) => h.note) && (
-            <ul className="po-tl-notes">
-              {steps
-                .filter((h) => h.note)
-                .map((h, i) => (
-                  <li key={i}>
-                    <b>{h.status ? STATUS_LABEL[h.status] : "Note"}:</b> {h.note}
-                  </li>
-                ))}
-            </ul>
-          )}
-        </section>
-        {o.notes.trim() && (
-          <section className="po-sec" aria-label="Notes">
-            <h3 className="po-sec-h">Notes</h3>
-            <p className="po-notes">{o.notes}</p>
-          </section>
-        )}
+        <SectionList
+          address={DETAIL_AT}
+          render={{
+            receipt: () => (r && (ordered || r.received > 0) ? <ReceiptFact r={r} /> : null),
+            lots: () => <ReceivedLots o={o} open={open} />,
+            details: () => <OrderFacts o={o} />,
+            lines: (n) => <Lines o={o} open={open} title={n.title} />,
+            status: (n) => <StatusHistory o={o} steps={steps} title={n.title} />,
+            notes: (n) =>
+              o.notes.trim() && (
+                <section className="po-sec" aria-label="Notes">
+                  <h3 className="po-sec-h">{n.title ?? "Notes"}</h3>
+                  <p className="po-notes">{o.notes}</p>
+                </section>
+              ),
+          }}
+        />
       </div>
     </div>
+  );
+}
+
+/** Where the order is in its life, with who moved it when and any notes they left. */
+function StatusHistory({ o, steps, title = "Status" }: { o: Order; steps: HistoryEntry[]; title?: string }) {
+  return (
+    <section className="po-sec" aria-label="Status">
+      <h3 className="po-sec-h">{title}</h3>
+      <ol className="po-tl">
+        {timeline(o, steps).map((s) => (
+          <li key={s.status} className={`${s.state}${ENDED.includes(s.status) ? ` end ${s.status}` : ""}`} aria-current={s.state === "now" ? "step" : undefined}>
+            <span className="po-tl-dot">{s.state === "done" ? <Check aria-hidden /> : ENDED.includes(s.status) ? <X aria-hidden /> : null}</span>
+            <span className="po-tl-name">
+              {STATUS_LABEL[s.status]}
+              {s.state === "now" && !ENDED.includes(s.status) && <span className="po-now">Now</span>}
+            </span>
+            <span className="po-tl-at">{s.how ? `${s.how}${s.at ? ` on ${fmtDate(s.at)}` : ""}` : s.at ? <When ts={s.at} /> : ""}</span>
+          </li>
+        ))}
+      </ol>
+      {steps.some((h) => h.note) && (
+        <ul className="po-tl-notes">
+          {steps
+            .filter((h) => h.note)
+            .map((h, i) => (
+              <li key={i}>
+                <b>{h.status ? STATUS_LABEL[h.status] : "Note"}:</b> {h.note}
+              </li>
+            ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -718,7 +748,7 @@ function OrderFacts({ o }: { o: Order }) {
 
 const refOf = (l: Line) => ({ partId: null, partNumber: l.part });
 
-function Lines({ o, open }: { o: Order; open(p: PageRef): void }) {
+function Lines({ o, open, title = "Line items" }: { o: Order; open(p: PageRef): void; title?: string }) {
   const refs = useMemo(() => o.lines.filter((l) => l.part.trim()).map(refOf), [o.lines]);
   const { views } = useWarehouses(refs);
   const allNone = refs.length > 1 && noneStocked(views);
@@ -727,7 +757,7 @@ function Lines({ o, open }: { o: Order; open(p: PageRef): void }) {
   return (
     <section className="po-sec" aria-label="Line items">
       <h3 className="po-sec-h">
-        Line items <span className="h-count">{o.lines.length}</span>
+        {title} <span className="h-count">{o.lines.length}</span>
       </h3>
       {allNone && <p className="wh-stock muted">None of these parts are stocked in the warehouse.</p>}
       {o.lines.length === 0 ? (

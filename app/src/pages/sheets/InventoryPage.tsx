@@ -11,7 +11,7 @@ import { data, parseOsError, usePending, useRow, useTable, type Lot } from "../.
 import type { PageProps } from "../types";
 import { cellTime, count, MenuButton, num, quantity, Segmented, when, type MenuItemDef } from "../../ui/human";
 import { Badge, FlowPage, MixBadges, PageHeader, Sim, StageStrip, toneOf, type Mix, type Stage } from "../../ui/flow";
-import { DataTable, sortRows, type Column, type SortState } from "./live/DataTable";
+import { DataTable, sortRows, useLayoutColumns, type Column, type SortState } from "./live/DataTable";
 import { ErrorCard } from "./live/ErrorCard";
 import { ExportMenu } from "./live/ExportMenu";
 import { PlacePicker } from "./live/PlacePicker";
@@ -61,6 +61,7 @@ import {
 import { useInvData } from "./inventory/useInvData";
 import { pickFile, saveFile } from "./workbook/files";
 import { encodeCsv, readTable, tableToXlsx } from "./workbook/xlsx";
+import { SectionList } from "../../platform/sections/SectionList";
 import "./InventoryPage.css";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -69,6 +70,9 @@ const RANK: Record<StockState, number> = { check: 0, out: 1, low: 2, ok: 3, none
 const TIP = "Stock on hand for every part, by part or by place. A count check means the record went below zero.";
 /** Up to this many rows, every group starts open (a short list reads better whole). */
 const OPEN_ALL_UNDER = 30;
+const PAGE = "page:inventory.sheet";
+/** The stock table's columns (ids = the column keys, also the `sort` param), arranged by the layout. */
+const STOCK_AT = `${PAGE}/section:stock`;
 
 /** A row with a write still on its way to Omegastar (its part or one of its stock levels). */
 function usePendingRows() {
@@ -406,7 +410,8 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
     return (r: InvRow) => dup.has(r.key);
   }, [groups]);
   const ctx = useMemo<CellCtx>(() => ({ open, isDup, mixedSim: v.mixedSim }), [open, isDup, v.mixedSim]);
-  const columns = useMemo(() => columnsFor(view, ctx, compact, filter.state === "none" ? "" : filter.state), [view, ctx, compact, filter.state]);
+  const own = useMemo(() => columnsFor(view, ctx, compact, filter.state === "none" ? "" : filter.state), [view, ctx, compact, filter.state]);
+  const columns = useLayoutColumns(STOCK_AT, own);
   const lots = useTable("lots");
   const selRow = useMemo(() => selPart && partRowFor(selPart, v.data), [selPart, v.data]);
   const pending = usePendingRows();
@@ -468,36 +473,48 @@ export default function InventoryPage({ tab, setParams, open }: PageProps) {
       />
       <div className="inv-body" ref={rootRef}>
         <SignInGate skeleton={<GateSkeleton rows={12} />}>
-          <StageStrip
-            stages={stages}
-            value={stage}
-            onSelect={pickStage}
-            label="Stock status"
-            noun={view === "location" ? "stock place" : "part"}
-            tools={<Tools data={v.data} filter={filter} setFilter={setFilter} view={view} setView={st.switchView} never={v.counts.none} anySim={v.anySim} />}
+          <SectionList
+            address={PAGE}
+            render={{
+              filters: () => (
+                <StageStrip
+                  stages={stages}
+                  value={stage}
+                  onSelect={pickStage}
+                  label="Stock status"
+                  noun={view === "location" ? "stock place" : "part"}
+                  tools={<Tools data={v.data} filter={filter} setFilter={setFilter} view={view} setView={st.switchView} never={v.counts.none} anySim={v.anySim} />}
+                />
+              ),
+              stock: () => (
+                <>
+                  {syncError && <ErrorCard error={syncError} since={gate.status.lastSyncAt} stale={v.shown.length > 0} onRetry={() => void data.syncNow()} />}
+                  <div className="lt-main inv-main" onKeyDown={onKey}>
+                    <DataTable<Line>
+                      label="Inventory"
+                      rows={lines}
+                      columns={columns as unknown as Column<Line>[]}
+                      rowKey={lineKey}
+                      selected={cursor ?? selKey}
+                      onSelect={onSelect}
+                      onOpen={onOpen}
+                      groupRow={(l) => (isGroup(l) ? <GroupHead l={l} onToggle={() => setOpen(l.g.key, !l.open)} /> : null)}
+                      rowClass={(l) => (isGroup(l) ? "inv-grow" + (l.open ? " open" : "") + (needsLook(l.g) ? " attention" : "") : ROW_CLASS[l.state] + (pending.has(l) ? " lt-pending" : ""))}
+                      sort={sort}
+                      onSort={st.setSort}
+                      layoutAt={STOCK_AT}
+                      rowHeight={36}
+                      empty={<EmptyState total={v.data.parts.length} hidden={v.counts.none} filter={filter} setFilter={setFilter} />}
+                    />
+                    {counting && <CountImport name={counting.name} plan={counting.plan} onClose={() => setCounting(null)} onApplied={st.applied} onTemplate={template} sheet={sheet} />}
+                    {!counting && selRow && (
+                      <InventoryDetail row={selRow} open={open} onClose={() => select(null)} flash={flash} inventreeOpen={st.itOpen} setInventreeOpen={st.setInventree} canWrite={gate.signedIn} sheet={sheet} mixedSim={v.mixedSim} />
+                    )}
+                  </div>
+                </>
+              ),
+            }}
           />
-          {syncError && <ErrorCard error={syncError} since={gate.status.lastSyncAt} stale={v.shown.length > 0} onRetry={() => void data.syncNow()} />}
-          <div className="lt-main inv-main" onKeyDown={onKey}>
-            <DataTable<Line>
-              label="Inventory"
-              rows={lines}
-              columns={columns as unknown as Column<Line>[]}
-              rowKey={lineKey}
-              selected={cursor ?? selKey}
-              onSelect={onSelect}
-              onOpen={onOpen}
-              groupRow={(l) => (isGroup(l) ? <GroupHead l={l} onToggle={() => setOpen(l.g.key, !l.open)} /> : null)}
-              rowClass={(l) => (isGroup(l) ? "inv-grow" + (l.open ? " open" : "") + (needsLook(l.g) ? " attention" : "") : ROW_CLASS[l.state] + (pending.has(l) ? " lt-pending" : ""))}
-              sort={sort}
-              onSort={st.setSort}
-              rowHeight={36}
-              empty={<EmptyState total={v.data.parts.length} hidden={v.counts.none} filter={filter} setFilter={setFilter} />}
-            />
-            {counting && <CountImport name={counting.name} plan={counting.plan} onClose={() => setCounting(null)} onApplied={st.applied} onTemplate={template} sheet={sheet} />}
-            {!counting && selRow && (
-              <InventoryDetail row={selRow} open={open} onClose={() => select(null)} flash={flash} inventreeOpen={st.itOpen} setInventreeOpen={st.setInventree} canWrite={gate.signedIn} sheet={sheet} mixedSim={v.mixedSim} />
-            )}
-          </div>
           <span className="h-sr" aria-live="polite">
             {pending.n ? `Saving ${count(pending.n, "change")}…` : ""}
           </span>
