@@ -22,11 +22,15 @@
     "build:webtab": "node scripts/build-webtab.mjs"
   },
   "dependencies": {
+    "@module-federation/runtime": "2.9.2",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-dialog": "^2.8.3",
+    "fflate": "^0.8.3",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.57.0",
     "marked": "^18.1.1",
+    "micromark": "^4.0.3",
+    "micromark-extension-gfm": "^3.0.0",
     "modern-screenshot": "^4.7.0",
     "occt-import-js": "^0.0.23",
     "qrcode-generator": "^2.0.4",
@@ -36,6 +40,7 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@module-federation/vite": "~1.23.7",
     "@tauri-apps/cli": "^2.12.3",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.5",
