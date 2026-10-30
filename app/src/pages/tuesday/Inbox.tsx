@@ -39,9 +39,9 @@ interface Props {
 const SHOWN = 5;
 
 /** Nothing when Omega Star can't read the inbox as you (read-only): the header's Open Tuesday is the way there. */
-export function InboxSection({ tu, actions }: Props) {
+export function InboxSection({ tu, actions, title }: Props & { title?: string }) {
   if (!tu.canWrite) return null;
-  return <LiveInbox tu={tu} actions={actions} />;
+  return <LiveInbox tu={tu} actions={actions} title={title} />;
 }
 
 const needsYou = (e: unknown) => e instanceof OsError && e.code === "requires_delegation";
@@ -60,7 +60,7 @@ function useInbox(actions: TuesdayActions | null) {
   return { q, items: [...unread, ...items.filter(isRead)], isRead, markRead, unread };
 }
 
-function LiveInbox({ tu, actions }: Props) {
+function LiveInbox({ tu, actions, title = "Inbox" }: Props & { title?: string }) {
   const box = useInbox(actions);
   const [all, setAll] = useState(false);
   if (!box.q.data && needsYou(box.q.error)) return null;
@@ -69,7 +69,7 @@ function LiveInbox({ tu, actions }: Props) {
   const n = box.unread.length;
   return (
     <Section
-      title="Inbox"
+      title={title}
       className="tu-inbox-sec"
       defaultOpen={false}
       persistKey="tuesday.inbox"

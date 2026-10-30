@@ -230,18 +230,98 @@
       ]
     },
     "deploy.transit": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "board",
+          "when": {
+            "view": "board"
+          }
+        },
+        {
+          "id": "header",
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "status",
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "route",
+          "title": "Route",
+          "props": {
+            "band": "detail"
+          },
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "on-board",
+          "title": "On board",
+          "props": {
+            "band": "detail"
+          },
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "trip",
+          "title": "Trip",
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "gps-track",
+          "title": "GPS track",
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "codes",
+          "title": "Codes",
+          "when": {
+            "view": "shipment"
+          }
         }
       ]
     },
     "deploy.unit": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "header"
+        },
+        {
+          "id": "life"
+        },
+        {
+          "id": "now"
+        },
+        {
+          "id": "details",
+          "title": "Details"
+        },
+        {
+          "id": "history",
+          "title": "History"
+        },
+        {
+          "id": "inside",
+          "title": "Inside"
+        },
+        {
+          "id": "trend",
+          "title": "Trend"
+        },
+        {
+          "id": "commands",
+          "title": "Commands"
         }
       ]
     },
@@ -262,18 +342,56 @@
       ]
     },
     "exodyne.glance": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "header"
+        },
+        {
+          "id": "life"
+        },
+        {
+          "id": "kpis"
+        },
+        {
+          "id": "attention",
+          "title": "Needs attention",
+          "props": {
+            "band": "columns"
+          }
+        },
+        {
+          "id": "spaces",
+          "title": "Spaces",
+          "props": {
+            "band": "columns",
+            "column": "side"
+          }
+        },
+        {
+          "id": "sources",
+          "title": "Data sources"
         }
       ]
     },
     "exodyne.scenes": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "player"
+        },
+        {
+          "id": "related"
+        },
+        {
+          "id": "vehicles",
+          "title": "Vehicles & survey data"
+        },
+        {
+          "id": "about",
+          "title": "About this scene"
+        },
+        {
+          "id": "clip",
+          "title": "Clip details"
         }
       ]
     },
@@ -392,10 +510,172 @@
       ]
     },
     "os.entity": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "header"
+        },
+        {
+          "id": "lifecycle"
+        },
+        {
+          "id": "now"
+        },
+        {
+          "id": "details",
+          "title": "Details",
+          "props": {
+            "band": "main"
+          }
+        },
+        {
+          "id": "activity",
+          "title": "History",
+          "props": {
+            "band": "main"
+          }
+        },
+        {
+          "id": "type-part",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "part"
+          }
+        },
+        {
+          "id": "type-part-revision",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "part_revision"
+          }
+        },
+        {
+          "id": "type-serial",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "serial"
+          }
+        },
+        {
+          "id": "type-lot",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "lot"
+          }
+        },
+        {
+          "id": "type-site",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "site"
+          }
+        },
+        {
+          "id": "type-installed-asset",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "installed_asset"
+          }
+        },
+        {
+          "id": "type-ncr",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "ncr"
+          }
+        },
+        {
+          "id": "type-fault",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "fault"
+          }
+        },
+        {
+          "id": "type-work-order",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "work_order"
+          }
+        },
+        {
+          "id": "type-commissioning",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "commissioning"
+          }
+        },
+        {
+          "id": "type-location",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "location"
+          }
+        },
+        {
+          "id": "type-person",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "person"
+          }
+        },
+        {
+          "id": "type-connection",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "connection"
+          }
+        },
+        {
+          "id": "type-document",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "document"
+          }
+        },
+        {
+          "id": "survey",
+          "title": "Survey",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "site"
+          }
+        },
+        {
+          "id": "links",
+          "title": "Links",
+          "props": {
+            "band": "main"
+          }
         }
       ]
     },
@@ -487,18 +767,88 @@
       ]
     },
     "space.home": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "header"
+        },
+        {
+          "id": "kpis"
+        },
+        {
+          "id": "attention",
+          "title": "Needs attention",
+          "props": {
+            "band": "columns"
+          }
+        },
+        {
+          "id": "machines",
+          "title": "Machines",
+          "props": {
+            "band": "columns"
+          }
+        },
+        {
+          "id": "deeper",
+          "title": "Go deeper",
+          "props": {
+            "band": "columns",
+            "column": "side"
+          }
+        },
+        {
+          "id": "plan",
+          "title": "Plan"
+        },
+        {
+          "id": "other-apps",
+          "title": "Other Exowatt apps"
         }
       ]
     },
     "tuesday.mine": {
-      "layout": "fixed",
       "sections": [
         {
-          "id": "main"
+          "id": "strip"
+        },
+        {
+          "id": "buckets",
+          "children": [
+            {
+              "id": "overdue",
+              "kind": "section",
+              "title": "Overdue"
+            },
+            {
+              "id": "today",
+              "kind": "section",
+              "title": "Today"
+            },
+            {
+              "id": "week",
+              "kind": "section",
+              "title": "This week"
+            },
+            {
+              "id": "later",
+              "kind": "section",
+              "title": "Later"
+            },
+            {
+              "id": "none",
+              "kind": "section",
+              "title": "No due date"
+            },
+            {
+              "id": "done",
+              "kind": "section",
+              "title": "Done"
+            }
+          ]
+        },
+        {
+          "id": "inbox",
+          "title": "Inbox"
         }
       ]
     },

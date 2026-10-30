@@ -14,6 +14,8 @@ import {
 import {
   Capped, cellTime, Code, day, displayName, explainCode, humanTitle, LivePill, MenuButton, scenarioInfo, scenarioName, siteName, type MenuItemDef,
 } from "../../ui/human";
+import type { LayoutNode } from "../../platform/layout/types";
+import { SectionList, titleOf, wrapBand } from "../../platform/sections";
 import type { PageProps } from "../types";
 import { etaBadge, isLate, stageCounts, stageFrom, stageOfRow, TRIP_STAGES } from "./board";
 import { ALL_DATA, BOARD_LIMIT, REAL_ONLY, useBoard, useTracking } from "./data";
@@ -179,7 +181,7 @@ export default function TransitPage({ tab, setParams, setTitle, open, visible }:
         {shipment ? (
           <Detail id={shipment} open={open} setTitle={setTitle} visible={visible} back={() => setParams({ shipment: "" })} track={p.track === "1"} setTrack={(on) => setParams({ track: on ? "1" : "" })} />
         ) : (
-          <Board params={p} open={open} pick={(id) => setParams({ shipment: id })} setParams={setParams} visible={visible} />
+          <SectionList address="page:deploy.transit" ctx={BOARD} render={{ board: () => <Board params={p} open={open} pick={(id) => setParams({ shipment: id })} setParams={setParams} visible={visible} /> }} />
         )}
       </FlowPage>
     </SignInGate>
@@ -566,8 +568,9 @@ function Detail({ id, open, setTitle, visible, back, track, setTrack }: DetailPr
   const e = etaBadge(t);
   const p = percent(t.eta.progress);
   const life = tripLife(t);
-  return (
-    <>
+  // The shipment's sections in layout order (CONTRACT §6.3); route and on-board share `.tr-detail`.
+  const render: Record<string, (node: LayoutNode) => ReactNode> = {
+    header: () => (
       <PageHeader
         title={`${kind ?? "Shipment"} to ${toPlace(dest)}`}
         icon={<Route size={18} aria-hidden />}
@@ -585,35 +588,49 @@ function Detail({ id, open, setTitle, visible, back, track, setTrack }: DetailPr
         actions={backBtn}
         tip={`Bill of lading ${s.reference} on ${truckName(t)} (${t.vehicle_code}).${sim ? " Simulated: the clock runs fast." : ""}`}
       />
-      <Lifetime stages={life.stages} current={life.current} label="Shipment stages" />
-      <p className="tr-now" aria-label="Now">
-        {tripLede(t, now)}
-      </p>
-      {s.status === "in_transit" && p != null && (
-        <div className="tr-head-progress">
-          <Meter value={p} max={100} label={`${p}% of the way`} width={200} tone="neutral" />
-          <span className="tr-sub">
-            {km(t.eta.remaining_km)} to go of {km(t.eta.total_km)}
-          </span>
-        </div>
-      )}
-      {q.error && <ErrorLine>Couldn't refresh; showing the last answer.</ErrorLine>}
-      <div className="tr-detail">
-        <Section title="Route" className="tr-route" collapsible={false}>
-          <TrailMap t={t} destName={dest} originName={from} simulatedRoute={sim || s.attrs?.route_source_status === "illustrative"} />
-        </Section>
-        <Section title="On board" count={t.units.length} id="on-board">
-          <UnitRows t={t} open={open} kind={kind} />
-        </Section>
-      </div>
-      <Trip t={t} now={now} dest={dest} from={from} />
-      <GpsTrack t={t} open={track} onOpen={setTrack} />
-      <Section title="Codes" defaultOpen={false}>
+    ),
+    status: () => (
+      <>
+        <Lifetime stages={life.stages} current={life.current} label="Shipment stages" />
+        <p className="tr-now" aria-label="Now">
+          {tripLede(t, now)}
+        </p>
+        {s.status === "in_transit" && p != null && (
+          <div className="tr-head-progress">
+            <Meter value={p} max={100} label={`${p}% of the way`} width={200} tone="neutral" />
+            <span className="tr-sub">
+              {km(t.eta.remaining_km)} to go of {km(t.eta.total_km)}
+            </span>
+          </div>
+        )}
+        {q.error && <ErrorLine>Couldn't refresh; showing the last answer.</ErrorLine>}
+      </>
+    ),
+    route: (node) => (
+      <Section title={titleOf(node, "Route")} className="tr-route" collapsible={false}>
+        <TrailMap t={t} destName={dest} originName={from} simulatedRoute={sim || s.attrs?.route_source_status === "illustrative"} />
+      </Section>
+    ),
+    "on-board": (node) => (
+      <Section title={titleOf(node, "On board")} count={t.units.length} id="on-board">
+        <UnitRows t={t} open={open} kind={kind} />
+      </Section>
+    ),
+    trip: (node) => <Trip title={titleOf(node, "Trip")} t={t} now={now} dest={dest} from={from} />,
+    "gps-track": (node) => <GpsTrack title={titleOf(node, "GPS track")} t={t} open={track} onOpen={setTrack} />,
+    codes: (node) => (
+      <Section title={titleOf(node, "Codes")} defaultOpen={false}>
         <ShipmentDetails t={t} />
       </Section>
-    </>
-  );
+    ),
+  };
+  return <SectionList address="page:deploy.transit" ctx={SHIPMENT} render={render} bands={BANDS} />;
 }
+
+/** The page's two views: `when: {view: "board"}` sections show on the fleet board, `"shipment"` on one shipment. */
+const BOARD = { view: "board" };
+const SHIPMENT = { view: "shipment" };
+const BANDS = { detail: wrapBand("tr-detail") };
 
 function Kv({ k, children }: { k: string; children: ReactNode }) {
   if (children === null || children === undefined || children === false || children === "") return null;
@@ -633,7 +650,7 @@ function speedWords(p: TrackPoint | null, fast: boolean, moving: boolean): strin
   return `${Math.round(v)} km/h${p.heading_deg != null ? `, heading ${compass(p.heading_deg)}` : ""}`;
 }
 
-function Trip({ t, now, dest, from }: { t: ShipmentTracking; now: number; dest: string; from: string | null }) {
+function Trip({ title, t, now, dest, from }: { title: string; t: ShipmentTracking; now: number; dest: string; from: string | null }) {
   const s = t.shipment;
   const e = t.eta;
   const fix = t.last_fix;
@@ -643,7 +660,7 @@ function Trip({ t, now, dest, from }: { t: ShipmentTracking; now: number; dest: 
   const fence = s.geofence_m ? (s.geofence_m < 1000 ? `${Math.round(s.geofence_m)} m` : km(s.geofence_m / 1000)) : "";
   const rel = moving && e.eta ? (isSimulated(s) ? etaRelative(t, now) : relative(e.eta, now)) : null;
   return (
-    <Section title="Trip" id="trip" className="tr-trip" defaultOpen={false}>
+    <Section title={title} id="trip" className="tr-trip" defaultOpen={false}>
       <dl className="tr-kv tr-more" aria-label="Trip">
         <Kv k="From">{from}</Kv>
         <Kv k="To">{dest.charAt(0).toUpperCase() + dest.slice(1)}</Kv>
@@ -694,14 +711,14 @@ function Trip({ t, now, dest, from }: { t: ShipmentTracking; now: number; dest: 
   );
 }
 
-function GpsTrack({ t, open, onOpen }: { t: ShipmentTracking; open: boolean; onOpen(on: boolean): void }) {
+function GpsTrack({ title, t, open, onOpen }: { title: string; t: ShipmentTracking; open: boolean; onOpen(on: boolean): void }) {
   const trail = t.trail ?? [];
   const fast = fastClock(t);
   const rows = useMemo(() => [...trail].reverse(), [trail]);
   const toggle = useCallback((v: boolean) => onOpen(v), [onOpen]);
   if (!t.fix_count) return null;
   return (
-    <Section title={`GPS track (${plural(t.fix_count, "point")}${fast ? ", simulated clock" : ""})`} open={open} onOpenChange={toggle}>
+    <Section title={`${title} (${plural(t.fix_count, "point")}${fast ? ", simulated clock" : ""})`} open={open} onOpenChange={toggle}>
       {fast && <p className="tr-note">Speeds are hidden: the simulator's clock runs fast.</p>}
       {rows.length === 0 ? (
         <p className="tr-quiet">No GPS points loaded.</p>

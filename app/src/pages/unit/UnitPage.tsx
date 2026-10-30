@@ -2,7 +2,7 @@
 // Operate), one Now line (its site EMS read every 4 s while the page is shown), then collapsed Details,
 // History and Inside; Trend and Commands only while the site EMS answers. Read-only: never sends a command.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Circle, CircleDashed, Cpu, Loader, OctagonAlert, RefreshCw, Search, type LucideIcon } from "lucide-react";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import { useOsStatus, useQuery } from "../../omega/data";
@@ -13,6 +13,8 @@ import { LivePill, MoreDetails } from "../../ui/human/more";
 import { Badge, Empty, ErrorLine, FlowPage, Lifetime, PageHeader, Row, Section, Sim, StatusBadge } from "../../ui/flow";
 import { unitLabel } from "../deploy/words";
 import { CLASS_LABEL, fmtM } from "../wiring/data";
+import type { LayoutNode } from "../../platform/layout/types";
+import { SectionList, titleOf } from "../../platform/sections";
 import type { PageProps } from "../types";
 import { conventionSystemId, emsCall, emsLog, loadUnitRecord, omegastarLog, osCall, pollLive, simDriven, type EmsTarget, type LogResult, type UnitRecord } from "./data";
 import { LOG_SOURCES, controlWords, commandLine, doingSentence, mergeLog, powerKw, socPct, stateLine, tiles, type Live, type LogLine, type Tile, type Tone } from "./model";
@@ -197,8 +199,9 @@ function UnitBody({ tab, setParams, setTitle, open, visible }: PageProps) {
   // The heading drops the run's tail ("P3 #0003", not "P3 #0003 · Middle East") when the Now line names the site; the tab keeps it.
   const heading = rec.site && !rec.notInOmegaStar ? kitUnitName(rec.serial.serial_no) || name : name;
   const toShipment = (id: string) => open({ kind: "deploy.transit", params: { shipment: id } });
-  return (
-    <FlowPage className="un">
+  // Sections in layout order (CONTRACT §6.3).
+  const render: Record<string, (node: LayoutNode) => ReactNode> = {
+    header: () => (
       <PageHeader
         title={<span title={rec.notInOmegaStar ? undefined : rec.serial.serial_no}>{heading}</span>}
         icon={<Cpu aria-hidden />}
@@ -218,11 +221,16 @@ function UnitBody({ tab, setParams, setTitle, open, visible }: PageProps) {
           </>
         }
       />
-      {!rec.notInOmegaStar && <UnitLife rec={rec} name={name} />}
-      <NowLine rec={rec} now={now} liveError={liveError} lastOk={lastOk} onShipment={toShipment} />
-      <Details rec={rec} open={p.more === "1"} onOpen={(o) => setParams({ more: o ? "1" : "" })} onRecord={() => open({ kind: "os.entity", params: { type: "serial", id: rec.serial.id } })} />
-      <History log={log} onShipment={toShipment} />
+    ),
+    life: () => !rec.notInOmegaStar && <UnitLife rec={rec} name={name} />,
+    now: () => <NowLine rec={rec} now={now} liveError={liveError} lastOk={lastOk} onShipment={toShipment} />,
+    details: (node) => (
+      <Details title={titleOf(node, "Details")} rec={rec} open={p.more === "1"} onOpen={(o) => setParams({ more: o ? "1" : "" })} onRecord={() => open({ kind: "os.entity", params: { type: "serial", id: rec.serial.id } })} />
+    ),
+    history: (node) => <History title={titleOf(node, "History")} log={log} onShipment={toShipment} />,
+    inside: (node) => (
       <Inside
+        title={titleOf(node, "Inside")}
         rec={rec}
         now={now}
         staleSince={liveError && lastOk ? lastOk : null}
@@ -231,8 +239,14 @@ function UnitBody({ tab, setParams, setTitle, open, visible }: PageProps) {
         onTile={(id) => setParams({ tile: p.tile === id ? "" : id })}
         onPart={(part) => open({ kind: "os.entity", params: { type: "serial", id: part.id } })}
       />
-      {target && <Trend history={history} now={now} />}
-      {now && <Commands rec={rec} now={now} />}
+    ),
+    trend: (node) => target && <Trend title={titleOf(node, "Trend")} history={history} now={now} />,
+    commands: (node) => now && <Commands title={titleOf(node, "Commands")} rec={rec} now={now} />,
+  };
+  const ctx = { params: p, record: rec.notInOmegaStar ? undefined : { kind: "serial", id: rec.serial.id } };
+  return (
+    <FlowPage className="un">
+      <SectionList address="page:deploy.unit" render={render} ctx={ctx} />
     </FlowPage>
   );
 }
@@ -379,14 +393,14 @@ function NowLine({ rec, now, liveError, lastOk, onShipment }: NowProps) {
 
 // ---------- details ----------
 
-function Details({ rec, open, onOpen, onRecord }: { rec: UnitRecord; open: boolean; onOpen(o: boolean): void; onRecord(): void }) {
+function Details({ title, rec, open, onOpen, onRecord }: { title: string; rec: UnitRecord; open: boolean; onOpen(o: boolean): void; onRecord(): void }) {
   const ems = rec.ems;
   const j = rec.journey;
   const ship = [...(j?.moves ?? [])].reverse().find((m) => m.kind === "ship" && m.reference)?.reference;
   const place = rec.site ? [rec.site.name, rec.slot?.name].filter(Boolean).join(", ") : null;
   return (
     <Section
-      title="Details"
+      title={title}
       id="details"
       open={open}
       onOpenChange={onOpen}
@@ -500,7 +514,7 @@ function Details({ rec, open, onOpen, onRecord }: { rec: UnitRecord; open: boole
 
 // ---------- history ----------
 
-function History({ log, onShipment }: { log: { lines: LogLine[]; gaps: string[] } | null; onShipment(id: string): void }) {
+function History({ title, log, onShipment }: { title: string; log: { lines: LogLine[]; gaps: string[] } | null; onShipment(id: string): void }) {
   const [shown, setShown] = useState(PAGE);
   const lines = log?.lines ?? [];
   // The source only says something when there is more than one.
@@ -508,7 +522,7 @@ function History({ log, onShipment }: { log: { lines: LogLine[]; gaps: string[] 
   const alerts = lines.filter((l) => l.level === "critical").length;
   return (
     <Section
-      title="History"
+      title={title}
       id="history"
       className="un-log"
       count={log ? lines.length : null}
@@ -549,6 +563,7 @@ function History({ log, onShipment }: { log: { lines: LogLine[]; gaps: string[] 
 // ---------- inside the unit ----------
 
 interface InsideProps {
+  title: string;
   rec: UnitRecord;
   now: Live | null;
   /** The controller stopped answering: the tiles hold the reading from this time. */
@@ -560,7 +575,7 @@ interface InsideProps {
 }
 
 /** PCU, storage and hives live from the site EMS, its cables, and the parts it was built with. Absent when there's none of these. */
-function Inside({ rec, now, staleSince, history, tile, onTile, onPart }: InsideProps) {
+function Inside({ title, rec, now, staleSince, history, tile, onTile, onPart }: InsideProps) {
   // The hive and engine values the sim driver writes: a Sim badge here, unless the whole page is already Sim.
   const [illustrative, setIllustrative] = useState(false);
   useEffect(() => {
@@ -581,7 +596,7 @@ function Inside({ rec, now, staleSince, history, tile, onTile, onPart }: InsideP
   const shownTile = ts.find((t) => t.id === tile) ?? null;
   return (
     <Section
-      title="Inside"
+      title={title}
       id="inside"
       className="un-parts"
       count={ts.length + rec.links.length + parts.length}
@@ -682,7 +697,7 @@ const niceCeil = (v: number) => {
   return [1, 2, 2.5, 5, 10].map((k) => k * m).find((x) => x >= v) ?? v;
 };
 
-function Trend({ history, now }: { history: Point[]; now: Live | null }) {
+function Trend({ title, history, now }: { title: string; history: Point[]; now: Live | null }) {
   if (!history.length) return null;
   const mins = Math.round((history[history.length - 1].at - history[0].at) / 60_000);
   const kws = history.map((h) => h.kw);
@@ -692,7 +707,7 @@ function Trend({ history, now }: { history: Point[]; now: Live | null }) {
   const lastSoc = [...history].reverse().find((h) => h.soc !== null)?.soc;
   return (
     <Section
-      title="Trend"
+      title={title}
       id="trend"
       className="un-live"
       defaultOpen={false}
@@ -709,7 +724,7 @@ function Trend({ history, now }: { history: Point[]; now: Live | null }) {
 
 // ---------- what it's been told to do ----------
 
-function Commands({ rec, now }: { rec: UnitRecord; now: Live }) {
+function Commands({ title, rec, now }: { title: string; rec: UnitRecord; now: Live }) {
   const mine = now.policy?.attributions?.find((a) => a.subject === rec.ems?.system);
   const supported = canDo(now.status?.supported_commands ?? []);
   const detail = now.status?.mode_detail;
@@ -717,7 +732,7 @@ function Commands({ rec, now }: { rec: UnitRecord; now: Live }) {
   const refused = now.commands.filter((c) => /REJECT|FAIL/i.test(c.state)).length;
   return (
     <Section
-      title="Commands"
+      title={title}
       id="commands"
       className="un-doing"
       count={now.commands.length}
