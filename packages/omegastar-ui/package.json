@@ -10,9 +10,11 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./styles.css": "./dist/styles.css",
+    "./tokens.css": "./dist/tokens.css",
     "./package.json": "./package.json"
   },
   "sideEffects": ["*.css"],
+  "dependencies": { "lucide-react": "^1.57.0" },
   "peerDependencies": {
     "@exowatt/omegastar-sdk": "^1.0.0",
     "react": "^19.3.0",

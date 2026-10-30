@@ -1,2 +1,1 @@
-// owned by T-11
-export {};
+export { Icon, hasIcon } from "./Icon";

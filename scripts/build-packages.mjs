@@ -16,7 +16,7 @@ const { default: react } = await fromApp("@vitejs/plugin-react/dist/index.js");
 /** Each package: its entry points (dist/<name>.js) and the files copied into dist as-is. */
 const PACKAGES = {
   "omegastar-sdk": { entries: { index: "src/index.ts", testing: "src/testing.ts" }, copy: [] },
-  "omegastar-ui": { entries: { index: "src/index.ts" }, copy: ["src/styles.css"] },
+  "omegastar-ui": { entries: { index: "src/index.ts" }, copy: ["src/styles.css", "src/tokens.css"] },
   "omegastar-plugin": { entries: { index: "src/index.ts" }, copy: [] },
   "create-omegastar-plugin": { entries: { index: "src/index.ts" }, copy: [] },
 };
