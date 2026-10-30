@@ -1,10 +1,11 @@
 import { Component, Suspense, memo, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Bot, Check, ChevronLeft, ChevronRight, Copy, Link2, RotateCcw, X } from "lucide-react";
-import { catalog, type PageRef, type Session, type Space, type Tab } from "../omega";
+import { currentCatalog, type PageRef, type Session, type Space, type Tab } from "../omega";
 import { navHome } from "../omega/ops";
 import { pages } from "../pages/registry";
 import { asset, isHiddenKind } from "../omega/platform";
 import type { PageProps } from "../pages/types";
+import { PlatformPageHost, isPlatformKind } from "../platform/pageHost";
 import { TabGlyph } from "./Favicon";
 import { activeSpace } from "./session";
 import { keys as shortcut } from "../ui/human";
@@ -12,6 +13,7 @@ import { Icon } from "./Icon";
 import { TabLabel } from "./TabLabel";
 import { tabTip, tabTitleFor, useTabTitle } from "./tabTitle";
 import { DesktopOnly } from "./DesktopOnly";
+import { PortalHost } from "../../../packages/omegastar-ui/src/primitives/Dialog";
 import { copyViewLink } from "./share/copy";
 import { linkFor } from "./share/linkFor";
 import { COPY_LINK_KEYS } from "./share/keys";
@@ -112,7 +114,7 @@ interface HostProps {
  * opens under this page.
  */
 function openFrom(live: Session, actions: Actions, from: Tab, space: Space, page: PageRef) {
-  const target = navHome(catalog, space.id, page);
+  const target = navHome(currentCatalog(), space.id, page);
   if (target) return void openNav(live, actions.call, page.kind, target, page.params);
   void actions.call("tab_open", { page, parent: from.id, space: space.id });
 }
@@ -142,11 +144,13 @@ const PageHost = memo(
       [], // eslint-disable-line react-hooks/exhaustive-deps
     );
     const props: PageProps = useMemo(() => ({ tab, space, visible, ...cbs }), [tab, space, visible, cbs]);
-    if (!Page) return <CantOpen tab={tab} actions={actions} />;
+    const platform = !Page && isPlatformKind(tab.page.kind);
+    if (!Page && !platform) return <CantOpen tab={tab} actions={actions} />;
+    const close = () => void latest.current.actions.call("tab_close", { id: latest.current.tab.id });
     return (
-      <Boundary tab={tab} onClose={() => latest.current.actions.call("tab_close", { id: latest.current.tab.id })}>
+      <Boundary tab={tab} onClose={close}>
         <Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>
-          <Page {...props} />
+          {Page ? <Page {...props} /> : <PlatformPageHost {...props} onClose={close} />}
         </Suspense>
       </Boundary>
     );
@@ -380,7 +384,9 @@ export function Stage({ session, actions, agent }: { session: Session; actions: 
                 </div>
               )}
               <div className="pane-body">
-                <PageHost tab={tab} space={spaceOf(id)} visible={!!slot} actions={actions} live={live} />
+                <PortalHost>
+                  <PageHost tab={tab} space={spaceOf(id)} visible={!!slot} actions={actions} live={live} />
+                </PortalHost>
               </div>
             </section>
           );

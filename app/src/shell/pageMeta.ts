@@ -1,4 +1,6 @@
 import { catalog, type Tab } from "../omega";
+import { isLayoutPageKind } from "../platform/plugins/kinds";
+import { currentLayout } from "../platform/layout/hooks";
 
 export const pageDef = (kind: string) => catalog.pages.find((p) => p.kind === kind);
 export const appDef = (id: string | undefined) => (id ? catalog.apps.find((a) => a.id === id) : undefined);
@@ -6,7 +8,13 @@ export const appDef = (id: string | undefined) => (id ? catalog.apps.find((a) =>
 export function iconForTab(tab: Pick<Tab, "page">): string {
   if (tab.page.kind === "app") return appDef(tab.page.params?.app)?.icon ?? "app-window";
   if (tab.page.kind === "web") return tab.page.params?.icon || "globe";
-  return pageDef(tab.page.kind)?.icon ?? "circle";
+  return pageDef(tab.page.kind)?.icon ?? layoutIcon(tab.page.kind) ?? "circle";
+}
+
+/** A `cfg:`/`plugin:` page's icon from the layout now, else its kind's; undefined for other kinds. */
+function layoutIcon(kind: string): string | undefined {
+  if (!isLayoutPageKind(kind)) return undefined;
+  return currentLayout().pages[kind]?.icon || (kind.startsWith("plugin:") ? "package" : "layout-dashboard");
 }
 
 /** A web tab's favicon (Rust reads it from the page), when the tab has one. */

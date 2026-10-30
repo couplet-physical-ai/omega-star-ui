@@ -1,0 +1,864 @@
+{
+  "schema": "omegastar-layout-base/1",
+  "version": "0.5.0",
+  "nav": {
+    "global": [
+      {
+        "id": "exodyne.glance",
+        "page": "exodyne.glance"
+      },
+      {
+        "id": "changewatch",
+        "page": "changewatch"
+      },
+      {
+        "id": "tuesday.mine",
+        "page": "tuesday.mine"
+      }
+    ],
+    "spaces": {
+      "procurement": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "inventory.sheet",
+          "page": "inventory.sheet"
+        },
+        {
+          "id": "procurement.inbound",
+          "page": "procurement.inbound"
+        },
+        {
+          "id": "procurement.orders",
+          "page": "procurement.orders"
+        }
+      ],
+      "manufacturing": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "mfg.sheet",
+          "page": "mfg.sheet"
+        },
+        {
+          "id": "cad.viewer",
+          "page": "cad.viewer"
+        }
+      ],
+      "deployment": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "deploy.transit",
+          "page": "deploy.transit"
+        },
+        {
+          "id": "deploy.commission",
+          "page": "deploy.commission"
+        },
+        {
+          "id": "deploy.sites",
+          "page": "deploy.sites"
+        },
+        {
+          "id": "deploy.connections",
+          "page": "deploy.connections"
+        },
+        {
+          "id": "deploy.timeline",
+          "page": "deploy.timeline"
+        }
+      ],
+      "operations": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "ops.board",
+          "page": "ops.board"
+        },
+        {
+          "id": "emu.global",
+          "page": "emu.global"
+        },
+        {
+          "id": "emu.twin",
+          "page": "emu.twin"
+        }
+      ],
+      "rnd": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "orb.studio",
+          "page": "orb.studio"
+        },
+        {
+          "id": "cad.viewer",
+          "page": "cad.viewer"
+        }
+      ],
+      "dodo": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "exodyne.scenes",
+          "page": "exodyne.scenes"
+        },
+        {
+          "id": "orb.studio",
+          "page": "orb.studio"
+        },
+        {
+          "id": "canvas",
+          "page": "canvas"
+        }
+      ]
+    }
+  },
+  "pages": {
+    "app": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "cad.viewer": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "canvas": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "changewatch": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.commission": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.connections": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.sites": {
+      "sections": [
+        {
+          "id": "table",
+          "title": "Sites",
+          "children": [
+            {
+              "id": "unit",
+              "kind": "field",
+              "title": "Unit",
+              "props": {
+                "required": true
+              }
+            },
+            {
+              "id": "status",
+              "kind": "field",
+              "title": "Status"
+            },
+            {
+              "id": "where",
+              "kind": "field",
+              "title": "Slot or last scan"
+            },
+            {
+              "id": "action",
+              "kind": "field",
+              "title": "Action"
+            }
+          ]
+        }
+      ]
+    },
+    "deploy.timeline": {
+      "sections": [
+        {
+          "id": "view",
+          "title": "Sites over time",
+          "children": [
+            {
+              "id": "stages",
+              "kind": "tab",
+              "title": "Stages"
+            },
+            {
+              "id": "calendar",
+              "kind": "tab",
+              "title": "Calendar"
+            }
+          ]
+        }
+      ]
+    },
+    "deploy.transit": {
+      "sections": [
+        {
+          "id": "board",
+          "when": {
+            "view": "board"
+          }
+        },
+        {
+          "id": "header",
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "status",
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "route",
+          "title": "Route",
+          "props": {
+            "band": "detail"
+          },
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "on-board",
+          "title": "On board",
+          "props": {
+            "band": "detail"
+          },
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "trip",
+          "title": "Trip",
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "gps-track",
+          "title": "GPS track",
+          "when": {
+            "view": "shipment"
+          }
+        },
+        {
+          "id": "codes",
+          "title": "Codes",
+          "when": {
+            "view": "shipment"
+          }
+        }
+      ]
+    },
+    "deploy.unit": {
+      "sections": [
+        {
+          "id": "header"
+        },
+        {
+          "id": "life"
+        },
+        {
+          "id": "now"
+        },
+        {
+          "id": "details",
+          "title": "Details"
+        },
+        {
+          "id": "history",
+          "title": "History"
+        },
+        {
+          "id": "inside",
+          "title": "Inside"
+        },
+        {
+          "id": "trend",
+          "title": "Trend"
+        },
+        {
+          "id": "commands",
+          "title": "Commands"
+        }
+      ]
+    },
+    "emu.global": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "emu.twin": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "exodyne.glance": {
+      "sections": [
+        {
+          "id": "header"
+        },
+        {
+          "id": "life"
+        },
+        {
+          "id": "kpis"
+        },
+        {
+          "id": "attention",
+          "title": "Needs attention",
+          "props": {
+            "band": "columns"
+          }
+        },
+        {
+          "id": "spaces",
+          "title": "Spaces",
+          "props": {
+            "band": "columns",
+            "column": "side"
+          }
+        },
+        {
+          "id": "sources",
+          "title": "Data sources"
+        }
+      ]
+    },
+    "exodyne.scenes": {
+      "sections": [
+        {
+          "id": "player"
+        },
+        {
+          "id": "related"
+        },
+        {
+          "id": "vehicles",
+          "title": "Vehicles & survey data"
+        },
+        {
+          "id": "about",
+          "title": "About this scene"
+        },
+        {
+          "id": "clip",
+          "title": "Clip details"
+        }
+      ]
+    },
+    "inventory.sheet": {
+      "sections": [
+        {
+          "id": "filters",
+          "title": "Filters"
+        },
+        {
+          "id": "stock",
+          "title": "Stock",
+          "children": [
+            {
+              "id": "part",
+              "kind": "column",
+              "title": "Part"
+            },
+            {
+              "id": "location",
+              "kind": "column",
+              "title": "Place"
+            },
+            {
+              "id": "qty",
+              "kind": "column",
+              "title": "On hand"
+            },
+            {
+              "id": "where",
+              "kind": "column",
+              "title": "Where"
+            },
+            {
+              "id": "status",
+              "kind": "column"
+            },
+            {
+              "id": "updated",
+              "kind": "column",
+              "title": "Updated"
+            }
+          ]
+        }
+      ]
+    },
+    "mfg.journey": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "mfg.sheet": {
+      "sections": [
+        {
+          "id": "views",
+          "title": "Views",
+          "children": [
+            {
+              "id": "wo",
+              "kind": "tab",
+              "title": "Work orders"
+            },
+            {
+              "id": "bom",
+              "kind": "tab",
+              "title": "Build check"
+            },
+            {
+              "id": "traveler",
+              "kind": "tab",
+              "title": "Traveler"
+            },
+            {
+              "id": "sheets",
+              "kind": "tab",
+              "title": "My sheets"
+            }
+          ]
+        }
+      ]
+    },
+    "ops.board": {
+      "sections": [
+        {
+          "id": "board",
+          "title": "Board",
+          "children": [
+            {
+              "id": "fault",
+              "kind": "tab",
+              "title": "Faults"
+            },
+            {
+              "id": "ncr",
+              "kind": "tab",
+              "title": "NCRs"
+            },
+            {
+              "id": "tuesday",
+              "kind": "tab",
+              "title": "Tasks"
+            }
+          ]
+        }
+      ]
+    },
+    "orb.studio": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "os.entity": {
+      "sections": [
+        {
+          "id": "header"
+        },
+        {
+          "id": "lifecycle"
+        },
+        {
+          "id": "now"
+        },
+        {
+          "id": "details",
+          "title": "Details",
+          "props": {
+            "band": "main"
+          }
+        },
+        {
+          "id": "activity",
+          "title": "History",
+          "props": {
+            "band": "main"
+          }
+        },
+        {
+          "id": "type-part",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "part"
+          }
+        },
+        {
+          "id": "type-part-revision",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "part_revision"
+          }
+        },
+        {
+          "id": "type-serial",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "serial"
+          }
+        },
+        {
+          "id": "type-lot",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "lot"
+          }
+        },
+        {
+          "id": "type-site",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "site"
+          }
+        },
+        {
+          "id": "type-installed-asset",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "installed_asset"
+          }
+        },
+        {
+          "id": "type-ncr",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "ncr"
+          }
+        },
+        {
+          "id": "type-fault",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "fault"
+          }
+        },
+        {
+          "id": "type-work-order",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "work_order"
+          }
+        },
+        {
+          "id": "type-commissioning",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "commissioning"
+          }
+        },
+        {
+          "id": "type-location",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "location"
+          }
+        },
+        {
+          "id": "type-person",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "person"
+          }
+        },
+        {
+          "id": "type-connection",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "connection"
+          }
+        },
+        {
+          "id": "type-document",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "document"
+          }
+        },
+        {
+          "id": "survey",
+          "title": "Survey",
+          "props": {
+            "band": "main"
+          },
+          "when": {
+            "entity": "site"
+          }
+        },
+        {
+          "id": "links",
+          "title": "Links",
+          "props": {
+            "band": "main"
+          }
+        }
+      ]
+    },
+    "procurement.inbound": {
+      "sections": [
+        {
+          "id": "lots",
+          "title": "Lots"
+        },
+        {
+          "id": "lot",
+          "title": "Lot",
+          "children": [
+            {
+              "id": "receipt",
+              "kind": "section",
+              "title": "InvenTree"
+            }
+          ]
+        },
+        {
+          "id": "po",
+          "title": "PO progress"
+        }
+      ]
+    },
+    "procurement.orders": {
+      "sections": [
+        {
+          "id": "list",
+          "title": "Requests",
+          "children": [
+            {
+              "id": "title",
+              "kind": "field",
+              "title": "Request",
+              "props": {
+                "required": true
+              }
+            },
+            {
+              "id": "status",
+              "kind": "field",
+              "title": "Status"
+            },
+            {
+              "id": "total",
+              "kind": "field",
+              "title": "Total"
+            }
+          ]
+        },
+        {
+          "id": "detail",
+          "title": "Request detail",
+          "children": [
+            {
+              "id": "receipt",
+              "kind": "section",
+              "title": "Received"
+            },
+            {
+              "id": "lots",
+              "kind": "section",
+              "title": "Received lots"
+            },
+            {
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "id": "lines",
+              "kind": "section",
+              "title": "Line items"
+            },
+            {
+              "id": "status",
+              "kind": "section",
+              "title": "Status"
+            },
+            {
+              "id": "notes",
+              "kind": "section",
+              "title": "Notes"
+            }
+          ]
+        }
+      ]
+    },
+    "space.home": {
+      "sections": [
+        {
+          "id": "header"
+        },
+        {
+          "id": "kpis"
+        },
+        {
+          "id": "attention",
+          "title": "Needs attention",
+          "props": {
+            "band": "columns"
+          }
+        },
+        {
+          "id": "machines",
+          "title": "Machines",
+          "props": {
+            "band": "columns"
+          }
+        },
+        {
+          "id": "deeper",
+          "title": "Go deeper",
+          "props": {
+            "band": "columns",
+            "column": "side"
+          }
+        },
+        {
+          "id": "plan",
+          "title": "Plan"
+        },
+        {
+          "id": "other-apps",
+          "title": "Other Exowatt apps"
+        }
+      ]
+    },
+    "tuesday.mine": {
+      "sections": [
+        {
+          "id": "strip"
+        },
+        {
+          "id": "buckets",
+          "children": [
+            {
+              "id": "overdue",
+              "kind": "section",
+              "title": "Overdue"
+            },
+            {
+              "id": "today",
+              "kind": "section",
+              "title": "Today"
+            },
+            {
+              "id": "week",
+              "kind": "section",
+              "title": "This week"
+            },
+            {
+              "id": "later",
+              "kind": "section",
+              "title": "Later"
+            },
+            {
+              "id": "none",
+              "kind": "section",
+              "title": "No due date"
+            },
+            {
+              "id": "done",
+              "kind": "section",
+              "title": "Done"
+            }
+          ]
+        },
+        {
+          "id": "inbox",
+          "title": "Inbox"
+        }
+      ]
+    },
+    "web": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    }
+  }
+}

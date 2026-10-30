@@ -3,10 +3,12 @@
 // than one), each with its clip count. Right: the selected scene — its player first, then the site's
 // survey and vehicles, what the scene is about and the clip's details, each a collapsed section.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Clapperboard, Info } from "lucide-react";
 import { GateSkeleton, SignInGate } from "../../shell/SignInGate";
 import type { PageRef } from "../../omega";
+import type { LayoutNode } from "../../platform/layout/types";
+import { SectionList, titleOf } from "../../platform/sections";
 import type { PageProps } from "../types";
 import { EntityChip, EntityNav } from "../entity/parts";
 import { useRow, type Site } from "../../omega/data";
@@ -156,6 +158,51 @@ function SceneView({ selection, pick, visible, params, setParams, open }: ViewPr
   const view: SurveyView = { rec: params.rec || undefined, lidar: params.lidar === "1", set: (p) => setParams(p) };
   // A link that names a recording, or a scene whose only recordings are the survey's, opens the survey.
   const surveyOpen = !!params.rec || params.lidar === "1" || scene.media.length === 0;
+  const ctx = useMemo(() => ({ params: definedOnly(params), record: { kind: "document", id: scene.documentId } }), [params, scene.documentId]);
+  // The scene's sections in layout order (CONTRACT §6.3), under its own heading.
+  const render: Record<string, (node: LayoutNode) => ReactNode> = {
+    player: () => (media ? <Clips scene={scene} visible={visible} params={params} setParams={setParams} /> : <NoClip scene={scene} words={words} open={open} />),
+    related: () => <Related scene={scene} />,
+    vehicles: (node) =>
+      sites.length > 0 && (
+        <Section title={titleOf(node, "Vehicles & survey data")} defaultOpen={surveyOpen} level={3} className="scene-sec">
+          {sites.map((site) => (
+            <NativeSurvey key={site.id} site={site} visible={visible} view={view} embedded />
+          ))}
+        </Section>
+      ),
+    about: (node) => (
+      <Section title={titleOf(node, "About this scene")} defaultOpen={false} level={3} className="scene-sec">
+        {words.lede && <p className="scene-lede">{words.lede}</p>}
+        <dl className="survey-facts">
+          <div>
+            <dt>Document</dt>
+            <dd>
+              <Code value={scene.documentId} />
+            </dd>
+          </div>
+          <div>
+            <dt>Scene id</dt>
+            <dd>
+              <Code value={scene.id} noCopy />
+            </dd>
+          </div>
+          {scene.story.source && (
+            <div>
+              <dt>Story source</dt>
+              <dd>{scene.story.source}</dd>
+            </div>
+          )}
+        </dl>
+      </Section>
+    ),
+    clip: (node) =>
+      media && (
+        <Section title={titleOf(node, "Clip details")} defaultOpen={false} level={3} className="scene-sec">
+          <ClipDetails media={media} />
+        </Section>
+      ),
+  };
   return (
     <article className="scene-view" aria-labelledby="scene-title">
       {missing && (
@@ -183,46 +230,12 @@ function SceneView({ selection, pick, visible, params, setParams, open }: ViewPr
           )}
         </span>
       </header>
-      {media ? <Clips scene={scene} visible={visible} params={params} setParams={setParams} /> : <NoClip scene={scene} words={words} open={open} />}
-      <Related scene={scene} />
-      {sites.length > 0 && (
-        <Section title="Vehicles & survey data" defaultOpen={surveyOpen} level={3} className="scene-sec">
-          {sites.map((site) => (
-            <NativeSurvey key={site.id} site={site} visible={visible} view={view} embedded />
-          ))}
-        </Section>
-      )}
-      <Section title="About this scene" defaultOpen={false} level={3} className="scene-sec">
-        {words.lede && <p className="scene-lede">{words.lede}</p>}
-        <dl className="survey-facts">
-          <div>
-            <dt>Document</dt>
-            <dd>
-              <Code value={scene.documentId} />
-            </dd>
-          </div>
-          <div>
-            <dt>Scene id</dt>
-            <dd>
-              <Code value={scene.id} noCopy />
-            </dd>
-          </div>
-          {scene.story.source && (
-            <div>
-              <dt>Story source</dt>
-              <dd>{scene.story.source}</dd>
-            </div>
-          )}
-        </dl>
-      </Section>
-      {media && (
-        <Section title="Clip details" defaultOpen={false} level={3} className="scene-sec">
-          <ClipDetails media={media} />
-        </Section>
-      )}
+      <SectionList address="page:exodyne.scenes" render={render} ctx={ctx} />
     </article>
   );
 }
+
+const definedOnly = (p: Params): Record<string, string> => Object.fromEntries(Object.entries(p).filter((e): e is [string, string] => e[1] !== undefined));
 
 /** A scene without a clip: one line; a site's scene says nothing (its survey runs are right below). */
 function NoClip({ scene, words, open }: { scene: Scene; words: ReturnType<typeof sceneWords>; open: PageProps["open"] }) {

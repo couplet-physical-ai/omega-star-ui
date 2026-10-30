@@ -1,0 +1,23 @@
+{
+  "name": "@exowatt/omegastar-sdk",
+  "version": "1.0.0",
+  "description": "The plugin ↔ host contract for Omega Star plugins: hooks for config APIs, the core mirror, navigation and settings.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": ["dist", "README.md"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./testing": { "types": "./dist/testing.d.ts", "import": "./dist/testing.js" },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.dev.example.internal/"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "page": "deploy.transit",
+  "sections": [
+    { "id": "board", "when": { "view": "board" } },
+    { "id": "header", "when": { "view": "shipment" } },
+    { "id": "status", "when": { "view": "shipment" } },
+    { "id": "route", "title": "Route", "props": { "band": "detail" }, "when": { "view": "shipment" } },
+    { "id": "on-board", "title": "On board", "props": { "band": "detail" }, "when": { "view": "shipment" } },
+    { "id": "trip", "title": "Trip", "when": { "view": "shipment" } },
+    { "id": "gps-track", "title": "GPS track", "when": { "view": "shipment" } },
+    { "id": "codes", "title": "Codes", "when": { "view": "shipment" } }
+  ]
+}

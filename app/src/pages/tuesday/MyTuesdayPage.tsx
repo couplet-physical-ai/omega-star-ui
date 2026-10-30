@@ -3,7 +3,7 @@
 // by board. Items open in Tuesday (outside Omega Star). Edits (delegated only) sit in a row's ⋯ menu.
 // Rules: ~/exowatt/reports/2026-10-19-omegastar-declutter/DESIGN.md §5 tuesday.mine. Model: buckets.ts.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, MoreHorizontal, Search, SlidersHorizontal } from "lucide-react";
 import {
   invalidateTuesday, itemUrl, stateBadge, useMyTuesdayItems, useTuesdayActions, useTuesdayStatus,
@@ -17,6 +17,8 @@ import { MenuButton, NoMatches, type MenuItemDef } from "../../ui/human";
 import { Badge, Empty, ErrorLine, FlowPage, Group, PageHeader, Row, StageStrip, toneOf, type Mix } from "../../ui/flow";
 import { describe as describeRow, ENTITIES, entityTypeOf, type EntityType } from "../entity/kinds";
 import { openFromPage } from "../entity/open";
+import type { LayoutNode } from "../../platform/layout/types";
+import { SectionList, titleOf } from "../../platform/sections";
 import type { PageProps } from "../types";
 import { bucketOf, byBoard, byBucket, daysLate, dueText, lateBadge, stageCounts, BUCKETS, type Bucket, type ItemGroup } from "./buckets";
 import { DueControl, EditNoteLine, StatusControl, useItemEdits, type Overlay } from "./ItemControls";
@@ -103,24 +105,32 @@ function Mine({ tu, q, view, set, today, openRecord }: MineProps) {
   const ctx: RowCtx = { tu, edits, today, openRecord, byBoard: !!view.stage };
   if (!q.data && q.loading) return <GateSkeleton rows={8} />;
   if (!q.data && q.error) return <ErrorLine error={q.error} what="your Tuesday items" onRetry={invalidateTuesday} />;
+  // Sections in layout order (CONTRACT §6.3); the list's due buckets are sections of `buckets`.
+  const render: Record<string, (node: LayoutNode) => ReactNode> = {
+    strip: () => (
+      <>
+        <StageStrip
+          label="Items by due date"
+          noun="item"
+          stages={f.stages.map((s) => ({ key: s.key, label: s.label, hint: s.hint, count: s.count, attention: s.blocked || undefined, attentionLabel: "blocked", attentionTone: "bad" as const }))}
+          value={view.stage || null}
+          onSelect={(k) => set({ stage: k ?? "", groups: "" })}
+          noClear
+          tools={<Tools view={view} set={set} boards={f.boards} />}
+        />
+        {edits.last && (
+          <div className="tu-flash">
+            <EditNoteLine key={edits.last.at} item={edits.last.item} note={edits.notes[edits.last.item.id]} edits={edits} prefix={`“${edits.last.item.title}”: `} />
+          </div>
+        )}
+      </>
+    ),
+    buckets: () => <List groups={groups} view={view} set={set} ctx={ctx} total={f.base.length} />,
+    inbox: (node) => <InboxSection tu={tu} actions={writable} title={titleOf(node, "Inbox")} />,
+  };
   return (
     <div className="tu-body">
-      <StageStrip
-        label="Items by due date"
-        noun="item"
-        stages={f.stages.map((s) => ({ key: s.key, label: s.label, hint: s.hint, count: s.count, attention: s.blocked || undefined, attentionLabel: "blocked", attentionTone: "bad" as const }))}
-        value={view.stage || null}
-        onSelect={(k) => set({ stage: k ?? "", groups: "" })}
-        noClear
-        tools={<Tools view={view} set={set} boards={f.boards} />}
-      />
-      {edits.last && (
-        <div className="tu-flash">
-          <EditNoteLine key={edits.last.at} item={edits.last.item} note={edits.notes[edits.last.item.id]} edits={edits} prefix={`“${edits.last.item.title}”: `} />
-        </div>
-      )}
-      <List groups={groups} view={view} set={set} ctx={ctx} total={f.base.length} />
-      <InboxSection tu={tu} actions={writable} />
+      <SectionList address={PAGE} render={render} />
     </div>
   );
 }
@@ -216,24 +226,33 @@ function List({ groups, view, set, ctx, total }: ListProps) {
     if (narrowed) return <NoMatches what="No item" hidden={total} onClear={() => set({ board: "", q: "" })} />;
     return <Empty good>Nothing {STAGE_WORD[view.stage || "none"]}.</Empty>;
   }
+  const group = (g: ItemGroup<TuesdayLinkedItem>, label = g.label) => (
+    <Group
+      key={g.key}
+      label={label}
+      count={g.items.length}
+      mix={groupMix(g, ctx)}
+      attention={g.key === "overdue"}
+      open={g.open}
+      onOpenChange={() => set({ groups: flipGroup(view.groups, g.key) })}
+    >
+      <Rows items={g.items} ctx={ctx} />
+    </Group>
+  );
+  // By due date, the buckets follow the layout (order, hidden, names); by board, the data's order.
+  const byKey = new Map(groups.map((g) => [g.key, g]));
+  const bucket = (node: LayoutNode) => {
+    const g = byKey.get(node.id);
+    return g ? group(g, titleOf(node, g.label)) : null;
+  };
   return (
     <div className="f-glist tu-list" role="region" aria-label={view.stage ? "Items by board" : "Items by due date"}>
-      {groups.map((g) => (
-        <Group
-          key={g.key}
-          label={g.label}
-          count={g.items.length}
-          mix={groupMix(g, ctx)}
-          attention={g.key === "overdue"}
-          open={g.open}
-          onOpenChange={() => set({ groups: flipGroup(view.groups, g.key) })}
-        >
-          <Rows items={g.items} ctx={ctx} />
-        </Group>
-      ))}
+      {view.stage ? groups.map((g) => group(g)) : <SectionList address={`${PAGE}/section:buckets`} render={Object.fromEntries(BUCKETS.map((b) => [b, bucket]))} />}
     </div>
   );
 }
+
+const PAGE = "page:tuesday.mine";
 
 const ROW_CAP = 12;
 

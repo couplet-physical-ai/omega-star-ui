@@ -1,0 +1,71 @@
+/* Optional standalone defaults. Omega Star hosts keep their own tokens; import this only in a harness. */
+:root {
+  color-scheme: light;
+  --font: Inter, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-page-title: var(--fs-xl);
+  --lh-tight: 1.2;
+  --tracking-tight: -0.015em;
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-btn: 7px;
+  --radius: 8px;
+  --r-md: 10px;
+  --radius-lg: 12px;
+  --r-pill: 999px;
+  --control-h: 30px;
+  --dur-1: 120ms;
+  --dur-2: 160ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --bg: #f2f2f2;
+  --panel: #fff;
+  --panel-2: #f4f4f6;
+  --elev: #fff;
+  --ink: #151515;
+  --ink-2: #6a6b6c;
+  --ink-3: #6e6e6f;
+  --line: #e6e6e6;
+  --line-2: #cdcece;
+  --hover: rgba(21, 21, 21, 0.045);
+  --press: rgba(21, 21, 21, 0.085);
+  --accent: #ff6363;
+  --accent-ink: #151515;
+  --scrim: rgba(7, 8, 10, 0.24);
+  --shadow-xs: 0 1px 1px rgba(7, 8, 10, 0.04);
+  --shadow-lg: 0 0 0 1px rgba(7, 8, 10, 0.05), 0 4px 10px rgba(7, 8, 10, 0.06), 0 24px 56px rgba(7, 8, 10, 0.18);
+  --ok: #15803d;
+  --warn: #9a6700;
+  --bad: #d1343e;
+  --info: #2b6fd6;
+  --tint: var(--accent);
+  --tint-text-mix: 70%;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #07080a;
+  --panel: #151515;
+  --panel-2: #1b1c1e;
+  --elev: #202123;
+  --ink: #f4f4f6;
+  --ink-2: #9c9c9d;
+  --ink-3: #8a8b8c;
+  --line: #242728;
+  --line-2: #2f3031;
+  --hover: rgba(255, 255, 255, 0.05);
+  --press: rgba(255, 255, 255, 0.09);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 10px rgba(0, 0, 0, 0.3), 0 24px 56px rgba(0, 0, 0, 0.6);
+  --ok: #59d499;
+  --warn: #ffc533;
+  --bad: #ff6161;
+  --info: #57c1ff;
+  --tint-text-mix: 100%;
+}

@@ -1,0 +1,406 @@
+// owned by T-03
+// Applies overlays' ops to a base (CONTRACT §3.3–3.4); src/platform/layout/resolve.rs passes the same fixtures
+// (client/catalog/fixtures/layout/*.json) byte for byte under `canonicalJson`.
+import { NODE_ID, formatSegment, parseAddress, type Address } from "./address";
+import type { Layout, LayoutInputs, LayoutOp, LayoutWarning, OverlayOps, PluginInput, SettableValues } from "./types";
+
+export interface Resolved {
+  layout: Layout;
+  warnings: LayoutWarning[];
+}
+
+type Json = Record<string, unknown>;
+type Level = "nav" | "space" | "page" | "section";
+
+/** A node without its child lists (they live in `kids`), as the Rust resolver's `Item<Node>` keeps it. */
+interface Item {
+  hidden: boolean;
+  added: boolean;
+  n: Json;
+  kids: Item[];
+}
+
+interface Tree {
+  global: Item[];
+  spaces: Item[];
+  pages: Map<string, Item>;
+}
+
+/** One ordered list: global nav, the spaces, a space's nav, or a page's sections and below (index path). */
+type Ctr = { t: "global" } | { t: "spaces" } | { t: "nav"; i: number } | { t: "kids"; page: string; path: number[] };
+type Holder = { t: "ordered"; c: Ctr } | { t: "pages" };
+type Spot = { t: "node"; c: Ctr; i: number } | { t: "page"; id: string };
+type Miss = "missing" | "kind";
+type Warn = [code: string, target: string];
+
+const FIELDS = ["id", "kind", "title", "label", "icon", "color", "short", "purpose", "lifecycle", "description", "page",
+  "component", "source", "plugin", "layout", "params", "props", "when"] as const;
+const LISTS: Record<Level, string | null> = { nav: null, space: "nav", page: "sections", section: "children" };
+const KID: Record<Level, Level | null> = { nav: null, space: "nav", page: "section", section: "section" };
+
+const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+const clone = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
+
+/** The fields the Rust `LayoutNode` knows, nulls dropped; child lists and `hidden` are kept apart. */
+function body(node: Json, level: Level): Json {
+  const out: Json = {};
+  for (const f of FIELDS) if (node[f] !== undefined && node[f] !== null) out[f] = clone(node[f]);
+  if (level === "section" && out.kind === undefined) out.kind = "section";
+  return out;
+}
+
+function item(node: Json, level: Level, added: boolean): Item {
+  const list = LISTS[level];
+  const kid = KID[level];
+  const source = list && kid && Array.isArray(node[list]) ? (node[list] as Json[]) : [];
+  return { hidden: node.hidden === true, added, n: body(node, level), kids: kid ? source.map((c) => item(c, kid, added)) : [] };
+}
+
+function nodeOut(x: Item, level: Level): Json {
+  const out: Json = { ...x.n, hidden: x.hidden };
+  const list = LISTS[level];
+  const kid = KID[level];
+  if (list && kid) out[list] = x.kids.map((c) => nodeOut(c, kid));
+  return out;
+}
+
+const levelOf = (c: Ctr): Level => (c.t === "global" || c.t === "nav" ? "nav" : c.t === "spaces" ? "space" : "section");
+
+function kindOf(level: Level, n: Json): string {
+  return level === "section" ? ((n.kind as string | undefined) ?? "section") : level;
+}
+
+function list(t: Tree, c: Ctr): Item[] | undefined {
+  if (c.t === "global") return t.global;
+  if (c.t === "spaces") return t.spaces;
+  if (c.t === "nav") return t.spaces[c.i]?.kids;
+  let v = t.pages.get(c.page)?.kids;
+  for (const j of c.path) v = v?.[j]?.kids;
+  return v;
+}
+
+function itemAt(t: Tree, s: Spot): Item | undefined {
+  return s.t === "page" ? t.pages.get(s.id) : list(t, s.c)?.[s.i];
+}
+
+const sameCtr = (a: Ctr, b: Ctr): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+function locate(t: Tree, h: Holder, seg: { kind: string; id: string }): Spot | Miss {
+  if (h.t === "pages") {
+    const x = t.pages.get(seg.id);
+    if (!x) return "missing";
+    return kindOf("page", x.n) === seg.kind ? { t: "page", id: seg.id } : "kind";
+  }
+  const v = list(t, h.c);
+  const i = v ? v.findIndex((x) => x.n.id === seg.id) : -1;
+  if (!v || i < 0) return "missing";
+  return kindOf(levelOf(h.c), v[i].n) === seg.kind ? { t: "node", c: h.c, i } : "kind";
+}
+
+function inner(s: Spot): Holder | Miss {
+  if (s.t === "page") return { t: "ordered", c: { t: "kids", page: s.id, path: [] } };
+  if (s.c.t === "spaces") return { t: "ordered", c: { t: "nav", i: s.i } };
+  if (s.c.t === "kids") return { t: "ordered", c: { t: "kids", page: s.c.page, path: [...s.c.path, s.i] } };
+  return "kind";
+}
+
+const rootHolder = (a: Address): Holder =>
+  a.root === "page" ? { t: "pages" } : { t: "ordered", c: { t: a.root === "global" ? "global" : "spaces" } };
+
+function find(t: Tree, a: Address): Spot | Miss {
+  let h: Holder | Miss = rootHolder(a);
+  let spot: Spot | Miss = "missing";
+  for (const seg of a.path) {
+    if (typeof spot !== "string") h = inner(spot);
+    if (typeof h === "string") return h;
+    spot = locate(t, h, seg);
+    if (typeof spot === "string") return spot;
+  }
+  return spot;
+}
+
+function holder(t: Tree, a: Address): Holder | Miss {
+  if (a.path.length === 0) return rootHolder(a);
+  const s = find(t, a);
+  return typeof s === "string" ? s : inner(s);
+}
+
+const miss = (m: Miss, missing: string, text: string): Warn => [m === "kind" ? "kind_mismatch" : missing, text];
+
+function nodeAt(t: Tree, text: string): Spot | Warn {
+  const a = parseAddress(text);
+  if (!a || a.path.length === 0) return ["invalid_op", text];
+  const s = find(t, a);
+  return typeof s === "string" ? miss(s, "target_missing", text) : s;
+}
+
+function holderAt(t: Tree, text: string): Holder | Warn {
+  const a = parseAddress(text);
+  if (!a) return ["invalid_op", text];
+  const h = holder(t, a);
+  return typeof h === "string" ? miss(h, "parent_missing", text) : h;
+}
+
+const isWarn = (x: unknown): x is Warn => Array.isArray(x);
+
+// ---- placement (the verified `place`/`put` of omegastar-core's layout::tree) ----------------------------------
+interface Placement {
+  before?: string;
+  after?: string;
+  index?: number;
+}
+
+const given = (p: Placement): boolean => p.before != null || p.after != null || p.index != null;
+
+function placeIndex(v: Item[], p: Placement): [number, boolean] {
+  const at = (id: string) => v.findIndex((x) => x.n.id === id);
+  if (p.before != null) return at(p.before) < 0 ? [v.length, true] : [at(p.before), false];
+  if (p.after != null) return at(p.after) < 0 ? [v.length, true] : [at(p.after) + 1, false];
+  if (p.index != null) return [Math.min(Math.max(p.index, 0), v.length), false];
+  return [v.length, false];
+}
+
+/** Puts `x` into `v` at `p`; true when its anchor was missing (then it went last). */
+function put(v: Item[], x: Item, p: Placement): boolean {
+  const [i, missing] = placeIndex(v, p);
+  v.splice(i, 0, x);
+  return missing;
+}
+
+const placement = (op: Placement): Placement => ({ before: op.before ?? undefined, after: op.after ?? undefined, index: op.index ?? undefined });
+
+// ---- ops -----------------------------------------------------------------------------------------------------
+function vis(t: Tree, target: string, hidden: boolean): Warn | null {
+  const s = nodeAt(t, target);
+  if (isWarn(s)) return s;
+  const x = itemAt(t, s);
+  if (x) x.hidden = hidden;
+  return null;
+}
+
+export function mergePatch(target: Json, patch: Json): void {
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) delete target[k];
+    else if (isObj(v)) {
+      if (!isObj(target[k])) target[k] = {};
+      mergePatch(target[k] as Json, v);
+    } else target[k] = clone(v);
+  }
+}
+
+const SHALLOW = ["title", "label", "icon", "color", "short", "purpose"] as const;
+
+function setValues(n: Json, v: SettableValues): void {
+  for (const f of SHALLOW) if (v[f] != null) n[f] = v[f];
+  if (v.params != null) n.params = clone(v.params);
+  if (v.props != null) {
+    const props = isObj(n.props) ? n.props : {};
+    mergePatch(props, v.props as Json);
+    n.props = props;
+  }
+}
+
+function valuesOf(node: Json): SettableValues {
+  const v: Json = {};
+  for (const f of [...SHALLOW, "params"]) if (node[f] != null) v[f] = node[f];
+  if (isObj(node.props) && Object.keys(node.props).length > 0) v.props = node.props;
+  return v as SettableValues;
+}
+
+function set(t: Tree, target: string, values: SettableValues): Warn | null {
+  const s = nodeAt(t, target);
+  if (isWarn(s)) return s;
+  const x = itemAt(t, s);
+  if (x) setValues(x.n, values ?? {});
+  return null;
+}
+
+function remove(t: Tree, target: string): Warn | null {
+  const s = nodeAt(t, target);
+  if (isWarn(s)) return s;
+  const x = itemAt(t, s);
+  if (!x) return null;
+  if (!x.added) x.hidden = true;
+  else if (s.t === "page") t.pages.delete(s.id);
+  else list(t, s.c)?.splice(s.i, 1);
+  return null;
+}
+
+function add(t: Tree, parent: string, node: Json, p: Placement): Warn | null {
+  if (typeof node?.id !== "string" || !NODE_ID.test(node.id)) return ["invalid_op", parent];
+  const h = holderAt(t, parent);
+  if (isWarn(h)) return h;
+  if (h.t === "pages") {
+    const x = t.pages.get(node.id);
+    if (x) setValues(x.n, valuesOf(node));
+    else t.pages.set(node.id, item(node, "page", true));
+    return null;
+  }
+  const v = list(t, h.c);
+  if (!v) return null;
+  const i = v.findIndex((x) => x.n.id === node.id);
+  let missing: boolean;
+  if (i >= 0) {
+    setValues(v[i].n, valuesOf(node));
+    if (!given(p)) return null;
+    missing = put(v, v.splice(i, 1)[0], p);
+  } else missing = put(v, item(node, levelOf(h.c), true), p);
+  return missing ? ["anchor_missing", parent] : null;
+}
+
+/** The container a moved node lands in once it is taken out; null when that is inside the node itself. */
+function afterTake(dest: Ctr, src: Ctr, i: number): Ctr | null {
+  if (dest.t !== "kids" || src.t !== "kids") return dest;
+  const n = src.path.length;
+  const prefix = dest.path.slice(0, n).every((x, j) => x === src.path[j]);
+  if (dest.page !== src.page || dest.path.length <= n || !prefix || dest.path[n] < i) return dest;
+  if (dest.path[n] === i) return null;
+  const path = [...dest.path];
+  path[n] -= 1;
+  return { t: "kids", page: dest.page, path };
+}
+
+function destAt(t: Tree, text: string, src: Ctr): Ctr | Warn {
+  const h = holderAt(t, text);
+  if (isWarn(h)) return h;
+  return h.t === "ordered" && levelOf(h.c) === levelOf(src) ? h.c : ["kind_mismatch", text];
+}
+
+function move(t: Tree, target: string, parent: string | undefined, p: Placement): Warn | null {
+  const s = nodeAt(t, target);
+  if (isWarn(s)) return s;
+  if (s.t === "page") return ["invalid_op", target];
+  const dest = parent == null ? s.c : destAt(t, parent, s.c);
+  if (isWarn(dest)) return dest;
+  if (sameCtr(dest, s.c) && parent == null && !given(p)) return null;
+  const landing = afterTake(dest, s.c, s.i);
+  if (!landing) return ["invalid_op", target];
+  const src = list(t, s.c) ?? [];
+  const id = src[s.i].n.id;
+  if (!sameCtr(dest, s.c) && (list(t, dest) ?? []).some((x) => x.n.id === id)) return ["id_conflict", target];
+  const x = src.splice(s.i, 1)[0];
+  const to = list(t, landing);
+  if (!to) return null;
+  return put(to, x, p) ? ["anchor_missing", target] : null;
+}
+
+function apply(t: Tree, op: LayoutOp): Warn | null {
+  switch (op.op) {
+    case "hide":
+      return vis(t, op.target, true);
+    case "show":
+      return vis(t, op.target, false);
+    case "set":
+      return set(t, op.target, op.values);
+    case "remove":
+      return remove(t, op.target);
+    case "move":
+      return move(t, op.target, op.parent ?? undefined, placement(op));
+    case "add":
+      return add(t, op.parent, op.node as unknown as Json, placement(op));
+    default:
+      return ["invalid_op", ""];
+  }
+}
+
+function fromLayout(base: Layout): Tree {
+  const pages = new Map<string, Item>();
+  for (const [id, n] of Object.entries(base.pages)) pages.set(id, item({ ...(n as unknown as Json), id }, "page", false));
+  return {
+    global: base.global.map((n) => item(n as unknown as Json, "nav", false)),
+    spaces: base.spaces.map((n) => item(n as unknown as Json, "space", false)),
+    pages,
+  };
+}
+
+/** Pure: never mutates `base`. Ops whose target or parent is missing are skipped and reported. */
+export function resolve(base: Layout, overlays: readonly OverlayOps[]): Resolved {
+  const t = fromLayout(base);
+  const warnings: LayoutWarning[] = [];
+  for (const o of overlays) {
+    o.ops.forEach((op, i) => {
+      const w = apply(t, op);
+      if (w) warnings.push({ overlay: o.overlay, op: i, code: w[0], target: w[1] });
+    });
+  }
+  const pages = [...t.pages.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const layout = {
+    schema: base.schema,
+    revision: base.revision,
+    base: base.base,
+    global: t.global.map((x) => nodeOut(x, "nav")),
+    spaces: t.spaces.map((x) => nodeOut(x, "space")),
+    pages: Object.fromEntries(pages.map(([id, x]) => [id, nodeOut(x, "page")])),
+    warnings: [...(base.warnings ?? []), ...warnings],
+  } as unknown as Layout;
+  return { layout, warnings };
+}
+
+// ---- plugin contributions (CONTRACT §5.1, §5.5) ----------------------------------------------------------------
+
+/** `plugin:<plugin id>/<page id>`: a plugin page's id, and its nav entry's. */
+export const pluginPageId = (plugin: string, page: string): string => `plugin:${plugin}/${page}`;
+
+const withPlacement = (op: Json, p: Placement): LayoutOp => {
+  for (const k of ["before", "after", "index"] as const) if (p[k] != null) op[k] = p[k];
+  return op as unknown as LayoutOp;
+};
+
+/** A plugin's contributions as ops: pages under `page`, nav under its space (or `global`), sections under their parent. */
+export function pluginOps(p: PluginInput): LayoutOp[] {
+  const c = p.contributes ?? {};
+  const comp = (expose: string) => `plugin:${p.id}/${expose}`;
+  const pages = (c.pages ?? []).map((pg) =>
+    withPlacement({ op: "add", parent: "page", node: { id: pluginPageId(p.id, pg.id), title: pg.title, icon: pg.icon,
+      source: "plugin", plugin: p.id, component: comp(pg.component), sections: pg.sections ?? [] } }, {}));
+  const nav = (c.nav ?? []).map((n) => {
+    const id = pluginPageId(p.id, n.page);
+    const parent = n.space == null ? "global" : formatSegment({ kind: "space", id: n.space });
+    return withPlacement({ op: "add", parent, node: { id, page: id, label: n.label, icon: (n as { icon?: string }).icon } }, n);
+  });
+  const sections = (c.sections ?? []).map((s) =>
+    withPlacement({ op: "add", parent: s.parent, node: { id: s.id, kind: "section", title: s.title,
+      component: comp(s.component), when: s.when } }, s));
+  return [...pages, ...nav, ...sections];
+}
+
+/** One overlay per plugin with contributions (`plugin:<id>`), whatever its status: `available` ones carry none. */
+export function pluginOverlays(plugins: readonly PluginInput[]): OverlayOps[] {
+  return plugins.map((p) => ({ overlay: `plugin:${p.id}`, ops: pluginOps(p) })).filter((o) => o.ops.length > 0);
+}
+
+/** Everything a person's inputs apply, in resolution order: plugin contributions, then the stored overlays. */
+export function inputsOverlays(inputs: LayoutInputs): OverlayOps[] {
+  return [...pluginOverlays(inputs.plugins), ...inputs.overlays.map((o) => ({ overlay: o.slug, ops: o.ops }))];
+}
+
+// ---- canonical JSON (src/platform/layout/canonical.rs) ---------------------------------------------------------
+
+/** `v` without nulls and empty arrays/objects, recursively; undefined when nothing is left. */
+function prune(v: unknown): unknown {
+  if (v === null || v === undefined) return undefined;
+  if (Array.isArray(v)) {
+    const a = v.map(prune).filter((x) => x !== undefined);
+    return a.length ? a : undefined;
+  }
+  if (isObj(v)) {
+    const entries = Object.entries(v).map(([k, x]) => [k, prune(x)] as const).filter(([, x]) => x !== undefined);
+    return entries.length ? Object.fromEntries(entries) : undefined;
+  }
+  return v;
+}
+
+function write(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(write).join(",")}]`;
+  if (isObj(v)) {
+    const keys = Object.keys(v).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${write(v[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(v);
+}
+
+/** Keys sorted, no whitespace, null / [] / {} left out: the parity form both resolvers are compared in. */
+export function canonicalJson(v: unknown): string {
+  const p = prune(v);
+  return p === undefined ? "null" : write(p);
+}

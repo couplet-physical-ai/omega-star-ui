@@ -28,6 +28,7 @@ mod dev_ui;
 mod favicons; // site icons for web rows: favicon_for, the on-disk cache, what web tabs report
 mod omegastar;
 mod glass;
+mod plugins; // plugin bundles: plugins_sync and the omegaplugin:// scheme (crates/omega-data plugins)
 mod secrets;
 mod share; // Copy Link to This View: the Edit menu item (macOS) and its clipboard write
 mod tools;
@@ -40,6 +41,7 @@ use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
 use omega_core::settings::{known_secret, secret_flags, OmegastarSettings, SECRET_NAMES};
+use omega_core::catalog::CatalogCell;
 use omega_core::{apply, Catalog, Loaded, Op, OpError, Saver, Secrets, Session, Settings, SettingsStore, Store};
 use omega_mcp::{
     DriverTracker, McpConfig, McpServer, PageBridge, PageBridgeProvider, PageToolsProvider, SessionHost,
@@ -52,7 +54,8 @@ type SettingsListener = Box<dyn Fn(&Settings) + Send + Sync>;
 
 /// The one session, shared by the UI commands and the MCP server.
 pub struct Core {
-    catalog: &'static Catalog,
+    /// The layout's effective catalog (commands::catalog_set), kept in `catalog.json` for the next start.
+    catalog: CatalogCell,
     session: Mutex<Session>,
     saver: Saver,
     app: AppHandle,
@@ -70,9 +73,9 @@ pub struct Core {
 
 impl Core {
     fn new(app: AppHandle, dir: PathBuf) -> Arc<Core> {
-        let catalog = Catalog::builtin();
+        let catalog = CatalogCell::load(&dir.join(commands::CATALOG_FILE));
         let store = Store::in_dir(&dir);
-        let (session, how) = store.load(catalog);
+        let (session, how) = store.load(catalog.get());
         tracing::info!("session {} ({how:?})", store.path().display());
         if how != Loaded::Ok {
             if let Err(e) = store.save(&session) {
@@ -122,7 +125,7 @@ impl Core {
     pub fn apply(&self, op: Op) -> Result<Session, OpError> {
         let mutates = op.mutates();
         let mut current = self.session.lock().unwrap();
-        let next = apply(self.catalog, &current, op)?;
+        let next = apply(self.catalog.get(), &current, op)?;
         if mutates && next != *current {
             *current = next.clone();
             self.saver.schedule(next.clone());
@@ -255,7 +258,7 @@ impl Core {
 
 impl SessionHost for Core {
     fn catalog(&self) -> &Catalog {
-        self.catalog
+        self.catalog.get()
     }
 
     fn session(&self) -> Session {
@@ -278,7 +281,7 @@ impl HostRef {
 
 impl SessionHost for HostRef {
     fn catalog(&self) -> &Catalog {
-        Catalog::builtin()
+        self.core().catalog.get()
     }
     fn session(&self) -> Session {
         self.core().session.lock().unwrap().clone()
@@ -401,7 +404,7 @@ pub fn run() {
         }
         None => (None, None),
     };
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(plugins::SCHEME, plugins::handler());
     let builder = match &dev {
         Some(d) => builder.register_asynchronous_uri_scheme_protocol(dev_ui::SCHEME, dev_ui::handler(d.clone())),
         None => builder,
@@ -491,6 +494,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::session_get,
             commands::catalog_get,
+            commands::catalog_set,
             commands::tab_open,
             commands::tab_select,
             commands::tab_close,
@@ -593,6 +597,7 @@ pub fn run() {
             omegastar::os_sync_now,
             omegastar::os_sign_in_cancel,
             omegastar::os_clear_cache,
+            plugins::plugins_sync,
             deep_link::deep_link_take,
             share::share_copy_text,
         ])

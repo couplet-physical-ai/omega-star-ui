@@ -258,6 +258,8 @@ export interface ActivityProps {
   defaultOpen?: boolean;
   /** More names the record goes by (its code): dropped from each line like `label`. */
   names?: readonly (string | null | undefined)[];
+  /** The section's heading (the layout can rename it). */
+  title?: string;
 }
 
 /**
@@ -280,7 +282,7 @@ export function bursts(items: readonly ActivityItem[], windowMs = 10 * 60_000): 
 
 const byTime = (x: ActivityItem, y: ActivityItem) => Date.parse(y.at) - Date.parse(x.at) || (y.seq ?? 0) - (x.seq ?? 0);
 
-export function Activity({ type, id, label, self = label, focus, scope = "full", defaultOpen = false, names: names0 }: ActivityProps) {
+export function Activity({ type, id, label, self = label, focus, scope = "full", defaultOpen = false, names: names0, title = "History" }: ActivityProps) {
   const full = scope === "full";
   const about = useAbout(type, id, full);
   const fallback = !full || (!about.rows && !about.deciding);
@@ -343,7 +345,7 @@ export function Activity({ type, id, label, self = label, focus, scope = "full",
   const n = groups.length;
   const count = n ? `${n}${capped ? "+" : ""}` : undefined;
   const countLabel = n ? (capped ? `${n} lines, the newest ${about.more ? ABOUT : PAGE * 4} changes` : `${n} lines`) : undefined;
-  return <Section id="activity" title="History" count={count} countLabel={countLabel} defaultOpen={defaultOpen || seq !== null}>{body}</Section>;
+  return <Section id="activity" title={title} count={count} countLabel={countLabel} defaultOpen={defaultOpen || seq !== null}>{body}</Section>;
 }
 
 /** One line: what happened (the record's own name dropped), who when it's a person, when. A folded run opens. */

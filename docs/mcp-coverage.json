@@ -500,6 +500,26 @@
       "note": "Open mcp.json (the editor) stays the person's"
     },
     {
+      "area": "Settings",
+      "capability": "Layout: the layout Omega Star shows (spaces, nav, page sections) and your changes to it",
+      "tools": [
+        "layout_get",
+        "layout_apply_ops",
+        "layout_customize"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Settings",
+      "capability": "Plugins: the plugins shared with you, their status and versions",
+      "tools": [
+        "plugins_list",
+        "plugin_install",
+        "plugin_uninstall"
+      ],
+      "status": "covered"
+    },
+    {
       "area": "Account",
       "capability": "Omegastar: status, sign in (opens the Google sign-in; the person finishes it), cancel, sign out, sync now, clear the local copy",
       "tools": [
@@ -627,6 +647,7 @@
     "session_sweep": "omega_session_sweep",
     "session_get": "omega_session",
     "catalog_get": "omega_catalog",
+    "catalog_set": "internal: the layout store hands the session ops its effective catalog (omega_catalog reads it; layout_apply_ops changes the layout)",
     "space_delete": "internal: spaces come from the catalog (the store and tests use it)",
     "session_reconcile": "internal: runs on load against the catalog",
     "share_copy_text": "internal: Copy link's clipboard fallback when the menu click gives the page no gesture (http(s) links only); agents open links with omega_open_link",
@@ -718,6 +739,7 @@
     "os_sync_now": "omegastar_sync",
     "os_sign_in_cancel": "omegastar_sign_in_cancel",
     "os_clear_cache": "omegastar_clear_cache",
+    "plugins_sync": "internal: downloads and verifies installed plugins' bundles for the omegaplugin:// scheme (agents use plugin_install / plugin_uninstall)",
     "deep_link_take": "omega_open_link",
     "os_survey_media": "internal: verified scene video or site survey video/LiDAR bytes (scenes_evidence and survey_evidence list metadata)"
   },
@@ -751,6 +773,11 @@
       "omega_settings_set",
       "omega_session_sweep"
     ],
+    "layout": [
+      "layout_get",
+      "layout_apply_ops",
+      "layout_customize"
+    ],
     "keyboard": [
       "omega_commands"
     ],
@@ -774,6 +801,11 @@
     "jev": [
       "omega_settings_set",
       "jev_run"
+    ],
+    "plugins": [
+      "plugins_list",
+      "plugin_install",
+      "plugin_uninstall"
     ],
     "updates": [
       "omega_settings_set",

@@ -11,7 +11,8 @@ import { activeSpace, isMac, orderedTabs, useSession } from "./session";
 import { keys as shortcut } from "../ui/human";
 import { tabTitleFor, useTabTitle } from "./tabTitle";
 import { TabGlyph } from "./Favicon";
-import { openNav, spaceNav } from "./nav";
+import { openNav, spaceNav, visibleSpaces } from "./nav";
+import { useLayout } from "../platform/layout/hooks";
 import { rememberCode } from "./recordCodes";
 import { useRecent } from "../pages/entity/recent";
 import { useNarrow } from "./narrow";
@@ -26,10 +27,13 @@ import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { isWebDeploy } from "../omega/platform";
-import { addLinkOrigin, drainLinks, openDeepLink, stashLink } from "./deepLink";
+import { addLinkOrigin, awaitPageKind, drainLinks, openDeepLink, stashLink } from "./deepLink";
+import { showLinkToast } from "./share/toast";
+import { knownKind } from "../omega/ops";
+import { refreshLayout } from "../platform/layout/store";
 import { copyViewLink, interceptLinkClicks, setShareServer, setShareSession, startPresence, useAddressSync, withOurLinks } from "./share";
 import { agentApi } from "./agent/api";
-import { isDesktop } from "../omega";
+import { currentCatalog, isDesktop } from "../omega";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
 
@@ -90,6 +94,8 @@ export function App() {
   );
 
   const sp = session ? activeSpace(session) : null;
+  // The layout (./nav.ts) orders, renames and hides spaces and pages; a new one redraws the shell.
+  useLayout();
 
   // Startup timing: "omega:shell" is when the shell first commits with a session (read it with
   // performance.getEntriesByName("omega:shell")).
@@ -120,7 +126,12 @@ export function App() {
   const hasSession = !!session;
   useEffect(() => {
     if (!hasSession) return;
-    const stop = drainLinks((l) => {
+    const stop = drainLinks(async (l) => {
+      // A plugin or cfg: page may join the catalog only with the next layout fetch.
+      if (l.kind === "page" && !(await awaitPageKind(l.page.kind, { known: (k) => knownKind(currentCatalog(), k), refresh: refreshLayout }))) {
+        showLinkToast("This link names a page you don't have", "It may come from a plugin that isn't installed for you. Showing the space it names instead.");
+        l = { kind: "page", page: { kind: "space.home" }, ...(l.space ? { space: l.space } : {}) };
+      }
       const { session, call } = linkState.current;
       // Signed out between arriving and opening: it waits for the next sign-in.
       return session ? openDeepLink(session, call, l) : stashLink(l, false);
@@ -198,7 +209,7 @@ export function App() {
       if (!session || !sp) return;
       const tabs = orderedTabs(session, sp).map((t) => t.id);
       const cur = sp.activeTab;
-      const spaces = session.spaces;
+      const spaces = visibleSpaces(session); // ⌃⌥1…9 and ⌃⌥←→ skip hidden spaces
       const si = spaces.findIndex((s) => s.id === sp.id);
 
       const claimed = ctx && ext.commands.find((c) => c.match?.(e));
@@ -235,7 +246,10 @@ export function App() {
         const i = cur ? tabs.indexOf(cur) : -1;
         call("tab_select", { id: tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length] });
       } else if (e.ctrlKey && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        openNav(session, call, "space.home", spaces[(si + (e.key === "ArrowLeft" ? -1 : 1) + spaces.length) % spaces.length].id);
+        // From a hidden space (not in the cycle) → the first, ← the last.
+        const step = e.key === "ArrowLeft" ? -1 : 1;
+        const at = si < 0 ? (step > 0 ? 0 : spaces.length - 1) : (si + step + spaces.length) % spaces.length;
+        openNav(session, call, "space.home", spaces[at].id);
       } else handled = false;
       if (handled) {
         e.preventDefault();

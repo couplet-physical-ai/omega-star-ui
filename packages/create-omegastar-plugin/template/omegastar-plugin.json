@@ -1,0 +1,18 @@
+{
+  "schema": "omegastar-plugin/1",
+  "id": "__OSP_ID__",
+  "name": "__OSP_NAME__",
+  "version": "0.1.0",
+  "description": "What __OSP_NAME__ does, in one sentence.",
+  "icon": "puzzle",
+  "host": { "sdk": "^1.0.0", "app": ">=0.5.0" },
+  "remote": { "name": "__OSP_REMOTE__", "entry": "remoteEntry.js" },
+  "exposes": {
+    "./Page": { "kind": "page" }
+  },
+  "contributes": {
+    "pages": [{ "id": "main", "title": "__OSP_NAME__", "icon": "puzzle", "component": "./Page", "sections": [] }],
+    "nav": [{ "space": "procurement", "page": "main", "label": "__OSP_NAME__" }]
+  },
+  "apis": ["__OSP_SLUG__"]
+}

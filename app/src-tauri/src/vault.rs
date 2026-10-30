@@ -336,7 +336,11 @@ pub async fn vault_copy_password(v: State<'_, Arc<VaultApp>>, args: IdArgs) -> R
     Ok(())
 }
 
-fn clipboard_tools() -> (Vec<(&'static str, Vec<&'static str>)>, Vec<(&'static str, Vec<&'static str>)>) {
+/// Candidate clipboard programs with their arguments, tried in order.
+type Tools = Vec<(&'static str, Vec<&'static str>)>;
+
+/// (copy tools, paste tools) for this OS.
+fn clipboard_tools() -> (Tools, Tools) {
     if cfg!(target_os = "macos") {
         (vec![("pbcopy", vec![])], vec![("pbpaste", vec![])])
     } else if cfg!(windows) {

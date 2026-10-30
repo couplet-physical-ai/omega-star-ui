@@ -35,6 +35,7 @@ import { opsTools } from "./ops/tools";
 import { orbTools } from "./orb/tools";
 import { sheetsTools } from "./sheets/tools";
 import { wiringTools } from "./wiring/tools";
+import { platformTools } from "../platform/tools";
 
 export const pageTools: PageTool[] = [
   ...sheetsTools,
@@ -58,6 +59,7 @@ export const pageTools: PageTool[] = [
   ...unitTools,
   ...transitTools,
   ...scenesTools,
+  ...platformTools,
 ].filter((t) => !t.kinds.some(isHiddenKind)); // the web build's hidden pages offer no tools
 
 export const toolByName = (name: string) => pageTools.find((t) => t.name === name);

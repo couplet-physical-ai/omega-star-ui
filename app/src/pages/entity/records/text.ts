@@ -10,8 +10,8 @@ const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 // ---------- names ----------
 
 /** "(sim)", "(simulated)", "(simulated site prep)", "(simulated, sha256:…)" at the end: the Simulated badge says it once. */
-const SIM_TAIL = /\s*\((?:sim|simulated)\b[^()]*\)\s*$/i;
-export const noSimTail = (s: string) => str(s).replace(SIM_TAIL, "").trim();
+const SIM_TAIL = /\((?:sim|simulated)\b[^()]*\)\s*$/i;
+export const noSimTail = (s: string) => str(s).replace(SIM_TAIL, "").trim(); // the trim drops the spaces before the tail
 
 /**
  * A site's name for its title: "Simulated deployment (mideast-deployment-sim/X04R1)" → "Middle East deployment site",
@@ -96,12 +96,68 @@ export function docKindWord(d: DocMeta): string {
   return hit ?? (k ? cap(k.replace(/[-_]/g, " ")) : "");
 }
 
-const HASHES = /\s*\((?:[^()]*\b(?:sha256:|rev [0-9a-f]{8,})[^()]*)\)/gi;
-const TRAIL_CODE = /\s*\((?:[A-Z0-9]+-){2,}[A-Z0-9]+(?:T\d+Z)?\)\s*$/;
+const HASH = /\b(?:sha256:|rev [0-9a-f]{8,})/i;
+const TRAIL_CODE = /\((?:[A-Z0-9]+-){2,}[A-Z0-9]+(?:T\d+Z)?\)\s*$/;
+
+/**
+ * `s.replace(/\s*\((?:[^()]*\b(?:sha256:|rev [0-9a-f]{8,})[^()]*)\)/gi, "")` in linear time: each "(…)" with no
+ * parens inside that holds a hash or a "rev <hex>" goes, with the spaces before it.
+ */
+function noHashes(s: string): string {
+  let out = "";
+  let at = 0;
+  for (let open = s.indexOf("("); open >= 0; ) {
+    let end = open + 1;
+    while (end < s.length && s[end] !== "(" && s[end] !== ")") end++;
+    if (end === s.length) break;
+    if (s[end] === ")" && HASH.test(s.slice(open + 1, end))) {
+      out += s.slice(at, open).trimEnd();
+      at = end + 1;
+      open = s.indexOf("(", at);
+    } else open = s[end] === "(" ? end : s.indexOf("(", end + 1);
+  }
+  return out + s.slice(at);
+}
+
+/** `s.replace(/\s*<TRAIL_CODE>/, "")`: a trailing run-id code and the spaces before it dropped. */
+function noTrailCode(s: string): string {
+  const m = TRAIL_CODE.exec(s);
+  return m ? s.slice(0, m.index).trimEnd() : s;
+}
 /** "p3-cable-schedule@1 X04R1-SITE-SIM-MIDEAST-01" → "Cable schedule". */
 const SCHEMA_TITLE = /^(?:p3-)?([a-z][a-z0-9-]+)@\d+\b.*$/i;
 /** "X04R1 recorded simulation survey: bundle/artifacts/robot-0/video.mp4" → "Robot 0 video (MP4)". */
-const SURVEY_FILE = /^\S+\s+recorded simulation survey:\s*(.+)$/i;
+const SURVEY_LEAD = /^\S+\s+recorded simulation survey:/i;
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+
+/** The file a survey title names, like `/^\S+\s+recorded simulation survey:\s*(.+)$/i` (group 1) in linear time. */
+function surveyFile(t: string): string | null {
+  const lead = SURVEY_LEAD.exec(t);
+  if (!lead) return null;
+  const rest = t.slice(lead[0].length);
+  const text = rest.trimStart();
+  if (text) return LINE_BREAK.test(text) ? null : text;
+  const last = rest.slice(-1); // all spaces: `.+` takes the last one unless it is a line break
+  return last && !LINE_BREAK.test(last) ? last : null;
+}
+
+/** `t.replace(/\s*\[scenario [^\]]*\]\s*$/i, "")` in linear time: a closing "[scenario …]" and the spaces before it. */
+function noScenarioTail(t: string): string {
+  const e = t.trimEnd();
+  const close = e.length - 1;
+  if (e[close] !== "]") return t;
+  SCENARIO_OPEN.lastIndex = e.lastIndexOf("]", close - 1) + 1;
+  const open = SCENARIO_OPEN.exec(e);
+  return open && open.index < close ? t.slice(0, open.index).trimEnd() : t;
+}
+const SCENARIO_OPEN = /\[scenario /gi;
+
+/** `/^(\S*BOL\S*)\s+manifest$/i` (group 1) in linear time: a first word holding "BOL", then only "manifest". */
+function bolManifest(t: string): string | null {
+  const space = t.search(/\s/);
+  const word = space < 0 ? "" : t.slice(0, space);
+  return /bol/i.test(word) && /^\s+manifest$/i.test(t.slice(space)) ? word : null;
+}
 
 /** "bundle/artifacts/robot-0/video.mp4" → "Robot 0 video (MP4)"; "receipt.json" → "Receipt (JSON)". */
 export function pathWords(path: string): string {
@@ -121,16 +177,16 @@ export function pathWords(path: string): string {
  * "Site prep Orb render: graded pads (…, rev 60a6…)" → "Site prep Orb render: graded pads". `about` drops a repeated site name.
  */
 export function docTitle(raw: unknown, about?: string | null): string {
-  let t = str(raw).replace(HASHES, "").replace(TRAIL_CODE, "");
-  t = noSimTail(t).replace(/\s*\[scenario [^\]]*\]\s*$/i, "");
+  let t = noTrailCode(noHashes(str(raw)));
+  t = noScenarioTail(noSimTail(t));
   const schema = SCHEMA_TITLE.exec(t);
   if (schema) return cap(schema[1].replace(/-/g, " "));
-  const survey = SURVEY_FILE.exec(t);
-  if (survey) return pathWords(survey[1]);
+  const survey = surveyFile(t);
+  if (survey) return pathWords(survey);
   const run = /^(?:Simulated\s+)?build run report\s+(\S+)$/i.exec(t);
   if (run) return `Build run report · ${shortUnit(run[1])}`;
-  const bol = /^(\S*BOL\S*)\s+manifest$/i.exec(t);
-  if (bol) return `Shipping manifest · ${bolRef(bol[1])}`;
+  const bol = bolManifest(t);
+  if (bol) return `Shipping manifest · ${bolRef(bol)}`;
   if (about) t = t.replace(new RegExp(`:\\s*${escapeRe(about)}$`, "i"), "").replace(/\.json$/i, "");
   return shortenCodes(t.replace(/^(Site prep \w+)\.json\b/i, "$1"));
 }
@@ -140,7 +196,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const shortUnit = (code: string) => (explainCode(code)?.short ?? code).split(" · ")[0];
 /** "X04R1-SIM-BOL-LV0023" → "LV0023"; "SIM-BOL-X04R1-P3-SIM-0006" → "P3 #0006". */
 function bolRef(code: string): string {
-  const unit = /(?:[A-Z0-9]+-)?P3-(?:SIM-)?(\d{4})$/.exec(code);
+  const unit = /P3-(?:SIM-)?(\d{4})$/.exec(code); // the optional run lead before "P3-" never changed the match
   if (unit) return `P3 #${unit[1]}`;
   return /-([A-Z]+\d+)$/.exec(code)?.[1] ?? code;
 }

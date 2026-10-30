@@ -1,0 +1,386 @@
+{
+  "name": "stale-addresses",
+  "description": "missing targets and parents, bad addresses, root targets and kind mismatches are warnings, never errors",
+  "base": "mini",
+  "overlays": [
+    {
+      "overlay": "org",
+      "ops": [
+        {
+          "op": "hide",
+          "target": "space:nope"
+        },
+        {
+          "op": "set",
+          "target": "space:procurement/nav:nope",
+          "values": {
+            "label": "x"
+          }
+        },
+        {
+          "op": "add",
+          "parent": "space:nope",
+          "node": {
+            "id": "a",
+            "page": "a"
+          }
+        },
+        {
+          "op": "add",
+          "parent": "page:nope/section:x",
+          "node": {
+            "id": "a"
+          }
+        },
+        {
+          "op": "hide",
+          "target": "space"
+        },
+        {
+          "op": "hide",
+          "target": "Space:procurement"
+        },
+        {
+          "op": "hide",
+          "target": "space:procurement/nav:procurement.orders/section:x"
+        },
+        {
+          "op": "hide",
+          "target": "page:os.entity/tab:tabs"
+        },
+        {
+          "op": "remove",
+          "target": "global/space:procurement"
+        },
+        {
+          "op": "move",
+          "target": "page:os.entity/section:nope",
+          "index": 0
+        },
+        {
+          "op": "move",
+          "target": "page:os.entity/section:header",
+          "parent": "page:nope"
+        },
+        {
+          "op": "add",
+          "parent": "global",
+          "node": {
+            "id": "Bad Id"
+          }
+        },
+        {
+          "op": "hide",
+          "target": "page:os.entity/section:%zz"
+        },
+        {
+          "op": "hide",
+          "target": "page:os.entity//section:header"
+        },
+        {
+          "op": "add",
+          "parent": "space:procurement/nav:procurement.orders",
+          "node": {
+            "id": "x"
+          }
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "layout": {
+      "base": "client-mini",
+      "global": [
+        {
+          "hidden": false,
+          "id": "space.home",
+          "label": "Home",
+          "page": "space.home"
+        },
+        {
+          "hidden": false,
+          "id": "changewatch",
+          "label": "Activity",
+          "page": "changewatch"
+        },
+        {
+          "hidden": true,
+          "id": "tuesday.mine",
+          "label": "My Tuesday",
+          "page": "tuesday.mine"
+        }
+      ],
+      "pages": {
+        "inventory.sheet": {
+          "component": "builtin:inventory.sheet",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "inventory.sheet",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Stock"
+        },
+        "os.entity": {
+          "component": "builtin:os.entity",
+          "hidden": false,
+          "icon": "box",
+          "id": "os.entity",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "header",
+              "kind": "section"
+            },
+            {
+              "hidden": false,
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "children": [
+                {
+                  "hidden": false,
+                  "id": "history",
+                  "kind": "tab",
+                  "title": "History"
+                },
+                {
+                  "hidden": false,
+                  "id": "files",
+                  "kind": "tab",
+                  "title": "Files"
+                }
+              ],
+              "hidden": false,
+              "id": "tabs",
+              "kind": "tabs"
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "notes",
+                      "kind": "section"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "left",
+                  "kind": "column"
+                },
+                {
+                  "hidden": false,
+                  "id": "right",
+                  "kind": "column"
+                }
+              ],
+              "hidden": false,
+              "id": "cols",
+              "kind": "columns"
+            },
+            {
+              "hidden": false,
+              "id": "related",
+              "kind": "section",
+              "props": {
+                "limit": 5,
+                "style": {
+                  "dense": true,
+                  "tone": "muted"
+                }
+              }
+            }
+          ],
+          "source": "builtin",
+          "title": "Entity"
+        },
+        "procurement.orders": {
+          "component": "builtin:procurement.orders",
+          "hidden": false,
+          "icon": "receipt",
+          "id": "procurement.orders",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Orders"
+        }
+      },
+      "revision": "base-mini",
+      "schema": "omegastar-layout/1",
+      "spaces": [
+        {
+          "color": "blue",
+          "hidden": false,
+          "icon": "cart",
+          "id": "procurement",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "procurement.orders",
+              "page": "procurement.orders"
+            },
+            {
+              "hidden": false,
+              "id": "procurement.inbound",
+              "page": "procurement.inbound"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "label": "Stock",
+              "page": "inventory.sheet"
+            }
+          ],
+          "short": "Proc",
+          "title": "Procurement"
+        },
+        {
+          "color": "green",
+          "hidden": false,
+          "icon": "factory",
+          "id": "mfg",
+          "lifecycle": "build",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "mfg.sheet",
+              "page": "mfg.sheet"
+            },
+            {
+              "hidden": false,
+              "id": "mfg.journey",
+              "page": "mfg.journey"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "page": "inventory.sheet"
+            }
+          ],
+          "title": "Manufacturing"
+        },
+        {
+          "color": "orange",
+          "hidden": false,
+          "icon": "truck",
+          "id": "deploy",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "deploy.sites",
+              "page": "deploy.sites"
+            }
+          ],
+          "title": "Deployment"
+        }
+      ]
+    },
+    "warnings": [
+      {
+        "overlay": "org",
+        "op": 0,
+        "code": "target_missing",
+        "target": "space:nope"
+      },
+      {
+        "overlay": "org",
+        "op": 1,
+        "code": "target_missing",
+        "target": "space:procurement/nav:nope"
+      },
+      {
+        "overlay": "org",
+        "op": 2,
+        "code": "parent_missing",
+        "target": "space:nope"
+      },
+      {
+        "overlay": "org",
+        "op": 3,
+        "code": "parent_missing",
+        "target": "page:nope/section:x"
+      },
+      {
+        "overlay": "org",
+        "op": 4,
+        "code": "invalid_op",
+        "target": "space"
+      },
+      {
+        "overlay": "org",
+        "op": 5,
+        "code": "invalid_op",
+        "target": "Space:procurement"
+      },
+      {
+        "overlay": "org",
+        "op": 6,
+        "code": "kind_mismatch",
+        "target": "space:procurement/nav:procurement.orders/section:x"
+      },
+      {
+        "overlay": "org",
+        "op": 7,
+        "code": "kind_mismatch",
+        "target": "page:os.entity/tab:tabs"
+      },
+      {
+        "overlay": "org",
+        "op": 8,
+        "code": "target_missing",
+        "target": "global/space:procurement"
+      },
+      {
+        "overlay": "org",
+        "op": 9,
+        "code": "target_missing",
+        "target": "page:os.entity/section:nope"
+      },
+      {
+        "overlay": "org",
+        "op": 10,
+        "code": "parent_missing",
+        "target": "page:nope"
+      },
+      {
+        "overlay": "org",
+        "op": 11,
+        "code": "invalid_op",
+        "target": "global"
+      },
+      {
+        "overlay": "org",
+        "op": 12,
+        "code": "invalid_op",
+        "target": "page:os.entity/section:%zz"
+      },
+      {
+        "overlay": "org",
+        "op": 13,
+        "code": "invalid_op",
+        "target": "page:os.entity//section:header"
+      },
+      {
+        "overlay": "org",
+        "op": 14,
+        "code": "kind_mismatch",
+        "target": "space:procurement/nav:procurement.orders"
+      }
+    ]
+  }
+}

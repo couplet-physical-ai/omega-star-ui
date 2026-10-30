@@ -1,0 +1,316 @@
+{
+  "name": "remove-added-and-base",
+  "description": "remove deletes overlay-added nodes (any overlay) and hides built-in ones",
+  "base": "mini",
+  "overlays": [
+    {
+      "overlay": "org",
+      "ops": [
+        {
+          "op": "add",
+          "parent": "global",
+          "node": {
+            "id": "web",
+            "page": "web",
+            "label": "Web"
+          }
+        },
+        {
+          "op": "add",
+          "parent": "page",
+          "node": {
+            "id": "cfg:x",
+            "title": "X",
+            "component": "config:x",
+            "sections": [
+              {
+                "id": "main"
+              }
+            ]
+          }
+        },
+        {
+          "op": "add",
+          "parent": "page:os.entity",
+          "node": {
+            "id": "extra",
+            "title": "Extra"
+          }
+        }
+      ]
+    },
+    {
+      "overlay": "person-0193",
+      "ops": [
+        {
+          "op": "remove",
+          "target": "global/nav:web"
+        },
+        {
+          "op": "remove",
+          "target": "page:cfg%3Ax"
+        },
+        {
+          "op": "remove",
+          "target": "page:os.entity/section:extra"
+        },
+        {
+          "op": "remove",
+          "target": "page:os.entity/section:header"
+        },
+        {
+          "op": "remove",
+          "target": "space:deploy"
+        },
+        {
+          "op": "remove",
+          "target": "page:procurement.orders"
+        },
+        {
+          "op": "remove",
+          "target": "global/nav:web"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "layout": {
+      "base": "client-mini",
+      "global": [
+        {
+          "hidden": false,
+          "id": "space.home",
+          "label": "Home",
+          "page": "space.home"
+        },
+        {
+          "hidden": false,
+          "id": "changewatch",
+          "label": "Activity",
+          "page": "changewatch"
+        },
+        {
+          "hidden": true,
+          "id": "tuesday.mine",
+          "label": "My Tuesday",
+          "page": "tuesday.mine"
+        }
+      ],
+      "pages": {
+        "inventory.sheet": {
+          "component": "builtin:inventory.sheet",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "inventory.sheet",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Stock"
+        },
+        "os.entity": {
+          "component": "builtin:os.entity",
+          "hidden": false,
+          "icon": "box",
+          "id": "os.entity",
+          "sections": [
+            {
+              "hidden": true,
+              "id": "header",
+              "kind": "section"
+            },
+            {
+              "hidden": false,
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "children": [
+                {
+                  "hidden": false,
+                  "id": "history",
+                  "kind": "tab",
+                  "title": "History"
+                },
+                {
+                  "hidden": false,
+                  "id": "files",
+                  "kind": "tab",
+                  "title": "Files"
+                }
+              ],
+              "hidden": false,
+              "id": "tabs",
+              "kind": "tabs"
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "notes",
+                      "kind": "section"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "left",
+                  "kind": "column"
+                },
+                {
+                  "hidden": false,
+                  "id": "right",
+                  "kind": "column"
+                }
+              ],
+              "hidden": false,
+              "id": "cols",
+              "kind": "columns"
+            },
+            {
+              "hidden": false,
+              "id": "related",
+              "kind": "section",
+              "props": {
+                "limit": 5,
+                "style": {
+                  "dense": true,
+                  "tone": "muted"
+                }
+              }
+            }
+          ],
+          "source": "builtin",
+          "title": "Entity"
+        },
+        "procurement.orders": {
+          "component": "builtin:procurement.orders",
+          "hidden": true,
+          "icon": "receipt",
+          "id": "procurement.orders",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Orders"
+        }
+      },
+      "revision": "base-mini",
+      "schema": "omegastar-layout/1",
+      "spaces": [
+        {
+          "color": "blue",
+          "hidden": false,
+          "icon": "cart",
+          "id": "procurement",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "procurement.orders",
+              "page": "procurement.orders"
+            },
+            {
+              "hidden": false,
+              "id": "procurement.inbound",
+              "page": "procurement.inbound"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "label": "Stock",
+              "page": "inventory.sheet"
+            }
+          ],
+          "short": "Proc",
+          "title": "Procurement"
+        },
+        {
+          "color": "green",
+          "hidden": false,
+          "icon": "factory",
+          "id": "mfg",
+          "lifecycle": "build",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "mfg.sheet",
+              "page": "mfg.sheet"
+            },
+            {
+              "hidden": false,
+              "id": "mfg.journey",
+              "page": "mfg.journey"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "page": "inventory.sheet"
+            }
+          ],
+          "title": "Manufacturing"
+        },
+        {
+          "color": "orange",
+          "hidden": true,
+          "icon": "truck",
+          "id": "deploy",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "deploy.sites",
+              "page": "deploy.sites"
+            }
+          ],
+          "title": "Deployment"
+        }
+      ]
+    },
+    "warnings": [
+      {
+        "overlay": "person-0193",
+        "op": 6,
+        "code": "target_missing",
+        "target": "global/nav:web"
+      }
+    ],
+    "compacted": {
+      "person-0193": [
+        {
+          "op": "remove",
+          "target": "page:cfg%3Ax"
+        },
+        {
+          "op": "remove",
+          "target": "page:os.entity/section:extra"
+        },
+        {
+          "op": "remove",
+          "target": "page:os.entity/section:header"
+        },
+        {
+          "op": "remove",
+          "target": "space:deploy"
+        },
+        {
+          "op": "remove",
+          "target": "page:procurement.orders"
+        },
+        {
+          "op": "remove",
+          "target": "global/nav:web"
+        }
+      ]
+    }
+  }
+}

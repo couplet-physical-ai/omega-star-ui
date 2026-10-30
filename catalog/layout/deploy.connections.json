@@ -1,0 +1,9 @@
+{
+  "page": "deploy.connections",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

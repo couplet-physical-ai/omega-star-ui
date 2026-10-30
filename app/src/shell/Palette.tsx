@@ -5,7 +5,7 @@
 // name with the code small and last. No addresses, no web search: this is an app, not a browser.
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown, CornerDownLeft, Search } from "lucide-react";
-import { catalog, omega, type ClosedTab, type Session, type Tab } from "../omega";
+import { currentCatalog, omega, type ClosedTab, type Session, type Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { ENTITIES } from "../pages/entity/kinds";
 import { openRecord } from "../pages/entity/open";
@@ -19,7 +19,7 @@ import { activeSpace } from "./session";
 import { SWATCH } from "./spaceColors";
 import { tabTitleFor } from "./tabTitle";
 import { distinctUnit, rememberCode } from "./recordCodes";
-import { globalNav, isGlobalKind, openNav, recentRecords, recordTabs, spaceNavItems } from "./nav";
+import { globalNav, isGlobalKind, openNav, recentRecords, recordTabs, spaceNavItems, visibleSpaces } from "./nav";
 import { openOutside } from "./external";
 import type { Actions, PaletteMode } from "./actions";
 import "./palette.css";
@@ -522,7 +522,7 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
     }),
   );
   out.push(...global.filter((g) => g.id === "page:exodyne.glance"));
-  for (const s of session.spaces)
+  for (const s of visibleSpaces(session))
     for (const p of spaceNavItems(s.id))
       out.push({
         id: `page:${s.id}:${p.kind}`,
@@ -536,7 +536,7 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
         run: () => void openNav(session, c, p.kind, s.id),
       });
   out.push(...global.filter((g) => g.id !== "page:exodyne.glance"));
-  for (const a of catalog.apps) {
+  for (const a of currentCatalog().apps) {
     if (a.page || !a.url) continue; // an app that is one of our pages is listed as that page
     out.push({
       id: `app:${a.id}`,

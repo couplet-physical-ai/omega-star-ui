@@ -1,0 +1,381 @@
+{
+  "name": "add-nodes",
+  "description": "add a global entry, a space, a page with sections, nav to it, and nested section-level nodes (kind defaults to section)",
+  "base": "mini",
+  "overlays": [
+    {
+      "overlay": "org",
+      "ops": [
+        {
+          "op": "add",
+          "parent": "global",
+          "node": {
+            "id": "web",
+            "page": "web",
+            "label": "Web"
+          },
+          "after": "space.home"
+        },
+        {
+          "op": "add",
+          "parent": "space",
+          "node": {
+            "id": "quality",
+            "title": "Quality",
+            "icon": "check",
+            "color": "red",
+            "nav": [
+              {
+                "id": "ncrs",
+                "page": "quality.ncrs"
+              }
+            ]
+          },
+          "index": 1
+        },
+        {
+          "op": "add",
+          "parent": "page",
+          "node": {
+            "id": "cfg:quality/ncrs",
+            "title": "NCRs",
+            "component": "config:ncrs",
+            "source": "config",
+            "sections": [
+              {
+                "id": "list"
+              },
+              {
+                "id": "split",
+                "kind": "columns",
+                "children": [
+                  {
+                    "id": "a",
+                    "kind": "column",
+                    "children": [
+                      {
+                        "id": "chart"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "op": "add",
+          "parent": "space:quality",
+          "node": {
+            "id": "cfg:quality/ncrs",
+            "page": "cfg:quality/ncrs",
+            "label": "NCRs"
+          },
+          "before": "ncrs"
+        },
+        {
+          "op": "add",
+          "parent": "page:os.entity/tabs:tabs",
+          "node": {
+            "id": "audit",
+            "kind": "tab",
+            "title": "Audit"
+          },
+          "after": "history"
+        },
+        {
+          "op": "add",
+          "parent": "page:os.entity/columns:cols/column:right",
+          "node": {
+            "id": "links",
+            "title": "Links",
+            "props": {
+              "max": 3
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "layout": {
+      "base": "client-mini",
+      "global": [
+        {
+          "hidden": false,
+          "id": "space.home",
+          "label": "Home",
+          "page": "space.home"
+        },
+        {
+          "hidden": false,
+          "id": "web",
+          "label": "Web",
+          "page": "web"
+        },
+        {
+          "hidden": false,
+          "id": "changewatch",
+          "label": "Activity",
+          "page": "changewatch"
+        },
+        {
+          "hidden": true,
+          "id": "tuesday.mine",
+          "label": "My Tuesday",
+          "page": "tuesday.mine"
+        }
+      ],
+      "pages": {
+        "cfg:quality/ncrs": {
+          "component": "config:ncrs",
+          "hidden": false,
+          "id": "cfg:quality/ncrs",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "list",
+              "kind": "section"
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "chart",
+                      "kind": "section"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "a",
+                  "kind": "column"
+                }
+              ],
+              "hidden": false,
+              "id": "split",
+              "kind": "columns"
+            }
+          ],
+          "source": "config",
+          "title": "NCRs"
+        },
+        "inventory.sheet": {
+          "component": "builtin:inventory.sheet",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "inventory.sheet",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Stock"
+        },
+        "os.entity": {
+          "component": "builtin:os.entity",
+          "hidden": false,
+          "icon": "box",
+          "id": "os.entity",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "header",
+              "kind": "section"
+            },
+            {
+              "hidden": false,
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "children": [
+                {
+                  "hidden": false,
+                  "id": "history",
+                  "kind": "tab",
+                  "title": "History"
+                },
+                {
+                  "hidden": false,
+                  "id": "audit",
+                  "kind": "tab",
+                  "title": "Audit"
+                },
+                {
+                  "hidden": false,
+                  "id": "files",
+                  "kind": "tab",
+                  "title": "Files"
+                }
+              ],
+              "hidden": false,
+              "id": "tabs",
+              "kind": "tabs"
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "notes",
+                      "kind": "section"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "left",
+                  "kind": "column"
+                },
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "links",
+                      "kind": "section",
+                      "props": {
+                        "max": 3
+                      },
+                      "title": "Links"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "right",
+                  "kind": "column"
+                }
+              ],
+              "hidden": false,
+              "id": "cols",
+              "kind": "columns"
+            },
+            {
+              "hidden": false,
+              "id": "related",
+              "kind": "section",
+              "props": {
+                "limit": 5,
+                "style": {
+                  "dense": true,
+                  "tone": "muted"
+                }
+              }
+            }
+          ],
+          "source": "builtin",
+          "title": "Entity"
+        },
+        "procurement.orders": {
+          "component": "builtin:procurement.orders",
+          "hidden": false,
+          "icon": "receipt",
+          "id": "procurement.orders",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Orders"
+        }
+      },
+      "revision": "base-mini",
+      "schema": "omegastar-layout/1",
+      "spaces": [
+        {
+          "color": "blue",
+          "hidden": false,
+          "icon": "cart",
+          "id": "procurement",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "procurement.orders",
+              "page": "procurement.orders"
+            },
+            {
+              "hidden": false,
+              "id": "procurement.inbound",
+              "page": "procurement.inbound"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "label": "Stock",
+              "page": "inventory.sheet"
+            }
+          ],
+          "short": "Proc",
+          "title": "Procurement"
+        },
+        {
+          "color": "red",
+          "hidden": false,
+          "icon": "check",
+          "id": "quality",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "cfg:quality/ncrs",
+              "label": "NCRs",
+              "page": "cfg:quality/ncrs"
+            },
+            {
+              "hidden": false,
+              "id": "ncrs",
+              "page": "quality.ncrs"
+            }
+          ],
+          "title": "Quality"
+        },
+        {
+          "color": "green",
+          "hidden": false,
+          "icon": "factory",
+          "id": "mfg",
+          "lifecycle": "build",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "mfg.sheet",
+              "page": "mfg.sheet"
+            },
+            {
+              "hidden": false,
+              "id": "mfg.journey",
+              "page": "mfg.journey"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "page": "inventory.sheet"
+            }
+          ],
+          "title": "Manufacturing"
+        },
+        {
+          "color": "orange",
+          "hidden": false,
+          "icon": "truck",
+          "id": "deploy",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "deploy.sites",
+              "page": "deploy.sites"
+            }
+          ],
+          "title": "Deployment"
+        }
+      ]
+    },
+    "warnings": []
+  }
+}

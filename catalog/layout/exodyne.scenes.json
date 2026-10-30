@@ -1,0 +1,10 @@
+{
+  "page": "exodyne.scenes",
+  "sections": [
+    { "id": "player" },
+    { "id": "related" },
+    { "id": "vehicles", "title": "Vehicles & survey data" },
+    { "id": "about", "title": "About this scene" },
+    { "id": "clip", "title": "Clip details" }
+  ]
+}

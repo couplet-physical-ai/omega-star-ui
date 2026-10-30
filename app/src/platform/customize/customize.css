@@ -1,0 +1,130 @@
+/* Customize mode (CONTRACT §6.5): the chrome around sections, the state on tabs and column headers, the sidebar's
+   row tools, the pickers and the banner. Only the app's tokens: it follows light, dark and galaxy. */
+
+/* ---------- shared ---------- */
+.cz-pill {
+  flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 7px;
+  border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink-2); font-size: var(--fs-xs, 11px); font-weight: 600; line-height: 1; white-space: nowrap;
+}
+.cz-spacer { flex: 1; min-width: 4px; }
+.cz-hint { margin: 0 0 10px; color: var(--ink-3); font-size: var(--fs-sm); }
+.cz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cz-icon { width: 24px; height: 24px; padding: 0; display: inline-grid; place-items: center; color: var(--ink-2); border-radius: var(--r-sm); }
+.cz-icon:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.cz-icon:disabled { opacity: 0.35; }
+.cz-icon:focus-visible, .cz-handle:focus-visible, .cz-add-btn:focus-visible, .cz-choice:focus-visible, .cz-text-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+.cz-rename { min-width: 0; flex: 1; height: 24px; padding: 0 6px; font: inherit; font-size: var(--fs-sm); }
+
+/* ---------- a section's chrome ---------- */
+/* Column flex like the pages that hold sections, so a section's own sizing (a sign-in gate, a filling table) holds. */
+.cz-section {
+  position: relative; display: flex; flex-direction: column; min-width: 0; margin: 6px 0; border-radius: var(--r-md);
+  outline: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px;
+}
+.cz-section:focus-within { outline-style: solid; }
+.cz-bar {
+  display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 4px 2px 2px;
+  border-radius: var(--r-md) var(--r-md) 0 0; background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  font-size: var(--fs-sm); color: var(--ink);
+}
+.cz-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.cz-handle {
+  flex: none; width: 22px; height: 24px; display: inline-grid; place-items: center; padding: 0;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-3); cursor: grab;
+}
+.cz-handle:hover { background: var(--hover); color: var(--ink); }
+.cz-handle:active { cursor: grabbing; }
+.cz-text-btn { height: 24px; padding: 0 8px; font-size: var(--fs-sm); }
+.cz-body { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* The page rules a section's sign-in gate and a tool page's filling last part rely on, one level down. */
+.cz-body > .os-gate { height: auto; flex: 1 0 auto; }
+.cz-body > .os-gate > .os-gate-body { flex: 1 0 auto; }
+.cz-body > .os-gate-card { height: auto; min-height: 280px; }
+.f-page.is-tool > .f-page-inner > .cz-add:last-child { flex: none; }
+.f-page.is-tool > .f-page-inner > .cz-section:nth-last-child(2) { flex: 1 1 auto; min-height: 0; }
+.cz-section[data-hidden] > .cz-body { opacity: 0.4; filter: grayscale(0.6); }
+.cz-section[data-hidden] > .cz-bar .cz-name { color: var(--ink-3); }
+.cz-section[data-drop="before"]::before, .cz-section[data-drop="after"]::after,
+.cz-side[data-drop="before"]::before, .cz-side[data-drop="after"]::after {
+  content: ""; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 2;
+}
+.cz-section[data-drop="before"]::before { top: -6px; }
+.cz-section[data-drop="after"]::after { bottom: -6px; }
+
+/* ---------- "+ Add section" ---------- */
+.cz-add { display: flex; justify-content: center; margin: 4px 0; }
+.cz-add-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px;
+  background: transparent; color: var(--accent-text, var(--accent)); font-size: var(--fs-sm); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.cz-add-btn:hover { background: var(--accent-soft, var(--hover)); }
+
+/* ---------- tabs and column headers: state only (they sit inside buttons) ---------- */
+.cz-state { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cz-state-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cz-state[data-hidden] .cz-state-label { opacity: 0.45; }
+
+/* ---------- Arrange… and the pickers ---------- */
+.cz-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cz-row {
+  display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 4px 2px 8px;
+  border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--ink);
+}
+.cz-row:hover, .cz-row:focus-within { background: var(--hover); }
+.cz-row[data-hidden] .cz-name { color: var(--ink-3); }
+.cz-kind { flex: none; width: 52px; color: var(--ink-3); font-size: var(--fs-xs, 11px); text-transform: uppercase; letter-spacing: 0.04em; }
+.cz-note { color: var(--ink-3); font-size: var(--fs-xs, 11px); }
+.cz-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.cz-group-title { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.cz-choice {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 7px 10px;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); text-align: left; cursor: pointer;
+}
+.cz-choice:hover { background: var(--hover); }
+.cz-choice-title { font-weight: 600; font-size: var(--fs); }
+.cz-choice-sub { color: var(--ink-3); font-size: var(--fs-xs, 11px); }
+.cz-form { display: flex; flex-direction: column; gap: 10px; }
+.cz-form-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* ---------- the sidebar's rows ---------- */
+.cz-side { position: relative; }
+.cz-side[draggable="true"] { cursor: grab; }
+.cz-side > .tab, .cz-side > .space-row { padding-right: 58px; }
+.cz-side[data-hidden] > .tab, .cz-side[data-hidden] > .space-row { padding-right: 116px; opacity: 0.5; }
+.cz-side > .cz-pill { position: absolute; right: 56px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.cz-side > .cz-rename { width: calc(100% - 58px); margin: 1px 0; }
+.cz-side-tools { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: flex; gap: 1px; }
+.cz-side-tools .cz-icon { width: 24px; height: 24px; opacity: 0.55; }
+.cz-side:hover .cz-side-tools .cz-icon, .cz-side:focus-within .cz-side-tools .cz-icon, .cz-side-tools .cz-icon[aria-pressed="true"] { opacity: 1; }
+.cz-side[data-drop="before"]::before { top: -1px; }
+.cz-side[data-drop="after"]::after { bottom: -1px; }
+.cz-add-page { color: var(--ink-3); }
+.cz-add-page:hover { color: var(--ink); }
+
+/* ---------- the banner ---------- */
+.cz-banner {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6;
+  width: min(680px, calc(100% - 32px)); pointer-events: auto;
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 8px 14px;
+  border-radius: var(--radius-lg, 12px); background: var(--elev, var(--panel));
+  box-shadow: var(--shadow-lg), 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--ink); font-size: var(--fs-sm);
+}
+.cz-banner-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cz-banner-title { font-weight: 650; }
+.cz-target { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.cz-target select { height: 28px; padding: 0 6px; font: inherit; }
+.cz-status { color: var(--ink-3); }
+.cz-error {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--ink);
+}
+.cz-error > span { flex: 1; min-width: 0; }
+.cz-error-hint { color: var(--ink-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cz-add-btn { transition: none; }
+}

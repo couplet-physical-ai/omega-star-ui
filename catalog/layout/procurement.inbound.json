@@ -1,0 +1,12 @@
+{
+  "page": "procurement.inbound",
+  "sections": [
+    { "id": "lots", "title": "Lots" },
+    {
+      "id": "lot",
+      "title": "Lot",
+      "children": [{ "id": "receipt", "kind": "section", "title": "InvenTree" }]
+    },
+    { "id": "po", "title": "PO progress" }
+  ]
+}

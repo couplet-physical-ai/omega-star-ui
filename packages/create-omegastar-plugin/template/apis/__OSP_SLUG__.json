@@ -1,0 +1,22 @@
+{
+  "schema": "omegastar-api/1",
+  "slug": "__OSP_SLUG__",
+  "title": "__OSP_NAME__",
+  "description": "Notes kept by the __OSP_NAME__ plugin.",
+  "status": "draft",
+  "access": { "read": { "everyone": true }, "write": { "everyone": true } },
+  "collections": {
+    "notes": {
+      "title": "Note",
+      "description": "One short note.",
+      "fields": {
+        "title": { "type": "string", "max": 200, "required": true, "title": "Title" },
+        "body": { "type": "text", "max": 4000, "title": "Details" },
+        "author": { "type": "person", "default": "$actor", "title": "Author" }
+      },
+      "filters": ["author"],
+      "search": ["title", "body"],
+      "title_field": "title"
+    }
+  }
+}

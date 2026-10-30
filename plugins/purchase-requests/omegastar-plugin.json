@@ -1,0 +1,34 @@
+{
+  "schema": "omegastar-plugin/1",
+  "id": "exowatt.purchase-requests",
+  "name": "Purchase requests",
+  "version": "1.0.0",
+  "description": "Ask to buy a part; approvers turn requests into POs.",
+  "icon": "shopping-cart",
+  "host": { "sdk": "^1.0.0", "app": ">=0.5.0" },
+  "remote": { "name": "exowatt_purchase_requests", "entry": "remoteEntry.js" },
+  "exposes": {
+    "./RequestsPage": { "kind": "page" },
+    "./PartRequests": { "kind": "section" },
+    "./OpenRequests": { "kind": "widget" }
+  },
+  "contributes": {
+    "pages": [{ "id": "requests", "title": "Purchase requests", "icon": "shopping-cart", "component": "./RequestsPage", "sections": [] }],
+    "nav": [{ "space": "procurement", "page": "requests", "label": "Requests", "after": "procurement.orders" }],
+    "sections": [
+      {
+        "page": "os.entity",
+        "parent": "page:os.entity",
+        "id": "part-requests",
+        "component": "./PartRequests",
+        "title": "Purchase requests",
+        "after": "details",
+        "when": { "entity": "part" }
+      }
+    ],
+    "widgets": [{ "id": "open-requests", "component": "./OpenRequests", "title": "Open requests" }],
+    "commands": [{ "id": "new", "title": "New purchase request", "page": "requests", "params": { "new": "1" } }]
+  },
+  "apis": ["purchase-requests"],
+  "settings": { "approverEmails": { "type": "array", "items": { "type": "string" }, "default": [] } }
+}

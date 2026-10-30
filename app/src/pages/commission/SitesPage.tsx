@@ -28,11 +28,17 @@ import {
 } from "./sitesModel";
 import { builtOn, checklistWords, problemOf, siteName, slotName, unitName } from "./words";
 import { useSerialNos } from "../deploy/useSerialNos";
+import { useColumns } from "../../platform/layout/hooks";
+import { SectionList } from "../../platform/sections/SectionList";
 import "./commission.css";
 import "./sites.css";
 
 const EMS_CONSOLE = "https://cloud-ems.dev.example.internal/site-console";
 const PAST_MAX = 40;
+const PAGE = "page:deploy.sites";
+/** A unit row's fields: the layout may hide its status, slot or action (a row always names its unit). */
+const FIELDS_AT = `${PAGE}/section:table`;
+const FIELDS = [{ id: "unit" }, { id: "status" }, { id: "where" }, { id: "action" }] as const;
 const mapUrl = (lat: number, lon: number) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`;
 
 const stageLabel = (k: string) => SITE_STAGES.find((s) => s.key === k)?.label ?? statusWord("site", k).label;
@@ -139,6 +145,8 @@ export default function SitesPage({ tab, setParams, setTitle, open, visible }: P
   // Installed units with no scan here have no provisioning row: the fleet's step is their bucket.
   const keepBucket = (bucket: Bucket, sim: boolean) => matches({ bucket } as UnitRow, filter) && !(hideSim && sim);
   const serialNos = useSerialNos();
+  const fieldList = useColumns(FIELDS_AT, FIELDS);
+  const fields = useMemo(() => new Set<string>(fieldList.map((f) => f.id)), [fieldList]);
   const shownSites = useMemo(
     () =>
       [...(sites ?? [])]
@@ -256,54 +264,62 @@ export default function SitesPage({ tab, setParams, setTitle, open, visible }: P
                 ]}
               />
             )}
-            <div className="f-glist st-sites" role="region" aria-label="Sites and their units">
-              {shownSites.length === 0 ? (
-                <div className="f-empty" role="status">
-                  No sites {siteStage ? `at ${SITE_STAGES.find((s) => s.key === siteStage)?.label.toLowerCase()}` : ""}
-                  {filter !== "all" ? ` with units ${FILTER_WORDS[filter].toLowerCase()}` : ""}
-                </div>
-              ) : (
-                shownSites.map((s) => {
-                  const sum = sums.get(s.id);
-                  const stage = stageOf(s);
-                  const lag = lagging(s.status, stage);
-                  return (
-                    <Group
-                      key={s.id}
-                      label={siteName(s.name, s.code)}
-                      badge={!allSim && isSimSite(s, sum) ? <Badge tone="sim" plain dot={false}>Sim</Badge> : undefined}
-                      count={sum?.units ?? 0}
-                      mix={siteMix(sum)}
-                      fact={lag ? <Badge tone="warn" plain tip={`The site's record says ${statusWord("site", s.status).label}; its units say ${stageLabel(stage)}.`}>Still marked {stageLabel(s.status)}</Badge> : <StatusBadge entity="site" value={stage} label={stageLabel(stage)} plain />}
-                      attention={(sum?.failed ?? 0) > 0}
-                      open={isOpen(s.id)}
-                      onOpenChange={(v) => setOpened((o) => ({ ...o, [s.id]: v }))}
-                      className="st-site"
-                    >
-                      <SiteBody
-                        site={s}
-                        stage={stage}
-                        sum={sum}
-                        fallback={unitsBySite.get(s.id) ?? []}
-                        keep={keep}
-                        keepBucket={keepBucket}
-                        serialNos={serialNos}
-                        mixed={mixed}
-                        reloads={reloads}
-                        conn={conn}
-                        openId={linked ? linked.current.id : (p.unit ?? "")}
-                        onToggle={(id, on) => setParams({ unit: on ? id : "", site: s.id })}
-                        onCommission={commission}
-                        onOpen={(page) => open(page)}
-                        isOnline={isOnline}
-                        stepOf={known ? stepOf : undefined}
-                        fleetSite={fleet.bySite.get(s.id)}
-                      />
-                    </Group>
-                  );
-                })
-              )}
-            </div>
+            <SectionList
+              address={PAGE}
+              render={{
+                table: () => (
+                  <div className="f-glist st-sites" role="region" aria-label="Sites and their units">
+                    {shownSites.length === 0 ? (
+                      <div className="f-empty" role="status">
+                        No sites {siteStage ? `at ${SITE_STAGES.find((s) => s.key === siteStage)?.label.toLowerCase()}` : ""}
+                        {filter !== "all" ? ` with units ${FILTER_WORDS[filter].toLowerCase()}` : ""}
+                      </div>
+                    ) : (
+                      shownSites.map((s) => {
+                        const sum = sums.get(s.id);
+                        const stage = stageOf(s);
+                        const lag = lagging(s.status, stage);
+                        return (
+                          <Group
+                            key={s.id}
+                            label={siteName(s.name, s.code)}
+                            badge={!allSim && isSimSite(s, sum) ? <Badge tone="sim" plain dot={false}>Sim</Badge> : undefined}
+                            count={sum?.units ?? 0}
+                            mix={siteMix(sum)}
+                            fact={lag ? <Badge tone="warn" plain tip={`The site's record says ${statusWord("site", s.status).label}; its units say ${stageLabel(stage)}.`}>Still marked {stageLabel(s.status)}</Badge> : <StatusBadge entity="site" value={stage} label={stageLabel(stage)} plain />}
+                            attention={(sum?.failed ?? 0) > 0}
+                            open={isOpen(s.id)}
+                            onOpenChange={(v) => setOpened((o) => ({ ...o, [s.id]: v }))}
+                            className="st-site"
+                          >
+                            <SiteBody
+                              site={s}
+                              stage={stage}
+                              sum={sum}
+                              fields={fields}
+                              fallback={unitsBySite.get(s.id) ?? []}
+                              keep={keep}
+                              keepBucket={keepBucket}
+                              serialNos={serialNos}
+                              mixed={mixed}
+                              reloads={reloads}
+                              conn={conn}
+                              openId={linked ? linked.current.id : (p.unit ?? "")}
+                              onToggle={(id, on) => setParams({ unit: on ? id : "", site: s.id })}
+                              onCommission={commission}
+                              onOpen={(page) => open(page)}
+                              isOnline={isOnline}
+                              stepOf={known ? stepOf : undefined}
+                              fleetSite={fleet.bySite.get(s.id)}
+                            />
+                          </Group>
+                        );
+                      })
+                    )}
+                  </div>
+                ),
+              }}
+            />
           </>
         ) : null}
       </FlowPage>
@@ -318,6 +334,8 @@ interface SiteBodyProps {
   site: Site;
   stage: string;
   sum: SiteSummary | undefined;
+  /** The row fields the layout shows (`unit` always). */
+  fields: ReadonlySet<string>;
   /** Units from the unjoined list, until this site's own rows answer. */
   fallback: UnitRow[];
   keep(u: UnitRow): boolean;
@@ -336,7 +354,7 @@ interface SiteBodyProps {
   fleetSite: Parameters<typeof unscannedAt>[1];
 }
 
-function SiteBody({ site, stage, sum, fallback, keep, keepBucket, serialNos, mixed, reloads, conn, openId, onToggle, onCommission, onOpen, isOnline, stepOf, fleetSite }: SiteBodyProps) {
+function SiteBody({ site, stage, sum, fields, fallback, keep, keepBucket, serialNos, mixed, reloads, conn, openId, onToggle, onCommission, onOpen, isOnline, stepOf, fleetSite }: SiteBodyProps) {
   const own = useSiteRows(site.id, reloads, conn);
   const units = useMemo(() => (own.rows ? unitsOf(own.rows, isOnline, stepOf) : fallback), [own.rows, fallback, isOnline, stepOf]);
   const shown = units.filter(keep);
@@ -376,12 +394,12 @@ function SiteBody({ site, stage, sum, fallback, keep, keepBucket, serialNos, mix
                 <Row
                   title={unitName(r.serial)}
                   sim={u.sim && mixed}
-                  badge={same ? undefined : <UnitBadge u={u} />}
-                  fact={slotName(r.slot) ?? (r.lastScan?.at ? <When ts={r.lastScan.at} sim={!!r.scenario} /> : null)}
+                  badge={same || !fields.has("status") ? undefined : <UnitBadge u={u} />}
+                  fact={fields.has("where") ? (slotName(r.slot) ?? (r.lastScan?.at ? <When ts={r.lastScan.at} sim={!!r.scenario} /> : null)) : null}
                   hint={[r.serial, slotName(r.slot)].filter(Boolean).join(" · ")}
                   selected={isOpen}
                   onOpen={() => onToggle(r.id, !isOpen)}
-                  actions={<RowAction u={u} onCommission={onCommission} />}
+                  actions={fields.has("action") ? <RowAction u={u} onCommission={onCommission} /> : undefined}
                 />
                 {isOpen && <UnitPanel u={u} onCommission={onCommission} onOpen={onOpen} />}
               </li>
@@ -392,7 +410,7 @@ function SiteBody({ site, stage, sum, fallback, keep, keepBucket, serialNos, mix
               <Row
                 title={x.name}
                 sim={x.sim && mixed}
-                badge={same ? undefined : <FactBadge bucket={x.bucket} />}
+                badge={same || !fields.has("status") ? undefined : <FactBadge bucket={x.bucket} />}
                 hint={[x.serialNo, "Installed without a commissioning scan here"].filter(Boolean).join(" · ")}
                 onOpen={() => onOpen(x.serialNo ? { kind: "deploy.unit", params: { serial: x.serialNo } } : { kind: "os.entity", params: { type: "serial", id: x.f.serialId } })}
               />

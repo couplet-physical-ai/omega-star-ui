@@ -1,0 +1,15 @@
+{
+  "page": "mfg.sheet",
+  "sections": [
+    {
+      "id": "views",
+      "title": "Views",
+      "children": [
+        { "id": "wo", "kind": "tab", "title": "Work orders" },
+        { "id": "bom", "kind": "tab", "title": "Build check" },
+        { "id": "traveler", "kind": "tab", "title": "Traveler" },
+        { "id": "sheets", "kind": "tab", "title": "My sheets" }
+      ]
+    }
+  ]
+}

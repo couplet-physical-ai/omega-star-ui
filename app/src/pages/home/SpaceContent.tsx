@@ -363,10 +363,12 @@ interface PlanProps {
   onOpen(kind: string, params?: Record<string, string>): void;
   /** R&D: the plan is the page, so it starts open. */
   leads?: boolean;
+  /** The layout's name for the section. */
+  title?: string;
 }
 
 /** Goals, where it stands, links and milestones in one Section; one line with one button while all are empty. */
-export function Plan({ spaceId, content, catalogSpace, description, onDescription, onOpen, leads = false }: PlanProps) {
+export function Plan({ spaceId, content, catalogSpace, description, onDescription, onOpen, leads = false, title = "Plan" }: PlanProps) {
   const { profile, goals, milestones } = content;
   const [start, setStart] = useState<null | "goal" | "where">(null);
   const p = progress(goals);
@@ -375,7 +377,7 @@ export function Plan({ spaceId, content, catalogSpace, description, onDescriptio
   const blank = empty && !start && !(catalogSpace ? profile?.summary : description);
   return (
     <Section
-      title="Plan"
+      title={title}
       count={p.total || null}
       badges={p.total ? <Badge tone={p.done === p.total ? "good" : "neutral"} plain>{p.done} done</Badge> : undefined}
       defaultOpen={leads}

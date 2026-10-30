@@ -1,0 +1,12 @@
+{
+  "page": "space.home",
+  "sections": [
+    { "id": "header" },
+    { "id": "kpis" },
+    { "id": "attention", "title": "Needs attention", "props": { "band": "columns" } },
+    { "id": "machines", "title": "Machines", "props": { "band": "columns" } },
+    { "id": "deeper", "title": "Go deeper", "props": { "band": "columns", "column": "side" } },
+    { "id": "plan", "title": "Plan" },
+    { "id": "other-apps", "title": "Other Exowatt apps" }
+  ]
+}

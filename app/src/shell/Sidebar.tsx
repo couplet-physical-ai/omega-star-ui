@@ -1,9 +1,9 @@
-// The column, as in any normal app: who we are, Search, Home, the six spaces as an accordion (the
-// one you're in is open on its fixed pages, Dashboard first, then Recent: the records you opened
-// there), Activity and My Tuesday, and the account. The pages come from catalog/spaces.json
-// (./nav.ts) and are the same for everyone: nothing here can be pinned, bookmarked, dragged or
-// reordered. Under the hood every row is a tab (agents and MCP depend on that); the words never
-// say so.
+// The column, as in any normal app: who we are, Search, Home, the spaces as an accordion (the
+// one you're in is open on its pages, Dashboard first, then Recent: the records you opened
+// there), Activity and My Tuesday, and the account. Spaces and pages come from the resolved layout
+// (./nav.ts: catalog/spaces.json plus the org's and your overlays; hidden ones are left out except
+// while customizing). Under the hood every row is a tab (agents and MCP depend on that); the words
+// never say so.
 import { memo, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import { PanelLeft, Search, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
@@ -20,10 +20,14 @@ import { previewSidebarWidth, setAppearance, getAppearance, useAppearance, SIDEB
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
+import { PlatformSidebarSlot } from "../platform/SidebarSlot";
+import { useCustomizing } from "../platform/customize";
+import { AddPage, NavEdit, SpaceEdit } from "../platform/customize/sidebar";
+import { useLayout } from "../platform/layout/hooks";
 import { asset, isWebDeploy } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { ConnectionPill } from "./account/ConnectionPill";
-import { globalNav, navTabs, openNav, originKind, recentRecords, spaceNavItems, type NavItem } from "./nav";
+import { globalNav, isSpaceHidden, navTabs, openNav, originKind, recentRecords, spaceNavItems, visibleSpaces, type NavItem } from "./nav";
 import "./sidebar.css";
 
 interface Props {
@@ -61,6 +65,7 @@ const NavRow = memo(function NavRow({
       className={`tab nav-row${nested ? " nested" : ""}${on ? " on" : ""}${via ? " via" : ""}`}
       aria-current={on ? "page" : undefined}
       data-nav={item.kind}
+      data-hidden={item.hidden || undefined}
       onPointerEnter={() => prefetchPage(item.kind)}
       onClick={() => onOpen(item.kind)}
       onContextMenu={onMenu ? (e) => onMenu(item.kind, e) : undefined}
@@ -105,12 +110,13 @@ const RecentRow = memo(function RecentRow({
 });
 
 /** A space: its icon in its colour and its name. Clicking it opens its Dashboard. */
-const SpaceRow = memo(function SpaceRow({ space, open, onOpen }: { space: Space; open: boolean; onOpen(id: string): void }) {
+const SpaceRow = memo(function SpaceRow({ space, open, hidden, onOpen }: { space: Space; open: boolean; hidden?: boolean; onOpen(id: string): void }) {
   return (
     <button
       className={`space-row${open ? " open" : ""}`}
       aria-expanded={open}
       data-space={space.id}
+      data-hidden={hidden || undefined}
       style={{ ["--chip-c" as string]: SWATCH[space.color] }}
       onPointerEnter={() => prefetchPage("space.home")}
       onClick={() => onOpen(space.id)}
@@ -172,11 +178,16 @@ function ResizeEdge() {
 const dividerBefore = (spaces: Space[], i: number) => i > 0 && !!spaces[i - 1].lifecycle && !spaces[i].lifecycle;
 
 export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: Props) {
+  useLayout(); // a new layout (an overlay, a refetch) redraws the rows
+  const customizing = useCustomizing();
   const sp = activeSpace(session);
   const here = where(session, sp);
   const recent = recentRecords(session, sp);
-  const pages = spaceNavItems(sp.id);
-  const globals = globalNav();
+  const pages = spaceNavItems(sp.id, customizing);
+  const globals = globalNav(customizing);
+  // Hidden spaces are left out, except the one you're in (until you leave it) and all while customizing.
+  const shown = visibleSpaces(session, customizing);
+  const spaces = shown.some((s) => s.id === sp.id) ? shown : session.spaces.filter((s) => s.id === sp.id || shown.includes(s));
   const home = globals.find((g) => g.kind === "exodyne.glance");
   const foot = globals.filter((g) => g !== home);
 
@@ -259,28 +270,27 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
       <div className="side-scroll">
         {home && (
           <div className="side-group">
-            <NavRow item={home} on={lit(home.kind) && !here.record} via={lit(home.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+            <NavEdit parent="global" page={home.kind} pinned>
+              <NavRow item={home} on={lit(home.kind) && !here.record} via={lit(home.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+            </NavEdit>
           </div>
         )}
         <div className="side-spaces" role="list" aria-label="Spaces">
-          {session.spaces.map((s, i) => {
+          {spaces.map((s, i) => {
             const open = s.id === sp.id;
             return (
-              <div key={s.id} role="listitem" className={`space${open ? " open" : ""}${dividerBefore(session.spaces, i) ? " after-divider" : ""}`}>
-                <SpaceRow space={s} open={open} onOpen={rows.space} />
+              <div key={s.id} role="listitem" className={`space${open ? " open" : ""}${dividerBefore(spaces, i) ? " after-divider" : ""}`}>
+                <SpaceEdit id={s.id}>
+                  <SpaceRow space={s} open={open} hidden={isSpaceHidden(s.id)} onOpen={rows.space} />
+                </SpaceEdit>
                 {open && (
                   <div className="space-pages" role="group" aria-label={`${s.name} pages`}>
                     {pages.map((p) => (
-                      <NavRow
-                        key={p.kind}
-                        item={p}
-                        nested
-                        on={lit(p.kind) && !here.record}
-                        via={lit(p.kind) && !!here.record}
-                        onOpen={rows.open}
-                        onMenu={rows.menu}
-                      />
+                      <NavEdit key={p.kind} parent={`space:${s.id}`} page={p.kind}>
+                        <NavRow item={p} nested on={lit(p.kind) && !here.record} via={lit(p.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+                      </NavEdit>
                     ))}
+                    <AddPage parent={`space:${s.id}`} label={s.name} />
                     {recent.length > 0 && (
                       <div className="recent" role="group" aria-label="Recent" onKeyDown={recentKeys}>
                         <div className="side-label">Recent</div>
@@ -298,13 +308,17 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
       </div>
 
       {!isWebDeploy && <UpdatePillSlot color={sp.color} />}
+      <PlatformSidebarSlot />
 
       <div className="side-foot">
         {foot.length > 0 && (
           <div className="side-group foot-pages">
             {foot.map((g) => (
-              <NavRow key={g.kind} item={g} on={lit(g.kind) && !here.record} via={lit(g.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+              <NavEdit key={g.kind} parent="global" page={g.kind}>
+                <NavRow item={g} on={lit(g.kind) && !here.record} via={lit(g.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+              </NavEdit>
             ))}
+            <AddPage parent="global" label="every space" />
           </div>
         )}
         {/* Only when the data isn't live: "Offline · updated 3 min ago" (click tries again). */}

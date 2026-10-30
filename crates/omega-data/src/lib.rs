@@ -16,6 +16,7 @@ pub mod api;
 pub mod auth;
 mod data;
 pub mod mirror;
+pub mod plugins;
 pub mod query;
 pub mod survey;
 mod survey_http;

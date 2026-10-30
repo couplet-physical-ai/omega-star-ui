@@ -1,0 +1,159 @@
+// The layout's shapes (CONTRACT §3.1, §3.3, §3.5, §5.5), mirrored by the Rust server's
+// src/platform/layout/types.rs. Field names are the wire names.
+import type { PluginContributes, PluginExpose } from "../types";
+
+/** One node of the tree: a nav entry, section, tab, column, field… (`kind` names what it is). */
+export interface LayoutNode {
+  id: string;
+  kind?: string;
+  title?: string;
+  label?: string;
+  icon?: string;
+  /** A component ref: `builtin:<id>`, `os.<name>` or `plugin:<plugin-id>/<expose>`. */
+  component?: string;
+  hidden?: boolean;
+  props?: Record<string, unknown>;
+  /** Props the host page evaluates before showing it, e.g. `{ entity: "part" }` on `os.entity`. */
+  when?: Record<string, unknown>;
+  children?: LayoutNode[];
+}
+
+/** A nav entry: a page to open, with the sidebar's word for it and optional params. */
+export interface NavNode {
+  id: string;
+  page: string;
+  label?: string;
+  icon?: string;
+  hidden: boolean;
+  params?: Record<string, string>;
+}
+
+export interface SpaceNode {
+  id: string;
+  title: string;
+  short?: string;
+  icon?: string;
+  color?: string;
+  lifecycle?: string | null;
+  purpose?: string;
+  hidden: boolean;
+  nav: NavNode[];
+}
+
+export type PageSource = "builtin" | "config" | "plugin";
+
+export interface PageNode {
+  id: string;
+  title: string;
+  icon?: string;
+  description?: string;
+  source: PageSource;
+  /** The plugin id, on plugin pages. */
+  plugin?: string;
+  component: string;
+  /** "fixed": the page's insides can't be rearranged yet (one `main` section). */
+  layout?: "fixed";
+  sections: LayoutNode[];
+  hidden?: boolean;
+  props?: Record<string, unknown>;
+}
+
+export interface LayoutWarning {
+  /** The overlay's slug (or the plugin contribution's id) whose op was skipped. */
+  overlay: string;
+  /** The op's index in that overlay. */
+  op: number;
+  code: "target_missing" | "parent_missing" | "kind_mismatch" | "invalid_op" | (string & {});
+  target: string;
+}
+
+/** The resolved layout every client renders (`omegastar-layout/1`). */
+export interface Layout {
+  schema: "omegastar-layout/1";
+  revision: string;
+  /** Which built-in base produced it, e.g. `client-0.5.0`. */
+  base: string;
+  global: NavNode[];
+  spaces: SpaceNode[];
+  pages: Record<string, PageNode>;
+  warnings: LayoutWarning[];
+}
+
+// ---------- ops (omegastar-layout-ops/1) ----------
+
+/** Where a moved or added node lands among its new siblings: one of these at most. */
+export interface Placement {
+  before?: string;
+  after?: string;
+  index?: number;
+}
+
+export type SettableValues = {
+  title?: string;
+  label?: string;
+  icon?: string;
+  color?: string;
+  short?: string;
+  purpose?: string;
+  params?: Record<string, string>;
+  /** Deep-merged into the node's props; a null value deletes that key. */
+  props?: Record<string, unknown>;
+};
+
+export type LayoutOp =
+  | { op: "hide"; target: string }
+  | { op: "show"; target: string }
+  | { op: "set"; target: string; values: SettableValues }
+  | ({ op: "move"; target: string; parent?: string } & Placement)
+  | ({ op: "add"; parent: string; node: AddedNode } & Placement)
+  | { op: "remove"; target: string };
+
+/** What `add` inserts: a space, nav entry, page or any child node. */
+export type AddedNode = (LayoutNode | NavNode | SpaceNode | PageNode) & { id: string };
+
+export type OverlayScope = "org" | "audience" | "person";
+
+/** One overlay's ops for `resolve()`, named for its warnings. */
+export interface OverlayOps {
+  overlay: string;
+  ops: readonly LayoutOp[];
+}
+
+// ---------- inputs (GET /platform/layout) ----------
+
+export interface OverlayInput {
+  slug: string;
+  scope: OverlayScope;
+  revision: number;
+  ops: LayoutOp[];
+}
+
+export type PluginStatus = "available" | "installed" | "update" | "dismissed" | "blocked";
+
+/** A plugin in the caller's inputs (§5.5); contributions apply only when `status` is installed. */
+export interface PluginInput {
+  id: string;
+  version: string;
+  digest: string;
+  remote: { name: string; entry: string };
+  exposes: Record<string, PluginExpose>;
+  contributes: PluginContributes;
+  settings: Record<string, unknown>;
+  status: PluginStatus;
+}
+
+export interface LayoutInputs {
+  revision: string;
+  base_version: string;
+  overlays: OverlayInput[];
+  plugins: PluginInput[];
+}
+
+// ---------- the built-in base (client/catalog/layout.json) ----------
+
+export interface LayoutBaseFile {
+  schema: "omegastar-layout-base/1";
+  version: string;
+  nav: { global: { id: string; page: string }[]; spaces: Record<string, { id: string; page: string }[]> };
+  pages: Record<string, { layout?: "fixed"; sections: LayoutNode[] }>;
+}

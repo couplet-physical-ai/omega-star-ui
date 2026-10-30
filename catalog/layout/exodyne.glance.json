@@ -1,0 +1,11 @@
+{
+  "page": "exodyne.glance",
+  "sections": [
+    { "id": "header" },
+    { "id": "life" },
+    { "id": "kpis" },
+    { "id": "attention", "title": "Needs attention", "props": { "band": "columns" } },
+    { "id": "spaces", "title": "Spaces", "props": { "band": "columns", "column": "side" } },
+    { "id": "sources", "title": "Data sources" }
+  ]
+}

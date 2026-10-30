@@ -1,0 +1,9 @@
+{
+  "page": "deploy.commission",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

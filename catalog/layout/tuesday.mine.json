@@ -1,0 +1,18 @@
+{
+  "page": "tuesday.mine",
+  "sections": [
+    { "id": "strip" },
+    {
+      "id": "buckets",
+      "children": [
+        { "id": "overdue", "kind": "section", "title": "Overdue" },
+        { "id": "today", "kind": "section", "title": "Today" },
+        { "id": "week", "kind": "section", "title": "This week" },
+        { "id": "later", "kind": "section", "title": "Later" },
+        { "id": "none", "kind": "section", "title": "No due date" },
+        { "id": "done", "kind": "section", "title": "Done" }
+      ]
+    },
+    { "id": "inbox", "title": "Inbox" }
+  ]
+}
