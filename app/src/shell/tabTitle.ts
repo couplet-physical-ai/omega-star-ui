@@ -8,7 +8,7 @@ import { mirror, useRow, type MirrorType } from "../omega/data";
 import { codeOf, explainCode, kindWord, looksLikeCode, recordTitle, shortenCodes, type TitleContext } from "../ui/human";
 import { mirroredTitle } from "../pages/entity/frame/title";
 import { ENTITIES, isEntityType } from "../pages/entity/kinds";
-import { isLayoutPageKind } from "../omega/ops";
+import { isLayoutPageKind } from "../platform/plugins/kinds";
 import { currentLayout, useLayout } from "../platform/layout/hooks";
 import { titledByPage } from "../platform/plugins/titles";
 import { pageDef } from "./pageMeta";

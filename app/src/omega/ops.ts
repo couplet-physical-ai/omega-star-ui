@@ -63,14 +63,8 @@ export function hostOf(url: string): string {
  * app's desktop-only pages). Those tabs open and say so ("Open in the desktop app"), never an error toast.
  */
 export function knownKind(catalog: Catalog, kind: string): boolean {
-  return catalog.pages.some((p) => p.kind === kind) || WEB_HIDDEN_KINDS.has(kind) || isLayoutPageKind(kind);
+  return catalog.pages.some((p) => p.kind === kind) || WEB_HIDDEN_KINDS.has(kind);
 }
-
-const PLUGIN_PAGE = /^plugin:[a-z0-9]+(?:\.[a-z0-9][a-z0-9-]{0,40}){1,3}\/[a-z0-9][a-z0-9._-]{0,63}$/;
-const CONFIG_PAGE = /^cfg:[a-z0-9][a-z0-9._-]{0,123}$/;
-export const isPluginPageKind = (kind: string): boolean => kind.length <= 128 && PLUGIN_PAGE.test(kind);
-/** `cfg:<slug>` or `plugin:<id>/<page>`: opens (a restored tab, a link) even before the layout lists it; the page host shows a placeholder when it doesn't. Rust: is_layout_page_kind. */
-export const isLayoutPageKind = (kind: string): boolean => isPluginPageKind(kind) || CONFIG_PAGE.test(kind);
 
 /** A desktop-only page's own title, from the whole catalog (this build's may not list it). */
 const fullTitle = (kind: string) =>

@@ -7,7 +7,7 @@
 
 import type { Op, OpArgs, PageRef, Session } from "../omega/types";
 import pagesJson from "../../../catalog/pages.json";
-import { isLayoutPageKind } from "../omega/ops";
+import { isLayoutPageKind } from "../platform/plugins/kinds";
 import { askTop } from "../pages/entity/pinTop";
 import { bootHandoff } from "./share/handoff";
 import { handoffNonce } from "./share/presence";

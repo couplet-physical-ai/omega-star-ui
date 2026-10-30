@@ -1,5 +1,5 @@
 import { catalog, type Tab } from "../omega";
-import { isLayoutPageKind } from "../omega/ops";
+import { isLayoutPageKind } from "../platform/plugins/kinds";
 import { currentLayout } from "../platform/layout/hooks";
 
 export const pageDef = (kind: string) => catalog.pages.find((p) => p.kind === kind);

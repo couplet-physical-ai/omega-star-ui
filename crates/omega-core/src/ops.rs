@@ -646,33 +646,6 @@ fn fix_split(sp: &mut Space) {
 // ---------------------------------------------------------------------------------------------
 // apply
 
-fn id_part(s: &str, max: usize, first: impl Fn(u8) -> bool, rest: impl Fn(u8) -> bool) -> bool {
-    let b = s.as_bytes();
-    (1..=max).contains(&b.len()) && first(b[0]) && b[1..].iter().all(|&c| rest(c))
-}
-
-/// `cfg:<slug>` or `plugin:<id>/<page>` (TS: isLayoutPageKind): opens even before the layout lists it
-/// (a restored tab, a link); the page host shows a placeholder when it doesn't.
-pub fn is_layout_page_kind(kind: &str) -> bool {
-    let slug = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-');
-    let alnum = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
-    match kind.strip_prefix("cfg:") {
-        Some(rest) => id_part(rest, 124, alnum, slug),
-        None => is_plugin_page_kind(kind),
-    }
-}
-
-fn is_plugin_page_kind(kind: &str) -> bool {
-    let alnum = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
-    let Some((id, page)) = kind.strip_prefix("plugin:").and_then(|r| r.split_once('/')) else { return false };
-    let parts: Vec<&str> = id.split('.').collect();
-    let id_ok = (2..=4).contains(&parts.len())
-        && id_part(parts[0], 128, alnum, alnum)
-        && parts[1..].iter().all(|p| id_part(p, 41, alnum, |c| alnum(c) || c == b'-'));
-    let page_ok = id_part(page, 64, alnum, |c| alnum(c) || matches!(c, b'.' | b'_' | b'-'));
-    kind.len() <= 128 && id_ok && page_ok
-}
-
 /// Apply one op to a session, returning the new one. The input is never modified.
 pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpError> {
     let mut s = input.clone();
@@ -680,7 +653,7 @@ pub fn apply(catalog: &Catalog, input: &Session, op: Op) -> Result<Session, OpEr
         Op::SessionGet => {}
 
         Op::TabOpen(args) => {
-            if !catalog.has_kind(&args.page.kind) && !is_layout_page_kind(&args.page.kind) {
+            if !catalog.has_kind(&args.page.kind) {
                 return Err(OpError(format!("unknown page kind {}", args.page.kind)));
             }
             let want = args.space.clone().unwrap_or_else(|| s.active_space.clone());

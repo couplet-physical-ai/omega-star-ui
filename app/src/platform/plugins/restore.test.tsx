@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isLayoutPageKind } from "../../omega/ops";
+import { isLayoutPageKind } from "./kinds";
 import { appLink, pageToLink, parseDeepLink, parseWebPath, webLink } from "../../shell/deepLink";
 import { iconForTab } from "../../shell/pageMeta";
 import { tabTitleFor } from "../../shell/tabTitle";
@@ -17,7 +17,8 @@ import type { PluginInput } from "../layout/types";
 import { PluginMount } from "./PluginBoundary";
 import { rememberPluginNames, resetPluginInputs, setPluginInputs } from "./inputs";
 
-vi.mock("../api", () => ({
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
   layoutInputs: vi.fn(async () => ({ revision: "r", base_version: "0", overlays: [], plugins: [] })),
   pluginBundle: vi.fn(async () => ({ manifest: { host: { sdk: "^1.0.0", app: ">=0.1.0" } }, files: [] })),
   listPlugins: vi.fn(async () => []),

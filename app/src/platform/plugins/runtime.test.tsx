@@ -15,7 +15,8 @@ import { cachedPlugins, onLayoutRefreshRequest, pluginInputs, requestLayoutRefre
 import { webEntry } from "./loader";
 import { pillText } from "./SidebarPill";
 
-vi.mock("../api", () => ({
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
   layoutInputs: vi.fn(async () => ({ revision: "r", base_version: "0", overlays: [], plugins: [] })),
   pluginBundle: vi.fn(async () => ({ manifest: { host: { sdk: "^1.0.0", app: ">=0.1.0" } }, files: [] })),
   listPlugins: vi.fn(async () => []),
