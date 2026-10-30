@@ -36,6 +36,7 @@ function tailnetHost(env: Record<string, string | undefined>): string {
 // The host consumes the platform packages from source (CONTRACT §7), so there is one copy at runtime.
 const pkg = (rel: string) => fileURLToPath(new URL(`../packages/${rel}`, import.meta.url));
 const PACKAGE_ALIASES = [
+  { find: /^lucide-react$/, replacement: fileURLToPath(new URL("./node_modules/lucide-react/dist/esm/lucide-react.mjs", import.meta.url)) },
   { find: /^@exowatt\/omegastar-sdk\/testing$/, replacement: pkg("omegastar-sdk/src/testing.ts") },
   { find: /^@exowatt\/omegastar-sdk$/, replacement: pkg("omegastar-sdk/src/index.ts") },
   { find: /^@exowatt\/omegastar-ui\/styles\.css$/, replacement: pkg("omegastar-ui/src/styles.css") },
