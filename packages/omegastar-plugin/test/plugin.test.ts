@@ -102,6 +102,11 @@ describe("manifest and build checks", () => {
     expect(paths).toEqual(["id", "version", "remote.name", "exposes../W.kind", "contributes.pages[0].component", "contributes.nav[0].page", "contributes.nav[0]", "apis[0]"]);
   });
 
+  it("refuses non-integer numbers anywhere, so the digest has one canonical text", () => {
+    const m = { ...fixture.manifest, settings: { ratio: { type: "number", default: 0.5 } } };
+    expect(validateManifest(m).errors).toEqual([{ path: "settings.ratio.default", message: "use an integer or a string" }]);
+  });
+
   it("checks shared ranges against the host versions and flags unscoped CSS", () => {
     const mf = { shared: [{ name: "react", singleton: true, requiredVersion: "^20.0.0" }, { name: "@exowatt/omegastar-sdk", singleton: true, requiredVersion: "^1.0.0" }] };
     expect(checkSharedRanges(mf).map((p) => p.message)).toEqual(["needs ^20.0.0, the host provides 19.3.1"]);

@@ -214,6 +214,13 @@ function checkTop(c: Checker, m: Obj): void {
   c.str(m, "icon", "", undefined, true);
 }
 
+/** Non-integer numbers have no single canonical text across JS, Python and Rust, so the digest forbids them. */
+function checkIntegers(c: Checker, v: unknown, path: string): void {
+  if (typeof v === "number" && !Number.isInteger(v)) return c.err(path, "use an integer or a string");
+  if (Array.isArray(v)) v.forEach((x, i) => checkIntegers(c, x, `${path}[${i}]`));
+  else if (isObj(v)) for (const [k, x] of Object.entries(v)) checkIntegers(c, x, path ? `${path}.${k}` : k);
+}
+
 /** Checks a parsed manifest. `errors` empty = Omegastar accepts it; `warnings` are advice. */
 export function validateManifest(m: unknown): { errors: Problem[]; warnings: Problem[] } {
   const c = new Checker();
@@ -224,6 +231,7 @@ export function validateManifest(m: unknown): { errors: Problem[]; warnings: Pro
   const kinds = checkExposes(c, m);
   checkContributes({ c, kinds, pages: new Set(), id: String(m.id) }, m);
   checkApisAndSettings(c, m);
+  checkIntegers(c, m, "");
   return c;
 }
 
