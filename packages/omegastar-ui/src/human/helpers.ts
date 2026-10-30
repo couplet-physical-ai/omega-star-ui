@@ -3,7 +3,7 @@
 
 import { cleanLabel, explainCode, lowerFirst, measureLabel, parseSimNote, scenarioInfo, shortenCodes, stepLabel } from "./codes";
 import { count, dayTime, num, plural, seconds, when, type WhenOpts } from "./format";
-import { dropSpaced, findRe } from "./scan";
+import { dropSpaced, findRe, replaceSpaced } from "./scan";
 import { codeOf, humanTitle, type TitleContext } from "./titles";
 import { checkName, kindWord, statusWord } from "./vocab";
 import type { Tone } from "./glossary";
@@ -148,11 +148,28 @@ export function untitled(kind: string | null | undefined): string {
 }
 
 /**
+ * `s.replace(/\s*\((?:sim|simulated|scenario[^)]*)\)\s*$/i, "")` in linear time: a closing "(sim)", "(simulated)" or
+ * "(scenario …)" and the spaces before it.
+ */
+function noSimParens(s: string): string {
+  const e = s.trimEnd();
+  const close = e.length - 1;
+  if (e[close] !== ")") return s;
+  SCENARIO_PAREN.lastIndex = e.lastIndexOf(")", close - 1) + 1;
+  const scenario = SCENARIO_PAREN.exec(e)?.index ?? -1;
+  const sim = close >= 4 && /^\(sim\)$/i.test(e.slice(close - 4)) ? close - 4 : -1;
+  const simulated = close >= 10 && /^\(simulated\)$/i.test(e.slice(close - 10)) ? close - 10 : -1;
+  const at = [scenario, sim, simulated].filter((i) => i >= 0);
+  return at.length ? s.slice(0, Math.min(...at)).trimEnd() : s;
+}
+const SCENARIO_PAREN = /\(scenario/gi;
+
+/**
  * A record's display name without producer tags ("Austin Nucleus (sim)" → "Austin Nucleus", "(simulated …)",
  * "[scenario …]"), for places where the SimBadge already says it. Takes a string or a row (name, title, label, code).
  */
 export function displayName(v: unknown): string {
-  if (typeof v === "string") return polishName(nameWithoutTail(cleanLabel(v).replace(/\s*\((?:sim|simulated|scenario[^)]*)\)\s*$/i, "").trim()).replace(RUN_LEAD, ""));
+  if (typeof v === "string") return polishName(nameWithoutTail(noSimParens(cleanLabel(v)).trim()).replace(RUN_LEAD, ""));
   if (!v || typeof v !== "object") return "";
   const r = v as Record<string, unknown>;
   for (const k of ["name", "title", "label", "display_name", "code"]) if (typeof r[k] === "string" && (r[k] as string).trim()) return displayName(r[k]);
@@ -165,7 +182,7 @@ export function displayName(v: unknown): string {
  * "X04R1-SITE-SIM-MIDEAST-01 balance-of-system kit" → "Balance-of-system kit for Middle East 01 site".
  */
 function polishName(n: string): string {
-  let s = n.replace(/\s*->\s*/g, " → ").replace(/\bOmega[Ss]tar\b/g, "Omega Star").replace(/ - /g, " – ");
+  let s = replaceSpaced(n, ARROW, " → ").replace(/\bOmega[Ss]tar\b/g, "Omega Star").replace(/ - /g, " – ");
   const lead = s.match(/^([A-Z0-9]+(?:-[A-Z0-9]+){2,})\s+([a-z][^]*)$/);
   if (lead && !/^rev\b/.test(lead[2])) {
     const c = explainCode(lead[1]);
@@ -173,6 +190,8 @@ function polishName(n: string): string {
   }
   return s;
 }
+
+const ARROW = findRe(/->\s*/);
 
 /** A simulation run's code leading a name: "X04R1 Shipping bay D7" → "Shipping bay D7". */
 const RUN_LEAD = /^(?:X\d{2}R\d+|LIVE\d*|QRS\d+)\s+(?=[A-Z])/;
