@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { devProxy } from "./devProxy";
@@ -32,6 +33,15 @@ function tailnetHost(env: Record<string, string | undefined>): string {
   throw new Error("dev:tailnet needs this machine's Tailscale IP: install/up tailscale or set OMEGA_DEV_HOST");
 }
 
+// The host consumes the platform packages from source (CONTRACT §7), so there is one copy at runtime.
+const pkg = (rel: string) => fileURLToPath(new URL(`../packages/${rel}`, import.meta.url));
+const PACKAGE_ALIASES = [
+  { find: /^@exowatt\/omegastar-sdk\/testing$/, replacement: pkg("omegastar-sdk/src/testing.ts") },
+  { find: /^@exowatt\/omegastar-sdk$/, replacement: pkg("omegastar-sdk/src/index.ts") },
+  { find: /^@exowatt\/omegastar-ui\/styles\.css$/, replacement: pkg("omegastar-ui/src/styles.css") },
+  { find: /^@exowatt\/omegastar-ui$/, replacement: pkg("omegastar-ui/src/index.ts") },
+];
+
 // Tauri serves the built files; `npm run dev` is what `tauri dev` points at. `--mode web` is the
 // production web app the Omegastar server serves at /app/ (omega/platform.ts › isWebDeploy).
 export default defineConfig(({ mode, command }) => {
@@ -48,6 +58,8 @@ export default defineConfig(({ mode, command }) => {
     // devProxy is inert unless OMEGA_DEV_PROXY=1 (dev server only; see devProxy.ts and the README).
     plugins: [react(), omegastarDevProxy(url, key), devProxy()],
     clearScreen: false,
+    // dedupe: the packages' sources sit outside this root, and must still get this app's React.
+    resolve: { alias: PACKAGE_ALIASES, dedupe: ["react", "react-dom"] },
     server: {
       ...(tailnet ? { host, port, strictPort: true, ws: { host, clientPort: port, protocol: "ws" as const } } : {}),
       fs: { allow: [".."] },

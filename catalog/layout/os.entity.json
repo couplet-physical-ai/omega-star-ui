@@ -1,0 +1,9 @@
+{
+  "page": "os.entity",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

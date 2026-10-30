@@ -25,9 +25,9 @@ describe("the rail", () => {
     const groups = groupSections(extensions.sections);
     expect(groups.map((g) => g.group)).toEqual([...SETTINGS_GROUPS]);
     expect(groups.map((g) => g.sections.map((s) => s.id))).toEqual([
-      ["account", "look", "keyboard"],
+      ["account", "look", "layout", "keyboard"],
       ["connections", "passwords", "intelligence", "agents", "jev"],
-      ["updates", "about"],
+      ["plugins", "updates", "about"],
     ]);
     const browserish = /\b(tabs?|pins?|pinned|bookmarks?|top bar|address bar|url bar|browsing|web tabs?)\b/i;
     for (const s of extensions.sections) {
@@ -89,7 +89,7 @@ describe("the dialog", () => {
     render(<SettingsDialog onClose={() => {}} initial="look" />);
     const rail = screen.getByRole("tablist");
     fireEvent.keyDown(rail, { key: "ArrowDown" });
-    expect(within(rail).getByRole("tab", { selected: true }).textContent).toBe("Keyboard");
+    expect(within(rail).getByRole("tab", { selected: true }).textContent).toBe("Layout");
     fireEvent.keyDown(rail, { key: "ArrowUp" });
     fireEvent.keyDown(rail, { key: "ArrowUp" });
     expect(within(rail).getByRole("tab", { selected: true }).textContent).toBe("Account");

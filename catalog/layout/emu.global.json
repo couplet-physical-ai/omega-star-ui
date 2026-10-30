@@ -1,0 +1,9 @@
+{
+  "page": "emu.global",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "page": "procurement.inbound",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

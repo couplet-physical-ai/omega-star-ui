@@ -500,6 +500,22 @@
       "note": "Open mcp.json (the editor) stays the person's"
     },
     {
+      "area": "Settings",
+      "capability": "Layout: the layout Omega Star shows (spaces, nav, page sections) and your changes to it",
+      "tools": [
+        "layout_get"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Settings",
+      "capability": "Plugins: the plugins shared with you, their status and versions",
+      "tools": [
+        "plugins_list"
+      ],
+      "status": "covered"
+    },
+    {
       "area": "Account",
       "capability": "Omegastar: status, sign in (opens the Google sign-in; the person finishes it), cancel, sign out, sync now, clear the local copy",
       "tools": [
@@ -751,6 +767,9 @@
       "omega_settings_set",
       "omega_session_sweep"
     ],
+    "layout": [
+      "layout_get"
+    ],
     "keyboard": [
       "omega_commands"
     ],
@@ -774,6 +793,9 @@
     "jev": [
       "omega_settings_set",
       "jev_run"
+    ],
+    "plugins": [
+      "plugins_list"
     ],
     "updates": [
       "omega_settings_set",

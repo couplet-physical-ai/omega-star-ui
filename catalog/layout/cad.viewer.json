@@ -1,0 +1,9 @@
+{
+  "page": "cad.viewer",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

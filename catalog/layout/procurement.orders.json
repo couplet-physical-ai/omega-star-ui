@@ -1,0 +1,9 @@
+{
+  "page": "procurement.orders",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

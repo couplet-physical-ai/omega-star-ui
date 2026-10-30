@@ -1,0 +1,26 @@
+{
+  "name": "@exowatt/omegastar-plugin",
+  "version": "1.0.0",
+  "description": "Build, run and publish Omega Star plugins: the Vite preset and the omegastar-plugin CLI.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": ["dist", "bin", "README.md"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "omegastar-plugin": "./bin/omegastar-plugin.mjs" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@module-federation/vite": "~1.23.7"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "vite": "^8.3.4"
+  },
+  "publishConfig": {
+    "registry": "https://npm.dev.example.internal/"
+  }
+}

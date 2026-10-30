@@ -1,0 +1,9 @@
+{
+  "page": "web",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

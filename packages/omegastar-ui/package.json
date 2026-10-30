@@ -1,0 +1,24 @@
+{
+  "name": "@exowatt/omegastar-ui",
+  "version": "1.0.0",
+  "description": "Omega Star's UI kit for plugins and no-code pages: page parts, human formatting, primitives, icons and their CSS.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": ["dist", "README.md"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": ["*.css"],
+  "peerDependencies": {
+    "@exowatt/omegastar-sdk": "^1.0.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.dev.example.internal/"
+  }
+}

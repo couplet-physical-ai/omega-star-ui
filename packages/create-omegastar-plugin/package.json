@@ -1,0 +1,40 @@
+{
+  "name": "@exowatt/create-omegastar-plugin",
+  "version": "1.0.0",
+  "description": "Scaffold an Omega Star plugin: npm create @exowatt/omegastar-plugin@latest <dir>.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "dist",
+    "bin",
+    "template",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "create-omegastar-plugin": "./bin/create.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "registry": "https://npm.dev.example.internal/"
+  }
+}

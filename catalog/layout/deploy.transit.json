@@ -1,0 +1,9 @@
+{
+  "page": "deploy.transit",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

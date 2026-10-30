@@ -1,0 +1,9 @@
+{
+  "page": "canvas",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

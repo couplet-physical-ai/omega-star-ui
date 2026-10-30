@@ -1,0 +1,9 @@
+{
+  "page": "exodyne.glance",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

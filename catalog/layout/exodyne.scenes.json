@@ -1,0 +1,9 @@
+{
+  "page": "exodyne.scenes",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

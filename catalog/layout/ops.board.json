@@ -1,0 +1,9 @@
+{
+  "page": "ops.board",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}
