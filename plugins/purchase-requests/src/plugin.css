@@ -1,0 +1,45 @@
+/* Plugin CSS is global and stays loaded: every selector carries the remote-name prefix (`validate` checks). */
+/* Colors, type and focus come from Omega Star's tokens, so light, dark and density all follow the host. */
+.exowatt_purchase_requests-muted { color: var(--ink-3); font-size: var(--fs-sm); }
+.exowatt_purchase_requests-part { display: inline-flex; gap: 8px; align-items: baseline; min-width: 0; }
+.exowatt_purchase_requests-part b { font-weight: var(--fw-semibold); color: var(--ink); white-space: nowrap; }
+.exowatt_purchase_requests-part span { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exowatt_purchase_requests-who { min-width: 120px; }
+.exowatt_purchase_requests-who .osui-input { min-height: var(--control-h); }
+
+.exowatt_purchase_requests-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 16px; }
+.exowatt_purchase_requests-facts dt { color: var(--ink-3); font-size: var(--fs-sm); }
+.exowatt_purchase_requests-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.exowatt_purchase_requests-link {
+  appearance: none; background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px; text-align: start;
+}
+.exowatt_purchase_requests-link:hover { color: var(--ink); }
+.exowatt_purchase_requests-link:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; border-radius: var(--r-xs); }
+.exowatt_purchase_requests-actions { flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.exowatt_purchase_requests-error { color: var(--bad); font-size: var(--fs-sm); margin: 4px 0 12px; }
+.exowatt_purchase_requests-po { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.exowatt_purchase_requests-subhead { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); margin: 0 0 12px; }
+
+.exowatt_purchase_requests-rows { list-style: none; margin: 0; padding: 0; }
+.exowatt_purchase_requests-rows li + li { border-top: 1px solid var(--line); }
+.exowatt_purchase_requests-row {
+  appearance: none; display: flex; width: 100%; gap: 10px; align-items: center; padding: 8px 6px; margin: 0;
+  background: none; border: 0; border-radius: var(--r-sm); font: inherit; color: var(--ink); text-align: start; cursor: pointer;
+}
+.exowatt_purchase_requests-row:hover { background: var(--hover); }
+.exowatt_purchase_requests-row:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+.exowatt_purchase_requests-row-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.exowatt_purchase_requests-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.exowatt_purchase_requests-tile {
+  appearance: none; display: grid; gap: 2px; padding: 10px 12px; text-align: start; cursor: pointer; font: inherit;
+  background: var(--panel); color: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r-sm);
+  transition: background var(--dur-1) var(--ease);
+}
+.exowatt_purchase_requests-tile b { font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--ink); font-variant-numeric: tabular-nums; }
+.exowatt_purchase_requests-tile span { font-size: var(--fs-sm); }
+.exowatt_purchase_requests-tile[data-tone="warn"] b { color: var(--warn); }
+.exowatt_purchase_requests-tile[data-tone="info"] b { color: var(--info); }
+.exowatt_purchase_requests-tile:hover { background: var(--hover); }
+.exowatt_purchase_requests-tile:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
