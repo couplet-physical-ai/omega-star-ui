@@ -17,3 +17,6 @@ export { platformTools } from "./tools";
 export * from "./customize";
 export * from "./sections";
 export { createHost, currentHost, installHost, PluginScope, pluginScopeContext, usePluginScope, showToast, type HostDeps, type OmegaStarHost, type PluginScopeProps, type PluginScopeValue } from "./host";
+export { NOCODE_REFS, registerNocode } from "./nocode";
+import { registerNocode } from "./nocode";
+registerNocode();
