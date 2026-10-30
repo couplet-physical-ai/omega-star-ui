@@ -5,6 +5,7 @@ import { navHome } from "../omega/ops";
 import { pages } from "../pages/registry";
 import { asset, isHiddenKind } from "../omega/platform";
 import type { PageProps } from "../pages/types";
+import { PlatformPageHost, isPlatformKind } from "../platform/pageHost";
 import { TabGlyph } from "./Favicon";
 import { activeSpace } from "./session";
 import { keys as shortcut } from "../ui/human";
@@ -142,11 +143,13 @@ const PageHost = memo(
       [], // eslint-disable-line react-hooks/exhaustive-deps
     );
     const props: PageProps = useMemo(() => ({ tab, space, visible, ...cbs }), [tab, space, visible, cbs]);
-    if (!Page) return <CantOpen tab={tab} actions={actions} />;
+    const platform = !Page && isPlatformKind(tab.page.kind);
+    if (!Page && !platform) return <CantOpen tab={tab} actions={actions} />;
+    const close = () => void latest.current.actions.call("tab_close", { id: latest.current.tab.id });
     return (
-      <Boundary tab={tab} onClose={() => latest.current.actions.call("tab_close", { id: latest.current.tab.id })}>
+      <Boundary tab={tab} onClose={close}>
         <Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>
-          <Page {...props} />
+          {Page ? <Page {...props} /> : <PlatformPageHost {...props} onClose={close} />}
         </Suspense>
       </Boundary>
     );

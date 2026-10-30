@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Concatenates client/catalog/layout/<kind>.json into the committed client/catalog/layout.json
 // (omegastar-layout-base/1, CONTRACT §3.2). `--check` exits 1 when the committed file is stale.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

@@ -58,6 +58,7 @@ pub const PAGE_TOOLS: &[&str] = &[
     "embed_info", "embed_navigate",
     "glance_summary", "changewatch_list", "journey_get", "journey_open", "unit_get", "scenes_evidence", "survey_evidence",
     "transit_list", "transit_get", "transit_open",
+    "layout_get", "plugins_list",
 ];
 
 /// One page request the fake window saw: op, args, tab, caller.

@@ -20,6 +20,7 @@ import { previewSidebarWidth, setAppearance, getAppearance, useAppearance, SIDEB
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
 import { UpdatePillSlot } from "./updates/UpdatePill";
+import { PlatformSidebarSlot } from "../platform/SidebarSlot";
 import { asset, isWebDeploy } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { ConnectionPill } from "./account/ConnectionPill";
@@ -298,6 +299,7 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
       </div>
 
       {!isWebDeploy && <UpdatePillSlot color={sp.color} />}
+      <PlatformSidebarSlot />
 
       <div className="side-foot">
         {foot.length > 0 && (

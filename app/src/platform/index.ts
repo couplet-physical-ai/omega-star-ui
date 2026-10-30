@@ -1,0 +1,16 @@
+// The Omega Star platform on the client (CONTRACT §6): layout runtime, component registry, page host,
+// the platform API, and its Settings sections and sidebar slot.
+export * from "./layout/types";
+export * from "./layout/address";
+export { baseFile, buildBase, builtinBase } from "./layout/base";
+export { resolve, type Resolved } from "./layout/resolve";
+export { compact } from "./layout/compact";
+export * from "./layout/hooks";
+export * from "./registry";
+export type * from "./types";
+export * as platformApi from "./api";
+export { PlatformPageHost, isPlatformKind, pluginOf, type HostedPageProps, type PlatformPageProps } from "./pageHost";
+export { PlatformSidebarSlot } from "./SidebarSlot";
+export { LayoutSection } from "./settings/LayoutSection";
+export { PluginsSection } from "./plugins/PluginsSection";
+export { platformTools } from "./tools";

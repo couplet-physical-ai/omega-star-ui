@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// owned by T-14
-// `npm create @exowatt/omegastar-plugin@latest <dir>`: scaffolds a plugin from ../template.
+// owned by T-14: `npm create @exowatt/omegastar-plugin@latest <dir>` scaffolds a plugin from ../template.
 const dir = process.argv[2];
 if (!dir) {
   console.log("Usage: npm create @exowatt/omegastar-plugin@latest <dir>");
