@@ -1,0 +1,315 @@
+{
+  "description": "Hiding is reversible: the effective catalog keeps a space the layout hides (Labs here, hidden in the layout but still in the catalog), so session_reconcile keeps it, its tabs and its active tab, and it stays the active space until the shell moves on. A space no longer in the catalog at all (Manufacturing, removed) folds into the first as before. A tab of a page the catalog lost (an uninstalled plugin's) stays where it is, to show its placeholder, and can still be selected and closed; it can't be opened anew.",
+  "catalog": {
+    "spaces": [
+      {
+        "id": "procurement",
+        "name": "Procurement",
+        "short": "Buy",
+        "lifecycle": "01",
+        "icon": "package",
+        "color": "amber",
+        "nav": [
+          {
+            "kind": "space.home",
+            "label": "Dashboard"
+          },
+          {
+            "kind": "inventory.sheet"
+          }
+        ]
+      },
+      {
+        "id": "labs",
+        "name": "Labs",
+        "short": "Labs",
+        "lifecycle": null,
+        "icon": "flask",
+        "color": "purple",
+        "nav": [
+          {
+            "kind": "space.home",
+            "label": "Dashboard"
+          }
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "kind": "space.home",
+        "title": "Dashboard",
+        "icon": "layout-dashboard",
+        "description": "The space's dashboard.",
+        "spaces": []
+      },
+      {
+        "kind": "inventory.sheet",
+        "title": "Inventory",
+        "icon": "sheet",
+        "description": "Stock.",
+        "spaces": []
+      },
+      {
+        "kind": "os.entity",
+        "title": "Record",
+        "icon": "box",
+        "description": "One record.",
+        "spaces": [],
+        "key": [
+          "type",
+          "id"
+        ]
+      },
+      {
+        "kind": "changewatch",
+        "title": "Activity",
+        "icon": "activity",
+        "description": "What changed.",
+        "spaces": []
+      }
+    ],
+    "apps": [],
+    "global": [
+      {
+        "kind": "changewatch"
+      }
+    ],
+    "retiredPinnedSites": []
+  },
+  "initial": {
+    "version": 1,
+    "activeSpace": "labs",
+    "layout": "column",
+    "sidebarHidden": false,
+    "spaces": [
+      {
+        "id": "procurement",
+        "name": "Procurement",
+        "icon": "package",
+        "color": "amber",
+        "lifecycle": "01",
+        "pinned": [],
+        "tabs": [
+          "h-p"
+        ],
+        "activeTab": "h-p",
+        "split": null
+      },
+      {
+        "id": "manufacturing",
+        "name": "Manufacturing",
+        "icon": "factory",
+        "color": "orange",
+        "lifecycle": "02",
+        "pinned": [],
+        "tabs": [
+          "h-m",
+          "t-unit"
+        ],
+        "activeTab": "t-unit",
+        "split": null
+      },
+      {
+        "id": "labs",
+        "name": "Labs",
+        "icon": "flask",
+        "color": "purple",
+        "lifecycle": null,
+        "pinned": [],
+        "tabs": [
+          "h-l",
+          "t-req",
+          "t-lot"
+        ],
+        "activeTab": "t-req",
+        "split": null
+      }
+    ],
+    "tabsById": {
+      "h-p": {
+        "id": "h-p",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Dashboard",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "h-m": {
+        "id": "h-m",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Dashboard",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "t-unit": {
+        "id": "t-unit",
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "unit",
+            "id": "U7"
+          }
+        },
+        "title": "Unit U7",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "h-l": {
+        "id": "h-l",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Dashboard",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "t-req": {
+        "id": "t-req",
+        "page": {
+          "kind": "plugin:exowatt.purchase-requests/requests",
+          "params": {}
+        },
+        "title": "Purchase requests",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "t-lot": {
+        "id": "t-lot",
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "L1"
+          }
+        },
+        "title": "Lot L1",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      }
+    },
+    "closed": []
+  },
+  "steps": [
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "activeSpace": "labs",
+        "spaces": [
+          {
+            "id": "procurement",
+            "tabs": [
+              "h-p",
+              "t-unit"
+            ],
+            "activeTab": "h-p"
+          },
+          {
+            "id": "labs",
+            "name": "Labs",
+            "tabs": [
+              "h-l",
+              "t-req",
+              "t-lot"
+            ],
+            "activeTab": "t-req"
+          }
+        ],
+        "tabsById": {
+          "h-m": "$absent",
+          "t-req": {
+            "page": {
+              "kind": "plugin:exowatt.purchase-requests/requests"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "space_select",
+      "args": {
+        "id": "procurement"
+      },
+      "expect": {
+        "activeSpace": "procurement"
+      }
+    },
+    {
+      "op": "tab_select",
+      "args": {
+        "id": "t-req"
+      },
+      "expect": {
+        "activeSpace": "labs",
+        "spaces": {
+          "labs": {
+            "activeTab": "t-req"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "plugin:exowatt.purchase-requests/requests"
+        },
+        "space": "labs"
+      },
+      "error": true
+    },
+    {
+      "op": "tab_close",
+      "args": {
+        "id": "t-req"
+      },
+      "expect": {
+        "spaces": {
+          "labs": {
+            "tabs": [
+              "h-l",
+              "t-lot"
+            ]
+          }
+        },
+        "tabsById": {
+          "t-req": "$absent"
+        }
+      }
+    },
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "spaces": [
+          {
+            "id": "procurement",
+            "tabs": [
+              "h-p",
+              "t-unit"
+            ]
+          },
+          {
+            "id": "labs",
+            "tabs": [
+              "h-l",
+              "t-lot"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

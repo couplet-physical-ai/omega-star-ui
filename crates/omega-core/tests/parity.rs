@@ -5,7 +5,8 @@
 //!
 //! ```jsonc
 //! {
-//!   "initial": "catalog" | { …session },  // initial_session(builtin catalog), or a stored session as is
+//!   "catalog": { …catalog },             // optional: an effective catalog in place of the built-in one
+//!   "initial": "catalog" | { …session },  // initial_session(the catalog), or a stored session as is
 //!   "expectInitial": { … },              // optional, matched against the initial session
 //!   "steps": [{ "op": "tab_open", "args": { … }, "expect": { … } } | { …, "error": true }]
 //! }
@@ -119,7 +120,11 @@ fn made_by(before: &Session, after: &Session) -> Option<String> {
 
 fn run(path: &PathBuf) -> Result<usize, String> {
     let fx: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let catalog = Catalog::builtin();
+    let own: Option<Catalog> = fx.get("catalog").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| format!("catalog: {e}"))?;
+    let catalog: &Catalog = match &own {
+        Some(c) => c,
+        None => Catalog::builtin(),
+    };
     let mut session = match &fx["initial"] {
         Value::String(s) if s == "catalog" => initial_session(catalog),
         Value::Object(_) => serde_json::from_value(fx["initial"].clone()).map_err(|e| format!("initial: {e}"))?,

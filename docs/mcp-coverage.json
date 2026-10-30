@@ -647,6 +647,7 @@
     "session_sweep": "omega_session_sweep",
     "session_get": "omega_session",
     "catalog_get": "omega_catalog",
+    "catalog_set": "internal: the layout store hands the session ops its effective catalog (omega_catalog reads it; layout_apply_ops changes the layout)",
     "space_delete": "internal: spaces come from the catalog (the store and tests use it)",
     "session_reconcile": "internal: runs on load against the catalog",
     "share_copy_text": "internal: Copy link's clipboard fallback when the menu click gives the page no gesture (http(s) links only); agents open links with omega_open_link",

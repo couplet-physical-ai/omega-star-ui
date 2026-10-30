@@ -1,0 +1,327 @@
+{
+  "description": "The layout's effective catalog (CONTRACT §6.2) is the source of spaces as the built-in one is: session_reconcile puts the spaces in the layout's order, takes its rename (Manufacturing → Make), and adds a space an overlay added (Labs, showing its Dashboard) after the ones the person has. tab_open accepts a plugin page the effective catalog has: it is a nav page of Make, so it opens there and opened again shows that one tab. A page the catalog lacks is refused.",
+  "catalog": {
+    "spaces": [
+      {
+        "id": "manufacturing",
+        "name": "Make",
+        "short": "Make",
+        "lifecycle": "02",
+        "icon": "factory",
+        "color": "orange",
+        "nav": [
+          {
+            "kind": "space.home",
+            "label": "Dashboard"
+          },
+          {
+            "kind": "plugin:exowatt.purchase-requests/requests",
+            "label": "Requests"
+          }
+        ]
+      },
+      {
+        "id": "procurement",
+        "name": "Procurement",
+        "short": "Buy",
+        "lifecycle": "01",
+        "icon": "package",
+        "color": "amber",
+        "nav": [
+          {
+            "kind": "space.home",
+            "label": "Dashboard"
+          },
+          {
+            "kind": "inventory.sheet"
+          }
+        ]
+      },
+      {
+        "id": "labs",
+        "name": "Labs",
+        "short": "Labs",
+        "lifecycle": null,
+        "icon": "flask",
+        "color": "purple",
+        "nav": [
+          {
+            "kind": "space.home",
+            "label": "Dashboard"
+          }
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "kind": "space.home",
+        "title": "Dashboard",
+        "icon": "layout-dashboard",
+        "description": "The space's dashboard.",
+        "spaces": []
+      },
+      {
+        "kind": "inventory.sheet",
+        "title": "Inventory",
+        "icon": "sheet",
+        "description": "Stock.",
+        "spaces": []
+      },
+      {
+        "kind": "os.entity",
+        "title": "Record",
+        "icon": "box",
+        "description": "One record.",
+        "spaces": [],
+        "key": [
+          "type",
+          "id"
+        ]
+      },
+      {
+        "kind": "changewatch",
+        "title": "Activity",
+        "icon": "activity",
+        "description": "What changed.",
+        "spaces": []
+      },
+      {
+        "kind": "plugin:exowatt.purchase-requests/requests",
+        "title": "Purchase requests",
+        "icon": "box",
+        "description": "",
+        "spaces": []
+      }
+    ],
+    "apps": [],
+    "global": [
+      {
+        "kind": "changewatch"
+      }
+    ],
+    "retiredPinnedSites": []
+  },
+  "initial": {
+    "version": 1,
+    "activeSpace": "procurement",
+    "layout": "column",
+    "sidebarHidden": false,
+    "spaces": [
+      {
+        "id": "procurement",
+        "name": "Procurement",
+        "icon": "package",
+        "color": "amber",
+        "lifecycle": "01",
+        "pinned": [],
+        "tabs": [
+          "h-p",
+          "t-inv",
+          "t-lot"
+        ],
+        "activeTab": "t-lot",
+        "split": null
+      },
+      {
+        "id": "manufacturing",
+        "name": "Manufacturing",
+        "icon": "factory",
+        "color": "orange",
+        "lifecycle": "02",
+        "pinned": [],
+        "tabs": [
+          "h-m"
+        ],
+        "activeTab": "h-m",
+        "split": null
+      }
+    ],
+    "tabsById": {
+      "h-p": {
+        "id": "h-p",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Dashboard",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "t-inv": {
+        "id": "t-inv",
+        "page": {
+          "kind": "inventory.sheet",
+          "params": {}
+        },
+        "title": "Inventory",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "t-lot": {
+        "id": "t-lot",
+        "page": {
+          "kind": "os.entity",
+          "params": {
+            "type": "lot",
+            "id": "L1"
+          }
+        },
+        "title": "Lot L1",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      },
+      "h-m": {
+        "id": "h-m",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Dashboard",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      }
+    },
+    "closed": []
+  },
+  "steps": [
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "activeSpace": "procurement",
+        "spaces": [
+          {
+            "id": "manufacturing",
+            "name": "Make",
+            "tabs": [
+              "h-m"
+            ],
+            "activeTab": "h-m"
+          },
+          {
+            "id": "procurement",
+            "name": "Procurement",
+            "tabs": [
+              "h-p",
+              "t-inv",
+              "t-lot"
+            ],
+            "activeTab": "t-lot"
+          },
+          {
+            "id": "labs",
+            "name": "Labs",
+            "icon": "flask",
+            "color": "purple",
+            "lifecycle": null,
+            "pinned": [],
+            "tabs": [
+              "$any"
+            ],
+            "split": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "plugin:exowatt.purchase-requests/requests"
+        },
+        "space": "procurement"
+      },
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "h-m",
+              "$1"
+            ],
+            "activeTab": "$1"
+          },
+          "procurement": {
+            "tabs": [
+              "h-p",
+              "t-inv",
+              "t-lot"
+            ]
+          }
+        },
+        "tabsById": {
+          "$1": {
+            "title": "Purchase requests",
+            "parent": null,
+            "page": {
+              "kind": "plugin:exowatt.purchase-requests/requests"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "plugin:exowatt.purchase-requests/requests"
+        },
+        "space": "procurement"
+      },
+      "expect": {
+        "activeSpace": "manufacturing",
+        "spaces": {
+          "manufacturing": {
+            "tabs": [
+              "h-m",
+              "$1"
+            ],
+            "activeTab": "$1"
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "plugin:exowatt.other/page"
+        }
+      },
+      "error": true
+    },
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "spaces": [
+          {
+            "id": "manufacturing",
+            "tabs": [
+              "h-m",
+              "$1"
+            ]
+          },
+          {
+            "id": "procurement",
+            "tabs": [
+              "h-p",
+              "t-inv",
+              "t-lot"
+            ]
+          },
+          {
+            "id": "labs",
+            "tabs": [
+              "$any"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
