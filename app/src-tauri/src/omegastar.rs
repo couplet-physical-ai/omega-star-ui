@@ -47,13 +47,16 @@ const MCP_MAX_BYTES: usize = 256 * 1024;
 
 // ---------- the host ----------
 
+/// The one callback told of each new Omegastar status.
+type Follower = Box<dyn Fn(&omega_account::Omegastar) + Send + Sync>;
+
 /// Who is signed in to Omegastar, for whoever follows it (account.rs: Bingo connects from it).
 /// Every `os_status` goes through [`IdentityHook::seen`]; the last one is replayed to a follower
 /// that arrives late, so nobody acts on a status from before the saved account was read.
 #[derive(Default)]
 pub struct IdentityHook {
     last: Mutex<Option<omega_account::Omegastar>>,
-    follower: Mutex<Option<Box<dyn Fn(&omega_account::Omegastar) + Send + Sync>>>,
+    follower: Mutex<Option<Follower>>,
 }
 
 impl IdentityHook {

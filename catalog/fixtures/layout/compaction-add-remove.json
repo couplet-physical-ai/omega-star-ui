@@ -1,6 +1,6 @@
 {
   "name": "compaction-add-remove",
-  "description": "an add later removed drops with everything done inside it, unless something outside read its position",
+  "description": "an add later removed stays with what was done inside it (the add may have hit an existing node); only the hide the remove replaces drops",
   "base": "mini",
   "overlays": [
     {
@@ -286,8 +286,28 @@
     "compacted": {
       "person-0193": [
         {
+          "op": "add",
+          "parent": "global",
+          "node": {
+            "id": "tmp",
+            "page": "web",
+            "label": "Tmp"
+          }
+        },
+        {
+          "op": "set",
+          "target": "global/nav:tmp",
+          "values": {
+            "label": "Temp"
+          }
+        },
+        {
           "op": "hide",
           "target": "global/nav:changewatch"
+        },
+        {
+          "op": "remove",
+          "target": "global/nav:tmp"
         },
         {
           "op": "add",
