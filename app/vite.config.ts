@@ -57,9 +57,10 @@ const HOST_SHARED = {
   "react-dom": single(REACT),
   "react-dom/client": single(REACT),
   "@exowatt/omegastar-sdk": single(SDK),
-  "@exowatt/omegastar-sdk/testing": single(SDK),
   "@exowatt/omegastar-ui": single(UI),
 };
+// Not shared: `@exowatt/omegastar-sdk/testing` (Vitest only; its `act` import has no federated react export)
+// and the UI's CSS subpaths (the host loads its own styles).
 
 function pluginHost(): Plugin[] {
   return federation({
