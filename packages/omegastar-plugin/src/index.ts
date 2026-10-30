@@ -1,17 +1,11 @@
-// owned by T-14
-// The Vite preset for Omega Star plugins (CONTRACT §7.3): federation, shared singletons, manifest output.
-import type { PluginOption } from "vite";
-
-export interface OmegastarPluginOptions {
-  /** Path to the manifest, relative to the Vite root. Default `omegastar-plugin.json`. */
-  manifest?: string;
-  /** Dev server port the plugin serves on (`omegastar-plugin dev`). Default 5173. */
-  port?: number;
-}
-
-export function omegastarPlugin(opts: OmegastarPluginOptions = {}): PluginOption[] {
-  void opts;
-  throw new Error("omegastarPlugin: not implemented yet (T-14)");
-}
-
-export default omegastarPlugin;
+// @exowatt/omegastar-plugin: the Vite preset, the bundle/digest helpers Omegastar agrees with, and the CLI.
+export { omegastarPlugin, omegastarPlugin as default, federationOptions, loadManifest, sharedRanges, DEFAULT_PORT, type OmegastarPluginOptions } from "./preset";
+export { buildIndex, bundleProblems, contentType, pathProblem, readBundleDir, BUNDLE_SCHEMA, CONTENT_TYPES, LIMITS, MANIFEST_FILE } from "./bundle";
+export type { BuiltIndex, BundleDir, BundleFile, BundleIndex, IndexEntry } from "./bundle";
+export { canonicalJson, sha256Hex } from "./canonical";
+export { validateManifest, formatProblems, MANIFEST_SCHEMA, EXPOSE_KINDS, type PluginManifest, type Problem, type ExposeKind } from "./manifest";
+export { checkSharedRanges, pluginShared, packageOf, parseHostShared, HOST_SHARED, SHARED_MODULES, type SharedRanges } from "./shared";
+export { satisfies, isValidRange, isStrictVersion, parseVersion } from "./semver";
+export { packProject, validateProject, apiSpecs, unscopedSelectors, type Packed, type Report } from "./project";
+export { zip, type ZipEntry } from "./zip";
+export { runCli, USAGE } from "./cli/index";
