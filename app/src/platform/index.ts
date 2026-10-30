@@ -14,3 +14,5 @@ export { PlatformSidebarSlot } from "./SidebarSlot";
 export { LayoutSection } from "./settings/LayoutSection";
 export { PluginsSection } from "./plugins/PluginsSection";
 export { platformTools } from "./tools";
+export * from "./customize";
+export { SectionList, whenMatches, type SectionCtx, type SectionListProps } from "./sections/SectionList";
