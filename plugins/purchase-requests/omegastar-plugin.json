@@ -1,0 +1,18 @@
+{
+  "schema": "omegastar-plugin/1",
+  "id": "exowatt.purchase-requests",
+  "name": "Purchase requests",
+  "version": "0.1.0",
+  "description": "What Purchase requests does, in one sentence.",
+  "icon": "puzzle",
+  "host": { "sdk": "^1.0.0", "app": ">=0.5.0" },
+  "remote": { "name": "exowatt_purchase_requests", "entry": "remoteEntry.js" },
+  "exposes": {
+    "./Page": { "kind": "page" }
+  },
+  "contributes": {
+    "pages": [{ "id": "main", "title": "Purchase requests", "icon": "puzzle", "component": "./Page", "sections": [] }],
+    "nav": [{ "space": "procurement", "page": "main", "label": "Purchase requests" }]
+  },
+  "apis": ["purchase-requests"]
+}

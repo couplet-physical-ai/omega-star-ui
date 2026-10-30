@@ -1,0 +1,37 @@
+{
+  "name": "purchase-requests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "omegastar-plugin dev",
+    "build": "omegastar-plugin build",
+    "validate": "omegastar-plugin validate",
+    "pack": "omegastar-plugin pack",
+    "release": "omegastar-plugin build && omegastar-plugin publish --current",
+    "status": "omegastar-plugin status",
+    "types": "omegastar-plugin types",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@exowatt/omegastar-sdk": "^1.0.0",
+    "@exowatt/omegastar-ui": "^1.0.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "devDependencies": {
+    "@exowatt/omegastar-plugin": "file:../../packages/omegastar-plugin",
+    "@exowatt/omegastar-sdk": "file:../../packages/omegastar-sdk",
+    "@exowatt/omegastar-ui": "file:../../packages/omegastar-ui",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "jsdom": "^30.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.4"
+  }
+}

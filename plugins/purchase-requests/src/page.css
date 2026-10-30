@@ -1,0 +1,8 @@
+/* Plugin CSS is global and stays loaded: every selector starts with the remote-name prefix (`validate` checks). */
+/* Colors and type come from Omega Star's tokens (var(--ink), var(--line), …), so light and dark both work. */
+.exowatt_purchase_requests-add { display: flex; gap: 8px; align-items: end; margin-bottom: 12px; }
+.exowatt_purchase_requests-add label { display: grid; gap: 4px; flex: 1; color: var(--ink-2); font-size: var(--fs-sm); }
+.exowatt_purchase_requests-list { list-style: none; margin: 0; padding: 0; }
+.exowatt_purchase_requests-list li { padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--ink); }
+.exowatt_purchase_requests-list li:last-child { border-bottom: 0; }
+.exowatt_purchase_requests-meta { color: var(--ink-3); font-size: var(--fs-sm); margin-left: 8px; }
