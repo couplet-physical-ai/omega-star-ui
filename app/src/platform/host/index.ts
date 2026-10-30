@@ -2,6 +2,7 @@
 // it at `globalThis.__OMEGASTAR_HOST__` at boot, before any plugin loads; plugins reach it via the SDK.
 import { useMemo } from "react";
 import { createHostData, SDK_VERSION, type HostV1 } from "@exowatt/omegastar-sdk";
+import { SERVER_PREFIX, subscribe } from "../../omega/storeEvents";
 import { getPlugin, me } from "../api";
 import { baseFile } from "../layout/base";
 import type { PlatformMe } from "../types";
@@ -62,9 +63,25 @@ let installed: OmegaStarHost | null = null;
 
 /** Creates the window's host once and publishes it at `globalThis.__OMEGASTAR_HOST__`; returns it. */
 export function installHost(): OmegaStarHost {
-  installed ??= createHost();
+  if (!installed) {
+    installed = createHost();
+    invalidateOnServerChanges(installed);
+  }
   globalThis.__OMEGASTAR_HOST__ = installed;
   return installed;
+}
+
+/** Server data the mirror synced (`os/<type>`) re-fetches the mounted core hooks, once per batch. */
+function invalidateOnServerChanges(host: OmegaStarHost) {
+  let queued = false;
+  subscribe(SERVER_PREFIX, () => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      host.invalidate();
+    });
+  });
 }
 
 /** The installed host, or null before `installHost()`. */
