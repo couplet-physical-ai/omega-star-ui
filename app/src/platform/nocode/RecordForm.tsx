@@ -39,7 +39,7 @@ function startValues(fields: Record<string, FieldSchema>, record: Row | null, ac
 
 const expandLabel = (record: Row | null, name: string): string | undefined => {
   const ex = (record?._expand as Record<string, { title?: string; code?: string }> | undefined)?.[name];
-  return ex?.title ?? ex?.code;
+  return ex?.title || ex?.code || undefined;
 };
 
 /** Field errors and a form-level message from a failed save. */

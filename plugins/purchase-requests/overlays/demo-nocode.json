@@ -1,0 +1,22 @@
+{
+  "name": "Demo: no-code purchase requests table",
+  "scope": "audience",
+  "audience": { "everyone": false, "people": ["farce@exowatt.com"], "departments": [] },
+  "priority": 0,
+  "enabled": true,
+  "ops": [
+    { "op": "add", "parent": "page", "node": {
+        "id": "cfg:requests-table", "title": "Requests table", "icon": "clipboard-list", "component": "os.page",
+        "description": "Purchase requests as a no-code table on the purchase-requests config API.",
+        "sections": [
+          { "id": "requests", "component": "os.table", "title": "Purchase requests",
+            "props": { "api": "purchase-requests", "collection": "requests",
+                       "columns": [ { "field": "part_id", "title": "Part" }, { "field": "qty", "title": "Qty", "format": "number" },
+                                    { "field": "status" }, { "field": "requester" }, { "field": "need_by", "title": "Need by", "format": "date" } ],
+                       "filters": ["status"], "search": true, "open": "drawer", "pageSize": 25 } }
+        ] } },
+    { "op": "add", "parent": "space:procurement", "after": "procurement.orders",
+      "node": { "id": "cfg:requests-table", "page": "cfg:requests-table", "label": "Requests table" } }
+  ],
+  "note": "T-17c / CONTRACT §9: demo no-code page for the prod rollout"
+}

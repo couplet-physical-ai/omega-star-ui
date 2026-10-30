@@ -54,7 +54,8 @@ export function toColumns(cols: TableColumn[], fields: Record<string, FieldSchem
     value: (r: Row) => r[c.field],
     render: (r: Row) => {
       const ex = expandedTitle(r, c.field);
-      return ex ? (ex.title ?? ex.code) : formatValue(r[c.field], fields[c.field], c.format);
+      // A person without a name shows their email (the code).
+      return ex?.title || ex?.code || formatValue(r[c.field], fields[c.field], c.format);
     },
     align: isNumeric(c, fields[c.field]) ? ("end" as const) : undefined,
   }));
@@ -63,9 +64,9 @@ export function toColumns(cols: TableColumn[], fields: Record<string, FieldSchem
 const isNumeric = (c: TableColumn, f?: FieldSchema) =>
   c.format === "number" || c.format === "currency" || c.format === "percent" || f?.type === "integer" || f?.type === "number";
 
-/** Ref fields to entity kinds among the columns: listed in `expand` so cells show titles, not ids. */
+/** Ref fields to entity kinds and person fields among the columns: listed in `expand` so cells show titles, not ids. */
 function expandOf(cols: TableColumn[], fields: Record<string, FieldSchema>): string | undefined {
-  const refs = cols.map((c) => c.field).filter((n) => fields[n]?.type === "ref" && !fields[n].to?.startsWith("collection:"));
+  const refs = cols.map((c) => c.field).filter((n) => fields[n]?.type === "person" || (fields[n]?.type === "ref" && !fields[n].to?.startsWith("collection:")));
   return refs.length ? refs.join(",") : undefined;
 }
 

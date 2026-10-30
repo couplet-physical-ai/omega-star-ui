@@ -1,7 +1,7 @@
 {
   "name": "omega-star",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Omega Star: the ExoDyne workspace. Spaces for each lifecycle, our own pages in tabs.",
   "scripts": {
@@ -13,6 +13,7 @@
     "build:web": "vite build --mode web",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:packages": "vitest run --dir ../packages",
     "tauri": "tauri",
     "predev:web": "node ../scripts/build-layout.mjs && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
     "predev:tailnet": "node ../scripts/build-layout.mjs && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",

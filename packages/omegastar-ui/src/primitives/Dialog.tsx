@@ -1,9 +1,9 @@
 // Modal surfaces: Drawer (a side sheet) and Dialog / ConfirmDialog (centred). All are role="dialog" aria-modal,
 // labelled by their title, trap Tab, close on Escape or a scrim click, and give focus back on close.
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, Glyph, IconButton } from "./Button";
-import { cx, useFocusTrap } from "./util";
+import { cx, PortalTarget, useFocusTrap } from "./util";
 
 interface ModalProps {
   open: boolean;
@@ -48,7 +48,24 @@ function Surface({ title, onClose, children, footer, className, role = "dialog",
   );
 }
 
-const portal = (node: ReactNode) => (typeof document === "undefined" ? null : createPortal(node, document.body));
+function Portal({ children }: { children: ReactNode }) {
+  const target = useContext(PortalTarget);
+  if (typeof document === "undefined" || target === null) return null;
+  return createPortal(children, target ?? document.body);
+}
+
+const portal = (node: ReactNode) => <Portal>{node}</Portal>;
+
+/** Modals opened by `children` portal next to them, so a page kept mounted but hidden hides its open drawer too. */
+export function PortalHost({ children }: { children: ReactNode }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <PortalTarget.Provider value={el}>{children}</PortalTarget.Provider>
+      <div ref={setEl} className="osui-portal-host" style={{ display: "contents" }} />
+    </>
+  );
+}
 
 /** A side sheet from the right edge (record details, a "New request" form). */
 export function Drawer({ open, ...rest }: ModalProps) {

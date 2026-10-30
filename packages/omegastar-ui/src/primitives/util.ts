@@ -1,5 +1,5 @@
 // Small helpers shared by the primitives: class joining, stable ids, and the focus trap behind Drawer/Dialog.
-import { useEffect, useRef, type RefObject } from "react";
+import { createContext, useEffect, useRef, type RefObject } from "react";
 
 export const cx = (...c: (string | false | null | undefined)[]): string => c.filter(Boolean).join(" ");
 
@@ -20,11 +20,19 @@ function wrapTab(e: KeyboardEvent, root: HTMLElement) {
   if (e.shiftKey && (active === first || !root.contains(active))) {
     e.preventDefault();
     last.focus();
-  } else if (!e.shiftKey && active === last) {
+  } else if (!e.shiftKey && (active === last || !root.contains(active))) {
     e.preventDefault();
     first.focus();
   }
 }
+
+/** Open traps, innermost last. */
+const traps: HTMLElement[] = [];
+const isStray = () => !document.activeElement || document.activeElement === document.body;
+const isShown = (el: HTMLElement) => (el as { checkVisibility?: () => boolean }).checkVisibility?.() !== false;
+
+/** Where modals portal: undefined = document.body; null = a PortalHost not mounted yet (render nothing). */
+export const PortalTarget = createContext<HTMLElement | null | undefined>(undefined);
 
 /**
  * While mounted: focus moves into `root` (its `[data-autofocus]`, else its first control, else itself), Tab is
@@ -45,8 +53,14 @@ export function useFocusTrap(root: RefObject<HTMLElement | null>, onEscape: () =
         esc.current();
       } else if (e.key === "Tab") wrapTab(e, el);
     };
+    // A control that disables or unmounts drops focus to <body>; the topmost trap still answers its keys.
+    const stray = (e: KeyboardEvent) => isStray() && traps[traps.length - 1] === el && isShown(el) && onKey(e);
+    traps.push(el);
     el.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", stray);
     return () => {
+      traps.splice(traps.indexOf(el), 1);
+      document.removeEventListener("keydown", stray);
       el.removeEventListener("keydown", onKey);
       if (before && document.contains(before)) before.focus();
     };

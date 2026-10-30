@@ -27,10 +27,13 @@ import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { isWebDeploy } from "../omega/platform";
-import { addLinkOrigin, drainLinks, openDeepLink, stashLink } from "./deepLink";
+import { addLinkOrigin, awaitPageKind, drainLinks, openDeepLink, stashLink } from "./deepLink";
+import { showLinkToast } from "./share/toast";
+import { knownKind } from "../omega/ops";
+import { refreshLayout } from "../platform/layout/store";
 import { copyViewLink, interceptLinkClicks, setShareServer, setShareSession, startPresence, useAddressSync, withOurLinks } from "./share";
 import { agentApi } from "./agent/api";
-import { isDesktop } from "../omega";
+import { currentCatalog, isDesktop } from "../omega";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
 
@@ -123,7 +126,12 @@ export function App() {
   const hasSession = !!session;
   useEffect(() => {
     if (!hasSession) return;
-    const stop = drainLinks((l) => {
+    const stop = drainLinks(async (l) => {
+      // A plugin or cfg: page may join the catalog only with the next layout fetch.
+      if (l.kind === "page" && !(await awaitPageKind(l.page.kind, { known: (k) => knownKind(currentCatalog(), k), refresh: refreshLayout }))) {
+        showLinkToast("This link names a page you don't have", "It may come from a plugin that isn't installed for you. Showing the space it names instead.");
+        l = { kind: "page", page: { kind: "space.home" }, ...(l.space ? { space: l.space } : {}) };
+      }
       const { session, call } = linkState.current;
       // Signed out between arriving and opening: it waits for the next sign-in.
       return session ? openDeepLink(session, call, l) : stashLink(l, false);

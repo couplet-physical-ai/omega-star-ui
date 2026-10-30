@@ -10,7 +10,7 @@ import { useNodeProps, type SectionProps } from "./types";
 
 const expanded = (row: Row, name: string): string | undefined => {
   const ex = (row._expand as Record<string, { title?: string; code?: string }> | undefined)?.[name];
-  return ex?.title ?? ex?.code;
+  return ex?.title || ex?.code || undefined;
 };
 
 export function RecordView({ row, fields }: { row: Row; fields: Record<string, FieldSchema> }) {

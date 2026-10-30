@@ -125,7 +125,7 @@ export function useLookups(): Lookups {
         const r = id ? p.get(id) : undefined;
         return r ? { code: r.part_number ?? "", name: r.name ?? "" } : null;
       },
-      person: (id) => (id ? (h.get(id)?.name ?? h.get(id)?.email ?? "Someone") : "—"),
+      person: (id) => (id ? h.get(id)?.name || h.get(id)?.email || "Someone" : "—"),
     };
   }, [parts, people]);
 }
