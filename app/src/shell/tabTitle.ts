@@ -8,6 +8,9 @@ import { mirror, useRow, type MirrorType } from "../omega/data";
 import { codeOf, explainCode, kindWord, looksLikeCode, recordTitle, shortenCodes, type TitleContext } from "../ui/human";
 import { mirroredTitle } from "../pages/entity/frame/title";
 import { ENTITIES, isEntityType } from "../pages/entity/kinds";
+import { isLayoutPageKind } from "../omega/ops";
+import { currentLayout, useLayout } from "../platform/layout/hooks";
+import { titledByPage } from "../platform/plugins/titles";
 import { pageDef } from "./pageMeta";
 import { distinctUnit, knownCode, useRecordCodes } from "./recordCodes";
 
@@ -146,6 +149,8 @@ export function tabTitleFor(a: TabLike | string, row?: Row | null, ctx?: TitleCo
   const raw = (a.title ?? "").trim();
   const { kind, params } = a.page;
   if (kind === "os.entity") return entityTab(a, raw);
+  const layout = layoutTab(a, raw);
+  if (layout) return layout;
   if (kind === "web" && params?.url && (!raw || isHostOnly(raw, params.url))) return done(webTitle(params.url), params.url);
   // A record not drawn yet (opened in the background) reads by its code ("P3 #0004"), not "Unit".
   const def = pageDef(kind);
@@ -167,6 +172,15 @@ export function tabTitleFor(a: TabLike | string, row?: Row | null, ctx?: TitleCo
   return done(words, words === raw ? "" : codesIn(raw));
 }
 
+/** A `cfg:`/`plugin:` tab reads as its layout page is called now (renamed, or added after the tab opened),
+ * unless its page set its own title; null for other kinds. */
+function layoutTab(tab: TabLike, raw: string): TabTitle | null {
+  const kind = tab.page.kind;
+  if (!isLayoutPageKind(kind) || (raw && titledByPage((tab as Partial<Tab>).id))) return null;
+  const title = currentLayout().pages[kind]?.title;
+  return done(title || (raw && raw !== kind ? raw : "Page"));
+}
+
 /** The codes inside a title ("Journey · X04R1-QR-P3-0006" → "X04R1-QR-P3-0006"). */
 const codesIn = (s: string) => s.split(/\s+/).filter((w) => looksLikeCode(w)).join(" ") || s;
 
@@ -176,6 +190,7 @@ export function useTabTitle(tab: TabLike): TabTitle {
   const table: MirrorType = (p?.type && isEntityType(p.type) && ENTITIES[p.type].mirror) || "lots";
   useRow(table, p?.id ?? null); // re-render when the row arrives or changes
   useRecordCodes(); // and when the code behind an unmirrored record is learned
+  useLayout(); // and when the layout renames a cfg:/plugin: page
   return tabTitleFor(tab);
 }
 

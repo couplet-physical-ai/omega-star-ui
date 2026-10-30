@@ -7,6 +7,7 @@
 
 import type { Op, OpArgs, PageRef, Session } from "../omega/types";
 import pagesJson from "../../../catalog/pages.json";
+import { isLayoutPageKind } from "../omega/ops";
 import { askTop } from "../pages/entity/pinTop";
 import { bootHandoff } from "./share/handoff";
 import { handoffNonce } from "./share/presence";
@@ -44,7 +45,10 @@ const LINK = new RegExp(`^omegastar:\\/\\/open\\/([a-z_]+)\\/(${UUID})\\/?${QUER
 const CANVAS = new RegExp(`^omegastar:\\/\\/canvas\\/(${UUID})\\/?(?:[?#].*)?$`, "i");
 // A share-link token is 43 base64url characters (the server's 32 random bytes); its case matters.
 const JOIN = new RegExp(`^omegastar:\\/\\/canvas\\/join\\/([A-Za-z0-9_-]{43})\\/?(?:[?#].*)?$`, "i");
-const PAGE = new RegExp(`^omegastar:\\/\\/page\\/([a-z][a-z0-9_.-]*)\\/?${QUERY}`);
+// A page kind: a catalog one, or a layout page (`cfg:<slug>`, `plugin:<id>/<page>`, raw or percent-encoded;
+// pageLink decodes and checks it with isLayoutPageKind).
+const KIND = "((?:plugin|cfg)(?::|%3[Aa])[A-Za-z0-9._/%-]+|[a-z][a-z0-9_.-]*)";
+const PAGE = new RegExp(`^omegastar:\\/\\/page\\/${KIND}\\/?${QUERY}`);
 const TYPES = new Set<string>(ENTITY_TYPES);
 
 // ---------- params: what a link may carry ----------
@@ -113,14 +117,23 @@ function recordLink(q: URLSearchParams, space?: string | null): DeepLink | null 
 
 /** A page by kind, with only the params a link may carry; null for a kind we don't link to.
  * A record or a server canvas named as a page is read as its own link (one tab per record). */
-function pageLink(kind: string, q: URLSearchParams, space?: string | null): DeepLink | null {
+function pageLink(raw: string, q: URLSearchParams, space?: string | null): DeepLink | null {
+  const kind = decodeKind(raw);
   if (kind === "os.entity") return recordLink(q, space);
   if (kind === "canvas") return IS_UUID.test(q.get("canvas") ?? "") ? { kind: "canvas", id: q.get("canvas")!.toLowerCase() } : null;
-  if (!LINK_KINDS.has(kind)) return null;
+  if (!LINK_KINDS.has(kind) && !isLayoutPageKind(kind)) return null;
   const params = linkParams(q, localFor(kind, PAGE_OWN));
   const sp = space === undefined ? q.get("space") : space;
   const l: DeepLink = { kind: "page", page: params ? { kind, params } : { kind } };
   return isSpaceId(sp) ? { ...l, space: sp } : l;
+}
+
+function decodeKind(raw: string): string {
+  try {
+    return raw.includes("%") ? decodeURIComponent(raw) : raw;
+  } catch {
+    return "";
+  }
 }
 
 /** The link that names a page as it is now (its kind, its view and the space it is in), or null: a site, a local board or file. */
@@ -141,7 +154,7 @@ function parseApp(s: string): DeepLink | null {
 }
 
 const WEB_E = new RegExp(`^\\/e\\/([a-z_]+)\\/(${UUID})\\/?$`, "i");
-const WEB_P = /^\/p\/([a-z][a-z0-9_.-]*)\/?$/;
+const WEB_P = new RegExp(`^\\/p\\/${KIND}\\/?$`);
 const WEB_C = new RegExp(`^\\/c\\/(${UUID})\\/?$`, "i");
 const WEB_JOIN = /^\/c\/join\/([A-Za-z0-9_-]{43})\/?$/;
 
@@ -227,7 +240,7 @@ export function appLink(l: DeepLink): string {
   if (l.kind === "entity") return `omegastar://open/${l.type}/${l.id}${spaced(l.space, l.params)}`;
   if (l.kind === "canvas") return `omegastar://canvas/${l.id}`;
   if (l.kind === "canvasJoin") return `omegastar://canvas/join/${l.token}`;
-  return `omegastar://page/${l.page.kind}${pageQuery(l)}`;
+  return `omegastar://page/${encodeURIComponent(l.page.kind)}${pageQuery(l)}`;
 }
 
 /** The https address of a link on `server` (its canonical card, the web app, or the canvas page). */
@@ -236,7 +249,7 @@ export function webLink(l: DeepLink, server: string): string {
   if (l.kind === "entity") return `${base}/e/${l.type}/${l.id}${spaced(l.space, l.params)}`;
   if (l.kind === "canvas") return `${base}/c/${l.id}`;
   if (l.kind === "canvasJoin") return `${base}/c/join/${l.token}`;
-  return `${base}/app/p/${l.page.kind}${pageQuery(l)}`;
+  return `${base}/app/p/${encodeURIComponent(l.page.kind)}${pageQuery(l)}`;
 }
 
 /** The address that opens `kind` in the web app at `appBase` (".../app/"). */
