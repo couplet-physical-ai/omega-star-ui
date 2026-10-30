@@ -5,12 +5,15 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import type { Layout, LayoutNode } from "../platform/layout/types";
 
 const over = vi.hoisted(() => ({ layout: null as Layout | null }));
+/** Sets the hand-built layout and has the layout store resolve again (it caches its snapshot). */
+const use = (l: Layout | null) => ((over.layout = l), layoutStore.recompute());
 vi.mock("../platform/layout/base", async (orig) => {
   const real = await orig<typeof import("../platform/layout/base")>();
   return { ...real, builtinBase: () => over.layout ?? real.builtinBase() };
 });
 
 import { builtinBase } from "../platform/layout/base";
+import { layoutStore } from "../platform/layout/store";
 import { clearQueries, mirror, OsError, setDataBackend } from "../omega/data";
 import { fakeData, signedInStatus } from "../omega/data/fake";
 import OpsBoard from "./ops/OpsBoard";
@@ -42,7 +45,7 @@ const tabNames = (group: string) => [...within(screen.getByRole("group", { name:
 const headers = async () => (await screen.findAllByRole("columnheader")).map((h) => h.textContent);
 
 beforeEach(() => {
-  over.layout = null;
+  use(null);
   mirror.dispose();
   clearQueries();
 });
@@ -50,7 +53,7 @@ afterEach(() => {
   cleanup();
   mirror.dispose();
   setDataBackend(null);
-  over.layout = null;
+  use(null);
 });
 
 describe("ops.board tabs (useTabs)", () => {
@@ -71,11 +74,11 @@ describe("ops.board tabs (useTabs)", () => {
   });
 
   it("reorders, hides and renames tabs; a hidden tab in the URL shows the first visible one", async () => {
-    over.layout = withChildren("ops.board", "board", [
+    use(withChildren("ops.board", "board", [
       { id: "ncr", kind: "tab", title: "Quality" },
       { id: "fault", kind: "tab", hidden: true },
       { id: "tuesday", kind: "tab" },
-    ]);
+    ]));
     render(<OpsBoard {...props("ops.board", { kind: "fault" })} />);
     await screen.findByText("Bad lot");
     expect(tabNames("Kind")).toEqual(["Quality", "Tasks"]);
@@ -93,11 +96,11 @@ describe("inventory.sheet columns (useColumns)", () => {
   });
 
   it("reorders, hides and renames columns; columns the layout doesn't name follow", async () => {
-    over.layout = withChildren("inventory.sheet", "stock", [
+    use(withChildren("inventory.sheet", "stock", [
       { id: "qty", kind: "column", title: "Qty" },
       { id: "part", kind: "column" },
       { id: "where", kind: "column", hidden: true },
-    ]);
+    ]));
     render(<InventoryPage {...props("inventory.sheet")} />);
     expect(await headers()).toEqual(["Qty", "Part", "Status", "Updated"]);
   });
@@ -105,7 +108,7 @@ describe("inventory.sheet columns (useColumns)", () => {
   it("hiding the filters section drops the stage strip, the stock stays", async () => {
     const base = builtinBase();
     const page = base.pages["inventory.sheet"];
-    over.layout = { ...base, pages: { ...base.pages, "inventory.sheet": { ...page, sections: page.sections.map((s) => (s.id === "filters" ? { ...s, hidden: true } : s)) } } };
+    use({ ...base, pages: { ...base.pages, "inventory.sheet": { ...page, sections: page.sections.map((s) => (s.id === "filters" ? { ...s, hidden: true } : s)) } } });
     render(<InventoryPage {...props("inventory.sheet")} />);
     expect(await headers()).toHaveLength(5);
     expect(screen.queryByRole("group", { name: "Stock status" })).toBeNull();

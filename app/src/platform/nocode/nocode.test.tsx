@@ -40,7 +40,7 @@ const getApi = vi.fn(async (slug: string) => {
   if (slug !== "purchase-requests") throw { status: 404, code: "not_found", message: "No such API" };
   return { spec: SPEC, revision: 1 };
 });
-vi.mock("../api", () => ({ getApi: (slug: string) => getApi(slug) }));
+vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), getApi: (slug: string) => getApi(slug) }));
 
 const PAGE_ID = "cfg:requests-table";
 const LAYOUT = {

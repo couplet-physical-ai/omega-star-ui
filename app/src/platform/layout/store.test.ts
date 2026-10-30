@@ -123,9 +123,10 @@ describe("plugin contributions", () => {
     ]);
   });
 
-  it("apply only for installed plugins, in install order, before the org overlay", () => {
+  it("apply for installed and update-pending plugins, in install order, before the org overlay", () => {
     const other = { ...plugin(), id: "exowatt.b" };
-    expect(pluginOverlays([plugin("available"), plugin("update"), plugin("dismissed")])).toEqual([]);
+    expect(pluginOverlays([plugin("available"), plugin("dismissed")])).toEqual([]);
+    expect(pluginOverlays([plugin("update")]).map((o) => o.overlay)).toEqual(["plugin:exowatt.purchase-requests"]);
     expect(pluginOverlays([other, plugin()]).map((o) => o.overlay)).toEqual(["plugin:exowatt.b", "plugin:exowatt.purchase-requests"]);
     const order = overlaysFor(inputs([{ slug: "org", scope: "org", revision: 1, ops: [] }], [plugin()]), [], [{ overlay: "dev:x", ops: [] }]);
     expect(order.map((o) => o.overlay)).toEqual(["plugin:exowatt.purchase-requests", "org", "dev:x"]);

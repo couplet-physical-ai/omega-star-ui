@@ -128,9 +128,11 @@ function sectionOp(plugin: string, s: NonNullable<Contributes["sections"]>[numbe
   return { op: "add", parent: s.parent, node, ...placement(s) };
 }
 
-/** Installed plugins' contributions in install order (the inputs' order); available, update and dismissed ones add nothing. */
+/** Installed plugins' contributions in install order (the inputs' order). `update` = still on the installed version, so it
+ * keeps contributing (CONTRACT §5.5); available and dismissed ones add nothing. */
+const contributing = (p: PluginInput) => p.status === "installed" || p.status === "update";
 export function pluginOverlays(plugins: readonly PluginInput[]): OverlayOps[] {
-  return plugins.filter((p) => p.status === "installed").map((p) => ({ overlay: `plugin:${p.id}`, ops: pluginOps(p) }));
+  return plugins.filter(contributing).map((p) => ({ overlay: `plugin:${p.id}`, ops: pluginOps(p) }));
 }
 
 /** Resolution order (CONTRACT §3.4): plugins, then org, audience and person (each with its pending ops), then dev plugins. */
