@@ -1,9 +1,13 @@
 {
   "page": "deploy.unit",
-  "layout": "fixed",
   "sections": [
-    {
-      "id": "main"
-    }
+    { "id": "header" },
+    { "id": "life" },
+    { "id": "now" },
+    { "id": "details", "title": "Details" },
+    { "id": "history", "title": "History" },
+    { "id": "inside", "title": "Inside" },
+    { "id": "trend", "title": "Trend" },
+    { "id": "commands", "title": "Commands" }
   ]
 }
