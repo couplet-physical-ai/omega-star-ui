@@ -480,8 +480,8 @@ agent.
 | Settings | Connections › Test (Omegastar, the site EMS) | `omega_connection_test` | covered |
 | Settings | Intelligence: what Omegastar provides, check now, test the model | `omega_intelligence_status`, `omega_intelligence_refresh`, `omega_agent_test` | covered |
 | Settings | Agents: the pane's MCP servers (mcp.json), reload | `omega_agent_servers`, `omega_agent_servers_reload` | covered (Open mcp.json (the editor) stays the person's) |
-| Settings | Layout: the layout Omega Star shows (spaces, nav, page sections) and your changes to it | `layout_get` | covered |
-| Settings | Plugins: the plugins shared with you, their status and versions | `plugins_list` | covered |
+| Settings | Layout: the layout Omega Star shows (spaces, nav, page sections) and your changes to it | `layout_get`, `layout_apply_ops`, `layout_customize` | covered |
+| Settings | Plugins: the plugins shared with you, their status and versions | `plugins_list`, `plugin_install`, `plugin_uninstall` | covered |
 | Account | Omegastar: status, sign in (opens the Google sign-in; the person finishes it), cancel, sign out, sync now, clear the local copy | `omegastar_status`, `omegastar_sign_in`, `omegastar_sign_in_cancel`, `omegastar_sign_out`, `omegastar_sync`, `omegastar_clear_cache` | covered |
 | Account | Bingo picture: status, connect (opens the window), refresh, disconnect | `omega_account_status`, `omega_account_sign_in`, `omega_account_refresh`, `omega_account_sign_out` | covered |
 | Updates | Status, check now (feed or Homebrew; a feed offer then downloads), install/stage | `omega_update_status`, `omega_update_check`, `omega_update_install` | covered |

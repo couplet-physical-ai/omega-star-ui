@@ -503,7 +503,9 @@
       "area": "Settings",
       "capability": "Layout: the layout Omega Star shows (spaces, nav, page sections) and your changes to it",
       "tools": [
-        "layout_get"
+        "layout_get",
+        "layout_apply_ops",
+        "layout_customize"
       ],
       "status": "covered"
     },
@@ -511,7 +513,9 @@
       "area": "Settings",
       "capability": "Plugins: the plugins shared with you, their status and versions",
       "tools": [
-        "plugins_list"
+        "plugins_list",
+        "plugin_install",
+        "plugin_uninstall"
       ],
       "status": "covered"
     },
@@ -768,7 +772,9 @@
       "omega_session_sweep"
     ],
     "layout": [
-      "layout_get"
+      "layout_get",
+      "layout_apply_ops",
+      "layout_customize"
     ],
     "keyboard": [
       "omega_commands"
@@ -795,7 +801,9 @@
       "jev_run"
     ],
     "plugins": [
-      "plugins_list"
+      "plugins_list",
+      "plugin_install",
+      "plugin_uninstall"
     ],
     "updates": [
       "omega_settings_set",

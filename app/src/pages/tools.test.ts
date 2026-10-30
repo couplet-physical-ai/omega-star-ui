@@ -26,7 +26,7 @@ const EXPECTED = [
   "embed_info", "embed_navigate",
   "glance_summary", "changewatch_list", "journey_get", "journey_open", "unit_get", "scenes_evidence", "survey_evidence",
   "transit_list", "transit_get", "transit_open",
-  "layout_get", "plugins_list",
+  "layout_get", "plugins_list", "layout_apply_ops", "layout_customize", "plugin_install", "plugin_uninstall",
 ];
 
 describe("page tools", () => {
