@@ -1,0 +1,9 @@
+{
+  "page": "orb.studio",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

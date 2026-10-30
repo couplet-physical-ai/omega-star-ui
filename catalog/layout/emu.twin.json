@@ -1,0 +1,9 @@
+{
+  "page": "emu.twin",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

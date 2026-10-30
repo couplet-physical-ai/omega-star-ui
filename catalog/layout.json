@@ -1,0 +1,332 @@
+{
+  "schema": "omegastar-layout-base/1",
+  "version": "0.4.0",
+  "nav": {
+    "global": [
+      {
+        "id": "exodyne.glance",
+        "page": "exodyne.glance"
+      },
+      {
+        "id": "changewatch",
+        "page": "changewatch"
+      },
+      {
+        "id": "tuesday.mine",
+        "page": "tuesday.mine"
+      }
+    ],
+    "spaces": {
+      "procurement": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "inventory.sheet",
+          "page": "inventory.sheet"
+        },
+        {
+          "id": "procurement.inbound",
+          "page": "procurement.inbound"
+        },
+        {
+          "id": "procurement.orders",
+          "page": "procurement.orders"
+        }
+      ],
+      "manufacturing": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "mfg.sheet",
+          "page": "mfg.sheet"
+        },
+        {
+          "id": "cad.viewer",
+          "page": "cad.viewer"
+        }
+      ],
+      "deployment": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "deploy.transit",
+          "page": "deploy.transit"
+        },
+        {
+          "id": "deploy.commission",
+          "page": "deploy.commission"
+        },
+        {
+          "id": "deploy.sites",
+          "page": "deploy.sites"
+        },
+        {
+          "id": "deploy.connections",
+          "page": "deploy.connections"
+        },
+        {
+          "id": "deploy.timeline",
+          "page": "deploy.timeline"
+        }
+      ],
+      "operations": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "ops.board",
+          "page": "ops.board"
+        },
+        {
+          "id": "emu.global",
+          "page": "emu.global"
+        },
+        {
+          "id": "emu.twin",
+          "page": "emu.twin"
+        }
+      ],
+      "rnd": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "orb.studio",
+          "page": "orb.studio"
+        },
+        {
+          "id": "cad.viewer",
+          "page": "cad.viewer"
+        }
+      ],
+      "dodo": [
+        {
+          "id": "space.home",
+          "page": "space.home"
+        },
+        {
+          "id": "exodyne.scenes",
+          "page": "exodyne.scenes"
+        },
+        {
+          "id": "orb.studio",
+          "page": "orb.studio"
+        },
+        {
+          "id": "canvas",
+          "page": "canvas"
+        }
+      ]
+    }
+  },
+  "pages": {
+    "app": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "cad.viewer": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "canvas": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "changewatch": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.commission": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.connections": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.sites": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.timeline": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.transit": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "deploy.unit": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "emu.global": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "emu.twin": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "exodyne.glance": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "exodyne.scenes": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "inventory.sheet": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "mfg.journey": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "mfg.sheet": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "ops.board": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "orb.studio": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "os.entity": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "procurement.inbound": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "procurement.orders": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "space.home": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "tuesday.mine": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "web": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    }
+  }
+}

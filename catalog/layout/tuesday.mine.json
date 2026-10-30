@@ -1,0 +1,9 @@
+{
+  "page": "tuesday.mine",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

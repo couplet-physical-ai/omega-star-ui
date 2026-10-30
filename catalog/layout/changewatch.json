@@ -1,0 +1,9 @@
+{
+  "page": "changewatch",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

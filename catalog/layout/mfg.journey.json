@@ -1,0 +1,9 @@
+{
+  "page": "mfg.journey",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

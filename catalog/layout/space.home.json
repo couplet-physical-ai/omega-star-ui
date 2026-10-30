@@ -1,0 +1,9 @@
+{
+  "page": "space.home",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

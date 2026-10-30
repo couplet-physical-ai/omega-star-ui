@@ -1,0 +1,9 @@
+{
+  "page": "inventory.sheet",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

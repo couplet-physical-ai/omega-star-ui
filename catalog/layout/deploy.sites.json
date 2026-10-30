@@ -1,0 +1,9 @@
+{
+  "page": "deploy.sites",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

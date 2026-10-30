@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Omega Star: the ExoDyne workspace. Spaces for each lifecycle, our own pages in tabs.",
   "scripts": {
-    "predev": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "predev": "node ../scripts/build-layout.mjs && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
     "dev": "vite --port 5288 --strictPort --host 127.0.0.1",
     "dev:web": "vite --port 5288 --strictPort --host 0.0.0.0",
     "dev:tailnet": "vite --mode tailnet",
@@ -14,12 +14,14 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
-    "predev:web": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
-    "predev:tailnet": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
-    "prebuild": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
-    "prebuild:web": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
-    "pretest": "node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
-    "build:webtab": "node scripts/build-webtab.mjs"
+    "predev:web": "node ../scripts/build-layout.mjs && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "predev:tailnet": "node ../scripts/build-layout.mjs && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "prebuild": "node ../scripts/build-layout.mjs --check && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "prebuild:web": "node ../scripts/build-layout.mjs --check && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "pretest": "node ../scripts/build-layout.mjs --check && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
+    "build:webtab": "node scripts/build-webtab.mjs",
+    "build:layout": "node ../scripts/build-layout.mjs",
+    "build:packages": "node ../scripts/build-packages.mjs"
   },
   "dependencies": {
     "@module-federation/runtime": "2.9.2",

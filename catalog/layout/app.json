@@ -1,0 +1,9 @@
+{
+  "page": "app",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}
