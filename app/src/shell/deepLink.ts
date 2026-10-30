@@ -249,7 +249,22 @@ export function webLink(l: DeepLink, server: string): string {
   if (l.kind === "entity") return `${base}/e/${l.type}/${l.id}${spaced(l.space, l.params)}`;
   if (l.kind === "canvas") return `${base}/c/${l.id}`;
   if (l.kind === "canvasJoin") return `${base}/c/join/${l.token}`;
-  return `${base}/app/p/${encodeURIComponent(l.page.kind)}${pageQuery(l)}`;
+  const path = webPagePath(l.page.kind);
+  if (path) return `${base}/app/p/${path}${pageQuery(l)}`;
+  return `${base}/app/?${new URLSearchParams({ open: l.page.kind, ...(l.space ? { space: l.space } : {}), ...(l.page.params ?? {}) })}`;
+}
+
+/**
+ * `kind` as the path after `/app/p/`, or null when the server would not serve the app there. The server answers a
+ * miss under `/app/` with the app only for a catalog kind or a path whose last segment has no dot (a file name), so
+ * a layout kind keeps its `:` and `/` (`plugin:exowatt.purchase-requests/requests`, `cfg:tour-notes`): encoded, the
+ * whole kind is one dotted segment and a reload would 404. A dotted last segment goes through `?open=` instead.
+ */
+export function webPagePath(kind: string): string | null {
+  if (!isLayoutPageKind(kind)) return encodeURIComponent(kind);
+  const segs = kind.split("/");
+  if (segs.at(-1)!.includes(".")) return null;
+  return segs.map((s) => encodeURIComponent(s).replace(/%3A/gi, ":")).join("/");
 }
 
 /** The address that opens `kind` in the web app at `appBase` (".../app/"). */
@@ -349,6 +364,27 @@ export async function openPageIn(s: Session, call: Call, page: PageRef, space?: 
   if (!space || space === s.activeSpace || !s.spaces.some((x) => x.id === space)) return openPage(s, call, page);
   await call("space_select", { id: space });
   return openPage({ ...s, activeSpace: space }, call, page);
+}
+
+/** How long a link to a layout page waits for the layout that adds it. */
+export const LAYOUT_KIND_WAIT_MS = 10_000;
+
+/**
+ * A link to a layout page (`plugin:…`, `cfg:…`) can arrive before the layout that adds it: a cold start whose
+ * cached inputs predate the install, or a link to a plugin just installed elsewhere. When the kind isn't in the
+ * catalog yet, wait for one layout refetch (at most `timeoutMs`). False when it still isn't there; true otherwise,
+ * including every other kind (tab_open decides those as before).
+ */
+export async function awaitPageKind(
+  kind: string,
+  d: { known(kind: string): boolean; refresh(): Promise<unknown>; timeoutMs?: number },
+): Promise<boolean> {
+  if (!isLayoutPageKind(kind) || d.known(kind)) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((r) => (timer = setTimeout(r, d.timeoutMs ?? LAYOUT_KIND_WAIT_MS)));
+  await Promise.race([d.refresh().catch(() => {}), late]);
+  clearTimeout(timer);
+  return d.known(kind);
 }
 
 /** Route a link by what it names. */

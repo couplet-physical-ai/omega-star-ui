@@ -3,6 +3,7 @@ import type { Session } from "../omega/types";
 import { addressFor, appLinkFor, linkFor } from "./share/linkFor";
 import {
   addLinkOrigin,
+  awaitPageKind,
   drainLinks,
   dropJoin,
   ENTITY_TYPES,
@@ -149,6 +150,32 @@ describe("opening a link", () => {
     call.mockClear();
     await openDeepLink(session(), call, parseDeepLink(`omegastar://open/ncr/${ID}#timeline`)!);
     expect(call.mock.calls).toEqual([["tab_select", { id: "t-ncr" }]]);
+  });
+});
+
+describe("a link to a layout page that isn't in the catalog yet", () => {
+  const PLUGIN = "plugin:exowatt.purchase-requests/requests";
+  it("waits for the layout refetch that adds it, then opens", async () => {
+    const kinds = new Set<string>();
+    const refresh = vi.fn(async () => void kinds.add(PLUGIN));
+    expect(await awaitPageKind(PLUGIN, { known: (k) => kinds.has(k), refresh })).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
+    // Known already (or not a layout kind): no refetch.
+    expect(await awaitPageKind(PLUGIN, { known: (k) => kinds.has(k), refresh })).toBe(true);
+    expect(await awaitPageKind("does.not.exist", { known: () => false, refresh })).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+  it("gives up when the refetch doesn't add it, or doesn't come back in time", async () => {
+    expect(await awaitPageKind("cfg:gone", { known: () => false, refresh: async () => {} })).toBe(false);
+    expect(await awaitPageKind("cfg:gone", { known: () => false, refresh: () => Promise.reject(new Error("offline")) })).toBe(false);
+    vi.useFakeTimers();
+    try {
+      const hung = awaitPageKind("cfg:slow", { known: () => false, refresh: () => new Promise(() => {}), timeoutMs: 50 });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await hung).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -392,7 +419,10 @@ describe("linkFor: one link for exactly what a tab shows", () => {
     expect(kinds).not.toContain("app");
   });
 
-  it.each(kinds)("%s: linkFor ↔ parseDeepLink, appLinkFor and the address bar agree", (kind) => {
+  // Layout pages too: kept readable in the path, or `?open=` when a dotted last segment would 404 on reload.
+  const layoutKinds = ["plugin:exowatt.purchase-requests/requests", "cfg:tour-notes", "plugin:exowatt.x/v1.list"];
+
+  it.each([...kinds, ...layoutKinds])("%s: linkFor ↔ parseDeepLink, appLinkFor and the address bar agree", (kind) => {
     const page = pageOf(kind);
     for (const space of [undefined, "deployment"]) {
       const want = pageToLink(page, space);
@@ -404,6 +434,8 @@ describe("linkFor: one link for exactly what a tab shows", () => {
       const address = addressFor(page, "/app/", space);
       const [path, search = ""] = address.split("?");
       expect(parseWebPath(path, search ? `?${search}` : "", "/app/")).toEqual(want);
+      // What the server serves the app at on a reload: a catalog kind, or a last segment without a dot.
+      expect(LINK_KINDS.has(kind) || !path.split("/").at(-1)!.includes(".")).toBe(true);
       // A dev server's app sits at "/".
       const dev = addressFor(page, "/", space).split("?");
       expect(parseWebPath(dev[0], dev[1] ? `?${dev[1]}` : "", "/")).toEqual(want);
@@ -417,6 +449,8 @@ describe("linkFor: one link for exactly what a tab shows", () => {
     expect(linkFor({ page: { kind: "changewatch" } }, "https://os.dev.test/api/v1/")).toBe("https://os.dev.test/app/p/changewatch");
     expect(addressFor({ kind: "os.entity", params: { type: "ncr", id: ID } }, "/app/")).toBe(`/app/e/ncr/${ID}`);
     expect(addressFor({ kind: "web", params: { url: "https://example.com" } }, "/app/")).toBe("/app/");
+    expect(addressFor({ kind: "plugin:exowatt.purchase-requests/requests" }, "/app/", "procurement")).toBe("/app/p/plugin:exowatt.purchase-requests/requests?space=procurement");
+    expect(addressFor({ kind: "plugin:exowatt.x/v1.list" }, "/app/", "procurement")).toBe("/app/?open=plugin%3Aexowatt.x%2Fv1.list&space=procurement");
   });
 
   it("a site's link is its own address; a local board or file has none", () => {

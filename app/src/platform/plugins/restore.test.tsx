@@ -63,7 +63,8 @@ describe("plugin page links survive a restart", () => {
     expect(parseWebPath(`/app/p/${enc}`, "")).toEqual({ kind: "page", page: { kind: KIND } });
     expect(parseWebPath("/app/", `?open=${enc}`)).toEqual({ kind: "page", page: { kind: KIND } });
     const web = webLink(pageToLink({ kind: KIND, params: { view: "all" } }, "procurement")!, "https://os.example");
-    expect(web).toBe(`https://os.example/app/p/${enc}?space=procurement&view=all`);
+    // Readable in the path: encoded, the kind would be one dotted segment the server 404s on a reload.
+    expect(web).toBe(`https://os.example/app/p/${KIND}?space=procurement&view=all`);
     expect(parseWebPath(new URL(web).pathname, new URL(web).search)).toEqual({ ...l, page: { kind: KIND, params: { view: "all" } } });
     expect(parseDeepLink("omegastar://page/cfg:requests-table")).toEqual({ kind: "page", page: { kind: "cfg:requests-table" } });
     expect(parseDeepLink("omegastar://page/cfg%3Arequests-table")).toEqual({ kind: "page", page: { kind: "cfg:requests-table" } });
