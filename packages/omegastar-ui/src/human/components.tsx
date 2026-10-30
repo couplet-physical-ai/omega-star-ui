@@ -3,10 +3,8 @@
 
 import { ArrowRight, Bot, Check, ChevronRight, Copy, FlaskConical, Inbox, Settings2, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { useNow } from "../../omega/replay/clock";
 import { explainCode, type CodeInfo } from "./codes";
-import { eventSentence, type EventInput } from "./events";
-import { describeActor, isSimulated, scenarioName, scenarioOf, when, type ActorInput } from "./format";
+import { describeActor, isSimulated, scenarioName, scenarioOf, type ActorInput } from "./format";
 import { codeOf, humanTitle, type TitleContext } from "./titles";
 import { Tip } from "./Tip";
 import { fieldWord, SIM_KEYS, statusWord, term as termOf, valueText, type Tier, type Tone } from "./vocab";
@@ -164,33 +162,6 @@ export function Who({ actor, compact, className }: { actor: ActorInput | null | 
       <span className="h-who-name">{a.primary}</span>
       {a.via && !compact && <span className="h-who-via">{a.via}</span>}
     </span>
-  );
-}
-
-// ---------- When ----------
-
-/**
- * "2 h ago" / "Yesterday 14:05", the full date on hover; counts from the as-of instant on replayed pages.
- * `sim`: the time came from a simulation; a future one says so instead of reading like a promise.
- */
-export function When({ ts, className, prefix, sim, future }: { ts: string | number | Date | null | undefined; className?: string; prefix?: string; sim?: boolean; /** "warn": a recorded fact dated after now gets a warning mark and says so (sim clocks run ahead). */ future?: "warn" }) {
-  const now = useNow();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = window.setInterval(() => tick((n) => n + 1), 60_000);
-    return () => window.clearInterval(t);
-  }, []);
-  const w = when(ts, { now });
-  if (!w.rel) return null;
-  const ahead = Date.parse(w.iso) > now + 60_000;
-  const simFuture = sim && ahead;
-  const warn = future === "warn" && ahead;
-  const title = warn ? `${w.abs} · dated in the future: a simulation clock or a wrong date` : simFuture ? `${w.abs} · a simulated time, in the future` : w.abs;
-  return (
-    <time className={cx("h-when", simFuture && "sim-future", warn && "future-warn", className)} dateTime={w.iso} title={title}>
-      {prefix ? `${prefix} ${w.rel.replace(/^(Today|Yesterday|Tomorrow)\b/, (m) => m.toLowerCase())}` : w.rel}
-      {warn && <span className="h-when-flag"> · future date</span>}
-    </time>
   );
 }
 
@@ -491,30 +462,6 @@ const kindLabelOf = (kind: string) => {
   const t = termOf(kind);
   return t?.term ?? kind.charAt(0).toUpperCase() + kind.slice(1).replace(/_/g, " ");
 };
-
-// ---------- EventLine ----------
-
-/**
- * One audit / ChangeWatch event as a line: the sentence, then who and when. `count` > 1 renders a
- * collapsed burst ("… was moved 4 times"); pass `groupBursts(events)[i].events.length`.
- */
-export function EventLine({ event, at, count = 1, code = true, actor = true, className }: { event: EventInput; at?: string | number | null; count?: number; code?: boolean; /** false drops the who line, e.g. when `sameActor(previous, event)`. */ actor?: boolean; className?: string }) {
-  const s = eventSentence(event);
-  return (
-    <div className={cx("h-event", className)}>
-      <span className="h-event-text">
-        {s.text}
-        {count > 1 && (count === 2 ? " twice" : ` ${count} times`)}
-        {s.isSim && s.who.kind !== "sim" && <SimBadge compact scenario={event.scenario} />}
-      </span>
-      <span className="h-event-meta">
-        {actor && <Who actor={event.actor} />}
-        {at != null && <When ts={at} />}
-        {code && s.code && <Code value={s.code} />}
-      </span>
-    </div>
-  );
-}
 
 /** Re-exported so callers can show a code's short name without the chip. */
 export type { CodeInfo };

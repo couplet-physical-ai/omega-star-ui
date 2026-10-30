@@ -5,7 +5,10 @@ import { ArrowUpRight, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, type Tone } from "./Badge";
 import { cx } from "./util";
-import { openOutside } from "../../shell/external";
+
+const openInBrowser = (url: string) => {
+  if (/^https?:\/\//i.test(url.trim())) void window.open(url, "_blank", "noopener,noreferrer");
+};
 
 export interface DeeperLink {
   key: string;
@@ -54,14 +57,14 @@ export interface OtherApp {
 
 /**
  * The quiet foot row of a Dashboard: other Exowatt apps for this space, each with ↗, opened outside
- * Omega Star: default `openOutside` (desktop: system browser; web: new browser tab); `onOpen` overrides it.
+ * the host: default opens a new browser tab; a desktop host can override `onOpen` for its system browser.
  */
 export function OtherApps({ apps, onOpen, label = "Other Exowatt apps", className }: { apps: readonly OtherApp[]; onOpen?(url: string): void; label?: string; className?: string }) {
   if (!apps.length) return null;
   const open = (e: React.MouseEvent, url: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
-    (onOpen ?? openOutside)(url);
+    (onOpen ?? openInBrowser)(url);
   };
   return (
     <nav className={cx("f-apps", className)} aria-label={label}>

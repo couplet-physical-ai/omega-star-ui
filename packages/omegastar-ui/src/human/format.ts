@@ -1,8 +1,14 @@
 // Plain-English values: times (relative + absolute), durations, counts with plural nouns, quantities
 // with units, yes/no, simulation names and "who did it". Pure functions; never throw.
 
-import { displayZone } from "../../omega/replay/clock";
 import { explainCode, scenarioInfo } from "./codes";
+
+let displayZone: () => string | undefined = () => undefined;
+
+/** The host can provide its replay/display-zone clock; standalone use defaults to the local zone. */
+export function setDisplayZoneResolver(resolver: () => string | undefined): void {
+  displayZone = resolver;
+}
 
 type Ts = string | number | Date | null | undefined;
 

@@ -4,13 +4,12 @@
 
 import {
   ArrowLeftRight, Barcode, Bot, Box, Boxes, Building2, Cable, Check, ChevronRight, ClipboardCheck, Copy as CopyIcon, File as FileIcon, FileText, Flag, FlaskConical, Gauge, GitBranch,
-  ListChecks, MapPin, Package, PenTool, PlugZap, RefreshCw, ScanLine, SearchX, Server, ShieldAlert, ShoppingCart, Target, TriangleAlert, Truck, Info as InfoIcon, OctagonAlert, User, Wrench, type LucideIcon,
+  ListChecks, MapPin, Package, PenTool, PlugZap, ScanLine, SearchX, Server, ShieldAlert, ShoppingCart, Target, TriangleAlert, Truck, Info as InfoIcon, OctagonAlert, User, Wrench, type LucideIcon,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useNow } from "../../omega/replay/clock";
 import { Code, ErrorNote } from "./components";
-import { initialsOf, plural, scenarioName, when } from "./format";
+import { initialsOf, plural, scenarioName } from "./format";
 import { bytes, errorText, fileKind, stockText, type ErrorAction } from "./helpers";
 import { Tip } from "./Tip";
 
@@ -103,50 +102,6 @@ export function RowLink({ children, onOpen, href, current, className }: { childr
   };
   if (href) return <a className={cls} href={href} onClick={click} aria-current={current ? "true" : undefined}>{children}</a>;
   return <button type="button" className={cls} onClick={click} aria-current={current ? "true" : undefined}>{children}</button>;
-}
-
-// ---------- LivePill ----------
-
-/**
- * Where the data on screen came from and when: "Live · 14:05", "Updating…", "Couldn't update · showing 14:05".
- * `at` is the last successful load. Click (when `onRefresh`) reloads.
- */
-export function LivePill({ at, loading, error, onRefresh, label = "Live", className, streaming, paused, offline }: {
-  at: string | number | Date | null | undefined; loading?: boolean; error?: unknown; onRefresh?(): void; label?: string; className?: string;
-  /** (v4) Pushed updates (a live sheet, ChangeWatch): "Live" without a time while connected; `at` is the last update. */
-  streaming?: boolean;
-  /** (v4) Updates paused by the person (ChangeWatch's Pause stays its own button): "Paused · 3 min ago", grey dot. */
-  paused?: boolean;
-  /** (v4) The connection is down: "Offline · updated 3 min ago", grey dot. */
-  offline?: boolean;
-}) {
-  const now = useNow();
-  const w = when(at, { now });
-  const failed = error !== null && error !== undefined && error !== false;
-  const rel = w.rel.replace(/^(Today|Yesterday)\b/, (m) => m.toLowerCase());
-  const text = offline ? `Offline${rel ? ` · updated ${rel}` : ""}` : paused ? `Paused${rel ? ` · ${rel}` : ""}` : loading ? "Updating…" : failed ? (w.rel ? `Couldn't update · showing ${w.rel.toLowerCase()}` : "Couldn't load") : rel && !streaming ? `${label} · ${rel}` : label;
-  const tip = offline ? `Not connected, so this isn't updating${w.abs ? `; the data is from ${w.abs}` : ""}.`
-    : paused ? `Updates are paused${w.abs ? `; the data is from ${w.abs}` : ""}.`
-    : failed ? `The last update failed${w.abs ? `; the data is from ${w.abs}` : ""}.${onRefresh ? " Click to retry." : ""}`
-    : streaming ? `Updates as Omega Star changes${w.abs ? `; last change ${w.abs}` : ""}.`
-    : w.abs ? `Loaded ${w.abs}.${onRefresh ? " Click to refresh." : ""}` : "Not loaded yet.";
-  const cls = cx("h-live", offline || paused ? "off" : failed ? "bad" : loading ? "busy" : "ok", className);
-  const body = (
-    <>
-      <span className="h-live-dot" aria-hidden />
-      <span>{text}</span>
-      {onRefresh && <RefreshCw size={11} aria-hidden className="h-live-icon" />}
-    </>
-  );
-  return (
-    <Tip content={tip}>
-      {onRefresh ? (
-        <button type="button" className={cls} onClick={onRefresh} disabled={loading} aria-live="polite">{body}</button>
-      ) : (
-        <span className={cls} tabIndex={0} aria-live="polite">{body}</span>
-      )}
-    </Tip>
-  );
 }
 
 // ---------- Named ----------

@@ -42,7 +42,7 @@ export interface PageHeaderProps {
 const kids = (n: ReactNode) => Children.toArray(n).filter((c) => c !== "");
 
 function capped(items: ReactNode[], max: number, what: string): ReactNode[] {
-  if (items.length > max && import.meta.env?.DEV) console.warn(`PageHeader: ${items.length} ${what}, showing ${max} (DESIGN.md §1).`);
+  if (items.length > max && process.env.NODE_ENV !== "production") console.warn(`PageHeader: ${items.length} ${what}, showing ${max} (DESIGN.md §1).`);
   return items.slice(0, max);
 }
 
