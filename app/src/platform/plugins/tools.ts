@@ -1,7 +1,30 @@
 // owned by T-09
-// The plugins' page tools (CONTRACT §6.6). plugin_install and plugin_uninstall are T-09's stubs until then.
+// The plugins' page tools (CONTRACT §6.6): list, install (or update) and uninstall, the same calls
+// Settings › Plugins makes.
 import type { PageTool } from "../../pages/toolTypes";
 import { listPlugins } from "../api";
+import { installPluginNow, uninstallPluginNow, updatePluginNow } from "./actions";
+
+const idOf = (args: unknown): string => {
+  const id = (args as { id?: unknown } | null)?.id;
+  if (typeof id !== "string" || !id.trim()) throw new Error("id is required (a plugin id from plugins_list, e.g. exowatt.purchase-requests)");
+  return id.trim();
+};
+
+async function install(args: unknown) {
+  const id = idOf(args);
+  const p = (await listPlugins()).find((x) => x.id === id);
+  if (!p) throw new Error(`No plugin ${id} reaches you. Read plugins_list for the ids you can install.`);
+  if (p.status === "installed") return { plugin: p, changed: false, note: "Already installed at its current version." };
+  const after = p.status === "update" ? await updatePluginNow(id) : await installPluginNow(id);
+  return { plugin: after, changed: true };
+}
+
+async function uninstall(args: unknown) {
+  const id = idOf(args);
+  const { reload } = await uninstallPluginNow(id, 1500);
+  return { uninstalled: id, reload, note: reload ? "The window reloads in a moment to unload the plugin's code." : undefined };
+}
 
 export const pluginTools: PageTool[] = [
   {
@@ -20,9 +43,7 @@ export const pluginTools: PageTool[] = [
     inputSchema: { type: "object", properties: { id: { type: "string", description: "Plugin id, e.g. exowatt.purchase-requests" } }, required: ["id"] },
     acts: true,
     kinds: ["settings"],
-    run: async () => {
-      throw new Error("plugin_install is not available yet");
-    },
+    run: install,
   },
   {
     name: "plugin_uninstall",
@@ -30,8 +51,6 @@ export const pluginTools: PageTool[] = [
     inputSchema: { type: "object", properties: { id: { type: "string", description: "Plugin id" } }, required: ["id"] },
     acts: true,
     kinds: ["settings"],
-    run: async () => {
-      throw new Error("plugin_uninstall is not available yet");
-    },
+    run: uninstall,
   },
 ];

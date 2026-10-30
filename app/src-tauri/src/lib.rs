@@ -28,6 +28,7 @@ mod dev_ui;
 mod favicons; // site icons for web rows: favicon_for, the on-disk cache, what web tabs report
 mod omegastar;
 mod glass;
+mod plugins; // plugin bundles: plugins_sync and the omegaplugin:// scheme (crates/omega-data plugins)
 mod secrets;
 mod share; // Copy Link to This View: the Edit menu item (macOS) and its clipboard write
 mod tools;
@@ -403,7 +404,7 @@ pub fn run() {
         }
         None => (None, None),
     };
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(plugins::SCHEME, plugins::handler());
     let builder = match &dev {
         Some(d) => builder.register_asynchronous_uri_scheme_protocol(dev_ui::SCHEME, dev_ui::handler(d.clone())),
         None => builder,
@@ -596,6 +597,7 @@ pub fn run() {
             omegastar::os_sync_now,
             omegastar::os_sign_in_cancel,
             omegastar::os_clear_cache,
+            plugins::plugins_sync,
             deep_link::deep_link_take,
             share::share_copy_text,
         ])

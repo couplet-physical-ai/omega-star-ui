@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { federation } from "@module-federation/vite";
 import { devProxy } from "./devProxy";
 
 // The browser build's Omegastar backend (omega/data/web.ts): /os-api/* → $OMEGASTAR_URL/api/v1/*.
@@ -43,6 +45,50 @@ const PACKAGE_ALIASES = [
   { find: /^@exowatt\/omegastar-ui$/, replacement: pkg("omegastar-ui/src/index.ts") },
 ];
 
+// Module Federation host (CONTRACT §5.6): no build-time remotes (plugins register at runtime), and the
+// singletons every plugin takes from us. Never share react/jsx-dev-runtime (dev and prod hosts differ).
+const version = (rel: string) => (JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")) as { version: string }).version;
+const REACT = version("./node_modules/react/package.json");
+const SDK = version("../packages/omegastar-sdk/package.json");
+const UI = version("../packages/omegastar-ui/package.json");
+const single = (v: string) => ({ singleton: true, version: v, requiredVersion: `^${v}` });
+const HOST_SHARED = {
+  react: single(REACT),
+  "react/jsx-runtime": single(REACT),
+  "react-dom": single(REACT),
+  "react-dom/client": single(REACT),
+  "@exowatt/omegastar-sdk": single(SDK),
+  "@exowatt/omegastar-ui": single(UI),
+};
+// Not shared: `@exowatt/omegastar-sdk/testing` (Vitest only; its `act` import has no federated react export)
+// and the UI's CSS subpaths (the host loads its own styles).
+
+function pluginHost(): Plugin[] {
+  return federation({
+    name: "omegastar_host",
+    remotes: {},
+    shared: HOST_SHARED,
+    dts: false,
+    // runtime-core on globalThis, so plugins built with externalRuntime don't each ship a copy.
+    experiments: { provideExternalRuntime: true },
+  }) as Plugin[];
+}
+
+// Dev only: a DevTools hook that records renderers, so a dev plugin's own /@react-refresh runtime
+// (injected later, platform/plugins/dev.ts) finds our react-dom and Fast Refresh works inside the host.
+const pluginHmrHook = (): Plugin => ({
+  name: "omega-plugin-hmr-hook",
+  apply: "serve",
+  transformIndexHtml: () => [
+    {
+      tag: "script",
+      injectTo: "head-prepend",
+      children:
+        "window.__REACT_DEVTOOLS_GLOBAL_HOOK__??={renderers:new Map(),supportsFiber:true,inject(r){const id=this.renderers.size+1;this.renderers.set(id,r);return id},onScheduleFiberRoot(){},onCommitFiberRoot(){},onCommitFiberUnmount(){}};",
+    },
+  ],
+});
+
 // Tauri serves the built files; `npm run dev` is what `tauri dev` points at. `--mode web` is the
 // production web app the Omegastar server serves at /app/ (omega/platform.ts › isWebDeploy).
 export default defineConfig(({ mode, command }) => {
@@ -57,7 +103,7 @@ export default defineConfig(({ mode, command }) => {
   return {
     base: web ? "/app/" : "/",
     // devProxy is inert unless OMEGA_DEV_PROXY=1 (dev server only; see devProxy.ts and the README).
-    plugins: [react(), omegastarDevProxy(url, key), devProxy()],
+    plugins: [pluginHmrHook(), react(), ...pluginHost(), omegastarDevProxy(url, key), devProxy()],
     clearScreen: false,
     // dedupe: the packages' sources sit outside this root, and must still get this app's React.
     resolve: { alias: PACKAGE_ALIASES, dedupe: ["react", "react-dom"] },

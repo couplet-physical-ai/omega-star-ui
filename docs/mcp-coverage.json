@@ -739,6 +739,7 @@
     "os_sync_now": "omegastar_sync",
     "os_sign_in_cancel": "omegastar_sign_in_cancel",
     "os_clear_cache": "omegastar_clear_cache",
+    "plugins_sync": "internal: downloads and verifies installed plugins' bundles for the omegaplugin:// scheme (agents use plugin_install / plugin_uninstall)",
     "deep_link_take": "omega_open_link",
     "os_survey_media": "internal: verified scene video or site survey video/LiDAR bytes (scenes_evidence and survey_evidence list metadata)"
   },
