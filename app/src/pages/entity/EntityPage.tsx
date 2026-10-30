@@ -3,7 +3,7 @@
 // The frame (header, lede, facts, next step, activity) is shared; each type adds its sections
 // (sections/<type>.tsx). A link always lands at the top (pinTop.ts), never mid-page.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { type Row } from "../../omega/data";
 import { ReplayRoot } from "../../omega/replay/ReplayRoot";
 import { useAsOf, useStatusAt, useUnitStateAt } from "../../omega/replay/context";
@@ -29,7 +29,9 @@ import { ReplayLine, replayTime } from "./frame/ReplayLine";
 import { ReplayStock } from "./frame/ReplayStock";
 import { revealInPage } from "./frame/scroll";
 import { recordCode, recordTitle, titleContext } from "./frame/title";
-import { ENTITIES, isEntityType, type EntityType } from "./kinds";
+import { ENTITIES, ENTITY_TYPES, isEntityType, type EntityType } from "./kinds";
+import type { LayoutNode } from "../../platform/layout/types";
+import { SectionList, titleOf, wrapBand } from "../../platform/sections";
 import { Finder } from "./Finder";
 import { noteRecent } from "./recent";
 import { openFromPage } from "./open";
@@ -294,41 +296,72 @@ function EntityBody({ type, id, row, visible = false, view, replaying = false }:
   const p = view.params;
   const sectionView = useMemo(() => ({ params: view.params, setParams: view.setParams }), [view.params, view.setParams]);
   const fold = useMemo(() => ({ openAll: replaying, target: p.section || (p.focus ? "activity" : p.tuesday ? "tuesday" : null) }), [replaying, p.section, p.focus, p.tuesday]);
-  // The serial's stepper sits under the header; under ReplayRoot it is a card of the main column (present focus orders those).
+  // The serial's stepper sits under the header; under ReplayRoot it is a card of the main column (railInMain).
   const rail = type === "serial" ? <LifecycleRail serialId={id} status={at} /> : null;
-  return (
-    <FoldContext.Provider value={fold}>
-      <div className="page-pad ent-pad" ref={root} data-type={type}>
-        <Header
-          type={type} id={id} row={row} title={head.title} code={head.rawCode} status={shown.status} online={shown.online}
-          ems={emsUrlOf(type, row)} copyLink={view.copyLink} past={asOf} step={next} extra={journeyOf(type, row)} tip={mod.tip}
-        />
-        {!replaying && rail}
+  const ctx = useMemo(() => ({ entity: type, record: { kind: type, id }, params: p }), [type, id, p]);
+  const typeSections = (node: LayoutNode) => (Sections && node.id === typeSectionId(type) ? <Sections row={row} view={sectionView} /> : null);
+  // Sections in layout order (CONTRACT §6.3); the type's own carry `when: {entity}`, the rest share `.ent-main`.
+  const render: Record<string, (node: LayoutNode) => ReactNode> = {
+    header: () => (
+      <Header
+        type={type} id={id} row={row} title={head.title} code={head.rawCode} status={shown.status} online={shown.online}
+        ems={emsUrlOf(type, row)} copyLink={view.copyLink} past={asOf} step={next} extra={journeyOf(type, row)} tip={mod.tip}
+      />
+    ),
+    lifecycle: () => (
+      <>
+        {rail}
         {life && <Lifetime className="ent-life" stages={life.stages} current={life.current} label={`Life of ${head.title || kindInText(type)}`} />}
+      </>
+    ),
+    now: () => (
+      <>
         {asOf && <ReplayLine serialId={id} asOf={p.asOf ?? p.asof} onBack={view.backToNow} />}
         {!asOf && <NowFor type={type} row={row} next={next} lede={lede} />}
         {!asOf && Callouts && <Callouts row={row} />}
-        <div className="ent-main">
-          {replaying && rail}
-          {asOf && <ReplayStock serialId={id} />}
-          {!asOf && (
-            <Section title="Details" id="details" defaultOpen={p.more === "1"}>
-              <Facts facts={facts} entity={type} open={p.more === "1"} onOpenChange={(o) => view.setParams({ more: o ? "1" : "" })} />
-              {text && <p className="ent-desc">{text}</p>}
-            </Section>
-          )}
-          {!asOf && activity && <Activity type={type} id={id} label={head.title || shortHashes(head.rawCode ?? "")} self={`This ${kindInText(type)}`} names={[head.rawCode]} focus={p.focus} scope={activity} />}
-          {Sections && <Sections row={row} view={sectionView} />}
-          {type === "site" && (
-            <Section title="Survey" id="survey" className="ent-survey">
-              <NativeSurvey site={{ type: "site", id, code: head.rawCode ?? "" }} visible={visible} embedded />
-            </Section>
-          )}
-          {!asOf && isLinkable(type) && <TuesdayFor kind={type} id={id} label={[head.title, head.code].filter(Boolean).join(" · ")} view={view} />}
-        </div>
+      </>
+    ),
+    details: (node) =>
+      asOf ? (
+        <ReplayStock serialId={id} />
+      ) : (
+        <Section title={titleOf(node, "Details")} id="details" defaultOpen={p.more === "1"}>
+          <Facts facts={facts} entity={type} open={p.more === "1"} onOpenChange={(o) => view.setParams({ more: o ? "1" : "" })} />
+          {text && <p className="ent-desc">{text}</p>}
+        </Section>
+      ),
+    activity: (node) =>
+      !asOf && activity && <Activity title={titleOf(node, "History")} type={type} id={id} label={head.title || shortHashes(head.rawCode ?? "")} self={`This ${kindInText(type)}`} names={[head.rawCode]} focus={p.focus} scope={activity} />,
+    ...Object.fromEntries(ENTITY_TYPES.map((t) => [typeSectionId(t), typeSections])),
+    survey: (node) =>
+      type === "site" && (
+        <Section title={titleOf(node, "Survey")} id="survey" className="ent-survey">
+          <NativeSurvey site={{ type: "site", id, code: head.rawCode ?? "" }} visible={visible} embedded />
+        </Section>
+      ),
+    links: (node) => !asOf && isLinkable(type) && <TuesdayFor title={titleOf(node, "Links")} kind={type} id={id} label={[head.title, head.code].filter(Boolean).join(" · ")} view={view} />,
+  };
+  return (
+    <FoldContext.Provider value={fold}>
+      <div className="page-pad ent-pad" ref={root} data-type={type}>
+        <SectionList address="page:os.entity" render={render} ctx={ctx} bands={BANDS} arrange={replaying ? railInMain : undefined} />
       </div>
     </FoldContext.Provider>
   );
+}
+
+/** A type's own sections on the record page: `type-<kind>`, kebab-cased (`type-work-order`). */
+export const typeSectionId = (t: EntityType) => `type-${t.replace(/_/g, "-")}`;
+
+const BANDS = { main: wrapBand("ent-main") };
+
+/** Replay and present mode keep the serial's stepper as the first card of `.ent-main` (present orders those). */
+export function railInMain(nodes: LayoutNode[]): LayoutNode[] {
+  const rail = nodes.find((n) => n.id === "lifecycle");
+  const rest = nodes.filter((n) => n !== rail);
+  const at = rest.findIndex((n) => n.props?.band === "main");
+  if (!rail || at < 0) return nodes;
+  return [...rest.slice(0, at), { ...rail, props: { ...rail.props, band: "main" } }, ...rest.slice(at)];
 }
 
 /** The Now line: the type's own (a component when it needs hooks), else its next step in one sentence. */
@@ -347,7 +380,7 @@ function NowFor({ type, row, next, lede }: { type: EntityType; row: Row; next: S
  * Omega Star acts as you. Absent when nothing is linked and you can't link (nothing to say). `params.tuesday`
  * (create | link) keeps the open form in the link, so sharing it reopens the form.
  */
-function TuesdayFor({ kind, id, label, view }: { kind: EntityType; id: string; label: string; view: ViewState }) {
+function TuesdayFor({ title, kind, id, label, view }: { title: string; kind: EntityType; id: string; label: string; view: ViewState }) {
   const tu = useTuesdayStatus();
   const links = useTuesdayLinks(kind, id);
   const t = view.params.tuesday;
@@ -356,7 +389,7 @@ function TuesdayFor({ kind, id, label, view }: { kind: EntityType; id: string; l
   const n = links.links.length;
   if (!isLinkable(kind) || (!n && !tu.canWrite)) return null;
   return (
-    <Section title="Links" id="tuesday" count={n || undefined} badges={tuesdayBadges(links.links)} className="ent-links">
+    <Section title={title} id="tuesday" count={n || undefined} badges={tuesdayBadges(links.links)} className="ent-links">
       <TuesdayPanel kind={kind} id={id} label={label} form={form} onForm={onForm} />
     </Section>
   );
