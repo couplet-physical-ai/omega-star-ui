@@ -68,6 +68,9 @@ async function afterInstall(p: PluginSummary, verb: "install" | "update") {
   }
 }
 
+/** Settings › Plugins (the shell's settings dialog listens for this). */
+export const openPluginSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "plugins" }, cancelable: true }));
+
 export async function installPluginNow(id: string): Promise<PluginSummary> {
   const p = await installPlugin(id);
   await afterInstall(p, "install");

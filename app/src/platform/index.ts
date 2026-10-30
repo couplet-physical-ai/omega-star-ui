@@ -13,6 +13,10 @@ export { PlatformPageHost, isPlatformKind, pluginOf, type HostedPageProps, type 
 export { PlatformSidebarSlot } from "./SidebarSlot";
 export { LayoutSection } from "./settings/LayoutSection";
 export { PluginsSection } from "./plugins/PluginsSection";
+export { setPluginInputs, onLayoutRefreshRequest, requestLayoutRefresh, devPluginOverlays, subscribeDevPlugins } from "./plugins/runtime";
+export { usePluginInputs, isLoadable } from "./plugins/inputs";
+export { PluginBoundary, PluginMount, PluginNotInstalled } from "./plugins/PluginBoundary";
+export { useFreshPluginPages, markPluginPageOpened, openPluginSettings } from "./plugins/actions";
 export { platformTools } from "./tools";
 export * from "./customize";
 export { SectionList, whenMatches, type SectionCtx, type SectionListProps } from "./sections/SectionList";

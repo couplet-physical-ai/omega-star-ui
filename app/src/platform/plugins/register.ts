@@ -10,7 +10,7 @@ import type { PluginInput } from "../layout/types";
 import { registerComponent, registerPrefix, type AnyComponent, type ComponentEntry, type ComponentKind } from "../registry";
 import { pluginComponentRef, pluginPageKind } from "./contributions";
 import { devPluginInput, devPlugins, offerDevUrl, restoreDevPlugins, subscribeDevPlugins } from "./dev";
-import { pluginInputs, pluginName, rememberPluginNames, subscribePluginInputs } from "./inputs";
+import { inputsKnown, isLoadable, pluginInputs, pluginName, rememberPluginNames, subscribePluginInputs } from "./inputs";
 import { syncDesktop } from "./loader";
 import { PluginMount } from "./PluginBoundary";
 import { installPluginNow } from "./actions";
@@ -102,9 +102,9 @@ function syncCommands(installed: readonly PluginInput[], all: readonly PluginInp
 
 let named = false;
 
-/** Names for "Install <plugin>" (the inputs carry ids only): one plugins list when one is offered. */
+/** Names for "Install <plugin>" and the Update banner's version (inputs carry ids only): one plugins list when needed. */
 function fetchNames(all: readonly PluginInput[]) {
-  if (named || !all.some((p) => p.status === "available" || p.status === "dismissed")) return;
+  if (named || !all.some((p) => p.status !== "installed")) return;
   named = true;
   listPlugins()
     .then((l) => (rememberPluginNames(l), sync()))
@@ -113,11 +113,11 @@ function fetchNames(all: readonly PluginInput[]) {
 
 function sync() {
   const all = pluginInputs();
-  const installed = [...all.filter((p) => p.status === "installed" || p.status === "update"), ...devPlugins().flatMap((d) => (d.manifest ? [devPluginInput(d.manifest.id)!.input] : []))];
+  const installed = [...all.filter(isLoadable), ...devPlugins().flatMap((d) => (d.manifest ? [devPluginInput(d.manifest.id)!.input] : []))];
   syncPalette(installed);
   syncCommands(installed, all);
   fetchNames(all);
-  if (isDesktop) syncDesktop().catch((e) => console.warn("[plugins] sync", e));
+  if (isDesktop && inputsKnown()) syncDesktop().catch((e) => console.warn("[plugins] sync", e));
 }
 
 /** `/app/?plugin-dev=<loopback manifest url>` (web) prefills Settings › Plugins › Developer. */

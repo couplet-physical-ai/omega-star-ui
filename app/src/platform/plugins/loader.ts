@@ -13,7 +13,7 @@ import { pluginBundle } from "../api";
 import type { PluginInput } from "../layout/types";
 import { PluginLoadError, blockedReason, type HostNeeds } from "./compat";
 import { devPluginInput, prepareDevRemote } from "./dev";
-import { ensurePluginInputs, pluginInput, pluginInputs } from "./inputs";
+import { ensurePluginInputs, inputsKnown, isLoadable, pluginInput, pluginInputs } from "./inputs";
 
 export const HOST_NAME = "omegastar_host";
 
@@ -78,18 +78,19 @@ export function webEntry(entry: string): string {
   return devBrowserReads() ? `/os-api${rest}` : entry;
 }
 
-const SYNCED = (p: PluginInput) => p.status === "installed" || p.status === "update";
+const SYNCED = isLoadable;
 let sync: { key: string; done: Promise<Map<string, SyncResult>> } | null = null;
 
-/** Desktop: verify and cache every installed bundle (and drop the rest); single flight per set. */
+/** Desktop: verify and cache every installed bundle, dropping the rest once the inputs are known; single flight per set. */
 export function syncDesktop(extra?: PluginInput): Promise<Map<string, SyncResult>> {
   const list = pluginInputs().filter(SYNCED);
   if (extra && !list.some((p) => p.id === extra.id)) list.push(extra);
-  const key = list.map((p) => `${p.id}@${p.digest}`).sort().join(",");
+  const gc = inputsKnown();
+  const key = `${gc}|${list.map((p) => `${p.id}@${p.digest}`).sort().join(",")}`;
   if (sync?.key === key) return sync.done;
   const done = (async () => {
     const { invoke } = await import("@tauri-apps/api/core");
-    const out = await invoke<SyncResult[]>("plugins_sync", { plugins: list.map((p) => ({ id: p.id, digest: p.digest })) });
+    const out = await invoke<SyncResult[]>("plugins_sync", { plugins: list.map((p) => ({ id: p.id, digest: p.digest })), gc });
     return new Map(out.map((r) => [r.id, r]));
   })();
   done.catch(() => void (sync?.done === done && (sync = null)));
@@ -120,7 +121,7 @@ async function target(id: string): Promise<{ input: PluginInput; entry: string; 
   }
   if (!pluginInput(id)) await ensurePluginInputs();
   const input = pluginInput(id);
-  if (!input) throw new PluginLoadError("not_installed", `The plugin ${id} isn't installed for you.`);
+  if (!input || !isLoadable(input)) throw new PluginLoadError("not_installed", `The plugin ${id} isn't installed for you.`);
   if (isDesktop) return { input, ...(await desktopTarget(input)) };
   return { input, entry: webEntry(input.remote.entry), host: await pluginNeeds(input.id, input.digest) };
 }

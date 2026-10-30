@@ -40,3 +40,10 @@
 
 .plg-dev-form { display: contents; }
 .plg-url { width: min(340px, 42vw); }
+
+.plg-failed.is-missing { border-color: var(--line); background: var(--panel); }
+.plg-update {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; padding: 6px 10px;
+  border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel)); font-size: 12px;
+}

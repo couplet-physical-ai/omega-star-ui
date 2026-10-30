@@ -2,11 +2,12 @@
 // The sidebar footer's pill (CONTRACT §6.6), like the update pill but quiet: "1 plugin available" /
 // "Plugin update" → Settings › Plugins. Nothing while there is nothing to offer.
 import { Blocks } from "lucide-react";
+import { openPluginSettings } from "./actions";
 import { usePluginInputs } from "./inputs";
 import "./register";
 import "./plugins.css";
 
-export const openPluginSettings = () => dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "plugins" }, cancelable: true }));
+export { openPluginSettings };
 
 /** The pill's words for these counts, or null for none. */
 export function pillText(available: number, updates: number): string | null {

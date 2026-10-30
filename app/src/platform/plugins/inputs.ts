@@ -12,14 +12,26 @@ export const INPUTS_CACHE_KEY = "omega-star.platform.inputs.v1";
 let plugins: readonly PluginInput[] = [];
 let fed = false;
 let primed = false;
+let known = false;
 let selfFetch: Promise<void> | null = null;
 let version = 0;
 const listeners = new Set<() => void>();
 const refreshers = new Set<() => unknown>();
 
+type SettingsSink = { setPluginSettings?(id: string, settings: Record<string, unknown>): void };
+
+/** Hands each plugin's settings to the installed host (platform/host), for hooks outside a PluginMount. */
+function pushSettings(list: readonly PluginInput[]) {
+  const host = globalThis.__OMEGASTAR_HOST__ as SettingsSink | undefined;
+  if (typeof host?.setPluginSettings !== "function") return;
+  for (const p of list) host.setPluginSettings(p.id, p.settings ?? {});
+}
+
 function apply(list: readonly PluginInput[]) {
   plugins = list.filter(isPluginInput);
+  known = true;
   version++;
+  pushSettings(plugins);
   listeners.forEach((l) => l());
 }
 
@@ -65,6 +77,9 @@ export function pluginInputs(): readonly PluginInput[] {
   return plugins;
 }
 
+/** True once a real list arrived (fed, fetched or the store's cache): only then may the desktop drop bundles. */
+export const inputsKnown = () => known;
+
 export const pluginInput = (id: string): PluginInput | undefined => pluginInputs().find((p) => p.id === id);
 
 export function subscribePluginInputs(fn: () => void): () => void {
@@ -105,19 +120,37 @@ export async function requestLayoutRefresh(): Promise<void> {
 }
 
 const names = new Map<string, string>();
+const latest = new Map<string, string>();
 
-/** Names from `GET /platform/plugins` (inputs carry ids only), for cards and toasts. */
-export function rememberPluginNames(list: readonly { id: string; name: string }[]) {
-  for (const p of list) if (p.name) names.set(p.id, p.name);
+/** Names and current versions from `GET /platform/plugins` (inputs carry ids only), for cards, toasts and the Update banner. */
+export function rememberPluginNames(list: readonly { id: string; name: string; current_version?: string | null }[]) {
+  const before = namesVersion;
+  for (const p of list) {
+    if (p.name && names.get(p.id) !== p.name) (names.set(p.id, p.name), namesVersion++);
+    if (p.current_version && latest.get(p.id) !== p.current_version) (latest.set(p.id, p.current_version), namesVersion++);
+  }
+  if (namesVersion !== before) nameSubs.forEach((l) => l());
 }
 
+let namesVersion = 0;
+const nameSubs = new Set<() => void>();
+const subscribeNames = (fn: () => void) => (nameSubs.add(fn), () => void nameSubs.delete(fn));
+/** Re-renders when names or current versions arrive (kept apart from the inputs, whose listeners refetch the list). */
+export const usePluginNames = () => useSyncExternalStore(subscribeNames, () => namesVersion);
+
 export const pluginName = (id: string): string => names.get(id) ?? id;
+/** The version an "update" plugin would move to, once the plugins list was read. */
+export const pluginLatest = (id: string): string | null => latest.get(id) ?? null;
+
+/** Loads only for installed plugins: "update" runs its installed digest; available and dismissed never load. */
+export const isLoadable = (p: Pick<PluginInput, "status">) => p.status === "installed" || p.status === "update";
 
 /** Tests only: forget everything. */
 export function resetPluginInputs() {
   plugins = [];
   fed = false;
   primed = false;
+  known = false;
   selfFetch = null;
   refreshers.clear();
   version++;
