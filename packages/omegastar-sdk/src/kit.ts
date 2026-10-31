@@ -2,8 +2,9 @@
 // implements `apiRequest`, `apiCall`, `coreRequest` and the data hooks, with refresh-after-write built in.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toOmegastarError, toRequestError } from "./errors";
+import { checkBlobId, uploadInput } from "./files";
 import type { HostV1 } from "./host";
-import type { CollectionState, DataState, HttpMethod, OmegastarError, Page, RecordState } from "./types";
+import type { CollectionState, CoreBlob, DataState, HttpMethod, OmegastarError, Page, RecordState, UploadMeta } from "./types";
 
 /** What a host must provide; everything else in `HostData` is built on it. */
 export interface HostTransport {
@@ -13,9 +14,13 @@ export interface HostTransport {
   methodOf(slug: string, name: string): Promise<HttpMethod>;
   /** One core Omegastar call; `path` is relative to `/api/v1` and starts with `/`. */
   core<T>(method: HttpMethod, path: string, body?: unknown): Promise<T>;
+  /** `POST /api/v1/blobs` with the raw bytes (`content-type`, `x-filename`, `x-blob-kind` from `meta`); 201 and 200 both resolve the row. */
+  upload(bytes: Uint8Array, meta: UploadMeta): Promise<CoreBlob>;
+  /** `GET /api/v1/blobs/<id>/content?stream=true` as a `Blob` typed with the file's content type; `id` is a checked UUID. */
+  blob(id: string): Promise<Blob>;
 }
 
-export type HostData = Pick<HostV1, "apiRequest" | "apiCall" | "coreRequest" | "useCollection" | "useRecord" | "useEndpoint" | "useCoreQuery"> & {
+export type HostData = Pick<HostV1, "apiRequest" | "apiCall" | "coreRequest" | "coreUpload" | "coreBlob" | "useCollection" | "useRecord" | "useEndpoint" | "useCoreQuery"> & {
   /** Re-fetch every mounted hook of API `slug` (or of the core when omitted). Writes do this by themselves. */
   invalidate(slug?: string): void;
 };
@@ -160,6 +165,8 @@ export function createHostData(t: HostTransport): HostData {
     apiCall: <T>(slug: string, name: string, args?: Record<string, unknown>) =>
       callEndpoint<T>(t, slug, name, args).then(({ method, out }) => (method !== "GET" && versions.bump(slug), out), rethrow),
     coreRequest: <T>(method: HttpMethod, path: string, body?: unknown) => after(CORE, method, () => t.core<T>(method, path, body)),
+    coreUpload: (data, opts) => after(CORE, "POST", () => uploadInput(data, opts).then(({ bytes, meta }) => t.upload(bytes, meta))),
+    coreBlob: (id) => attempt(() => t.blob(checkBlobId(id))).catch(rethrow),
     useCollection: makeUseCollection(t, versions),
     useRecord<T>(slug: string, collection: string, id: string | null): RecordState<T> {
       const key = id === null ? null : `${slug}\u0000${collection}\u0000${id}`;

@@ -2,7 +2,7 @@
 // keyset cursor, exact-match filters, `q`), endpoint answers, core routes, a call log and injected failures.
 import { OmegastarRequestError } from "./errors";
 import type { HostTransport } from "./kit";
-import type { Actor, HttpMethod, OmegastarError } from "./types";
+import type { Actor, CoreBlob, HttpMethod, OmegastarError, UploadMeta } from "./types";
 
 /** An endpoint answer: a value, or a function of the call's arguments (GET: query strings; else the JSON body). */
 export type FakeAnswer = (args: Record<string, unknown>, ctx: { method: HttpMethod; slug: string; name: string }) => unknown;
@@ -190,11 +190,46 @@ interface Failure {
   error: OmegastarError;
 }
 
+const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+
+/** Content-addressed like `blob.blobs`: the same bytes are the same row (200), a first upload is new (201). */
+class FakeBlobs {
+  rows = new Map<string, { row: CoreBlob; bytes: Uint8Array }>();
+  constructor(private actor: () => Actor | null) {}
+
+  async put(bytes: Uint8Array, meta: UploadMeta): Promise<CoreBlob> {
+    const sha256 = hex(await crypto.subtle.digest("SHA-256", bytes.slice()));
+    const hit = [...this.rows.values()].find((b) => b.row.sha256 === sha256);
+    if (hit) return (hit.row = { ...hit.row, filename: hit.row.filename ?? meta.filename ?? null });
+    const row: CoreBlob = {
+      id: fakeId(),
+      sha256,
+      size_bytes: bytes.byteLength,
+      content_type: meta.contentType,
+      filename: meta.filename ?? null,
+      kind: meta.kind,
+      bucket: meta.kind === "record" ? "fake-records" : "fake-blobs",
+      key: `${meta.kind}s/${sha256}`,
+      person_id: this.actor()?.personId ?? null,
+      agent_id: null,
+      created_at: new Date().toISOString(),
+    };
+    this.rows.set(row.id, { row, bytes: bytes.slice() });
+    return row;
+  }
+
+  get(id: string): Blob {
+    const hit = this.rows.get(id) ?? fail(404, "not_found", `blob ${id} not found`, "Check the id, then try again.");
+    return new Blob([hit.bytes.slice()], { type: hit.row.content_type });
+  }
+}
+
 /** The fake Omegastar behind a fake host: a `HostTransport` plus what tests inspect. */
 export class FakeServer implements HostTransport {
   calls: FakeCall[] = [];
   private apis = new Map<string, FakeApi>();
   private failures: Failure[] = [];
+  private files: FakeBlobs;
 
   constructor(
     apis: Record<string, Record<string, unknown>>,
@@ -203,6 +238,22 @@ export class FakeServer implements HostTransport {
     actor: () => Actor | null,
   ) {
     for (const [slug, seed] of Object.entries(apis)) this.apis.set(slug, new FakeApi(slug, seed, actor));
+    this.files = new FakeBlobs(actor);
+  }
+
+  /** Every stored file's row, oldest first. */
+  blobs(): CoreBlob[] {
+    return [...this.files.rows.values()].map((b) => b.row);
+  }
+
+  async upload(bytes: Uint8Array, meta: UploadMeta): Promise<CoreBlob> {
+    this.record("POST", "/api/v1/blobs", { ...meta, size_bytes: bytes.byteLength });
+    return this.files.put(bytes, meta);
+  }
+
+  async blob(id: string): Promise<Blob> {
+    this.record("GET", `/api/v1/blobs/${id}/content?stream=true`, undefined);
+    return this.files.get(id);
   }
 
   failNext(error: OmegastarError, match?: string) {

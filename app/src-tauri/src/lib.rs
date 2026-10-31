@@ -523,6 +523,8 @@ pub fn run() {
             commands::driver_stop,
             commands::driver_resume,
             connections::omegastar_request,
+            connections::omegastar_blob_upload,
+            connections::omegastar_blob_content,
             connections::site_ems_request,
             connections::connections_reset,
             canvas_ws::canvas_ws_open,

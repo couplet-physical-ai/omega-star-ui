@@ -193,6 +193,48 @@ export interface PluginStorage {
 
 export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
+/** A stored file, as `POST /api/v1/blobs` answers: content-addressed (the same bytes are the same blob). */
+export interface CoreBlob {
+  id: string;
+  /** Lowercase hex SHA-256 of the bytes. */
+  sha256: string;
+  size_bytes: number;
+  content_type: string;
+  filename: string | null;
+  kind: "blob" | "record";
+  bucket: string;
+  key: string;
+  person_id: string | null;
+  agent_id: string | null;
+  created_at: string;
+}
+
+/** What `coreUpload` stores: a `File`/`Blob`, or raw bytes. */
+export type UploadData = Blob | ArrayBuffer | Uint8Array;
+
+export interface UploadOptions {
+  /** Default: the `File`'s name. Sent as ASCII (accents dropped, other characters become `_`), at most 255 characters. */
+  filename?: string;
+  /** Default: the `Blob`'s type, else `application/octet-stream`. */
+  contentType?: string;
+  /** `record` stores the bytes in the Object-Lock (write-once) bucket. Default `blob`. */
+  kind?: "blob" | "record";
+}
+
+/** What the host's transport uploads: tight bytes plus header-safe metadata (built by the SDK). */
+export interface UploadMeta {
+  filename?: string;
+  contentType: string;
+  kind: "blob" | "record";
+}
+
+/** `useBlobUrl`: an object URL for a stored file (revoked when the id changes or the component unmounts). */
+export interface BlobUrlState {
+  url: string | null;
+  loading: boolean;
+  error: OmegastarError | null;
+}
+
 export interface ToastOptions {
   tone?: "neutral" | "good" | "bad";
   action?: { label: string; run(): void };

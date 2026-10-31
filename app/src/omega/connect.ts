@@ -198,7 +198,7 @@ const codeFor = (status: number) => CODES[status] ?? (status >= 500 ? "server_er
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
 /** Omegastar's {error: {code, message, hint}} (or a bare {code, message, hint}) from a failed answer. */
-function failure(status: number, body: unknown, ms: number): ConnectError {
+export function failure(status: number, body: unknown, ms: number): ConnectError {
   const o = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const e = (o.error && typeof o.error === "object" ? o.error : o) as Record<string, unknown>;
   const message = str(e.message) ?? str(o.error) ?? (typeof body === "string" ? str(body.slice(0, 300)) : undefined);

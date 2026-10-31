@@ -1,12 +1,14 @@
 // The SDK's functions: thin wrappers over the host (./host.ts), which owns transport, caches and identity.
-import { useCallback, useMemo, useRef, useState } from "react";
-import { toOmegastarError, toRequestError } from "./errors";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { OmegastarRequestError, toOmegastarError, toRequestError } from "./errors";
 import { getHost } from "./host";
 import { queryString } from "./kit";
 import type {
   Actor,
   ApiClient,
+  BlobUrlState,
   CollectionState,
+  CoreBlob,
   DataState,
   HttpMethod,
   MutationState,
@@ -16,6 +18,8 @@ import type {
   RecordState,
   ToastOptions,
   UntypedApi,
+  UploadData,
+  UploadOptions,
 } from "./types";
 
 const seg = encodeURIComponent;
@@ -102,6 +106,55 @@ export function useCoreQuery<T>(path: string, query?: Record<string, string | nu
 /** One core Omegastar call (`path` relative to `/api/v1`); every route's own checks apply. */
 export function coreRequest<T>(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   return getHost().coreRequest<T>(method, path, body);
+}
+
+/** The host's file calls; an Omega Star older than 0.6 has none and says so. */
+function fileHost() {
+  const host = getHost();
+  if (typeof host.coreUpload === "function" && typeof host.coreBlob === "function") return host;
+  throw new OmegastarRequestError({ status: 0, code: "unsupported", message: "This Omega Star can't store files for plugins", hint: "Update Omega Star (0.6.0 or later)." });
+}
+
+/**
+ * Stores a file as the signed-in person and resolves with its blob row (the same bytes give the same `id`).
+ * At most 64 MiB: a larger file is refused (`too_large`, status 0) before anything is sent.
+ */
+export function coreUpload(data: UploadData, opts?: UploadOptions): Promise<CoreBlob> {
+  return Promise.resolve().then(() => fileHost().coreUpload(data, opts));
+}
+
+/** A stored file's bytes, typed with its content type (`new File([blob], name)` or `URL.createObjectURL`). */
+export function coreBlob(id: string): Promise<Blob> {
+  return Promise.resolve().then(() => fileHost().coreBlob(id));
+}
+
+interface BlobUrlInner {
+  id: string | null;
+  url: string | null;
+  error: OmegastarError | null;
+}
+
+/** An object URL for stored file `id` (for `<img src>` or a download link); `null` loads nothing. Revoked on change or unmount. */
+export function useBlobUrl(id: string | null): BlobUrlState {
+  const [s, setS] = useState<BlobUrlInner>({ id: null, url: null, error: null });
+  useEffect(() => {
+    // The previous URL was revoked by the last cleanup, so nothing may show it again (even for the same id).
+    setS((p) => (p.id === null ? p : { id: null, url: null, error: null }));
+    if (id === null) return;
+    let live = true;
+    let url: string | null = null;
+    coreBlob(id).then(
+      (b) => live && setS({ id, url: (url = URL.createObjectURL(b)), error: null }),
+      (e) => live && setS({ id, url: null, error: toOmegastarError(e) }),
+    );
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id]);
+  if (id === null) return { url: null, loading: false, error: null };
+  if (s.id !== id) return { url: null, loading: true, error: null };
+  return { url: s.url, loading: false, error: s.error };
 }
 
 /** Opens pages, records and this plugin's own pages in Omega Star's tabs. */
