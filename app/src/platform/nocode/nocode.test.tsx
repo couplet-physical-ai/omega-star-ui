@@ -375,7 +375,8 @@ describe("no-code components", () => {
     const table = await screen.findByRole("table", { name: "Purchase request" });
     const bodyRows = () => within(table).getAllByRole("row").slice(1);
     expect(bodyRows()).toHaveLength(2);
-    expect(calls.queries.at(-1)).toEqual({ limit: 2 });
+    // The fake records the query in a passive effect, which can land after the rows on a loaded runner.
+    await waitFor(() => expect(calls.queries.at(-1)).toEqual({ limit: 2 }));
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     expect(bodyRows()).toHaveLength(4);
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
