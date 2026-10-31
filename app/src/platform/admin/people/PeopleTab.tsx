@@ -39,36 +39,46 @@ function withRole(dir: Directory | null, email: string, role: Role, on: boolean)
 
 function SyncLine({ directory }: { directory: Loaded<Directory> }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const b = directory.value?.bingo;
   const sync = async () => {
     setBusy(true);
     setError(null);
+    setNote(null);
     try {
       const r = await api.syncDirectory();
       setNote(r.changed ? `${r.changed} of ${r.fetched} people changed` : `All ${r.fetched} people already up to date`);
       directory.set((d) => (d ? { ...d, bingo: r.bingo } : d));
-      directory.reload();
     } catch (e) {
-      setError(e);
+      setError(syncFailure(e));
     }
+    directory.reload();
     setBusy(false);
   };
+  const failed = !!b?.error;
   return (
     <div className="adm-sync">
       <p className="adm-sync-line" role="status">
-        {b?.last_run_at ? <>Synced from Bingo <When ts={b.last_run_at} /></> : "Not synced from Bingo since the server started"}
+        {b?.last_run_at ? <>{failed ? "Bingo sync failed" : "Synced from Bingo"} <When ts={b.last_run_at} /></> : "Not synced from Bingo since the server started"}
         {note && <span className="adm-sync-note"> · {note}</span>}
       </p>
       <button type="button" className="btn" onClick={sync} disabled={busy} aria-busy={busy || undefined}>
         <RefreshCw aria-hidden className={busy ? "adm-spin" : undefined} />
         {busy ? "Syncing…" : "Sync from Bingo now"}
       </button>
-      {error !== null && <Problem error={error} writing what="the Bingo sync" />}
-      {b?.error && !error && <Callout tone="bad" title="The last Bingo sync failed">{b.error}</Callout>}
+      {(error || failed) && <Callout tone="bad" title="The Bingo sync failed">{error ?? b?.error}</Callout>}
     </div>
   );
+}
+
+/** The server's own words for a failed sync: its hint says whether Bingo is down or not configured. */
+function syncFailure(e: unknown): string {
+  const x = e as { message?: unknown; hint?: unknown } | null;
+  const raw = typeof x?.message === "string" && x.message.trim() ? x.message.trim() : "Bingo did not answer";
+  const msg = `${raw[0].toUpperCase()}${raw.slice(1).replace(/[.\s]+$/, "")}.`;
+  const hint = typeof x?.hint === "string" && x.hint.trim() ? ` ${x.hint.trim().replace(/[.\s]*$/, ".")}` : "";
+  return `${msg}${hint} Nothing was changed.`;
 }
 
 function GrantBox({ p, role, onChange, busy }: { p: DirectoryPerson; role: Role; onChange(on: boolean): void; busy: boolean }) {
@@ -85,7 +95,7 @@ function PersonRow({ p, onGrant, busy }: { p: DirectoryPerson; onGrant(role: Rol
   const role = roleWord(p);
   return (
     <tr data-inactive={!p.active || undefined}>
-      <td><Person name={p.name} title={p.title} compact={false} /></td>
+      <td><Person name={p.name || p.email} title={p.title} compact={false} /></td>
       <td className="adm-mono">{p.email}</td>
       <td>{p.department ?? <span className="muted">—</span>}</td>
       <td>{p.team ?? <span className="muted">—</span>}</td>
@@ -112,10 +122,11 @@ export function PeopleTab({ data }: { data: AdminData }) {
   const onGrant = async (p: DirectoryPerson, r: Role, on: boolean) => {
     setBusy(p.email);
     setError(null);
+    dir.set((d) => withRole(d, p.email, r, on));
     try {
       await (on ? api.grant(p.email, r) : api.revoke(p.email, r));
-      dir.set((d) => withRole(d, p.email, r, on));
     } catch (e) {
+      dir.set((d) => withRole(d, p.email, r, !on));
       setError(e);
     }
     setBusy(null);

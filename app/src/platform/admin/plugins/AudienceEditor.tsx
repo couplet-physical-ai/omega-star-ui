@@ -11,7 +11,7 @@ const toggled = (list: readonly string[], v: string, on: boolean) => (on ? [...n
 
 export function audienceText(a: Audience | undefined, dir: Directory | null): string {
   if (!a || a.everyone) return "Everyone";
-  const names = a.people.map((e) => dir?.people.find((p) => p.email.toLowerCase() === e.toLowerCase())?.name ?? e);
+  const names = a.people.map((e) => dir?.people.find((p) => p.email.toLowerCase() === e.toLowerCase())?.name || e);
   const parts = [...a.departments, ...names];
   if (parts.length === 0) return "Nobody yet";
   return parts.length <= 3 ? parts.join(", ") : `${parts.slice(0, 2).join(", ")} and ${parts.length - 2} more`;
@@ -24,7 +24,7 @@ function PeoplePicker({ value, onChange, dir }: { value: string[]; onChange(v: s
     if (!t) return [];
     return (dir?.people ?? []).filter((p) => p.active && !value.includes(p.email) && (p.name.toLowerCase().includes(t) || p.email.includes(t))).slice(0, 6);
   }, [q, dir, value]);
-  const nameOf = (e: string) => dir?.people.find((p) => p.email === e)?.name ?? e;
+  const nameOf = (e: string) => dir?.people.find((p) => p.email.toLowerCase() === e.toLowerCase())?.name || e;
   return (
     <div className="adm-people-pick">
       <div className="adm-chips" aria-label="People">
@@ -44,7 +44,7 @@ function PeoplePicker({ value, onChange, dir }: { value: string[]; onChange(v: s
           {found.map((p) => (
             <li key={p.email}>
               <button type="button" onClick={() => (onChange([...value, p.email]), setQ(""))}>
-                {p.name} <span className="muted">{p.department ?? p.email}</span>
+                {p.name || p.email} <span className="muted">{p.department ?? p.email}</span>
               </button>
             </li>
           ))}

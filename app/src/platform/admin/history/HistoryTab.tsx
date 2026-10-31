@@ -33,6 +33,27 @@ export function madeRevision(list: readonly OverlayRevision[], at: string): numb
   return made.length ? Math.max(...made) : null;
 }
 
+/** What each audited action did, in front of the server's one-line summary (grants and plugins say nothing else). */
+const VERB: Record<string, string> = {
+  "platform.grant.add": "Granted",
+  "platform.grant.remove": "Revoked",
+  "platform.plugin.create": "Added plugin",
+  "platform.plugin.publish": "Published",
+  "platform.plugin.update": "Edited plugin",
+  "platform.plugin.flight": "Changed the rollout of",
+  "platform.plugin.yank": "Withdrew",
+  "platform.layout.ops": "Changed",
+  "platform.layout.update": "Changed",
+  "platform.layout.deleted": "Deleted",
+  "platform.api.create": "Created API",
+  "platform.api.update": "Saved API",
+  "platform.api.revert": "Reverted API",
+  "platform.api.archive": "Archived API",
+  "platform.api.secret": "Rotated a secret of",
+  "platform.settings.update": "Changed",
+};
+const said = (it: HistoryItem) => (VERB[it.action] ? `${VERB[it.action]} ${it.summary}` : it.summary);
+
 const rules = (n: number) => `${n} ${n === 1 ? "rule" : "rules"}`;
 
 function Revisions({ entry, at, people, onDone }: { entry: AdminAudience; at: string; people: AdminData["directory"]["value"]; onDone(): void }) {
@@ -41,7 +62,10 @@ function Revisions({ entry, at, people, onDone }: { entry: AdminAudience; at: st
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const who = (id: string | null) => people?.people.find((p) => p.id === id)?.name ?? "Someone";
+  const who = (id: string | null) => {
+    const p = people?.people.find((x) => x.id === id);
+    return p ? p.name || p.email : "Someone";
+  };
   const made = list.value ? madeRevision(list.value, at) : null;
   const older = (list.value ?? []).filter((r) => r.revision !== entry.overlay.revision);
   const pick = older.find((r) => r.revision === (picked ?? (made === null ? null : made - 1))) ?? null;
@@ -92,8 +116,8 @@ function Item({ it, entry, data, onChanged }: { it: HistoryItem; entry: AdminAud
     <li className="adm-hist-item">
       <div className="adm-hist-line">
         <When ts={it.at} className="adm-hist-when" />
-        <span className="adm-hist-who">{it.actor?.name ?? "Omega Star"}</span>
-        <span className="adm-hist-what" title={it.action}>{it.summary}</span>
+        <span className="adm-hist-who">{it.actor ? it.actor.name || it.actor.email : "Omega Star"}</span>
+        <span className="adm-hist-what" title={it.action}>{said(it)}</span>
         {entry && (
           <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <RotateCcw aria-hidden />
