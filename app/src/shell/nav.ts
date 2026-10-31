@@ -7,7 +7,7 @@
 
 import { currentCatalog, type Catalog, type Op, type OpArgs, type Session, type Space, type Tab } from "../omega";
 import { landingKind, navHome, navTabIds, recordKey } from "../omega/ops";
-import { currentLayout, navShown } from "../platform/layout/hooks";
+import { currentLayout, listedWhenHidden, navShown } from "../platform/layout/hooks";
 import type { Layout, NavNode } from "../platform/layout/types";
 
 export interface NavItem {
@@ -44,14 +44,17 @@ function item(layout: Layout, catalog: Catalog, n: NavNode): NavItem | null {
   return navShown(layout, n) ? row : { ...row, hidden: true };
 }
 
-/** A list's rows: one per page kind (the first), hidden ones only with `all`. */
+/** A row an admin's overlay hid for good: Customize of my own layout leaves it out (CONTRACT §2). */
+const lockedRow = (layout: Layout, n: NavNode) => !listedWhenHidden(n) || !listedWhenHidden(layout.pages[n.page] ?? {});
+
+/** A list's rows: one per page kind (the first), hidden ones only with `all` (never locked ones). */
 function items(nodes: readonly NavNode[], all: boolean): NavItem[] {
   const { layout, catalog } = fresh();
   const seen = new Set<string>();
   const out: NavItem[] = [];
   for (const n of nodes) {
     const row = seen.has(n.page) ? null : item(layout, catalog, n);
-    if (!row || (row.hidden && !all)) continue;
+    if (!row || (row.hidden && (!all || lockedRow(layout, n)))) continue;
     seen.add(n.page);
     out.push(row);
   }
@@ -85,10 +88,13 @@ export function globalNav(all = false): NavItem[] {
 /** Whether the layout hides space `id` (its tabs stay; the sidebar and space cycling skip it). */
 export const isSpaceHidden = (id: string): boolean => !!fresh().layout.spaces.find((s) => s.id === id)?.hidden;
 
-/** The spaces ⌃⌥1…9 / ⌃⌥←→ cycle through and the sidebar lists: not hidden ones (`all`: every one). */
+/** A space an admin's overlay hid for good: Customize of my own layout leaves it out (CONTRACT §2). */
+const isSpaceLocked = (id: string): boolean => !listedWhenHidden(fresh().layout.spaces.find((s) => s.id === id) ?? {});
+
+/** The spaces ⌃⌥1…9 / ⌃⌥←→ cycle through and the sidebar lists: not hidden ones (`all`: every one but locked ones). */
 // A layout that hides every space is ignored rather than leaving nothing to show.
 export function visibleSpaces(session: Session, all = false): Space[] {
-  const shown = all ? session.spaces : session.spaces.filter((s) => !isSpaceHidden(s.id));
+  const shown = session.spaces.filter((s) => (all ? !isSpaceLocked(s.id) : !isSpaceHidden(s.id)));
   return shown.length ? shown : session.spaces;
 }
 

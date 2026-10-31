@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react
 import { Eye, EyeOff, Pencil, Plus } from "lucide-react";
 import { Dialog } from "@exowatt/omegastar-ui";
 import { currentCatalog } from "../../omega";
-import { currentLayout, useLayout } from "../layout/hooks";
+import { currentLayout, listedWhenHidden, useLayout } from "../layout/hooks";
 import type { Layout, NavNode, PageSource, SpaceNode } from "../layout/types";
 import { useMounted, shownSiblingIds } from "./mounted";
 import { addNavOp, dropOp, moveOp, renameOp, visibilityOp, type Dir } from "./ops";
@@ -131,7 +131,9 @@ function RowEditor({ parent, node, address, kind, name, pinned, children }: RowP
       <span className="cz-side-tools">
         {!pinned && <span className="cz-sr">{`${ids.indexOf(node.id) + 1} of ${ids.length}. Alt+↑ / Alt+↓ moves it.`}</span>}
         <IconBtn icon={Pencil} act="rename" label={`Rename the ${name} ${what}`} onClick={() => setRenaming(true)} />
-        <IconBtn icon={hidden ? Eye : EyeOff} act="hide" label={hidden ? `Show the ${name} ${what}` : `Hide the ${name} ${what}`} onClick={toggle} />
+        {(!hidden || listedWhenHidden(node)) && (
+          <IconBtn icon={hidden ? Eye : EyeOff} act="hide" label={hidden ? `Show the ${name} ${what}` : `Hide the ${name} ${what}`} onClick={toggle} />
+        )}
       </span>
     </div>
   );

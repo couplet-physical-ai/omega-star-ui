@@ -12,6 +12,8 @@ export interface LayoutNode {
   /** A component ref: `builtin:<id>`, `os.<name>` or `plugin:<plugin-id>/<expose>`. */
   component?: string;
   hidden?: boolean;
+  /** Hidden by a locked (admin) overlay: the person can't show it again (CONTRACT §2). */
+  locked?: boolean;
   props?: Record<string, unknown>;
   /** Props the host page evaluates before showing it, e.g. `{ entity: "part" }` on `os.entity`. */
   when?: Record<string, unknown>;
@@ -25,6 +27,7 @@ export interface NavNode {
   label?: string;
   icon?: string;
   hidden: boolean;
+  locked?: boolean;
   params?: Record<string, string>;
 }
 
@@ -42,6 +45,7 @@ export interface SpaceNode {
   /** The plugin id, on plugin spaces. */
   plugin?: string;
   hidden: boolean;
+  locked?: boolean;
   nav: NavNode[];
 }
 
@@ -60,6 +64,7 @@ export interface PageNode {
   layout?: "fixed";
   sections: LayoutNode[];
   hidden?: boolean;
+  locked?: boolean;
   props?: Record<string, unknown>;
 }
 
@@ -131,6 +136,8 @@ export interface OverlayInput {
   slug: string;
   scope: OverlayScope;
   revision: number;
+  /** An admin's overlay whose hides the person's own overlay can't undo (CONTRACT §2). */
+  locked?: boolean;
   ops: LayoutOp[];
 }
 

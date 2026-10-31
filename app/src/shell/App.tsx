@@ -26,7 +26,6 @@ import { setAppearance, useAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
-import { isWebDeploy } from "../omega/platform";
 import { addLinkOrigin, drainLinks, openDeepLink, openWhenReady, type LinkShell } from "./deepLink";
 import { showLinkToast } from "./share/toast";
 import { refreshLayout } from "../platform/layout/store";
@@ -367,7 +366,7 @@ export function App() {
         </div>
       </div>
 
-      {!narrow && session.sidebarHidden && !isWebDeploy && <UpdateCorner color={sp.color} />}
+      {!narrow && session.sidebarHidden && <UpdateCorner color={sp.color} />}
       {palette && (
         <Palette
           mode={palette}

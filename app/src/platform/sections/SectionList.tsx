@@ -3,7 +3,7 @@
 // plugin:*) through the component registry, so overlays and plugins can add sections to built-in pages.
 import { Component, Fragment, Suspense, useMemo, type ReactNode } from "react";
 import { AddSectionSlot, SectionChrome, useCustomizing } from "../customize";
-import { childrenAt, useLayout } from "../layout/hooks";
+import { childrenAt, listedWhenHidden, useLayout } from "../layout/hooks";
 import type { Layout, LayoutNode } from "../layout/types";
 import { lazyComponent, useComponent } from "../registry";
 
@@ -37,9 +37,9 @@ export function whenMatches(when: LayoutNode["when"], ctx: SectionCtx = {}): boo
   return Object.entries(when).every(([k, v]) => (Array.isArray(v) ? v.includes(ctx[k]) : ctx[k] === v));
 }
 
-/** The children SectionList shows: layout order, `when` met, hidden ones only while customizing. */
+/** The children SectionList shows: layout order, `when` met, hidden ones only while customizing (not locked ones). */
 export function shownSections(layout: Layout, address: string, ctx: SectionCtx | undefined, customizing: boolean): LayoutNode[] {
-  return (childrenAt(layout, address) ?? []).filter((n) => (customizing || !n.hidden) && whenMatches(n.when, ctx));
+  return (childrenAt(layout, address) ?? []).filter((n) => (!n.hidden || (customizing && listedWhenHidden(n))) && whenMatches(n.when, ctx));
 }
 
 /** The visible children at `address` for this ctx, as SectionList would show them. */
