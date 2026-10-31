@@ -65,7 +65,7 @@ describe("layout fixtures (shared with tests/platform_layout.rs)", () => {
       for (const [name, ops] of Object.entries(f.expected?.compacted ?? {})) {
         expect(canonicalJson(small[name]), `${f.name}: compacted ${name}`).toBe(canonicalJson(ops));
       }
-      const again = run(f, f.overlays.map((o) => ({ overlay: o.overlay, ops: small[o.overlay] })));
+      const again = run(f, f.overlays.map((o) => ({ ...o, ops: small[o.overlay] })));
       expect(canonicalJson(again.layout), `${f.name}: compaction changed the layout`).toBe(canonicalJson(got.layout));
     });
   }

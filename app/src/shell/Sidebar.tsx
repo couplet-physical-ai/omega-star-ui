@@ -24,7 +24,8 @@ import { PlatformSidebarSlot } from "../platform/SidebarSlot";
 import { useCustomizing } from "../platform/customize";
 import { AddPage, NavEdit, SpaceEdit } from "../platform/customize/sidebar";
 import { useLayout } from "../platform/layout/hooks";
-import { asset, isWebDeploy } from "../omega/platform";
+import { AdminRow, useAdminShown } from "../platform/admin";
+import { asset } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { ConnectionPill } from "./account/ConnectionPill";
 import { globalNav, isSpaceHidden, navTabs, openNav, originKind, recentRecords, spaceNavItems, visibleSpaces, type NavItem } from "./nav";
@@ -226,7 +227,9 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
     });
 
   const own = hasOwnWindowControls();
-  const lit = (kind: string) => here.kind === kind;
+  // While Admin is in front, no page row is lit.
+  const admin = useAdminShown();
+  const lit = (kind: string) => !admin && here.kind === kind;
 
   return (
     <nav
@@ -295,7 +298,7 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
                       <div className="recent" role="group" aria-label="Recent" onKeyDown={recentKeys}>
                         <div className="side-label">Recent</div>
                         {recent.map((t) => (
-                          <RecentRow key={t.id} tab={t} on={here.record === t.id} space={s.name} actions={actions} onMenu={onRowMenu} />
+                          <RecentRow key={t.id} tab={t} on={!admin && here.record === t.id} space={s.name} actions={actions} onMenu={onRowMenu} />
                         ))}
                       </div>
                     )}
@@ -307,7 +310,7 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
         </div>
       </div>
 
-      {!isWebDeploy && <UpdatePillSlot color={sp.color} />}
+      <UpdatePillSlot color={sp.color} />
       <PlatformSidebarSlot />
 
       <div className="side-foot">
@@ -323,6 +326,7 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
         )}
         {/* Only when the data isn't live: "Offline · updated 3 min ago" (click tries again). */}
         <ConnectionPill />
+        <AdminRow />
         {/* At the very bottom: who is signed in (with the sync dot), and Settings on the far right. */}
         <AccountRow onSettings={() => actions.settings()} />
       </div>

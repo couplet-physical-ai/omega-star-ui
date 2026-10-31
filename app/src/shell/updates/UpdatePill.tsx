@@ -7,11 +7,14 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, LayoutTemplate, RefreshCw, RotateCcw } from "lucide-react";
+import { applyStagedLayout } from "../../platform/layout/store";
 import type { SpaceColor } from "../../omega";
 import { Menu, Scrim, type MenuEntry } from "../Menus";
 import { SWATCH } from "../spaceColors";
 import { useAppearance } from "../appearance";
+import { usePrompt, workspaceLine, type Prompt } from "./prompt";
+import { reloadForRelease } from "./release";
 import { cueHelp, cueTitle, failLine, firstAppearance, later, press, updateInk, useUpdates, type UpdateCue } from "./state";
 import "./updates.css";
 
@@ -225,31 +228,86 @@ export function WhatsNew({ version, notes, onClose }: { version: string; notes: 
   );
 }
 
+/** A web reload or a workspace update: what it says, its button, and what the button does. */
+type Notice = Exclude<Prompt, { kind: "app" }>;
+
+function noticeWords(p: Notice): { title: string; line: string; action: string; run(): void } {
+  if (p.kind === "web") return { title: "A new version of Omega Star is ready", line: "Reload to use it; your tabs stay open.", action: "Reload", run: reloadForRelease };
+  return { title: "Exowatt updated your workspace", line: workspaceLine(p.change), action: "Update", run: applyStagedLayout };
+}
+
+function useInk(color: SpaceColor): CSSProperties {
+  useAppearance();
+  const dark = typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
+  const ink = updateInk(SWATCH[color] ?? SWATCH.orange, dark);
+  return { ["--upd-fill" as string]: ink.fill, ["--upd-ink" as string]: ink.label } as CSSProperties;
+}
+
+/** The sidebar's notice: one quiet card with the sentence, what changed, and the one button. */
+export function NoticeCard({ prompt, color }: { prompt: Notice; color: SpaceColor }) {
+  const w = noticeWords(prompt);
+  const Mark = prompt.kind === "web" ? RefreshCw : LayoutTemplate;
+  return (
+    <div className={`upd-card is-${prompt.kind}`} role="status" aria-live="polite" style={useInk(color)}>
+      <Mark size={15} aria-hidden className="upd-card-mark" />
+      <span className="upd-card-title">{w.title}</span>
+      <span className="upd-card-line">{w.line}</span>
+      <button type="button" className="upd-card-go" onClick={w.run} aria-label={`${w.action}: ${w.title}`}>
+        {w.action}
+      </button>
+    </div>
+  );
+}
+
+/** The toolbar capsule and the corner badge for a notice: the update pill's shape, the notice's one word. */
+function NoticePill({ prompt, color, variant }: { prompt: Notice; color: SpaceColor; variant: Exclude<Variant, "wide"> }) {
+  const w = noticeWords(prompt);
+  const Mark = prompt.kind === "web" ? RefreshCw : LayoutTemplate;
+  return (
+    <button type="button" className={`upd-pill ${variant} is-${prompt.kind}`} style={useInk(color)} title={`${w.title}. ${w.line}`} aria-label={`${w.action}: ${w.title}`} onClick={w.run}>
+      <Mark size={15} aria-hidden className="upd-mark" />
+      <span className="upd-label">{w.action}</span>
+    </button>
+  );
+}
+
 /** The sidebar's wide pill, between the rows and the foot. Takes no room while there is nothing to say. */
 export function UpdatePillSlot({ color }: { color: SpaceColor }) {
-  const { cue, status } = useUpdates();
-  if (!cue) return null;
+  const prompt = usePrompt();
+  const { status } = useUpdates();
+  if (!prompt) return null;
   return (
     <div className="upd-slot">
-      <UpdatePillView cue={cue} color={color} variant="wide" current={status?.current ?? ""} notes={status?.notes ?? null} />
+      {prompt.kind === "app" ? (
+        <UpdatePillView cue={prompt.cue} color={color} variant="wide" current={status?.current ?? ""} notes={status?.notes ?? null} />
+      ) : (
+        <NoticeCard prompt={prompt} color={color} />
+      )}
     </div>
   );
 }
 
 /** The toolbar's capsule (tabs across the top). Nothing at all is drawn while there is no update. */
 export function UpdateToolbarPill({ color }: { color: SpaceColor }) {
-  const { cue, status } = useUpdates();
-  if (!cue) return null;
-  return <UpdatePillView cue={cue} color={color} variant="compact" current={status?.current ?? ""} notes={status?.notes ?? null} />;
+  const prompt = usePrompt();
+  const { status } = useUpdates();
+  if (!prompt) return null;
+  if (prompt.kind !== "app") return <NoticePill prompt={prompt} color={color} variant="compact" />;
+  return <UpdatePillView cue={prompt.cue} color={color} variant="compact" current={status?.current ?? ""} notes={status?.notes ?? null} />;
 }
 
 /** The hidden sidebar's badge in the window's bottom-left corner; spells out its label under the pointer. */
 export function UpdateCorner({ color }: { color: SpaceColor }) {
-  const { cue, status } = useUpdates();
-  if (!cue) return null;
+  const prompt = usePrompt();
+  const { status } = useUpdates();
+  if (!prompt) return null;
   return (
     <div className="upd-corner">
-      <UpdatePillView cue={cue} color={color} variant="corner" current={status?.current ?? ""} notes={status?.notes ?? null} />
+      {prompt.kind === "app" ? (
+        <UpdatePillView cue={prompt.cue} color={color} variant="corner" current={status?.current ?? ""} notes={status?.notes ?? null} />
+      ) : (
+        <NoticePill prompt={prompt} color={color} variant="corner" />
+      )}
     </div>
   );
 }

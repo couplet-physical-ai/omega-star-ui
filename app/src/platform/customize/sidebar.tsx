@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react
 import { Eye, EyeOff, Pencil, Plus } from "lucide-react";
 import { Dialog } from "@exowatt/omegastar-ui";
 import { currentCatalog } from "../../omega";
-import { currentLayout, useLayout } from "../layout/hooks";
+import { currentLayout, listedWhenHidden, useLayout } from "../layout/hooks";
 import type { Layout, NavNode, PageSource, SpaceNode } from "../layout/types";
 import { useMounted, shownSiblingIds } from "./mounted";
 import { addNavOp, dropOp, moveOp, renameOp, visibilityOp, type Dir } from "./ops";
@@ -131,7 +131,9 @@ function RowEditor({ parent, node, address, kind, name, pinned, children }: RowP
       <span className="cz-side-tools">
         {!pinned && <span className="cz-sr">{`${ids.indexOf(node.id) + 1} of ${ids.length}. Alt+↑ / Alt+↓ moves it.`}</span>}
         <IconBtn icon={Pencil} act="rename" label={`Rename the ${name} ${what}`} onClick={() => setRenaming(true)} />
-        <IconBtn icon={hidden ? Eye : EyeOff} act="hide" label={hidden ? `Show the ${name} ${what}` : `Hide the ${name} ${what}`} onClick={toggle} />
+        {(!hidden || listedWhenHidden(node)) && (
+          <IconBtn icon={hidden ? Eye : EyeOff} act="hide" label={hidden ? `Show the ${name} ${what}` : `Hide the ${name} ${what}`} onClick={toggle} />
+        )}
       </span>
     </div>
   );
@@ -149,12 +151,22 @@ export interface PageOption {
 /** Built-in kinds that need a record or an address to show anything (Record, P3 journey, Web page, App). */
 const NOT_NAV: ReadonlySet<string> = new Set(["web", "app"]);
 
+const lockedOff = (n: { hidden?: boolean; locked?: boolean }) => !!n.hidden && !listedWhenHidden(n);
+
+/** Pages whose every nav row, in any parent, an admin's lock hides for me (the row or its space): not to be re-added. */
+function lockedPages(layout: Layout): Set<string> {
+  const rows = [...layout.global.map((n) => ({ n, off: lockedOff(n) })), ...layout.spaces.flatMap((s) => s.nav.map((n) => ({ n, off: lockedOff(s) || lockedOff(n) })))];
+  const open = new Set(rows.filter((r) => !r.off).map((r) => r.n.page));
+  return new Set(rows.filter((r) => r.off && !open.has(r.n.page)).map((r) => r.n.page));
+}
+
 /** The pages "+ Add page" offers under `parent`: built-in kinds, cfg: pages and plugin pages it doesn't list yet. */
 export function addablePages(layout: Layout, parent: NavParent): PageOption[] {
   const listed = new Set(((childList(layout, parent) ?? []) as NavNode[]).map((n) => n.page));
   const keyed = new Set(currentCatalog().pages.filter((p) => p.key?.length).map((p) => p.kind));
+  const locked = lockedPages(layout);
   return Object.values(layout.pages)
-    .filter((p) => !listed.has(p.id) && !p.hidden && !(p.source === "builtin" && (NOT_NAV.has(p.id) || keyed.has(p.id))))
+    .filter((p) => !listed.has(p.id) && !locked.has(p.id) && !p.hidden && !(p.source === "builtin" && (NOT_NAV.has(p.id) || keyed.has(p.id))))
     .map((p) => ({ page: p.id, title: p.title || humanize(p.id), icon: p.icon ?? "layout-dashboard", source: p.source }));
 }
 

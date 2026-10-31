@@ -31,9 +31,21 @@ import type {
 const BASE = "/api/v1/platform";
 const enc = encodeURIComponent;
 
-async function call<T>(method: Method, path: string, body?: unknown): Promise<T> {
+/** Answers one platform call: `path` is the whole `/api/v1/platform/…` path; resolves with the body. */
+export type PlatformTransport = (method: Method, path: string, body?: unknown) => Promise<unknown>;
+let transport: PlatformTransport | null = null;
+
+/** The admin portal's dev harness answers platform calls from memory; null puts the server back. */
+export function setPlatformTransport(t: PlatformTransport | null): void {
+  transport = t;
+}
+
+/** One `/api/v1/platform/*` call (`path` after the prefix), through the transport in use. */
+export async function platformCall<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  if (transport) return (await transport(method, `${BASE}${path}`, body)) as T;
   return (await request("omegastar", method, `${BASE}${path}`, body)).body as T;
 }
+const call = platformCall;
 
 const get = <T>(path: string) => call<T>("GET", path);
 const qs = (q: Record<string, string | undefined>) => {
@@ -57,15 +69,27 @@ export const validateLayout = (ops: LayoutOp[]) => call<LayoutValidation>("POST"
 
 export const listOverlays = () => get<Overlay[]>("/overlays");
 export const getOverlay = (slug: string) => get<Overlay>(`/overlays/${enc(slug)}`);
-export const putOverlay = (slug: string, body: OverlayPut) => call<Overlay>("PUT", `/overlays/${enc(slug)}`, body);
+export const putOverlay = (slug: string, body: OverlayPut) => call<OverlayOpsResult>("PUT", `/overlays/${enc(slug)}`, body);
 export const appendOverlayOps = (slug: string, ops: LayoutOp[], note?: string) =>
   call<OverlayOpsResult>("POST", `/overlays/${enc(slug)}/ops`, { ops, note });
-export const revertOverlay = (slug: string, revision: number) => call<Overlay>("POST", `/overlays/${enc(slug)}/revert`, { revision });
+export const revertOverlay = (slug: string, revision: number) =>
+  call<OverlayOpsResult>("POST", `/overlays/${enc(slug)}/revert`, { revision });
 export const overlayRevisions = (slug: string) => get<OverlayRevision[]>(`/overlays/${enc(slug)}/revisions`);
 export const deleteOverlay = (slug: string) => call<void>("DELETE", `/overlays/${enc(slug)}`);
 
-export const putMyLayout = (ops: LayoutOp[], note?: string) => call<Overlay>("PUT", "/me/layout", { ops, note });
-export const appendMyLayoutOps = (ops: LayoutOp[], note?: string) => call<OverlayOpsResult>("POST", "/me/layout/ops", { ops, note });
+/** `/me/layout` writes answer with the caller's layout, not an overlay; this reads their person overlay out of it. */
+interface MyLayoutReply {
+  layout: Layout;
+  inputs: LayoutInputs;
+  revision: string;
+}
+const mine = (r: MyLayoutReply): OverlayOpsResult => {
+  const own = r.inputs.overlays.find((o) => o.scope === "person");
+  return { overlay: { ...own, slug: own?.slug ?? "" } as unknown as Overlay, revision: r.revision };
+};
+export const putMyLayout = (ops: LayoutOp[], note?: string) => call<MyLayoutReply>("PUT", "/me/layout", { ops, note }).then(mine);
+export const appendMyLayoutOps = (ops: LayoutOp[], note?: string) =>
+  call<MyLayoutReply>("POST", "/me/layout/ops", { ops, note }).then(mine);
 export const resetMyLayout = () => call<void>("DELETE", "/me/layout");
 
 // ---------- §4: config APIs, sources, settings, schemas ----------

@@ -89,6 +89,27 @@ const pluginHmrHook = (): Plugin => ({
   ],
 });
 
+// A web build's id (commit + build time, or OMEGA_RELEASE_ID), baked into the bundle and written to
+// dist-web/release.json: open tabs compare the two and offer Reload (src/shell/updates/release.ts).
+function releaseId(env: Record<string, string | undefined>): string {
+  if (env.OMEGA_RELEASE_ID) return env.OMEGA_RELEASE_ID;
+  let sha = "local";
+  try {
+    sha = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { encoding: "utf8", timeout: 5000 }).trim() || sha;
+  } catch {
+    /* not a checkout: the build time alone tells builds apart */
+  }
+  return `${sha}-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}`;
+}
+
+const webRelease = (id: string): Plugin => ({
+  name: "omega-web-release",
+  apply: "build",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "release.json", source: `${JSON.stringify({ id })}\n` });
+  },
+});
+
 // Tauri serves the built files; `npm run dev` is what `tauri dev` points at. `--mode web` is the
 // production web app the Omegastar server serves at /app/ (omega/platform.ts › isWebDeploy).
 export default defineConfig(({ mode, command }) => {
@@ -100,10 +121,12 @@ export default defineConfig(({ mode, command }) => {
   const host = tailnet ? tailnetHost(env) : undefined;
   // The page's own URL is omegadev://localhost/ (no port), so the client is told the port too.
   const port = Number(env.OMEGA_DEV_PORT || 5288);
+  const release = web && command === "build" ? releaseId(env) : null;
   return {
     base: web ? "/app/" : "/",
+    define: release ? { __OMEGA_RELEASE__: JSON.stringify(release) } : {},
     // devProxy is inert unless OMEGA_DEV_PROXY=1 (dev server only; see devProxy.ts and the README).
-    plugins: [pluginHmrHook(), react(), ...pluginHost(), omegastarDevProxy(url, key), devProxy()],
+    plugins: [pluginHmrHook(), react(), ...pluginHost(), omegastarDevProxy(url, key), devProxy(), ...(release ? [webRelease(release)] : [])],
     clearScreen: false,
     // dedupe: the packages' sources sit outside this root, and must still get this app's React.
     resolve: { alias: PACKAGE_ALIASES, dedupe: ["react", "react-dom"] },

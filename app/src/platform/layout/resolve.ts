@@ -17,6 +17,8 @@ type Level = "nav" | "space" | "page" | "section";
 interface Item {
   hidden: boolean;
   added: boolean;
+  /** A locked overlay set `hidden` last (Rust: `Node::locked`, stepped by omegastar-core's `layout::lock`). */
+  locked: boolean;
   n: Json;
   kids: Item[];
 }
@@ -54,11 +56,12 @@ function item(node: Json, level: Level, added: boolean): Item {
   const list = LISTS[level];
   const kid = KID[level];
   const source = list && kid && Array.isArray(node[list]) ? (node[list] as Json[]) : [];
-  return { hidden: node.hidden === true, added, n: body(node, level), kids: kid ? source.map((c) => item(c, kid, added)) : [] };
+  return { hidden: node.hidden === true, added, locked: false, n: body(node, level), kids: kid ? source.map((c) => item(c, kid, added)) : [] };
 }
 
 function nodeOut(x: Item, level: Level): Json {
   const out: Json = { ...x.n, hidden: x.hidden };
+  if (x.hidden && x.locked) out.locked = true;
   const list = LISTS[level];
   const kid = KID[level];
   if (list && kid) out[list] = x.kids.map((c) => nodeOut(c, kid));
@@ -170,12 +173,44 @@ function put(v: Item[], x: Item, p: Placement): boolean {
 
 const placement = (op: Placement): Placement => ({ before: op.before ?? undefined, after: op.after ?? undefined, index: op.index ?? undefined });
 
+// ---- locks (omegastar-core platform/layout/lock.rs, verified) ------------------------------------------------
+/** Where an op comes from: the person's own overlay or not, and whether its overlay is locked. */
+interface Layer {
+  person: boolean;
+  locked: boolean;
+}
+
+type Vis = { hidden: boolean; locked: boolean };
+
+/** `hide`/`show` from `l`; `under` = an ancestor is locked-hidden. null = skipped (`locked`). */
+function step(v: Vis, l: Layer, hidden: boolean, under: boolean): Vis | null {
+  if (!l.person) return { hidden, locked: l.locked && hidden };
+  if (!hidden && ((v.hidden && v.locked) || under)) return null;
+  return { hidden, locked: v.locked && hidden };
+}
+
+/** Is a node above the target locked-hidden (only the person's own overlay asks)? */
+function underLock(t: Tree, l: Layer, target: string): boolean {
+  const a = l.person ? parseAddress(target) : null;
+  if (!a) return false;
+  for (let k = a.path.length - 1; k > 0; k--) {
+    const s = find(t, { root: a.root, path: a.path.slice(0, k) });
+    const x = typeof s === "string" ? undefined : itemAt(t, s);
+    if (x && x.hidden && x.locked) return true;
+  }
+  return false;
+}
+
 // ---- ops -----------------------------------------------------------------------------------------------------
-function vis(t: Tree, target: string, hidden: boolean): Warn | null {
+function vis(t: Tree, l: Layer, target: string, hidden: boolean): Warn | null {
   const s = nodeAt(t, target);
   if (isWarn(s)) return s;
   const x = itemAt(t, s);
-  if (x) x.hidden = hidden;
+  if (!x) return null;
+  const v = step({ hidden: x.hidden, locked: x.locked }, l, hidden, underLock(t, l, target));
+  if (!v) return ["locked", target];
+  x.hidden = v.hidden;
+  x.locked = v.locked;
   return null;
 }
 
@@ -216,13 +251,14 @@ function set(t: Tree, target: string, values: SettableValues): Warn | null {
   return null;
 }
 
-function remove(t: Tree, target: string): Warn | null {
+/** An overlay-added node is deleted; a built-in one is hidden (through `vis`, so locks apply). */
+function remove(t: Tree, l: Layer, target: string): Warn | null {
   const s = nodeAt(t, target);
   if (isWarn(s)) return s;
   const x = itemAt(t, s);
   if (!x) return null;
-  if (!x.added) x.hidden = true;
-  else if (s.t === "page") t.pages.delete(s.id);
+  if (!x.added) return vis(t, l, target, true);
+  if (s.t === "page") t.pages.delete(s.id);
   else list(t, s.c)?.splice(s.i, 1);
   return null;
 }
@@ -279,10 +315,12 @@ function destAt(t: Tree, text: string, src: Ctr): Ctr | Warn {
   return h.t === "ordered" && levelOf(h.c) === levelOf(src) ? h.c : ["kind_mismatch", text];
 }
 
-function move(t: Tree, target: string, parent: string | undefined, p: Placement): Warn | null {
+/** A person's move from under a locked-hidden node would show it: skipped. */
+function move(t: Tree, [l, target]: [Layer, string], parent: string | undefined, p: Placement): Warn | null {
   const s = nodeAt(t, target);
   if (isWarn(s)) return s;
   if (s.t === "page") return ["invalid_op", target];
+  if (l.person && underLock(t, l, target)) return ["locked", target];
   const dest = parent == null ? s.c : destAt(t, parent, s.c);
   if (isWarn(dest)) return dest;
   if (sameCtr(dest, s.c) && parent == null && !given(p)) return null;
@@ -297,18 +335,18 @@ function move(t: Tree, target: string, parent: string | undefined, p: Placement)
   return put(to, x, p) ? ["anchor_missing", target] : null;
 }
 
-function apply(t: Tree, op: LayoutOp): Warn | null {
+function apply(t: Tree, l: Layer, op: LayoutOp): Warn | null {
   switch (op.op) {
     case "hide":
-      return vis(t, op.target, true);
+      return vis(t, l, op.target, true);
     case "show":
-      return vis(t, op.target, false);
+      return vis(t, l, op.target, false);
     case "set":
       return set(t, op.target, op.values);
     case "remove":
-      return remove(t, op.target);
+      return remove(t, l, op.target);
     case "move":
-      return move(t, op.target, op.parent ?? undefined, placement(op));
+      return move(t, [l, op.target], op.parent ?? undefined, placement(op));
     case "add":
       return add(t, [op.parent, op.exclusive === true], op.node as unknown as Json, placement(op));
     default:
@@ -331,8 +369,9 @@ export function resolve(base: Layout, overlays: readonly OverlayOps[]): Resolved
   const t = fromLayout(base);
   const warnings: LayoutWarning[] = [];
   for (const o of overlays) {
+    const layer = { person: o.scope === "person", locked: o.locked === true };
     o.ops.forEach((op, i) => {
-      const w = apply(t, op);
+      const w = apply(t, layer, op);
       if (w) warnings.push({ overlay: o.overlay, op: i, code: w[0], target: w[1] });
     });
   }
@@ -408,7 +447,8 @@ export function pluginOverlays(plugins: readonly PluginInput[]): OverlayOps[] {
 
 /** Everything a person's inputs apply, in resolution order: plugin contributions, then the stored overlays. */
 export function inputsOverlays(inputs: LayoutInputs): OverlayOps[] {
-  return [...pluginOverlays(inputs.plugins), ...inputs.overlays.map((o) => ({ overlay: o.slug, ops: o.ops }))];
+  const stored = inputs.overlays.map((o) => ({ overlay: o.slug, ops: o.ops, scope: o.scope, locked: o.locked === true }));
+  return [...pluginOverlays(inputs.plugins), ...stored];
 }
 
 // ---- canonical JSON (src/platform/layout/canonical.rs) ---------------------------------------------------------

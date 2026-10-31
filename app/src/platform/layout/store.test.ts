@@ -8,7 +8,8 @@ import type { OverlayOpsResult } from "../types";
 import { parseAddress } from "./address";
 import { builtinBase } from "./base";
 import { currentLayout } from "./hooks";
-import { createLayoutStore, effectiveCatalog, INPUTS_KEY, layoutStore, overlaysFor, pluginOps, pluginOverlays, type LayoutStoreDeps } from "./store";
+import { startCustomize, stopCustomize } from "../customize/state";
+import { createLayoutStore, effectiveCatalog, INPUTS_KEY, layoutStore, overlaysFor, pluginOps, pluginOverlays, syncSessionOverlay, withSession, type LayoutStoreDeps, type SessionOverlay } from "./store";
 import { toolOps, toolTarget } from "./tools";
 import type { Layout, LayoutInputs, LayoutOp, NavNode, OverlayOps, PluginInput, SpaceNode } from "./types";
 
@@ -165,14 +166,20 @@ describe("resolution order with local ops", () => {
     { slug: "person-1", scope: "person", revision: 2, ops: [hide("space:dodo")] },
   ]);
 
-  it("appends pending ops to their overlay's own ops, in the inputs' order, dev plugins last", () => {
+  it("appends pending ops to their overlay's own ops, in the inputs' order, dev plugins last", async () => {
     const out = overlaysFor(given, [{ id: 1, target: "me", ops: [hide("a")] }, { id: 2, target: "org", ops: [hide("b")] }, { id: 3, target: "eng", ops: [hide("c")] }], [{ overlay: "dev", ops: [] }]);
     expect(out).toEqual([
-      { overlay: "org", ops: [hide("space:rnd"), hide("b")] },
-      { overlay: "eng", ops: [hide("c")] },
-      { overlay: "person-1", ops: [hide("space:dodo"), hide("a")] },
+      { overlay: "org", ops: [hide("space:rnd"), hide("b")], scope: "org", locked: false },
+      { overlay: "eng", ops: [hide("c")], scope: "audience", locked: false },
+      { overlay: "person-1", ops: [hide("space:dodo"), hide("a")], scope: "person", locked: false },
       { overlay: "dev", ops: [] },
     ]);
+    // Scope and lock reach the resolver: my own show of a locked org hide is skipped (CONTRACT §2).
+    const { resolve } = await vi.importActual<typeof import("./resolve")>("./resolve");
+    const locked = inputs([{ ...given.overlays[0], locked: true }, { ...given.overlays[2], ops: [{ op: "show", target: "space:rnd" }] }]);
+    const out2 = resolve(builtinBase(), overlaysFor(locked, [], []));
+    expect(out2.layout.spaces.find((s) => s.id === "rnd")).toMatchObject({ hidden: true, locked: true });
+    expect(out2.warnings).toEqual([{ overlay: "person-1", op: 0, code: "locked", target: "space:rnd" }]);
   });
 
   it("puts an overlay the inputs lack where its scope goes: org after plugins, before audiences; mine last", () => {
@@ -313,5 +320,140 @@ describe("layout_apply_ops arguments", () => {
     expect(toolOps([{ op: "hide", target: "space:rnd" }])).toHaveLength(1);
     expect(() => toolOps([])).toThrow(/non-empty/);
     expect(() => toolOps([{ op: "rename", target: "x" }])).toThrow(/ops\[0\]/);
+  });
+});
+
+describe("others' changes wait for Update (CONTRACT §4)", () => {
+  const hide = (t: string): LayoutOp => ({ op: "hide", target: t });
+  const org = (revision: number, ...ops: LayoutOp[]) => ({ slug: "org", scope: "org" as const, revision, locked: true, ops });
+  const mine = (revision: number, ...ops: LayoutOp[]) => ({ slug: "person-1", scope: "person" as const, revision, ops });
+  const dept = (revision: number, ...ops: LayoutOp[]) => ({ slug: "dept-manufacturing", scope: "audience" as const, revision, locked: true, ops });
+  const hiddenSpace = (store: { snapshot(): { layout: Layout } }, id: string) => !!store.snapshot().layout.spaces.find((s) => s.id === id)!.hidden;
+
+  /** A store that has had its first fetch (app start applies everything), then answers `next` in turn. */
+  async function started(over: Partial<LayoutStoreDeps> = {}) {
+    const fetchInputs = vi.fn<(etag?: string) => Promise<LayoutInputs | null>>().mockResolvedValueOnce(inputs([org(1), mine(1)], [], "r1"));
+    const { deps, published } = fakes({ fetchInputs, ...over });
+    const store = createLayoutStore(deps);
+    await store.refresh("all");
+    return { store, deps, published, fetchInputs };
+  }
+
+  it("a poll bringing someone else's change stages it with a summary; Update applies it; a 304 does nothing", async () => {
+    const { store, deps, published, fetchInputs } = await started();
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:rnd")), mine(1)], [], "r2"));
+    await store.refresh();
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(store.snapshot().staged).toMatchObject({ revision: "r2", summary: [expect.stringMatching(/hidden$/)] });
+    // The next start applies it anyway: the cache holds the server's latest inputs.
+    expect(JSON.parse(deps.storage!.getItem(INPUTS_KEY)!).inputs.revision).toBe("r2");
+    expect(hiddenSpace(createLayoutStore(fakes({ storage: deps.storage }).deps), "rnd")).toBe(true);
+
+    fetchInputs.mockResolvedValueOnce(null);
+    const before = published.length;
+    await store.refresh();
+    expect(fetchInputs).toHaveBeenLastCalledWith("r2");
+    expect(published).toHaveLength(before);
+    expect(store.snapshot().staged?.revision).toBe("r2");
+
+    store.applyStaged();
+    expect(hiddenSpace(store, "rnd")).toBe(true);
+    expect(store.snapshot().staged).toBeNull();
+  });
+
+  it("my own writes apply at once, while someone else's change in the same fetch still waits", async () => {
+    const { store, fetchInputs } = await started();
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:dodo")), dept(1, hide("space:rnd")), mine(1)], [], "r2"));
+    await store.saveOps("org", [hide("space:dodo")]);
+    expect(hiddenSpace(store, "dodo")).toBe(true);
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(store.snapshot().staged?.revision).toBe("r2");
+    // My person overlay changed on another device: applies on the next poll, no prompt for it.
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:dodo")), mine(2, hide("space:procurement"))], [], "r3"));
+    await store.refresh();
+    expect(hiddenSpace(store, "procurement")).toBe(true);
+    expect(store.snapshot().staged).toBeNull();
+  });
+
+  it("plugin prompts go through at once; a plugin someone else installed waits; my own install applies", async () => {
+    const { store, deps, fetchInputs } = await started();
+    fetchInputs.mockResolvedValueOnce(inputs([org(1), mine(1)], [plugin("available")], "r2"));
+    await store.refresh();
+    expect(deps.pluginInputs).toHaveBeenLastCalledWith([plugin("available")]);
+    expect(store.snapshot().staged).toBeNull();
+    fetchInputs.mockResolvedValueOnce(inputs([org(1), mine(1)], [plugin("installed")], "r3"));
+    await store.refresh();
+    expect(store.snapshot().layout.pages[PAGE]).toBeUndefined();
+    expect(store.snapshot().staged?.summary).toContain("exowatt.purchase-requests added");
+    fetchInputs.mockResolvedValueOnce(inputs([org(1), mine(1)], [plugin("installed")], "r3"));
+    await store.refresh("plugins");
+    expect(store.snapshot().staged).toBeNull();
+    expect(store.snapshot().layout.pages[PAGE]).toBeDefined();
+  });
+
+  it("never moves the layout under an open Customize session, my own overlay included; closing it applies mine", async () => {
+    let customizing = true;
+    const { store, fetchInputs } = await started({ customizing: () => customizing });
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:rnd")), mine(2, hide("space:dodo"))], [], "r2"));
+    await store.refresh();
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(hiddenSpace(store, "dodo")).toBe(false);
+    customizing = false;
+    store.settle();
+    expect(hiddenSpace(store, "dodo")).toBe(true);
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(store.snapshot().staged?.revision).toBe("r2");
+  });
+
+  it("a super admin's portal write is theirs: markOwn applies it with the next fetch, no Update prompt", async () => {
+    const { store, fetchInputs } = await started();
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:rnd")), dept(1, hide("space:dodo")), mine(1)], [], "r2"));
+    await store.markOwn("org");
+    expect(hiddenSpace(store, "rnd")).toBe(true);
+    expect(hiddenSpace(store, "dodo")).toBe(false);
+    expect(store.snapshot().staged?.revision).toBe("r2");
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:rnd")), dept(1, hide("space:dodo")), mine(1)], [], "r2"));
+    await store.markOwn("dept-manufacturing");
+    expect(hiddenSpace(store, "dodo")).toBe(true);
+    expect(store.snapshot().staged).toBeNull();
+  });
+});
+
+describe("Customize on an audience overlay I don't receive (the admin portal's Arrange)", () => {
+  const hide = (t: string): LayoutOp => ({ op: "hide", target: t });
+  const aud = (slug: string, ...ops: LayoutOp[]) => ({ slug, scope: "audience" as const, revision: 1, locked: true, ops });
+  const given = inputs([{ slug: "org", scope: "org", revision: 1, ops: [] }, aud("dept-a"), aud("user-z-123456"), { slug: "person-1", scope: "person", revision: 1, ops: [] }]);
+  const sales: SessionOverlay = { overlay: aud("dept-sales", hide("space:rnd")), priority: 100, priorities: { "dept-a": 100, "user-z-123456": 200 } };
+  const hiddenSpace = (store: { snapshot(): { layout: Layout } }, id: string) => !!store.snapshot().layout.spaces.find((s) => s.id === id)!.hidden;
+
+  it("resolves it in at its priority for the session, keeps saved ops in it, never twice, and drops it after", async () => {
+    expect(withSession(given, sales)!.overlays.map((o) => o.slug)).toEqual(["org", "dept-a", "dept-sales", "user-z-123456", "person-1"]);
+    expect(withSession(given, { ...sales, overlay: aud("dept-a", hide("space:rnd")) })).toBe(given);
+
+    const { deps } = fakes({ fetchInputs: vi.fn(async () => given) });
+    const store = createLayoutStore(deps);
+    await store.refresh("all");
+    store.setSessionOverlay(sales);
+    expect(hiddenSpace(store, "rnd")).toBe(true);
+    store.applyLocalOps("dept-sales", [hide("space:dodo")]);
+    await store.saveOps("dept-sales", [hide("space:dodo")]);
+    expect(deps.appendOps).toHaveBeenCalledWith("dept-sales", [hide("space:dodo")], undefined);
+    expect(store.snapshot()).toMatchObject({ pending: 0, staged: null });
+    expect(hiddenSpace(store, "dodo")).toBe(true);
+    store.setSessionOverlay(null);
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(hiddenSpace(store, "dodo")).toBe(false);
+  });
+
+  it("follows Customize's target: loads the overlay when a session targets it, and lets it go when the session ends", async () => {
+    const load = vi.fn(async () => sales);
+    startCustomize({ kind: "overlay", slug: "dept-sales" });
+    syncSessionOverlay(load);
+    await vi.waitFor(() => expect(layoutStore.sessionOverlay()?.overlay.slug).toBe("dept-sales"));
+    expect(load).toHaveBeenCalledWith("dept-sales");
+    stopCustomize();
+    syncSessionOverlay(load);
+    expect(layoutStore.sessionOverlay()).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });

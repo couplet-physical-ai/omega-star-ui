@@ -1,10 +1,10 @@
 // owned by T-08
 // The layout hooks pages and the shell use (CONTRACT §6.1), over the layout store (./store.ts).
 import { useMemo, useSyncExternalStore } from "react";
-import { useCustomizing } from "../customize/state";
+import { customizeState, useCustomizing } from "../customize/state";
 import type { PlatformMe } from "../types";
 import { parseAddress } from "./address";
-import { currentMe, layoutStore, subscribeLayout, subscribeMe, type LayoutSnapshot } from "./store";
+import { currentMe, layoutStore, subscribeLayout, subscribeMe, type LayoutSnapshot, type StagedChange } from "./store";
 import type { Layout, LayoutNode, NavNode, PageNode, SpaceNode } from "./types";
 
 /** The resolved layout this window renders, outside React (page tools, the palette). */
@@ -17,6 +17,15 @@ export function useLayout(): Layout {
 }
 
 const snapshot = () => layoutStore.snapshot();
+const stagedNow = () => layoutStore.snapshot().staged;
+
+/** Someone else's layout changes waiting for Update (the update prompt), or null. */
+export function useStagedLayout(): StagedChange | null {
+  return useSyncExternalStore(subscribeLayout, stagedNow, stagedNow);
+}
+
+/** Whether Customize may list a hidden node: not one an admin's overlay locked while I edit my own layout (CONTRACT §2). */
+export const listedWhenHidden = (node: { locked?: boolean }): boolean => !node.locked || customizeState().target.kind !== "me";
 
 /** The layout with where it came from (server, cache, base), its warnings and unsaved local ops (Settings › Layout). */
 export function useLayoutSnapshot(): LayoutSnapshot {
@@ -77,7 +86,7 @@ export function arrange<T extends { id: string; title?: string }>(defaults: read
     byId.delete(n.id);
     const item = n.title === undefined ? d : { ...d, title: n.title };
     if (!n.hidden) out.push(item);
-    else if (keepHidden) out.push({ ...item, hidden: true });
+    else if (keepHidden && listedWhenHidden(n)) out.push({ ...item, hidden: true });
   }
   return [...out, ...defaults.filter((d) => byId.has(d.id))];
 }

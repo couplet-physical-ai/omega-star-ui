@@ -12,7 +12,8 @@ import { keys as shortcut } from "../ui/human";
 import { tabTitleFor, useTabTitle } from "./tabTitle";
 import { TabGlyph } from "./Favicon";
 import { openNav, spaceNav, visibleSpaces } from "./nav";
-import { useLayout } from "../platform/layout/hooks";
+import { useLayout, useMe } from "../platform/layout/hooks";
+import { AdminHost, adminCommands, closingAdmin, isAdminLink, requestAdmin, useAdminShown } from "../platform/admin";
 import { rememberCode } from "./recordCodes";
 import { useRecent } from "../pages/entity/recent";
 import { useNarrow } from "./narrow";
@@ -26,7 +27,6 @@ import { setAppearance, useAppearance } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
-import { isWebDeploy } from "../omega/platform";
 import { addLinkOrigin, drainLinks, openDeepLink, openWhenReady, type LinkShell } from "./deepLink";
 import { showLinkToast } from "./share/toast";
 import { refreshLayout } from "../platform/layout/store";
@@ -66,7 +66,11 @@ function LearnRecordCodes() {
 type Dialog = { kind: "settings"; section?: string } | null;
 
 export function App() {
-  const { session, call, error, clearError } = useSession();
+  const { session, call: sessionCall, error, clearError } = useSession();
+  // Bringing a page to the front (a row, ⌘K, a key, a link) closes the admin portal.
+  const call = useMemo(() => closingAdmin(sessionCall), [sessionCall]);
+  const me = useMe();
+  const adminShown = useAdminShown();
   const [palette, setPalette] = useState<PaletteMode | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; label?: string } | null>(null);
   const narrow = useNarrow();
@@ -136,9 +140,10 @@ export function App() {
       call: (op, args) => linkState.current.call(op, args),
       toast: showLinkToast,
     };
-    const stop = drainLinks((l) => openWhenReady(shell, l));
+    const stop = drainLinks((l) => (isAdminLink(l) ? requestAdmin() : openWhenReady(shell, l)));
     // Our links clicked anywhere in the shell (agent replies, notes) open here, not in a browser.
     const unclick = interceptLinkClicks((l) => {
+      if (isAdminLink(l)) return requestAdmin();
       const { session, call } = linkState.current;
       if (session) void openDeepLink(session, call, l);
     }, { desktop: isDesktop });
@@ -147,7 +152,7 @@ export function App() {
 
   // In a browser the address bar names what the focused tab shows, so a reload or a pasted
   // address comes back to it (replaceState: no reload, no history entries).
-  useAddressSync(session, { enabled: !isDesktop, base: import.meta.env.BASE_URL });
+  useAddressSync(session, { enabled: !isDesktop && !adminShown, base: import.meta.env.BASE_URL });
 
   // ⌘⇧C (./share): the focused tab, and the server links start with (Settings › Omegastar).
   setShareSession(() => liveSession.current);
@@ -300,6 +305,7 @@ export function App() {
           ? [{ id: "cmd:split", title: "Split view…", hint: "Two pages side by side", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => setTimeout(() => setPalette("split"), 0) } as Command]
           : []),
       { id: "cmd:settings", title: "Settings", keys: K("mod+,"), icon: "settings", group: "Commands", run: () => setDialog({ kind: "settings" }) },
+      ...adminCommands(me),
       ...(["system", "light", "dark"] as const)
         .filter((t) => t !== appearance.theme)
         .map((t): Command => ({ id: `cmd:theme:${t}`, title: t === "system" ? "Match the system theme" : t === "dark" ? "Dark theme" : "Light theme", hint: "Appearance", icon: t === "dark" ? "moon" : t === "light" ? "sun" : "monitor", group: "Commands", run: () => setAppearance({ theme: t }) })),
@@ -308,7 +314,7 @@ export function App() {
         .filter((c) => !c.hidden)
         .map((c): Command => ({ id: `ext:${c.id}`, title: c.title, keys: c.keys, icon: c.icon, group: "Commands", run: () => ctx && c.run(ctx) })),
     ];
-  }, [palette, session, sp, call, ext, ctx, appearance]);
+  }, [palette, session, sp, call, ext, ctx, appearance, me]);
 
   if (!session || !sp)
     return (
@@ -352,7 +358,10 @@ export function App() {
         )}
         <div className="stage-row">
           <div className="stage-wrap">
-            <Stage session={session} actions={actions} agent={agent} />
+            <div className="stage-hold" inert={adminShown}>
+              <Stage session={session} actions={actions} agent={agent} />
+            </div>
+            <AdminHost web={!isDesktop} onHome={() => void openNav(session, call, "space.home")} />
             {ctx && ext.overlays.length > 0 && (
               <div className="overlays">
                 <Suspense fallback={null}>
@@ -367,7 +376,7 @@ export function App() {
         </div>
       </div>
 
-      {!narrow && session.sidebarHidden && !isWebDeploy && <UpdateCorner color={sp.color} />}
+      {!narrow && session.sidebarHidden && <UpdateCorner color={sp.color} />}
       {palette && (
         <Palette
           mode={palette}
