@@ -26,9 +26,9 @@ Options are `{ root, port, manifest, exposes }`.
 
 | Command | What it does |
 |---|---|
-| `dev [--port N]` | Serves the plugin and prints the "Load from URL" link, plus the `omegastar://plugin-dev` and web links |
+| `dev [--port N]` | Port: `--port`, else `OMEGASTAR_PLUGIN_PORT`, else 5173. Serves the plugin and prints the "Load from URL" link, plus the `omegastar://plugin-dev` and web links |
 | `build` | Runs `vite build`, then `validate` |
-| `validate [--host-shared react=19.3.1,…]` | Applies the server's manifest rules (§5.1), checks `apis/*.json`, `dist/` against the source manifest, shared ranges against the host versions, bundle limits, and CSS scoping |
+| `validate [--host-shared react=19.3.1,…] [--remote]` | Applies the server's manifest rules (§5.1, including `contributes.spaces`), checks `apis/*.json`, `dist/` against the source manifest, shared ranges against the host versions, bundle limits, and CSS scoping. `--remote` (needs a key) also runs each `apis/*.json` through `POST /platform/apis/validate` and checks space icons against the server's `$defs.SpaceIcon`; nothing is saved |
 | `pack [--json]` | Writes `dist/<id>-<version>.zip` and prints the §5.2 digest that Omegastar computes on upload |
 | `publish [--current] [--flight a@…,b@…] [--no-apis] [--note …]` | Upserts the plugin, PUTs each `apis/*.json`, uploads the zip, checks that the digest matches, and flights to the listed people |
 | `types [slug…]` | Writes `src/generated/<slug>.ts` from `GET /platform/apis/<slug>/types.ts` |

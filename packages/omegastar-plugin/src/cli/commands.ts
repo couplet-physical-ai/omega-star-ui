@@ -29,7 +29,7 @@ export function devLinks(port: number, server: string): { url: string; desktop: 
 
 export async function dev(a: Args): Promise<number> {
   const root = rootOf(a);
-  const port = Number(flag(a, "port") ?? DEFAULT_PORT);
+  const port = Number(flag(a, "port") ?? process.env.OMEGASTAR_PLUGIN_PORT ?? DEFAULT_PORT);
   process.env.OMEGASTAR_PLUGIN_PORT = String(port);
   const vite = await projectVite(root);
   const server = await vite.createServer({ root, server: { port } });
