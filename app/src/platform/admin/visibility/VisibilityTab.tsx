@@ -3,13 +3,12 @@
 import { useCallback, useMemo, useState } from "react";
 import { LayoutPanelTop, Search } from "lucide-react";
 import { Problem, Segmented } from "../../../ui/human";
-import { startCustomize } from "../../customize";
 import { closeAdmin } from "../route";
 import type { AdminData } from "../data";
 import { firstName } from "./badges";
 import { filterRows, type Row, type Who } from "./model";
 import { Tree } from "./Tree";
-import { useView } from "./view";
+import { startArrange, useView } from "./view";
 import { WhoPicker, whoKey } from "./Who";
 
 type Mode = "sees" | "rules";
@@ -53,9 +52,9 @@ export function VisibilityTab({ data }: { data: AdminData }) {
     setError(null);
     const e = await view.ensure().catch((err: unknown) => (setError(err), null));
     if (!e) return;
-    closeAdmin();
-    startCustomize(e.overlay.scope === "org" ? { kind: "org" } : { kind: "overlay", slug: e.overlay.slug });
+    await startArrange(e, data.audiences.value ?? []).then(closeAdmin, setError);
   };
+  const paused = view.ready ? null : data.audiences.error ? "The layout rules didn't load. Retry above." : "Loading the layout rules…";
 
   return (
     <div className="adm-vis">
@@ -66,7 +65,7 @@ export function VisibilityTab({ data }: { data: AdminData }) {
             <h2 id="adm-vis-title">{words.title}</h2>
             <p className="muted">{subline(who, data)}</p>
           </div>
-          <button type="button" className="btn" onClick={arrange} title="Reorder, rename and move things for them in Customize">
+          <button type="button" className="btn" onClick={arrange} disabled={!!paused} title={paused ?? "Reorder, rename and move things for them in Customize"}>
             <LayoutPanelTop aria-hidden />
             Arrange…
           </button>
@@ -97,7 +96,7 @@ export function VisibilityTab({ data }: { data: AdminData }) {
         {view.preview.error && <Problem error={view.preview.error} what={`${words.title}'s layout`} title={`Couldn't load what ${words.title} sees; showing admin rules only`} />}
         {(data.audiences.error || data.plugins.error) && <Problem error={data.audiences.error ?? data.plugins.error} what="the layout rules" onRetry={() => (data.audiences.reload(), data.plugins.reload())} />}
         <div className="adm-tree-wrap" aria-busy={data.audiences.loading || view.preview.loading || undefined}>
-          <Tree rows={rows} hidden={view.hidden} badge={view.badge} audience={words.forWho} pluginName={pluginName} busy={busy} onToggle={toggle} expandAll={!!q.trim() || changed} />
+          <Tree rows={rows} hidden={view.hidden} badge={view.badge} audience={words.forWho} pluginName={pluginName} busy={busy} paused={paused} onToggle={toggle} expandAll={!!q.trim() || changed} />
           {rows.length === 0 && <p className="muted adm-none">{q.trim() ? `Nothing matches “${q.trim()}”.` : `Nothing is hidden or shown ${words.forWho} yet.`}</p>}
         </div>
       </section>

@@ -25,10 +25,12 @@ export function history(limit = 50, before?: number): Promise<HistoryItem[]> {
 
 // ---------- the routes it edits through ----------
 
-export const putOverlay = (slug: string, body: OverlayPut) => call<Overlay>("PUT", `/overlays/${enc(slug)}`, body);
+export const overlay = (slug: string) => get<Overlay>(`/overlays/${enc(slug)}`);
+// PUT and revert answer `{overlay, revision}` (the server's `Written`), like POST …/ops: callers get the overlay.
+export const putOverlay = (slug: string, body: OverlayPut) => call<OverlayOpsResult>("PUT", `/overlays/${enc(slug)}`, body).then((r) => r.overlay);
 export const appendOps = (slug: string, ops: LayoutOp[], note?: string) => call<OverlayOpsResult>("POST", `/overlays/${enc(slug)}/ops`, { ops, note });
 export const revisions = (slug: string) => get<OverlayRevision[]>(`/overlays/${enc(slug)}/revisions`);
-export const revert = (slug: string, revision: number) => call<Overlay>("POST", `/overlays/${enc(slug)}/revert`, { revision });
+export const revert = (slug: string, revision: number) => call<OverlayOpsResult>("POST", `/overlays/${enc(slug)}/revert`, { revision }).then((r) => r.overlay);
 
 export const grants = () => get<Grant[]>("/grants");
 export const grant = (email: string, role: Role) => call<Grant>("PUT", `/grants/${enc(email)}/${role}`, {});

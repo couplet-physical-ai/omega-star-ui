@@ -17,6 +17,8 @@ export interface TreeProps {
   audience: string;
   pluginName(id: string): string;
   busy: ReadonlySet<string>;
+  /** Why every eye is off for now (the rules are still loading or failed to), or null. */
+  paused: string | null;
   onToggle(row: Row, hide: boolean): void;
   /** A filter is on: every row opens. */
   expandAll: boolean;
@@ -62,7 +64,7 @@ function RowLine({ row, depth, open, onOpen, inherited, p }: { row: Row; depth: 
       {inherited && <span className="adm-inherited">Off with its {depth > 1 ? "page" : "space"}</span>}
       {b && <BadgeView b={b} />}
       {row.kind !== "global" && (
-        <EyeButton row={row} off={d.hidden} audience={p.audience} busy={p.busy.has(row.address)} disabled={own ? `${b?.text}: only they can change it back` : null} onToggle={() => p.onToggle(row, !d.hidden)} />
+        <EyeButton row={row} off={d.hidden} audience={p.audience} busy={p.busy.has(row.address)} disabled={p.paused ?? (own ? `${b?.text}: only they can change it back` : null)} onToggle={() => p.onToggle(row, !d.hidden)} />
       )}
     </div>
   );

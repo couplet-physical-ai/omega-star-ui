@@ -24,8 +24,9 @@ import { fakeData } from "../../omega/data/fake";
 import { initialSession } from "../../omega/ops";
 import type { Actions } from "../../shell/actions";
 import { Sidebar } from "../../shell/Sidebar";
-import { arrange } from "../layout/hooks";
+import { arrange, currentLayout } from "../layout/hooks";
 import { layoutStore } from "../layout/store";
+import { addablePages } from "./sidebar";
 import { startCustomize, stopCustomize } from "./state";
 
 const actions: Actions = { call: vi.fn(async () => null), palette: vi.fn(), settings: vi.fn() };
@@ -66,6 +67,19 @@ describe("locked nodes while customizing", () => {
     act(() => startCustomize({ kind: "org" }));
     render(<Sidebar session={initialSession(catalog)} actions={actions} />);
     expect(spaceRows()).toContainEqual(expect.stringMatching(/R&D.*Hidden/));
+  });
+
+  it("+ Add page doesn't bring back a page an admin locked away in every place it's listed, in any parent", () => {
+    const offered = () => addablePages(currentLayout(), "global").map((o) => o.page);
+    act(() => startCustomize({ kind: "me" }));
+    // inventory.sheet: its one row is locked. procurement.inbound: I hid it myself. orb.studio: still open in dodo.
+    expect(offered()).not.toContain("inventory.sheet");
+    expect(offered()).toEqual(expect.arrayContaining(["procurement.inbound", "orb.studio"]));
+    // Locking its dodo row too: R&D (locked space) and dodo (locked row) both keep it away.
+    undo.push(layoutStore.applyLocalOps("org", [{ op: "hide", target: "space:dodo/nav:orb.studio" }]));
+    expect(offered()).not.toContain("orb.studio");
+    act(() => startCustomize({ kind: "org" }));
+    expect(offered()).toEqual(expect.arrayContaining(["inventory.sheet", "orb.studio"]));
   });
 
   it("a page's tabs and columns: a locked hidden one isn't kept for Customize, a plain hidden one is", () => {

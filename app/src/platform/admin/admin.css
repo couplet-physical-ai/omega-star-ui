@@ -233,12 +233,17 @@
 .adm-hist-who { font-size: var(--fs); color: var(--ink); font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .adm-hist-what { font-size: var(--fs); color: var(--ink-2); }
 .adm-hist-line .btn { justify-self: end; }
-.adm-revs { padding: 4px 14px 12px 154px; }
-.adm-revs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.adm-revs li { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); color: var(--ink-2); }
-.adm-revs li > span:first-child { flex: 1; min-width: 0; }
+.adm-revs { border: 0; margin: 0; min-width: 0; padding: 4px 14px 12px 154px; }
+.adm-revs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.adm-revs li { font-size: var(--fs-sm); color: var(--ink-2); }
+.adm-revs label { display: flex; align-items: center; gap: 8px; padding: 3px 6px; margin-left: -6px; border-radius: var(--r-xs); cursor: pointer; }
+.adm-revs label:hover { background: var(--hover); }
+.adm-revs input[type="radio"] { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; flex: none; }
+.adm-revs label > span { flex: 1; min-width: 0; }
+.adm-rev-tag { color: var(--ink); font-weight: 600; }
+.adm-revs-go { margin-top: 8px; }
 .adm-more { margin-top: 12px; }
-.adm-revs-head { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.adm-revs-head { padding: 0; margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
 
 @media (max-width: 900px) {
   .adm-vis { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }

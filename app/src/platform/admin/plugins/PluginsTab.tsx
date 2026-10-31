@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Puzzle } from "lucide-react";
 import { Empty, Problem } from "../../../ui/human";
 import { Icon, hasIcon } from "../../../shell/Icon";
+import { requestLayoutRefresh } from "../../plugins/runtime";
 import type { Audience, InstallMode, PluginDetail } from "../../types";
 import * as api from "../api";
 import type { AdminData } from "../data";
@@ -22,6 +23,7 @@ function Editor({ p, dir, onSaved, onCancel }: { p: PluginDetail; dir: Directory
     setError(null);
     try {
       onSaved({ ...p, ...(await api.patchPlugin(p.id, { audience, install_mode: mode })) });
+      void requestLayoutRefresh();
     } catch (e) {
       setError(e);
       setBusy(false);

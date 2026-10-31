@@ -8,7 +8,8 @@ import type { OverlayOpsResult } from "../types";
 import { parseAddress } from "./address";
 import { builtinBase } from "./base";
 import { currentLayout } from "./hooks";
-import { createLayoutStore, effectiveCatalog, INPUTS_KEY, layoutStore, overlaysFor, pluginOps, pluginOverlays, type LayoutStoreDeps } from "./store";
+import { startCustomize, stopCustomize } from "../customize/state";
+import { createLayoutStore, effectiveCatalog, INPUTS_KEY, layoutStore, overlaysFor, pluginOps, pluginOverlays, syncSessionOverlay, withSession, type LayoutStoreDeps, type SessionOverlay } from "./store";
 import { toolOps, toolTarget } from "./tools";
 import type { Layout, LayoutInputs, LayoutOp, NavNode, OverlayOps, PluginInput, SpaceNode } from "./types";
 
@@ -402,5 +403,57 @@ describe("others' changes wait for Update (CONTRACT §4)", () => {
     expect(hiddenSpace(store, "dodo")).toBe(true);
     expect(hiddenSpace(store, "rnd")).toBe(false);
     expect(store.snapshot().staged?.revision).toBe("r2");
+  });
+
+  it("a super admin's portal write is theirs: markOwn applies it with the next fetch, no Update prompt", async () => {
+    const { store, fetchInputs } = await started();
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:rnd")), dept(1, hide("space:dodo")), mine(1)], [], "r2"));
+    await store.markOwn("org");
+    expect(hiddenSpace(store, "rnd")).toBe(true);
+    expect(hiddenSpace(store, "dodo")).toBe(false);
+    expect(store.snapshot().staged?.revision).toBe("r2");
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:rnd")), dept(1, hide("space:dodo")), mine(1)], [], "r2"));
+    await store.markOwn("dept-manufacturing");
+    expect(hiddenSpace(store, "dodo")).toBe(true);
+    expect(store.snapshot().staged).toBeNull();
+  });
+});
+
+describe("Customize on an audience overlay I don't receive (the admin portal's Arrange)", () => {
+  const hide = (t: string): LayoutOp => ({ op: "hide", target: t });
+  const aud = (slug: string, ...ops: LayoutOp[]) => ({ slug, scope: "audience" as const, revision: 1, locked: true, ops });
+  const given = inputs([{ slug: "org", scope: "org", revision: 1, ops: [] }, aud("dept-a"), aud("user-z-123456"), { slug: "person-1", scope: "person", revision: 1, ops: [] }]);
+  const sales: SessionOverlay = { overlay: aud("dept-sales", hide("space:rnd")), priority: 100, priorities: { "dept-a": 100, "user-z-123456": 200 } };
+  const hiddenSpace = (store: { snapshot(): { layout: Layout } }, id: string) => !!store.snapshot().layout.spaces.find((s) => s.id === id)!.hidden;
+
+  it("resolves it in at its priority for the session, keeps saved ops in it, never twice, and drops it after", async () => {
+    expect(withSession(given, sales)!.overlays.map((o) => o.slug)).toEqual(["org", "dept-a", "dept-sales", "user-z-123456", "person-1"]);
+    expect(withSession(given, { ...sales, overlay: aud("dept-a", hide("space:rnd")) })).toBe(given);
+
+    const { deps } = fakes({ fetchInputs: vi.fn(async () => given) });
+    const store = createLayoutStore(deps);
+    await store.refresh("all");
+    store.setSessionOverlay(sales);
+    expect(hiddenSpace(store, "rnd")).toBe(true);
+    store.applyLocalOps("dept-sales", [hide("space:dodo")]);
+    await store.saveOps("dept-sales", [hide("space:dodo")]);
+    expect(deps.appendOps).toHaveBeenCalledWith("dept-sales", [hide("space:dodo")], undefined);
+    expect(store.snapshot()).toMatchObject({ pending: 0, staged: null });
+    expect(hiddenSpace(store, "dodo")).toBe(true);
+    store.setSessionOverlay(null);
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(hiddenSpace(store, "dodo")).toBe(false);
+  });
+
+  it("follows Customize's target: loads the overlay when a session targets it, and lets it go when the session ends", async () => {
+    const load = vi.fn(async () => sales);
+    startCustomize({ kind: "overlay", slug: "dept-sales" });
+    syncSessionOverlay(load);
+    await vi.waitFor(() => expect(layoutStore.sessionOverlay()?.overlay.slug).toBe("dept-sales"));
+    expect(load).toHaveBeenCalledWith("dept-sales");
+    stopCustomize();
+    syncSessionOverlay(load);
+    expect(layoutStore.sessionOverlay()).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });

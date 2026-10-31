@@ -157,6 +157,35 @@ export function pluginOverlays(plugins: readonly PluginInput[]): OverlayOps[] {
   return plugins.filter(contributing).map((p) => ({ overlay: `plugin:${p.id}`, ops: pluginOps(p) }));
 }
 
+// ---------- an audience overlay a Customize session edits without receiving it (the admin portal's Arrange) ----------
+
+/** The overlay, its priority, and the priorities of the audience overlays it sorts among (by slug; unknown ones go before it). */
+export interface SessionOverlay {
+  overlay: OverlayInput;
+  priority: number;
+  priorities: Readonly<Record<string, number>>;
+}
+
+/** Where the server would rank `s` among audience overlays: priority, then slug. */
+function sessionAt(list: readonly OverlayInput[], s: SessionOverlay): number {
+  const after = (o: OverlayInput) => {
+    const p = s.priorities[o.slug];
+    if (o.scope !== "audience") return (RANK[o.scope] ?? 0) > RANK.audience;
+    return p !== undefined && (p > s.priority || (p === s.priority && o.slug > s.overlay.slug));
+  };
+  const at = list.findIndex(after);
+  return at < 0 ? list.length : at;
+}
+
+/** `from` with the session overlay put in at its rank, unless the inputs already have it. */
+export function withSession(from: LayoutInputs | null, s: SessionOverlay | null): LayoutInputs | null {
+  if (!s || from?.overlays.some((o) => o.slug === s.overlay.slug)) return from;
+  const base = from ?? { revision: "", base_version: "", overlays: [], plugins: [] };
+  const overlays = [...base.overlays];
+  overlays.splice(sessionAt(overlays, s), 0, s.overlay);
+  return { ...base, overlays };
+}
+
 /** Resolution order (CONTRACT §3.4): plugins, then org, audience and person (each with its pending ops), then dev plugins. */
 export function overlaysFor(inputs: LayoutInputs | null, pending: readonly Pending[], dev: readonly OverlayOps[]): OverlayOps[] {
   const list: OverlayInput[] = (inputs?.overlays ?? []).map((o) => ({ ...o, ops: [...o.ops] }));
@@ -233,6 +262,11 @@ export interface LayoutStore {
   resetMine(): Promise<void>;
   /** Resolves again (the dev plugins changed). */
   recompute(): void;
+  /** A write made elsewhere in this window (the admin portal): the next fetch applies `target` at once. */
+  markOwn(target: LayoutTarget): Promise<void>;
+  /** The overlay a Customize session edits but I don't receive, resolved in until it is set to null. */
+  setSessionOverlay(s: SessionOverlay | null): void;
+  sessionOverlay(): SessionOverlay | null;
 }
 
 export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
@@ -248,8 +282,10 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
   let fetchedAt: number | null = null;
   let error: string | null = null;
   let snap: LayoutSnapshot | null = null;
+  let session: SessionOverlay | null = null;
 
-  const resolved = (from: LayoutInputs | null, local: readonly Pending[]) => resolve(deps.base(), overlaysFor(from, local, deps.devOverlays()));
+  const resolved = (from: LayoutInputs | null, local: readonly Pending[]) =>
+    resolve(deps.base(), overlaysFor(withSession(from, session), local, deps.devOverlays()));
 
   function compute(prev: Layout | undefined): LayoutSnapshot {
     const { layout, warnings } = resolved(inputs, pending);
@@ -406,6 +442,14 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
   /** Whether `target`'s ops are part of my layout (an overlay I manage may reach other people only). */
   const appliesToMe = (target: LayoutTarget) => target === "me" || target === "org" || !!inputs?.overlays.some((o) => targetOf(o) === target);
 
+  /** Saved ops of the session overlay stay in it (the inputs don't carry it). */
+  function mergeSaved(target: LayoutTarget, ops: readonly LayoutOp[]) {
+    const s = session;
+    const own = s?.overlay.slug === target && !inputs?.overlays.some((o) => o.slug === target);
+    if (own) session = { ...s, overlay: { ...s.overlay, ops: [...s.overlay.ops, ...ops] } };
+    else if (appliesToMe(target)) merge(target, ops);
+  }
+
   async function saveOps(target: LayoutTarget, ops: readonly LayoutOp[], note?: string) {
     const mine = pending.filter((p) => p.target === target).map((p) => p.id);
     let result: OverlayOpsResult;
@@ -415,7 +459,7 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
       drop(mine);
       throw e;
     }
-    if (appliesToMe(target)) merge(target, ops);
+    mergeSaved(target, ops);
     pending = pending.filter((p) => !mine.includes(p.id));
     own.targets.add(target);
     changed();
@@ -454,6 +498,15 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
     saveOps,
     resetMine,
     recompute: changed,
+    markOwn(target) {
+      own.targets.add(target);
+      return refresh();
+    },
+    setSessionOverlay(s) {
+      session = s;
+      changed();
+    },
+    sessionOverlay: () => session,
   };
 }
 
@@ -610,7 +663,7 @@ export function start() {
   setInterval(() => shown() && void refetch(), POLL_MS);
   onLayoutRefreshRequest(() => refetch("plugins"));
   subscribeDevPlugins(() => layoutStore.recompute());
-  subscribeCustomize(() => customizeState().active || layoutStore.settle());
+  subscribeCustomize(() => (syncSessionOverlay(), customizeState().active || layoutStore.settle()));
   let signedIn: boolean | null = null;
   omega.data.onStatus((s) => {
     if (signedIn !== null && s.signedIn !== signedIn) void loadMe();
@@ -633,3 +686,35 @@ export const resetMyLayout = () => layoutStore.resetMine();
 export const refreshLayout = () => layoutStore.refresh("all");
 /** The prompt's Update: someone else's staged changes, now. */
 export const applyStagedLayout = () => layoutStore.applyStaged();
+/** The admin portal wrote `target` (`org` or an overlay slug): mine, so it applies without the Update prompt. */
+export const markOwnWrite = (target: LayoutTarget) => layoutStore.markOwn(target);
+
+// ---------- Customize on an overlay I don't receive: resolved in for the session only ----------
+
+/** The overlay and the audience priorities it sorts among, from the server. */
+export async function loadSessionOverlay(slug: string): Promise<SessionOverlay> {
+  const [o, list] = await Promise.all([api.getOverlay(slug), api.listOverlays().catch(() => [])]);
+  const priorities = Object.fromEntries(list.filter((x) => x.scope === "audience").map((x) => [x.slug, x.priority]));
+  return { overlay: { slug: o.slug, scope: o.scope, revision: o.revision, locked: o.locked === true, ops: o.ops }, priority: o.priority, priorities };
+}
+
+let sessionSlug: string | null = null;
+
+/** Follows Customize's target: an audience overlay is loaded (unless the caller set it) and dropped when the session ends. */
+export function syncSessionOverlay(load: (slug: string) => Promise<SessionOverlay> = loadSessionOverlay): void {
+  const { active, target } = customizeState();
+  const slug = active && target.kind === "overlay" ? target.slug : null;
+  const have = layoutStore.sessionOverlay();
+  if (!slug || have?.overlay.slug === slug) {
+    sessionSlug = slug;
+    if (!slug && have) layoutStore.setSessionOverlay(null);
+    return;
+  }
+  if (slug === sessionSlug) return;
+  sessionSlug = slug;
+  if (have) layoutStore.setSessionOverlay(null);
+  load(slug).then(
+    (s) => sessionSlug === slug && layoutStore.setSessionOverlay(s),
+    (e) => console.warn("[layout] customize target:", message(e)),
+  );
+}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { History, RotateCcw } from "lucide-react";
 import { ConfirmDialog, Empty, Problem, When } from "../../../ui/human";
+import { markOwnWrite } from "../../layout/store";
 import type { OverlayRevision } from "../../types";
 import * as api from "../api";
 import { useLoaded, type AdminData } from "../data";
@@ -26,39 +27,62 @@ function useHistory() {
   return { items, first, end: end || (first.value?.length ?? 0) < PAGE, loadMore, reload };
 }
 
-function Revisions({ entry, people, onDone }: { entry: AdminAudience; people: AdminData["directory"]["value"]; onDone(): void }) {
+/** The version a history row made: the last one kept at or before its time (both are written in one transaction). */
+export function madeRevision(list: readonly OverlayRevision[], at: string): number | null {
+  const made = list.filter((r) => Date.parse(r.created_at) <= Date.parse(at)).map((r) => r.revision);
+  return made.length ? Math.max(...made) : null;
+}
+
+const rules = (n: number) => `${n} ${n === 1 ? "rule" : "rules"}`;
+
+function Revisions({ entry, at, people, onDone }: { entry: AdminAudience; at: string; people: AdminData["directory"]["value"]; onDone(): void }) {
   const list = useLoaded(() => api.revisions(entry.overlay.slug));
-  const [pick, setPick] = useState<OverlayRevision | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const who = (id: string | null) => people?.people.find((p) => p.id === id)?.name ?? "Someone";
+  const made = list.value ? madeRevision(list.value, at) : null;
+  const older = (list.value ?? []).filter((r) => r.revision !== entry.overlay.revision);
+  const pick = older.find((r) => r.revision === (picked ?? (made === null ? null : made - 1))) ?? null;
+  const tag = (n: number) => (n === made ? "after this change" : made !== null && n === made - 1 ? "before this change" : null);
+  const now = entry.overlay.revision;
   const restore = async () => {
     if (!pick) return;
     setBusy(true);
-    await api.revert(entry.overlay.slug, pick.revision).then(onDone, setError);
+    await api.revert(entry.overlay.slug, pick.revision).then((o) => (void markOwnWrite(o.scope === "org" ? "org" : o.slug), onDone()), setError);
     setBusy(false);
-    setPick(null);
+    setConfirm(false);
   };
-  const older = (list.value ?? []).filter((r) => r.revision !== entry.overlay.revision);
   return (
-    <div className="adm-revs">
-      <p className="adm-revs-head">Earlier versions of “{entry.overlay.name}” (now version {entry.overlay.revision})</p>
+    <fieldset className="adm-revs">
+      <legend className="adm-revs-head">Versions of “{entry.overlay.name}” (now version {now}{tag(now) ? `, ${tag(now)}` : ""})</legend>
       {list.error && <Problem error={list.error} what="the earlier versions" onRetry={list.reload} />}
       {error !== null && <Problem error={error} writing what="that version" />}
       {!list.loading && older.length === 0 && <p className="muted">No earlier versions are kept.</p>}
       <ul>
         {older.map((r) => (
           <li key={r.revision}>
-            <span>Version {r.revision} · {r.ops.length} {r.ops.length === 1 ? "rule" : "rules"} · {who(r.actor_person_id)} <When ts={r.created_at} /></span>
-            {r.note && <span className="muted"> · {r.note}</span>}
-            <button type="button" className="btn" onClick={() => setPick(r)}>Restore</button>
+            <label>
+              <input type="radio" name={`adm-rev-${entry.overlay.slug}-${at}`} checked={pick?.revision === r.revision} onChange={() => setPicked(r.revision)} />
+              <span>
+                Version {r.revision}
+                {tag(r.revision) && <> · <strong className="adm-rev-tag">{tag(r.revision)}</strong></>} · {rules(r.ops.length)} · {who(r.actor_person_id)} <When ts={r.created_at} />
+                {r.note && <span className="muted"> · {r.note}</span>}
+              </span>
+            </label>
           </li>
         ))}
       </ul>
-      <ConfirmDialog open={!!pick} title={`Restore version ${pick?.revision ?? ""} of “${entry.overlay.name}”?`} verb="Restore" busy={busy} onConfirm={restore} onCancel={() => setPick(null)}>
+      {older.length > 0 && (
+        <button type="button" className="btn adm-revs-go" disabled={!pick} onClick={() => setConfirm(true)}>
+          {pick ? `Restore version ${pick.revision}…` : "Pick a version to restore"}
+        </button>
+      )}
+      <ConfirmDialog open={confirm && !!pick} title={`Restore version ${pick?.revision ?? ""} of “${entry.overlay.name}”?`} verb="Restore" busy={busy} onConfirm={restore} onCancel={() => setConfirm(false)}>
         Its rules replace the current ones for everyone it reaches. The current version stays in history.
       </ConfirmDialog>
-    </div>
+    </fieldset>
   );
 }
 
@@ -77,7 +101,7 @@ function Item({ it, entry, data, onChanged }: { it: HistoryItem; entry: AdminAud
           </button>
         )}
       </div>
-      {open && entry && <Revisions entry={entry} people={data.directory.value} onDone={() => (setOpen(false), onChanged())} />}
+      {open && entry && <Revisions entry={entry} at={it.at} people={data.directory.value} onDone={() => (setOpen(false), onChanged())} />}
     </li>
   );
 }

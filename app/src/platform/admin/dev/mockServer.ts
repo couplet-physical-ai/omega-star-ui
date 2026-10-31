@@ -96,6 +96,7 @@ const ROUTES: [Method, RegExp, Handler][] = [
   ["GET", /^\/admin\/directory$/, (s) => (guard(s), directory(s))],
   ["POST", /^\/admin\/directory\/sync$/, (s) => (guard(s), sync(s))],
   ["GET", /^\/admin\/history$/, (s, _m, _b, q) => (guard(s), { items: page(s.history, q) })],
+  ["GET", /^\/overlays\/([^/]+)$/, (s, m) => overlayOf(s, decodeURIComponent(m[1])).overlay],
   ["PUT", /^\/overlays\/([^/]+)$/, (s, m, b) => putOverlay(s, decodeURIComponent(m[1]), b as OverlayPut)],
   ["POST", /^\/overlays\/([^/]+)\/ops$/, (s, m, b) => appendOps(s, decodeURIComponent(m[1]), (b as { ops: LayoutOp[] }).ops)],
   ["GET", /^\/overlays\/([^/]+)\/revisions$/, (s, m) => revisionsOf(s, decodeURIComponent(m[1]))],
@@ -190,30 +191,33 @@ function write(s: MockServer, e: AdminAudience, next: Partial<Overlay>): Overlay
   return o;
 }
 
-function putOverlay(s: MockServer, slug: string, b: OverlayPut): Overlay {
+/** What the server's PUT, POST …/ops and revert answer (`Written`): the overlay and the caller's inputs revision. */
+const written = (overlay: Overlay) => ({ overlay, revision: `mock-${overlay.slug}-${overlay.revision}` });
+
+function putOverlay(s: MockServer, slug: string, b: OverlayPut) {
   if (slug === "org" && !s.entries.some((e) => e.overlay.slug === "org")) s.entries.push({ kind: "everyone", key: "org", overlay: overlay("org", b.name, { scope: "org", revision: 0 }) });
   const e = overlayOf(s, slug);
-  return write(s, e, { ops: b.ops, ...(b.locked === undefined ? {} : { locked: b.locked }), ...(b.audience ? { audience: b.audience } : {}) });
+  return written(write(s, e, { ops: b.ops, ...(b.locked === undefined ? {} : { locked: b.locked }), ...(b.audience ? { audience: b.audience } : {}) }));
 }
 
 function appendOps(s: MockServer, slug: string, ops: LayoutOp[]) {
   const e = overlayOf(s, slug);
-  return { overlay: write(s, e, { ops: [...e.overlay.ops, ...ops] }), revision: "mock" };
+  return written(write(s, e, { ops: [...e.overlay.ops, ...ops] }));
 }
 
 function revisionsOf(s: MockServer, slug: string): OverlayRevision[] {
   const o = overlayOf(s, slug).overlay;
   const kept = revs.get(o) ?? [];
   const seed = Array.from({ length: Math.max(0, o.revision - kept.length) }, (_, i): OverlayRevision => ({
-    revision: i + 1, ops: o.ops.slice(0, i), actor_person_id: s.me.person.id, actor_agent_id: null, note: null, created_at: new Date(Date.now() - (o.revision - i) * 3_600_000).toISOString(),
+    revision: i + 1, ops: o.ops.slice(0, i), actor_person_id: s.me.person.id, actor_agent_id: null, note: null, created_at: new Date(Date.parse(o.created_at) + i * 3_600_000).toISOString(),
   }));
   return [...seed, ...kept].reverse();
 }
 
-function revert(s: MockServer, slug: string, revision: number): Overlay {
+function revert(s: MockServer, slug: string, revision: number) {
   const r = revisionsOf(s, slug).find((x) => x.revision === revision);
   if (!r) throw fail(404, "not_found", `no revision ${revision}`);
-  return write(s, overlayOf(s, slug), { ops: r.ops });
+  return written(write(s, overlayOf(s, slug), { ops: r.ops }));
 }
 
 // ---------- grants and plugins ----------
