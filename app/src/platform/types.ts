@@ -245,9 +245,25 @@ export interface PluginExpose {
   kind: ExposeKind;
 }
 
+/** A plugin's own space (CONTRACT §2.5): `space:<id>` in the sidebar and switcher, landing on `home`. */
+export interface ContributedSpace {
+  id: string;
+  name: string;
+  short?: string;
+  purpose: string;
+  icon: string;
+  color: "orange" | "amber" | "green" | "blue" | "purple" | "pink" | "slate" | "red";
+  /** A page id of the same plugin. */
+  home: string;
+  before?: string;
+  after?: string;
+  index?: number;
+}
+
 export interface PluginContributes {
+  spaces?: ContributedSpace[];
   pages?: { id: string; title: string; icon?: string; component: string; sections?: unknown[] }[];
-  nav?: { space?: string; page: string; label?: string; before?: string; after?: string; index?: number }[];
+  nav?: { space?: string; page: string; label?: string; icon?: string; before?: string; after?: string; index?: number }[];
   sections?: { page: string; parent: string; id: string; component: string; title?: string; before?: string; after?: string; index?: number; when?: Record<string, unknown> }[];
   widgets?: { id: string; component: string; title?: string }[];
   commands?: { id: string; title: string; page: string; params?: Record<string, string> }[];

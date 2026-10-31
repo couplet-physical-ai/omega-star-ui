@@ -6,10 +6,10 @@ import { pathToFileURL } from "node:url";
 import type { InlineConfig, ViteDevServer } from "vite";
 import { formatProblems } from "../manifest";
 import { DEFAULT_PORT } from "../preset";
-import { packProject, readManifest, validateProject, type Packed } from "../project";
+import { apiSpecs, packProject, readManifest, validateProject, type Packed, type Report } from "../project";
 import { parseHostShared } from "../shared";
 import { flag, type Args } from "./args";
-import { serverUrl } from "./http";
+import { client, readKey, serverUrl, type Client } from "./http";
 
 type ProjectVite = { build(c: InlineConfig): Promise<unknown>; createServer(c: InlineConfig): Promise<ViteDevServer> };
 
@@ -29,7 +29,7 @@ export function devLinks(port: number, server: string): { url: string; desktop: 
 
 export async function dev(a: Args): Promise<number> {
   const root = rootOf(a);
-  const port = Number(flag(a, "port") ?? DEFAULT_PORT);
+  const port = Number(flag(a, "port") ?? process.env.OMEGASTAR_PLUGIN_PORT ?? DEFAULT_PORT);
   process.env.OMEGASTAR_PLUGIN_PORT = String(port);
   const vite = await projectVite(root);
   const server = await vite.createServer({ root, server: { port } });
@@ -49,10 +49,29 @@ function printReport(errors: { path: string; message: string }[], warnings: { pa
   if (errors.length) console.error(`errors:\n${formatProblems(errors)}`);
 }
 
-export function validate(a: Args): number {
-  const r = validateProject(rootOf(a), parseHostShared(flag(a, "host-shared")));
+type Schema = { $defs?: { SpaceIcon?: { enum?: string[] } } };
+
+/**
+ * `--remote`: the server checks too. Its plugin-manifest schema names the icons a space may use, and
+ * `POST /platform/apis/validate` runs each apis/*.json through the server's own rules (nothing is saved).
+ */
+export async function remoteReport(root: string, host: Readonly<Record<string, string>>, c: Pick<Client, "json">): Promise<Report> {
+  const schema = await c.json<Schema>("GET", "/platform/schemas/plugin-manifest.json");
+  const r = validateProject(root, host, undefined, { icons: schema.$defs?.SpaceIcon?.enum });
+  for (const a of apiSpecs(root)) {
+    const out = await c.json<{ errors: { path: string; hint: string }[]; warnings: { path: string; hint: string }[] }>("POST", "/platform/apis/validate", { spec: a.spec });
+    r.errors.push(...out.errors.map((e) => ({ path: `${a.file}: ${e.path || "(root)"}`, message: e.hint })));
+    r.warnings.push(...out.warnings.map((e) => ({ path: `${a.file}: ${e.path || "(root)"}`, message: e.hint })));
+  }
+  return r;
+}
+
+export async function validate(a: Args): Promise<number> {
+  const root = rootOf(a);
+  const host = parseHostShared(flag(a, "host-shared"));
+  const r = a.flags.remote ? await remoteReport(root, host, client(serverUrl(flag(a, "server")), readKey())) : validateProject(root, host);
   printReport(r.errors, r.warnings);
-  if (!r.errors.length) console.log(`valid: ${readManifest(rootOf(a)).id}`);
+  if (!r.errors.length) console.log(`valid: ${readManifest(root).id}${a.flags.remote ? " (checked by the server too)" : ""}`);
   return r.errors.length ? 1 : 0;
 }
 

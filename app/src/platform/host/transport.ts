@@ -1,6 +1,8 @@
 // The host's transport (CONTRACT §4.3, §7.1): config APIs at /api/v1/x/<slug>/…, core routes under /api/v1,
-// all through connect.ts (Rust with the keychain token on desktop, the session cookie on the web).
+// all through connect.ts (Rust with the keychain token on desktop, the session cookie on the web); files
+// (raw bytes) through omega/blobs.ts on the same two paths.
 import { OmegastarRequestError, type HostTransport, type HttpMethod } from "@exowatt/omegastar-sdk";
+import { defaultBlobIO, type BlobIO } from "../../omega/blobs";
 import { request, type Reply, type Service } from "../../omega/connect";
 import type { ApiDetail, ApiSpec } from "../types";
 
@@ -32,7 +34,8 @@ export function methodIn(spec: ApiSpec, name: string): HttpMethod {
   return ep.kind === "query" ? "GET" : (ep.method ?? "POST");
 }
 
-export function createTransport(send: Send = request, now: () => number = Date.now): HostTransport {
+export function createTransport(send: Send = request, now: () => number = Date.now, blobs?: BlobIO): HostTransport {
+  const io = () => blobs ?? defaultBlobIO();
   const call = async <T>(method: HttpMethod, path: string, body?: unknown) => (await send("omegastar", method, path, body)).body as T;
   const specs = new Map<string, { at: number; p: Promise<ApiSpec> }>();
   const spec = (slug: string): Promise<ApiSpec> => {
@@ -47,5 +50,7 @@ export function createTransport(send: Send = request, now: () => number = Date.n
     api: async <T>(slug: string, method: HttpMethod, path: string, body?: unknown) => call<T>(method, `/api/v1/x/${enc(slug)}/${checkRelative(path)}`, body),
     methodOf: async (slug, name) => methodIn(await spec(slug), name),
     core: async <T>(method: HttpMethod, path: string, body?: unknown) => call<T>(method, `/api/v1${checkCore(path)}`, body),
+    upload: (bytes, meta) => io().upload(bytes, meta),
+    blob: (id) => io().content(id),
   };
 }

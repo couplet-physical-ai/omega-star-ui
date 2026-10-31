@@ -6,7 +6,7 @@
 // record (a unit, a lot, a filtered child view): those are what Recent lists. Hidden rows keep their nav tabs.
 
 import { currentCatalog, type Catalog, type Op, type OpArgs, type Session, type Space, type Tab } from "../omega";
-import { navHome, navTabIds, recordKey } from "../omega/ops";
+import { landingKind, navHome, navTabIds, recordKey } from "../omega/ops";
 import { currentLayout, navShown } from "../platform/layout/hooks";
 import type { Layout, NavNode } from "../platform/layout/types";
 
@@ -185,7 +185,8 @@ type Call = <O extends Op>(op: O, args: OpArgs[O]) => Promise<unknown>;
 
 /**
  * Go to a nav page: select the space's tab of that kind if it has one, else open it there.
- * `spaceId` defaults to the active space (global pages open in the space you're in).
+ * `spaceId` defaults to the active space (global pages open in the space you're in); `space.home` is the space's
+ * landing (a plugin space's `home` page).
  *
  * With `params` (e.g. `{ stage: "install" }`, `{ site }`) it shows exactly that view on that same
  * tab (omega/ops.ts landView: earlier filters go, the page's setup stays); without, the page as it was left.
@@ -198,6 +199,7 @@ export async function openNav(
   params?: Record<string, string>,
 ): Promise<unknown> {
   const sp = session.spaces.find((s) => s.id === spaceId) ?? session.spaces[0];
+  if (kind === "space.home" && sp) kind = landingKind(currentCatalog(), sp.id);
   const tab = sp && navTabs(session, sp).get(kind);
   const has = !!params && Object.keys(params).length > 0;
   if (tab && !has) return call("tab_select", { id: tab.id });

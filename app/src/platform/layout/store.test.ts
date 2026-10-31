@@ -35,7 +35,10 @@ function miniResolve(base: Layout, overlays: readonly OverlayOps[]) {
   return { layout: l, warnings: [] };
 }
 
-vi.mock("./resolve", () => ({ resolve: vi.fn((base: Layout, overlays: readonly OverlayOps[]) => miniResolve(base, overlays)) }));
+vi.mock("./resolve", async (real) => ({
+  ...(await real<typeof import("./resolve")>()),
+  resolve: vi.fn((base: Layout, overlays: readonly OverlayOps[]) => miniResolve(base, overlays)),
+}));
 
 const plugin = (status: PluginInput["status"] = "installed"): PluginInput => ({
   id: "exowatt.purchase-requests",
@@ -114,6 +117,27 @@ describe("effective catalog", () => {
 });
 
 describe("plugin contributions", () => {
+  it("a plugin space is one exclusive add carrying its nav; the effective catalog and a new session land on its home", async () => {
+    const real = await vi.importActual<typeof import("./resolve")>("./resolve");
+    const p = plugin();
+    p.contributes = {
+      spaces: [{ id: "requests", name: "Requests", purpose: "Buying asks.", icon: "shopping-cart", color: "blue", home: "requests", after: "procurement" }],
+      pages: [{ id: "requests", title: "Purchase requests", component: "./RequestsPage" }],
+      nav: [{ space: "requests", page: "requests", label: "Open" }, { space: "procurement", page: "requests", label: "Requests" }],
+    };
+    const ops = pluginOps(p);
+    expect(ops.map((o) => [o.op, "parent" in o ? o.parent : ""])).toEqual([["add", "page"], ["add", "space"], ["add", "space:procurement"]]);
+    expect(ops[1]).toMatchObject({ exclusive: true, after: "procurement", node: { id: "requests", home: PAGE, nav: [{ id: PAGE, label: "Open" }] } });
+    const { layout } = real.resolve(builtinBase(), [{ overlay: "plugin:x", ops }]);
+    const c = effectiveCatalog(layout, catalog);
+    const sp = c.spaces.find((s) => s.id === "requests")!;
+    expect(c.spaces[c.spaces.indexOf(sp) - 1].id).toBe("procurement");
+    expect(sp).toMatchObject({ name: "Requests", home: PAGE, color: "blue", nav: [{ kind: PAGE, label: "Open" }] });
+    const s = initialSession(c);
+    const tab = s.tabsById[s.spaces.find((x) => x.id === "requests")!.tabs[0]];
+    expect(tab.page.kind).toBe(PAGE);
+  });
+
   it("become ops as the server makes them: pages, then nav, then sections; widgets aren't ops", () => {
     const ops = pluginOps(plugin());
     expect(ops).toEqual([

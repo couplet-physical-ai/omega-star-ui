@@ -1,6 +1,6 @@
 {
   "name": "@exowatt/omegastar-ui",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Omega Star's UI kit for plugins and no-code pages: page parts, human formatting, primitives, icons and their CSS.",
   "type": "module",
   "license": "UNLICENSED",
@@ -16,7 +16,7 @@
   "sideEffects": ["*.css", "./src/primitives/index.ts"],
   "dependencies": { "lucide-react": "^1.57.0" },
   "peerDependencies": {
-    "@exowatt/omegastar-sdk": "^1.0.0",
+    "@exowatt/omegastar-sdk": "^1.1.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

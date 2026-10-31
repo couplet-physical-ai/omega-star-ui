@@ -6,6 +6,7 @@ write goes through this SDK, which calls the **host** — Omega Star itself.
 
 - Config-API hooks: `useApi`, `useCollection`, `useRecord`, `useEndpoint`, `useMutation`.
 - Read-only core data: `useTable`, `useRow` (the live mirror), `useCoreQuery`, `coreRequest`.
+- Files (1.1): `coreUpload`, `coreBlob`, `useBlobUrl` — store a photo, PDF or CSV and show or download it.
 - App integration: `useNavigate`, `usePluginSettings`, `usePluginStorage`, `useTheme`, `toast`, `useActor`.
 - Tests: `@exowatt/omegastar-sdk/testing` (`createFakeHost`, `renderWithHost`).
 
@@ -184,7 +185,9 @@ Common codes: `invalid_input` (400, body failed the spec), `not_found` (404, unk
 `draft` API you don't own), `forbidden` (403, the API's `access` excludes you), `not_verified` (403, the
 person's key isn't owner-verified for a write), `conflict` (409, duplicate id), `output_mismatch` (502, a
 draft proxy/tool answered outside its declared `output`), `bad_request` with status 0 (the host refused a path
-containing `.`/`..`, a leading `/` in a config path, or a fragment).
+containing `.`/`..`, a leading `/` in a config path, a fragment, or a file id that isn't a UUID), `too_large` with
+status 0 (a file over 64 MiB, never sent), `unsupported` with status 0 (a host older than Omega Star 0.6 has no file
+calls).
 
 ## Core data (read-only mirror and routes)
 
@@ -204,6 +207,45 @@ resolves with the JSON body. The person's own permissions apply.
 ```ts
 const serials = useCoreQuery<Page<Serial>>("/serials", { part_id, limit: 50 });
 await coreRequest("POST", "/scans", { serial_id, station_id });
+```
+
+## Files (1.1)
+
+### `coreUpload(data, opts?)` · `coreBlob(id)` · `useBlobUrl(id | null)`
+
+`coreUpload` stores a `File`, `Blob`, `ArrayBuffer` or `Uint8Array` through `POST /api/v1/blobs` as the
+signed-in person and resolves with the blob row `CoreBlob` (`id`, `sha256`, `size_bytes`, `content_type`,
+`filename`, `kind`, …). Files are content-addressed: the same bytes return the same `id`, whether new (201) or
+already stored (200). Keep the `id` in a record field and the file stays reachable. Options: `filename`
+(default the `File`'s name; sent as ASCII, accents dropped and other characters `_`), `contentType` (default the
+`Blob`'s type, else `application/octet-stream`) and `kind: "record"` for the write-once (Object-Lock) bucket.
+Files are at most **64 MiB** (`MAX_UPLOAD_BYTES`); a larger one rejects with `too_large` (status 0) before
+anything is read or sent.
+
+`coreBlob(id)` resolves with the file's bytes as a `Blob`. Only a PNG, JPEG, GIF, WebP or AVIF image keeps its
+type. Anything else, SVG and HTML included, is `application/octet-stream`, so a stored page can never run on the
+app's origin (`inlineBlobType(type)` and `inertBlob(blob)` apply the rule; the real type is `content_type` on
+`GET /blobs/<id>`). `useBlobUrl(id)` turns it into `{ url, loading, error }`: an object URL for `<img src>` or
+`<a download>` that is revoked when `id` changes or the component unmounts. Both work the same on the web (same-origin, the session cookie)
+and on desktop (through Rust, the keychain token). An id that isn't a UUID rejects with `bad_request` (status
+0); a host older than Omega Star 0.6 rejects with `unsupported`.
+
+```tsx
+function Evidence({ recordId, photoId }: { recordId: string; photoId: string | null }) {
+  const api = useApi<Api>("exotree");
+  const attach = useMutation(async (file: File) => {
+    const blob = await coreUpload(file);
+    return api.update("evidence", recordId, { photo_blob_id: blob.id });
+  });
+  const photo = useBlobUrl(photoId);
+  return (
+    <div>
+      {photo.url && <img src={photo.url} alt="Nameplate" />}
+      <input type="file" accept="image/*" onChange={(e) => e.target.files?.[0] && void attach.run(e.target.files[0]).catch(() => {})} />
+      {attach.error && <p role="alert">{attach.error.message}</p>}
+    </div>
+  );
+}
 ```
 
 ## App integration
@@ -316,6 +358,10 @@ it("lists requests and saves a new one", async () => {
 | `tables` | mirror tables for `useTable`/`useRow`, by table name |
 | `settings` | what `usePluginSettings()` returns |
 | `core` | core routes: `{ "GET /serials": value, "POST /scans": (req) => … }` (`"/serials"` alone means GET) |
+
+Files work out of the box: an in-memory store, content-addressed like Omegastar's (same bytes → same `id`, the
+first filename kept), so `coreUpload`, `coreBlob` and `useBlobUrl` run unchanged. To show an existing file,
+store it in the test's setup: `const { id } = await host.coreUpload(new Uint8Array([…]), { contentType: "image/png" })`.
 | `theme`, `appVersion` | `"light"` by default; `"0.0.0-test"` |
 
 Collections behave like Omegastar's: newest id first, keyset `cursor`, `limit` (default 50, max 200),
@@ -329,6 +375,7 @@ field, `409 conflict` on a duplicate id, `404 not_found` for unknown APIs, names
 |---|---|
 | `calls` | every request as `{ method, path, body? }` with the path the real host would call (`/api/v1/x/<slug>/…`) |
 | `records(slug, collection)` | current records, newest first |
+| `blobs()` | every stored file's `CoreBlob` row, oldest first (calls log `POST /api/v1/blobs` with `{filename, contentType, kind, size_bytes}`) |
 | `failNext(error, match?)` | the next call whose `"METHOD /api/v1/…"` contains `match` (any call when omitted) rejects with `error` |
 | `toasts`, `navigations`, `storage` | what the plugin showed, opened and stored |
 | `invalidate(slug?)` | re-fetch mounted hooks, as a change by someone else would |
@@ -353,12 +400,16 @@ const transport: HostTransport = {
   api: (slug, method, path, body) => myFetch(method, `/api/v1/x/${encodeURIComponent(slug)}/${path}`, body),
   methodOf: async (slug, name) => "GET", // query endpoints + collections: GET; others: their spec's method (default POST)
   core: (method, path, body) => myFetch(method, `/api/v1${path}`, body),
+  upload: (bytes, meta) => myUpload(bytes, meta), // POST /api/v1/blobs: content-type, x-filename, x-blob-kind headers
+  blob: (id) => myBlob(`/api/v1/blobs/${id}/content?stream=true`), // a Blob typed with the file's content type
 };
 const host: HostV1 = { v: 1, appVersion: "0.5.0", sdkVersion: SDK_VERSION, ...createHostData(transport), /* useActor, useTable, … */ };
 globalThis.__OMEGASTAR_HOST__ = host;
 ```
 
-`createHostData` supplies `apiRequest`, `apiCall`, `coreRequest`, the four data hooks, error normalization
+`createHostData` supplies `apiRequest`, `apiCall`, `coreRequest`, `coreUpload`, `coreBlob` (with the 64 MiB,
+kind, filename and UUID checks done before the transport is called; a transport's `blob` should type the `Blob`
+with `inlineBlobType`), the four data hooks, error normalization
 (rejections become `OmegastarRequestError`) and refresh-after-write; it also returns `invalidate(slug?)`.
 Per-plugin hooks (`usePluginSettings`, `usePluginStorage`, `useNavigate().openPluginPage`) need to know which
 plugin is rendering — Omega Star wraps every plugin render in a scope for that.
@@ -366,11 +417,12 @@ plugin is rendering — Omega Star wraps every plugin render in a scope for that
 ## Exports
 
 `SDK_VERSION`, `getHost`, `apiClient`, `useActor`, `useApi`, `useCollection`, `useRecord`, `useEndpoint`,
-`useMutation`, `useTable`, `useRow`, `useCoreQuery`, `coreRequest`, `useNavigate`, `usePluginSettings`,
+`useMutation`, `useTable`, `useRow`, `useCoreQuery`, `coreRequest`, `coreUpload`, `coreBlob`, `useBlobUrl`,
+`MAX_UPLOAD_BYTES`, `checkBlobId`, `useNavigate`, `usePluginSettings`,
 `usePluginStorage`, `useTheme`, `toast`, `OmegastarRequestError`, `toOmegastarError`, `toRequestError`,
 `createHostData`, `queryString`, `stableKey`; types `HostV1`, `HostTransport`, `HostData`, `PageRef`,
 `LayoutNode`, `PluginPageProps`, `PluginSectionProps`, `PluginWidgetProps`, `OmegastarError`, `Page`, `Actor`,
 `RecordMeta`, `ApiClient`, `UntypedApi`, `ApiCollectionShape`, `ApiEndpointShape`, `ListQuery`,
 `CollectionState`, `RecordState`, `DataState`, `MutationState`, `Navigator`, `PluginStorage`, `ToastOptions`,
-`HttpMethod`. Testing: `createFakeHost`, `renderWithHost`, `TEST_ACTOR`, `fakeId`, types `FakeHost`,
+`HttpMethod`, `BatchOp`, `BatchRef`, `BatchResult`, `CoreBlob`, `UploadData`, `UploadOptions`, `UploadMeta`, `BlobUrlState`. Testing: `createFakeHost`, `renderWithHost`, `TEST_ACTOR`, `fakeId`, types `FakeHost`,
 `FakeHostOptions`, `FakeNavigation`, `FakeCall`, `FakeAnswer`, `FakeCoreAnswer`, `RenderedWithHost`.

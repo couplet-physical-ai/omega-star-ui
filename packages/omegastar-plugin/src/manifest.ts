@@ -1,6 +1,7 @@
 // omegastar-plugin.json (schema `omegastar-plugin/1`, CONTRACT §5.1): types and the same checks Omegastar runs at
 // ingest. Each problem names the JSON path it is about, like the server's `invalid_spec` hints.
 import { isStrictVersion, isValidRange } from "./semver";
+import { BASE_SPACE_IDS, MAX_SPACES, SPACE_COLORS, SPACE_ICONS, SPACE_ID_RE, type SpaceColor } from "./spaces";
 
 export const MANIFEST_SCHEMA = "omegastar-plugin/1";
 export const EXPOSE_KINDS = ["page", "section", "widget", "command"] as const;
@@ -25,14 +26,39 @@ export interface PluginManifest {
   remote: { name: string; entry: string };
   exposes: Record<string, { kind: ExposeKind }>;
   contributes?: {
+    /** The plugin's own spaces (sidebar, switcher, `?space=` links), each landing on one of its pages. */
+    spaces?: PluginSpace[];
     pages?: { id: string; title: string; icon?: string; component: string; sections?: unknown[] }[];
-    nav?: ({ space: string; page: string; label?: string } & Place)[];
+    /** `space`: a base space, or one of this plugin's `spaces`; absent = the global rows. */
+    nav?: ({ space?: string; page: string; label: string; icon?: string } & Place)[];
     sections?: ({ page: string; parent: string; id: string; component: string; title?: string; when?: Record<string, unknown> } & Place)[];
     widgets?: { id: string; component: string; title?: string }[];
     commands?: { id: string; title: string; page: string; params?: Record<string, string> }[];
   };
   apis?: string[];
   settings?: Record<string, { type: string; [k: string]: unknown }>;
+}
+
+/** `contributes.spaces[]` (CONTRACT §2.5). */
+export interface PluginSpace extends Place {
+  /** `^[a-z][a-z0-9-]{0,31}$`, not a built-in space id; the first installed plugin claiming an id gets it. */
+  id: string;
+  /** 1-60 characters. */
+  name: string;
+  /** The narrow-sidebar word, 1-16 characters (default `name`). */
+  short?: string;
+  /** One line, 1-200 characters. */
+  purpose: string;
+  /** An icon the app draws (SPACE_ICONS). */
+  icon: string;
+  color: SpaceColor;
+  /** A page id of this plugin: the space's landing and first nav entry. */
+  home: string;
+}
+
+/** What validateManifest checks against; `icons` defaults to SPACE_ICONS (`validate --remote` passes the server's). */
+export interface ManifestOptions {
+  icons?: readonly string[];
 }
 
 export interface Problem {
@@ -100,6 +126,7 @@ interface Ctx {
   kinds: Map<string, string>;
   pages: Set<string>;
   id: string;
+  icons: readonly string[];
 }
 
 function component(x: Ctx, o: Obj, path: string, kind: ExposeKind): void {
@@ -147,9 +174,9 @@ function pageRef(x: Ctx, o: Obj, path: string): void {
 
 function checkNav(x: Ctx, items: unknown[]): void {
   eachObj(x, items, "contributes.nav", (o, p) => {
-    x.c.str(o, "space", p);
+    x.c.str(o, "space", p, undefined, true);
     pageRef(x, o, p);
-    x.c.str(o, "label", p, undefined, true);
+    x.c.str(o, "label", p);
     place(x, o, p);
   });
 }
@@ -182,11 +209,38 @@ function checkCommands(x: Ctx, items: unknown[]): void {
   });
 }
 
+const sized = (v: unknown, max: number): boolean => typeof v === "string" && v.trim().length > 0 && [...v].length <= max;
+
+function words(x: Ctx, o: Obj, p: string): void {
+  if (!sized(o.name, 60)) x.c.err(`${p}name`, "must be 1-60 characters");
+  if (o.short !== undefined && !sized(o.short, 16)) x.c.err(`${p}short`, "must be 1-16 characters");
+  if (!sized(o.purpose, 200)) x.c.err(`${p}purpose`, "must be 1-200 characters");
+}
+
+function look(x: Ctx, o: Obj, p: string): void {
+  if (!x.icons.includes(o.icon as string)) x.c.err(`${p}icon`, `${String(o.icon)} is not an icon the app draws (see SPACE_ICONS)`);
+  if (!SPACE_COLORS.includes(o.color as SpaceColor)) x.c.err(`${p}color`, `must be one of ${SPACE_COLORS.join(", ")}`);
+  if (!x.pages.has(o.home as string)) x.c.err(`${p}home`, "must be one of this plugin's pages");
+}
+
+/** After pages: a space lands on one. */
+function checkSpaces(x: Ctx, items: unknown[]): void {
+  if (items.length > MAX_SPACES) x.c.err("contributes.spaces", `at most ${MAX_SPACES} spaces per plugin`);
+  eachObj(x, items, "contributes.spaces", (o, p) => {
+    const id = x.c.str(o, "id", p, SPACE_ID_RE);
+    if (id && BASE_SPACE_IDS.includes(id)) x.c.err(`${p}id`, `${id} is a built-in space; pick an id of your own`);
+    words(x, o, p);
+    look(x, o, p);
+    place(x, o, p);
+  });
+}
+
 function checkContributes(x: Ctx, m: Obj): void {
   if (m.contributes === undefined) return;
   if (!isObj(m.contributes)) return x.c.err("contributes", "must be an object");
   const k = m.contributes;
   checkPages(x, x.c.list(k, "pages", "contributes."));
+  checkSpaces(x, x.c.list(k, "spaces", "contributes."));
   checkNav(x, x.c.list(k, "nav", "contributes."));
   checkSections(x, x.c.list(k, "sections", "contributes."));
   checkWidgets(x, x.c.list(k, "widgets", "contributes."));
@@ -222,14 +276,14 @@ function checkIntegers(c: Checker, v: unknown, path: string): void {
 }
 
 /** Checks a parsed manifest. `errors` empty = Omegastar accepts it; `warnings` are advice. */
-export function validateManifest(m: unknown): { errors: Problem[]; warnings: Problem[] } {
+export function validateManifest(m: unknown, opts: ManifestOptions = {}): { errors: Problem[]; warnings: Problem[] } {
   const c = new Checker();
   if (!isObj(m)) return c.err("", "the manifest must be a JSON object"), c;
   checkTop(c, m);
   checkHost(c, m);
   checkRemote(c, m);
   const kinds = checkExposes(c, m);
-  checkContributes({ c, kinds, pages: new Set(), id: String(m.id) }, m);
+  checkContributes({ c, kinds, pages: new Set(), id: String(m.id), icons: opts.icons ?? SPACE_ICONS }, m);
   checkApisAndSettings(c, m);
   checkIntegers(c, m, "");
   return c;

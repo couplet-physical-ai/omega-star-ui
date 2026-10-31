@@ -89,10 +89,11 @@ function moveEffects(text: string, parent: string | undefined, p: Placement): Ef
   return { ...none(), within: [t, moved], lives: [t, dest], order: order(dest, p) };
 }
 
-function addEffects(parent: string, n: Partial<LayoutNode>, p: Placement): Effects {
+/** An `exclusive` add also reads whether its node is there (it is skipped when it is). */
+function addEffects(parent: string, n: Partial<LayoutNode>, exclusive: boolean, p: Placement): Effects {
   const par = parseAddress(parent);
   const at = par && addedAt(par, n);
-  return par && at ? { ...none(), within: [at], order: order(par, p) } : none();
+  return par && at ? { ...none(), within: [at], lives: exclusive ? [at] : [], order: order(par, p) } : none();
 }
 
 function effects(op: LayoutOp): Effects {
@@ -107,7 +108,7 @@ function effects(op: LayoutOp): Effects {
     case "move":
       return moveEffects(op.target, op.parent ?? undefined, placement(op));
     case "add":
-      return addEffects(op.parent, op.node as Partial<LayoutNode>, placement(op));
+      return addEffects(op.parent, op.node as Partial<LayoutNode>, op.exclusive === true, placement(op));
     default:
       return none();
   }

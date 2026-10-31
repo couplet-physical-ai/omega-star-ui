@@ -2,6 +2,7 @@
 // it at `globalThis.__OMEGASTAR_HOST__` at boot, before any plugin loads; plugins reach it via the SDK.
 import { useMemo } from "react";
 import { createHostData, SDK_VERSION, type HostV1 } from "@exowatt/omegastar-sdk";
+import type { BlobIO } from "../../omega/blobs";
 import { SERVER_PREFIX, subscribe } from "../../omega/storeEvents";
 import { getPlugin, me } from "../api";
 import { baseFile } from "../layout/base";
@@ -22,6 +23,8 @@ export { dismissToast, showToast } from "./toast";
 /** What the host talks to; tests pass fakes, the app uses the defaults (connect.ts, deep links, the platform API). */
 export interface HostDeps {
   send?: Send;
+  /** File bytes (coreUpload/coreBlob); default: same-origin fetch on the web, Rust on desktop. */
+  blobs?: BlobIO;
   go?: Go;
   me?: () => Promise<PlatformMe>;
   pluginSettings?: LoadSettings;
@@ -35,7 +38,7 @@ export interface OmegaStarHost extends HostV1 {
 }
 
 export function createHost(deps: HostDeps = {}): OmegaStarHost {
-  const data = createHostData(createTransport(deps.send));
+  const data = createHostData(createTransport(deps.send, Date.now, deps.blobs));
   const actor = createActorStore(deps.me ?? me);
   const settings = createSettingsStore(deps.pluginSettings ?? getPlugin);
   const go = deps.go;

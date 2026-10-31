@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Session } from "../omega/types";
+import { catalog, currentCatalog, omega, setCatalog } from "../omega";
+import type { CatalogSpace, Session } from "../omega/types";
+import { builtinBase } from "../platform/layout/base";
+import { createLayoutStore, effectiveCatalog } from "../platform/layout/store";
+import type { LayoutInputs, PluginInput } from "../platform/layout/types";
+import { addressOf } from "./share/addressBar";
 import { addressFor, appLinkFor, linkFor } from "./share/linkFor";
 import {
   addLinkOrigin,
-  awaitPageKind,
   drainLinks,
   dropJoin,
   ENTITY_TYPES,
@@ -18,11 +22,13 @@ import {
   MAX_VALUE,
   openDeepLink,
   openEntity,
+  openWhenReady,
   pageToLink,
   parseDeepLink,
   parseWebPath,
   PENDING_TTL_MS,
   resetDeepLinks,
+  settleLink,
   startDeepLinks,
   stashLink,
   webEntityLink,
@@ -153,29 +159,95 @@ describe("opening a link", () => {
   });
 });
 
-describe("a link to a layout page that isn't in the catalog yet", () => {
+describe("a link waits for the layout that adds its page or space (cold start, E2E gap #2)", () => {
   const PLUGIN = "plugin:exowatt.purchase-requests/requests";
-  it("waits for the layout refetch that adds it, then opens", async () => {
-    const kinds = new Set<string>();
-    const refresh = vi.fn(async () => void kinds.add(PLUGIN));
-    expect(await awaitPageKind(PLUGIN, { known: (k) => kinds.has(k), refresh })).toBe(true);
-    expect(refresh).toHaveBeenCalledOnce();
-    // Known already (or not a layout kind): no refetch.
-    expect(await awaitPageKind(PLUGIN, { known: (k) => kinds.has(k), refresh })).toBe(true);
-    expect(await awaitPageKind("does.not.exist", { known: () => false, refresh })).toBe(true);
-    expect(refresh).toHaveBeenCalledOnce();
+  const TREE: CatalogSpace = { id: "exotree", name: "ExoTree", short: "Tree", lifecycle: null, icon: "git-fork", color: "green", home: "plugin:exowatt.exotree/home", nav: [] };
+  const home = { kind: "space.home" };
+  /** A window whose catalog gains `adds` with the next layout refetch (unless `refresh` says otherwise). */
+  const win = (o: { spaces?: CatalogSpace[]; hidden?: string[]; adds?: { kinds?: string[]; spaces?: CatalogSpace[] }; refresh?: () => Promise<unknown>; timeoutMs?: number } = {}) => {
+    const kinds: string[] = [];
+    const spaces = [...(o.spaces ?? [])];
+    const refresh = vi.fn(o.refresh ?? (async () => void (kinds.push(...(o.adds?.kinds ?? [])), spaces.push(...(o.adds?.spaces ?? [])))));
+    const all = () => [...catalog.spaces, ...spaces];
+    return {
+      refresh,
+      timeoutMs: o.timeoutMs,
+      catalog: () => ({ ...catalog, spaces: all(), pages: [...catalog.pages, ...kinds.map((kind) => ({ kind, title: kind, icon: "box", description: "", spaces: [] }))] }),
+      layout: () => ({ spaces: all().map((x) => ({ id: x.id, hidden: !!o.hidden?.includes(x.id) })) }),
+    };
+  };
+
+  it("a layout page waits for the refetch that adds it, then opens as it is", async () => {
+    const link: DeepLink = { kind: "page", page: { kind: PLUGIN }, space: "procurement" };
+    const w = win({ adds: { kinds: [PLUGIN] } });
+    expect(await settleLink(link, "operations", w)).toEqual({ link });
+    expect(w.refresh).toHaveBeenCalledOnce();
+    // Known already, or a built-in kind (tab_open decides those as before): no refetch.
+    expect(await settleLink(link, "operations", w)).toEqual({ link });
+    expect(await settleLink({ kind: "page", page: { kind: "does.not.exist" } }, "operations", w)).toEqual({ link: { kind: "page", page: { kind: "does.not.exist" } } });
+    expect(w.refresh).toHaveBeenCalledOnce();
   });
-  it("gives up when the refetch doesn't add it, or doesn't come back in time", async () => {
-    expect(await awaitPageKind("cfg:gone", { known: () => false, refresh: async () => {} })).toBe(false);
-    expect(await awaitPageKind("cfg:gone", { known: () => false, refresh: () => Promise.reject(new Error("offline")) })).toBe(false);
+
+  it("a page still missing after the refetch (or a failed or hung one) opens the Overview of the space it names, and says so", async () => {
+    const gone: DeepLink = { kind: "page", page: { kind: "cfg:gone", params: { q: "x" } }, space: "rnd" };
+    const want = { link: { kind: "page", page: home, space: "rnd" }, notice: { title: "This link names a page you don't have", detail: "It may come from a plugin that isn't installed for you. Showing the space it names instead." } };
+    expect(await settleLink(gone, "operations", win())).toEqual(want);
+    expect(await settleLink(gone, "operations", win({ refresh: () => Promise.reject(new Error("offline")) }))).toEqual(want);
     vi.useFakeTimers();
     try {
-      const hung = awaitPageKind("cfg:slow", { known: () => false, refresh: () => new Promise(() => {}), timeoutMs: 50 });
+      const hung = settleLink(gone, "operations", win({ refresh: () => new Promise(() => {}), timeoutMs: 50 }));
       await vi.advanceTimersByTimeAsync(50);
-      expect(await hung).toBe(false);
+      expect(await hung).toEqual(want);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("a built-in space, and the space you're in, open at once: no refetch, nothing said", async () => {
+    const w = win();
+    for (const link of [
+      { kind: "page", page: home, space: "rnd" },
+      { kind: "entity", type: "serial", id: ID, space: "deployment" },
+      { kind: "page", page: home, space: "exotree" },
+      { kind: "canvas", id: ID },
+    ] as DeepLink[]) {
+      const here = link.kind === "page" && link.space === "exotree" ? "exotree" : "operations";
+      expect((await settleLink(link, here, w)).link).toBe(link);
+    }
+    expect(w.refresh).not.toHaveBeenCalled();
+  });
+
+  it("a plugin space the layout doesn't have yet waits for the refetch that adds it, for a page or a record link", async () => {
+    const overview: DeepLink = { kind: "page", page: home, space: "exotree" };
+    const w = win({ adds: { spaces: [TREE] } });
+    expect(await settleLink(overview, "procurement", w)).toEqual({ link: overview });
+    expect(w.refresh).toHaveBeenCalledOnce();
+    const serial: DeepLink = { kind: "entity", type: "serial", id: ID, space: "exotree" };
+    const w2 = win({ adds: { spaces: [TREE] } });
+    expect(await settleLink(serial, "procurement", w2)).toEqual({ link: serial });
+    expect(w2.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("a space that never comes (uninstalled, not flighted, a failed refetch) or is hidden opens where you are, and says so", async () => {
+    const overview: DeepLink = { kind: "page", page: home, space: "exotree" };
+    const none = { title: "This link names a space you don't have", detail: "It may come from a plugin that isn't installed for you. Opening it in the space you're in." };
+    expect(await settleLink(overview, "procurement", win())).toEqual({ link: { kind: "page", page: home }, notice: none });
+    expect(await settleLink({ kind: "entity", type: "serial", id: ID, space: "exotree" }, "procurement", win({ refresh: () => Promise.reject(new Error("401")) }))).toEqual({ link: { kind: "entity", type: "serial", id: ID }, notice: none });
+    // Hidden by an overlay (a plugin space or a base one): known, so no refetch; it isn't opened.
+    const hid = win({ spaces: [TREE], hidden: ["exotree", "dodo"] });
+    const hidden = { title: "This link names a space that's hidden", detail: "Opening it in the space you're in." };
+    expect(await settleLink(overview, "procurement", hid)).toEqual({ link: { kind: "page", page: home }, notice: hidden });
+    expect(await settleLink({ kind: "page", page: { kind: "changewatch" }, space: "dodo" }, "procurement", hid)).toEqual({ link: { kind: "page", page: { kind: "changewatch" } }, notice: hidden });
+    expect(hid.refresh).not.toHaveBeenCalled();
+    // Reloading inside a hidden space you're in keeps it, quietly.
+    expect(await settleLink(overview, "exotree", hid)).toEqual({ link: overview });
+    // An uninstalled plugin's page in its own space: one refetch, then the Overview of the space you're in.
+    const page = win();
+    expect(await settleLink({ kind: "page", page: { kind: "plugin:exowatt.exotree/genealogy" }, space: "exotree" }, "procurement", page)).toEqual({
+      link: { kind: "page", page: home },
+      notice: { title: "This link names a page you don't have", detail: "It may come from a plugin that isn't installed for you. Showing the space you're in instead." },
+    });
+    expect(page.refresh).toHaveBeenCalledOnce();
   });
 });
 
@@ -351,6 +423,85 @@ describe("links wait for the signed-in shell", () => {
     const back = opened();
     drainLinks(back.open)();
     await vi.waitFor(() => expect(back.got).toEqual([serial]));
+  });
+
+  describe("web cold start on /app/?space=<id>: the space's landing once the layout that adds it arrives (E2E gap #2)", () => {
+    const exotree = (status: PluginInput["status"]): PluginInput => ({
+      id: "exowatt.exotree",
+      version: "0.1.0",
+      digest: "e".repeat(64),
+      remote: { name: "exowatt_exotree", entry: "/api/v1/platform/plugins/exowatt.exotree/files/e/remoteEntry.js" },
+      exposes: { "./Home": { kind: "page" }, "./Genealogy": { kind: "page" } },
+      contributes: {
+        spaces: [{ id: "exotree", name: "ExoTree", purpose: "Every serial and its history.", icon: "git-fork", color: "green", home: "home", after: "manufacturing" }],
+        pages: [{ id: "home", title: "Overview", component: "./Home" }, { id: "genealogy", title: "Genealogy", component: "./Genealogy" }],
+        nav: [{ space: "exotree", page: "home", label: "Overview" }, { space: "exotree", page: "genealogy", label: "Genealogy" }],
+      },
+      settings: {},
+      status,
+    });
+    const hide = { slug: "me", scope: "person" as const, revision: 1, ops: [{ op: "hide" as const, target: "space:exotree" }] };
+    afterEach(() => setCatalog(catalog));
+
+    /** A fresh browser on `/app/{search}`: the boot link waits, the shell mounts (session from the built-in catalog,
+     * in Procurement), the layout store fetches `inputs` (real resolve, real effective catalog, real session ops). */
+    async function coldStart(search: string, inputs: Partial<LayoutInputs> = {}) {
+      await setCatalog(catalog);
+      let shown: Session | null = await omega.call("space_select", { id: "procurement" });
+      const fetchInputs = vi.fn(async (): Promise<LayoutInputs> => ({ revision: "r1", base_version: "test", overlays: [], plugins: [], ...inputs }));
+      const store = createLayoutStore({
+        fetchInputs,
+        appendOps: vi.fn(),
+        resetMine: vi.fn(),
+        storage: null,
+        now: () => 1,
+        base: builtinBase,
+        devOverlays: () => [],
+        publish: (l) => void setCatalog(effectiveCatalog(l, catalog)),
+        pluginInputs: () => {},
+      });
+      startDeepLinks({ desktop: false, web: true, loc: { pathname: "/app/", search } });
+      const stashed = JSON.parse(sessionStorage.getItem(KEY) ?? "null")?.links;
+      const before = shown.spaces.map((x) => x.id);
+      const toast = vi.fn();
+      const opened: unknown[] = [];
+      // The shell's session lags the ops (React state), as useSession's does: only op replies update it.
+      const stop = drainLinks((l) =>
+        openWhenReady({ catalog: currentCatalog, layout: () => store.snapshot().layout, refresh: store.refresh, session: () => shown, latest: omega.session, call: async (op, args) => (shown = await omega.call(op, args)), toast }, l).then(() => void opened.push(l)),
+      );
+      await vi.waitFor(() => expect(opened).toHaveLength(1));
+      stop();
+      const s = await omega.session();
+      return { stashed, before, active: s.activeSpace, address: addressOf(s, "/app/"), fetches: fetchInputs.mock.calls.length, toast };
+    }
+
+    it("a plugin space: waits for the layout, then lands on the plugin's home in that space", async () => {
+      const got = await coldStart("?space=exotree", { plugins: [exotree("installed")] });
+      expect(got.stashed).toEqual(["omegastar://page/space.home?space=exotree"]);
+      expect(got.before).not.toContain("exotree");
+      expect(got).toMatchObject({ active: "exotree", address: "/app/p/plugin:exowatt.exotree/home?space=exotree", fetches: 1 });
+      expect(got.toast).not.toHaveBeenCalled();
+    });
+
+    it("a built-in space opens at once, with no layout fetch to wait for", async () => {
+      const got = await coldStart("?space=rnd", { plugins: [exotree("installed")] });
+      expect(got).toMatchObject({ active: "rnd", address: "/app/p/space.home?space=rnd", fetches: 0 });
+      expect(got.toast).not.toHaveBeenCalled();
+    });
+
+    it("a plugin space that is uninstalled, not flighted or hidden: after the fetch, your own space, and a toast", async () => {
+      const cases: [Partial<LayoutInputs>, string][] = [
+        [{ plugins: [exotree("available")] }, "This link names a space you don't have"],
+        [{ plugins: [] }, "This link names a space you don't have"],
+        [{ plugins: [exotree("installed")], overlays: [hide] }, "This link names a space that's hidden"],
+      ];
+      for (const [inputs, title] of cases) {
+        resetDeepLinks();
+        const got = await coldStart("?space=exotree", inputs);
+        expect(got, title).toMatchObject({ active: "procurement", address: "/app/p/space.home?space=procurement", fetches: 1 });
+        expect(got.toast).toHaveBeenCalledWith(title, expect.any(String));
+      }
+    });
   });
 
   it("a stored link from long ago is dropped", async () => {

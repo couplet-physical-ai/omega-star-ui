@@ -667,6 +667,8 @@
     "driver_resume": "person-only: Stop on the driver card is the person taking the app back",
     "omegastar_request": "internal: the pages' server calls (their page tools; reads: omegastar_query)",
     "site_ems_request": "internal: the pages' server calls (their page tools; reads: omegastar_query)",
+    "omegastar_blob_upload": "internal: the byte bridge behind the SDK's coreUpload (agents upload with POST /api/v1/blobs)",
+    "omegastar_blob_content": "internal: the byte bridge behind the SDK's coreBlob and useBlobUrl (agents read GET /api/v1/blobs/{id}/content)",
     "connections_reset": "omega_connection_test",
     "canvas_ws_open": "internal: an open board's live room (canvas_read, canvas_apply)",
     "canvas_ws_send": "internal: an open board's live room (canvas_read, canvas_apply)",

@@ -76,7 +76,9 @@ export interface CatalogSpace {
   color: SpaceColor;
   /** The space's one-line lede on its Dashboard. */
   purpose?: string;
-  /** The space's fixed pages, its Dashboard (space.home) first; the same for everyone. */
+  /** A plugin space's landing page kind (`plugin:<id>/<page>`); base spaces land on their Dashboard (space.home). */
+  home?: string;
+  /** The space's fixed pages, its landing (space.home, or `home`) first; the same for everyone. */
   nav: CatalogNavEntry[];
 }
 

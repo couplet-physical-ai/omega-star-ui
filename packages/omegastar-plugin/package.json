@@ -1,6 +1,6 @@
 {
   "name": "@exowatt/omegastar-plugin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Build, run and publish Omega Star plugins: the Vite preset and the omegastar-plugin CLI.",
   "type": "module",
   "license": "UNLICENSED",

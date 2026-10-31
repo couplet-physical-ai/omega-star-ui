@@ -1,12 +1,18 @@
 // The SDK's hooks against the fake host, the way a plugin's own tests use them: paging, refresh after
 // writes, the one error shape, endpoints, and the host-only surface (settings, storage, theme, navigation).
 import { act, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  apiClient,
+  coreBlob,
+  coreUpload,
   getHost,
+  inlineBlobType,
+  MAX_UPLOAD_BYTES,
   OmegastarRequestError,
   toast,
   useApi,
+  useBlobUrl,
   useCollection,
   useEndpoint,
   useMutation,
@@ -18,6 +24,7 @@ import {
   useTable,
   useTheme,
   type ApiCollectionShape,
+  type BatchOp,
   type ApiEndpointShape,
 } from "../src/index";
 import { createFakeHost, renderWithHost, type FakeHost, type RenderedWithHost } from "../src/testing";
@@ -181,6 +188,85 @@ describe("config API hooks", () => {
     expect(text("#po")).toBe("po-Acme");
     expect(lowStockCalls).toBe(3);
     expect(host.calls.find((c) => c.method === "POST")).toEqual({ method: "POST", path: `/api/v1/x/${SLUG}/create-po`, body: { vendor: "Acme" } });
+  });
+});
+
+describe("batch", () => {
+  it("runs typed ops in one call, $ref ids included; a failed op leaves nothing; mounted lists refresh", async () => {
+    const host = createFakeHost({ apis: { [SLUG]: { requests: seed(2) } } });
+    r = renderWithHost(<List query={{}} />, host);
+    await r.flush();
+    const api = apiClient<Api>(SLUG);
+    const [first] = host.records(SLUG, "requests") as (Request & { id: string })[];
+    const ops: BatchOp<Api>[] = [
+      { op: "update", collection: "requests", id: first.id, expect: { status: first.status }, patch: { status: "closed" } },
+      { op: "create", collection: "requests", ref: "next", data: { part_id: "p9", qty: 1, status: "draft" } },
+      { op: "update", collection: "requests", id: "$ref:next", patch: { notes: "$ref:next" } },
+    ];
+    const out = await act(() => api.batch(ops, { note: "swap" }));
+    await r.flush();
+    expect(out.results.map((x) => [x.op, x.collection])).toEqual([["update", "requests"], ["create", "requests"], ["update", "requests"]]);
+    const made = out.results[1].item!;
+    expect(out.results[2].item).toMatchObject({ id: made.id, notes: made.id });
+    expect(host.calls.find((c) => c.method === "POST")).toEqual({ method: "POST", path: `/api/v1/x/${SLUG}/_batch`, body: { ops, note: "swap" } });
+    expect(host.calls.at(-1)?.method).toBe("GET");
+    expect(text("#rows").startsWith("p9")).toBe(true);
+    const bad = api.batch([{ op: "delete", collection: "requests", id: made.id }, { op: "update", collection: "requests", id: first.id, expect: { status: "draft" }, patch: { qty: 2 } }]);
+    await expect(bad).rejects.toMatchObject({ status: 409, code: "precondition_failed", hint: expect.stringMatching(/^ops\[1\]: /) });
+    expect(host.records(SLUG, "requests")).toHaveLength(3);
+  });
+});
+
+describe("files", () => {
+  it("uploads content-addressed, reads back bytes and type, shows an object URL, and refuses over 64 MiB unsent", async () => {
+    const live = new Set<string>();
+    const types: string[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((b) => {
+      const u = `blob:fake/${types.push((b as Blob).type)}`;
+      live.add(u);
+      return u;
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((u) => void live.delete(u));
+    function Photo({ id }: { id: string | null }) {
+      const { url, loading, error } = useBlobUrl(id);
+      return <span id="img">{loading ? "loading" : error ? error.code : (url ?? "none")}</span>;
+    }
+    r = renderWithHost(<Photo id={null} />, createFakeHost());
+    const png = new File([new Uint8Array([137, 80, 78, 71])], "Plaque ñ.png", { type: "image/png" });
+    const a = await coreUpload(png);
+    const b = await coreUpload(new Uint8Array([137, 80, 78, 71]).buffer, { filename: "again.png", kind: "record" });
+    expect(a).toMatchObject({ size_bytes: 4, content_type: "image/png", filename: "Plaque n.png", kind: "blob", person_id: "0190b3c4-0000-7000-8000-000000000001" });
+    expect(a.sha256).toBe("0f4636c78f65d3639ece5a064b5ae753e3408614a14fb18ab4d7540d2c248543");
+    expect([b.id, b.filename, r.host.blobs()]).toEqual([a.id, "Plaque n.png", [b]]);
+    const back = await coreBlob(a.id);
+    expect([back.type, [...new Uint8Array(await back.arrayBuffer())]]).toEqual(["image/png", [137, 80, 78, 71]]);
+    r.rerender(<Photo id={a.id} />);
+    await r.waitFor(() => expect(text("#img")).toBe("blob:fake/1"));
+    r.rerender(<Photo id="0190b3c4-0000-7000-8000-00000000dead" />);
+    await r.waitFor(() => expect(text("#img")).toBe("not_found"));
+    // Only raster images keep their type: an object URL of HTML or SVG would run on the app's origin.
+    const page = await coreUpload(new File(["<script>alert(1)</script>"], "x.html", { type: "text/html" }));
+    r.rerender(<Photo id={page.id} />);
+    await r.waitFor(() => expect(text("#img")).toBe("blob:fake/2"));
+    const kinds = [(await coreBlob(page.id)).type, inlineBlobType("IMAGE/PNG; q=1"), inlineBlobType("image/svg+xml")];
+    expect([kinds, types]).toEqual([["application/octet-stream", "image/png", "application/octet-stream"], ["image/png", "application/octet-stream"]]);
+    r.rerender(<Photo id={null} />);
+    expect(live.size).toBe(0);
+    const huge = { size: MAX_UPLOAD_BYTES + 1, type: "", arrayBuffer: vi.fn() } as unknown as Blob;
+    await expect(coreUpload(huge)).rejects.toMatchObject({ status: 0, code: "too_large" });
+    await expect(coreBlob("../api-keys")).rejects.toMatchObject({ status: 0, code: "bad_request" });
+    expect(huge.arrayBuffer).not.toHaveBeenCalled();
+    expect(r.host.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /api/v1/blobs",
+      "POST /api/v1/blobs",
+      `GET /api/v1/blobs/${a.id}/content?stream=true`,
+      `GET /api/v1/blobs/${a.id}/content?stream=true`,
+      "GET /api/v1/blobs/0190b3c4-0000-7000-8000-00000000dead/content?stream=true",
+      "POST /api/v1/blobs",
+      `GET /api/v1/blobs/${page.id}/content?stream=true`,
+      `GET /api/v1/blobs/${page.id}/content?stream=true`,
+    ]);
+    vi.restoreAllMocks();
   });
 });
 

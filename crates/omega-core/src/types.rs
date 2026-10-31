@@ -144,7 +144,10 @@ pub struct CatalogSpace {
     pub lifecycle: Option<String>,
     pub icon: String,
     pub color: SpaceColor,
-    /// The space's fixed pages, its Dashboard (`space.home`) first; the same for everyone.
+    /// A plugin space's landing page kind; base spaces land on their Dashboard (`space.home`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<String>,
+    /// The space's fixed pages, its landing (`space.home`, or `home`) first; the same for everyone.
     #[serde(default)]
     pub nav: Vec<NavEntry>,
 }

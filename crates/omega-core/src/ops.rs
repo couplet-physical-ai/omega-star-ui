@@ -303,7 +303,7 @@ fn page_for(catalog: &Catalog, kind: &str) -> PageRef {
 
 /// A catalog space with its Dashboard open.
 fn space_from_catalog(catalog: &Catalog, cs: &crate::types::CatalogSpace, tabs_by_id: &mut BTreeMap<String, Tab>) -> Space {
-    let home = make_tab(catalog, &page_for(catalog, "space.home"), None, None);
+    let home = make_tab(catalog, &page_for(catalog, catalog.landing(&cs.id)), None, None);
     let id = home.id.clone();
     tabs_by_id.insert(id.clone(), home);
     Space {

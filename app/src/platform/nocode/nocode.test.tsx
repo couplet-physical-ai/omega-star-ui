@@ -147,6 +147,8 @@ const host: HostV1 = {
     calls.requests.push({ method: "GET", path });
     return { items: [{ kind: "part", id: "p1", code: "P-1", title: "Bolt" }, { kind: "part", id: "p2", code: "P-2", title: "Nut" }], next_cursor: null } as T;
   },
+  coreUpload: async () => ({}) as never,
+  coreBlob: async () => new Blob([]),
   useNavigate: () => ({ open: calls.open, openRecord: vi.fn(), openPluginPage: vi.fn() }),
   usePluginSettings: <T,>() => ({}) as T,
   usePluginStorage: () => ({ get: () => null, set: () => undefined, remove: () => undefined }),
@@ -373,7 +375,8 @@ describe("no-code components", () => {
     const table = await screen.findByRole("table", { name: "Purchase request" });
     const bodyRows = () => within(table).getAllByRole("row").slice(1);
     expect(bodyRows()).toHaveLength(2);
-    expect(calls.queries.at(-1)).toEqual({ limit: 2 });
+    // The fake records the query in a passive effect, which can land after the rows on a loaded runner.
+    await waitFor(() => expect(calls.queries.at(-1)).toEqual({ limit: 2 }));
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     expect(bodyRows()).toHaveLength(4);
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));

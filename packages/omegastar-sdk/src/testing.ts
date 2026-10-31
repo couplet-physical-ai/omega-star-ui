@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { FakeServer, type FakeAnswer, type FakeCall, type FakeCoreAnswer } from "./fake";
 import type { HostV1 } from "./host";
 import { createHostData } from "./kit";
-import type { Actor, HttpMethod, Navigator, OmegastarError, PageRef, PluginStorage, ToastOptions } from "./types";
+import type { Actor, CoreBlob, HttpMethod, Navigator, OmegastarError, PageRef, PluginStorage, ToastOptions } from "./types";
 import { SDK_VERSION } from "./version";
 
 export { fakeId, type FakeAnswer, type FakeCall, type FakeCoreAnswer } from "./fake";
@@ -45,6 +45,8 @@ export interface FakeHost extends HostV1 {
   storage: Map<string, unknown>;
   /** A collection's current records, newest first. */
   records(slug: string, collection: string): Record<string, unknown>[];
+  /** Every file stored with `coreUpload` (or `host.coreUpload` in a test's setup), oldest first. */
+  blobs(): CoreBlob[];
   /** Makes the next call whose `"METHOD /api/v1/…"` contains `match` (any call when omitted) fail with `error`. */
   failNext(error: OmegastarError, match?: string): void;
   /** Re-fetches mounted hooks of API `slug` (or of the core), as a write by someone else would. */
@@ -125,6 +127,7 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
     navigations,
     storage,
     records: (slug, collection) => server.records(slug, collection),
+    blobs: () => server.blobs(),
     failNext: (error, match) => server.failNext(error, match),
     setTable: (kind, rows) => tables.set({ ...tables.value, [kind]: rows }),
     setSettings: settings.set,

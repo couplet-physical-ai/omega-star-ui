@@ -116,8 +116,32 @@ export type OutputOf<A, E extends keyof A> = A[E] extends { output: infer O } ? 
 /** A list query: exact-match filters, `q` search, `expand`, and keyset paging. */
 export type ListQuery = Record<string, string | number> & { limit?: number; cursor?: string; q?: string; expand?: string };
 
+/** `"$ref:<name>"`: in a batch, the id of an earlier `create` with that `ref`. */
+export type BatchRef = `$ref:${string}`;
+type Refable<T> = { [K in keyof T]: T[K] | BatchRef };
+/** Field → value (or null) the stored record must hold, else the whole batch fails `409 precondition_failed`. */
+export type BatchExpect<A, C extends keyof A> = { [K in keyof ItemOf<A, C>]?: ItemOf<A, C>[K] | null };
+
+/** One op of `POST /api/v1/x/<slug>/_batch` (CONTRACT §2.3), typed per collection of `A`. */
+export type BatchOp<A = UntypedApi> = {
+  [C in CollectionName<A>]:
+    | { op: "create"; collection: C; ref?: string; data: Refable<NewOf<A, C>> }
+    | { op: "update"; collection: C; id: string | BatchRef; expect?: BatchExpect<A, C>; patch: Refable<PatchOf<A, C>> }
+    | { op: "delete"; collection: C; id: string | BatchRef; expect?: BatchExpect<A, C> };
+}[CollectionName<A>];
+
+/** What a batch did, op by op (a delete's `item` is null). */
+export interface BatchResult<A = UntypedApi> {
+  results: { [C in CollectionName<A>]: { op: "create" | "update" | "delete"; collection: C; item: ItemOf<A, C> | null } }[CollectionName<A>][];
+}
+
 /** One config API (`/api/v1/x/<slug>/…`), typed per its generated `Api` interface. */
 export interface ApiClient<A = UntypedApi> {
+  /**
+   * Up to 100 creates/updates/deletes in one transaction: all apply or none (the error's hint starts `ops[<i>]: `).
+   * `note` lands on each audit row.
+   */
+  batch(ops: readonly BatchOp<A>[], opts?: { note?: string }): Promise<BatchResult<A>>;
   list<C extends CollectionName<A>>(collection: C, query?: ListQuery): Promise<Page<ItemOf<A, C>>>;
   get<C extends CollectionName<A>>(collection: C, id: string): Promise<ItemOf<A, C>>;
   create<C extends CollectionName<A>>(collection: C, body: NewOf<A, C>): Promise<ItemOf<A, C>>;
@@ -168,6 +192,48 @@ export interface PluginStorage {
 }
 
 export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+
+/** A stored file, as `POST /api/v1/blobs` answers: content-addressed (the same bytes are the same blob). */
+export interface CoreBlob {
+  id: string;
+  /** Lowercase hex SHA-256 of the bytes. */
+  sha256: string;
+  size_bytes: number;
+  content_type: string;
+  filename: string | null;
+  kind: "blob" | "record";
+  bucket: string;
+  key: string;
+  person_id: string | null;
+  agent_id: string | null;
+  created_at: string;
+}
+
+/** What `coreUpload` stores: a `File`/`Blob`, or raw bytes. */
+export type UploadData = Blob | ArrayBuffer | Uint8Array;
+
+export interface UploadOptions {
+  /** Default: the `File`'s name. Sent as ASCII (accents dropped, other characters become `_`), at most 255 characters. */
+  filename?: string;
+  /** Default: the `Blob`'s type, else `application/octet-stream`. */
+  contentType?: string;
+  /** `record` stores the bytes in the Object-Lock (write-once) bucket. Default `blob`. */
+  kind?: "blob" | "record";
+}
+
+/** What the host's transport uploads: tight bytes plus header-safe metadata (built by the SDK). */
+export interface UploadMeta {
+  filename?: string;
+  contentType: string;
+  kind: "blob" | "record";
+}
+
+/** `useBlobUrl`: an object URL for a stored file (revoked when the id changes or the component unmounts). */
+export interface BlobUrlState {
+  url: string | null;
+  loading: boolean;
+  error: OmegastarError | null;
+}
 
 export interface ToastOptions {
   tone?: "neutral" | "good" | "bad";

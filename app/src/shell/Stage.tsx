@@ -1,7 +1,7 @@
 import { Component, Suspense, memo, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Bot, Check, ChevronLeft, ChevronRight, Copy, Link2, RotateCcw, X } from "lucide-react";
 import { currentCatalog, type PageRef, type Session, type Space, type Tab } from "../omega";
-import { navHome } from "../omega/ops";
+import { landingKind, navHome } from "../omega/ops";
 import { pages } from "../pages/registry";
 import { asset, isHiddenKind } from "../omega/platform";
 import type { PageProps } from "../pages/types";
@@ -204,7 +204,8 @@ export function stageTrail(session: Session, sp: Space, tab: Tab | null): { back
   }
   const origin = originKind(session, sp, tab);
   if (origin && isGlobalKind(origin)) return { back: true, trail: [{ label: navLabel(origin), kind: origin }] };
-  const from = origin && origin !== "space.home" ? [{ label: navLabel(origin, sp.id), kind: origin }] : [];
+  const landing = landingKind(currentCatalog(), sp.id);
+  const from = origin && origin !== landing ? [{ label: navLabel(origin, sp.id), kind: origin }] : [];
   return { back: true, trail: [spaceCrumb, ...from] };
 }
 

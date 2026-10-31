@@ -2,6 +2,7 @@
 // A manifest's `contributes` as layout ops (CONTRACT §5.1), the same conversion the server applies to
 // installed plugins; the client needs it for dev plugins. Widgets and commands are not ops.
 import { formatAddress } from "../layout/address";
+import { intoOwnSpace, pluginSpaceOp } from "../layout/resolve";
 import type { LayoutNode, LayoutOp, Placement } from "../layout/types";
 import type { PluginManifest } from "../types";
 
@@ -24,8 +25,14 @@ function pageOps(m: PluginManifest, tag: string): LayoutOp[] {
   }));
 }
 
+function spaceOps(m: PluginManifest, tag: string): LayoutOp[] {
+  const c = m.contributes ?? {};
+  return (c.spaces ?? []).map((s) => pluginSpaceOp(m.id, c, { ...s, name: s.name + tag }));
+}
+
 function navOps(m: PluginManifest, tag: string): LayoutOp[] {
-  return (m.contributes?.nav ?? []).map((n) => {
+  const c = m.contributes ?? {};
+  return (c.nav ?? []).filter((n) => !intoOwnSpace(c, n)).map((n) => {
     const kind = pluginPageKind(m.id, n.page);
     const title = m.contributes?.pages?.find((p) => p.id === n.page)?.title;
     const label = (n.label ?? title ?? n.page) + tag;
@@ -43,8 +50,8 @@ function sectionOps(m: PluginManifest, tag: string): LayoutOp[] {
   }));
 }
 
-/** Pages, then nav, then sections; `dev` badges every title and label. */
+/** Pages, then spaces, then nav, then sections; `dev` badges every title, label and space name. */
 export function contributionOps(m: PluginManifest, opts: { dev?: boolean } = {}): LayoutOp[] {
   const tag = opts.dev ? DEV : "";
-  return [...pageOps(m, tag), ...navOps(m, tag), ...sectionOps(m, tag)];
+  return [...pageOps(m, tag), ...spaceOps(m, tag), ...navOps(m, tag), ...sectionOps(m, tag)];
 }

@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildIndex, bundleProblems, MANIFEST_FILE, readBundleDir, type BuiltIndex, type BundleDir } from "./bundle";
 import { canonicalJson } from "./canonical";
-import { API_SLUG_RE, validateManifest, type PluginManifest, type Problem } from "./manifest";
+import { API_SLUG_RE, validateManifest, type ManifestOptions, type PluginManifest, type Problem } from "./manifest";
 import { checkSharedRanges, HOST_SHARED } from "./shared";
 import { zip } from "./zip";
 
@@ -104,9 +104,9 @@ function checkDist(distDir: string, m: PluginManifest, host: Readonly<Record<str
 }
 
 /** Everything `omegastar-plugin validate` checks. The dist checks run only when `dist/` exists. */
-export function validateProject(root: string, host: Readonly<Record<string, string>> = HOST_SHARED, distDir = join(root, "dist")): Report {
+export function validateProject(root: string, host: Readonly<Record<string, string>> = HOST_SHARED, distDir = join(root, "dist"), opts: ManifestOptions = {}): Report {
   const m = readManifest(root);
-  const r: Report = validateManifest(m);
+  const r: Report = validateManifest(m, opts);
   if (r.errors.length) return r;
   for (const a of apiSpecs(root)) checkApiSpec(a, m, r);
   if (existsSync(distDir)) checkDist(distDir, m, host, r);

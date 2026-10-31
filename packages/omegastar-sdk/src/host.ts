@@ -3,12 +3,15 @@
 import type {
   Actor,
   CollectionState,
+  CoreBlob,
   DataState,
   HttpMethod,
   Navigator,
   PluginStorage,
   RecordState,
   ToastOptions,
+  UploadData,
+  UploadOptions,
 } from "./types";
 
 /** What a host implements (version 1). The `use*` members are React hooks and follow the hook rules. */
@@ -30,6 +33,10 @@ export interface HostV1 {
   useCoreQuery<T>(path: string, query?: Record<string, string | number | boolean>): DataState<T>;
   /** A core Omegastar call: `path` is relative to `/api/v1` (e.g. `/parts?limit=5`). */
   coreRequest<T>(method: HttpMethod, path: string, body?: unknown): Promise<T>;
+  /** Stores a file as the signed-in person (`POST /api/v1/blobs`, at most 64 MiB). Since SDK 1.1 / Omega Star 0.6. */
+  coreUpload(data: UploadData, opts?: UploadOptions): Promise<CoreBlob>;
+  /** A stored file's bytes and type (`GET /api/v1/blobs/<id>/content`). Since SDK 1.1 / Omega Star 0.6. */
+  coreBlob(id: string): Promise<Blob>;
   useNavigate(): Navigator;
   /** The calling plugin's settings and device-local storage (the host knows which plugin renders). */
   usePluginSettings<T>(): T;
