@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OmegastarRequestError, toOmegastarError, toRequestError } from "./errors";
 import { getHost } from "./host";
+import { inertBlob } from "./files";
 import { queryString } from "./kit";
 import type {
   Actor,
@@ -123,7 +124,10 @@ export function coreUpload(data: UploadData, opts?: UploadOptions): Promise<Core
   return Promise.resolve().then(() => fileHost().coreUpload(data, opts));
 }
 
-/** A stored file's bytes, typed with its content type (`new File([blob], name)` or `URL.createObjectURL`). */
+/**
+ * A stored file's bytes (`new File([blob], name)` or `URL.createObjectURL`). A PNG, JPEG, GIF, WebP or AVIF image keeps
+ * its type; anything else (HTML, SVG, PDF…) is `application/octet-stream`, so it downloads instead of running here.
+ */
 export function coreBlob(id: string): Promise<Blob> {
   return Promise.resolve().then(() => fileHost().coreBlob(id));
 }
@@ -134,7 +138,7 @@ interface BlobUrlInner {
   error: OmegastarError | null;
 }
 
-/** An object URL for stored file `id` (for `<img src>` or a download link); `null` loads nothing. Revoked on change or unmount. */
+/** An object URL for stored file `id` (`<img src>` for raster images, else a download link); `null` loads nothing. Revoked on change or unmount. */
 export function useBlobUrl(id: string | null): BlobUrlState {
   const [s, setS] = useState<BlobUrlInner>({ id: null, url: null, error: null });
   useEffect(() => {
@@ -144,7 +148,7 @@ export function useBlobUrl(id: string | null): BlobUrlState {
     let live = true;
     let url: string | null = null;
     coreBlob(id).then(
-      (b) => live && setS({ id, url: (url = URL.createObjectURL(b)), error: null }),
+      (b) => live && setS({ id, url: (url = URL.createObjectURL(inertBlob(b))), error: null }),
       (e) => live && setS({ id, url: null, error: toOmegastarError(e) }),
     );
     return () => {

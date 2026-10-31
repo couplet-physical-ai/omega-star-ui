@@ -1,6 +1,6 @@
 // Core files for the plugin host (coreUpload/coreBlob): raw bytes, not JSON. Browser builds fetch on this
 // origin with the session cookie (the dev server's /os-api adds its key); the desktop app asks Rust.
-import { checkBlobId, type CoreBlob, type UploadMeta } from "@exowatt/omegastar-sdk";
+import { checkBlobId, inlineBlobType, type CoreBlob, type UploadMeta } from "@exowatt/omegastar-sdk";
 import { isDesktop } from ".";
 import { asConnectError, ConnectError, failure, type Reply } from "./connect";
 import { isWebDeploy } from "./platform";
@@ -8,6 +8,7 @@ import { isWebDeploy } from "./platform";
 /** The two byte calls; the paths are fixed (`/blobs`, `/blobs/<uuid>/content`), nothing else is reachable. */
 export interface BlobIO {
   upload(bytes: Uint8Array, meta: UploadMeta): Promise<CoreBlob>;
+  /** Typed only when a raster image: an object URL of HTML or SVG would run on this origin (`inlineBlobType`). */
   content(id: string): Promise<Blob>;
 }
 
@@ -56,8 +57,7 @@ export function fetchBlobIO(base: string, f: Fetch = (u, i) => fetch(u, i)): Blo
     },
     async content(id) {
       const res = await fetchOk(f, `${base}/blobs/${checkBlobId(id)}/content?stream=true`, { method: "GET" });
-      const type = res.headers.get("Content-Type") ?? "application/octet-stream";
-      return new Blob([await res.arrayBuffer()], { type });
+      return new Blob([await res.arrayBuffer()], { type: inlineBlobType(res.headers.get("Content-Type")) });
     },
   };
 }
@@ -83,7 +83,7 @@ export function tauriBlobIO(invoke: Invoke = tauriInvoke): BlobIO {
         call<Reply>("omegastar_request", { args: { method: "GET", path: `/api/v1/blobs/${blobId}`, body: null } }),
         call<unknown>("omegastar_blob_content", { id: blobId }),
       ]);
-      return new Blob([binary(raw)], { type: (meta.body as CoreBlob).content_type || "application/octet-stream" });
+      return new Blob([binary(raw)], { type: inlineBlobType((meta.body as CoreBlob).content_type) });
     },
   };
 }

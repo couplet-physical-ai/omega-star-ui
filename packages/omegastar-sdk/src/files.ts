@@ -14,6 +14,22 @@ const refuse = (message: string, hint: string): never => {
   throw new OmegastarRequestError({ status: 0, code: "bad_request", message, hint });
 };
 
+/** Raster image types a browser draws without running anything (not SVG); `GET /blobs/{id}/content` shows only these inline. */
+const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
+const OCTETS = "application/octet-stream";
+
+/** The media type a stored file may carry in this window: an inline raster image type, else `application/octet-stream`. */
+export function inlineBlobType(type: string | null | undefined): string {
+  const essence = (type ?? "").split(";")[0].trim().toLowerCase();
+  return INLINE_TYPES.has(essence) ? essence : OCTETS;
+}
+
+/** `blob` retyped by `inlineBlobType`, so an object URL of it never renders HTML, SVG or script on the app's origin. */
+export function inertBlob(blob: Blob): Blob {
+  const type = inlineBlobType(blob.type);
+  return type === blob.type ? blob : new Blob([blob], { type });
+}
+
 /** `id` when it is a blob id (a UUID), else a client-side `bad_request` (nothing is sent). */
 export function checkBlobId(id: unknown): string {
   return typeof id === "string" && UUID.test(id) ? id.toLowerCase() : refuse("That isn't a file id", `Blob ids are UUIDs; got ${JSON.stringify(id)}.`);

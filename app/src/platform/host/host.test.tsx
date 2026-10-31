@@ -131,6 +131,8 @@ describe("host data over connect.ts", () => {
 describe("host files", () => {
   const ID = "0199aaaa-0000-7000-8000-000000000001";
   const ROW = { id: ID, sha256: "ab", size_bytes: 3, content_type: "image/png", filename: "Plaque n.png", kind: "blob" };
+  const HTML = "0199aaaa-0000-7000-8000-0000000000b7";
+  const typeOf = (where: string) => (where.includes(HTML) ? "text/html; charset=utf-8" : "image/png");
 
   /** Web: same-origin fetch with the cookie, raw bytes and the server's headers; desktop: Rust, the type as x-content-type. */
   const web = (log: string[]): BlobIO =>
@@ -138,15 +140,15 @@ describe("host files", () => {
       const h = init.headers as Record<string, string> | undefined;
       log.push(`${init.method} ${url} ${init.credentials} ${JSON.stringify(h ?? {})} ${init.body ? [...(init.body as Uint8Array)].join(".") : ""}`);
       if (url.endsWith("/blobs")) return new Response(JSON.stringify(ROW), { status: 201, headers: { "Content-Type": "application/json" } });
-      if (url.includes(ID)) return new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/png" } });
+      if (url.includes(ID) || url.includes(HTML)) return new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": typeOf(url) } });
       return new Response(JSON.stringify({ error: { code: "not_found", message: "blob not found" } }), { status: 404, headers: { "Content-Type": "application/json" } });
     }) as Fetch);
   const desktop = (log: string[]): BlobIO =>
     tauriBlobIO((async (cmd: string, args?: unknown, opts?: { headers: Record<string, string> }) => {
       log.push(`${cmd} ${args instanceof Uint8Array ? [...args].join(".") : JSON.stringify(args)} ${JSON.stringify(opts?.headers ?? {})}`);
       if (cmd === "omegastar_blob_upload") return reply(ROW);
-      if (cmd === "omegastar_request") return reply(ROW);
-      if ((args as { id: string }).id === ID) return new Uint8Array([1, 2, 3]).buffer;
+      if (cmd === "omegastar_request") return reply({ ...ROW, content_type: typeOf((args as { args: { path: string } }).args.path) });
+      if ([ID, HTML].includes((args as { id: string }).id)) return new Uint8Array([1, 2, 3]).buffer;
       throw { status: 404, code: "not_found", message: "blob not found", hint: "" };
     }) as Invoke);
 
@@ -154,12 +156,15 @@ describe("host files", () => {
     ["web", web, [
       'POST /api/v1/blobs same-origin {"Accept":"application/json","Content-Type":"image/png","x-blob-kind":"blob","x-filename":"Plaque n.png"} 1.2.3',
       `GET /api/v1/blobs/${ID}/content?stream=true same-origin {} `,
+      `GET /api/v1/blobs/${HTML}/content?stream=true same-origin {} `,
       "GET /api/v1/blobs/0199aaaa-0000-7000-8000-00000000dead/content?stream=true same-origin {} ",
     ]],
     ["desktop", desktop, [
       'omegastar_blob_upload 1.2.3 {"x-content-type":"image/png","x-blob-kind":"blob","x-filename":"Plaque n.png"}',
       `omegastar_request {"args":{"method":"GET","path":"/api/v1/blobs/${ID}","body":null}} {}`,
       `omegastar_blob_content {"id":"${ID}"} {}`,
+      `omegastar_request {"args":{"method":"GET","path":"/api/v1/blobs/${HTML}","body":null}} {}`,
+      `omegastar_blob_content {"id":"${HTML}"} {}`,
       'omegastar_request {"args":{"method":"GET","path":"/api/v1/blobs/0199aaaa-0000-7000-8000-00000000dead","body":null}} {}',
       'omegastar_blob_content {"id":"0199aaaa-0000-7000-8000-00000000dead"} {}',
     ]],
@@ -170,6 +175,8 @@ describe("host files", () => {
     expect(row).toEqual(ROW);
     const blob = await coreBlob(ID);
     expect([blob.type, [...new Uint8Array(await blob.arrayBuffer())]]).toEqual(["image/png", [1, 2, 3]]);
+    // HTML (or SVG) comes back untyped, so an object URL of it downloads instead of running on the app's origin.
+    expect((await coreBlob(HTML)).type).toBe("application/octet-stream");
     await expect(coreBlob("0199aaaa-0000-7000-8000-00000000dead")).rejects.toMatchObject({ status: 404, code: "not_found" });
     await expect(coreBlob("../../api-keys")).rejects.toMatchObject({ status: 0, code: "bad_request" });
     expect(log).toEqual(expected);

@@ -7,6 +7,7 @@ import {
   coreBlob,
   coreUpload,
   getHost,
+  inlineBlobType,
   MAX_UPLOAD_BYTES,
   OmegastarRequestError,
   toast,
@@ -219,8 +220,9 @@ describe("batch", () => {
 describe("files", () => {
   it("uploads content-addressed, reads back bytes and type, shows an object URL, and refuses over 64 MiB unsent", async () => {
     const live = new Set<string>();
-    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
-      const u = `blob:fake/${live.size + 1}`;
+    const types: string[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((b) => {
+      const u = `blob:fake/${types.push((b as Blob).type)}`;
       live.add(u);
       return u;
     });
@@ -242,6 +244,13 @@ describe("files", () => {
     await r.waitFor(() => expect(text("#img")).toBe("blob:fake/1"));
     r.rerender(<Photo id="0190b3c4-0000-7000-8000-00000000dead" />);
     await r.waitFor(() => expect(text("#img")).toBe("not_found"));
+    // Only raster images keep their type: an object URL of HTML or SVG would run on the app's origin.
+    const page = await coreUpload(new File(["<script>alert(1)</script>"], "x.html", { type: "text/html" }));
+    r.rerender(<Photo id={page.id} />);
+    await r.waitFor(() => expect(text("#img")).toBe("blob:fake/2"));
+    const kinds = [(await coreBlob(page.id)).type, inlineBlobType("IMAGE/PNG; q=1"), inlineBlobType("image/svg+xml")];
+    expect([kinds, types]).toEqual([["application/octet-stream", "image/png", "application/octet-stream"], ["image/png", "application/octet-stream"]]);
+    r.rerender(<Photo id={null} />);
     expect(live.size).toBe(0);
     const huge = { size: MAX_UPLOAD_BYTES + 1, type: "", arrayBuffer: vi.fn() } as unknown as Blob;
     await expect(coreUpload(huge)).rejects.toMatchObject({ status: 0, code: "too_large" });
@@ -253,6 +262,9 @@ describe("files", () => {
       `GET /api/v1/blobs/${a.id}/content?stream=true`,
       `GET /api/v1/blobs/${a.id}/content?stream=true`,
       "GET /api/v1/blobs/0190b3c4-0000-7000-8000-00000000dead/content?stream=true",
+      "POST /api/v1/blobs",
+      `GET /api/v1/blobs/${page.id}/content?stream=true`,
+      `GET /api/v1/blobs/${page.id}/content?stream=true`,
     ]);
     vi.restoreAllMocks();
   });

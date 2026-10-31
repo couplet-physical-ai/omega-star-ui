@@ -222,9 +222,11 @@ already stored (200). Keep the `id` in a record field and the file stays reachab
 Files are at most **64 MiB** (`MAX_UPLOAD_BYTES`); a larger one rejects with `too_large` (status 0) before
 anything is read or sent.
 
-`coreBlob(id)` resolves with the file's bytes as a `Blob` typed with its content type. `useBlobUrl(id)` turns it
-into `{ url, loading, error }`: an object URL for `<img src>`, `<video>` or `<a download>` that is revoked
-when `id` changes or the component unmounts. Both work the same on the web (same-origin, the session cookie)
+`coreBlob(id)` resolves with the file's bytes as a `Blob`. Only a PNG, JPEG, GIF, WebP or AVIF image keeps its
+type. Anything else, SVG and HTML included, is `application/octet-stream`, so a stored page can never run on the
+app's origin (`inlineBlobType(type)` and `inertBlob(blob)` apply the rule; the real type is `content_type` on
+`GET /blobs/<id>`). `useBlobUrl(id)` turns it into `{ url, loading, error }`: an object URL for `<img src>` or
+`<a download>` that is revoked when `id` changes or the component unmounts. Both work the same on the web (same-origin, the session cookie)
 and on desktop (through Rust, the keychain token). An id that isn't a UUID rejects with `bad_request` (status
 0); a host older than Omega Star 0.6 rejects with `unsupported`.
 
@@ -406,7 +408,8 @@ globalThis.__OMEGASTAR_HOST__ = host;
 ```
 
 `createHostData` supplies `apiRequest`, `apiCall`, `coreRequest`, `coreUpload`, `coreBlob` (with the 64 MiB,
-kind, filename and UUID checks done before the transport is called), the four data hooks, error normalization
+kind, filename and UUID checks done before the transport is called; a transport's `blob` should type the `Blob`
+with `inlineBlobType`), the four data hooks, error normalization
 (rejections become `OmegastarRequestError`) and refresh-after-write; it also returns `invalidate(slug?)`.
 Per-plugin hooks (`usePluginSettings`, `usePluginStorage`, `useNavigate().openPluginPage`) need to know which
 plugin is rendering — Omega Star wraps every plugin render in a scope for that.

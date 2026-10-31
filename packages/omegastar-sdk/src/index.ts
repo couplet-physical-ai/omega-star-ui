@@ -6,7 +6,7 @@ export type { HostV1 } from "./host";
 export { getHost } from "./host";
 export { createHostData, queryString, stableKey, type HostData, type HostTransport } from "./kit";
 export { OmegastarRequestError, toOmegastarError, toRequestError } from "./errors";
-export { checkBlobId, MAX_UPLOAD_BYTES } from "./files";
+export { checkBlobId, inertBlob, inlineBlobType, MAX_UPLOAD_BYTES } from "./files";
 export {
   apiClient,
   coreBlob,

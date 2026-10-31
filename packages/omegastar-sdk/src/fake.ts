@@ -1,6 +1,7 @@
 // The fake host's in-memory Omegastar: config collections with the server's list rules (newest first,
 // keyset cursor, exact-match filters, `q`), endpoint answers, core routes, a call log and injected failures.
 import { OmegastarRequestError } from "./errors";
+import { inlineBlobType } from "./files";
 import type { HostTransport } from "./kit";
 import type { Actor, CoreBlob, HttpMethod, OmegastarError, UploadMeta } from "./types";
 
@@ -220,7 +221,7 @@ class FakeBlobs {
 
   get(id: string): Blob {
     const hit = this.rows.get(id) ?? fail(404, "not_found", `blob ${id} not found`, "Check the id, then try again.");
-    return new Blob([hit.bytes.slice()], { type: hit.row.content_type });
+    return new Blob([hit.bytes.slice()], { type: inlineBlobType(hit.row.content_type) });
   }
 }
 
