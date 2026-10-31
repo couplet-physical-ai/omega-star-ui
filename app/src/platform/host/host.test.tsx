@@ -205,7 +205,7 @@ describe("host surface", () => {
     expect(globalThis.__OMEGASTAR_HOST__).toBe(h);
     expect(installHost()).toBe(h);
     expect(currentHost()).toBe(h);
-    expect([h.v, h.sdkVersion]).toEqual([1, "1.0.0"]);
+    expect([h.v, h.sdkVersion]).toEqual([1, "1.1.0"]);
     expect(h.appVersion).toMatch(/^\d+\.\d+\.\d+/);
     globalThis.__OMEGASTAR_HOST__ = before;
   });
