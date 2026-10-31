@@ -1,13 +1,17 @@
 // The SDK's hooks against the fake host, the way a plugin's own tests use them: paging, refresh after
 // writes, the one error shape, endpoints, and the host-only surface (settings, storage, theme, navigation).
 import { act, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   apiClient,
+  coreBlob,
+  coreUpload,
   getHost,
+  MAX_UPLOAD_BYTES,
   OmegastarRequestError,
   toast,
   useApi,
+  useBlobUrl,
   useCollection,
   useEndpoint,
   useMutation,
@@ -209,6 +213,48 @@ describe("batch", () => {
     const bad = api.batch([{ op: "delete", collection: "requests", id: made.id }, { op: "update", collection: "requests", id: first.id, expect: { status: "draft" }, patch: { qty: 2 } }]);
     await expect(bad).rejects.toMatchObject({ status: 409, code: "precondition_failed", hint: expect.stringMatching(/^ops\[1\]: /) });
     expect(host.records(SLUG, "requests")).toHaveLength(3);
+  });
+});
+
+describe("files", () => {
+  it("uploads content-addressed, reads back bytes and type, shows an object URL, and refuses over 64 MiB unsent", async () => {
+    const live = new Set<string>();
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      const u = `blob:fake/${live.size + 1}`;
+      live.add(u);
+      return u;
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((u) => void live.delete(u));
+    function Photo({ id }: { id: string | null }) {
+      const { url, loading, error } = useBlobUrl(id);
+      return <span id="img">{loading ? "loading" : error ? error.code : (url ?? "none")}</span>;
+    }
+    r = renderWithHost(<Photo id={null} />, createFakeHost());
+    const png = new File([new Uint8Array([137, 80, 78, 71])], "Plaque ñ.png", { type: "image/png" });
+    const a = await coreUpload(png);
+    const b = await coreUpload(new Uint8Array([137, 80, 78, 71]).buffer, { filename: "again.png", kind: "record" });
+    expect(a).toMatchObject({ size_bytes: 4, content_type: "image/png", filename: "Plaque n.png", kind: "blob", person_id: "0190b3c4-0000-7000-8000-000000000001" });
+    expect(a.sha256).toBe("0f4636c78f65d3639ece5a064b5ae753e3408614a14fb18ab4d7540d2c248543");
+    expect([b.id, b.filename, r.host.blobs()]).toEqual([a.id, "Plaque n.png", [b]]);
+    const back = await coreBlob(a.id);
+    expect([back.type, [...new Uint8Array(await back.arrayBuffer())]]).toEqual(["image/png", [137, 80, 78, 71]]);
+    r.rerender(<Photo id={a.id} />);
+    await r.waitFor(() => expect(text("#img")).toBe("blob:fake/1"));
+    r.rerender(<Photo id="0190b3c4-0000-7000-8000-00000000dead" />);
+    await r.waitFor(() => expect(text("#img")).toBe("not_found"));
+    expect(live.size).toBe(0);
+    const huge = { size: MAX_UPLOAD_BYTES + 1, type: "", arrayBuffer: vi.fn() } as unknown as Blob;
+    await expect(coreUpload(huge)).rejects.toMatchObject({ status: 0, code: "too_large" });
+    await expect(coreBlob("../api-keys")).rejects.toMatchObject({ status: 0, code: "bad_request" });
+    expect(huge.arrayBuffer).not.toHaveBeenCalled();
+    expect(r.host.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /api/v1/blobs",
+      "POST /api/v1/blobs",
+      `GET /api/v1/blobs/${a.id}/content?stream=true`,
+      `GET /api/v1/blobs/${a.id}/content?stream=true`,
+      "GET /api/v1/blobs/0190b3c4-0000-7000-8000-00000000dead/content?stream=true",
+    ]);
+    vi.restoreAllMocks();
   });
 });
 

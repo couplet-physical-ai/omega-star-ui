@@ -43,8 +43,9 @@ Server: `--server <url>`, else `OMEGASTAR_URL`, else `https://omegastar.exowatt.
 1. **Bump `version`** in `omegastar-plugin.json` before every publish. If a version is re-uploaded with different
    bytes, the server answers `409 conflict`. Identical bytes are a no-op.
 2. **Only the SDK talks to Omegastar.** Use `useCollection`, `useRecord`, `useEndpoint`, `useApi`, `useMutation`,
-   `coreRequest`, `useTable`/`useRow` (the read-only core mirror) and `useNavigate`. Never call `fetch` with a token:
-   the plugin never sees one. Everything runs as the signed-in person, with their permissions.
+   `coreRequest`, `coreUpload`/`coreBlob`/`useBlobUrl` (files: upload, then show or download), `useTable`/`useRow`
+   (the read-only core mirror) and `useNavigate`. Never call `fetch` with a token, and never point an `<img>` at
+   `/api/v1/blobs/…` (it fails on desktop): the plugin never sees a token. Everything runs as the signed-in person, with their permissions.
 3. **React, react-dom, `@exowatt/omegastar-sdk` and `@exowatt/omegastar-ui` come from the host.** They are shared
    singletons with `import: false`, so they are never bundled. Keep them in `peerDependencies` and
    `devDependencies`. Do not add another copy, another React renderer, or a global state library that patches React.

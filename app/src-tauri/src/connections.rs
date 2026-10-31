@@ -12,6 +12,9 @@
 //!   `siteEms.acceptSelfSigned` accepts that one host's self-signed certificate; that client
 //!   never follows redirects, so the relaxed check can't carry over to another host.
 //! * `connections_reset` forgets the cached site token (Settings › Connections › Sign out).
+//! * `omegastar_blob_upload` (raw IPC body; `x-content-type`, `x-filename`, `x-blob-kind` headers) →
+//!   `POST /api/v1/blobs`, and `omegastar_blob_content {id}` → the bytes of `/api/v1/blobs/<uuid>/content`:
+//!   plugin files (the SDK's coreUpload/coreBlob), same identity, 64 MiB and 180 s each.
 //!
 //! Paths must be `/api/v1/…` (omega_core::connect::api_path). Answers are `{status, body,
 //! contentType, ms}`; failures are omega_core::connect::ConnectError `{status, code, message,
@@ -27,6 +30,7 @@ use omega_core::settings::SiteAuth;
 use omega_data::OmegaData;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tauri::ipc::Response;
 use tauri::State;
 
 use crate::Core;
@@ -111,7 +115,8 @@ struct Target<'a> {
     method: String,
     /// The path as asked for (for the log line).
     path: String,
-    auth: Vec<(&'static str, String)>,
+    /// Auth plus any request headers (never logged).
+    headers: Vec<(&'static str, String)>,
 }
 
 fn timeout_for(service: Service) -> Duration {
@@ -126,17 +131,37 @@ fn log_failure(t: &Target<'_>, e: &ConnectError) {
     tracing::warn!("{} {} {} → {} {} in {} ms", t.service.name(), t.method, t.path, if e.status == 0 { "no answer".to_string() } else { e.status.to_string() }, e.code, e.ms);
 }
 
-/// Send one request; 2xx → Reply, anything else → ConnectError.
-async fn send(t: &Target<'_>, body: Option<&Value>) -> Result<Reply, ConnectError> {
+/// One answer as it arrived: status, content type, the bytes and the time taken.
+struct Answer {
+    status: u16,
+    content_type: String,
+    bytes: Vec<u8>,
+    ms: u64,
+}
+
+/// What a request carries: nothing, a JSON body, or raw bytes (a plugin's file).
+enum Payload<'b> {
+    None,
+    Json(&'b Value),
+    Raw(Vec<u8>),
+}
+
+/// A call's time limit and the largest answer it takes.
+type Limits = (Duration, usize);
+
+/// Send one request and read the whole answer (any status); a transport failure → ConnectError.
+async fn exchange(t: &Target<'_>, payload: Payload<'_>, (timeout, cap): Limits) -> Result<Answer, ConnectError> {
     let started = Instant::now();
     let method = reqwest::Method::from_bytes(t.method.as_bytes()).map_err(|_| ConnectError::new(0, "bad_request", "bad method", "Use GET, POST, PUT, PATCH or DELETE."))?;
-    let mut req = t.client.request(method, &t.url).timeout(timeout_for(t.service)).header("Accept", "application/json, image/svg+xml;q=0.9, */*;q=0.5");
-    for (k, v) in &t.auth {
+    let mut req = t.client.request(method, &t.url).timeout(timeout).header("Accept", "application/json, image/svg+xml;q=0.9, */*;q=0.5");
+    for (k, v) in &t.headers {
         req = req.header(*k, v);
     }
-    if let Some(b) = body {
-        req = req.json(b);
-    }
+    req = match payload {
+        Payload::None => req,
+        Payload::Json(b) => req.json(b),
+        Payload::Raw(b) => req.body(b),
+    };
     let failed = |e: ConnectError| {
         log_failure(t, &e);
         e
@@ -147,23 +172,41 @@ async fn send(t: &Target<'_>, body: Option<&Value>) -> Result<Reply, ConnectErro
     let bytes = resp.bytes().await.map_err(|e| failed(transport(t.service, &e, started)))?;
     let ms = started.elapsed().as_millis() as u64;
     tracing::info!("{} {} {} → {status} in {ms} ms", t.service.name(), t.method, t.path);
-    if bytes.len() > MAX_BODY {
+    if bytes.len() > cap {
         let mut e = ConnectError::new(status, "too_large", format!("the answer was {} bytes", bytes.len()), "Ask for less (a smaller page or a filter).");
         e.ms = ms;
         return Err(e);
     }
-    let parsed: Value = if bytes.is_empty() {
-        Value::Null
-    } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
-    };
-    if (200..300).contains(&status) {
-        Ok(Reply { status, body: parsed, content_type, ms })
-    } else {
-        let mut e = connect::error_from_response(t.service, status, Some(parsed).filter(|v| !v.is_null()));
-        e.ms = ms;
-        Err(e)
+    Ok(Answer { status, content_type, bytes: bytes.to_vec(), ms })
+}
+
+/// JSON when it parses, else the text; nothing → null.
+fn parsed(bytes: &[u8]) -> Value {
+    if bytes.is_empty() {
+        return Value::Null;
     }
+    serde_json::from_slice(bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(bytes).into_owned()))
+}
+
+/// A 2xx answer as is; anything else → the server's error as a ConnectError.
+fn ok(t: &Target<'_>, a: Answer) -> Result<Answer, ConnectError> {
+    if (200..300).contains(&a.status) {
+        return Ok(a);
+    }
+    let mut e = connect::error_from_response(t.service, a.status, Some(parsed(&a.bytes)).filter(|v| !v.is_null()));
+    e.ms = a.ms;
+    Err(e)
+}
+
+fn reply(t: &Target<'_>, a: Answer) -> Result<Reply, ConnectError> {
+    let a = ok(t, a)?;
+    Ok(Reply { status: a.status, body: parsed(&a.bytes), content_type: a.content_type, ms: a.ms })
+}
+
+/// Send one request; 2xx → Reply, anything else → ConnectError.
+async fn send(t: &Target<'_>, body: Option<&Value>) -> Result<Reply, ConnectError> {
+    let payload = body.map_or(Payload::None, Payload::Json);
+    reply(t, exchange(t, payload, (timeout_for(t.service), MAX_BODY)).await?)
 }
 
 fn not_configured(service: Service, what: &str) -> ConnectError {
@@ -174,20 +217,93 @@ fn not_configured(service: Service, what: &str) -> ConnectError {
     ConnectError::new(0, "not_configured", format!("{} isn't set up: {what}", service.name()), hint)
 }
 
-#[tauri::command]
-pub async fn omegastar_request(core: State<'_, Arc<Core>>, os: State<'_, Arc<OmegaData>>, conns: State<'_, Arc<Connections>>, args: RequestArgs) -> Result<Reply, ConnectError> {
-    let method = connect::method(&args.method)?;
-    let url = connect::join(&os.server(), &args.path)?;
+/// A call to the Omegastar server in use, as its one signed-in identity.
+fn omegastar_target<'a>(
+    core: &Core,
+    os: &OmegaData,
+    conns: &'a Connections,
+    method: &str,
+    path: &str,
+) -> Result<Target<'a>, ConnectError> {
+    let method = connect::method(method)?;
+    let url = connect::join(&os.server(), path)?;
     let key = core.omegastar_credential().ok_or_else(|| not_configured(Service::Omegastar, "nobody is signed in and no key is pasted"))?;
-    let t = Target {
+    Ok(Target {
         service: Service::Omegastar,
         client: &conns.strict,
         url,
         method,
-        path: args.path.clone(),
-        auth: vec![("Authorization", format!("Bearer {key}"))],
-    };
+        path: path.to_string(),
+        headers: vec![("Authorization", format!("Bearer {key}"))],
+    })
+}
+
+#[tauri::command]
+pub async fn omegastar_request(core: State<'_, Arc<Core>>, os: State<'_, Arc<OmegaData>>, conns: State<'_, Arc<Connections>>, args: RequestArgs) -> Result<Reply, ConnectError> {
+    let t = omegastar_target(&core, &os, &conns, &args.method, &args.path)?;
     send(&t, args.body.as_ref()).await
+}
+
+// ---------- plugin files (the SDK's coreUpload / coreBlob): raw bytes, fixed paths ----------
+
+/// The server's upload limit, both ways, and time enough to move it.
+const BLOB_LIMITS: Limits = (Duration::from_secs(180), 64 * 1024 * 1024);
+
+/// `id` when it is a UUID (lowercased); nothing but `/api/v1/blobs/<uuid>/content` is reachable.
+fn blob_id(id: &str) -> Result<String, ConnectError> {
+    let dash = |i: usize| matches!(i, 8 | 13 | 18 | 23);
+    let uuid = id.len() == 36 && id.char_indices().all(|(i, c)| if dash(i) { c == '-' } else { c.is_ascii_hexdigit() });
+    if uuid {
+        Ok(id.to_ascii_lowercase())
+    } else {
+        Err(ConnectError::new(0, "bad_request", format!("{id:?} isn't a file id"), "Blob ids are UUIDs."))
+    }
+}
+
+/// The server's upload headers from the window's: the IPC body must be octet-stream, so the type comes as `x-content-type`.
+fn upload_headers(h: &tauri::http::HeaderMap) -> Vec<(&'static str, String)> {
+    [("x-content-type", "Content-Type"), ("x-filename", "x-filename"), ("x-blob-kind", "x-blob-kind")]
+        .into_iter()
+        .filter_map(|(from, to)| h.get(from).and_then(|v| v.to_str().ok()).map(|v| (to, v.to_string())))
+        .collect()
+}
+
+/// `POST /api/v1/blobs` with the raw IPC body → the blob row (201 new, 200 already stored).
+#[tauri::command]
+pub async fn omegastar_blob_upload(
+    core: State<'_, Arc<Core>>,
+    os: State<'_, Arc<OmegaData>>,
+    conns: State<'_, Arc<Connections>>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Reply, ConnectError> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(ConnectError::new(0, "bad_request", "the file didn't arrive as bytes", "Send a Uint8Array."));
+    };
+    if bytes.len() > BLOB_LIMITS.1 {
+        return Err(ConnectError::new(
+            0,
+            "too_large",
+            format!("the file is {} bytes", bytes.len()),
+            "Pick a smaller file (64 MiB at most).",
+        ));
+    }
+    let mut t = omegastar_target(&core, &os, &conns, "POST", "/api/v1/blobs")?;
+    t.headers.extend(upload_headers(request.headers()));
+    reply(&t, exchange(&t, Payload::Raw(bytes.clone()), BLOB_LIMITS).await?)
+}
+
+/// `GET /api/v1/blobs/<id>/content?stream=true` → the file's bytes.
+#[tauri::command]
+pub async fn omegastar_blob_content(
+    core: State<'_, Arc<Core>>,
+    os: State<'_, Arc<OmegaData>>,
+    conns: State<'_, Arc<Connections>>,
+    id: String,
+) -> Result<Response, ConnectError> {
+    let path = format!("/api/v1/blobs/{}/content?stream=true", blob_id(&id)?);
+    let t = omegastar_target(&core, &os, &conns, "GET", &path)?;
+    let a = ok(&t, exchange(&t, Payload::None, BLOB_LIMITS).await?)?;
+    Ok(Response::new(a.bytes))
 }
 
 /// A fresh or cached site bearer (auth: password).
@@ -209,7 +325,7 @@ async fn site_login(core: &Core, conns: &Connections, client: &reqwest::Client, 
         url: connect::join(base, "/api/v1/auth/login")?,
         method: "POST".into(),
         path: "/api/v1/auth/login".into(),
-        auth: vec![],
+        headers: vec![],
     };
     let reply = send(&t, Some(&json!({ "email": email, "password": password }))).await.map_err(|mut e| {
         if e.status == 401 {
@@ -247,21 +363,21 @@ pub async fn site_ems_request(core: State<'_, Arc<Core>>, conns: State<'_, Arc<C
     let base = s.site_ems.url.clone().ok_or_else(|| not_configured(Service::SiteEms, "no site-EMS URL"))?;
     let url = connect::join(&base, &args.path)?;
     let client = if s.site_ems.accept_self_signed { &conns.relaxed } else { &conns.strict };
-    let mut t = Target { service: Service::SiteEms, client, url, method, path: args.path.clone(), auth: vec![] };
+    let mut t = Target { service: Service::SiteEms, client, url, method, path: args.path.clone(), headers: vec![] };
     match s.site_ems.auth {
         SiteAuth::ApiKey => {
             let key = core.secret("siteEmsApiKey").ok_or_else(|| not_configured(Service::SiteEms, "no exwk_ API key"))?;
-            t.auth = vec![("X-API-Key", key)];
+            t.headers = vec![("X-API-Key", key)];
             send(&t, args.body.as_ref()).await
         }
         SiteAuth::Password => {
             let token = site_login(&core, &conns, client, &base, false).await?;
-            t.auth = vec![("Authorization", format!("Bearer {token}"))];
+            t.headers = vec![("Authorization", format!("Bearer {token}"))];
             match send(&t, args.body.as_ref()).await {
                 // The cached token expired or was revoked: sign in again once.
                 Err(e) if e.status == 401 => {
                     let token = site_login(&core, &conns, client, &base, true).await?;
-                    t.auth = vec![("Authorization", format!("Bearer {token}"))];
+                    t.headers = vec![("Authorization", format!("Bearer {token}"))];
                     send(&t, args.body.as_ref()).await
                 }
                 other => other,
@@ -274,4 +390,30 @@ pub async fn site_ems_request(core: State<'_, Arc<Core>>, conns: State<'_, Arc<C
 #[tauri::command]
 pub fn connections_reset(conns: State<'_, Arc<Connections>>) {
     *conns.site_token.lock().unwrap() = None;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_files_reach_only_blob_ids_and_the_upload_headers() {
+        assert_eq!(blob_id("0199AAAA-0000-7000-8000-000000000001").unwrap(), "0199aaaa-0000-7000-8000-000000000001");
+        for bad in [
+            "../api-keys",
+            "0199aaaa-0000-7000-8000-00000000000",
+            "0199aaaa-0000-7000-8000-00000000000/",
+            "0199aaaa00000-7000-8000-000000000001",
+        ] {
+            assert_eq!(blob_id(bad).unwrap_err().code, "bad_request", "{bad}");
+        }
+        let mut h = tauri::http::HeaderMap::new();
+        h.insert("x-content-type", "image/png".parse().unwrap());
+        h.insert("x-filename", "plate.png".parse().unwrap());
+        h.insert("authorization", "Bearer nope".parse().unwrap());
+        assert_eq!(
+            upload_headers(&h),
+            vec![("Content-Type", "image/png".to_string()), ("x-filename", "plate.png".to_string())]
+        );
+    }
 }

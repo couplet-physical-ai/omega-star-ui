@@ -147,6 +147,8 @@ const host: HostV1 = {
     calls.requests.push({ method: "GET", path });
     return { items: [{ kind: "part", id: "p1", code: "P-1", title: "Bolt" }, { kind: "part", id: "p2", code: "P-2", title: "Nut" }], next_cursor: null } as T;
   },
+  coreUpload: async () => ({}) as never,
+  coreBlob: async () => new Blob([]),
   useNavigate: () => ({ open: calls.open, openRecord: vi.fn(), openPluginPage: vi.fn() }),
   usePluginSettings: <T,>() => ({}) as T,
   usePluginStorage: () => ({ get: () => null, set: () => undefined, remove: () => undefined }),
