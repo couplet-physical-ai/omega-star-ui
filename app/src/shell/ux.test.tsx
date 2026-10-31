@@ -17,7 +17,8 @@ import { blurbOf } from "./pageMeta";
 import { splitTail, tabTip, tabTitleFor, webTitle } from "./tabTitle";
 import { connectionState } from "./account/ConnectionPill";
 import { comboText } from "./settings/KeyboardSection";
-import { Icon, hasIcon } from "./Icon";
+import { Icon, hasIcon, iconNames } from "./Icon";
+import iconsJson from "../../../catalog/icons.json";
 import { COPY_LINK_KEYS } from "./share/keys";
 import { keys as shortcut } from "../ui/human";
 
@@ -295,5 +296,9 @@ describe("catalog icons", () => {
       ...catalog.spaces.map((s) => s.icon),
     ].filter((n): n is string => !!n);
     expect(named.filter((n) => !hasIcon(n))).toEqual([]);
+  });
+
+  it("catalog/icons.json (the icons the server lets a plugin space use) is exactly what Icon draws", () => {
+    expect(iconsJson.icons).toEqual(iconNames());
   });
 });

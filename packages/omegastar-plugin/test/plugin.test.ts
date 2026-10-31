@@ -8,11 +8,12 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { buildIndex, MANIFEST_FILE } from "../src/bundle";
 import { validateManifest } from "../src/manifest";
+import { BASE_SPACE_IDS, SPACE_ICONS } from "../src/spaces";
 import { packProject, validateProject, unscopedSelectors } from "../src/project";
 import { satisfies, isValidRange } from "../src/semver";
 import { checkSharedRanges, pluginShared } from "../src/shared";
 import { parseArgs } from "../src/cli/args";
-import { devLinks } from "../src/cli/commands";
+import { devLinks, remoteReport } from "../src/cli/commands";
 import { localLinks, namesFor, scaffold } from "../../create-omegastar-plugin/src/index";
 
 const fixture = JSON.parse(readFileSync(join(__dirname, "fixtures", "plugin-digest-fixture.json"), "utf8")) as {
@@ -99,7 +100,43 @@ describe("manifest and build checks", () => {
       apis: ["Bad Slug"],
     };
     const paths = validateManifest(bad).errors.map((e) => e.path);
-    expect(paths).toEqual(["id", "version", "remote.name", "exposes../W.kind", "contributes.pages[0].component", "contributes.nav[0].page", "contributes.nav[0]", "apis[0]"]);
+    expect(paths).toEqual(["id", "version", "remote.name", "exposes../W.kind", "contributes.pages[0].component", "contributes.nav[0].page", "contributes.nav[0].label", "contributes.nav[0]", "apis[0]"]);
+  });
+
+  it("checks plugin spaces like the server: own id, words, icon, palette, a home page of its own", () => {
+    const pages = [{ id: "home", title: "Overview", component: "./Page" }];
+    const space = { id: "exotree", name: "ExoTree", purpose: "Every serial.", icon: "git-fork", color: "green", home: "home", after: "operations" };
+    const ok = { ...fixture.manifest, contributes: { spaces: [space], pages, nav: [{ space: "exotree", page: "home", label: "Overview" }] } };
+    expect(validateManifest(ok).errors).toEqual([]);
+    const bad = { ...space, id: "procurement", name: "", icon: "unicorn", color: "teal", home: "nope", index: 1 };
+    const paths = validateManifest({ ...ok, contributes: { spaces: [bad, { ...space, id: "Bad" }], pages } }).errors.map((e) => e.path);
+    const at = "contributes.spaces[0].";
+    expect(paths).toEqual([`${at}id`, `${at}name`, `${at}icon`, `${at}color`, `${at}home`, "contributes.spaces[0]", "contributes.spaces[1].id"]);
+    expect(validateManifest(ok, { icons: ["box"] }).errors.map((e) => e.path)).toEqual([`${at}icon`]);
+  });
+
+  it("validate --remote asks the server: its icon list, and each apis/*.json through /platform/apis/validate", async () => {
+    const root = writeDist();
+    const m = { ...fixture.manifest, contributes: { spaces: [{ id: "lab", name: "Lab", purpose: "x", icon: "new-icon", color: "red", home: "hello" }], pages: [{ id: "hello", title: "Hello", component: "./Page" }] } };
+    writeFileSync(join(root, MANIFEST_FILE), JSON.stringify(m));
+    mkdirSync(join(root, "apis"));
+    writeFileSync(join(root, "apis", "hello.json"), JSON.stringify({ slug: "hello" }));
+    const calls: string[] = [];
+    const json = async <T,>(method: string, path: string): Promise<T> => {
+      calls.push(`${method} ${path}`);
+      const out = path.endsWith(".json") ? { $defs: { SpaceIcon: { enum: ["new-icon"] } } } : { errors: [{ path: "collections", hint: "collections: required" }], warnings: [] };
+      return out as T;
+    };
+    const r = await remoteReport(root, {}, { json: json as never });
+    expect(calls).toEqual(["GET /platform/schemas/plugin-manifest.json", "POST /platform/apis/validate"]);
+    expect(r.errors).toContainEqual({ path: "apis/hello.json: collections", message: "collections: required" });
+    expect(r.errors.filter((e) => e.path.includes("spaces"))).toEqual([]);
+  });
+
+  it("keeps its copies of the catalog's space ids and icon names equal to the app's", () => {
+    const catalog = (f: string) => JSON.parse(readFileSync(join(__dirname, "..", "..", "..", "catalog", f), "utf8"));
+    expect(BASE_SPACE_IDS).toEqual(catalog("spaces.json").spaces.map((s: { id: string }) => s.id));
+    expect(SPACE_ICONS).toEqual(catalog("icons.json").icons);
   });
 
   it("refuses non-integer numbers anywhere, so the digest has one canonical text", () => {

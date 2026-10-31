@@ -8,7 +8,8 @@ export const USAGE = `omegastar-plugin <command> [--root <dir>]
 
   dev        serve the plugin (--port 5173) and print its "Load from URL" link
   build      vite build into dist/ (remoteEntry.js, mf-manifest.json, omegastar-plugin.json), then validate
-  validate   check omegastar-plugin.json, apis/*.json and dist/ (--host-shared react=19.3.1,…)
+  validate   check omegastar-plugin.json, apis/*.json and dist/ (--host-shared react=19.3.1,…; --remote: the server
+             checks the apis/*.json specs and space icons too, saving nothing)
   pack       write dist/<id>-<version>.zip and print the digest Omegastar will compute (--json)
   publish    upsert the plugin and its apis/*.json, upload dist/ (--current, --flight a@exowatt.com,b@exowatt.com,
              --no-apis, --note <text>)
