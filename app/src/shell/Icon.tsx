@@ -1,1 +1,1 @@
-export { Icon, hasIcon } from "../../../packages/omegastar-ui/src/icon/Icon";
+export { Icon, hasIcon, iconNames } from "../../../packages/omegastar-ui/src/icon/Icon";

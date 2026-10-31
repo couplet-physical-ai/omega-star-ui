@@ -3,7 +3,7 @@
 import {
   ArrowRightLeft, BookmarkMinus, Check, Columns2, Copy, Link, PanelLeft, PanelTop, Pencil, Pin, PinOff, RotateCcw, Settings, SquareX, X, Keyboard, Search,
   Activity, AppWindow, BookOpen, Bookmark, Bot, Box, Boxes, Cable, Calendar, CalendarRange, Cpu, ChartLine, Circle, ClipboardList, Cloud, Cuboid, Database, Factory, Flag,
-  Folder, FlaskConical, Glasses, Globe, Gauge, Hammer, Heart, Kanban, LayoutDashboard, ListOrdered, Mail, Map,
+  Folder, FlaskConical, GitBranch, GitFork, Glasses, Globe, Gauge, Hammer, Heart, Kanban, LayoutDashboard, ListOrdered, Mail, Map,
   MapPinned, MessageSquare, Monitor, Moon, Network, Orbit, Rows3, Package, PackageCheck, PenTool, Plane, Plus, Receipt, Rocket, Route, ScanQrCode, Sheet, Shield, ShoppingCart, Stamp, Star, Sun,
   Truck, Wrench, Zap, Download, Trash2, Clapperboard, Film, type LucideIcon,
 } from "lucide-react";
@@ -19,7 +19,7 @@ const ICONS: Record<string, LucideIcon> = {
   activity: Activity, "app-window": AppWindow, bot: Bot, box: Box, boxes: Boxes, cable: Cable, cpu: Cpu,
   "calendar-range": CalendarRange, "line-chart": ChartLine, "chart-line": ChartLine, circle: Circle,
   cuboid: Cuboid, factory: Factory, flag: Flag, folder: Folder, flask: FlaskConical, glasses: Glasses,
-  globe: Globe, gauge: Gauge, hammer: Hammer, heart: Heart, "layout-dashboard": LayoutDashboard,
+  "git-branch": GitBranch, "git-fork": GitFork, globe: Globe, gauge: Gauge, hammer: Hammer, heart: Heart, "layout-dashboard": LayoutDashboard,
   "list-ordered": ListOrdered, map: Map, "map-pinned": MapPinned, monitor: Monitor, moon: Moon, rows: Rows3, network: Network, orbit: Orbit, package: Package, "package-check": PackageCheck,
   "pen-tool": PenTool, plane: Plane, receipt: Receipt, rocket: Rocket, route: Route, "scan-qr-code": ScanQrCode, sheet: Sheet, "shopping-cart": ShoppingCart, stamp: Stamp,
   star: Star, sun: Sun, truck: Truck, wrench: Wrench, zap: Zap, film: Film, clapperboard: Clapperboard,
@@ -34,6 +34,9 @@ const ICONS: Record<string, LucideIcon> = {
 
 /** Whether `name` draws its own icon (not the empty-circle fallback). */
 export const hasIcon = (name: string) => Object.hasOwn(ICONS, name);
+
+/** Every icon name drawn here, sorted; client/catalog/icons.json (what the server accepts for spaces) matches it. */
+export const iconNames = (): string[] => Object.keys(ICONS).sort();
 
 export function Icon({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
   const C = ICONS[name] ?? Circle;
