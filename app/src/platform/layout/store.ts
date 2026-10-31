@@ -164,7 +164,8 @@ export function overlaysFor(inputs: LayoutInputs | null, pending: readonly Pendi
     const o = list.find((x) => targetOf(x) === p.target) ?? insertOverlay(list, p.target);
     o.ops.push(...p.ops);
   }
-  return [...pluginOverlays(inputs?.plugins ?? []), ...list.map((o) => ({ overlay: o.slug, ops: o.ops })), ...dev];
+  const stored = list.map((o) => ({ overlay: o.slug, ops: o.ops, scope: o.scope, locked: o.locked === true }));
+  return [...pluginOverlays(inputs?.plugins ?? []), ...stored, ...dev];
 }
 
 // ---------- others' changes wait for Update (CONTRACT §4) ----------

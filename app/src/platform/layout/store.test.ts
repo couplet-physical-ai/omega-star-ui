@@ -165,14 +165,20 @@ describe("resolution order with local ops", () => {
     { slug: "person-1", scope: "person", revision: 2, ops: [hide("space:dodo")] },
   ]);
 
-  it("appends pending ops to their overlay's own ops, in the inputs' order, dev plugins last", () => {
+  it("appends pending ops to their overlay's own ops, in the inputs' order, dev plugins last", async () => {
     const out = overlaysFor(given, [{ id: 1, target: "me", ops: [hide("a")] }, { id: 2, target: "org", ops: [hide("b")] }, { id: 3, target: "eng", ops: [hide("c")] }], [{ overlay: "dev", ops: [] }]);
     expect(out).toEqual([
-      { overlay: "org", ops: [hide("space:rnd"), hide("b")] },
-      { overlay: "eng", ops: [hide("c")] },
-      { overlay: "person-1", ops: [hide("space:dodo"), hide("a")] },
+      { overlay: "org", ops: [hide("space:rnd"), hide("b")], scope: "org", locked: false },
+      { overlay: "eng", ops: [hide("c")], scope: "audience", locked: false },
+      { overlay: "person-1", ops: [hide("space:dodo"), hide("a")], scope: "person", locked: false },
       { overlay: "dev", ops: [] },
     ]);
+    // Scope and lock reach the resolver: my own show of a locked org hide is skipped (CONTRACT §2).
+    const { resolve } = await vi.importActual<typeof import("./resolve")>("./resolve");
+    const locked = inputs([{ ...given.overlays[0], locked: true }, { ...given.overlays[2], ops: [{ op: "show", target: "space:rnd" }] }]);
+    const out2 = resolve(builtinBase(), overlaysFor(locked, [], []));
+    expect(out2.layout.spaces.find((s) => s.id === "rnd")).toMatchObject({ hidden: true, locked: true });
+    expect(out2.warnings).toEqual([{ overlay: "person-1", op: 0, code: "locked", target: "space:rnd" }]);
   });
 
   it("puts an overlay the inputs lack where its scope goes: org after plugins, before audiences; mine last", () => {
