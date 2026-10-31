@@ -23,6 +23,7 @@ npm run dev                # serve on :5173; prints the "Load from URL" link for
 npm test                   # vitest: renders pages with renderWithHost
 npm run typecheck
 npm run build              # dist/ (remoteEntry.js, mf-manifest.json, omegastar-plugin.json), then validate
+npx omegastar-plugin validate --remote  # the server checks apis/*.json and space icons too (saves nothing)
 npx omegastar-plugin pack  # dist/<id>-<version>.zip + the digest Omegastar will compute
 npm run release            # build + publish --current (needs a key, see below)
 npx omegastar-plugin publish --current --flight ana@exowatt.com,bo@exowatt.com
@@ -38,7 +39,8 @@ Server: `--server <url>`, else `OMEGASTAR_URL`, else `https://omegastar.exowatt.
 
 1. **Bump `version`** in `omegastar-plugin.json` before every publish. If a version is re-uploaded with different
    bytes, the server answers `409 conflict`. Identical bytes are a no-op.
-2. **Only the SDK talks to Omegastar.** Use `useCollection`, `useRecord`, `useEndpoint`, `useApi`, `useMutation`,
+2. **Only the SDK talks to Omegastar.** Use `useCollection`, `useRecord`, `useEndpoint`, `useApi` (with
+   `.batch(ops)` for several writes that must land together), `useMutation`,
    `coreRequest`, `useTable`/`useRow` (the read-only core mirror) and `useNavigate`. Never call `fetch` with a token:
    the plugin never sees one. Everything runs as the signed-in person, with their permissions.
 3. **React, react-dom, `@exowatt/omegastar-sdk` and `@exowatt/omegastar-ui` come from the host.** They are shared
@@ -52,6 +54,13 @@ Server: `--server <url>`, else `OMEGASTAR_URL`, else `https://omegastar.exowatt.
    or `command`. Pages get the id `plugin:__OSP_ID__/<page id>`. Nav entries go into a space (`procurement`,
    `manufacturing`, …) with `before`/`after`/`index`. Sections go onto layout-aware pages, for example
    `"parent": "page:os.entity"` with `"when": {"entity": "part"}`.
+   **A big plugin gets its own space** in the sidebar and space switcher: `contributes.spaces` =
+   `[{"id": "my-space", "name": "…", "purpose": "…", "icon": "git-fork", "color": "green", "home": "<page id>",
+   "after": "operations"}]`. Its id is new (not `procurement`, `manufacturing`, … — `validate` refuses those), its
+   `icon` is one the app draws (`validate` lists the problem; `validate --remote` asks the server), `color` is one of
+   orange, amber, green, blue, purple, pink, slate, red, and the space lands on `home`. Nav entries with
+   `"space": "my-space"` fill it (≤ 9 is a good limit; put secondary views in tabs inside a page). Another
+   installed plugin that already claims the id wins, and yours is skipped with a warning.
 6. **Config API first.** Store data in a config API: a collection, or a query/connector/tool/proxy endpoint in
    `apis/<slug>.json`. Do not run your own backend unless you must, and then use a `proxy` endpoint. A new API starts
    as `"status": "draft"`, which only you and admins can call. Set it to `"live"` before you flight the plugin to

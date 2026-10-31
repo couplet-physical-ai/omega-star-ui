@@ -1,6 +1,6 @@
 {
   "name": "@exowatt/omegastar-sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The plugin ↔ host contract for Omega Star plugins: hooks for config APIs, the core mirror, navigation and settings.",
   "type": "module",
   "license": "UNLICENSED",

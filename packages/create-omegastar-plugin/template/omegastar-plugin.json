@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "description": "What __OSP_NAME__ does, in one sentence.",
   "icon": "puzzle",
-  "host": { "sdk": "^1.0.0", "app": ">=0.5.0" },
+  "host": { "sdk": "^1.1.0", "app": ">=0.6.0" },
   "remote": { "name": "__OSP_REMOTE__", "entry": "remoteEntry.js" },
   "exposes": {
     "./Page": { "kind": "page" }

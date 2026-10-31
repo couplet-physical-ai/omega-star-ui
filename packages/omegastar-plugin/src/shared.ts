@@ -9,8 +9,8 @@ export const SHARED_MODULES = ["react", "react/jsx-runtime", "react-dom", "react
 export const HOST_SHARED: Readonly<Record<string, string>> = {
   react: "19.3.1",
   "react-dom": "19.3.1",
-  "@exowatt/omegastar-sdk": "1.0.0",
-  "@exowatt/omegastar-ui": "1.0.0",
+  "@exowatt/omegastar-sdk": "1.1.0",
+  "@exowatt/omegastar-ui": "1.1.0",
 };
 
 export interface SharedRanges {
