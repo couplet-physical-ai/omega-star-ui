@@ -12,6 +12,8 @@ export interface LayoutNode {
   /** A component ref: `builtin:<id>`, `os.<name>` or `plugin:<plugin-id>/<expose>`. */
   component?: string;
   hidden?: boolean;
+  /** Resolved only: hidden by a locked org/audience overlay; the person's own overlay can't show it. */
+  locked?: boolean;
   props?: Record<string, unknown>;
   /** Props the host page evaluates before showing it, e.g. `{ entity: "part" }` on `os.entity`. */
   when?: Record<string, unknown>;
@@ -25,6 +27,8 @@ export interface NavNode {
   label?: string;
   icon?: string;
   hidden: boolean;
+  /** Resolved only: hidden by a locked overlay (omit it from Customize and pickers). */
+  locked?: boolean;
   params?: Record<string, string>;
 }
 
@@ -42,6 +46,8 @@ export interface SpaceNode {
   /** The plugin id, on plugin spaces. */
   plugin?: string;
   hidden: boolean;
+  /** Resolved only: hidden by a locked overlay (omit it from Customize and pickers). */
+  locked?: boolean;
   nav: NavNode[];
 }
 
@@ -60,6 +66,8 @@ export interface PageNode {
   layout?: "fixed";
   sections: LayoutNode[];
   hidden?: boolean;
+  /** Resolved only: hidden by a locked overlay. */
+  locked?: boolean;
   props?: Record<string, unknown>;
 }
 
@@ -68,7 +76,8 @@ export interface LayoutWarning {
   overlay: string;
   /** The op's index in that overlay. */
   op: number;
-  code: "target_missing" | "parent_missing" | "kind_mismatch" | "anchor_missing" | "id_conflict" | "invalid_op" | (string & {});
+  /** `locked`: a person's `show`/`move` on what a locked overlay hid (skipped). */
+  code: "target_missing" | "parent_missing" | "kind_mismatch" | "anchor_missing" | "id_conflict" | "invalid_op" | "locked" | (string & {});
   target: string;
 }
 
@@ -123,6 +132,10 @@ export type OverlayScope = "org" | "audience" | "person";
 export interface OverlayOps {
   overlay: string;
   ops: readonly LayoutOp[];
+  /** Its level; `person` is the one a lock holds against (plugin contributions have none). */
+  scope?: OverlayScope;
+  /** Its hides lock: only org and audience overlays may be locked. */
+  locked?: boolean;
 }
 
 // ---------- inputs (GET /platform/layout) ----------
@@ -131,6 +144,8 @@ export interface OverlayInput {
   slug: string;
   scope: OverlayScope;
   revision: number;
+  /** Admin-set: this overlay's hides stick against the person's own overlay (servers before 0.7.0 omit it). */
+  locked?: boolean;
   ops: LayoutOp[];
 }
 
