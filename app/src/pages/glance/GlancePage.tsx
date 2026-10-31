@@ -4,7 +4,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Gauge } from "lucide-react";
-import { omega } from "../../omega";
+import { currentCatalog, omega } from "../../omega";
+import { landingKind } from "../../omega/ops";
 import { asConnectError, reachableEmsSites, type ConnectError } from "../../omega/connect";
 import { useMirrorMeta, useOsStatus, useTable } from "../../omega/data";
 import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
@@ -288,7 +289,7 @@ function Spaces({ title, badges }: { title: string; badges: ReturnType<typeof sp
           {b.label}
         </Badge>
       ) : undefined,
-      onOpen: () => go({ kind: "space.home" }, s.id),
+      onOpen: () => go({ kind: landingKind(currentCatalog(), s.id) }, s.id),
     };
   };
   const layout = useLayout();

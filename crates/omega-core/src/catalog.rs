@@ -60,6 +60,12 @@ impl Catalog {
         self.page(kind).is_some()
     }
 
+    /// The page a space lands on: a plugin space's `home` when this catalog has it, else `space.home`.
+    pub fn landing(&self, space: &str) -> &str {
+        let home = self.spaces.iter().find(|s| s.id == space).and_then(|s| s.home.as_deref());
+        home.filter(|k| self.has_kind(k)).unwrap_or("space.home")
+    }
+
     /// What makes a catalog unusable for the ops: no spaces, a space or page listed twice, no
     /// Dashboard page, a nav row of a page it lacks. Empty when sound. (TS: catalogProblems.)
     pub fn problems(&self) -> Vec<String> {

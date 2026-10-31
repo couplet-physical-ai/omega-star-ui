@@ -2,6 +2,7 @@
 // Applies overlays' ops to a base (CONTRACT §3.3–3.4); src/platform/layout/resolve.rs passes the same fixtures
 // (client/catalog/fixtures/layout/*.json) byte for byte under `canonicalJson`.
 import { NODE_ID, formatSegment, parseAddress, type Address } from "./address";
+import type { ContributedSpace, PluginContributes } from "../types";
 import type { Layout, LayoutInputs, LayoutOp, LayoutWarning, OverlayOps, PluginInput, SettableValues } from "./types";
 
 export interface Resolved {
@@ -34,7 +35,7 @@ type Miss = "missing" | "kind";
 type Warn = [code: string, target: string];
 
 const FIELDS = ["id", "kind", "title", "label", "icon", "color", "short", "purpose", "lifecycle", "description", "page",
-  "component", "source", "plugin", "layout", "params", "props", "when"] as const;
+  "home", "component", "source", "plugin", "layout", "params", "props", "when"] as const;
 const LISTS: Record<Level, string | null> = { nav: null, space: "nav", page: "sections", section: "children" };
 const KID: Record<Level, Level | null> = { nav: null, space: "nav", page: "section", section: "section" };
 
@@ -226,19 +227,31 @@ function remove(t: Tree, target: string): Warn | null {
   return null;
 }
 
-function add(t: Tree, parent: string, node: Json, p: Placement): Warn | null {
+/** The address an added node would have: what an `exclusive` add's `id_conflict` names. */
+function childAddress(parent: string, level: Level, node: Json): string {
+  const kind = level === "section" ? (typeof node.kind === "string" ? node.kind : "section") : level;
+  const seg = formatSegment({ kind, id: node.id as string });
+  return parent === "space" || parent === "global" || parent === "page" ? seg : `${parent}/${seg}`;
+}
+
+function addPage(t: Tree, node: Json, exclusive: boolean): Warn | null {
+  const x = t.pages.get(node.id as string);
+  if (x && exclusive) return ["id_conflict", childAddress("page", "page", node)];
+  if (x) setValues(x.n, valuesOf(node));
+  else t.pages.set(node.id as string, item(node, "page", true));
+  return null;
+}
+
+/** An existing sibling is `set` + `move`d, or with `exclusive` the add is skipped (`id_conflict`). */
+function add(t: Tree, [parent, exclusive]: [string, boolean], node: Json, p: Placement): Warn | null {
   if (typeof node?.id !== "string" || !NODE_ID.test(node.id)) return ["invalid_op", parent];
   const h = holderAt(t, parent);
   if (isWarn(h)) return h;
-  if (h.t === "pages") {
-    const x = t.pages.get(node.id);
-    if (x) setValues(x.n, valuesOf(node));
-    else t.pages.set(node.id, item(node, "page", true));
-    return null;
-  }
+  if (h.t === "pages") return addPage(t, node, exclusive);
   const v = list(t, h.c);
   if (!v) return null;
   const i = v.findIndex((x) => x.n.id === node.id);
+  if (i >= 0 && exclusive) return ["id_conflict", childAddress(parent, levelOf(h.c), node)];
   let missing: boolean;
   if (i >= 0) {
     setValues(v[i].n, valuesOf(node));
@@ -297,7 +310,7 @@ function apply(t: Tree, op: LayoutOp): Warn | null {
     case "move":
       return move(t, op.target, op.parent ?? undefined, placement(op));
     case "add":
-      return add(t, op.parent, op.node as unknown as Json, placement(op));
+      return add(t, [op.parent, op.exclusive === true], op.node as unknown as Json, placement(op));
     default:
       return ["invalid_op", ""];
   }
@@ -346,22 +359,46 @@ const withPlacement = (op: Json, p: Placement): LayoutOp => {
   return op as unknown as LayoutOp;
 };
 
-/** A plugin's contributions as ops: pages under `page`, nav under its space (or `global`), sections under their parent. */
+const navNode = (plugin: string, n: { page: string; label?: string; icon?: string }): Json => {
+  const id = pluginPageId(plugin, n.page);
+  return { id, page: id, label: n.label, icon: n.icon };
+};
+
+/** The space with its nav: `home` first (its own nav entry's label, else the page title), then the plugin's other
+ * entries into it in manifest order, one per page. Rust: contrib.rs space_op. */
+export function pluginSpaceOp(plugin: string, c: PluginContributes, s: ContributedSpace): LayoutOp {
+  const home = pluginPageId(plugin, s.home);
+  const own = (c.nav ?? []).filter((n) => n.space === s.id);
+  const lead = own.find((n) => n.page === s.home);
+  const first = { id: home, page: home, label: lead?.label ?? c.pages?.find((pg) => pg.id === s.home)?.title, icon: lead?.icon };
+  const seen = new Set([home]);
+  const rest = own.map((n) => navNode(plugin, n)).filter((x) => !seen.has(x.id as string) && seen.add(x.id as string));
+  const node = { id: s.id, title: s.name, short: s.short, purpose: s.purpose, icon: s.icon, color: s.color, source: "plugin",
+    plugin, home, nav: [first, ...rest] };
+  return withPlacement({ op: "add", parent: "space", node, exclusive: true }, s);
+}
+
+/** Nav entries a plugin makes into one of its own spaces travel inside that space's node. */
+export const intoOwnSpace = (c: PluginContributes, n: { space?: string }): boolean =>
+  n.space != null && (c.spaces ?? []).some((s) => s.id === n.space);
+
+/** A plugin's contributions as ops: pages under `page`, spaces under `space` (exclusive), nav under its space (or
+ * `global`; entries into the plugin's own space travel inside it), sections under their parent. */
 export function pluginOps(p: PluginInput): LayoutOp[] {
   const c = p.contributes ?? {};
   const comp = (expose: string) => `plugin:${p.id}/${expose}`;
   const pages = (c.pages ?? []).map((pg) =>
     withPlacement({ op: "add", parent: "page", node: { id: pluginPageId(p.id, pg.id), title: pg.title, icon: pg.icon,
       source: "plugin", plugin: p.id, component: comp(pg.component), sections: pg.sections ?? [] } }, {}));
-  const nav = (c.nav ?? []).map((n) => {
-    const id = pluginPageId(p.id, n.page);
+  const spaces = (c.spaces ?? []).map((s) => pluginSpaceOp(p.id, c, s));
+  const nav = (c.nav ?? []).filter((n) => !intoOwnSpace(c, n)).map((n) => {
     const parent = n.space == null ? "global" : formatSegment({ kind: "space", id: n.space });
-    return withPlacement({ op: "add", parent, node: { id, page: id, label: n.label, icon: (n as { icon?: string }).icon } }, n);
+    return withPlacement({ op: "add", parent, node: navNode(p.id, n) }, n);
   });
   const sections = (c.sections ?? []).map((s) =>
     withPlacement({ op: "add", parent: s.parent, node: { id: s.id, kind: "section", title: s.title,
       component: comp(s.component), when: s.when } }, s));
-  return [...pages, ...nav, ...sections];
+  return [...pages, ...spaces, ...nav, ...sections];
 }
 
 /** One overlay per plugin with contributions (`plugin:<id>`), whatever its status: `available` ones carry none. */

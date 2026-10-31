@@ -1,0 +1,235 @@
+{
+  "description": "A plugin space (the effective catalog's `home`) lands on its home page, not a Dashboard: session_reconcile adds ExoTree showing its Overview, and tab_open of that page selects the same nav tab. A space whose `home` the catalog lacks lands on its Dashboard. (tab_open of the landing page keeps one tab: the one the space opened with is it.)",
+  "catalog": {
+    "spaces": [
+      {
+        "id": "procurement",
+        "name": "Procurement",
+        "short": "Buy",
+        "lifecycle": "01",
+        "icon": "package",
+        "color": "amber",
+        "nav": [
+          {
+            "kind": "space.home",
+            "label": "Dashboard"
+          }
+        ]
+      },
+      {
+        "id": "exotree",
+        "name": "ExoTree",
+        "short": "Tree",
+        "lifecycle": null,
+        "icon": "git-fork",
+        "color": "green",
+        "purpose": "Every serial.",
+        "home": "plugin:exowatt.tree/home",
+        "nav": [
+          {
+            "kind": "plugin:exowatt.tree/home",
+            "label": "Overview"
+          },
+          {
+            "kind": "plugin:exowatt.tree/assets",
+            "label": "Assets"
+          }
+        ]
+      },
+      {
+        "id": "ghost",
+        "name": "Ghost",
+        "short": "Ghost",
+        "lifecycle": null,
+        "icon": "box",
+        "color": "slate",
+        "home": "plugin:exowatt.gone/home",
+        "nav": [
+          {
+            "kind": "space.home",
+            "label": "Dashboard"
+          }
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "kind": "space.home",
+        "title": "Dashboard",
+        "icon": "layout-dashboard",
+        "description": "The space's dashboard.",
+        "spaces": []
+      },
+      {
+        "kind": "changewatch",
+        "title": "Activity",
+        "icon": "activity",
+        "description": "What changed.",
+        "spaces": []
+      },
+      {
+        "kind": "plugin:exowatt.tree/home",
+        "title": "Overview",
+        "icon": "git-fork",
+        "description": "",
+        "spaces": []
+      },
+      {
+        "kind": "plugin:exowatt.tree/assets",
+        "title": "Assets",
+        "icon": "boxes",
+        "description": "",
+        "spaces": []
+      }
+    ],
+    "apps": [],
+    "global": [
+      {
+        "kind": "changewatch"
+      }
+    ],
+    "retiredPinnedSites": []
+  },
+  "initial": {
+    "version": 1,
+    "activeSpace": "procurement",
+    "layout": "column",
+    "sidebarHidden": false,
+    "spaces": [
+      {
+        "id": "procurement",
+        "name": "Procurement",
+        "icon": "package",
+        "color": "amber",
+        "lifecycle": "01",
+        "pinned": [],
+        "tabs": [
+          "h-p"
+        ],
+        "activeTab": "h-p",
+        "split": null
+      }
+    ],
+    "tabsById": {
+      "h-p": {
+        "id": "h-p",
+        "page": {
+          "kind": "space.home",
+          "params": {}
+        },
+        "title": "Dashboard",
+        "parent": null,
+        "createdAt": "2026-10-01T00:00:00.000Z",
+        "lastSeen": "2026-10-01T00:00:00.000Z"
+      }
+    },
+    "closed": []
+  },
+  "steps": [
+    {
+      "op": "session_reconcile",
+      "args": {},
+      "expect": {
+        "activeSpace": "procurement",
+        "spaces": [
+          {
+            "id": "procurement",
+            "tabs": [
+              "h-p"
+            ]
+          },
+          {
+            "id": "exotree",
+            "name": "ExoTree",
+            "icon": "git-fork",
+            "color": "green",
+            "tabs": [
+              "$any"
+            ]
+          },
+          {
+            "id": "ghost",
+            "tabs": [
+              "$any"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "op": "space_select",
+      "args": {
+        "id": "exotree"
+      },
+      "expect": {
+        "activeSpace": "exotree"
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "plugin:exowatt.tree/home"
+        },
+        "space": "exotree"
+      },
+      "expect": {
+        "activeSpace": "exotree",
+        "spaces": {
+          "exotree": {
+            "tabs": [
+              "$any"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "plugin:exowatt.tree/assets"
+        },
+        "space": "exotree"
+      },
+      "expect": {
+        "spaces": {
+          "exotree": {
+            "tabs": [
+              "$any",
+              "$3"
+            ],
+            "activeTab": "$3"
+          }
+        },
+        "tabsById": {
+          "$3": {
+            "title": "Assets",
+            "page": {
+              "kind": "plugin:exowatt.tree/assets"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "tab_open",
+      "args": {
+        "page": {
+          "kind": "space.home"
+        },
+        "space": "ghost"
+      },
+      "expect": {
+        "activeSpace": "ghost",
+        "spaces": {
+          "ghost": {
+            "tabs": [
+              "$any"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

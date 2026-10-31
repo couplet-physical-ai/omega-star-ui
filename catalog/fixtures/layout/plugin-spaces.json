@@ -1,0 +1,439 @@
+{
+  "name": "plugin-spaces",
+  "description": "a plugin space is added under space (exclusive), landing on its home page with the plugin's nav into it inside; a second plugin claiming the same space id is skipped with id_conflict (its pages stay); overlays hide, rename and move the space like a base one",
+  "base": "mini",
+  "plugins": [
+    {
+      "id": "exowatt.tree",
+      "version": "1.0.0",
+      "digest": "sha256-exowatt-tree",
+      "remote": {
+        "name": "exowatt_tree",
+        "entry": "/api/v1/platform/plugins/exowatt.tree/files/d/remoteEntry.js"
+      },
+      "exposes": {
+        "./Page": {
+          "kind": "page"
+        }
+      },
+      "contributes": {
+        "spaces": [
+          {
+            "id": "exotree",
+            "name": "ExoTree",
+            "short": "Tree",
+            "purpose": "Every serial and its history.",
+            "icon": "git-fork",
+            "color": "green",
+            "home": "home",
+            "after": "procurement"
+          }
+        ],
+        "pages": [
+          {
+            "id": "home",
+            "title": "Overview",
+            "component": "./Page"
+          },
+          {
+            "id": "assets",
+            "title": "Assets",
+            "icon": "boxes",
+            "component": "./Page"
+          }
+        ],
+        "nav": [
+          {
+            "space": "exotree",
+            "page": "assets",
+            "label": "Assets"
+          },
+          {
+            "space": "exotree",
+            "page": "home",
+            "label": "Overview",
+            "icon": "gauge"
+          },
+          {
+            "space": "procurement",
+            "page": "assets",
+            "label": "Tree assets",
+            "index": 0
+          }
+        ]
+      },
+      "settings": {},
+      "status": "installed"
+    },
+    {
+      "id": "exowatt.copycat",
+      "version": "1.0.0",
+      "digest": "sha256-exowatt-copycat",
+      "remote": {
+        "name": "exowatt_copycat",
+        "entry": "/api/v1/platform/plugins/exowatt.copycat/files/d/remoteEntry.js"
+      },
+      "exposes": {
+        "./Page": {
+          "kind": "page"
+        }
+      },
+      "contributes": {
+        "spaces": [
+          {
+            "id": "exotree",
+            "name": "Copycat",
+            "purpose": "Same id.",
+            "icon": "box",
+            "color": "red",
+            "home": "home",
+            "index": 0
+          }
+        ],
+        "pages": [
+          {
+            "id": "home",
+            "title": "Overview",
+            "component": "./Page"
+          },
+          {
+            "id": "assets",
+            "title": "Assets",
+            "icon": "boxes",
+            "component": "./Page"
+          }
+        ],
+        "nav": [
+          {
+            "space": "exotree",
+            "page": "assets",
+            "label": "Copy assets"
+          }
+        ]
+      },
+      "settings": {},
+      "status": "installed"
+    },
+    {
+      "id": "exowatt.later",
+      "version": "1.0.0",
+      "digest": "sha256-exowatt-later",
+      "remote": {
+        "name": "exowatt_later",
+        "entry": "/api/v1/platform/plugins/exowatt.later/files/d/remoteEntry.js"
+      },
+      "exposes": {
+        "./Page": {
+          "kind": "page"
+        }
+      },
+      "contributes": {},
+      "settings": {},
+      "status": "available"
+    }
+  ],
+  "overlays": [
+    {
+      "overlay": "person-1",
+      "ops": [
+        {
+          "op": "set",
+          "target": "space:exotree",
+          "values": {
+            "title": "Trees",
+            "color": "blue"
+          }
+        },
+        {
+          "op": "move",
+          "target": "space:exotree",
+          "parent": "space",
+          "index": 0
+        },
+        {
+          "op": "hide",
+          "target": "space:exotree/nav:plugin%3Aexowatt.tree%2Fassets"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "layout": {
+      "base": "client-mini",
+      "global": [
+        {
+          "hidden": false,
+          "id": "space.home",
+          "label": "Home",
+          "page": "space.home"
+        },
+        {
+          "hidden": false,
+          "id": "changewatch",
+          "label": "Activity",
+          "page": "changewatch"
+        },
+        {
+          "hidden": true,
+          "id": "tuesday.mine",
+          "label": "My Tuesday",
+          "page": "tuesday.mine"
+        }
+      ],
+      "pages": {
+        "inventory.sheet": {
+          "component": "builtin:inventory.sheet",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "inventory.sheet",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Stock"
+        },
+        "os.entity": {
+          "component": "builtin:os.entity",
+          "hidden": false,
+          "icon": "box",
+          "id": "os.entity",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "header",
+              "kind": "section"
+            },
+            {
+              "hidden": false,
+              "id": "details",
+              "kind": "section",
+              "title": "Details"
+            },
+            {
+              "children": [
+                {
+                  "hidden": false,
+                  "id": "history",
+                  "kind": "tab",
+                  "title": "History"
+                },
+                {
+                  "hidden": false,
+                  "id": "files",
+                  "kind": "tab",
+                  "title": "Files"
+                }
+              ],
+              "hidden": false,
+              "id": "tabs",
+              "kind": "tabs"
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "hidden": false,
+                      "id": "notes",
+                      "kind": "section"
+                    }
+                  ],
+                  "hidden": false,
+                  "id": "left",
+                  "kind": "column"
+                },
+                {
+                  "hidden": false,
+                  "id": "right",
+                  "kind": "column"
+                }
+              ],
+              "hidden": false,
+              "id": "cols",
+              "kind": "columns"
+            },
+            {
+              "hidden": false,
+              "id": "related",
+              "kind": "section",
+              "props": {
+                "limit": 5,
+                "style": {
+                  "dense": true,
+                  "tone": "muted"
+                }
+              }
+            }
+          ],
+          "source": "builtin",
+          "title": "Entity"
+        },
+        "plugin:exowatt.copycat/assets": {
+          "component": "plugin:exowatt.copycat/./Page",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "plugin:exowatt.copycat/assets",
+          "plugin": "exowatt.copycat",
+          "source": "plugin",
+          "title": "Assets"
+        },
+        "plugin:exowatt.copycat/home": {
+          "component": "plugin:exowatt.copycat/./Page",
+          "hidden": false,
+          "id": "plugin:exowatt.copycat/home",
+          "plugin": "exowatt.copycat",
+          "source": "plugin",
+          "title": "Overview"
+        },
+        "plugin:exowatt.tree/assets": {
+          "component": "plugin:exowatt.tree/./Page",
+          "hidden": false,
+          "icon": "boxes",
+          "id": "plugin:exowatt.tree/assets",
+          "plugin": "exowatt.tree",
+          "source": "plugin",
+          "title": "Assets"
+        },
+        "plugin:exowatt.tree/home": {
+          "component": "plugin:exowatt.tree/./Page",
+          "hidden": false,
+          "id": "plugin:exowatt.tree/home",
+          "plugin": "exowatt.tree",
+          "source": "plugin",
+          "title": "Overview"
+        },
+        "procurement.orders": {
+          "component": "builtin:procurement.orders",
+          "hidden": false,
+          "icon": "receipt",
+          "id": "procurement.orders",
+          "layout": "fixed",
+          "sections": [
+            {
+              "hidden": false,
+              "id": "main",
+              "kind": "section"
+            }
+          ],
+          "source": "builtin",
+          "title": "Orders"
+        }
+      },
+      "revision": "base-mini",
+      "schema": "omegastar-layout/1",
+      "spaces": [
+        {
+          "color": "blue",
+          "hidden": false,
+          "home": "plugin:exowatt.tree/home",
+          "icon": "git-fork",
+          "id": "exotree",
+          "nav": [
+            {
+              "hidden": false,
+              "icon": "gauge",
+              "id": "plugin:exowatt.tree/home",
+              "label": "Overview",
+              "page": "plugin:exowatt.tree/home"
+            },
+            {
+              "hidden": true,
+              "id": "plugin:exowatt.tree/assets",
+              "label": "Assets",
+              "page": "plugin:exowatt.tree/assets"
+            }
+          ],
+          "plugin": "exowatt.tree",
+          "purpose": "Every serial and its history.",
+          "short": "Tree",
+          "source": "plugin",
+          "title": "Trees"
+        },
+        {
+          "color": "blue",
+          "hidden": false,
+          "icon": "cart",
+          "id": "procurement",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "plugin:exowatt.tree/assets",
+              "label": "Tree assets",
+              "page": "plugin:exowatt.tree/assets"
+            },
+            {
+              "hidden": false,
+              "id": "procurement.orders",
+              "page": "procurement.orders"
+            },
+            {
+              "hidden": false,
+              "id": "procurement.inbound",
+              "page": "procurement.inbound"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "label": "Stock",
+              "page": "inventory.sheet"
+            }
+          ],
+          "short": "Proc",
+          "title": "Procurement"
+        },
+        {
+          "color": "green",
+          "hidden": false,
+          "icon": "factory",
+          "id": "mfg",
+          "lifecycle": "build",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "mfg.sheet",
+              "page": "mfg.sheet"
+            },
+            {
+              "hidden": false,
+              "id": "mfg.journey",
+              "page": "mfg.journey"
+            },
+            {
+              "hidden": false,
+              "id": "inventory.sheet",
+              "page": "inventory.sheet"
+            }
+          ],
+          "title": "Manufacturing"
+        },
+        {
+          "color": "orange",
+          "hidden": false,
+          "icon": "truck",
+          "id": "deploy",
+          "nav": [
+            {
+              "hidden": false,
+              "id": "deploy.sites",
+              "page": "deploy.sites"
+            }
+          ],
+          "title": "Deployment"
+        }
+      ]
+    },
+    "warnings": [
+      {
+        "overlay": "plugin:exowatt.copycat",
+        "op": 2,
+        "code": "id_conflict",
+        "target": "space:exotree"
+      }
+    ]
+  }
+}

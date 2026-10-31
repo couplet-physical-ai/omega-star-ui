@@ -6,6 +6,8 @@
 // Links wait here (memory + sessionStorage) until the shell is up and signed in, then App opens them.
 
 import type { Op, OpArgs, PageRef, Session } from "../omega/types";
+import { currentCatalog } from "../omega";
+import { landingKind } from "../omega/ops";
 import pagesJson from "../../../catalog/pages.json";
 import { isLayoutPageKind } from "../platform/plugins/kinds";
 import { askTop } from "../pages/entity/pinTop";
@@ -360,10 +362,15 @@ export async function openPage(s: Session, call: Call, page: PageRef) {
 }
 
 /** A page link opens in the space it names, when this session has that space (else the current one). */
+// A space's Overview (`space.home`) is a plugin space's `home` page (omega/ops.ts landingKind).
 export async function openPageIn(s: Session, call: Call, page: PageRef, space?: string) {
-  if (!space || space === s.activeSpace || !s.spaces.some((x) => x.id === space)) return openPage(s, call, page);
+  const here = !space || space === s.activeSpace || !s.spaces.some((x) => x.id === space);
+  const target = here ? s.activeSpace : space;
+  const landing = page.kind === "space.home" ? landingKind(currentCatalog(), target) : page.kind;
+  const ref = landing === page.kind ? page : { ...page, kind: landing };
+  if (here) return openPage(s, call, ref);
   await call("space_select", { id: space });
-  return openPage({ ...s, activeSpace: space }, call, page);
+  return openPage({ ...s, activeSpace: space }, call, ref);
 }
 
 /** How long a link to a layout page waits for the layout that adds it. */

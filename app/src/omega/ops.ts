@@ -97,9 +97,18 @@ function makeTab(catalog: Catalog, page: Tab["page"], parent: string | null, tit
 /** A catalog page as a PageRef, with the page's default params. */
 const pageFor = (catalog: Catalog, kind: string): PageRef => ({ kind, params: { ...(catalog.pages.find((p) => p.kind === kind)?.params ?? {}) } });
 
-/** A catalog space with its Dashboard open. */
+/**
+ * The page a space lands on: a plugin space's `home` (when the catalog has it), else its Dashboard (`space.home`).
+ * Rust: Catalog::landing.
+ */
+export function landingKind(catalog: Catalog, spaceId: string): string {
+  const home = catalog.spaces.find((s) => s.id === spaceId)?.home;
+  return home && catalog.pages.some((p) => p.kind === home) ? home : "space.home";
+}
+
+/** A catalog space with its landing page open (landingKind). */
 function spaceFromCatalog(catalog: Catalog, cs: CatalogSpace, tabsById: Record<string, Tab>): Space {
-  const home = makeTab(catalog, pageFor(catalog, "space.home"), null);
+  const home = makeTab(catalog, pageFor(catalog, landingKind(catalog, cs.id)), null);
   tabsById[home.id] = home;
   return { id: cs.id, name: cs.name, icon: cs.icon, color: cs.color, lifecycle: cs.lifecycle, pinned: [], tabs: [home.id], activeTab: home.id, split: null };
 }

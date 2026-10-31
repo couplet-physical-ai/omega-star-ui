@@ -8,7 +8,7 @@ import { devPluginOverlays, onLayoutRefreshRequest, setPluginInputs, subscribeDe
 import type { OverlayOpsResult, PlatformMe } from "../types";
 import { formatSegment } from "./address";
 import { builtinBase } from "./base";
-import { resolve } from "./resolve";
+import { intoOwnSpace, pluginSpaceOp, resolve } from "./resolve";
 import type { Layout, LayoutInputs, LayoutNode, LayoutOp, LayoutWarning, NavNode, OverlayInput, OverlayOps, OverlayScope, PageNode, Placement, PluginInput, SpaceNode } from "./types";
 
 /** The one localStorage key for the last inputs (T-09's runtime only reads it). */
@@ -102,11 +102,13 @@ function placement(p: Placement): Placement {
   return p.index !== undefined ? { index: p.index } : {};
 }
 
-/** A plugin's `contributes` as ops: pages under `page`, nav rows under their space (or `global`), sections under their parent. */
+/** A plugin's `contributes` as ops: pages under `page`, its spaces under `space`, nav rows under their space (or `global`), sections under their parent. */
 // Widgets and commands aren't ops. T-09's contributionOps (dev plugins) is the same mapping.
 export function pluginOps(p: Pick<PluginInput, "id" | "contributes">): LayoutOp[] {
   const c = p.contributes ?? {};
-  return [...(c.pages ?? []).map((pg) => pageOp(p.id, pg)), ...(c.nav ?? []).map((n) => navOp(p.id, c, n)), ...(c.sections ?? []).map((s) => sectionOp(p.id, s))];
+  const spaces = (c.spaces ?? []).map((s) => pluginSpaceOp(p.id, c, s));
+  const nav = (c.nav ?? []).filter((n) => !intoOwnSpace(c, n)).map((n) => navOp(p.id, c, n));
+  return [...(c.pages ?? []).map((pg) => pageOp(p.id, pg)), ...spaces, ...nav, ...(c.sections ?? []).map((s) => sectionOp(p.id, s))];
 }
 
 type Contributes = PluginInput["contributes"];
@@ -361,9 +363,10 @@ function spaceEntry(node: SpaceNode, own: CatalogSpace | undefined, nav: Catalog
     icon: node.icon ?? own?.icon ?? "circle",
     color,
     ...(purpose === undefined ? {} : { purpose }),
+    ...(node.home ? { home: node.home } : {}),
     nav,
   };
-  return own && sameNav(own.nav, nav) ? keep(own, next, ["id", "name", "short", "lifecycle", "icon", "color", "purpose"]) : next;
+  return own && sameNav(own.nav, nav) ? keep(own, next, ["id", "name", "short", "lifecycle", "icon", "color", "purpose", "home"]) : next;
 }
 
 /** The `Catalog` the session ops use for `layout` (CONTRACT §6.2): its spaces, nav, global rows and pages (cfg:, plugin: too). */

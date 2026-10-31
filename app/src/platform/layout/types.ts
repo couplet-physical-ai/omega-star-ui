@@ -36,6 +36,11 @@ export interface SpaceNode {
   color?: string;
   lifecycle?: string | null;
   purpose?: string;
+  /** Plugin spaces: the page kind the space lands on (`space.home` when absent). */
+  home?: string;
+  source?: PageSource;
+  /** The plugin id, on plugin spaces. */
+  plugin?: string;
   hidden: boolean;
   nav: NavNode[];
 }
@@ -63,7 +68,7 @@ export interface LayoutWarning {
   overlay: string;
   /** The op's index in that overlay. */
   op: number;
-  code: "target_missing" | "parent_missing" | "kind_mismatch" | "invalid_op" | (string & {});
+  code: "target_missing" | "parent_missing" | "kind_mismatch" | "anchor_missing" | "id_conflict" | "invalid_op" | (string & {});
   target: string;
 }
 
@@ -105,7 +110,8 @@ export type LayoutOp =
   | { op: "show"; target: string }
   | { op: "set"; target: string; values: SettableValues }
   | ({ op: "move"; target: string; parent?: string } & Placement)
-  | ({ op: "add"; parent: string; node: AddedNode } & Placement)
+  /** `exclusive`: an existing sibling with that id skips the add (`id_conflict`) instead of updating it. */
+  | ({ op: "add"; parent: string; node: AddedNode; exclusive?: boolean } & Placement)
   | { op: "remove"; target: string };
 
 /** What `add` inserts: a space, nav entry, page or any child node. */
