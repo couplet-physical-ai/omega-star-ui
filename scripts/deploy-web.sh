@@ -75,9 +75,10 @@ wait_for() {
   [ "$status" = Success ]
 }
 
+# The id open tabs compare against /app/release.json to offer Reload (vite.config.ts).
 build() {
   [ -d node_modules ] || run npm ci
-  run npm run build:web
+  run env OMEGA_RELEASE_ID="$1-$(date -u +%Y%m%dT%H%M%S)" npm run build:web
 }
 
 send() {
@@ -111,7 +112,7 @@ main() {
   sha=$(release_sha)
   key="app/$sha/app.tar.gz"
   log "release $sha → s3://$BUCKET/$key → $INSTANCE_ID ($REGION)"
-  build
+  build "$sha"
   TMP_DIR=$(mktemp -d)
   trap 'rm -rf -- "$TMP_DIR"' EXIT
   run tar -czf "$TMP_DIR/app.tar.gz" -C dist-web .

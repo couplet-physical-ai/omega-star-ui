@@ -232,7 +232,7 @@ export function WhatsNew({ version, notes, onClose }: { version: string; notes: 
 type Notice = Exclude<Prompt, { kind: "app" }>;
 
 function noticeWords(p: Notice): { title: string; line: string; action: string; run(): void } {
-  if (p.kind === "web") return { title: "A new version of Omega Star is ready", line: "Reload to use it; your tabs come back.", action: "Reload", run: reloadForRelease };
+  if (p.kind === "web") return { title: "A new version of Omega Star is ready", line: "Reload to use it; your tabs stay open.", action: "Reload", run: reloadForRelease };
   return { title: "Exowatt updated your workspace", line: workspaceLine(p.change), action: "Update", run: applyStagedLayout };
 }
 
@@ -250,10 +250,8 @@ export function NoticeCard({ prompt, color }: { prompt: Notice; color: SpaceColo
   return (
     <div className={`upd-card is-${prompt.kind}`} role="status" aria-live="polite" style={useInk(color)}>
       <Mark size={15} aria-hidden className="upd-card-mark" />
-      <span className="upd-card-text">
-        <span className="upd-card-title">{w.title}</span>
-        <span className="upd-card-line">{w.line}</span>
-      </span>
+      <span className="upd-card-title">{w.title}</span>
+      <span className="upd-card-line">{w.line}</span>
       <button type="button" className="upd-card-go" onClick={w.run} aria-label={`${w.action}: ${w.title}`}>
         {w.action}
       </button>
