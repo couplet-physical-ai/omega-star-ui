@@ -120,7 +120,8 @@ describe("manifest and build checks", () => {
     const m = { ...fixture.manifest, contributes: { spaces: [{ id: "lab", name: "Lab", purpose: "x", icon: "new-icon", color: "red", home: "hello" }], pages: [{ id: "hello", title: "Hello", component: "./Page" }] } };
     writeFileSync(join(root, MANIFEST_FILE), JSON.stringify(m));
     mkdirSync(join(root, "apis"));
-    writeFileSync(join(root, "apis", "hello.json"), JSON.stringify({ slug: "hello" }));
+    const spec = { schema: "omegastar-api/1", slug: "hello", rules: [{ id: "r" }], sequence: {}, tools: [{ name: "t" }] };
+    writeFileSync(join(root, "apis", "hello.json"), JSON.stringify(spec));
     const calls: string[] = [];
     const json = async <T,>(method: string, path: string): Promise<T> => {
       calls.push(`${method} ${path}`);
@@ -129,8 +130,9 @@ describe("manifest and build checks", () => {
     };
     const r = await remoteReport(root, {}, { json: json as never });
     expect(calls).toEqual(["GET /platform/schemas/plugin-manifest.json", "POST /platform/apis/validate"]);
-    expect(r.errors).toContainEqual({ path: "apis/hello.json: collections", message: "collections: required" });
-    expect(r.errors.filter((e) => e.path.includes("spaces"))).toEqual([]);
+    expect(r.errors.filter((e) => e.path.startsWith("apis/") || e.path.includes("spaces"))).toEqual([
+      { path: "apis/hello.json: collections", message: "collections: required" },
+    ]);
   });
 
   it("keeps its copies of the catalog's space ids and icon names equal to the app's", () => {
@@ -188,7 +190,7 @@ describe("create-omegastar-plugin", () => {
     expect(readFileSync(join(dir, ".npmrc"), "utf8")).toBe("@exowatt:registry=https://npm.dev.example.internal/\n");
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
     expect(pkg.devDependencies["@exowatt/omegastar-sdk"]).toBe("file:/x/packages/omegastar-sdk");
-    expect(pkg.peerDependencies["@exowatt/omegastar-sdk"]).toBe("^1.0.0");
+    expect(pkg.peerDependencies["@exowatt/omegastar-sdk"]).toBe("^1.1.0");
     await expect(scaffold(dir)).rejects.toThrow(/not empty/);
     expect(() => namesFor(dir, { id: "Bad" })).toThrow(/plugin id/);
   });
