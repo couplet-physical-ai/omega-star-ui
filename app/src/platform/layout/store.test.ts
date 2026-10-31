@@ -315,3 +315,86 @@ describe("layout_apply_ops arguments", () => {
     expect(() => toolOps([{ op: "rename", target: "x" }])).toThrow(/ops\[0\]/);
   });
 });
+
+describe("others' changes wait for Update (CONTRACT §4)", () => {
+  const hide = (t: string): LayoutOp => ({ op: "hide", target: t });
+  const org = (revision: number, ...ops: LayoutOp[]) => ({ slug: "org", scope: "org" as const, revision, locked: true, ops });
+  const mine = (revision: number, ...ops: LayoutOp[]) => ({ slug: "person-1", scope: "person" as const, revision, ops });
+  const dept = (revision: number, ...ops: LayoutOp[]) => ({ slug: "dept-manufacturing", scope: "audience" as const, revision, locked: true, ops });
+  const hiddenSpace = (store: { snapshot(): { layout: Layout } }, id: string) => !!store.snapshot().layout.spaces.find((s) => s.id === id)!.hidden;
+
+  /** A store that has had its first fetch (app start applies everything), then answers `next` in turn. */
+  async function started(over: Partial<LayoutStoreDeps> = {}) {
+    const fetchInputs = vi.fn<(etag?: string) => Promise<LayoutInputs | null>>().mockResolvedValueOnce(inputs([org(1), mine(1)], [], "r1"));
+    const { deps, published } = fakes({ fetchInputs, ...over });
+    const store = createLayoutStore(deps);
+    await store.refresh("all");
+    return { store, deps, published, fetchInputs };
+  }
+
+  it("a poll bringing someone else's change stages it with a summary; Update applies it; a 304 does nothing", async () => {
+    const { store, deps, published, fetchInputs } = await started();
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:rnd")), mine(1)], [], "r2"));
+    await store.refresh();
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(store.snapshot().staged).toMatchObject({ revision: "r2", summary: [expect.stringMatching(/hidden$/)] });
+    // The next start applies it anyway: the cache holds the server's latest inputs.
+    expect(JSON.parse(deps.storage!.getItem(INPUTS_KEY)!).inputs.revision).toBe("r2");
+    expect(hiddenSpace(createLayoutStore(fakes({ storage: deps.storage }).deps), "rnd")).toBe(true);
+
+    fetchInputs.mockResolvedValueOnce(null);
+    const before = published.length;
+    await store.refresh();
+    expect(fetchInputs).toHaveBeenLastCalledWith("r2");
+    expect(published).toHaveLength(before);
+    expect(store.snapshot().staged?.revision).toBe("r2");
+
+    store.applyStaged();
+    expect(hiddenSpace(store, "rnd")).toBe(true);
+    expect(store.snapshot().staged).toBeNull();
+  });
+
+  it("my own writes apply at once, while someone else's change in the same fetch still waits", async () => {
+    const { store, fetchInputs } = await started();
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:dodo")), dept(1, hide("space:rnd")), mine(1)], [], "r2"));
+    await store.saveOps("org", [hide("space:dodo")]);
+    expect(hiddenSpace(store, "dodo")).toBe(true);
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(store.snapshot().staged?.revision).toBe("r2");
+    // My person overlay changed on another device: applies on the next poll, no prompt for it.
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:dodo")), mine(2, hide("space:procurement"))], [], "r3"));
+    await store.refresh();
+    expect(hiddenSpace(store, "procurement")).toBe(true);
+    expect(store.snapshot().staged).toBeNull();
+  });
+
+  it("plugin prompts go through at once; a plugin someone else installed waits; my own install applies", async () => {
+    const { store, deps, fetchInputs } = await started();
+    fetchInputs.mockResolvedValueOnce(inputs([org(1), mine(1)], [plugin("available")], "r2"));
+    await store.refresh();
+    expect(deps.pluginInputs).toHaveBeenLastCalledWith([plugin("available")]);
+    expect(store.snapshot().staged).toBeNull();
+    fetchInputs.mockResolvedValueOnce(inputs([org(1), mine(1)], [plugin("installed")], "r3"));
+    await store.refresh();
+    expect(store.snapshot().layout.pages[PAGE]).toBeUndefined();
+    expect(store.snapshot().staged?.summary).toContain("exowatt.purchase-requests added");
+    fetchInputs.mockResolvedValueOnce(inputs([org(1), mine(1)], [plugin("installed")], "r3"));
+    await store.refresh("plugins");
+    expect(store.snapshot().staged).toBeNull();
+    expect(store.snapshot().layout.pages[PAGE]).toBeDefined();
+  });
+
+  it("never moves the layout under an open Customize session, my own overlay included; closing it applies mine", async () => {
+    let customizing = true;
+    const { store, fetchInputs } = await started({ customizing: () => customizing });
+    fetchInputs.mockResolvedValueOnce(inputs([org(2, hide("space:rnd")), mine(2, hide("space:dodo"))], [], "r2"));
+    await store.refresh();
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(hiddenSpace(store, "dodo")).toBe(false);
+    customizing = false;
+    store.settle();
+    expect(hiddenSpace(store, "dodo")).toBe(true);
+    expect(hiddenSpace(store, "rnd")).toBe(false);
+    expect(store.snapshot().staged?.revision).toBe("r2");
+  });
+});

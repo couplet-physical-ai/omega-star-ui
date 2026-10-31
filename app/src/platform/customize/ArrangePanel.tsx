@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil } from "lucide-react";
 import { Button, Dialog } from "@exowatt/omegastar-ui";
-import { useLayout } from "../layout/hooks";
+import { listedWhenHidden, useLayout } from "../layout/hooks";
 import type { LayoutNode } from "../layout/types";
 import { gesturesFor, isRequired, moveOp, renameOp, visibilityOp, type Dir } from "./ops";
 import { focusedAct, HiddenPill, IconBtn, moveKeys, refocus, RenameField, rowControl, useRefocus } from "./parts";
@@ -14,8 +14,8 @@ const ARRANGED: ReadonlySet<string> = new Set(["tab", "column", "field"]);
 const KIND_WORD: Record<string, string> = { tab: "Tab", column: "Column", field: "Field" };
 const GROUP_WORD: Record<string, string> = { tab: "tabs", column: "columns", field: "fields" };
 
-/** The children "Arrange…" lists: tabs, columns and fields (nested sections carry their own chrome). */
-export const arrangedChildren = (node: LayoutNode): LayoutNode[] => (node.children ?? []).filter((c) => ARRANGED.has(kindOf(c)));
+/** The children "Arrange…" lists: tabs, columns and fields (nested sections carry their own chrome), never locked ones. */
+export const arrangedChildren = (node: LayoutNode): LayoutNode[] => (node.children ?? []).filter((c) => ARRANGED.has(kindOf(c)) && (!c.hidden || listedWhenHidden(c)));
 
 /** "columns", "tabs and fields": what the panel holds, in words. */
 export function arrangedWords(nodes: readonly LayoutNode[]): string {

@@ -4,18 +4,23 @@ import { catalog as builtinCatalog, omega, setCatalog } from "../../omega";
 import { hasIcon } from "../../shell/Icon";
 import type { Catalog, CatalogNavEntry, CatalogPage, CatalogSpace, SpaceColor } from "../../omega/types";
 import * as api from "../api";
+import { customizeState, subscribeCustomize } from "../customize/state";
+import { pluginName } from "../plugins/inputs";
 import { devPluginOverlays, onLayoutRefreshRequest, setPluginInputs, subscribeDevPlugins } from "../plugins/runtime";
 import type { OverlayOpsResult, PlatformMe } from "../types";
 import { formatSegment } from "./address";
+import { describeChanges } from "./changes";
 import { builtinBase } from "./base";
+import { fetchLayoutInputs } from "./fetch";
 import { intoOwnSpace, pluginSpaceOp, resolve } from "./resolve";
 import type { Layout, LayoutInputs, LayoutNode, LayoutOp, LayoutWarning, NavNode, OverlayInput, OverlayOps, OverlayScope, PageNode, Placement, PluginInput, SpaceNode } from "./types";
 
 /** The one localStorage key for the last inputs (T-09's runtime only reads it). */
 export const INPUTS_KEY = "omega-star.platform.inputs.v1";
 /** Window focus refetches when the last try is at least this old. */
-export const FOCUS_REFETCH_MS = 60_000;
-export const POLL_MS = 5 * 60_000;
+export const FOCUS_REFETCH_MS = 10_000;
+/** While the window shows, a conditional check this often (CONTRACT §4: a 304 is cheap). */
+export const POLL_MS = 30_000;
 
 /** Whose overlay an edit goes to: mine (`me`), the org's (`org`, admins), or an overlay the caller owns (its slug). */
 export type LayoutTarget = "me" | "org" | (string & {});
@@ -34,11 +39,21 @@ export interface LayoutSnapshot {
   error: string | null;
   /** Local ops not saved yet (Customize's optimistic edits). */
   pending: number;
+  /** Someone else's changes, fetched but held back until Update (or the next start). */
+  staged: StagedChange | null;
+}
+
+export interface StagedChange {
+  /** The server's revision of the held inputs. */
+  revision: string;
+  /** What it changes for this person, in a few words ("Sales hidden", "ExoTree updated"); may be empty. */
+  summary: string[];
 }
 
 /** What the store reaches out to; tests pass fakes. */
 export interface LayoutStoreDeps {
-  fetchInputs(): Promise<LayoutInputs>;
+  /** The inputs, or null when they are still `etag` (a 304). */
+  fetchInputs(etag?: string): Promise<LayoutInputs | null>;
   appendOps(target: LayoutTarget, ops: LayoutOp[], note?: string): Promise<OverlayOpsResult>;
   resetMine(): Promise<void>;
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
@@ -48,6 +63,10 @@ export interface LayoutStoreDeps {
   /** Each new layout, before subscribers hear of it (the effective catalog). */
   publish(layout: Layout): void;
   pluginInputs(plugins: PluginInput[]): void;
+  /** A Customize session is open: others' changes wait, so the layout never moves under it. */
+  customizing?(): boolean;
+  /** A plugin's display name for the staged summary. */
+  pluginName?(id: string): string;
 }
 
 interface Pending {
@@ -148,13 +167,63 @@ export function overlaysFor(inputs: LayoutInputs | null, pending: readonly Pendi
   return [...pluginOverlays(inputs?.plugins ?? []), ...list.map((o) => ({ overlay: o.slug, ops: o.ops })), ...dev];
 }
 
+// ---------- others' changes wait for Update (CONTRACT §4) ----------
+
+/** What this window wrote since the last fetch: those parts of the next fetch apply at once. */
+export interface OwnWrites {
+  /** Everything applies (the first fetch of a run, a new sign-in). */
+  all: boolean;
+  /** A plugin install, update or uninstall of mine. */
+  plugins: boolean;
+  targets: Set<LayoutTarget>;
+}
+
+export type RefreshWhy = "poll" | "plugins" | "all";
+
+const rankOf = (o: OverlayInput) => RANK[o.scope] ?? 0;
+
+/** The applied overlays, with the ones `fresh` picks taken from `next` (a new one goes where its scope goes). */
+function mixOverlays(applied: readonly OverlayInput[], next: readonly OverlayInput[], fresh: (o: OverlayInput) => boolean): OverlayInput[] {
+  const out = applied.flatMap((o) => (fresh(o) ? next.filter((n) => n.slug === o.slug) : [o]));
+  for (const n of next.filter((x) => fresh(x) && !applied.some((o) => o.slug === x.slug))) {
+    const at = out.findIndex((o) => rankOf(o) > rankOf(n));
+    out.splice(at < 0 ? out.length : at, 0, n);
+  }
+  return out;
+}
+
+/** What a plugin adds to the layout: its installed version, or nothing. */
+const layoutKey = (p: PluginInput | undefined) => (p && contributing(p) ? `${p.version}@${p.digest}` : "");
+
+/** The next plugins, except that one whose contribution changed keeps the applied state (its prompts still move). */
+function mixPlugins(applied: readonly PluginInput[], next: readonly PluginInput[]): PluginInput[] {
+  const kept = next.flatMap((p) => {
+    const a = applied.find((x) => x.id === p.id);
+    return layoutKey(a) === layoutKey(p) ? [p] : a ? [a] : [];
+  });
+  return [...kept, ...applied.filter((a) => contributing(a) && !next.some((p) => p.id === a.id))];
+}
+
+/** `next` minus others' changes: my overlay (unless Customize is open), what I just wrote, and plugin prompts go through. */
+export function heldBack(applied: LayoutInputs, next: LayoutInputs, own: OwnWrites, customizing: boolean): LayoutInputs {
+  const fresh = (o: OverlayInput) => own.targets.has(targetOf(o)) || (o.scope === "person" && !customizing);
+  const plugins = own.plugins ? next.plugins : mixPlugins(applied.plugins, next.plugins);
+  return { ...next, revision: applied.revision, overlays: mixOverlays(applied.overlays, next.overlays, fresh), plugins };
+}
+
+const sameInputs = (a: LayoutInputs, b: LayoutInputs) => JSON.stringify([a.overlays, a.plugins]) === JSON.stringify([b.overlays, b.plugins]);
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export interface LayoutStore {
   snapshot(): LayoutSnapshot;
   subscribe(fn: () => void): () => void;
-  /** Fetch the inputs again; never rejects (a failure is the snapshot's `error`). */
-  refresh(): Promise<void>;
+  /** Fetch the inputs again; never rejects (a failure is the snapshot's `error`). `plugins`/`all`: my own change, apply it now. */
+  refresh(why?: RefreshWhy): Promise<void>;
+  /** Applies the staged inputs (the prompt's Update). */
+  applyStaged(): void;
+  /** Customize closed: my own overlay, held back meanwhile, applies; others' changes stay staged. */
+  settle(): void;
   /** Shows `ops` at once on top of `target` (Customize); returns the undo. */
   applyLocalOps(target: LayoutTarget, ops: readonly LayoutOp[]): () => void;
   /** Saves `ops` to `target`, then refetches. Pending ops for `target` are dropped either way (a failure reverts them). */
@@ -170,16 +239,22 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
   let pending: Pending[] = [];
   let nextId = 1;
   let inputs: LayoutInputs | null = null;
+  let latest: LayoutInputs | null = null;
+  let held: LayoutInputs | null = null;
+  let staged: StagedChange | null = null;
+  let own: OwnWrites = { all: true, plugins: false, targets: new Set() };
   let source: LayoutSource = "base";
   let fetchedAt: number | null = null;
   let error: string | null = null;
   let snap: LayoutSnapshot | null = null;
 
+  const resolved = (from: LayoutInputs | null, local: readonly Pending[]) => resolve(deps.base(), overlaysFor(from, local, deps.devOverlays()));
+
   function compute(prev: Layout | undefined): LayoutSnapshot {
-    const { layout, warnings } = resolve(deps.base(), overlaysFor(inputs, pending, deps.devOverlays()));
+    const { layout, warnings } = resolved(inputs, pending);
     // An unchanged layout keeps its identity, so nothing re-renders for a refetch that changed nothing.
     const same = prev !== undefined && (prev === layout || JSON.stringify(prev) === JSON.stringify(layout));
-    return { layout: same ? prev : layout, warnings, inputs, source, fetchedAt, error, pending: pending.reduce((n, p) => n + p.ops.length, 0) };
+    return { layout: same ? prev : layout, warnings, inputs, source, fetchedAt, error, pending: pending.reduce((n, p) => n + p.ops.length, 0), staged };
   }
 
   function changed() {
@@ -189,10 +264,8 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
     listeners.forEach((l) => l());
   }
 
-  function takeInputs(next: LayoutInputs, from: LayoutSource, at: number) {
+  function take(next: LayoutInputs) {
     inputs = next;
-    source = from;
-    fetchedAt = at;
     deps.pluginInputs(next.plugins);
   }
 
@@ -201,29 +274,76 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
       const raw = deps.storage?.getItem(INPUTS_KEY);
       const cached = raw ? (JSON.parse(raw) as Partial<Cached>) : null;
       const got = cached?.v === 1 && typeof cached.at === "number" ? asInputs(cached.inputs) : null;
-      if (got) takeInputs(got, "cache", cached!.at!);
+      if (!got) return;
+      take(got);
+      source = "cache";
+      fetchedAt = cached!.at!;
     } catch {
       /* a broken cache: the base until the first fetch */
     }
   }
 
+  /** The latest server inputs, staged or not: the next start applies them. */
   function saveCache() {
-    if (!inputs) return;
+    const keep = latest ?? inputs;
+    if (!keep) return;
     try {
-      deps.storage?.setItem(INPUTS_KEY, JSON.stringify({ v: 1, at: fetchedAt ?? deps.now(), inputs } satisfies Cached));
+      deps.storage?.setItem(INPUTS_KEY, JSON.stringify({ v: 1, at: fetchedAt ?? deps.now(), inputs: keep } satisfies Cached));
     } catch {
       /* private mode: this run only */
     }
   }
 
+  function stage(next: LayoutInputs | null) {
+    held = next;
+    if (!next || !inputs) return void (staged = null);
+    const before = resolved(inputs, []).layout;
+    const after = resolved(next, []).layout;
+    const summary = describeChanges(before, after, { before: inputs.plugins, after: next.plugins }, deps.pluginName);
+    // Nothing this person would see (another layer already hid it): no prompt, it just applies.
+    if (!summary.length && JSON.stringify(before) === JSON.stringify(after)) {
+      take(next);
+      held = null;
+      staged = null;
+      return;
+    }
+    staged = { revision: next.revision, summary };
+  }
+
+  /** A fetched `next`: all of it when it's mine or nothing else differs, else my parts now and the rest staged. */
+  function receive(next: LayoutInputs, mine: OwnWrites) {
+    const quiet = !mine.all && !mine.plugins && mine.targets.size === 0;
+    if (quiet && latest && sameInputs(next, latest)) return;
+    latest = next;
+    saveCache();
+    const keep = mine.all || !inputs ? next : heldBack(inputs, next, mine, deps.customizing?.() ?? false);
+    const same = sameInputs(keep, next);
+    take(same ? next : keep);
+    stage(same ? null : next);
+  }
+
+  function takeOwn(): OwnWrites {
+    const mine = own;
+    own = { all: false, plugins: false, targets: new Set() };
+    return mine;
+  }
+
+  function giveBack(mine: OwnWrites) {
+    own = { all: own.all || mine.all, plugins: own.plugins || mine.plugins, targets: new Set([...own.targets, ...mine.targets]) };
+  }
+
   async function fetchOnce() {
+    const mine = takeOwn();
     try {
-      const got = asInputs(await deps.fetchInputs());
-      if (!got) throw new Error("The layout the server sent isn't one this version reads");
-      takeInputs(got, "server", deps.now());
+      const raw = await deps.fetchInputs(latest?.revision || undefined);
+      const got = raw === null ? null : asInputs(raw);
+      if (raw !== null && !got) throw new Error("The layout the server sent isn't one this version reads");
+      source = "server";
+      fetchedAt = deps.now();
+      if (got) receive(got, mine);
       error = null;
-      saveCache();
     } catch (e) {
+      giveBack(mine);
       error = message(e);
     }
     changed();
@@ -233,7 +353,9 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
   let wanted = 0;
   let done = 0;
   let loop: Promise<void> | null = null;
-  function refresh(): Promise<void> {
+  function refresh(why: RefreshWhy = "poll"): Promise<void> {
+    if (why === "all") own.all = true;
+    if (why === "plugins") own.plugins = true;
     wanted++;
     loop ??= (async () => {
       try {
@@ -247,6 +369,23 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
       }
     })();
     return loop;
+  }
+
+  function applyStaged() {
+    if (!held) return;
+    take(held);
+    stage(null);
+    changed();
+  }
+
+  function settle() {
+    if (!held || !inputs) return;
+    const next = held;
+    const keep = heldBack(inputs, next, { all: false, plugins: false, targets: new Set() }, deps.customizing?.() ?? false);
+    const same = sameInputs(keep, next);
+    take(same ? next : keep);
+    stage(same ? null : next);
+    changed();
   }
 
   function drop(ids: readonly number[]) {
@@ -277,6 +416,7 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
     }
     if (appliesToMe(target)) merge(target, ops);
     pending = pending.filter((p) => !mine.includes(p.id));
+    own.targets.add(target);
     changed();
     await refresh();
     return result;
@@ -286,6 +426,7 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
     await deps.resetMine();
     pending = pending.filter((p) => p.target !== "me");
     merge("me", [], true);
+    own.targets.add("me");
     changed();
     await refresh();
   }
@@ -306,6 +447,8 @@ export function createLayoutStore(deps: LayoutStoreDeps): LayoutStore {
       return () => void listeners.delete(fn);
     },
     refresh,
+    applyStaged,
+    settle,
     applyLocalOps,
     saveOps,
     resetMine,
@@ -406,7 +549,7 @@ function publishCatalog(layout: Layout) {
 }
 
 export const layoutStore: LayoutStore = createLayoutStore({
-  fetchInputs: api.layoutInputs,
+  fetchInputs: fetchLayoutInputs,
   appendOps: appendTo,
   resetMine: api.resetMyLayout,
   storage: storage(),
@@ -415,6 +558,8 @@ export const layoutStore: LayoutStore = createLayoutStore({
   devOverlays: devPluginOverlays,
   publish: publishCatalog,
   pluginInputs: setPluginInputs,
+  customizing: () => customizeState().active,
+  pluginName,
 });
 
 // ---------- who the caller is to the platform (GET /platform/me) ----------
@@ -437,35 +582,38 @@ export function subscribeMe(fn: () => void): () => void {
   return () => void meListeners.delete(fn);
 }
 
-// ---------- when to fetch: at start and sign-in, on focus (≥ 60 s since the last try), every 5 min ----------
+// ---------- when to fetch: at start and sign-in, on focus (≥ 10 s since the last try), every 30 s while shown ----------
 
 let started = false;
 let lastTry = 0;
 
-function refetch() {
+function refetch(why: RefreshWhy = "poll"): Promise<void> {
   lastTry = Date.now();
-  void layoutStore.refresh();
+  return layoutStore.refresh(why);
 }
 
+const shown = () => document.visibilityState !== "hidden";
+
 function onFocus() {
-  if (document.visibilityState !== "hidden" && Date.now() - lastTry >= FOCUS_REFETCH_MS) refetch();
+  if (shown() && Date.now() - lastTry >= FOCUS_REFETCH_MS) void refetch();
 }
 
 /** Starts fetching (idempotent). The first subscriber calls it; under test nothing fetches unless a test does. */
 export function start() {
   if (started || typeof window === "undefined" || import.meta.env?.MODE === "test") return;
   started = true;
-  refetch();
+  void refetch("all");
   void loadMe();
   addEventListener("focus", onFocus);
   document.addEventListener("visibilitychange", onFocus);
-  setInterval(refetch, POLL_MS);
-  onLayoutRefreshRequest(refetch);
+  setInterval(() => shown() && void refetch(), POLL_MS);
+  onLayoutRefreshRequest(() => refetch("plugins"));
   subscribeDevPlugins(() => layoutStore.recompute());
+  subscribeCustomize(() => customizeState().active || layoutStore.settle());
   let signedIn: boolean | null = null;
   omega.data.onStatus((s) => {
     if (signedIn !== null && s.signedIn !== signedIn) void loadMe();
-    if (s.signedIn && (signedIn === false || (signedIn === null && layoutStore.snapshot().error))) refetch();
+    if (s.signedIn && (signedIn === false || (signedIn === null && layoutStore.snapshot().error))) void refetch("all");
     signedIn = s.signedIn;
   });
 }
@@ -480,4 +628,7 @@ export function subscribeLayout(fn: () => void): () => void {
 export const applyLocalOps = (target: LayoutTarget, ops: readonly LayoutOp[]) => layoutStore.applyLocalOps(target, ops);
 export const saveOps = (target: LayoutTarget, ops: readonly LayoutOp[], note?: string) => layoutStore.saveOps(target, ops, note);
 export const resetMyLayout = () => layoutStore.resetMine();
-export const refreshLayout = () => layoutStore.refresh();
+/** An explicit check (Settings › Layout, a deep link waiting for a page): everything applies. */
+export const refreshLayout = () => layoutStore.refresh("all");
+/** The prompt's Update: someone else's staged changes, now. */
+export const applyStagedLayout = () => layoutStore.applyStaged();

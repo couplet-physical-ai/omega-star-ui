@@ -24,7 +24,7 @@ import { PlatformSidebarSlot } from "../platform/SidebarSlot";
 import { useCustomizing } from "../platform/customize";
 import { AddPage, NavEdit, SpaceEdit } from "../platform/customize/sidebar";
 import { useLayout } from "../platform/layout/hooks";
-import { asset, isWebDeploy } from "../omega/platform";
+import { asset } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { ConnectionPill } from "./account/ConnectionPill";
 import { globalNav, isSpaceHidden, navTabs, openNav, originKind, recentRecords, spaceNavItems, visibleSpaces, type NavItem } from "./nav";
@@ -307,7 +307,7 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
         </div>
       </div>
 
-      {!isWebDeploy && <UpdatePillSlot color={sp.color} />}
+      <UpdatePillSlot color={sp.color} />
       <PlatformSidebarSlot />
 
       <div className="side-foot">
