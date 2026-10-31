@@ -31,9 +31,21 @@ import type {
 const BASE = "/api/v1/platform";
 const enc = encodeURIComponent;
 
-async function call<T>(method: Method, path: string, body?: unknown): Promise<T> {
+/** Answers one platform call: `path` is the whole `/api/v1/platform/…` path; resolves with the body. */
+export type PlatformTransport = (method: Method, path: string, body?: unknown) => Promise<unknown>;
+let transport: PlatformTransport | null = null;
+
+/** The admin portal's dev harness answers platform calls from memory; null puts the server back. */
+export function setPlatformTransport(t: PlatformTransport | null): void {
+  transport = t;
+}
+
+/** One `/api/v1/platform/*` call (`path` after the prefix), through the transport in use. */
+export async function platformCall<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  if (transport) return (await transport(method, `${BASE}${path}`, body)) as T;
   return (await request("omegastar", method, `${BASE}${path}`, body)).body as T;
 }
+const call = platformCall;
 
 const get = <T>(path: string) => call<T>("GET", path);
 const qs = (q: Record<string, string | undefined>) => {

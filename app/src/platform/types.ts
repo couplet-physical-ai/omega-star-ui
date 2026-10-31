@@ -10,7 +10,12 @@ export interface PlatformMe {
   person: { id: string; email: string; name: string };
   roles: Role[];
   admin: boolean;
-  can: { edit_org_layout: boolean; publish_api: boolean; publish_plugin: boolean; flight_everyone: boolean; manage_grants: boolean };
+  /** In OMEGASTAR_PLATFORM_ADMINS (admin portal §1); absent from servers before 0.7.0. */
+  super_admin?: boolean;
+  can: {
+    edit_org_layout: boolean; publish_api: boolean; publish_plugin: boolean; flight_everyone: boolean; manage_grants: boolean;
+    admin_portal?: boolean;
+  };
 }
 
 export interface Grant {
@@ -43,6 +48,8 @@ export interface Overlay {
   audience: Audience;
   priority: number;
   enabled: boolean;
+  /** Admin visibility sticks: the person's own overlay can't show what this hid (admin portal §2). */
+  locked?: boolean;
   ops: LayoutOp[];
   revision: number;
   owner_person_id: string | null;
@@ -67,6 +74,7 @@ export interface OverlayPut {
   audience?: Audience;
   priority?: number;
   enabled?: boolean;
+  locked?: boolean;
   ops: LayoutOp[];
   note?: string;
 }
@@ -298,6 +306,9 @@ export interface PluginSummary {
   owner: string;
   apis: string[];
   contributes: PluginContributes;
+  archived?: boolean;
+  /** People with it installed, when the server counts them (admin portal §6). */
+  installs?: number;
 }
 
 export interface PluginVersion {

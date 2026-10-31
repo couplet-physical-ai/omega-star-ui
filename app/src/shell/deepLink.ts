@@ -11,6 +11,7 @@ import { currentCatalog } from "../omega";
 import { knownKind, landingKind } from "../omega/ops";
 import pagesJson from "../../../catalog/pages.json";
 import { isLayoutPageKind } from "../platform/plugins/kinds";
+import { ADMIN_KIND } from "../platform/admin/route";
 import { askTop } from "../pages/entity/pinTop";
 import { bootHandoff } from "./share/handoff";
 import { handoffNonce } from "./share/presence";
@@ -122,6 +123,7 @@ function recordLink(q: URLSearchParams, space?: string | null): DeepLink | null 
  * A record or a server canvas named as a page is read as its own link (one tab per record). */
 function pageLink(raw: string, q: URLSearchParams, space?: string | null): DeepLink | null {
   const kind = decodeKind(raw);
+  if (kind === ADMIN_KIND) return { kind: "page", page: { kind } };
   if (kind === "os.entity") return recordLink(q, space);
   if (kind === "canvas") return IS_UUID.test(q.get("canvas") ?? "") ? { kind: "canvas", id: q.get("canvas")!.toLowerCase() } : null;
   if (!LINK_KINDS.has(kind) && !isLayoutPageKind(kind)) return null;
@@ -163,6 +165,8 @@ const WEB_E = new RegExp(`^\\/e\\/([a-z_]+)\\/(${UUID})\\/?$`, "i");
 const WEB_P = new RegExp(`^\\/p\\/${KIND}\\/?$`);
 const WEB_C = new RegExp(`^\\/c\\/(${UUID})\\/?$`, "i");
 const WEB_JOIN = /^\/c\/join\/([A-Za-z0-9_-]{43})\/?$/;
+/** The admin portal's own address (`/app/admin`); the shell opens it only for super admins. */
+const WEB_ADMIN = /^\/admin\/?$/;
 
 /** A path of the web app (under `base`; "/" on a dev server) or the server's own /e/ and /c/ pages. */
 export function parseWebPath(path: string, search: string, base = "/app/"): DeepLink | null {
@@ -178,6 +182,7 @@ export function parseWebPath(path: string, search: string, base = "/app/"): Deep
   if (c) return { kind: "canvas", id: c[1].toLowerCase() };
   const p = inApp ? WEB_P.exec(rel) : null;
   if (p) return pageLink(p[1], q);
+  if (inApp && WEB_ADMIN.test(rel)) return pageLink(ADMIN_KIND, q);
   if (!inApp || rel !== "/") return null;
   if (!q.has("open")) return spaceLink(q.get("space"));
   const kind = q.get("open")!;
