@@ -116,8 +116,32 @@ export type OutputOf<A, E extends keyof A> = A[E] extends { output: infer O } ? 
 /** A list query: exact-match filters, `q` search, `expand`, and keyset paging. */
 export type ListQuery = Record<string, string | number> & { limit?: number; cursor?: string; q?: string; expand?: string };
 
+/** `"$ref:<name>"`: in a batch, the id of an earlier `create` with that `ref`. */
+export type BatchRef = `$ref:${string}`;
+type Refable<T> = { [K in keyof T]: T[K] | BatchRef };
+/** Field → value (or null) the stored record must hold, else the whole batch fails `409 precondition_failed`. */
+export type BatchExpect<A, C extends keyof A> = { [K in keyof ItemOf<A, C>]?: ItemOf<A, C>[K] | null };
+
+/** One op of `POST /api/v1/x/<slug>/_batch` (CONTRACT §2.3), typed per collection of `A`. */
+export type BatchOp<A = UntypedApi> = {
+  [C in CollectionName<A>]:
+    | { op: "create"; collection: C; ref?: string; data: Refable<NewOf<A, C>> }
+    | { op: "update"; collection: C; id: string | BatchRef; expect?: BatchExpect<A, C>; patch: Refable<PatchOf<A, C>> }
+    | { op: "delete"; collection: C; id: string | BatchRef; expect?: BatchExpect<A, C> };
+}[CollectionName<A>];
+
+/** What a batch did, op by op (a delete's `item` is null). */
+export interface BatchResult<A = UntypedApi> {
+  results: { [C in CollectionName<A>]: { op: "create" | "update" | "delete"; collection: C; item: ItemOf<A, C> | null } }[CollectionName<A>][];
+}
+
 /** One config API (`/api/v1/x/<slug>/…`), typed per its generated `Api` interface. */
 export interface ApiClient<A = UntypedApi> {
+  /**
+   * Up to 100 creates/updates/deletes in one transaction: all apply or none (the error's hint starts `ops[<i>]: `).
+   * `note` lands on each audit row.
+   */
+  batch(ops: readonly BatchOp<A>[], opts?: { note?: string }): Promise<BatchResult<A>>;
   list<C extends CollectionName<A>>(collection: C, query?: ListQuery): Promise<Page<ItemOf<A, C>>>;
   get<C extends CollectionName<A>>(collection: C, id: string): Promise<ItemOf<A, C>>;
   create<C extends CollectionName<A>>(collection: C, body: NewOf<A, C>): Promise<ItemOf<A, C>>;

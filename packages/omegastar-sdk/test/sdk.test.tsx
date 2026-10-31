@@ -3,6 +3,7 @@
 import { act, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  apiClient,
   getHost,
   OmegastarRequestError,
   toast,
@@ -18,6 +19,7 @@ import {
   useTable,
   useTheme,
   type ApiCollectionShape,
+  type BatchOp,
   type ApiEndpointShape,
 } from "../src/index";
 import { createFakeHost, renderWithHost, type FakeHost, type RenderedWithHost } from "../src/testing";
@@ -181,6 +183,32 @@ describe("config API hooks", () => {
     expect(text("#po")).toBe("po-Acme");
     expect(lowStockCalls).toBe(3);
     expect(host.calls.find((c) => c.method === "POST")).toEqual({ method: "POST", path: `/api/v1/x/${SLUG}/create-po`, body: { vendor: "Acme" } });
+  });
+});
+
+describe("batch", () => {
+  it("runs typed ops in one call, $ref ids included; a failed op leaves nothing; mounted lists refresh", async () => {
+    const host = createFakeHost({ apis: { [SLUG]: { requests: seed(2) } } });
+    r = renderWithHost(<List query={{}} />, host);
+    await r.flush();
+    const api = apiClient<Api>(SLUG);
+    const [first] = host.records(SLUG, "requests") as (Request & { id: string })[];
+    const ops: BatchOp<Api>[] = [
+      { op: "update", collection: "requests", id: first.id, expect: { status: first.status }, patch: { status: "closed" } },
+      { op: "create", collection: "requests", ref: "next", data: { part_id: "p9", qty: 1, status: "draft" } },
+      { op: "update", collection: "requests", id: "$ref:next", patch: { notes: "$ref:next" } },
+    ];
+    const out = await act(() => api.batch(ops, { note: "swap" }));
+    await r.flush();
+    expect(out.results.map((x) => [x.op, x.collection])).toEqual([["update", "requests"], ["create", "requests"], ["update", "requests"]]);
+    const made = out.results[1].item!;
+    expect(out.results[2].item).toMatchObject({ id: made.id, notes: made.id });
+    expect(host.calls.find((c) => c.method === "POST")).toEqual({ method: "POST", path: `/api/v1/x/${SLUG}/_batch`, body: { ops, note: "swap" } });
+    expect(host.calls.at(-1)?.method).toBe("GET");
+    expect(text("#rows").startsWith("p9")).toBe(true);
+    const bad = api.batch([{ op: "delete", collection: "requests", id: made.id }, { op: "update", collection: "requests", id: first.id, expect: { status: "draft" }, patch: { qty: 2 } }]);
+    await expect(bad).rejects.toMatchObject({ status: 409, code: "precondition_failed", hint: expect.stringMatching(/^ops\[1\]: /) });
+    expect(host.records(SLUG, "requests")).toHaveLength(3);
   });
 });
 

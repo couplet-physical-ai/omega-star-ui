@@ -30,6 +30,7 @@ export function apiClient<A = UntypedApi>(slug: string): ApiClient<A> {
     update: (c: string, id: string, patch: unknown) => req("PATCH", `${seg(c)}/${seg(id)}`, patch),
     remove: async (c: string, id: string) => void (await req("DELETE", `${seg(c)}/${seg(id)}`)),
     call: (name: string, args?: Record<string, unknown>) => getHost().apiCall(slug, name, args),
+    batch: (ops: readonly unknown[], opts?: { note?: string }) => req("POST", "_batch", opts?.note === undefined ? { ops } : { ops, note: opts.note }),
   };
   return client as unknown as ApiClient<A>;
 }
