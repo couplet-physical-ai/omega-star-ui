@@ -62,7 +62,7 @@ site), in Settings › About › This browser, and on the Mac in Edit › Copy L
 |---|---|---|
 | A record (`os.entity`) | `/e/{type}/{id}[?space={space}&{view params}]` (also `/app/e/…`) | `omegastar://open/{type}/{id}[?space=…]` |
 | A shipment | `/app/p/deploy.transit?space=deployment&shipment={id}` | `omegastar://page/deploy.transit?…` |
-| Any other page | `/app/p/{kind}?space={space}&{view params}` (the old `/app/?open={kind}&…` still opens) | `omegastar://page/{kind}?space=…&…` |
+| Any other page | `/app/p/{kind}?space={space}&{view params}` (the old `/app/?open={kind}&…` still opens; `/app/?space={space}` alone opens that space's Overview, a plugin space's `home`) | `omegastar://page/{kind}?space=…&…` |
 | A server canvas | `/c/{id}` | `omegastar://canvas/{id}` |
 | A website or app tab | that site's own address | none |
 | A local board or file | no link ("This view has no link") | none |
@@ -120,7 +120,11 @@ web app reads `GET /api/v1/me/desktop-apps` and keeps the answer for 6 hours. QA
 server, and `localStorage["omega-star.links.debug-launch"] = "opened" | "none"` acts out the app.
 
 A record link names the space it was copied in (`?space=`, first), so it reopens there for anyone who
-has that space. A shipment (no record page) links to the Transit page on it. A copied link that had to
+has that space. A link can arrive before the layout that adds what it names: a cold start, or a plugin installed a
+moment ago. If it names a plugin page or a space this window's catalog doesn't have yet, it waits for one layout
+fetch, at most 10 s; built-in pages and spaces open at once (`settleLink` in `src/shell/deepLink.ts`). A space
+still missing (its plugin isn't installed or doesn't reach you) or hidden opens the link in the space you're in,
+and a page still missing opens its space's Overview. A toast says which. A shipment (no record page) links to the Transit page on it. A copied link that had to
 leave something out says so in the toast: "Link copied, without the file (it's on this computer)" or
 "without some details (too long for a link)". Shared canvases (`/c/{id}`) are desktop-only: the server
 page has no browser button and no auto-jump.

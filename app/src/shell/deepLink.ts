@@ -1,13 +1,14 @@
 // Omega Star links. Desktop: omegastar://open/{type}/{id}, page/{kind}?…, canvas/{id}, canvas/join/{token}.
-// Web: {server}/e/{type}/{id}, /app/e/…, /app/p/{kind}?…, /app/?open={kind}, /c/{id}. A fragment is ignored.
-// A page link names the space it was copied in (?space=, first): the Overview is that space's, and the
-// page opens there for whoever has it (else in their current space).
+// Web: {server}/e/{type}/{id}, /app/e/…, /app/p/{kind}?…, /app/?open={kind}, /app/?space={space}, /c/{id}. A fragment
+// is ignored. A page link names the space it was copied in (?space=, first): the Overview is that space's, and the
+// page opens there for whoever has it (else in their current space). `/app/?space={space}` alone is that space's
+// Overview (a plugin space's `home`).
 // Rust (src-tauri deep_link.rs) focuses the window and emits `deep_link`; this opens the tab. Never Copper.
 // Links wait here (memory + sessionStorage) until the shell is up and signed in, then App opens them.
 
-import type { Op, OpArgs, PageRef, Session } from "../omega/types";
+import type { Catalog, Op, OpArgs, PageRef, Session } from "../omega/types";
 import { currentCatalog } from "../omega";
-import { landingKind } from "../omega/ops";
+import { knownKind, landingKind } from "../omega/ops";
 import pagesJson from "../../../catalog/pages.json";
 import { isLayoutPageKind } from "../platform/plugins/kinds";
 import { askTop } from "../pages/entity/pinTop";
@@ -130,6 +131,9 @@ function pageLink(raw: string, q: URLSearchParams, space?: string | null): DeepL
   return isSpaceId(sp) ? { ...l, space: sp } : l;
 }
 
+/** `/app/?space={space}` with no page: that space's Overview (openPageIn lands a plugin space on its `home`). */
+const spaceLink = (sp: string | null): DeepLink | null => (isSpaceId(sp) ? { kind: "page", page: { kind: "space.home" }, space: sp } : null);
+
 function decodeKind(raw: string): string {
   try {
     return raw.includes("%") ? decodeURIComponent(raw) : raw;
@@ -174,7 +178,8 @@ export function parseWebPath(path: string, search: string, base = "/app/"): Deep
   if (c) return { kind: "canvas", id: c[1].toLowerCase() };
   const p = inApp ? WEB_P.exec(rel) : null;
   if (p) return pageLink(p[1], q);
-  if (!inApp || rel !== "/" || !q.has("open")) return null;
+  if (!inApp || rel !== "/") return null;
+  if (!q.has("open")) return spaceLink(q.get("space"));
   const kind = q.get("open")!;
   q.delete("open");
   return pageLink(kind, q);
@@ -294,7 +299,7 @@ export function findCanvasTab(s: Session, id: string): string | null {
   return findTab(s, (p) => p.kind === "canvas" && p.params?.canvas === id);
 }
 
-type Call = <O extends Op>(op: O, args: OpArgs[O]) => Promise<unknown>;
+export type Call = <O extends Op>(op: O, args: OpArgs[O]) => Promise<unknown>;
 
 /** The tab_update params that make a reused tab show exactly the link's view: its params, the rest cleared. */
 export function viewParams(current: Record<string, string> | undefined, link: Record<string, string> | undefined, keep: ReadonlySet<string>): Record<string, string> | null {
@@ -373,25 +378,72 @@ export async function openPageIn(s: Session, call: Call, page: PageRef, space?: 
   return openPage({ ...s, activeSpace: space }, call, ref);
 }
 
-/** How long a link to a layout page waits for the layout that adds it. */
-export const LAYOUT_KIND_WAIT_MS = 10_000;
+/** How long a link waits for the layout that adds the page or the space it names. */
+export const LAYOUT_WAIT_MS = 10_000;
 
-/**
- * A link to a layout page (`plugin:…`, `cfg:…`) can arrive before the layout that adds it: a cold start whose
- * cached inputs predate the install, or a link to a plugin just installed elsewhere. When the kind isn't in the
- * catalog yet, wait for one layout refetch (at most `timeoutMs`). False when it still isn't there; true otherwise,
- * including every other kind (tab_open decides those as before).
- */
-export async function awaitPageKind(
-  kind: string,
-  d: { known(kind: string): boolean; refresh(): Promise<unknown>; timeoutMs?: number },
-): Promise<boolean> {
-  if (!isLayoutPageKind(kind) || d.known(kind)) return true;
+/** What a link is checked against before it opens: this window's catalog and layout, and one more fetch of them. */
+export interface LinkLayout {
+  /** The catalog the session ops use now: its pages and spaces, installed plugins' included. */
+  catalog(): Catalog;
+  /** The resolved layout now: which of its spaces are hidden. */
+  layout(): { spaces: readonly { id: string; hidden?: boolean }[] };
+  /** Fetches the layout again; settles once it has arrived or failed. */
+  refresh(): Promise<unknown>;
+  timeoutMs?: number;
+}
+
+/** The link as it opens, and what to tell the person when it had to change. */
+export interface SettledLink {
+  link: DeepLink;
+  notice?: { title: string; detail: string };
+}
+
+/** The space a link names, if any. */
+export const linkSpace = (l: DeepLink): string | undefined => (l.kind === "page" || l.kind === "entity" ? l.space : undefined);
+
+function withoutSpace(l: DeepLink): DeepLink {
+  if (l.kind !== "page" && l.kind !== "entity") return l;
+  const { space: _gone, ...rest } = l;
+  return rest as DeepLink;
+}
+
+async function layoutFetch(d: LinkLayout) {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<void>((r) => (timer = setTimeout(r, d.timeoutMs ?? LAYOUT_KIND_WAIT_MS)));
+  const late = new Promise<void>((r) => (timer = setTimeout(r, d.timeoutMs ?? LAYOUT_WAIT_MS)));
   await Promise.race([d.refresh().catch(() => {}), late]);
   clearTimeout(timer);
-  return d.known(kind);
+}
+
+const PLUGIN_GONE = "It may come from a plugin that isn't installed for you.";
+
+/**
+ * A link can arrive before the layout that adds what it names: a cold start with no cached layout (or one that
+ * predates the install), or a link to a plugin installed elsewhere a moment ago. So a layout page kind (`plugin:…`,
+ * `cfg:…`) or a space the catalog lacks (a plugin's) waits for one layout refetch, at most `timeoutMs`. A built-in
+ * page or space, and the space you're in (`here`), open at once.
+ *
+ * Then a page still missing becomes the Overview of the space it names, and a space still missing (its plugin isn't
+ * installed or doesn't reach you) or hidden by the layout is dropped, so the link opens in the space you're in.
+ * `notice` says which.
+ */
+export async function settleLink(l: DeepLink, here: string | undefined, d: LinkLayout): Promise<SettledLink> {
+  const space = linkSpace(l);
+  const away = !!space && space !== here;
+  const pageMissing = () => l.kind === "page" && isLayoutPageKind(l.page.kind) && !knownKind(d.catalog(), l.page.kind);
+  const spaceMissing = () => away && !d.catalog().spaces.some((s) => s.id === space);
+  if (pageMissing() || spaceMissing()) await layoutFetch(d);
+  const pageLost = pageMissing();
+  const missing = spaceMissing();
+  const hidden = away && !missing && !!d.layout().spaces.find((s) => s.id === space)?.hidden;
+  if (!pageLost && !missing && !hidden) return { link: l };
+  const page: DeepLink = pageLost ? { kind: "page", page: { kind: "space.home" }, ...(space ? { space } : {}) } : l;
+  const link = missing || hidden ? withoutSpace(page) : page;
+  if (pageLost) {
+    const where = missing || hidden ? "Showing the space you're in instead." : "Showing the space it names instead.";
+    return { link, notice: { title: "This link names a page you don't have", detail: `${PLUGIN_GONE} ${where}` } };
+  }
+  if (hidden) return { link, notice: { title: "This link names a space that's hidden", detail: "Opening it in the space you're in." } };
+  return { link, notice: { title: "This link names a space you don't have", detail: `${PLUGIN_GONE} Opening it in the space you're in.` } };
 }
 
 /** Route a link by what it names. */
@@ -406,6 +458,28 @@ export function openDeepLink(s: Session, call: Call, l: DeepLink) {
     case "page":
       return openPageIn(s, call, l.page, l.space);
   }
+}
+
+/** What the shell gives openWhenReady: the layout, its session and ops, and its toast. */
+export interface LinkShell extends LinkLayout {
+  /** The session the shell shows now; null once signed out. */
+  session(): Session | null;
+  /** The session the ops hold this moment (a refetch that just added a space reaches it before the shell re-renders). */
+  latest(): Promise<Session>;
+  call: Call;
+  toast(title: string, detail: string): void;
+}
+
+/** The shell's opener for drainLinks: settle the link against the layout (settleLink), say what changed, open it. */
+export async function openWhenReady(shell: LinkShell, l: DeepLink): Promise<unknown> {
+  const { link, notice } = await settleLink(l, shell.session()?.activeSpace, shell);
+  const s = shell.session();
+  // Signed out between arriving and opening: it waits for the next sign-in.
+  if (!s) return stashLink(l, false);
+  if (notice) shell.toast(notice.title, notice.detail);
+  const space = linkSpace(link);
+  const now = space && !s.spaces.some((x) => x.id === space) ? await shell.latest().catch(() => s) : s;
+  return openDeepLink(now, shell.call, link);
 }
 
 /** Desktop only: links that arrive (and any from a cold start) go to `onLink`. Returns stop. */
