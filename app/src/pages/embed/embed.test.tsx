@@ -128,7 +128,7 @@ describe("EmbedPage", () => {
     const p = props("app", {});
     const { container } = render(<EmbedPage {...p} />);
     expect(container.querySelector("iframe")).toBeNull();
-    expect(container.textContent).not.toMatch(/Xit → ExoWalls|ExoLoop\./);
+    expect(container.textContent).not.toMatch(/Xource: company file storage|ExoLoop\./);
   });
 
   it("the EMU twin keeps its address behind Edit address and says plainly when it isn't one", () => {

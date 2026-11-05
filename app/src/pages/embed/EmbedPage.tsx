@@ -83,7 +83,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
   const emuApp = kind === "emu.global" && isEmuFleetService(url);
   const mode: "native" | "card" | "frame" = !url ? "frame" : emuApp || (!isDesktop && refusesFraming(url)) ? "card" : isDesktop && !local ? "native" : "frame";
   const name = isEmuTwin ? "the site twin" : title;
-  // People read the catalog's short blurb ("Wall layouts (ExoWalls)", "The site in 3D"); the long
+  // People read the catalog's short blurb ("Company file storage", "The site in 3D"); the long
   // description is for agents. An address someone typed shows its host.
   const own = kind === "app" ? app : catalog.pages.find((p) => p.kind === kind);
   const custom = !!url && url !== defaultUrl;

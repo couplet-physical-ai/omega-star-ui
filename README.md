@@ -32,6 +32,10 @@ The other Exowatt apps (Gate, Forge, Floor, ExoDAIP, PhiMech, the SLD editor, EM
 Orchestra, …) are listed last in search as **Other Exowatt apps ↗** and open in the browser, outside
 Omega Star.
 
+Legacy identifiers: the file storage (renamed Xit → Xource, now at
+`https://xource.apps.exowatt.com`) keeps the catalog app id `xit` in `catalog/pages.json`,
+because saved tabs store it as `params.app`.
+
 ## What it does
 
 - **The sidebar**: Omega Star, Search (⌘K), Home, then the six spaces. Click a space for its
