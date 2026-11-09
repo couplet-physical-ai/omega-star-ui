@@ -16,9 +16,6 @@
 # checks the process, its window and the MCP server's omega_session. The last line printed is the
 # result: `OK ...` or `FAIL ...`. Nothing is ever built on the Mac.
 #
-# Roadrunner client.yaml no longer produces the GitHub Actions client.yml macOS artifact.
-# This script needs a new artifact source before it can fetch a build.
-#
 # Env: OMEGA_MAC (ssh target, default collinrijock@collins-macbook-exowatt-2), OMEGA_REPO,
 # OMEGA_BRANCH (default mvp), OMEGA_PR (default 1), OMEGA_WAIT_MIN (default 30),
 # OMEGA_DEV_PORT (default 5288).

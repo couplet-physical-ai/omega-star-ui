@@ -158,20 +158,16 @@ branch carry whatever version Cargo.toml says, which once let v0.3.0 (cut from o
 a build of `mvp` that was days ahead of it.
 
 - **Never a downgrade.** `app/src-tauri/build.rs` embeds the build's commit time
-  (`OMEGA_BUILD_COMMIT_TIME`); Roadrunner's `release.yaml` publish step writes `commit` and
-  `commit_time` into latest.json (`packaging/update-manifest.sh`). The feed check skips any
-  release whose `commit_time` is at or before this build's (`older_than_this_build` in
-  `updates.rs`), whatever the versions say.
-- **The rest of the stamp.** build.rs also stamps the commit SHA, branch and CI run
-  (`OMEGA_STAR_BUILD_SHA`, `_BRANCH`, `_RUN`). Explicit env vars take precedence; SHA and branch
-  can come from the checkout's `git`, while `_RUN` has no git fallback. Old GitHub Actions
-  variable fallbacks remain in code but are not set by Roadrunner, and its release scripts do
-  not set `_RUN`. This stamp appears in `omega_update_status`
-  (`build`), Settings › Updates and Settings › About.
-- **Channels.** On Roadrunner a build is marked `release` only with an explicit
-  `OMEGA_STAR_CHANNEL=release`; the new `rr-release.sh` does not currently set it, so its tag
-  bundles default to `dev` even though they are signed for the updater. `tauri dev` and a
-  local `tauri build` are also `dev`. `OMEGA_STAR_UPDATE_CHANNEL=release|dev` at launch overrides
+  (`OMEGA_BUILD_COMMIT_TIME`); release.yml writes `commit` and `commit_time` into latest.json
+  (`packaging/update-manifest.sh`). The feed check skips any release whose `commit_time` is at or
+  before this build's (`older_than_this_build` in `updates.rs`), whatever the versions say.
+- **The rest of the stamp.** build.rs also stamps the commit SHA, the branch and the CI run
+  (`OMEGA_STAR_BUILD_SHA`, `_BRANCH`, `_RUN`; client.yml sets them, else the checkout's `git`, else
+  GitHub Actions' variables). It is in `omega_update_status` (`build`), Settings › Updates and
+  Settings › About.
+- **Channels.** `release` is only what release.yml builds (`OMEGA_STAR_CHANNEL=release`, or GitHub
+  Actions running the `release` workflow). Everything else is `dev`: client.yml's CI builds,
+  `tauri dev`, a local `tauri build`. `OMEGA_STAR_UPDATE_CHANNEL=release|dev` at launch overrides
   it (to try the updater from a dev build).
 - **A dev build** never checks on a schedule or after sign-in, never downloads in the background,
   never installs, never relaunches and never shows the pill, even when a genuinely newer release is
@@ -224,12 +220,11 @@ toolbar with tabs across the top, and as a corner badge with the sidebar hidden.
 - `?updatePill=available | downloading&p=0.42 | ready | installing | failed&why=…` forces the pill
   (clicks are rehearsed). It is compiled out of release and web builds (`import.meta.env.DEV`).
 
-**Releases.** Roadrunner's `release-linux.yaml` and `release-macos.yaml` sign updater bundles
-(`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). After both build legs pass,
-`release.yaml` calls `rr-release.sh publish`, which:
+**Releases.** `release.yml` signs the updater bundles (`TAURI_SIGNING_PRIVATE_KEY`,
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Its `publish-update` job then:
 
-1. uploads the release to `s3://$OMEGASTAR_ARTIFACTS_BUCKET/client/releases/<version>/` with
-   IAM user `woodpecker-omegastar-release` (Woodpecker AWS secrets);
+1. uploads the release to `s3://$OMEGASTAR_ARTIFACTS_BUCKET/client/releases/<version>/` (repo
+   variables, the `AWS_RELEASE_ROLE_ARN` role via OIDC);
 2. writes `client/latest.json` last (`packaging/update-manifest.sh`), never moving it to an older
    version.
 
