@@ -4,7 +4,7 @@
 #   client/scripts/release.sh v0.4.0            # bump, commit, push, tag, push the tag, wait
 #   client/scripts/release.sh v0.4.0 --no-bump  # tag HEAD as it is
 #   client/scripts/release.sh v0.4.0 --dry-run  # say what it would do
-#   client/scripts/release.sh v0.4.0 --no-wait  # don't wait for release.yml
+#   client/scripts/release.sh v0.4.0 --no-wait  # don't wait for the release pipeline
 #
 # Checks: a clean tree, on $OMEGA_RELEASE_BRANCHES (default "mvp main"), level with origin, the tag
 # is new and higher than every v* tag. Then it sets the version where the app reads it (the
@@ -12,10 +12,10 @@
 # the updater doesn't offer it back; package.json to match), commits "Omega Star X.Y.Z", pushes
 # the branch, tags vX.Y.Z and pushes the tag.
 #
-# The tag starts .github/workflows/release.yml (the version comes from the tag): signed macOS and
+# The tag starts Roadrunner's .woodpecker/release*.yaml (the version comes from the tag): signed macOS and
 # Linux bundles, a private GitHub release, the update feed on S3 (client/latest.json, which
 # installed apps read through Omegastar's signed feed) and the Homebrew cask bump (needs the
-# TAP_DEPLOY_KEY secret). This waits for that run, prints each job as it finishes and ends with
+# Woodpecker bot token). This waits for that pipeline (gh rr watch) and ends with
 # the release URL. The last line is `OK ...` or `FAIL ...`.
 set -euo pipefail
 
@@ -102,37 +102,15 @@ if ((dry)); then
   echo "OK dry run: $tag would be released from $branch"
   exit 0
 fi
-log "pushed $tag; release.yml takes it from here"
+log "pushed $tag; Roadrunner's release pipeline (.woodpecker/release*.yaml) takes it from here"
+sha=$(g rev-parse "$tag^{commit}")
 if ((!wait)); then
-  echo "OK pushed $tag; follow it with: gh run list -R $REPO -w release.yml -b $tag"
+  echo "OK pushed $tag; follow it with: gh rr watch -R $REPO $sha"
   exit 0
 fi
 
-# ---------------------------------------------------------------- wait for release.yml
-deadline=$((SECONDS + WAIT_MIN * 60))
-run_id=""
-while [ -z "$run_id" ]; do
-  run_id=$(gh run list -R "$REPO" -w release.yml -b "$tag" -L 1 --json databaseId -q '.[0].databaseId // empty' 2>/dev/null || true)
-  [ -n "$run_id" ] && break
-  ((SECONDS < deadline)) || fail "no release.yml run for $tag after ${WAIT_MIN}m"
-  sleep 5
-done
-log "run https://github.com/$REPO/actions/runs/$run_id"
-seen=""
-while :; do
-  jobs=$(gh run view "$run_id" -R "$REPO" --json status,conclusion,jobs \
-    -q '"\(.status) \(.conclusion)", (.jobs[] | "\(.name)\t\(.status)\t\(.conclusion)")' 2>/dev/null || true)
-  overall=$(head -1 <<<"$jobs")
-  while IFS=$'\t' read -r name status conclusion; do
-    [ "$status" = completed ] || continue
-    [[ "$seen" == *"|$name|"* ]] && continue
-    seen+="|$name|"
-    log "$name: $conclusion ($(elapsed))"
-  done < <(tail -n +2 <<<"$jobs")
-  [[ "$overall" == completed* ]] && break
-  ((SECONDS < deadline)) || fail "release.yml for $tag still running after ${WAIT_MIN}m: https://github.com/$REPO/actions/runs/$run_id"
-  sleep "$POLL"
-done
-[ "$overall" = "completed success" ] || fail "release.yml for $tag ended ${overall#completed }: https://github.com/$REPO/actions/runs/$run_id"
+# ---------------------------------------------------------------- wait for the Roadrunner release pipeline
+sleep 20
+gh rr watch -R "$REPO" "$sha" --timeout "${WAIT_MIN}m" || fail "the release pipeline for $tag did not succeed: gh rr status -R $REPO $sha"
 url=$(gh release view "$tag" -R "$REPO" --json url -q .url 2>/dev/null || echo "https://github.com/$REPO/releases/tag/$tag")
 echo "OK Omega Star $version released: $url · feed + cask updated · $(elapsed)"
