@@ -163,20 +163,18 @@ cd app && npm run typecheck && npm test
 cargo test --workspace
 ```
 
-Every push that touches `client/` builds the macOS app (`omega-star-macos-aarch64`: a zipped
-`.app`) in [`.github/workflows/client.yml`](../.github/workflows/client.yml), with the tests
-running beside it on Linux. Windows (`.msi`, setup `.exe`) and Linux (`.deb`) installers build on
-main, from Actions › client › Run workflow with `platforms: all`, for a PR labelled
-`all-platforms`, or for a commit whose message says `[all-os]`.
+[`.woodpecker/client.yaml`](../.woodpecker/client.yaml) runs the web and Rust checks on Linux for
+PRs and `main` pushes touching `client/`. It does not build the per-push macOS `.app` artifact or
+Windows/Linux installers; macOS and Linux bundles are built by Roadrunner only for release tags.
 
 ## Fast loop
 
-Builds happen on the VM and in CI, never on the test Mac (`mbx2`). From the VM:
+The release builds run on Roadrunner (Linux on Dagger, macOS on the Mac mini agent). From the VM:
 
 ```sh
 client/scripts/mac-dev.sh             # UI work: live UI on the Mac, hot reload, no build
-client/scripts/mac-ship.sh            # Rust work: install the CI build of origin/mvp's HEAD
-client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for release.yml
+client/scripts/mac-ship.sh            # unavailable: its per-push macOS CI artifact was removed
+client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for Roadrunner
 ```
 
 - **Live UI** (`mac-dev.sh`): starts `npm run dev:tailnet` (Vite on the VM's Tailscale IP, port
@@ -184,7 +182,7 @@ client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for rel
   `--dev-url http://<vm-ip>:5288`. Save a file under `app/src` and the Mac's window changes in about
   a second. A pink **DEV UI · host:port** badge sits on top while it's on; quitting the app ends it
   (the next ordinary launch is the bundled UI). Changes under `src-tauri/` or `crates/` still need
-  a build: push and run `mac-ship.sh`. By hand, on the Mac:
+  a build; use a release bundle or build locally until `mac-ship.sh` has a new artifact source. By hand, on the Mac:
   `open -a "Omega Star" --args --dev-url http://100.64.0.10:5288` (or `OMEGA_STAR_DEV_URL=…`).
   - Only loopback and Tailscale addresses (`100.64.0.0/10`, as an IP) are accepted, and only at
     launch: the dev page gets the app's full Tauri IPC (files, tools, keys, settings), so whoever
@@ -192,18 +190,16 @@ client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for rel
   - If the server doesn't answer within 3 s the bundled UI loads with an amber "DEV UI
     unreachable" badge. The live UI has its own localStorage (a different origin, `omegadev://`).
   - macOS may ask once to let Omega Star find devices on the local network; allow it.
-- **Ship a build** (`mac-ship.sh [<sha>|--pr] [--front]`): finds the `client` run for the commit,
-  waits for its `macos-aarch64` job (about 3–4 min after a push), downloads the artifact, copies it
-  to the Mac, quits the app, installs `/Applications/Omega Star.app`, clears quarantine, launches it
-  in the background (`--front` to bring it forward) and checks the process, the window and
-  `omega_session` over MCP. The last line is `OK …` or `FAIL …`. `--dispatch` starts a run for a
-  commit that has none; `--download` just saves the package here. A CI build is a development
-  build (stamped with its commit, commit time, branch and run): it never checks for, downloads or
-  offers updates on its own, so a release cut from older code can't replace it. Settings › Updates
-  says how it compares with the newest release and has Install release anyway, behind a confirm.
+- **Ship a build** (`mac-ship.sh [<sha>|--pr] [--front]`): currently unavailable. The script still
+  looks for the removed GitHub Actions `client.yml` `omega-star-macos-aarch64` artifact; Roadrunner's
+  `client.yaml` does not produce it. `--dispatch` and `--download` cannot restore that artifact.
+  A new artifact source is needed before this fast loop can work again. Development builds keep
+  updates off; Settings › Updates shows their release comparison and Install release anyway
+  behind a confirm.
 - **Release** (`release.sh vX.Y.Z`): from a clean `mvp` or `main` level with origin, sets the
   version in `client/Cargo.toml` (and `package.json`), commits, pushes, tags, pushes the tag and
-  waits for [`release.yml`](../.github/workflows/release.yml), then prints the release URL.
+  waits for the [Roadrunner release pipelines](../.woodpecker/release.yaml) with `gh rr watch`, then
+  prints the release URL.
   `--dry-run` shows the plan; `--no-bump` tags HEAD as it is.
 
 Env: `OMEGA_MAC` (ssh target, default `collinrijock@collins-macbook-exowatt-2`), `OMEGA_DEV_PORT`,
@@ -214,8 +210,9 @@ Env: `OMEGA_MAC` (ssh target, default `collinrijock@collins-macbook-exowatt-2`),
 Full guide: [omega-star.docs.exowatt.com/desktop](https://omega-star.docs.exowatt.com/desktop/) (install, Linux,
 Windows status, releases, the tap, keys, repair).
 
-Once installed, Omega Star updates itself from Omegastar's signed feed: it downloads quietly and
-relaunches only when you click Relaunch to Update. Settings › Updates also has a Download button
+Release-channel builds update from Omegastar's signed feed: they download quietly and
+relaunch only when you click Relaunch to Update. Current Roadrunner tag bundles lack that channel
+stamp and default to development builds until `OMEGA_STAR_CHANNEL=release` is set. Settings › Updates also has a Download button
 for the newest installer. See [docs/agents.md](docs/agents.md#updates-omegastars-signed-feed-homebrew-on-macos).
 
 macOS (Apple silicon) installs through the private tap
@@ -230,27 +227,31 @@ brew upgrade --cask omega-star                        # only if you want to; the
 ```
 
 The Linux `.deb` is on the same [releases](https://github.com/Exowatt-ExoDyne/omega-star/releases).
-Builds are unsigned; the cask clears the macOS quarantine flag for you.
+The macOS build is not Apple Developer ID signed; the cask clears its quarantine flag.
+The Tauri updater bundles use a separate signing key.
 
-Windows is not part of the release yet. For now, take the `.msi` or setup `.exe` from a
-[`client`](../.github/workflows/client.yml) run's artifacts. Next step: give Windows a regular install
-path too (winget or a signed MSI on the release), without its ~30 min build holding up macOS and Linux.
+Windows is not part of the release and no current `client` pipeline builds an installer for it.
+The historical `v0.1.0` release has Windows installers; a regular Windows install path is still needed.
 
 ## Release
 
-Push a `v<major>.<minor>.<patch>` tag: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-builds macOS and Linux with that version, signed for the updater (`TAURI_SIGNING_PRIVATE_KEY` and
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets). It then:
+Push a `v<major>.<minor>.<patch>` tag: Roadrunner's
+[`release-linux.yaml`](../.woodpecker/release-linux.yaml) and
+[`release-macos.yaml`](../.woodpecker/release-macos.yaml) build macOS and Linux bundles, signed for
+the updater (`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` Woodpecker
+secrets). After both finish, [`release.yaml`](../.woodpecker/release.yaml) publishes them. It:
 
 - publishes a GitHub release of this (private) repo;
 - publishes the update feed to S3 (`client/releases/<version>/`, then `client/latest.json`, built by
-  [`packaging/update-manifest.sh`](packaging/update-manifest.sh) and never moved backwards), using
-  the repo variables `OMEGASTAR_ARTIFACTS_BUCKET` and `AWS_RELEASE_ROLE_ARN`;
+  [`packaging/update-manifest.sh`](packaging/update-manifest.sh) and never moved backwards) as
+  IAM user `woodpecker-omegastar-release`;
 - pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the tap
-  with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
+  with the Woodpecker bot token, then undrafts the GitHub release.
 
-To re-run a release, start it from the tag (`gh workflow run release --ref v0.1.1 -f tag=v0.1.1`):
-the AWS role trusts only tag refs.
+To re-run a release leg, use `gh rr status -R Exowatt-ExoDyne/omega-star <tag-sha>` to find
+its pipeline ID, then `gh rr rerun -R Exowatt-ExoDyne/omega-star <pipeline-id>` (or use the
+Roadrunner console). A push to `rr-release-dry-run` builds both
+bundles unsigned without uploading.
 
 ```sh
 client/scripts/release.sh v0.1.1      # or by hand: git tag v0.1.1 && git push origin v0.1.1
@@ -268,7 +269,8 @@ client/scripts/release.sh v0.1.1      # or by hand: git tag v0.1.1 && git push o
 - Isaac Sim viewports over Kit's WebRTC stream, behind an internal proxy.
 - Orb Studio's own UI as a page (its `Platform` layer already runs in a browser), and a
   `file_list` command so the Orb page can open a whole project folder.
-- Real Mac and Windows runs: CI builds both, but so far the app has only been run on Linux.
+- Real Mac and Windows runs: the client checks run on Linux; release tags build macOS and Linux,
+  while Windows has no current CI installer job.
 - The agent pane and `jev_run` with live keys: tested against fake model and TypeSafe servers;
   this VM has no keys.
 - Copper's agent links (FluxBots using the app) and voice.

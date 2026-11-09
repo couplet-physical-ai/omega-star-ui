@@ -8,8 +8,9 @@ build looked like a different app, and the keychain asked "Omega Star wants to u
 confidential information stored in "Omega Star"" for each secret before the window opened. Deny
 (or a dismissed prompt) left the app signed out.
 
-So every build is signed with one self-signed certificate of Omega Star's own, and the DR stays the
-same from build to build:
+The self-signed Omega Star certificate below gives builds a stable DR when
+`ci-signing-keychain.sh` is used. Roadrunner's current release pipeline does not invoke that helper,
+so its bundles do not get this certificate:
 
 ```
 designated => identifier "com.exowatt.omegastar" and certificate root = H"bdd5dde71eae1a9bac3efd9400f7d99690c4db8e"
@@ -19,17 +20,17 @@ designated => identifier "com.exowatt.omegastar" and certificate root = H"bdd5dd
   3072, SHA-256, `extendedKeyUsage=codeSigning`, valid 2026-10-15 → 2036-10-12. SHA-1 above.
 - `designated-requirement.txt`: the one line every signed build must carry (what Tauri's
   `codesign -s <SHA-1>` gives a self-signed leaf; checked after each build).
-- The private half is only in the repository secrets `OMEGA_SIGNING_P12_BASE64` (the
-  password-protected `.p12`, base64) and `OMEGA_SIGNING_P12_PASSWORD`, plus an offline copy kept
-  with them. Never in the repository.
+- The private half is kept offline as a password-protected `.p12` and password, not in the repository.
+  The old `OMEGA_SIGNING_P12_BASE64` / `OMEGA_SIGNING_P12_PASSWORD` GitHub Actions secrets are not
+  consumed by Roadrunner's release pipelines.
 - `client/scripts/ci-signing-keychain.sh setup` imports it into a keychain of that run only (on the
   search list, partition list set so codesign needs no prompt), checks it is the certificate named
   here, and sets `APPLE_SIGNING_IDENTITY`, which Tauri hands to codesign (hardened runtime, as the
   ad-hoc builds had; no entitlements). `check` compares the built app's DR with
   `designated-requirement.txt` and runs `codesign --verify --deep --strict`; `cleanup` deletes the
-  keychain. `.github/workflows/client.yml` runs all three; without the secrets it warns and signs ad
-  hoc as before. Releases (`release.yml`) should run the same steps with
-  `OMEGA_SIGNING_REQUIRED=1`.
+  keychain. Roadrunner's `client.yaml` runs Linux checks only, and `release-macos.yaml` calls
+  `rr-release.sh mac` without this setup/check/cleanup, so the stable DR is not enforced by CI.
+  The updater-signing secrets used for releases are separate from this macOS code-signing `.p12`.
 
 Check an installed copy:
 
@@ -47,14 +48,10 @@ that run (nothing is deleted); signing in again replaces the item with one the n
 
 ## Adding the secrets
 
-```sh
-cd ~/.config/omega-star-signing          # where the .p12 and its password were made (0700)
-base64 -w0 omega-star-signing.p12 | gh secret set OMEGA_SIGNING_P12_BASE64 -R Exowatt-ExoDyne/omega-star
-gh secret set OMEGA_SIGNING_P12_PASSWORD -R Exowatt-ExoDyne/omega-star < p12-password
-```
-
-Then keep the `.p12` and `p12-password` together offline (a password manager entry) and empty the
-folder.
+The old `gh secret set` instructions targeted the removed GitHub Actions workflow and do not
+configure Roadrunner. If stable macOS signing is restored, its secret delivery and
+`ci-signing-keychain.sh` setup/check/cleanup must be wired into the Mac agent pipeline first.
+Keep the `.p12` and `p12-password` together offline (a password manager entry).
 
 ## Rotating the certificate
 
@@ -76,4 +73,5 @@ rm release.key; sha1sum omega-star-signing.cer
 ```
 
 In one commit: the new `.cer` here and its SHA-1 in `designated-requirement.txt`; then set the two
-secrets as above. The setup step fails the run if the secret and this folder disagree.
+signing credentials to the active Mac agent pipeline. The helper's setup step fails if the
+credential and this folder disagree.
