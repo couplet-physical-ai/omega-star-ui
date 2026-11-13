@@ -29,7 +29,7 @@ import { asset } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { ConnectionPill } from "./account/ConnectionPill";
 import { docsShown, globalNav, isSpaceHidden, navTabs, openNav, originKind, recentRecords, spaceNavItems, visibleSpaces, type NavItem } from "./nav";
-import { DOCS_ROW, frontTab, isDocsKind, openApps, openDocs, rememberDocsView, sidebarMode, type SidebarMode } from "./docsMode";
+import { DOCS_ROW, frontTab, isDocsKind, lastDocsView, openApps, openDocs, rememberDocsView, sidebarMode, type SidebarMode } from "./docsMode";
 import "./sidebar.css";
 
 interface Props {
@@ -179,6 +179,11 @@ function ResizeEdge() {
 // Docs' column (spaces, starred, recent, the page tree) loads only once someone opens Docs.
 const loadDocsSidebar = () => import("../docs/shell/DocsSidebar");
 const DocsSidebar = lazy(loadDocsSidebar);
+/** About to pick Docs: fetch its column and the view it opens on. */
+const warmDocs = () => {
+  void loadDocsSidebar().catch(() => {});
+  prefetchPage(lastDocsView()?.kind ?? DOCS_ROW);
+};
 
 /**
  * Apps | Docs: which list the column shows. The page in front decides it; picking Docs goes back to the Docs
@@ -197,8 +202,8 @@ const ModeSwitch = memo(function ModeSwitch({ mode, locked, onPick }: { mode: Si
           aria-pressed={mode === "docs"}
           disabled={locked}
           title={locked ? "Customize changes the Apps sidebar; finish it to open Docs" : undefined}
-          onPointerEnter={() => void loadDocsSidebar().catch(() => {})}
-          onFocus={() => void loadDocsSidebar().catch(() => {})}
+          onPointerEnter={warmDocs}
+          onFocus={warmDocs}
           onClick={() => onPick("docs")}
         >
           Docs

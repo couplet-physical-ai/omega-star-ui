@@ -1,0 +1,21 @@
+// Docs' views by kind, behind one import() from the page registry, so the Apps first load carries one tiny
+// loader instead of six (each import() there drags its preload list into the first load).
+
+import type { ComponentType } from "react";
+import type { PageProps } from "../../pages/types";
+
+type Module = { default: ComponentType<PageProps> };
+
+const VIEWS: Record<string, () => Promise<Module>> = {
+  "docs.home": () => import("./home/DocsHomePage"),
+  "docs.space": () => import("./space/DocsSpacePage"),
+  "docs.page": () => import("./page/DocsPage"),
+  "docs.search": () => import("./search/DocsSearchPage"),
+  "docs.trash": () => import("./trash/DocsTrashPage"),
+  "docs.templates": () => import("./templates/DocsTemplatesPage"),
+};
+
+export function loadView(kind: string): Promise<Module> {
+  const load = VIEWS[kind];
+  return load ? load() : Promise.reject(new Error(`No Docs view ${kind}`));
+}
