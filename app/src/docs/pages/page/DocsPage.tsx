@@ -20,6 +20,7 @@ import { PageHeader } from "./PageHeader";
 import { makeServices } from "./services";
 import { userColor } from "./presence";
 import { SCHEMA_VERSION } from "../../schema/spec";
+import { RequestAccess } from "../../shell/share/RequestAccess";
 
 export const UPDATING = "Docs is updating. Reload Omega Star to keep editing; this page is read-only until then.";
 import "./page.css";
@@ -71,13 +72,11 @@ function PageView(props: PageProps & { pageId: string }) {
 }
 
 function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "gone"; pageId: string; retry?(): void }) {
-  const [asked, setAsked] = useState(false);
   const k = kind ?? problemKind(error);
-  const request = k === "no-access" && !asked ? () => void docs().requestAccess(pageId, { level: "view" }).then(() => setAsked(true), () => setAsked(true)) : undefined;
   return (
     <div className="page dx-view">
-      <DocsProblem kind={k} error={error} onRetry={retry} onRequestAccess={request} onSignIn={() => location.reload()} />
-      {asked && <p className="dx-asked">Asked. The page's owners will get your request.</p>}
+      <DocsProblem kind={k} error={error} onRetry={retry} onSignIn={() => location.reload()} />
+      {k === "no-access" && <RequestAccess pageId={pageId} className="dx-request" autoFocus />}
     </div>
   );
 }
