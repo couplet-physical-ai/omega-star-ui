@@ -1,0 +1,60 @@
+# Canonical static HTML (the contract with the server's `to_html`)
+
+`<DocStatic>` is the authority for how a document looks without the editor: it is parity-tested against the live
+editor (`parity.test.tsx`). The server (`omegastar-docmodel::to_html`, owned by docs-model) renders the same
+structure so one content stylesheet (`styles/doc.css` and its imports, `print.css`) serves the app, exports,
+`format=html` reads and PDF. The two agree on the **canonical form** defined by `canonical.ts`:
+
+- `schema/fixtures/every-node.static.html`: `renderToStaticMarkup(<DocStatic doc={every} width="narrow"/>)`, no
+  services (stale check: `golden.test.tsx`).
+- `schema/fixtures/every-node.canonical.html`: `canonicalize()` of that (stale check: `canonical.test.tsx`). The
+  server's HTML for the every-node fixture, canonicalized the same way, must equal this file.
+- Regenerate both after a deliberate DOM change:
+  `UPDATE_GOLDEN=1 npx vitest run src/docs/editor/static/golden.test.tsx src/docs/editor/static/canonical.test.tsx`
+
+## Canonicalization
+
+1. Remove with their subtree: `img.ProseMirror-separator` (zero-size cursor hack), every `<svg>` (icon bodies; the
+   sized glyph span stays, empty), `.os-code-actions > button` (copy/wrap chrome; the empty span stays).
+2. Drop attributes: `as`, `contenteditable`, `spellcheck`, `translate`, `draggable`, `data-static`,
+   `data-node-view-wrapper`, `data-node-view-content`, `data-node-view-content-react`.
+3. Drop classes: `react-renderer`, `tiptap`, `ProseMirror` (but keep `ProseMirror-trailingBreak`: it is a real
+   `<br>` that gives empty textblocks their height).
+4. Drop the `white-space` style property (the stylesheet sets white-space for content and chrome); remove `style`
+   when nothing is left.
+5. Everything else is kept: elements, text (no whitespace is added between tags), `os-*` classes, `os-doc` and the
+   width class, `os-doc-body`, `node-<type>` + `os-node` on node-view wrappers, the plain `<div>` inside node-view
+   content holes (rules like `.os-panel-body > div > * + *` depend on it), `data-block-id`, `data-type`, every
+   `data-*` content attribute, `id`, `href`/`target`/`rel`, `aria-*`, `role`, `title`, `colspan`/`rowspan`,
+   `start`, `datetime`, input `type`/`checked`/`value`/`placeholder`/`readonly`, and the remaining styles (`col`
+   widths, table width, image frame width, `aspect-ratio`, column `flex`, embed `padding-bottom`, `text-align`,
+   `display: none` on a closed expand body).
+6. Serialization: attribute names lower-case and sorted; `class` tokens sorted; `style` declarations
+   `prop: value` sorted and joined with `; `; void elements without a closing tag; text escapes `& < >`,
+   attribute values also `"`.
+
+The honesty check (`canonical.test.tsx`) parses the content stylesheets and fails when a class or attribute name
+used in one of their selectors appears in DocStatic's markup but not in the canonical form. Exempt: selectors that
+only match live-editor states (`[contenteditable="true"]`, `.ProseMirror-selectednode`/`-focused`/`-gapcursor`/
+`-hideselection`, `.is-editor-empty`, `[data-readonly]`), selectors on dropped chrome (`.os-code-actions …`), and
+`.ProseMirror-separator`. Editor chrome stylesheets (`editor.css`, `ui.css`, `impl/features/*/*.css`) are not
+content and may key on Tiptap internals.
+
+## Values the server may differ on
+
+| What | Client (no services) | Server |
+|---|---|---|
+| `pageLink` title text | `…` until resolved | the resolved title, else `Linked page` |
+| `pageLink` / `include` href | `#pg-<pageId>` | the page URL, `#b-<targetBlockId>` appended when set |
+| `image` | `div.os-image-missing` without a URL | `<img src>` from the stored attachment or `src` |
+| closed `expand` body | `style="display: none"` | may be open (no style); print opens it anyway |
+| task checkbox | `<input type="checkbox">` | may add `disabled` |
+| `expand` title | `<input class="os-expand-title" readonly value>` | may be `<span class="os-expand-title">` |
+| inline icons | empty glyph spans | the same, or the same SVGs (they are dropped) |
+| `include` head title | `Included page` | the page title, or `Restricted page` without access |
+| `include` body | empty `.os-include-body` | may hold the included content (canonical form of that page's body) |
+| `code` with line numbers | `div.os-code-lines` spans holding `" "` | the same; wrap on: the line text per span |
+| `math` / `diagram` output | `span.os-math-src` / `pre.os-diagram-src` (source text) | the same (KaTeX/mermaid run client-side only) |
+| `date` text | viewer's locale (`en-US` in the fixture) | `en-US` `Mon D, YYYY` |
+
+Anything else that differs is a bug on one side: fix it there, or change the DOM here and regenerate.
