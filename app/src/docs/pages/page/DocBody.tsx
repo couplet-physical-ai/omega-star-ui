@@ -7,6 +7,7 @@ import { acquireLiveDoc, nudgeLiveDocs, type LiveDoc } from "../../data/liveDoc"
 import { paths } from "../../data/client";
 import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
+import { LiveStatic } from "./LiveStatic";
 import { loadEditor, loadStatic, preloadEditor, saveData, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
 
 export interface BodyProps {
@@ -33,16 +34,16 @@ export interface BodyProps {
 let editorMod: EditorModule | null = null;
 let staticMod: StaticModule | null = null;
 
-/** The static renderer first (17 KB), the editor's entry next; each renders as soon as it is in. */
-function useEditorModules(): { editor: EditorModule | null; still: StaticModule | null } {
+/** The static renderer first, the editor's entry next (only for commenters and up); each renders once it is in. */
+function useEditorModules(wantEditor: boolean): { editor: EditorModule | null; still: StaticModule | null } {
   const [editor, setEditor] = useState<EditorModule | null>(editorMod);
   const [still, setStill] = useState<StaticModule | null>(staticMod ?? editorMod);
   useEffect(() => {
     let on = true;
     if (!still) void loadStatic().then((x) => on && setStill((staticMod = x)), () => {});
-    if (!editor) void loadEditor().then((x) => on && setEditor((editorMod = x)), () => {});
+    if (!editor && wantEditor) void loadEditor().then((x) => on && setEditor((editorMod = x)), () => {});
     return () => void (on = false);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wantEditor]); // eslint-disable-line react-hooks/exhaustive-deps
   return { editor, still };
 }
 
@@ -85,7 +86,9 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
 }
 
 export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection, onSchemaMismatch, onLive }: BodyProps) {
-  const { editor, still } = useEditorModules();
+  // View-level readers never load the editor: the static renderer follows the live doc instead.
+  const viewer = !atLeast(page.my_level, "comment");
+  const { editor, still } = useEditorModules(!viewer);
   const { live, state, synced, readOnly } = useLiveDoc(page, user, visible);
   const report = useRef(onLive);
   report.current = onLive;
@@ -97,7 +100,23 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
     if (!readOnly && !readOnlyNotice) mark(`docs:editable:${page.id}`);
     onReady?.(api);
   };
-  if (editor && live) {
+  if (viewer && still && live) {
+    return (
+      <LiveStatic
+        Static={still.DocStatic}
+        ydoc={live.doc}
+        synced={synced}
+        visible={visible}
+        initial={initial}
+        base={{ width: page.width, services, pageId: page.id }}
+        comments={comments}
+        activeThread={activeThread}
+        onReady={onReady}
+        onOutline={onOutline}
+      />
+    );
+  }
+  if (editor && live && !viewer) {
     const Editor = editor.DocEditor;
     return (
       <Editor

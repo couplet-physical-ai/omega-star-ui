@@ -25,11 +25,12 @@ function FakeEditor(p: DocEditorProps) {
   }, [pick]);
   return <div className="os-doc-body" contentEditable={!p.readOnly} />;
 }
-const warm = vi.hoisted(() => ({ preload: vi.fn(), saveData: false }));
+const warm = vi.hoisted(() => ({ preload: vi.fn(), saveData: false, loadEditor: vi.fn() }));
 vi.mock("../../shell/editorApi", async (orig) => {
   const real = await orig<typeof import("../../shell/editorApi")>();
-  const mod = { DocEditor: FakeEditor, DocStatic: () => null };
-  return { ...real, loadEditor: () => Promise.resolve(mod), loadStatic: () => Promise.resolve(mod), preloadEditor: warm.preload, saveData: () => warm.saveData };
+  const mod = { DocEditor: FakeEditor, DocStatic: () => <div className="os-doc-body" data-static="true" /> };
+  warm.loadEditor.mockImplementation(() => Promise.resolve(mod));
+  return { ...real, loadEditor: warm.loadEditor, loadStatic: () => Promise.resolve(mod), preloadEditor: warm.preload, saveData: () => warm.saveData };
 });
 import { FakeDocsServer } from "../../data/fake";
 import { setDocsTransport } from "../../data/store";
@@ -51,6 +52,7 @@ beforeEach(() => {
   installShareRoutes(s);
   seen.props = null;
   warm.preload.mockClear();
+  warm.loadEditor.mockClear();
   warm.saveData = false;
   (window as { requestIdleCallback?: unknown }).requestIdleCallback = (f: () => void) => setTimeout(f, 0);
   (window as { cancelIdleCallback?: unknown }).cancelIdleCallback = (h: number) => clearTimeout(h);
@@ -69,6 +71,7 @@ const commentKey = () => fireEvent.keyDown(window, { key: "µ", code: "KeyM", ct
 const atLevel = (level: Level) => {
   s.pages.get(pageId)!.meta.my_level = level;
   show({});
+  if (level === "view") return waitFor(() => expect(document.querySelector("[data-static='true']")).toBeTruthy());
   return waitFor(() => expect(seen.props?.synced ?? seen.props).toBeTruthy());
 };
 
@@ -100,9 +103,10 @@ describe("docs.page", () => {
     expect(screen.getByRole("complementary")).toBeTruthy();
   });
 
-  it("view level: no Comment entry for the editor, and the key opens nothing", async () => {
+  it("view level: the editor's code is never loaded, and the key opens nothing", async () => {
     await atLevel("view");
-    expect(seen.props!.onCommentSelection).toBeUndefined();
+    expect(warm.loadEditor).not.toHaveBeenCalled();
+    expect(seen.props).toBeNull();
     commentKey();
     await act(async () => {});
     expect(composers()).toHaveLength(0);

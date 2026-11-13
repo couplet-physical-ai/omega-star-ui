@@ -25,6 +25,19 @@ const IMAGE = (src, alt, w, h) => ({ type: "image", attrs: { blockId: bid(), att
 const CARD = (url) => ({ type: "linkCard", attrs: { blockId: bid(), url } });
 const EMBED = (provider, url) => ({ type: "embed", attrs: { blockId: bid(), provider, url, height: null } });
 
+/** The largest seed page (~600 top-level blocks): view-level, for frame times while someone else types. */
+const longHandbook = () =>
+  doc(
+    P("Everything about working at Exowatt, in one long page. Sections are numbered so readers can find their place."),
+    ...Array.from({ length: 120 }, (_, i) => [
+      H(2, `${i + 1}. ${["Leave", "Travel", "Equipment", "Security", "Benefits", "Safety"][i % 6]} policy, part ${Math.floor(i / 6) + 1}`),
+      P(`Section ${i + 1} explains what applies, who approves it and where the forms live. It is reviewed every quarter by the People team.`),
+      P("If anything here conflicts with your offer letter, the offer letter wins. Ask in #people for help with a specific case."),
+      UL("Who it applies to", "How to request it", "Who approves it"),
+      P(`Last reviewed in week ${(i % 52) + 1}.`),
+    ]).flat(),
+  );
+
 /** External media on one page: nothing here may be fetched from its own origin (signed proxy, click-to-load). */
 const media = () =>
   doc(
@@ -256,6 +269,12 @@ export async function seed(ctx, mode) {
     ids.set(title, m.id);
     if (!parent) s.space(space).home_page_id = m.id;
   }
+  const long = s.addPage("HR", "Employee handbook (long)", ids.get("Time off policy") ?? null);
+  s.stored(long.id).content = longHandbook();
+  ids.set("Employee handbook (long)", long.id);
+  const review = s.addPage("ENG", "Release checklist (review only)", ids.get("Runbooks"), { my_level: "comment" });
+  s.stored(review.id).content = standard("Release checklist", "You can comment on this page but not edit it.", ["Freeze at noon", "Tag the release", "Post the notes"]);
+  ids.set("Release checklist (review only)", review.id);
   const home = s.addPage(mine.key, "My notes");
   s.stored(home.id).content = standard("My notes", "Scratch space for drafts before they move to a team space.", ["Docs QA checklist", "Questions for Grace"]);
   mine.home_page_id = home.id;
@@ -268,6 +287,6 @@ export async function seed(ctx, mode) {
   if (mode === "big") s.bulk("ENG", 10_000);
   return {
     root: ids.get("Engineering handbook"), restricted: ids.get("Database failover"), detached: ids.get("Incident 2026-10-28 retrospective"),
-    inlineThread: ids.get("System overview"), everyBlock: kitchen.id, media: mediaPage.id, trashed: [ids.get("Old deploy notes (2025)"), ids.get("Draft: Q3 planning")],
+    inlineThread: ids.get("System overview"), everyBlock: kitchen.id, media: mediaPage.id, long: long.id, commentOnly: review.id, trashed: [ids.get("Old deploy notes (2025)"), ids.get("Draft: Q3 planning")],
   };
 }
