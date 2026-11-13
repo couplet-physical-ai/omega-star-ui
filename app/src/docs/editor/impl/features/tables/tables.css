@@ -77,7 +77,7 @@
 .os-tbl-grip:active { cursor: grabbing; }
 
 /* Where a dragged row/column will land (the same mark as the editor's drop cursor). */
-.os-tbl-drop { position: fixed; z-index: 959; background: var(--focus-ring); pointer-events: none; }
+.os-tbl-drop { position: fixed; z-index: 959; background: var(--ink-2); pointer-events: none; }
 .os-tbl-drop--row { height: 2px; }
 .os-tbl-drop--col { width: 2px; }
 
