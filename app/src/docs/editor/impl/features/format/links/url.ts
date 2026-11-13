@@ -38,6 +38,7 @@ function hostHref(text: string): string | null {
 export function normalizeHref(input: string): string | null {
   const trimmed = input.trim();
   if (trimmed === "" || /\s/.test(trimmed)) return null;
+  if (/^(?:\/(?![/\\])|#)/.test(trimmed)) return safeHref(trimmed) ? trimmed : null;
   if (hasScheme(trimmed)) return safeHref(trimmed) ? trimmed : null;
   return isEmail(trimmed) ? `mailto:${trimmed}` : hostHref(trimmed);
 }

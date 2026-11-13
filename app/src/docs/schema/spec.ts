@@ -12,6 +12,8 @@ export interface AttrSpec {
   values?: string[];
   pattern?: string;
   schemes?: string[];
+  /** url: also a same-origin path (`/d/…`, never `//host` or `/\host`) or a fragment (`#b-…`). */
+  relative?: boolean;
   maxLength?: number;
   min?: number;
   max?: number;

@@ -1,4 +1,5 @@
 // Formatting actions shared by the toolbar, the bubble and the keyboard: colours, alignment, indent, lists, links.
+import { linkAllowed } from "../../../../schema/url";
 import type { Editor } from "@tiptap/core";
 import type { ColorToken, TextAlign } from "../../../../schema/types";
 import type { DocServices } from "../../../types";
@@ -77,6 +78,7 @@ export function clearFormatting(editor: Editor): boolean {
 
 /** Opens a link the app's way: Omega Star pages through `openPage`, everything else through `openLink`. */
 export function openHref(services: DocServices, href: string, newTab = false): void {
+  if (!linkAllowed(href)) return;
   const ref = pageRefOf(href);
   if (ref) services.openPage(ref.pageId, ref.anchor ?? undefined, newTab ? { newTab } : undefined);
   else services.openLink(href);
