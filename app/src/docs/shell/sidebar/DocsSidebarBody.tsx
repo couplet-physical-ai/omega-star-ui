@@ -84,9 +84,13 @@ function DocsColumn({ session, actions }: Props) {
   const offline = useOffline(v.errors);
   const names = useMemo(() => new Map(v.sorted.map((s) => [s.key, s.name] as const)), [v.sorted]);
   const list = { here, space: v.key, names, onOpen };
+  // The switcher stays put above the scrolling list (the tree's reveal never scrolls it away).
   return (
-    <div className="side-scroll docs-side">
-      <SpaceSwitcher space={v.space} spaces={v.sorted} cold={v.cold} me={v.me} onOpen={onOpen} />
+    <>
+      <div className="docs-side-top">
+        <SpaceSwitcher space={v.space} spaces={v.sorted} cold={v.cold} me={v.me} onOpen={onOpen} />
+      </div>
+      <div className="side-scroll docs-side">
       {offline && (
         <p className="docs-side-note" role="status">
           <CloudOff size={12} aria-hidden />
@@ -104,6 +108,7 @@ function DocsColumn({ session, actions }: Props) {
         <ViewRow kind="templates" ds={v.key} label="Templates" icon={LayoutTemplate} on={isLit(here, docsRef.templates(v.key))} onOpen={onOpen} />
         <ViewRow kind="trash" ds={v.key} label="Trash" icon={Trash2} on={isLit(here, docsRef.trash(v.key))} onOpen={onOpen} />
       </div>
-    </div>
+      </div>
+    </>
   );
 }

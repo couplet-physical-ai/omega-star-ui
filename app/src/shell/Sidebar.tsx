@@ -373,7 +373,8 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
       <PlatformSidebarSlot />
 
       <div className="side-foot">
-        {foot.length > 0 && (
+        {/* Activity, My Tuesday…: Apps' own rows, not shown in Docs mode. */}
+        {foot.length > 0 && mode !== "docs" && (
           <div className="side-group foot-pages">
             {foot.map((g) => (
               <NavEdit key={g.kind} parent="global" page={g.kind}>

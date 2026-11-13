@@ -351,6 +351,6 @@ function useCurrentPage(
     const i = id ? idx.get(id) : undefined;
     if (!id || shown.current === id || i === undefined) return;
     shown.current = id;
-    reveal(i, "center");
+    reveal(i, "nearest");
   }, [id, idx, reveal]);
 }

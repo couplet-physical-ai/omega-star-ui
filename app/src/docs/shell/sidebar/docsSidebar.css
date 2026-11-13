@@ -11,6 +11,8 @@ a.tab.docs-row { text-decoration: none; cursor: default; }
   color: var(--ink-3); font-size: var(--fs-xs); font-weight: 400;
 }
 
+.docs-side-top { flex: none; padding: 0 10px 4px; margin: 0 2px; }
+
 /* The space switcher: the space you're in, a little heavier than a row, with ⌃⌄ for "more spaces". */
 .docs-switch {
   width: 100%; height: var(--row-h); flex: none;
