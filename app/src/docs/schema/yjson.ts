@@ -1,0 +1,53 @@
+// Y.XmlFragment → ProseMirror JSON with yjs alone (no ProseMirror), for static paint from a local Y.Doc.
+import * as Y from "yjs";
+import { MARK_NAMES, type DocJSON, type MarkJSON, type NodeJSON } from "./types";
+
+const RANK = new Map<string, number>(MARK_NAMES.map((m, i) => [m, i]));
+
+function marksOf(attrs: Record<string, unknown> | undefined): MarkJSON[] | undefined {
+  if (!attrs) return undefined;
+  const marks: MarkJSON[] = [];
+  for (const [key, value] of Object.entries(attrs)) {
+    const type = key.split("--")[0];
+    if (type === "ychange" || !RANK.has(type)) continue;
+    const a = value && typeof value === "object" && Object.keys(value).length ? value : undefined;
+    marks.push((a ? { type, attrs: a } : { type }) as MarkJSON);
+  }
+  marks.sort((x, y) => (RANK.get(x.type) ?? 0) - (RANK.get(y.type) ?? 0));
+  return marks.length ? marks : undefined;
+}
+
+function textNodes(t: Y.XmlText, out: NodeJSON[]): void {
+  for (const d of t.toDelta() as { insert: unknown; attributes?: Record<string, unknown> }[]) {
+    if (typeof d.insert !== "string" || !d.insert) continue;
+    const marks = marksOf(d.attributes);
+    out.push(marks ? { type: "text", text: d.insert, marks } : { type: "text", text: d.insert });
+  }
+}
+
+function children(el: Y.XmlFragment | Y.XmlElement): NodeJSON[] {
+  const out: NodeJSON[] = [];
+  for (const c of el.toArray()) {
+    if (c instanceof Y.XmlText) textNodes(c, out);
+    else if (c instanceof Y.XmlElement) out.push(element(c));
+  }
+  return out;
+}
+
+function element(el: Y.XmlElement): NodeJSON {
+  const attrs = { ...el.getAttributes() } as Record<string, unknown>;
+  delete attrs.ychange;
+  const content = children(el);
+  const node: Record<string, unknown> = { type: el.nodeName };
+  if (Object.keys(attrs).length) node.attrs = attrs;
+  if (content.length) node.content = content;
+  return node as unknown as NodeJSON;
+}
+
+/** The fragment as `{type:"doc"}` JSON. Attrs that Yjs does not store (null) are simply absent. */
+export function yFragmentToJSON(frag: Y.XmlFragment): DocJSON {
+  return { type: "doc", content: children(frag) };
+}
+
+/** True when the fragment has no blocks yet (a new page, or a doc that has not synced). */
+export const yFragmentEmpty = (frag: Y.XmlFragment): boolean => frag.length === 0;

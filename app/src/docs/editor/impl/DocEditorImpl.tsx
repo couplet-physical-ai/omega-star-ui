@@ -1,0 +1,159 @@
+// The live editor (lazy chunk): Tiptap 3 bound to docs-app's Y.Doc and awareness.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { buildExtensions, awarenessUser } from "./extensions";
+import { liveKitParts } from "./nodeViews";
+import { makeApi, outlineOf, selectionInfo } from "./api";
+import { ViewKitContext, type ViewKit } from "../views/kit";
+import { widthClass } from "../dom";
+import type { DocEditorProps, OutlineItem } from "../types";
+import "../styles/editor.css";
+
+export interface ImplProps extends DocEditorProps {
+  /** Called once the editor's DOM (node views included) has painted: the wrapper drops the static copy. */
+  onMounted(): void;
+}
+
+const OUTLINE_MS = 300;
+
+function useOutline(editor: ReturnType<typeof useEditor>, props: ImplProps) {
+  const last = useRef("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { onOutline, visible } = props;
+  useEffect(() => {
+    if (!editor || !onOutline) return;
+    const emit = () => {
+      timer.current = null;
+      const items: OutlineItem[] = outlineOf(editor.state.doc);
+      const key = JSON.stringify(items);
+      if (key !== last.current) {
+        last.current = key;
+        onOutline(items);
+      }
+    };
+    const onUpdate = () => {
+      if (!visible || timer.current) return;
+      timer.current = setTimeout(emit, OUTLINE_MS);
+    };
+    if (visible) emit();
+    editor.on("update", onUpdate);
+    return () => {
+      editor.off("update", onUpdate);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+    };
+  }, [editor, onOutline, visible]);
+}
+
+function useSelectionEvents(editor: ReturnType<typeof useEditor>, onSelection: ImplProps["onSelection"]) {
+  useEffect(() => {
+    if (!editor || !onSelection) return;
+    let frame = 0;
+    const fire = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        onSelection(editor.isFocused || !editor.state.selection.empty ? selectionInfo(editor) : null);
+      });
+    };
+    editor.on("selectionUpdate", fire);
+    editor.on("blur", fire);
+    return () => {
+      editor.off("selectionUpdate", fire);
+      editor.off("blur", fire);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [editor, onSelection]);
+}
+
+export default function DocEditorImpl(props: ImplProps) {
+  const { ydoc, awareness, field = "default", readOnly, visible, user, services, width, pageId, placeholder } = props;
+  const [schemaError, setSchemaError] = useState<Error | null>(null);
+  const errorRef = useRef(props.onSchemaMismatch);
+  errorRef.current = props.onSchemaMismatch;
+  const extensions = useMemo(
+    () =>
+      buildExtensions({
+        ydoc,
+        field,
+        awareness,
+        user,
+        placeholder,
+        onInvalidContent: (e) => {
+          setSchemaError(e);
+          errorRef.current?.(e);
+        },
+      }),
+    // The user is applied with updateUser below; rebuilding on it would recreate the editor.
+    [ydoc, field, awareness, placeholder],
+  );
+  const editor = useEditor(
+    {
+      extensions,
+      editable: !readOnly,
+      immediatelyRender: true,
+      shouldRerenderOnTransaction: false,
+      injectCSS: false,
+      enableContentCheck: true,
+      onContentError: ({ error }) => {
+        setSchemaError(error);
+        errorRef.current?.(error);
+      },
+      editorProps: {
+        attributes: { class: "os-doc-body", "aria-label": "Page content", "aria-multiline": "true", role: "textbox", translate: "no" },
+      },
+    },
+    [extensions],
+  );
+
+  const locked = readOnly || !!schemaError;
+  useEffect(() => {
+    if (editor && editor.isEditable === locked) editor.setEditable(!locked);
+  }, [editor, locked]);
+
+  useEffect(() => {
+    if (editor && awareness) editor.commands.updateUser?.(awarenessUser(user));
+  }, [editor, awareness, user]);
+
+  useEffect(() => {
+    if (!visible) awareness.setLocalStateField("cursor", null);
+  }, [visible, awareness]);
+
+  useOutline(editor, props);
+  useSelectionEvents(editor, props.onSelection);
+
+  const ui = useRef({ openFind: () => {}, openShortcuts: () => {} });
+  const readyRef = useRef(props.onReady);
+  readyRef.current = props.onReady;
+  useEffect(() => {
+    if (!editor) return;
+    readyRef.current?.(makeApi(editor, { openFind: () => ui.current.openFind(), openShortcuts: () => ui.current.openShortcuts() }));
+  }, [editor]);
+
+  const mountedRef = useRef(props.onMounted);
+  mountedRef.current = props.onMounted;
+  useLayoutEffect(() => {
+    let a = 0;
+    let b = 0;
+    a = requestAnimationFrame(() => {
+      b = requestAnimationFrame(() => mountedRef.current());
+    });
+    return () => {
+      cancelAnimationFrame(a);
+      cancelAnimationFrame(b);
+    };
+  }, [editor]);
+
+  const kit: ViewKit = useMemo(
+    () => ({ ...liveKitParts, live: true, editable: !locked, services, pageId, outline: () => (editor ? outlineOf(editor.state.doc) : []) }),
+    [locked, services, pageId, editor],
+  );
+
+  return (
+    <ViewKitContext.Provider value={kit}>
+      <div className={`os-doc ${widthClass(width)}`} data-readonly={locked ? "true" : undefined}>
+        <EditorContent editor={editor} />
+      </div>
+    </ViewKitContext.Provider>
+  );
+}

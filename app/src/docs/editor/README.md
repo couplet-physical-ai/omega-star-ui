@@ -1,0 +1,46 @@
+# Omega Star Docs editor
+
+Owner: `docs-editor`. Tiptap 3.31.4 (MIT extensions only) on Yjs (`@tiptap/y-tiptap` 3.3.0), one Yjs copy.
+The schema is `../schema/schema.json`; `impl/extensions.test.ts` fails if the Tiptap schema drifts from it.
+
+## Public API (`index.ts`)
+
+- `<DocEditor>`: paints `<DocStatic>` at once, loads the Tiptap chunk (`impl/DocEditorImpl`, lazy), and swaps to
+  the live editor when the Y.Doc is `synced` and the editor has painted underneath. Static and live DOM are
+  identical (`static/parity.test.tsx`), so the swap causes no layout shift.
+- `<DocStatic>`: static render of ProseMirror JSON with the same DOM and CSS; no Tiptap imports.
+- `preloadDocEditor()`: start loading the chunk on intent (hover over a page row).
+- Types: `types.ts` (`DocEditorProps`, `DocServices`, `DocEditorApi`, ...). The full contract is in
+  `reports/2026-11-13-omegastar-docs/threads/docs-editor.md` ("Editor API").
+
+The editor never opens a socket and never imports app data code: docs-app passes the `Y.Doc`, the `Awareness`
+and a `DocServices` object.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `DocEditor.tsx`, `DocStatic.tsx`, `index.ts`, `types.ts` | Public surface (main bundle side: no Tiptap) |
+| `dom.ts`, `tableDom.ts`, `a11y.ts`, `embeds.ts` | DOM specs shared by static and live rendering |
+| `views/` | One React view per rich node, used by both renderers (`ViewKit` switches wrapper/content) |
+| `static/render.tsx` | JSON → React with ProseMirror's own DOM (textblock hack nodes included) |
+| `impl/` | The lazy chunk: Tiptap extensions, node views, blockId plugin, API |
+| `styles/doc.css` | Content styles (static + live); `styles/editor.css` live-only chrome |
+| `dev/` | Dev-only harness and test server (never imported by app code) |
+
+## Dev harness (two windows, one doc)
+
+```sh
+cd client/app
+timeout 7200 node src/docs/editor/dev/server.mjs 5379 &          # y-websocket rooms + /upload, 127.0.0.1 only
+timeout 7200 npx vite --config src/docs/editor/dev/vite.config.ts # http://127.0.0.1:5372/src/docs/editor/dev/index.html
+```
+
+Open `?room=demo&seed=1` (seeds the every-node fixture into an empty room) in two windows. Query params:
+`room`, `seed`, `big=<KB>` (seed a large doc), `theme=light`, `width=wide|full`, `ro=1`, `strict=1`, `name=`,
+`server=host:port`. Production build for browser QA: `npx vite build --config src/docs/editor/dev/vite.config.ts`
+(outputs to `/tmp/os-docs-editor-harness`, override with `HARNESS_OUT`), then `vite preview` with the same config.
+
+QA gotcha: headless Copper's `browser_press_key "."` sends keyCode 46 (Delete) into contenteditable, so
+ProseMirror deletes forward instead of typing a period. Type punctuation with `document.execCommand("insertText")`
+through `browser_evaluate`.

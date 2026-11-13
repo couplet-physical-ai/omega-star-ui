@@ -1,6 +1,7 @@
 // A plain ProseMirror Schema built from schema.json: validation, tests and the static renderer.
 import { Schema, type AttributeSpec, type MarkSpec, type NodeSpec } from "@tiptap/pm/model";
 import { schemaJson, type AttrSpec, type DocSchemaJson } from "./spec";
+import { urlAllowed } from "./url";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -16,12 +17,7 @@ function inRange(a: AttrSpec, n: number): boolean {
   return (a.min === undefined || n >= a.min) && (a.max === undefined || n <= a.max);
 }
 
-/** The URL scheme check every url attr gets (same rule as docmodel's sanitizer). */
-export function urlAllowed(value: string, schemes: string[]): boolean {
-  if (/[\u0000-\u001f\u007f\s\\]/.test(value)) return false;
-  const m = /^([a-z][a-z0-9+.-]*):/i.exec(value);
-  return !!m && schemes.includes(m[1].toLowerCase());
-}
+export { urlAllowed };
 
 function checkString(a: AttrSpec, v: unknown): boolean {
   if (typeof v !== "string") return false;
