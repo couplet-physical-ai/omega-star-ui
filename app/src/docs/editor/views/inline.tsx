@@ -1,6 +1,7 @@
 // Inline atoms: mention, page link, entity link, date, status, emoji, inline math.
-import { lazy, Suspense } from "react";
-import { FileText, Link2, Lock } from "lucide-react";
+// Same DOM in DocStatic and the editor; editing UI lives in impl/features/inline (popovers, never in here).
+import { lazy, Suspense, type ComponentType } from "react";
+import { Box, Building2, ClipboardList, FileText, Link2, Lock, Package, User, type LucideProps } from "lucide-react";
 import { useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import type { NodeAttrsMap } from "../../schema/types";
@@ -13,35 +14,64 @@ export function MentionView({ attrs, selected }: P<"mention">) {
   const { Wrapper } = useKit();
   const label = attrs.label || attrs.email?.split("@")[0] || "someone";
   return (
-    <Wrapper as="span" className={cls("os-mention", selected && "is-selected")} data-email={attrs.email ?? undefined} title={attrs.email ?? undefined}>
+    <Wrapper as="span" className={cls("os-mention", selected && "is-selected")} data-email={attrs.email ?? undefined}>
       @{label}
     </Wrapper>
   );
 }
 
+type PageState = { noAccess: boolean; page: { title: string; space: string; icon?: string | null } | null; failed: boolean };
+
+/** The viewer's view of a linked page (resolved per viewer, cached; never stored in the doc). */
+function usePage(id: string | null): PageState {
+  const { services } = useKit();
+  const can = !!id && !!services.resolvePage;
+  const entry = useLookup(can ? `page:${id}` : null, can ? () => services.resolvePage!(id!) : null);
+  const value = entry?.state === "done" ? entry.value : null;
+  const noAccess = !!value && "noAccess" in value;
+  return { noAccess, page: value && !("noAccess" in value) ? value : null, failed: entry?.state === "error" };
+}
+
+function pageTip({ noAccess, page }: PageState, title: string): string | undefined {
+  if (noAccess) return "You don't have access to this page. Click to request access.";
+  return page?.space ? `${title} · ${page.space}` : undefined;
+}
+
 export function PageLinkView({ attrs, selected }: P<"pageLink">) {
   const { Wrapper, services } = useKit();
   const id = attrs.pageId;
-  const entry = useLookup(id && services.resolvePage ? `page:${id}` : null, id && services.resolvePage ? () => services.resolvePage!(id) : null);
-  const value = entry?.state === "done" ? entry.value : null;
-  const noAccess = !!value && "noAccess" in value;
-  const title = value && !("noAccess" in value) ? value.title || "Untitled" : entry?.state === "error" ? "Page not found" : "…";
-  const icon = value && !("noAccess" in value) ? value.icon : null;
-  const anchor = attrs.targetBlockId ? `b-${attrs.targetBlockId}` : undefined;
+  const st = usePage(id);
+  const { noAccess, page } = st;
+  const title = page ? page.title || "Untitled" : st.failed ? "Page not found" : "…";
   const open = (e: React.MouseEvent) => {
     if (!id) return;
     e.preventDefault();
     if (noAccess) services.requestAccess?.(id);
-    else services.openPage?.(id, anchor, { newTab: e.metaKey || e.ctrlKey });
+    else services.openPage?.(id, attrs.targetBlockId ? `b-${attrs.targetBlockId}` : undefined, { newTab: e.metaKey || e.ctrlKey });
   };
+  const icon = noAccess ? <Lock size={12} /> : page?.icon || <FileText size={12} />;
   return (
     <Wrapper as="span" className={cls("os-pagelink", noAccess && "is-locked", selected && "is-selected")} data-page-id={id ?? undefined}>
-      <a href={id ? `#pg-${id}` : undefined} onClick={open} draggable={false} title={noAccess ? "You don't have access to this page. Click to request access." : undefined}>
-        <span className="os-pagelink-icon" aria-hidden="true">{noAccess ? <Lock size={12} /> : icon ? icon : <FileText size={12} />}</span>
+      <a href={id ? `#pg-${id}` : undefined} onClick={open} draggable={false} title={pageTip(st, title)}>
+        <span className="os-pagelink-icon" aria-hidden="true">{icon}</span>
         <span className="os-pagelink-title">{noAccess ? "No access" : title}</span>
       </a>
     </Wrapper>
   );
+}
+
+/** Glyph per Omega Star record kind (matched on a word of the kind; unknown kinds get a box). */
+const KIND_GLYPHS: [RegExp, ComponentType<LucideProps>][] = [
+  [/order|purchase|invoice|ncr|step|commission|shipment/, ClipboardList],
+  [/part|lot|serial|bom|tool|machine|asset|vehicle/, Package],
+  [/site|station|location|building/, Building2],
+  [/person|people|user|agent/, User],
+  [/document|blob|doc/, FileText],
+];
+
+export function kindGlyph(kind: string | null): ComponentType<LucideProps> {
+  if (!kind) return Link2;
+  return KIND_GLYPHS.find(([re]) => re.test(kind))?.[1] ?? Box;
 }
 
 export function EntityLinkView({ attrs, selected }: P<"entityLink">) {
@@ -50,6 +80,7 @@ export function EntityLinkView({ attrs, selected }: P<"entityLink">) {
   const key = ok && services.resolveEntity ? `entity:${attrs.kind}:${attrs.id}` : null;
   const entry = useLookup(key, key ? () => services.resolveEntity!(attrs.kind!, attrs.id!) : null);
   const title = entry?.state === "done" && entry.value ? entry.value.title : attrs.label || attrs.id || "Unknown";
+  const Glyph = kindGlyph(attrs.kind);
   const open = (e: React.MouseEvent) => {
     e.preventDefault();
     if (ok) services.openEntity?.(attrs.kind!, attrs.id!);
@@ -57,25 +88,61 @@ export function EntityLinkView({ attrs, selected }: P<"entityLink">) {
   return (
     <Wrapper as="span" className={cls("os-entitylink", selected && "is-selected")} data-kind={attrs.kind ?? undefined}>
       <a href={ok ? `#e-${attrs.kind}-${attrs.id}` : undefined} onClick={open} draggable={false}>
-        <span className="os-pagelink-icon" aria-hidden="true"><Link2 size={12} /></span>
+        <span className="os-pagelink-icon" aria-hidden="true"><Glyph size={12} /></span>
         <span className="os-pagelink-title">{title}</span>
       </a>
     </Wrapper>
   );
 }
 
+/** A `YYYY-MM-DD` day as a local Date (no UTC drift), or null when malformed. */
+export function parseIsoDate(iso: string | null | undefined): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 ? d : null;
+}
+
 export function formatDate(iso: string | null): string {
-  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "No date";
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
+  const d = parseIsoDate(iso);
+  if (!d) return iso || "No date";
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
+
+const DAY_MS = 86_400_000;
+
+/** "today", "in 3 days", "2 weeks ago", ... in the viewer's locale. */
+export function relativeDay(iso: string | null, now = new Date()): string {
+  const d = parseIsoDate(iso);
+  if (!d) return "";
+  const days = Math.round((d.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / DAY_MS);
+  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const abs = Math.abs(days);
+  if (abs < 7) return rtf.format(days, "day");
+  if (abs < 30) return rtf.format(Math.round(days / 7), "week");
+  if (abs < 365) return rtf.format(Math.round(days / 30.44), "month");
+  return rtf.format(Math.round(days / 365.25), "year");
+}
+
+function dateTip(iso: string | null): string {
+  const d = parseIsoDate(iso);
+  if (!d) return "";
+  const rel = relativeDay(iso);
+  return `${rel.charAt(0).toUpperCase()}${rel.slice(1)} · ${d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}`;
+}
+
+/** The relative tooltip depends on today, so it is set on hover: the markup itself stays deterministic. */
+const tipOnHover = (e: React.MouseEvent<HTMLElement>) => {
+  e.currentTarget.title = dateTip(e.currentTarget.getAttribute("datetime"));
+};
 
 export function DateView({ attrs, selected }: P<"date">) {
   const { Wrapper } = useKit();
   return (
     <Wrapper as="span" className={cls("os-date", selected && "is-selected")}>
-      <time dateTime={attrs.date ?? undefined}>{formatDate(attrs.date)}</time>
+      <time dateTime={attrs.date ?? undefined} onMouseEnter={tipOnHover}>
+        {formatDate(attrs.date)}
+      </time>
     </Wrapper>
   );
 }
@@ -83,17 +150,17 @@ export function DateView({ attrs, selected }: P<"date">) {
 export function StatusView({ attrs, selected }: P<"status">) {
   const { Wrapper } = useKit();
   return (
-    <Wrapper as="span" className={cls("os-status", selected && "is-selected")} data-tone={attrs.tone} role="status">
+    <Wrapper as="span" className={cls("os-status", selected && "is-selected", !attrs.text && "is-empty")} data-tone={attrs.tone}>
       <span className="os-status-dot" aria-hidden="true" />
       <span className="os-status-text">{attrs.text || "Set status"}</span>
     </Wrapper>
   );
 }
 
-export function EmojiView({ attrs }: P<"emoji">) {
+export function EmojiView({ attrs, selected }: P<"emoji">) {
   const { Wrapper } = useKit();
   return (
-    <Wrapper as="span" className="os-emoji" role="img" aria-label={attrs.name ?? undefined} title={attrs.name ? `:${attrs.name}:` : undefined}>
+    <Wrapper as="span" className={cls("os-emoji", selected && "is-selected")} role="img" aria-label={attrs.name ?? undefined} title={attrs.name ? `:${attrs.name}:` : undefined}>
       {attrs.char ?? "▫"}
     </Wrapper>
   );
@@ -105,10 +172,14 @@ export function MathView({ attrs, selected }: P<"math">) {
   const { Wrapper } = useKit();
   const tex = attrs.latex || "";
   return (
-    <Wrapper as="span" className={cls("os-math", selected && "is-selected")} data-latex={tex}>
-      <Suspense fallback={<span className="os-math-src">{tex || "\\,"}</span>}>
-        <Katex tex={tex} display={false} />
-      </Suspense>
+    <Wrapper as="span" className={cls("os-math", selected && "is-selected", !tex && "is-empty")} data-latex={tex}>
+      {tex ? (
+        <Suspense fallback={<span className="os-math-src">{tex}</span>}>
+          <Katex tex={tex} display={false} />
+        </Suspense>
+      ) : (
+        <span className="os-math-src">TeX</span>
+      )}
     </Wrapper>
   );
 }

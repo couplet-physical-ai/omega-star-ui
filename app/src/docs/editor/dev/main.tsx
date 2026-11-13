@@ -3,14 +3,17 @@ import { StrictMode, useEffect, useMemo, useState, useSyncExternalStore } from "
 import { createRoot } from "react-dom/client";
 import * as Y from "yjs";
 import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
-import { DocEditor, DocStatic, yFragmentToJSON, type DocEditorApi, type DocServices, type OutlineItem, type PageWidth } from "../index";
+import { DocEditor, DocStatic, yFragmentToJSON, type CommentSelection, type DocEditorApi, type DocServices, type InlineThread, type OutlineItem, type PageWidth } from "../index";
 import { pmSchema } from "../../schema/pm";
 import every from "../../schema/fixtures/every-node.json";
 import { DevProvider } from "./provider";
 import { bigDoc } from "./bigDoc";
+import { embedsDoc } from "./embedsDoc";
+import { installLatencyProbe } from "./latency";
 import "../../../styles/app.css";
 import "./harness.css";
 
+installLatencyProbe();
 const q = new URLSearchParams(location.search);
 const SERVER = q.get("server") || "127.0.0.1:5379";
 const ROOM = q.get("room") || "harness";
@@ -42,7 +45,8 @@ const services: DocServices = {
   async unfurl(url) {
     await new Promise((r) => setTimeout(r, 150));
     const host = new URL(url).hostname.replace(/^www\./, "");
-    return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host };
+    const favicon = `https://${host}/favicon.ico`;
+    return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host, favicon };
   },
   async searchPages(qs) {
     return PAGES.filter((p) => p.title.toLowerCase().includes(qs.toLowerCase()));
@@ -58,7 +62,7 @@ const services: DocServices = {
   openPage: (id, anchor) => console.info("openPage", id, anchor),
   openLink: (url) => window.open(url, "_blank", "noopener,noreferrer"),
   linkToBlock: (id) => `${location.origin}${location.pathname}?room=${ROOM}#b-${id}`,
-  fileUrl: (ref) => (ref.attachmentId ? `${http}/files/${ref.attachmentId}` : ref.src ?? null),
+  fileUrl: (ref) => (ref.attachmentId ? `${http}/files/${ref.attachmentId}` : ref.src ? `${http}/proxy?u=${encodeURIComponent(ref.src)}` : null),
   requestAccess: (id) => console.info("requestAccess", id),
   async getPage(id) {
     const p = PAGES.find((x) => x.id === id);
@@ -86,7 +90,7 @@ function useProvider(doc: Y.Doc) {
 function seed(doc: Y.Doc) {
   const frag = doc.getXmlFragment("default");
   if (frag.length) return;
-  const json = q.has("big") ? bigDoc(Number(q.get("big")) || 200) : every;
+  const json = q.has("big") ? bigDoc(Number(q.get("big")) || 200) : q.get("seed") === "embeds" ? embedsDoc() : every;
   doc.transact(() => prosemirrorJSONToYXmlFragment(pmSchema(), json, frag));
 }
 
@@ -100,6 +104,14 @@ function Harness() {
   const [preview, setPreview] = useState(false);
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [api, setApi] = useState<DocEditorApi | null>(null);
+  const [threads, setThreads] = useState<InlineThread[]>([]);
+  const [active, setActive] = useState<string | null>(null);
+  const takeComments = q.get("comment") !== "0";
+  const onComment = (s: CommentSelection) => {
+    const id = `t${threads.length + 1}`;
+    setThreads((t) => [...t, { id, anchor: s.anchor, resolved: false }]);
+    setActive(id);
+  };
   useEffect(() => {
     if (synced && (q.has("seed") || q.has("big"))) seed(doc);
   }, [synced, doc]);
@@ -122,6 +134,7 @@ function Harness() {
         <label><input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} /> Read-only</label>
         <label><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Visible</label>
         <label><input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} /> Static</label>
+        <span className="hx-muted">{threads.length} comments{active ? ` · ${active}` : ""}</span>
         <button type="button" onClick={() => api && console.info(api.wordCount(), api.getSelection())}>Log</button>
       </header>
       <div className="hx-main">
@@ -149,6 +162,10 @@ function Harness() {
               services={services}
               onReady={setApi}
               onOutline={setOutline}
+              comments={threads}
+              activeThread={active}
+              onCommentClick={setActive}
+              onCommentSelection={takeComments ? onComment : undefined}
             />
           )}
         </main>

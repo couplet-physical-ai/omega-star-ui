@@ -53,10 +53,9 @@ function subscribe(key: string, fn: () => void): () => void {
 
 /** The cached value for `key`, loading it with `load` when absent. `key` null = nothing to load. */
 export function useLookup<T>(key: string | null, load: (() => Promise<T>) | null): Entry<T> | undefined {
-  const entry = useSyncExternalStore(
-    (fn) => (key ? subscribe(key, fn) : () => {}),
-    () => (key ? (entries.get(key) as Entry<T> | undefined) : undefined),
-  );
+  const read = () => (key ? (entries.get(key) as Entry<T> | undefined) : undefined);
+  // Server rendering (golden HTML, exports) reads the same cache, so static markup matches a cold client.
+  const entry = useSyncExternalStore((fn) => (key ? subscribe(key, fn) : () => {}), read, read);
   useEffect(() => {
     if (key && load && !entries.has(key)) prime(key, load);
   }, [key, load]);

@@ -2,19 +2,14 @@
 @import url("./inline.css");
 @import url("./blocks.css");
 @import url("./media.css");
+@import url("./print.css");
 
 /* Omega Star Docs: document content. Shared by DocStatic and the live editor, so both paint the same boxes.
    Tokens only (styles/app.css); the doc colour palette below is the content palette for text colour,
    highlight and cell background, defined once for dark and light. */
 
-.os-doc {
-  --doc-fs: var(--fs-lg);
-  --doc-lh: 1.65;
-  --doc-gutter: 56px;
-  --doc-gap: var(--s-4);
-  --doc-gap-tight: var(--s-2);
-  --doc-gap-box: var(--s-6);
-  --doc-measure: 760px;
+/* The content palette also serves editor popovers (portaled to body): status tones, colour pickers. */
+.os-doc, .os-pop {
   --doc-c-gray: #a1a1a6;
   --doc-c-red: #ff7b7b;
   --doc-c-orange: #ff9a5c;
@@ -26,6 +21,15 @@
   --doc-c-pink: #ff86c0;
   --doc-mark-mix: 30%;
   --doc-cell-mix: 16%;
+}
+.os-doc {
+  --doc-fs: var(--fs-lg);
+  --doc-lh: 1.65;
+  --doc-gutter: 56px;
+  --doc-gap: var(--s-4);
+  --doc-gap-tight: var(--s-2);
+  --doc-gap-box: var(--s-6);
+  --doc-measure: 760px;
   position: relative;
   box-sizing: border-box;
   width: 100%;
@@ -37,7 +41,7 @@
   font-size: var(--doc-fs);
   line-height: var(--doc-lh);
 }
-:root[data-theme="light"] .os-doc {
+:root[data-theme="light"] :is(.os-doc, .os-pop) {
   --doc-c-gray: #6b6b70;
   --doc-c-red: #c4302f;
   --doc-c-orange: #b9530f;
@@ -53,16 +57,18 @@
 .os-doc--wide { --doc-measure: 1080px; }
 .os-doc--full { --doc-measure: 100%; max-width: none; }
 .os-doc--embedded { --doc-gutter: 0px; padding: 0; }
-.os-doc-host { position: relative; }
+/* A size container: wide/full tables and media measure the host's width (cqw) to grow right of the column. */
+.os-doc-host { position: relative; container: os-doc-host / inline-size; }
 /* The reserved toolbar row above the content when the host gives no slot of its own (painted before the editor). */
 .os-toolbar-slot { position: sticky; top: 0; z-index: 5; min-height: var(--toolbar-h); background: var(--panel); }
 .os-doc-pending { position: absolute; inset: 0 0 auto 0; visibility: hidden; pointer-events: none; }
 
-/* The rules Tiptap would inject (injectCSS is off so static paint has them before the editor loads). */
-.os-doc .ProseMirror { position: relative; word-wrap: break-word; white-space: pre-wrap; white-space: break-spaces; -webkit-font-variant-ligatures: none; font-variant-ligatures: none; font-feature-settings: "liga" 0; outline: none; }
-.os-doc .ProseMirror [contenteditable="false"] { white-space: normal; }
-.os-doc .ProseMirror [contenteditable="false"] [contenteditable="true"] { white-space: pre-wrap; }
-.os-doc .ProseMirror pre { white-space: pre-wrap; }
+/* The rules Tiptap would inject (injectCSS is off so static paint has them before the editor loads), keyed on
+   `.os-doc-body` so static, live and server HTML share them. Node-view chrome reads as normal text. */
+.os-doc .os-doc-body { position: relative; word-wrap: break-word; white-space: pre-wrap; white-space: break-spaces; -webkit-font-variant-ligatures: none; font-variant-ligatures: none; font-feature-settings: "liga" 0; outline: none; }
+.os-doc .os-doc-body .os-node > * { white-space: normal; }
+.os-doc .os-doc-body :is(.os-panel-body, .os-expand-body, .os-decision-body) { white-space: pre-wrap; }
+.os-doc .os-doc-body pre { white-space: pre-wrap; }
 .os-doc img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }
 .os-doc .ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; margin: 0 !important; }
 .os-doc .ProseMirror-gapcursor::after { content: ""; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid var(--ink); }
@@ -71,6 +77,9 @@
 .os-doc .ProseMirror-hideselection { caret-color: transparent; }
 .os-doc .ProseMirror-trailingBreak { }
 
+/* Readers select and copy text whatever the host sets (the app body is user-select: none). */
+.os-doc-body { user-select: text; -webkit-user-select: text; }
+
 /* Flow */
 .os-doc-body { min-height: 1.6em; padding-top: var(--s-2); }
 /* UA margins off (zero specificity, so every rule below wins). */
@@ -78,8 +87,8 @@
 /* Block rhythm (all one specificity, so later rules win): prose 16px, boxed blocks (code, tables, panels, media,
    quotes) 24px, headings open a section, the block after a heading sits close to it. */
 .os-doc-body > :where(* + *) { margin-top: var(--doc-gap); }
-.os-doc-body > :where(:is(.react-renderer, .tableWrapper, blockquote, hr, .os-columns):not(:first-child)) { margin-top: var(--doc-gap-box); }
-.os-doc-body > :where(:is(.react-renderer, .tableWrapper, blockquote, hr, .os-columns) + *) { margin-top: var(--doc-gap-box); }
+.os-doc-body > :where(:is(.os-node, .tableWrapper, blockquote, hr, .os-columns):not(:first-child)) { margin-top: var(--doc-gap-box); }
+.os-doc-body > :where(:is(.os-node, .tableWrapper, blockquote, hr, .os-columns) + *) { margin-top: var(--doc-gap-box); }
 .os-doc-body > :where(* + h1) { margin-top: calc(var(--s-8) + var(--s-4)); }
 .os-doc-body > :where(* + h2) { margin-top: calc(var(--s-8) + var(--s-2)); }
 .os-doc-body > :where(* + h3) { margin-top: var(--s-8); }

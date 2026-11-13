@@ -2,10 +2,8 @@
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import * as Y from "yjs";
-import { absolutePositionToRelativePosition, ySyncPluginKey } from "@tiptap/y-tiptap";
-import { marked } from "marked";
-import DOMPurify from "dompurify";
+import { commentSelection } from "./comments";
+import { loadMarkdown, markdownReady } from "./paste/lazy";
 import type { DocEditorApi, InsertOptions, OutlineItem, SelectionInfo } from "../types";
 
 export function outlineOf(doc: PMNode): OutlineItem[] {
@@ -73,34 +71,35 @@ function scrollToBlock(editor: Editor, id: string, opts: { flash?: boolean } = {
 }
 
 function commentAnchor(editor: Editor): { start: unknown; end: unknown; quote: string } | null {
-  const { from, to, empty } = editor.state.selection;
-  const sync = ySyncPluginKey.getState(editor.state);
-  if (empty || !sync?.binding) return null;
-  const { binding } = sync;
-  const frag = binding.type as Y.XmlFragment;
-  const start = absolutePositionToRelativePosition(from, frag, binding.mapping);
-  const end = absolutePositionToRelativePosition(to, frag, binding.mapping);
-  return { start: Y.relativePositionToJSON(start), end: Y.relativePositionToJSON(end), quote: editor.state.doc.textBetween(from, to, " ", " ").slice(0, 500) };
+  return commentSelection(editor.view)?.anchor ?? null;
 }
 
-function toInsertable(content: string | object, format: InsertOptions["format"]): string | object {
+function parsed(content: string | object, format: InsertOptions["format"]): string | object {
   if (typeof content !== "string") return content;
   if (format === "json") return JSON.parse(content) as object;
-  if (format === "text") return { type: "text", text: content };
-  const html = marked.parse(content, { async: false, gfm: true }) as string;
-  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+  return { type: "text", text: content };
 }
 
+function insertValue(editor: Editor, value: string | object, at: InsertOptions["at"]): boolean {
+  const chain = editor.chain();
+  if (at === "end") chain.focus("end");
+  return chain.insertContent(value as never).run();
+}
+
+/** Markdown goes through the paste pipeline's parser (lazy; usually loaded on first focus). */
 function insertContent(editor: Editor, content: string | object, opts: InsertOptions = {}): boolean {
-  let value: string | object;
+  const format = opts.format ?? "markdown";
+  if (typeof content === "string" && format === "markdown") {
+    const md = markdownReady();
+    if (md) return insertValue(editor, md.markdownToSafeHtml(content), opts.at);
+    void loadMarkdown().then((m) => !editor.isDestroyed && insertValue(editor, m.markdownToSafeHtml(content), opts.at));
+    return true;
+  }
   try {
-    value = toInsertable(content, opts.format ?? "markdown");
+    return insertValue(editor, parsed(content, format), opts.at);
   } catch {
     return false;
   }
-  const chain = editor.chain();
-  if (opts.at === "end") chain.focus("end");
-  return chain.insertContent(value as never).run();
 }
 
 export function makeApi(editor: Editor, hooks: { openFind(): void; openShortcuts(): void }): DocEditorApi {

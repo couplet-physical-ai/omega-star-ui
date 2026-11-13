@@ -1,5 +1,7 @@
 // Markdown → HTML our schema parses. GFM, raw HTML stays text (never parsed), GitHub alerts become panels.
+// Loaded lazily (lazy.ts): marked and DOMPurify stay out of the editor chunk.
 import { Marked, type Tokens } from "marked";
+import DOMPurify from "dompurify";
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -29,10 +31,7 @@ export function markdownToHtml(text: string): string {
   return md.parse(text, { async: false }) as string;
 }
 
-const BLOCK = /^(?:[ \t]{0,3}(?:[-*+][ \t]+\S|\d{1,9}[.)][ \t]+\S|#{1,6}[ \t]+\S|>[ \t]?\S|```|~~~)|[ \t]*\|.*\|[ \t]*$)/m;
-const INLINE = /(\*\*\S(?:[^*\n]*\S)?\*\*|__\S(?:[^_\n]*\S)?__|~~\S(?:[^~\n]*\S)?~~|`[^`\n]+`|\[[^\]\n]+\]\(\S+?\)|(?:^|\s)_\S(?:[^_\n]*\S)?_(?=\s|$|[.,;:!?])|(?:^|\s)\*\S(?:[^*\n]*\S)?\*(?=\s|$|[.,;:!?]))/;
-
-/** True when pasted plain text reads as markdown (lists, headings, code, `**`…). */
-export function looksLikeMarkdown(text: string): boolean {
-  return BLOCK.test(text) || INLINE.test(text);
+/** Markdown → sanitized HTML, ready for cleanPastedHtml / insertContent. */
+export function markdownToSafeHtml(text: string): string {
+  return DOMPurify.sanitize(markdownToHtml(text));
 }

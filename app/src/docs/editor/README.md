@@ -16,6 +16,22 @@ The schema is `../schema/schema.json`; `impl/extensions.test.ts` fails if the Ti
 The editor never opens a socket and never imports app data code: docs-app passes the `Y.Doc`, the `Awareness`
 and a `DocServices` object.
 
+Light entry: `static.ts` (DocStatic + a lazily loaded DocDiff, no Tiptap/ProseMirror/Yjs) for first paint and
+history views. Toolbar: pass `toolbarSlot` (an element in the page chrome) or let DocEditor reserve a sticky row
+at the top of `.os-doc-host`; with the reserved row, the scroll container must not have `padding-top` (sticky
+offsets from the padding edge, leaving a gap above the toolbar). Budgets: `node src/docs/editor/dev/size.mjs`.
+
+Third parties: opening a page contacts none. Embeds are click-to-load posters (the iframe is created on click or
+Enter, sandboxed, `loading="lazy"`); link-card and external image URLs load only through `services.fileUrl({ src })`,
+which must return an Omega Star (proxy) URL; a host that returns the input unchanged gets no image.
+`views/embeds.network.test.tsx` checks it with every embed provider (`dev/embedsDoc.ts`, harness `?seed=embeds`).
+
+## Contracts kept by tests
+
+- Schema: `impl/extensions.test.ts` (Tiptap schema = schema.json).
+- Static = live DOM: `static/parity.test.tsx`; server HTML: `static/CANONICAL.md` (+ `golden`/`canonical` tests).
+- UI rules: `styles/ui-rules.test.ts` (no coloured outline/border/ring, no accent tint; focus rings exempt).
+
 ## Layout
 
 | Path | What |

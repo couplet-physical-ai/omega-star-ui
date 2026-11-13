@@ -3,7 +3,8 @@ import { getSchema } from "@tiptap/core";
 import { DOMParser as PMParser, type Node } from "@tiptap/pm/model";
 import { buildExtensions } from "../extensions";
 import { cleanPastedHtml, colorToken } from "./clean";
-import { markdownToHtml, looksLikeMarkdown } from "./markdown";
+import { markdownToHtml } from "./markdown";
+import { looksLikeMarkdown } from "./detect";
 import { linkifySegments } from "./linkify";
 import { pastePlan, textToParagraphs } from "./index";
 

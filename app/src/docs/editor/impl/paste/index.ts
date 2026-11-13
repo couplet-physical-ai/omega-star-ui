@@ -4,10 +4,10 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import DOMPurify from "dompurify";
 import { cleanPastedHtml } from "./clean";
 import { linkifySegments, SINGLE_URL } from "./linkify";
-import { looksLikeMarkdown, markdownToHtml } from "./markdown";
+import { looksLikeMarkdown } from "./detect";
+import { loadMarkdown, markdownReady } from "./lazy";
 import { urlAllowed } from "../../../schema/url";
 
 type Json = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: Json[]; content?: Json[] };
@@ -18,8 +18,8 @@ const STRUCTURE = "p, li, h1, h2, h3, h4, h5, h6, strong, b, em, i, a, table, ul
 /** Code editors and terminals copy styled plain text: monospace/pre styling and no structural element. */
 function isStyledPlainText(html: string): boolean {
   if (!/white-space\s*:\s*pre|font-family\s*:[^;"]*(mono|consolas|menlo|courier)/i.test(html)) return false;
-  const frag = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
-  return frag.querySelector(STRUCTURE) === null;
+  // DOMParser documents are inert (no scripts, no loads): only the element structure is read.
+  return new DOMParser().parseFromString(html, "text/html").body.querySelector(STRUCTURE) === null;
 }
 
 function linkedLine(line: string): Json[] {
@@ -62,6 +62,14 @@ function insertHtml(editor: Editor, html: string): boolean {
   return editor.chain().focus().insertContent(cleanPastedHtml(html), { parseOptions: { preserveWhitespace: false } }).setMeta("paste", true).setMeta("uiEvent", "paste").run();
 }
 
+/** Parser ready (it loads on focus): insert now; otherwise insert where the caret is once it arrives. */
+function insertMarkdown(editor: Editor, text: string): boolean {
+  const md = markdownReady();
+  if (md) return insertHtml(editor, md.markdownToSafeHtml(text));
+  void loadMarkdown().then((m) => !editor.isDestroyed && insertHtml(editor, m.markdownToSafeHtml(text)));
+  return true;
+}
+
 function insertJson(editor: Editor, content: Json[]): boolean {
   const inline = content.length === 1 && content[0].type === "paragraph";
   return editor.chain().focus().insertContent(inline ? (content[0].content ?? []) : content).setMeta("paste", true).setMeta("uiEvent", "paste").run();
@@ -88,13 +96,16 @@ function handlePaste(editor: Editor, view: EditorView, event: ClipboardEvent): b
   if (!plan) return false;
   event.preventDefault();
   if (plan.kind === "code") return insertCode(editor, plan.text, plan.language);
-  if (plan.kind === "markdown") return insertHtml(editor, DOMPurify.sanitize(markdownToHtml(plan.text)));
+  if (plan.kind === "markdown") return insertMarkdown(editor, plan.text);
   return insertJson(editor, textToParagraphs(plan.text));
 }
 
 export const Paste = Extension.create({
   name: "osPaste",
   priority: 50,
+  onFocus() {
+    void loadMarkdown();
+  },
   addProseMirrorPlugins() {
     const editor = this.editor;
     return [

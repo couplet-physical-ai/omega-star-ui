@@ -2,12 +2,14 @@
 
 /* Tables */
 .os-doc-body .tableWrapper { overflow-x: auto; position: relative; }
-.os-doc-body .tableWrapper[data-layout="wide"], .os-doc-body .tableWrapper[data-layout="full"] { width: calc(100% + var(--doc-gutter) - var(--s-2)); }
-.os-doc-body table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 0; overflow: hidden; }
+.os-doc-body table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 0; }
 .os-doc-body td, .os-doc-body th { position: relative; vertical-align: top; box-sizing: border-box; min-width: 1em; padding: 0.45em 0.65em; border: var(--hair) solid var(--line-2); text-align: left; }
 .os-doc-body th { font-weight: var(--fw-semibold); background: var(--panel-2); }
 .os-doc-body td > * + *, .os-doc-body th > * + * { margin-top: 0.5em; }
+
+/* Cell background: a subtle tint of the doc palette (data colouring), never a border. */
 .os-doc-body td[data-background], .os-doc-body th[data-background] { background: color-mix(in srgb, var(--cell-c) var(--doc-cell-mix), transparent); }
+.os-doc-body th[data-background] { background: color-mix(in srgb, var(--cell-c) calc(var(--doc-cell-mix) + 4%), var(--panel-2)); }
 .os-doc-body td[data-background="gray"], .os-doc-body th[data-background="gray"] { --cell-c: var(--doc-c-gray); }
 .os-doc-body td[data-background="red"], .os-doc-body th[data-background="red"] { --cell-c: var(--doc-c-red); }
 .os-doc-body td[data-background="orange"], .os-doc-body th[data-background="orange"] { --cell-c: var(--doc-c-orange); }
@@ -17,17 +19,36 @@
 .os-doc-body td[data-background="blue"], .os-doc-body th[data-background="blue"] { --cell-c: var(--doc-c-blue); }
 .os-doc-body td[data-background="purple"], .os-doc-body th[data-background="purple"] { --cell-c: var(--doc-c-purple); }
 .os-doc-body td[data-background="pink"], .os-doc-body th[data-background="pink"] { --cell-c: var(--doc-c-pink); }
-.os-doc-body .tableWrapper[data-numbered="true"] { padding-left: 2.2em; margin-left: -2.2em; }
-.os-doc-body .tableWrapper[data-numbered="true"][data-layout] { width: calc(100% + 2.2em + var(--doc-gutter) - var(--s-2)); }
-.os-doc-body .tableWrapper[data-numbered="true"] tbody { counter-reset: os-row; }
-.os-doc-body .tableWrapper[data-numbered="true"] tr { counter-increment: os-row; }
-.os-doc-body .tableWrapper[data-numbered="true"] tr > :first-child::before {
+
+/* Numbered rows: numbers sit in the left gutter, so the table edge stays on the text column. Header rows
+   (only header cells) are not counted; nested tables number themselves only when they ask to. */
+.os-doc-body .tableWrapper[data-numbered="true"] { padding-left: 2.4em; margin-left: -2.4em; }
+.os-doc-body .tableWrapper[data-numbered="true"] > table > tbody { counter-reset: os-row; }
+.os-doc-body .tableWrapper[data-numbered="true"] > table > tbody > tr:has(> td) { counter-increment: os-row; }
+.os-doc-body .tableWrapper[data-numbered="true"] > table > tbody > tr:has(> td) > :first-child::before {
   content: counter(os-row);
   position: absolute;
-  right: calc(100% + 0.6em);
+  right: calc(100% + 0.9em);
   top: 0.45em;
   font-size: 0.85em;
+  line-height: calc(var(--doc-lh) / 0.85 * 1em);
   color: var(--ink-3);
+  font-weight: var(--fw-regular);
   font-variant-numeric: tabular-nums;
 }
 
+/* Layout (top-level only): the left edge stays on the text column; wide grows 30% right, full to the host's right
+   edge (needs the os-doc-host size container; without it both reach into the right gutter). */
+.os-doc-body > .tableWrapper[data-layout] { width: calc(100% + var(--doc-gutter) - var(--s-2)); }
+.os-doc-body > .tableWrapper[data-numbered="true"][data-layout] { width: calc(100% + 2.4em + var(--doc-gutter) - var(--s-2)); }
+@container os-doc-host (min-width: 1px) {
+  .os-doc-body > .tableWrapper[data-layout="wide"] { --tbl-w: min(calc(100% * 1.3), calc((100cqw + 100%) / 2 - var(--s-6))); width: var(--tbl-w); }
+  .os-doc-body > .tableWrapper[data-layout="full"] { --tbl-w: calc((100cqw + 100%) / 2 - var(--s-6)); width: var(--tbl-w); }
+  .os-doc-body > .tableWrapper[data-numbered="true"][data-layout] { width: calc(var(--tbl-w) + 2.4em); }
+}
+.os-doc--embedded .os-doc-body > .tableWrapper[data-layout] { width: auto; }
+
+/* Live editor only: the column resize bar is a quiet neutral line on the hovered border, and the last column's
+   bar stays inside the table (no stray horizontal scrollbar on hover). */
+.os-doc .os-doc-body .column-resize-handle { right: -1px; width: 3px; background: color-mix(in srgb, var(--ink) 38%, transparent); }
+.os-doc .os-doc-body :is(td, th):last-child > .column-resize-handle { right: 0; }

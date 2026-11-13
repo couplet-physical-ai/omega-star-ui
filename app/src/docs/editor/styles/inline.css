@@ -1,6 +1,7 @@
 /* Omega Star Docs content styles: inline nodes (owner: inline worker). Imported by doc.css (static and live share them); tokens only. */
 
-/* Inline chips: mention, page/entity link, date, status, emoji, math */
+/* Inline chips: mention, page/entity link, date, status, emoji, math. A neutral fill marks the atom; status adds a
+   dot + word in its tone colour (never a coloured fill or border). */
 .os-mention, .os-date, .os-status, .os-pagelink a, .os-entitylink a {
   display: inline;
   padding: 0.05em 0.35em;
@@ -23,10 +24,19 @@
 .os-status[data-tone="warning"] { color: var(--warn); }
 .os-status[data-tone="error"] { color: var(--bad); }
 .os-status[data-tone="discovery"] { color: var(--doc-c-purple); }
-.os-emoji { font-size: 1.1em; line-height: 1; }
+.os-status.is-empty .os-status-text { color: var(--ink-3); }
+.os-emoji { font-size: 1.1em; line-height: 1; border-radius: var(--r-xs); }
+.os-math { border-radius: var(--r-xs); }
 .os-math-src { font-family: var(--mono); font-size: 0.86em; color: var(--ink-2); white-space: pre-wrap; }
+.os-math.is-empty .os-math-src { padding: 0.05em 0.35em; border-radius: var(--r-xs); background: var(--hover); color: var(--ink-3); }
 .os-math-error { font-family: var(--mono); font-size: 0.86em; color: var(--bad); white-space: pre-wrap; }
 .os-katex .katex { font-size: 1.05em; }
 .os-placeholder { color: var(--ink-3); font-size: 0.92em; }
-.is-selected.os-mention, .is-selected.os-date, .is-selected.os-status, .is-selected.os-pagelink a, .is-selected.os-entitylink a, .os-math.is-selected { background: var(--selection); }
 
+/* Live editor: atoms that open something on click, and the node selection (the ring editor.css draws for other atoms). */
+.os-doc-body[contenteditable="true"] :is(.os-date, .os-status, .os-math) { cursor: pointer; }
+.os-doc-body .os-mention { cursor: pointer; }
+.os-doc-body[contenteditable="true"] :is(.os-date, .os-status, .os-mention):hover { background: var(--press); }
+:is(.os-mention, .os-date, .os-status, .os-emoji, .os-math).is-selected, :is(.os-pagelink, .os-entitylink).is-selected a {
+  box-shadow: var(--doc-select-ring);
+}

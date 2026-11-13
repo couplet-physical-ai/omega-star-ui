@@ -3,7 +3,7 @@ export interface Shortcut {
   id: string;
   label: string;
   keys: string[];
-  group: "Text" | "Blocks" | "Lists" | "Insert" | "Links" | "Navigation" | "Editing";
+  group: "Text" | "Blocks" | "Lists" | "Tables" | "Insert" | "Links" | "Navigation" | "Editing";
   /** Confluence users know it under this binding too (shown as a note when it differs). */
   confluence?: string;
 }
@@ -25,6 +25,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "h6", label: "Heading 6", keys: ["Mod-Alt-6"], group: "Blocks" },
   { id: "quote", label: "Quote", keys: ["Mod-Shift-b"], group: "Blocks", confluence: "Ctrl-9" },
   { id: "codeBlock", label: "Code block", keys: ["Mod-Alt-c"], group: "Blocks" },
+  { id: "blockOptions", label: "Options for the block at the caret (table toolbar, code, panel, columns)", keys: ["Mod-Alt-o"], group: "Blocks" },
+  { id: "decisionToggle", label: "Toggle decided", keys: ["Mod-Enter"], group: "Blocks" },
   { id: "alignLeft", label: "Align left", keys: ["Mod-Shift-l"], group: "Blocks" },
   { id: "alignCenter", label: "Align center", keys: ["Mod-Shift-j"], group: "Blocks" },
   { id: "alignRight", label: "Align right", keys: ["Mod-Shift-r"], group: "Blocks" },
@@ -33,19 +35,24 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "tasks", label: "Task list", keys: ["Mod-Shift-9"], group: "Lists" },
   { id: "indent", label: "Indent list item", keys: ["Tab"], group: "Lists" },
   { id: "outdent", label: "Outdent list item", keys: ["Shift-Tab"], group: "Lists" },
+  { id: "tableNext", label: "Next / previous cell (Tab in the last cell adds a row)", keys: ["Tab", "Shift-Tab"], group: "Tables" },
+  { id: "tableRowBelow", label: "Add a row below", keys: ["Mod-Enter"], group: "Tables" },
+  { id: "tableToolbar", label: "Focus the table toolbar", keys: ["Mod-Alt-o"], group: "Tables" },
   { id: "link", label: "Insert or edit link (with a selection)", keys: ["Mod-k"], group: "Links" },
   { id: "slash", label: "Insert anything", keys: ["/"], group: "Insert" },
   { id: "mention", label: "Mention a person", keys: ["@"], group: "Insert" },
-  { id: "pageLink", label: "Link a page", keys: ["["], group: "Insert" },
+  { id: "pageLink", label: "Link a page", keys: ["[["], group: "Insert" },
   { id: "emoji", label: "Emoji", keys: [":"], group: "Insert" },
   { id: "date", label: "Date", keys: ["//"], group: "Insert" },
+  { id: "inlineMath", label: "Inline math ($…$)", keys: ["$"], group: "Insert" },
   { id: "hardBreak", label: "Line break", keys: ["Shift-Enter"], group: "Insert" },
   { id: "find", label: "Find and replace", keys: ["Mod-f"], group: "Editing" },
   { id: "undo", label: "Undo", keys: ["Mod-z"], group: "Editing" },
   { id: "redo", label: "Redo", keys: ["Mod-Shift-z", "Mod-y"], group: "Editing" },
   { id: "shortcuts", label: "Keyboard shortcuts", keys: ["Mod-/"], group: "Navigation" },
   { id: "toolbar", label: "Move focus to the toolbar", keys: ["Alt-F10"], group: "Navigation" },
-  { id: "blockMenu", label: "Open the block menu", keys: ["Mod-Alt-m"], group: "Navigation" },
+  { id: "blockMenu", label: "Open the block menu", keys: ["Alt-Enter"], group: "Navigation" },
+  { id: "comment", label: "Comment on the selection", keys: ["Mod-Alt-m"], group: "Editing", confluence: "Mod-Alt-m" },
 ];
 
 export const shortcut = (id: string): Shortcut | undefined => SHORTCUTS.find((s) => s.id === id);

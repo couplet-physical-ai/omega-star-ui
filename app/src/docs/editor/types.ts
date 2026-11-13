@@ -104,6 +104,17 @@ export interface InlineThread {
   resolved: boolean;
 }
 
+/** Handed to the host when someone asks to comment on a selection (bubble "Comment" or Mod-Alt-M). */
+export interface CommentSelection {
+  /** Relative positions against fragment `default` plus the quoted text: store as `comments.anchor`. */
+  anchor: InlineAnchor & { quote: string };
+  text: string;
+  /** Viewport rect of the selection, for placing the composer. */
+  rect: DOMRect;
+  /** blockIds the selection touches (outermost first). */
+  blockIds: string[];
+}
+
 export interface OutlineItem {
   /** The heading's blockId (deep link `#h-<id>`). */
   id: string;
@@ -163,6 +174,8 @@ export interface DocEditorProps {
   onReady?(api: DocEditorApi): void;
   onSelection?(s: SelectionInfo | null): void;
   onCommentClick?(threadId: string): void;
+  /** Shows "Comment" in the selection menu and binds Mod-Alt-M (also when read-only, for comment-level callers). */
+  onCommentSelection?(sel: CommentSelection): void;
   /** Fires when headings change (debounced). */
   onOutline?(items: OutlineItem[]): void;
   /** Element for the fixed toolbar (in the host's page header, height reserved by the host). Without it, the

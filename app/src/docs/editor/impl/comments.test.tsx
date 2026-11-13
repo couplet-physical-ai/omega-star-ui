@@ -7,7 +7,7 @@ import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
 import { TextSelection } from "@tiptap/pm/state";
 import DocEditorImpl from "./DocEditorImpl";
 import { pmSchema } from "../../schema/pm";
-import type { DocEditorApi, DocServices, InlineThread } from "../types";
+import type { CommentSelection, DocEditorApi, DocServices, InlineThread } from "../types";
 
 const flush = async () => {
   for (let i = 0; i < 5; i += 1) await act(async () => new Promise((r) => setTimeout(r, 0)));
@@ -52,6 +52,38 @@ describe("inline comment anchors", () => {
     r.rerender(<DocEditorImpl {...props} comments={[{ ...threads[0], resolved: true }]} activeThread={null} />);
     await flush();
     expect(mark()).toBeNull();
+    r.unmount();
+  });
+
+  it("Mod-Alt-M on a read-only DOM selection sends anchor, text and blockIds to onCommentSelection", async () => {
+    const ydoc = new Y.Doc();
+    prosemirrorJSONToYXmlFragment(pmSchema(), doc, ydoc.getXmlFragment("default"));
+    const sent: CommentSelection[] = [];
+    const props = {
+      ydoc, awareness: new Awareness(ydoc), pageId: "p", readOnly: true, visible: true, synced: true, user, width: "narrow" as const,
+      services: {} as DocServices, toolbarEl: null, onMounted: () => {}, onCommentSelection: (s: CommentSelection) => void sent.push(s),
+    };
+    const r = render(<DocEditorImpl {...props} />);
+    await flush();
+    const text = r.container.querySelector(".ProseMirror p")!.firstChild!;
+    const range = document.createRange();
+    range.setStart(text, 6);
+    range.setEnd(text, 11);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+    const key = () => new KeyboardEvent("keydown", { key: "µ", code: "KeyM", ctrlKey: true, altKey: true, bubbles: true, cancelable: true });
+    const e = key();
+    window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(sent.length).toBe(1);
+    expect(sent[0].text).toBe("brave");
+    expect(sent[0].anchor.quote).toBe("brave");
+    expect(sent[0].blockIds).toEqual(["p1aaaaaaaa"]);
+    document.getSelection()!.removeAllRanges();
+    const idle = key();
+    window.dispatchEvent(idle);
+    expect(idle.defaultPrevented).toBe(false);
+    expect(sent.length).toBe(1);
     r.unmount();
   });
 });

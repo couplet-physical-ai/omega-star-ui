@@ -1,6 +1,6 @@
 // The live editor (lazy chunk): Tiptap 3 bound to docs-app's Y.Doc and awareness.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { buildExtensions, awarenessUser } from "./extensions";
 import { liveKitParts } from "./nodeViews";
 import { makeApi, outlineOf, selectionInfo } from "./api";
@@ -9,7 +9,7 @@ import { widthClass } from "../dom";
 import type { DocEditorProps, OutlineItem } from "../types";
 import { FEATURES, type FeatureCtx } from "./features";
 import { SuggestOverlay } from "./suggest";
-import { CommentAnchors, setThreads } from "./comments";
+import { CommentAnchors, commentSelection, listenCommentKey, setThreads } from "./comments";
 import "../styles/editor.css";
 import "../styles/ui.css";
 
@@ -72,6 +72,22 @@ function useSelectionEvents(editor: ReturnType<typeof useEditor>, onSelection: I
   }, [editor, onSelection]);
 }
 
+function sendComment(editor: Editor | null, send: DocEditorProps["onCommentSelection"]): boolean {
+  if (!editor || editor.isDestroyed || !send) return false;
+  const sel = commentSelection(editor.view);
+  if (sel) send(sel);
+  return !!sel;
+}
+
+const rootAttrs = (locked: boolean): Record<string, string> => ({
+  class: "os-doc-body",
+  "aria-label": "Page content",
+  "aria-multiline": "true",
+  "aria-readonly": String(locked),
+  role: "textbox",
+  translate: "no",
+});
+
 export default function DocEditorImpl(props: ImplProps) {
   const { ydoc, awareness, field = "default", readOnly, visible, user, services, width, pageId, placeholder } = props;
   const [schemaError, setSchemaError] = useState<Error | null>(null);
@@ -82,6 +98,9 @@ export default function DocEditorImpl(props: ImplProps) {
   const ui = useRef({ openFind: () => {}, openShortcuts: () => {}, openLink: () => false });
   const commentClick = useRef(props.onCommentClick);
   commentClick.current = props.onCommentClick;
+  const commentSel = useRef(props.onCommentSelection);
+  commentSel.current = props.onCommentSelection;
+  const editorRef = useRef<Editor | null>(null);
   const live = useRef({ services, pageId, user });
   live.current = { services, pageId, user };
   const ctx = useMemo<FeatureCtx>(
@@ -96,6 +115,8 @@ export default function DocEditorImpl(props: ImplProps) {
         return live.current.user;
       },
       readOnly: () => lockedRef.current,
+      canComment: () => !!commentSel.current,
+      comment: () => sendComment(editorRef.current, commentSel.current),
       ui: ui.current,
     }),
     [],
@@ -129,20 +150,22 @@ export default function DocEditorImpl(props: ImplProps) {
         setSchemaError(error);
         errorRef.current?.(error);
       },
-      editorProps: {
-        attributes: { class: "os-doc-body", "aria-label": "Page content", "aria-multiline": "true", role: "textbox", translate: "no" },
-      },
+      editorProps: { attributes: rootAttrs(readOnly) },
     },
     [extensions],
   );
 
+  editorRef.current = editor;
+  useEffect(() => (editor ? listenCommentKey(editor.view, () => sendComment(editor, commentSel.current)) : undefined), [editor]);
   const locked = readOnly || !!schemaError;
   useEffect(() => {
-    if (editor && editor.isEditable === locked) editor.setEditable(!locked);
+    if (!editor || editor.isDestroyed) return;
+    if (editor.isEditable === locked) editor.setEditable(!locked);
+    editor.setOptions({ editorProps: { ...editor.options.editorProps, attributes: rootAttrs(locked) } });
   }, [editor, locked]);
 
   useEffect(() => {
-    if (editor && awareness) editor.commands.updateUser?.(awarenessUser(user));
+    if (editor && !editor.isDestroyed && awareness) editor.commands.updateUser?.(awarenessUser(user));
   }, [editor, awareness, user]);
 
   useEffect(() => {

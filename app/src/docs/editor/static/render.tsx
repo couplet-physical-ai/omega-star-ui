@@ -148,7 +148,7 @@ function renderView(n: JNode, ctx: RenderCtx, extra: Record<string, unknown>): R
   const entry = VIEWS[n.type];
   const tag = entry.outer ?? (entry.inline ? "span" : "div");
   const view = createElement(entry.View, { attrs: n.attrs ?? {}, selected: false, text: entry.text ? textOf(n) : undefined, ...extra }, children(n, ctx));
-  return createElement(tag, { key: ctx.key++, className: `react-renderer node-${n.type}` }, view);
+  return createElement(tag, { key: ctx.key++, className: `react-renderer node-${n.type} os-node` }, view);
 }
 
 function renderTable(n: JNode, ctx: RenderCtx): ReactNode {
