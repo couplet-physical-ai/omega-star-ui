@@ -3,7 +3,7 @@ export interface Shortcut {
   id: string;
   label: string;
   keys: string[];
-  group: "Text" | "Blocks" | "Lists" | "Insert" | "Links" | "Navigation" | "Editing";
+  group: "Text" | "Blocks" | "Lists" | "Tables" | "Insert" | "Links" | "Navigation" | "Editing";
   /** Confluence users know it under this binding too (shown as a note when it differs). */
   confluence?: string;
 }
@@ -33,6 +33,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "tasks", label: "Task list", keys: ["Mod-Shift-9"], group: "Lists" },
   { id: "indent", label: "Indent list item", keys: ["Tab"], group: "Lists" },
   { id: "outdent", label: "Outdent list item", keys: ["Shift-Tab"], group: "Lists" },
+  { id: "tableNext", label: "Next / previous cell (Tab in the last cell adds a row)", keys: ["Tab", "Shift-Tab"], group: "Tables" },
+  { id: "tableRowBelow", label: "Add a row below", keys: ["Mod-Enter"], group: "Tables" },
+  { id: "tableToolbar", label: "Focus the table toolbar", keys: ["Mod-Alt-t"], group: "Tables" },
   { id: "link", label: "Insert or edit link (with a selection)", keys: ["Mod-k"], group: "Links" },
   { id: "slash", label: "Insert anything", keys: ["/"], group: "Insert" },
   { id: "mention", label: "Mention a person", keys: ["@"], group: "Insert" },

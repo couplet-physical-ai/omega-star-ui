@@ -57,7 +57,8 @@
 .os-doc--wide { --doc-measure: 1080px; }
 .os-doc--full { --doc-measure: 100%; max-width: none; }
 .os-doc--embedded { --doc-gutter: 0px; padding: 0; }
-.os-doc-host { position: relative; }
+/* A size container: wide/full tables and media measure the host's width (cqw) to grow right of the column. */
+.os-doc-host { position: relative; container: os-doc-host / inline-size; }
 /* The reserved toolbar row above the content when the host gives no slot of its own (painted before the editor). */
 .os-toolbar-slot { position: sticky; top: 0; z-index: 5; min-height: var(--toolbar-h); background: var(--panel); }
 .os-doc-pending { position: absolute; inset: 0 0 auto 0; visibility: hidden; pointer-events: none; }
