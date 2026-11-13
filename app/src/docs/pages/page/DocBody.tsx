@@ -97,6 +97,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
   useOpenTimings(page.id, readOnly);
   const ready = useRef<BodyProps["onReady"]>(undefined);
   ready.current = (api) => {
+    mark(`docs:live:${page.id}`);
     if (!readOnly && !readOnlyNotice) mark(`docs:editable:${page.id}`);
     onReady?.(api);
   };
@@ -111,7 +112,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
         base={{ width: page.width, services, pageId: page.id }}
         comments={comments}
         activeThread={activeThread}
-        onReady={onReady}
+        onReady={(api) => ready.current?.(api)}
         onOutline={onOutline}
       />
     );
@@ -150,7 +151,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
   return <StaticFirstPaint doc={initial} width={page.width} />;
 }
 
-/** User Timing marks for page-open measurements (read in QA): content painted, then editable. */
+/** User Timing marks for page-open QA: docs:static (first content), docs:live (follows the room), docs:editable. */
 function mark(name: string) {
   if (typeof performance !== "undefined" && !performance.getEntriesByName(name).length) performance.mark(name);
 }
