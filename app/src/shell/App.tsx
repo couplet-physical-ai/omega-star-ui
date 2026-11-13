@@ -282,7 +282,7 @@ export function App() {
     };
     const onBubble = (e: KeyboardEvent) => inDocsEditor(e.target) && onKey(e);
     // A mouse's back and forward buttons step through Docs like a browser.
-    const onMouse = (e: MouseEvent) => {
+    const onMouse = (e: globalThis.MouseEvent) => {
       const { session, sp, call } = keyState.current;
       const front = sp?.activeTab ? session?.tabsById[sp.activeTab]?.page.kind : undefined;
       if ((e.button !== 3 && e.button !== 4) || !session || !sp || !isDocsKind(front)) return;
