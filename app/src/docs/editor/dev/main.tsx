@@ -8,9 +8,11 @@ import { pmSchema } from "../../schema/pm";
 import every from "../../schema/fixtures/every-node.json";
 import { DevProvider } from "./provider";
 import { bigDoc } from "./bigDoc";
+import { installLatencyProbe } from "./latency";
 import "../../../styles/app.css";
 import "./harness.css";
 
+installLatencyProbe();
 const q = new URLSearchParams(location.search);
 const SERVER = q.get("server") || "127.0.0.1:5379";
 const ROOM = q.get("room") || "harness";
