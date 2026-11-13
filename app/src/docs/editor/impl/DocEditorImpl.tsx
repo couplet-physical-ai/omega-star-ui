@@ -165,7 +165,7 @@ export default function DocEditorImpl(props: ImplProps) {
   }, [editor, locked]);
 
   useEffect(() => {
-    if (editor && awareness) editor.commands.updateUser?.(awarenessUser(user));
+    if (editor && !editor.isDestroyed && awareness) editor.commands.updateUser?.(awarenessUser(user));
   }, [editor, awareness, user]);
 
   useEffect(() => {

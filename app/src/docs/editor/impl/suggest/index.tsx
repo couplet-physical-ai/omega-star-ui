@@ -1,9 +1,9 @@
 // Shared suggestion machinery for every trigger character (/ slash, @ mention, [[ page link, : emoji, ...):
 // Tiptap's Suggestion plugin drives a tiny store; one overlay renders whichever menu is open.
 import { Extension, type Editor, type Range } from "@tiptap/core";
-import { PluginKey } from "@tiptap/pm/state";
+import { PluginKey, type EditorState } from "@tiptap/pm/state";
 import Suggestion, { exitSuggestion, type SuggestionOptions } from "@tiptap/suggestion";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { MenuList, step, type MenuEntry } from "../../ui/MenuList";
 import { Popover } from "../../ui/Popover";
 
@@ -23,7 +23,12 @@ export interface SuggestState {
   pick: (item: SuggestItem) => void;
   empty?: ReactNode;
   footer?: ReactNode;
+  className?: string;
+  /** The editor's root: it carries the combobox ARIA while a menu is open. */
+  dom: HTMLElement;
 }
+
+const LIST_ID = "os-suggest-list";
 
 let state: SuggestState | null = null;
 const subs = new Set<() => void>();
@@ -57,8 +62,10 @@ export interface SuggestConfig {
   items(query: string, editor: Editor): SuggestItem[] | Promise<SuggestItem[]>;
   empty?: (query: string) => ReactNode;
   footer?: (query: string) => ReactNode;
-  /** Return false to keep the menu closed here (inside code, in read-only mode, ...). */
-  allow?(editor: Editor, range: Range): boolean;
+  /** Return false to keep the menu closed here. `state` is the new state (editor.state is the one before). */
+  allow?(editor: Editor, range: Range, state: EditorState): boolean;
+  /** Extra class on the popover (fixed sizes per menu). */
+  className?: string;
   /** Debounce for async sources (ms). */
   debounce?: number;
 }
@@ -80,14 +87,15 @@ export function suggestExtension(cfg: SuggestConfig) {
         allowedPrefixes: cfg.allowedPrefixes === undefined ? [" ", "(", "\u00a0"] : cfg.allowedPrefixes,
         minQueryLength: cfg.minQueryLength,
         debounce: cfg.debounce,
-        allow: ({ editor: ed, range }) => ed.isEditable && !ed.isActive("codeBlock") && (cfg.allow?.(ed, range) ?? true),
+        allow: ({ editor: ed, state: st, range }) => ed.isEditable && !st.selection.$from.parent.type.spec.code && (cfg.allow?.(ed, range, st) ?? true),
         items: ({ query, editor: ed }) => cfg.items(query, ed),
         command: ({ editor: ed, range, props }) => props.run(ed, range),
         render: () => {
           let pick: ((item: SuggestItem) => void) | null = null;
           const show = (p: { query: string; items: SuggestItem[]; clientRect?: (() => DOMRect | null) | null; command: (i: SuggestItem) => void }, loading: boolean) => {
             pick = p.command;
-            const keep = current && current.query === p.query ? Math.min(current.active, Math.max(0, p.items.length - 1)) : 0;
+            const was = state?.name === cfg.name ? state.active : (current?.active ?? 0);
+            const keep = current && current.query === p.query ? Math.min(was, Math.max(0, p.items.length - 1)) : 0;
             current = {
               name: cfg.name,
               label: cfg.label,
@@ -99,6 +107,8 @@ export function suggestExtension(cfg: SuggestConfig) {
               pick: (item) => pick?.(item),
               empty: cfg.empty?.(p.query),
               footer: cfg.footer?.(p.query),
+              className: cfg.className,
+              dom: editor.view.dom,
             };
             set(current);
           };
@@ -113,6 +123,7 @@ export function suggestExtension(cfg: SuggestConfig) {
               const s = state;
               if (!s || s.name !== cfg.name) return false;
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                if (!s.items.length) return false;
                 suggestStore.setActive(step(s.items, s.active, event.key === "ArrowDown" ? 1 : -1));
                 return true;
               }
@@ -137,15 +148,37 @@ export function suggestExtension(cfg: SuggestConfig) {
   });
 }
 
+const ARIA = ["aria-expanded", "aria-controls", "aria-activedescendant", "aria-autocomplete"];
+
+/** Combobox ARIA on the editor root while a menu is open, so screen readers follow the active option. */
+function useComboboxAria(s: SuggestState | null, open: boolean): void {
+  const dom = s?.dom ?? null;
+  const active = s && s.items[s.active] ? `${LIST_ID}-${s.active}` : null;
+  useEffect(() => {
+    if (!dom || !open) return;
+    dom.setAttribute("aria-expanded", "true");
+    dom.setAttribute("aria-controls", LIST_ID);
+    dom.setAttribute("aria-autocomplete", "list");
+    return () => ARIA.forEach((a) => dom.removeAttribute(a));
+  }, [dom, open]);
+  useEffect(() => {
+    if (!dom || !open) return;
+    if (active) dom.setAttribute("aria-activedescendant", active);
+    else dom.removeAttribute("aria-activedescendant");
+  }, [dom, open, active]);
+}
+
 /** Renders the open suggestion menu, if any. Mounted once by the editor. */
 export function SuggestOverlay() {
   const s = useSyncExternalStore(suggestStore.subscribe, suggestStore.get);
   const open = !!s && (s.items.length > 0 || !!s.empty || s.loading);
+  useComboboxAria(s, open);
   return (
-    <Popover open={open} anchor={s?.rect ?? null} placement="bottom-start" className="os-suggest" fitHeight>
+    <Popover open={open} anchor={s?.rect ?? null} placement="bottom-start" className={`os-suggest${s?.className ? ` ${s.className}` : ""}`} fitHeight>
       {s ? (
         <>
           <MenuList
+            id={LIST_ID}
             items={s.items}
             active={s.active}
             label={s.label}
