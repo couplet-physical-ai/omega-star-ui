@@ -125,6 +125,17 @@ describe("Docs links", () => {
     expect(parseWebPath(`/app/docs/ENG/${ID}`, "", "/app/", "#h-intro01")).toEqual(page("ENG", "h-intro01"));
     expect(webLink({ kind: "page", page: { kind: "docs.space", params: { ds: "~ada" } } }, SERVER)).toBe(`${SERVER}/app/docs/~ada`);
   });
+
+  it("carries a comment thread (?t=) through every form of a page link", () => {
+    const T = "0190a000-0000-7000-8000-0000000000ff";
+    const withThread = { kind: "page", page: { kind: "docs.page", params: { ds: "ENG", pg: ID, a: "b-x1abcd", t: T } } };
+    expect(webLink(withThread as never, SERVER)).toBe(`${SERVER}/app/docs/ENG/${ID}?t=${T}#b-x1abcd`);
+    expect(appLink(withThread as never)).toBe(`omegastar://docs/ENG/${ID}?t=${T}#b-x1abcd`);
+    expect(parseDeepLink(`omegastar://docs/ENG/${ID}?t=${T}#b-x1abcd`)).toEqual(withThread);
+    expect(parseWebPath(`/app/docs/ENG/${ID}`, `?t=${T}`, "/app/", "#b-x1abcd")).toEqual(withThread);
+    expect(parseWebPath(`/d/${ID}`, `?t=${T}`)).toEqual({ kind: "page", page: { kind: "docs.page", params: { ds: "_", pg: ID, t: T } } });
+    expect(parseWebPath(`/app/docs/ENG/${ID}`, "?t=nope", "/app/")).toEqual(page("ENG"));
+  });
 });
 
 describe("Docs Back and Forward", () => {

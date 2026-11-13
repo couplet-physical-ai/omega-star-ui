@@ -28,7 +28,7 @@ const enc = encodeURIComponent;
 /** The web app's address for a Docs view (relative to the app base), used for hrefs so ⌘/middle-click opens a tab. */
 export function docsPath(ref: PageRef): string {
   const ps = ref.params ?? {};
-  if (ref.kind === "docs.page" && ps.pg) return `docs/${enc(ps.ds || "_")}/${enc(ps.pg)}${ps.a ? `#${ps.a}` : ""}`;
+  if (ref.kind === "docs.page" && ps.pg) return `docs/${enc(ps.ds || "_")}/${enc(ps.pg)}${ps.t ? `?t=${enc(ps.t)}` : ""}${ps.a ? `#${ps.a}` : ""}`;
   if (ref.kind === "docs.space" && ps.ds) return `docs/${enc(ps.ds)}`;
   if (ref.kind === "docs.home") return "docs";
   const q = new URLSearchParams(Object.entries(ps)).toString();

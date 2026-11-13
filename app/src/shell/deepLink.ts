@@ -57,7 +57,7 @@ const PAGE = new RegExp(`^omegastar:\\/\\/page\\/${KIND}\\/?${QUERY}`);
 // Docs: a space key (team ENG, personal ~ada, `_` unknown), a page id, an anchor in the page.
 const DOC_KEY = "([A-Z][A-Z0-9]{1,15}|~[a-z0-9._+-]{1,64}|_)";
 const DOC_ANCHOR = /^[hb]-[A-Za-z0-9_-]{6,64}$/;
-const DOCS = new RegExp(`^omegastar:\\/\\/docs(?:\\/${DOC_KEY}(?:\\/(${UUID}))?)?\\/?(?:\\?[^#]*)?(?:#(.*))?$`, "i");
+const DOCS = new RegExp(`^omegastar:\\/\\/docs(?:\\/${DOC_KEY}(?:\\/(${UUID}))?)?\\/?(?:\\?([^#]*))?(?:#(.*))?$`, "i");
 const TYPES = new Set<string>(ENTITY_TYPES);
 
 // ---------- params: what a link may carry ----------
@@ -157,14 +157,15 @@ export function pageToLink(page: PageRef, space?: string | null): DeepLink | nul
   return pageLink(page.kind, new URLSearchParams(Object.entries(page.params ?? {}).filter(([, v]) => typeof v === "string")), space ?? null);
 }
 
-/** Docs' views by address: home, a space, a page (with its anchor). `_` names a page whose space isn't known. */
-function docsLink(key: string | undefined, page: string | undefined, hash: string | undefined): DeepLink | null {
+/** Docs' views by address: home, a space, a page (anchor; `?t=` a comment thread). `_` = space not known. */
+function docsLink(key: string | undefined, page: string | undefined, hash: string | undefined, thread?: string | null): DeepLink | null {
   if (key === "_" && !page) return null;
   if (!key) return { kind: "page", page: { kind: "docs.home" } };
   const ds = key.startsWith("~") ? key.toLowerCase() : key.toUpperCase();
   if (!page) return { kind: "page", page: { kind: "docs.space", params: { ds } } };
   const a = hash && DOC_ANCHOR.test(hash) ? hash : undefined;
-  return { kind: "page", page: { kind: "docs.page", params: { ds, pg: page.toLowerCase(), ...(a ? { a } : {}) } } };
+  const t = thread && IS_UUID.test(thread) ? thread.toLowerCase() : undefined;
+  return { kind: "page", page: { kind: "docs.page", params: { ds, pg: page.toLowerCase(), ...(a ? { a } : {}), ...(t ? { t } : {}) } } };
 }
 
 function decodeKey(raw: string | undefined): string | undefined {
@@ -177,7 +178,7 @@ function decodeKey(raw: string | undefined): string | undefined {
 
 function parseApp(s: string): DeepLink | null {
   const d = DOCS.exec(s.replace(/%7E/gi, "~"));
-  if (d) return docsLink(d[1], d[2], d[3]);
+  if (d) return docsLink(d[1], d[2], d[4], new URLSearchParams(d[3] ?? "").get("t"));
   const e = LINK.exec(s);
   if (e) return entityLink(e[1], e[2], new URLSearchParams(e[3] ?? ""));
   const join = JOIN.exec(s);
@@ -205,9 +206,9 @@ export function parseWebPath(path: string, search: string, base = "/app/", hash 
   const inApp = path.startsWith(root) || path === root.slice(0, -1);
   const rel = path.startsWith(root) ? path.slice(root.length - 1) : inApp ? "/" : path;
   const short = WEB_SHORT.exec(rel);
-  if (short) return docsLink("_", short[1], hash.replace(/^#/, ""));
+  if (short) return docsLink("_", short[1], hash.replace(/^#/, ""), q.get("t"));
   const docs = inApp ? WEB_DOCS.exec(rel.replace(/%7E/gi, "~")) : null;
-  if (docs) return docsLink(decodeKey(docs[1]), docs[2], hash.replace(/^#/, ""));
+  if (docs) return docsLink(decodeKey(docs[1]), docs[2], hash.replace(/^#/, ""), q.get("t"));
   const e = WEB_E.exec(rel);
   if (e) return entityLink(e[1], e[2], q);
   const join = WEB_JOIN.exec(rel);
@@ -284,18 +285,19 @@ const pageQuery = (l: { page: PageRef; space?: string }) => spaced(l.space, l.pa
 /** Docs' home, a space and a page as their own addresses say them: only ds, pg and a; never a space (Docs is global). */
 function docsCanonical(page: PageRef): PageRef | null {
   if (!docsLinkPath(page)) return null;
-  const { ds, pg, a } = page.params ?? {};
+  const { ds, pg, a, t } = page.params ?? {};
   if (page.kind === "docs.home") return { kind: page.kind };
   if (page.kind === "docs.space") return { kind: page.kind, params: { ds } };
   const key = ds && /^([A-Z][A-Z0-9]{1,15}|~[a-z0-9._+-]{1,64})$/.test(ds) ? ds : "_";
-  return { kind: page.kind, params: { ds: key, pg: pg.toLowerCase(), ...(a && DOC_ANCHOR.test(a) ? { a } : {}) } };
+  return { kind: page.kind, params: { ds: key, pg: pg.toLowerCase(), ...(a && DOC_ANCHOR.test(a) ? { a } : {}), ...(t && IS_UUID.test(t) ? { t } : {}) } };
 }
 
 /** A Docs view's own path ("docs/ENG/{id}#h-…", "docs/ENG", "docs"), or null for the views that use /p/. */
 export function docsLinkPath(page: PageRef): string | null {
-  const { ds, pg, a } = page.params ?? {};
+  const { ds, pg, a, t } = page.params ?? {};
   const key = ds ? encodeURIComponent(ds).replace(/%7E/gi, "~") : "";
-  if (page.kind === "docs.page" && pg) return `docs/${key || "_"}/${pg}${a && DOC_ANCHOR.test(a) ? `#${a}` : ""}`;
+  const thread = t && IS_UUID.test(t) ? `?t=${t}` : "";
+  if (page.kind === "docs.page" && pg) return `docs/${key || "_"}/${pg}${thread}${a && DOC_ANCHOR.test(a) ? `#${a}` : ""}`;
   if (page.kind === "docs.space" && key) return `docs/${key}`;
   if (page.kind === "docs.home") return "docs";
   return null;
