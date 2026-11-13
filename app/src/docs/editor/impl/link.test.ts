@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { buildExtensions } from "./extensions";
+import cases from "../../schema/url-cases.json";
 
 // jsdom has no ClipboardEvent; ProseMirror's pasteText builds one.
 (globalThis as { ClipboardEvent?: unknown }).ClipboardEvent ??= class extends Event {
@@ -57,23 +58,11 @@ describe("link mark (own autolink, Tuesday's explicit-scheme rule)", () => {
   });
 });
 
-// docs-qa's attack list: only schema/url.ts's rule decides, for typed, pasted, autolinked and programmatic links.
-const HOSTILE = [
-  "javascript:alert(1)",
-  "JaVaScRiPt:alert(1)",
-  "java\tscript:alert(1)",
-  "java\nscript:alert(1)",
-  " javascript:alert(1)",
-  "\u0001javascript:alert(1)",
-  "javascript&colon;alert(1)",
-  "&#106;avascript:alert(1)",
-  "data:text/html,<script>alert(1)</script>",
-  "vbscript:msgbox(1)",
-  "//evil.example/x",
-  "\\\\evil.example\\x",
-  "https://ok.example/\u0000x",
-  "file:///etc/passwd",
-];
+// docs-qa's attack list lives in schema/url-cases.json (docmodel runs it too): every refused link case is tried
+// typed, pasted, autolinked and set programmatically.
+const LINK_CASES = (cases as { value: string; relative: boolean; schemes: string[]; allowed: boolean }[]).filter((c) => c.relative && c.schemes.includes("mailto"));
+const HOSTILE = LINK_CASES.filter((c) => !c.allowed).map((c) => c.value);
+const FORBIDDEN = /[\u0000-\u0020\u007f-\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/;
 
 describe("only schema/url.ts decides what is a link", () => {
   it("refuses every hostile href set programmatically (setMark), and keeps the text", () => {
@@ -91,22 +80,24 @@ describe("only schema/url.ts decides what is a link", () => {
       const e = make();
       e.commands.setContent(`<p><a href="${href.replace(/"/g, "&quot;")}">x</a></p>`);
       e.commands.insertContent({ type: "text", text: "y", marks: [{ type: "link", attrs: { href } }] });
-      // The HTML parser turns NUL into U+FFFD: "https://ok.example/\ufffdx" is then an ordinary https URL.
-      expect(links(e).filter((l) => !l.startsWith("x→https://ok.example/\ufffdx")), href).toEqual([]);
+      // The HTML parser turns NUL into U+FFFD: "https://a.example/\ufffdx" is then an ordinary https URL.
+      expect(links(e).filter((l) => !(href.includes("\u0000") && l.includes("\ufffd"))), href).toEqual([]);
     }
   });
-  it("never autolinks them when typed", () => {
-    const e = make();
-    type(e, `${HOSTILE.filter((h) => !/[\s\0]/.test(h)).join(" ")} `);
-    expect(links(e)).toEqual([]);
+  it("never autolinks them when typed (a value with a space would be two words, so those are left out)", () => {
+    for (const href of HOSTILE.filter((h) => !FORBIDDEN.test(h))) {
+      const e = make();
+      e.view.dispatch(e.state.tr.insertText(`${href} `));
+      expect(links(e), href).toEqual([]);
+    }
   });
   it("keeps an IDN look-alike exactly as typed: the href is the visible text", () => {
     const e = make();
     type(e, "https://ехоwatt.com/login ");
     expect(links(e)).toEqual(["https://ехоwatt.com/login→https://ехоwatt.com/login"]);
   });
-  it("allows exactly the schema's schemes", () => {
-    for (const href of ["https://a.example/", "http://a.example/", "mailto:a@b.example", "tel:+15551234", "omegastar://docs/ENG/p"]) {
+  it("keeps every allowed case as set", () => {
+    for (const { value: href } of LINK_CASES.filter((c) => c.allowed)) {
       const e = make();
       type(e, "x");
       e.view.dispatch(e.state.tr.addMark(1, 2, e.schema.marks.link.create({ href })));
