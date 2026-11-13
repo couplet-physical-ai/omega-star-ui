@@ -1,4 +1,4 @@
-import { Component, Suspense, memo, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { Component, Suspense, lazy, memo, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Bot, Check, ChevronLeft, ChevronRight, Copy, Link2, RotateCcw, X } from "lucide-react";
 import { currentCatalog, type PageRef, type Session, type Space, type Tab } from "../omega";
 import { landingKind, navHome } from "../omega/ops";
@@ -20,7 +20,6 @@ import { COPY_LINK_KEYS } from "./share/keys";
 import { isGlobalKind, navLabel, navTabs, openNav, originKind, spaceNavItems } from "./nav";
 import type { Actions } from "./actions";
 import { isDocsKind } from "./docsMode";
-import { noteDocsView, takeDocsStep, useDocsHistory, useDocsTrail, type DocsCrumb } from "./docsTrail";
 import "./stage.css";
 
 /** Pages stay mounted for this many recently used tabs, like Copper keeping pages loaded. */
@@ -221,48 +220,8 @@ function RecordCrumb({ tab, space }: { tab: Tab; space: string }) {
   );
 }
 
-/** Docs' views say where they are themselves: Docs › space › parent pages › page (./docsTrail.ts). */
-function DocsCrumbs({ session, space, tab, actions }: { session: Session; space: Space; tab: Tab; actions: Actions }) {
-  const crumbs = useDocsTrail(tab.id);
-  const nav = useDocsHistory(space.id);
-  useEffect(() => noteDocsView(space.id, tab.page), [space.id, tab.page]);
-  const step = (dir: -1 | 1) => {
-    const ref = takeDocsStep(space.id, dir);
-    if (ref) void openNav(session, actions.call, ref.kind, space.id, ref.params ?? {});
-  };
-  const trail: DocsCrumb[] = [{ label: "Docs", to: tab.page.kind === "docs.home" ? undefined : { kind: "docs.home" } }, ...(crumbs ?? [])];
-  const last = trail.length - 1;
-  return (
-    <nav className="crumbs" aria-label="You are here">
-      {(nav.back || nav.forward) && (
-        <span className="docs-steps">
-          <button className="side-icon-btn" aria-label="Back" title={`Back (${shortcut("mod+[")})`} disabled={!nav.back} onClick={() => step(-1)}>
-            <ChevronLeft size={15} />
-          </button>
-          <button className="side-icon-btn" aria-label="Forward" title={`Forward (${shortcut("mod+]")})`} disabled={!nav.forward} onClick={() => step(1)}>
-            <ChevronRight size={15} />
-          </button>
-        </span>
-      )}
-      {trail.map((c, i) => (
-        <span key={`${i}:${c.label}`} className="crumb-step">
-          {i > 0 && <ChevronRight size={12} className="crumb-sep" aria-hidden />}
-          {c.to && i < last ? (
-            <button className="crumb" onClick={() => void openNav(session, actions.call, c.to!.kind, space.id, c.to!.params ?? {})}>
-              {c.icon && c.icon !== "lock" && <span className="crumb-icon" aria-hidden>{c.icon}</span>}
-              {c.label || "Untitled"}
-            </button>
-          ) : (
-            <span className="crumb here" aria-current={i === last ? "page" : undefined}>
-              {c.icon && c.icon !== "lock" && <span className="crumb-icon" aria-hidden>{c.icon}</span>}
-              {c.label || "Untitled"}
-            </span>
-          )}
-        </span>
-      ))}
-    </nav>
-  );
-}
+// Docs' own crumbs and Back/Forward (./DocsCrumbs.tsx) load with Docs, not with the Apps first paint.
+const DocsCrumbs = lazy(() => import("./DocsCrumbs"));
 
 /**
  * The slim bar over every page: where you are (`Space › Page`, a record adds `‹ Back` and the page
@@ -284,7 +243,9 @@ export function StageBar({
   if (tab && isDocsKind(tab.page.kind))
     return (
       <div className="stage-bar">
-        <DocsCrumbs session={session} space={space} tab={tab} actions={actions} />
+        <Suspense fallback={<nav className="crumbs" aria-label="You are here" />}>
+          <DocsCrumbs session={session} space={space} tab={tab} actions={actions} />
+        </Suspense>
         <StageTools link={link} space={space} agent={agent} />
       </div>
     );

@@ -22,7 +22,6 @@ import { OnChrome } from "./Favicon";
 import { UndoToast } from "./UndoToast";
 import type { Actions, PaletteMode } from "./actions";
 import { isDocsKind } from "./docsMode";
-import { takeDocsStep } from "./docsTrail";
 import { useExtensions, type ShellContext } from "./extensions";
 import { SidePanel } from "./SidePanel";
 import { setAppearance, useAppearance } from "./appearance";
@@ -74,9 +73,12 @@ setDocsOwner(() => currentMe()?.person.id ?? null);
 const docsStepKey = (e: KeyboardEvent, mod: boolean) =>
   (mod && !e.shiftKey && !e.altKey && (e.key === "[" || e.key === "]")) || (!isMac && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight"));
 
+// Docs' history lives with Docs (./docsTrail.ts, loaded by any Docs view): nothing here until Docs is in front.
 function stepDocs(session: Session, space: string, call: Actions["call"], dir: -1 | 1) {
-  const ref = takeDocsStep(space, dir);
-  if (ref) void openNav(session, call, ref.kind, space, ref.params ?? {});
+  void import("./docsTrail").then(({ takeDocsStep }) => {
+    const ref = takeDocsStep(space, dir);
+    if (ref) void openNav(session, call, ref.kind, space, ref.params ?? {});
+  });
 }
 
 /** A key typed in a Docs page's editor (text the editor owns), where app shortcuts wait for the editor. */
