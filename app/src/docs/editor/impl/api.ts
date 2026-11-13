@@ -3,7 +3,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { commentSelection } from "./comments";
-import { loadMarkdown, markdownReady } from "./paste/lazy";
+import { kitReady, loadKit } from "./paste/lazy";
 import type { DocEditorApi, InsertOptions, OutlineItem, SelectionInfo } from "../types";
 
 export function outlineOf(doc: PMNode): OutlineItem[] {
@@ -90,9 +90,9 @@ function insertValue(editor: Editor, value: string | object, at: InsertOptions["
 function insertContent(editor: Editor, content: string | object, opts: InsertOptions = {}): boolean {
   const format = opts.format ?? "markdown";
   if (typeof content === "string" && format === "markdown") {
-    const md = markdownReady();
+    const md = kitReady();
     if (md) return insertValue(editor, md.markdownToSafeHtml(content), opts.at);
-    void loadMarkdown().then((m) => !editor.isDestroyed && insertValue(editor, m.markdownToSafeHtml(content), opts.at));
+    void loadKit().then((m) => !editor.isDestroyed && insertValue(editor, m.markdownToSafeHtml(content), opts.at));
     return true;
   }
   try {

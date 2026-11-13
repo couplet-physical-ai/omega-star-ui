@@ -1,13 +1,12 @@
 // Block views with content or derived output: panel, expand, decision, code, math, diagram, toc, child pages, include.
 // Editing chrome never adds DOM here (static and live must match): views emit `richAsk` and the rich overlay answers.
 import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, Lock, NotebookPen, WrapText, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, NotebookPen, WrapText, XCircle } from "lucide-react";
 import { useKit, type ViewProps } from "./kit";
 import { rememberHeight, reservedHeight, sourceKey } from "./reserve";
 import { useLookup } from "./cache";
-import { DocStatic } from "../DocStatic";
 import type { NodeAttrsMap, PanelKind } from "../../schema/types";
-import type { ChildPage, DocServices } from "../types";
+import type { ChildPage } from "../types";
 
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]> & { children?: ReactNode };
 const cls = (...xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join(" ");
@@ -371,13 +370,13 @@ export function ChildPagesView({ attrs }: P<"childPages">) {
 
 /* ---------- Include (live excerpt of another page, read-only, through DocStatic) ---------- */
 
-type JDoc = { type: string; attrs?: Record<string, unknown>; content?: JDoc[] };
 type RenderDoc = (doc: unknown, blockId: string | null) => ReactNode;
 type PageResult = { title: string; doc: unknown } | { noAccess: true } | null;
 
 /** Includes nest at most this deep (page → included → included). */
 export const MAX_INCLUDE_DEPTH = 2;
-const IncludeChain = createContext<readonly string[] | null>(null);
+/** Pages on the include chain above this view (a cycle or depth guard reads it). */
+export const IncludeChain = createContext<readonly string[] | null>(null);
 
 /** Why an include cannot render here (null = fine): no page, a page already on the chain, or too deep. */
 export function includeGuard(chain: readonly string[], target: string | null): "missing" | "cycle" | "deep" | null {
@@ -386,66 +385,14 @@ export function includeGuard(chain: readonly string[], target: string | null): "
   return chain.length > MAX_INCLUDE_DEPTH ? "deep" : null;
 }
 
-function findBlock(n: JDoc, id: string): JDoc | null {
-  for (const c of n.content ?? []) {
-    if (c.attrs?.blockId === id) return c;
-    const hit = findBlock(c, id);
-    if (hit) return hit;
-  }
-  return null;
-}
-
-/** The doc to show: the whole page, or one block of it (null when that block is gone). */
-export function excerpt(doc: unknown, blockId: string | null): JDoc | null {
-  const d = doc as JDoc | null;
-  if (!d || d.type !== "doc") return null;
-  if (!blockId) return d;
-  const hit = findBlock(d, blockId);
-  return hit ? { type: "doc", content: [hit] } : null;
-}
-
 const GUARD_TEXT = {
   missing: "No page chosen yet",
   cycle: "This page is already shown above, so it is not included again",
   deep: `Includes nest at most ${MAX_INCLUDE_DEPTH} levels deep`,
 };
 
-function IncludeNotice({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
-  return (
-    <div className="os-include-notice">
-      {icon}
-      <span>{children}</span>
-    </div>
-  );
-}
-
-function IncludeDoc({ doc, chain, target, renderDoc, services }: { doc: JDoc; chain: readonly string[]; target: string; renderDoc?: RenderDoc; services: Partial<DocServices> }) {
-  return (
-    <IncludeChain.Provider value={[...chain, target]}>
-      {renderDoc ? renderDoc(doc, null) : <DocStatic doc={doc} width="full" services={services} className="os-doc--embedded" />}
-    </IncludeChain.Provider>
-  );
-}
-
-function IncludeBody({ page, pageId, blockId, chain, renderDoc }: { page: PageResult; pageId: string; blockId: string | null; chain: readonly string[]; renderDoc?: RenderDoc }) {
-  const { services } = useKit();
-  if (!page) return <IncludeNotice>This page was deleted or moved out of reach</IncludeNotice>;
-  if ("noAccess" in page) {
-    return (
-      <IncludeNotice icon={<Lock size={13} aria-hidden="true" />}>
-        You do not have access to this page.{" "}
-        {services.requestAccess ? (
-          <button type="button" className="os-include-link" onClick={() => services.requestAccess?.(pageId)}>
-            Request access
-          </button>
-        ) : null}
-      </IncludeNotice>
-    );
-  }
-  const doc = excerpt(page.doc, blockId);
-  if (!doc) return <IncludeNotice>The included block is no longer on that page</IncludeNotice>;
-  return <IncludeDoc doc={doc} chain={chain} target={pageId} renderDoc={renderDoc} services={services} />;
-}
+/** The fetched body (notices, excerpt, nested DocStatic) loads with the page it shows: never first paint. */
+const IncludeBody = lazy(() => import("./include"));
 
 function usePage(pageId: string | null, on: boolean) {
   const { services } = useKit();
@@ -485,7 +432,13 @@ export function IncludeView({ attrs, getPos, renderDoc }: P<"include"> & { rende
         {attrs.targetBlockId ? <span className="os-include-part">one block</span> : null}
       </div>
       <div className="os-include-body" ref={reserve.ref} style={reserve.style} contentEditable={false} suppressContentEditableWarning>
-        {guard ? <IncludeNotice>{GUARD_TEXT[guard]}</IncludeNotice> : page === undefined ? null : <IncludeBody page={page} pageId={attrs.pageId!} blockId={attrs.targetBlockId} chain={chain} renderDoc={renderDoc} />}
+        {guard ? (
+          <div className="os-include-notice"><span>{GUARD_TEXT[guard]}</span></div>
+        ) : page === undefined ? null : (
+          <Suspense fallback={null}>
+            <IncludeBody page={page} pageId={attrs.pageId!} blockId={attrs.targetBlockId} chain={chain} renderDoc={renderDoc} />
+          </Suspense>
+        )}
       </div>
     </Wrapper>
   );

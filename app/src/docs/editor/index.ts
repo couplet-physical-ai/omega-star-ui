@@ -1,9 +1,12 @@
 // Public API of the Omega Star Docs editor. Import only from docs page chunks: Tiptap loads lazily on mount.
 export { DocEditor, preloadDocEditor } from "./DocEditor";
 export { DocStatic } from "./DocStatic";
-export { DocDiff, type DocDiffProps } from "./diff/DocDiff";
-export { diffDocs, type DiffSummary } from "./diff/diff";
-export { parseEmbed } from "./embeds";
+// History compare and the embed allow-list load on first use (never first paint).
+export { DocDiff } from "./diff/lazy";
+export type { DocDiffProps } from "./diff/DocDiff";
+export type { DiffSummary } from "./diff/diff";
+export const loadDiff = () => import("./diff/diff");
+export const loadEmbeds = () => import("./embeds");
 export type {
   ChildPage,
   DocEditorApi,

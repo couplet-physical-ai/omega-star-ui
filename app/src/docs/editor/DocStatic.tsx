@@ -5,6 +5,9 @@ import { staticKit, ViewKitContext } from "./views/kit";
 import { widthClass } from "./dom";
 import type { DocStaticProps, OutlineItem } from "./types";
 import "./styles/doc.css";
+import { addPrintStyles } from "./styles/printLink";
+
+addPrintStyles();
 
 const EMPTY: JNode = { type: "doc", content: [{ type: "paragraph" }] };
 

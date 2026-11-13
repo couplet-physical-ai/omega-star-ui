@@ -5,7 +5,8 @@ import { Download, ExternalLink, FileIcon, Globe, ImageOff, Play } from "lucide-
 import { useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import { rememberHeight, reservedHeight } from "./reserve";
-import { EMBED_IFRAME, EMBED_PLAY, parseEmbed, playSrc, type EmbedTarget } from "../embeds";
+import { EMBED_PLAY, embedProvider, type EmbedProviderInfo } from "../embedInfo";
+import type { EmbedTarget } from "../embeds";
 import type { NodeAttrsMap } from "../../schema/types";
 
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]>;
@@ -158,27 +159,39 @@ export function FileView({ attrs, selected, getPos }: P<"file">) {
   );
 }
 
-/** Click-to-load: nothing third-party loads with the page. The iframe is created on click or Enter, once. */
-function useLoaded(frame: RefObject<HTMLDivElement | null>): [boolean, () => void] {
-  const [on, setOn] = useState(false);
+type Loaded = { state: "poster" } | { state: "loading" } | { state: "frame"; target: EmbedTarget } | { state: "refused" };
+
+/** Click-to-load: nothing third-party loads with the page. The URL parser (embeds.ts) and the iframe come on click
+ * or Enter, once; an URL the allow-list refuses shows a notice instead. */
+function useLoaded(frame: RefObject<HTMLDivElement | null>, url: string | null): [Loaded, () => void] {
+  const [st, setSt] = useState<Loaded>({ state: "poster" });
+  const play = useRef(() => {});
+  play.current = () => {
+    if (st.state !== "poster" || !url) return;
+    setSt({ state: "loading" });
+    void import("../embeds").then((m) => {
+      const target = m.parseEmbed(url);
+      setSt(target ? { state: "frame", target } : { state: "refused" });
+    });
+  };
   useEffect(() => {
     const el = frame.current;
-    const play = () => setOn(true);
-    el?.addEventListener(EMBED_PLAY, play);
-    return () => el?.removeEventListener(EMBED_PLAY, play);
+    const go = () => play.current();
+    el?.addEventListener(EMBED_PLAY, go);
+    return () => el?.removeEventListener(EMBED_PLAY, go);
   }, [frame]);
-  return [on, () => setOn(true)];
+  return [st, () => play.current()];
 }
 
-function EmbedPoster({ target, title, url, onPlay }: { target: EmbedTarget | null; title: string | null; url: string | null; onPlay(): void }) {
-  if (!target) return <div className="os-embed-poster"><span className="os-embed-poster-text">This embed is not supported</span></div>;
+function EmbedPoster({ info, title, url, onPlay }: { info: EmbedProviderInfo | undefined; title: string | null; url: string | null; onPlay(): void }) {
+  if (!info || !url) return <div className="os-embed-poster"><span className="os-embed-poster-text">This embed is not supported</span></div>;
   return (
     <div className="os-embed-poster">
-      <button type="button" className="os-embed-play" onClick={onPlay} aria-label={`Load ${target.label}${title ? `: ${title}` : ""}`}>
+      <button type="button" className="os-embed-play" onClick={onPlay} aria-label={`Load ${info.label}${title ? `: ${title}` : ""}`}>
         <span className="os-embed-play-glyph" aria-hidden="true"><Play size={18} /></span>
         <span className="os-embed-poster-text">
-          <b>{target.label}</b>
-          <span>{title ?? (url ? hostOf(url) : "")}</span>
+          <b>{info.label}</b>
+          <span>{title ?? hostOf(url)}</span>
         </span>
       </button>
     </div>
@@ -187,24 +200,26 @@ function EmbedPoster({ target, title, url, onPlay }: { target: EmbedTarget | nul
 
 export function EmbedView({ attrs, selected, update }: P<"embed">) {
   const { Wrapper, services, editable } = useKit();
-  const target = attrs.url ? parseEmbed(attrs.url) : null;
+  const info = embedProvider(attrs.provider);
   const ref = useRef<HTMLDivElement>(null);
-  const [on, play] = useLoaded(ref);
-  const key = attrs.url && target && services.unfurl ? `unfurl:${attrs.url}` : null;
+  const [st, play] = useLoaded(ref, attrs.url);
+  const key = attrs.url && info && services.unfurl ? `unfurl:${attrs.url}` : null;
   const meta = useLookup(key, key ? () => services.unfurl!(attrs.url!) : null);
   const title = meta?.state === "done" && meta.value?.title ? meta.value.title : null;
   const [dragH, setDragH] = useState<number | null>(null);
   const C = editable && update ? mediaChrome : null;
   const h = dragH ?? attrs.height;
-  const ratio = target?.ratio ?? 9 / 16;
+  const ratio = st.state === "frame" ? st.target.ratio : (info?.ratio ?? 9 / 16);
   const frameStyle = h ? { height: `${h}px` } : { paddingBottom: `${(ratio * 100).toFixed(3)}%` };
   return (
     <Wrapper className={cls("os-embed", selected && "is-selected")} data-provider={attrs.provider ?? undefined} data-block-id={attrs.blockId ?? undefined}>
       <div className="os-embed-frame" style={frameStyle} ref={ref}>
-        {on && target ? (
-          <iframe title={target.label} src={playSrc(target)} loading="lazy" {...EMBED_IFRAME} />
+        {st.state === "frame" ? (
+          <iframe title={st.target.label} src={embedSrc(st.target)} loading="lazy" {...EMBED_FRAME} />
+        ) : st.state === "refused" ? (
+          <EmbedPoster info={undefined} title={null} url={null} onPlay={play} />
         ) : (
-          <EmbedPoster target={target} title={title} url={attrs.url} onPlay={play} />
+          <EmbedPoster info={info} title={title} url={attrs.url} onPlay={play} />
         )}
         {C?.EmbedHandle && selected && update ? (
           <Suspense fallback={null}>
@@ -214,7 +229,7 @@ export function EmbedView({ attrs, selected, update }: P<"embed">) {
       </div>
       {attrs.url ? (
         <div className="os-embed-foot">
-          <span className="os-embed-label">{target?.label ?? "Embed"}</span>
+          <span className="os-embed-label">{info?.label ?? "Embed"}</span>
           <a href={attrs.url} onClick={(e) => { e.preventDefault(); services.openLink?.(attrs.url!); }} draggable={false}>
             Open <ExternalLink size={12} aria-hidden="true" />
           </a>
@@ -222,6 +237,21 @@ export function EmbedView({ attrs, selected, update }: P<"embed">) {
       ) : null}
     </Wrapper>
   );
+}
+
+/** Iframe attributes for every embed: sandboxed, no referrer leak beyond the origin (kept here: static-safe). */
+const EMBED_FRAME = {
+  sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms",
+  allow: "autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write",
+  referrerPolicy: "strict-origin-when-cross-origin" as const,
+};
+
+/** Video players start playing once loaded: the reader's click is the gesture. */
+function embedSrc(t: EmbedTarget): string {
+  if (t.provider !== "youtube" && t.provider !== "loom") return t.src;
+  const u = new URL(t.src);
+  u.searchParams.set("autoplay", "1");
+  return u.toString();
 }
 
 export function hostOf(url: string): string {

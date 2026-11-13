@@ -4,10 +4,9 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { cleanPastedHtml } from "./clean";
 import { linkifySegments, SINGLE_URL } from "./linkify";
 import { looksLikeMarkdown } from "./detect";
-import { loadMarkdown, markdownReady } from "./lazy";
+import { htmlAsText, kitReady, loadKit } from "./lazy";
 import { urlAllowed } from "../../../schema/url";
 
 type Json = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: Json[]; content?: Json[] };
@@ -58,16 +57,28 @@ function insertCode(editor: Editor, text: string, language: string): boolean {
   return editor.chain().focus().insertContent(node).setMeta("paste", true).setMeta("uiEvent", "paste").run();
 }
 
-function insertHtml(editor: Editor, html: string): boolean {
-  return editor.chain().focus().insertContent(cleanPastedHtml(html), { parseOptions: { preserveWhitespace: false } }).setMeta("paste", true).setMeta("uiEvent", "paste").run();
+type Kit = NonNullable<ReturnType<typeof kitReady>>;
+
+function insertHtml(editor: Editor, kit: Kit, html: string): boolean {
+  return editor.chain().focus().insertContent(kit.cleanPastedHtml(html), { parseOptions: { preserveWhitespace: false } }).setMeta("paste", true).setMeta("uiEvent", "paste").run();
 }
 
-/** Parser ready (it loads on focus): insert now; otherwise insert where the caret is once it arrives. */
-function insertMarkdown(editor: Editor, text: string): boolean {
-  const md = markdownReady();
-  if (md) return insertHtml(editor, md.markdownToSafeHtml(text));
-  void loadMarkdown().then((m) => !editor.isDestroyed && insertHtml(editor, m.markdownToSafeHtml(text)));
+/** The kit loads on focus, so it is nearly always ready; otherwise insert where the caret is once it arrives. */
+function withKit(editor: Editor, fn: (kit: Kit) => boolean): boolean {
+  const kit = kitReady();
+  if (kit) return fn(kit);
+  void loadKit().then((k) => !editor.isDestroyed && fn(k));
   return true;
+}
+
+const insertMarkdown = (editor: Editor, text: string) => withKit(editor, (k) => insertHtml(editor, k, k.markdownToSafeHtml(text)));
+
+/** Foreign HTML pasted before the kit arrived: take it over and clean it once the kit is here. */
+function earlyHtml(editor: Editor, event: ClipboardEvent): boolean {
+  const html = event.clipboardData?.getData("text/html") ?? "";
+  if (kitReady() || !html || OURS.test(html)) return false;
+  event.preventDefault();
+  return withKit(editor, (k) => insertHtml(editor, k, html));
 }
 
 function insertJson(editor: Editor, content: Json[]): boolean {
@@ -93,7 +104,7 @@ function handlePaste(editor: Editor, view: EditorView, event: ClipboardEvent): b
   const data = event.clipboardData;
   if (!data || !editor.isEditable || view.state.selection.$from.parent.type.spec.code) return false;
   const plan = pastePlan(data);
-  if (!plan) return false;
+  if (!plan) return earlyHtml(editor, event);
   event.preventDefault();
   if (plan.kind === "code") return insertCode(editor, plan.text, plan.language);
   if (plan.kind === "markdown") return insertMarkdown(editor, plan.text);
@@ -104,7 +115,7 @@ export const Paste = Extension.create({
   name: "osPaste",
   priority: 50,
   onFocus() {
-    void loadMarkdown();
+    void loadKit();
   },
   addProseMirrorPlugins() {
     const editor = this.editor;
@@ -112,7 +123,7 @@ export const Paste = Extension.create({
       new Plugin({
         key: new PluginKey("osPaste"),
         props: {
-          transformPastedHTML: (html) => (OURS.test(html) ? html : cleanPastedHtml(html)),
+          transformPastedHTML: (html) => (OURS.test(html) ? html : (kitReady()?.cleanPastedHtml(html) ?? htmlAsText(html))),
           handlePaste: (view, event) => handlePaste(editor, view, event),
         },
       }),

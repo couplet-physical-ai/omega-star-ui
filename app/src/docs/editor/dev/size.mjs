@@ -1,5 +1,5 @@
 // Dev-only bundle check: builds each editor entry alone and reports gzip size and forbidden modules.
-// Run from client/app: timeout 600 node src/docs/editor/dev/size.mjs
+// Run from client/app: timeout 600 node src/docs/editor/dev/size.mjs [--why] (--why: top modules per eager graph)
 import { build } from "vite";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -7,12 +7,20 @@ import react from "@vitejs/plugin-react";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const ENTRIES = {
-  static: { file: here("../static.ts"), budget: 25 * 1024, forbid: /@tiptap|prosemirror|[\\/]yjs[\\/]|y-protocols|lib0|katex|mermaid|lowlight|highlight\.js/ },
-  entry: { file: here("../index.ts"), budget: 60 * 1024, forbid: /@tiptap|prosemirror|katex|mermaid|lowlight|highlight\.js/ },
-  editor: { file: here("../impl/DocEditorImpl.tsx"), budget: 300 * 1024, forbid: /mermaid|katex|highlight\.js|cytoscape|lowlight/ },
+  static: { file: here("../static.ts"), budget: 25 * 1024, target: 22 * 1024, forbid: /@tiptap|prosemirror|[\\/]yjs[\\/]|^yjs$|y-protocols|lib0|katex|mermaid|lowlight|highlight\.js/ },
+  entry: { file: here("../index.ts"), budget: 60 * 1024, target: 50 * 1024, forbid: /@tiptap|prosemirror|katex|mermaid|lowlight|highlight\.js/ },
+  editor: { file: here("../impl/DocEditorImpl.tsx"), budget: 300 * 1024, target: 250 * 1024, forbid: /mermaid|katex|highlight\.js|cytoscape|lowlight/ },
 };
 
-async function measure(name, { file, budget, forbid }) {
+const REACT = /^(react|react-dom)(\/|$)/;
+/** Runtimes the Omega Star app already ships to every page: Yjs (docs-app owns the doc and provider; one copy in the
+ * bundle) and lucide-react's icon runtime (114 app files use it). Icon path data stays counted. */
+const HOST = /^(yjs|lib0|y-protocols)(\/|$)|[\\/]?createLucideIcon\.mjs$/;
+
+/** "all-in" counts everything but React; "on the host" also leaves out HOST (what the app has already loaded). */
+async function measure(name, e, onHost) {
+  const { file, forbid } = e;
+  const budget = onHost ? e.target : e.budget;
   const out = await build({
     configFile: false,
     logLevel: "silent",
@@ -23,13 +31,14 @@ async function measure(name, { file, budget, forbid }) {
       minify: true,
       cssCodeSplit: true,
       assetsInlineLimit: 0,
-      rollupOptions: { input: { [name]: file }, preserveEntrySignatures: "strict", external: ["react", "react-dom", "react/jsx-runtime", "react-dom/client"] },
+      rollupOptions: { input: { [name]: file }, preserveEntrySignatures: "strict", external: (id) => REACT.test(id) || (onHost && HOST.test(id)) },
     },
   });
   const outputs = (Array.isArray(out) ? out : [out]).flatMap((o) => o.output);
   let eager = 0;
   let lazy = 0;
   const bad = [];
+  const why = new Map();
   for (const o of outputs) {
     const code = o.type === "chunk" ? o.code : o.source;
     const gz = gzipSync(Buffer.from(code)).length;
@@ -37,12 +46,29 @@ async function measure(name, { file, budget, forbid }) {
     if (!o.fileName.endsWith(".js") && !o.fileName.endsWith(".css")) continue;
     if (isEntry) eager += gz;
     else lazy += gz;
-    if (o.type === "chunk" && isEntry) for (const m of Object.keys(o.modules)) if (forbid.test(m)) bad.push(m.replace(/.*node_modules[\\/]/, ""));
+    if (o.type === "chunk" && isEntry) for (const m of [...Object.keys(o.modules), ...o.imports]) if (forbid.test(m)) bad.push(m.replace(/.*node_modules[\\/]/, ""));
+    if (isEntry) tally(why, o, gz);
   }
   const ok = eager <= budget && !bad.length;
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}: eager ${(eager / 1024).toFixed(1)} KB gz (budget ${budget / 1024} KB), lazy ${(lazy / 1024).toFixed(1)} KB gz`);
+  const what = onHost ? "on the host" : "all-in     ";
+  console.log(`${ok ? "ok  " : "FAIL"} ${name.padEnd(6)} ${what}: eager ${(eager / 1024).toFixed(2)} KB gz (${onHost ? "target" : "budget"} ${budget / 1024} KB), lazy ${(lazy / 1024).toFixed(1)} KB gz`);
   for (const b of [...new Set(bad)].slice(0, 20)) console.log(`     forbidden in eager graph: ${b}`);
+  if (WHY) for (const [k, v] of [...why].sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.WHY_N ?? 30))) console.log(`     ${(v / 1024).toFixed(1).padStart(6)} KB  ${k}`);
   return ok;
+}
+
+const WHY = process.argv.includes("--why");
+
+/** Approximate gzip KB per package or source file: the chunk's gzip size split by rendered length. */
+function tally(why, o, gz) {
+  if (o.type !== "chunk") return void why.set(`css ${o.fileName}`, gz);
+  const mods = Object.entries(o.modules);
+  const total = mods.reduce((a, [, m]) => a + m.renderedLength, 0) || 1;
+  for (const [id, m] of mods) {
+    const nm = id.split(/node_modules[\\/]/).pop();
+    const key = id.includes("node_modules") ? nm.split(/[\\/]/).slice(0, nm.startsWith("@") ? 2 : 1).join("/") : id.replace(/.*src[\\/]docs[\\/]/, "");
+    why.set(key, (why.get(key) ?? 0) + (gz * m.renderedLength) / total);
+  }
 }
 
 /** CSS files imported by eagerly reachable chunks. */
@@ -68,5 +94,5 @@ function isStaticImport(outputs, file) {
 }
 
 let all = true;
-for (const [name, e] of Object.entries(ENTRIES)) all = (await measure(name, e)) && all;
+for (const [name, e] of Object.entries(ENTRIES)) for (const onHost of [false, true]) all = (await measure(name, e, onHost)) && all;
 process.exit(all ? 0 : 1);
