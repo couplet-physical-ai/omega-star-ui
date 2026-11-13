@@ -5,6 +5,7 @@ import type { PageRef } from "../../../omega";
 import { entityPage, parseDeepLink, parseWebPath, type DeepLink } from "../../../shell/deepLink";
 import { openOutside } from "../../../shell/external";
 import { ANCHOR, docsRef } from "../../shell/nav";
+import { linkAllowed } from "../../schema/url";
 
 export type LinkRoute =
   | { kind: "app"; link: DeepLink }
@@ -14,7 +15,6 @@ export type LinkRoute =
   | { kind: "none" };
 
 const PROBE = "https://omegastar.invalid";
-const BAD = /[\u0000-\u001f\u007f\s\\]/;
 const NONE: LinkRoute = { kind: "none" };
 
 const originOf = (u: string): string | null => {
@@ -27,7 +27,8 @@ const originOf = (u: string): string | null => {
 
 /** `server`: our server's origin (links resolve against it; on web it is this page's origin). */
 export function routeHref(href: string, server: string): LinkRoute {
-  if (!href || BAD.test(href)) return NONE;
+  // The editor's one link rule first: what it refuses (controls, spaces, backslash, other schemes) goes nowhere.
+  if (!linkAllowed(href)) return NONE;
   if (href.startsWith("#")) return ANCHOR.test(href.slice(1)) ? { kind: "here", anchor: href.slice(1) } : NONE;
   if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return absolute(href, server);
   if (!href.startsWith("/") || href.startsWith("//")) return NONE;

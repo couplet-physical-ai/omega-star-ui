@@ -96,6 +96,23 @@ describe("links Docs generates", () => {
     });
   }
 
+  it("the editor's shared URL cases: every link it accepts gets an explicit answer, every link it refuses goes nowhere", async () => {
+    const { routeHref } = await import("../pages/page/linkRoute");
+    const { LINK_SCHEMES } = await import("../schema/url");
+    const cases = (await import("../schema/url-cases.json")).default as { value: string; schemes: string[]; relative?: boolean; allowed: boolean; note: string }[];
+    const rows = cases.filter((c) => c.relative && c.schemes.join() === LINK_SCHEMES.join());
+    expect(rows.length).toBeGreaterThan(20);
+    for (const server of ["http://localhost:3000", "https://omegastar.exowatt.com"]) {
+      for (const c of rows) {
+        expect([c.value, c.note, linkAllowed(c.value)]).toEqual([c.value, c.note, c.allowed]);
+        const r = routeHref(c.value, server);
+        const want = !c.allowed ? ["none"] : c.value.startsWith("#") ? ["here", "none"] : c.value.startsWith("/") ? ["app", "outside"] : ["app", "outside"];
+        expect([c.value, want.includes(r.kind)]).toEqual([c.value, true]);
+        if (r.kind === "outside" && c.value.startsWith("/")) expect([c.value, r.own]).toEqual([c.value, true]);
+      }
+    }
+  });
+
   it("a click on a link in a document body: our paths through openLink, others never followed in this window", async () => {
     const { onDocLinkClick } = await import("../pages/page/linkRoute");
     const openLink = vi.fn();
