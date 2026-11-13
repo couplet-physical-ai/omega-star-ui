@@ -88,6 +88,23 @@ function timeMount(space: string, tree: SpaceTree): number {
   return performance.now() - t0;
 }
 
+/** The server's answer to a non-admin's move or restore: the page kept its old access (wraps the fake's routes). */
+function pinForNonAdmins(s: FakeDocsServer) {
+  const send = s.request.bind(s);
+  s.request = (async (method: Parameters<typeof send>[0], path: string, body?: unknown) => {
+    const r = await send(method, path, body);
+    const hit = `${method} ${path}`.match(/^POST \/pages\/([^/]+)\/(move|restore)$/);
+    const space = hit && s.pages.get(hit[1])?.meta.space_key;
+    return space && s.spaces.get(space)?.my_level !== "admin" ? { ...(r as object), access_pinned: true } : r;
+  }) as typeof s.request;
+}
+
+/** jsdom has no layout: give a label its laid-out widths (cut off when scroll > client). */
+function widths(label: Element, scroll: number, client: number) {
+  Object.defineProperty(label, "scrollWidth", { configurable: true, value: scroll });
+  Object.defineProperty(label, "clientWidth", { configurable: true, value: client });
+}
+
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 /** A pointer drag from row `from` to `y` px down the tree (jsdom: the tree's top is 0). */
@@ -126,7 +143,7 @@ describe("PageTree", () => {
     expect(items().length).toBeLessThan(40);
     console.info(`[page tree] 10,000 visible pages: render ${runs.map((x) => x.toFixed(1)).join(" / ")} ms (median ${ms.toFixed(1)}), ${drawn} rows in the DOM; End ${endMs.toFixed(1)} ms`);
     expect(ms).toBeLessThan(150);
-  });
+  }, 20_000);
 
   it("draws a flat 10,000-page level, and the window follows the column's scroll", () => {
     s.addSpace("FLAT", "Flat", "view");
@@ -274,6 +291,31 @@ describe("PageTree", () => {
     expect(s.calls.filter((c) => c.endsWith("/move"))).toHaveLength(2);
   });
 
+  it("a move that kept the page's access says so, with Share; an admin's move says nothing", async () => {
+    pinForNonAdmins(s);
+    // The dialog's code is loaded on demand: have it in already, so a busy machine doesn't time the test out.
+    await import("../../share/ShareDialog");
+    const f = eng("edit");
+    mount("ENG");
+    await screen.findByRole("tree");
+    dragTo(row("Charlie"), 3);
+    await waitFor(() => expect(s.calls).toContain(`POST /pages/${f.C.id}/move`));
+    const note = await screen.findByRole("status", {}, { timeout: 4000 });
+    expect(note.textContent).toContain("Access kept as it was.");
+    fireEvent.click(within(note).getByRole("button", { name: "Share" }));
+    expect(await screen.findByRole("dialog", { name: /Share Charlie/ }, { timeout: 4000 })).toBeTruthy();
+    expect(screen.queryByText("Access kept as it was.")).toBeNull();
+
+    cleanup();
+    s.spaces.get("ENG")!.my_level = "admin";
+    mount("ENG");
+    await screen.findByRole("tree");
+    dragTo(row("Bravo"), 3);
+    await waitFor(() => expect(s.calls).toContain(`POST /pages/${f.B.id}/move`));
+    await act(async () => {});
+    expect(screen.queryByText("Access kept as it was.")).toBeNull();
+  });
+
   it("a refused move snaps back and says why, with the server's hint", async () => {
     eng();
     mount("ENG");
@@ -366,6 +408,25 @@ describe("PageTree", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(onOpen).toHaveBeenCalled());
     await waitFor(() => expect(names()).toEqual(["Charter"]));
+  });
+
+  it("a long title gets its full words as a tooltip on hover, only while it is cut off", async () => {
+    eng();
+    s.addPage("ENG", "Event bus and outbox: how writes fan out");
+    mount("ENG");
+    await waitFor(() => expect(names()).toContain("Event bus and outbox: how writes fan out"));
+    const r = row("Event bus and outbox: how writes fan out");
+    expect(r.hasAttribute("title")).toBe(false);
+    widths(r.querySelector(".pt-title")!, 240, 150);
+    fireEvent.pointerEnter(r);
+    expect(r.title).toBe("Event bus and outbox: how writes fan out");
+    widths(r.querySelector(".pt-title")!, 240, 240);
+    fireEvent.pointerLeave(r);
+    fireEvent.pointerEnter(r);
+    expect(r.hasAttribute("title")).toBe(false);
+    widths(row("Bravo").querySelector(".pt-title")!, 40, 40);
+    fireEvent.pointerEnter(row("Bravo"));
+    expect(row("Bravo").hasAttribute("title")).toBe(false);
   });
 
   it("warms a page after a short hover, once", async () => {

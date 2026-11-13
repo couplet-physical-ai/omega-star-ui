@@ -1,7 +1,7 @@
 // The top of a page: its icon (picked from a small emoji grid with edit access) and title (edited in place), then
 // one quiet meta line: owner, last update, verified, who else is here, and the room's state when it isn't live.
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { BadgeCheck, CloudOff, Info, Lock, SmilePlus } from "lucide-react";
 import { renamePage, updatePage } from "../../data/actions";
 import type { LiveDoc } from "../../data/liveDoc";
@@ -22,18 +22,45 @@ export interface PageHeaderProps {
   /** Gets the element the editor's toolbar renders into (DocEditor `toolbarSlot`): under the meta, sticky
    *  under the action row. Without it no slot is drawn. */
   toolbarSlotRef?(el: HTMLDivElement | null): void;
+  /** The editor is up: from here an empty slot means no toolbar is coming (read-only), so it gives its room back. */
+  editorReady?: boolean;
 }
 
-export function PageHeader({ page, live, state, me, notice, toolbarSlotRef }: PageHeaderProps) {
+export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, editorReady = false }: PageHeaderProps) {
+  const slot = useToolbarSlot(toolbarSlotRef);
+  // Only edit access gets a toolbar; its height is held before the editor paints so the text doesn't jump.
+  const canEdit = atLeast(page.my_level, "edit");
+  const reserve = canEdit && !notice && !state?.readOnly && (slot.filled || !editorReady);
   return (
     <>
       <Head page={page} live={live} state={state} me={me} notice={notice} />
-      {toolbarSlotRef && <div className={`dx-toolbar-slot${atLeast(page.my_level, "edit") ? " is-edit" : ""}`} ref={toolbarSlotRef} />}
+      {toolbarSlotRef && canEdit && <div className={`dx-toolbar-slot${reserve ? " is-edit" : ""}`} ref={slot.ref} />}
     </>
   );
 }
 
-function Head({ page, live, state, me, notice }: Omit<PageHeaderProps, "toolbarSlotRef">) {
+/** Hands the slot to the page and watches whether the editor's toolbar is rendered into it. */
+function useToolbarSlot(onSlot: PageHeaderProps["toolbarSlotRef"]) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [filled, setFilled] = useState(false);
+  const report = useRef(onSlot);
+  report.current = onSlot;
+  const ref = useCallback((x: HTMLDivElement | null) => {
+    setEl(x);
+    report.current?.(x);
+  }, []);
+  useEffect(() => {
+    if (!el) return;
+    const check = () => setFilled(el.childElementCount > 0);
+    check();
+    const watch = new MutationObserver(check);
+    watch.observe(el, { childList: true });
+    return () => watch.disconnect();
+  }, [el]);
+  return { ref, filled };
+}
+
+function Head({ page, live, state, me, notice }: Omit<PageHeaderProps, "toolbarSlotRef" | "editorReady">) {
   const others = usePresence(live?.provider.awareness ?? null, me.id);
   return (
     <header className="dx-head">

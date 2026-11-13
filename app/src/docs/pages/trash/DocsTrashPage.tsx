@@ -1,15 +1,15 @@
 // docs.trash (param ds): pages put in the trash, newest first, each with what went with it. Restore puts it back
 // (then offers to open it); Delete forever (space admins) asks first. Per space, or every space for super admins.
 
-import { memo, useState } from "react";
-import { CheckCircle2, RotateCcw, Trash2 } from "lucide-react";
+import { lazy, memo, Suspense, useState } from "react";
+import { CheckCircle2, RotateCcw, Trash2, UserPlus } from "lucide-react";
 import { ConfirmDialog } from "@exowatt/omegastar-ui";
 import type { PageProps } from "../../../pages/types";
 import { asConnectError } from "../../../omega/connect";
 import { deleteForever, restorePage } from "../../data/actions";
 import { paths } from "../../data/client";
 import { useDocsQuery, useMe } from "../../data/hooks";
-import type { DocSpace, ListOut, TrashItem } from "../../data/types";
+import type { DocSpace, ListOut, PageSummary, TrashItem } from "../../data/types";
 import { docsRef } from "../../shell/nav";
 import { useDocsView } from "../../shell/view";
 import { Ago, DocsEmpty, DocsProblem, PageGlyph, personLabel, Skeleton } from "../../shell/ui";
@@ -21,7 +21,12 @@ interface Restored {
   id: string;
   space: string;
   title: string;
+  /** A non-admin's restore keeps the page's old access (the server says `access_pinned`). */
+  pinned: boolean;
 }
+
+type Pinned = { access_pinned?: boolean };
+const ShareDialog = lazy(() => import("../../shell/share/ShareDialog").then((m) => ({ default: m.PageShareDialog })));
 
 export default function DocsTrashPage(props: PageProps) {
   const { open, setParams } = props;
@@ -60,11 +65,22 @@ function NoSpace({ loading }: { loading: boolean }) {
 }
 
 function RestoredNote({ done, open }: { done: Restored; open: Open }) {
+  const [sharing, setSharing] = useState(false);
   return (
     <div className="dv-done" role="status">
       <CheckCircle2 size={15} aria-hidden />
-      <span>“{titleOf(done.title)}” is restored.</span>
+      <span>“{titleOf(done.title)}” is restored.{done.pinned && " Access kept as it was."}</span>
       <DocsLink to={docsRef.page(done.space, done.id)} open={open} className="btn">Open</DocsLink>
+      {done.pinned && (
+        <button type="button" className="btn ghost" onClick={() => setSharing(true)}>
+          <UserPlus aria-hidden /> Share
+        </button>
+      )}
+      {sharing && (
+        <Suspense fallback={null}>
+          <ShareDialog pageId={done.id} onClose={() => setSharing(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -77,8 +93,8 @@ function TrashList({ ds, admin, spaces, onRestored }: { ds: string; admin: boole
   const restore = async (t: TrashItem) => {
     setError(null);
     try {
-      await restorePage(t.space_key, t.id);
-      onRestored({ id: t.id, space: t.space_key, title: t.title });
+      const r: PageSummary & Pinned = await restorePage(t.space_key, t.id);
+      onRestored({ id: t.id, space: t.space_key, title: t.title, pinned: !!r.access_pinned });
     } catch (e) {
       setError(asConnectError(e).message || "It wasn't restored. Try again.");
     }

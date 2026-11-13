@@ -133,10 +133,11 @@ describe("ShareDialog: a page", () => {
     expect(await screen.findByText("Only the people below will see it, and pages under it.")).toBeTruthy();
     expect(screen.queryByLabelText("Access for Software")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Restrict this page" }));
-    expect(screen.getByText(/Restricted\. Only the people below/)).toBeTruthy();
+    // Everyone at Exowatt is left off: restricting narrows the inherited list.
+    expect(screen.queryByText(/everyone at Exowatt can/)).toBeNull();
     expect(cache.peek<SpaceTree>(paths.tree("ENG"))!.nodes.find((n) => n.id === p.id)!.restricted).toBe(true);
     expect((await findSelect("Access for Software")).value).toBe("edit");
-    expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: true, grants: [{ principal: "everyone", level: "view" }, { principal: ADA, level: "admin" }, { principal: "department:software", level: "edit" }] } }]);
+    expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: true, grants: [{ principal: ADA, level: "admin" }, { principal: "department:software", level: "edit" }] } }]);
   });
 
   it("Remove restriction asks once (Escape cancels the question, not the dialog), then inherits again", async () => {
@@ -157,6 +158,23 @@ describe("ShareDialog: a page", () => {
     expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: false } }]);
     expect(share.pageAcl.has(p.id)).toBe(false);
     expect(s.pages.get(p.id)!.meta.restricted).toBe(false);
+  });
+
+  it("a restricted page whose list includes everyone says so, and offers Remove restriction right beside it", async () => {
+    s.addSpace("ENG", "Engineering", "admin");
+    const p = s.addPage("ENG", "Handbook");
+    share.restrict(p.id, [{ principal: "everyone", level: "comment" }, { principal: ADA, level: "admin" }]);
+    openPage(p.id);
+    const lede = await screen.findByText("Restricted, but everyone at Exowatt can comment.");
+    const act = lede.nextElementSibling as HTMLElement;
+    expect(within(act).getByText("The list already includes everyone at Exowatt.")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Remove restriction" })).toHaveLength(1);
+    fireEvent.click(within(act).getByRole("button", { name: "Remove restriction" }));
+    const ask = screen.getByRole("group", { name: "Remove restriction" });
+    expect(within(ask).getByText("Everyone who can see Engineering will see it.")).toBeTruthy();
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove restriction" }));
+    expect(await screen.findByText("Same as Engineering: everyone who can see the space.")).toBeTruthy();
+    expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: false } }]);
   });
 
   it("answers a request: Grant at a chosen level adds the person; Deny just clears it", async () => {

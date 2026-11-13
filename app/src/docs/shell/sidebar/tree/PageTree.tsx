@@ -14,7 +14,7 @@ import { DocsProblem, PageGlyph, Skeleton } from "../../ui";
 import { treeKey, type KeyTarget } from "./keys";
 import { canEditSpace, findByPrefix, parentOf, placeOf, shifted, titleOf } from "./model";
 import { onNewPage } from "./newPage";
-import { NoticeRow, type Notice } from "./Notice";
+import { NoticeRow, ShareFor, type Notice } from "./Notice";
 import { cancelWarm, warmSoon } from "./prefetch";
 import { rowMenu } from "./rowMenu";
 import { TreeRow, type RowCtx } from "./TreeRow";
@@ -105,6 +105,7 @@ function Tree(p: TreeProps) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [noteH, setNoteH] = useState(0);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
 
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -120,7 +121,7 @@ function Tree(p: TreeProps) {
   const opener = useRef(p.onOpen);
   opener.current = p.onOpen;
   const open = useCallback((id: string) => opener.current(docsRef.page(spaceKey, id)), [spaceKey]);
-  const ui = useMemo<TreeUi>(() => ({ setEditing, setNotice, focusRow, expand: exp.expand, open }), [focusRow, exp.expand, open]);
+  const ui = useMemo<TreeUi>(() => ({ setEditing, setNotice, focusRow, expand: exp.expand, open, share: setSharing }), [focusRow, exp.expand, open]);
   const writes = useTreeWrites(spaceKey, now, ui);
 
   const dnd = useDrag({
@@ -248,6 +249,7 @@ function Tree(p: TreeProps) {
           </div>,
           document.body,
         )}
+      {sharing && <ShareFor id={sharing} onClose={() => setSharing(null)} />}
       {menu && index.byId.has(menu.id) && <Menu x={menu.x} y={menu.y} label={`Actions for “${titleOf(index.byId.get(menu.id))}”`} items={menuFor(menu.id)} onClose={() => setMenu(null)} />}
     </div>
   );

@@ -2,7 +2,7 @@
 // its title and what comes along. One line says who will see it there when that changes.
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CornerLeftUp, Lock } from "lucide-react";
+import { CheckCircle2, CornerLeftUp, Lock } from "lucide-react";
 import { Button, Dialog } from "@exowatt/omegastar-ui";
 import type { PageRef } from "../../../../omega";
 import { asConnectError } from "../../../../omega/connect";
@@ -23,7 +23,12 @@ export interface MoveCopyDialogProps {
   onClose(): void;
   /** The page where it now is (move) or the new copy (copy). */
   onDone(ref: PageRef): void;
+  /** Open the page's Share dialog (offered when a move kept the page's old access). */
+  onShare?(): void;
 }
+
+/** A non-admin's move keeps the page's old access: the server answers `access_pinned`. */
+type Pinned = { access_pinned?: boolean };
 
 const MAX_ROWS = 300;
 const TOP = "";
@@ -40,7 +45,30 @@ interface Row {
 /** A space's emoji, else its first letter in a quiet square. */
 const spaceGlyph = (s: DocSpace) => <span className="dx-mc-mark" aria-hidden>{s.icon || (s.name.trim()[0] ?? "?").toUpperCase()}</span>;
 
-export function MoveCopyDialog({ page, mode, onClose, onDone }: MoveCopyDialogProps) {
+export function MoveCopyDialog(props: MoveCopyDialogProps) {
+  const [kept, setKept] = useState<PageRef | null>(null);
+  if (kept) return <AccessKept page={props.page} done={kept} onDone={props.onDone} onShare={props.onShare} />;
+  return <MoveCopyForm {...props} onKept={setKept} />;
+}
+
+/** After a move that kept the page's access: say so in one line, with Share beside Done. */
+function AccessKept({ page, done, onDone, onShare }: { page: MoveCopyDialogProps["page"]; done: PageRef; onDone(ref: PageRef): void; onShare?(): void }) {
+  const footer = (
+    <>
+      {onShare && <Button onClick={onShare}>Share</Button>}
+      <Button variant="primary" autoFocus onClick={() => onDone(done)}>Done</Button>
+    </>
+  );
+  return (
+    <Dialog open title={`Moved “${page.title || "Untitled"}”`} onClose={() => onDone(done)} footer={footer} className="dx-movecopy">
+      <p className="dx-mc-hint" role="status">
+        <CheckCircle2 size={14} aria-hidden /> Access kept as it was. The people who could see it before still can.
+      </p>
+    </Dialog>
+  );
+}
+
+function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogProps & { onKept(ref: PageRef): void }) {
   const [space, setSpace] = useState(page.space_key);
   const [parent, setParent] = useState<string | null>(page.parent_id);
   const [opts, setOpts] = useState({ title: `Copy of ${page.title || "Untitled"}`, children: false, attachments: true, labels: true });
@@ -59,7 +87,10 @@ export function MoveCopyDialog({ page, mode, onClose, onDone }: MoveCopyDialogPr
     setBusy(true);
     setError(null);
     try {
-      onDone(mode === "move" ? await moveIt(page, space, parent, tree.index) : await copyIt(page, space, parent, opts));
+      if (mode === "copy") return onDone(await copyIt(page, space, parent, opts));
+      const moved = await moveIt(page, space, parent, tree.index);
+      if (moved.pinned) onKept(moved.ref);
+      else onDone(moved.ref);
     } catch (e) {
       setError(asConnectError(e).message || "That didn't work. Try again.");
       setBusy(false);
@@ -87,10 +118,10 @@ export function MoveCopyDialog({ page, mode, onClose, onDone }: MoveCopyDialogPr
   );
 }
 
-async function moveIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, ix: TreeIndex | null): Promise<PageRef> {
+async function moveIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, ix: TreeIndex | null): Promise<{ ref: PageRef; pinned: boolean }> {
   const kids = ix ? childrenOf(ix, parent).filter((n) => n.id !== page.id) : [];
-  await movePage({ id: page.id, from: page.space_key, to: space, parent, after: kids.at(-1)?.id ?? null });
-  return docsRef.page(space, page.id);
+  const r: PageSummary & Pinned = await movePage({ id: page.id, from: page.space_key, to: space, parent, after: kids.at(-1)?.id ?? null });
+  return { ref: docsRef.page(space, page.id), pinned: !!r.access_pinned };
 }
 
 type CopyOpts = { title: string; children: boolean; attachments: boolean; labels: boolean };

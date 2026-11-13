@@ -12,7 +12,7 @@ import { writeClipboard } from "../../../../shell/share/copy";
 import { showLinkToast } from "../../../../shell/share/toast";
 import { docsWebLink } from "../../links";
 import { descendantCount, moveQuestion, shifted, titleOf, whyNot, type Drop } from "./model";
-import type { Notice } from "./Notice";
+import { isPinned, pinnedNotice, type Notice } from "./Notice";
 
 export interface Editing {
   id: string;
@@ -26,6 +26,8 @@ export interface TreeUi {
   focusRow(id: string | null): void;
   expand(ids: readonly string[]): void;
   open(id: string): void;
+  /** Open the page's Share dialog. */
+  share(id: string): void;
 }
 
 export interface TreeNow {
@@ -101,7 +103,10 @@ export function useTreeWrites(space: string, now: RefObject<TreeNow>, ui: TreeUi
       if (parent) ui.expand([parent]);
       ui.setNotice(null);
       ui.focusRow(id);
-      movePage({ id, from: space, parent, after }).catch((e) => ui.setNotice(error(id, `Couldn't move “${titleOf(n)}”.`, e)));
+      movePage({ id, from: space, parent, after }).then(
+        (r) => isPinned(r) && ui.setNotice(pinnedNotice(id, () => ui.share(id))),
+        (e) => ui.setNotice(error(id, `Couldn't move “${titleOf(n)}”.`, e)),
+      );
     };
 
     const drop = (id: string, d: Drop) => {
@@ -122,8 +127,13 @@ export function useTreeWrites(space: string, now: RefObject<TreeNow>, ui: TreeUi
       if (!n) return;
       const above = now.current.rows[now.current.rows.findIndex((r) => r.node.id === id) - 1]?.node.id ?? null;
       ui.focusRow(nextFocus(now.current, id));
+      const undo = () =>
+        void restorePage(space, id).then(
+          (r) => isPinned(r) && ui.setNotice(pinnedNotice(id, () => ui.share(id))),
+          (e) => ui.setNotice(error(above, "Couldn't bring it back.", e)),
+        );
       trashPage(space, id).then(
-        () => ui.setNotice({ kind: "done", after: above, text: `Moved “${titleOf(n)}” to the trash.`, action: { label: "Undo", run: () => void restorePage(space, id).catch((e) => ui.setNotice(error(above, "Couldn't bring it back.", e))) } }),
+        () => ui.setNotice({ kind: "done", after: above, text: `Moved “${titleOf(n)}” to the trash.`, action: { label: "Undo", run: undo } }),
         (e) => ui.setNotice(error(id, `Couldn't move “${titleOf(n)}” to the trash.`, e)),
       );
     };

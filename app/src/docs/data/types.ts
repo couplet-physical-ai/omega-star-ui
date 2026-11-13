@@ -142,6 +142,8 @@ export interface PageSummary {
   updated_by_agent?: AgentRef | null;
   excerpt?: string | null;
   space_name?: string;
+  /** A non-admin's move or restore kept the page's old access instead of the new parent's. */
+  access_pinned?: boolean;
 }
 
 export type ContentFormat = "json" | "markdown" | "html" | "text" | "none";

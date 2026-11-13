@@ -156,7 +156,7 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     <div className={`page dx-view dx-page w-${page.width}`}>
       <div className="dx-page-main">
         <PageActions page={page} me={me} rail={chrome.rail} setRail={chrome.setRail} onShare={chrome.share} open={open} commentCount={chrome.count} onMoveCopy={chrome.setMoveCopy} />
-        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} />
+        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} editorReady={!!ready} />
         <DocBody
           page={page}
           user={user}
@@ -187,7 +187,7 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
         services={services}
         comments={<CommentsPanel page={page} api={ready} selection={selection} activeThread={chrome.active} onActiveThread={chrome.setActive} openPage={(id) => openPage(id)} />}
       />
-      {chrome.moveCopy && <MoveCopyDialog page={page} mode={chrome.moveCopy} onClose={() => chrome.setMoveCopy(null)} onDone={(ref) => (chrome.setMoveCopy(null), open(ref))} />}
+      {chrome.moveCopy && <MoveCopyDialog page={page} mode={chrome.moveCopy} onClose={() => chrome.setMoveCopy(null)} onDone={(ref) => (chrome.setMoveCopy(null), open(ref))} onShare={() => (chrome.setMoveCopy(null), chrome.share())} />}
       {chrome.sharing && <ShareDialog target={{ kind: "page", page }} onClose={() => chrome.setSharing(false)} />}
     </div>
   );

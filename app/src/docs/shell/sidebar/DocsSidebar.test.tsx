@@ -150,6 +150,27 @@ describe("Starred and Recent", () => {
     expect(screen.getByTestId("tree").dataset.current).toBe(spec.id);
   });
 
+  it("a long title shows in full as a tooltip only while the row cuts it off", async () => {
+    const s = docsServer();
+    const long = s.addPage("OPS", "Commissioning checklist for the thermal storage block");
+    s.stars.add(long.id);
+    mountColumn(docsSession("docs.space", { ds: "ENG" }));
+    const row = await within(screen.getByRole("region", { name: "Starred" })).findByRole("link", { name: /Commissioning checklist/ });
+    expect(row.hasAttribute("title")).toBe(false);
+    const label = row.querySelector(".tt")!;
+    const widths = (scroll: number, client: number) => {
+      Object.defineProperty(label, "scrollWidth", { configurable: true, value: scroll });
+      Object.defineProperty(label, "clientWidth", { configurable: true, value: client });
+    };
+    widths(320, 140);
+    fireEvent.pointerEnter(row);
+    expect(row.title).toBe("Commissioning checklist for the thermal storage block · Field operations");
+    widths(320, 320);
+    fireEvent.pointerLeave(row);
+    fireEvent.pointerEnter(row);
+    expect(row.hasAttribute("title")).toBe(false);
+  });
+
   it("folds a section away and remembers it", async () => {
     docsServer();
     const { view } = mountColumn(docsSession("docs.space", { ds: "ENG" }));

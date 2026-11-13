@@ -45,6 +45,17 @@ function mount(params?: Record<string, string>) {
   return { props, setParams };
 }
 
+/** The server's answer to a non-admin's move or restore: the page kept its old access (wraps the fake's routes). */
+function pinForNonAdmins(s: FakeDocsServer) {
+  const send = s.request.bind(s);
+  s.request = (async (method: Parameters<typeof send>[0], path: string, body?: unknown) => {
+    const r = await send(method, path, body);
+    const hit = `${method} ${path}`.match(/^POST \/pages\/([^/]+)\/(move|restore)$/);
+    const space = hit && s.pages.get(hit[1])?.meta.space_key;
+    return space && s.spaces.get(space)?.my_level !== "admin" ? { ...(r as object), access_pinned: true } : r;
+  }) as typeof s.request;
+}
+
 const list = () => screen.getByRole("list", { name: "Pages in the trash" });
 
 describe("Docs trash", () => {
@@ -59,6 +70,8 @@ describe("Docs trash", () => {
     await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Restore Old receiver notes" })));
     const note = await waitFor(() => screen.getByText(/is restored/).closest<HTMLElement>(".dv-done")!);
     expect(note.textContent).toMatch(/“Old receiver notes” is restored/);
+    expect(note.textContent).not.toMatch(/Access kept/);
+    expect(within(note).queryByRole("button", { name: "Share" })).toBeNull();
     expect(s.pages.get(old.id)!.meta.deleted_at).toBeNull();
     fireEvent.click(within(note).getByRole("link", { name: "Open" }));
     expect(props.open).toHaveBeenCalledWith({ kind: "docs.page", params: { ds: "ENG", pg: old.id } });
@@ -86,6 +99,20 @@ describe("Docs trash", () => {
     const row = await waitFor(() => within(list()).getByRole("listitem"));
     expect(within(row).getByRole("button", { name: /Restore/ })).toBeTruthy();
     expect(within(row).queryByRole("button", { name: /forever/ })).toBeNull();
+  });
+
+  it("a restore that kept the page's access says so, and Share opens its dialog", async () => {
+    pinForNonAdmins(s);
+    // The dialog's code is loaded on demand: have it in already, so a busy machine doesn't time the test out.
+    await import("../../shell/share/ShareDialog");
+    s.spaces.get("ENG")!.my_level = "edit";
+    mount({ ds: "ENG" });
+    const row = await waitFor(() => within(list()).getByRole("listitem"));
+    await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Restore Old receiver notes" })));
+    const note = await waitFor(() => screen.getByText(/is restored/).closest<HTMLElement>(".dv-done")!);
+    expect(note.textContent).toMatch(/is restored\. Access kept as it was\./);
+    fireEvent.click(within(note).getByRole("button", { name: "Share" }));
+    expect(await screen.findByRole("dialog", { name: /Share Old receiver notes/ }, { timeout: 4000 })).toBeTruthy();
   });
 
   it("defaults to the first space and says when the trash is empty", async () => {

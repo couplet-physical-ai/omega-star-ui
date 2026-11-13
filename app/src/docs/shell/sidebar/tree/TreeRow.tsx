@@ -7,6 +7,7 @@ import type { TreeNode } from "../../../data/types";
 import { docsHref, docsRef } from "../../nav";
 import { PageGlyph, Restricted } from "../../ui";
 import { titleOf } from "./model";
+import { tipWhenCut } from "../Rows";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -79,7 +80,8 @@ function RowLink(p: TreeRowProps) {
       aria-description={node.detached ? DETACHED : undefined}
       tabIndex={p.tabStop ? 0 : -1}
       draggable={p.canEdit ? false : undefined}
-      title={node.detached ? `${name}. ${DETACHED}` : name}
+      title={node.detached ? `${name}. ${DETACHED}` : undefined}
+      onPointerEnter={node.detached ? undefined : (e) => tipWhenCut(e.currentTarget, e.currentTarget.querySelector(".pt-title"), name)}
       onClick={(e) => ctx.click(node.id, e)}
       onContextMenu={(e) => (e.preventDefault(), ctx.menu(node.id, e.clientX, e.clientY))}
       onPointerDown={(e) => ctx.down(node.id, e)}

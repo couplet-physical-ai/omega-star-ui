@@ -15,7 +15,9 @@
   .dx-page .os-doc:not(.os-doc--embedded) { --doc-gutter: var(--dx-gutter); }
 }
 
-.dx-head { position: relative; margin: 12px 0 20px; }
+/* Header to text: s-8 plus the body's s-2 top padding, the same gap the body leaves above an H2. */
+.dx-head { position: relative; margin: 12px 0 var(--s-8); }
+.dx-head:has(+ .dx-toolbar-slot:is(.is-edit, :not(:empty))) { margin-bottom: var(--s-3); }
 .dx-head-icon { font-size: 40px; line-height: 1; margin-bottom: 12px; }
 .dx-head-iconbox { position: relative; display: flex; align-items: flex-end; min-height: 52px; margin-bottom: 4px; }
 .dx-head-iconbox.is-empty { min-height: 30px; }
@@ -51,11 +53,10 @@
 .dx-notice { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: var(--fs-sm); color: var(--ink-2); }
 .dx-notice svg { flex: none; color: var(--ink-3); }
 
-/* The editor's toolbar renders here (DocEditor toolbarSlot): it sticks under the action row while the text scrolls,
-   and paints under the version overlay (same z, earlier in the column). Empty: no height. */
-.dx-toolbar-slot { position: sticky; top: 48px; z-index: 2; margin-bottom: 12px; background: var(--panel); }
-.dx-toolbar-slot.is-edit { min-height: var(--toolbar-h); } /* held open so the text doesn't jump when it paints */
-.dx-toolbar-slot:empty:not(.is-edit) { margin: 0; }
+/* The editor's toolbar renders here (DocEditor toolbarSlot, edit access only): sticky under the action row, under
+   the version overlay. Held at the toolbar's height until the editor is up (is-edit); empty and not held: no room. */
+.dx-toolbar-slot { position: sticky; top: 48px; z-index: 2; background: var(--panel); }
+.dx-toolbar-slot:is(.is-edit, :not(:empty)) { min-height: var(--toolbar-h); margin-bottom: var(--s-3); }
 
 /* the first paint before the editor's code is in, and the stand-in renderer */
 .dx-doc { font-size: var(--fs-lg); line-height: 1.65; color: var(--ink); }

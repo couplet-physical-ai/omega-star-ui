@@ -2,14 +2,15 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DocEditorProps } from "../../shell/editorApi";
+import type { DocEditorApi, DocEditorProps } from "../../shell/editorApi";
 import type { Level } from "../../data/types";
 
 // The editor as the page sees it: a stand-in honouring docs-editor's contract (Comment in its selection menu and
 // ⌥⌘M call onCommentSelection, only when the prop is passed). The real editor is exercised in the Copper pass.
 const ANCHOR = { start: { item: { client: 1, clock: 2 } }, end: { item: { client: 1, clock: 9 } }, quote: "boiler valve" };
-const seen: { props: DocEditorProps | null } = { props: null };
+const seen: { props: DocEditorProps | null; toolbar: boolean } = { props: null, toolbar: false };
 function FakeEditor(p: DocEditorProps) {
   seen.props = p;
   const pick = p.onCommentSelection;
@@ -23,8 +24,11 @@ function FakeEditor(p: DocEditorProps) {
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
   }, [pick]);
-  return <div className="os-doc-body" contentEditable={!p.readOnly} />;
+  const bar = seen.toolbar && p.toolbarSlot ? createPortal(<div role="toolbar" aria-label="Formatting" />, p.toolbarSlot) : null;
+  return <div className="os-doc-body" contentEditable={!p.readOnly}>{bar}</div>;
 }
+// Enough of the editor's API for the page to treat it as up (every method a no-op).
+const upApi = new Proxy({}, { get: (_, k) => (k === "then" ? undefined : k === "getOutline" ? () => [] : () => null) }) as DocEditorApi;
 const warm = vi.hoisted(() => ({ preload: vi.fn(), saveData: false, loadEditor: vi.fn() }));
 vi.mock("../../shell/editorApi", async (orig) => {
   const real = await orig<typeof import("../../shell/editorApi")>();
@@ -40,6 +44,7 @@ import { installPageRoutes } from "./rail/fakePage";
 import { resetRailState } from "./rail";
 import { installShareRoutes } from "../../shell/share/fakeShare";
 import DocsPage from "./DocsPage";
+import { MoveCopyDialog } from "./actions";
 
 let s: FakeDocsServer;
 let pageId: string;
@@ -51,6 +56,7 @@ beforeEach(() => {
   installCommentRoutes(s);
   installShareRoutes(s);
   seen.props = null;
+  seen.toolbar = false;
   warm.preload.mockClear();
   warm.loadEditor.mockClear();
   warm.saveData = false;
@@ -137,5 +143,47 @@ describe("docs.page", () => {
     await atLevel("edit");
     await act(() => new Promise((r) => setTimeout(r, 5)));
     expect(warm.preload).toHaveBeenCalledOnce();
+  });
+
+  it("the toolbar's room is held only for edit access, and given back when the editor is up without one", async () => {
+    const slot = () => document.querySelector<HTMLElement>(".dx-toolbar-slot");
+    await atLevel("view");
+    expect(slot()).toBeNull();
+    cleanup();
+    await atLevel("comment");
+    expect(slot()).toBeNull();
+    expect(seen.props!.toolbarSlot ?? null).toBeNull();
+    cleanup();
+    await atLevel("edit");
+    expect(slot()!.classList.contains("is-edit")).toBe(true);
+    await waitFor(() => expect(seen.props!.toolbarSlot).toBe(slot()));
+    act(() => seen.props!.onReady!(upApi));
+    expect(slot()!.classList.contains("is-edit")).toBe(false);
+    cleanup();
+    seen.toolbar = true;
+    await atLevel("edit");
+    await waitFor(() => expect(within(slot()!).getByRole("toolbar")).toBeTruthy());
+    act(() => seen.props!.onReady!(upApi));
+    expect(slot()!.classList.contains("is-edit")).toBe(true);
+  });
+
+  it("Move: a move that kept the page's access says so, with Share beside Done", async () => {
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
+      const r = await send(m, path, body);
+      return path.endsWith("/move") ? { ...(r as object), access_pinned: true } : r;
+    }) as typeof s.request;
+    s.addPage("ENG", "Guides");
+    const onShare = vi.fn();
+    const onDone = vi.fn();
+    render(<MoveCopyDialog page={s.page(pageId)} mode="move" onClose={vi.fn()} onDone={onDone} onShare={onShare} />);
+    fireEvent.click(await screen.findByRole("option", { name: /Guides/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Access kept as it was.");
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(onShare).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ pg: pageId }) }));
   });
 });

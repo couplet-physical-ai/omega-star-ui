@@ -60,21 +60,31 @@ export function whoPhrase(grants: Grant[]): string {
 
 const isPage = (a: PageAccess | SpaceAccess): a is PageAccess => "restricted" in a;
 
+/** The everyone-at-Exowatt row of a list, if it has one. */
+export const everyoneIn = (grants: readonly Grant[]): Grant | null => grants.find((g) => g.kind === "everyone") ?? null;
+
+/** "Restricted, but everyone at Exowatt can comment": a restricted list that still lets everyone in, said plainly. */
+export const restrictedButEveryone = (level: Level, lock = "Restricted") => `${lock}, but everyone at Exowatt can ${VERB[level]}`;
+
+/** How a page's restriction is said, or null when it follows its space. */
+function lockWords(a: PageAccess | SpaceAccess): string | null {
+  if (!isPage(a)) return null;
+  if (a.restricted) return "Restricted";
+  if (a.inherits_from.kind === "page") return `Restricted through “${a.inherits_from.page?.title || "Untitled"}”`;
+  return null;
+}
+
 /** Who can see a page or a space, in one sentence: "Everyone at Exowatt can view", "Restricted: Ada and Grace (edit)". */
 export function accessSentence(access: PageAccess | SpaceAccess, spaceName?: string): string {
-  const everyone = access.grants.find((g) => g.kind === "everyone");
-  const page = isPage(access) ? access : null;
+  const lock = lockWords(access);
+  const everyone = everyoneIn(access.grants);
   if (everyone) {
     const extra = access.grants.filter((g) => g.kind !== "everyone" && rank(g.level) > rank(everyone.level));
-    const base = `Everyone at Exowatt can ${VERB[everyone.level]}`;
+    const base = lock ? restrictedButEveryone(everyone.level, lock) : `Everyone at Exowatt can ${VERB[everyone.level]}`;
     return extra.length ? `${base}; ${whoPhrase(extra)}` : base;
   }
   const who = access.grants.length ? whoPhrase(access.grants) : "";
-  if (page?.restricted) return who ? `Restricted: ${who}` : "Restricted: only space admins";
-  if (page?.inherits_from.kind === "page") {
-    const from = page.inherits_from.page?.title || "Untitled";
-    return who ? `Restricted through “${from}”: ${who}` : `Restricted through “${from}”: only space admins`;
-  }
+  if (lock) return `${lock}: ${who || "only space admins"}`;
   if (!who) return spaceName ? `Only admins of ${spaceName}` : "No one has access yet";
   return `Only ${who}`;
 }

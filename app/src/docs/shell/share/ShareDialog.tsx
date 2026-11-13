@@ -4,7 +4,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Lock } from "lucide-react";
 import { Dialog } from "@exowatt/omegastar-ui";
-import { useMe } from "../../data/hooks";
+import { useMe, usePage } from "../../data/hooks";
 import { atLeast, type DocSpace, type Grant, type Level, type Page, type PageAccess, type Principal } from "../../data/types";
 import { docsRef } from "../nav";
 import { docsShortLink, docsWebLink, docsWebLinkFor } from "../links";
@@ -14,7 +14,7 @@ import { AskFirst, CopyLink, GrantRow, RefusalLine } from "./parts";
 import { Picker } from "./Picker";
 import { PageRequests } from "./Requests";
 import { RequestAccess } from "./RequestAccess";
-import { sortGrants } from "./summary";
+import { everyoneIn, restrictedButEveryone, sortGrants } from "./summary";
 import "./share.css";
 
 export type ShareTarget = { kind: "page"; page: Page } | { kind: "space"; space: DocSpace };
@@ -31,6 +31,12 @@ export function ShareDialog({ target, onClose }: ShareDialogProps) {
       {target.kind === "page" ? <PageShare page={target.page} /> : <SpaceShare space={target.space} />}
     </Dialog>
   );
+}
+
+/** The Share dialog for a page known only by its id (the tree, Trash): it opens once the page is in. */
+export function PageShareDialog({ pageId, onClose }: { pageId: string; onClose(): void }) {
+  const page = usePage(pageId).data;
+  return page ? <ShareDialog target={{ kind: "page", page }} onClose={onClose} /> : null;
 }
 
 // ---------- shared wiring ----------
@@ -83,10 +89,12 @@ function Loading({ error, retry, what }: { error: unknown; retry(): void; what: 
 
 // ---------- a page ----------
 
-const inheritSentence = (a: PageAccess) =>
-  a.inherits_from.kind === "page"
-    ? `Same as the restricted page “${a.inherits_from.page?.title || "Untitled"}”: only the people below.`
-    : `Same as ${a.inherits_from.space.name}: everyone who can see the space.`;
+function inheritSentence(a: PageAccess): string {
+  if (a.inherits_from.kind !== "page") return `Same as ${a.inherits_from.space.name}: everyone who can see the space.`;
+  const from = `Same as the restricted page “${a.inherits_from.page?.title || "Untitled"}”`;
+  const everyone = everyoneIn(a.grants);
+  return everyone ? `${restrictedButEveryone(everyone.level, from)}.` : `${from}: only the people below.`;
+}
 
 function unrestrictQuestion(a: PageAccess, pageId: string): string {
   const from = a.inherits_from;
@@ -101,7 +109,8 @@ function PageShare({ page }: { page: Page }) {
   const target = useMemo(() => ({ id: page.id, space_key: page.space_key }), [page.id, page.space_key]);
   // Any change to an inherited list starts the page's own list from it.
   const ed = useListEditor(a?.grants, (grants) => setPageAccess(target, { restricted: true, grants }));
-  const restrict = () => a && ed.run(setPageAccess(target, { restricted: true, grants: a.grants }));
+  // Restricting narrows: the inherited list without "everyone" (else it would restrict nothing).
+  const restrict = () => a && ed.run(setPageAccess(target, { restricted: true, grants: a.grants.filter((g) => g.principal !== "everyone") }));
   const unrestrict = () => ed.run(setPageAccess(target, { restricted: false }));
   return (
     <>
@@ -142,12 +151,16 @@ function PageShare({ page }: { page: Page }) {
 }
 
 function RestrictedList({ a, isYou, onLevel, onRemove, onUnrestrict, pageId }: { a: PageAccess; isYou(g: Grant): boolean; onLevel(p: string, l: Level): void; onRemove(p: string): void; onUnrestrict(): void; pageId: string }) {
+  // Everyone at Exowatt on a restricted list: say so, and offer the simpler state right there.
+  const everyone = everyoneIn(a.grants);
+  const unrestrict = a.can_manage && <AskFirst label="Remove restriction" question={unrestrictQuestion(a, pageId)} onConfirm={onUnrestrict}>{everyone && <span className="dx-share-why">The list already includes everyone at Exowatt.</span>}</AskFirst>;
   return (
     <>
       <p className="dx-share-lede">
         <Restricted />
-        Restricted. Only the people below can see this page and the pages under it.
+        {everyone ? `${restrictedButEveryone(everyone.level)}.` : "Restricted. Only the people below can see this page and the pages under it."}
       </p>
+      {everyone && unrestrict}
       {a.grants.length ? <Grants grants={a.grants} editable={a.can_manage} isYou={isYou} onLevel={onLevel} onRemove={onRemove} /> : <p className="dx-share-why">No one is listed yet, so only space admins can see it.</p>}
       {a.space_admins.length > 0 && (
         <>
@@ -155,7 +168,7 @@ function RestrictedList({ a, isYou, onLevel, onRemove, onUnrestrict, pageId }: {
           <Grants grants={a.space_admins} editable={false} isYou={isYou} pad={a.can_manage} />
         </>
       )}
-      {a.can_manage && <AskFirst label="Remove restriction" question={unrestrictQuestion(a, pageId)} onConfirm={onUnrestrict} />}
+      {!everyone && unrestrict}
     </>
   );
 }

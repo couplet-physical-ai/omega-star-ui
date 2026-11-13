@@ -36,6 +36,14 @@ describe("accessSentence", () => {
     expect(accessSentence(page(false, [ada("admin")], from))).toBe("Restricted through “Payroll”: Ada (admin)");
   });
 
+  it("a restricted list that includes everyone says so plainly, with the level in words", () => {
+    expect(accessSentence(page(true, [everyone("comment"), ada("comment")]))).toBe("Restricted, but everyone at Exowatt can comment");
+    expect(accessSentence(page(true, [everyone(), ada("admin")]))).toBe("Restricted, but everyone at Exowatt can view; Ada (admin)");
+    const from = { kind: "page" as const, page: { id: "p", title: "Payroll", icon: null, space_key: "ENG" }, space: SPACE };
+    expect(accessSentence(page(false, [everyone("edit")], from))).toBe("Restricted through “Payroll”, but everyone at Exowatt can edit");
+    expect(accessSentence(page(false, [everyone("comment")]))).toBe("Everyone at Exowatt can comment");
+  });
+
   it("caps long lists at three names", () => {
     const many = ["A", "B", "C", "D", "E"].map((n) => g(`person:${n}`, "person", n, "edit"));
     expect(accessSentence(page(true, many))).toBe("Restricted: A, B and C (edit) and 2 more");

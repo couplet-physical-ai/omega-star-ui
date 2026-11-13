@@ -1,7 +1,7 @@
 // The Docs column's rows, drawn like the Apps rows (.tab): each is a real link (⌘/middle-click opens a browser
 // tab on the web), a plain click opens the view in place. Memoised: their props are primitives plus `onOpen`.
 
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useMemo, type PointerEvent, type ReactNode } from "react";
 import { User, type LucideIcon } from "lucide-react";
 import type { PageRef } from "../../../omega";
 import { docsHref, docsRef, isPlainClick } from "../nav";
@@ -20,6 +20,12 @@ export function SpaceMark({ icon, name, personal, size = 18 }: { icon?: string |
   return <span className="docs-mark" style={{ ...style, fontSize: Math.round(size * 0.58) }} aria-hidden>{letter}</span>;
 }
 
+/** On pointer enter: the full text as the row's tooltip only while its label is cut off (measured now, not cached). */
+export function tipWhenCut(row: HTMLElement, label: Element | null, full: string) {
+  if (label && label.scrollWidth > label.clientWidth) row.title = full;
+  else row.removeAttribute("title");
+}
+
 interface LinkProps {
   to: PageRef;
   /** Warm the page while the pointer or focus rests on the row (as the tree does). */
@@ -29,19 +35,23 @@ interface LinkProps {
   via?: boolean;
   onOpen: Open;
   className?: string;
-  title?: string;
+  /** The full words, shown as a tooltip after the hover delay only when the label is cut off. */
+  tip?: string;
   children: ReactNode;
 }
 
-export function RowLink({ to, on, via, warm, onOpen, className, title, children }: LinkProps) {
+export function RowLink({ to, on, via, warm, onOpen, className, tip, children }: LinkProps) {
+  const enter = (e: PointerEvent<HTMLAnchorElement>) => {
+    if (tip) tipWhenCut(e.currentTarget, e.currentTarget.querySelector(".tt"), tip);
+    if (warm) warmSoon(warm);
+  };
   return (
     <a
       className={cx("tab docs-row", on && "on", via && !on && "via", className)}
       href={docsHref(to)}
       data-own-click
-      title={title}
       aria-current={on || via ? "page" : undefined}
-      onPointerEnter={warm ? () => warmSoon(warm) : undefined}
+      onPointerEnter={enter}
       onPointerLeave={warm ? () => cancelWarm(warm) : undefined}
       onFocus={warm ? () => warmSoon(warm) : undefined}
       onBlur={warm ? () => cancelWarm(warm) : undefined}
@@ -85,7 +95,7 @@ export const PageRow = memo(function PageRow({ id, space, title, icon, restricte
   const to = useMemo(() => docsRef.page(space, id), [space, id]);
   const name = title.trim() || "Untitled";
   return (
-    <RowLink to={to} on={on} via={via} warm={id} onOpen={onOpen} title={note ? `${name} · ${note}` : name} className={cx(!title.trim() && "untitled")}>
+    <RowLink to={to} on={on} via={via} warm={id} onOpen={onOpen} tip={note ? `${name} · ${note}` : name} className={cx(!title.trim() && "untitled")}>
       <PageGlyph icon={icon} className="ti" />
       <span className="tt">{name}</span>
       {restricted && <Restricted size={11} />}
