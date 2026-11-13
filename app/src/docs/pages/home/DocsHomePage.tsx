@@ -11,7 +11,7 @@ import type { DocSpace, ListOut, StarredItem, Visit } from "../../data/types";
 import { docsRef } from "../../shell/nav";
 import { useDocsView } from "../../shell/view";
 import { Ago, DocsProblem, Skeleton } from "../../shell/ui";
-import { CreateSpaceDialog } from "./CreateSpaceDialog";
+import { CreateSpaceDialog } from "../../shell/sidebar/CreateSpaceDialog";
 import { DocsLink, PageRow, Section, SpaceIcon, spaceNameOf, titleOf, useSpaceIndex } from "./kit";
 
 type Open = PageProps["open"];
@@ -58,7 +58,7 @@ export default function DocsHomePage(props: PageProps) {
         <hr className="dv-rule" />
         <SpacesDirectory spaces={spaces} open={open} />
       </div>
-      {creating && <CreateSpaceDialog onClose={() => setCreating(false)} onCreated={(s) => (setCreating(false), open(docsRef.space(s.key)))} />}
+      {creating && <CreateSpaceDialog taken={new Set(spaces.byKey.keys())} onClose={() => setCreating(false)} onCreated={(s) => (setCreating(false), open(docsRef.space(s.key)))} />}
     </div>
   );
 }

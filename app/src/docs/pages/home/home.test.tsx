@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeDocsServer } from "../../data/fake";
 import { docs, setDocsTransport } from "../../data/store";
 import DocsHomePage from "./DocsHomePage";
-import { deriveKey } from "./CreateSpaceDialog";
 import { installViewRoutes, type ViewState } from "./fakeViews";
 import { viewProps } from "./viewTesting";
 
@@ -96,25 +95,19 @@ describe("Docs home", () => {
     const dialog = await screen.findByRole("dialog", { name: "Create a space" });
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Field Operations" } });
     const key = within(dialog).getByLabelText(/^Key/) as HTMLInputElement;
-    expect(key.value).toBe("FO");
+    // FO is taken (Front office): the suggestion steps around it, and typing it back says so.
+    expect(key.value).toBe("FO2");
+    fireEvent.change(key, { target: { value: "fo" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create space" }));
-    await waitFor(() => expect(within(dialog).getByText("Another space uses this key. Try another.")).toBeTruthy());
+    await waitFor(() => expect(within(dialog).getByText(/Another space already uses FO/)).toBeTruthy());
     expect(props.open).not.toHaveBeenCalled();
 
     fireEvent.change(key, { target: { value: "fieldops!" } });
     expect(key.value).toBe("FIELDOPS");
-    fireEvent.change(within(dialog).getByLabelText(/^Description/), { target: { value: "Install and service" } });
+    fireEvent.change(within(dialog).getByLabelText(/^What it's for/), { target: { value: "Install and service" } });
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Create space" })));
     await waitFor(() => expect(props.open).toHaveBeenCalledWith({ kind: "docs.space", params: { ds: "FIELDOPS" } }));
     expect(s.spaces.get("FIELDOPS")).toMatchObject({ name: "Field Operations", description: "Install and service" });
     expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("derives keys people would pick", () => {
-    expect(deriveKey("Engineering")).toBe("ENG");
-    expect(deriveKey("Field Operations")).toBe("FO");
-    expect(deriveKey("3D printing lab")).toBe("DPL");
-    expect(deriveKey("Café")).toBe("CAF");
-    expect(deriveKey("")).toBe("");
   });
 });
