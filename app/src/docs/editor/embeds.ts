@@ -12,24 +12,7 @@ export interface EmbedTarget {
   label: string;
 }
 
-export interface EmbedProviderInfo {
-  id: EmbedProvider;
-  label: string;
-}
-
-export const EMBED_PROVIDERS: EmbedProviderInfo[] = [
-  { id: "youtube", label: "YouTube" },
-  { id: "loom", label: "Loom" },
-  { id: "gdrive", label: "Google Drive" },
-  { id: "gdocs", label: "Google Docs" },
-  { id: "gsheets", label: "Google Sheets" },
-  { id: "gslides", label: "Google Slides" },
-  { id: "figma", label: "Figma" },
-  { id: "canvas", label: "Omega Star canvas" },
-];
-
-export const embedProvider = (id: string | null | undefined): EmbedProviderInfo | undefined => EMBED_PROVIDERS.find((p) => p.id === id);
-
+export { EMBED_PLAY, EMBED_PROVIDERS, embedProvider, type EmbedProviderInfo } from "./embedInfo";
 
 const ID = /^[A-Za-z0-9_-]{6,128}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,22 +121,4 @@ export function parseEmbed(url: string): EmbedTarget | null {
     if (t) return t;
   }
   return null;
-}
-
-/** Iframe attributes for every embed: sandboxed, no referrer leak beyond the origin. */
-export const EMBED_IFRAME = {
-  sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms",
-  allow: "autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write",
-  referrerPolicy: "strict-origin-when-cross-origin" as const,
-};
-
-/** Sent to an embed's frame (Enter on a selected embed) to load it; views need no editor. */
-export const EMBED_PLAY = "os-embed-play";
-
-/** The src once a reader has clicked to load it: video players start playing (the click is the gesture). */
-export function playSrc(t: EmbedTarget): string {
-  if (t.provider !== "youtube" && t.provider !== "loom") return t.src;
-  const u = new URL(t.src);
-  u.searchParams.set("autoplay", "1");
-  return u.toString();
 }

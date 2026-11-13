@@ -10,7 +10,6 @@
 .os-image figcaption { margin-top: 0.45em; max-width: 100%; font-size: 0.85em; color: var(--ink-2); text-align: center; line-height: 1.45; overflow-wrap: anywhere; }
 .os-image:is([data-align="left"], [data-align="wrapLeft"]) figcaption { text-align: left; }
 .os-image:is([data-align="right"], [data-align="wrapRight"]) figcaption { text-align: right; }
-.os-image.is-selected .os-image-frame { box-shadow: var(--doc-select-ring); }
 
 /* Wide and full width break out of the text column (top level only): into the gutters, or across the page host
    when it is an `os-page` inline-size container. */
@@ -41,7 +40,6 @@
 .os-file-meta { font-size: 0.8em; color: var(--ink-3); }
 .os-doc-body .os-file-action { display: inline-flex; padding: 0.3em; border-radius: var(--r-xs); color: var(--ink-2); }
 .os-doc-body .os-file-action:hover { background: var(--hover); color: var(--ink); }
-.os-file.is-selected, .os-embed.is-selected .os-embed-frame, .os-doc-body .os-linkcard.is-selected > a { box-shadow: var(--doc-select-ring); }
 
 /* Embed */
 .os-embed-frame { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: var(--radius); background: var(--panel-2); }

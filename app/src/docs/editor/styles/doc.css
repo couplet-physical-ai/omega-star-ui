@@ -2,7 +2,6 @@
 @import url("./inline.css");
 @import url("./blocks.css");
 @import url("./media.css");
-@import url("./print.css");
 
 /* Omega Star Docs: document content. Shared by DocStatic and the live editor, so both paint the same boxes.
    Tokens only (styles/app.css); the doc colour palette below is the content palette for text colour,
@@ -70,11 +69,6 @@
 .os-doc .os-doc-body :is(.os-panel-body, .os-expand-body, .os-decision-body) { white-space: pre-wrap; }
 .os-doc .os-doc-body pre { white-space: pre-wrap; }
 .os-doc img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }
-.os-doc .ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; margin: 0 !important; }
-.os-doc .ProseMirror-gapcursor::after { content: ""; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid var(--ink); }
-.os-doc .ProseMirror-focused .ProseMirror-gapcursor { display: block; }
-.os-doc .ProseMirror-hideselection *::selection { background: transparent; }
-.os-doc .ProseMirror-hideselection { caret-color: transparent; }
 .os-doc .ProseMirror-trailingBreak { }
 
 /* Readers select and copy text whatever the host sets (the app body is user-select: none). */

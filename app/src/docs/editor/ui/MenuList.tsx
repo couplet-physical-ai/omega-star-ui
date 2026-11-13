@@ -1,21 +1,9 @@
 // A vertical list of choices with groups, icons, hints and an active row. Used by the slash menu, suggestions
 // (the editor keeps focus; `active` is controlled) and focusable menus (block menu, pickers: `focusable`).
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { step, type MenuEntry } from "./menuStep";
 
-export interface MenuEntry {
-  key: string;
-  label: ReactNode;
-  /** Plain text for screen readers when `label` is not a string. */
-  text?: string;
-  icon?: ReactNode;
-  hint?: ReactNode;
-  /** Second line under the label (a description, a page's space). */
-  detail?: ReactNode;
-  group?: string;
-  disabled?: boolean;
-  danger?: boolean;
-  checked?: boolean;
-}
+export { step, type MenuEntry };
 
 export interface MenuListProps {
   items: MenuEntry[];
@@ -28,16 +16,6 @@ export interface MenuListProps {
   empty?: ReactNode;
   className?: string;
   id?: string;
-}
-
-/** Next enabled index in direction `dir` (wraps). */
-export function step(items: MenuEntry[], from: number, dir: 1 | -1): number {
-  if (!items.length) return 0;
-  for (let k = 1; k <= items.length; k += 1) {
-    const i = (from + dir * k + items.length * k) % items.length;
-    if (!items[i].disabled) return i;
-  }
-  return from;
 }
 
 export function MenuList({ items, active, onActive, onPick, label, focusable, empty, className, id }: MenuListProps) {

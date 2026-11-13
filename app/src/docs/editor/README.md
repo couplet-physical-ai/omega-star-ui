@@ -19,7 +19,13 @@ and a `DocServices` object.
 Light entry: `static.ts` (DocStatic + a lazily loaded DocDiff, no Tiptap/ProseMirror/Yjs) for first paint and
 history views. Toolbar: pass `toolbarSlot` (an element in the page chrome) or let DocEditor reserve a sticky row
 at the top of `.os-doc-host`; with the reserved row, the scroll container must not have `padding-top` (sticky
-offsets from the padding edge, leaving a gap above the toolbar). Budgets: `node src/docs/editor/dev/size.mjs`.
+offsets from the padding edge, leaving a gap above the toolbar).
+
+Sizes: `node src/docs/editor/dev/size.mjs [--why]` measures each entry's eager graph twice: "all-in" (everything but
+React; budgets 25/60/300 KB gz) and "on the host" (also without what the app already ships: Yjs, which docs-app owns,
+and lucide's icon runtime; targets 22/50/250). Both must pass. Not eager on purpose: DocDiff, the embed parser,
+include bodies, menus and pickers, the paste kit, KaTeX, mermaid, highlight grammars, emoji data, print rules
+(a `media="print"` stylesheet).
 
 Third parties: opening a page contacts none. Embeds are click-to-load posters (the iframe is created on click or
 Enter, sandboxed, `loading="lazy"`); link-card and external image URLs load only through `services.fileUrl({ src })`,

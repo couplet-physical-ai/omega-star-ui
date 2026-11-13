@@ -7,7 +7,7 @@ import Strike from "@tiptap/extension-strike";
 import Code from "@tiptap/extension-code";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
-import Link from "@tiptap/extension-link";
+import { LinkBase } from "./link";
 import { MARK_DOM } from "../dom";
 import { markSpec } from "../../schema/spec";
 import { urlAllowed } from "../../schema/url";
@@ -47,18 +47,10 @@ const OsCode = Code.extend({
 const OsSubscript = Subscript.extend({ excludes: markSpec("subscript")!.excludes, renderHTML: markDom("subscript"), addKeyboardShortcuts: () => ({}) });
 const OsSuperscript = Superscript.extend({ excludes: markSpec("superscript")!.excludes, renderHTML: markDom("superscript"), addKeyboardShortcuts: () => ({}) });
 
-const OsLink = Link.extend({
-  inclusive: false,
+const OsLink = LinkBase.extend({
   addAttributes: () => markAttributes("link", { href: { parseHTML: (el) => el.getAttribute("href") } }),
   renderHTML: ({ mark }) => MARK_DOM.link({ href: typeof mark.attrs.href === "string" && safeHref(mark.attrs.href) ? mark.attrs.href : null }),
-  addKeyboardShortcuts: () => ({}),
-}).configure({
-  openOnClick: false,
-  autolink: true,
-  linkOnPaste: true,
-  defaultProtocol: "https",
-  isAllowedUri: (url) => !!url && safeHref(url),
-});
+}).configure({ isAllowedUri: (url) => !!url && safeHref(url) });
 
 const colorMark = (name: "textColor" | "highlight") =>
   Mark.create({

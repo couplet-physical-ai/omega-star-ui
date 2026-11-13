@@ -3,9 +3,8 @@
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import { PluginKey, type EditorState } from "@tiptap/pm/state";
 import Suggestion, { exitSuggestion, type SuggestionOptions } from "@tiptap/suggestion";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { MenuList, step, type MenuEntry } from "../../ui/MenuList";
-import { Popover } from "../../ui/Popover";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { step, type MenuEntry } from "../../ui/menuStep";
 
 export interface SuggestItem extends MenuEntry {
   /** Runs the pick: replace `range` (the trigger + query) with content. */
@@ -28,7 +27,7 @@ export interface SuggestState {
   dom: HTMLElement;
 }
 
-const LIST_ID = "os-suggest-list";
+export const LIST_ID = "os-suggest-list";
 
 let state: SuggestState | null = null;
 const subs = new Set<() => void>();
@@ -149,47 +148,23 @@ export function suggestExtension(cfg: SuggestConfig) {
   });
 }
 
-const ARIA = ["aria-expanded", "aria-controls", "aria-activedescendant", "aria-autocomplete"];
+const loadMenu = () => import("./menu");
+const Menu = lazy(loadMenu);
 
-/** Combobox ARIA on the editor root while a menu is open, so screen readers follow the active option. */
-function useComboboxAria(s: SuggestState | null, open: boolean): void {
-  const dom = s?.dom ?? null;
-  const active = s && s.items[s.active] ? `${LIST_ID}-${s.active}` : null;
-  useEffect(() => {
-    if (!dom || !open) return;
-    dom.setAttribute("aria-expanded", "true");
-    dom.setAttribute("aria-controls", LIST_ID);
-    dom.setAttribute("aria-autocomplete", "list");
-    return () => ARIA.forEach((a) => dom.removeAttribute(a));
-  }, [dom, open]);
-  useEffect(() => {
-    if (!dom || !open) return;
-    if (active) dom.setAttribute("aria-activedescendant", active);
-    else dom.removeAttribute("aria-activedescendant");
-  }, [dom, open, active]);
-}
-
-/** Renders the open suggestion menu, if any. Mounted once by the editor. */
+/** Mounted once by the editor: the menu's code (list, popover, floating-ui) loads when idle or on first open. */
 export function SuggestOverlay() {
   const s = useSyncExternalStore(suggestStore.subscribe, suggestStore.get);
-  const open = !!s && (s.items.length > 0 || !!s.empty || s.loading);
-  useComboboxAria(s, open);
-  return (
-    <Popover open={open} anchor={s?.rect ?? null} placement="bottom-start" className={`os-suggest${s?.className ? ` ${s.className}` : ""}`} fitHeight>
-      {s ? (
-        <>
-          <MenuList
-            id={LIST_ID}
-            items={s.items}
-            active={s.active}
-            label={s.label}
-            onActive={(i) => suggestStore.setActive(i)}
-            onPick={(it) => s.pick(it as SuggestItem)}
-            empty={s.loading ? "Searching…" : s.empty}
-          />
-          {s.footer ? <div className="os-suggest-foot">{s.footer}</div> : null}
-        </>
-      ) : null}
-    </Popover>
-  );
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    const idle = (globalThis as { requestIdleCallback?: (fn: () => void) => number }).requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
+    idle(() => void loadMenu());
+  }, []);
+  useEffect(() => {
+    if (s) setWanted(true);
+  }, [s]);
+  return wanted ? (
+    <Suspense fallback={null}>
+      <Menu />
+    </Suspense>
+  ) : null;
 }

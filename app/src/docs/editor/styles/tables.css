@@ -48,7 +48,3 @@
 }
 .os-doc--embedded .os-doc-body > .tableWrapper[data-layout] { width: auto; }
 
-/* Live editor only: the column resize bar is a quiet neutral line on the hovered border, and the last column's
-   bar stays inside the table (no stray horizontal scrollbar on hover). */
-.os-doc .os-doc-body .column-resize-handle { right: -1px; width: 3px; background: color-mix(in srgb, var(--ink) 38%, transparent); }
-.os-doc .os-doc-body :is(td, th):last-child > .column-resize-handle { right: 0; }

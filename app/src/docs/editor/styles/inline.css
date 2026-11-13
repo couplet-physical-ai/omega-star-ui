@@ -33,10 +33,4 @@
 .os-katex .katex { font-size: 1.05em; }
 .os-placeholder { color: var(--ink-3); font-size: 0.92em; }
 
-/* Live editor: atoms that open something on click, and the node selection (the ring editor.css draws for other atoms). */
-.os-doc-body[contenteditable="true"] :is(.os-date, .os-status, .os-math) { cursor: pointer; }
 .os-doc-body .os-mention { cursor: pointer; }
-.os-doc-body[contenteditable="true"] :is(.os-date, .os-status, .os-mention):hover { background: var(--press); }
-:is(.os-mention, .os-date, .os-status, .os-emoji, .os-math).is-selected, :is(.os-pagelink, .os-entitylink).is-selected a {
-  box-shadow: var(--doc-select-ring);
-}
