@@ -1,0 +1,5 @@
+{
+  "$comment": "Apps first load at the Docs base (origin/main b380129), measured by firstload.mjs on clean builds: web = npm run build:web, desktop = vite build.",
+  "web": { "commit": "b380129", "files": 41, "gz": 345846 },
+  "desktop": { "commit": "b380129", "files": 41, "gz": 345416 }
+}

@@ -304,6 +304,8 @@ export interface Attachment {
   filename: string;
   mime: string;
   size: number;
+  /** Hex SHA-256 of the bytes (dedupes re-uploads and imports). */
+  sha256?: string;
   width?: number | null;
   height?: number | null;
   created_by: PersonRef | null;
