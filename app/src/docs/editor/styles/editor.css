@@ -1,0 +1,54 @@
+/* Live-editor chrome: carets, selection, placeholder, table resize handles, drop cursor. Tokens only. */
+
+.os-doc .ProseMirror { caret-color: var(--ink); }
+.os-doc[data-readonly="true"] .ProseMirror { caret-color: transparent; }
+
+/* Placeholder on a lone empty paragraph only (never over an empty list item). */
+.os-doc .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+/* Remote carets: still, coloured by the person; the name sits above the caret. */
+.os-caret {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 2px solid var(--caret);
+  word-break: normal;
+  pointer-events: none;
+}
+.os-caret-label {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  padding: 1px 5px;
+  border-radius: var(--r-xs) var(--r-xs) var(--r-xs) 0;
+  background: var(--caret);
+  color: var(--accent-ink);
+  font-family: var(--font);
+  font-size: var(--fs-xs);
+  font-style: normal;
+  font-weight: var(--fw-semibold);
+  line-height: 1.4;
+  letter-spacing: 0;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* Node selection on atoms and blocks without their own selected style. */
+.os-doc .ProseMirror-selectednode:not(.react-renderer) { outline: none; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus-ring); border-radius: var(--r-xs); }
+.os-doc hr.ProseMirror-selectednode { box-shadow: 0 0 0 3px var(--focus-ring); }
+.os-doc .selectedCell::after { content: ""; position: absolute; inset: 0; background: var(--selection); pointer-events: none; z-index: 1; }
+
+/* Table column resizing (prosemirror-tables). */
+.os-doc .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; background: var(--focus-ring); pointer-events: none; z-index: 2; }
+.os-doc .resize-cursor { cursor: col-resize; }
+
+.os-dropcursor { background: var(--focus-ring) !important; }
+
+/* Code-like nodes being edited show their source under the rendered output. */
+.os-mathblock.is-editing .os-mathblock-out, .os-diagram.is-editing .os-diagram-out { opacity: 0.85; }

@@ -1,0 +1,161 @@
+// Dev-only harness: two windows on the same room edit one doc through dev/server.mjs. Never shipped.
+import { StrictMode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createRoot } from "react-dom/client";
+import * as Y from "yjs";
+import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
+import { DocEditor, DocStatic, yFragmentToJSON, type DocEditorApi, type DocServices, type OutlineItem, type PageWidth } from "../index";
+import { pmSchema } from "../../schema/pm";
+import every from "../../schema/fixtures/every-node.json";
+import { DevProvider } from "./provider";
+import { bigDoc } from "./bigDoc";
+import "../../../styles/app.css";
+import "./harness.css";
+
+const q = new URLSearchParams(location.search);
+const SERVER = q.get("server") || "127.0.0.1:5379";
+const ROOM = q.get("room") || "harness";
+const COLORS = ["#ff6363", "#57c1ff", "#59d499", "#ffc533", "#9d7bff", "#ff6fb5", "#ff8a4c"];
+const NAMES = ["Ada Lovelace", "Grace Hopper", "Alan Turing", "Katherine Johnson", "Linus Torvalds", "Margaret Hamilton"];
+const n = Math.floor(Math.random() * NAMES.length);
+const USER = {
+  id: `dev-${n}`,
+  name: q.get("name") || NAMES[n],
+  email: `${(q.get("name") || NAMES[n]).toLowerCase().replace(/\s+/g, ".")}@exowatt.com`,
+  color: COLORS[n % COLORS.length],
+};
+const PAGES = [
+  { id: "019a8f2e-7c1d-7a3b-9c2e-0123456789ab", title: "Docs launch plan", space: "ENG", icon: "🚀" },
+  { id: "019a8f2e-7c1d-7a3b-9c2e-00000000aaaa", title: "Site commissioning checklist", space: "OPS", icon: null },
+  { id: "019a8f2e-7c1d-7a3b-9c2e-00000000bbbb", title: "Thermal storage design notes", space: "RND", icon: "🔥" },
+];
+const PEOPLE = NAMES.map((name, i) => ({ id: `dev-${i}`, name, email: `${name.toLowerCase().replace(/\s+/g, ".")}@exowatt.com` }));
+
+const http = `http://${SERVER}`;
+const services: DocServices = {
+  async upload(file, onProgress) {
+    onProgress?.(0.1);
+    const res = await fetch(`${http}/upload`, { method: "POST", headers: { "content-type": file.type || "application/octet-stream", "x-filename": file.name }, body: file });
+    const j = (await res.json()) as { id: string; size: number; name: string };
+    onProgress?.(1);
+    return { attachmentId: j.id, blobId: j.id, url: `${http}/files/${j.id}`, name: file.name, size: file.size, mime: file.type };
+  },
+  async unfurl(url) {
+    await new Promise((r) => setTimeout(r, 150));
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host };
+  },
+  async searchPages(qs) {
+    return PAGES.filter((p) => p.title.toLowerCase().includes(qs.toLowerCase()));
+  },
+  async searchPeople(qs) {
+    return PEOPLE.filter((p) => p.name.toLowerCase().includes(qs.toLowerCase()));
+  },
+  async resolvePage(id) {
+    await new Promise((r) => setTimeout(r, 80));
+    const p = PAGES.find((x) => x.id === id);
+    return p ? { title: p.title, space: p.space, icon: p.icon } : { noAccess: true as const };
+  },
+  openPage: (id, anchor) => console.info("openPage", id, anchor),
+  openLink: (url) => window.open(url, "_blank", "noopener,noreferrer"),
+  linkToBlock: (id) => `${location.origin}${location.pathname}?room=${ROOM}#b-${id}`,
+  fileUrl: (ref) => (ref.attachmentId ? `${http}/files/${ref.attachmentId}` : ref.src ?? null),
+  requestAccess: (id) => console.info("requestAccess", id),
+  async getPage(id) {
+    const p = PAGES.find((x) => x.id === id);
+    return p ? { title: p.title, doc: every } : { noAccess: true as const };
+  },
+  async childPages() {
+    return PAGES.map((p) => ({ id: p.id, title: p.title, icon: p.icon }));
+  },
+  async searchEntities(qs) {
+    return [{ kind: "procurement.order", id: "PO-1042", title: `PO-1042 ${qs}`, subtitle: "Purchase order" }];
+  },
+  async resolveEntity(kind, id) {
+    return { title: `${id}`, subtitle: kind };
+  },
+  openEntity: (kind, id) => console.info("openEntity", kind, id),
+};
+
+function useProvider(doc: Y.Doc) {
+  const provider = useMemo(() => new DevProvider(`ws://${SERVER}/${encodeURIComponent(ROOM)}`, doc), [doc]);
+  useEffect(() => () => provider.destroy(), [provider]);
+  const status = useSyncExternalStore((fn) => provider.on(fn), () => `${provider.status}:${provider.synced}`);
+  return { provider, status: status.split(":")[0], synced: status.endsWith("true") };
+}
+
+function seed(doc: Y.Doc) {
+  const frag = doc.getXmlFragment("default");
+  if (frag.length) return;
+  const json = q.has("big") ? bigDoc(Number(q.get("big")) || 200) : every;
+  doc.transact(() => prosemirrorJSONToYXmlFragment(pmSchema(), json, frag));
+}
+
+function Harness() {
+  const doc = useMemo(() => new Y.Doc(), []);
+  const { provider, status, synced } = useProvider(doc);
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? "dark");
+  const [width, setWidth] = useState<PageWidth>((q.get("width") as PageWidth) || "narrow");
+  const [readOnly, setReadOnly] = useState(q.get("ro") === "1");
+  const [visible, setVisible] = useState(true);
+  const [preview, setPreview] = useState(false);
+  const [outline, setOutline] = useState<OutlineItem[]>([]);
+  const [api, setApi] = useState<DocEditorApi | null>(null);
+  useEffect(() => {
+    if (synced && (q.has("seed") || q.has("big"))) seed(doc);
+  }, [synced, doc]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  return (
+    <div className="hx">
+      <header className="hx-bar">
+        <strong>Docs editor harness</strong>
+        <span className={`hx-dot hx-${status}`} aria-hidden="true" />
+        <span className="hx-muted">{status}{synced ? " · synced" : ""} · room {ROOM} · {USER.name}</span>
+        <span className="hx-spacer" />
+        <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "Light" : "Dark"}</button>
+        <select value={width} onChange={(e) => setWidth(e.target.value as PageWidth)} aria-label="Width">
+          <option value="narrow">Narrow</option>
+          <option value="wide">Wide</option>
+          <option value="full">Full</option>
+        </select>
+        <label><input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} /> Read-only</label>
+        <label><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Visible</label>
+        <label><input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} /> Static</label>
+        <button type="button" onClick={() => api && console.info(api.wordCount(), api.getSelection())}>Log</button>
+      </header>
+      <div className="hx-main">
+        <aside className="hx-outline" aria-label="Outline">
+          {outline.map((h) => (
+            <button key={h.id} type="button" style={{ paddingLeft: `${(h.level - 1) * 12 + 8}px` }} onClick={() => api?.scrollToBlock(h.id, { flash: true })}>
+              {h.text || "Untitled"}
+            </button>
+          ))}
+        </aside>
+        <main className="hx-page" id="hx-page">
+          {preview ? (
+            <DocStatic doc={yFragmentToJSON(doc.getXmlFragment("default"))} width={width} services={services} pageId="harness" />
+          ) : (
+            <DocEditor
+              ydoc={doc}
+              awareness={provider.awareness}
+              pageId="harness"
+              readOnly={readOnly}
+              visible={visible}
+              synced={synced}
+              user={USER}
+              width={width}
+              initial={null}
+              services={services}
+              onReady={setApi}
+              onOutline={setOutline}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+const root = createRoot(document.getElementById("root")!);
+root.render(q.get("strict") === "1" ? <StrictMode><Harness /></StrictMode> : <Harness />);

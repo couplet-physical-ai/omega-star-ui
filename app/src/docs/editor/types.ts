@@ -1,0 +1,179 @@
+// The editor's public API (docs-app codes against it; see threads/docs-editor.md "Editor API").
+import type * as Y from "yjs";
+import type { Awareness } from "y-protocols/awareness";
+import type { PageWidth } from "../schema/types";
+
+export type { PageWidth };
+
+export interface DocUser {
+  id: string;
+  name: string;
+  email: string;
+  /** `#rrggbb`: caret, selection and presence colour. */
+  color: string;
+  avatar?: string;
+}
+
+export interface UploadResult {
+  attachmentId: string;
+  blobId: string;
+  url: string;
+  name: string;
+  size: number;
+  mime: string;
+}
+
+export interface LinkPreview {
+  title?: string;
+  description?: string;
+  image?: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  site?: string;
+  favicon?: string;
+  /** Canonical URL when it differs from the one asked for. */
+  url?: string;
+}
+
+export interface PageHit {
+  id: string;
+  title: string;
+  space: string;
+  icon?: string | null;
+}
+
+export interface PersonHit {
+  id: string;
+  email: string;
+  name: string;
+  avatar?: string;
+}
+
+export type ResolvedPage = { title: string; space: string; icon?: string | null } | { noAccess: true };
+
+export interface ChildPage {
+  id: string;
+  title: string;
+  icon?: string | null;
+  children?: ChildPage[];
+}
+
+export interface EntityHit {
+  kind: string;
+  id: string;
+  title: string;
+  subtitle?: string;
+}
+
+export interface FileRef {
+  attachmentId?: string | null;
+  blobId?: string | null;
+  src?: string | null;
+}
+
+/** App services injected by docs-app. The editor never imports app data code; a missing optional service hides its feature. */
+export interface DocServices {
+  upload(file: File, onProgress?: (fraction: number) => void): Promise<UploadResult>;
+  unfurl(url: string): Promise<LinkPreview | null>;
+  searchPages(q: string): Promise<PageHit[]>;
+  searchPeople(q: string): Promise<PersonHit[]>;
+  resolvePage(id: string): Promise<ResolvedPage>;
+  openPage(id: string, anchor?: string, opts?: { newTab?: boolean }): void;
+  openLink(url: string): void;
+  linkToBlock(blockId: string): string;
+  /** URL to render or download an image/file: page-checked attachments route, or the image proxy for external `src`. */
+  fileUrl?(ref: FileRef, opts?: { download?: boolean }): string | null;
+  requestAccess?(pageId: string): void;
+  getPage?(pageId: string): Promise<{ title: string; doc: unknown } | { noAccess: true } | null>;
+  childPages?(pageId: string, depth: number): Promise<ChildPage[]>;
+  searchEntities?(q: string): Promise<EntityHit[]>;
+  resolveEntity?(kind: string, id: string): Promise<{ title: string; subtitle?: string } | null>;
+  openEntity?(kind: string, id: string): void;
+}
+
+export interface InlineAnchor {
+  /** `Y.relativePositionToJSON(...)` against fragment `default`. */
+  start: unknown;
+  end: unknown;
+  quote?: string;
+}
+
+export interface InlineThread {
+  id: string;
+  anchor: InlineAnchor;
+  resolved: boolean;
+}
+
+export interface OutlineItem {
+  /** The heading's blockId (deep link `#h-<id>`). */
+  id: string;
+  level: number;
+  text: string;
+}
+
+export interface SelectionInfo {
+  text: string;
+  empty: boolean;
+  blockIds: string[];
+  from: number;
+  to: number;
+}
+
+export interface InsertOptions {
+  format?: "markdown" | "json" | "text";
+  at?: "cursor" | "end";
+}
+
+export interface DocEditorApi {
+  getOutline(): OutlineItem[];
+  /** Scrolls to a block (or heading) by blockId; `flash` briefly marks it. False when it is not in the doc. */
+  scrollToBlock(id: string, opts?: { heading?: boolean; flash?: boolean }): boolean;
+  /** Relative positions of the current selection (works read-only: commenters have no write access). */
+  addInlineCommentAnchor(): { start: unknown; end: unknown; quote: string } | null;
+  insertContent(content: string | object, opts?: InsertOptions): boolean;
+  getSelection(): SelectionInfo | null;
+  focus(): void;
+  blockIdAt(pos?: number): string | null;
+  openFind(): void;
+  openShortcuts(): void;
+  wordCount(): { words: number; characters: number };
+}
+
+export interface DocEditorProps {
+  /** docs-app owns the doc: y-indexeddb and the socket provider are attached by docs-app. */
+  ydoc: Y.Doc;
+  awareness: Awareness;
+  /** XmlFragment name; default "default". */
+  field?: string;
+  /** The open page (include recursion guard, childPages default, block links). */
+  pageId: string;
+  readOnly: boolean;
+  /** False while the tab is hidden: no awareness, timers or lazy loads until it is shown again. */
+  visible: boolean;
+  /** True once the Y.Doc holds the page (IndexedDB had it, or the provider's first sync finished). */
+  synced: boolean;
+  user: DocUser;
+  width: PageWidth;
+  /** content_json, painted statically until the editor takes over (no layout shift). */
+  initial?: unknown;
+  services: DocServices;
+  comments?: InlineThread[];
+  activeThread?: string | null;
+  placeholder?: string;
+  onReady?(api: DocEditorApi): void;
+  onSelection?(s: SelectionInfo | null): void;
+  onCommentClick?(threadId: string): void;
+  /** Fires when headings change (debounced). */
+  onOutline?(items: OutlineItem[]): void;
+  /** The shared content is newer than this client's schema: the editor went read-only; offer a reload. */
+  onSchemaMismatch?(error: Error): void;
+}
+
+export interface DocStaticProps {
+  /** ProseMirror JSON (pages.content_json). */
+  doc: unknown;
+  width: PageWidth;
+  services?: Partial<DocServices>;
+  pageId?: string;
+  className?: string;
+}
