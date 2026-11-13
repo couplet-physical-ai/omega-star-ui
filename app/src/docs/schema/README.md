@@ -13,7 +13,7 @@ Change it only through that thread; any change ships with the editor and the Rus
 | `spec.ts` | Typed view of the JSON, `BLOCK_ID_TYPES`, `defaultAttrs`, `newBlockId`. |
 | `pm.ts` | `pmSchema()`: a plain ProseMirror `Schema` built from the JSON, with attr validators (`attrError`, `urlAllowed`). `Node.fromJSON(pmSchema(), json).check()` validates a document. |
 | `types.ts` | `DocJSON`, `NodeJSON`, `MarkJSON`, `NodeAttrsMap`, `MarkAttrsMap`, `NODE_NAMES`, `MARK_NAMES`. |
-| `fixtures/every-node.json` | A valid document that uses every node and every mark. The Rust mirror should load it too. |
+| `fixtures/every-node.json` | A valid document that uses every node and every mark. The Rust mirror should load it too. It moves together with `every-node.static.html`, `every-node.canonical.html`, `every-node.json.sha256` and `editor/static/CANONICAL.md`: one commit changes all of them, regenerated with `UPDATE_GOLDEN=1` (see CANONICAL.md); `golden.test.tsx` fails when the hash does not match the fixture. |
 | `url-cases.json` | Every url-attr case `{value, schemes, relative, maxLength, allowed, note}`. `schema.test.ts` and the Rust sanitizer both run it; a case either side disagrees on is a bug. |
 | `schema.test.ts` | Names match the types, every default passes its own check, the fixture is valid and covers everything, bad attrs and structure are refused, and the fixture round-trips through Yjs. |
 
