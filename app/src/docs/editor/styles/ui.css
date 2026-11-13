@@ -37,7 +37,7 @@
 }
 .os-menu-item.is-active { background: var(--press); }
 .os-menu-item:focus { outline: none; }
-.os-menu-item:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 55%, transparent); }
+.os-menu-item:focus-visible { box-shadow: inset 0 0 0 1px var(--ink-3); }
 .os-menu-item[aria-disabled="true"] { color: var(--ink-3); cursor: default; }
 .os-menu-item.is-danger { color: var(--bad); }
 .os-menu-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; color: var(--ink-2); }
