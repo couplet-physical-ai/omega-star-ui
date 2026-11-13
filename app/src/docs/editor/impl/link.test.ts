@@ -56,3 +56,61 @@ describe("link mark (own autolink, Tuesday's explicit-scheme rule)", () => {
     expect(links(e)).toEqual(["ok→https://ok.example/"]);
   });
 });
+
+// docs-qa's attack list: only schema/url.ts's rule decides, for typed, pasted, autolinked and programmatic links.
+const HOSTILE = [
+  "javascript:alert(1)",
+  "JaVaScRiPt:alert(1)",
+  "java\tscript:alert(1)",
+  "java\nscript:alert(1)",
+  " javascript:alert(1)",
+  "\u0001javascript:alert(1)",
+  "javascript&colon;alert(1)",
+  "&#106;avascript:alert(1)",
+  "data:text/html,<script>alert(1)</script>",
+  "vbscript:msgbox(1)",
+  "//evil.example/x",
+  "\\\\evil.example\\x",
+  "https://ok.example/\u0000x",
+  "file:///etc/passwd",
+];
+
+describe("only schema/url.ts decides what is a link", () => {
+  it("refuses every hostile href set programmatically (setMark), and keeps the text", () => {
+    for (const href of HOSTILE) {
+      const e = make();
+      type(e, "click");
+      e.view.dispatch(e.state.tr.addMark(1, 6, e.schema.marks.link.create({ href })));
+      expect(links(e), href).toEqual([]);
+      expect(e.state.doc.textContent).toBe("click");
+      expect(e.view.dom.querySelector("a")).toBeNull();
+    }
+  });
+  it("refuses them from pasted or set HTML, and from insertContent JSON", () => {
+    for (const href of HOSTILE) {
+      const e = make();
+      e.commands.setContent(`<p><a href="${href.replace(/"/g, "&quot;")}">x</a></p>`);
+      e.commands.insertContent({ type: "text", text: "y", marks: [{ type: "link", attrs: { href } }] });
+      // The HTML parser turns NUL into U+FFFD: "https://ok.example/\ufffdx" is then an ordinary https URL.
+      expect(links(e).filter((l) => !l.startsWith("x→https://ok.example/\ufffdx")), href).toEqual([]);
+    }
+  });
+  it("never autolinks them when typed", () => {
+    const e = make();
+    type(e, `${HOSTILE.filter((h) => !/[\s\0]/.test(h)).join(" ")} `);
+    expect(links(e)).toEqual([]);
+  });
+  it("keeps an IDN look-alike exactly as typed: the href is the visible text", () => {
+    const e = make();
+    type(e, "https://ехоwatt.com/login ");
+    expect(links(e)).toEqual(["https://ехоwatt.com/login→https://ехоwatt.com/login"]);
+  });
+  it("allows exactly the schema's schemes", () => {
+    for (const href of ["https://a.example/", "http://a.example/", "mailto:a@b.example", "tel:+15551234", "omegastar://docs/ENG/p"]) {
+      const e = make();
+      type(e, "x");
+      e.view.dispatch(e.state.tr.addMark(1, 2, e.schema.marks.link.create({ href })));
+      expect(links(e), href).toEqual([`x→${href}`]);
+    }
+  });
+});

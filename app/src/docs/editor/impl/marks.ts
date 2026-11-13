@@ -10,7 +10,7 @@ import Superscript from "@tiptap/extension-superscript";
 import { LinkBase } from "./link";
 import { MARK_DOM } from "../dom";
 import { markSpec } from "../../schema/spec";
-import { urlAllowed } from "../../schema/url";
+import { linkAllowed } from "../../schema/url";
 import type { ColorToken } from "../../schema/types";
 import { markAttributes } from "./attrs";
 
@@ -25,8 +25,7 @@ declare module "@tiptap/core" {
   }
 }
 
-const LINK_SCHEMES = markSpec("link")!.attrs[0].schemes ?? ["http", "https", "mailto"];
-export const safeHref = (href: string) => urlAllowed(href.trim(), LINK_SCHEMES);
+export const safeHref = (href: string) => linkAllowed(href);
 const markDom = (name: string) => ({ mark }: { mark: { attrs: Record<string, unknown> } }) => MARK_DOM[name](mark.attrs);
 
 // Mark input/paste rules live in features/blocks (CommonMark flanking, so `2 * 3 * 4` stays text).
@@ -49,8 +48,9 @@ const OsSuperscript = Superscript.extend({ excludes: markSpec("superscript")!.ex
 
 const OsLink = LinkBase.extend({
   addAttributes: () => markAttributes("link", { href: { parseHTML: (el) => el.getAttribute("href") } }),
-  renderHTML: ({ mark }) => MARK_DOM.link({ href: typeof mark.attrs.href === "string" && safeHref(mark.attrs.href) ? mark.attrs.href : null }),
-}).configure({ isAllowedUri: (url) => !!url && safeHref(url) });
+  // The link guard removes refused links from the state; should one slip through, it renders no anchor.
+  renderHTML: ({ mark }) => (linkAllowed(mark.attrs.href) ? MARK_DOM.link(mark.attrs) : ["span", 0]),
+}).configure({ isAllowedUri: linkAllowed });
 
 const colorMark = (name: "textColor" | "highlight") =>
   Mark.create({
