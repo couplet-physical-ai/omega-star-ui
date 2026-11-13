@@ -1,10 +1,13 @@
 // URL scheme check for url attrs (same rule as docmodel's sanitizer). No ProseMirror: static paint uses it.
 const SAME_ORIGIN = /^(?:\/(?![/\\])|#)/;
 
-/** No control characters, whitespace or backslash anywhere; then an allowed scheme, or (relative) a same-origin
- * path or fragment. Nothing is trimmed or repaired. */
+/** Never anywhere in a URL: C0/C1 controls, DEL, every whitespace, backslash (listed, so docmodel's Rust matches). */
+const FORBIDDEN = /[\u0000-\u0020\u007f-\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff\\]/;
+
+/** No FORBIDDEN character; then an allowed scheme, or (relative) a same-origin path or fragment. Nothing is trimmed
+ * or repaired. Shared cases: url-cases.json (docmodel's sanitizer runs the same file). */
 export function urlAllowed(value: string, schemes: string[], relative = false): boolean {
-  if (/[\u0000-\u001f\u007f\s\\]/.test(value)) return false;
+  if (FORBIDDEN.test(value)) return false;
   if (relative && SAME_ORIGIN.test(value)) return true;
   const m = /^([a-z][a-z0-9+.-]*):/i.exec(value);
   return !!m && schemes.includes(m[1].toLowerCase());

@@ -115,10 +115,15 @@ describe("link schemes", () => {
     expect(LINK_SCHEMES).toEqual(href.schemes);
     expect(href.relative).toBe(true);
   });
-  it("relative: same-origin paths and fragments, never another host", async () => {
-    const { linkAllowed, urlAllowed } = await import("./url");
-    for (const ok of ["/d/019a8f2e-7c1d-7a3b-9c2e-0123456789ab", "/app/docs/ENG/x#b-abc123", "#b-blockid123", "/", "#"]) expect(linkAllowed(ok), ok).toBe(true);
-    for (const bad of ["//evil.example/x", "/\\evil.example", "/\\/evil.example", "\\\\evil.example", " /d/x", "/d/ x", "/d/\u0000x", "d/x", "?q=1", "./x"]) expect(linkAllowed(bad), JSON.stringify(bad)).toBe(false);
-    expect(urlAllowed("/d/x", ["https"])).toBe(false);
+  it("url-cases.json: every case (docmodel's sanitizer runs the same file)", async () => {
+    const { linkAllowed, LINK_SCHEMES } = await import("./url");
+    const cases = (await import("./url-cases.json")).default as { value: string; schemes: string[]; relative: boolean; maxLength: number; allowed: boolean; note: string }[];
+    expect(cases.length).toBeGreaterThan(60);
+    for (const c of cases) {
+      const spec = { name: "u", type: "url" as const, default: null, schemes: c.schemes, relative: c.relative, maxLength: c.maxLength };
+      expect(attrError(spec, c.value) === null, `${c.note}: ${JSON.stringify(c.value)}`).toBe(c.allowed);
+      const isLink = c.relative && c.maxLength === 2048 && JSON.stringify(c.schemes) === JSON.stringify(LINK_SCHEMES);
+      if (isLink) expect(linkAllowed(c.value), `link ${c.note}`).toBe(c.allowed);
+    }
   });
 });
