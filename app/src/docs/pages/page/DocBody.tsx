@@ -1,13 +1,13 @@
 // The page's body: the cached content painted at once (DocStatic), then the live editor on the page's Y.Doc (local
 // copy + room) taking over once the doc holds the page. Read-only below edit; presence comes from the room.
 
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { docsTransport, cache } from "../../data/store";
 import { acquireLiveDoc, nudgeLiveDocs, type LiveDoc } from "../../data/liveDoc";
 import { paths } from "../../data/client";
 import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
-import { loadEditor, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type OutlineItem, type SelectionInfo } from "../../shell/editorApi";
+import { loadEditor, loadStatic, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SelectionInfo, type StaticModule } from "../../shell/editorApi";
 
 export interface BodyProps {
   page: Page;
@@ -17,20 +17,29 @@ export interface BodyProps {
   onReady?(api: DocEditorApi): void;
   onOutline?(items: OutlineItem[]): void;
   onSelection?(s: SelectionInfo | null): void;
+  onCommentClick?(threadId: string): void;
+  onSchemaMismatch?(e: Error): void;
   onLive?(live: LiveDoc | null, state: LiveState | null): void;
+  comments?: InlineThread[];
+  activeThread?: string | null;
+  /** Set: the page opens read-only with this said above it (Docs is updating). */
+  readOnlyNotice?: string | null;
 }
 
 let editorMod: EditorModule | null = null;
+let staticMod: StaticModule | null = null;
 
-function useEditorModule(): EditorModule | null {
-  const [m, setM] = useState<EditorModule | null>(editorMod);
+/** The static renderer first (17 KB), the editor's entry next; each renders as soon as it is in. */
+function useEditorModules(): { editor: EditorModule | null; still: StaticModule | null } {
+  const [editor, setEditor] = useState<EditorModule | null>(editorMod);
+  const [still, setStill] = useState<StaticModule | null>(staticMod ?? editorMod);
   useEffect(() => {
-    if (m) return;
     let on = true;
-    void loadEditor().then((x) => on && setM((editorMod = x)), () => {});
+    if (!still) void loadStatic().then((x) => on && setStill((staticMod = x)), () => {});
+    if (!editor) void loadEditor().then((x) => on && setEditor((editorMod = x)), () => {});
     return () => void (on = false);
-  }, [m]);
-  return m;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return { editor, still };
 }
 
 let online = false;
@@ -71,37 +80,43 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
   return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };
 }
 
-export function DocBody({ page, user, services, visible, onReady, onOutline, onSelection, onLive }: BodyProps) {
-  const mod = useEditorModule();
+export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, onReady, onOutline, onSelection, onCommentClick, onSchemaMismatch, onLive }: BodyProps) {
+  const { editor, still } = useEditorModules();
   const { live, state, synced, readOnly } = useLiveDoc(page, user, visible);
   const report = useRef(onLive);
   report.current = onLive;
   useEffect(() => report.current?.(live, state), [live, state]);
   const initial = useMemo(() => page.content, [page.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!mod) return <StaticFirstPaint doc={initial} width={page.width} />;
-  if (!live) {
-    const Static = mod.DocStatic as ComponentType<{ doc: unknown; width: Page["width"]; services?: Partial<DocServices> }>;
-    return <Static doc={initial} width={page.width} services={services} />;
+  if (editor && live) {
+    const Editor = editor.DocEditor;
+    return (
+      <Editor
+        key={page.id}
+        ydoc={live.doc}
+        awareness={live.provider.awareness}
+        readOnly={readOnly || !!readOnlyNotice}
+        user={user}
+        width={page.width}
+        initial={initial}
+        services={services}
+        visible={visible}
+        synced={synced}
+        pageId={page.id}
+        comments={comments}
+        activeThread={activeThread ?? null}
+        onReady={onReady}
+        onOutline={onOutline}
+        onSelection={onSelection}
+        onCommentClick={onCommentClick}
+        onSchemaMismatch={onSchemaMismatch}
+      />
+    );
   }
-  const Editor = mod.DocEditor;
-  return (
-    <Editor
-      key={page.id}
-      ydoc={live.doc}
-      awareness={live.provider.awareness}
-      readOnly={readOnly}
-      user={user}
-      width={page.width}
-      initial={initial}
-      services={services}
-      visible={visible}
-      synced={synced}
-      pageId={page.id}
-      onReady={onReady}
-      onOutline={onOutline}
-      onSelection={onSelection}
-    />
-  );
+  if (still) {
+    const Static = still.DocStatic;
+    return <Static doc={initial} width={page.width} services={services} pageId={page.id} />;
+  }
+  return <StaticFirstPaint doc={initial} width={page.width} />;
 }
 
 /** Before the editor's code is in: the page's text as plain blocks (no layout shift when the editor paints). */

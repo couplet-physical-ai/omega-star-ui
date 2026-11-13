@@ -48,6 +48,8 @@ export interface Me {
   personal_space: SpaceRef | null;
   default_space_key: string | null;
   counts: { unread_notifications: number; starred: number; spaces: number };
+  /** The schema the server validates writes against; newer than this bundle's = read-only until reload. */
+  schema_version?: number;
 }
 
 export interface DocSpace {

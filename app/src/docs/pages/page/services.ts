@@ -61,7 +61,7 @@ export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, i
       return null;
     },
     requestAccess: o.requestAccess,
-    async getPage(id, blockId) {
+    async getPage(id: string, blockId?: string) {
       try {
         const p = await api().pageAs(id, "json", blockId);
         return { title: p.title, doc: p.content };

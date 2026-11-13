@@ -19,6 +19,9 @@ import { DocBody } from "./DocBody";
 import { PageHeader } from "./PageHeader";
 import { makeServices } from "./services";
 import { userColor } from "./presence";
+import { SCHEMA_VERSION } from "../../schema/spec";
+
+export const UPDATING = "Docs is updating. Reload Omega Star to keep editing; this page is read-only until then.";
 import "./page.css";
 
 export default function DocsPage(props: PageProps) {
@@ -63,7 +66,8 @@ function PageView(props: PageProps & { pageId: string }) {
     );
   }
   if (page.deleted_at) return <PageProblem kind="gone" pageId={pageId} />;
-  return <LoadedPage {...props} page={page} me={me?.person ?? null} />;
+  const outdated = typeof me?.schema_version === "number" && me.schema_version > SCHEMA_VERSION;
+  return <LoadedPage {...props} page={page} me={me?.person ?? null} outdated={outdated} />;
 }
 
 function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "gone"; pageId: string; retry?(): void }) {
@@ -78,8 +82,10 @@ function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "
   );
 }
 
-function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: string; email: string; avatar_url?: string | null } | null }) {
+function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: string; email: string; avatar_url?: string | null } | null; outdated: boolean }) {
   const { page, me, visible, open, tab } = props;
+  const [mismatch, setMismatch] = useState(false);
+  const notice = props.outdated || mismatch ? UPDATING : null;
   const api = useRef<DocEditorApi | null>(null);
   const [outline, setOutline] = useState<OutlineItem[]>(() => page.outline.map((h) => ({ id: h.block_id, level: h.level, text: h.text })));
   const [selection, setSelection] = useState<SelectionInfo | null>(null);
@@ -142,6 +148,8 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
           onOutline={setOutline}
           onSelection={setSelection}
           onLive={(doc, state) => setLive({ doc, state })}
+          readOnlyNotice={notice}
+          onSchemaMismatch={() => setMismatch(true)}
         />
       </div>
     </div>

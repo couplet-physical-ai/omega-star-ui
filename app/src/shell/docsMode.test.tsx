@@ -12,6 +12,7 @@ import { fakeData } from "../omega/data/fake";
 import { lastDocsView, openApps, openDocs, rememberDocsView, resetDocsMode, sidebarMode } from "./docsMode";
 import { appLink, parseDeepLink, parseWebPath, webLink } from "./deepLink";
 import { addressFor } from "./share/linkFor";
+import { docsStep, noteDocsView, resetDocsHistory, takeDocsStep } from "./docsTrail";
 
 vi.mock("../pages/registry", () => ({ prefetchPage: () => {} }));
 vi.mock("../docs/shell/DocsSidebar", () => ({ default: () => <div className="side-scroll" data-testid="docs-side">docs</div> }));
@@ -123,5 +124,26 @@ describe("Docs links", () => {
     expect(addressFor({ kind: "docs.page", params: { ds: "ENG", pg: ID, a: "h-intro01" } }, "/app/", "procurement")).toBe(`/app/docs/ENG/${ID}#h-intro01`);
     expect(parseWebPath(`/app/docs/ENG/${ID}`, "", "/app/", "#h-intro01")).toEqual(page("ENG", "h-intro01"));
     expect(webLink({ kind: "page", page: { kind: "docs.space", params: { ds: "~ada" } } }, SERVER)).toBe(`${SERVER}/app/docs/~ada`);
+  });
+});
+
+describe("Docs Back and Forward", () => {
+  it("steps through the views of a space, and a new view drops what was ahead", () => {
+    resetDocsHistory();
+    const home = { kind: "docs.home" };
+    const a = { kind: "docs.page", params: { ds: "ENG", pg: "a" } };
+    const b = { kind: "docs.page", params: { ds: "ENG", pg: "b" } };
+    noteDocsView("rnd", home);
+    noteDocsView("rnd", a);
+    noteDocsView("rnd", { ...a, params: { ...a.params, a: "h-x123456" } }); // an anchor isn't a new step
+    noteDocsView("rnd", b);
+    expect(takeDocsStep("rnd", -1)).toEqual({ ...a, params: { ...a.params, a: "h-x123456" } });
+    noteDocsView("rnd", a); // the step landing is not a new view
+    expect(docsStep("rnd", 1)).toEqual(b);
+    expect(takeDocsStep("rnd", -1)).toEqual(home);
+    noteDocsView("rnd", home);
+    noteDocsView("rnd", { kind: "docs.search", params: { q: "pump" } });
+    expect(docsStep("rnd", 1)).toBeNull();
+    expect(docsStep("other", -1)).toBeNull();
   });
 });
