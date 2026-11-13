@@ -1,12 +1,12 @@
 // The view-level body: the static renderer following the live Y.Doc, unchanged blocks reused, outline and jumps.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { yFragmentToJSON } from "../../schema/yjson";
 import { DocStatic } from "../../editor/static";
 import type { DocEditorApi, OutlineItem } from "../../shell/editorApi";
-import { BlockCache, LiveStatic, blockOfAnchor } from "./LiveStatic";
+import { BlockCache, LiveStatic, blockOfAnchor, sameHighlights } from "./LiveStatic";
 
 function block(name: string, id: string, text: string, attrs: Record<string, string | number> = {}): Y.XmlElement {
   const el = new Y.XmlElement(name);
@@ -109,6 +109,37 @@ describe("LiveStatic", () => {
     const kept = before.filter((_, i) => i !== 5);
     expect(kept.every((el) => el.isConnected)).toBe(true);
     expect(after.slice(1).filter((_, i) => i !== 5)).toEqual(kept);
+  });
+
+  it("draws inline comment highlights for a viewer, keeps them on remote edits, and a click opens the thread", async () => {
+    const d = docOf(() => block("paragraph", "p1aaaaaa", "intro"), () => block("paragraph", "p2aaaaaa", "check the boiler valve today"));
+    const t = textIn(d, 1);
+    const anchor = { start: Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(t, 10)), end: Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(t, 22)) };
+    const threads = [{ id: "th1", anchor, resolved: false }];
+    const clicked = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
+    const props = { Static: DocStatic, ydoc: d, synced: true, visible: true, initial: null, base: { width: "narrow" as const }, comments: threads, onHighlightClick: clicked };
+    const { rerender } = render(<LiveStatic {...props} />);
+    const mark = () => document.querySelector('.os-comment[data-thread="th1"]');
+    expect(mark()?.textContent).toBe("boiler valve");
+    act(() => t.insert(0, "Please "));
+    await frame();
+    expect(mark()?.textContent).toBe("boiler valve");
+    fireEvent.click(mark()!);
+    expect(clicked).toHaveBeenCalledWith("th1");
+    rerender(<LiveStatic {...props} activeThread="th1" />);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("an unchanged highlight list keeps its identity; a changed one reuses its equal entries", () => {
+    const a = { blockId: "b1", from: 1, to: 4, threadId: "t1" };
+    const b = { blockId: "b2", from: 0, to: 2, threadId: "t2" };
+    const prev = [a, b];
+    expect(sameHighlights(prev, [{ ...a }, { ...b }])).toBe(prev);
+    const moved = sameHighlights(prev, [{ ...a }, { ...b, to: 3 }])!;
+    expect(moved).not.toBe(prev);
+    expect(moved[0]).toBe(a);
+    expect(sameHighlights(undefined, [])).toBeUndefined();
   });
 
   it("while hidden it does not redraw; shown again it catches up", async () => {

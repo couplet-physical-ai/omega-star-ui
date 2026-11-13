@@ -117,6 +117,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
         activeThread={activeThread}
         onReady={(api) => ready.current?.(api)}
         onOutline={onOutline}
+        onHighlightClick={onCommentClick}
       />
     );
   }

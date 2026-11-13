@@ -6,6 +6,9 @@ import * as Y from "yjs";
 import { yElementToJSON } from "../../schema/yjson";
 import type { RefObject } from "react";
 import type { DocEditorApi, DocStaticProps, InlineThread, OutlineItem } from "../../shell/editorApi";
+// Straight from the editor's Yjs-only mapper, never its index: viewers must not load the editor entry.
+import { inlineHighlights } from "../../editor/highlights";
+import type { DocHighlight } from "../../editor/types";
 
 interface Props {
   Static: ComponentType<DocStaticProps>;
@@ -18,29 +21,38 @@ interface Props {
   activeThread?: string | null;
   onReady?(api: DocEditorApi): void;
   onOutline?(items: OutlineItem[]): void;
+  /** A highlighted inline comment was clicked: open its thread. */
+  onHighlightClick?(threadId: string): void;
 }
 
 type Json = { type?: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string };
 
-export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comments, activeThread, onReady, onOutline }: Props) {
+export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comments, activeThread, onReady, onOutline, onHighlightClick }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const doc = useLiveJson(ydoc, synced, visible, initial, root);
   const current = useRef(doc);
   current.current = doc;
   const api = useMemo(() => staticApi(() => current.current as Json, () => root.current), []);
   const outline = useMemo(() => outlineOf(doc as Json), [doc]);
-  const said = useRef({ onReady, onOutline });
-  said.current = { onReady, onOutline };
+  const said = useRef({ onReady, onOutline, onHighlightClick });
+  said.current = { onReady, onOutline, onHighlightClick };
+  const highlights = useHighlights(ydoc, doc, comments);
+  const clickHl = useMemo(() => (id: string) => said.current.onHighlightClick?.(id), []);
   useEffect(() => void said.current.onReady?.(api), [api]);
   useEffect(() => void said.current.onOutline?.(outline), [outline]);
+  // A thread made active (a click in the rail, a `?t=` link) scrolls into view once, when its text is there.
+  const shown = useRef<string | null>(null);
   useEffect(() => {
-    const t = activeThread ? comments?.find((c) => c.id === activeThread) : null;
-    const block = t ? blockOfAnchor(ydoc, t.anchor.start) : null;
-    if (block) api.scrollToBlock(block, { flash: true });
-  }, [activeThread, comments, ydoc, api]);
+    if (!activeThread || shown.current === activeThread) return void (activeThread || (shown.current = null));
+    const mark = root.current?.querySelector<HTMLElement>(`.os-comment[data-thread="${CSS.escape(activeThread)}"]`);
+    const t = comments?.find((c) => c.id === activeThread);
+    const block = !mark && t ? blockOfAnchor(ydoc, t.anchor.start) : null;
+    if (mark) mark.scrollIntoView({ block: "center", behavior: "auto" });
+    if (mark || (block && api.scrollToBlock(block, { flash: true }))) shown.current = activeThread;
+  }, [activeThread, comments, highlights, ydoc, api]);
   return (
     <div ref={root} style={{ display: "contents" }}>
-      <Static {...base} doc={doc} />
+      <Static {...base} doc={doc} highlights={highlights} activeThread={activeThread ?? null} onHighlightClick={clickHl} />
     </div>
   );
 }
@@ -82,6 +94,24 @@ function useLiveJson(ydoc: Y.Doc, synced: boolean, visible: boolean, initial: un
     };
   }, [ydoc, synced, visible]); // eslint-disable-line react-hooks/exhaustive-deps
   return doc;
+}
+
+/** Comment highlights for the live doc: an equal list keeps its identity (zero renders), equal entries theirs. */
+function useHighlights(ydoc: Y.Doc, doc: unknown, threads: InlineThread[] | undefined): DocHighlight[] | undefined {
+  const prev = useRef<DocHighlight[] | undefined>(undefined);
+  return useMemo(() => {
+    const next = threads?.length ? inlineHighlights(ydoc.getXmlFragment("default"), threads) : undefined;
+    return (prev.current = sameHighlights(prev.current, next));
+  }, [ydoc, doc, threads]);
+}
+
+const hlKey = (h: DocHighlight) => `${h.threadId}|${h.blockId}|${h.from}|${h.to}|${h.resolved ? 1 : 0}`;
+
+export function sameHighlights(prev: DocHighlight[] | undefined, next: DocHighlight[] | undefined): DocHighlight[] | undefined {
+  if (!next?.length) return prev?.length ? undefined : prev;
+  const old = new Map((prev ?? []).map((h) => [hlKey(h), h] as const));
+  const out = next.map((h) => old.get(hlKey(h)) ?? h);
+  return prev && prev.length === out.length && out.every((h, i) => h === prev[i]) ? prev : out;
 }
 
 type Node = Record<string, unknown>;
