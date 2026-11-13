@@ -71,7 +71,7 @@ export const useSpaces = () => useDocsQuery<T.ListOut<T.DocSpace>>(paths.spaces(
 export const useSpace = (key: string | null) => useDocsQuery<T.DocSpace>(key ? paths.space(key) : null, undefined, { persist: true });
 export const usePage = (id: string | null) => useDocsQuery<T.Page>(id ? paths.page(id) : null, undefined, { persist: true, maxAgeMs: 10_000 });
 export const useRecent = () => useDocsQuery<T.ListOut<T.Visit>>(paths.recent(), undefined, { persist: true });
-export const useStarred = () => useDocsQuery<T.ListOut<T.PageSummary>>(paths.starred(), undefined, { persist: true });
+export const useStarred = () => useDocsQuery<T.ListOut<T.StarredItem>>(paths.starred(), undefined, { persist: true });
 
 /** A space's whole tree plus its index (built once per answer). */
 export function useTree(spaceKey: string | null): QueryState<T.SpaceTree> & { index: TreeIndex | null } {

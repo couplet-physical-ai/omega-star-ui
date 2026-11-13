@@ -1,0 +1,41 @@
+/* Notifications (./NotificationsPanel.tsx), in a popover beside the column. Unread = a small dot and full ink;
+   read = the same sentence in --ink-2. Neutral hairlines only. */
+.docs-notes { display: flex; flex-direction: column; min-height: 0; }
+.docs-notes-head {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 14px;
+  border-bottom: var(--hair) solid var(--line);
+}
+.docs-notes-title { flex: 1; margin: 0; font-size: var(--fs-md); font-weight: 600; letter-spacing: -0.01em; }
+.btn.docs-notes-all { height: 26px; padding: 0 8px; font-size: var(--fs-sm); color: var(--ink-2); }
+.btn.docs-notes-all:hover { color: var(--ink); }
+.docs-notes-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 6px 8px; }
+.docs-notes-group + .docs-notes-group { margin-top: 2px; }
+.docs-notes-day { margin: 0; padding: 10px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+
+.docs-note {
+  display: grid; grid-template-columns: 8px 24px minmax(0, 1fr); column-gap: 8px; align-items: start;
+  width: 100%; padding: 8px 8px 8px 2px; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--ink-2); font: inherit; text-align: left; text-decoration: none; cursor: default;
+  transition: background-color var(--dur-1) var(--ease);
+}
+.docs-note:hover, .docs-note:focus-visible { background: color-mix(in srgb, var(--ink) 5%, var(--elev)); outline: none; }
+.docs-note:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring, var(--accent)); }
+:root[data-theme="dark"] .docs-note:hover, :root[data-theme="dark"] .docs-note:focus-visible { background: color-mix(in srgb, #fff 7%, var(--elev)); }
+.docs-note-dot { width: 6px; height: 6px; margin: 9px 0 0 2px; border-radius: 50%; }
+.docs-note.unread .docs-note-dot { background: var(--accent); }
+.docs-note-who { margin-top: 1px; }
+.docs-note-glyph { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--panel-2); color: var(--ink-2); }
+.docs-note-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.docs-note-line { font-size: var(--fs); line-height: var(--lh); overflow-wrap: anywhere; }
+.docs-note-line strong { font-weight: 600; }
+.docs-note.unread .docs-note-line { color: var(--ink); }
+.docs-note-excerpt {
+  font-size: var(--fs-sm); line-height: var(--lh); color: var(--ink-2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.docs-note-meta { font-size: var(--fs-xs); color: var(--ink-3); }
+
+.docs-notes-skel { padding: 12px 10px; }
+.docs-notes .docs-notes-empty, .docs-notes .docs-notes-problem { margin: 0; padding: var(--s-6) var(--s-4); max-width: none; }
+.docs-notes .docs-notes-problem { align-items: flex-start; text-align: left; }
+.docs-notes .docs-notes-problem .dx-empty-action { justify-content: flex-start; }
