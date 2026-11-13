@@ -1,0 +1,240 @@
+// Move or copy a page: pick a space, then where in it (the top level, or under a page of its tree), and for a copy
+// its title and what comes along. One line says who will see it there when that changes.
+
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { CornerLeftUp, Lock } from "lucide-react";
+import { Button, Dialog } from "@exowatt/omegastar-ui";
+import type { PageRef } from "../../../../omega";
+import { asConnectError } from "../../../../omega/connect";
+import { movePage } from "../../../data/actions";
+import { paths } from "../../../data/client";
+import { useSpaces, useTree } from "../../../data/hooks";
+import { cache, docs } from "../../../data/store";
+import { ancestorsOf, childrenOf, type TreeIndex } from "../../../data/tree";
+import { atLeast, type DocSpace, type PageSummary, type TreeNode } from "../../../data/types";
+import { docsRef } from "../../../shell/nav";
+import { PageGlyph, Skeleton } from "../../../shell/ui";
+
+export type MoveCopyMode = "move" | "copy";
+
+export interface MoveCopyDialogProps {
+  page: Pick<PageSummary, "id" | "title" | "icon" | "space_key" | "parent_id" | "restricted" | "child_count">;
+  mode: MoveCopyMode;
+  onClose(): void;
+  /** The page where it now is (move) or the new copy (copy). */
+  onDone(ref: PageRef): void;
+}
+
+const MAX_ROWS = 300;
+const TOP = "";
+
+interface Row {
+  id: string;
+  label: string;
+  depth: number;
+  hint?: string;
+  glyph?: ReactNode;
+  restricted?: boolean;
+}
+
+/** A space's emoji, else its first letter in a quiet square. */
+const spaceGlyph = (s: DocSpace) => <span className="dx-mc-mark" aria-hidden>{s.icon || (s.name.trim()[0] ?? "?").toUpperCase()}</span>;
+
+export function MoveCopyDialog({ page, mode, onClose, onDone }: MoveCopyDialogProps) {
+  const [space, setSpace] = useState(page.space_key);
+  const [parent, setParent] = useState<string | null>(page.parent_id);
+  const [opts, setOpts] = useState({ title: `Copy of ${page.title || "Untitled"}`, children: false, attachments: true, labels: true });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const spaces = useSpaces();
+  const tree = useTree(space);
+  const spaceName = spaces.data?.items.find((s) => s.key === space)?.name ?? tree.data?.space.name ?? space;
+  const same = space === page.space_key && parent === page.parent_id;
+  const pick = (key: string) => {
+    if (key === space) return;
+    setSpace(key);
+    setParent(null);
+  };
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(mode === "move" ? await moveIt(page, space, parent, tree.index) : await copyIt(page, space, parent, opts));
+    } catch (e) {
+      setError(asConnectError(e).message || "That didn't work. Try again.");
+      setBusy(false);
+    }
+  };
+  const verb = mode === "move" ? "Move" : "Copy";
+  const note = consequence(mode, page, space, spaceName, parent, tree.index);
+  const footer = (
+    <>
+      {note && <p className="dx-mc-note">{note}</p>}
+      <Button onClick={onClose}>Cancel</Button>
+      <Button variant="primary" pending={busy} disabled={(mode === "move" && same) || !tree.data || (mode === "copy" && !opts.title.trim())} onClick={() => void go()}>
+        {verb} here
+      </Button>
+    </>
+  );
+  return (
+    <Dialog open title={`${verb} “${page.title || "Untitled"}”`} onClose={onClose} footer={footer} className="dx-movecopy">
+      <SpacePicker spaces={spaces.data?.items ?? null} current={page.space_key} value={space} onChange={pick} />
+      <ParentPicker page={page} mode={mode} tree={tree} spaceName={spaceName} value={parent} onChange={setParent} />
+      {mode === "move" && same && <p className="dx-mc-hint">It's already here. Pick another place.</p>}
+      {mode === "copy" && <CopyOptions page={page} opts={opts} setOpts={setOpts} />}
+      {error && <p className="dx-mc-error" role="alert">{error}</p>}
+    </Dialog>
+  );
+}
+
+async function moveIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, ix: TreeIndex | null): Promise<PageRef> {
+  const kids = ix ? childrenOf(ix, parent).filter((n) => n.id !== page.id) : [];
+  await movePage({ id: page.id, from: page.space_key, to: space, parent, after: kids.at(-1)?.id ?? null });
+  return docsRef.page(space, page.id);
+}
+
+type CopyOpts = { title: string; children: boolean; attachments: boolean; labels: boolean };
+
+async function copyIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, o: CopyOpts): Promise<PageRef> {
+  const beside = space === page.space_key && parent === page.parent_id;
+  const r = await docs().copyPage(page.id, {
+    space_key: space, parent_id: parent, ...(beside ? { after_id: page.id } : {}), title: o.title.trim(),
+    include_children: o.children, include_attachments: o.attachments, include_labels: o.labels,
+  });
+  cache.invalidate(paths.tree(space));
+  return docsRef.page(r.space_key, r.id);
+}
+
+/** Who will see it at the new place, when that differs from now (or null). */
+export function consequence(mode: MoveCopyMode, page: MoveCopyDialogProps["page"], space: string, spaceName: string, parent: string | null, ix: TreeIndex | null): string | null {
+  const node = parent && ix ? ix.byId.get(parent) : undefined;
+  const lock = node && ix ? [...ancestorsOf(ix, node.id), node].reverse().find((n) => n.restricted) : undefined;
+  const where = lock ? `“${lock.title || "Untitled"}”` : spaceName;
+  if (mode === "copy" && page.restricted) return `The copy isn't restricted: people who can see ${where} will see it.`;
+  if (mode === "move" && page.restricted) return space !== page.space_key || lock ? "It stays restricted to the same people." : null;
+  if (lock) return `Only people who can see ${where} will see it.`;
+  if (space !== page.space_key) return `People who can see ${spaceName} will see it.`;
+  return null;
+}
+
+function SpacePicker({ spaces, current, value, onChange }: { spaces: DocSpace[] | null; current: string; value: string; onChange(key: string): void }) {
+  const [q, setQ] = useState("");
+  const rows = useMemo(() => {
+    const w = q.trim().toLowerCase();
+    const fit = (s: DocSpace) => !s.archived_at && (s.key === current || atLeast(s.my_level, "edit"));
+    const hit = (s: DocSpace) => !w || s.name.toLowerCase().includes(w) || s.key.toLowerCase().includes(w);
+    return (spaces ?? []).filter((s) => fit(s) && hit(s)).map((s): Row => ({ id: s.key, label: s.name, depth: 0, glyph: spaceGlyph(s), hint: s.kind === "personal" ? "Personal" : undefined }));
+  }, [spaces, q, current]);
+  return (
+    <div className="dx-mc-block">
+      <label className="dx-mc-label" htmlFor="dx-mc-space-q">Space</label>
+      <input id="dx-mc-space-q" className="field" value={q} placeholder="Find a space" onChange={(e) => setQ(e.target.value)} />
+      {!spaces ? <Skeleton rows={3} /> : <PickList label="Spaces" rows={rows} value={value} onChange={onChange} empty="No space matches, or you can't add pages there." className="dx-mc-spaces" />}
+    </div>
+  );
+}
+
+interface ParentPickerProps {
+  page: MoveCopyDialogProps["page"];
+  mode: MoveCopyMode;
+  tree: ReturnType<typeof useTree>;
+  spaceName: string;
+  value: string | null;
+  onChange(id: string | null): void;
+}
+
+function ParentPicker({ page, mode, tree, spaceName, value, onChange }: ParentPickerProps) {
+  const [q, setQ] = useState("");
+  const all = useMemo(() => (tree.index ? flatten(tree.index, mode === "move" ? page.id : null) : []), [tree.index, mode, page.id]);
+  const rows = useMemo(() => filterRows(all, q, tree.index), [all, q, tree.index]);
+  const top: Row = { id: TOP, label: `Top level of ${spaceName}`, depth: 0, glyph: <CornerLeftUp size={14} className="dx-glyph" aria-hidden /> };
+  const shown = q.trim() ? rows : [top, ...rows];
+  return (
+    <div className="dx-mc-block">
+      <label className="dx-mc-label" htmlFor="dx-mc-page-q">Put it under</label>
+      <input id="dx-mc-page-q" className="field" value={q} placeholder="Filter pages" onChange={(e) => setQ(e.target.value)} />
+      {!tree.data && !tree.error && <Skeleton rows={5} />}
+      {!tree.data && tree.error && <p className="dx-mc-hint">Couldn't load this space's pages.</p>}
+      {tree.data && (
+        <PickList label="Pages" rows={shown.slice(0, MAX_ROWS)} value={value ?? TOP} onChange={(id) => onChange(id || null)} empty="No page matches." className="dx-mc-pages" />
+      )}
+      {shown.length > MAX_ROWS && <p className="dx-mc-hint">Showing {MAX_ROWS} of {shown.length.toLocaleString("en-US")} pages. Type to find the one you want.</p>}
+    </div>
+  );
+}
+
+/** The tree depth first (a moved page's own subtree left out: it can't go inside itself). */
+function flatten(ix: TreeIndex, without: string | null): Row[] {
+  const out: Row[] = [];
+  const walk = (id: string | null, depth: number) => {
+    for (const n of childrenOf(ix, id)) {
+      if (n.id === without) continue;
+      out.push({ id: n.id, label: n.title || "Untitled", depth, glyph: <PageGlyph icon={n.icon} size={14} />, restricted: n.restricted });
+      walk(n.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+/** While filtering: the matches flat, each with its path as a hint. */
+function filterRows(rows: Row[], q: string, ix: TreeIndex | null): Row[] {
+  const w = q.trim().toLowerCase();
+  if (!w) return rows;
+  const path = (id: string) => (ix ? ancestorsOf(ix, id).map((n: TreeNode) => n.title || "Untitled").join(" › ") : "");
+  return rows.filter((r) => r.label.toLowerCase().includes(w)).map((r) => ({ ...r, depth: 0, hint: path(r.id) || undefined }));
+}
+
+function CopyOptions({ page, opts, setOpts }: { page: MoveCopyDialogProps["page"]; opts: CopyOpts; setOpts(o: CopyOpts): void }) {
+  const box = (key: "children" | "attachments" | "labels", label: ReactNode, disabled = false) => (
+    <label className="dx-mc-check">
+      <input type="checkbox" checked={opts[key] && !disabled} disabled={disabled} onChange={(e) => setOpts({ ...opts, [key]: e.target.checked })} />
+      {label}
+    </label>
+  );
+  return (
+    <div className="dx-mc-block">
+      <label className="dx-mc-label" htmlFor="dx-mc-title">Title of the copy</label>
+      <input id="dx-mc-title" className="field" value={opts.title} maxLength={255} onChange={(e) => setOpts({ ...opts, title: e.target.value })} />
+      <div className="dx-mc-checks" role="group" aria-label="Copy along">
+        {box("children", page.child_count ? `Pages under it (${page.child_count})` : "Pages under it (none)", !page.child_count)}
+        {box("attachments", "Attachments")}
+        {box("labels", "Labels")}
+      </div>
+    </div>
+  );
+}
+
+/** A single-choice list (listbox): ↑ ↓ Home End move the choice; the list is one Tab stop. */
+function PickList({ label, rows, value, onChange, empty, className }: { label: string; rows: Row[]; value: string; onChange(id: string): void; empty: string; className?: string }) {
+  const id = useId();
+  const box = useRef<HTMLUListElement | null>(null);
+  const at = rows.findIndex((r) => r.id === value);
+  const move = (i: number) => {
+    const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
+    if (!r) return;
+    onChange(r.id);
+    box.current?.querySelector(`[data-row="${CSS_ID(r.id)}"]`)?.scrollIntoView?.({ block: "nearest" });
+  };
+  const key = (e: KeyboardEvent) => {
+    const to: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 };
+    if (!(e.key in to)) return;
+    e.preventDefault();
+    move(to[e.key]);
+  };
+  if (!rows.length) return <p className="dx-mc-hint">{empty}</p>;
+  return (
+    <ul ref={box} className={`dx-pick ${className ?? ""}`} role="listbox" aria-label={label} tabIndex={0} aria-activedescendant={at >= 0 ? `${id}-${at}` : undefined} onKeyDown={key}>
+      {rows.map((r, i) => (
+        <li key={r.id || "top"} id={`${id}-${i}`} data-row={CSS_ID(r.id)} role="option" aria-selected={r.id === value} className="dx-pick-row" style={{ paddingLeft: 8 + r.depth * 16 }} onClick={() => onChange(r.id)}>
+          {r.glyph}
+          <span className="dx-pick-label">{r.label}</span>
+          {r.restricted && <Lock size={12} className="dx-pick-lock" aria-label="Restricted" />}
+          {r.hint && <span className="dx-pick-hint">{r.hint}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const CSS_ID = (id: string) => (id || "top").replace(/[^\w-]/g, "_");

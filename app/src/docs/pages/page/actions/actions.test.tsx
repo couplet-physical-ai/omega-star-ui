@@ -1,0 +1,259 @@
+// The page's action row and its dialogs against the fake server: what each access level sees in "More actions",
+// width changes, export downloads, trash, the icon picker, and moving and copying a page.
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeDocsServer } from "../../../data/fake";
+import { usePage } from "../../../data/hooks";
+import { paths } from "../../../data/client";
+import { cache, docs, setDocsTransport } from "../../../data/store";
+import type { Page } from "../../../data/types";
+import { docsRef } from "../../../shell/nav";
+import { installPageRoutes } from "../rail/fakePage";
+import type { RailTab } from "../rail/railState";
+import { PageHeader } from "../PageHeader";
+import { consequence, MoveCopyDialog } from "./MoveCopyDialog";
+import { exportFileName } from "./exportPage";
+import { PageActions } from "./PageActions";
+
+let s: FakeDocsServer;
+
+function Row({ id, open = () => {} }: { id: string; open?(ref: unknown): void }) {
+  const page = usePage(id).data;
+  const [rail, setRail] = useState<RailTab | null>(null);
+  if (!page) return null;
+  return (
+    <div className={`dx-page w-${page.width}`} data-testid="page" data-rail={rail ?? ""}>
+      <div className="dx-page-main">
+        <PageActions page={page} me={s.me} rail={rail} setRail={setRail} onShare={() => {}} open={open} />
+      </div>
+    </div>
+  );
+}
+
+const more = () => fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+const item = (name: RegExp) => screen.getByRole("menuitem", { name });
+
+beforeEach(() => {
+  s = new FakeDocsServer();
+  setDocsTransport(s);
+  installPageRoutes(s);
+});
+
+afterEach(() => {
+  cleanup();
+  setDocsTransport(null);
+  vi.restoreAllMocks();
+});
+
+describe("More actions", () => {
+  it("shows view access only what it allows", async () => {
+    s.addSpace("ENG", "Engineering", "view");
+    const p = s.addPage("ENG", "Runbook");
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    more();
+    for (const name of [/^Copy link/, /^Copy short link/, /^Watch/, /^Copy…/, /^Export/, /^Page history/, /^Page info/]) expect(item(name)).toBeTruthy();
+    for (const name of [/^Move…/, /^Move to trash/, /^Page width/, /^Mark as verified/]) expect(screen.queryByRole("menuitem", { name })).toBeNull();
+  });
+
+  it("changes the width at once, saves it, and the page lays out again", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    expect(screen.getByTestId("page").className).toContain("w-narrow");
+    more();
+    fireEvent.click(item(/^Page width/));
+    fireEvent.click(item(/^Wide/));
+    expect(cache.peek<Page>(paths.page(p.id))?.width).toBe("wide");
+    expect(screen.getByTestId("page").className).toContain("w-wide");
+    await waitFor(() => expect(s.calls).toContain(`PATCH /pages/${p.id}`));
+    await waitFor(() => expect(s.pages.get(p.id)!.meta.width).toBe("wide"));
+  });
+
+  it("puts the width back and says so when the server refuses", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    const { ConnectError } = await import("../../../../omega/connect");
+    s.failNext = { match: /^PATCH /, error: new ConnectError({ status: 500, code: "server_error", message: "boom", hint: "Try again in a minute." }) };
+    more();
+    fireEvent.click(item(/^Page width/));
+    fireEvent.click(item(/^Full width/));
+    expect(screen.getByTestId("page").className).toContain("w-full");
+    await waitFor(() => expect(screen.getByTestId("page").className).toContain("w-narrow"));
+    expect(screen.getByRole("status").textContent).toBe("Couldn't change the width. Try again in a minute.");
+  });
+
+  it("exports Markdown as a download named after the title", async () => {
+    s.addSpace("ENG", "Engineering", "view");
+    const p = s.addPage("ENG", "Q3 plan: power / cooling");
+    const blobs: Blob[] = [];
+    const clicked: HTMLAnchorElement[] = [];
+    Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => (blobs.push(b), "blob:fake")), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    more();
+    fireEvent.click(item(/^Export/));
+    fireEvent.click(item(/^Markdown/));
+    await waitFor(() => expect(clicked).toHaveLength(1));
+    expect(s.calls).toContain(`GET /pages/${p.id}/export?format=markdown`);
+    expect(clicked[0].download).toBe("Q3 plan power cooling.md");
+    expect(clicked[0].getAttribute("href")).toBe("blob:fake");
+    expect(blobs[0].type).toBe("text/markdown;charset=utf-8");
+    expect(blobs[0].size).toBeGreaterThan(0);
+    expect(clicked[0].isConnected).toBe(false);
+    expect(exportFileName("", "html")).toBe("Untitled.html");
+  });
+
+  it("asks before the trash, names what goes with it, then opens the space", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    s.addPage("ENG", "Step 1", p.id);
+    s.addPage("ENG", "Step 2", p.id);
+    await cache.fetch(paths.tree("ENG"), () => docs().tree("ENG"));
+    const open = vi.fn();
+    render(<Row id={p.id} open={open} />);
+    await screen.findByRole("button", { name: "More actions" });
+    more();
+    fireEvent.click(item(/^Move to trash/));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Move “Runbook” to the trash?");
+    expect(dialog.textContent).toContain("The 2 pages under it go too.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }));
+    expect(open).toHaveBeenCalledWith(docsRef.space("ENG"));
+    await waitFor(() => expect(s.calls).toContain(`DELETE /pages/${p.id}`));
+  });
+
+  it("opens the side panel on History and Info from the menu", async () => {
+    s.addSpace("ENG", "Engineering", "view");
+    const p = s.addPage("ENG", "Runbook");
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    more();
+    fireEvent.click(item(/^Page history/));
+    expect(screen.getByTestId("page").dataset.rail).toBe("history");
+    const toggle = screen.getByRole("button", { name: "Close side panel" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("page").dataset.rail).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Comments" }));
+    expect(screen.getByTestId("page").dataset.rail).toBe("comments");
+    expect(screen.getByRole("button", { name: "Comments" }).getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("the page's icon", () => {
+  it("adds one from the grid with edit access, and view access can't", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    s.addSpace("OPS", "Operations", "view");
+    const p = s.addPage("ENG", "Runbook");
+    const q = s.addPage("OPS", "Read me", null, { icon: "📄" });
+    const me = { id: s.me.id, name: s.me.name, email: s.me.email, color: "#000" };
+    const Head = ({ id }: { id: string }) => {
+      const page = usePage(id).data;
+      return page ? <PageHeader page={page} live={null} state={null} me={me} notice={id === q.id ? "Docs is updating. This page is read-only for a few minutes." : undefined} /> : null;
+    };
+    const view = render(<Head id={p.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add icon" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Choose an icon" })).getByRole("button", { name: "Rocket" }));
+    expect(cache.peek<Page>(paths.page(p.id))?.icon).toBe("🚀");
+    await waitFor(() => expect(s.pages.get(p.id)!.meta.icon).toBe("🚀"));
+    expect(screen.getByRole("button", { name: "Change icon" }).textContent).toBe("🚀");
+    view.unmount();
+    render(<Head id={q.id} />);
+    await screen.findByText("Read me");
+    expect(screen.queryByRole("button", { name: /icon/i })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Docs is updating");
+  });
+});
+
+describe("the editor's toolbar slot", () => {
+  it("is drawn under the meta only when asked for, held open for edit access", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    const me = { id: s.me.id, name: s.me.name, email: s.me.email, color: "#000" };
+    const page = await docs().page(p.id);
+    const got: (HTMLDivElement | null)[] = [];
+    const view = render(<PageHeader page={page} live={null} state={null} me={me} toolbarSlotRef={(el) => got.push(el)} />);
+    const slot = view.container.querySelector(".dx-toolbar-slot")!;
+    expect(got[0]).toBe(slot);
+    expect(slot.previousElementSibling?.tagName).toBe("HEADER");
+    expect(slot.classList.contains("is-edit")).toBe(true);
+    view.rerender(<PageHeader page={page} live={null} state={null} me={me} />);
+    expect(view.container.querySelector(".dx-toolbar-slot")).toBeNull();
+  });
+});
+
+describe("Move and copy", () => {
+  async function setup() {
+    s.addSpace("ENG", "Engineering", "edit");
+    s.addSpace("OPS", "Operations", "edit");
+    s.addSpace("HR", "People team", "view");
+    const a = s.addPage("ENG", "Runbook");
+    const b = s.addPage("ENG", "Guides");
+    const kid = s.addPage("ENG", "Step 1", a.id);
+    const page = await docs().page(a.id);
+    return { a, b, kid, page };
+  }
+
+  it("moves a page under another one, never into itself", async () => {
+    const { a, b, page } = await setup();
+    const onDone = vi.fn();
+    render(<MoveCopyDialog page={page} mode="move" onClose={() => {}} onDone={onDone} />);
+    const pages = await screen.findByRole("listbox", { name: "Pages" });
+    expect(within(pages).queryByRole("option", { name: /Step 1/ })).toBeNull();
+    expect(within(pages).queryByRole("option", { name: /Runbook/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Move here" }).hasAttribute("disabled")).toBe(true);
+    const spaces = screen.getByRole("listbox", { name: "Spaces" });
+    expect(within(spaces).queryByRole("option", { name: /People team/ })).toBeNull();
+    fireEvent.click(within(pages).getByRole("option", { name: /Guides/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(docsRef.page("ENG", a.id)));
+    expect(s.pages.get(a.id)!.meta.parent_id).toBe(b.id);
+  });
+
+  it("says who will see it in another space, and moves it there", async () => {
+    const { a, kid, page } = await setup();
+    const onDone = vi.fn();
+    render(<MoveCopyDialog page={page} mode="move" onClose={() => {}} onDone={onDone} />);
+    fireEvent.click(within(await screen.findByRole("listbox", { name: "Spaces" })).getByRole("option", { name: /Operations/ }));
+    await screen.findByRole("option", { name: /Top level of Operations/ });
+    expect(screen.getByText("People who can see Operations will see it.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(docsRef.page("OPS", a.id)));
+    expect(s.pages.get(a.id)!.meta.space_key).toBe("OPS");
+    expect(s.pages.get(kid.id)!.meta.space_key).toBe("OPS");
+  });
+
+  it("copies with its child pages and opens the copy", async () => {
+    const { a, page } = await setup();
+    const onDone = vi.fn();
+    render(<MoveCopyDialog page={page} mode="copy" onClose={() => {}} onDone={onDone} />);
+    await screen.findByRole("listbox", { name: "Pages" });
+    const title = screen.getByLabelText("Title of the copy") as HTMLInputElement;
+    expect(title.value).toBe("Copy of Runbook");
+    fireEvent.change(title, { target: { value: "Runbook (2027)" } });
+    fireEvent.click(screen.getByLabelText("Pages under it (1)"));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy here" })));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    const copy = [...s.pages.values()].find((x) => x.meta.title === "Runbook (2027)")!;
+    expect(onDone).toHaveBeenCalledWith(docsRef.page("ENG", copy.meta.id));
+    expect([...s.pages.values()].filter((x) => x.meta.parent_id === copy.meta.id).map((x) => x.meta.title)).toEqual(["Step 1"]);
+    expect(s.pages.get(a.id)!.meta.parent_id).toBeNull();
+  });
+
+  it("names a restricted destination in one line", () => {
+    const ix = { byId: new Map([["r", { id: "r", parent_id: null, position: "V", title: "Payroll", icon: null, child_count: 0, restricted: true }]]), children: new Map() };
+    const page = { id: "p", title: "Notes", icon: null, space_key: "ENG", parent_id: null, restricted: false, child_count: 0 };
+    expect(consequence("move", page, "ENG", "Engineering", "r", ix)).toBe("Only people who can see “Payroll” will see it.");
+    expect(consequence("copy", { ...page, restricted: true }, "ENG", "Engineering", null, ix)).toBe("The copy isn't restricted: people who can see Engineering will see it.");
+    expect(consequence("move", page, "ENG", "Engineering", null, ix)).toBeNull();
+  });
+});

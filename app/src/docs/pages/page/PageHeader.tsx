@@ -1,21 +1,43 @@
-// The top of a page: its icon and title (edited in place with edit access), then one quiet meta line: owner,
-// last update, verified, who else is here, and the room's state when it isn't simply live.
+// The top of a page: its icon (picked from a small emoji grid with edit access) and title (edited in place), then
+// one quiet meta line: owner, last update, verified, who else is here, and the room's state when it isn't live.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { BadgeCheck, CloudOff, Lock } from "lucide-react";
-import { renamePage } from "../../data/actions";
+import { BadgeCheck, CloudOff, Info, Lock, SmilePlus } from "lucide-react";
+import { renamePage, updatePage } from "../../data/actions";
 import type { LiveDoc } from "../../data/liveDoc";
 import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
 import { Ago, Avatar, personLabel } from "../../shell/ui";
 import type { DocUser } from "../../shell/editorApi";
 import { usePresence } from "./presence";
+import { IconPicker } from "./actions/IconPicker";
 
-export function PageHeader({ page, live, state, me }: { page: Page; live: LiveDoc | null; state: LiveState | null; me: DocUser }) {
+export interface PageHeaderProps {
+  page: Page;
+  live: LiveDoc | null;
+  state: LiveState | null;
+  me: DocUser;
+  /** One quiet line under the meta ("Docs is updating: this page is read-only for a few minutes"). */
+  notice?: string;
+  /** Gets the element the editor's toolbar renders into (DocEditor `toolbarSlot`): under the meta, sticky
+   *  under the action row. Without it no slot is drawn. */
+  toolbarSlotRef?(el: HTMLDivElement | null): void;
+}
+
+export function PageHeader({ page, live, state, me, notice, toolbarSlotRef }: PageHeaderProps) {
+  return (
+    <>
+      <Head page={page} live={live} state={state} me={me} notice={notice} />
+      {toolbarSlotRef && <div className={`dx-toolbar-slot${atLeast(page.my_level, "edit") ? " is-edit" : ""}`} ref={toolbarSlotRef} />}
+    </>
+  );
+}
+
+function Head({ page, live, state, me, notice }: Omit<PageHeaderProps, "toolbarSlotRef">) {
   const others = usePresence(live?.provider.awareness ?? null, me.id);
   return (
     <header className="dx-head">
-      {page.icon && <div className="dx-head-icon" aria-hidden>{page.icon}</div>}
+      <PageIcon page={page} />
       <TitleField page={page} />
       <div className="dx-meta">
         {page.owner && (
@@ -51,7 +73,45 @@ export function PageHeader({ page, live, state, me }: { page: Page; live: LiveDo
           </span>
         )}
       </div>
+      {notice && (
+        <p className="dx-notice" role="status">
+          <Info size={14} aria-hidden /> {notice}
+        </p>
+      )}
     </header>
+  );
+}
+
+/** The page's emoji; with edit access a click (or "Add icon" on hover) opens the picker. */
+function PageIcon({ page }: { page: Page }) {
+  const [picking, setPicking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const btn = useRef<HTMLButtonElement | null>(null);
+  if (!atLeast(page.my_level, "edit")) return page.icon ? <div className="dx-head-icon" aria-hidden>{page.icon}</div> : null;
+  const set = (icon: string) => {
+    setPicking(false);
+    setFailed(false);
+    btn.current?.focus();
+    if (icon !== (page.icon ?? "")) void updatePage(page.space_key, page.id, { icon }).catch(() => setFailed(true));
+  };
+  const close = () => {
+    setPicking(false);
+    btn.current?.focus();
+  };
+  return (
+    <div className={`dx-head-iconbox${page.icon ? "" : " is-empty"}`}>
+      {page.icon ? (
+        <button ref={btn} type="button" className="dx-head-icon dx-head-icon-btn" aria-label="Change icon" aria-haspopup="dialog" aria-expanded={picking} title="Change icon" onClick={() => setPicking(!picking)}>
+          {page.icon}
+        </button>
+      ) : (
+        <button ref={btn} type="button" className="btn ghost dx-add-icon" aria-haspopup="dialog" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+          <SmilePlus size={14} aria-hidden /> Add icon
+        </button>
+      )}
+      {picking && <IconPicker value={page.icon} onPick={set} onRemove={() => set("")} onClose={close} />}
+      {failed && <span className="dx-icon-failed" role="status">Couldn't change the icon. Try again.</span>}
+    </div>
   );
 }
 

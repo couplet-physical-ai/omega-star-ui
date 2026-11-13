@@ -1,13 +1,35 @@
-/* docs.page: a reading column (narrow 760, wide 1080, full), the title above a quiet meta line. Neutral only. */
-.dx-page { display: flex; min-height: 0; height: 100%; overflow: auto; scroll-padding-top: 24px; }
-.dx-page-main { flex: 1; min-width: 0; padding: 40px 48px 120px; }
-.dx-page.w-narrow .dx-page-main > * { max-width: 760px; margin-inline: auto; }
-.dx-page.w-wide .dx-page-main > * { max-width: 1080px; margin-inline: auto; }
-.dx-page.w-full .dx-page-main > * { max-width: none; }
+/* docs.page: a reading column (narrow 760, wide 1080, full) under a sticky action row, the title above a quiet
+   meta line, and the side panel (rail/rail.css) beside it. Neutral only: no coloured borders, rails or boxes. */
+.dx-page {
+  --dx-gutter: 56px; --dx-measure: 760px;
+  display: flex; align-items: flex-start; min-height: 0; height: 100%; overflow: auto; scroll-padding-top: 104px;
+}
+.dx-page.w-wide { --dx-measure: 1080px; }
+.dx-page.w-full { --dx-measure: 100%; }
+.dx-page-main { position: relative; flex: 1; min-width: 0; min-height: 100%; padding: 0 0 120px; }
+/* Chrome lines up with the text: the editor (.os-doc-host / .os-doc) is its measure plus a gutter each side. */
+.dx-page-main > :not(.dx-actions, .dx-version, .os-doc-host, .os-doc) { width: calc(100% - 2 * var(--dx-gutter)); max-width: var(--dx-measure); margin-inline: auto; }
 .dx-page-loading { max-width: 760px; margin: 40px auto; }
+@media (max-width: 720px) {
+  .dx-page { --dx-gutter: 20px; }
+  .dx-page .os-doc:not(.os-doc--embedded) { --doc-gutter: var(--dx-gutter); }
+}
 
-.dx-head { margin-bottom: 20px; }
+.dx-head { position: relative; margin: 12px 0 20px; }
 .dx-head-icon { font-size: 40px; line-height: 1; margin-bottom: 12px; }
+.dx-head-iconbox { position: relative; display: flex; align-items: flex-end; min-height: 52px; margin-bottom: 4px; }
+.dx-head-iconbox.is-empty { min-height: 30px; }
+.dx-head-icon-btn {
+  display: inline-grid; place-items: center; width: 56px; height: 56px; margin: 0 0 4px -8px; padding: 0; border: 0;
+  border-radius: var(--r-md); background: transparent; transition: background-color var(--dur-1) var(--ease);
+}
+.dx-head-icon-btn:hover { background: var(--hover); }
+.dx-add-icon { color: var(--ink-3); margin-left: -10px; opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.dx-head:hover .dx-add-icon, .dx-add-icon:focus-visible, .dx-add-icon[aria-expanded="true"] { opacity: 1; }
+.dx-add-icon:hover { color: var(--ink); }
+.dx-icon-failed { margin-left: var(--s-3); font-size: var(--fs-sm); color: var(--ink-2); }
+@media (hover: none) { .dx-add-icon { opacity: 1; } }
+
 .dx-title {
   display: block; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; resize: none; overflow: hidden;
   font: inherit; font-size: var(--fs-3xl); font-weight: 700; line-height: 1.2; color: var(--ink); letter-spacing: -0.01em;
@@ -23,6 +45,14 @@
 .dx-here-dot { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
 .dx-here-more { margin-left: 4px; color: var(--ink-3); }
 .dx-asked { text-align: center; color: var(--ink-2); font-size: var(--fs-sm); }
+.dx-notice { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: var(--fs-sm); color: var(--ink-2); }
+.dx-notice svg { flex: none; color: var(--ink-3); }
+
+/* The editor's toolbar renders here (DocEditor toolbarSlot): it sticks under the action row while the text scrolls,
+   and paints under the version overlay (same z, earlier in the column). Empty: no height. */
+.dx-toolbar-slot { position: sticky; top: 48px; z-index: 2; margin-bottom: 12px; background: var(--panel); }
+.dx-toolbar-slot.is-edit { min-height: var(--toolbar-h); } /* held open so the text doesn't jump when it paints */
+.dx-toolbar-slot:empty:not(.is-edit) { margin: 0; }
 
 /* the first paint before the editor's code is in, and the stand-in renderer */
 .dx-doc { font-size: var(--fs-lg); line-height: 1.65; color: var(--ink); }

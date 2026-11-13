@@ -1,0 +1,120 @@
+// The page's versions, newest first: who made each and when, and what kind it is. Picking one shows it over the
+// body (VersionView), where it can be compared with the page now or restored. Edit access can name the current one.
+
+import { memo, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Button } from "@exowatt/omegastar-ui";
+import { useDocsQuery } from "../../../data/hooks";
+import { paths } from "../../../data/client";
+import { docs } from "../../../data/store";
+import { asConnectError } from "../../../../omega/connect";
+import { atLeast, type ListOut, type Page, type Version } from "../../../data/types";
+import type { DocServices } from "../../../shell/editorApi";
+import { Ago, Skeleton } from "../../../shell/ui";
+import { nameVersion } from "./writes";
+import { VersionView } from "./VersionView";
+import { kindWord, RailError, versionAuthor, versionTitle } from "./words";
+
+export function History({ page, services }: { page: Page; services?: Partial<DocServices> }) {
+  const q = useDocsQuery<ListOut<Version>>(paths.versions(page.id));
+  const [older, setOlder] = useState<{ items: Version[]; cursor: string | null; busy: boolean; failed: boolean }>({ items: [], cursor: null, busy: false, failed: false });
+  const [picked, setPicked] = useState<Version | null>(null);
+  const rows = useRef<HTMLUListElement | null>(null);
+  useEffect(() => setOlder({ items: [], cursor: q.data?.next_cursor ?? null, busy: false, failed: false }), [q.data]);
+  const loadOlder = async () => {
+    if (!older.cursor || older.busy) return;
+    setOlder((o) => ({ ...o, busy: true, failed: false }));
+    try {
+      const r = await docs().get<ListOut<Version>>(`${paths.versions(page.id)}?cursor=${encodeURIComponent(older.cursor)}`);
+      setOlder((o) => ({ items: [...o.items, ...r.items], cursor: r.next_cursor, busy: false, failed: false }));
+    } catch {
+      setOlder((o) => ({ ...o, busy: false, failed: true }));
+    }
+  };
+  const close = useCallback(() => {
+    const n = picked?.number;
+    setPicked(null);
+    rows.current?.querySelector<HTMLElement>(`[data-version="${n}"]`)?.focus();
+  }, [picked]);
+  const versions = [...(q.data?.items ?? []), ...older.items];
+  return (
+    <div className="dx-history">
+      {atLeast(page.my_level, "edit") && <NameVersion pageId={page.id} />}
+      {q.loading && <Skeleton rows={5} />}
+      {!q.data && q.error && <RailError what="the history" retry={() => void q.refresh()} />}
+      {q.data && !versions.length && <p className="dx-rail-empty">No versions yet. Docs keeps one when you pause editing for a while, and whenever you name one.</p>}
+      {versions.length > 0 && (
+        <ul className="dx-versions" ref={rows} aria-label="Versions, newest first">
+          {versions.map((v) => <VersionRow key={v.number} v={v} on={picked?.number === v.number} onPick={setPicked} />)}
+        </ul>
+      )}
+      {older.cursor && (
+        <Button size="sm" variant="ghost" className="dx-more" pending={older.busy} onClick={() => void loadOlder()}>
+          Show older versions
+        </Button>
+      )}
+      {older.failed && <p className="dx-rail-note" role="status">Couldn't load older versions. Try again.</p>}
+      {picked && <VersionView page={page} version={picked} services={services} onClose={close} onRestored={() => setPicked(null)} />}
+    </div>
+  );
+}
+
+const VersionRow = memo(function VersionRow({ v, on, onPick }: { v: Version; on: boolean; onPick(v: Version): void }) {
+  return (
+    <li>
+      <button type="button" className="dx-version-row" data-version={v.number} aria-pressed={on} onClick={() => onPick(v)}>
+        <span className="dx-version-title">{versionTitle(v)}</span>
+        <span className="dx-version-meta">
+          {kindWord(v)} · {versionAuthor(v)} · <Ago ts={v.created_at} />
+        </span>
+      </button>
+    </li>
+  );
+});
+
+function NameVersion({ pageId }: { pageId: string }) {
+  const [naming, setNaming] = useState(false);
+  const [label, setLabel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!label.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const v = await nameVersion(pageId, label);
+      setSaved(`Saved as “${versionTitle(v)}”`);
+      setNaming(false);
+      setLabel("");
+    } catch (x) {
+      setError(asConnectError(x).message || "Couldn't name the version.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    setNaming(false);
+  };
+  if (!naming) {
+    return (
+      <div className="dx-name-version">
+        <Button size="sm" onClick={() => (setNaming(true), setSaved(null))}>Name this version</Button>
+        {saved && <span className="dx-rail-note" role="status">{saved}</span>}
+      </div>
+    );
+  }
+  return (
+    <form className="dx-name-form" onSubmit={(e) => void save(e)} onKeyDown={key}>
+      <input className="field" autoFocus value={label} maxLength={120} placeholder="What's in this version?" aria-label="Version name" onChange={(e) => setLabel(e.target.value)} />
+      <div className="dx-name-actions">
+        <Button size="sm" variant="primary" type="submit" pending={busy} disabled={!label.trim()}>Save</Button>
+        <Button size="sm" variant="ghost" onClick={() => setNaming(false)}>Cancel</Button>
+      </div>
+      {error && <p className="dx-rail-note dx-bad" role="alert">{error}</p>}
+    </form>
+  );
+}
