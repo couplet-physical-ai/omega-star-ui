@@ -2,6 +2,7 @@
 @import url("./inline.css");
 @import url("./blocks.css");
 @import url("./media.css");
+@import url("./print.css");
 
 /* Omega Star Docs: document content. Shared by DocStatic and the live editor, so both paint the same boxes.
    Tokens only (styles/app.css); the doc colour palette below is the content palette for text colour,
