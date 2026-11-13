@@ -1,11 +1,11 @@
 // Block media: image, file, embed, link card. Editing chrome (resize handles, caption field) is registered by the
 // lazy editor chunk in `mediaChrome`, so static paint never ships it; it renders only when editable.
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
-import { Download, ExternalLink, FileIcon, Globe, ImageOff } from "lucide-react";
+import { Download, ExternalLink, FileIcon, Globe, ImageOff, Play } from "lucide-react";
 import { useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import { rememberHeight, reservedHeight } from "./reserve";
-import { EMBED_IFRAME, parseEmbed } from "../embeds";
+import { EMBED_IFRAME, EMBED_PLAY, parseEmbed, playSrc, type EmbedTarget } from "../embeds";
 import type { NodeAttrsMap } from "../../schema/types";
 
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]>;
@@ -53,6 +53,15 @@ export function safeSrc(s: string | null | undefined): string | null {
   }
 }
 
+/** Pages load nothing from third parties: same-origin paths as they are, any other URL only through the host's
+ * proxy (`fileUrl`, which must return an Omega Star URL or null). */
+export function ownSrc(fileUrl: ((ref: { src: string }) => string | null) | undefined, s: string | null | undefined): string | null {
+  const safe = safeSrc(s);
+  if (!safe || safe.startsWith("/")) return safe;
+  const proxied = safeSrc(fileUrl?.({ src: safe }));
+  return proxied === safe ? null : proxied;
+}
+
 export function formatBytes(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return "";
   if (n < 1024) return `${n} B`;
@@ -71,7 +80,8 @@ const httpsOnly = (s: string | null | undefined) => (s && /^https:\/\//i.test(s)
 export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
   const { Wrapper, services, editable, live } = useKit();
   const frame = useRef<HTMLDivElement>(null);
-  const url = services.fileUrl?.({ attachmentId: attrs.attachmentId, blobId: attrs.blobId, src: httpsOnly(attrs.src) }) ?? null;
+  const raw = services.fileUrl?.({ attachmentId: attrs.attachmentId, blobId: attrs.blobId, src: httpsOnly(attrs.src) }) ?? null;
+  const url = raw && raw === attrs.src ? null : raw;
   const [broken, setBroken] = useState(false);
   const [dragW, setDragW] = useState<number | null>(null);
   const [hover, setHover] = useState(false);
@@ -148,62 +158,54 @@ export function FileView({ attrs, selected, getPos }: P<"file">) {
   );
 }
 
-function useInView<T extends Element>(on: boolean): [RefObject<T | null>, boolean] {
-  const ref = useRef<T>(null);
-  const [seen, setSeen] = useState(false);
+/** Click-to-load: nothing third-party loads with the page. The iframe is created on click or Enter, once. */
+function useLoaded(frame: RefObject<HTMLDivElement | null>): [boolean, () => void] {
+  const [on, setOn] = useState(false);
   useEffect(() => {
-    const el = ref.current;
-    if (!on || seen || !el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((es) => document.visibilityState === "visible" && es.some((e) => e.isIntersecting) && setSeen(true), { rootMargin: "400px" });
-    const again = () => {
-      if (document.visibilityState !== "visible") return;
-      io.unobserve(el);
-      io.observe(el);
-    };
-    io.observe(el);
-    document.addEventListener("visibilitychange", again);
-    return () => {
-      io.disconnect();
-      document.removeEventListener("visibilitychange", again);
-    };
-  }, [on, seen]);
-  return [ref, seen];
+    const el = frame.current;
+    const play = () => setOn(true);
+    el?.addEventListener(EMBED_PLAY, play);
+    return () => el?.removeEventListener(EMBED_PLAY, play);
+  }, [frame]);
+  return [on, () => setOn(true)];
 }
 
-/** The iframe ignores the pointer (page scroll, no focus theft) until it is clicked; a click elsewhere re-arms it. */
-function useShield(frame: RefObject<HTMLDivElement | null>): [boolean, () => void] {
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const off = (e: PointerEvent) => {
-      if (!frame.current?.contains(e.target as Node)) setActive(false);
-    };
-    window.addEventListener("pointerdown", off, true);
-    return () => window.removeEventListener("pointerdown", off, true);
-  }, [active, frame]);
-  return [active, () => setActive(true)];
+function EmbedPoster({ target, title, url, onPlay }: { target: EmbedTarget | null; title: string | null; url: string | null; onPlay(): void }) {
+  if (!target) return <div className="os-embed-poster"><span className="os-embed-poster-text">This embed is not supported</span></div>;
+  return (
+    <div className="os-embed-poster">
+      <button type="button" className="os-embed-play" onClick={onPlay} aria-label={`Load ${target.label}${title ? `: ${title}` : ""}`}>
+        <span className="os-embed-play-glyph" aria-hidden="true"><Play size={18} /></span>
+        <span className="os-embed-poster-text">
+          <b>{target.label}</b>
+          <span>{title ?? (url ? hostOf(url) : "")}</span>
+        </span>
+      </button>
+    </div>
+  );
 }
 
 export function EmbedView({ attrs, selected, update }: P<"embed">) {
-  const { Wrapper, live, services, editable } = useKit();
+  const { Wrapper, services, editable } = useKit();
   const target = attrs.url ? parseEmbed(attrs.url) : null;
-  const [ref, inView] = useInView<HTMLDivElement>(live && !!target);
-  const [active, activate] = useShield(ref);
+  const ref = useRef<HTMLDivElement>(null);
+  const [on, play] = useLoaded(ref);
+  const key = attrs.url && target && services.unfurl ? `unfurl:${attrs.url}` : null;
+  const meta = useLookup(key, key ? () => services.unfurl!(attrs.url!) : null);
+  const title = meta?.state === "done" && meta.value?.title ? meta.value.title : null;
   const [dragH, setDragH] = useState<number | null>(null);
   const C = editable && update ? mediaChrome : null;
   const h = dragH ?? attrs.height;
   const ratio = target?.ratio ?? 9 / 16;
   const frameStyle = h ? { height: `${h}px` } : { paddingBottom: `${(ratio * 100).toFixed(3)}%` };
-  const framed = !!target && inView;
   return (
     <Wrapper className={cls("os-embed", selected && "is-selected")} data-provider={attrs.provider ?? undefined} data-block-id={attrs.blockId ?? undefined}>
       <div className="os-embed-frame" style={frameStyle} ref={ref}>
-        {framed ? (
-          <iframe title={target.label} src={target.src} loading="lazy" {...EMBED_IFRAME} />
+        {on && target ? (
+          <iframe title={target.label} src={playSrc(target)} loading="lazy" {...EMBED_IFRAME} />
         ) : (
-          <div className="os-embed-poster">{target ? target.label : "This embed is not supported"}</div>
+          <EmbedPoster target={target} title={title} url={attrs.url} onPlay={play} />
         )}
-        {framed && !active ? <div className="os-embed-shield" aria-hidden="true" onClick={activate} /> : null}
         {C?.EmbedHandle && selected && update ? (
           <Suspense fallback={null}>
             <C.EmbedHandle frame={ref} onPreview={setDragH} update={update} />
@@ -283,7 +285,8 @@ export function LinkCardView({ attrs, selected }: P<"linkCard">) {
   const loading = !!key && (!entry || entry.state === "pending");
   const domain = url ? hostOf(url) : "";
   const site = p?.site && p.site.toLowerCase() !== domain.toLowerCase() ? p.site : null;
-  const image = failed ? null : safeSrc(p?.image);
+  const own = (x: string | null | undefined) => ownSrc(services.fileUrl && ((r) => services.fileUrl!(r)), x);
+  const image = failed ? null : own(p?.image);
   const size = p?.imageWidth && p.imageHeight ? { width: p.imageWidth, height: p.imageHeight } : natural;
   const variant = loading ? "loading" : cardVariant(!!image, size);
   const reserveKey = url ? `card:${url}` : "";
@@ -303,7 +306,7 @@ export function LinkCardView({ attrs, selected }: P<"linkCard">) {
         {variant === "thumb" || variant === "loading" ? <span className="os-linkcard-thumb">{picture}</span> : null}
         <span className="os-linkcard-text">
           <span className="os-linkcard-site">
-            <Favicon src={safeSrc(p?.favicon)} />
+            <Favicon src={own(p?.favicon)} />
             <span className="os-linkcard-domain">{site ? <><b>{site}</b> · {domain}</> : <b>{domain}</b>}</span>
           </span>
           <span className="os-linkcard-title">{p?.title || url || "Link"}</span>

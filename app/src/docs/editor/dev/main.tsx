@@ -8,6 +8,7 @@ import { pmSchema } from "../../schema/pm";
 import every from "../../schema/fixtures/every-node.json";
 import { DevProvider } from "./provider";
 import { bigDoc } from "./bigDoc";
+import { embedsDoc } from "./embedsDoc";
 import { installLatencyProbe } from "./latency";
 import "../../../styles/app.css";
 import "./harness.css";
@@ -44,7 +45,8 @@ const services: DocServices = {
   async unfurl(url) {
     await new Promise((r) => setTimeout(r, 150));
     const host = new URL(url).hostname.replace(/^www\./, "");
-    return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host };
+    const favicon = `https://${host}/favicon.ico`;
+    return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host, favicon };
   },
   async searchPages(qs) {
     return PAGES.filter((p) => p.title.toLowerCase().includes(qs.toLowerCase()));
@@ -60,7 +62,7 @@ const services: DocServices = {
   openPage: (id, anchor) => console.info("openPage", id, anchor),
   openLink: (url) => window.open(url, "_blank", "noopener,noreferrer"),
   linkToBlock: (id) => `${location.origin}${location.pathname}?room=${ROOM}#b-${id}`,
-  fileUrl: (ref) => (ref.attachmentId ? `${http}/files/${ref.attachmentId}` : ref.src ?? null),
+  fileUrl: (ref) => (ref.attachmentId ? `${http}/files/${ref.attachmentId}` : ref.src ? `${http}/proxy?u=${encodeURIComponent(ref.src)}` : null),
   requestAccess: (id) => console.info("requestAccess", id),
   async getPage(id) {
     const p = PAGES.find((x) => x.id === id);
@@ -88,7 +90,7 @@ function useProvider(doc: Y.Doc) {
 function seed(doc: Y.Doc) {
   const frag = doc.getXmlFragment("default");
   if (frag.length) return;
-  const json = q.has("big") ? bigDoc(Number(q.get("big")) || 200) : every;
+  const json = q.has("big") ? bigDoc(Number(q.get("big")) || 200) : q.get("seed") === "embeds" ? embedsDoc() : every;
   doc.transact(() => prosemirrorJSONToYXmlFragment(pmSchema(), json, frag));
 }
 

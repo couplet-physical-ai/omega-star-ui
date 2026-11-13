@@ -4,7 +4,7 @@ import { Extension, type Editor } from "@tiptap/core";
 import { NodeSelection, Plugin, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { FeatureCtx } from "../types";
-import { embedProvider, parseEmbed } from "../../../embeds";
+import { EMBED_PLAY, embedProvider, parseEmbed } from "../../../embeds";
 import { act, applyMedia, EMPTY, getMedia, makeAnchor, mediaKey, type MediaState, type Prompt } from "./state";
 import { fits, insertPos, onEmptyLine, dropTarget } from "./place";
 import { bareUrl, clipboardFiles, dragHasFiles, wantsFiles } from "./paste";
@@ -152,6 +152,15 @@ function viewKey(view: EditorView, event: KeyboardEvent): boolean {
   return true;
 }
 
+/** Enter on a selected embed loads it (keyboard twin of the poster's play button). */
+function playKey(view: EditorView, event: KeyboardEvent): boolean {
+  const sel = event.key === "Enter" && plain(event) && !event.shiftKey ? selectedMedia(view.state) : null;
+  if (!sel || sel.node.type.name !== "embed") return false;
+  const dom = view.nodeDOM(sel.pos);
+  const frame = dom instanceof HTMLElement ? dom.querySelector(".os-embed-frame") : null;
+  return !!frame?.dispatchEvent(new CustomEvent(EMBED_PLAY));
+}
+
 /** Tab on a selected media block moves focus into its floating toolbar. */
 function toolbarKey(view: EditorView, event: KeyboardEvent): boolean {
   if (event.key !== "Tab" || event.shiftKey || !plain(event) || !selectedMedia(view.state)) return false;
@@ -211,7 +220,7 @@ export function mediaExtension(ctx: FeatureCtx) {
             decorations: (state) => uploads?.uploadDecorations(state, actions),
             handlePaste: (view, event) => handlePaste(view, event, ctx),
             handleDrop: (view, event, _slice, moved) => handleDrop(view, event as DragEvent, moved, ctx),
-            handleKeyDown: (view, event) => menuKey(view, event) || toolbarKey(view, event) || viewKey(view, event),
+            handleKeyDown: (view, event) => menuKey(view, event) || toolbarKey(view, event) || viewKey(view, event) || playKey(view, event),
             handleDOMEvents: {
               dragover: (view, event) => dragOver(view, event as DragEvent, ctx),
               dragleave: (view, event) => dragLeave(view, event as DragEvent),

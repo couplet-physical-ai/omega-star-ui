@@ -143,6 +143,17 @@ export function parseEmbed(url: string): EmbedTarget | null {
 /** Iframe attributes for every embed: sandboxed, no referrer leak beyond the origin. */
 export const EMBED_IFRAME = {
   sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms",
-  allow: "fullscreen; picture-in-picture; encrypted-media; clipboard-write",
+  allow: "autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write",
   referrerPolicy: "strict-origin-when-cross-origin" as const,
 };
+
+/** Sent to an embed's frame (Enter on a selected embed) to load it; views need no editor. */
+export const EMBED_PLAY = "os-embed-play";
+
+/** The src once a reader has clicked to load it: video players start playing (the click is the gesture). */
+export function playSrc(t: EmbedTarget): string {
+  if (t.provider !== "youtube" && t.provider !== "loom") return t.src;
+  const u = new URL(t.src);
+  u.searchParams.set("autoplay", "1");
+  return u.toString();
+}

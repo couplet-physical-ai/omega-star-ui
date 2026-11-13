@@ -112,11 +112,30 @@ function upload(req, res) {
   });
 }
 
+/** Stand-in for the app's image proxy: https images only, so the harness page itself contacts no third party. */
+async function proxy(target, res) {
+  const fail = (code) => ((res.statusCode = code), res.end());
+  if (!/^https:\/\//.test(target)) return fail(400);
+  try {
+    const up = await fetch(target, { signal: AbortSignal.timeout(8000), redirect: "follow" });
+    const type = up.headers.get("content-type") || "";
+    if (!up.ok || !type.startsWith("image/")) return fail(502);
+    const body = Buffer.from(await up.arrayBuffer());
+    if (body.length > MAX_UPLOAD) return fail(413);
+    res.setHeader("Content-Type", type);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.end(body);
+  } catch {
+    fail(504);
+  }
+}
+
 const server = http.createServer((req, res) => {
   cors(res);
   const url = new URL(req.url, "http://x");
   if (req.method === "OPTIONS") return res.end();
   if (req.method === "POST" && url.pathname === "/upload") return upload(req, res);
+  if (req.method === "GET" && url.pathname === "/proxy") return void proxy(url.searchParams.get("u") || "", res);
   const m = /^\/files\/([0-9a-f-]{36})$/.exec(url.pathname);
   if (req.method === "GET" && m && files.has(m[1])) {
     const f = files.get(m[1]);

@@ -21,6 +21,11 @@ history views. Toolbar: pass `toolbarSlot` (an element in the page chrome) or le
 at the top of `.os-doc-host`; with the reserved row, the scroll container must not have `padding-top` (sticky
 offsets from the padding edge, leaving a gap above the toolbar). Budgets: `node src/docs/editor/dev/size.mjs`.
 
+Third parties: opening a page contacts none. Embeds are click-to-load posters (the iframe is created on click or
+Enter, sandboxed, `loading="lazy"`); link-card and external image URLs load only through `services.fileUrl({ src })`,
+which must return an Omega Star (proxy) URL; a host that returns the input unchanged gets no image.
+`views/embeds.network.test.tsx` checks it with every embed provider (`dev/embedsDoc.ts`, harness `?seed=embeds`).
+
 ## Contracts kept by tests
 
 - Schema: `impl/extensions.test.ts` (Tiptap schema = schema.json).

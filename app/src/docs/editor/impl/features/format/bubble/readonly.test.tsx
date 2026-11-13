@@ -1,5 +1,5 @@
 // Comment-level readers (read-only + onCommentSelection) get a bubble with only Comment and Copy link.
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
@@ -27,6 +27,9 @@ vi.mock("@tiptap/core", async (orig) => {
 const doc = { type: "doc", content: [{ type: "paragraph", attrs: { blockId: "p1aaaaaaaa" }, content: [{ type: "text", text: "hello brave new world" }] }] };
 const user = { id: "u", name: "U", email: "u@exowatt.com", color: "#ff6363" };
 const wait = (ms: number) => act(async () => new Promise((r) => setTimeout(r, ms)));
+async function until(ok: () => boolean, ms = 12000) {
+  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await wait(25);
+}
 
 async function mount(readOnly: boolean, comment: boolean) {
   const ydoc = new Y.Doc();
@@ -37,16 +40,24 @@ async function mount(readOnly: boolean, comment: boolean) {
     <DocEditorImpl ydoc={ydoc} awareness={new Awareness(ydoc)} pageId="p" readOnly={readOnly} visible synced user={user} width="narrow" services={services}
       toolbarEl={null} onMounted={() => {}} onCommentSelection={comment ? (s) => void sent.push(s) : undefined} />,
   );
-  await wait(300);
+  await until(() => !!r.container.querySelector<HTMLElement & { editor?: unknown }>(".ProseMirror")?.editor);
   const view = (r.container.querySelector(".ProseMirror") as unknown as { editor: { view: EditorView } }).editor.view;
-  act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 7, 12))));
-  await wait(450);
+  const select = (a: number, b: number) => act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, a, b))));
+  // The bubble's feature chunk loads lazily (seconds on a loaded box); reselect until it is listening.
+  let tick = 0;
+  await until(() => {
+    if (tick++ % 60 === 0) (select(1, 1), select(7, 12));
+    return !!document.querySelector(".os-fmt-bubble button");
+  }, comment ? 12000 : 600);
   const bar = document.querySelector<HTMLElement>(".os-fmt-bubble");
   const labels = bar ? [...bar.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")) : null;
   return { r, bar, labels, sent };
 }
 
-describe("selection bubble for read-only callers", () => {
+// Mounts the whole lazy editor: on a loaded box that alone can take seconds.
+describe("selection bubble for read-only callers", { timeout: 30000 }, () => {
+  beforeAll(async () => void (await import("../overlay")), 30000);
+
   it("comment level: only Comment and Copy link to block; Comment sends the selection", async () => {
     const { r, bar, labels, sent } = await mount(true, true);
     expect(labels).toEqual(["Comment", "Copy link to block"]);

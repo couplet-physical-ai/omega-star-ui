@@ -41,7 +41,7 @@ const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
 describe("LinkCardView", () => {
   it("picks banner from the declared image size and falls back to text when the image breaks", async () => {
-    const r = card("https://exowatt.com/a", { title: "Exowatt", description: "Heat batteries", image: "https://img.example/og.png", imageWidth: 1200, imageHeight: 630, site: "Exowatt", favicon: "http://insecure.example/f.ico" });
+    const r = card("https://exowatt.com/a", { title: "Exowatt", description: "Heat batteries", image: "/api/v1/docs/unfurl/image?u=og&sig=1", imageWidth: 1200, imageHeight: 630, site: "Exowatt", favicon: "http://insecure.example/f.ico" });
     await settle();
     const root = r.container.querySelector(".os-linkcard")!;
     expect(root.getAttribute("data-variant")).toBe("banner");
