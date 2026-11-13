@@ -68,7 +68,7 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
     if (!live) return;
     live.provider.awareness.setLocalStateField("user", { id: user.id, name: user.name, email: user.email, color: user.color, ...(user.avatar ? { avatar: user.avatar } : {}) });
   }, [live, user]);
-  return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly };
+  return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };
 }
 
 export function DocBody({ page, user, services, visible, onReady, onOutline, onSelection, onLive }: BodyProps) {

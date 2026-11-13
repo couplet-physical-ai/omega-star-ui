@@ -46,6 +46,8 @@ export interface LiveState {
   gone: number | null;
   /** Failed attempts since the last good connection. */
   attempt: number;
+  /** Rejoining after a hidden tab let its room go: hold edits until the room's state is in (or the room fails). */
+  resyncing: boolean;
 }
 
 export interface ProviderOptions {
@@ -64,6 +66,7 @@ export class LiveProvider {
   private socket: RoomSocket | null = null;
   private open = false;
   private handshake = { answered: false, received: false };
+  private pending = new Set<() => void>();
   private state: LiveState;
   private fns = new Set<(s: LiveState) => void>();
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -79,7 +82,7 @@ export class LiveProvider {
     private o: ProviderOptions,
   ) {
     this.awareness = new Awareness(doc);
-    this.state = { status: "connecting", synced: false, readOnly: !!o.readOnly, unsent: false, gone: null, attempt: 0 };
+    this.state = { status: "connecting", synced: false, readOnly: !!o.readOnly, unsent: false, gone: null, attempt: 0, resyncing: false };
     this.wait = o.wait ?? ((ms, fn) => setTimeout(fn, ms));
     this.clear = o.clear ?? ((h) => clearTimeout(h));
     this.random = o.random ?? Math.random;
@@ -138,7 +141,40 @@ export class LiveProvider {
     }
     this.idleTimer = this.wait(IDLE_HIDDEN_MS, () => {
       this.idleTimer = null;
+      void this.release();
+    });
+  }
+
+  /**
+   * Let the room go cleanly: local edits are already on disk (y-indexeddb writes each update); a sync round trip
+   * proves the room has every frame sent before it, then the socket closes. Coming back resyncs before editing.
+   */
+  async release(timeoutMs = 10_000) {
+    if (this.state.unsent || !this.open) {
       this.disconnect();
+      this.set({ resyncing: this.state.synced });
+      return;
+    }
+    await this.roundTrip(timeoutMs);
+    if (this.stopped) return;
+    this.disconnect();
+    this.set({ resyncing: true });
+  }
+
+  /** Resolves when the room answers a SyncStep1 sent now (frames are ordered, so all earlier ones are in). */
+  private roundTrip(timeoutMs: number): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        this.pending.delete(done);
+        resolve();
+      };
+      this.pending.add(done);
+      this.wait(timeoutMs, done);
+      const sent = this.send((e) => {
+        encoding.writeVarUint(e, MSG_SYNC);
+        sync.writeSyncStep1(e, this.doc);
+      });
+      if (!sent) done();
     });
   }
 
@@ -201,9 +237,12 @@ export class LiveProvider {
     if (encoding.length(e) > 1) this.socket?.send(encoding.toUint8Array(e));
     // Live once both halves ran: we have the room's state, and it has ours (our reply to its step 1).
     if (kind === sync.messageYjsSyncStep1) this.handshake.answered = true;
-    if (kind === sync.messageYjsSyncStep2) this.handshake.received = true;
+    if (kind === sync.messageYjsSyncStep2) {
+      this.handshake.received = true;
+      for (const f of [...this.pending]) f();
+    }
     if (this.handshake.answered && this.handshake.received && this.state.status !== "live")
-      this.set({ status: "live", synced: true, unsent: false, attempt: 0 });
+      this.set({ status: "live", synced: true, unsent: false, attempt: 0, resyncing: false });
   }
 
   private closed(code: number, _reason: string) {
@@ -214,7 +253,7 @@ export class LiveProvider {
       this.set({ status: "gone", gone: code });
       return;
     }
-    this.set({ status: "offline" });
+    this.set({ status: "offline", resyncing: false });
     if (code === LEVEL_CHANGED) {
       this.o.onLevelChanged?.();
       if (!this.stopped) this.connect();

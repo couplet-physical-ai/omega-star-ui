@@ -292,3 +292,28 @@ describe("live provider", () => {
     p.destroy();
   });
 });
+
+describe("hidden tabs", () => {
+  it("let the room go only after it has every edit, and hold edits on return until resynced", async () => {
+    const s = new FakeDocsServer();
+    s.addSpace("ENG", "Engineering");
+    const id = s.addPage("ENG", "Doc").id;
+    const doc = new Y.Doc();
+    const p = new LiveProvider(id, doc, { connect: s.socket });
+    p.connect();
+    await flush();
+    await flush();
+    const para = new Y.XmlElement("paragraph");
+    para.insert(0, [new Y.XmlText("last words")]);
+    doc.getXmlFragment("default").push([para]);
+    await p.release();
+    expect(s.docOf(id)!.getXmlFragment("default").toString()).toContain("last words");
+    expect(p.current).toMatchObject({ status: "offline", resyncing: true });
+    p.setVisible(true);
+    expect(p.current.resyncing).toBe(true);
+    await flush();
+    await flush();
+    expect(p.current).toMatchObject({ status: "live", resyncing: false });
+    p.destroy();
+  });
+});

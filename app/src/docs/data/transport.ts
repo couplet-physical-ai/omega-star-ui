@@ -163,12 +163,12 @@ function listen<T>(event: string, fn: (p: T) => void): Promise<unknown> {
 let seq = 0;
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(++seq).toString(36)}`;
 
-/** Frames queue while a send is in flight and go together next, so they reach Rust in order. */
+/** Frames queue while a send is in flight and go together next, so they reach Rust in order; `drained` waits for them. */
 function sender(socket: string, invoke: Invoke, ready: Promise<unknown>) {
   let queue: string[] = [];
   let busy = ready;
   let waiting = false;
-  return (b64: string) => {
+  const send = (b64: string) => {
     queue.push(b64);
     if (waiting) return;
     waiting = true;
@@ -179,6 +179,7 @@ function sender(socket: string, invoke: Invoke, ready: Promise<unknown>) {
       return invoke("docs_ws_send", { socket, frames }).catch(() => {});
     });
   };
+  return { send, drained: () => busy };
 }
 
 export function tauriSocket(invoke: Invoke = tauriInvoke): SocketFactory {
@@ -188,15 +189,16 @@ export function tauriSocket(invoke: Invoke = tauriInvoke): SocketFactory {
     wsListening ??= listen<WsEvent>("docs_ws", dispatchWs).catch((e) => ((wsListening = null), Promise.reject(e)));
     const opened = wsListening.then(() => invoke("docs_ws_open", { socket, page: pageId }));
     opened.catch((e) => sockets.delete(socket) && h.closed(1006, asConnectError(e).message));
-    const send = sender(socket, invoke, opened.catch(() => {}));
+    const out = sender(socket, invoke, opened.catch(() => {}));
     let closed = false;
     return {
-      send: (f) => !closed && send(toB64(f)),
+      send: (f) => !closed && out.send(toB64(f)),
       close: () => {
         if (closed) return;
         closed = true;
         sockets.delete(socket);
-        void opened.then(() => invoke("docs_ws_close", { socket })).catch(() => {});
+        // Frames already handed over go out before the close.
+        void opened.then(() => out.drained()).then(() => invoke("docs_ws_close", { socket })).catch(() => {});
       },
     };
   };

@@ -37,7 +37,7 @@ export interface FakeMeta {
   labels: string[];
 }
 
-interface FakePage {
+export interface FakePage {
   meta: FakeMeta;
   content: unknown;
   doc: Y.Doc;
@@ -46,7 +46,7 @@ interface FakePage {
 const notFound = () => new ConnectError({ status: 404, code: "not_found", message: "Not found", hint: "" });
 const denied = () => new ConnectError({ status: 403, code: "forbidden", message: "You can't do that here", hint: "Ask a space admin." });
 
-type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
+export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
 
 export class FakeDocsServer implements DocsTransport {
   kind = "fake" as const;
@@ -238,13 +238,13 @@ export class FakeDocsServer implements DocsTransport {
     return p;
   }
 
-  private space(key: string): T.DocSpace {
+  space(key: string): T.DocSpace {
     const s = this.spaces.get(key);
     if (!s) throw notFound();
     return s;
   }
 
-  private spaceRef(key: string): T.SpaceRef {
+  spaceRef(key: string): T.SpaceRef {
     const s = this.space(key);
     return { id: s.id, key: s.key, name: s.name, icon: s.icon };
   }
@@ -301,6 +301,16 @@ export class FakeDocsServer implements DocsTransport {
 
   private list<X>(items: X[]): T.ListOut<X> {
     return { items, next_cursor: null };
+  }
+
+  /** Add or override a route (tests and area fakes: `installXRoutes(server)`); checked before the built-in ones. */
+  on(method: Method, re: RegExp, h: Handler) {
+    this.routes.unshift([method, re, h]);
+  }
+
+  /** The stored page (meta, content, Y.Doc) for area fakes. */
+  stored(id: string) {
+    return this.live(id);
   }
 
   private route() {
