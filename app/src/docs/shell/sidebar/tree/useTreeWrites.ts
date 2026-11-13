@@ -6,7 +6,8 @@ import { createPage, movePage, renamePage, restorePage, trashPage } from "../../
 import { paths } from "../../../data/client";
 import { cache } from "../../../data/store";
 import type { Row, TreeIndex } from "../../../data/tree";
-import type { Page, SpaceTree, TreeNode } from "../../../data/types";
+import type { Page, SpaceTree } from "../../../data/types";
+import { uuidv7 } from "../../../../omega/data/backend";
 import { writeClipboard } from "../../../../shell/share/copy";
 import { showLinkToast } from "../../../../shell/share/toast";
 import { docsWebLink } from "../../links";
@@ -33,13 +34,6 @@ export interface TreeNow {
 }
 
 const settled = (p: Promise<unknown>) => p.then(() => true, () => false);
-
-/** The node a write just added (createPage makes the id; the optimistic tree already holds the row). */
-function added(space: string, before: ReadonlySet<string>): TreeNode | undefined {
-  const nodes = cache.peek<SpaceTree>(paths.tree(space))?.nodes ?? [];
-  for (let i = nodes.length - 1; i >= 0; i--) if (!before.has(nodes[i].id)) return nodes[i];
-  return undefined;
-}
 
 function putTitle(space: string, id: string, title: string) {
   const key = paths.tree(space);
@@ -71,10 +65,10 @@ export function useTreeWrites(space: string, now: RefObject<TreeNow>, ui: TreeUi
     const node = (id: string) => now.current.index.byId.get(id);
 
     const create = (parent: string | null) => {
-      const before = new Set(cache.peek<SpaceTree>(paths.tree(space))?.nodes.map((n) => n.id));
-      const made = createPage({ space, parent, title: "" });
+      const id = uuidv7();
+      const made = createPage({ id, space, parent, title: "" });
       made.catch((e) => ui.setNotice(error(parent, "Couldn't add the page.", e)));
-      const row = added(space, before);
+      const row = cache.peek<SpaceTree>(paths.tree(space))?.nodes.find((n) => n.id === id);
       if (!row) return;
       making.set(row.id, made);
       if (parent) ui.expand([parent]);
