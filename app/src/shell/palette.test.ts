@@ -1,12 +1,19 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apply, initialSession } from "../omega/ops";
-import { catalog } from "../omega";
+import { catalog, omega } from "../omega";
 import { clearQueries, mirror, setDataBackend } from "../omega/data";
 import { fakeData, signedInStatus } from "../omega/data/fake";
 import { resetSearchIndex } from "../pages/entity/search";
+import { FakeDocsServer } from "../docs/data/fake";
+import { setDocsTransport } from "../docs/data/store";
 import { matchIndices, Palette, score, sessionCommands, type Command } from "./Palette";
+import paletteSource from "./Palette.tsx?raw";
+
+// The layout's Docs row: shown unless a test hides it.
+const nav = vi.hoisted(() => ({ docsShown: true }));
+vi.mock("./nav", async (orig) => ({ ...(await orig<typeof import("./nav")>()), docsShown: () => nav.docsShown }));
 
 describe("palette score", () => {
   it("matches substrings above scattered letters", () => {
@@ -209,5 +216,92 @@ describe("palette sections and words", () => {
     await waitFor(() => expect(screen.getAllByRole("option").some((o) => o.textContent?.startsWith("Alpine"))).toBe(true));
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getAllByRole("option").filter((o) => o.textContent?.startsWith("Alpine"))).toHaveLength(1);
+  });
+});
+
+describe("palette Docs group", () => {
+  let docsServer: FakeDocsServer;
+  beforeEach(() => {
+    docsServer = new FakeDocsServer();
+    docsServer.addSpace("ENG", "Engineering");
+    const specs = docsServer.addPage("ENG", "Specs");
+    docsServer.addPage("ENG", "Receiver design", specs.id).icon = "☀️";
+    docsServer.addPage("ENG", "Receiver test plan");
+    setDocsTransport(docsServer);
+    nav.docsShown = true;
+  });
+  afterEach(() => {
+    cleanup();
+    mirror.dispose();
+    clearQueries();
+    setDataBackend(null);
+    setDocsTransport(null);
+    vi.restoreAllMocks();
+  });
+  const setup = async () => {
+    resetSearchIndex();
+    Element.prototype.scrollIntoView ??= () => {};
+    setDataBackend(fakeData({ status: signedInStatus() }));
+    await act(() => mirror.ready());
+    const session = initialSession(catalog);
+    const call = vi.spyOn(omega, "call").mockResolvedValue(undefined as never);
+    render(createElement(Palette, { mode: "open", session, commands: sessionCommands(session, vi.fn() as never), onClose: vi.fn() }));
+    return { session, call, input: screen.getByRole("combobox") as HTMLInputElement };
+  };
+  const docsRows = () => {
+    const head = [...document.querySelectorAll(".pal-group")].find((g) => g.textContent === "Docs");
+    const out: HTMLElement[] = [];
+    for (let el = head?.nextElementSibling; el && !el.classList.contains("pal-group"); el = el.nextElementSibling) if (el.getAttribute("role") === "option") out.push(el as HTMLElement);
+    return out;
+  };
+  const quickCalls = () => docsServer.calls.filter((c) => c.startsWith("GET /quick"));
+
+  it("lists quick hits after a pause (Space · Parent), then Search docs for the words", async () => {
+    const { session, call, input } = await setup();
+    fireEvent.change(input, { target: { value: "rec" } });
+    fireEvent.change(input, { target: { value: "receiver" } });
+    await waitFor(() => expect(docsRows()).toHaveLength(3));
+    expect(quickCalls()).toEqual(["GET /quick?limit=6&q=receiver"]);
+    const rows = docsRows();
+    expect(rows.map((r) => r.querySelector(".pal-title")!.textContent)).toEqual(["Receiver design", "Receiver test plan", "Search docs for “receiver”"]);
+    expect(rows.map((r) => r.querySelector(".pal-hint")!.textContent)).toEqual(["Engineering · Specs", "Engineering", ""]);
+    expect(rows[0].querySelector(".pal-icon")!.textContent).toBe("☀️");
+
+    fireEvent.click(rows[0]);
+    const pg = [...docsServer.pages.values()].find((p) => p.meta.title === "Receiver design")!.meta.id;
+    expect(call).toHaveBeenCalledWith("tab_open", { page: { kind: "docs.page", params: { ds: "ENG", pg } }, space: session.activeSpace });
+  });
+
+  it("Search docs for “q” opens the search view with the words", async () => {
+    const { session, call, input } = await setup();
+    fireEvent.change(input, { target: { value: "turbine" } });
+    await waitFor(() => expect(docsRows()).toHaveLength(1));
+    fireEvent.click(docsRows()[0]);
+    expect(call).toHaveBeenCalledWith("tab_open", { page: { kind: "docs.search", params: { q: "turbine" } }, space: session.activeSpace });
+  });
+
+  it("asks nothing when the layout hides Docs, and shows no group when Docs fails", async () => {
+    nav.docsShown = false;
+    const { input } = await setup();
+    fireEvent.change(input, { target: { value: "receiver" } });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(quickCalls()).toHaveLength(0);
+    expect(docsRows()).toHaveLength(0);
+    cleanup();
+
+    nav.docsShown = true;
+    docsServer.on("GET", /^\/quick$/, () => {
+      throw new Error("down");
+    });
+    const again = await setup();
+    fireEvent.change(again.input, { target: { value: "receiver" } });
+    await waitFor(() => expect(quickCalls()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect([...document.querySelectorAll(".pal-group")].map((g) => g.textContent)).not.toContain("Docs");
+  });
+
+  it("imports no Docs code up front (the Apps first load stays as it is)", () => {
+    expect(paletteSource).not.toMatch(/^import[^;]*from "\.\.\/docs\//m);
+    expect(paletteSource).toMatch(/import\("\.\.\/docs\/data\/store"\)/);
   });
 });

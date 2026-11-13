@@ -4,7 +4,7 @@
 // Omega Star (↗). Everything reads in words: pages by their nav name and catalog `blurb`, records by
 // name with the code small and last. No addresses, no web search: this is an app, not a browser.
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, ChevronDown, CornerDownLeft, Search } from "lucide-react";
+import { ArrowUpRight, ChevronDown, CornerDownLeft, FileText, Search } from "lucide-react";
 import { currentCatalog, omega, type ClosedTab, type Session, type Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { ENTITIES } from "../pages/entity/kinds";
@@ -19,7 +19,7 @@ import { activeSpace } from "./session";
 import { SWATCH } from "./spaceColors";
 import { tabTitleFor } from "./tabTitle";
 import { distinctUnit, rememberCode } from "./recordCodes";
-import { globalNav, isGlobalKind, openNav, recentRecords, recordTabs, spaceNavItems, visibleSpaces } from "./nav";
+import { docsShown, globalNav, isGlobalKind, openNav, recentRecords, recordTabs, spaceNavItems, visibleSpaces } from "./nav";
 import { DOCS_ROW, isDocsKind, openDocs } from "./docsMode";
 import { openOutside } from "./external";
 import type { Actions, PaletteMode } from "./actions";
@@ -39,7 +39,7 @@ export interface Command {
    * Recent: a record open in a space · Pages: a page to go to · Records: a record to find ·
    * Commands · Apps: another Exowatt app, opened outside Omega Star.
    */
-  group: "Recent" | "Pages" | "Records" | "Commands" | "Apps";
+  group: "Recent" | "Pages" | "Docs" | "Records" | "Commands" | "Apps";
   /** A record's code (or a tab's), drawn small and last; searched too. */
   code?: string;
   /** A record's status, drawn as the kit's status chip. */
@@ -229,7 +229,7 @@ export function foldRecords(rows: Command[], query: string, openFinder: (kind: s
 const FINDER_KIND: Record<string, string> = { serial: "serial", lot: "lot", part: "part", part_revision: "part", location: "location", site: "site", ncr: "ncr" };
 
 /** How many of each a typed search lists. */
-const LIMIT: Record<Command["group"], number> = { Pages: 6, Recent: 5, Records: 10, Commands: 5, Apps: 5 };
+const LIMIT: Record<Command["group"], number> = { Pages: 6, Recent: 5, Docs: 6, Records: 10, Commands: 5, Apps: 5 };
 
 /** How many records the empty field lists under Recent. */
 const RECENT = 5;
@@ -238,6 +238,7 @@ const RECENT = 5;
 const LABEL: Record<Command["group"], string> = {
   Recent: "Recent",
   Pages: "Go to",
+  Docs: "Docs",
   Records: "Records",
   Commands: "Commands",
   Apps: "Other Exowatt apps ↗",
@@ -289,6 +290,7 @@ export function Palette({
 
   const split = mode === "split";
   const records = useRecordSearch(split ? "" : query, 10);
+  const docsHits = useDocsHits(split ? "" : query);
   const sp = activeSpace(session);
   const typed = !!query.trim();
 
@@ -364,6 +366,7 @@ export function Palette({
         { label: "Exact match", rows: exact },
         { label: LABEL.Pages, rows: take("Pages") },
         { label: LABEL.Recent, rows: take("Recent") },
+        { label: LABEL.Docs, rows: docsHits ? docsCommands(docsHits, query.trim(), session) : [] },
         { label: LABEL.Records, rows: recordRows.rows.slice(exact.length) },
         { label: LABEL.Commands, rows: take("Commands") },
         { label: LABEL.Apps, rows: take("Apps") },
@@ -383,7 +386,7 @@ export function Palette({
       { label: LABEL.Commands, rows: commands.filter((c) => c.group === "Commands") },
       { label: LABEL.Apps, rows: all ? apps : [] },
     ];
-  }, [split, typed, commands, query, matched, recordRows, recentRows, all]);
+  }, [split, typed, commands, query, matched, recordRows, recentRows, all, docsHits]);
 
   const results = useMemo(() => sections.flatMap((x) => x.rows), [sections]);
 
@@ -469,6 +472,51 @@ export function Palette({
       </div>
     </div>
   );
+}
+
+/** A Docs page from GET /docs/quick (the shape of docs/data QuickHit, kept here so the palette imports no Docs code). */
+export interface DocsHit {
+  id: string;
+  title: string;
+  icon: string | null;
+  space_key: string;
+  space_name: string;
+  parent_title: string | null;
+}
+
+const DOCS_PAUSE_MS = 120;
+
+/** Docs pages whose titles match, once typing pauses, if the layout shows you Docs. Null: no Docs group (failures too). */
+export function useDocsHits(query: string): DocsHit[] | null {
+  const [found, setFound] = useState<DocsHit[] | null>(null);
+  const q = query.trim();
+  useEffect(() => {
+    if (!q || !docsShown()) return void setFound(null);
+    let live = true;
+    const t = setTimeout(() => {
+      import("../docs/data/store")
+        .then((m) => m.docs().quick(q, undefined, LIMIT.Docs))
+        .then((r) => live && setFound(r.items.slice(0, LIMIT.Docs)), () => live && setFound(null));
+    }, DOCS_PAUSE_MS);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q]);
+  return q ? found : null;
+}
+
+/** The Docs group: each page ("Space · Parent"), then "Search docs for “q”" (the full search view). */
+export function docsCommands(hits: DocsHit[], q: string, session: Session): Command[] {
+  const go = (kind: string, params: Record<string, string>) => void openNav(session, omega.call, kind, session.activeSpace, params);
+  const pages = hits.map(
+    (h): Command => ({
+      id: `docs:page:${h.id}`, title: h.title.trim() || "Untitled", hint: [h.space_name || h.space_key, h.parent_title].filter(Boolean).join(" · "), icon: "book-open",
+      iconNode: h.icon ? <span aria-hidden>{h.icon}</span> : <FileText size={15} strokeWidth={1.75} aria-hidden />, group: "Docs",
+      run: () => go("docs.page", { ds: h.space_key, pg: h.id }),
+    }),
+  );
+  return [...pages, { id: "docs:search", title: `Search docs for “${q}”`, icon: "search", group: "Docs", run: () => go("docs.search", { q }) }];
 }
 
 /** What a record shows, in a word or two, for its hint ("Lot", "Unit", "P3 journey"). */

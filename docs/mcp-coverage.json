@@ -783,7 +783,9 @@
     "rec": "record_open",
     "tab": "omega_tab_select",
     "page": "omega_open_page",
-    "app": "omega_open_page"
+    "app": "omega_open_page",
+    "docs:page": "docs_view_open",
+    "docs:search": "docs_view_open"
   },
   "settingsSections": {
     "account": [
