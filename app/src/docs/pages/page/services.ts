@@ -7,8 +7,9 @@ import { imageSrc, seedSigned, subscribeSigned } from "../../data/images";
 import { docsWebLink } from "../../shell/links";
 import type { DocServices, FileRef } from "../../shell/editorApi";
 import type { PageRef } from "../../../omega";
-import { entityPage, parseDeepLink } from "../../../shell/deepLink";
-import { openOutside } from "../../../shell/external";
+import { shareServer } from "../../../shell/share/copy";
+import { webLink } from "../../../shell/deepLink";
+import { followLink, routeHref, type Here } from "./linkRoute";
 
 export interface PageOpeners {
   openPage(id: string, anchor?: string, opts?: { newTab?: boolean }): void;
@@ -19,15 +20,17 @@ export interface PageOpeners {
 
 const MAX_UPLOAD = 64 << 20;
 
-/** A link in a page: ours opens in Omega Star, anything else outside it (browser), never in this window. */
-export function linkOpener(open: (page: PageRef) => void): (url: string) => void {
-  return (url) => {
-    const l = parseDeepLink(url);
-    if (l?.kind === "page") return open(l.page);
-    if (l?.kind === "entity") return open(entityPage(l));
-    if (/^(mailto|tel):/i.test(url)) return void window.open(url, "_blank", "noopener,noreferrer");
-    openOutside(url);
-  };
+/** A link in a page: app routes open in Omega Star, fragments scroll this page, the rest open outside it. */
+export function linkOpener(open: (page: PageRef) => void, here?: Here): (url: string) => void {
+  return (url) => followLink(url, { server: shareServer(), here, open });
+}
+
+/** What the server may preview: a website, or one of our app routes; never another path on our own server. */
+function previewable(url: string): string | null {
+  const server = shareServer();
+  const r = routeHref(url, server);
+  if (r.kind === "app") return url.startsWith("/") ? webLink(r.link, server) : url;
+  return r.kind === "outside" && !r.own && /^https?:/i.test(r.url) ? r.url : null;
 }
 
 /** `subscribeFiles`: the editor re-reads fileUrl when new signatures land (optional until its build has it). */
@@ -48,7 +51,8 @@ export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, i
       return { attachmentId: a.id, blobId: a.blob_id, url: a.url || attachmentUrl(a.id), name: a.filename, size: a.size, mime: a.mime, width: a.width ?? null, height: a.height ?? null };
     },
     async unfurl(url) {
-      const p = await api().unfurl(url).catch(() => null);
+      const target = previewable(url);
+      const p = target ? await api().unfurl(target).catch(() => null) : null;
       if (!p || p.restricted) return null;
       return {
         title: p.title ?? undefined, description: p.summary ?? p.subtitle ?? undefined, image: own(p.image), site: p.site_name ?? p.provider_label,

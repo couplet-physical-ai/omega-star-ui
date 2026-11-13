@@ -114,7 +114,7 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     () =>
       makeServices(page.id, page.space_key, {
         openPage,
-        openLink: linkOpener(open),
+        openLink: linkOpener(open, { space: page.space_key, pageId: page.id }),
         requestAccess: (id) => void docs().requestAccess(id, { level: "view" }).catch(() => {}),
       }, page.images),
     [page.id, page.space_key, page.images, openPage, open],

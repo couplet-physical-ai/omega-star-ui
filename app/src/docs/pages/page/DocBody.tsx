@@ -8,6 +8,8 @@ import { paths } from "../../data/client";
 import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
 import { LiveStatic } from "./LiveStatic";
+import { onDocLinkClick } from "./linkRoute";
+import { shareServer } from "../../../shell/share/copy";
 import { loadEditor, loadStatic, preloadEditor, saveData, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
 
 export interface BodyProps {
@@ -95,6 +97,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
   useEffect(() => report.current?.(live, state), [live, state]);
   const initial = useMemo(() => page.content, [page.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenTimings(page.id, readOnly);
+  useDocLinkClicks(visible, services.openLink);
   const ready = useRef<BodyProps["onReady"]>(undefined);
   ready.current = (api) => {
     mark(`docs:live:${page.id}`);
@@ -149,6 +152,20 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
     return <Static doc={initial} width={page.width} services={services} pageId={page.id} />;
   }
   return <StaticFirstPaint doc={initial} width={page.width} />;
+}
+
+/** While shown: links in the body follow linkRoute's rules, not the browser's (see onDocLinkClick). */
+function useDocLinkClicks(visible: boolean, openLink: (url: string) => void) {
+  useEffect(() => {
+    if (!visible) return;
+    const on = onDocLinkClick(shareServer(), openLink);
+    document.addEventListener("click", on);
+    document.addEventListener("auxclick", on);
+    return () => {
+      document.removeEventListener("click", on);
+      document.removeEventListener("auxclick", on);
+    };
+  }, [visible, openLink]);
 }
 
 /** User Timing marks for page-open QA: docs:static (first content), docs:live (follows the room), docs:editable. */

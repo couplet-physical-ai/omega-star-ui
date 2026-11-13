@@ -48,16 +48,92 @@ describe("links Docs generates", () => {
     }
   });
 
-  it("a link clicked in a page: ours opens a tab here, a website opens outside, never this window", async () => {
-    const { linkOpener } = await import("../pages/page/services");
-    const open = vi.fn();
-    const go = linkOpener(open);
-    go(appLink({ kind: "page", page: docsRef.page("ENG", PG, "b-p1aaaaaaaa") }));
-    expect(open).toHaveBeenLastCalledWith({ kind: "docs.page", params: { ds: "ENG", pg: PG, a: "b-p1aaaaaaaa" } });
-    go(`https://omegastar.exowatt.com/e/ncr/${PG}`);
-    expect(open).toHaveBeenLastCalledWith({ kind: "os.entity", params: { type: "ncr", id: PG } });
-    go("https://www.example.com/post");
-    expect(outside).toHaveBeenCalledWith("https://www.example.com/post");
-    expect(open).toHaveBeenCalledTimes(2);
+  const HERE = { space: "ENG", pageId: PG };
+  const hostile = ["/auth/logout", "/api/v1/api-keys", "/app/../auth/logout", "/d/../auth/login?next=//host", "/app/%2e%2e/auth/logout"];
+
+  for (const [platform, server] of [["web", "http://localhost:3000"], ["desktop", "https://omegastar.exowatt.com"]] as const) {
+    it(`${platform}: app routes open here, fragments scroll this page, every other path opens outside, never this window`, async () => {
+      const { followLink, routeHref } = await import("../pages/page/linkRoute");
+      const open = vi.fn();
+      const win = vi.spyOn(window, "open").mockImplementation(() => null);
+      outside.mockClear();
+      const go = (href: string) => followLink(href, { server, here: HERE, open });
+      const inApp: [string, object][] = [
+        ...docsForms().slice(0, 8).map((l) => [appLink(l), (l as { page: object }).page] as [string, object]),
+        [docsWebLink("ENG", PG, "b-p1aaaaaaaa"), { kind: "docs.page", params: { ds: "ENG", pg: PG, a: "b-p1aaaaaaaa" } }],
+        [`/d/${PG}`, { kind: "docs.page", params: { ds: "_", pg: PG } }],
+        [`/app/docs/ENG/${PG}#b-p1aaaaaaaa`, { kind: "docs.page", params: { ds: "ENG", pg: PG, a: "b-p1aaaaaaaa" } }],
+        [`/app/docs/ENG/${PG}?t=${T}`, { kind: "docs.page", params: { ds: "ENG", pg: PG, t: T } }],
+        [`/e/ncr/${PG}`, { kind: "os.entity", params: { type: "ncr", id: PG } }],
+        ["#b-p1aaaaaaaa", { kind: "docs.page", params: { ds: "ENG", pg: PG, a: "b-p1aaaaaaaa" } }],
+        ["#b-x", { kind: "docs.page", params: { ds: "ENG", pg: PG, a: "b-x" } }],
+      ];
+      for (const [href, page] of inApp) {
+        open.mockClear();
+        go(href);
+        expect([href, open.mock.calls[0]?.[0]]).toEqual([href, page]);
+      }
+      expect(outside).not.toHaveBeenCalled();
+      for (const href of hostile) {
+        expect([href, routeHref(href, server).kind]).toEqual([href, "outside"]);
+        go(href);
+      }
+      expect(outside.mock.calls.map((c) => c[0])).toEqual([
+        `${server}/auth/logout`, `${server}/api/v1/api-keys`, `${server}/auth/logout`, `${server}/auth/login?next=//host`, `${server}/auth/logout`,
+      ]);
+      outside.mockClear();
+      go("https://www.example.com/post");
+      expect(outside).toHaveBeenCalledWith("https://www.example.com/post");
+      for (const href of ["//evil.example/x", "/\\evil.example", "/app/ x", "javascript:alert(1)", "relative/path"]) {
+        expect([href, routeHref(href, server).kind]).toEqual([href, "none"]);
+        go(href);
+      }
+      go("mailto:ops@exowatt.com");
+      expect(win).toHaveBeenCalledWith("mailto:ops@exowatt.com", "_blank", "noopener,noreferrer");
+      expect(outside).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(1);
+      win.mockRestore();
+    });
+  }
+
+  it("a click on a link in a document body: our paths through openLink, others never followed in this window", async () => {
+    const { onDocLinkClick } = await import("../pages/page/linkRoute");
+    const openLink = vi.fn();
+    const on = onDocLinkClick("http://localhost:3000", openLink);
+    document.body.innerHTML = `<div class="os-doc-body"><a href="/auth/logout">x</a><a href="/app/docs/ENG/${PG}">y</a></div><a href="/auth/logout" id="chrome">z</a>`;
+    document.addEventListener("click", on);
+    document.addEventListener("auxclick", on);
+    const click = (el: Element, init: MouseEventInit = {}) => el.dispatchEvent(new MouseEvent(init.button === 1 ? "auxclick" : "click", { bubbles: true, cancelable: true, button: 0, ...init }));
+    const [bad, ours] = [...document.querySelectorAll(".os-doc-body a")];
+    expect(click(bad)).toBe(false);
+    expect(openLink).toHaveBeenLastCalledWith("/auth/logout");
+    expect(click(bad, { metaKey: true })).toBe(false);
+    expect(click(bad, { button: 1 })).toBe(false);
+    expect(openLink).toHaveBeenCalledTimes(3);
+    expect(click(ours)).toBe(false);
+    expect(click(ours, { metaKey: true })).toBe(true);
+    expect(click(document.getElementById("chrome")!)).toBe(true);
+    expect(openLink).toHaveBeenCalledTimes(4);
+    document.removeEventListener("click", on);
+    document.removeEventListener("auxclick", on);
+    document.body.replaceChildren();
+  });
+
+  it("previews only websites and our app routes: a path on our own server is never fetched", async () => {
+    const { FakeDocsServer } = await import("../data/fake");
+    const { setDocsTransport } = await import("../data/store");
+    const { makeServices } = await import("../pages/page/services");
+    const s = new FakeDocsServer();
+    setDocsTransport(s);
+    const sv = makeServices(PG, "ENG", { openPage: () => {}, openLink: () => {} });
+    for (const href of [...hostile, "#b-p1aaaaaaaa", `${location.origin}/auth/logout`]) expect(await sv.unfurl(href)).toBeNull();
+    expect(s.calls.filter((c) => c.includes("/unfurl"))).toEqual([]);
+    await sv.unfurl("https://www.example.com/post");
+    await sv.unfurl(`/d/${PG}`);
+    expect(s.calls.filter((c) => c.includes("/unfurl")).map(decodeURIComponent)).toEqual([
+      "GET /unfurl?url=https://www.example.com/post",
+      expect.stringMatching(new RegExp(`^GET /unfurl\\?url=https?://[^/]+/app/docs/_/${PG}$`)),
+    ]);
+    setDocsTransport(null);
   });
 });
