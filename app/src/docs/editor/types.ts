@@ -165,6 +165,10 @@ export interface DocEditorProps {
   onCommentClick?(threadId: string): void;
   /** Fires when headings change (debounced). */
   onOutline?(items: OutlineItem[]): void;
+  /** Element for the fixed toolbar (in the host's page header, height reserved by the host). Without it, the
+   * editor reserves its own sticky row above the content; `toolbar={false}` hides the toolbar. */
+  toolbarSlot?: HTMLElement | null;
+  toolbar?: boolean;
   /** The shared content is newer than this client's schema: the editor went read-only; offer a reload. */
   onSchemaMismatch?(error: Error): void;
 }

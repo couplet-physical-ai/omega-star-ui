@@ -34,6 +34,9 @@ function useImpl(): ComponentType<ImplProps> | null {
 export function DocEditor(props: DocEditorProps) {
   const Impl = useImpl();
   const [painted, setPainted] = useState(false);
+  const [ownSlot, setOwnSlot] = useState<HTMLElement | null>(null);
+  const reserveSlot = props.toolbar !== false && !props.readOnly && props.toolbarSlot === undefined;
+  const toolbarEl = props.toolbar === false ? null : (props.toolbarSlot ?? ownSlot);
   const live = !!Impl && props.synced;
   const showStatic = !live || !painted;
   const field = props.field ?? "default";
@@ -44,10 +47,11 @@ export function DocEditor(props: DocEditorProps) {
   }, [showStatic, props.ydoc, props.synced, props.initial, field]);
   return (
     <div className="os-doc-host">
+      {reserveSlot ? <div className="os-toolbar-slot" ref={setOwnSlot} /> : null}
       {showStatic ? <DocStatic doc={staticDoc} width={props.width} services={props.services} pageId={props.pageId} /> : null}
       {live ? (
         <div className={painted ? "os-doc-live" : "os-doc-live os-doc-pending"} aria-hidden={painted ? undefined : true}>
-          <Impl key={`${field}`} {...props} onMounted={() => setPainted(true)} />
+          <Impl key={`${field}`} {...props} toolbarEl={toolbarEl} onMounted={() => setPainted(true)} />
         </div>
       ) : null}
     </div>

@@ -40,8 +40,9 @@ const OsCode = Code.extend({
     return { "Mod-Shift-m": () => this.editor.commands.toggleCode() };
   },
 });
-const OsSubscript = Subscript.extend({ excludes: markSpec("subscript")!.excludes, renderHTML: markDom("subscript") });
-const OsSuperscript = Superscript.extend({ excludes: markSpec("superscript")!.excludes, renderHTML: markDom("superscript") });
+// No sub/superscript keys: Tiptap's Mod-, is the app's Settings shortcut (toolbar and slash menu offer both).
+const OsSubscript = Subscript.extend({ excludes: markSpec("subscript")!.excludes, renderHTML: markDom("subscript"), addKeyboardShortcuts: () => ({}) });
+const OsSuperscript = Superscript.extend({ excludes: markSpec("superscript")!.excludes, renderHTML: markDom("superscript"), addKeyboardShortcuts: () => ({}) });
 
 const OsLink = Link.extend({
   inclusive: false,

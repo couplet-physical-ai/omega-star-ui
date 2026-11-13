@@ -5,13 +5,14 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 const app = fileURLToPath(new URL("../../../../", import.meta.url));
+const PORT = Number(process.env.HARNESS_PORT || 5372);
 
 export default defineConfig({
   root: app,
   plugins: [react()],
   resolve: { dedupe: ["react", "react-dom", "yjs"] },
-  server: { port: 5372, strictPort: true, host: "127.0.0.1", fs: { allow: [".."] } },
-  preview: { port: 5372, strictPort: true, host: "127.0.0.1" },
+  server: { port: PORT, strictPort: true, host: "127.0.0.1", fs: { allow: [".."] } },
+  preview: { port: PORT, strictPort: true, host: "127.0.0.1" },
   build: {
     target: "es2022",
     outDir: process.env.HARNESS_OUT || "/tmp/os-docs-editor-harness",
