@@ -59,6 +59,19 @@ export const MAX_ROWS = 100;
 export const MAX_COLS = 30;
 const clamp = (n: number, max: number) => Math.max(1, Math.min(max, Math.floor(n)));
 
+/** Blocks with their own options (rich's Mod-Alt-o); the innermost of these and a table wins the key. */
+const OPTION_BLOCKS = new Set(["table", "codeBlock", "panel", "columns", "toc", "childPages", "include"]);
+
+/** Mod-Alt-o (block options) focuses the table toolbar when the table is the innermost options block. */
+export function tableIsInnermost(state: EditorState): boolean {
+  const { $from } = state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const name = $from.node(d).type.name;
+    if (OPTION_BLOCKS.has(name)) return name === "table";
+  }
+  return false;
+}
+
 export const TableTools = Extension.create({
   name: "osTables",
   priority: 150,
@@ -193,8 +206,8 @@ export const TableTools = Extension.create({
   addKeyboardShortcuts() {
     return {
       "Mod-Enter": () => !inItemWithOwnModEnter(this.editor.state) && this.editor.commands.osTableAddRowBelow(),
-      "Mod-Alt-t": () => {
-        if (!isInTable(this.editor.state) || !this.editor.isEditable) return false;
+      "Mod-Alt-o": () => {
+        if (!tableIsInnermost(this.editor.state) || !this.editor.isEditable) return false;
         focusTableBar(this.editor);
         return true;
       },

@@ -6,7 +6,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { buildExtensions } from "../../extensions";
-import { TableTools } from "./extension";
+import { TableTools, tableIsInnermost } from "./extension";
 import { busOf } from "./bus";
 import { handleTablePaste, loadClipboard } from "./paste";
 import { cellKey, parseDate, parseNumber, sortOrder } from "./sort";
@@ -214,5 +214,27 @@ describe("paste", () => {
     expect(paste(e, { "text/html": "<table><tr><td><b>X</b></td></tr></table>" })).toBe(true);
     expect(e.state.doc.childCount).toBe(1);
     expect(e.state.doc.textContent).toBe("aXb");
+  });
+});
+
+describe("Mod-Alt-o routing", () => {
+  const caretIn = (e: Editor, text: string) => {
+    let at = -1;
+    e.state.doc.descendants((n, pos) => {
+      if (at < 0 && n.isText && n.text === text) at = pos + 1;
+    });
+    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, at)));
+  };
+  it("goes to the table when it is the innermost options block", () => {
+    const panelInCell = { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [{ type: "panel", attrs: { kind: "info" }, content: [p("deep")] }] }, cell("plain")] }] };
+    const e = make(doc({ type: "panel", attrs: { kind: "note" }, content: [table([["a", "b"], ["c", "d"]])] }, panelInCell, p("out")));
+    caretIn(e, "c");
+    expect(tableIsInnermost(e.state)).toBe(true);
+    caretIn(e, "plain");
+    expect(tableIsInnermost(e.state)).toBe(true);
+    caretIn(e, "deep");
+    expect(tableIsInnermost(e.state)).toBe(false);
+    caretIn(e, "out");
+    expect(tableIsInnermost(e.state)).toBe(false);
   });
 });
