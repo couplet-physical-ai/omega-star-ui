@@ -43,6 +43,7 @@
 .os-doc { --doc-select-ring: 0 0 0 2px var(--panel), 0 0 0 3px var(--ink-3); --doc-drop-line: var(--ink-2); }
 .os-doc .ProseMirror-selectednode:not(.os-node) { outline: none; box-shadow: var(--doc-select-ring); border-radius: var(--r-xs); }
 .os-doc hr.ProseMirror-selectednode { box-shadow: 0 0 0 1px var(--ink-3); }
+.os-doc div.os-node.ProseMirror-selectednode:not(.node-image, .node-file, .node-embed, .node-linkCard) > * { outline: 1px solid var(--ink-3); outline-offset: 2px; }
 /* Keyboard focus returning to the page must not frame the whole document with the app's focus ring. */
 .os-doc .os-doc-body:focus-visible { box-shadow: none; outline: none; }
 .os-doc .selectedCell::after { content: ""; position: absolute; inset: 0; background: var(--selection); pointer-events: none; z-index: 1; }
