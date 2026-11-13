@@ -24,6 +24,8 @@ export interface BodyProps {
   activeThread?: string | null;
   /** Set: the page opens read-only with this said above it (Docs is updating). */
   readOnlyNotice?: string | null;
+  /** Where the editor's fixed toolbar renders (the page header's slot). */
+  toolbarSlot?: HTMLElement | null;
 }
 
 let editorMod: EditorModule | null = null;
@@ -80,7 +82,7 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
   return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };
 }
 
-export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, onReady, onOutline, onSelection, onCommentClick, onSchemaMismatch, onLive }: BodyProps) {
+export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onSchemaMismatch, onLive }: BodyProps) {
   const { editor, still } = useEditorModules();
   const { live, state, synced, readOnly } = useLiveDoc(page, user, visible);
   const report = useRef(onLive);
@@ -104,6 +106,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
         pageId={page.id}
         comments={comments}
         activeThread={activeThread ?? null}
+        toolbarSlot={toolbarSlot}
         onReady={onReady}
         onOutline={onOutline}
         onSelection={onSelection}

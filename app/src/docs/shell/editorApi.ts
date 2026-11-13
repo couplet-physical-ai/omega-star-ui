@@ -6,22 +6,19 @@ export type {
   ChildPage, DocEditorApi, DocEditorProps, DocServices, DocStaticProps, DocUser, EntityHit, FileRef, InlineAnchor, InlineThread,
   InsertOptions, LinkPreview, OutlineItem, PageHit, PageWidth as Width, PersonHit, ResolvedPage, SelectionInfo, UploadResult,
 } from "../editor/types";
-import type { DocEditorProps, DocStaticProps, PageWidth } from "../editor/types";
+import type { DocEditorProps, DocStaticProps } from "../editor/types";
 
-export interface DocDiffProps {
-  before: unknown;
-  after: unknown;
-  width: PageWidth;
-}
+export type { DocDiffProps } from "../editor/diff/DocDiff";
+import type { DocDiffProps } from "../editor/diff/DocDiff";
 
 export interface StaticModule {
   DocStatic: ComponentType<DocStaticProps>;
+  /** Version compare (blocks paired by blockId, word diff); History falls back to the server's diff without it. */
+  DocDiff?: ComponentType<DocDiffProps>;
 }
 
 export interface EditorModule extends StaticModule {
   DocEditor: ComponentType<DocEditorProps>;
-  /** Not exported yet by docs-editor; History falls back to the server's block diff. */
-  DocDiff?: ComponentType<DocDiffProps>;
   preloadDocEditor?(): void;
 }
 

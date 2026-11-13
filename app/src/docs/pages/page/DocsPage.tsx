@@ -21,6 +21,11 @@ import { makeServices } from "./services";
 import { userColor } from "./presence";
 import { SCHEMA_VERSION } from "../../schema/spec";
 import { RequestAccess } from "../../shell/share/RequestAccess";
+import { ShareDialog } from "../../shell/share/ShareDialog";
+import { MoveCopyDialog, PageActions, type MoveCopyMode } from "./actions";
+import { PageRail, useRailState } from "./rail";
+import { CommentsPanel, useCommentCount, useInlineCommentShortcut, useInlineThreads } from "./comments";
+import { SelectionComment } from "./SelectionComment";
 
 export const UPDATING = "Docs is updating. Reload Omega Star to keep editing; this page is read-only until then.";
 import "./page.css";
@@ -109,12 +114,16 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
       }, page.images),
     [page.id, page.space_key, page.images, openPage],
   );
+  const chrome = usePageChrome(page, me?.id ?? null, tab.page.params?.t ?? null);
   const anchor = tab.page.params?.a;
   const scrolled = useRef<string | null>(null);
+  const [ready, setReady] = useState<DocEditorApi | null>(null);
   const onReady = useCallback((x: DocEditorApi) => {
     api.current = x;
+    setReady(x);
     setOutline(x.getOutline());
   }, []);
+  useInlineCommentShortcut({ api: ready, page, enabled: visible, onStart: chrome.showThread });
   // Cold start on a link: land on its heading or block once the editor can find it.
   useEffect(() => {
     if (!anchor || !ANCHOR.test(anchor) || scrolled.current === anchor || !api.current) return;
@@ -137,22 +146,66 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
   return (
     <div className={`page dx-view dx-page w-${page.width}`}>
       <div className="dx-page-main">
-        <PageHeader page={page} live={live.doc} state={live.state} me={user} />
+        <PageActions page={page} me={me} rail={chrome.rail} setRail={chrome.setRail} onShare={chrome.share} open={open} commentCount={chrome.count} onMoveCopy={chrome.setMoveCopy} />
+        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} />
         <DocBody
           page={page}
           user={user}
           services={services}
           visible={visible}
+          comments={chrome.threads}
+          activeThread={chrome.active}
+          toolbarSlot={chrome.toolbarSlot}
           onReady={onReady}
           onOutline={setOutline}
           onSelection={setSelection}
+          onCommentClick={chrome.showThread}
           onLive={(doc, state) => setLive({ doc, state })}
           readOnlyNotice={notice}
           onSchemaMismatch={() => setMismatch(true)}
         />
+        <SelectionComment api={ready} page={page} selection={selection} onStart={chrome.showThread} />
       </div>
+      <PageRail
+        page={page}
+        api={ready}
+        outline={outline}
+        rail={chrome.rail}
+        setRail={chrome.setRail}
+        commentCount={chrome.count}
+        onShare={chrome.share}
+        open={open}
+        services={services}
+        comments={<CommentsPanel page={page} api={ready} selection={selection} activeThread={chrome.active} onActiveThread={chrome.setActive} openPage={(id) => openPage(id)} />}
+      />
+      {chrome.moveCopy && <MoveCopyDialog page={page} mode={chrome.moveCopy} onClose={() => chrome.setMoveCopy(null)} onDone={(ref) => (chrome.setMoveCopy(null), open(ref))} />}
+      {chrome.sharing && <ShareDialog target={{ kind: "page", page }} onClose={() => chrome.setSharing(false)} />}
     </div>
   );
+}
+
+/** The page's chrome state: rail tab, dialogs, toolbar slot, and the comment thread in focus (a link's `t` too). */
+function usePageChrome(page: Page, person: string | null, linkThread: string | null) {
+  const [rail, setRail] = useRailState(person);
+  const [sharing, setSharing] = useState(false);
+  const [moveCopy, setMoveCopy] = useState<MoveCopyMode | null>(null);
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
+  const [active, setActive] = useState<string | null>(linkThread);
+  const threads = useInlineThreads(page.id);
+  const count = useCommentCount(page.id);
+  const showThread = useCallback(
+    (id: string) => {
+      setActive(id);
+      setRail("comments");
+    },
+    [setRail],
+  );
+  // A notification or link naming a thread opens it, also when the page is already open.
+  useEffect(() => {
+    if (linkThread) showThread(linkThread);
+  }, [linkThread, showThread]);
+  const share = useCallback(() => setSharing(true), []);
+  return { rail, setRail, sharing, setSharing, share, moveCopy, setMoveCopy, toolbarSlot, setToolbarSlot, active, setActive, threads, count, showThread };
 }
 
 /** Refetch the page now (after a level change, an access change). */
