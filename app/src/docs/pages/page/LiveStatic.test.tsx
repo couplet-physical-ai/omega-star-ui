@@ -94,6 +94,23 @@ describe("LiveStatic", () => {
     expect(api!.wordCount().words).toBe(5);
   });
 
+  it("a remote edit above leaves every other block's DOM node in place (keyed DocStatic + reused JSON)", async () => {
+    const d = docOf(...Array.from({ length: 40 }, (_, i) => () => block("paragraph", `p${String(i).padStart(7, "0")}`, `Block ${i}`)));
+    render(<LiveStatic Static={DocStatic} ydoc={d} synced visible initial={null} base={{ width: "narrow" }} />);
+    const before = [...document.querySelectorAll(".os-doc-body > [data-block-id]")];
+    expect(before).toHaveLength(40);
+    act(() => d.getXmlFragment("default").insert(0, [block("paragraph", "pnew0000", "Inserted")]));
+    await frame();
+    act(() => textIn(d, 6).insert(0, "edited "));
+    await frame();
+    const after = [...document.querySelectorAll(".os-doc-body > [data-block-id]")];
+    expect(after).toHaveLength(41);
+    expect(after[0].textContent).toBe("Inserted");
+    const kept = before.filter((_, i) => i !== 5);
+    expect(kept.every((el) => el.isConnected)).toBe(true);
+    expect(after.slice(1).filter((_, i) => i !== 5)).toEqual(kept);
+  });
+
   it("while hidden it does not redraw; shown again it catches up", async () => {
     const d = docOf(() => block("paragraph", "p1aaaaaa", "Before"));
     const props = { Static: DocStatic, ydoc: d, synced: true, initial: null, base: { width: "narrow" as const } };

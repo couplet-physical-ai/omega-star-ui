@@ -9,14 +9,14 @@ import { useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { docs } from "../../../data/store";
 import { atLeast, type BlockChange, type Page, type Version, type VersionDiff, type VersionFull } from "../../../data/types";
-import { loadStatic, type DocServices, type DocStaticProps } from "../../../shell/editorApi";
+import { loadEditor, type DocServices, type DocStaticProps } from "../../../shell/editorApi";
 import { Ago, Skeleton } from "../../../shell/ui";
 import { kindWord, RailError, versionAuthor, versionTitle } from "./words";
 import { restoreVersion } from "./writes";
 
 const IMMUTABLE = { maxAgeMs: 86_400_000 };
 
-/** DocDiff as the editor's light entry exports it (editor/diff/DocDiff.tsx). */
+/** DocDiff as the editor's entry exports it (a lazy wrapper over editor/diff/DocDiff.tsx). */
 interface FullDiffProps {
   before: unknown;
   after: unknown;
@@ -108,12 +108,12 @@ function useScrollAside(host: HTMLElement | null) {
   }, [host]);
 }
 
-/** The editor's light entry (DocStatic, DocDiff), or `failed` when its code didn't load. */
+/** The editor's entry (DocStatic, DocDiff), or `failed` when its code didn't load. Not the Tiptap chunk. */
 function useStaticModule(): { mod: StaticWithDiff | null; failed: boolean } {
   const [st, setSt] = useState<{ mod: StaticWithDiff | null; failed: boolean }>({ mod: null, failed: false });
   useEffect(() => {
     let on = true;
-    void loadStatic().then((m) => on && setSt({ mod: m as unknown as StaticWithDiff, failed: false }), () => on && setSt({ mod: null, failed: true }));
+    void loadEditor().then((m) => on && setSt({ mod: m as unknown as StaticWithDiff, failed: false }), () => on && setSt({ mod: null, failed: true }));
     return () => void (on = false);
   }, []);
   return st;

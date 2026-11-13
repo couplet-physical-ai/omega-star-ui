@@ -24,7 +24,7 @@ vi.mock("../../../shell/editorApi", () => {
   const words = (doc: Doc) => (doc?.content ?? []).map((b) => (b.content ?? []).map((t) => t.text ?? "").join("")).join(" | ");
   const DocStatic = ({ doc }: { doc: Doc }) => <div data-testid="static">{words(doc)}</div>;
   const DocDiff = ({ before, after }: { before: Doc; after: Doc }) => <div data-testid="docdiff">{`${words(before)} → ${words(after)}`}</div>;
-  return { loadStatic: async () => ({ DocStatic, ...(editor.diff ? { DocDiff } : {}) }), loadEditor: async () => ({ DocStatic, DocEditor: () => null }) };
+  return { loadStatic: async () => ({ DocStatic }), loadEditor: async () => ({ DocStatic, DocEditor: () => null, ...(editor.diff ? { DocDiff } : {}) }) };
 });
 
 let s: FakeDocsServer;

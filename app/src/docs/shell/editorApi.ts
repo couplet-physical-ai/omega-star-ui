@@ -14,6 +14,7 @@ import type { DocDiffProps } from "../editor/diff/DocDiff";
 export interface StaticModule {
   DocStatic: ComponentType<DocStaticProps>;
   /** Version compare (blocks paired by blockId, word diff); History falls back to the server's diff without it. */
+  /** From the editor index (`loadEditor()`); the static entry stops re-exporting it. */
   DocDiff?: ComponentType<DocDiffProps>;
 }
 

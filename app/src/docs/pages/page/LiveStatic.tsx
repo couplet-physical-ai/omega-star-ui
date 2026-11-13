@@ -3,7 +3,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import * as Y from "yjs";
-import { yFragmentToJSON } from "../../schema/yjson";
+import { yElementToJSON } from "../../schema/yjson";
 import type { RefObject } from "react";
 import type { DocEditorApi, DocStaticProps, InlineThread, OutlineItem } from "../../shell/editorApi";
 
@@ -109,11 +109,7 @@ export class BlockCache {
   }
 }
 
-/** One element through the schema's converter (it reads only `toArray()` of the fragment it is given). */
-function blockJson(el: Y.XmlElement): Node {
-  const one = { toArray: () => [el] } as unknown as Y.XmlFragment;
-  return (yFragmentToJSON(one).content?.[0] ?? { type: "paragraph" }) as unknown as Node;
-}
+const blockJson = (el: Y.XmlElement): Node => yElementToJSON(el) as unknown as Node;
 
 // ---------- the reader's place: the first block in view keeps its distance from the top across a redraw ----------
 
