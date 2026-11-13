@@ -1,6 +1,6 @@
 // Block media: image, file, embed, link card.
 import { useEffect, useRef, useState } from "react";
-import { Download, ExternalLink, FileIcon, Globe } from "lucide-react";
+import { Download, ExternalLink, FileIcon, Globe, ImageOff } from "lucide-react";
 import { useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import { EMBED_IFRAME, parseEmbed } from "../embeds";
@@ -42,8 +42,9 @@ export function ImageView({ attrs, selected }: P<"image">) {
             onError={() => setBroken(true)}
           />
         ) : (
-          <div className="os-image-missing" style={attrs.naturalWidth && attrs.naturalHeight ? { aspectRatio: `${attrs.naturalWidth} / ${attrs.naturalHeight}` } : undefined}>
-            {broken ? "Image unavailable" : "Image"}
+          <div className="os-image-missing" role="img" aria-label={attrs.alt || "Image unavailable"} style={attrs.naturalWidth && attrs.naturalHeight ? { aspectRatio: `${attrs.naturalWidth} / ${attrs.naturalHeight}` } : undefined}>
+            <ImageOff size={16} aria-hidden="true" />
+            <span>Image unavailable</span>
           </div>
         )}
       </div>
