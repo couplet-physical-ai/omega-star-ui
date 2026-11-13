@@ -196,4 +196,18 @@ export interface DocStaticProps {
   services?: Partial<DocServices>;
   pageId?: string;
   className?: string;
+  /** Inline comment highlights (from `inlineHighlights`), drawn like the editor's anchors. */
+  highlights?: DocHighlight[];
+  /** As the editor: a resolved thread is drawn only while active. */
+  activeThread?: string | null;
+  onHighlightClick?(threadId: string): void;
+}
+
+/** One thread's range inside one textblock, in text positions (each character and each inline node counts 1). */
+export interface DocHighlight {
+  blockId: string;
+  from: number;
+  to: number;
+  threadId: string;
+  resolved?: boolean;
 }

@@ -65,6 +65,22 @@ describe("keyed static rendering", () => {
     r.unmount();
   });
 
+  it("a highlight added in block N of 500 re-renders that block only, and remounts nothing", () => {
+    const count = countPanels();
+    const doc = { type: "doc", content: Array.from({ length: 500 }, (_, i) => panel(i)) };
+    const r = render(<DocStatic doc={doc} width="narrow" services={services} highlights={[]} />);
+    const before = blocks(r.container);
+    const hl = [{ blockId: id("pp", 120), from: 0, to: 5, threadId: "t1" }];
+    r.rerender(<DocStatic doc={doc} width="narrow" services={services} highlights={hl} />);
+    expect(count.total()).toBe(501);
+    expect(count.renders.get(id("pn", 120))).toBe(2);
+    expect(blocks(r.container).every((el, i) => el === before[i])).toBe(true);
+    expect(r.container.querySelector(".os-comment")?.textContent).toBe("panel");
+    r.rerender(<DocStatic doc={doc} width="narrow" services={services} highlights={[...hl]} />);
+    expect(count.total()).toBe(501);
+    r.unmount();
+  });
+
   it("a loaded embed and an open expand survive a remote edit above them and an edit inside the expand", async () => {
     const top = para("top0000001", "first");
     const expand = (text: string): N => ({ type: "expand", attrs: { blockId: "ex00000001", title: "Details" }, content: [para("exp0000001", text)] });

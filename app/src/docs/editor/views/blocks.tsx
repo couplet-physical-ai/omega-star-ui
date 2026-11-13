@@ -385,13 +385,7 @@ export function includeGuard(chain: readonly string[], target: string | null): "
   return chain.length > MAX_INCLUDE_DEPTH ? "deep" : null;
 }
 
-const GUARD_TEXT = {
-  missing: "No page chosen yet",
-  cycle: "This page is already shown above, so it is not included again",
-  deep: `Includes nest at most ${MAX_INCLUDE_DEPTH} levels deep`,
-};
-
-/** The fetched body (notices, excerpt, nested DocStatic) loads with the page it shows: never first paint. */
+/** The body (guard notices, fetched excerpt, nested DocStatic) is a lazy chunk: never first paint. */
 const IncludeBody = lazy(() => import("./include"));
 
 function usePage(pageId: string | null, on: boolean) {
@@ -432,13 +426,11 @@ export function IncludeView({ attrs, getPos, renderDoc }: P<"include"> & { rende
         {attrs.targetBlockId ? <span className="os-include-part">one block</span> : null}
       </div>
       <div className="os-include-body" ref={reserve.ref} style={reserve.style} contentEditable={false} suppressContentEditableWarning>
-        {guard ? (
-          <div className="os-include-notice"><span>{GUARD_TEXT[guard]}</span></div>
-        ) : page === undefined ? null : (
+        {guard || page !== undefined ? (
           <Suspense fallback={null}>
-            <IncludeBody page={page} pageId={attrs.pageId!} blockId={attrs.targetBlockId} chain={chain} renderDoc={renderDoc} />
+            <IncludeBody guard={guard} page={page ?? null} pageId={attrs.pageId!} blockId={attrs.targetBlockId} chain={chain} renderDoc={renderDoc} />
           </Suspense>
-        )}
+        ) : null}
       </div>
     </Wrapper>
   );

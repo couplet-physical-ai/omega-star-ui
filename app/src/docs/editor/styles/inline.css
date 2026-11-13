@@ -34,3 +34,8 @@
 .os-placeholder { color: var(--ink-3); font-size: 0.92em; }
 
 .os-doc-body .os-mention { cursor: pointer; }
+
+/* Inline comment anchors (editor decorations, DocStatic highlights): a quiet text tint, the open thread stronger. */
+.os-doc .os-comment { background: color-mix(in srgb, var(--warn) 16%, transparent); border-radius: 2px; cursor: pointer; }
+.os-doc .os-comment.is-active { background: color-mix(in srgb, var(--warn) 34%, transparent); }
+.os-doc .os-comment.is-resolved { background: color-mix(in srgb, var(--ink-3) 14%, transparent); }

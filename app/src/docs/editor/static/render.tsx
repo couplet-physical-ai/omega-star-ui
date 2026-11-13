@@ -6,6 +6,7 @@ import { VIEWS } from "../views/registry";
 import { colStyle, tableFrame, tableWrapperAttrs } from "../tableDom";
 import { taskItemLabel } from "../a11y";
 import { linkAllowed } from "../../schema/url";
+import { TEXTBLOCKS } from "../textblocks";
 
 export interface JNode {
   type: string;
@@ -21,7 +22,6 @@ export interface JMark {
   attrs?: Record<string, unknown>;
 }
 
-const TEXTBLOCKS = new Set(["paragraph", "heading", "decisionItem", "codeBlock", "mathBlock", "diagram"]);
 const VOID = new Set(["br", "hr", "img", "input", "col"]);
 
 function cssToObject(css: string): Record<string, string> {
@@ -100,10 +100,41 @@ type Key = string | number;
 
 const separator = (key: string) => createElement("img", { key, className: "ProseMirror-separator", alt: "" });
 
-/** The node's own React key (given by its sibling list) and the render options. */
+/** The node's own React key (given by its sibling list), the render options and the comment highlights. */
 export interface RenderCtx {
   key: Key;
   opts: RenderOpts;
+  hl?: HlIndex;
+}
+
+/** A comment highlight in one textblock, in text positions (each character and each inline node counts 1). */
+export interface HlRange {
+  from: number;
+  to: number;
+  thread: string;
+  cls: string;
+}
+/** Highlights by textblock blockId. */
+export type HlIndex = Map<string, HlRange[]>;
+
+/** Highlights covering [a, b): one class string (ProseMirror merges overlapping inline decorations onto one
+ * element) and the shortest thread, which a click opens (as the editor's threadAt). */
+function cover(ranges: HlRange[] | undefined, a: number, b: number): { className: string; "data-thread": string } | null {
+  const over = ranges?.filter((r) => r.from <= a && r.to >= b).sort((x, y) => x.to - x.from - (y.to - y.from));
+  return over?.length ? { className: over.map((r) => r.cls).join(" "), "data-thread": over[0].thread } : null;
+}
+
+/** `text` (starting at position `at`) split where highlights start and end. */
+function hlText(text: string, at: number, ranges: HlRange[] | undefined, next: () => string): ReactNode[] {
+  const end = at + text.length;
+  const edges = ranges?.flatMap((r) => [r.from, r.to]).filter((p) => p > at && p < end);
+  if (!ranges?.some((r) => r.from < end && r.to > at)) return [text];
+  const cuts = [...new Set([at, end, ...edges!])].sort((a, b) => a - b);
+  return cuts.slice(1).map((b, i) => {
+    const part = text.slice(cuts[i] - at, b - at);
+    const c = cover(ranges, cuts[i], b);
+    return c ? createElement("span", { key: next(), ...c }, part) : part;
+  });
 }
 
 /** Keys for sibling blocks: the blockId (stable across inserts above and edits inside), else the position. */
@@ -117,7 +148,13 @@ function blockKeys(nodes: JNode[]): Key[] {
   });
 }
 
-function inlineContent(nodes: JNode[], opts: RenderOpts): ReactNode[] {
+/** An inline node under a highlight takes its class on its own element, as decorations patch a node's DOM. */
+function hlAtom(el: ReactNode, c: ReturnType<typeof cover>): ReactNode {
+  if (!c || !isValidElement<{ className?: string }>(el)) return el;
+  return cloneElement(el, { className: `${el.props.className ?? ""} ${c.className}`.trim(), "data-thread": c["data-thread"] } as Record<string, string>);
+}
+
+function inlineContent(nodes: JNode[], opts: RenderOpts, ranges?: HlRange[]): ReactNode[] {
   const root: ReactNode[] = [];
   const stack: { mark: JMark; kids: ReactNode[] }[] = [];
   let k = 0;
@@ -128,6 +165,7 @@ function inlineContent(nodes: JNode[], opts: RenderOpts): ReactNode[] {
     top().push(markElement(f.mark, f.kids, next(), opts.marks));
   };
   let atBufferPos = true;
+  let pos = 0;
   for (const n of nodes) {
     const marks = n.marks ?? [];
     let keep = 0;
@@ -135,7 +173,9 @@ function inlineContent(nodes: JNode[], opts: RenderOpts): ReactNode[] {
     while (stack.length > keep) close();
     for (let j = keep; j < marks.length; j += 1) stack.push({ mark: marks[j], kids: [] });
     if (atBufferPos && isInlineAtom(n)) top().push(separator(next()));
-    top().push(n.type === "text" ? (n.text ?? "") : renderNode(n, { key: next(), opts }));
+    if (n.type === "text") top().push(...hlText(n.text ?? "", pos, ranges, next));
+    else top().push(hlAtom(renderNode(n, { key: next(), opts }), cover(ranges, pos, pos + 1)));
+    pos += n.type === "text" ? (n.text ?? "").length : 1;
     atBufferPos = isInlineAtom(n);
   }
   const last = nodes[nodes.length - 1];
@@ -148,9 +188,10 @@ function inlineContent(nodes: JNode[], opts: RenderOpts): ReactNode[] {
 
 function children(n: JNode, ctx: RenderCtx): ReactNode {
   const content = n.content ?? [];
-  if (TEXTBLOCKS.has(n.type)) return createElement(Fragment, null, ...inlineContent(content, ctx.opts));
+  const id = n.attrs?.blockId;
+  if (TEXTBLOCKS.has(n.type)) return createElement(Fragment, null, ...inlineContent(content, ctx.opts, typeof id === "string" ? ctx.hl?.get(id) : undefined));
   const keys = blockKeys(content);
-  return createElement(Fragment, null, ...content.map((c, i) => renderNode(c, { key: keys[i], opts: ctx.opts })));
+  return createElement(Fragment, null, ...content.map((c, i) => renderNode(c, { key: keys[i], opts: ctx.opts, hl: ctx.hl })));
 }
 
 const textOf = (n: JNode): string => (n.content ?? []).map((c) => c.text ?? "").join("");
@@ -211,23 +252,40 @@ export interface RenderOpts {
 }
 
 const NO_OPTS: RenderOpts = {};
-const CACHE = new WeakMap<RenderOpts, WeakMap<JNode, { key: Key; el: ReactNode }>>();
+type Entry = { key: Key; sig: string; el: ReactNode };
+const CACHE = new WeakMap<RenderOpts, WeakMap<JNode, Entry>>();
 
-/** The same top-level node object (and options object) returns the identical element, so React skips it: a
- * reader of a live doc re-renders only the blocks whose JSON changed, and no block remounts on an insert above. */
-export function renderBlocks(doc: JNode, opts: RenderOpts = NO_OPTS): ReactNode {
+/** The highlights inside one top-level block, as a string (changes exactly when they do). */
+function hlSig(n: JNode, hl: HlIndex | undefined): string {
+  if (!hl?.size) return "";
+  let s = "";
+  const walk = (x: JNode) => {
+    const id = x.attrs?.blockId;
+    const r = typeof id === "string" ? hl.get(id) : undefined;
+    if (r) s += id + JSON.stringify(r);
+    if (!TEXTBLOCKS.has(x.type)) x.content?.forEach(walk);
+  };
+  walk(n);
+  return s;
+}
+
+/** The same top-level node object (and options object, and highlights) returns the identical element, so React
+ * skips it: a reader of a live doc re-renders only the blocks whose JSON or highlights changed, and no block
+ * remounts on an insert above. */
+export function renderBlocks(doc: JNode, opts: RenderOpts = NO_OPTS, hl?: HlIndex): ReactNode {
   let cache = CACHE.get(opts);
   if (!cache) CACHE.set(opts, (cache = new WeakMap()));
   const content = doc.content ?? [];
   const keys = blockKeys(content);
-  return createElement(Fragment, null, ...content.map((c, i) => cached(cache!, c, keys[i], opts)));
+  return createElement(Fragment, null, ...content.map((c, i) => cached(cache!, c, { key: keys[i], opts, hl })));
 }
 
-function cached(cache: WeakMap<JNode, { key: Key; el: ReactNode }>, n: JNode, key: Key, opts: RenderOpts): ReactNode {
+function cached(cache: WeakMap<JNode, Entry>, n: JNode, ctx: RenderCtx): ReactNode {
   if (!n || typeof n !== "object") return null;
+  const sig = hlSig(n, ctx.hl);
   const hit = cache.get(n);
-  if (hit && hit.key === key) return hit.el;
-  const el = renderNode(n, { key, opts });
-  cache.set(n, { key, el });
+  if (hit && hit.key === ctx.key && hit.sig === sig) return hit.el;
+  const el = renderNode(n, ctx);
+  cache.set(n, { key: ctx.key, sig, el });
   return el;
 }
