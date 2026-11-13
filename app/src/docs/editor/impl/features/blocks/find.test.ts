@@ -83,7 +83,8 @@ describe("find and replace in the editor", () => {
     type(editor, "aa ");
     const s = findKey.getState(editor.state)!;
     expect([s.matches.length, s.stale]).toEqual([2, true]);
-    await new Promise((r) => setTimeout(r, 200));
+    // The recount runs after a typing pause; poll (a loaded box delays timers).
+    for (let i = 0; i < 100 && findKey.getState(editor.state)!.matches.length !== 3; i += 1) await new Promise((r) => setTimeout(r, 50));
     expect(findKey.getState(editor.state)!.matches.length).toBe(3);
   });
 

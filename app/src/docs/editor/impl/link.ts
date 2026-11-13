@@ -6,6 +6,7 @@ import { isHistoryTransaction } from "@tiptap/pm/history";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { AddMarkStep, ReplaceStep, type Transform } from "@tiptap/pm/transform";
 import { linkifySegments } from "./paste/linkify";
+import { fromYjs } from "./features/format/links/runs";
 
 const WS = /[\0- \u00a0\u1680\u180e\u2000-\u2029\u205f\u3000]/;
 const WS_END = new RegExp(`${WS.source}$`);
@@ -134,13 +135,14 @@ function touched(transform: Transform): { from: number; to: number }[] {
   return out;
 }
 
-/** Whatever adds it (programmatic setMark, remote content, an import), a link whose href fails the rule leaves the
- * document; only its text stays. */
+/** A local change (programmatic setMark, set content, an import) that leaves a refused link drops the mark and
+ * keeps the text, out of undo. Yjs-origin changes are never rewritten here (N clients would each write the same fix):
+ * a peer's refused link stays in the doc and renders as plain text (renderHTML, DocStatic). */
 function linkGuard(type: MarkType, allowed: (href: string) => boolean): Plugin {
   return new Plugin({
     key: new PluginKey("osLinkGuard"),
     appendTransaction: (trs, oldState, newState) => {
-      if (!trs.some((t) => t.docChanged)) return;
+      if (!trs.some((t) => t.docChanged) || trs.some(fromYjs)) return;
       const { tr } = newState;
       for (const r of touched(combineTransactionSteps(oldState.doc, [...trs]))) {
         newState.doc.nodesBetween(r.from, Math.min(r.to, newState.doc.content.size), (node, pos) => {

@@ -33,7 +33,7 @@ const CHECKS: Record<AttrSpec["type"], (a: AttrSpec, v: unknown) => boolean> = {
   enum: (a, v) => typeof v === "string" && (a.values ?? []).includes(v),
   uuid: (_a, v) => typeof v === "string" && UUID_RE.test(v),
   date: (_a, v) => typeof v === "string" && DATE_RE.test(v),
-  url: (a, v) => checkString(a, v) && urlAllowed(v as string, a.schemes ?? []),
+  url: (a, v) => checkString(a, v) && urlAllowed(v as string, a.schemes ?? [], !!a.relative),
   integerArray: (a, v) => Array.isArray(v) && v.every((x) => Number.isInteger(x) && inRange(a, x)),
 };
 

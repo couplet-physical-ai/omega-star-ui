@@ -109,8 +109,16 @@ describe("schema.json", () => {
 describe("link schemes", () => {
   it("url.ts LINK_SCHEMES is schema.json's link.href.schemes", async () => {
     const { LINK_SCHEMES } = await import("./url");
-    const json = (await import("./schema.json")).default as { marks: { name: string; attrs: { name: string; schemes?: string[] }[] }[] };
+    const json = (await import("./schema.json")).default as { marks: { name: string; attrs: { name: string; schemes?: string[]; relative?: boolean }[] }[] };
     const link = json.marks.find((m) => m.name === "link")!;
-    expect(LINK_SCHEMES).toEqual(link.attrs.find((a) => a.name === "href")!.schemes);
+    const href = link.attrs.find((a) => a.name === "href")!;
+    expect(LINK_SCHEMES).toEqual(href.schemes);
+    expect(href.relative).toBe(true);
+  });
+  it("relative: same-origin paths and fragments, never another host", async () => {
+    const { linkAllowed, urlAllowed } = await import("./url");
+    for (const ok of ["/d/019a8f2e-7c1d-7a3b-9c2e-0123456789ab", "/app/docs/ENG/x#b-abc123", "#b-blockid123", "/", "#"]) expect(linkAllowed(ok), ok).toBe(true);
+    for (const bad of ["//evil.example/x", "/\\evil.example", "/\\/evil.example", "\\\\evil.example", " /d/x", "/d/ x", "/d/\u0000x", "d/x", "?q=1", "./x"]) expect(linkAllowed(bad), JSON.stringify(bad)).toBe(false);
+    expect(urlAllowed("/d/x", ["https"])).toBe(false);
   });
 });

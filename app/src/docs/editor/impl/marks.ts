@@ -48,7 +48,7 @@ const OsSuperscript = Superscript.extend({ excludes: markSpec("superscript")!.ex
 
 const OsLink = LinkBase.extend({
   addAttributes: () => markAttributes("link", { href: { parseHTML: (el) => el.getAttribute("href") } }),
-  // The link guard removes refused links from the state; should one slip through, it renders no anchor.
+  // A peer's refused link stays in the doc (the guard rewrites local changes only) and renders no anchor.
   renderHTML: ({ mark }) => (linkAllowed(mark.attrs.href) ? MARK_DOM.link(mark.attrs) : ["span", 0]),
 }).configure({ isAllowedUri: linkAllowed });
 
