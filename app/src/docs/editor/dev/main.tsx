@@ -3,7 +3,7 @@ import { StrictMode, useEffect, useMemo, useState, useSyncExternalStore } from "
 import { createRoot } from "react-dom/client";
 import * as Y from "yjs";
 import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
-import { DocEditor, DocStatic, yFragmentToJSON, type DocEditorApi, type DocServices, type OutlineItem, type PageWidth } from "../index";
+import { DocEditor, DocStatic, yFragmentToJSON, type CommentSelection, type DocEditorApi, type DocServices, type InlineThread, type OutlineItem, type PageWidth } from "../index";
 import { pmSchema } from "../../schema/pm";
 import every from "../../schema/fixtures/every-node.json";
 import { DevProvider } from "./provider";
@@ -102,6 +102,14 @@ function Harness() {
   const [preview, setPreview] = useState(false);
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [api, setApi] = useState<DocEditorApi | null>(null);
+  const [threads, setThreads] = useState<InlineThread[]>([]);
+  const [active, setActive] = useState<string | null>(null);
+  const takeComments = q.get("comment") !== "0";
+  const onComment = (s: CommentSelection) => {
+    const id = `t${threads.length + 1}`;
+    setThreads((t) => [...t, { id, anchor: s.anchor, resolved: false }]);
+    setActive(id);
+  };
   useEffect(() => {
     if (synced && (q.has("seed") || q.has("big"))) seed(doc);
   }, [synced, doc]);
@@ -124,6 +132,7 @@ function Harness() {
         <label><input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} /> Read-only</label>
         <label><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Visible</label>
         <label><input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} /> Static</label>
+        <span className="hx-muted">{threads.length} comments{active ? ` · ${active}` : ""}</span>
         <button type="button" onClick={() => api && console.info(api.wordCount(), api.getSelection())}>Log</button>
       </header>
       <div className="hx-main">
@@ -151,6 +160,10 @@ function Harness() {
               services={services}
               onReady={setApi}
               onOutline={setOutline}
+              comments={threads}
+              activeThread={active}
+              onCommentClick={setActive}
+              onCommentSelection={takeComments ? onComment : undefined}
             />
           )}
         </main>
