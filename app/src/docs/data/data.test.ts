@@ -1,0 +1,294 @@
+// Docs' data layer against the in-memory server (./fake.ts): the cache, optimistic writes and rollback, the tree,
+// the event stream and its reconnects, and the live provider (sync, read-only rooms, close codes, backoff).
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
+import { ConnectError } from "../../omega/connect";
+import { DocsCache, mutate } from "./cache";
+import { paths } from "./client";
+import { DocsEvents, parseEvent, staleKeys } from "./events";
+import { FakeDocsServer } from "./fake";
+import { LiveProvider, RETRY_MS } from "./live";
+import { cache, docs, setDocsTransport } from "./store";
+import { createPage, movePage, renamePage, setStar, trashPage } from "./actions";
+import { ancestorsOf, indexTree, isWithin, positionBetween, visibleRows } from "./tree";
+import type { SpaceTree } from "./types";
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe("positions", () => {
+  it("always lands strictly between two keys, and at the ends", () => {
+    const keys: string[] = [positionBetween(null, null)];
+    for (let i = 0; i < 300; i++) {
+      const at = i % 3;
+      if (at === 0) keys.unshift(positionBetween(null, keys[0]));
+      else if (at === 1) keys.push(positionBetween(keys.at(-1)!, null));
+      else {
+        const j = Math.floor(keys.length / 2);
+        keys.splice(j, 0, positionBetween(keys[j - 1], keys[j]));
+      }
+    }
+    for (let i = 1; i < keys.length; i++) expect(keys[i - 1] < keys[i], `${keys[i - 1]} < ${keys[i]}`).toBe(true);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("repeated inserts between the same neighbours stay ordered", () => {
+    let lo = "V";
+    const hi = "W";
+    for (let i = 0; i < 100; i++) {
+      const m = positionBetween(lo, hi);
+      expect(lo < m && m < hi).toBe(true);
+      lo = m;
+    }
+  });
+});
+
+describe("tree", () => {
+  it("indexes, flattens what is expanded, and knows ancestry", () => {
+    const s = new FakeDocsServer();
+    s.addSpace("ENG", "Engineering");
+    const a = s.addPage("ENG", "A");
+    const b = s.addPage("ENG", "B");
+    const a1 = s.addPage("ENG", "A1", a.id);
+    const a1x = s.addPage("ENG", "A1x", a1.id);
+    const nodes = [...s.pages.values()].map((p) => ({ id: p.meta.id, parent_id: p.meta.parent_id, position: p.meta.position, title: p.meta.title, icon: null, child_count: 0, restricted: false }));
+    const ix = indexTree(nodes);
+    expect(visibleRows(ix, new Set()).map((r) => r.node.title)).toEqual(["A", "B"]);
+    expect(visibleRows(ix, new Set([a.id, a1.id])).map((r) => `${r.depth}${r.node.title}`)).toEqual(["0A", "1A1", "2A1x", "0B"]);
+    expect(ancestorsOf(ix, a1x.id).map((n) => n.title)).toEqual(["A", "A1"]);
+    expect(isWithin(ix, a1x.id, a.id)).toBe(true);
+    expect(isWithin(ix, b.id, a.id)).toBe(false);
+  });
+
+  it("flattens 10,000 pages fast", () => {
+    const s = new FakeDocsServer();
+    s.addSpace("BIG", "Big");
+    s.bulk("BIG", 10_000, 25);
+    const nodes = [...s.pages.values()].map((p) => ({ id: p.meta.id, parent_id: p.meta.parent_id, position: p.meta.position, title: p.meta.title, icon: null, child_count: 0, restricted: false }));
+    const t0 = performance.now();
+    const ix = indexTree(nodes);
+    const all = new Set(nodes.map((n) => n.id));
+    const rows = visibleRows(ix, all);
+    const ms = performance.now() - t0;
+    expect(rows.length).toBe(10_000);
+    expect(ms).toBeLessThan(250);
+  });
+});
+
+describe("cache", () => {
+  it("dedupes loads, serves what it has, and revalidates when stale", async () => {
+    const c = new DocsCache();
+    let n = 0;
+    const load = () => Promise.resolve(++n);
+    await Promise.all([c.fetch("/x", load), c.fetch("/x", load)]);
+    expect(n).toBe(1);
+    expect(c.peek("/x")).toBe(1);
+    expect(c.due("/x")).toBe(false);
+    c.subscribe("/x", () => {});
+    c.invalidate("/x");
+    await flush();
+    expect(c.peek("/x")).toBe(2);
+  });
+
+  it("rolls back exactly the touched keys when a write fails", async () => {
+    const c = new DocsCache();
+    c.set("/a", { v: 1 });
+    c.set("/b", { v: 1 });
+    await expect(
+      mutate(c, {
+        touches: ["/a"],
+        apply: () => {
+          c.set("/a", { v: 2 });
+        },
+        run: () => Promise.reject(new ConnectError({ status: 409, code: "conflict", message: "no", hint: "" })),
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(c.peek("/a")).toEqual({ v: 1 });
+    expect(c.peek("/b")).toEqual({ v: 1 });
+  });
+});
+
+describe("optimistic writes against the server", () => {
+  let s: FakeDocsServer;
+  beforeEach(async () => {
+    s = new FakeDocsServer();
+    s.addSpace("ENG", "Engineering");
+    setDocsTransport(s);
+    await cache.fetch(paths.tree("ENG"), () => docs().tree("ENG"));
+  });
+  afterEach(() => setDocsTransport(null));
+  const tree = () => cache.peek<SpaceTree>(paths.tree("ENG"))!;
+
+  it("a new page is in the tree before the server answers, with the id the server keeps", async () => {
+    s.latency = 5;
+    const p = createPage({ space: "ENG", parent: null, title: "Runbook" });
+    expect(tree().nodes.map((n) => n.title)).toEqual(["Runbook"]);
+    const page = await p;
+    expect(s.pages.has(page.id)).toBe(true);
+    expect(tree().nodes[0].id).toBe(page.id);
+  });
+
+  it("rename, move and trash show at once; a refused move rolls back", async () => {
+    const a = await createPage({ space: "ENG", parent: null, title: "A" });
+    const b = await createPage({ space: "ENG", parent: null, title: "B" });
+    await cache.fetch(paths.tree("ENG"), () => docs().tree("ENG"));
+    void renamePage("ENG", a.id, "Alpha");
+    expect(tree().nodes.find((n) => n.id === a.id)?.title).toBe("Alpha");
+    await flush();
+    expect(s.pages.get(a.id)!.meta.title).toBe("Alpha");
+
+    s.failNext = { match: /move/, error: new ConnectError({ status: 409, code: "docs_move_cycle", message: "no", hint: "" }) };
+    const moving = movePage({ id: b.id, from: "ENG", parent: a.id, after: null });
+    expect(tree().nodes.find((n) => n.id === b.id)?.parent_id).toBe(a.id);
+    await expect(moving).rejects.toMatchObject({ code: "docs_move_cycle" });
+    expect(tree().nodes.find((n) => n.id === b.id)?.parent_id).toBe(null);
+
+    await movePage({ id: b.id, from: "ENG", parent: a.id, after: null });
+    expect(s.pages.get(b.id)!.meta.parent_id).toBe(a.id);
+
+    const t = trashPage("ENG", a.id);
+    expect(tree().nodes.some((n) => n.id === a.id || n.id === b.id)).toBe(false);
+    await t;
+    expect(s.pages.get(b.id)!.meta.deleted_at).toBeTruthy();
+  });
+
+  it("starring updates the starred list at once", async () => {
+    const a = await createPage({ space: "ENG", parent: null, title: "A" });
+    await cache.fetch(paths.starred(), () => docs().starred());
+    const summary = s.summary(s.pages.get(a.id)!.meta);
+    const p = setStar(summary, true);
+    expect(cache.peek<{ items: unknown[] }>(paths.starred())!.items).toHaveLength(1);
+    await p;
+    expect(s.stars.has(a.id)).toBe(true);
+  });
+});
+
+describe("events", () => {
+  it("parses docs frames and names the reads they make stale", () => {
+    const e = parseEvent("docs", JSON.stringify({ type: "tree", op: "moved", space_key: "ENG", page_id: "p1" }))!;
+    expect(e.type).toBe("tree");
+    expect(staleKeys(e)).toContain(paths.tree("ENG"));
+    expect(parseEvent("ready", "")).toEqual({ type: "ready" });
+    expect(parseEvent("docs", "not json")).toBeNull();
+    const content = staleKeys({ type: "page", op: "content", page_id: "p1" });
+    expect(content).toEqual([paths.versions("p1")]);
+  });
+
+  it("reconnects with backoff and refetches what is shown after a gap", async () => {
+    const s = new FakeDocsServer();
+    const c = new DocsCache();
+    const waits: number[] = [];
+    let fire: (() => void) | null = null;
+    const ev = new DocsEvents(c, () => s.stream, (ms, fn) => {
+      waits.push(ms);
+      fire = fn;
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    });
+    let loads = 0;
+    c.subscribe("/spaces", () => {});
+    await c.fetch("/spaces", () => Promise.resolve(++loads));
+    const release = ev.use();
+    await flush();
+    expect(ev.status).toBe("live");
+    s.dropStreams();
+    expect(ev.status).toBe("retrying");
+    expect(waits[0]).toBeGreaterThanOrEqual(1000);
+    fire!();
+    await flush();
+    expect(ev.status).toBe("live");
+    await flush();
+    expect(loads).toBe(2); // the second `ready` refetched what was on screen
+    release();
+    expect(ev.status).toBe("off");
+  });
+});
+
+describe("live provider", () => {
+  let s: FakeDocsServer;
+  let pageId: string;
+  beforeEach(() => {
+    s = new FakeDocsServer();
+    s.addSpace("ENG", "Engineering");
+    pageId = s.addPage("ENG", "Doc").id;
+  });
+
+  const text = (d: Y.Doc) => d.getXmlFragment("default").toString();
+  const write = (d: Y.Doc, t: string) => {
+    const p = new Y.XmlElement("paragraph");
+    p.insert(0, [new Y.XmlText(t)]);
+    d.getXmlFragment("default").push([p]);
+  };
+
+  it("two editors converge through the room", async () => {
+    const a = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
+    const b = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
+    a.connect();
+    b.connect();
+    await flush();
+    await flush();
+    expect(a.current.status).toBe("live");
+    write(a.doc, "hello");
+    await flush();
+    expect(text(b.doc)).toContain("hello");
+    expect(text(s.docOf(pageId)!)).toContain("hello");
+    a.destroy();
+    b.destroy();
+  });
+
+  it("a read-only peer never changes the room", async () => {
+    const ro = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, readOnly: true });
+    ro.connect();
+    await flush();
+    await flush();
+    write(ro.doc, "sneaky");
+    await flush();
+    expect(text(s.docOf(pageId)!)).not.toContain("sneaky");
+    ro.destroy();
+  });
+
+  it("stays shut on 4403/4404 and backs off on drops", async () => {
+    const waits: number[] = [];
+    const p = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, wait: (ms) => (waits.push(ms), 0 as unknown as ReturnType<typeof setTimeout>), clear: () => {}, random: () => 0 });
+    p.connect();
+    await flush();
+    s.kick(pageId, 1006);
+    expect(p.current.status).toBe("offline");
+    expect(waits).toEqual([RETRY_MS[0]]);
+    p.connect();
+    await flush();
+    s.kick(pageId, 4403);
+    expect(p.current).toMatchObject({ status: "gone", gone: 4403 });
+    p.connect();
+    expect(p.current.status).toBe("gone");
+    p.destroy();
+  });
+
+  it("rejoins at once on 4409 and asks for the new level", async () => {
+    const onLevelChanged = vi.fn();
+    const p = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, onLevelChanged });
+    p.connect();
+    await flush();
+    s.kick(pageId, 4409);
+    expect(onLevelChanged).toHaveBeenCalledOnce();
+    await flush();
+    await flush();
+    expect(p.current.status).toBe("live");
+    p.destroy();
+  });
+
+  it("edits made offline reach the room on reconnect", async () => {
+    const p = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, wait: () => 0 as unknown as ReturnType<typeof setTimeout>, clear: () => {} });
+    p.connect();
+    await flush();
+    await flush();
+    s.kick(pageId, 1006);
+    write(p.doc, "offline edit");
+    expect(p.current.unsent).toBe(true);
+    p.connect();
+    await flush();
+    await flush();
+    expect(text(s.docOf(pageId)!)).toContain("offline edit");
+    expect(p.current.unsent).toBe(false);
+    p.destroy();
+  });
+});

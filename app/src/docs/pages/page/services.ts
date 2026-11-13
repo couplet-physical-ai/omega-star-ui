@@ -1,0 +1,87 @@
+// The services the editor gets for one page (editorApi.ts DocServices): uploads to the page, unfurls, page and
+// people search, page links, file addresses. Everything goes through Docs' data layer; nothing here is editor code.
+
+import { attachmentUrl, pageFileUrl } from "../../data/client";
+import { docs } from "../../data/store";
+import { docsWebLink } from "../../shell/links";
+import type { DocServices, FileRef } from "../../shell/editorApi";
+
+export interface PageOpeners {
+  openPage(id: string, anchor?: string, opts?: { newTab?: boolean }): void;
+  openLink(url: string): void;
+  requestAccess?(pageId: string): void;
+  openEntity?(kind: string, id: string): void;
+}
+
+const MAX_UPLOAD = 64 << 20;
+
+/** `images` from GET /pages/{id}: external image srcs already signed for this page. */
+export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, images: Record<string, string> = {}): DocServices {
+  const api = () => docs();
+  return {
+    async upload(file, onProgress) {
+      if (file.size > MAX_UPLOAD) throw new Error(`${file.name} is larger than 64 MB`);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      onProgress?.(0.05);
+      const a = await api().upload(pageId, bytes, { name: file.name, type: file.type });
+      onProgress?.(1);
+      return { attachmentId: a.id, blobId: a.blob_id, url: a.url || attachmentUrl(a.id), name: a.filename, size: a.size, mime: a.mime, width: a.width ?? null, height: a.height ?? null };
+    },
+    async unfurl(url) {
+      const p = await api().unfurl(url).catch(() => null);
+      if (!p || p.restricted) return null;
+      return {
+        title: p.title ?? undefined, description: p.summary ?? p.subtitle ?? undefined, image: p.image ?? undefined, site: p.site_name ?? p.provider_label,
+        favicon: p.favicon_url ?? undefined, imageWidth: p.image_width ?? undefined, imageHeight: p.image_height ?? undefined, url: p.canonical_url,
+      };
+    },
+    async searchPages(q) {
+      const r = await api().quick(q, undefined, 10);
+      return r.items.map((h) => ({ id: h.id, title: h.title || "Untitled", space: h.space_name || h.space_key, icon: h.icon }));
+    },
+    async searchPeople(q) {
+      const r = await api().principals(q, "person");
+      return r.items.filter((p) => p.kind === "person" && p.value).map((p) => ({ id: p.principal, email: p.value!, name: p.label, avatar: p.avatar_url ?? undefined }));
+    },
+    async resolvePage(id) {
+      try {
+        const p = await api().pageAs(id, "none");
+        return { title: p.title || "Untitled", space: p.space.name, icon: p.icon };
+      } catch {
+        return { noAccess: true as const };
+      }
+    },
+    openPage: o.openPage,
+    openLink: o.openLink,
+    linkToBlock: (blockId) => docsWebLink(spaceKey, pageId, `b-${blockId}`),
+    fileUrl(ref: FileRef, opts) {
+      if (ref.attachmentId) return attachmentUrl(ref.attachmentId, opts?.download);
+      if (ref.blobId) return pageFileUrl(pageId, ref.blobId);
+      if (ref.src) return images[ref.src] ?? ref.src;
+      return null;
+    },
+    requestAccess: o.requestAccess,
+    async getPage(id, blockId) {
+      try {
+        const p = await api().pageAs(id, "json", blockId);
+        return { title: p.title, doc: p.content };
+      } catch {
+        return { noAccess: true as const };
+      }
+    },
+    async childPages(id, depth) {
+      const r = await api().descendants(id, depth);
+      return r.items;
+    },
+    async searchEntities(q) {
+      const r = await api().entities(q).catch(() => ({ items: [] }));
+      return r.items.map((e) => ({ kind: e.kind, id: e.id, title: e.title, subtitle: e.code ?? undefined }));
+    },
+    async resolveEntity(kind, id) {
+      const r = await api().resolveEntity(id).catch(() => null);
+      const e = r?.outcome === "exact" ? r.entity : null;
+      return e && e.kind === kind ? { title: e.title, subtitle: e.code ?? undefined } : null;
+    },
+    openEntity: o.openEntity,
+  };
+}

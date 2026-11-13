@@ -1,0 +1,156 @@
+// One typed function per /api/v1/docs route (API.md). Read paths double as cache keys (./cache.ts), so a read and
+// the writes that change it name the same key.
+
+import type { DocsTransport } from "./transport";
+import type * as T from "./types";
+
+const enc = encodeURIComponent;
+
+/** "?a=1&b=2" from the defined, non-empty values (sorted, so equal queries make equal cache keys). */
+export function qs(q: Record<string, string | number | boolean | null | undefined>): string {
+  const pairs = Object.entries(q)
+    .filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${enc(k)}=${enc(String(v))}`);
+  return pairs.length ? `?${pairs.join("&")}` : "";
+}
+
+/** The read paths, which are also the cache keys. */
+export const paths = {
+  me: () => "/me",
+  spaces: () => "/spaces",
+  space: (key: string) => `/spaces/${enc(key)}`,
+  tree: (key: string) => `/spaces/${enc(key)}/tree`,
+  spaceAccess: (key: string) => `/spaces/${enc(key)}/access`,
+  page: (id: string) => `/pages/${enc(id)}`,
+  ancestors: (id: string) => `/pages/${enc(id)}/ancestors`,
+  children: (id: string) => `/pages/${enc(id)}/children`,
+  descendants: (id: string, depth: number) => `/pages/${enc(id)}/descendants${qs({ depth })}`,
+  backlinks: (id: string) => `/pages/${enc(id)}/backlinks`,
+  pageAccess: (id: string) => `/pages/${enc(id)}/access`,
+  versions: (id: string) => `/pages/${enc(id)}/versions`,
+  version: (id: string, n: number) => `/pages/${enc(id)}/versions/${n}`,
+  diff: (id: string, n: number, against: number | "head") => `/pages/${enc(id)}/versions/${n}/diff${qs({ against })}`,
+  comments: (id: string) => `/pages/${enc(id)}/comments`,
+  attachments: (id: string) => `/pages/${enc(id)}/attachments`,
+  accessRequests: () => "/access-requests",
+  recent: (o: { space?: string; edited?: boolean } = {}) => `/recent${qs(o)}`,
+  starred: () => "/starred",
+  trash: (space?: string) => `/trash${qs({ space })}`,
+  templates: (space?: string) => `/templates${qs({ space })}`,
+  template: (id: string) => `/templates/${enc(id)}`,
+  search: (q: T.SearchQuery) => `/search${qs({ ...q })}`,
+  quick: (q: string, space?: string, limit?: number) => `/quick${qs({ q, space, limit })}`,
+  principals: (q: string, kinds?: string) => `/principals${qs({ q, kinds })}`,
+  notifications: (unread?: boolean) => `/notifications${qs({ unread: unread ? "true" : undefined })}`,
+  labels: (q?: string) => `/labels${qs({ q })}`,
+  labelPages: (name: string) => `/labels/${enc(name)}/pages`,
+  unfurl: (url: string) => `/unfurl${qs({ url })}`,
+  resolve: (url: string) => `/resolve${qs({ url })}`,
+};
+
+/** The browser-facing URL of an attachment or a page's blob (API.md §10 fileUrl mapping). */
+export const attachmentUrl = (id: string, download = false) => `/api/v1/docs/attachments/${enc(id)}/content${download ? "?download=true" : ""}`;
+export const pageFileUrl = (page: string, blob: string) => `/api/v1/docs/pages/${enc(page)}/files/${enc(blob)}`;
+
+export type DocsApi = ReturnType<typeof docsApi>;
+
+export function docsApi(t: DocsTransport) {
+  const get = <R>(path: string) => t.request<R>("GET", path);
+  const post = <R>(path: string, body?: unknown) => t.request<R>("POST", path, body ?? {});
+  const patch = <R>(path: string, body: unknown) => t.request<R>("PATCH", path, body);
+  const put = <R>(path: string, body: unknown) => t.request<R>("PUT", path, body);
+  const del = <R>(path: string) => t.request<R>("DELETE", path);
+  return {
+    get,
+    me: () => get<T.Me>(paths.me()),
+    // spaces
+    spaces: (o: { q?: string; kind?: string; starred?: boolean; include_archived?: boolean; limit?: number } = {}) => get<T.ListOut<T.DocSpace>>(`${paths.spaces()}${qs({ limit: 200, ...o })}`),
+    space: (key: string) => get<T.DocSpace>(paths.space(key)),
+    createSpace: (b: T.NewSpace) => post<T.DocSpace>(paths.spaces(), b),
+    updateSpace: (key: string, b: T.SpacePatch) => patch<T.DocSpace>(paths.space(key), b),
+    deleteSpace: (key: string) => del<{ id: string; deleted_at: string }>(`${paths.space(key)}${qs({ confirm: key })}`),
+    tree: (key: string) => get<T.SpaceTree>(paths.tree(key)),
+    spaceAccess: (key: string) => get<T.SpaceAccess>(paths.spaceAccess(key)),
+    setSpaceAccess: (key: string, grants: T.GrantIn[], force?: boolean) => put<T.SpaceAccess>(paths.spaceAccess(key), { grants, ...(force ? { force } : {}) }),
+    starSpace: (key: string, on: boolean) => (on ? put<{ starred: boolean }>(`${paths.space(key)}/star`, {}) : del<{ starred: boolean }>(`${paths.space(key)}/star`)),
+    watchSpace: (key: string, on: boolean) => (on ? put<{ watching: boolean }>(`${paths.space(key)}/watch`, {}) : del<{ watching: boolean }>(`${paths.space(key)}/watch`)),
+    // pages
+    createPage: (b: T.NewPage) => post<T.Page>("/pages", b),
+    page: (id: string, o: { visit?: boolean } = {}) => get<T.Page>(`${paths.page(id)}${qs({ visit: o.visit === false ? "false" : undefined })}`),
+    pageAs: (id: string, format: T.ContentFormat, block?: string) => get<T.Page>(`${paths.page(id)}${qs({ format, block, visit: "false" })}`),
+    updatePage: (id: string, b: T.PagePatch) => patch<T.Page>(paths.page(id), b),
+    movePage: (id: string, b: T.MoveIn) => post<T.PageSummary>(`${paths.page(id)}/move`, b),
+    copyPage: (id: string, b: T.CopyIn) => post<T.PageSummary>(`${paths.page(id)}/copy`, b),
+    trashPage: (id: string) => del<{ id: string; deleted_at: string; trashed: number }>(paths.page(id)),
+    restorePage: (id: string) => post<T.PageSummary>(`${paths.page(id)}/restore`),
+    deleteForever: (id: string) => del<unknown>(`${paths.page(id)}/forever`),
+    replaceContent: (id: string, b: { format?: "json" | "markdown" | "html"; content: unknown; base_rev?: number; version_label?: string }) =>
+      put<{ content_rev: number; version: number | null; changed_blocks: number }>(`${paths.page(id)}/content`, b),
+    children: (id: string) => get<T.ListOut<T.PageSummary>>(paths.children(id)),
+    descendants: (id: string, depth = 1) => get<{ items: T.Descendant[]; truncated: boolean }>(paths.descendants(id, depth)),
+    ancestors: (id: string) => get<{ items: T.PageRef[] }>(paths.ancestors(id)),
+    backlinks: (id: string) => get<T.ListOut<T.PageSummary>>(paths.backlinks(id)),
+    exportUrl: (id: string, format: "markdown" | "html" | "pdf-html", children = false) => `/api/v1/docs/pages/${enc(id)}/export${qs({ format, children: children ? "true" : undefined })}`,
+    exportPage: (id: string, format: "markdown" | "html" | "pdf-html") => get<string>(`${paths.page(id)}/export${qs({ format })}`),
+    // access
+    pageAccess: (id: string) => get<T.PageAccess>(paths.pageAccess(id)),
+    setPageAccess: (id: string, b: { restricted: boolean; grants?: T.GrantIn[]; force?: boolean }) => put<T.PageAccess>(paths.pageAccess(id), b),
+    requestAccess: (id: string, b: { level: "view" | "comment" | "edit"; message?: string }) => post<{ requested: boolean }>(`${paths.page(id)}/access-requests`, b),
+    accessRequests: () => get<T.ListOut<T.AccessRequest>>(paths.accessRequests()),
+    grantRequest: (rid: string, level?: T.Level) => post<T.AccessRequest>(`/access-requests/${enc(rid)}/grant`, level ? { level } : {}),
+    denyRequest: (rid: string) => post<T.AccessRequest>(`/access-requests/${enc(rid)}/deny`),
+    // stars, watching
+    star: (id: string, on: boolean) => (on ? put<{ starred: boolean }>(`${paths.page(id)}/star`, {}) : del<{ starred: boolean }>(`${paths.page(id)}/star`)),
+    watch: (id: string, on: boolean) => (on ? put<{ watching: boolean }>(`${paths.page(id)}/watch`, {}) : del<{ watching: boolean }>(`${paths.page(id)}/watch`)),
+    // versions
+    versions: (id: string) => get<T.ListOut<T.Version>>(paths.versions(id)),
+    nameVersion: (id: string, label: string) => post<T.Version>(paths.versions(id), { label }),
+    version: (id: string, n: number) => get<T.VersionFull>(paths.version(id, n)),
+    diff: (id: string, n: number, against: number | "head" = "head") => get<T.VersionDiff>(paths.diff(id, n, against)),
+    restoreVersion: (id: string, n: number) => post<{ content_rev: number; version: number }>(`${paths.version(id, n)}/restore`),
+    // comments, reactions
+    comments: (id: string, o: { kind?: "page" | "inline"; resolved?: "true" | "false" | "all" } = {}) => get<T.ListOut<T.Comment>>(`${paths.comments(id)}${qs(o)}`),
+    addComment: (id: string, b: T.NewComment) => post<T.Comment>(paths.comments(id), b),
+    editComment: (cid: string, b: { body?: unknown; markdown?: string }) => patch<T.Comment>(`/comments/${enc(cid)}`, b),
+    deleteComment: (cid: string) => del<unknown>(`/comments/${enc(cid)}`),
+    resolveComment: (cid: string) => post<T.Comment>(`/comments/${enc(cid)}/resolve`),
+    reopenComment: (cid: string) => post<T.Comment>(`/comments/${enc(cid)}/reopen`),
+    react: (target_kind: "page" | "comment", target_id: string, emoji: string) => put<{ reactions: T.Reaction[] }>("/reactions", { target_kind, target_id, emoji }),
+    unreact: (target_kind: "page" | "comment", target_id: string, emoji: string) => del<{ reactions: T.Reaction[] }>(`/reactions${qs({ target_kind, target_id, emoji })}`),
+    // labels, attachments
+    labels: (q?: string) => get<T.ListOut<T.Label>>(paths.labels(q)),
+    labelPages: (name: string) => get<T.ListOut<T.PageSummary>>(paths.labelPages(name)),
+    setLabels: (id: string, labels: string[]) => put<{ labels: string[] }>(`${paths.page(id)}/labels`, { labels }),
+    addLabel: (id: string, name: string) => post<{ labels: string[] }>(`${paths.page(id)}/labels`, { name }),
+    removeLabel: (id: string, name: string) => del<{ labels: string[] }>(`${paths.page(id)}/labels/${enc(name)}`),
+    attachments: (id: string) => get<T.ListOut<T.Attachment>>(paths.attachments(id)),
+    upload: (page: string, bytes: Uint8Array, meta: { name: string; type: string }) => t.upload(page, bytes, meta),
+    removeAttachment: (aid: string) => del<unknown>(`/attachments/${enc(aid)}`),
+    // lists
+    recent: (o: { space?: string; edited?: boolean } = {}) => get<T.ListOut<T.Visit>>(paths.recent(o)),
+    starred: () => get<T.ListOut<T.StarredItem>>(paths.starred()),
+    trash: (space?: string) => get<T.ListOut<T.TrashItem>>(paths.trash(space)),
+    // templates
+    templates: (space?: string) => get<T.ListOut<T.Template>>(paths.templates(space)),
+    template: (tid: string) => get<T.Template>(paths.template(tid)),
+    createTemplate: (b: { space_key?: string | null; name: string; description?: string; icon?: string; category?: string; content?: unknown; markdown?: string; from_page_id?: string }) => post<T.Template>("/templates", b),
+    updateTemplate: (tid: string, b: Partial<{ name: string; description: string; icon: string; category: string; content: unknown }>) => patch<T.Template>(paths.template(tid), b),
+    deleteTemplate: (tid: string) => del<unknown>(paths.template(tid)),
+    useTemplate: (tid: string, b: { space_key: string; parent_id?: string | null; after_id?: string; before_id?: string; title?: string }) => post<T.Page>(`${paths.template(tid)}/use`, b),
+    // search, people
+    search: (q: T.SearchQuery) => get<T.ListOut<T.SearchHit>>(paths.search(q)),
+    quick: (q: string, space?: string, limit = 10) => get<{ items: T.QuickHit[] }>(paths.quick(q, space, limit)),
+    principals: (q: string, kinds?: string) => get<{ items: T.Principal[] }>(paths.principals(q, kinds)),
+    resolve: (url: string) => get<{ page: T.PageRef | null; restricted: boolean }>(paths.resolve(url)),
+    // Omega Star records, for entity links (existing routes outside /docs)
+    entities: (q: string) => t.request<{ items: { kind: string; id: string; code?: string | null; title: string; score?: number }[] }>("GET", `__root__/api/v1/search${qs({ q, limit: 10 })}`),
+    resolveEntity: (id: string) => t.request<{ outcome: string; entity?: { kind: string; id: string; code?: string | null; title: string } }>("GET", `__root__/api/v1/resolve${qs({ q: id })}`),
+    // notifications
+    notifications: (unread?: boolean) => get<T.NotificationList>(paths.notifications(unread)),
+    markRead: (ids: string[] | "all") => post<{ unread_count: number }>("/notifications/read", ids === "all" ? { all: true } : { ids }),
+    // unfurl
+    unfurl: (url: string) => get<T.LinkPreview | null>(paths.unfurl(url)),
+    signImages: (urls: string[]) => post<{ urls: Record<string, string | null> }>("/unfurl/sign", { urls }),
+  };
+}

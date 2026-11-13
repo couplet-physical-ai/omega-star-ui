@@ -1,0 +1,459 @@
+// An in-memory Omegastar Docs server for tests (never in the app bundle): the REST routes of CONTRACT §7 with
+// access levels, the event stream, and page rooms that speak the y-websocket protocol like the real one.
+
+import * as Y from "yjs";
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
+import * as sync from "y-protocols/sync";
+import * as encoding from "lib0/encoding";
+import * as decoding from "lib0/decoding";
+import { ConnectError, type Method } from "../../omega/connect";
+import { positionBetween } from "./tree";
+import type { DocsTransport, RoomSocket, SocketHandlers, StreamHandlers } from "./transport";
+import type * as T from "./types";
+
+const now = () => new Date().toISOString();
+let n = 0;
+/** Test ids: valid UUIDv7-shaped, increasing. */
+export const fakeId = () => `0190a000-0000-7000-8000-${(++n).toString(16).padStart(12, "0")}`;
+
+const ME: T.PersonRef = { id: "0190a000-0000-7000-8000-0000000000a1", email: "ada@exowatt.com", name: "Ada Lovelace", avatar_url: null };
+
+/** What the fake keeps per page (the API's Page is built from it on each read). */
+export interface FakeMeta {
+  id: string;
+  space_key: string;
+  parent_id: string | null;
+  position: string;
+  title: string;
+  icon: string | null;
+  width: T.Width;
+  restricted: boolean;
+  my_level: T.Level;
+  deleted_at: string | null;
+  edited_at: string;
+  created_at: string;
+  verified: T.Page["verified"];
+  watching: boolean;
+  labels: string[];
+}
+
+interface FakePage {
+  meta: FakeMeta;
+  content: unknown;
+  doc: Y.Doc;
+}
+
+const notFound = () => new ConnectError({ status: 404, code: "not_found", message: "Not found", hint: "" });
+const denied = () => new ConnectError({ status: 403, code: "forbidden", message: "You can't do that here", hint: "Ask a space admin." });
+
+type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
+
+export class FakeDocsServer implements DocsTransport {
+  kind = "fake" as const;
+  me = ME;
+  spaces = new Map<string, T.DocSpace>();
+  pages = new Map<string, FakePage>();
+  comments: T.Comment[] = [];
+  stars = new Set<string>();
+  visits: { id: string; at: string }[] = [];
+  notifications: T.DocNotification[] = [];
+  templates: T.Template[] = [];
+  /** Every request made, "GET /spaces" style. */
+  calls: string[] = [];
+  /** Requests whose path matches fail with this (then the rule is removed). */
+  failNext: { match: RegExp; error: ConnectError } | null = null;
+  /** Slow every answer down (ms). */
+  latency = 0;
+  private streams = new Set<StreamHandlers>();
+  private rooms = new Map<string, { awareness: Awareness; sockets: Set<SocketHandlers> }>();
+  private routes: [Method, RegExp, Handler][] = [];
+
+  constructor() {
+    this.route();
+  }
+
+  // ---------- fixtures ----------
+
+  addSpace(key: string, name: string, level: T.Level | null = "admin"): T.DocSpace {
+    const s: T.DocSpace = { id: fakeId(), key, name, description: "", icon: null, kind: key.startsWith("~") ? "personal" : "team", home_page_id: null, archived_at: null, created_at: now(), updated_at: now(), my_level: level, partial: level === null, page_count: 0, starred: false, watching: false };
+    this.spaces.set(key, s);
+    return s;
+  }
+
+  addPage(space: string, title: string, parent: string | null = null, extra: Partial<FakeMeta> = {}): FakeMeta {
+    const s = this.spaces.get(space);
+    if (!s) throw new Error(`no space ${space}`);
+    const sibs = [...this.pages.values()].filter((p) => p.meta.space_key === space && p.meta.parent_id === parent && !p.meta.deleted_at).map((p) => p.meta.position).sort();
+    const meta: FakeMeta = {
+      id: fakeId(), space_key: space, parent_id: parent, position: positionBetween(sibs.at(-1) ?? null, null), title, icon: null, width: "narrow", restricted: false,
+      my_level: s.my_level ?? "view", deleted_at: null, edited_at: now(), created_at: now(), verified: null, watching: false, labels: [], ...extra,
+    };
+    this.pages.set(meta.id, { meta, content: { type: "doc", content: [{ type: "paragraph", attrs: { blockId: `b${meta.id.slice(-6)}` } }] }, doc: new Y.Doc() });
+    s.page_count++;
+    return meta;
+  }
+
+  /** A space with `count` pages in a few levels (the 10,000-page budget). */
+  bulk(space: string, count: number, fanout = 20): void {
+    let parents: (string | null)[] = [null];
+    let made = 0;
+    while (made < count) {
+      const next: string[] = [];
+      for (const p of parents) {
+        for (let i = 0; i < fanout && made < count; i++, made++) next.push(this.addPage(space, `Page ${made + 1}`, p).id);
+        if (made >= count) break;
+      }
+      parents = next;
+    }
+  }
+
+  /** One `docs` event to every open stream (API.md §3). */
+  emit(type: string, e: Record<string, unknown>) {
+    for (const h of this.streams) h.event("docs", JSON.stringify({ type, ...e }), null);
+  }
+
+  // ---------- transport ----------
+
+  async request<R>(method: Method, path: string, body?: unknown): Promise<R> {
+    this.calls.push(`${method} ${path}`);
+    if (this.latency) await new Promise((r) => setTimeout(r, this.latency));
+    if (this.failNext && this.failNext.match.test(`${method} ${path}`)) {
+      const e = this.failNext.error;
+      this.failNext = null;
+      throw e;
+    }
+    const [p, query] = path.split("?");
+    for (const [m, re, h] of this.routes) {
+      const hit = m === method ? p.match(re) : null;
+      if (hit) return structuredClone(h(hit, (body ?? {}) as Record<string, unknown>, new URLSearchParams(query ?? ""))) as R;
+    }
+    throw notFound();
+  }
+
+  async upload(page: string, bytes: Uint8Array, meta: { name: string; type: string }): Promise<T.Attachment> {
+    this.calls.push(`UPLOAD ${page} ${meta.name} ${bytes.length}`);
+    this.live(page);
+    const id = fakeId();
+    return { id, page_id: page, blob_id: fakeId(), filename: meta.name, mime: meta.type, size: bytes.length, created_by: this.me, created_at: now(), url: `/api/v1/docs/attachments/${id}/content` };
+  }
+
+  stream = (h: StreamHandlers) => {
+    this.streams.add(h);
+    queueMicrotask(() => {
+      if (!this.streams.has(h)) return;
+      h.open();
+      h.event("ready", "{}", null);
+    });
+    return () => void this.streams.delete(h);
+  };
+
+  /** Close every event stream as a network drop would. */
+  dropStreams() {
+    for (const h of [...this.streams]) {
+      this.streams.delete(h);
+      h.closed(1006, "dropped");
+    }
+  }
+
+  socket = (pageId: string, h: SocketHandlers): RoomSocket => {
+    const page = this.pages.get(pageId);
+    let open = true;
+    if (!page || page.meta.deleted_at) {
+      queueMicrotask(() => h.closed(4404, "gone"));
+      return { send() {}, close() {} };
+    }
+    const room = this.room(pageId, page.doc);
+    const readOnly = page.meta.my_level === "view" || page.meta.my_level === "comment";
+    room.sockets.add(h);
+    const out = (build: (e: encoding.Encoder) => void) => {
+      const e = encoding.createEncoder();
+      build(e);
+      return encoding.toUint8Array(e);
+    };
+    queueMicrotask(() => {
+      if (!open) return;
+      h.open();
+      h.message(out((e) => (encoding.writeVarUint(e, 0), sync.writeSyncStep1(e, page.doc))));
+      const states = [...room.awareness.getStates().keys()];
+      if (states.length) h.message(out((e) => (encoding.writeVarUint(e, 1), encoding.writeVarUint8Array(e, encodeAwarenessUpdate(room.awareness, states)))));
+    });
+    return {
+      send: (frame) => {
+        if (!open) return;
+        const d = decoding.createDecoder(frame);
+        const type = decoding.readVarUint(d);
+        if (type === 0) {
+          const reply = encoding.createEncoder();
+          encoding.writeVarUint(reply, 0);
+          const before = Y.encodeStateVector(page.doc);
+          const kind = sync.readSyncMessage(d, reply, readOnly ? new Y.Doc() : page.doc, h);
+          if (encoding.length(reply) > 1) queueMicrotask(() => open && h.message(encoding.toUint8Array(reply)));
+          if (kind !== sync.messageYjsSyncStep1 && !readOnly) this.broadcast(room, h, page.doc, before);
+        } else if (type === 1) {
+          const u = decoding.readVarUint8Array(d);
+          applyAwarenessUpdate(room.awareness, u, h);
+          for (const o of room.sockets) if (o !== h) o.message(out((e) => (encoding.writeVarUint(e, 1), encoding.writeVarUint8Array(e, u))));
+        }
+      },
+      close: () => {
+        open = false;
+        room.sockets.delete(h);
+      },
+    };
+  };
+
+  private room(pageId: string, doc: Y.Doc) {
+    let r = this.rooms.get(pageId);
+    if (!r) this.rooms.set(pageId, (r = { awareness: new Awareness(doc), sockets: new Set() }));
+    return r;
+  }
+
+  private broadcast(room: { sockets: Set<SocketHandlers> }, from: SocketHandlers, doc: Y.Doc, before: Uint8Array) {
+    const update = Y.encodeStateAsUpdate(doc, before);
+    if (update.length <= 2) return;
+    const e = encoding.createEncoder();
+    encoding.writeVarUint(e, 0);
+    sync.writeUpdate(e, update);
+    const frame = encoding.toUint8Array(e);
+    for (const o of room.sockets) if (o !== from) o.message(frame);
+  }
+
+  /** Close a page's sockets with `code` (4403: access removed, 1006: a drop). */
+  kick(pageId: string, code: number) {
+    for (const h of [...(this.rooms.get(pageId)?.sockets ?? [])]) {
+      this.rooms.get(pageId)!.sockets.delete(h);
+      h.closed(code, "kicked");
+    }
+  }
+
+  docOf(pageId: string): Y.Doc | undefined {
+    return this.pages.get(pageId)?.doc;
+  }
+
+  // ---------- routes ----------
+
+  private live(id: string): FakePage {
+    const p = this.pages.get(id);
+    if (!p || p.meta.deleted_at) throw notFound();
+    return p;
+  }
+
+  private space(key: string): T.DocSpace {
+    const s = this.spaces.get(key);
+    if (!s) throw notFound();
+    return s;
+  }
+
+  private spaceRef(key: string): T.SpaceRef {
+    const s = this.space(key);
+    return { id: s.id, key: s.key, name: s.name, icon: s.icon };
+  }
+
+  private kids(id: string) {
+    return [...this.pages.values()].filter((p) => p.meta.parent_id === id && !p.meta.deleted_at).length;
+  }
+
+  summary(m: FakeMeta): T.PageSummary {
+    return {
+      id: m.id, space_id: this.space(m.space_key).id, space_key: m.space_key, space_name: this.space(m.space_key).name, parent_id: m.parent_id, position: m.position,
+      title: m.title, icon: m.icon, status: "current", restricted: m.restricted, child_count: this.kids(m.id), edited_at: m.edited_at, updated_by: this.me,
+    };
+  }
+
+  page(id: string): T.Page {
+    const p = this.live(id);
+    const m = p.meta;
+    const ancestors: T.PageRef[] = [];
+    for (let up = m.parent_id; up; up = this.pages.get(up)?.meta.parent_id ?? null) {
+      const x = this.pages.get(up)!.meta;
+      ancestors.unshift({ id: x.id, title: x.title, icon: x.icon, space_key: x.space_key });
+    }
+    return {
+      ...this.summary(m), space: this.spaceRef(m.space_key), ancestors, cover: null, width: m.width, verified: m.verified, owner: this.me, created_by: this.me,
+      created_at: m.created_at, updated_at: m.edited_at, content_rev: 1, version: 0, labels: m.labels, reactions: [], outline: [], inherited_restriction: null,
+      deleted_at: m.deleted_at, imported_from: null, my_level: m.my_level, starred: this.stars.has(id), watching: m.watching, view_count: 0, viewer_count: 0,
+      format: "json", content: p.content, schema_version: 1,
+    };
+  }
+
+  private node(m: FakeMeta): T.TreeNode {
+    return { id: m.id, parent_id: m.parent_id, position: m.position, title: m.title, icon: m.icon, child_count: this.kids(m.id), restricted: m.restricted, detached: false, status: "current" };
+  }
+
+  private canEdit(m: FakeMeta) {
+    if (m.my_level !== "edit" && m.my_level !== "admin") throw denied();
+  }
+
+  private subtree(id: string): string[] {
+    const out = [id];
+    for (let i = 0; i < out.length; i++) for (const p of this.pages.values()) if (p.meta.parent_id === out[i]) out.push(p.meta.id);
+    return out;
+  }
+
+  private place(m: FakeMeta, parent: string | null, b: Record<string, unknown>) {
+    const sibs = [...this.pages.values()].map((p) => p.meta).filter((x) => x.space_key === m.space_key && x.parent_id === parent && x.id !== m.id && !x.deleted_at).sort((x, y) => (x.position < y.position ? -1 : 1));
+    let i = sibs.length - 1;
+    if (typeof b.after_id === "string") i = sibs.findIndex((s) => s.id === b.after_id);
+    else if (typeof b.before_id === "string") i = sibs.findIndex((s) => s.id === b.before_id) - 1;
+    m.parent_id = parent;
+    m.position = positionBetween(sibs[i]?.position ?? null, sibs[i + 1]?.position ?? null);
+  }
+
+  private list<X>(items: X[]): T.ListOut<X> {
+    return { items, next_cursor: null };
+  }
+
+  private route() {
+    const r = (m: Method, re: RegExp, h: Handler) => this.routes.push([m, re, h]);
+    const id = "([0-9a-f-]{36})";
+    const key = "([A-Z][A-Z0-9]{1,15}|~[a-z0-9._-]+)";
+    r("GET", /^\/me$/, () => ({
+      person: { ...this.me, department: "Software" }, agent: null, principals: ["everyone", `person:${this.me.email}`], super_admin: false, personal_space: null,
+      default_space_key: [...this.spaces.keys()][0] ?? null, counts: { unread_notifications: this.notifications.filter((x) => !x.read_at).length, starred: this.stars.size, spaces: this.spaces.size },
+    }));
+    r("GET", /^\/spaces$/, () => this.list([...this.spaces.values()]));
+    r("POST", /^\/spaces$/, (_m, b) => {
+      if (this.spaces.has(String(b.key))) throw new ConnectError({ status: 409, code: "docs_space_key_taken", message: "That key is taken", hint: "" });
+      const s = this.addSpace(String(b.key), String(b.name));
+      const home = this.addPage(s.key, "Overview");
+      s.home_page_id = home.id;
+      this.emit("space", { space_id: s.id, space_key: s.key, op: "created" });
+      return s;
+    });
+    r("GET", new RegExp(`^/spaces/${key}$`), (m) => this.space(decodeURIComponent(m[1])));
+    r("PUT", new RegExp(`^/spaces/${key}/star$`), (m) => ({ starred: (this.space(m[1]).starred = true) }));
+    r("DELETE", new RegExp(`^/spaces/${key}/star$`), (m) => ({ starred: (this.space(m[1]).starred = false) }));
+    r("GET", new RegExp(`^/spaces/${key}/tree$`), (m) => {
+      const s = this.space(m[1]);
+      return { space: { ...this.spaceRef(m[1]), home_page_id: s.home_page_id, my_level: s.my_level }, tree_rev: 1, nodes: [...this.pages.values()].filter((p) => p.meta.space_key === m[1] && !p.meta.deleted_at).map((p) => this.node(p.meta)) };
+    });
+    r("GET", new RegExp(`^/spaces/${key}/access$`), (m) => ({ grants: [{ principal: "everyone", kind: "everyone", label: "Everyone at Exowatt", level: "view" }], my_level: this.space(m[1]).my_level, can_manage: this.space(m[1]).my_level === "admin" }));
+    r("POST", /^\/pages$/, (_m, b) => {
+      const s = this.space(String(b.space_key));
+      if (s.my_level !== "edit" && s.my_level !== "admin") throw denied();
+      const meta = this.addPage(s.key, String(b.title ?? ""), (b.parent_id as string | null) ?? null);
+      if (typeof b.id === "string") {
+        const p = this.pages.get(meta.id)!;
+        this.pages.delete(meta.id);
+        meta.id = b.id;
+        this.pages.set(b.id, p);
+      }
+      this.place(meta, meta.parent_id, b);
+      this.emit("tree", { space_id: s.id, space_key: s.key, page_id: meta.id, op: "created", tree_rev: 2 });
+      return this.page(meta.id);
+    });
+    r("GET", new RegExp(`^/pages/${id}$`), (m, _b, q) => {
+      const p = this.page(m[1]);
+      if (q.get("visit") !== "false") this.visits = [{ id: m[1], at: now() }, ...this.visits.filter((v) => v.id !== m[1])];
+      return p;
+    });
+    r("PATCH", new RegExp(`^/pages/${id}$`), (m, b) => {
+      const p = this.live(m[1]);
+      this.canEdit(p.meta);
+      if (typeof b.title === "string") p.meta.title = b.title;
+      if (b.width) p.meta.width = b.width as T.Width;
+      if (typeof b.icon === "string") p.meta.icon = b.icon || null;
+      if (b.verified !== undefined) p.meta.verified = b.verified ? { at: now(), by: this.me } : null;
+      p.meta.edited_at = now();
+      this.emit("page", { page_id: p.meta.id, space_id: this.space(p.meta.space_key).id, op: "meta" });
+      return { ...this.page(m[1]), format: "none", content: null };
+    });
+    r("POST", new RegExp(`^/pages/${id}/move$`), (m, b) => {
+      const p = this.live(m[1]);
+      this.canEdit(p.meta);
+      const parent = (b.parent_id as string | null) ?? null;
+      if (parent && this.subtree(m[1]).includes(parent)) throw new ConnectError({ status: 409, code: "docs_move_cycle", message: "A page can't move into itself", hint: "" });
+      if (typeof b.space_key === "string" && b.space_key !== p.meta.space_key) for (const sid of this.subtree(m[1])) this.pages.get(sid)!.meta.space_key = b.space_key;
+      this.place(p.meta, parent, b);
+      this.emit("tree", { space_id: this.space(p.meta.space_key).id, space_key: p.meta.space_key, page_id: p.meta.id, op: "moved", tree_rev: 3 });
+      return this.summary(p.meta);
+    });
+    r("DELETE", new RegExp(`^/pages/${id}$`), (m) => {
+      const p = this.live(m[1]);
+      this.canEdit(p.meta);
+      const ids = this.subtree(m[1]);
+      for (const sid of ids) this.pages.get(sid)!.meta.deleted_at = now();
+      this.kick(m[1], 4404);
+      this.emit("tree", { space_id: this.space(p.meta.space_key).id, space_key: p.meta.space_key, page_id: p.meta.id, op: "trashed", tree_rev: 4 });
+      return { id: m[1], deleted_at: p.meta.deleted_at, trashed: ids.length };
+    });
+    r("POST", new RegExp(`^/pages/${id}/restore$`), (m) => {
+      const p = this.pages.get(m[1]);
+      if (!p) throw notFound();
+      if (!p.meta.deleted_at) throw new ConnectError({ status: 409, code: "docs_not_trashed", message: "It isn't in the trash", hint: "" });
+      for (const sid of this.subtree(m[1])) this.pages.get(sid)!.meta.deleted_at = null;
+      this.emit("tree", { space_id: this.space(p.meta.space_key).id, space_key: p.meta.space_key, page_id: p.meta.id, op: "restored", tree_rev: 5 });
+      return this.summary(p.meta);
+    });
+    r("DELETE", new RegExp(`^/pages/${id}/forever$`), (m) => {
+      for (const sid of this.subtree(m[1])) this.pages.delete(sid);
+      return {};
+    });
+    r("GET", /^\/trash$/, (_m, _b, q) =>
+      this.list([...this.pages.values()].map((p) => p.meta).filter((x) => x.deleted_at && (!x.parent_id || !this.pages.get(x.parent_id)?.meta.deleted_at) && (!q.get("space") || x.space_key === q.get("space"))).map((x) => ({ ...this.summary(x), deleted_at: x.deleted_at!, deleted_by: this.me, descendants: this.subtree(x.id).length - 1 }))),
+    );
+    r("GET", new RegExp(`^/pages/${id}/ancestors$`), (m) => ({ items: this.page(m[1]).ancestors }));
+    r("GET", new RegExp(`^/pages/${id}/children$`), (m) => this.list([...this.pages.values()].map((p) => p.meta).filter((x) => x.parent_id === m[1] && !x.deleted_at).sort((x, y) => (x.position < y.position ? -1 : 1)).map((x) => this.summary(x))));
+    r("PUT", new RegExp(`^/pages/${id}/star$`), (m) => (this.live(m[1]), this.stars.add(m[1]), { starred: true }));
+    r("DELETE", new RegExp(`^/pages/${id}/star$`), (m) => (this.stars.delete(m[1]), { starred: false }));
+    r("PUT", new RegExp(`^/pages/${id}/watch$`), (m) => ({ watching: (this.live(m[1]).meta.watching = true) }));
+    r("DELETE", new RegExp(`^/pages/${id}/watch$`), (m) => ({ watching: (this.live(m[1]).meta.watching = false) }));
+    r("GET", /^\/starred$/, () =>
+      this.list([...this.stars].map((s) => this.pages.get(s)).filter((p): p is FakePage => !!p && !p.meta.deleted_at).map((p) => ({ kind: "page", page: this.summary(p.meta), space: null, starred_at: now() }))),
+    );
+    r("GET", /^\/recent$/, () => this.list(this.visits.map((v) => ({ v, p: this.pages.get(v.id) })).filter((x) => x.p && !x.p.meta.deleted_at).map(({ v, p }) => ({ ...this.summary(p!.meta), visited_at: v.at }))));
+    r("GET", new RegExp(`^/pages/${id}/comments$`), (m) => this.list(this.comments.filter((c) => c.page_id === m[1] && !c.parent_id).map((c) => ({ ...c, replies: this.comments.filter((x) => x.thread_id === c.id && x.id !== c.id) }))));
+    r("POST", new RegExp(`^/pages/${id}/comments$`), (m, b) => {
+      const p = this.live(m[1]);
+      if (p.meta.my_level === "view") throw new ConnectError({ status: 403, code: "docs_level_required", message: "Commenting needs comment access", hint: "" });
+      const cid = typeof b.id === "string" ? b.id : fakeId();
+      const parent = (b.parent_id as string) ?? null;
+      const root = parent ? this.comments.find((x) => x.id === parent) : undefined;
+      const c: T.Comment = {
+        id: cid, page_id: m[1], thread_id: root?.thread_id ?? cid, parent_id: parent, kind: root?.kind ?? ((b.kind as "page" | "inline") ?? "page"), body: b.body ?? null, body_text: String(b.markdown ?? ""),
+        anchor: root ? null : ((b.anchor as T.Anchor) ?? null), orphaned: false, resolved: null, author: this.me, agent: null, created_at: now(), edited_at: null, deleted: false, reactions: [],
+      };
+      this.comments.push(c);
+      this.emit("comment", { page_id: m[1], comment_id: cid, thread_id: c.thread_id, op: "created" });
+      return c;
+    });
+    r("POST", new RegExp(`^/comments/${id}/(resolve|reopen)$`), (m) => {
+      const c = this.comments.find((x) => x.id === m[1]);
+      if (!c) throw notFound();
+      c.resolved = m[2] === "resolve" ? { at: now(), by: this.me } : null;
+      return c;
+    });
+    r("GET", new RegExp(`^/pages/${id}/(versions|backlinks|attachments)$`), () => this.list([]));
+    r("GET", new RegExp(`^/pages/${id}/access$`), (m) => {
+      const p = this.live(m[1]);
+      return { restricted: p.meta.restricted, inherits_from: { kind: "space", page: null, space: this.spaceRef(p.meta.space_key) }, grants: [{ principal: "everyone", kind: "everyone", label: "Everyone at Exowatt", level: "view" }], space_admins: [], my_level: p.meta.my_level, can_manage: p.meta.my_level === "admin" };
+    });
+    r("POST", new RegExp(`^/pages/${id}/access-requests$`), () => ({ requested: true }));
+    r("GET", /^\/quick$/, (_m, _b, q) => {
+      const w = (q.get("q") ?? "").toLowerCase();
+      const hits = [...this.pages.values()].map((p) => p.meta).filter((x) => !x.deleted_at && x.title.toLowerCase().includes(w)).slice(0, Number(q.get("limit") ?? 10));
+      return { items: hits.map((x) => ({ id: x.id, title: x.title, icon: x.icon, space_key: x.space_key, space_name: this.space(x.space_key).name, parent_title: x.parent_id ? (this.pages.get(x.parent_id)?.meta.title ?? null) : null, edited_at: x.edited_at })) };
+    });
+    r("GET", /^\/search$/, (_m, _b, q) => {
+      const w = (q.get("q") ?? "").toLowerCase();
+      const hits = [...this.pages.values()].map((p) => p.meta).filter((x) => !x.deleted_at && x.title.toLowerCase().includes(w) && (!q.get("space") || x.space_key === q.get("space")));
+      return this.list(hits.map((x) => ({ page: { ...this.summary(x), space_name: this.space(x.space_key).name }, score: 1, title_highlights: [], snippet: { text: x.title, highlights: [] }, matched: "title" })));
+    });
+    r("GET", /^\/principals$/, (_m, _b, q) => {
+      const w = (q.get("q") ?? "").toLowerCase();
+      const all: T.Principal[] = [
+        { principal: "everyone", kind: "everyone", label: "Everyone at Exowatt" },
+        { principal: "department:software", kind: "department", value: "Software", label: "Software", member_count: 12 },
+        { principal: `person:${this.me.email}`, kind: "person", value: this.me.email, label: this.me.name, sublabel: this.me.email },
+        { principal: "person:grace@exowatt.com", kind: "person", value: "grace@exowatt.com", label: "Grace Hopper", sublabel: "grace@exowatt.com" },
+      ];
+      return { items: all.filter((p) => !w || p.label.toLowerCase().includes(w) || (p.sublabel ?? "").includes(w)) };
+    });
+    r("GET", /^\/notifications$/, () => ({ ...this.list(this.notifications), unread_count: this.notifications.filter((x) => !x.read_at).length }));
+    r("POST", /^\/notifications\/read$/, (_m, b) => {
+      for (const x of this.notifications) if (b.all || (b.ids as string[] | undefined)?.includes(x.id)) x.read_at ??= now();
+      return { unread_count: this.notifications.filter((x) => !x.read_at).length };
+    });
+    r("GET", /^\/templates$/, () => this.list(this.templates));
+  }
+}
