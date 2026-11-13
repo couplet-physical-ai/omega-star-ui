@@ -21,6 +21,29 @@ const TABLE = (head, rows) => ({
   content: [{ type: "tableRow", content: head.map((h) => cell("tableHeader", h)) }, ...rows.map((r) => ({ type: "tableRow", content: r.map((c) => cell("tableCell", c)) }))],
 });
 const doc = (...blocks) => ({ type: "doc", content: blocks });
+const IMAGE = (src, alt, w, h) => ({ type: "image", attrs: { blockId: bid(), attachmentId: null, blobId: null, src, alt, caption: alt, width: null, naturalWidth: w, naturalHeight: h, align: "center" } });
+const CARD = (url) => ({ type: "linkCard", attrs: { blockId: bid(), url } });
+const EMBED = (provider, url) => ({ type: "embed", attrs: { blockId: bid(), provider, url, height: null } });
+
+/** External media on one page: nothing here may be fetched from its own origin (signed proxy, click-to-load). */
+const media = () =>
+  doc(
+    P("Every external thing on this page loads through Omega Star: images through the signed image proxy, embeds only after a click."),
+    H(2, "An image from the web"),
+    IMAGE("https://images.example.com/plant/solar-field.jpg", "The solar field at sunrise", 1600, 900),
+    H(2, "A link card"),
+    CARD("https://www.example.com/blog/thermal-storage"),
+    H(2, "Embeds"),
+    EMBED("youtube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    EMBED("loom", "https://www.loom.com/share/0123456789abcdef0123456789abcdef"),
+    EMBED("gdocs", "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit"),
+    EMBED("gsheets", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit"),
+    EMBED("gslides", "https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit"),
+    EMBED("gdrive", "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/view"),
+    EMBED("figma", "https://www.figma.com/file/AbCdEfGhIjKlMnOp/Plant-layout"),
+    H(2, "A wide table"),
+    TABLE(["Site", "Units", "Commissioned", "Storage (MWh)", "Peak (MW)", "Operator", "Region", "Notes"], [["Alpha", "12", "2026-03-02", "48", "6", "Exowatt Ops", "Texas", "First P3 site, full telemetry since day one"], ["Bravo", "24", "2026-07-19", "96", "12", "Exowatt Ops", "Arizona", "Dual feeder, curtailment study running"]]),
+  );
 
 const GRACE = { id: "0190a000-0000-7000-8000-00000000f001", email: "grace@exowatt.com", name: "Grace Hopper", avatar_url: null };
 const KATHERINE = { id: "0190a000-0000-7000-8000-00000000f002", email: "katherine@exowatt.com", name: "Katherine Johnson", avatar_url: null };
@@ -220,6 +243,9 @@ export async function seed(ctx, mode) {
   const kitchen = s.addPage("ENG", "Editor reference: every block", ids.get("Architecture"));
   s.stored(kitchen.id).content = await everyNode();
   ids.set("Editor reference: every block", kitchen.id);
+  const mediaPage = s.addPage("ENG", "Media and links", ids.get("Architecture"));
+  s.stored(mediaPage.id).content = media();
+  ids.set("Media and links", mediaPage.id);
   eng.home_page_id = ids.get("Engineering handbook");
   const hidden = s.addPage("ENG", "Incident 2026-10-28 retrospective", ids.get("Runbooks"), { detached: true });
   s.stored(hidden.id).content = standard("Incident retrospective", "Its real parent (a restricted incident folder) is hidden from you, so it shows under Runbooks.", ["Duration: 42 minutes", "Cause: an expired certificate", "Fix: automatic renewal"]);
@@ -242,6 +268,6 @@ export async function seed(ctx, mode) {
   if (mode === "big") s.bulk("ENG", 10_000);
   return {
     root: ids.get("Engineering handbook"), restricted: ids.get("Database failover"), detached: ids.get("Incident 2026-10-28 retrospective"),
-    inlineThread: ids.get("System overview"), everyBlock: kitchen.id, trashed: [ids.get("Old deploy notes (2025)"), ids.get("Draft: Q3 planning")],
+    inlineThread: ids.get("System overview"), everyBlock: kitchen.id, media: mediaPage.id, trashed: [ids.get("Old deploy notes (2025)"), ids.get("Draft: Q3 planning")],
   };
 }

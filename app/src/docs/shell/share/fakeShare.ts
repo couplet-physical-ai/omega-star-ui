@@ -33,10 +33,12 @@ export interface ShareFake {
   pageAcl: Map<string, GrantIn[]>;
   requests: AccessRequest[];
   /** Every write with its body ("PUT /pages/<id>/access"). */
-  writes: { call: string; body: Record<string, unknown> }[];
+  writes: { call: string; body: Record<string, unknown>; ifMatch?: string }[];
   restrict(pageId: string, grants: GrantIn[]): void;
   setSpace(key: string, grants: GrantIn[]): void;
   addRequest(pageId: string, who: PersonRef, level: Level, message?: string): AccessRequest;
+  /** Someone else changed this list ("page:<id>" / "space:<key>"): the version moves on. */
+  bump(key: string): void;
 }
 
 const rank = (l: Level | null | undefined) => (l ? LEVELS.indexOf(l) : -1);
@@ -54,6 +56,7 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     spaceAcl: new Map(),
     pageAcl: new Map(),
     requests: [],
+    bump: () => {},
     writes: [],
     restrict: (id, grants) => (f.pageAcl.set(id, grants), (s.pages.get(id)!.meta.restricted = true)),
     setSpace: (key, grants) => void f.spaceAcl.set(key, grants),
@@ -129,7 +132,8 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
 
   const id = "([0-9a-f-]{36})";
   const key = "([A-Z][A-Z0-9]{1,15}|~[a-z0-9._-]+)";
-  const record = (call: string, body: Record<string, unknown>) => f.writes.push({ call, body: structuredClone(body) });
+  // The change asked for; the version it was made against goes to `ifMatch` (absent: none was sent).
+  const record = (call: string, { if_match, ...body }: Record<string, unknown>) => f.writes.push({ call, body: structuredClone(body), ...(if_match ? { ifMatch: String(if_match) } : {}) });
   const grantsOf = (b: Record<string, unknown>): GrantIn[] => {
     const gs = Array.isArray(b.grants) ? (b.grants as GrantIn[]) : [];
     if (gs.some((g) => typeof g.principal !== "string" || !g.principal || !LEVELS.includes(g.level))) throw fail(400, "bad_request", "A grant needs a principal and a level", "Use a key from GET /principals.");
@@ -140,9 +144,19 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     if (lvl !== "admin") throw fail(403, "docs_level_required", "Changing access needs admin", "Ask an admin of this page.");
   };
 
-  s.on("GET", new RegExp(`^/pages/${id}/access$`), (m) => pageAccess(m[1]));
+  // Versions of each list (etag / if_match): a PUT naming an older one is refused, like the server.
+  const versions = new Map<string, number>();
+  const etagOf = (k: string) => `"v${versions.get(k) ?? 1}"`;
+  const checkVersion = (k: string, b: Record<string, unknown>) => {
+    if (typeof b.if_match === "string" && b.if_match !== etagOf(k)) throw fail(409, "docs_access_stale", "The access list changed since you loaded it", "Reload it and make your change again.");
+    versions.set(k, (versions.get(k) ?? 1) + 1);
+  };
+  f.bump = (k) => void versions.set(k, (versions.get(k) ?? 1) + 1);
+
+  s.on("GET", new RegExp(`^/pages/${id}/access$`), (m) => ({ ...pageAccess(m[1]), etag: etagOf(`page:${m[1]}`) }));
   s.on("PUT", new RegExp(`^/pages/${id}/access$`), (m, b) => {
     mustAdmin(pageLevel(m[1]));
+    checkVersion(`page:${m[1]}`, b);
     const meta = s.stored(m[1]).meta;
     const own = b.restricted === true ? grantsOf(b) : null;
     const after = pageLevel(m[1], own ?? source(m[1], false).acl);
@@ -152,19 +166,20 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     meta.restricted = !!own;
     record(`PUT /pages/${m[1]}/access`, b);
     s.emit("tree", { space_id: s.space(meta.space_key).id, space_key: meta.space_key, page_id: m[1], op: "access", tree_rev: 9 });
-    return pageAccess(m[1]);
+    return { ...pageAccess(m[1]), etag: etagOf(`page:${m[1]}`) };
   });
 
-  s.on("GET", new RegExp(`^/spaces/${key}/access$`), (m) => spaceAccess(m[1]));
+  s.on("GET", new RegExp(`^/spaces/${key}/access$`), (m) => ({ ...spaceAccess(m[1]), etag: etagOf(`space:${m[1]}`) }));
   s.on("PUT", new RegExp(`^/spaces/${key}/access$`), (m, b) => {
     mustAdmin(spaceLevel(m[1]));
+    checkVersion(`space:${m[1]}`, b);
     const gs = grantsOf(b);
     if (!gs.some((g) => g.level === "admin")) throw fail(409, "docs_acl_no_admin", "A space needs at least one admin", "Keep at least one admin on the space.");
     if (!f.superAdmin && levelIn(gs) !== "admin" && !b.force) throw LOCKOUT();
     f.spaceAcl.set(m[1], gs);
     s.space(m[1]).my_level = spaceLevel(m[1]);
     record(`PUT /spaces/${m[1]}/access`, b);
-    return spaceAccess(m[1]);
+    return { ...spaceAccess(m[1]), etag: etagOf(`space:${m[1]}`) };
   });
 
   s.on("POST", new RegExp(`^/pages/${id}/access-requests$`), (m, b) => {

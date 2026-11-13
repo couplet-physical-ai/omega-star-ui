@@ -25,10 +25,11 @@ function FakeEditor(p: DocEditorProps) {
   }, [pick]);
   return <div className="os-doc-body" contentEditable={!p.readOnly} />;
 }
+const warm = vi.hoisted(() => ({ preload: vi.fn(), saveData: false }));
 vi.mock("../../shell/editorApi", async (orig) => {
   const real = await orig<typeof import("../../shell/editorApi")>();
   const mod = { DocEditor: FakeEditor, DocStatic: () => null };
-  return { ...real, loadEditor: () => Promise.resolve(mod), loadStatic: () => Promise.resolve(mod), preloadEditor: () => {} };
+  return { ...real, loadEditor: () => Promise.resolve(mod), loadStatic: () => Promise.resolve(mod), preloadEditor: warm.preload, saveData: () => warm.saveData };
 });
 import { FakeDocsServer } from "../../data/fake";
 import { setDocsTransport } from "../../data/store";
@@ -49,6 +50,10 @@ beforeEach(() => {
   installCommentRoutes(s);
   installShareRoutes(s);
   seen.props = null;
+  warm.preload.mockClear();
+  warm.saveData = false;
+  (window as { requestIdleCallback?: unknown }).requestIdleCallback = (f: () => void) => setTimeout(f, 0);
+  (window as { cancelIdleCallback?: unknown }).cancelIdleCallback = (h: number) => clearTimeout(h);
   s.addSpace("ENG", "Engineering", "edit");
   pageId = s.addPage("ENG", "Pump spec").id;
   setDocsTransport(s);
@@ -112,5 +117,21 @@ describe("docs.page", () => {
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(s.comments).toHaveLength(1));
     expect(s.comments[0]).toMatchObject({ kind: "inline", anchor: { quote: "boiler valve" } });
+  });
+
+  it("warms the editor's code at idle only for people who can edit, never on Save-Data", async () => {
+    await atLevel("view");
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+    expect(warm.preload).not.toHaveBeenCalled();
+    cleanup();
+    warm.saveData = true;
+    await atLevel("edit");
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+    expect(warm.preload).not.toHaveBeenCalled();
+    cleanup();
+    warm.saveData = false;
+    await atLevel("edit");
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+    expect(warm.preload).toHaveBeenCalledOnce();
   });
 });

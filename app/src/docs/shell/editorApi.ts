@@ -39,7 +39,10 @@ export function loadStatic(): Promise<StaticModule> {
   return loadingStatic;
 }
 
-/** Warm the editor (tree hover, idle): its entry and the Tiptap chunk behind it. */
+/** Warm the editor (idle, edit access): its entry and the Tiptap chunk behind it. */
 export function preloadEditor() {
   void loadEditor().then((m) => m.preloadDocEditor?.(), () => {});
 }
+
+/** The person asked for less data (Save-Data): skip speculative code fetches. */
+export const saveData = (): boolean => !!(globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData;

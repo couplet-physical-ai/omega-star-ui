@@ -3,6 +3,7 @@
 
 import { attachmentUrl, pageFileUrl } from "../../data/client";
 import { docs } from "../../data/store";
+import { imageSrc, seedSigned, subscribeSigned } from "../../data/images";
 import { docsWebLink } from "../../shell/links";
 import type { DocServices, FileRef } from "../../shell/editorApi";
 
@@ -15,9 +16,14 @@ export interface PageOpeners {
 
 const MAX_UPLOAD = 64 << 20;
 
+/** `subscribeFiles`: the editor re-reads fileUrl when new signatures land (optional until its build has it). */
+export type PageServices = DocServices & { subscribeFiles(fn: () => void): () => void };
+
 /** `images` from GET /pages/{id}: external image srcs already signed for this page. */
-export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, images: Record<string, string> = {}): DocServices {
+export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, images: Record<string, string> = {}): PageServices {
   const api = () => docs();
+  seedSigned(images);
+  const own = (x: string | null | undefined) => (x ? (imageSrc(x) ?? undefined) : undefined);
   return {
     async upload(file, onProgress) {
       if (file.size > MAX_UPLOAD) throw new Error(`${file.name} is larger than 64 MB`);
@@ -31,8 +37,8 @@ export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, i
       const p = await api().unfurl(url).catch(() => null);
       if (!p || p.restricted) return null;
       return {
-        title: p.title ?? undefined, description: p.summary ?? p.subtitle ?? undefined, image: p.image ?? undefined, site: p.site_name ?? p.provider_label,
-        favicon: p.favicon_url ?? undefined, imageWidth: p.image_width ?? undefined, imageHeight: p.image_height ?? undefined, url: p.canonical_url,
+        title: p.title ?? undefined, description: p.summary ?? p.subtitle ?? undefined, image: own(p.image), site: p.site_name ?? p.provider_label,
+        favicon: own(p.favicon_url), imageWidth: p.image_width ?? undefined, imageHeight: p.image_height ?? undefined, url: p.canonical_url,
       };
     },
     async searchPages(q) {
@@ -54,12 +60,13 @@ export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, i
     openPage: o.openPage,
     openLink: o.openLink,
     linkToBlock: (blockId) => docsWebLink(spaceKey, pageId, `b-${blockId}`),
+    // Same-origin or null, never a third-party URL: external srcs go through the signed proxy.
     fileUrl(ref: FileRef, opts) {
       if (ref.attachmentId) return attachmentUrl(ref.attachmentId, opts?.download);
       if (ref.blobId) return pageFileUrl(pageId, ref.blobId);
-      if (ref.src) return images[ref.src] ?? ref.src;
-      return null;
+      return ref.src ? imageSrc(ref.src) : null;
     },
+    subscribeFiles: subscribeSigned,
     requestAccess: o.requestAccess,
     async getPage(id: string, blockId?: string) {
       try {

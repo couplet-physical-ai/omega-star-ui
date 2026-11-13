@@ -1,9 +1,9 @@
 // Hover or keyboard focus resting on a row for a moment warms that page (the same cache entry the page view reads,
-// without counting a visit) and the editor's code, so the click opens at once. One timer; one load per page.
+// without counting a visit), the static renderer and (once) the editor's entry, so the click opens at once.
 
 import { paths } from "../../../data/client";
 import { cache, docs } from "../../../data/store";
-import { loadEditor } from "../../editorApi";
+import { loadEditor, loadStatic, saveData } from "../../editorApi";
 
 export const WARM_MS = 120;
 const MAX_AGE = 10_000;
@@ -11,6 +11,7 @@ const MAX_AGE = 10_000;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let waiting: string | null = null;
 const loading = new Set<string>();
+let entryWarmed = false;
 
 export function warm(id: string) {
   const key = paths.page(id);
@@ -21,7 +22,12 @@ export function warm(id: string) {
       .catch(() => {})
       .finally(() => loading.delete(id));
   }
-  void loadEditor().catch(() => {});
+  void loadStatic().catch(() => {});
+  // The editor's entry once per session (the module fetch is cached anyway), never on Save-Data.
+  if (!entryWarmed && !saveData()) {
+    entryWarmed = true;
+    void loadEditor().catch(() => (entryWarmed = false));
+  }
 }
 
 /** Warm `id` once the pointer or focus has stayed on it for WARM_MS. */

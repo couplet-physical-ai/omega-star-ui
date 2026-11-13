@@ -339,12 +339,15 @@ export interface PageAccess {
   space_admins: Grant[];
   my_level: Level;
   can_manage: boolean;
+  /** The version of this list; PUT sends it back as `if_match` (stale → 409 docs_access_stale). */
+  etag?: string;
 }
 
 export interface SpaceAccess {
   grants: Grant[];
   my_level: Level | null;
   can_manage: boolean;
+  etag?: string;
 }
 
 export interface AccessRequest {

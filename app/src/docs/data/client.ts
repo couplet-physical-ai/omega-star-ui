@@ -72,7 +72,7 @@ export function docsApi(t: DocsTransport) {
     deleteSpace: (key: string) => del<{ id: string; deleted_at: string }>(`${paths.space(key)}${qs({ confirm: key })}`),
     tree: (key: string) => get<T.SpaceTree>(paths.tree(key)),
     spaceAccess: (key: string) => get<T.SpaceAccess>(paths.spaceAccess(key)),
-    setSpaceAccess: (key: string, grants: T.GrantIn[], force?: boolean) => put<T.SpaceAccess>(paths.spaceAccess(key), { grants, ...(force ? { force } : {}) }),
+    setSpaceAccess: (key: string, grants: T.GrantIn[], o: { force?: boolean; if_match?: string } = {}) => put<T.SpaceAccess>(paths.spaceAccess(key), { grants, ...o }),
     starSpace: (key: string, on: boolean) => (on ? put<{ starred: boolean }>(`${paths.space(key)}/star`, {}) : del<{ starred: boolean }>(`${paths.space(key)}/star`)),
     watchSpace: (key: string, on: boolean) => (on ? put<{ watching: boolean }>(`${paths.space(key)}/watch`, {}) : del<{ watching: boolean }>(`${paths.space(key)}/watch`)),
     // pages
@@ -95,7 +95,7 @@ export function docsApi(t: DocsTransport) {
     exportPage: (id: string, format: "markdown" | "html" | "pdf-html") => get<string>(`${paths.page(id)}/export${qs({ format })}`),
     // access
     pageAccess: (id: string) => get<T.PageAccess>(paths.pageAccess(id)),
-    setPageAccess: (id: string, b: { restricted: boolean; grants?: T.GrantIn[]; force?: boolean }) => put<T.PageAccess>(paths.pageAccess(id), b),
+    setPageAccess: (id: string, b: { restricted: boolean; grants?: T.GrantIn[]; force?: boolean; if_match?: string }) => put<T.PageAccess>(paths.pageAccess(id), b),
     requestAccess: (id: string, b: { level: "view" | "comment" | "edit"; message?: string }) => post<{ requested: boolean }>(`${paths.page(id)}/access-requests`, b),
     accessRequests: () => get<T.ListOut<T.AccessRequest>>(paths.accessRequests()),
     grantRequest: (rid: string, level?: T.Level) => post<T.AccessRequest>(`/access-requests/${enc(rid)}/grant`, level ? { level } : {}),

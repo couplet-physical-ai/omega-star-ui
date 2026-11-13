@@ -66,7 +66,7 @@ describe("ShareDialog: a page", () => {
     fireEvent.change(select("Level for who you add"), { target: { value: "edit" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect((await findSelect("Access for Power Electronics")).value).toBe("edit");
-    expect(share.writes).toEqual([
+    expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([
       {
         call: `PUT /pages/${p.id}/access`,
         body: { restricted: true, grants: [{ principal: "everyone", level: "view" }, { principal: ADA, level: "admin" }, { principal: "department:software", level: "edit" }, { principal: "department:power electronics (pe)", level: "edit" }] },
@@ -103,6 +103,28 @@ describe("ShareDialog: a page", () => {
     expect(share.pageAcl.get(p.id)).toHaveLength(2);
   });
 
+  it("sends the version it showed; a list someone else changed meanwhile reloads with one line, nothing overwritten", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Payroll");
+    share.restrict(p.id, [{ principal: ADA, level: "admin" }, { principal: "person:grace@exowatt.com", level: "edit" }]);
+    openPage(p.id);
+    fireEvent.change(await findSelect("Access for Grace Hopper"), { target: { value: "view" } });
+    await waitFor(() => expect(share.writes).toHaveLength(1));
+    expect(share.writes[0].ifMatch).toBe('"v1"');
+    fireEvent.change(select("Access for Grace Hopper"), { target: { value: "comment" } });
+    await waitFor(() => expect(share.writes).toHaveLength(2));
+    expect(share.writes[1].ifMatch).toBe('"v2"');
+    // Someone else, elsewhere: Grace gets admin and the version moves on.
+    share.pageAcl.set(p.id, [{ principal: ADA, level: "admin" }, { principal: "person:grace@exowatt.com", level: "admin" }]);
+    share.bump(`page:${p.id}`);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Grace Hopper" }));
+    expect(await screen.findByText(/Someone changed access while you had this open/)).toBeTruthy();
+    expect((await findSelect("Access for Grace Hopper")).value).toBe("admin");
+    await waitFor(() => expect(select("Access for Grace Hopper").value).toBe("admin"));
+    expect(share.writes).toHaveLength(2);
+    expect(share.pageAcl.get(p.id)!.find((g) => g.principal.includes("grace"))?.level).toBe("admin");
+  });
+
   it("Restrict this page starts its own list from the inherited one, and the tree's lock follows", async () => {
     s.addSpace("ENG", "Engineering", "admin");
     const p = s.addPage("ENG", "Roadmap");
@@ -114,7 +136,7 @@ describe("ShareDialog: a page", () => {
     expect(screen.getByText(/Restricted\. Only the people below/)).toBeTruthy();
     expect(cache.peek<SpaceTree>(paths.tree("ENG"))!.nodes.find((n) => n.id === p.id)!.restricted).toBe(true);
     expect((await findSelect("Access for Software")).value).toBe("edit");
-    expect(share.writes).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: true, grants: [{ principal: "everyone", level: "view" }, { principal: ADA, level: "admin" }, { principal: "department:software", level: "edit" }] } }]);
+    expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: true, grants: [{ principal: "everyone", level: "view" }, { principal: ADA, level: "admin" }, { principal: "department:software", level: "edit" }] } }]);
   });
 
   it("Remove restriction asks once (Escape cancels the question, not the dialog), then inherits again", async () => {
@@ -132,7 +154,7 @@ describe("ShareDialog: a page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove restriction" }));
     fireEvent.click(within(screen.getByRole("group", { name: "Remove restriction" })).getByRole("button", { name: "Remove restriction" }));
     expect(await screen.findByText("Same as Engineering: everyone who can see the space.")).toBeTruthy();
-    expect(share.writes).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: false } }]);
+    expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: false } }]);
     expect(share.pageAcl.has(p.id)).toBe(false);
     expect(s.pages.get(p.id)!.meta.restricted).toBe(false);
   });
@@ -171,7 +193,7 @@ describe("ShareDialog: a page", () => {
     expect([...lvl.options].map((o) => o.text)).toEqual(["Can comment", "Can edit"]);
     fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     expect(await screen.findByText("Asked. The page's owners will see your request.")).toBeTruthy();
-    expect(share.writes).toEqual([{ call: `POST /pages/${p.id}/access-requests`, body: { level: "edit" } }]);
+    expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `POST /pages/${p.id}/access-requests`, body: { level: "edit" } }]);
   });
 });
 
@@ -187,7 +209,7 @@ describe("RequestAccess", () => {
     fireEvent.change(screen.getByLabelText("Note for the page's owners"), { target: { value: "  For the design review  " } });
     fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     expect(await screen.findByText("Asked. The page's owners will see your request.")).toBeTruthy();
-    expect(share.writes).toEqual([{ call: `POST /pages/${p.id}/access-requests`, body: { level: "comment", message: "For the design review" } }]);
+    expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `POST /pages/${p.id}/access-requests`, body: { level: "comment", message: "For the design review" } }]);
     expect(done).toHaveBeenCalledOnce();
   });
 });

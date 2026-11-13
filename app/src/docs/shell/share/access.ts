@@ -33,6 +33,20 @@ function markRestricted(page: { id: string; space_key: string }, restricted: boo
   cache.set<T.SpaceTree>(paths.tree(page.space_key), (t) => (t ? { ...t, nodes: t.nodes.map((n) => (n.id === page.id ? { ...n, restricted } : n)) } : t));
 }
 
+/** Access writes to one list go one after another, each with the version the previous one left (no self-stale). */
+const chains = new Map<string, Promise<unknown>>();
+function inTurn<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const next = (chains.get(key) ?? Promise.resolve()).catch(() => {}).then(run);
+  chains.set(key, next);
+  return next;
+}
+
+/** The version the person is looking at, sent back so a change made meanwhile by someone else isn't overwritten. */
+const ifMatch = (key: string) => {
+  const etag = cache.peek<{ etag?: string }>(key)?.etag;
+  return etag ? { if_match: etag } : {};
+};
+
 /** After a refusal, read the truth again: a second change may have been riding on the rolled-back one. */
 function refuse(key: string) {
   return (e: unknown): never => {
@@ -56,7 +70,7 @@ export function setPageAccess(page: PageTarget, next: { restricted: boolean; gra
       c.set<T.PageAccess>(key, (a) => (a ? { ...a, restricted: next.restricted, grants: guess ?? a.grants } : a));
       markRestricted(page, next.restricted);
     },
-    run: () => docs().setPageAccess(page.id, next.restricted ? { restricted: true, grants: (next.grants ?? []).map(toIn) } : { restricted: false }),
+    run: () => inTurn(key, () => docs().setPageAccess(page.id, { ...(next.restricted ? { restricted: true, grants: (next.grants ?? []).map(toIn) } : { restricted: false }), ...ifMatch(key) })),
     settle: (c, answer) => {
       c.set(key, answer);
       markRestricted(page, answer.restricted);
@@ -75,7 +89,7 @@ export function setSpaceAccess(key: string, grants: T.Grant[]): Promise<T.SpaceA
   return mutate(cache, {
     touches: [k],
     apply: (c) => c.set<T.SpaceAccess>(k, (a) => (a ? { ...a, grants } : a)),
-    run: () => docs().setSpaceAccess(key, grants.map(toIn)),
+    run: () => inTurn(k, () => docs().setSpaceAccess(key, grants.map(toIn), ifMatch(k))),
     settle: (c, answer) => c.set(k, answer),
   }).catch(refuse(k));
 }
@@ -102,6 +116,7 @@ export function denyRequest(r: T.AccessRequest): Promise<T.AccessRequest> {
 
 const KNOWN: Record<string, [string, string]> = {
   docs_acl_lockout: ["You'd lose your own access.", "Keep yourself as an admin or ask another admin."],
+  docs_access_stale: ["Someone changed access while you had this open.", "Here's the current list. Make your change again if you still need it."],
   docs_acl_no_admin: ["A space needs at least one admin.", "Make someone else an admin first, then change this one."],
   docs_level_required: ["Only admins can change who has access.", "Ask an admin of this page to make the change."],
   forbidden: ["Only admins can change who has access.", "Ask an admin of this page to make the change."],

@@ -9,13 +9,13 @@ import { paths } from "../../../data/client";
 import { FakeDocsServer } from "../../../data/fake";
 import { cache, setDocsTransport } from "../../../data/store";
 import type { Level, SpaceTree, TreeNode } from "../../../data/types";
-import { loadEditor } from "../../editorApi";
+import { loadEditor, loadStatic } from "../../editorApi";
 import { docsRef } from "../../nav";
 import { saveExpanded } from "./expanded";
 import { NewPageButton } from "./NewPageButton";
 import { PageTree } from "./PageTree";
 
-vi.mock("../../editorApi", () => ({ loadEditor: vi.fn(() => Promise.resolve({})) }));
+vi.mock("../../editorApi", () => ({ loadEditor: vi.fn(() => Promise.resolve({})), loadStatic: vi.fn(() => Promise.resolve({})), saveData: () => false }));
 vi.mock("../../../../shell/share/copy", async (orig) => ({ ...(await orig<object>()), writeClipboard: vi.fn(async () => true) }));
 
 /** jsdom has no layout: rows sit at index × this (the tree's fallback row height) from the tree's top. */
@@ -383,7 +383,13 @@ describe("PageTree", () => {
     fireEvent.pointerEnter(item);
     await new Promise((r) => setTimeout(r, 160));
     expect(s.calls.filter((c) => c === `GET /pages/${f.B.id}?visit=false`)).toHaveLength(1);
-    expect(loadEditor).toHaveBeenCalled();
+    expect(loadStatic).toHaveBeenCalled();
+    // The editor's entry: once per session (an earlier test may have been first), however many rows are warmed.
+    const once = vi.mocked(loadEditor).mock.calls.length;
+    expect(once).toBeLessThanOrEqual(1);
+    fireEvent.pointerEnter(row("Alpha").parentElement!);
+    await new Promise((r) => setTimeout(r, 160));
+    expect(vi.mocked(loadEditor).mock.calls.length).toBe(once);
   });
 });
 

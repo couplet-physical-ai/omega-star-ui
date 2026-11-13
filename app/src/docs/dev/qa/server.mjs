@@ -3,6 +3,7 @@
 // /api/v1/docs/** (REST, SSE, page rooms, uploads) from the in-memory FakeDocsServer, proxies the rest upstream.
 
 import http from "node:http";
+import zlib from "node:zlib";
 import https from "node:https";
 import { createReadStream, existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -249,8 +250,32 @@ function events(ctx, req, res, log) {
   req.on("close", end);
 }
 
+const IMAGE_RE = /^\/api\/v1\/docs\/unfurl\/image\?/;
+
+/** A still placeholder PNG (neutral grey), built once: stands in for the proxied external image. */
+const PLACEHOLDER = (() => {
+  const w = 240, h = 126;
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.fill(y < h / 2 ? 0xc8 : 0xb4, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+})();
+
+/** GET /unfurl/image?u=&sig=: a valid fake signature gets the placeholder, anything else 404 (API.md). */
+function proxiedImage(ctx, req, res) {
+  const q = new URL(req.url, "http://qa").searchParams;
+  const u = q.get("u") ?? "";
+  if (!u || ctx.s.sign(u) !== `${DOCS}/unfurl/image?u=${encodeURIComponent(u)}&sig=${q.get("sig")}`) return json(res, 404, { error: { code: "not_found", message: "Not found", hint: "" } });
+  res.writeHead(200, { "Content-Type": "image/png", "Content-Length": PLACEHOLDER.length, "Cache-Control": "public, max-age=86400, immutable", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "no-referrer" });
+  res.end(PLACEHOLDER);
+}
+
 async function docs(ctx, req, res, log) {
   const url = req.url;
+  if (req.method === "GET" && IMAGE_RE.test(url)) return proxiedImage(ctx, req, res);
   if (req.method === "GET" && /^\/api\/v1\/docs\/events(?:\?|$)/.test(url)) return events(ctx, req, res, log);
   const up = req.method === "POST" && UPLOAD_RE.exec(url);
   if (up) return upload(ctx, req, res, up[1]);

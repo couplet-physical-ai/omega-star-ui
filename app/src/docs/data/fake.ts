@@ -43,6 +43,23 @@ export interface FakePage {
   doc: Y.Doc;
 }
 
+/** The fake's URL policy: http(s) on a public-looking host (no IP literals, localhost or *.invalid). */
+export function fakeImageAllowed(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return /^https?:$/.test(u.protocol) && !u.username && !/^(localhost|[\d.]+|\[.*\])$/i.test(u.hostname) && !/\.(invalid|internal|local)$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** A stand-in signature (the real server's is an HMAC); the QA server checks it before serving the image. */
+export function fakeSig(url: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < url.length; i++) h = Math.imul(h ^ url.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16);
+}
+
 const notFound = () => new ConnectError({ status: 404, code: "not_found", message: "Not found", hint: "" });
 
 /** A view/comment peer still gets the page (its step 1 is answered); what it sends is dropped. */
@@ -283,6 +300,22 @@ export class FakeDocsServer implements DocsTransport {
     };
   }
 
+  /** The signed proxy path for an external image (API.md §unfurl), or null where the URL policy refuses it. */
+  sign(url: string): string | null {
+    if (!fakeImageAllowed(url)) return null;
+    return `/api/v1/docs/unfurl/image?u=${encodeURIComponent(url)}&sig=${fakeSig(url)}`;
+  }
+
+  private preview(url: string): T.LinkPreview | null {
+    if (!fakeImageAllowed(url)) return null;
+    const u = new URL(url);
+    return {
+      url, canonical_url: url, provider: "web", provider_label: u.hostname, kind: "link", title: `${u.hostname}${u.pathname === "/" ? "" : u.pathname}`,
+      subtitle: null, summary: "A page on the web, previewed through the server.", image: this.sign(`${u.origin}/og.png`), favicon_url: this.sign(`${u.origin}/favicon.ico`),
+      image_width: 1200, image_height: 630, site_name: u.hostname, fetched_at: now(), restricted: false, page: null,
+    };
+  }
+
   private node(m: FakeMeta, kids = this.kids(m.id)): T.TreeNode {
     return { id: m.id, parent_id: m.parent_id, position: m.position, title: m.title, icon: m.icon, child_count: kids, restricted: m.restricted, detached: false, status: "current" };
   }
@@ -429,6 +462,8 @@ export class FakeDocsServer implements DocsTransport {
     r("GET", /^\/starred$/, () =>
       this.list([...this.stars].map((s) => this.pages.get(s)).filter((p): p is FakePage => !!p && !p.meta.deleted_at).map((p) => ({ kind: "page", page: this.summary(p.meta), space: null, starred_at: now() }))),
     );
+    r("POST", /^\/unfurl\/sign$/, (_m, b) => ({ urls: Object.fromEntries(((b.urls as string[]) ?? []).map((u) => [u, this.sign(u)])) }));
+    r("GET", /^\/unfurl$/, (_m, _b, q) => this.preview(q.get("url") ?? ""));
     r("GET", /^\/recent$/, () => this.list(this.visits.map((v) => ({ v, p: this.pages.get(v.id) })).filter((x) => x.p && !x.p.meta.deleted_at).map(({ v, p }) => ({ ...this.summary(p!.meta), visited_at: v.at }))));
     r("GET", new RegExp(`^/pages/${id}/comments$`), (m) => this.list(this.comments.filter((c) => c.page_id === m[1] && !c.parent_id).map((c) => ({ ...c, replies: this.comments.filter((x) => x.thread_id === c.id && x.id !== c.id) }))));
     r("POST", new RegExp(`^/pages/${id}/comments$`), (m, b) => {

@@ -7,7 +7,7 @@ import { acquireLiveDoc, nudgeLiveDocs, type LiveDoc } from "../../data/liveDoc"
 import { paths } from "../../data/client";
 import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
-import { loadEditor, loadStatic, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
+import { loadEditor, loadStatic, preloadEditor, saveData, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
 
 export interface BodyProps {
   page: Page;
@@ -91,6 +91,12 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
   report.current = onLive;
   useEffect(() => report.current?.(live, state), [live, state]);
   const initial = useMemo(() => page.content, [page.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenTimings(page.id, readOnly);
+  const ready = useRef<BodyProps["onReady"]>(undefined);
+  ready.current = (api) => {
+    if (!readOnly && !readOnlyNotice) mark(`docs:editable:${page.id}`);
+    onReady?.(api);
+  };
   if (editor && live) {
     const Editor = editor.DocEditor;
     return (
@@ -109,7 +115,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
         comments={comments}
         activeThread={activeThread ?? null}
         toolbarSlot={toolbarSlot}
-        onReady={onReady}
+        onReady={(api) => ready.current?.(api)}
         onOutline={onOutline}
         onSelection={onSelection}
         onCommentClick={onCommentClick}
@@ -123,6 +129,22 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
     return <Static doc={initial} width={page.width} services={services} pageId={page.id} />;
   }
   return <StaticFirstPaint doc={initial} width={page.width} />;
+}
+
+/** User Timing marks for page-open measurements (read in QA): content painted, then editable. */
+function mark(name: string) {
+  if (typeof performance !== "undefined" && !performance.getEntriesByName(name).length) performance.mark(name);
+}
+
+/** After the first paint: mark it, and for editors warm the Tiptap chunk at idle (never for viewers or Save-Data). */
+function useOpenTimings(pageId: string, readOnly: boolean) {
+  useEffect(() => {
+    mark(`docs:static:${pageId}`);
+    if (readOnly || saveData()) return;
+    const idle = (window as { requestIdleCallback?: (f: () => void, o?: object) => number }).requestIdleCallback;
+    const h = idle ? idle(preloadEditor, { timeout: 4000 }) : window.setTimeout(preloadEditor, 1500);
+    return () => (idle ? (window as unknown as { cancelIdleCallback(h: number): void }).cancelIdleCallback(h) : clearTimeout(h));
+  }, [pageId, readOnly]);
 }
 
 /** Before the editor's code is in: the page's text as plain blocks (no layout shift when the editor paints). */
