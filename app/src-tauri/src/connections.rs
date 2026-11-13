@@ -249,33 +249,46 @@ pub async fn omegastar_request(core: State<'_, Arc<Core>>, os: State<'_, Arc<Ome
 /// The server's upload limit, both ways, and time enough to move it.
 const BLOB_LIMITS: Limits = (Duration::from_secs(180), 64 * 1024 * 1024);
 
-/// `id` when it is a UUID (lowercased); nothing but `/api/v1/blobs/<uuid>/content` is reachable.
-fn blob_id(id: &str) -> Result<String, ConnectError> {
+/// `id` lowercased when it is a UUID.
+fn lower_uuid(id: &str) -> Option<String> {
     let dash = |i: usize| matches!(i, 8 | 13 | 18 | 23);
     let uuid = id.len() == 36 && id.char_indices().all(|(i, c)| if dash(i) { c == '-' } else { c.is_ascii_hexdigit() });
-    if uuid {
-        Ok(id.to_ascii_lowercase())
-    } else {
-        Err(ConnectError::new(0, "bad_request", format!("{id:?} isn't a file id"), "Blob ids are UUIDs."))
-    }
+    uuid.then(|| id.to_ascii_lowercase())
+}
+
+/// `id` when it is a UUID (lowercased); nothing but `/api/v1/blobs/<uuid>/content` is reachable.
+fn blob_id(id: &str) -> Result<String, ConnectError> {
+    lower_uuid(id).ok_or_else(|| ConnectError::new(0, "bad_request", format!("{id:?} isn't a file id"), "Blob ids are UUIDs."))
+}
+
+/// The window's headers renamed for the server (`from` → `to`); anything else stays behind.
+fn mapped_headers(h: &tauri::http::HeaderMap, map: &[(&str, &'static str)]) -> Vec<(&'static str, String)> {
+    map.iter()
+        .filter_map(|&(from, to)| h.get(from).and_then(|v| v.to_str().ok()).map(|v| (to, v.to_string())))
+        .collect()
 }
 
 /// The server's upload headers from the window's: the IPC body must be octet-stream, so the type comes as `x-content-type`.
 fn upload_headers(h: &tauri::http::HeaderMap) -> Vec<(&'static str, String)> {
-    [("x-content-type", "Content-Type"), ("x-filename", "x-filename"), ("x-blob-kind", "x-blob-kind")]
-        .into_iter()
-        .filter_map(|(from, to)| h.get(from).and_then(|v| v.to_str().ok()).map(|v| (to, v.to_string())))
-        .collect()
+    mapped_headers(h, &[("x-content-type", "Content-Type"), ("x-filename", "x-filename"), ("x-blob-kind", "x-blob-kind")])
 }
 
-/// `POST /api/v1/blobs` with the raw IPC body → the blob row (201 new, 200 already stored).
-#[tauri::command]
-pub async fn omegastar_blob_upload(
-    core: State<'_, Arc<Core>>,
-    os: State<'_, Arc<OmegaData>>,
-    conns: State<'_, Arc<Connections>>,
-    request: tauri::ipc::Request<'_>,
-) -> Result<Reply, ConnectError> {
+/// A Docs attachment's headers: its type, and its name as the window percent-encoded it.
+fn attachment_headers(h: &tauri::http::HeaderMap) -> Vec<(&'static str, String)> {
+    mapped_headers(h, &[("x-content-type", "Content-Type"), ("x-filename", "X-Filename")])
+}
+
+/// `/api/v1/docs/pages/<uuid>/attachments` for the window's `x-page-id`; nothing else is reachable.
+fn attachment_path(h: &tauri::http::HeaderMap) -> Result<String, ConnectError> {
+    let page = h.get("x-page-id").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let page = lower_uuid(page).ok_or_else(|| {
+        ConnectError::new(0, "bad_request", format!("{page:?} isn't a docs page id"), "Send the page's UUID as x-page-id.")
+    })?;
+    Ok(format!("/api/v1/docs/pages/{page}/attachments"))
+}
+
+/// The raw IPC body of an upload, at most 64 MiB.
+fn raw_upload<'r>(request: &'r tauri::ipc::Request<'_>) -> Result<&'r Vec<u8>, ConnectError> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err(ConnectError::new(0, "bad_request", "the file didn't arrive as bytes", "Send a Uint8Array."));
     };
@@ -287,8 +300,36 @@ pub async fn omegastar_blob_upload(
             "Pick a smaller file (64 MiB at most).",
         ));
     }
+    Ok(bytes)
+}
+
+/// `POST /api/v1/blobs` with the raw IPC body → the blob row (201 new, 200 already stored).
+#[tauri::command]
+pub async fn omegastar_blob_upload(
+    core: State<'_, Arc<Core>>,
+    os: State<'_, Arc<OmegaData>>,
+    conns: State<'_, Arc<Connections>>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Reply, ConnectError> {
+    let bytes = raw_upload(&request)?;
     let mut t = omegastar_target(&core, &os, &conns, "POST", "/api/v1/blobs")?;
     t.headers.extend(upload_headers(request.headers()));
+    reply(&t, exchange(&t, Payload::Raw(bytes.clone()), BLOB_LIMITS).await?)
+}
+
+/// `POST /api/v1/docs/pages/<x-page-id>/attachments` with the raw IPC body (`x-content-type`, `x-filename`
+/// headers) → the attachment row; same identity and limits as plugin files.
+#[tauri::command]
+pub async fn docs_attachment_upload(
+    core: State<'_, Arc<Core>>,
+    os: State<'_, Arc<OmegaData>>,
+    conns: State<'_, Arc<Connections>>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Reply, ConnectError> {
+    let bytes = raw_upload(&request)?;
+    let path = attachment_path(request.headers())?;
+    let mut t = omegastar_target(&core, &os, &conns, "POST", &path)?;
+    t.headers.extend(attachment_headers(request.headers()));
     reply(&t, exchange(&t, Payload::Raw(bytes.clone()), BLOB_LIMITS).await?)
 }
 
@@ -414,6 +455,26 @@ mod tests {
         assert_eq!(
             upload_headers(&h),
             vec![("Content-Type", "image/png".to_string()), ("x-filename", "plate.png".to_string())]
+        );
+    }
+
+    #[test]
+    fn docs_attachments_reach_only_page_ids_with_their_upload_headers() {
+        let mut h = tauri::http::HeaderMap::new();
+        assert_eq!(attachment_path(&h).unwrap_err().code, "bad_request", "no x-page-id");
+        h.insert("x-page-id", "0199AAAA-0000-7000-8000-000000000001".parse().unwrap());
+        assert_eq!(attachment_path(&h).unwrap(), "/api/v1/docs/pages/0199aaaa-0000-7000-8000-000000000001/attachments");
+        for bad in ["../spaces", "0199aaaa-0000-7000-8000-00000000000", "0199aaaa-0000-7000-8000-000000000001/x", ""] {
+            h.insert("x-page-id", bad.parse().unwrap());
+            assert_eq!(attachment_path(&h).unwrap_err().code, "bad_request", "{bad}");
+        }
+        h.insert("x-content-type", "image/png".parse().unwrap());
+        h.insert("x-filename", "plate%20%C3%A9.png".parse().unwrap());
+        h.insert("x-blob-kind", "plugin".parse().unwrap());
+        h.insert("authorization", "Bearer nope".parse().unwrap());
+        assert_eq!(
+            attachment_headers(&h),
+            vec![("Content-Type", "image/png".to_string()), ("X-Filename", "plate%20%C3%A9.png".to_string())]
         );
     }
 }
