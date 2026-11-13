@@ -45,7 +45,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "redo", label: "Redo", keys: ["Mod-Shift-z", "Mod-y"], group: "Editing" },
   { id: "shortcuts", label: "Keyboard shortcuts", keys: ["Mod-/"], group: "Navigation" },
   { id: "toolbar", label: "Move focus to the toolbar", keys: ["Alt-F10"], group: "Navigation" },
-  { id: "blockMenu", label: "Open the block menu", keys: ["Mod-Alt-m"], group: "Navigation" },
+  { id: "blockMenu", label: "Open the block menu", keys: ["Alt-Enter"], group: "Navigation" },
+  { id: "comment", label: "Comment on the selection", keys: ["Mod-Alt-m"], group: "Editing", confluence: "Mod-Alt-m" },
 ];
 
 export const shortcut = (id: string): Shortcut | undefined => SHORTCUTS.find((s) => s.id === id);

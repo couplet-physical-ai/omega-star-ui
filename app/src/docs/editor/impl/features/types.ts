@@ -10,6 +10,10 @@ export interface FeatureCtx {
   user: DocUser;
   /** Read-only callers still get read features (find, copy link to block, shortcuts). */
   readOnly: () => boolean;
+  /** True when the host takes comments (onCommentSelection): show "Comment", also when read-only. */
+  canComment?(): boolean;
+  /** Sends the current selection to the host's comment composer; false when there is no callback or selection. */
+  comment?(): boolean;
   /** Overlays register UI openers here (find bar, shortcut sheet) so the public API can open them. */
   ui: FeatureUi;
 }

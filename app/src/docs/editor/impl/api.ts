@@ -2,8 +2,7 @@
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import * as Y from "yjs";
-import { absolutePositionToRelativePosition, ySyncPluginKey } from "@tiptap/y-tiptap";
+import { commentSelection } from "./comments";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import type { DocEditorApi, InsertOptions, OutlineItem, SelectionInfo } from "../types";
@@ -73,14 +72,7 @@ function scrollToBlock(editor: Editor, id: string, opts: { flash?: boolean } = {
 }
 
 function commentAnchor(editor: Editor): { start: unknown; end: unknown; quote: string } | null {
-  const { from, to, empty } = editor.state.selection;
-  const sync = ySyncPluginKey.getState(editor.state);
-  if (empty || !sync?.binding) return null;
-  const { binding } = sync;
-  const frag = binding.type as Y.XmlFragment;
-  const start = absolutePositionToRelativePosition(from, frag, binding.mapping);
-  const end = absolutePositionToRelativePosition(to, frag, binding.mapping);
-  return { start: Y.relativePositionToJSON(start), end: Y.relativePositionToJSON(end), quote: editor.state.doc.textBetween(from, to, " ", " ").slice(0, 500) };
+  return commentSelection(editor.view)?.anchor ?? null;
 }
 
 function toInsertable(content: string | object, format: InsertOptions["format"]): string | object {

@@ -15,6 +15,7 @@ export type {
   FileRef,
   InlineAnchor,
   InlineThread,
+  CommentSelection,
   InsertOptions,
   LinkPreview,
   OutlineItem,
