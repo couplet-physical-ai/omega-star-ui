@@ -52,3 +52,9 @@
 
 /* Code-like nodes being edited show their source under the rendered output. */
 .os-mathblock.is-editing .os-mathblock-out, .os-diagram.is-editing .os-diagram-out { opacity: 0.85; }
+
+/* Inline comment anchors (decorations): a quiet text highlight; the open thread is stronger. No borders. */
+.os-doc .os-comment { background: color-mix(in srgb, var(--warn) 16%, transparent); border-radius: 2px; cursor: pointer; }
+.os-doc .os-comment .os-comment { background: color-mix(in srgb, var(--warn) 26%, transparent); }
+.os-doc .os-comment.is-active { background: color-mix(in srgb, var(--warn) 34%, transparent); }
+.os-doc .os-comment.is-resolved { background: color-mix(in srgb, var(--ink-3) 14%, transparent); }

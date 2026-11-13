@@ -9,6 +9,7 @@ import { widthClass } from "../dom";
 import type { DocEditorProps, OutlineItem } from "../types";
 import { FEATURES, type FeatureCtx } from "./features";
 import { SuggestOverlay } from "./suggest";
+import { CommentAnchors, setThreads } from "./comments";
 import "../styles/editor.css";
 import "../styles/ui.css";
 
@@ -79,6 +80,8 @@ export default function DocEditorImpl(props: ImplProps) {
   const lockedRef = useRef(readOnly);
   lockedRef.current = readOnly || !!schemaError;
   const ui = useRef({ openFind: () => {}, openShortcuts: () => {}, openLink: () => false });
+  const commentClick = useRef(props.onCommentClick);
+  commentClick.current = props.onCommentClick;
   const live = useRef({ services, pageId, user });
   live.current = { services, pageId, user };
   const ctx = useMemo<FeatureCtx>(
@@ -105,7 +108,7 @@ export default function DocEditorImpl(props: ImplProps) {
         awareness,
         user,
         placeholder,
-        extra: FEATURES.flatMap((f) => f.extensions?.(ctx) ?? []),
+        extra: [CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
         onInvalidContent: (e) => {
           setSchemaError(e);
           errorRef.current?.(e);
@@ -148,6 +151,10 @@ export default function DocEditorImpl(props: ImplProps) {
 
   useOutline(editor, props);
   useSelectionEvents(editor, props.onSelection);
+  const { comments, activeThread } = props;
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) setThreads(editor.view, editor.storage.osComments, comments ?? [], activeThread ?? null);
+  }, [editor, comments, activeThread]);
 
   const readyRef = useRef(props.onReady);
   readyRef.current = props.onReady;
