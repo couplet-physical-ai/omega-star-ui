@@ -210,6 +210,11 @@ function comments(ctx, ids) {
   const quote = "every write goes through an audited transaction";
   const thread = seed(s, page, { text: "Does this include the background jobs, or only request handlers?", kind: "inline", anchor: relAnchor(Y, s, page, 0, quote), author: GRACE });
   seed(s, page, { text: "Both: jobs open the same Tx and write the same audit row.", parent_id: thread.id, thread_id: thread.id, author: s.me });
+  const long = ids.get("Employee handbook (long)");
+  if (long) {
+    ctx.ensureDoc(long);
+    seed(s, long, { text: "Does this cover contractors too?", kind: "inline", anchor: relAnchor(Y, s, long, 0, "one long page"), author: KATHERINE });
+  }
   return thread;
 }
 
