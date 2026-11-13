@@ -32,14 +32,19 @@ import "./page.css";
 
 export default function DocsPage(props: PageProps) {
   const pg = props.tab.page.params?.pg ?? "";
-  if (!/^[0-9a-f-]{36}$/i.test(pg)) {
-    return (
-      <div className="page dx-view">
-        <DocsProblem kind="no-access" what="This page" />
-      </div>
-    );
-  }
+  if (!/^[0-9a-f-]{36}$/i.test(pg)) return <NoPage {...props} />;
   return <PageView key={pg} {...props} pageId={pg.toLowerCase()} />;
+}
+
+const NOT_AVAILABLE = "Page not available";
+
+function NoPage(props: PageProps) {
+  useDocsView(props, { title: NOT_AVAILABLE });
+  return (
+    <div className="page dx-view">
+      <DocsProblem kind="no-access" what="This page" />
+    </div>
+  );
 }
 
 function PageView(props: PageProps & { pageId: string }) {
@@ -59,7 +64,7 @@ function PageView(props: PageProps & { pageId: string }) {
         { label: page.title || "Untitled", icon: page.icon },
       ]
     : null;
-  useDocsView(props, { title: page ? page.title || "Untitled" : "", trail, space: page?.space_key ?? (ds !== "_" ? ds : null) });
+  useDocsView(props, { title: page ? page.title || "Untitled" : q.error ? NOT_AVAILABLE : "", trail, space: page?.space_key ?? (ds !== "_" ? ds : null) });
 
   if (!page && q.error) return <PageProblem error={q.error} pageId={pageId} retry={() => void q.refresh()} />;
   if (!page) {

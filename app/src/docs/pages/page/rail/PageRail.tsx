@@ -51,10 +51,12 @@ function OpenRail({ page, api, outline, rail, setRail, comments, commentCount, o
   const box = useRef<HTMLElement | null>(null);
   const drawer = useDrawer(box, () => restored && setRail.forPage?.(null));
   const scroller = useCallback(() => box.current?.closest<HTMLElement>(".dx-page") ?? null, []);
+  // Escape hands focus back to the button that opened the panel (Comments or the panel toggle).
+  const opener = useRef(document.activeElement);
   const close = useCallback(() => {
     const had = box.current?.contains(document.activeElement);
     setRail(null);
-    if (had) document.querySelector<HTMLElement>(`[aria-controls="${railId(page.id)}"]`)?.focus();
+    if (had) backTo(opener.current, railId(page.id))?.focus();
   }, [setRail, page.id]);
   useOutsideClose(drawer, box, close);
   useEffect(() => {
@@ -109,6 +111,12 @@ function useDrawer(box: RefObject<HTMLElement | null>, onNarrowAtOpen: () => voi
     return () => ro.disconnect();
   }, [box]);
   return narrow;
+}
+
+function backTo(opener: Element | null, id: string): HTMLElement | null {
+  const sel = `[aria-controls="${id}"]`;
+  if (opener instanceof HTMLElement && opener.isConnected && opener.matches(sel)) return opener;
+  return document.querySelector<HTMLElement>(sel);
 }
 
 /** A drawer closes on a press in the text beside it (not on the buttons that toggle it). */

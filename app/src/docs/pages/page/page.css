@@ -45,6 +45,9 @@
 .dx-here-dot { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
 .dx-here-more { margin-left: 4px; color: var(--ink-3); }
 .dx-asked { text-align: center; color: var(--ink-2); font-size: var(--fs-sm); }
+/* "Ask for access" under the no-access message: centred with it, not against the pane's left edge. */
+.dx-view > .dx-request { width: calc(100% - 2 * var(--s-4)); margin: calc(var(--s-4) - var(--s-8)) auto var(--s-8); }
+.dx-view > .dx-ask-done.dx-request { justify-content: center; }
 .dx-notice { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: var(--fs-sm); color: var(--ink-2); }
 .dx-notice svg { flex: none; color: var(--ink-3); }
 

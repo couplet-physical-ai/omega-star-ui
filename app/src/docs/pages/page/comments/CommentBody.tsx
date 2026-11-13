@@ -41,7 +41,7 @@ function PageLink({ id }: { id: string }) {
     ctx.openPage(id);
   };
   return (
-    <a className="cm-pagelink" href={docsHref(docsRef.page(q.data?.space_key ?? "_", id))} onClick={open}>
+    <a className="cm-pagelink" href={docsHref(docsRef.page(q.data?.space_key ?? "_", id))} data-own-click={ctx?.openPage ? "" : undefined} onClick={open}>
       <PageGlyph icon={q.data?.icon} size={13} />
       {title}
     </a>

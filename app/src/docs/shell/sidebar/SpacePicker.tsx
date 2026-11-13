@@ -65,6 +65,7 @@ function Option({ id, item, active, current, busy, onHover, onChoose }: { id: st
       aria-selected={current}
       tabIndex={-1}
       href={docsHref(docsRef.space(s.key))}
+      data-own-click
       className={cls}
       onMouseMove={onHover}
       onPointerEnter={() => prefetchTree(s.key)}

@@ -60,6 +60,7 @@ const NoteItem = memo(function NoteItem({ n, onPick }: { n: DocNotification; onP
       className={cls}
       {...a11y}
       href={docsHref(ref)}
+      data-own-click
       onClick={(e) => {
         if (!isPlainClick(e)) return void (!n.read_at && markRead([n.id]));
         e.preventDefault();

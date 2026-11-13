@@ -44,6 +44,13 @@ export interface FakePage {
 }
 
 const notFound = () => new ConnectError({ status: 404, code: "not_found", message: "Not found", hint: "" });
+
+/** A view/comment peer still gets the page (its step 1 is answered); what it sends is dropped. */
+function readOnlySync(d: decoding.Decoder, reply: encoding.Encoder, doc: Y.Doc): number {
+  const kind = decoding.readVarUint(d);
+  if (kind === sync.messageYjsSyncStep1) sync.readSyncStep1(d, reply, doc);
+  return kind;
+}
 const denied = () => new ConnectError({ status: 403, code: "forbidden", message: "You can't do that here", hint: "Ask a space admin." });
 
 export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
@@ -186,7 +193,7 @@ export class FakeDocsServer implements DocsTransport {
           const reply = encoding.createEncoder();
           encoding.writeVarUint(reply, 0);
           const before = Y.encodeStateVector(page.doc);
-          const kind = sync.readSyncMessage(d, reply, readOnly ? new Y.Doc() : page.doc, h);
+          const kind = readOnly ? readOnlySync(d, reply, page.doc) : sync.readSyncMessage(d, reply, page.doc, h);
           if (encoding.length(reply) > 1) queueMicrotask(() => open && h.message(encoding.toUint8Array(reply)));
           if (kind !== sync.messageYjsSyncStep1 && !readOnly) this.broadcast(room, h, page.doc, before);
         } else if (type === 1) {

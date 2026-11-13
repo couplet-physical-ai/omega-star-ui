@@ -3,7 +3,7 @@ import type { Session } from "../../omega/types";
 import { copyViewLink, focusedTab, isCopyLinkKey, leftBehind, setShareServer, setShareSession, spaceOf } from "./copy";
 import { addressOf } from "./addressBar";
 import { desktopReport } from "./presence";
-import { clickedLink, ourLinkIn, withOurLinks } from "./intercept";
+import { clickedLink, interceptLinkClicks, ourLinkIn, withOurLinks } from "./intercept";
 
 const ID = "0190a000-0000-7000-8000-00000000000a";
 const key = (k: Partial<KeyboardEvent>) => ({ key: "c", code: "KeyC", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, isComposing: false, ...k });
@@ -163,6 +163,28 @@ describe("our links met inside Omega Star", () => {
     expect(clickedLink(url, { ...click, defaultPrevented: true }, { desktop: true })).toBeNull();
     expect(clickedLink(`omegastar://open/ncr/${ID}`, click, { desktop: false })).toBeNull();
     expect(clickedLink(url, { ...click, metaKey: true, target: "_blank" }, { desktop: true })).toEqual(ncr);
+  });
+
+  it("a plain click on an anchor that opens itself (data-own-click) is left to it", () => {
+    const open = vi.fn();
+    const stop = interceptLinkClicks(open, { desktop: true });
+    const link = (own: boolean) => {
+      const a = Object.assign(document.createElement("a"), { href: `https://omegastar.exowatt.com/e/ncr/${ID}` });
+      if (own) a.setAttribute("data-own-click", "");
+      a.append(document.createElement("span"));
+      document.body.append(a);
+      return a;
+    };
+    const fire = (el: Element, init: MouseEventInit = {}) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init }));
+    const own = link(true);
+    expect(fire(own.firstElementChild!)).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    expect(fire(link(false))).toBe(false);
+    expect(open).toHaveBeenCalledWith(ncr);
+    fire(own, { metaKey: true });
+    expect(open).toHaveBeenCalledTimes(2);
+    stop();
+    document.body.replaceChildren();
   });
 
   it("⌘T on one of our addresses opens its tab, not a site", async () => {

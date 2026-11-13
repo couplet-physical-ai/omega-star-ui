@@ -68,6 +68,7 @@ function RowLink(p: TreeRowProps) {
       role="treeitem"
       className={cx("pt-row", p.on && "on", p.dropInto && "drop-in", p.canEdit && "editable")}
       href={docsHref(docsRef.page(p.space, node.id))}
+      data-own-click
       data-id={node.id}
       aria-level={p.depth + 1}
       aria-setsize={p.size}

@@ -38,6 +38,7 @@ export function RowLink({ to, on, via, warm, onOpen, className, title, children 
     <a
       className={cx("tab docs-row", on && "on", via && !on && "via", className)}
       href={docsHref(to)}
+      data-own-click
       title={title}
       aria-current={on || via ? "page" : undefined}
       onPointerEnter={warm ? () => warmSoon(warm) : undefined}

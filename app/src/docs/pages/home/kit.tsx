@@ -28,7 +28,7 @@ export function DocsLink({ to, open, className, children, onOpen, ...rest }: {
     onOpen?.();
     open(to);
   };
-  return <a href={docsHref(to)} className={className} onClick={click} {...rest}>{children}</a>;
+  return <a href={docsHref(to)} data-own-click className={className} onClick={click} {...rest}>{children}</a>;
 }
 
 export interface RowPage {

@@ -262,6 +262,20 @@ describe("live provider", () => {
     ro.destroy();
   });
 
+  it("a view-only peer still receives the page", async () => {
+    write(s.docOf(pageId)!, "policy text");
+    s.pages.get(pageId)!.meta.my_level = "view";
+    const ro = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, readOnly: true });
+    ro.connect();
+    await flush();
+    await flush();
+    expect(text(ro.doc)).toContain("policy text");
+    write(ro.doc, "sneaky");
+    await flush();
+    expect(text(s.docOf(pageId)!)).not.toContain("sneaky");
+    ro.destroy();
+  });
+
   it("stays shut on 4403/4404 and backs off on drops", async () => {
     const waits: number[] = [];
     const p = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, wait: (ms) => (waits.push(ms), 0 as unknown as ReturnType<typeof setTimeout>), clear: () => {}, random: () => 0 });

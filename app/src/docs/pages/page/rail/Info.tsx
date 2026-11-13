@@ -62,7 +62,7 @@ const LinkRow = memo(function LinkRow({ p, here, open }: { p: PageSummary; here:
   };
   return (
     <li>
-      <a className="dx-link-row" href={docsHref(ref)} onClick={click}>
+      <a className="dx-link-row" href={docsHref(ref)} data-own-click={open ? "" : undefined} onClick={click}>
         <PageGlyph icon={p.icon} size={14} />
         <span className="dx-link-title">{p.title || "Untitled"}</span>
         {p.space_key !== here && <span className="dx-link-space">{p.space_name || p.space_key}</span>}
