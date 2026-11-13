@@ -31,7 +31,8 @@ import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { addLinkOrigin, drainLinks, openDeepLink, openWhenReady, type LinkShell } from "./deepLink";
 import { showLinkToast } from "./share/toast";
-import { refreshLayout } from "../platform/layout/store";
+import { currentMe, refreshLayout } from "../platform/layout/store";
+import { setDocsOwner } from "./docsHost";
 import { currentLayout } from "../platform/layout/hooks";
 import { copyViewLink, interceptLinkClicks, setShareServer, setShareSession, startPresence, useAddressSync, withOurLinks } from "./share";
 import { agentApi } from "./agent/api";
@@ -66,6 +67,8 @@ function LearnRecordCodes() {
 }
 
 type Dialog = { kind: "settings"; section?: string } | null;
+
+setDocsOwner(() => currentMe()?.person.id ?? null);
 
 /** ⌘[ / ⌘] (Ctrl off the Mac), or Alt+←/→ off the Mac: Back and Forward in Docs. */
 const docsStepKey = (e: KeyboardEvent, mod: boolean) =>

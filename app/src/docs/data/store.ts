@@ -6,7 +6,7 @@ import { docsApi, type DocsApi } from "./client";
 import { DocsEvents } from "./events";
 import { liveTransport, type DocsTransport } from "./transport";
 import { setKvOwner } from "./kv";
-import { currentMe } from "../../platform/layout/store";
+import { docsOwner } from "../../shell/docsHost";
 
 let transport: DocsTransport | null = null;
 let api: DocsApi | null = null;
@@ -30,7 +30,7 @@ export function setDocsTransport(t: DocsTransport | null) {
 
 /** Disk copies are per person: the signed-in person's id (from the platform's /me), or nobody yet. */
 export function syncOwner(): string | null {
-  const id = currentMe()?.person.id ?? null;
+  const id = docsOwner();
   if (id) setKvOwner(id);
   return id;
 }

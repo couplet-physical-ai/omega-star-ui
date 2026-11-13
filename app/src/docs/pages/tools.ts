@@ -5,6 +5,8 @@
 import { TAB_ARG, type PageTool, type ToolContext } from "../../pages/toolTypes";
 import { docsRef } from "../shell/nav";
 import { docsWebLink, docsWebLinkFor } from "../shell/links";
+// Static on purpose: an import() of a first-load module would split it into its own chunk.
+import { writeClipboard } from "../../shell/share/copy";
 
 const DOCS_KINDS = ["docs.home", "docs.space", "docs.page", "docs.search", "docs.trash", "docs.templates"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,7 +72,6 @@ const link: PageTool = {
     if (anchor && !ANCHOR.test(anchor)) throw new Error("anchor is h-<blockId> (a heading) or b-<blockId> (any block).");
     const url = docsWebLink(ds || "_", pg, anchor || null);
     if (args.copy === true) {
-      const { writeClipboard } = await import("../../shell/share/copy");
       await writeClipboard(url);
     }
     return { link: url, short: `${url.split("/app/")[0]}/d/${pg}` };
