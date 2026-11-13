@@ -1,21 +1,8 @@
-// STUB (worker D replaces this file): page and inline comments.
-import type { ReactNode } from "react";
-import type { Page } from "../../../data/types";
-import type { DocEditorApi, InlineThread, SelectionInfo } from "../../../shell/editorApi";
+// Page and inline comments (API.md §8): the rail panel, the editor's inline threads and the rail toggle's count,
+// starting an inline comment (button, ⌥⌘M), and the fake server's comment routes for tests.
 
-export interface CommentsPanelProps {
-  page: Page;
-  api: DocEditorApi | null;
-  selection: SelectionInfo | null;
-  activeThread: string | null;
-  onActiveThread(id: string | null): void;
-}
-
-export function CommentsPanel(_props: CommentsPanelProps): ReactNode {
-  return null;
-}
-
-/** Inline threads to decorate in the editor. */
-export function useInlineThreads(_pageId: string): InlineThread[] {
-  return [];
-}
+export { CommentsPanel, type CommentsPanelProps } from "./CommentsPanel";
+export { useInlineThreads, useCommentCount, useComments, commentsKey } from "./model";
+export { InlineCommentButton, useInlineCommentShortcut, INLINE_COMMENT_KEYS, type InlineCommentButtonProps, type InlineShortcutOptions } from "./InlineComment";
+export { startInlineComment, cancelInlineDraft, isInlineCommentShortcut } from "./store";
+export { textToBody, type MentionPick } from "./body";
