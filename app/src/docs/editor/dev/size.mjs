@@ -13,14 +13,15 @@ const ENTRIES = {
 };
 
 const REACT = /^(react|react-dom)(\/|$)/;
-/** Runtimes the Omega Star app already ships to every page: Yjs (docs-app owns the doc and provider; one copy in the
- * bundle) and lucide-react's icon runtime (114 app files use it). Icon path data stays counted. */
+/** Information only, never a gate: lucide's icon runtime is on the host (the app uses it everywhere); Yjs is shared
+ * with docs-app's provider chunk, so the app build counts it once (it still arrives with Docs, for readers too). */
 const HOST = /^(yjs|lib0|y-protocols)(\/|$)|[\\/]?createLucideIcon\.mjs$/;
 
-/** "all-in" counts everything but React; "on the host" also leaves out HOST (what the app has already loaded). */
+/** "all-in" (the gate: contract budgets) counts everything but React; "on the host" also leaves out HOST, printed
+ * for information against the headroom targets and never failing the run. */
 async function measure(name, e, onHost) {
   const { file, forbid } = e;
-  const budget = onHost ? e.target : e.budget;
+  const budget = e.budget;
   const out = await build({
     configFile: false,
     logLevel: "silent",
@@ -49,9 +50,10 @@ async function measure(name, e, onHost) {
     if (o.type === "chunk" && isEntry) for (const m of [...Object.keys(o.modules), ...o.imports]) if (forbid.test(m)) bad.push(m.replace(/.*node_modules[\\/]/, ""));
     if (isEntry) tally(why, o, gz);
   }
-  const ok = eager <= budget && !bad.length;
+  const ok = (onHost || eager <= budget) && !bad.length;
   const what = onHost ? "on the host" : "all-in     ";
-  console.log(`${ok ? "ok  " : "FAIL"} ${name.padEnd(6)} ${what}: eager ${(eager / 1024).toFixed(2)} KB gz (${onHost ? "target" : "budget"} ${budget / 1024} KB), lazy ${(lazy / 1024).toFixed(1)} KB gz`);
+  const tag = onHost ? "info" : ok ? "ok  " : "FAIL";
+  console.log(`${tag} ${name.padEnd(6)} ${what}: eager ${(eager / 1024).toFixed(2)} KB gz (${onHost ? "information only" : `budget ${budget / 1024} KB, headroom target ${e.target / 1024} KB`}), lazy ${(lazy / 1024).toFixed(1)} KB gz`);
   for (const b of [...new Set(bad)].slice(0, 20)) console.log(`     forbidden in eager graph: ${b}`);
   if (WHY) for (const [k, v] of [...why].sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.WHY_N ?? 30))) console.log(`     ${(v / 1024).toFixed(1).padStart(6)} KB  ${k}`);
   return ok;

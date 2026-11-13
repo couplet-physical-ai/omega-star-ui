@@ -21,9 +21,10 @@ history views. Toolbar: pass `toolbarSlot` (an element in the page chrome) or le
 at the top of `.os-doc-host`; with the reserved row, the scroll container must not have `padding-top` (sticky
 offsets from the padding edge, leaving a gap above the toolbar).
 
-Sizes: `node src/docs/editor/dev/size.mjs [--why]` measures each entry's eager graph twice: "all-in" (everything but
-React; budgets 25/60/300 KB gz) and "on the host" (also without what the app already ships: Yjs, which docs-app owns,
-and lucide's icon runtime; targets 22/50/250). Both must pass. Not eager on purpose: DocDiff, the embed parser,
+Sizes: `node src/docs/editor/dev/size.mjs [--why]` gates each entry's eager graph "all-in" (everything but React)
+against the contract budgets 25/60/300 KB gz; headroom targets on that same method are 22/50/250. It also prints,
+for information only, the size without lucide's icon runtime and Yjs (shared with docs-app's provider chunk). Every
+feature commit states its all-in cost. Not eager on purpose: DocDiff, the embed parser,
 include bodies, menus and pickers, the paste kit, KaTeX, mermaid, highlight grammars, emoji data, print rules
 (a `media="print"` stylesheet).
 
