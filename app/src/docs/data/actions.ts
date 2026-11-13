@@ -44,6 +44,8 @@ export function landing(space: string, parent: string | null, after: string | nu
 }
 
 export interface CreatePageArgs {
+  /** A client UUIDv7 (the caller can find its new row); one is made when absent. */
+  id?: string;
   space: string;
   parent: string | null;
   after?: string | null;
@@ -54,7 +56,7 @@ export interface CreatePageArgs {
 
 /** A new page (empty, or from a template), in the tree at once. Resolves the server's page. */
 export function createPage(a: CreatePageArgs): Promise<T.Page> {
-  const id = uuidv7();
+  const id = a.id ?? uuidv7();
   const node: T.TreeNode = { id, parent_id: a.parent, position: landing(a.space, a.parent, a.after), title: a.title ?? "", icon: a.icon ?? null, child_count: 0, restricted: false };
   const near = neighbours(a.space, a.parent, a.after);
   const run = () =>
@@ -119,13 +121,22 @@ export function movePage(m: MoveArgs): Promise<T.PageSummary> {
   return mutate(cache, {
     touches: [treeKey(m.from), treeKey(to), paths.page(m.id)],
     apply: () => {
-      if (to === m.from) editTree(m.from, (ns) => ns.map((n) => (n.id === m.id ? { ...n, parent_id: m.parent, position } : n)));
-      else editTree(m.from, (ns) => withoutSubtree(ns, m.id));
+      // Parents' child counts move with it, so an emptied parent loses its chevron at once.
+      const was = cache.peek<T.SpaceTree>(treeKey(m.from))?.nodes.find((n) => n.id === m.id)?.parent_id ?? null;
+      if (to === m.from) editTree(m.from, (ns) => bump(bump(ns.map((n) => (n.id === m.id ? { ...n, parent_id: m.parent, position } : n)), was, -1), m.parent, 1));
+      else {
+        editTree(m.from, (ns) => bump(withoutSubtree(ns, m.id), was, -1));
+        editTree(to, (ns) => bump(ns, m.parent, 1));
+      }
       editPage(m.id, { parent_id: m.parent, position });
     },
     run: () => docs().movePage(m.id, { ...(to !== m.from ? { space_key: to } : {}), parent_id: m.parent, ...near }),
     invalidate: [treeKey(m.from), treeKey(to), paths.ancestors(m.id), paths.page(m.id)],
   });
+}
+
+function bump(nodes: T.TreeNode[], parent: string | null, by: number): T.TreeNode[] {
+  return parent ? nodes.map((n) => (n.id === parent ? { ...n, child_count: Math.max(0, n.child_count + by) } : n)) : nodes;
 }
 
 function withoutSubtree(nodes: T.TreeNode[], id: string): T.TreeNode[] {
@@ -142,7 +153,7 @@ export function trashPage(space: string, id: string): Promise<{ id: string; dele
   return mutate(cache, {
     touches: [treeKey(space), paths.page(id)],
     apply: () => {
-      editTree(space, (ns) => withoutSubtree(ns, id));
+      editTree(space, (ns) => bump(withoutSubtree(ns, id), ns.find((n) => n.id === id)?.parent_id ?? null, -1));
       editPage(id, { deleted_at: new Date().toISOString() });
     },
     run: () => docs().trashPage(id),

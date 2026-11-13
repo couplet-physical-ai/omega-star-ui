@@ -276,8 +276,16 @@ export class FakeDocsServer implements DocsTransport {
     };
   }
 
-  private node(m: FakeMeta): T.TreeNode {
-    return { id: m.id, parent_id: m.parent_id, position: m.position, title: m.title, icon: m.icon, child_count: this.kids(m.id), restricted: m.restricted, detached: false, status: "current" };
+  private node(m: FakeMeta, kids = this.kids(m.id)): T.TreeNode {
+    return { id: m.id, parent_id: m.parent_id, position: m.position, title: m.title, icon: m.icon, child_count: kids, restricted: m.restricted, detached: false, status: "current" };
+  }
+
+  /** A space's live pages as tree nodes, counting children in one pass (10,000-page trees stay linear). */
+  private nodes(key: string): T.TreeNode[] {
+    const metas = [...this.pages.values()].map((p) => p.meta).filter((m) => m.space_key === key && !m.deleted_at);
+    const kids = new Map<string, number>();
+    for (const m of metas) if (m.parent_id) kids.set(m.parent_id, (kids.get(m.parent_id) ?? 0) + 1);
+    return metas.map((m) => this.node(m, kids.get(m.id) ?? 0));
   }
 
   private canEdit(m: FakeMeta) {
@@ -335,7 +343,7 @@ export class FakeDocsServer implements DocsTransport {
     r("DELETE", new RegExp(`^/spaces/${key}/star$`), (m) => ({ starred: (this.space(m[1]).starred = false) }));
     r("GET", new RegExp(`^/spaces/${key}/tree$`), (m) => {
       const s = this.space(m[1]);
-      return { space: { ...this.spaceRef(m[1]), home_page_id: s.home_page_id, my_level: s.my_level }, tree_rev: 1, nodes: [...this.pages.values()].filter((p) => p.meta.space_key === m[1] && !p.meta.deleted_at).map((p) => this.node(p.meta)) };
+      return { space: { ...this.spaceRef(m[1]), home_page_id: s.home_page_id, my_level: s.my_level }, tree_rev: 1, nodes: this.nodes(m[1]) };
     });
     r("GET", new RegExp(`^/spaces/${key}/access$`), (m) => ({ grants: [{ principal: "everyone", kind: "everyone", label: "Everyone at Exowatt", level: "view" }], my_level: this.space(m[1]).my_level, can_manage: this.space(m[1]).my_level === "admin" }));
     r("POST", /^\/pages$/, (_m, b) => {
@@ -365,7 +373,10 @@ export class FakeDocsServer implements DocsTransport {
       if (typeof b.icon === "string") p.meta.icon = b.icon || null;
       if (b.verified !== undefined) p.meta.verified = b.verified ? { at: now(), by: this.me } : null;
       p.meta.edited_at = now();
-      this.emit("page", { page_id: p.meta.id, space_id: this.space(p.meta.space_key).id, op: "meta" });
+      const s = this.space(p.meta.space_key);
+      this.emit("page", { page_id: p.meta.id, space_id: s.id, op: "meta" });
+      // The real server also tells tree readers about title and icon changes.
+      if (typeof b.title === "string" || typeof b.icon === "string") this.emit("tree", { space_id: s.id, space_key: s.key, page_id: p.meta.id, op: typeof b.title === "string" ? "renamed" : "icon", tree_rev: 2 });
       return { ...this.page(m[1]), format: "none", content: null };
     });
     r("POST", new RegExp(`^/pages/${id}/move$`), (m, b) => {

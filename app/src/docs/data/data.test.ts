@@ -152,6 +152,22 @@ describe("optimistic writes against the server", () => {
     expect(s.pages.get(b.id)!.meta.deleted_at).toBeTruthy();
   });
 
+  it("a move carries the parents' child counts, and a client id is kept", async () => {
+    const a = await createPage({ id: "0190a000-0000-7000-8000-0000000000aa", space: "ENG", parent: null, title: "A" });
+    expect(a.id).toBe("0190a000-0000-7000-8000-0000000000aa");
+    const b = await createPage({ space: "ENG", parent: null, title: "B" });
+    const c = await createPage({ space: "ENG", parent: a.id, title: "C" });
+    await cache.fetch(paths.tree("ENG"), () => docs().tree("ENG"));
+    const count = (id: string) => tree().nodes.find((n) => n.id === id)?.child_count;
+    expect([count(a.id), count(b.id)]).toEqual([1, 0]);
+    s.latency = 5;
+    const moving = movePage({ id: c.id, from: "ENG", parent: b.id, after: null });
+    expect([count(a.id), count(b.id)]).toEqual([0, 1]);
+    await moving;
+    void trashPage("ENG", c.id);
+    expect(count(b.id)).toBe(0);
+  });
+
   it("starring updates the starred list at once", async () => {
     const a = await createPage({ space: "ENG", parent: null, title: "A" });
     await cache.fetch(paths.starred(), () => docs().starred());
