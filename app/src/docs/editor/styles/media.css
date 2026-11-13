@@ -7,6 +7,9 @@
 .os-image-frame { position: relative; max-width: 100%; line-height: 0; border-radius: var(--r-sm); }
 .os-image-frame img { display: block; width: 100%; max-width: 100%; height: auto; border-radius: var(--r-sm); }
 .os-image-missing { display: flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 4.5em; max-height: 240px; width: 100%; border-radius: var(--r-sm); background: var(--panel-2); color: var(--ink-3); font-size: 0.85em; line-height: 1.4; }
+.os-image-missing.is-pending { flex-direction: column; gap: var(--s-1); max-height: none; min-height: 6em; }
+.os-image-missing.is-pending a { color: var(--ink-2); font-size: var(--fs-sm); }
+.os-image-host { color: var(--ink-2); }
 .os-image figcaption { margin-top: 0.45em; max-width: 100%; font-size: 0.85em; color: var(--ink-2); text-align: center; line-height: 1.45; overflow-wrap: anywhere; }
 .os-image:is([data-align="left"], [data-align="wrapLeft"]) figcaption { text-align: left; }
 .os-image:is([data-align="right"], [data-align="wrapRight"]) figcaption { text-align: right; }
