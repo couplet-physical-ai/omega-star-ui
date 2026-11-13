@@ -29,6 +29,7 @@ export function slashExtensions(ctx: Pick<FeatureCtx, "readOnly">, recent: Recen
     suggestExtension({
       name: "slash",
       label: SLASH_LABEL,
+      className: "os-slash-pop",
       char: "/",
       allowSpaces: true,
       items: async (query, editor) => (await loadSlashMenu()).slashEntries(query, editor, recent),
