@@ -4,6 +4,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentT
 import { Download, ExternalLink, FileIcon, Globe, ImageOff, Play } from "lucide-react";
 import { useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
+import { useFiles, useFileUrl } from "./files";
 import { rememberHeight, reservedHeight } from "./reserve";
 import { EMBED_PLAY, embedProvider, type EmbedProviderInfo } from "../embedInfo";
 import type { EmbedTarget } from "../embeds";
@@ -78,11 +79,26 @@ export function formatBytes(n: number | null | undefined): string {
 
 const httpsOnly = (s: string | null | undefined) => (s && /^https:\/\//i.test(s) ? s : null);
 
+const ratioOf = (a: ImageAttrs) => (a.naturalWidth && a.naturalHeight ? { aspectRatio: `${a.naturalWidth} / ${a.naturalHeight}` } : undefined);
+
+/** An external image the host has not proxied (yet): a still box of the stored size, the host name and the
+ * original. It is replaced in place when `subscribeFiles` brings the URL; otherwise it is the final state. */
+function ImagePending({ src, alt, ratio, open }: { src: string; alt: string | null; ratio?: { aspectRatio: string }; open(e: React.MouseEvent): void }) {
+  return (
+    <div className="os-image-missing is-pending" role="img" aria-label={alt || `Image from ${hostOf(src)}`} style={ratio}>
+      <span className="os-image-host">{hostOf(src)}</span>
+      <a href={src} onClick={open} rel="noopener noreferrer nofollow" target="_blank" draggable={false}>Open original</a>
+    </div>
+  );
+}
+
 export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
   const { Wrapper, services, editable, live } = useKit();
   const frame = useRef<HTMLDivElement>(null);
-  const raw = services.fileUrl?.({ attachmentId: attrs.attachmentId, blobId: attrs.blobId, src: httpsOnly(attrs.src) }) ?? null;
+  const src = httpsOnly(attrs.src);
+  const raw = useFileUrl(services, { attachmentId: attrs.attachmentId, blobId: attrs.blobId, src });
   const url = raw && raw === attrs.src ? null : raw;
+  const pending = !url && !!src && !attrs.attachmentId && !attrs.blobId;
   const [broken, setBroken] = useState(false);
   const [dragW, setDragW] = useState<number | null>(null);
   const [hover, setHover] = useState(false);
@@ -113,8 +129,10 @@ export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
             draggable={false}
             onError={() => setBroken(true)}
           />
+        ) : pending && !broken ? (
+          <ImagePending src={src!} alt={attrs.alt} ratio={ratioOf(attrs)} open={(e) => (e.preventDefault(), services.openLink?.(src!))} />
         ) : (
-          <div className="os-image-missing" role="img" aria-label={attrs.alt || "Image unavailable"} style={attrs.naturalWidth && attrs.naturalHeight ? { aspectRatio: `${attrs.naturalWidth} / ${attrs.naturalHeight}` } : undefined}>
+          <div className="os-image-missing" role="img" aria-label={attrs.alt || "Image unavailable"} style={ratioOf(attrs)}>
             <ImageOff size={16} aria-hidden="true" />
             <span>Image unavailable</span>
           </div>
@@ -138,7 +156,7 @@ export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
 
 export function FileView({ attrs, selected, getPos }: P<"file">) {
   const { Wrapper, services, live, editable } = useKit();
-  const url = services.fileUrl?.({ attachmentId: attrs.attachmentId, blobId: attrs.blobId }, { download: true }) ?? null;
+  const url = useFileUrl(services, { attachmentId: attrs.attachmentId, blobId: attrs.blobId }, { download: true });
   const meta = [attrs.mime?.split("/").pop()?.toUpperCase(), formatBytes(attrs.size)].filter(Boolean).join(" · ");
   const view = (e: React.MouseEvent) => {
     if (live && !(e.target as Element).closest("a")) requestView(e.currentTarget, getPos?.());
@@ -316,7 +334,8 @@ export function LinkCardView({ attrs, selected }: P<"linkCard">) {
   const domain = url ? hostOf(url) : "";
   const site = p?.site && p.site.toLowerCase() !== domain.toLowerCase() ? p.site : null;
   const own = (x: string | null | undefined) => ownSrc(services.fileUrl && ((r) => services.fileUrl!(r)), x);
-  const image = failed ? null : own(p?.image);
+  const [ownImage, ownFavicon] = useFiles(services, () => `${own(p?.image) ?? ""}\n${own(p?.favicon) ?? ""}`).split("\n");
+  const image = failed ? null : ownImage || null;
   const size = p?.imageWidth && p.imageHeight ? { width: p.imageWidth, height: p.imageHeight } : natural;
   const variant = loading ? "loading" : cardVariant(!!image, size);
   const reserveKey = url ? `card:${url}` : "";
@@ -336,7 +355,7 @@ export function LinkCardView({ attrs, selected }: P<"linkCard">) {
         {variant === "thumb" || variant === "loading" ? <span className="os-linkcard-thumb">{picture}</span> : null}
         <span className="os-linkcard-text">
           <span className="os-linkcard-site">
-            <Favicon src={own(p?.favicon)} />
+            <Favicon src={ownFavicon || null} />
             <span className="os-linkcard-domain">{site ? <><b>{site}</b> · {domain}</> : <b>{domain}</b>}</span>
           </span>
           <span className="os-linkcard-title">{p?.title || url || "Link"}</span>

@@ -5,7 +5,7 @@ import { MARK_DOM, NODE_DOM } from "../dom";
 import { VIEWS } from "../views/registry";
 import { colStyle, tableFrame, tableWrapperAttrs } from "../tableDom";
 import { taskItemLabel } from "../a11y";
-import { urlAllowed } from "../../schema/url";
+import { linkAllowed } from "../../schema/url";
 
 export interface JNode {
   type: string;
@@ -21,7 +21,6 @@ export interface JMark {
   attrs?: Record<string, unknown>;
 }
 
-const LINK_SCHEMES = ["http", "https", "mailto", "tel", "omegastar"];
 const TEXTBLOCKS = new Set(["paragraph", "heading", "decisionItem", "codeBlock", "mathBlock", "diagram"]);
 const VOID = new Set(["br", "hr", "img", "input", "col"]);
 
@@ -72,16 +71,11 @@ function sameMark(a: JMark, b: JMark): boolean {
   return a.type === b.type && JSON.stringify(a.attrs ?? {}) === JSON.stringify(b.attrs ?? {});
 }
 
-function markAttrs(m: JMark): Record<string, unknown> {
-  const a = { ...(m.attrs ?? {}) };
-  if (m.type === "link" && !(typeof a.href === "string" && urlAllowed(a.href, LINK_SCHEMES))) a.href = null;
-  return a;
-}
-
+/** A link whose href fails the scheme rule renders no anchor at all: its text only (the server does the same). */
 function markElement(m: JMark, kids: ReactNode[], key: number, extra?: RenderOpts["marks"]): ReactNode {
   const spec = MARK_DOM[m.type] ?? extra?.[m.type];
-  if (!spec) return createElement(Fragment, { key }, ...kids);
-  return specToReact(spec(markAttrs(m)), createElement(Fragment, null, ...kids), key);
+  if (!spec || (m.type === "link" && !linkAllowed(m.attrs?.href))) return createElement(Fragment, { key }, ...kids);
+  return specToReact(spec({ ...(m.attrs ?? {}) }), createElement(Fragment, null, ...kids), key);
 }
 
 /** ProseMirror's browser checks (prosemirror-view), so static paint adds the same textblock hack nodes. */

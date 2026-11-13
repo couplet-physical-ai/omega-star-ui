@@ -4,7 +4,7 @@ import { Mark, combineTransactionSteps, findChildrenInRange, getChangedRanges, g
 import type { MarkType } from "@tiptap/pm/model";
 import { isHistoryTransaction } from "@tiptap/pm/history";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
-import { ReplaceStep, type Transform } from "@tiptap/pm/transform";
+import { AddMarkStep, ReplaceStep, type Transform } from "@tiptap/pm/transform";
 import { linkifySegments } from "./paste/linkify";
 
 const WS = /[\0- \u00a0\u1680\u180e\u2000-\u2029\u205f\u3000]/;
@@ -123,6 +123,36 @@ function linkOnPaste(type: MarkType, allowed: (href: string) => boolean): Plugin
   });
 }
 
+/** Ranges a transaction batch touched: replaced content plus added marks (mark steps have no position map). */
+function touched(transform: Transform): { from: number; to: number }[] {
+  const out = getChangedRanges(transform).map((c) => c.newRange);
+  transform.steps.forEach((step, i) => {
+    if (!(step instanceof AddMarkStep)) return;
+    const map = transform.mapping.slice(i + 1);
+    out.push({ from: map.map(step.from, 1), to: map.map(step.to, -1) });
+  });
+  return out;
+}
+
+/** Whatever adds it (programmatic setMark, remote content, an import), a link whose href fails the rule leaves the
+ * document; only its text stays. */
+function linkGuard(type: MarkType, allowed: (href: string) => boolean): Plugin {
+  return new Plugin({
+    key: new PluginKey("osLinkGuard"),
+    appendTransaction: (trs, oldState, newState) => {
+      if (!trs.some((t) => t.docChanged)) return;
+      const { tr } = newState;
+      for (const r of touched(combineTransactionSteps(oldState.doc, [...trs]))) {
+        newState.doc.nodesBetween(r.from, Math.min(r.to, newState.doc.content.size), (node, pos) => {
+          const m = node.isText ? type.isInSet(node.marks) : undefined;
+          if (m && !allowed(m.attrs.href)) tr.removeMark(pos, pos + node.nodeSize, m);
+        });
+      }
+      return tr.steps.length ? tr.setMeta("preventAutolink", true).setMeta("addToHistory", false) : undefined;
+    },
+  });
+}
+
 /** Base link mark; impl/marks.ts adds the schema attributes and DOM. */
 export const LinkBase = Mark.create<{ isAllowedUri: (href: string) => boolean }>({
   name: "link",
@@ -140,6 +170,7 @@ export const LinkBase = Mark.create<{ isAllowedUri: (href: string) => boolean }>
     return [markPasteRule({ find, type: this.type, getAttributes: (m) => ({ href: (m.data as { href?: string } | undefined)?.href }) })];
   },
   addProseMirrorPlugins() {
-    return [autolink(this.type, this.options.isAllowedUri), linkOnPaste(this.type, this.options.isAllowedUri)];
+    const allowed = this.options.isAllowedUri;
+    return [linkGuard(this.type, allowed), autolink(this.type, allowed), linkOnPaste(this.type, allowed)];
   },
 });

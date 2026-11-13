@@ -81,8 +81,11 @@ export interface DocServices {
   openPage(id: string, anchor?: string, opts?: { newTab?: boolean }): void;
   openLink(url: string): void;
   linkToBlock(blockId: string): string;
-  /** URL to render or download an image/file: page-checked attachments route, or the image proxy for external `src`. */
+  /** URL to render or download an image/file: page-checked attachments route, or the image proxy for external `src`.
+   * Synchronous; an Omega Star URL or null (never the external URL itself). */
   fileUrl?(ref: FileRef, opts?: { download?: boolean }): string | null;
+  /** Tells views to call `fileUrl` again (new proxy signatures arrived). Returns the unsubscribe function. */
+  subscribeFiles?(fn: () => void): () => void;
   requestAccess?(pageId: string): void;
   getPage?(pageId: string): Promise<{ title: string; doc: unknown } | { noAccess: true } | null>;
   childPages?(pageId: string, depth: number): Promise<ChildPage[]>;

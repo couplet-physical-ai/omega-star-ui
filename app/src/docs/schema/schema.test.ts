@@ -105,3 +105,12 @@ describe("schema.json", () => {
     expect(mention.getAttributes()).toEqual({ email: "a@exowatt.com", label: "A" });
   });
 });
+
+describe("link schemes", () => {
+  it("url.ts LINK_SCHEMES is schema.json's link.href.schemes", async () => {
+    const { LINK_SCHEMES } = await import("./url");
+    const json = (await import("./schema.json")).default as { marks: { name: string; attrs: { name: string; schemes?: string[] }[] }[] };
+    const link = json.marks.find((m) => m.name === "link")!;
+    expect(LINK_SCHEMES).toEqual(link.attrs.find((a) => a.name === "href")!.schemes);
+  });
+});

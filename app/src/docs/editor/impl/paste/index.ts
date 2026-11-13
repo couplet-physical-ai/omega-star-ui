@@ -100,6 +100,21 @@ export function pastePlan(data: Pick<DataTransfer, "getData" | "types">): { kind
   return text.includes("\n") ? { kind: "lines", text } : null;
 }
 
+/** Foreign HTML dropped before the kit arrived: same as paste, it waits for the kit (no silent formatting loss). */
+function earlyDrop(editor: Editor, view: EditorView, event: DragEvent, moved: boolean): boolean {
+  const html = event.dataTransfer?.getData("text/html") ?? "";
+  if (moved || kitReady() || !html || OURS.test(html) || !editor.isEditable) return false;
+  const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+  if (!at) return false;
+  event.preventDefault();
+  void loadKit().then((k) => {
+    if (editor.isDestroyed) return;
+    const pos = Math.min(at.pos, editor.state.doc.content.size);
+    editor.chain().insertContentAt(pos, k.cleanPastedHtml(html), { parseOptions: { preserveWhitespace: false } }).setMeta("uiEvent", "drop").run();
+  });
+  return true;
+}
+
 function handlePaste(editor: Editor, view: EditorView, event: ClipboardEvent): boolean {
   const data = event.clipboardData;
   if (!data || !editor.isEditable || view.state.selection.$from.parent.type.spec.code) return false;
@@ -125,6 +140,7 @@ export const Paste = Extension.create({
         props: {
           transformPastedHTML: (html) => (OURS.test(html) ? html : (kitReady()?.cleanPastedHtml(html) ?? htmlAsText(html))),
           handlePaste: (view, event) => handlePaste(editor, view, event),
+          handleDrop: (view, event, _slice, moved) => earlyDrop(editor, view, event, moved),
         },
       }),
     ];

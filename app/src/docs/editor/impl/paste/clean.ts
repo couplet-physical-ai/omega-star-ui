@@ -1,13 +1,12 @@
 // Pasted HTML → plain semantic markup our schema parses (Tuesday's paste.ts lineage, extended for Docs blocks).
 // Word, Google Docs, Slack, Confluence and web pages: styles become tags, flat lists become nested lists,
 // Confluence macros become our panels/expands/status/tasks, and every attribute we do not parse is dropped.
-import { urlAllowed } from "../../../schema/url";
+import { linkAllowed } from "../../../schema/url";
 
 const DROP_TAGS = new Set([
   "meta", "style", "script", "link", "title", "head", "o:p", "xml", "template", "noscript", "iframe", "object",
   "embed", "svg", "math", "canvas", "video", "audio", "form", "input", "button", "select", "textarea", "colgroup",
 ]);
-const LINK_SCHEMES = ["http", "https", "mailto", "tel"];
 const DATA_KEEP = ["data-color", "data-type", "data-kind", "data-text", "data-tone", "data-title", "data-checked", "data-src", "data-alt", "data-caption", "data-language", "data-background", "data-emoji"];
 const KEEP_ATTRS: Record<string, string[]> = {
   a: ["href"],
@@ -349,7 +348,10 @@ function stripAttributes(el: Element): void {
     el.removeAttribute(attr.name);
   }
   const href = el.getAttribute("href");
-  if (tag === "a" && href !== null && !urlAllowed(href.trim(), LINK_SCHEMES)) el.removeAttribute("href");
+  if (tag === "a" && href !== null) {
+    if (linkAllowed(href.trim())) el.setAttribute("href", href.trim());
+    else el.removeAttribute("href");
+  }
 }
 
 function dropNoise(doc: Document, body: HTMLElement): void {
