@@ -103,6 +103,18 @@ const OsTableRow = TableRow.extend({ renderHTML: dom("tableRow") });
 const OsTableCell = TableCell.extend({ addAttributes: cellAttrs("tableCell"), renderHTML: dom("tableCell") });
 const OsTableHeader = TableHeader.extend({ addAttributes: cellAttrs("tableHeader"), renderHTML: dom("tableHeader") });
 
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+/** Readable text inside inline atoms' clipboard HTML (Slack, mail); parseHTML reads only the attributes. */
+const ATOM_TEXT: Record<string, (a: Record<string, unknown>) => string> = {
+  mention: (a) => `@${str(a.label) || str(a.email)}`,
+  date: (a) => str(a.date),
+  status: (a) => str(a.text).toUpperCase(),
+  emoji: (a) => str(a.char),
+  math: (a) => str(a.latex),
+  entityLink: (a) => str(a.label) || str(a.id),
+  pageLink: () => "Linked page",
+};
+
 /** A node defined only by schema.json + a React view: atoms, inline chips, panels, media. */
 function viewNode(name: string, extra: Record<string, unknown> = {}) {
   const spec = nodeSpec(name)!;
@@ -124,7 +136,9 @@ function viewNode(name: string, extra: Record<string, unknown> = {}) {
     parseHTML: () => [{ tag: `${tag}[data-type="${name}"]` }],
     renderHTML: ({ node, HTMLAttributes }) => {
       const attrs = mergeAttributes(HTMLAttributes, { "data-type": name }, dataAttrs(name, node.attrs));
-      return leaf ? [tag, attrs] : [tag, attrs, 0];
+      if (!leaf) return [tag, attrs, 0];
+      const text = spec.inline ? ATOM_TEXT[name]?.(node.attrs) : "";
+      return text ? [tag, attrs, text] : [tag, attrs];
     },
     addNodeView: () => ReactNodeViewRenderer(nodeViewFor(name), { className: "os-node", ...(VIEWS[name]?.outer ? { as: VIEWS[name].outer } : {}) }),
     ...extra,

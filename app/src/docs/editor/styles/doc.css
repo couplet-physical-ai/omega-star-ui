@@ -8,14 +8,8 @@
    Tokens only (styles/app.css); the doc colour palette below is the content palette for text colour,
    highlight and cell background, defined once for dark and light. */
 
-.os-doc {
-  --doc-fs: var(--fs-lg);
-  --doc-lh: 1.65;
-  --doc-gutter: 56px;
-  --doc-gap: var(--s-4);
-  --doc-gap-tight: var(--s-2);
-  --doc-gap-box: var(--s-6);
-  --doc-measure: 760px;
+/* The content palette also serves editor popovers (portaled to body): status tones, colour pickers. */
+.os-doc, .os-pop {
   --doc-c-gray: #a1a1a6;
   --doc-c-red: #ff7b7b;
   --doc-c-orange: #ff9a5c;
@@ -27,6 +21,15 @@
   --doc-c-pink: #ff86c0;
   --doc-mark-mix: 30%;
   --doc-cell-mix: 16%;
+}
+.os-doc {
+  --doc-fs: var(--fs-lg);
+  --doc-lh: 1.65;
+  --doc-gutter: 56px;
+  --doc-gap: var(--s-4);
+  --doc-gap-tight: var(--s-2);
+  --doc-gap-box: var(--s-6);
+  --doc-measure: 760px;
   position: relative;
   box-sizing: border-box;
   width: 100%;
@@ -38,7 +41,7 @@
   font-size: var(--doc-fs);
   line-height: var(--doc-lh);
 }
-:root[data-theme="light"] .os-doc {
+:root[data-theme="light"] :is(.os-doc, .os-pop) {
   --doc-c-gray: #6b6b70;
   --doc-c-red: #c4302f;
   --doc-c-orange: #b9530f;

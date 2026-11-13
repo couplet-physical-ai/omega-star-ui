@@ -1,6 +1,6 @@
-/* Print and "Save as PDF": content only, light palette, all expands open, no editor chrome, sensible breaks. */
+/* Print and "Save as PDF": content only, light palette (beats both theme rules), expands open, no chrome. */
 @media print {
-  .os-doc {
+  :root .os-doc, :root[data-theme] .os-doc {
     --ink: #111114;
     --ink-2: #3d3d44;
     --ink-3: #6b6b72;

@@ -59,7 +59,8 @@ export interface SuggestConfig {
   allowedPrefixes?: string[] | null;
   /** Characters that must follow the trigger before the menu opens (0 = at once). */
   minQueryLength?: number;
-  items(query: string, editor: Editor): SuggestItem[] | Promise<SuggestItem[]>;
+  /** `signal` aborts when the query changes again (cancel the fetch). */
+  items(query: string, editor: Editor, signal?: AbortSignal): SuggestItem[] | Promise<SuggestItem[]>;
   empty?: (query: string) => ReactNode;
   footer?: (query: string) => ReactNode;
   /** Return false to keep the menu closed here. `state` is the new state (editor.state is the one before). */
@@ -88,7 +89,7 @@ export function suggestExtension(cfg: SuggestConfig) {
         minQueryLength: cfg.minQueryLength,
         debounce: cfg.debounce,
         allow: ({ editor: ed, state: st, range }) => ed.isEditable && !st.selection.$from.parent.type.spec.code && (cfg.allow?.(ed, range, st) ?? true),
-        items: ({ query, editor: ed }) => cfg.items(query, ed),
+        items: ({ query, editor: ed, signal }) => cfg.items(query, ed, signal),
         command: ({ editor: ed, range, props }) => props.run(ed, range),
         render: () => {
           let pick: ((item: SuggestItem) => void) | null = null;
@@ -129,7 +130,7 @@ export function suggestExtension(cfg: SuggestConfig) {
               }
               if (event.key === "Enter" || event.key === "Tab") {
                 const item = s.items[s.active];
-                if (!item) return event.key === "Enter" ? false : true;
+                if (!item) return false;
                 s.pick(item);
                 return true;
               }

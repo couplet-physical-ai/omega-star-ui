@@ -38,5 +38,5 @@
 .os-doc-body .os-mention { cursor: pointer; }
 .os-doc-body[contenteditable="true"] :is(.os-date, .os-status, .os-mention):hover { background: var(--press); }
 :is(.os-mention, .os-date, .os-status, .os-emoji, .os-math).is-selected, :is(.os-pagelink, .os-entitylink).is-selected a {
-  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus-ring);
+  box-shadow: var(--doc-select-ring);
 }
