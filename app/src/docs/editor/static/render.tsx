@@ -72,7 +72,7 @@ function sameMark(a: JMark, b: JMark): boolean {
 }
 
 /** A link whose href fails the scheme rule renders no anchor at all: its text only (the server does the same). */
-function markElement(m: JMark, kids: ReactNode[], key: number, extra?: RenderOpts["marks"]): ReactNode {
+function markElement(m: JMark, kids: ReactNode[], key: Key, extra?: RenderOpts["marks"]): ReactNode {
   const spec = MARK_DOM[m.type] ?? extra?.[m.type];
   if (!spec || (m.type === "link" && !linkAllowed(m.attrs?.href))) return createElement(Fragment, { key }, ...kids);
   return specToReact(spec({ ...(m.attrs ?? {}) }), createElement(Fragment, null, ...kids), key);
@@ -96,20 +96,36 @@ function needsTrailingBreak(content: JNode[]): boolean {
   return text.endsWith("\n") || (GECKO && /\s$/.test(text));
 }
 
-const separator = (ctx: RenderCtx) => createElement("img", { key: ctx.key++, className: "ProseMirror-separator", alt: "" });
+type Key = string | number;
 
+const separator = (key: string) => createElement("img", { key, className: "ProseMirror-separator", alt: "" });
+
+/** The node's own React key (given by its sibling list) and the render options. */
 export interface RenderCtx {
-  key: number;
+  key: Key;
   opts: RenderOpts;
 }
 
-function inlineContent(nodes: JNode[], ctx: RenderCtx): ReactNode[] {
+/** Keys for sibling blocks: the blockId (stable across inserts above and edits inside), else the position. */
+function blockKeys(nodes: JNode[]): Key[] {
+  const seen = new Set<string>();
+  return nodes.map((n, i) => {
+    const id = n?.attrs?.blockId;
+    if (typeof id !== "string" || seen.has(id)) return `i:${i}`;
+    seen.add(id);
+    return `b:${id}`;
+  });
+}
+
+function inlineContent(nodes: JNode[], opts: RenderOpts): ReactNode[] {
   const root: ReactNode[] = [];
   const stack: { mark: JMark; kids: ReactNode[] }[] = [];
+  let k = 0;
+  const next = () => `k${k++}`;
   const top = () => (stack.length ? stack[stack.length - 1].kids : root);
   const close = () => {
     const f = stack.pop()!;
-    top().push(markElement(f.mark, f.kids, ctx.key++, ctx.opts.marks));
+    top().push(markElement(f.mark, f.kids, next(), opts.marks));
   };
   let atBufferPos = true;
   for (const n of nodes) {
@@ -118,22 +134,23 @@ function inlineContent(nodes: JNode[], ctx: RenderCtx): ReactNode[] {
     while (keep < stack.length && keep < marks.length && sameMark(stack[keep].mark, marks[keep])) keep += 1;
     while (stack.length > keep) close();
     for (let j = keep; j < marks.length; j += 1) stack.push({ mark: marks[j], kids: [] });
-    if (atBufferPos && isInlineAtom(n)) top().push(separator(ctx));
-    top().push(n.type === "text" ? (n.text ?? "") : renderNode(n, ctx));
+    if (atBufferPos && isInlineAtom(n)) top().push(separator(next()));
+    top().push(n.type === "text" ? (n.text ?? "") : renderNode(n, { key: next(), opts }));
     atBufferPos = isInlineAtom(n);
   }
   const last = nodes[nodes.length - 1];
   const trailing = needsTrailingBreak(nodes);
-  if (trailing && SEPARATOR_BROWSER && last && isViewAtom(last)) top().push(separator(ctx));
+  if (trailing && SEPARATOR_BROWSER && last && isViewAtom(last)) top().push(separator(next()));
   while (stack.length) close();
-  if (trailing) root.push(createElement("br", { key: ctx.key++, className: "ProseMirror-trailingBreak" }));
+  if (trailing) root.push(createElement("br", { key: next(), className: "ProseMirror-trailingBreak" }));
   return root;
 }
 
 function children(n: JNode, ctx: RenderCtx): ReactNode {
   const content = n.content ?? [];
-  if (TEXTBLOCKS.has(n.type)) return createElement(Fragment, null, ...inlineContent(content, ctx));
-  return createElement(Fragment, null, ...content.map((c) => renderNode(c, ctx)));
+  if (TEXTBLOCKS.has(n.type)) return createElement(Fragment, null, ...inlineContent(content, ctx.opts));
+  const keys = blockKeys(content);
+  return createElement(Fragment, null, ...content.map((c, i) => renderNode(c, { key: keys[i], opts: ctx.opts })));
 }
 
 const textOf = (n: JNode): string => (n.content ?? []).map((c) => c.text ?? "").join("");
@@ -142,7 +159,7 @@ function renderView(n: JNode, ctx: RenderCtx, extra: Record<string, unknown>): R
   const entry = VIEWS[n.type];
   const tag = entry.outer ?? (entry.inline ? "span" : "div");
   const view = createElement(entry.View, { attrs: n.attrs ?? {}, selected: false, text: entry.text ? textOf(n) : undefined, ...extra }, children(n, ctx));
-  return createElement(tag, { key: ctx.key++, className: `react-renderer node-${n.type} os-node` }, view);
+  return createElement(tag, { key: ctx.key, className: `react-renderer node-${n.type} os-node` }, view);
 }
 
 function renderTable(n: JNode, ctx: RenderCtx): ReactNode {
@@ -154,7 +171,7 @@ function renderTable(n: JNode, ctx: RenderCtx): ReactNode {
   const cols = frame.cols.map((w, i) => createElement("col", { key: i, style: cssToObject(colStyle(w)) }));
   return createElement(
     "div",
-    { key: ctx.key++, ...domProps(tableWrapperAttrs(n.attrs ?? {})) },
+    { key: ctx.key, ...domProps(tableWrapperAttrs(n.attrs ?? {})) },
     createElement("table", { style }, createElement("colgroup", null, ...cols), createElement("tbody", null, children(n, ctx))),
   );
 }
@@ -165,7 +182,7 @@ function renderTaskItem(n: JNode, ctx: RenderCtx): ReactNode {
   const label = taskItemLabel(textOf(n.content?.[0] ?? { type: "paragraph" }), checked);
   return createElement(
     "li",
-    { key: ctx.key++, "data-type": "taskItem", "data-checked": String(checked), ...(a.blockId ? { "data-block-id": String(a.blockId) } : {}) },
+    { key: ctx.key, "data-type": "taskItem", "data-checked": String(checked), ...(a.blockId ? { "data-block-id": String(a.blockId) } : {}) },
     createElement("label", { contentEditable: "false", suppressContentEditableWarning: true }, createElement("input", { type: "checkbox", defaultChecked: checked, "aria-label": label })),
     createElement("div", null, children(n, ctx)),
   );
@@ -184,7 +201,7 @@ function renderPlain(n: JNode, ctx: RenderCtx): ReactNode {
   if (VIEWS[n.type]) return renderView(n, ctx, n.type === "include" ? { renderDoc: ctx.opts.includeDoc } : {});
   const spec = NODE_DOM[n.type];
   if (!spec) return null;
-  return specToReact(spec(n.attrs ?? {}), children(n, ctx), ctx.key++);
+  return specToReact(spec(n.attrs ?? {}), children(n, ctx), ctx.key);
 }
 
 export interface RenderOpts {
@@ -193,7 +210,24 @@ export interface RenderOpts {
   marks?: Record<string, (attrs: Record<string, unknown>) => DOMOutputSpec>;
 }
 
-export function renderBlocks(doc: JNode, opts: RenderOpts = {}): ReactNode {
-  const ctx: RenderCtx = { key: 0, opts };
-  return createElement(Fragment, null, ...(doc.content ?? []).map((c) => renderNode(c, ctx)));
+const NO_OPTS: RenderOpts = {};
+const CACHE = new WeakMap<RenderOpts, WeakMap<JNode, { key: Key; el: ReactNode }>>();
+
+/** The same top-level node object (and options object) returns the identical element, so React skips it: a
+ * reader of a live doc re-renders only the blocks whose JSON changed, and no block remounts on an insert above. */
+export function renderBlocks(doc: JNode, opts: RenderOpts = NO_OPTS): ReactNode {
+  let cache = CACHE.get(opts);
+  if (!cache) CACHE.set(opts, (cache = new WeakMap()));
+  const content = doc.content ?? [];
+  const keys = blockKeys(content);
+  return createElement(Fragment, null, ...content.map((c, i) => cached(cache!, c, keys[i], opts)));
+}
+
+function cached(cache: WeakMap<JNode, { key: Key; el: ReactNode }>, n: JNode, key: Key, opts: RenderOpts): ReactNode {
+  if (!n || typeof n !== "object") return null;
+  const hit = cache.get(n);
+  if (hit && hit.key === key) return hit.el;
+  const el = renderNode(n, { key, opts });
+  cache.set(n, { key, el });
+  return el;
 }

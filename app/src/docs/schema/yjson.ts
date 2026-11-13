@@ -44,6 +44,10 @@ function element(el: Y.XmlElement): NodeJSON {
   return node as unknown as NodeJSON;
 }
 
+/** One block (a fragment child) as node JSON: a reader rebuilds only the blocks whose Yjs items changed and keeps
+ * the other objects, so DocStatic re-renders just those. */
+export const yElementToJSON = (el: Y.XmlElement): NodeJSON => element(el);
+
 /** The fragment as `{type:"doc"}` JSON. Attrs that Yjs does not store (null) are simply absent. */
 export function yFragmentToJSON(frag: Y.XmlFragment): DocJSON {
   return { type: "doc", content: children(frag) };
