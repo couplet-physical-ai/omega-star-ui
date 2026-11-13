@@ -1,0 +1,110 @@
+// The general paste pipeline (runs after feature paste handlers: tables, media, links have higher priority).
+// Rich HTML is cleaned to the schema; markdown-looking text is parsed; other multi-line text keeps its lines;
+// VS Code copies become a code block in that language; our own clipboard (PM slices) pastes untouched.
+import { Extension, type Editor } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import DOMPurify from "dompurify";
+import { cleanPastedHtml } from "./clean";
+import { linkifySegments, SINGLE_URL } from "./linkify";
+import { looksLikeMarkdown, markdownToHtml } from "./markdown";
+import { urlAllowed } from "../../../schema/url";
+
+type Json = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: Json[]; content?: Json[] };
+
+const OURS = /data-pm-slice/;
+const STRUCTURE = "p, li, h1, h2, h3, h4, h5, h6, strong, b, em, i, a, table, ul, ol, blockquote";
+
+/** Code editors and terminals copy styled plain text: monospace/pre styling and no structural element. */
+function isStyledPlainText(html: string): boolean {
+  if (!/white-space\s*:\s*pre|font-family\s*:[^;"]*(mono|consolas|menlo|courier)/i.test(html)) return false;
+  const frag = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+  return frag.querySelector(STRUCTURE) === null;
+}
+
+function linkedLine(line: string): Json[] {
+  return linkifySegments(line).map((s) =>
+    s.kind === "url" && urlAllowed(s.href, ["http", "https"])
+      ? { type: "text", text: s.text, marks: [{ type: "link", attrs: { href: s.href } }] }
+      : { type: "text", text: s.text },
+  );
+}
+
+/** Plain text → paragraphs: blank-line runs split paragraphs, single newlines are line breaks. */
+export function textToParagraphs(text: string): Json[] {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(/^\n+|\n+$/g, "")
+    .split(/\n[ \t]*\n+/)
+    .map((para) => ({
+      type: "paragraph",
+      content: para.split("\n").flatMap((line, i) => [...(i > 0 ? [{ type: "hardBreak" }] : []), ...(line ? linkedLine(line) : [])]),
+    }));
+}
+
+function vscodeLanguage(data: DataTransfer): string | null {
+  const raw = data.getData("vscode-editor-data");
+  if (!raw) return null;
+  try {
+    const mode = (JSON.parse(raw) as { mode?: string }).mode ?? "";
+    return mode && mode !== "plaintext" ? mode.toLowerCase() : "";
+  } catch {
+    return null;
+  }
+}
+
+function insertCode(editor: Editor, text: string, language: string): boolean {
+  const node = { type: "codeBlock", attrs: { language: language || null }, content: text ? [{ type: "text", text: text.replace(/\r\n?/g, "\n") }] : [] };
+  return editor.chain().focus().insertContent(node).setMeta("paste", true).setMeta("uiEvent", "paste").run();
+}
+
+function insertHtml(editor: Editor, html: string): boolean {
+  return editor.chain().focus().insertContent(cleanPastedHtml(html), { parseOptions: { preserveWhitespace: false } }).setMeta("paste", true).setMeta("uiEvent", "paste").run();
+}
+
+function insertJson(editor: Editor, content: Json[]): boolean {
+  const inline = content.length === 1 && content[0].type === "paragraph";
+  return editor.chain().focus().insertContent(inline ? (content[0].content ?? []) : content).setMeta("paste", true).setMeta("uiEvent", "paste").run();
+}
+
+/** What to do with a clipboard; null = let ProseMirror (and transformPastedHTML) handle it. */
+export function pastePlan(data: Pick<DataTransfer, "getData" | "types">): { kind: "code"; text: string; language: string } | { kind: "markdown" | "lines"; text: string } | null {
+  const html = data.getData("text/html");
+  const text = data.getData("text/plain");
+  if (html && OURS.test(html)) return null;
+  if (data.types.includes("Files") && !text) return null;
+  const language = data.types.includes("vscode-editor-data") ? vscodeLanguage(data as DataTransfer) : null;
+  if (language !== null && text.includes("\n")) return { kind: "code", text, language };
+  if (!text || SINGLE_URL.test(text)) return null;
+  if (html && !isStyledPlainText(html)) return null;
+  if (looksLikeMarkdown(text)) return { kind: "markdown", text };
+  return text.includes("\n") ? { kind: "lines", text } : null;
+}
+
+function handlePaste(editor: Editor, view: EditorView, event: ClipboardEvent): boolean {
+  const data = event.clipboardData;
+  if (!data || !editor.isEditable || view.state.selection.$from.parent.type.spec.code) return false;
+  const plan = pastePlan(data);
+  if (!plan) return false;
+  event.preventDefault();
+  if (plan.kind === "code") return insertCode(editor, plan.text, plan.language);
+  if (plan.kind === "markdown") return insertHtml(editor, DOMPurify.sanitize(markdownToHtml(plan.text)));
+  return insertJson(editor, textToParagraphs(plan.text));
+}
+
+export const Paste = Extension.create({
+  name: "osPaste",
+  priority: 50,
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [
+      new Plugin({
+        key: new PluginKey("osPaste"),
+        props: {
+          transformPastedHTML: (html) => (OURS.test(html) ? html : cleanPastedHtml(html)),
+          handlePaste: (view, event) => handlePaste(editor, view, event),
+        },
+      }),
+    ];
+  },
+});
