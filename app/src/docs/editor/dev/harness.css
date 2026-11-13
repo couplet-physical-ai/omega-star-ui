@@ -14,4 +14,6 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font); font-
 .hx-outline { width: 220px; flex: none; overflow: auto; padding: var(--s-3) 0; border-right: var(--hair) solid var(--line); background: var(--panel); }
 .hx-outline button { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 3px 8px; color: var(--ink-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hx-outline button:hover { background: var(--hover); color: var(--ink); }
-.hx-page { flex: 1; overflow: auto; background: var(--panel); padding-top: var(--s-8); }
+.hx-page { flex: 1; overflow: auto; background: var(--panel); }
+/* Space above the page goes inside the doc: scroller padding would push the sticky toolbar down a gap. */
+.hx-page .os-doc { padding-top: var(--s-8); }

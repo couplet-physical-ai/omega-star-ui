@@ -16,6 +16,17 @@ The schema is `../schema/schema.json`; `impl/extensions.test.ts` fails if the Ti
 The editor never opens a socket and never imports app data code: docs-app passes the `Y.Doc`, the `Awareness`
 and a `DocServices` object.
 
+Light entry: `static.ts` (DocStatic + a lazily loaded DocDiff, no Tiptap/ProseMirror/Yjs) for first paint and
+history views. Toolbar: pass `toolbarSlot` (an element in the page chrome) or let DocEditor reserve a sticky row
+at the top of `.os-doc-host`; with the reserved row, the scroll container must not have `padding-top` (sticky
+offsets from the padding edge, leaving a gap above the toolbar). Budgets: `node src/docs/editor/dev/size.mjs`.
+
+## Contracts kept by tests
+
+- Schema: `impl/extensions.test.ts` (Tiptap schema = schema.json).
+- Static = live DOM: `static/parity.test.tsx`; server HTML: `static/CANONICAL.md` (+ `golden`/`canonical` tests).
+- UI rules: `styles/ui-rules.test.ts` (no coloured outline/border/ring, no accent tint; focus rings exempt).
+
 ## Layout
 
 | Path | What |
