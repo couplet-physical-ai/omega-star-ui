@@ -1,5 +1,13 @@
 {
-  "$comment": "Apps first load at the Docs base (origin/main b380129), measured by firstload.mjs on clean builds: web = npm run build:web, desktop = vite build.",
-  "web": { "commit": "b380129", "files": 41, "gz": 345846 },
-  "desktop": { "commit": "b380129", "files": 41, "gz": 345416 }
+  "$comment": "Apps first load at the Docs base (origin/main b380129), measured by firstload.mjs on clean builds (web = npm run build:web, desktop = vite build). Change only in a commit that says why and names the overseer's approval.",
+  "web": {
+    "commit": "b380129",
+    "files": 41,
+    "gz": 345846
+  },
+  "desktop": {
+    "commit": "b380129",
+    "files": 41,
+    "gz": 345416
+  }
 }
