@@ -79,7 +79,7 @@ const OsCodeBlock = CodeBlock.extend({
       },
     }),
   renderHTML: ({ node }) => ["pre", dataAttrs("codeBlock", node.attrs), ["code", node.attrs.language ? { class: `language-${node.attrs.language}` } : {}, 0]],
-  addNodeView: () => ReactNodeViewRenderer(nodeViewFor("codeBlock")),
+  addNodeView: () => ReactNodeViewRenderer(nodeViewFor("codeBlock"), { className: "os-node" }),
 }).configure({ enableTabIndentation: true, tabSize: 2, exitOnTripleEnter: true, exitOnArrowDown: true });
 
 const cellAttrs = (name: string) => () =>
@@ -126,7 +126,7 @@ function viewNode(name: string, extra: Record<string, unknown> = {}) {
       const attrs = mergeAttributes(HTMLAttributes, { "data-type": name }, dataAttrs(name, node.attrs));
       return leaf ? [tag, attrs] : [tag, attrs, 0];
     },
-    addNodeView: () => ReactNodeViewRenderer(nodeViewFor(name), VIEWS[name]?.outer ? { as: VIEWS[name].outer } : {}),
+    addNodeView: () => ReactNodeViewRenderer(nodeViewFor(name), { className: "os-node", ...(VIEWS[name]?.outer ? { as: VIEWS[name].outer } : {}) }),
     ...extra,
   });
 }
