@@ -7,11 +7,17 @@ import { makeApi, outlineOf, selectionInfo } from "./api";
 import { ViewKitContext, type ViewKit } from "../views/kit";
 import { widthClass } from "../dom";
 import type { DocEditorProps, OutlineItem } from "../types";
+import { FEATURES, type FeatureCtx } from "./features";
+import { SuggestOverlay } from "./suggest";
+import { CommentAnchors, setThreads } from "./comments";
 import "../styles/editor.css";
+import "../styles/ui.css";
 
 export interface ImplProps extends DocEditorProps {
   /** Called once the editor's DOM (node views included) has painted: the wrapper drops the static copy. */
   onMounted(): void;
+  /** Where the fixed toolbar renders (the host's slot, or DocEditor's reserved row). */
+  toolbarEl: HTMLElement | null;
 }
 
 const OUTLINE_MS = 300;
@@ -71,6 +77,29 @@ export default function DocEditorImpl(props: ImplProps) {
   const [schemaError, setSchemaError] = useState<Error | null>(null);
   const errorRef = useRef(props.onSchemaMismatch);
   errorRef.current = props.onSchemaMismatch;
+  const lockedRef = useRef(readOnly);
+  lockedRef.current = readOnly || !!schemaError;
+  const ui = useRef({ openFind: () => {}, openShortcuts: () => {}, openLink: () => false });
+  const commentClick = useRef(props.onCommentClick);
+  commentClick.current = props.onCommentClick;
+  const live = useRef({ services, pageId, user });
+  live.current = { services, pageId, user };
+  const ctx = useMemo<FeatureCtx>(
+    () => ({
+      get services() {
+        return live.current.services;
+      },
+      get pageId() {
+        return live.current.pageId;
+      },
+      get user() {
+        return live.current.user;
+      },
+      readOnly: () => lockedRef.current,
+      ui: ui.current,
+    }),
+    [],
+  );
   const extensions = useMemo(
     () =>
       buildExtensions({
@@ -79,6 +108,7 @@ export default function DocEditorImpl(props: ImplProps) {
         awareness,
         user,
         placeholder,
+        extra: [CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
         onInvalidContent: (e) => {
           setSchemaError(e);
           errorRef.current?.(e);
@@ -121,8 +151,11 @@ export default function DocEditorImpl(props: ImplProps) {
 
   useOutline(editor, props);
   useSelectionEvents(editor, props.onSelection);
+  const { comments, activeThread } = props;
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) setThreads(editor.view, editor.storage.osComments, comments ?? [], activeThread ?? null);
+  }, [editor, comments, activeThread]);
 
-  const ui = useRef({ openFind: () => {}, openShortcuts: () => {} });
   const readyRef = useRef(props.onReady);
   readyRef.current = props.onReady;
   useEffect(() => {
@@ -154,6 +187,12 @@ export default function DocEditorImpl(props: ImplProps) {
       <div className={`os-doc ${widthClass(width)}`} data-readonly={locked ? "true" : undefined}>
         <EditorContent editor={editor} />
       </div>
+      {editor && visible ? (
+        <>
+          {FEATURES.map((f) => (f.Overlay ? <f.Overlay key={f.name} editor={editor} ctx={ctx} visible={visible} toolbarSlot={locked ? null : props.toolbarEl} /> : null))}
+          <SuggestOverlay />
+        </>
+      ) : null}
     </ViewKitContext.Provider>
   );
 }

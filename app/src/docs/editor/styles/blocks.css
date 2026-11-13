@@ -1,0 +1,74 @@
+/* Omega Star Docs content styles: rich blocks (owner: rich worker). Imported by doc.css (static and live share them); tokens only. */
+
+/* Panels: neutral (glyph + coloured kind word, whitespace), never a tinted box or a coloured border. */
+.os-panel { display: grid; grid-template-columns: 1.4em 1fr; column-gap: 0.55em; row-gap: 0.15em; padding: 0.15em 0; }
+.os-panel-head { display: contents; }
+.os-panel-glyph { grid-row: 1 / span 2; display: inline-flex; align-items: flex-start; justify-content: center; padding-top: 0.22em; line-height: 1; user-select: none; }
+.os-panel-label { font-size: 0.78em; font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); text-transform: uppercase; line-height: 1.6; user-select: none; }
+.os-panel-body { grid-column: 2; min-width: 0; }
+.os-panel-body > div > * + * { margin-top: var(--doc-gap); }
+.os-panel[data-kind="info"] .os-panel-glyph, .os-panel[data-kind="info"] .os-panel-label { color: var(--info); }
+.os-panel[data-kind="note"] .os-panel-glyph, .os-panel[data-kind="note"] .os-panel-label { color: var(--doc-c-purple); }
+.os-panel[data-kind="tip"] .os-panel-glyph, .os-panel[data-kind="tip"] .os-panel-label { color: var(--ok); }
+.os-panel[data-kind="success"] .os-panel-glyph, .os-panel[data-kind="success"] .os-panel-label { color: var(--ok); }
+.os-panel[data-kind="warning"] .os-panel-glyph, .os-panel[data-kind="warning"] .os-panel-label { color: var(--warn); }
+.os-panel[data-kind="error"] .os-panel-glyph, .os-panel[data-kind="error"] .os-panel-label { color: var(--bad); }
+
+/* Expand */
+.os-expand-head { display: flex; align-items: center; gap: 0.35em; min-height: calc(var(--doc-lh) * 1em); }
+.os-expand-toggle { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 1.4em; height: 1.4em; border-radius: var(--r-xs); color: var(--ink-2); cursor: pointer; }
+.os-expand-toggle:hover { background: var(--hover); color: var(--ink); }
+.os-expand-toggle:focus-visible { box-shadow: var(--focus); }
+.os-expand-toggle svg { transition: transform var(--dur-1) var(--ease); }
+.os-expand.is-open .os-expand-toggle svg { transform: rotate(90deg); }
+.os-expand-title { flex: 1; min-width: 0; font: inherit; font-weight: var(--fw-medium); color: var(--ink); background: none; border: none; padding: 0; outline: none; cursor: text; }
+span.os-expand-title { cursor: pointer; }
+.os-expand-title::placeholder { color: var(--ink-3); }
+.os-expand-body { padding: 0.2em 0 0 1.75em; }
+.os-expand-body > div > * + * { margin-top: var(--doc-gap); }
+
+/* Decisions */
+.os-decision { display: flex; gap: 0.55em; align-items: flex-start; }
+.os-decision-glyph { flex: none; display: inline-flex; align-items: center; height: calc(var(--doc-lh) * 1em); color: var(--ok); user-select: none; }
+.os-decision[data-state="undecided"] .os-decision-glyph { color: var(--ink-3); }
+.os-decision-body { flex: 1; min-width: 0; }
+
+/* Code */
+.os-code { position: relative; border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 var(--hair) var(--line); }
+.os-code-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 0.35em 0.5em 0 0.9em; min-height: 2em; font-size: 0.8em; color: var(--ink-3); user-select: none; }
+.os-code-title { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-code-actions { display: inline-flex; gap: 2px; }
+.os-code-actions button { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 1.9em; height: 1.9em; border-radius: var(--r-xs); color: var(--ink-3); cursor: pointer; }
+.os-code-actions button:hover { background: var(--hover); color: var(--ink); }
+.os-code-actions button[aria-pressed="true"] { color: var(--ink); background: var(--press); }
+.os-code-actions button:focus-visible { box-shadow: var(--focus); }
+.os-doc-body .os-code pre { margin: 0; padding: 0.35em 0.9em 0.8em; overflow-x: auto; white-space: pre; font-family: var(--mono); font-size: 0.86em; line-height: 1.55; tab-size: 2; }
+.os-doc-body .os-code.is-wrap pre { white-space: pre-wrap; }
+.os-doc-body .os-code pre code { background: none; box-shadow: none; padding: 0; font-size: 1em; border-radius: 0; }
+
+/* Math and diagram blocks */
+.os-mathblock-out, .os-diagram-out { display: flex; justify-content: center; padding: 0.4em 0; overflow-x: auto; min-height: 2em; }
+.os-mermaid svg { max-width: 100%; height: auto; }
+.os-doc-body .os-source { margin: 0.3em 0 0; padding: 0.6em 0.9em; border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 var(--hair) var(--line); font-family: var(--mono); font-size: 0.86em; }
+.os-doc-body .os-source code { background: none; box-shadow: none; padding: 0; font-size: 1em; }
+
+/* TOC, child pages, include */
+.os-toc ol, .os-children ul { list-style: none; margin: 0; padding: 0; }
+.os-toc li + li, .os-children li + li { margin-top: 0.2em; }
+.os-children ul ul { padding-left: 1.2em; margin-top: 0.2em; }
+.os-doc-body .os-toc a, .os-doc-body .os-children a { color: var(--ink-2); text-decoration: none; }
+.os-doc-body .os-toc a:hover, .os-doc-body .os-children a:hover { color: var(--ink); text-decoration: underline; }
+.os-include { padding: 0.2em 0; }
+.os-include-head { display: flex; align-items: center; gap: 0.35em; font-size: 0.78em; color: var(--ink-3); user-select: none; padding-bottom: 0.3em; border-bottom: var(--hair) solid var(--line); margin-bottom: 0.5em; }
+
+
+/* Columns */
+.os-doc-body .os-columns { display: flex; gap: var(--s-6); align-items: flex-start; }
+.os-doc-body .os-column { flex: 1 1 0%; min-width: 0; }
+.os-doc-body .os-column > * + * { margin-top: var(--doc-gap); }
+
+/* Node-view wrappers paint nothing themselves. */
+.os-doc-body .react-renderer { display: block; }
+.os-doc-body span.react-renderer { display: inline; }
+.os-doc-body li.react-renderer { display: block; }
+

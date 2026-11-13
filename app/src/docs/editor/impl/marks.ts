@@ -29,19 +29,23 @@ const LINK_SCHEMES = markSpec("link")!.attrs[0].schemes ?? ["http", "https", "ma
 export const safeHref = (href: string) => urlAllowed(href.trim(), LINK_SCHEMES);
 const markDom = (name: string) => ({ mark }: { mark: { attrs: Record<string, unknown> } }) => MARK_DOM[name](mark.attrs);
 
-const OsBold = Bold.extend({ renderHTML: markDom("bold") });
-const OsItalic = Italic.extend({ renderHTML: markDom("italic") });
+// Mark input/paste rules live in features/blocks (CommonMark flanking, so `2 * 3 * 4` stays text).
+const noRules = { addInputRules: () => [], addPasteRules: () => [] };
+const OsBold = Bold.extend({ renderHTML: markDom("bold"), ...noRules });
+const OsItalic = Italic.extend({ renderHTML: markDom("italic"), ...noRules });
 const OsUnderline = Underline.extend({ renderHTML: markDom("underline") });
-const OsStrike = Strike.extend({ renderHTML: markDom("strike") });
+const OsStrike = Strike.extend({ renderHTML: markDom("strike"), ...noRules });
 const OsCode = Code.extend({
   excludes: markSpec("code")!.excludes,
   renderHTML: markDom("code"),
+  ...noRules,
   addKeyboardShortcuts() {
     return { "Mod-Shift-m": () => this.editor.commands.toggleCode() };
   },
 });
-const OsSubscript = Subscript.extend({ excludes: markSpec("subscript")!.excludes, renderHTML: markDom("subscript") });
-const OsSuperscript = Superscript.extend({ excludes: markSpec("superscript")!.excludes, renderHTML: markDom("superscript") });
+// No sub/superscript keys: Tiptap's Mod-, is the app's Settings shortcut (toolbar and slash menu offer both).
+const OsSubscript = Subscript.extend({ excludes: markSpec("subscript")!.excludes, renderHTML: markDom("subscript"), addKeyboardShortcuts: () => ({}) });
+const OsSuperscript = Superscript.extend({ excludes: markSpec("superscript")!.excludes, renderHTML: markDom("superscript"), addKeyboardShortcuts: () => ({}) });
 
 const OsLink = Link.extend({
   inclusive: false,

@@ -1,5 +1,5 @@
 // JSON → React, producing the same DOM the live editor produces (toDOM specs, node-view wrappers, PM's textblock hacks).
-import { createElement, Fragment, type ReactNode } from "react";
+import { cloneElement, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import type { DOMOutputSpec } from "@tiptap/pm/model";
 import { MARK_DOM, NODE_DOM } from "../dom";
 import { VIEWS } from "../views/registry";
@@ -13,6 +13,8 @@ export interface JNode {
   content?: JNode[];
   marks?: JMark[];
   text?: string;
+  /** Version diff state (DocDiff only): rendered as `data-diff` on the node's element. */
+  diff?: string;
 }
 export interface JMark {
   type: string;
@@ -76,8 +78,8 @@ function markAttrs(m: JMark): Record<string, unknown> {
   return a;
 }
 
-function markElement(m: JMark, kids: ReactNode[], key: number): ReactNode {
-  const spec = MARK_DOM[m.type];
+function markElement(m: JMark, kids: ReactNode[], key: number, extra?: RenderOpts["marks"]): ReactNode {
+  const spec = MARK_DOM[m.type] ?? extra?.[m.type];
   if (!spec) return createElement(Fragment, { key }, ...kids);
   return specToReact(spec(markAttrs(m)), createElement(Fragment, null, ...kids), key);
 }
@@ -113,7 +115,7 @@ function inlineContent(nodes: JNode[], ctx: RenderCtx): ReactNode[] {
   const top = () => (stack.length ? stack[stack.length - 1].kids : root);
   const close = () => {
     const f = stack.pop()!;
-    top().push(markElement(f.mark, f.kids, ctx.key++));
+    top().push(markElement(f.mark, f.kids, ctx.key++, ctx.opts.marks));
   };
   let atBufferPos = true;
   for (const n of nodes) {
@@ -176,6 +178,11 @@ function renderTaskItem(n: JNode, ctx: RenderCtx): ReactNode {
 }
 
 export function renderNode(n: JNode, ctx: RenderCtx): ReactNode {
+  const out = renderPlain(n, ctx);
+  return n.diff && isValidElement(out) ? cloneElement(out as ReactElement<Record<string, unknown>>, { "data-diff": n.diff }) : out;
+}
+
+function renderPlain(n: JNode, ctx: RenderCtx): ReactNode {
   if (!n || typeof n.type !== "string") return null;
   if (n.type === "text") return n.text ?? "";
   if (n.type === "table") return renderTable(n, ctx);
@@ -188,6 +195,8 @@ export function renderNode(n: JNode, ctx: RenderCtx): ReactNode {
 
 export interface RenderOpts {
   includeDoc?: (doc: unknown, blockId: string | null) => ReactNode;
+  /** Render-only marks (version diff insertions/deletions). */
+  marks?: Record<string, (attrs: Record<string, unknown>) => DOMOutputSpec>;
 }
 
 export function renderBlocks(doc: JNode, opts: RenderOpts = {}): ReactNode {

@@ -9,6 +9,7 @@ import { nodeExtensions } from "./nodes";
 import { markExtensions } from "./marks";
 import { BlockIds } from "./blockId";
 import { Behaviour } from "./behaviour";
+import { Paste } from "./paste";
 import { caretElement, selectionAttrs } from "./carets";
 import type { DocUser } from "../types";
 
@@ -56,6 +57,7 @@ export function buildExtensions(o: BuildOptions = {}): Extensions {
     ...markExtensions(),
     BlockIds,
     Behaviour,
+    Paste,
     Dropcursor.configure({ width: 2, class: "os-dropcursor" }),
     Gapcursor,
     TrailingNode.configure({ node: "paragraph", notAfter: ["paragraph"] }),

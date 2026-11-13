@@ -1,0 +1,42 @@
+/* Omega Star Docs content styles: media (owner: media worker). Imported by doc.css (static and live share them); tokens only. */
+
+/* Image */
+.os-image { margin: 0; display: flex; flex-direction: column; align-items: center; }
+.os-image[data-align="left"] { align-items: flex-start; }
+.os-image[data-align="right"] { align-items: flex-end; }
+.os-image-frame { position: relative; max-width: 100%; line-height: 0; border-radius: var(--r-sm); }
+.os-image-frame img { display: block; width: 100%; max-width: 100%; height: auto; border-radius: var(--r-sm); }
+.os-image-missing { display: flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 4.5em; max-height: 240px; width: 100%; border-radius: var(--r-sm); background: var(--panel-2); color: var(--ink-3); font-size: 0.85em; line-height: 1.4; }
+.os-image figcaption { margin-top: 0.45em; font-size: 0.85em; color: var(--ink-2); text-align: center; line-height: 1.45; }
+.os-image.is-selected .os-image-frame { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus-ring); }
+
+/* File */
+.os-file { display: flex; align-items: center; gap: 0.7em; max-width: 26em; padding: 0.55em 0.7em; border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 var(--hair) var(--line); line-height: 1.35; }
+.os-file-icon { display: inline-flex; color: var(--ink-3); }
+.os-file-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.os-file-name { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-file-meta { font-size: 0.8em; color: var(--ink-3); }
+.os-doc-body .os-file-action { display: inline-flex; padding: 0.3em; border-radius: var(--r-xs); color: var(--ink-2); }
+.os-doc-body .os-file-action:hover { background: var(--hover); color: var(--ink); }
+.os-file.is-selected, .os-embed.is-selected .os-embed-frame, .os-linkcard.is-selected a { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus-ring); }
+
+/* Embed */
+.os-embed-frame { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: var(--radius); background: var(--panel-2); }
+.os-embed-frame[style*="height"] { height: auto; }
+.os-embed-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.os-embed-poster { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink-3); font-size: 0.9em; }
+.os-embed-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-top: 0.35em; font-size: 0.8em; color: var(--ink-3); line-height: 1.4; }
+.os-doc-body .os-embed-foot a { color: var(--ink-2); text-decoration: none; display: inline-flex; align-items: center; gap: 0.25em; }
+.os-doc-body .os-embed-foot a:hover { color: var(--ink); }
+
+/* Link card (WhatsApp-style preview) */
+.os-doc-body .os-linkcard a { display: flex; gap: 0.8em; max-width: 380px; padding: 0.7em; border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 var(--hair) var(--line); color: var(--ink); text-decoration: none; line-height: 1.4; }
+.os-doc-body .os-linkcard a:hover { background: var(--hover); }
+.os-linkcard-thumb { flex: none; width: 4.5em; height: 4.5em; border-radius: var(--r-sm); overflow: hidden; background: var(--panel); }
+.os-linkcard-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.os-linkcard-text { display: flex; flex-direction: column; gap: 0.15em; min-width: 0; }
+.os-linkcard-site { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.78em; color: var(--ink-3); }
+.os-linkcard-site img { border-radius: 3px; }
+.os-linkcard-title { font-weight: var(--fw-semibold); font-size: 0.94em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.os-linkcard-desc { font-size: 0.84em; color: var(--ink-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+

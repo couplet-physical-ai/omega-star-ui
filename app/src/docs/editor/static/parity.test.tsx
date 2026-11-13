@@ -75,7 +75,7 @@ describe("DocStatic ↔ live editor DOM parity", () => {
     const awareness = new Awareness(ydoc);
     const user = { id: "u", name: "U", email: "u@exowatt.com", color: "#ff6363" };
     const l = render(
-      <DocEditorImpl ydoc={ydoc} awareness={awareness} pageId="p" readOnly={false} visible synced user={user} width="narrow" services={services} onMounted={() => {}} />,
+      <DocEditorImpl ydoc={ydoc} awareness={awareness} pageId="p" readOnly={false} visible synced user={user} width="narrow" services={services} toolbarEl={null} onMounted={() => {}} />,
     );
     await flush();
     const liveHtml = normalize(l.container.querySelector(".ProseMirror")!.innerHTML);
