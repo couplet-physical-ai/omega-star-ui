@@ -150,7 +150,8 @@ function TitleField({ page }: { page: Page }) {
     if (e.key === "Enter") {
       e.preventDefault();
       save();
-      (document.querySelector(".dx-page .ProseMirror") as HTMLElement | null)?.focus();
+      // Into the body (the live editor's content root; never the static copy).
+      document.querySelector<HTMLElement>(".dx-page .os-doc-body[contenteditable='true']")?.focus();
     }
     if (e.key === "Escape") {
       setDraft(page.title);

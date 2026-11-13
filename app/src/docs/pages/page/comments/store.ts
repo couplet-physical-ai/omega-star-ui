@@ -45,18 +45,19 @@ export function usePageUi(pageId: string): PageCommentsUi {
 /** Anchor the editor's selection and open a new-thread composer for it; the new thread's id, or null. */
 export function startInlineComment(api: DocEditorApi | null | undefined, pageId: string): string | null {
   const anchor = api?.addInlineCommentAnchor();
-  if (!anchor || !anchor.quote.trim()) return null;
+  return anchor ? startInlineDraft(pageId, anchor) : null;
+}
+
+/** A new inline thread on `anchor` (the editor's selection menu or ⌥⌘M hands it over); its draft id, or null. */
+export function startInlineDraft(pageId: string, anchor: { start: unknown; end: unknown; quote?: string }): string | null {
+  const quote = anchor.quote ?? "";
+  if (!quote.trim()) return null;
   const id = uuidv7();
-  setPageUi(pageId, { draft: { id, anchor: { start: anchor.start, end: anchor.end, quote: anchor.quote.slice(0, 2000) } } });
+  setPageUi(pageId, { draft: { id, anchor: { start: anchor.start, end: anchor.end, quote: quote.slice(0, 2000) } } });
   return id;
 }
 
 export const cancelInlineDraft = (pageId: string) => setPageUi(pageId, { draft: null });
-
-/** Mod-Alt-M (⌥⌘M / Ctrl+Alt+M): `code`, because Option+M types "µ" on a Mac. */
-export function isInlineCommentShortcut(e: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "code" | "key">): boolean {
-  return (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && (e.code === "KeyM" || e.key.toLowerCase() === "m");
-}
 
 /** Tests: forget every page's state. */
 export function resetCommentsUi() {

@@ -9,7 +9,6 @@ import type { DocEditorApi, SelectionInfo } from "../../../shell/editorApi";
 import { DocsEmpty, DocsProblem, Skeleton } from "../../../shell/ui";
 import { Composer, type ComposerDraft } from "./Composer";
 import { CommentsCtx, cx, useCommentsCtx, type CommentsCtxValue } from "./ctx";
-import { InlineCommentButton } from "./InlineComment";
 import { errorWords, groupThreads, postComment, useComments, type Row } from "./model";
 import { cancelInlineDraft, pageUi, setPageUi, usePageUi, type InlineDraft } from "./store";
 import { Thread } from "./Thread";
@@ -86,9 +85,6 @@ export function CommentsPanel(p: CommentsPanelProps) {
           {total > 0 && <span className="cm-count">{total} open</span>}
           <ResolvedToggle pageId={page.id} on={ui.showResolved} n={groups.resolved.length} />
         </header>
-        {canComment && p.selection && !p.selection.empty && !ui.draft && (
-          <InlineCommentButton api={p.api} page={page} selection={p.selection} label="Comment on the selected text" className="ghost cm-on-selection" />
-        )}
         {ui.draft && <DraftThread key={ui.draft.id} draft={ui.draft} activeThread={activeThread} />}
         {canComment ? <PageComposer /> : <ViewOnly pageId={page.id} />}
         <Threads q={q} groups={groups} showResolved={ui.showResolved} active={activeThread} />

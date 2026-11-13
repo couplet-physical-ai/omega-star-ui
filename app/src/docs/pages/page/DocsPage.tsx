@@ -14,7 +14,7 @@ import { useDocsView } from "../../shell/view";
 import { docsRef, ANCHOR } from "../../shell/nav";
 import { docsWebLink } from "../../shell/links";
 import { DocsProblem, Skeleton, problemKind } from "../../shell/ui";
-import type { DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
+import type { CommentSelection, DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
 import { DocBody } from "./DocBody";
 import { PageHeader } from "./PageHeader";
 import { makeServices } from "./services";
@@ -24,8 +24,8 @@ import { RequestAccess } from "../../shell/share/RequestAccess";
 import { ShareDialog } from "../../shell/share/ShareDialog";
 import { MoveCopyDialog, PageActions, type MoveCopyMode } from "./actions";
 import { PageRail, useRailState } from "./rail";
-import { CommentsPanel, useCommentCount, useInlineCommentShortcut, useInlineThreads } from "./comments";
-import { SelectionComment } from "./SelectionComment";
+import { CommentsPanel, startInlineDraft, useCommentCount, useInlineThreads } from "./comments";
+import { atLeast } from "../../data/types";
 
 export const UPDATING = "Docs is updating. Reload Omega Star to keep editing; this page is read-only until then.";
 import "./page.css";
@@ -128,7 +128,11 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     setReady(x);
     setOutline(x.getOutline());
   }, []);
-  useInlineCommentShortcut({ api: ready, page, enabled: visible, onStart: chrome.showThread });
+  // The editor's selection menu (and ⌥⌘M, which the editor owns) start an inline thread; only for commenters.
+  const onCommentSelection = useMemo(
+    () => (atLeast(page.my_level, "comment") ? (sel: CommentSelection) => { const id = startInlineDraft(page.id, sel.anchor); if (id) chrome.showThread(id); } : undefined),
+    [page.my_level, page.id, chrome.showThread],
+  );
   // Cold start on a link: land on its heading or block once the editor can find it.
   useEffect(() => {
     if (!anchor || !ANCHOR.test(anchor) || scrolled.current === anchor || !api.current) return;
@@ -165,11 +169,11 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
           onOutline={setOutline}
           onSelection={setSelection}
           onCommentClick={chrome.showThread}
+          onCommentSelection={onCommentSelection}
           onLive={(doc, state) => setLive({ doc, state })}
           readOnlyNotice={notice}
           onSchemaMismatch={() => setMismatch(true)}
         />
-        <SelectionComment api={ready} page={page} selection={selection} onStart={chrome.showThread} />
       </div>
       <PageRail
         page={page}

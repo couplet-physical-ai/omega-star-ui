@@ -7,7 +7,7 @@ import { acquireLiveDoc, nudgeLiveDocs, type LiveDoc } from "../../data/liveDoc"
 import { paths } from "../../data/client";
 import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
-import { loadEditor, loadStatic, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SelectionInfo, type StaticModule } from "../../shell/editorApi";
+import { loadEditor, loadStatic, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
 
 export interface BodyProps {
   page: Page;
@@ -18,6 +18,8 @@ export interface BodyProps {
   onOutline?(items: OutlineItem[]): void;
   onSelection?(s: SelectionInfo | null): void;
   onCommentClick?(threadId: string): void;
+  /** Set only when the person may comment: the editor's selection menu shows Comment and ⌥⌘M works. */
+  onCommentSelection?(sel: CommentSelection): void;
   onSchemaMismatch?(e: Error): void;
   onLive?(live: LiveDoc | null, state: LiveState | null): void;
   comments?: InlineThread[];
@@ -82,7 +84,7 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
   return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };
 }
 
-export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onSchemaMismatch, onLive }: BodyProps) {
+export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection, onSchemaMismatch, onLive }: BodyProps) {
   const { editor, still } = useEditorModules();
   const { live, state, synced, readOnly } = useLiveDoc(page, user, visible);
   const report = useRef(onLive);
@@ -111,6 +113,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
         onOutline={onOutline}
         onSelection={onSelection}
         onCommentClick={onCommentClick}
+        onCommentSelection={onCommentSelection}
         onSchemaMismatch={onSchemaMismatch}
       />
     );

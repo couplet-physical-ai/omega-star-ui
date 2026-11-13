@@ -1,7 +1,35 @@
 // docs.page put together: the action row, rail, comments, share and a link's thread, against the fake server.
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DocEditorProps } from "../../shell/editorApi";
+import type { Level } from "../../data/types";
+
+// The editor as the page sees it: a stand-in honouring docs-editor's contract (Comment in its selection menu and
+// ⌥⌘M call onCommentSelection, only when the prop is passed). The real editor is exercised in the Copper pass.
+const ANCHOR = { start: { item: { client: 1, clock: 2 } }, end: { item: { client: 1, clock: 9 } }, quote: "boiler valve" };
+const seen: { props: DocEditorProps | null } = { props: null };
+function FakeEditor(p: DocEditorProps) {
+  seen.props = p;
+  const pick = p.onCommentSelection;
+  useEffect(() => {
+    if (!pick) return;
+    const key = (e: KeyboardEvent) => {
+      if (!(e.altKey && (e.metaKey || e.ctrlKey) && e.code === "KeyM")) return;
+      e.preventDefault();
+      pick({ anchor: ANCHOR, text: ANCHOR.quote, rect: new DOMRect(), blockIds: [] });
+    };
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
+  }, [pick]);
+  return <div className="os-doc-body" contentEditable={!p.readOnly} />;
+}
+vi.mock("../../shell/editorApi", async (orig) => {
+  const real = await orig<typeof import("../../shell/editorApi")>();
+  const mod = { DocEditor: FakeEditor, DocStatic: () => null };
+  return { ...real, loadEditor: () => Promise.resolve(mod), loadStatic: () => Promise.resolve(mod), preloadEditor: () => {} };
+});
 import { FakeDocsServer } from "../../data/fake";
 import { setDocsTransport } from "../../data/store";
 import { viewProps } from "../home/viewTesting";
@@ -20,6 +48,7 @@ beforeEach(() => {
   installPageRoutes(s);
   installCommentRoutes(s);
   installShareRoutes(s);
+  seen.props = null;
   s.addSpace("ENG", "Engineering", "edit");
   pageId = s.addPage("ENG", "Pump spec").id;
   setDocsTransport(s);
@@ -30,6 +59,13 @@ afterEach(() => {
 });
 
 const show = (params: Record<string, string>) => render(<DocsPage {...viewProps("docs.page", { ds: "ENG", pg: pageId, ...params })} />);
+const composers = () => screen.queryAllByRole("textbox", { name: "Comment on the selected text" });
+const commentKey = () => fireEvent.keyDown(window, { key: "µ", code: "KeyM", ctrlKey: true, altKey: true });
+const atLevel = (level: Level) => {
+  s.pages.get(pageId)!.meta.my_level = level;
+  show({});
+  return waitFor(() => expect(seen.props?.synced ?? seen.props).toBeTruthy());
+};
 
 describe("docs.page", () => {
   it("shows the title with the action row, opens Share, and toggles the rail", async () => {
@@ -50,5 +86,31 @@ describe("docs.page", () => {
     expect(await screen.findByText("Is 40 bar right?")).toBeTruthy();
     await act(async () => {});
     expect(screen.getByRole("complementary")).toBeTruthy();
+  });
+
+  it("one ⌥⌘M opens exactly one composer (the editor owns the key; the page adds no handler)", async () => {
+    await atLevel("edit");
+    commentKey();
+    await waitFor(() => expect(composers()).toHaveLength(1));
+    expect(screen.getByRole("complementary")).toBeTruthy();
+  });
+
+  it("view level: no Comment entry for the editor, and the key opens nothing", async () => {
+    await atLevel("view");
+    expect(seen.props!.onCommentSelection).toBeUndefined();
+    commentKey();
+    await act(async () => {});
+    expect(composers()).toHaveLength(0);
+  });
+
+  it("read-only comment level: the selection menu's Comment creates an inline thread", async () => {
+    await atLevel("comment");
+    expect(seen.props!.readOnly).toBe(true);
+    act(() => seen.props!.onCommentSelection!({ anchor: ANCHOR, text: ANCHOR.quote, rect: new DOMRect(), blockIds: [] }));
+    const box = await waitFor(() => composers()[0] as HTMLTextAreaElement);
+    fireEvent.change(box, { target: { value: "Which valve?", selectionStart: 12, selectionEnd: 12 } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(s.comments).toHaveLength(1));
+    expect(s.comments[0]).toMatchObject({ kind: "inline", anchor: { quote: "boiler valve" } });
   });
 });

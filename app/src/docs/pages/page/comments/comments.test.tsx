@@ -10,7 +10,7 @@ import { setDocsTransport } from "../../../data/store";
 import type { Level, PersonRef } from "../../../data/types";
 import { pmSchema } from "../../../schema/pm";
 import type { DocEditorApi, InlineThread, SelectionInfo } from "../../../shell/editorApi";
-import { CommentsPanel, useCommentCount, useInlineCommentShortcut, useInlineThreads } from ".";
+import { CommentsPanel, startInlineComment, useCommentCount, useInlineThreads } from ".";
 import { bodyToDraft, mentionQuery, textToBody } from "./body";
 import { installCommentRoutes, seedComment } from "./fakeComments";
 import { resetCommentsUi } from "./store";
@@ -42,7 +42,6 @@ function Harness({ api = null, selection = null, active: start = null }: { api?:
   const page = s.page(pageId);
   seen.threads = useInlineThreads(pageId);
   seen.count = useCommentCount(pageId);
-  useInlineCommentShortcut({ api, page });
   const onActive = (id: string | null) => {
     seen.active.push(id);
     setActive(id);
@@ -181,7 +180,8 @@ describe("CommentsPanel", () => {
     const api = fakeApi();
     render(<Harness api={api} selection={SEL} />);
     await screen.findByText("No comments yet");
-    fireEvent.click(screen.getByRole("button", { name: /Comment on the selected text/ }));
+    // What the page does when the editor's selection menu says Comment.
+    act(() => void startInlineComment(api, pageId));
     expect(api.addInlineCommentAnchor).toHaveBeenCalledOnce();
     const el = box("Comment on the selected text");
     expect(document.activeElement).toBe(el);
@@ -195,28 +195,6 @@ describe("CommentsPanel", () => {
     await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
     expect(seen.threads.map((t) => t.id)).toEqual([draftId]);
     expect(screen.queryByRole("textbox", { name: "Comment on the selected text" })).toBeNull();
-  });
-
-  it("⌥⌘M comments on selected text (the editor never sees it); a bare caret leaves the key to the editor", async () => {
-    const api = fakeApi();
-    let sel: SelectionInfo = { ...SEL, empty: true, text: "" };
-    (api as { getSelection(): SelectionInfo }).getSelection = () => sel;
-    render(<Harness api={api} selection={SEL} />);
-    await screen.findByText("No comments yet");
-    const editor = vi.fn();
-    document.body.addEventListener("keydown", editor);
-    fireEvent.keyDown(document.body, { key: "µ", code: "KeyM", metaKey: true, altKey: true });
-    expect(editor).toHaveBeenCalledOnce();
-    expect(api.addInlineCommentAnchor).not.toHaveBeenCalled();
-    sel = SEL;
-    fireEvent.keyDown(document.body, { key: "µ", code: "KeyM", metaKey: true, altKey: true });
-    expect(editor).toHaveBeenCalledOnce();
-    document.body.removeEventListener("keydown", editor);
-    const el = await screen.findByRole("textbox", { name: "Comment on the selected text" });
-    fireEvent.keyDown(el, { key: "Escape" });
-    expect(screen.queryByRole("textbox", { name: "Comment on the selected text" })).toBeNull();
-    expect(seen.threads).toEqual([]);
-    expect(seen.active.at(-1)).toBeNull();
   });
 
   it("inline threads whose text was deleted stay readable", async () => {

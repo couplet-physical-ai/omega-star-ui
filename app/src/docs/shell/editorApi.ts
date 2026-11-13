@@ -3,7 +3,7 @@
 
 import type { ComponentType } from "react";
 export type {
-  ChildPage, DocEditorApi, DocEditorProps, DocServices, DocStaticProps, DocUser, EntityHit, FileRef, InlineAnchor, InlineThread,
+  ChildPage, CommentSelection, DocEditorApi, DocEditorProps, DocServices, DocStaticProps, DocUser, EntityHit, FileRef, InlineAnchor, InlineThread,
   InsertOptions, LinkPreview, OutlineItem, PageHit, PageWidth as Width, PersonHit, ResolvedPage, SelectionInfo, UploadResult,
 } from "../editor/types";
 import type { DocEditorProps, DocStaticProps } from "../editor/types";
