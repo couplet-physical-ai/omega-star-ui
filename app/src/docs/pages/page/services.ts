@@ -6,6 +6,9 @@ import { docs } from "../../data/store";
 import { imageSrc, seedSigned, subscribeSigned } from "../../data/images";
 import { docsWebLink } from "../../shell/links";
 import type { DocServices, FileRef } from "../../shell/editorApi";
+import type { PageRef } from "../../../omega";
+import { entityPage, parseDeepLink } from "../../../shell/deepLink";
+import { openOutside } from "../../../shell/external";
 
 export interface PageOpeners {
   openPage(id: string, anchor?: string, opts?: { newTab?: boolean }): void;
@@ -15,6 +18,17 @@ export interface PageOpeners {
 }
 
 const MAX_UPLOAD = 64 << 20;
+
+/** A link in a page: ours opens in Omega Star, anything else outside it (browser), never in this window. */
+export function linkOpener(open: (page: PageRef) => void): (url: string) => void {
+  return (url) => {
+    const l = parseDeepLink(url);
+    if (l?.kind === "page") return open(l.page);
+    if (l?.kind === "entity") return open(entityPage(l));
+    if (/^(mailto|tel):/i.test(url)) return void window.open(url, "_blank", "noopener,noreferrer");
+    openOutside(url);
+  };
+}
 
 /** `subscribeFiles`: the editor re-reads fileUrl when new signatures land (optional until its build has it). */
 export type PageServices = DocServices & { subscribeFiles(fn: () => void): () => void };

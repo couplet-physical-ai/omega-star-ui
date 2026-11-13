@@ -85,7 +85,8 @@ export function docsApi(t: DocsTransport) {
     trashPage: (id: string) => del<{ id: string; deleted_at: string; trashed: number }>(paths.page(id)),
     restorePage: (id: string) => post<T.PageSummary>(`${paths.page(id)}/restore`),
     deleteForever: (id: string) => del<unknown>(`${paths.page(id)}/forever`),
-    replaceContent: (id: string, b: { format?: "json" | "markdown" | "html"; content: unknown; base_rev?: number; version_label?: string }) =>
+    // A whole-page write names the content_rev it read (409 docs_stale_rev: read again), or says overwrite.
+    replaceContent: (id: string, b: { format?: "json" | "markdown" | "html"; content: unknown; version_label?: string } & ({ base_rev: number } | { overwrite: true })) =>
       put<{ content_rev: number; version: number | null; changed_blocks: number }>(`${paths.page(id)}/content`, b),
     children: (id: string) => get<T.ListOut<T.PageSummary>>(paths.children(id)),
     descendants: (id: string, depth = 1) => get<{ items: T.Descendant[]; truncated: boolean }>(paths.descendants(id, depth)),

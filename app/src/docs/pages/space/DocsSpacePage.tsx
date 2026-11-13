@@ -14,7 +14,7 @@ import { ShareDialog } from "../../shell/share/ShareDialog";
 import { docsRef } from "../../shell/nav";
 import { useDocsView } from "../../shell/view";
 import { Ago, DocsEmpty, DocsProblem, Skeleton } from "../../shell/ui";
-import { makeServices } from "../page/services";
+import { linkOpener, makeServices } from "../page/services";
 import { DocsLink, PageRow, Section, SpaceIcon, StaticDoc, titleOf } from "../home/kit";
 import { SpaceSettings } from "./SpaceSettings";
 
@@ -159,7 +159,7 @@ function HomeContent({ space, open }: { space: DocSpace; open: Open }) {
   const q = useDocsQuery<Page>(id ? homeKey(id) : null, undefined, { maxAgeMs: 10_000 });
   const page = q.data;
   const openPage = useCallback((pid: string, anchor?: string) => open(docsRef.page("_", pid, anchor)), [open]);
-  const services = useMemo(() => (id ? makeServices(id, space.key, { openPage, openLink: (u) => window.open(u, "_blank", "noopener,noreferrer") }, page?.images) : undefined), [id, space.key, openPage, page?.images]);
+  const services = useMemo(() => (id ? makeServices(id, space.key, { openPage, openLink: linkOpener(open) }, page?.images) : undefined), [id, space.key, openPage, page?.images]);
   if (!id) return <DocsEmpty title="This space has no home page yet">Its pages are listed beside this.</DocsEmpty>;
   // The page view paints at once from what is here, then refetches (so the visit counts).
   const seed = () => {

@@ -17,7 +17,7 @@ import { DocsProblem, Skeleton, problemKind } from "../../shell/ui";
 import type { CommentSelection, DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
 import { DocBody } from "./DocBody";
 import { PageHeader } from "./PageHeader";
-import { makeServices } from "./services";
+import { linkOpener, makeServices } from "./services";
 import { userColor } from "./presence";
 import { SCHEMA_VERSION } from "../../schema/spec";
 import { RequestAccess } from "../../shell/share/RequestAccess";
@@ -114,10 +114,10 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     () =>
       makeServices(page.id, page.space_key, {
         openPage,
-        openLink: (url) => window.open(url, "_blank", "noopener,noreferrer"),
+        openLink: linkOpener(open),
         requestAccess: (id) => void docs().requestAccess(id, { level: "view" }).catch(() => {}),
       }, page.images),
-    [page.id, page.space_key, page.images, openPage],
+    [page.id, page.space_key, page.images, openPage, open],
   );
   const chrome = usePageChrome(page, me?.id ?? null, tab.page.params?.t ?? null);
   const anchor = tab.page.params?.a;
