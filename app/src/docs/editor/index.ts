@@ -29,4 +29,4 @@ export type {
   SelectionInfo,
   UploadResult,
 } from "./types";
-export { yFragmentToJSON } from "../schema/yjson";
+export { yElementToJSON, yFragmentToJSON } from "../schema/yjson";
