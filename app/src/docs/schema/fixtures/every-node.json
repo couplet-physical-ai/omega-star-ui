@@ -105,7 +105,7 @@
             },
             {
               "type": "tableHeader",
-              "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null, "background": null },
+              "attrs": { "colspan": 1, "rowspan": 1, "colwidth": [240], "background": null },
               "content": [{ "type": "paragraph", "attrs": { "blockId": "p7aaaaaaaa", "textAlign": null, "indent": 0 }, "content": [{ "type": "text", "text": "Value" }] }]
             }
           ]
