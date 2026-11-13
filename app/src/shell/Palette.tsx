@@ -20,6 +20,7 @@ import { SWATCH } from "./spaceColors";
 import { tabTitleFor } from "./tabTitle";
 import { distinctUnit, rememberCode } from "./recordCodes";
 import { globalNav, isGlobalKind, openNav, recentRecords, recordTabs, spaceNavItems, visibleSpaces } from "./nav";
+import { DOCS_ROW, isDocsKind, openDocs } from "./docsMode";
 import { openOutside } from "./external";
 import type { Actions, PaletteMode } from "./actions";
 import "./palette.css";
@@ -517,8 +518,10 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
   // Home, Activity and My Tuesday open in the space you're in.
   const global = globalNav().map(
     (g): Command => ({
-      id: `page:${g.kind}`, title: g.label, hint: blurb(g.kind), icon: g.icon, group: "Pages", here: true, current: front === g.kind,
-      run: () => void openNav(session, c, g.kind),
+      id: `page:${g.kind}`, title: g.label, hint: blurb(g.kind), icon: g.icon, group: "Pages", here: true,
+      current: g.kind === DOCS_ROW ? isDocsKind(front) : front === g.kind,
+      // Docs goes back to the Docs view you left, like the sidebar's switch.
+      run: () => void (g.kind === DOCS_ROW ? openDocs(session, c) : openNav(session, c, g.kind)),
     }),
   );
   out.push(...global.filter((g) => g.id === "page:exodyne.glance"));

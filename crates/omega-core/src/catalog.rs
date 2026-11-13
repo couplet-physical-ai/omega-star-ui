@@ -218,7 +218,9 @@ mod tests {
             }
         }
         let global: Vec<&str> = c.global.iter().map(|e| e.kind.as_str()).collect();
-        assert_eq!(global, ["exodyne.glance", "changewatch", "tuesday.mine"]);
+        assert_eq!(global[..3], ["exodyne.glance", "changewatch", "tuesday.mine"]);
+        // Docs' views are nav kinds in every space; only docs.home is a row (the sidebar's Apps | Docs switch).
+        assert_eq!(global[3..], ["docs.home", "docs.space", "docs.page", "docs.search", "docs.trash", "docs.templates"]);
         assert!(c.retired_pinned_sites.iter().all(|u| u.starts_with("http")));
         let order: Vec<&str> = c.spaces.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(order, ["procurement", "manufacturing", "deployment", "operations", "rnd", "dodo"], "lifecycle order");

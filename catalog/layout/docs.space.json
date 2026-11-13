@@ -1,0 +1,9 @@
+{
+  "page": "docs.space",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

@@ -19,6 +19,8 @@ import { linkFor } from "./share/linkFor";
 import { COPY_LINK_KEYS } from "./share/keys";
 import { isGlobalKind, navLabel, navTabs, openNav, originKind, spaceNavItems } from "./nav";
 import type { Actions } from "./actions";
+import { isDocsKind } from "./docsMode";
+import { useDocsTrail, type DocsCrumb } from "./docsTrail";
 import "./stage.css";
 
 /** Pages stay mounted for this many recently used tabs, like Copper keeping pages loaded. */
@@ -219,6 +221,33 @@ function RecordCrumb({ tab, space }: { tab: Tab; space: string }) {
   );
 }
 
+/** Docs' views say where they are themselves: Docs › space › parent pages › page (./docsTrail.ts). */
+function DocsCrumbs({ session, space, tab, actions }: { session: Session; space: Space; tab: Tab; actions: Actions }) {
+  const crumbs = useDocsTrail(tab.id);
+  const trail: DocsCrumb[] = [{ label: "Docs", to: tab.page.kind === "docs.home" ? undefined : { kind: "docs.home" } }, ...(crumbs ?? [])];
+  const last = trail.length - 1;
+  return (
+    <nav className="crumbs" aria-label="You are here">
+      {trail.map((c, i) => (
+        <span key={`${i}:${c.label}`} className="crumb-step">
+          {i > 0 && <ChevronRight size={12} className="crumb-sep" aria-hidden />}
+          {c.to && i < last ? (
+            <button className="crumb" onClick={() => void openNav(session, actions.call, c.to!.kind, space.id, c.to!.params ?? {})}>
+              {c.icon && c.icon !== "lock" && <span className="crumb-icon" aria-hidden>{c.icon}</span>}
+              {c.label || "Untitled"}
+            </button>
+          ) : (
+            <span className="crumb here" aria-current={i === last ? "page" : undefined}>
+              {c.icon && c.icon !== "lock" && <span className="crumb-icon" aria-hidden>{c.icon}</span>}
+              {c.label || "Untitled"}
+            </span>
+          )}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
 /**
  * The slim bar over every page: where you are (`Space › Page`, a record adds `‹ Back` and the page
  * it came from; the space goes to its Dashboard), then Copy link and the agent pane. Never a
@@ -236,6 +265,13 @@ export function StageBar({
   };
   const link = tab && linkFor({ page: tab.page, space: space.id }) ? tab : null;
   const last = trail.length - 1;
+  if (tab && isDocsKind(tab.page.kind))
+    return (
+      <div className="stage-bar">
+        <DocsCrumbs session={session} space={space} tab={tab} actions={actions} />
+        <StageTools link={link} space={space} agent={agent} />
+      </div>
+    );
   return (
     <div className="stage-bar">
       {back && (
@@ -263,30 +299,37 @@ export function StageBar({
           </span>
         )}
       </nav>
-      <span className="stage-bar-tools">
-        {link && (
-          <button
-            className="side-icon-btn"
-            aria-label="Copy link"
-            title={`Copy link (${COPY_LINK_KEYS})`}
-            onClick={() => void copyViewLink({ page: link.page, space: space.id })}
-          >
-            <Link2 size={15} />
-          </button>
-        )}
-        {agent && (
-          <button
-            className="side-icon-btn"
-            aria-label="Agent"
-            aria-pressed={agent.open}
-            title={`Agent (${shortcut("mod+e")})`}
-            onClick={agent.toggle}
-          >
-            <Bot size={15} />
-          </button>
-        )}
-      </span>
+      <StageTools link={link} space={space} agent={agent} />
     </div>
+  );
+}
+
+/** Copy link and the agent pane, on the right of the bar. */
+function StageTools({ link, space, agent }: { link: Tab | null; space: Space; agent?: { open: boolean; toggle(): void } }) {
+  return (
+    <span className="stage-bar-tools">
+      {link && (
+        <button
+          className="side-icon-btn"
+          aria-label="Copy link"
+          title={`Copy link (${COPY_LINK_KEYS})`}
+          onClick={() => void copyViewLink({ page: link.page, space: space.id })}
+        >
+          <Link2 size={15} />
+        </button>
+      )}
+      {agent && (
+        <button
+          className="side-icon-btn"
+          aria-label="Agent"
+          aria-pressed={agent.open}
+          title={`Agent (${shortcut("mod+e")})`}
+          onClick={agent.toggle}
+        >
+          <Bot size={15} />
+        </button>
+      )}
+    </span>
   );
 }
 

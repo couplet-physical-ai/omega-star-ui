@@ -109,7 +109,7 @@ describe("palette sections and words", () => {
     const titles = screen.getAllByRole("option").map((o) => o.querySelector(".pal-title")!.textContent);
     expect(titles).toEqual([
       `${sp.name} › Dashboard`, `${sp.name} › Inventory`, `${sp.name} › Inbound`, `${sp.name} › Purchase orders`,
-      "Home", "Activity", "My Tuesday",
+      "Home", "Activity", "My Tuesday", "Docs",
     ]);
     fireEvent.click(screen.getByRole("button", { name: /Every page and other apps/ }));
     expect(headers()).toEqual(["Go to", "Every space", "Other Exowatt apps ↗"]);

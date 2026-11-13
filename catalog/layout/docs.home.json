@@ -1,0 +1,9 @@
+{
+  "page": "docs.home",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

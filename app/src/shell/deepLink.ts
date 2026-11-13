@@ -1,6 +1,7 @@
-// Omega Star links. Desktop: omegastar://open/{type}/{id}, page/{kind}?…, canvas/{id}, canvas/join/{token}.
-// Web: {server}/e/{type}/{id}, /app/e/…, /app/p/{kind}?…, /app/?open={kind}, /app/?space={space}, /c/{id}. A fragment
-// is ignored. A page link names the space it was copied in (?space=, first): the Overview is that space's, and the
+// Omega Star links. Desktop: omegastar://open/{type}/{id}, page/{kind}?…, canvas/{id}, canvas/join/{token},
+// docs/{spaceKey}/{pageId}. Web: {server}/e/{type}/{id}, /app/e/…, /app/p/{kind}?…, /app/?open={kind},
+// /app/?space={space}, /c/{id}, /app/docs/{spaceKey}/{pageId}, /d/{pageId}. A fragment is ignored except a Docs
+// page's #h-<heading> / #b-<block> anchor (space key `_`: not known yet, the page looks it up). A page link names the space it was copied in (?space=, first): the Overview is that space's, and the
 // page opens there for whoever has it (else in their current space). `/app/?space={space}` alone is that space's
 // Overview (a plugin space's `home`).
 // Rust (src-tauri deep_link.rs) focuses the window and emits `deep_link`; this opens the tab. Never Copper.
@@ -53,6 +54,10 @@ const JOIN = new RegExp(`^omegastar:\\/\\/canvas\\/join\\/([A-Za-z0-9_-]{43})\\/
 // pageLink decodes and checks it with isLayoutPageKind).
 const KIND = "((?:plugin|cfg)(?::|%3[Aa])[A-Za-z0-9._/%-]+|[a-z][a-z0-9_.-]*)";
 const PAGE = new RegExp(`^omegastar:\\/\\/page\\/${KIND}\\/?${QUERY}`);
+// Docs: a space key (team ENG, personal ~ada, `_` unknown), a page id, an anchor in the page.
+const DOC_KEY = "([A-Z][A-Z0-9]{1,15}|~[a-z0-9._+-]{1,64}|_)";
+const DOC_ANCHOR = /^[hb]-[A-Za-z0-9_-]{6,64}$/;
+const DOCS = new RegExp(`^omegastar:\\/\\/docs(?:\\/${DOC_KEY}(?:\\/(${UUID}))?)?\\/?(?:\\?[^#]*)?(?:#(.*))?$`, "i");
 const TYPES = new Set<string>(ENTITY_TYPES);
 
 // ---------- params: what a link may carry ----------
@@ -128,6 +133,8 @@ function pageLink(raw: string, q: URLSearchParams, space?: string | null): DeepL
   if (kind === "canvas") return IS_UUID.test(q.get("canvas") ?? "") ? { kind: "canvas", id: q.get("canvas")!.toLowerCase() } : null;
   if (!LINK_KINDS.has(kind) && !isLayoutPageKind(kind)) return null;
   const params = linkParams(q, localFor(kind, PAGE_OWN));
+  const docs = kind.startsWith("docs.") ? docsCanonical({ kind, params }) : null;
+  if (docs) return { kind: "page", page: docs };
   const sp = space === undefined ? q.get("space") : space;
   const l: DeepLink = { kind: "page", page: params ? { kind, params } : { kind } };
   return isSpaceId(sp) ? { ...l, space: sp } : l;
@@ -150,7 +157,27 @@ export function pageToLink(page: PageRef, space?: string | null): DeepLink | nul
   return pageLink(page.kind, new URLSearchParams(Object.entries(page.params ?? {}).filter(([, v]) => typeof v === "string")), space ?? null);
 }
 
+/** Docs' views by address: home, a space, a page (with its anchor). `_` names a page whose space isn't known. */
+function docsLink(key: string | undefined, page: string | undefined, hash: string | undefined): DeepLink | null {
+  if (key === "_" && !page) return null;
+  if (!key) return { kind: "page", page: { kind: "docs.home" } };
+  const ds = key.startsWith("~") ? key.toLowerCase() : key.toUpperCase();
+  if (!page) return { kind: "page", page: { kind: "docs.space", params: { ds } } };
+  const a = hash && DOC_ANCHOR.test(hash) ? hash : undefined;
+  return { kind: "page", page: { kind: "docs.page", params: { ds, pg: page.toLowerCase(), ...(a ? { a } : {}) } } };
+}
+
+function decodeKey(raw: string | undefined): string | undefined {
+  try {
+    return raw === undefined ? undefined : decodeURIComponent(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 function parseApp(s: string): DeepLink | null {
+  const d = DOCS.exec(s.replace(/%7E/gi, "~"));
+  if (d) return docsLink(d[1], d[2], d[3]);
   const e = LINK.exec(s);
   if (e) return entityLink(e[1], e[2], new URLSearchParams(e[3] ?? ""));
   const join = JOIN.exec(s);
@@ -167,13 +194,20 @@ const WEB_C = new RegExp(`^\\/c\\/(${UUID})\\/?$`, "i");
 const WEB_JOIN = /^\/c\/join\/([A-Za-z0-9_-]{43})\/?$/;
 /** The admin portal's own address (`/app/admin`); the shell opens it only for super admins. */
 const WEB_ADMIN = /^\/admin\/?$/;
+const WEB_DOCS = new RegExp(`^\\/docs(?:\\/${DOC_KEY}(?:\\/(${UUID}))?)?\\/?$`, "i");
+/** The server's short link for a page (it hands off to /app/docs/_/{id}; read here too, for pasted links). */
+const WEB_SHORT = new RegExp(`^\\/d\\/(${UUID})\\/?$`, "i");
 
 /** A path of the web app (under `base`; "/" on a dev server) or the server's own /e/ and /c/ pages. */
-export function parseWebPath(path: string, search: string, base = "/app/"): DeepLink | null {
+export function parseWebPath(path: string, search: string, base = "/app/", hash = ""): DeepLink | null {
   const q = new URLSearchParams(search);
   const root = base.replace(/\/?$/, "/");
   const inApp = path.startsWith(root) || path === root.slice(0, -1);
   const rel = path.startsWith(root) ? path.slice(root.length - 1) : inApp ? "/" : path;
+  const short = WEB_SHORT.exec(rel);
+  if (short) return docsLink("_", short[1], hash.replace(/^#/, ""));
+  const docs = inApp ? WEB_DOCS.exec(rel.replace(/%7E/gi, "~")) : null;
+  if (docs) return docsLink(decodeKey(docs[1]), docs[2], hash.replace(/^#/, ""));
   const e = WEB_E.exec(rel);
   if (e) return entityLink(e[1], e[2], q);
   const join = WEB_JOIN.exec(rel);
@@ -212,7 +246,7 @@ function parseHttps(s: string): DeepLink | null {
   const base = o ? origins.get(o) : undefined;
   if (!base) return null;
   const u = new URL(s);
-  return parseWebPath(u.pathname, u.search, base);
+  return parseWebPath(u.pathname, u.search, base, u.hash);
 }
 
 /** What a link names, or null for anything that isn't exactly one of our links. */
@@ -247,8 +281,30 @@ const query = (p: Record<string, string> | undefined) => {
 const spaced = (space: string | undefined, params: Record<string, string> | undefined) => query(space ? { space, ...(params ?? {}) } : params);
 const pageQuery = (l: { page: PageRef; space?: string }) => spaced(l.space, l.page.params);
 
+/** Docs' home, a space and a page as their own addresses say them: only ds, pg and a; never a space (Docs is global). */
+function docsCanonical(page: PageRef): PageRef | null {
+  if (!docsLinkPath(page)) return null;
+  const { ds, pg, a } = page.params ?? {};
+  if (page.kind === "docs.home") return { kind: page.kind };
+  if (page.kind === "docs.space") return { kind: page.kind, params: { ds } };
+  const key = ds && /^([A-Z][A-Z0-9]{1,15}|~[a-z0-9._+-]{1,64})$/.test(ds) ? ds : "_";
+  return { kind: page.kind, params: { ds: key, pg: pg.toLowerCase(), ...(a && DOC_ANCHOR.test(a) ? { a } : {}) } };
+}
+
+/** A Docs view's own path ("docs/ENG/{id}#h-…", "docs/ENG", "docs"), or null for the views that use /p/. */
+export function docsLinkPath(page: PageRef): string | null {
+  const { ds, pg, a } = page.params ?? {};
+  const key = ds ? encodeURIComponent(ds).replace(/%7E/gi, "~") : "";
+  if (page.kind === "docs.page" && pg) return `docs/${key || "_"}/${pg}${a && DOC_ANCHOR.test(a) ? `#${a}` : ""}`;
+  if (page.kind === "docs.space" && key) return `docs/${key}`;
+  if (page.kind === "docs.home") return "docs";
+  return null;
+}
+
 /** The omegastar:// address of a link (what the desktop app opens). */
 export function appLink(l: DeepLink): string {
+  const docs = l.kind === "page" ? docsLinkPath(l.page) : null;
+  if (docs) return `omegastar://${docs}`;
   if (l.kind === "entity") return `omegastar://open/${l.type}/${l.id}${spaced(l.space, l.params)}`;
   if (l.kind === "canvas") return `omegastar://canvas/${l.id}`;
   if (l.kind === "canvasJoin") return `omegastar://canvas/join/${l.token}`;
@@ -261,6 +317,8 @@ export function webLink(l: DeepLink, server: string): string {
   if (l.kind === "entity") return `${base}/e/${l.type}/${l.id}${spaced(l.space, l.params)}`;
   if (l.kind === "canvas") return `${base}/c/${l.id}`;
   if (l.kind === "canvasJoin") return `${base}/c/join/${l.token}`;
+  const docs = docsLinkPath(l.page);
+  if (docs) return `${base}/app/${docs}`;
   const path = webPagePath(l.page.kind);
   if (path) return `${base}/app/p/${path}${pageQuery(l)}`;
   return `${base}/app/?${new URLSearchParams({ open: l.page.kind, ...(l.space ? { space: l.space } : {}), ...(l.page.params ?? {}) })}`;
@@ -582,12 +640,12 @@ export function drainLinks(open: (l: DeepLink) => unknown): () => void {
 }
 
 /** The link the browser's address names at boot: the web app's path, or a dev server's (base "/"). */
-export function bootLink(loc: { pathname: string; search?: string }, base: string): DeepLink | null {
-  return parseWebPath(loc.pathname, loc.search ?? "", base) ?? (loc.pathname.startsWith("/app/") ? parseWebPath(loc.pathname, loc.search ?? "") : null);
+export function bootLink(loc: { pathname: string; search?: string; hash?: string }, base: string): DeepLink | null {
+  return parseWebPath(loc.pathname, loc.search ?? "", base, loc.hash ?? "") ?? (loc.pathname.startsWith("/app/") ? parseWebPath(loc.pathname, loc.search ?? "", "/app/", loc.hash ?? "") : null);
 }
 
 /** At boot, before the sign-in gate: start catching links so none is lost while nobody is signed in. */
-export function startDeepLinks(opts: { desktop: boolean; web: boolean; loc?: { pathname: string; search?: string }; base?: string }) {
+export function startDeepLinks(opts: { desktop: boolean; web: boolean; loc?: { pathname: string; search?: string; hash?: string }; base?: string }) {
   if (started) return;
   started = true;
   for (const l of restore()) stashLink(l);
@@ -600,7 +658,7 @@ export function startDeepLinks(opts: { desktop: boolean; web: boolean; loc?: { p
 }
 
 // The web app may hand the link to the desktop app first (Slack-style); it opens here otherwise.
-function bootBrowser(loc: { pathname: string; search?: string }, base: string, web: boolean) {
+function bootBrowser(loc: { pathname: string; search?: string; hash?: string }, base: string, web: boolean) {
   const here = bootLink(loc, base);
   if (here && here.kind !== "canvasJoin") return bootHandoff({ link: here, app: appLink(here), open: () => stashLink(here) });
   const l = here ?? (web ? lostLink(loc, base) : null);

@@ -172,3 +172,4 @@ button.crumb:hover { background: var(--hover); color: var(--ink); }
 .stage-picks { display: flex; flex-direction: column; gap: 0; margin-bottom: 10px; }
 .stage-picks .btn { justify-content: flex-start; gap: 8px; }
 .desktop-only a.btn { text-decoration: none; }
+.crumb-icon { margin-right: 5px; font-size: 13px; line-height: 1; }

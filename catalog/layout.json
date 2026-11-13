@@ -14,6 +14,30 @@
       {
         "id": "tuesday.mine",
         "page": "tuesday.mine"
+      },
+      {
+        "id": "docs.home",
+        "page": "docs.home"
+      },
+      {
+        "id": "docs.space",
+        "page": "docs.space"
+      },
+      {
+        "id": "docs.page",
+        "page": "docs.page"
+      },
+      {
+        "id": "docs.search",
+        "page": "docs.search"
+      },
+      {
+        "id": "docs.trash",
+        "page": "docs.trash"
+      },
+      {
+        "id": "docs.templates",
+        "page": "docs.templates"
       }
     ],
     "spaces": {
@@ -322,6 +346,54 @@
         {
           "id": "commands",
           "title": "Commands"
+        }
+      ]
+    },
+    "docs.home": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "docs.page": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "docs.search": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "docs.space": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "docs.templates": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
+        }
+      ]
+    },
+    "docs.trash": {
+      "layout": "fixed",
+      "sections": [
+        {
+          "id": "main"
         }
       ]
     },

@@ -1,0 +1,9 @@
+{
+  "page": "docs.trash",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

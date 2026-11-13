@@ -26,6 +26,7 @@ const EXPECTED = [
   "embed_info", "embed_navigate",
   "glance_summary", "changewatch_list", "journey_get", "journey_open", "unit_get", "scenes_evidence", "survey_evidence",
   "transit_list", "transit_get", "transit_open",
+  "docs_view_read", "docs_view_insert", "docs_view_link", "docs_view_open", "docs_view_list",
   "layout_get", "plugins_list", "layout_apply_ops", "layout_customize", "plugin_install", "plugin_uninstall",
 ];
 
@@ -48,7 +49,7 @@ describe("page tools", () => {
   it("act only when they change something", () => {
     const reads = pageTools.filter((t) => !t.acts).map((t) => t.name).sort();
     expect(reads).toEqual([
-      "cad_info", "canvas_list", "canvas_members", "canvas_mentions", "canvas_people", "canvas_read", "changewatch_list", "commission_status", "connections_list", "easel_list", "embed_info", "glance_summary", "goals_list",
+      "cad_info", "canvas_list", "canvas_members", "canvas_mentions", "canvas_people", "canvas_read", "changewatch_list", "commission_status", "connections_list", "docs_view_link", "docs_view_list", "docs_view_read", "easel_list", "embed_info", "glance_summary", "goals_list",
       "inbound_get", "inbound_list", "inventory_query", "journey_get", "layout_get", "ops_list", "orb_plan", "orders_get", "orders_list", "plugins_list", "record_get", "record_search", "scenes_evidence",
       "sheet_list", "sheet_read", "sites_list", "sites_list_provisionings", "survey_evidence", "timeline_list",
       "transit_get", "transit_list", "tuesday_inbox", "tuesday_item", "tuesday_links", "tuesday_my_items", "tuesday_search", "unit_get", "web_info",

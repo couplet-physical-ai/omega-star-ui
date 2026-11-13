@@ -1,9 +1,15 @@
 {
-  "$comment": "The spaces, in lifecycle order (Procurement → Operations, then R&D and Simulations; id dodo: the robots and every sim). Spaces come only from here: people can't make or delete them, and a session is reconciled with this list on load (session_reconcile), so adding one here distributes it. Read by omega-core (include_str!) and the app; edit here, not in code. `nav` is the space's fixed navigation, the same for everyone: page kinds in order (at most 6), the space's Dashboard (space.home) always first; `label` is the sidebar's word for it when the page's catalog title doesn't fit. `global` are the rows above and below the spaces (Home, Activity, My Tuesday); they open in the space you're in. There are no bookmarks or pinned pages any more. `retiredPinnedSites` lists URLs earlier builds seeded as pinned web tabs (Slack, Gmail, Calendar): session_reconcile removes those tabs from every session. `purpose` is the space's one-line lede on its Dashboard until its owner writes a summary in Omegastar (the profile wins).",
+  "$comment": "The spaces, in lifecycle order (Procurement → Operations, then R&D and Simulations; id dodo: the robots and every sim). Spaces come only from here: people can't make or delete them, and a session is reconciled with this list on load (session_reconcile), so adding one here distributes it. Read by omega-core (include_str!) and the app; edit here, not in code. `nav` is the space's fixed navigation, the same for everyone: page kinds in order (at most 6), the space's Dashboard (space.home) always first; `label` is the sidebar's word for it when the page's catalog title doesn't fit. `global` are the rows above and below the spaces (Home, Activity, My Tuesday); they open in the space you're in. The docs.* kinds are Docs' views (nav pages in every space, so never records): only docs.home is a row, drawn as the sidebar's Apps | Docs switch. There are no bookmarks or pinned pages any more. `retiredPinnedSites` lists URLs earlier builds seeded as pinned web tabs (Slack, Gmail, Calendar): session_reconcile removes those tabs from every session. `purpose` is the space's one-line lede on its Dashboard until its owner writes a summary in Omegastar (the profile wins).",
   "global": [
     { "kind": "exodyne.glance", "label": "Home" },
     { "kind": "changewatch", "label": "Activity" },
-    { "kind": "tuesday.mine", "label": "My Tuesday" }
+    { "kind": "tuesday.mine", "label": "My Tuesday" },
+    { "kind": "docs.home", "label": "Docs" },
+    { "kind": "docs.space", "label": "Doc space" },
+    { "kind": "docs.page", "label": "Doc page" },
+    { "kind": "docs.search", "label": "Search docs" },
+    { "kind": "docs.trash", "label": "Docs trash" },
+    { "kind": "docs.templates", "label": "Templates" }
   ],
   "spaces": [
     {

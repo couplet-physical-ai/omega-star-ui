@@ -32,6 +32,12 @@ const loaders: Record<string, () => Promise<Module>> = {
   "ops.board": () => import("./ops/OpsBoard"),
   "os.entity": () => import("./entity/EntityPage"),
   "tuesday.mine": () => import("./tuesday/MyTuesdayPage"),
+  "docs.home": () => import("../docs/pages/home/DocsHomePage"),
+  "docs.space": () => import("../docs/pages/space/DocsSpacePage"),
+  "docs.page": () => import("../docs/pages/page/DocsPage"),
+  "docs.search": () => import("../docs/pages/search/DocsSearchPage"),
+  "docs.trash": () => import("../docs/pages/trash/DocsTrashPage"),
+  "docs.templates": () => import("../docs/pages/templates/DocsTemplatesPage"),
   app: () => import("./embed/EmbedPage"),
   web: () => import("./web/WebPage"),
 };
