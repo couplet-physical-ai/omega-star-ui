@@ -72,6 +72,15 @@ function useSelectionEvents(editor: ReturnType<typeof useEditor>, onSelection: I
   }, [editor, onSelection]);
 }
 
+const rootAttrs = (locked: boolean): Record<string, string> => ({
+  class: "os-doc-body",
+  "aria-label": "Page content",
+  "aria-multiline": "true",
+  "aria-readonly": String(locked),
+  role: "textbox",
+  translate: "no",
+});
+
 export default function DocEditorImpl(props: ImplProps) {
   const { ydoc, awareness, field = "default", readOnly, visible, user, services, width, pageId, placeholder } = props;
   const [schemaError, setSchemaError] = useState<Error | null>(null);
@@ -129,16 +138,16 @@ export default function DocEditorImpl(props: ImplProps) {
         setSchemaError(error);
         errorRef.current?.(error);
       },
-      editorProps: {
-        attributes: { class: "os-doc-body", "aria-label": "Page content", "aria-multiline": "true", role: "textbox", translate: "no" },
-      },
+      editorProps: { attributes: rootAttrs(readOnly) },
     },
     [extensions],
   );
 
   const locked = readOnly || !!schemaError;
   useEffect(() => {
-    if (editor && editor.isEditable === locked) editor.setEditable(!locked);
+    if (!editor || editor.isDestroyed) return;
+    if (editor.isEditable === locked) editor.setEditable(!locked);
+    editor.setOptions({ editorProps: { ...editor.options.editorProps, attributes: rootAttrs(locked) } });
   }, [editor, locked]);
 
   useEffect(() => {
