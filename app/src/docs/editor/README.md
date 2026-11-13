@@ -8,7 +8,10 @@ The schema is `../schema/schema.json`; `impl/extensions.test.ts` fails if the Ti
 - `<DocEditor>`: paints `<DocStatic>` at once, loads the Tiptap chunk (`impl/DocEditorImpl`, lazy), and swaps to
   the live editor when the Y.Doc is `synced` and the editor has painted underneath. Static and live DOM are
   identical (`static/parity.test.tsx`), so the swap causes no layout shift.
-- `<DocStatic>`: static render of ProseMirror JSON with the same DOM and CSS; no Tiptap imports.
+- `<DocStatic>`: static render of ProseMirror JSON with the same DOM and CSS; no Tiptap imports. For a reader of
+  a live Y.Doc: rebuild only changed top-level blocks (`yElementToJSON`) and keep the other objects; those blocks
+  are skipped, keyed by blockId (`static/keyed.test.tsx`). Comment highlights: `highlights` (from
+  `inlineHighlights(fragment, threads)`, Yjs only, exported from `index.ts`), `activeThread`, `onHighlightClick`.
 - `preloadDocEditor()`: start loading the chunk on intent (hover over a page row).
 - Types: `types.ts` (`DocEditorProps`, `DocServices`, `DocEditorApi`, ...). The full contract is in
   `reports/2026-11-13-omegastar-docs/threads/docs-editor.md` ("Editor API").
@@ -16,8 +19,8 @@ The schema is `../schema/schema.json`; `impl/extensions.test.ts` fails if the Ti
 The editor never opens a socket and never imports app data code: docs-app passes the `Y.Doc`, the `Awareness`
 and a `DocServices` object.
 
-Light entry: `static.ts` (DocStatic + a lazily loaded DocDiff, no Tiptap/ProseMirror/Yjs) for first paint and
-history views. Toolbar: pass `toolbarSlot` (an element in the page chrome) or let DocEditor reserve a sticky row
+Light entry: `static.ts` (DocStatic only: no Tiptap, ProseMirror view code or Yjs) for first paint; DocDiff and
+`inlineHighlights` come from `index.ts`. Toolbar: pass `toolbarSlot` (an element in the page chrome) or let DocEditor reserve a sticky row
 at the top of `.os-doc-host`; with the reserved row, the scroll container must not have `padding-top` (sticky
 offsets from the padding edge, leaving a gap above the toolbar).
 

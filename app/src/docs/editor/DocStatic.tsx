@@ -1,9 +1,9 @@
 // First paint: a static render of content_json with the same DOM and CSS as the live editor (no Tiptap).
-import { memo, useMemo, useRef } from "react";
-import { renderBlocks, type JNode, type RenderOpts } from "./static/render";
+import { memo, useMemo, useRef, type MouseEvent } from "react";
+import { renderBlocks, type HlIndex, type JNode, type RenderOpts } from "./static/render";
 import { staticKit, ViewKitContext } from "./views/kit";
 import { widthClass } from "./dom";
-import type { DocStaticProps, OutlineItem } from "./types";
+import type { DocHighlight, DocStaticProps, OutlineItem } from "./types";
 import "./styles/doc.css";
 import { addPrintStyles } from "./styles/printLink";
 
@@ -52,7 +52,25 @@ function useOutline(json: JNode): OutlineItem[] {
 /** A reader of a live doc passes a new `doc` per change but keeps the JSON object of every unchanged top-level
  * block: those render as the identical element (render.tsx caches per node and options), so React skips them, and
  * keys by blockId mean nothing below an insert remounts. The kit stays the same object unless headings change. */
-export const DocStatic = memo(function DocStatic({ doc, width, services, pageId, className }: DocStaticProps) {
+function hlIndex(hs: DocHighlight[] | undefined, active: string | null | undefined): HlIndex | undefined {
+  if (!hs?.length) return undefined;
+  const m: HlIndex = new Map();
+  for (const h of hs) {
+    if ((h.resolved && h.threadId !== active) || !(h.to > h.from)) continue;
+    const cls = `os-comment${h.threadId === active ? " is-active" : ""}${h.resolved ? " is-resolved" : ""}`;
+    if (!m.has(h.blockId)) m.set(h.blockId, []);
+    m.get(h.blockId)!.push({ from: h.from, to: h.to, thread: h.threadId, cls });
+  }
+  return m;
+}
+
+/** The innermost (shortest) highlight under the click, as the editor picks it. */
+const clickHl = (fn: (id: string) => void) => (e: MouseEvent) => {
+  const id = (e.target as Element).closest?.("[data-thread]")?.getAttribute("data-thread");
+  if (id) fn(id);
+};
+
+export const DocStatic = memo(function DocStatic({ doc, width, services, pageId, className, highlights, activeThread, onHighlightClick }: DocStaticProps) {
   const json = useMemo(() => asDoc(doc), [doc]);
   const outline = useOutline(json);
   const kit = useMemo(() => staticKit({ services: services ?? {}, pageId, outline: () => outline }), [services, pageId, outline]);
@@ -60,10 +78,11 @@ export const DocStatic = memo(function DocStatic({ doc, width, services, pageId,
     () => ({ includeDoc: (d, b) => <DocStatic doc={pick(asDoc(d), b)} width="full" services={services} className="os-doc--embedded" /> }),
     [services],
   );
-  const body = useMemo(() => renderBlocks(json, opts), [json, opts]);
+  const hl = useMemo(() => hlIndex(highlights, activeThread), [highlights, activeThread]);
+  const body = useMemo(() => renderBlocks(json, opts, hl), [json, opts, hl]);
   return (
     <ViewKitContext.Provider value={kit}>
-      <div className={`os-doc ${widthClass(width)}${className ? ` ${className}` : ""}`} data-static="true">
+      <div className={`os-doc ${widthClass(width)}${className ? ` ${className}` : ""}`} data-static="true" onClick={onHighlightClick && clickHl(onHighlightClick)}>
         <div>
           <div className="tiptap ProseMirror os-doc-body" translate="no">
             {body}

@@ -2,13 +2,19 @@
 import type { ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { useKit } from "./kit";
-import { IncludeChain } from "./blocks";
+import { IncludeChain, MAX_INCLUDE_DEPTH } from "./blocks";
 import { DocStatic } from "../DocStatic";
 import type { DocServices } from "../types";
 
 type JDoc = { type: string; attrs?: Record<string, unknown>; content?: JDoc[] };
 type RenderDoc = (doc: unknown, blockId: string | null) => ReactNode;
 type PageResult = { title: string; doc: unknown } | { noAccess: true } | null;
+
+const GUARD_TEXT = {
+  missing: "No page chosen yet",
+  cycle: "This page is already shown above, so it is not included again",
+  deep: `Includes nest at most ${MAX_INCLUDE_DEPTH} levels deep`,
+};
 
 function findBlock(n: JDoc, id: string): JDoc | null {
   for (const c of n.content ?? []) {
@@ -45,8 +51,11 @@ function IncludeDoc({ doc, chain, target, renderDoc, services }: { doc: JDoc; ch
   );
 }
 
-export default function IncludeBody({ page, pageId, blockId, chain, renderDoc }: { page: PageResult; pageId: string; blockId: string | null; chain: readonly string[]; renderDoc?: RenderDoc }) {
+type BodyProps = { guard: keyof typeof GUARD_TEXT | null; page: PageResult; pageId: string; blockId: string | null; chain: readonly string[]; renderDoc?: RenderDoc };
+
+export default function IncludeBody({ guard, page, pageId, blockId, chain, renderDoc }: BodyProps) {
   const { services } = useKit();
+  if (guard) return <IncludeNotice>{GUARD_TEXT[guard]}</IncludeNotice>;
   if (!page) return <IncludeNotice>This page was deleted or moved out of reach</IncludeNotice>;
   if ("noAccess" in page) {
     return (
