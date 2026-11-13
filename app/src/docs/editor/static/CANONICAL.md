@@ -55,6 +55,7 @@ content and may key on Tiptap internals.
 | `include` body | empty `.os-include-body` | may hold the included content (canonical form of that page's body) |
 | `code` with line numbers | `div.os-code-lines` spans holding `" "` | the same; wrap on: the line text per span |
 | `math` / `diagram` output | `span.os-math-src` / `pre.os-diagram-src` (source text) | the same (KaTeX/mermaid run client-side only) |
+| `embed` poster | `button.os-embed-play` with provider label + host (title when `unfurl` answers) | the same structure; title optional. Never an `<iframe>`: embeds are click-to-load |
 | `date` text | viewer's locale (`en-US` in the fixture) | `en-US` `Mon D, YYYY` |
 
 Anything else that differs is a bug on one side: fix it there, or change the DOM here and regenerate.
