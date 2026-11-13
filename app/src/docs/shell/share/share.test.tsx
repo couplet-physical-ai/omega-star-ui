@@ -1,0 +1,216 @@
+// Sharing journeys on the in-memory server: add a group by its received key, optimistic changes that roll back with
+// the hint, restrict / unrestrict, ask for access, answer a request, and a space that must keep an admin.
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeDocsServer } from "../../data/fake";
+import { paths } from "../../data/client";
+import { cache, docs, setDocsTransport } from "../../data/store";
+import type { SpaceTree } from "../../data/types";
+import { docsShortLink, docsWebLink } from "../links";
+import { installShareRoutes, type ShareFake } from "./fakeShare";
+import { ShareDialog } from "./ShareDialog";
+import { RequestAccess } from "./RequestAccess";
+
+const clip = vi.hoisted(() => ({ write: vi.fn(async (_text: string) => true) }));
+vi.mock("../../../shell/share/copy", async (orig) => ({ ...(await orig<typeof import("../../../shell/share/copy")>()), writeClipboard: clip.write }));
+
+const ADA = "person:ada@exowatt.com";
+const select = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+const findSelect = async (label: string) => (await screen.findByLabelText(label)) as HTMLSelectElement;
+
+let s: FakeDocsServer;
+let share: ShareFake;
+const onClose = vi.fn();
+const openPage = (id: string) => render(<ShareDialog target={{ kind: "page", page: s.page(id) }} onClose={onClose} />);
+
+beforeEach(() => {
+  s = new FakeDocsServer();
+  share = installShareRoutes(s);
+  setDocsTransport(s);
+  onClose.mockReset();
+  clip.write.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  setDocsTransport(null);
+});
+
+describe("ShareDialog: a page", () => {
+  it("copies its links, and the picker adds a department with exactly the key it received", async () => {
+    s.addSpace("ENG", "Engineering", "admin");
+    const p = s.addPage("ENG", "Roadmap");
+    share.directory.push({ principal: "department:power electronics (pe)", kind: "department", value: "Power Electronics (PE)", label: "Power Electronics", member_count: 6 });
+    openPage(p.id);
+    expect(screen.getByRole("heading", { name: "Share Roadmap" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy short link" }));
+    await waitFor(() => expect(clip.write.mock.calls.map((c) => c[0])).toEqual([docsWebLink("ENG", p.id), docsShortLink(p.id)]));
+    expect(await screen.findAllByText("Copied")).toHaveLength(2);
+
+    expect(await screen.findByText("Same as Engineering: everyone who can see the space.")).toBeTruthy();
+    const box = screen.getByRole("combobox", { name: "Add people, departments, teams or roles" });
+    // Access arrived after the dialog opened: the picker takes focus from the dialog's Close.
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: "power" } });
+    const opt = await screen.findByRole("option", { name: /Power Electronics/ });
+    expect(within(opt).getByText("6 people")).toBeTruthy();
+    expect(screen.getByText("Departments")).toBeTruthy();
+    // Escape closes the results first; the dialog stays open.
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.change(box, { target: { value: "power" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Power Electronics/ }));
+    fireEvent.change(select("Level for who you add"), { target: { value: "edit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect((await findSelect("Access for Power Electronics")).value).toBe("edit");
+    expect(share.writes).toEqual([
+      {
+        call: `PUT /pages/${p.id}/access`,
+        body: { restricted: true, grants: [{ principal: "everyone", level: "view" }, { principal: ADA, level: "admin" }, { principal: "department:software", level: "edit" }, { principal: "department:power electronics (pe)", level: "edit" }] },
+      },
+    ]);
+  });
+
+  it("changes a level and removes people at once, and rolls back with the hint when it would lock you out", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Payroll");
+    share.restrict(p.id, [{ principal: ADA, level: "admin" }, { principal: "person:grace@exowatt.com", level: "edit" }, { principal: "department:software", level: "view" }]);
+    openPage(p.id);
+    const mine = await findSelect("Access for Ada Lovelace");
+    expect(mine.closest("li")!.textContent).toContain("(you)");
+    expect(screen.getByText("Space admins (always have access)")).toBeTruthy();
+    s.latency = 20;
+
+    fireEvent.change(mine, { target: { value: "edit" } });
+    expect(select("Access for Ada Lovelace").value).toBe("edit");
+    expect(await screen.findByText("Keep yourself as an admin or ask another admin.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("You'd lose your own access.");
+    expect(select("Access for Ada Lovelace").value).toBe("admin");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Grace Hopper" }));
+    expect(screen.queryByLabelText("Access for Grace Hopper")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(share.writes.at(-1)?.body).toEqual({ restricted: true, grants: [{ principal: ADA, level: "admin" }, { principal: "department:software", level: "view" }] }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Ada Lovelace" }));
+    expect(screen.queryByLabelText("Access for Ada Lovelace")).toBeNull();
+    expect((await findSelect("Access for Ada Lovelace")).value).toBe("admin");
+    expect(screen.getByRole("alert").textContent).toContain("Keep yourself as an admin");
+    expect(screen.queryByLabelText("Access for Grace Hopper")).toBeNull();
+    expect(share.pageAcl.get(p.id)).toHaveLength(2);
+  });
+
+  it("Restrict this page starts its own list from the inherited one, and the tree's lock follows", async () => {
+    s.addSpace("ENG", "Engineering", "admin");
+    const p = s.addPage("ENG", "Roadmap");
+    await cache.fetch(paths.tree("ENG"), () => docs().tree("ENG"));
+    openPage(p.id);
+    expect(await screen.findByText("Only the people below will see it, and pages under it.")).toBeTruthy();
+    expect(screen.queryByLabelText("Access for Software")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Restrict this page" }));
+    expect(screen.getByText(/Restricted\. Only the people below/)).toBeTruthy();
+    expect(cache.peek<SpaceTree>(paths.tree("ENG"))!.nodes.find((n) => n.id === p.id)!.restricted).toBe(true);
+    expect((await findSelect("Access for Software")).value).toBe("edit");
+    expect(share.writes).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: true, grants: [{ principal: "everyone", level: "view" }, { principal: ADA, level: "admin" }, { principal: "department:software", level: "edit" }] } }]);
+  });
+
+  it("Remove restriction asks once (Escape cancels the question, not the dialog), then inherits again", async () => {
+    s.addSpace("ENG", "Engineering", "admin");
+    const p = s.addPage("ENG", "Payroll");
+    share.restrict(p.id, [{ principal: ADA, level: "admin" }]);
+    openPage(p.id);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove restriction" }));
+    const ask = screen.getByRole("group", { name: "Remove restriction" });
+    expect(within(ask).getByText("Everyone who can see Engineering will see it.")).toBeTruthy();
+    fireEvent.keyDown(within(ask).getByRole("button", { name: "Remove restriction" }), { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Remove restriction" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove restriction" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Remove restriction" })).getByRole("button", { name: "Remove restriction" }));
+    expect(await screen.findByText("Same as Engineering: everyone who can see the space.")).toBeTruthy();
+    expect(share.writes).toEqual([{ call: `PUT /pages/${p.id}/access`, body: { restricted: false } }]);
+    expect(share.pageAcl.has(p.id)).toBe(false);
+    expect(s.pages.get(p.id)!.meta.restricted).toBe(false);
+  });
+
+  it("answers a request: Grant at a chosen level adds the person; Deny just clears it", async () => {
+    s.addSpace("ENG", "Engineering", "admin");
+    const p = s.addPage("ENG", "Runbook");
+    const kj = share.addRequest(p.id, { id: "k", email: "katherine@exowatt.com", name: "Katherine Johnson" }, "edit", "I'm on call this week");
+    const at = share.addRequest(p.id, { id: "t", email: "alan@exowatt.com", name: "Alan Turing" }, "view");
+    openPage(p.id);
+    expect(await screen.findByText("“I'm on call this week”")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Asking for access/ }).textContent).toContain("2");
+    fireEvent.change(select("Access to give Katherine Johnson"), { target: { value: "comment" } });
+    fireEvent.click(screen.getByRole("button", { name: "Grant Katherine Johnson access" }));
+    expect(screen.queryByText("“I'm on call this week”")).toBeNull();
+    const row = (await screen.findByText("Katherine Johnson")).closest("li")!;
+    expect(row.textContent).toContain("Can comment");
+    expect(share.writes).toContainEqual({ call: `POST /access-requests/${kj.id}/grant`, body: { level: "comment" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Deny Alan Turing" }));
+    await waitFor(() => expect(share.writes).toContainEqual({ call: `POST /access-requests/${at.id}/deny`, body: {} }));
+    expect(screen.queryByRole("heading", { name: /Asking for access/ })).toBeNull();
+  });
+
+  it("read-only: the list without controls, and Ask for edit access", async () => {
+    s.addSpace("ENG", "Engineering", "view");
+    const p = s.addPage("ENG", "Handbook");
+    openPage(p.id);
+    expect(await screen.findByText("Only admins of this page can change who has access.")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Add people/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ask for edit access" }));
+    const lvl = select("Access to ask for");
+    expect(document.activeElement).toBe(lvl);
+    expect(lvl.value).toBe("edit");
+    expect([...lvl.options].map((o) => o.text)).toEqual(["Can comment", "Can edit"]);
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    expect(await screen.findByText("Asked. The page's owners will see your request.")).toBeTruthy();
+    expect(share.writes).toEqual([{ call: `POST /pages/${p.id}/access-requests`, body: { level: "edit" } }]);
+  });
+});
+
+describe("RequestAccess", () => {
+  it("posts the level and the note, then says who will see it", async () => {
+    s.addSpace("ENG", "Engineering", null);
+    const p = s.addPage("ENG", "Secret");
+    const done = vi.fn();
+    render(<RequestAccess pageId={p.id} onDone={done} />);
+    const lvl = select("Access to ask for");
+    expect(lvl.value).toBe("view");
+    fireEvent.change(lvl, { target: { value: "comment" } });
+    fireEvent.change(screen.getByLabelText("Note for the page's owners"), { target: { value: "  For the design review  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    expect(await screen.findByText("Asked. The page's owners will see your request.")).toBeTruthy();
+    expect(share.writes).toEqual([{ call: `POST /pages/${p.id}/access-requests`, body: { level: "comment", message: "For the design review" } }]);
+    expect(done).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ShareDialog: a space", () => {
+  it("keeps at least one admin, with the server's hint, and adds a second admin from the picker", async () => {
+    const sp = s.addSpace("ENG", "Engineering", "admin");
+    render(<ShareDialog target={{ kind: "space", space: sp }} onClose={onClose} />);
+    expect(screen.getByRole("heading", { name: "Share Engineering" })).toBeTruthy();
+    const mine = await findSelect("Access for Ada Lovelace");
+    fireEvent.change(mine, { target: { value: "edit" } });
+    expect(await screen.findByText("Keep at least one admin on the space.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("A space needs at least one admin.");
+    expect(select("Access for Ada Lovelace").value).toBe("admin");
+    expect(share.writes).toHaveLength(0);
+
+    fireEvent.change(screen.getByRole("combobox", { name: /Add people/ }), { target: { value: "grace" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Grace Hopper/ }));
+    fireEvent.change(select("Level for who you add"), { target: { value: "admin" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect((await findSelect("Access for Grace Hopper")).value).toBe("admin");
+    expect(share.writes).toHaveLength(1);
+    expect(share.writes[0].body.grants).toContainEqual({ principal: "person:grace@exowatt.com", level: "admin" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

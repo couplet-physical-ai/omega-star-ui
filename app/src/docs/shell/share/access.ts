@@ -1,0 +1,125 @@
+// Access reads and writes for the Share dialog: each write lands in the cache at once and rolls back if the server
+// says no (the caller shows its hint). The page's lock in the tree flips with the page's restriction.
+
+import { asConnectError, type ConnectError } from "../../../omega/connect";
+import { mutate } from "../../data/cache";
+import { paths } from "../../data/client";
+import { useDocsQuery } from "../../data/hooks";
+import { cache, docs } from "../../data/store";
+import type * as T from "../../data/types";
+
+export const usePageAccess = (id: string | null) => useDocsQuery<T.PageAccess>(id ? paths.pageAccess(id) : null, id ? () => docs().pageAccess(id) : undefined, { maxAgeMs: 5_000 });
+export const useSpaceAccess = (key: string | null) => useDocsQuery<T.SpaceAccess>(key ? paths.spaceAccess(key) : null, key ? () => docs().spaceAccess(key) : undefined, { maxAgeMs: 5_000 });
+export const useAccessRequests = (on: boolean) => useDocsQuery<T.ListOut<T.AccessRequest>>(on ? paths.accessRequests() : null, () => docs().accessRequests(), { maxAgeMs: 5_000 });
+
+export const toIn = (g: Pick<T.Grant, "principal" | "level">): T.GrantIn => ({ principal: g.principal, level: g.level });
+
+/** The row a picked principal becomes until the server answers with its own. */
+export function grantOf(p: T.Principal, level: T.Level): T.Grant {
+  const person = p.kind === "person" ? { id: "", email: p.sublabel || p.value || "", name: p.label, avatar_url: p.avatar_url ?? null } : null;
+  return { principal: p.principal, kind: p.kind, value: p.value ?? null, label: p.label, level, person, agent: null, member_count: p.member_count ?? null };
+}
+
+/** `grants` with `g` added, or its level changed when it is already there (keys compare exactly, as received). */
+export function withGrant(grants: T.Grant[], g: T.Grant): T.Grant[] {
+  return grants.some((x) => x.principal === g.principal) ? grants.map((x) => (x.principal === g.principal ? { ...x, level: g.level } : x)) : [...grants, g];
+}
+
+export const withLevel = (grants: T.Grant[], principal: string, level: T.Level) => grants.map((g) => (g.principal === principal ? { ...g, level } : g));
+export const without = (grants: T.Grant[], principal: string) => grants.filter((g) => g.principal !== principal);
+
+function markRestricted(page: { id: string; space_key: string }, restricted: boolean) {
+  cache.set<T.Page>(paths.page(page.id), (p) => (p ? { ...p, restricted } : p));
+  cache.set<T.SpaceTree>(paths.tree(page.space_key), (t) => (t ? { ...t, nodes: t.nodes.map((n) => (n.id === page.id ? { ...n, restricted } : n)) } : t));
+}
+
+/** After a refusal, read the truth again: a second change may have been riding on the rolled-back one. */
+function refuse(key: string) {
+  return (e: unknown): never => {
+    cache.invalidate(key);
+    throw asConnectError(e);
+  };
+}
+
+export interface PageTarget {
+  id: string;
+  space_key: string;
+}
+
+/** Give the page its own list (`restricted`) with exactly `grants`, or drop it (inherit again). */
+export function setPageAccess(page: PageTarget, next: { restricted: boolean; grants?: T.Grant[] }): Promise<T.PageAccess> {
+  const key = paths.pageAccess(page.id);
+  const guess = next.restricted ? next.grants : inheritedGuess(cache.peek<T.PageAccess>(key));
+  return mutate(cache, {
+    touches: [key, paths.page(page.id), paths.tree(page.space_key)],
+    apply: (c) => {
+      c.set<T.PageAccess>(key, (a) => (a ? { ...a, restricted: next.restricted, grants: guess ?? a.grants } : a));
+      markRestricted(page, next.restricted);
+    },
+    run: () => docs().setPageAccess(page.id, next.restricted ? { restricted: true, grants: (next.grants ?? []).map(toIn) } : { restricted: false }),
+    settle: (c, answer) => {
+      c.set(key, answer);
+      markRestricted(page, answer.restricted);
+    },
+  }).catch(refuse(key));
+}
+
+/** What an unrestricted page will show before the server says: the space's list when we have it. */
+function inheritedGuess(a: T.PageAccess | undefined): T.Grant[] | undefined {
+  if (!a || a.inherits_from.kind !== "space") return undefined;
+  return cache.peek<T.SpaceAccess>(paths.spaceAccess(a.inherits_from.space.key))?.grants;
+}
+
+export function setSpaceAccess(key: string, grants: T.Grant[]): Promise<T.SpaceAccess> {
+  const k = paths.spaceAccess(key);
+  return mutate(cache, {
+    touches: [k],
+    apply: (c) => c.set<T.SpaceAccess>(k, (a) => (a ? { ...a, grants } : a)),
+    run: () => docs().setSpaceAccess(key, grants.map(toIn)),
+    settle: (c, answer) => c.set(k, answer),
+  }).catch(refuse(k));
+}
+
+function dropRequest(id: string) {
+  cache.set<T.ListOut<T.AccessRequest>>(paths.accessRequests(), (l) => (l ? { ...l, items: l.items.filter((r) => r.id !== id) } : l));
+}
+
+/** Say yes to a request at `level`: it leaves the list now and the page's list refreshes once it landed. */
+export function grantRequest(r: T.AccessRequest, level: T.Level): Promise<T.AccessRequest> {
+  return mutate(cache, {
+    touches: [paths.accessRequests()],
+    apply: () => dropRequest(r.id),
+    run: () => docs().grantRequest(r.id, level),
+    invalidate: [...(r.page ? [paths.pageAccess(r.page.id)] : []), paths.spaceAccess(r.space.key)],
+  });
+}
+
+export function denyRequest(r: T.AccessRequest): Promise<T.AccessRequest> {
+  return mutate(cache, { touches: [paths.accessRequests()], apply: () => dropRequest(r.id), run: () => docs().denyRequest(r.id) });
+}
+
+// ---------- refusals in people's words ----------
+
+const KNOWN: Record<string, [string, string]> = {
+  docs_acl_lockout: ["You'd lose your own access.", "Keep yourself as an admin or ask another admin."],
+  docs_acl_no_admin: ["A space needs at least one admin.", "Make someone else an admin first, then change this one."],
+  docs_level_required: ["Only admins can change who has access.", "Ask an admin of this page to make the change."],
+  forbidden: ["Only admins can change who has access.", "Ask an admin of this page to make the change."],
+  not_found: ["This isn't available to you anymore.", "It may have been deleted, or your access changed."],
+  network: ["Can't reach Omega Star.", "Check your connection, then try again."],
+  timeout: ["Omega Star took too long to answer.", "Try again in a moment."],
+};
+
+export interface Refusal {
+  title: string;
+  hint: string;
+}
+
+/** What went wrong and the way out: our words for the codes we know, else the server's message; its hint first. */
+export function refusal(error: unknown): Refusal {
+  const e: ConnectError = asConnectError(error);
+  const known = KNOWN[e.code];
+  const title = known?.[0] ?? (e.message || "That didn't save.");
+  const hint = e.hint && e.hint !== title ? e.hint : (known?.[1] ?? "Try again. If it keeps happening, tell the Omega Star team.");
+  return { title, hint };
+}

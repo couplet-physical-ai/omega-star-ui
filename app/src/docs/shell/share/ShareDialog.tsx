@@ -1,6 +1,21 @@
-// STUB (worker E replaces this file): who can see and edit a page or a space, and the links to share it.
+// Share a page or a space: its links, who has access (its own list or the one it inherits) and changes to that list,
+// each saved at once and put back with the server's reason if refused. Admins also answer requests for access here.
 
-import type { DocSpace, Page } from "../../data/types";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Lock } from "lucide-react";
+import { Dialog } from "@exowatt/omegastar-ui";
+import { useMe } from "../../data/hooks";
+import { atLeast, type DocSpace, type Grant, type Level, type Page, type PageAccess, type Principal } from "../../data/types";
+import { docsRef } from "../nav";
+import { docsShortLink, docsWebLink, docsWebLinkFor } from "../links";
+import { DocsProblem, Restricted, Skeleton } from "../ui";
+import { grantOf, refusal, setPageAccess, setSpaceAccess, usePageAccess, useSpaceAccess, withGrant, withLevel, without, type Refusal } from "./access";
+import { AskFirst, CopyLink, GrantRow, RefusalLine } from "./parts";
+import { Picker } from "./Picker";
+import { PageRequests } from "./Requests";
+import { RequestAccess } from "./RequestAccess";
+import { sortGrants } from "./summary";
+import "./share.css";
 
 export type ShareTarget = { kind: "page"; page: Page } | { kind: "space"; space: DocSpace };
 
@@ -9,6 +24,186 @@ export interface ShareDialogProps {
   onClose(): void;
 }
 
-export function ShareDialog(_props: ShareDialogProps) {
-  return null;
+export function ShareDialog({ target, onClose }: ShareDialogProps) {
+  const title = target.kind === "page" ? `Share ${target.page.title || "Untitled"}` : `Share ${target.space.name || "Untitled space"}`;
+  return (
+    <Dialog open title={title} onClose={onClose} className="dx-share">
+      {target.kind === "page" ? <PageShare page={target.page} /> : <SpaceShare space={target.space} />}
+    </Dialog>
+  );
+}
+
+// ---------- shared wiring ----------
+
+/** Whether a row is the person looking (by their principal keys, else their email). */
+function useIsYou() {
+  const me = useMe().data;
+  return useMemo(() => {
+    const keys = new Set(me?.principals ?? []);
+    const email = me?.person?.email?.toLowerCase();
+    return (g: Grant) => g.kind === "person" && (keys.has(g.principal) || (!!email && g.person?.email?.toLowerCase() === email));
+  }, [me]);
+}
+
+/** One list editor: every change is computed from the newest list, written at once, and explained if refused. */
+function useListEditor(grants: Grant[] | undefined, write: (next: Grant[]) => Promise<unknown>) {
+  const [problem, setProblem] = useState<Refusal | null>(null);
+  const live = useRef({ grants, write });
+  live.current = { grants, write };
+  const run = useCallback((p: Promise<unknown>) => {
+    setProblem(null);
+    p.catch((e) => setProblem(refusal(e)));
+  }, []);
+  const edit = useCallback((fn: (g: Grant[]) => Grant[]) => {
+    const cur = live.current;
+    if (cur.grants) run(cur.write(fn(cur.grants)));
+  }, [run]);
+  const onLevel = useCallback((principal: string, level: Level) => edit((gs) => withLevel(gs, principal, level)), [edit]);
+  const onRemove = useCallback((principal: string) => edit((gs) => without(gs, principal)), [edit]);
+  const onAdd = useCallback((p: Principal, level: Level) => edit((gs) => withGrant(gs, grantOf(p, level))), [edit]);
+  const existing = useMemo(() => new Map((grants ?? []).map((g) => [g.principal, g.level] as const)), [grants]);
+  return { problem, run, onLevel, onRemove, onAdd, existing };
+}
+
+function Grants({ grants, editable, isYou, onLevel, onRemove, pad }: { grants: Grant[]; editable: boolean; isYou(g: Grant): boolean; onLevel?(p: string, l: Level): void; onRemove?(p: string): void; pad?: boolean }) {
+  const rows = useMemo(() => sortGrants(grants), [grants]);
+  return (
+    <ul className="dx-grants">
+      {rows.map((g) => (
+        <GrantRow key={g.principal} grant={g} you={isYou(g)} onLevel={editable ? onLevel : undefined} onRemove={editable ? onRemove : undefined} pad={pad} />
+      ))}
+    </ul>
+  );
+}
+
+function Loading({ error, retry, what }: { error: unknown; retry(): void; what: string }) {
+  if (error) return <DocsProblem error={error} onRetry={retry} what={what} className="dx-share-state" />;
+  return <Skeleton rows={3} />;
+}
+
+// ---------- a page ----------
+
+const inheritSentence = (a: PageAccess) =>
+  a.inherits_from.kind === "page"
+    ? `Same as the restricted page “${a.inherits_from.page?.title || "Untitled"}”: only the people below.`
+    : `Same as ${a.inherits_from.space.name}: everyone who can see the space.`;
+
+function unrestrictQuestion(a: PageAccess, pageId: string): string {
+  const from = a.inherits_from;
+  if (from.kind === "page" && from.page && from.page.id !== pageId) return `It will follow “${from.page.title || "Untitled"}” again.`;
+  return `Everyone who can see ${from.space.name} will see it.`;
+}
+
+function PageShare({ page }: { page: Page }) {
+  const q = usePageAccess(page.id);
+  const a = q.data;
+  const isYou = useIsYou();
+  const target = useMemo(() => ({ id: page.id, space_key: page.space_key }), [page.id, page.space_key]);
+  // Any change to an inherited list starts the page's own list from it.
+  const ed = useListEditor(a?.grants, (grants) => setPageAccess(target, { restricted: true, grants }));
+  const restrict = () => a && ed.run(setPageAccess(target, { restricted: true, grants: a.grants }));
+  const unrestrict = () => ed.run(setPageAccess(target, { restricted: false }));
+  return (
+    <>
+      <div className="dx-share-links">
+        <CopyLink label="Copy link" value={docsWebLink(page.space_key, page.id)} />
+        <CopyLink label="Copy short link" value={docsShortLink(page.id)} />
+      </div>
+      {a?.can_manage && <Picker existing={ed.existing} onAdd={ed.onAdd} autoFocus note={a.restricted ? undefined : "Adding someone gives this page its own list, starting with everyone below."} />}
+      <RefusalLine refusal={ed.problem} />
+      <section className="dx-share-section" aria-labelledby={`who-${page.id}`}>
+        <h3 className="dx-share-h" id={`who-${page.id}`}>
+          Who has access
+        </h3>
+        {!a ? (
+          <Loading error={q.error} retry={() => void q.refresh()} what="This page" />
+        ) : a.restricted ? (
+          <RestrictedList a={a} isYou={isYou} onLevel={ed.onLevel} onRemove={ed.onRemove} onUnrestrict={unrestrict} pageId={page.id} />
+        ) : (
+          <>
+            <p className="dx-share-lede">{inheritSentence(a)}</p>
+            <Grants grants={a.grants} editable={false} isYou={isYou} />
+            {a.can_manage && (
+              <div className="dx-share-act">
+                <button type="button" className="btn" onClick={restrict}>
+                  <Lock aria-hidden />
+                  Restrict this page
+                </button>
+                <span className="dx-share-why">Only the people below will see it, and pages under it.</span>
+              </div>
+            )}
+          </>
+        )}
+        {a && !a.can_manage && <ReadOnlyFoot pageId={page.id} level={a.my_level} />}
+      </section>
+      {a?.can_manage && <PageRequests pageId={page.id} />}
+    </>
+  );
+}
+
+function RestrictedList({ a, isYou, onLevel, onRemove, onUnrestrict, pageId }: { a: PageAccess; isYou(g: Grant): boolean; onLevel(p: string, l: Level): void; onRemove(p: string): void; onUnrestrict(): void; pageId: string }) {
+  return (
+    <>
+      <p className="dx-share-lede">
+        <Restricted />
+        Restricted. Only the people below can see this page and the pages under it.
+      </p>
+      {a.grants.length ? <Grants grants={a.grants} editable={a.can_manage} isYou={isYou} onLevel={onLevel} onRemove={onRemove} /> : <p className="dx-share-why">No one is listed yet, so only space admins can see it.</p>}
+      {a.space_admins.length > 0 && (
+        <>
+          <h4 className="dx-share-sub">Space admins (always have access)</h4>
+          <Grants grants={a.space_admins} editable={false} isYou={isYou} pad={a.can_manage} />
+        </>
+      )}
+      {a.can_manage && <AskFirst label="Remove restriction" question={unrestrictQuestion(a, pageId)} onConfirm={onUnrestrict} />}
+    </>
+  );
+}
+
+function ReadOnlyFoot({ pageId, level }: { pageId: string; level: Level }) {
+  const [asking, setAsking] = useState(false);
+  const canAsk = !atLeast(level, "edit");
+  return (
+    <div className="dx-share-readonly">
+      <p className="dx-share-why">Only admins of this page can change who has access.</p>
+      {canAsk && (asking ? <RequestAccess pageId={pageId} current={level} autoFocus /> : (
+        <button type="button" className="btn" onClick={() => setAsking(true)}>
+          Ask for edit access
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------- a space ----------
+
+function SpaceShare({ space }: { space: DocSpace }) {
+  const q = useSpaceAccess(space.key);
+  const a = q.data;
+  const isYou = useIsYou();
+  const ed = useListEditor(a?.grants, (grants) => setSpaceAccess(space.key, grants));
+  const name = space.name || "this space";
+  return (
+    <>
+      <div className="dx-share-links">
+        <CopyLink label="Copy link" value={docsWebLinkFor(docsRef.space(space.key))} />
+      </div>
+      {a?.can_manage && <Picker existing={ed.existing} onAdd={ed.onAdd} autoFocus />}
+      <RefusalLine refusal={ed.problem} />
+      <section className="dx-share-section" aria-labelledby={`who-${space.key}`}>
+        <h3 className="dx-share-h" id={`who-${space.key}`}>
+          Who has access
+        </h3>
+        {!a ? (
+          <Loading error={q.error} retry={() => void q.refresh()} what="This space" />
+        ) : (
+          <>
+            <p className="dx-share-lede">Everyone below can see {name}, apart from pages restricted to fewer people.</p>
+            <Grants grants={a.grants} editable={a.can_manage} isYou={isYou} onLevel={ed.onLevel} onRemove={ed.onRemove} />
+            {!a.can_manage && <p className="dx-share-why">Only admins of this space can change who has access.</p>}
+          </>
+        )}
+      </section>
+    </>
+  );
 }
