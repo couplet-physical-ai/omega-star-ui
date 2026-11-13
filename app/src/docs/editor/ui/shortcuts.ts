@@ -25,6 +25,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "h6", label: "Heading 6", keys: ["Mod-Alt-6"], group: "Blocks" },
   { id: "quote", label: "Quote", keys: ["Mod-Shift-b"], group: "Blocks", confluence: "Ctrl-9" },
   { id: "codeBlock", label: "Code block", keys: ["Mod-Alt-c"], group: "Blocks" },
+  { id: "blockOptions", label: "Options for the block at the caret (code, panel, columns)", keys: ["Mod-Alt-o"], group: "Blocks" },
+  { id: "decisionToggle", label: "Toggle decided", keys: ["Mod-Enter"], group: "Blocks" },
   { id: "alignLeft", label: "Align left", keys: ["Mod-Shift-l"], group: "Blocks" },
   { id: "alignCenter", label: "Align center", keys: ["Mod-Shift-j"], group: "Blocks" },
   { id: "alignRight", label: "Align right", keys: ["Mod-Shift-r"], group: "Blocks" },
