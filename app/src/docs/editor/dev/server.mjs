@@ -2,6 +2,7 @@
 // /upload and /files/:id so images pasted in one window show in the other. Binds 127.0.0.1 only.
 // Usage: node src/docs/editor/dev/server.mjs [port]   (default 5379). A room `fail1011-<n>[-h<ms>]-…` fakes a failing
 // store: n times it holds the socket <ms> (1500), dropping every update, closes 1011, then answers the next upgrade 503.
+// `?ack=1` sockets get API.md §9 acks: type 100 + the stored state vector (a dropped write is never in it).
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
@@ -14,6 +15,8 @@ import * as decoding from "lib0/decoding";
 const PORT = Number(process.argv[2] || process.env.PORT || 5379);
 const MSG_SYNC = 0;
 const MSG_AWARENESS = 1;
+const MSG_DURABLE = 100;
+const FLUSH_MS = 40;
 const MAX_UPLOAD = 25 * 1024 * 1024;
 const rooms = new Map();
 const files = new Map();
@@ -24,8 +27,9 @@ function room(name) {
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
   awareness.setLocalState(null);
-  r = { doc, awareness, conns: new Map() };
+  r = { doc, awareness, conns: new Map(), flush: null, acked: null, acks: 0 };
   doc.on("update", (update, origin) => {
+    flushSoon(r);
     const enc = encoding.createEncoder();
     encoding.writeVarUint(enc, MSG_SYNC);
     syncProtocol.writeUpdate(enc, update);
@@ -47,6 +51,28 @@ function room(name) {
   });
   rooms.set(name, r);
   return r;
+}
+
+/** The fake store keeps what the room applied; a failing socket's writes never get there. */
+function ackFrame(r) {
+  const enc = encoding.createEncoder();
+  encoding.writeVarUint(enc, MSG_DURABLE);
+  encoding.writeVarUint8Array(enc, Y.encodeStateVector(r.doc));
+  return encoding.toUint8Array(enc);
+}
+
+/** After a flush that advanced the stored vector, every acking socket that is not failing hears it. */
+function flushSoon(r) {
+  if (r.flush) return;
+  r.flush = setTimeout(() => {
+    r.flush = null;
+    const sv = Buffer.from(Y.encodeStateVector(r.doc));
+    if (r.acked && r.acked.equals(sv)) return;
+    r.acked = sv;
+    r.acks += 1;
+    const msg = ackFrame(r);
+    for (const conn of r.conns.keys()) if (conn.ack && !conn.failing) send(conn, msg);
+  }, FLUSH_MS);
 }
 
 function send(conn, msg) {
@@ -97,6 +123,7 @@ function onConnection(conn, req) {
   const name = roomName(req);
   const r = room(name);
   if (flaky(r, name).left > 0) failLater(r, conn);
+  conn.ack = new URL(req.url, "http://x").searchParams.get("ack") === "1";
   r.conns.set(conn, new Set());
   conn.binaryType = "arraybuffer";
   conn.on("message", (data) => onMessage(r, conn, data));
@@ -109,6 +136,7 @@ function onConnection(conn, req) {
   encoding.writeVarUint(enc, MSG_SYNC);
   syncProtocol.writeSyncStep1(enc, r.doc);
   send(conn, encoding.toUint8Array(enc));
+  if (conn.ack) send(conn, ackFrame(r));
   const states = [...r.awareness.getStates().keys()];
   if (states.length) {
     const a = encoding.createEncoder();
@@ -175,7 +203,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/debug/room") {
     const r = rooms.get(url.searchParams.get("name") || "");
     res.setHeader("Content-Type", "application/json");
-    return res.end(JSON.stringify(r ? { xml: r.doc.getXmlFragment("default").toString(), log: r.flaky?.log ?? [] } : null));
+    return res.end(JSON.stringify(r ? { xml: r.doc.getXmlFragment("default").toString(), log: r.flaky?.log ?? [], acks: r.acks } : null));
   }
   const m = /^\/files\/([0-9a-f-]{36})$/.exec(url.pathname);
   if (req.method === "GET" && m && files.has(m[1])) {
