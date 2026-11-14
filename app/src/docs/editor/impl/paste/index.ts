@@ -7,7 +7,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { linkifySegments, SINGLE_URL } from "./linkify";
 import { looksLikeMarkdown } from "./detect";
 import { htmlAsText, kitReady, loadKit } from "./lazy";
-import { asciiTrim, urlAllowed } from "../../../schema/url";
+import { urlAllowed } from "../../../schema/url";
 
 type Json = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: Json[]; content?: Json[] };
 
@@ -73,7 +73,7 @@ function withKit(editor: Editor, fn: (kit: Kit) => boolean): boolean {
   return true;
 }
 
-const insertMarkdown = (editor: Editor, text: string) => withKit(editor, (k) => insertHtml(editor, k, k.markdownToSafeHtml(text), asciiTrim));
+const insertMarkdown = (editor: Editor, text: string) => withKit(editor, (k) => insertHtml(editor, k, k.markdownToSafeHtml(text)));
 
 /** Foreign HTML pasted before the kit arrived: take it over and clean it once the kit is here. */
 function earlyHtml(editor: Editor, event: ClipboardEvent): boolean {

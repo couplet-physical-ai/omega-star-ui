@@ -2,6 +2,7 @@
 // label for a URL, usable titles from an unfurl preview, and Omega Star page URLs.
 import { safeHref } from "../../../marks";
 import { isEmail } from "./userinfo";
+import { htmlTrim } from "../../../../../schema/url";
 import type { LinkPreview } from "../../../../types";
 
 /** Longest label (characters) before it is cut with an ellipsis. */
@@ -36,7 +37,7 @@ function hostHref(text: string): string | null {
 
 /** `example.com/x` → `https://example.com/x`; null when it is not a usable link. */
 export function normalizeHref(input: string): string | null {
-  const trimmed = input.trim();
+  const trimmed = htmlTrim(input);
   if (trimmed === "" || /\s/.test(trimmed)) return null;
   if (/^(?:\/(?![/\\])|#)/.test(trimmed)) return safeHref(trimmed) ? trimmed : null;
   if (hasScheme(trimmed)) return safeHref(trimmed) ? trimmed : null;

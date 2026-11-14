@@ -44,7 +44,7 @@ export class TaskItemView implements NodeView {
     if (node.attrs.blockId) this.dom.dataset.blockId = String(node.attrs.blockId);
     else delete this.dom.dataset.blockId;
     this.box.checked = checked;
-    this.box.setAttribute("aria-label", taskItemLabel(node.firstChild?.textContent ?? "", checked));
+    this.box.setAttribute("aria-label", taskItemLabel(checked));
   }
 
   update(node: PMNode): boolean {

@@ -241,7 +241,7 @@ function renderTable(n: JNode, ctx: RenderCtx): ReactNode {
 function renderTaskItem(n: JNode, ctx: RenderCtx): ReactNode {
   const a = n.attrs ?? {};
   const checked = !!a.checked;
-  const label = taskItemLabel(textOf(n.content?.[0] ?? { type: "paragraph" }), checked);
+  const label = taskItemLabel(checked);
   return createElement(
     "li",
     { key: ctx.key, "data-type": "taskItem", "data-checked": String(checked), ...(a.blockId ? { "data-block-id": String(a.blockId) } : {}) },

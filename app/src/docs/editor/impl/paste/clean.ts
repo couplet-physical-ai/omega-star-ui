@@ -385,7 +385,7 @@ function wordHeadings(body: HTMLElement): void {
 type Trim = (s: string) => string;
 
 /** Normalize pasted HTML (pure DOM work on a detached document); returns the cleaned body HTML. `trim`: what the
- * reader trims around a URL before checking it (HTML: ASCII whitespace + U+00A0; Markdown passes asciiTrim). */
+ * reader trims around a URL before checking it (ASCII whitespace + U+00A0, for HTML and Markdown alike). */
 export function cleanPastedHtml(html: string, trim: Trim = htmlTrim): string {
   if (typeof DOMParser === "undefined") return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
