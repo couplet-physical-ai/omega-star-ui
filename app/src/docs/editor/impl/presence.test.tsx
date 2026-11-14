@@ -91,7 +91,7 @@ describe("remote presence is untrusted", () => {
     const text = (ydoc.getXmlFragment("default").get(0) as Y.XmlElement).get(0) as Y.XmlText;
     const move = async (i: number) => {
       const at = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, i));
-      peer.setLocalState({ user: { name: "Navy", color: "#1a237e" }, cursor: { anchor: at, head: at } });
+      peer.setLocalState({ user: { id: "navy", name: "Navy", color: "#5f3dc4", colorAt: 1 }, cursor: { anchor: at, head: at } });
       act(() => applyAwarenessUpdate(awareness, encodeAwarenessUpdate(peer, [peer.clientID]), "relay"));
       await flush();
       return root.querySelector<HTMLElement>(".os-caret")!;
@@ -124,7 +124,7 @@ describe("remote presence is untrusted", () => {
       const peer = new Awareness(new Y.Doc());
       const text = (ydoc.getXmlFragment("default").get(0) as Y.XmlElement).get(0) as Y.XmlText;
       const at = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, i));
-      peer.setLocalState({ user: { name: "Navy", color: "#1a237e" }, cursor: { anchor: at, head: at } });
+      peer.setLocalState({ user: { id: "navy", name: "Navy", color: "#5f3dc4", colorAt: 1 }, cursor: { anchor: at, head: at } });
       act(() => applyAwarenessUpdate(awareness, encodeAwarenessUpdate(peer, [peer.clientID]), "relay"));
       await flush();
       return root.querySelector(".os-caret")?.hasAttribute("data-active") ?? null;

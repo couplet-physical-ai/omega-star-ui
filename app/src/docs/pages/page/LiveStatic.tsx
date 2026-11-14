@@ -241,6 +241,10 @@ function staticApi(doc: () => Json, root: () => HTMLElement | null, flashes: Set
     blockIdAt: () => null,
     openFind: () => {},
     openShortcuts: () => {},
+    // A reader has no carets of its own to move, follow with or comment from.
+    jumpTo: () => false,
+    follow: () => {},
+    setCommenting: () => {},
     wordCount() {
       const t = textOf(doc()).trim();
       return { words: t ? t.split(/\s+/).length : 0, characters: t.length };

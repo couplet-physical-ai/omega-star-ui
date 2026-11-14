@@ -108,7 +108,10 @@ function insertContent(editor: Editor, content: string | object, opts: InsertOpt
   }
 }
 
-export function makeApi(editor: Editor, hooks: { openFind(): void; openShortcuts(): void }): DocEditorApi {
+/** The room's parts come from the live editor (multiplayer.ts); without a room they do nothing. */
+type Hooks = Pick<DocEditorApi, "openFind" | "openShortcuts"> & Partial<Pick<DocEditorApi, "jumpTo" | "follow" | "setCommenting">>;
+
+export function makeApi(editor: Editor, hooks: Hooks): DocEditorApi {
   return {
     getOutline: () => outlineOf(editor.state.doc),
     scrollToBlock: (id, opts) => scrollToBlock(editor, id, opts),
@@ -119,6 +122,9 @@ export function makeApi(editor: Editor, hooks: { openFind(): void; openShortcuts
     blockIdAt: (pos) => blockIdAt(editor.state.doc, pos ?? editor.state.selection.from),
     openFind: hooks.openFind,
     openShortcuts: hooks.openShortcuts,
+    jumpTo: hooks.jumpTo ?? (() => false),
+    follow: hooks.follow ?? (() => {}),
+    setCommenting: hooks.setCommenting ?? (() => {}),
     pendingUploads: () => pendingUploads(editor.state),
     wordCount: () => ({ words: editor.storage.characterCount?.words?.() ?? 0, characters: editor.storage.characterCount?.characters?.() ?? 0 }),
   };

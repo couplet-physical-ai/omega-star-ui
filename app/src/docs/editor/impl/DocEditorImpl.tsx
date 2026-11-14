@@ -16,6 +16,8 @@ import { fragmentProblem } from "./schemaCheck";
 import { pendingUploads } from "./features/media/state";
 import { recentFor } from "./features/inline/recent";
 import { reserveFor } from "../views/reserve";
+import { Follow, jumpTo, setCommenting } from "./multiplayer";
+import type { Awareness } from "y-protocols/awareness";
 
 export { fragmentProblem };
 export { inlineHighlights } from "../highlights";
@@ -108,7 +110,7 @@ function useSelectionEvents(editor: ReturnType<typeof useEditor>, onSelection: I
 
 /** Starting a comment (button or Mod-Alt-M) dismisses the selection bubble for this selection: one Escape then
  * reaches the host's composer. */
-function sendComment(editor: Editor | null, send: DocEditorProps["onCommentSelection"]): boolean {
+function sendComment(editor: Editor | null, send: DocEditorProps["onCommentSelection"], aw: Awareness): boolean {
   if (!editor || editor.isDestroyed || !send) return false;
   const sel = commentSelection(editor.view);
   if (!sel) return false;
@@ -117,6 +119,7 @@ function sendComment(editor: Editor | null, send: DocEditorProps["onCommentSelec
     fmt.quiet = { from: editor.state.selection.from, to: editor.state.selection.to };
     fmt.hideBubble?.();
   }
+  setCommenting(editor, aw, true);
   send(sel);
   return true;
 }
@@ -168,7 +171,7 @@ export default function DocEditorImpl(props: ImplProps) {
       },
       readOnly: () => lockedRef.current,
       canComment: () => !!commentSel.current,
-      comment: () => sendComment(editorRef.current, commentSel.current),
+      comment: () => sendComment(editorRef.current, commentSel.current, awareness),
       ui: ui.current,
     }),
     [],
@@ -202,7 +205,7 @@ export default function DocEditorImpl(props: ImplProps) {
   );
 
   editorRef.current = editor;
-  useEffect(() => (editor ? listenCommentKey(editor.view, () => sendComment(editor, commentSel.current)) : undefined), [editor]);
+  useEffect(() => (editor ? listenCommentKey(editor.view, () => sendComment(editor, commentSel.current, awareness)) : undefined), [editor, awareness]);
   useEffect(() => (editor && !editor.isDestroyed && locked ? holdUndo(editor.state) : undefined), [editor, locked]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -228,10 +231,15 @@ export default function DocEditorImpl(props: ImplProps) {
 
   const readyRef = useRef(props.onReady);
   readyRef.current = props.onReady;
+  const followRef = useRef(props.onFollowChange);
+  followRef.current = props.onFollowChange;
   useEffect(() => {
     if (!editor) return;
-    readyRef.current?.(makeApi(editor, { openFind: () => ui.current.openFind(), openShortcuts: () => ui.current.openShortcuts() }));
-  }, [editor]);
+    const follow = new Follow(editor.view, awareness, (c) => followRef.current?.(c));
+    const room = { jumpTo: (c: number) => jumpTo(editor.view, c), follow: (c: number | null) => follow.set(c), setCommenting: (on: boolean) => setCommenting(editor, awareness, on) };
+    readyRef.current?.(makeApi(editor, { openFind: () => ui.current.openFind(), openShortcuts: () => ui.current.openShortcuts(), ...room }));
+    return () => follow.destroy();
+  }, [editor, awareness]);
 
   const mountedRef = useRef(props.onMounted);
   mountedRef.current = props.onMounted;

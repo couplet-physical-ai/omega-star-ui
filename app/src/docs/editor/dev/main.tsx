@@ -29,7 +29,7 @@ const COLORS = ["#ff6363", "#57c1ff", "#59d499", "#ffc533", "#9d7bff", "#ff6fb5"
 const NAMES = ["Ada Lovelace", "Grace Hopper", "Alan Turing", "Katherine Johnson", "Linus Torvalds", "Margaret Hamilton"];
 const n = Math.floor(Math.random() * NAMES.length);
 const USER = {
-  id: ME?.person?.id ?? ME?.agent?.id ?? `dev-${n}`,
+  id: ME?.person?.id ?? ME?.agent?.id ?? (q.get("id") || `dev-${n}`),
   name: q.get("name") || NAMES[n],
   email: STACK || `${(q.get("name") || NAMES[n]).toLowerCase().replace(/\s+/g, ".")}@exowatt.com`,
   color: COLORS[n % COLORS.length],

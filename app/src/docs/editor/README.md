@@ -56,6 +56,10 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
 - Schema: `impl/extensions.test.ts` (Tiptap schema = schema.json).
 - Static = live DOM: `static/parity.test.tsx`; server HTML: `static/CANONICAL.md` (+ `golden`/`canonical` tests).
 - UI rules: `styles/ui-rules.test.ts` (no coloured outline/border/ring, no accent tint; focus rings exempt).
+- The room (`impl/roomColor.ts`, `impl/multiplayer.ts`): up to ten people hold distinct caret colours (docs-app's
+  palette, lowest free index, kept while present; awareness `user.color`/`colorAt`, every `user` write merged);
+  a peer's selection names them on hover; `jumpTo`/`follow`/`onFollowChange`; awareness `commenting` drawn as
+  "<name> is commenting" (`setCommenting`). `impl/roomColor`, `impl/multiplayer` tests; `dev/ten.mjs` times it.
 - Nothing editor code starts outlives its editor: `testing/setup.ts` fails a test file that ends with an editor timer,
   page or Yjs/awareness listener, or DOM observer still live (`testing/timers.ts`; no skip list).
 - Table size (`tableDom.ts`), in slots (TableMap width x rows, as docs-model's server check counts): a table paints

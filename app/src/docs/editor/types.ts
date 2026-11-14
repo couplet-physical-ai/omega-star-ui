@@ -167,6 +167,14 @@ export interface DocEditorApi {
   wordCount(): { words: number; characters: number };
   /** Uploads (pasted, dropped or picked) not in the page yet, uploading or failed: leaving now loses them. */
   pendingUploads(): number;
+  /** Scrolls a peer's caret (awareness clientID) into view; false when it has no caret in this doc. */
+  jumpTo(client: number): boolean;
+  /** Keeps a peer's caret in view as it moves (null stops); stops itself when this person types or clicks in the
+   * editor, presses Esc, or the peer leaves. Every start and stop reaches `onFollowChange`. */
+  follow(client: number | null): void;
+  /** The comment composer is open (true: the selection is published as being commented on) or closed. The editor
+   * sets it when it sends `onCommentSelection`; the host clears it when the composer closes. */
+  setCommenting(on: boolean): void;
 }
 
 /** What the editor met that this version cannot build. `nodes`/`marks` empty = known names in a shape the schema
@@ -205,6 +213,8 @@ export interface DocEditorProps {
   onReady?(api: DocEditorApi): void;
   onSelection?(s: SelectionInfo | null): void;
   onCommentClick?(threadId: string): void;
+  /** The peer being followed (awareness clientID), or null when following stops. */
+  onFollowChange?(client: number | null): void;
   /** Shows "Comment" in the selection menu and binds Mod-Alt-M (also when read-only, for comment-level callers). */
   onCommentSelection?(sel: CommentSelection): void;
   /** Fires when headings change (debounced). */
