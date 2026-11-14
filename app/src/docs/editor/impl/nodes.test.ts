@@ -1,3 +1,4 @@
+import "../testing/setup";
 import { describe, expect, it } from "vitest";
 import { generateHTML, generateJSON } from "@tiptap/core";
 import { buildExtensions } from "./extensions";

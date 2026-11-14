@@ -1,4 +1,5 @@
 // DocStatic must paint the same DOM as the live editor, so the takeover causes no layout shift.
+import "../testing/setup";
 import { describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";

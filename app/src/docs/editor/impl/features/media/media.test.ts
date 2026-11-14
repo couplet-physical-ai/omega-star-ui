@@ -1,5 +1,6 @@
 // Media feature: paste/drop of files → uploads → final nodes (order, size, failure, read-only, remote edits),
 // the bare-URL paste menu, and the embed / link card commands.
+import "../../../testing/setup";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
@@ -178,9 +179,10 @@ describe("file uploads", () => {
     expect(types(e)).toEqual(["paragraph:A"]);
   });
 
-  it("drops files from the OS (falls back to the caret when there is no layout) and ignores them read-only", async () => {
+  it("drops files from the OS (falls back to the caret when the drop point is no position) and ignores them read-only", async () => {
     const e = make(doc(p("A"), p("B")));
     caret(e, 5);
+    e.view.posAtCoords = () => null;
     const drop = (files: File[]) => {
       const ev = { dataTransfer: data({ files }), clientX: 0, clientY: 0, preventDefault() {} } as unknown as DragEvent;
       return !!e.view.someProp("handleDrop", (f) => f(e.view, ev, e.state.doc.slice(0, 0), false));

@@ -1,9 +1,10 @@
 // Inline comment anchors survive remote edits before them (Y relative positions, not offsets).
+import "../testing/setup";
 import { describe, expect, it } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
-import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
+import { prosemirrorJSONToYXmlFragment, ySyncPluginKey } from "@tiptap/y-tiptap";
 import { TextSelection } from "@tiptap/pm/state";
 import DocEditorImpl from "./DocEditorImpl";
 import { pmSchema } from "../../schema/pm";
@@ -21,6 +22,8 @@ describe("inline comment anchors", () => {
     prosemirrorJSONToYXmlFragment(pmSchema(), doc, ydoc.getXmlFragment("default"));
     let api: DocEditorApi | null = null;
     let clicked = "";
+    let own = 0;
+    ydoc.on("update", (_u: Uint8Array, origin: unknown) => void (origin === ySyncPluginKey && (own += 1)));
     const props = {
       ydoc, awareness: new Awareness(ydoc), pageId: "p", readOnly: true, visible: true, synced: true, user, width: "narrow" as const,
       services: {} as DocServices, toolbarEl: null, onMounted: () => {}, onReady: (a: DocEditorApi) => (api = a), onCommentClick: (id: string) => (clicked = id),
@@ -52,6 +55,8 @@ describe("inline comment anchors", () => {
     r.rerender(<DocEditorImpl {...props} comments={[{ ...threads[0], resolved: true }]} activeThread={null} />);
     await flush();
     expect(mark()).toBeNull();
+    // A read-only (comment-level) reader's anchors and highlights change nothing in the shared doc.
+    expect(own).toBe(0);
     r.unmount();
   });
 

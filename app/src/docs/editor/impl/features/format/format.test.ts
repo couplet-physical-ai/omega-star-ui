@@ -1,3 +1,4 @@
+import "../../../testing/setup";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NodeSelection } from "@tiptap/pm/state";
 import { align, clearFormatting, setHighlight, setTextColor, toggleHighlight } from "./actions";

@@ -1,3 +1,4 @@
+import "../../../../testing/setup";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
@@ -7,10 +8,6 @@ import { pendingEntries } from "./smart";
 import { isBareLinkText, linkLabel, normalizeHref, pageRefOf } from "./url";
 
 const PAGE = "019a8f2e-7c1d-7a3b-9c2e-0123456789ab";
-// jsdom has no ClipboardEvent; ProseMirror's pasteText builds one.
-(globalThis as { ClipboardEvent?: unknown }).ClipboardEvent ??= class extends Event {
-  clipboardData = null;
-};
 let cleanup: (() => void)[] = [];
 afterEach(() => {
   cleanup.forEach((fn) => fn());

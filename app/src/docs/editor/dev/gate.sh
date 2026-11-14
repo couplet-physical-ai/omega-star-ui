@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# docs/editor gate, usage gate.sh [sha] [runs]: clean detached checkout, tsc, the docs suite <runs> times, size,
+# comments. Every step's exit code counts; the log is reports/…/threads/logs/docs-editor-gate-<sha>.log.
+set -uo pipefail
+WT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+SHA=$(git -C "$WT" rev-parse --short "${1:-HEAD}")
+RUNS=${2:-3}
+VERIFY=${GATE_CHECKOUT:-/tmp/os-docs-editor-verify}
+LOG=/home/farce/exowatt/reports/2026-11-13-omegastar-docs/threads/logs/docs-editor-gate-$SHA.log
+export GIT_TERMINAL_PROMPT=0 CI=1
+: > "$LOG"
+FAILED=0
+
+step() {
+  echo "== $(date -u +%H:%M:%SZ) $*" >> "$LOG"
+  "$@" >> "$LOG" 2>&1
+  local rc=$?
+  echo "== exit $rc" >> "$LOG"
+  [ "$rc" -eq 0 ] || FAILED=1
+}
+
+checkout() {
+  git -C "$VERIFY" checkout -q -- . && git -C "$VERIFY" clean -fdq -e node_modules && git -C "$VERIFY" checkout -q --detach "$SHA"
+}
+
+deps() {
+  local want; want=$(sha256sum package-lock.json | cut -c1-64)
+  [ "$(cat node_modules/.gate-lock 2>/dev/null)" = "$want" ] && return 0
+  timeout 1200 npm ci --no-audit --no-fund && echo "$want" > node_modules/.gate-lock
+}
+
+step checkout
+[ "$FAILED" -eq 0 ] || { echo "GATE FAIL $SHA (checkout)" | tee -a "$LOG"; exit 1; }
+cd "$VERIFY/client/app" || exit 1
+step deps
+step timeout 900 npx tsc --noEmit
+for i in $(seq 1 "$RUNS"); do
+  step timeout 1200 npx vitest run src/docs --maxWorkers=4
+done
+step timeout 900 node src/docs/editor/dev/size.mjs
+step timeout 60 "$VERIFY/scripts/check_comments.sh" "$VERIFY/client/app/src/docs"
+if [ "$FAILED" -eq 0 ]; then echo "GATE PASS $SHA ($RUNS suite runs) $LOG" | tee -a "$LOG"; else echo "GATE FAIL $SHA $LOG" | tee -a "$LOG"; fi
+exit "$FAILED"

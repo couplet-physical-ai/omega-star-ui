@@ -17,13 +17,21 @@ installLatencyProbe();
 const q = new URLSearchParams(location.search);
 const SERVER = q.get("server") || "127.0.0.1:5379";
 const ROOM = q.get("room") || "harness";
+// Real-server run: ?stack=<email>&page=<id> speaks to the integration stack's live socket as that person
+// (through the preview's /stack proxy, which holds the key), instead of dev/server.mjs.
+const STACK = q.get("stack");
+const PAGE = q.get("page");
+type Me = { person?: { id: string; name?: string } | null; agent?: { id: string } | null };
+// The stack keeps only awareness states whose user.id is the socket's own person (no presence spoofing).
+const ME: Me | null = STACK ? await fetch(`/stack/${encodeURIComponent(STACK)}/api/v1/docs/me`).then((r) => r.json() as Promise<Me>) : null;
+const SOCKET = STACK && PAGE ? `ws://${location.host}/stack/${encodeURIComponent(STACK)}/api/v1/docs/pages/${PAGE}/live` : `ws://${SERVER}/${encodeURIComponent(ROOM)}`;
 const COLORS = ["#ff6363", "#57c1ff", "#59d499", "#ffc533", "#9d7bff", "#ff6fb5", "#ff8a4c"];
 const NAMES = ["Ada Lovelace", "Grace Hopper", "Alan Turing", "Katherine Johnson", "Linus Torvalds", "Margaret Hamilton"];
 const n = Math.floor(Math.random() * NAMES.length);
 const USER = {
-  id: `dev-${n}`,
+  id: ME?.person?.id ?? ME?.agent?.id ?? `dev-${n}`,
   name: q.get("name") || NAMES[n],
-  email: `${(q.get("name") || NAMES[n]).toLowerCase().replace(/\s+/g, ".")}@exowatt.com`,
+  email: STACK || `${(q.get("name") || NAMES[n]).toLowerCase().replace(/\s+/g, ".")}@exowatt.com`,
   color: COLORS[n % COLORS.length],
 };
 const PAGES = [
@@ -47,7 +55,8 @@ const services: DocServices = {
     const host = new URL(url).hostname.replace(/^www\./, "");
     const favicon = `https://${host}/favicon.ico`;
     const v = host === "youtube.com" ? new URL(url).searchParams.get("v") : null;
-    const image = v ? `https://i.ytimg.com/vi/${v}/hqdefault.jpg` : undefined;
+    const solid = q.get("thumb");
+    const image = v ? (solid ? `https://thumb.test/${solid}.png` : `https://i.ytimg.com/vi/${v}/hqdefault.jpg`) : undefined;
     return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host, favicon, image };
   },
   async searchPages(qs) {
@@ -83,7 +92,8 @@ const services: DocServices = {
 };
 
 function useProvider(doc: Y.Doc) {
-  const provider = useMemo(() => new DevProvider(`ws://${SERVER}/${encodeURIComponent(ROOM)}`, doc), [doc]);
+  const provider = useMemo(() => new DevProvider(SOCKET, doc), [doc]);
+  (window as unknown as { __hxProvider: DevProvider }).__hxProvider = provider;
   useEffect(() => () => provider.destroy(), [provider]);
   const status = useSyncExternalStore((fn) => provider.on(fn), () => `${provider.status}:${provider.synced}`);
   return { provider, status: status.split(":")[0], synced: status.endsWith("true") };
@@ -115,7 +125,7 @@ function Harness() {
     setActive(id);
   };
   useEffect(() => {
-    if (synced && (q.has("seed") || q.has("big"))) seed(doc);
+    if (synced && !STACK && (q.has("seed") || q.has("big"))) seed(doc);
   }, [synced, doc]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

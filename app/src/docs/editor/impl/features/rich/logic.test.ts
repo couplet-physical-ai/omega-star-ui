@@ -1,4 +1,5 @@
 // Rich feature logic without UI: column width math and transforms, include guard, languages, emoji, highlighter ranges.
+import "../../../testing/setup";
 import { afterEach, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";

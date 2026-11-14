@@ -1,3 +1,4 @@
+import "../../../testing/setup";
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "./catalog";
 import { rank, recentItems, recentStore, RECENT_KEY, scoreItem } from "./rank";

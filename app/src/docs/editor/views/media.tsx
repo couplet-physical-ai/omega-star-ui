@@ -231,7 +231,9 @@ function EmbedRow({ info, title, url, onPlay, open }: PosterProps & { info: Embe
         <b>{title ?? info.label}</b>
         <span>{title ? `${info.label} · ${hostOf(url)}` : hostOf(url)}</span>
       </span>
-      <a className="os-embed-row-open" href={url} onClick={open} draggable={false}>Open</a>
+      <a className="os-embed-row-open" href={url} onClick={open} draggable={false}>
+        Open<ExternalLink size={12} aria-hidden="true" />
+      </a>
       <button type="button" className="os-embed-play" onClick={onPlay} aria-label={`Load ${info.label}${title ? `: ${title}` : ""}`}>Load</button>
     </div>
   );

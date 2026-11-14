@@ -1,3 +1,4 @@
+import "../../testing/setup";
 import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
 import { DOMParser as PMParser, type Node } from "@tiptap/pm/model";

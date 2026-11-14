@@ -6,15 +6,6 @@ import type { FeatureCtx } from "../types";
 import type { DocServices } from "../../../types";
 import { feature } from ".";
 
-export function polyfillLayout(): void {
-  const empty = () => new DOMRect(0, 0, 0, 0);
-  const none = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
-  Range.prototype.getBoundingClientRect ??= empty;
-  Range.prototype.getClientRects ??= none;
-  Element.prototype.scrollIntoView ??= () => {};
-  document.elementFromPoint ??= () => null;
-}
-
 export const PEOPLE = [
   { id: "u1", name: "Grace Hopper", email: "grace@exowatt.com" },
   { id: "u2", name: "Alan Turing", email: "alan@exowatt.com" },
@@ -35,7 +26,6 @@ export function testCtx(services: Partial<DocServices> = {}): FeatureCtx {
 }
 
 export function makeEditor(content?: JSONContent, services?: Partial<DocServices>): Editor {
-  polyfillLayout();
   return new Editor({
     element: document.createElement("div"),
     extensions: buildExtensions({ extra: feature.extensions!(testCtx(services)) }),

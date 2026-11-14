@@ -1,5 +1,6 @@
 // UI hard rule as a test: no coloured borders, outlines or rings anywhere in the editor's CSS (state is a glyph and
 // a text colour; selection is a neutral hairline). Keyboard focus rings on controls are the one exception.
+import "../testing/setup";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";

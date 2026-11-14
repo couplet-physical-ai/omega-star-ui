@@ -112,9 +112,16 @@ function upload(req, res) {
   });
 }
 
+/** Solid test thumbnails (contrast checks against the brightest and darkest image), served without a network. */
+const SOLID = {
+  "https://thumb.test/white.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGP4TyJgGNUwqmH4agAAr639H708R/EAAAAASUVORK5CYII=",
+  "https://thumb.test/black.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAEElEQVR4nGNgGAWjYBTAAAADEAABPywr7AAAAABJRU5ErkJggg==",
+};
+
 /** Stand-in for the app's image proxy: https images only, so the harness page itself contacts no third party. */
 async function proxy(target, res) {
   const fail = (code) => ((res.statusCode = code), res.end());
+  if (SOLID[target]) return void (res.setHeader("Content-Type", "image/png"), res.end(Buffer.from(SOLID[target], "base64")));
   if (!/^https:\/\//.test(target)) return fail(400);
   try {
     const up = await fetch(target, { signal: AbortSignal.timeout(8000), redirect: "follow" });

@@ -1,5 +1,6 @@
 // Comment highlights on DocStatic (view-level readers) match the editor's anchors: same text, same tint classes, the
 // shortest thread wins a click; the Yjs mapper turns stored anchors into per-textblock ranges.
+import "../testing/setup";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import * as Y from "yjs";

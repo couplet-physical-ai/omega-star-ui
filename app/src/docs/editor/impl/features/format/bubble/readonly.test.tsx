@@ -1,4 +1,5 @@
 // Comment-level readers (read-only + onCommentSelection) get a bubble with only Comment and Copy link.
+import "../../../../testing/setup";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";

@@ -18,6 +18,10 @@ export class DevProvider {
   private listeners = new Set<() => void>();
   private stopped = false;
   private retry = 0;
+  /** Every close (code, reason): the real-server run reads them (4403 = access revoked). */
+  readonly closes: { code: number; reason: string; at: number }[] = [];
+  /** Every open and first sync after it (the real-server run reads reconnect times). */
+  readonly opens: { at: number; syncedAt?: number }[] = [];
 
   constructor(private url: string, readonly doc: Y.Doc) {
     this.awareness = new awarenessProtocol.Awareness(doc);
@@ -51,6 +55,7 @@ export class DevProvider {
     this.status = "connecting";
     this.emit();
     ws.onopen = () => {
+      this.opens.push({ at: Date.now() });
       this.retry = 0;
       this.status = "connected";
       this.send((e) => {
@@ -66,7 +71,8 @@ export class DevProvider {
       this.emit();
     };
     ws.onmessage = (ev) => this.onMessage(new Uint8Array(ev.data as ArrayBuffer));
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+      this.closes.push({ code: ev.code, reason: ev.reason, at: Date.now() });
       this.status = "offline";
       this.emit();
       const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID);
@@ -83,6 +89,8 @@ export class DevProvider {
       encoding.writeVarUint(e, MSG_SYNC);
       const kind = syncProtocol.readSyncMessage(dec, e, this.doc, this);
       if (encoding.length(e) > 1) this.ws?.send(encoding.toUint8Array(e));
+      const last = this.opens[this.opens.length - 1];
+      if (kind === syncProtocol.messageYjsSyncStep2 && last && !last.syncedAt) last.syncedAt = Date.now();
       if (kind === syncProtocol.messageYjsSyncStep2 && !this.synced) {
         this.synced = true;
         this.emit();

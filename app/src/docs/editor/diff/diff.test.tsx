@@ -1,3 +1,4 @@
+import "../testing/setup";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import { diffDocs, myers, wordDiff } from "./diff";

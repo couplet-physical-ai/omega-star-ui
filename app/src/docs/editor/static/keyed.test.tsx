@@ -1,5 +1,6 @@
 // A reader of a live doc (docs-app keeps the JSON object of every unchanged top-level block): only changed blocks
 // re-render, nothing remounts on an insert above, and view state and the reader's selection survive remote edits.
+import "../testing/setup";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";

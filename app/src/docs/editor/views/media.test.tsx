@@ -1,4 +1,5 @@
 // Media views: link-card layout choice (Tuesday's rules), safe image sources, and what static paint renders.
+import "../testing/setup";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
