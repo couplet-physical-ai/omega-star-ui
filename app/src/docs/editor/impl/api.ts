@@ -72,7 +72,8 @@ function scrollToBlock(editor: Editor, id: string, opts: { flash?: boolean } = {
   return true;
 }
 
-function commentAnchor(editor: Editor): { start: unknown; end: unknown; quote: string } | null {
+/** start/end positions, the quote clipped to the server's caps, and the start's blockId + offset (types.ts). */
+function commentAnchor(editor: Editor): NonNullable<ReturnType<typeof commentSelection>>["anchor"] | null {
   return commentSelection(editor.view)?.anchor ?? null;
 }
 

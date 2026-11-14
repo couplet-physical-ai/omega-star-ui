@@ -65,9 +65,10 @@ function idsElsewhere(doc: PMNode, skip: Set<number>): Set<string> {
   return ids;
 }
 
-/** Pasted content always gets new ids (outside ids are never trusted); a drop keeps only ids it moved. */
-function keepRule(trs: readonly Transaction[], before: PMNode): (id: string) => boolean {
-  if (trs.some((tr) => tr.getMeta("paste") === true)) return () => false;
+/** A paste keeps only ids of this view's own last cut (still absent from the page: assignBlockIds checks); others
+ * get new ids, since outside ids are never trusted. A drop keeps only ids it moved. */
+function keepRule(trs: readonly Transaction[], before: PMNode, cut: ReadonlySet<string>): (id: string) => boolean {
+  if (trs.some((tr) => tr.getMeta("paste") === true)) return (id) => cut.has(id);
   if (!trs.some((tr) => tr.getMeta("uiEvent") === "drop")) return () => true;
   const had = idsElsewhere(before, new Set());
   return (id) => had.has(id);
@@ -94,6 +95,16 @@ export function assignBlockIds(trs: readonly Transaction[], state: EditorState, 
 }
 
 const isRemote = (tr: Transaction) => !!tr.getMeta(ySyncPluginKey)?.isChangeOrigin;
+const NONE: ReadonlySet<string> = new Set();
+
+/** blockIds of the blocks a cut removed whole (in memory, this view only): a paste may move them back. */
+function cutIds(tr: Transaction, old: EditorState, prev: ReadonlySet<string>): ReadonlySet<string> {
+  if (tr.getMeta("uiEvent") !== "cut") return prev;
+  const { from, to } = old.selection;
+  const ids = new Set<string>();
+  old.doc.nodesBetween(from, to, (n, pos) => void (pos >= from && pos + n.nodeSize <= to && typeof n.attrs.blockId === "string" && ids.add(n.attrs.blockId)));
+  return ids;
+}
 
 export const BlockIds = Extension.create({
   name: "osBlockIds",
@@ -101,9 +112,11 @@ export const BlockIds = Extension.create({
     return [
       new Plugin({
         key: blockIdKey,
+        state: { init: () => NONE, apply: (tr, cut: ReadonlySet<string>, old) => cutIds(tr, old, cut) },
         appendTransaction: (trs, old, state) => {
           const local = (tr: Transaction) => tr.docChanged && !isRemote(tr) && !tr.getMeta(blockIdKey);
-          return trs.some(local) ? assignBlockIds(trs, state, local, keepRule(trs.filter(local), old.doc)) : null;
+          const cut = (blockIdKey.getState(state) as ReadonlySet<string> | undefined) ?? NONE;
+          return trs.some(local) ? assignBlockIds(trs, state, local, keepRule(trs.filter(local), old.doc, cut)) : null;
         },
       }),
     ];

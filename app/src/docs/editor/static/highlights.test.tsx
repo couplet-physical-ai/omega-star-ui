@@ -10,8 +10,9 @@ import { TextSelection } from "@tiptap/pm/state";
 import { DocStatic } from "../DocStatic";
 import DocEditorImpl from "../impl/DocEditorImpl";
 import { inlineHighlights } from "../highlights";
+import { clipQuote } from "../anchors";
 import { pmSchema } from "../../schema/pm";
-import type { DocEditorApi, DocServices, InlineThread } from "../types";
+import type { DocEditorApi, DocServices, InlineAnchor, InlineThread } from "../types";
 
 const flush = async () => {
   for (let i = 0; i < 5; i += 1) await act(async () => new Promise((r) => setTimeout(r, 0)));
@@ -98,5 +99,52 @@ describe("DocStatic highlights", () => {
     Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(ydoc)));
     expect(inlineHighlights(ydoc.getXmlFragment("default"), threads.slice(0, 1))).toEqual([{ blockId: "p1aaaaaaaa", from: 10, to: 14, threadId: "a" }]);
     l.unmount();
+  });
+
+  it("maps imported, quote-only and clipped anchors with Yjs alone, and follows later edits", () => {
+    const long = Array.from({ length: 3000 }, (_, i) => String.fromCharCode(0x4e00 + i)).join("");
+    const ydoc = new Y.Doc();
+    const content = [p("p1aaaaaaaa", [t("alpha brave words here")]), p("p2aaaaaaaa", [t("words again, here")]), { type: "paragraph", content: [t(long)] }];
+    prosemirrorJSONToYXmlFragment(pmSchema(), { type: "doc", content }, ydoc.getXmlFragment("default"));
+    const frag = ydoc.getXmlFragment("default");
+    const imported = (quote: string, blockId?: string): InlineAnchor => ({ start: null, end: null, quote, ...(blockId ? { blockId } : {}) });
+    const quote = clipQuote(long);
+    expect([quote.length, new TextEncoder().encode(quote).length <= 6144, clipQuote("a" + "😀".repeat(1500)).length]).toEqual([2000, true, 1999]);
+    const threads: InlineThread[] = [
+      { id: "imp", anchor: imported("words", "p2aaaaaaaa"), resolved: false },
+      { id: "only", anchor: imported("brave"), resolved: false },
+      { id: "amb", anchor: imported("here"), resolved: false },
+      { id: "gone", anchor: imported("words", "p9aaaaaaaa"), resolved: false },
+      { id: "clip", anchor: imported(quote, "p9aaaaaaaa"), resolved: false },
+    ];
+    const ranges = () => inlineHighlights(frag, threads).map((h) => `${h.threadId} ${h.blockId} ${h.from}-${h.to}`);
+    // The clipped quote is found in a block without blockId: an empty entry still counts it placed for DocStatic.
+    expect(ranges()).toEqual(["imp p2aaaaaaaa 0-5", "only p1aaaaaaaa 6-11", "clip  0-0"]);
+    (frag.get(2) as Y.XmlElement).setAttribute("blockId", "p3aaaaaaaa");
+    const p2 = () => (frag.get(1) as Y.XmlElement).get(0) as Y.XmlText;
+    p2().insert(0, "see ");
+    expect(ranges()).toEqual(["imp p2aaaaaaaa 4-9", "only p1aaaaaaaa 6-11", "clip p3aaaaaaaa 0-2000"]);
+    p2().delete(p2().length - 6, 6);
+    expect(ranges()).toEqual(["imp p2aaaaaaaa 4-9", "only p1aaaaaaaa 6-11", "amb p1aaaaaaaa 18-22", "clip p3aaaaaaaa 0-2000"]);
+    // Two "words" in one block: the offset picks one; without an offset (imported), the first.
+    ((frag.get(0) as Y.XmlElement).get(0) as Y.XmlText).insert(22, " and words");
+    const second = { start: null, end: null, quote: "words", blockId: "p1aaaaaaaa", offset: 26 };
+    const twice = inlineHighlights(frag, [{ id: "s", anchor: second, resolved: false }, { id: "f", anchor: { ...second, offset: null }, resolved: false }]);
+    expect(twice.map((h) => `${h.threadId} ${h.from}-${h.to}`)).toEqual(["s 27-32", "f 12-17"]);
+  });
+
+  it("DocStatic reports placed and orphaned threads once, then only when a set changes; resolved threads count too", async () => {
+    const calls: unknown[] = [];
+    const frame = () => act(async () => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+    const hl = [{ blockId: "p3aaaaaaaa", from: 0, to: 4, threadId: "r", resolved: true }];
+    const props = { doc, width: "narrow" as const, threads: ["r", "x"], onAnchorsResolved: (r: unknown) => void calls.push(r) };
+    const r = render(<DocStatic {...props} highlights={hl} />);
+    await frame();
+    r.rerender(<DocStatic {...props} highlights={[...hl]} />);
+    await frame();
+    r.rerender(<DocStatic {...props} highlights={[]} />);
+    await frame();
+    expect(calls).toEqual([{ placed: ["r"], orphaned: ["x"] }, { placed: [], orphaned: ["r", "x"] }]);
+    r.unmount();
   });
 });

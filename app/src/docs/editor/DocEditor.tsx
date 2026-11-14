@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { DocStatic } from "./DocStatic";
 import { yFragmentToJSON } from "../schema/yjson";
 import { useLiveDoc } from "./liveDoc";
-import type { DocEditorProps, SchemaMismatchInfo } from "./types";
+import { changesOnly } from "./anchorReport";
+import type { AnchorsResolved, DocEditorProps, SchemaMismatchInfo } from "./types";
 import type { ImplProps } from "./impl/DocEditorImpl";
 import type { ProblemCache } from "./impl/schemaCheck";
 
@@ -92,6 +93,23 @@ function useStaticDoc(props: DocEditorProps, field: string, show: boolean, schem
   return (schema.info && schema.doc) || staticDoc;
 }
 
+/** One change-only report to the host across the live editor and the schema-locked static page. */
+function useAnchorsResolved(props: DocEditorProps) {
+  const host = useRef(props.onAnchorsResolved);
+  host.current = props.onAnchorsResolved;
+  return useMemo(() => changesOnly((r) => host.current?.(r)), []);
+}
+
+/** While locked, DocStatic shows the live doc: the loaded chunk finds the comments (so the report goes on). */
+function useLockedComments(props: DocEditorProps, field: string, schema: ReturnType<typeof useSchemaLock>, report: (r: AnchorsResolved) => void) {
+  const threads = useMemo(() => props.comments?.map((t) => t.id), [props.comments]);
+  const highlights = useMemo(
+    () => (schema.info && mod ? mod.inlineHighlights(props.ydoc.getXmlFragment(field), props.comments ?? []) : undefined),
+    [schema.info, schema.doc, props.ydoc, props.comments, field],
+  );
+  return schema.info ? { highlights, threads, activeThread: props.activeThread, onHighlightClick: props.onCommentClick, onAnchorsResolved: report } : {};
+}
+
 const LIVE = { className: "os-doc-live" };
 const PENDING = { className: "os-doc-live os-doc-pending", "aria-hidden": true };
 
@@ -101,13 +119,15 @@ export function DocEditor(props: DocEditorProps) {
   const { Live, painted, setPainted, schema, showStatic } = useLiveSwap(props, field);
   const toolbar = toolbarPlace(props, !!schema.info, ownSlot);
   const doc = useStaticDoc(props, field, showStatic, schema);
+  const report = useAnchorsResolved(props);
+  const locked = useLockedComments(props, field, schema, report);
   return (
     <div className="os-doc-host">
       {toolbar.reserve ? <div className="os-toolbar-slot" ref={setOwnSlot} /> : null}
-      {showStatic ? <DocStatic doc={doc} width={props.width} services={props.services} pageId={props.pageId} /> : null}
+      {showStatic ? <DocStatic doc={doc} width={props.width} services={props.services} pageId={props.pageId} {...locked} /> : null}
       {Live ? (
         <div {...(painted ? LIVE : PENDING)}>
-          <Live key={`${field}:${schema.gen}`} {...props} onSchemaMismatch={schema.lock} toolbarEl={toolbar.el} onMounted={() => setPainted(true)} />
+          <Live key={`${field}:${schema.gen}`} {...props} onAnchorsResolved={report} onSchemaMismatch={schema.lock} toolbarEl={toolbar.el} onMounted={() => setPainted(true)} />
         </div>
       ) : null}
     </div>

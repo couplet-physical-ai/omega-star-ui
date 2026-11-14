@@ -11,7 +11,8 @@ The schema is `../schema/schema.json`; `impl/extensions.test.ts` fails if the Ti
 - `<DocStatic>`: static render of ProseMirror JSON with the same DOM and CSS; no Tiptap imports. For a reader of
   a live Y.Doc: rebuild only changed top-level blocks (`yElementToJSON`) and keep the other objects; those blocks
   are skipped, keyed by blockId (`static/keyed.test.tsx`). Comment highlights: `highlights` (from
-  `inlineHighlights(fragment, threads)` from `highlights.ts`, Yjs only), `activeThread`, `onHighlightClick`.
+  `inlineHighlights(fragment, threads)` from `highlights.ts`, Yjs only), `activeThread`, `onHighlightClick`, and
+  `threads` + `onAnchorsResolved` (placed / orphaned thread ids, as DocEditor reports them).
 - `preloadDocEditor()`: start loading the chunk on intent (hover over a page row).
 - Types: `types.ts` (`DocEditorProps`, `DocServices`, `DocEditorApi`, ...). The full contract is in
   `reports/2026-11-13-omegastar-docs/threads/docs-editor.md` ("Editor API").
@@ -50,6 +51,33 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
 - Schema: `impl/extensions.test.ts` (Tiptap schema = schema.json).
 - Static = live DOM: `static/parity.test.tsx`; server HTML: `static/CANONICAL.md` (+ `golden`/`canonical` tests).
 - UI rules: `styles/ui-rules.test.ts` (no coloured outline/border/ring, no accent tint; focus rings exempt).
+
+## Comment anchors
+
+An anchor (`types.ts` `InlineAnchor`, stored as-is in `comments.anchor`) is found by `anchors.ts`, the one resolver
+the editor, `inlineHighlights` and `onAnchorsResolved` share:
+
+1. The relative positions (skipped when null, or when their text was deleted). With a `blockId`: accepted when they
+   start in that blockId's textblock and cover a non-empty range, so edits inside the quote keep the comment. Without
+   one: only when the covered text equals the quote (whitespace squashed; a quote at the cap matches as a prefix).
+2. Else the textblock with that `blockId`: the occurrence of the quote nearest `offset` (no offset: the first).
+3. Else a unique occurrence of the quote inside one textblock anywhere; none or several: orphaned.
+
+A quote across blocks is found by step 1 only. Texts and the block index are cached per fragment (invalidated per
+changed block by a Yjs `beforeObserverCalls` listener), so repeated resolving is cheap on 5,000-block pages.
+
+## Known limitations
+
+- Concurrent Move / Turn into while someone types in that block. Yjs has no move: y-prosemirror turns a type change
+  (paragraph to heading, list, panel) into delete + insert and a same-type move into a text diff of the siblings, so
+  the typist's inserts land in a deleted element or in the block that took its place. The caret stays in its block
+  (`impl/caretKeep.ts`).
+- y-tiptap 3.3.0 `restoreRelativeSelection` treats any text change in the caret's block as misresolved
+  (`isMisresolvedAfterStructuralChange`) and keeps the old offset, so a peer typing before your caret made it drift.
+  Worked around in `impl/caretKeep.ts`: y-sync's own relative positions read in that block's Y children (O(block)),
+  then a text diff of the block. A caret keeps to the character before it, so a peer's text typed exactly at it goes
+  after it; a range keeps exactly its characters. y-sync's change also drops stored marks; caretKeep restores them
+  while the caret keeps its character, except while composing.
 
 ## Layout
 

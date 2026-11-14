@@ -98,11 +98,19 @@ export interface DocServices {
   openEntity?(kind: string, id: string): void;
 }
 
+/** Stored as-is in `comments.anchor` (API.md §8). Drawn where its positions still start in block `blockId` (without
+ * one: still cover the quote), else at the quote in that block nearest `offset`, else at its only occurrence. */
 export interface InlineAnchor {
-  /** `Y.relativePositionToJSON(...)` against fragment `default`. */
+  /** `Y.relativePositionToJSON(...)` against fragment `default`; null only for imported comments. */
   start: unknown;
   end: unknown;
-  quote?: string;
+  /** The selected text, at most 2000 chars and 6 KiB (a quote at the cap is matched as a prefix). */
+  quote?: string | null;
+  /** blockId of the textblock holding the start: survives Turn into, Move and Delete + Undo. Omitted, never null,
+   * when the editor has none (null is read as omitted, as for `offset` and `quote`). */
+  blockId?: string | null;
+  /** The start's offset in that block (characters, inline nodes count 1); without it, the first occurrence. */
+  offset?: number | null;
 }
 
 export interface InlineThread {
@@ -113,7 +121,7 @@ export interface InlineThread {
 
 /** Handed to the host when someone asks to comment on a selection (bubble "Comment" or Mod-Alt-M). */
 export interface CommentSelection {
-  /** Relative positions against fragment `default` plus the quoted text: store as `comments.anchor`. */
+  /** Positions, quote (clipped to the caps), blockId + offset of the start: store as `comments.anchor`. */
   anchor: InlineAnchor & { quote: string };
   text: string;
   /** Viewport rect of the selection, for placing the composer. */
@@ -146,8 +154,8 @@ export interface DocEditorApi {
   getOutline(): OutlineItem[];
   /** Scrolls to a block (or heading) by blockId; `flash` briefly marks it. False when it is not in the doc. */
   scrollToBlock(id: string, opts?: { heading?: boolean; flash?: boolean }): boolean;
-  /** Relative positions of the current selection (works read-only: commenters have no write access). */
-  addInlineCommentAnchor(): { start: unknown; end: unknown; quote: string } | null;
+  /** The selection's anchor, as `CommentSelection.anchor` (works read-only: commenters have no write access). */
+  addInlineCommentAnchor(): (InlineAnchor & { quote: string }) | null;
   insertContent(content: string | object, opts?: InsertOptions): boolean;
   getSelection(): SelectionInfo | null;
   focus(): void;
@@ -188,6 +196,9 @@ export interface DocEditorProps {
   services: DocServices;
   comments?: InlineThread[];
   activeThread?: string | null;
+  /** Which `comments` are found in the text (resolved ones too, drawn or not): once the editor has resolved them,
+   * then only when a set changes (at most once a frame). */
+  onAnchorsResolved?(result: AnchorsResolved): void;
   placeholder?: string;
   onReady?(api: DocEditorApi): void;
   onSelection?(s: SelectionInfo | null): void;
@@ -222,6 +233,16 @@ export interface DocStaticProps {
   /** As the editor: a resolved thread is drawn only while active. */
   activeThread?: string | null;
   onHighlightClick?(threadId: string): void;
+  /** The inline thread ids passed to `inlineHighlights`: placed = has an entry in `highlights`, orphaned = the rest. */
+  threads?: readonly string[];
+  /** As DocEditor's, for `threads`. */
+  onAnchorsResolved?(result: AnchorsResolved): void;
+}
+
+/** Thread ids whose anchor is found in the text, and those that are not (shown apart by the host). */
+export interface AnchorsResolved {
+  placed: string[];
+  orphaned: string[];
 }
 
 /** One thread's range inside one textblock, in text positions (each character and each inline node counts 1). */

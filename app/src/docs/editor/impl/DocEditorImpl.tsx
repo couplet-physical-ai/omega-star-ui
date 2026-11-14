@@ -16,9 +16,10 @@ import { fragmentProblem } from "./schemaCheck";
 import { pendingUploads } from "./features/media/state";
 
 export { fragmentProblem };
+export { inlineHighlights } from "../highlights";
 import "../styles/editor.css";
-import "../styles/ui.css";
 import "../styles/live.css";
+import "../styles/ui.css";
 
 export interface ImplProps extends DocEditorProps {
   /** Called once the editor's DOM (node views included) has painted: the wrapper drops the static copy. */
@@ -142,6 +143,8 @@ export default function DocEditorImpl(props: ImplProps) {
   commentClick.current = props.onCommentClick;
   const commentSel = useRef(props.onCommentSelection);
   commentSel.current = props.onCommentSelection;
+  const resolved = useRef(props.onAnchorsResolved);
+  resolved.current = props.onAnchorsResolved;
   const editorRef = useRef<Editor | null>(null);
   const live = useRef({ services, pageId, user });
   live.current = { services, pageId, user };
@@ -171,7 +174,7 @@ export default function DocEditorImpl(props: ImplProps) {
         awareness,
         user,
         placeholder,
-        extra: [lockExtension(() => lockedRef.current), CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
+        extra: [lockExtension(() => lockedRef.current), CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id), onResolved: (r) => resolved.current?.(r) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
         onInvalidContent: (e) => lockFor(e),
       }),
     // The user is applied with updateUser below; rebuilding on it would recreate the editor.
@@ -209,8 +212,8 @@ export default function DocEditorImpl(props: ImplProps) {
   }, [visible, awareness]);
 
   useOutline(editor, props);
-  useUploadsPending(editor, props.onUploadsPending);
   useSelectionEvents(editor, props.onSelection);
+  useUploadsPending(editor, props.onUploadsPending);
   const { comments, activeThread } = props;
   useEffect(() => {
     if (editor && !editor.isDestroyed) setThreads(editor.view, editor.storage.osComments, comments ?? [], activeThread ?? null);

@@ -11,6 +11,7 @@ import { BlockIds } from "./blockId";
 import { Behaviour } from "./behaviour";
 import { Paste } from "./paste";
 import { caretElement, selectionAttrs } from "./carets";
+import { CaretKeep } from "./caretKeep";
 import { awarenessUser, saneAwareness } from "./presence";
 import type { DocUser } from "../types";
 
@@ -34,6 +35,7 @@ function collab(o: BuildOptions): Extensions {
       field: o.field ?? "default",
       ySyncOptions: { onInvalidContent: (e: Error) => o.onInvalidContent?.(e) },
     }),
+    CaretKeep,
   ];
   if (o.awareness && o.user) {
     out.push(

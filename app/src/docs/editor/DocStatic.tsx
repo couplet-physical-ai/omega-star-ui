@@ -1,9 +1,10 @@
 // First paint: a static render of content_json with the same DOM and CSS as the live editor (no Tiptap).
-import { memo, useMemo, useRef, type MouseEvent } from "react";
+import { memo, useEffect, useMemo, useRef, type MouseEvent } from "react";
 import { MAX_DEPTH, renderBlocks, type HlIndex, type JNode, type RenderOpts } from "./static/render";
 import { nodeAttrs } from "../schema/check";
 import { staticKit, ViewKitContext } from "./views/kit";
 import { widthClass } from "./dom";
+import { anchorReporter, splitPlaced } from "./anchorReport";
 import type { DocHighlight, DocStaticProps, OutlineItem } from "./types";
 import "./styles/doc.css";
 import { addPrintStyles } from "./styles/printLink";
@@ -65,13 +66,27 @@ function hlIndex(hs: DocHighlight[] | undefined, active: string | null | undefin
   return m;
 }
 
+/** onAnchorsResolved for `threads`: placed = found by inlineHighlights (an entry in `highlights`, drawn or not). */
+function useAnchorReport({ threads, highlights, onAnchorsResolved }: DocStaticProps) {
+  const fire = useRef(onAnchorsResolved);
+  fire.current = onAnchorsResolved;
+  const report = useMemo(() => anchorReporter((r) => fire.current?.(r)), []);
+  useEffect(() => () => report.stop(), [report]);
+  useEffect(() => {
+    const found = new Set(highlights?.map((h) => h.threadId));
+    if (threads && fire.current) report.schedule(() => splitPlaced(threads, (id) => found.has(id)));
+  }, [threads, highlights, report]);
+}
+
 /** The innermost (shortest) highlight under the click, as the editor picks it. */
 const clickHl = (fn: (id: string) => void) => (e: MouseEvent) => {
   const id = (e.target as Element).closest?.("[data-thread]")?.getAttribute("data-thread");
   if (id) fn(id);
 };
 
-export const DocStatic = memo(function DocStatic({ doc, width, services, pageId, className, highlights, activeThread, onHighlightClick }: DocStaticProps) {
+export const DocStatic = memo(function DocStatic(props: DocStaticProps) {
+  const { doc, width, services, pageId, className, highlights, activeThread, onHighlightClick } = props;
+  useAnchorReport(props);
   const json = useMemo(() => asDoc(doc), [doc]);
   const outline = useOutline(json);
   const kit = useMemo(() => staticKit({ services: services ?? {}, pageId, outline: () => outline }), [services, pageId, outline]);
