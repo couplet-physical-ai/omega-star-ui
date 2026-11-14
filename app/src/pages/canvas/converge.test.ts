@@ -1,14 +1,15 @@
 // Two boards on one canvas through the real host path (canvasHost → room → socket) and a mock
 // y-websocket server: live convergence, offline edits merging on reconnect, and the on-disk log.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { CanvasLog, createCanvasHost } from "./canvasHost";
-import type { RoomStatus } from "./room";
+import { syncState } from "./chrome";
+import { refusedWords, RETRY_LADDER_MS, type RoomStatus } from "./room";
 import type { SocketFactory, SocketHandlers } from "./socket";
 import { FakeBoard, memStore, syncFrame } from "./testBoard";
 import { fromB64, readFrame, toB64 } from "./yframes";
@@ -24,6 +25,11 @@ class MockServer {
   doc = new Y.Doc();
   online = true;
   conns = new Map<object, SocketHandlers>();
+  connects = 0;
+  /** The room's answer to an update that would add these shape ids: a close (code, reason) refuses it. */
+  refuse: ((ids: string[]) => [number, string] | null) | null = null;
+  /** An upgrade refused before it opens (the desktop relay's 4000 + HTTP status). */
+  upgrade: (() => [number, string] | null) | null = null;
 
   constructor() {
     this.doc.on("update", (u: Uint8Array, origin: unknown) => {
@@ -34,7 +40,11 @@ class MockServer {
   connect: SocketFactory = (canvasId, h) => {
     expect(canvasId).toBe(ID);
     const conn = {};
-    if (!this.online) {
+    this.connects++;
+    const no = this.upgrade?.();
+    if (no) {
+      setTimeout(() => h.closed(no[0], no[1]));
+    } else if (!this.online) {
       setTimeout(() => h.closed(1006, "offline"));
     } else {
       setTimeout(() => this.accept(conn, h));
@@ -56,12 +66,27 @@ class MockServer {
   private receive(conn: object, frame: Uint8Array) {
     const h = this.conns.get(conn);
     if (!h) return;
+    const no = this.refused(frame);
+    if (no) {
+      this.conns.delete(conn);
+      h.closed(no[0], no[1]);
+      return;
+    }
     const d = decoding.createDecoder(frame);
     if (decoding.readVarUint(d) !== 0) return;
     const reply = encoding.createEncoder();
     encoding.writeVarUint(reply, 0);
     syncProtocol.readSyncMessage(d, reply, this.doc, conn);
     if (encoding.length(reply) > 1) h.message(toB64(encoding.toUint8Array(reply)));
+  }
+
+  private refused(frame: Uint8Array): [number, string] | null {
+    if (!this.refuse) return null;
+    const probe = new Y.Doc();
+    Y.applyUpdate(probe, Y.encodeStateAsUpdate(this.doc));
+    const before = new Set(probe.getMap("shapes").keys());
+    for (const u of readFrame(frame).updates) Y.applyUpdate(probe, u);
+    return this.refuse([...probe.getMap("shapes").keys()].filter((k) => !before.has(k)));
   }
 
   /** Drops every connection the way a network failure does. */
@@ -156,6 +181,92 @@ describe("two boards on one canvas", () => {
     expect(server.conns.size).toBe(0);
     a.board.doc.getMap("shapes").set("kept", { type: "note" });
     expect(a.log.doc.updates.length).toBeGreaterThan(0);
+  });
+});
+
+describe("an update the room refuses (1008 / 1007)", () => {
+  const deep = (ids: string[]): [number, string] | null => (ids.some((k) => k.startsWith("deep")) ? [1008, "room_too_deep"] : null);
+
+  it("stops the board reconnecting, keeps it on screen, forgets the disk copy and says why", async () => {
+    const server = new MockServer();
+    server.refuse = deep;
+    const a = await openClient(server);
+    const b = await openClient(server);
+    a.board.doc.getMap("shapes").set("deep", { type: "note", text: "nested too far" });
+    await settle();
+    expect(a.last()).toMatchObject({ refused: "room_too_deep", synced: false, gone: null });
+    const tries = server.connects;
+    for (let i = 0; i < 20; i++) {
+      a.board.reconnect();
+      await settle();
+    }
+    expect(server.connects).toBe(tries);
+    expect(a.board.map()).toHaveProperty("deep");
+    expect(server.doc.getMap("shapes").toJSON()).not.toHaveProperty("deep");
+    a.board.doc.getMap("shapes").set("after", { type: "rect" });
+    await settle();
+    await a.log.flush();
+    expect(a.store.data.get(`canvas/os/${ID}`)).toEqual({ v: 1, snapshot: null, updates: [] });
+    expect(syncState(a.last(), { waited: true })).toMatchObject({ tone: "bad", short: "Not saved", hint: refusedWords("room_too_deep") });
+    expect(refusedWords("room_too_deep")).toMatch(/deeper than a canvas allows\. Copy them, then reload the canvas\.$/);
+    // The other board is not affected.
+    b.board.doc.getMap("shapes").set("fine", { type: "rect" });
+    await settle();
+    expect(server.doc.getMap("shapes").toJSON()).toHaveProperty("fine");
+    expect(b.last()).toMatchObject({ synced: true, refused: null });
+  });
+
+  it("opens again from the server's copy, without the refused part", async () => {
+    const server = new MockServer();
+    server.refuse = deep;
+    server.doc.getMap("shapes").set("s0", { type: "note" });
+    const a = await openClient(server);
+    a.board.doc.getMap("shapes").set("deep", { type: "note" });
+    await settle();
+    await a.log.flush();
+    a.host.dispose();
+    const again = await openClient(server, a.store);
+    expect(again.board.map()).toEqual({ s0: { type: "note" } });
+    expect(again.last()).toMatchObject({ synced: true, refused: null });
+  });
+
+  it("treats 1007 (unreadable) the same, and names it", async () => {
+    const server = new MockServer();
+    server.refuse = (ids) => (ids.length ? [1007, ""] : null);
+    const a = await openClient(server);
+    a.board.doc.getMap("shapes").set("x", { type: "rect" });
+    await settle();
+    expect(a.last().refused).toBe("invalid message");
+    expect(refusedWords("invalid message")).toMatch(/didn't reach the server intact/);
+    expect(refusedWords("something new")).toBe(refusedWords("room_update_unsupported"));
+  });
+});
+
+describe("an upgrade answered 429 (4429)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("waits the server's ladder before each new try, and starts over once synced", async () => {
+    const server = new MockServer();
+    const answers: ([number, string] | null)[] = [[4429, "room_update_refused"], [4429, "the server answered 429 Too Many Requests"], null];
+    server.upgrade = () => answers.shift() ?? null;
+    const a = await openClient(server);
+    expect(server.connects).toBe(1);
+    vi.useFakeTimers();
+    const seen = [];
+    for (const rung of RETRY_LADDER_MS.slice(0, 2)) {
+      a.board.reconnect(); // the provider's own backoff is short: the room holds it to the rung
+      await vi.advanceTimersByTimeAsync(rung * 0.8);
+      seen.push(server.connects);
+      await vi.advanceTimersByTimeAsync(rung * 0.3 + 50);
+      seen.push(server.connects);
+    }
+    expect(seen).toEqual([1, 2, 2, 3]);
+    expect(a.last()).toMatchObject({ synced: true });
+    server.drop();
+    await vi.advanceTimersByTimeAsync(10);
+    a.board.reconnect();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(server.connects).toBe(4);
   });
 });
 

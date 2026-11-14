@@ -108,6 +108,8 @@ export class CanvasLog {
   private recent = new Set<string>();
   private writing: Promise<void> = Promise.resolve();
   private queued = false;
+  /** Set by discard: nothing more is kept for this canvas while it stays open. */
+  private discarded = false;
   private readonly maxUpdates: number;
   private readonly maxChars: number;
 
@@ -133,7 +135,7 @@ export class CanvasLog {
 
   /** Records one update. Returns true when the log should be compacted. */
   append(b64: string): boolean {
-    if (!b64 || this.recent.has(b64)) return false;
+    if (!b64 || this.discarded || this.recent.has(b64)) return false;
     this.recent.add(b64);
     if (this.recent.size > RECENT) this.recent.delete(this.recent.values().next().value!);
     this.doc.updates.push(b64);
@@ -148,7 +150,7 @@ export class CanvasLog {
 
   /** Replaces the log with one snapshot of the whole document. */
   compact(snapshot: string): void {
-    if (!snapshot) return;
+    if (!snapshot || this.discarded) return;
     this.doc = { ...this.doc, snapshot, updates: [] };
     this.chars = 0;
     this.save();
@@ -156,8 +158,17 @@ export class CanvasLog {
 
   /** Records the count of local edits not yet synced. */
   setPending(n: number): void {
-    if ((this.doc.pending ?? 0) === n) return;
+    if (this.discarded || (this.doc.pending ?? 0) === n) return;
     this.doc = { ...this.doc, pending: n > 0 ? n : undefined };
+    this.save();
+  }
+
+  /** The server refused this copy's changes: forget it, so the next open starts from the server's copy. */
+  discard(): void {
+    if (this.discarded) return;
+    this.discarded = true;
+    this.doc = emptyDoc();
+    this.chars = 0;
     this.save();
   }
 
@@ -328,6 +339,7 @@ export function createCanvasHost(o: HostOptions, loaded: Promise<unknown>) {
   }
 
   function tellStatus(s: RoomStatus) {
+    if (s.refused) o.log.discard();
     o.log.setPending(s.pending);
     if (initialised) o.api()?.setStatus?.({ mode: s.mode, pending: s.pending });
     o.online?.onStatus?.(s);
