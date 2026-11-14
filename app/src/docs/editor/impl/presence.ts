@@ -3,7 +3,7 @@
 import type { Awareness } from "y-protocols/awareness";
 import type { DocUser } from "../types";
 import { markActive, markGone } from "./carets";
-import { mergedUser } from "./roomColor";
+import { mergedUser, viewColors } from "./roomColor";
 
 type Json = Record<string, unknown>;
 type Id = { client: number; clock: number };
@@ -26,16 +26,18 @@ const isCursor = (c: unknown) => isObj(c) && isRelPos(c.anchor) && isRelPos(c.he
 const agentOf = (s: Json) => (isObj(s.agent) && typeof s.agent.name === "string" ? { name: s.agent.name } : null);
 
 /** A peer's state as the caret plugin may read it: odd cursors dropped, user always an object with our fields. */
-function saneState(s: unknown, client: number): Json | null {
+function saneState(s: unknown, client: number, color?: string): Json | null {
   if (!isObj(s)) return null;
-  const user = { ...(isObj(s.user) ? s.user : {}), agent: agentOf(s), client };
+  const user = { ...(isObj(s.user) ? s.user : {}), agent: agentOf(s), client, ...(color ? { color } : {}) };
   return { ...s, user, cursor: s.cursor != null && isCursor(s.cursor) ? s.cursor : null };
 }
 
+/** Peers' states as this editor draws them (a peer without a room-colour claim gets one from this window's view). */
 function saneStates(aw: Awareness): Map<number, Json> {
   const out = new Map<number, Json>();
+  const colors = viewColors(aw.getStates(), aw.clientID);
   aw.getStates().forEach((s, id) => {
-    const v = id === aw.clientID ? s : saneState(s, id);
+    const v = id === aw.clientID ? s : saneState(s, id, colors.get(id));
     if (v) out.set(id, v);
   });
   return out;

@@ -4,7 +4,7 @@ import "../testing/setup";
 import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
-import { choose, claimOf, claimRoomColor, ROOM_COLORS } from "./roomColor";
+import { choose, claimOf, claimRoomColor, ROOM_COLORS, viewColors } from "./roomColor";
 import { saneAwareness } from "./presence";
 
 type Client = { aw: Awareness; id: string; stop: () => void };
@@ -106,5 +106,23 @@ describe("room colours", () => {
     const a = join(people(1)[0], 1000);
     saneAwareness(a.aw).setLocalStateField("user", { id: a.id, name: "Renamed", color: "#123456" });
     expect(a.aw.getLocalState()!.user).toEqual({ id: a.id, name: "Renamed", color: ROOM_COLORS[0], colorAt: 1000, mode: "editing" });
+  });
+
+  it("a peer without a claim (a raw socket client, an MCP agent) is drawn in a free colour, never its own", () => {
+    const [a, b] = people(2).map((id, i) => join(id, 1000 + i));
+    const raw = (state: Record<string, unknown>) => {
+      const aw = new Awareness(new Y.Doc());
+      aw.setLocalState(state);
+      applyAwarenessUpdate(a.aw, encodeAwarenessUpdate(aw, [aw.clientID]), "relay");
+      return aw;
+    };
+    const clashing = raw({ user: { id: "agent-1", name: "Scribe", color: ROOM_COLORS[0] }, agent: { id: "agent-1", name: "Scribe" } });
+    const noColour = raw({ user: { name: "Raw" } });
+    const drawn = (c: Awareness) => (saneAwareness(a.aw).getStates().get(c.clientID)!.user as { color: string }).color;
+    expect(new Set([ROOM_COLORS[0], ROOM_COLORS[1], drawn(clashing), drawn(noColour)]).size).toBe(4);
+    expect([drawn(clashing), drawn(noColour)].every((c) => ROOM_COLORS.slice(2).includes(c))).toBe(true);
+    expect(viewColors(a.aw.getStates(), a.aw.clientID)).toEqual(viewColors(b.aw.getStates(), b.aw.clientID).set(clashing.clientID, drawn(clashing)).set(noColour.clientID, drawn(noColour)));
+    expect((saneAwareness(a.aw).getStates().get(b.aw.clientID)!.user as { color: string }).color).toBe(ROOM_COLORS[1]);
+    for (const aw of [clashing, noColour]) aw.destroy();
   });
 });

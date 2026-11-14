@@ -61,6 +61,36 @@ function peers(aw: Awareness): Peer[] {
   return out;
 }
 
+const userId = (user: Json | null, client: number) => (user && typeof user.id === "string" ? user.id : `client-${client}`);
+
+/** Colours for peers that hold no claim (a raw socket client, an MCP agent), by the same rule from this window's view:
+ * the lowest index no claim holds, in hash order of their ids; their own colour is ignored. */
+export function viewColors(states: Map<number, unknown>, self: number): Map<number, string> {
+  const taken = new Set<number>();
+  const unclaimed: [string, number][] = [];
+  states.forEach((s, client) => {
+    const user = isObj(s) && isObj(s.user) ? s.user : null;
+    const claim = claimOf(user);
+    if (claim) taken.add(claim.index);
+    else if (client !== self) unclaimed.push([userId(user, client), client]);
+  });
+  unclaimed.sort(([a], [b]) => idHash(a) - idHash(b) || (a < b ? -1 : a > b ? 1 : 0));
+  const byId = new Map<string, number>();
+  const out = new Map<number, string>();
+  for (const [id, client] of unclaimed) {
+    if (!byId.has(id)) byId.set(id, nextFree(taken, id));
+    out.set(client, ROOM_COLORS[byId.get(id)!]);
+  }
+  return out;
+}
+
+function nextFree(taken: Set<number>, id: string): number {
+  const free = ROOM_COLORS.findIndex((_c, i) => !taken.has(i));
+  const index = free < 0 ? idHash(id) % ROOM_COLORS.length : free;
+  taken.add(index);
+  return index;
+}
+
 /** Keeps this client's `user.color` the person's room colour while the editor lives (merged: other fields stay). */
 export function claimRoomColor(aw: Awareness, id: string): () => void {
   const run = () => {
