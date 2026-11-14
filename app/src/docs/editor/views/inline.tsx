@@ -1,7 +1,8 @@
 // Inline atoms: mention, page link, entity link, date, status, emoji, inline math.
 // Same DOM in DocStatic and the editor; editing UI lives in impl/features/inline (popovers, never in here).
 import { lazy, Suspense, type ComponentType } from "react";
-import { Box, Building2, ClipboardList, FileText, Link2, Lock, Package, User, type LucideProps } from "lucide-react";
+import { Box, Building2, ClipboardList, FileText, Link2, Lock, Package, User } from "./icons";
+import type { IconProps } from "./icon";
 import { useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import type { NodeAttrsMap } from "../../schema/types";
@@ -65,7 +66,7 @@ export function PageLinkView({ attrs, selected }: P<"pageLink">) {
 }
 
 /** Glyph per Omega Star record kind (matched on a word of the kind; unknown kinds get a box). */
-const KIND_GLYPHS: [RegExp, ComponentType<LucideProps>][] = [
+const KIND_GLYPHS: [RegExp, ComponentType<IconProps>][] = [
   [/order|purchase|invoice|ncr|step|commission|shipment/, ClipboardList],
   [/part|lot|serial|bom|tool|machine|asset|vehicle/, Package],
   [/site|station|location|building/, Building2],
@@ -73,7 +74,7 @@ const KIND_GLYPHS: [RegExp, ComponentType<LucideProps>][] = [
   [/document|blob|doc/, FileText],
 ];
 
-export function kindGlyph(kind: string | null): ComponentType<LucideProps> {
+export function kindGlyph(kind: string | null): ComponentType<IconProps> {
   if (!kind) return Link2;
   return KIND_GLYPHS.find(([re]) => re.test(kind))?.[1] ?? Box;
 }

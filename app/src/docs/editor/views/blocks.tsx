@@ -1,7 +1,7 @@
 // Block views with content or derived output: panel, expand, decision, code, math, diagram, toc, child pages, include.
 // Editing chrome never adds DOM here (static and live must match): views emit `richAsk` and the rich overlay answers.
 import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, NotebookPen, WrapText, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, NotebookPen, WrapText, XCircle } from "./icons";
 import { useKit, type ViewProps } from "./kit";
 import { rememberHeight, reservedHeight, sourceKey } from "./reserve";
 import { useLookup } from "./cache";

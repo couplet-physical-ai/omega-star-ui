@@ -1,7 +1,7 @@
 // Block media: image, file, embed, link card. Editing chrome (resize handles, caption field) is registered by the
 // lazy editor chunk in `mediaChrome`, so static paint never ships it; it renders only when editable.
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
-import { Download, ExternalLink, FileIcon, Globe, ImageOff, Play } from "lucide-react";
+import { Download, ExternalLink, FileIcon, Globe, ImageOff, Play } from "./icons";
 import { useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import { useFiles, useFileUrl } from "./files";
