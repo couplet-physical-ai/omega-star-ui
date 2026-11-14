@@ -147,9 +147,9 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
   // Versions of each list (etag / if_match): a PUT naming an older one is refused, like the server.
   const versions = new Map<string, number>();
   const etagOf = (k: string) => `"v${versions.get(k) ?? 1}"`;
+  // Checked first; the version moves only when the write lands (a refused one, e.g. a lockout, leaves it).
   const checkVersion = (k: string, b: Record<string, unknown>) => {
     if (typeof b.if_match === "string" && b.if_match !== etagOf(k)) throw fail(409, "docs_access_stale", "The access list changed since you loaded it", "Reload it and make your change again.");
-    versions.set(k, (versions.get(k) ?? 1) + 1);
   };
   f.bump = (k) => void versions.set(k, (versions.get(k) ?? 1) + 1);
 
@@ -164,6 +164,7 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     if (own) f.pageAcl.set(m[1], own);
     else f.pageAcl.delete(m[1]);
     meta.restricted = !!own;
+    f.bump(`page:${m[1]}`);
     record(`PUT /pages/${m[1]}/access`, b);
     s.emit("tree", { space_id: s.space(meta.space_key).id, space_key: meta.space_key, page_id: m[1], op: "access", tree_rev: 9 });
     return { ...pageAccess(m[1]), etag: etagOf(`page:${m[1]}`) };
@@ -178,6 +179,7 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     if (!f.superAdmin && levelIn(gs) !== "admin" && !b.force) throw LOCKOUT();
     f.spaceAcl.set(m[1], gs);
     s.space(m[1]).my_level = spaceLevel(m[1]);
+    f.bump(`space:${m[1]}`);
     record(`PUT /spaces/${m[1]}/access`, b);
     return { ...spaceAccess(m[1]), etag: etagOf(`space:${m[1]}`) };
   });
