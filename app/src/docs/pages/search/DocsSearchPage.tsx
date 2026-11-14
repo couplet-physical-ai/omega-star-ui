@@ -32,6 +32,7 @@ export default function DocsSearchPage(props: PageProps) {
   return (
     <div className="page dx-view dv-view">
       <div className="dv-wrap narrow">
+        <h1 className="sr-only">Search docs</h1>
         <QueryField q={p.q} set={set} field={field} onDown={toResults} />
         <Filters p={p} set={set} spaces={spaces.list} />
         {query ? (

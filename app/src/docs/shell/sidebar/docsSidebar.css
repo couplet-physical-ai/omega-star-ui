@@ -8,7 +8,7 @@ a.tab.docs-row { text-decoration: none; cursor: default; }
 .docs-row-note {
   flex: 0 1 auto; min-width: 0; max-width: 36%; padding-right: 6px;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  color: var(--ink-3); font-size: var(--fs-xs); font-weight: 400;
+  color: var(--ink-2); font-size: var(--fs-xs); font-weight: 400;
 }
 
 .docs-side-top { flex: none; padding: 0 10px 4px; margin: 0 2px; }
@@ -50,7 +50,9 @@ a.tab.docs-row { text-decoration: none; cursor: default; }
   flex: 1; min-width: 0; border: 0; background: transparent; text-align: left; cursor: default;
   border-radius: var(--r-sm); font-family: inherit;
 }
-.docs-sec-toggle:hover { color: var(--ink-2); }
+/* ink-3 is 4.4:1 on the tinted column; labels here need 4.5. */
+.docs-sec-toggle { color: var(--ink-2); }
+.docs-sec-toggle:hover { color: var(--ink); }
 .docs-sec-toggle:focus-visible { outline: none; box-shadow: var(--focus); }
 .docs-sec-chev { flex: none; opacity: 0; transform: rotate(90deg); transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease); }
 .docs-sec.folded .docs-sec-chev { transform: none; opacity: 1; }
@@ -110,7 +112,7 @@ a.tab.docs-row { text-decoration: none; cursor: default; }
 :root[data-theme="dark"] .docs-opt.active { background: color-mix(in srgb, #fff 8%, var(--elev)); }
 .docs-opt[aria-disabled="true"] { color: var(--ink-3); }
 .docs-opt-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.docs-opt-key { flex: none; color: var(--ink-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.docs-opt-key { flex: none; color: var(--ink-2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 .docs-opt-check { flex: none; width: 13px; display: grid; place-items: center; color: var(--ink-2); }
 .docs-picker-none { margin: 0; padding: 10px 9px 6px; color: var(--ink-2); }
 .docs-picker-problem { margin: 0; padding: 8px 14px 10px; border-top: var(--hair) solid var(--line); font-size: var(--fs-sm); color: var(--bad); }

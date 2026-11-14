@@ -37,7 +37,7 @@ export function Section({ id, title, action, children }: { id: string; title: st
   const [folded, toggle] = useFolded(id);
   const body = useId();
   return (
-    <section className={`docs-sec${folded ? " folded" : ""}`} aria-label={title}>
+    <div role="group" className={`docs-sec${folded ? " folded" : ""}`} aria-label={title}>
       <div className="docs-sec-head">
         <button type="button" className="side-label docs-sec-toggle" aria-expanded={!folded} aria-controls={folded ? undefined : body} onClick={toggle}>
           <span>{title}</span>
@@ -50,7 +50,7 @@ export function Section({ id, title, action, children }: { id: string; title: st
           {children}
         </div>
       )}
-    </section>
+    </div>
   );
 }
 

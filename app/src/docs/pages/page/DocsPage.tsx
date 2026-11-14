@@ -48,6 +48,7 @@ function NoPage(props: PageProps) {
   useDocsView(props, { title: NOT_AVAILABLE });
   return (
     <div className="page dx-view">
+      <h1 className="sr-only">{NOT_AVAILABLE}</h1>
       <DocsProblem kind="no-access" what="This page" />
     </div>
   );
@@ -132,7 +133,7 @@ function GonePage({ gone, title, spaceShown, open }: { gone: Gone; title: string
   return (
     <div className="page dx-view dx-page">
       <div className="dx-page-main">
-        <header className="dx-head">{title && <h1 className="dx-title">{title}</h1>}</header>
+        <header className="dx-head">{title ? <h1 className="dx-title">{title}</h1> : <h1 className="sr-only">{NOT_AVAILABLE}</h1>}</header>
         <p className="dx-notice dx-gone" role="status">
           <Lock size={14} aria-hidden />
           <span>{gone.unsent ? unsavedLine(gone.unsent.count, gone.code, reason) : reason}</span>
@@ -158,6 +159,7 @@ function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "
   const k = kind ?? problemKind(error);
   return (
     <div className="page dx-view">
+      <h1 className="sr-only">{NOT_AVAILABLE}</h1>
       <DocsProblem kind={k} error={error} onRetry={retry} onSignIn={() => location.reload()} />
       {k === "no-access" && <RequestAccess pageId={pageId} className="dx-request" autoFocus />}
     </div>

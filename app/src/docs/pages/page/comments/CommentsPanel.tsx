@@ -81,7 +81,7 @@ export function CommentsPanel(p: CommentsPanelProps) {
   if (routeMissing(q)) return <p className="dx-rail-empty">Comments aren't available here yet.</p>;
   return (
     <CommentsCtx.Provider value={ctx}>
-      <section className="cm-panel" aria-label="Comments" onKeyDown={onKey}>
+      <section className="cm-panel" onKeyDown={onKey}>
         <header className="cm-head">
           <h2 className="cm-title">Comments</h2>
           {total > 0 && <span className="cm-count">{total} open</span>}

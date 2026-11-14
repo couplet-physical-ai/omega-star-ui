@@ -127,13 +127,13 @@ describe("Starred and Recent", () => {
     const session = docsSession("docs.space", { ds: "ENG" });
     const { actions, rerender } = mountColumn(session);
 
-    const starred = screen.getByRole("region", { name: "Starred" });
+    const starred = screen.getByRole("group", { name: "Starred" });
     const row = await within(starred).findByRole("link", { name: "Pump spec" });
     expect(row.getAttribute("href")).toBe(docsHref(docsRef.page("ENG", spec.id)));
     fireEvent.click(row);
     expect(actions.call).toHaveBeenLastCalledWith(...opened(session, "docs.page", { ds: "ENG", pg: spec.id }));
 
-    const recent = screen.getByRole("region", { name: "Recent" });
+    const recent = screen.getByRole("group", { name: "Recent" });
     const other = await within(recent).findByRole("link", { name: /Site checklist/ });
     expect(other.querySelector(".docs-row-note")?.textContent).toBe("Field operations");
     expect(within(recent).getByRole("link", { name: "Untitled" })).toBeTruthy();
@@ -155,7 +155,7 @@ describe("Starred and Recent", () => {
     const long = s.addPage("OPS", "Commissioning checklist for the thermal storage block");
     s.stars.add(long.id);
     mountColumn(docsSession("docs.space", { ds: "ENG" }));
-    const row = await within(screen.getByRole("region", { name: "Starred" })).findByRole("link", { name: /Commissioning checklist/ });
+    const row = await within(screen.getByRole("group", { name: "Starred" })).findByRole("link", { name: /Commissioning checklist/ });
     expect(row.hasAttribute("title")).toBe(false);
     const label = row.querySelector(".tt")!;
     const widths = (scroll: number, client: number) => {

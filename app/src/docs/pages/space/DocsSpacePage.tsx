@@ -28,6 +28,7 @@ export default function DocsSpacePage(props: PageProps) {
   if (!ds || ds === "_") {
     return (
       <div className="page dx-view">
+        <h1 className="sr-only">Space not available</h1>
         <DocsProblem kind="no-access" what="This space" />
       </div>
     );
@@ -43,6 +44,7 @@ function SpaceView(props: PageProps & { spaceKey: string }) {
   if (!space && q.error) {
     return (
       <div className="page dx-view">
+        <h1 className="sr-only">Space not available</h1>
         <DocsProblem error={q.error} what="This space" onRetry={() => void q.refresh()} onSignIn={() => location.reload()} />
       </div>
     );

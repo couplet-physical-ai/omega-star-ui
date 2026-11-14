@@ -78,14 +78,14 @@ export function PageActions({ page, me, rail, setRail, onShare, open, commentCou
         <Star size={15} aria-hidden className={page.starred ? "dx-starred" : undefined} />
       </ActionIcon>
       <button
-        type="button" className="btn ghost dx-comments-toggle" aria-pressed={rail === "comments"} aria-controls={railId(page.id)}
+        type="button" className="btn ghost dx-comments-toggle" aria-pressed={rail === "comments"} aria-controls={rail ? railId(page.id) : undefined}
         aria-label={commentCount ? `Comments, ${commentCount} open` : "Comments"} title="Comments" onClick={() => toggle("comments")}
       >
         <MessageSquare size={15} aria-hidden />
         {!!commentCount && <span className="dx-count">{commentCount.toLocaleString("en-US")}</span>}
       </button>
       <button
-        type="button" className="btn ghost icon" aria-expanded={!!rail} aria-controls={railId(page.id)}
+        type="button" className="btn ghost icon" aria-expanded={!!rail} aria-controls={rail ? railId(page.id) : undefined}
         aria-label={rail ? "Close side panel" : "Open side panel"} title={rail ? "Close side panel" : "Outline, history and info"} onClick={() => setRail(rail ? null : lastTab.current)}
       >
         <PanelRight size={15} aria-hidden />

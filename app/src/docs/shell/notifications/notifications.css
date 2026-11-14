@@ -10,7 +10,7 @@
 .btn.docs-notes-all:hover { color: var(--ink); }
 .docs-notes-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 6px 8px; }
 .docs-notes-group + .docs-notes-group { margin-top: 2px; }
-.docs-notes-day { margin: 0; padding: 10px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.docs-notes-day { margin: 0; padding: 10px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
 
 .docs-note {
   display: grid; grid-template-columns: 8px 24px minmax(0, 1fr); column-gap: 8px; align-items: start;
@@ -33,7 +33,8 @@
   font-size: var(--fs-sm); line-height: var(--lh); color: var(--ink-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
-.docs-note-meta { font-size: var(--fs-xs); color: var(--ink-3); }
+.docs-note-meta { font-size: var(--fs-xs); color: var(--ink-2); }
+.docs-note-meta .dx-ago { color: inherit; }
 
 .docs-notes-skel { padding: 12px 10px; }
 .docs-notes .docs-notes-empty, .docs-notes .docs-notes-problem { margin: 0; padding: var(--s-6) var(--s-4); max-width: none; }
