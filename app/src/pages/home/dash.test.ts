@@ -298,16 +298,22 @@ describe("Simulations and R&D", () => {
   });
 });
 
-/** Rows that count every field read: a join gone quadratic reads them rows × rows times, however busy the box is. */
-function counted<T extends object>(rows: T[], reads: { n: number }): T[] {
-  return rows.map((r) => new Proxy(r, { get: (o, k, rc) => (reads.n++, Reflect.get(o, k, rc)) }));
+/** Rows that count every field read: a join gone quadratic reads them rows × rows times, however busy the box is.
+ *  Past `cap` the read throws, so such a change fails at the bound instead of running for minutes. */
+function counted<T extends object>(rows: T[], reads: { n: number; cap: number }): T[] {
+  const read = (o: T, k: string | symbol, rc: unknown) => {
+    if (++reads.n > reads.cap) throw new Error(`more than ${reads.cap} field reads: the work grows faster than the rows`);
+    return Reflect.get(o, k, rc);
+  };
+  return rows.map((r) => new Proxy(r, { get: read }));
 }
 
 describe("scale", () => {
   // The bound was 400 ms of wall time per dashboard: it failed whenever the box was busy. What it protected is the
   // work staying linear in the rows (no parts × stock levels join): field reads say that without a clock.
   it("builds every dashboard from 100k stock levels and 20k rows in work linear in the rows, a page of rows per group", () => {
-    const reads = { n: 0 };
+    const rows = 150_000;
+    const reads = { n: 0, cap: READS_PER_ROW * rows };
     const parts = counted(Array.from({ length: 5000 }, (_, i) => part(`p${i}`, i % 7)), reads);
     const t: Tables = {
       ...empty,
@@ -317,7 +323,6 @@ describe("scale", () => {
       faults: counted(Array.from({ length: 20_000 }, (_, i) => fault(`f${i}`, (["info", "minor", "major", "critical"] as const)[i % 4], "open", null, at(i % 20))), reads),
       installed_assets: counted(Array.from({ length: 5000 }, (_, i) => install(`i${i}`, `u${i}`, "s1")), reads),
     };
-    const rows = 150_000;
     const t0 = performance.now();
     for (const kind of ["procurement", "operations", "deployment", "generic"] as const) {
       reads.n = 0;
@@ -333,7 +338,7 @@ describe("scale", () => {
     expect(performance.now() - t0).toBeLessThan(60_000);
   }, 120_000);
 });
-/** About 8 now; a parts × levels join would be about 3,300. */
+/** About 8 now; a per-part scan of stock levels measured 6,675 (proof-read-bounds.txt). */
 const READS_PER_ROW = 40;
 
 describe("same-number units in one list (R1 #22, R5 F9)", () => {
