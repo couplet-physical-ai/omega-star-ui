@@ -36,4 +36,12 @@ describe("editor CSS follows the no-coloured-border rule", () => {
     }
     expect(bad).toEqual([]);
   });
+
+  it("keeps the block grip draggable in WebKit (`all: unset` on its button class drops -webkit-user-drag)", () => {
+    let ok = false;
+    postcss.parse(readFileSync(join(ROOT, "impl/features/blocks/blocks.css"), "utf8")).walkDecls("-webkit-user-drag", (d) => {
+      if ((d.parent as postcss.Rule).selector === ".os-blk-grip" && d.value === "element") ok = true;
+    });
+    expect(ok).toBe(true);
+  });
 });
