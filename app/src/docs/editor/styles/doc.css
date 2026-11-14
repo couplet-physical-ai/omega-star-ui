@@ -197,3 +197,6 @@
 .os-doc-body hr { border: none; height: var(--hair); background: var(--line-2); }
 
 .os-flash { background: var(--selection); border-radius: var(--r-xs); }
+/* A node this version cannot show (schema newer than the client): a quiet neutral placeholder, never its content. */
+.os-doc-body .os-unknown { padding: 0.05em 0.4em; border-radius: var(--r-xs); background: var(--panel-2); color: var(--ink-3); font-size: 0.9em; }
+.os-doc-body div.os-unknown { padding: 0.55em 0.8em; border-radius: var(--r-sm); }

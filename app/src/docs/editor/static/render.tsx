@@ -105,7 +105,13 @@ export interface RenderCtx {
   key: Key;
   opts: RenderOpts;
   hl?: HlIndex;
+  /** Inside a textblock's inline content. */
+  inline?: boolean;
 }
+
+/** Shown for a node this schema does not know: never its attributes or content (they may be anything). */
+export const UNKNOWN_TEXT = "Content this version cannot show";
+const unknownNode = (ctx: RenderCtx) => createElement(ctx.inline ? "span" : "div", { key: ctx.key, className: "os-unknown" }, UNKNOWN_TEXT);
 
 /** A comment highlight in one textblock, in text positions (each character and each inline node counts 1). */
 export interface HlRange {
@@ -174,7 +180,7 @@ function inlineContent(nodes: JNode[], opts: RenderOpts, ranges?: HlRange[]): Re
     for (let j = keep; j < marks.length; j += 1) stack.push({ mark: marks[j], kids: [] });
     if (atBufferPos && isInlineAtom(n)) top().push(separator(next()));
     if (n.type === "text") top().push(...hlText(n.text ?? "", pos, ranges, next));
-    else top().push(hlAtom(renderNode(n, { key: next(), opts }), cover(ranges, pos, pos + 1)));
+    else top().push(hlAtom(renderNode(n, { key: next(), opts, inline: true }), cover(ranges, pos, pos + 1)));
     pos += n.type === "text" ? (n.text ?? "").length : 1;
     atBufferPos = isInlineAtom(n);
   }
@@ -241,7 +247,7 @@ function renderPlain(n: JNode, ctx: RenderCtx): ReactNode {
   if (n.type === "taskItem") return renderTaskItem(n, ctx);
   if (VIEWS[n.type]) return renderView(n, ctx, n.type === "include" ? { renderDoc: ctx.opts.includeDoc } : {});
   const spec = NODE_DOM[n.type];
-  if (!spec) return null;
+  if (!spec) return unknownNode(ctx);
   return specToReact(spec(n.attrs ?? {}), children(n, ctx), ctx.key);
 }
 

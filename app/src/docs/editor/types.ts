@@ -153,6 +153,15 @@ export interface DocEditorApi {
   wordCount(): { words: number; characters: number };
 }
 
+/** What the editor met that this version cannot build. `nodes`/`marks` empty = known names in a shape the schema
+ * does not allow. The host words the notice (reload to update, or "cannot be shown" with a repair action). */
+export interface SchemaMismatchInfo {
+  nodes: string[];
+  marks: string[];
+  /** Unknown nodes + unknown mark runs. */
+  count: number;
+}
+
 export interface DocEditorProps {
   /** docs-app owns the doc: y-indexeddb and the socket provider are attached by docs-app. */
   ydoc: Y.Doc;
@@ -185,8 +194,11 @@ export interface DocEditorProps {
    * editor reserves its own sticky row above the content; `toolbar={false}` hides the toolbar. */
   toolbarSlot?: HTMLElement | null;
   toolbar?: boolean;
-  /** The shared content is newer than this client's schema: the editor went read-only; offer a reload. */
-  onSchemaMismatch?(error: Error): void;
+  /** The shared content does not fit this client's schema: the editor stops writing and shows the page statically
+   * (live, unknown content as a placeholder). `info` names what it does not know; again when that changes. */
+  onSchemaMismatch?(error: Error, info: SchemaMismatchInfo): void;
+  /** The content fits again (the unknown content is gone): the editor is live again, with fresh undo history. */
+  onSchemaRecovered?(): void;
 }
 
 export interface DocStaticProps {

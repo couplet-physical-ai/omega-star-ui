@@ -84,7 +84,13 @@ function sizeOnce(img: HTMLImageElement, update: (a: Partial<ImageAttrs>) => voi
   if (img.naturalWidth > 0 && img.naturalHeight > 0) update({ naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
 }
 
-const ratioOf = (a: ImageAttrs) => (a.naturalWidth && a.naturalHeight ? { aspectRatio: `${a.naturalWidth} / ${a.naturalHeight}` } : undefined);
+/** Sizes from the document reach a style only as positive integers (the server's `int()` is the same rule). */
+const posInt = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
+const ratioOf = (a: ImageAttrs) => {
+  const w = posInt(a.naturalWidth);
+  const h = posInt(a.naturalHeight);
+  return w && h ? { aspectRatio: `${w} / ${h}` } : undefined;
+};
 
 /** An external image the host has not proxied (yet): a still box of the stored size, the host name and the
  * original. It is replaced in place when `subscribeFiles` brings the URL; otherwise it is the final state. */
@@ -109,7 +115,7 @@ export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
   const [hover, setHover] = useState(false);
   const C = editable && update ? mediaChrome : null;
   const bleed = attrs.align === "wide" || attrs.align === "full";
-  const w = (bleed ? null : (dragW ?? attrs.width)) ?? attrs.naturalWidth ?? undefined;
+  const w = (bleed ? null : (dragW ?? posInt(attrs.width))) ?? posInt(attrs.naturalWidth) ?? undefined;
   const view = (e: React.MouseEvent) => live && requestView(e.currentTarget, getPos?.());
   const caption = attrs.caption ? <figcaption>{attrs.caption}</figcaption> : null;
   return (
@@ -127,8 +133,8 @@ export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
           <img
             src={url}
             alt={attrs.alt}
-            width={attrs.naturalWidth ?? undefined}
-            height={attrs.naturalHeight ?? undefined}
+            width={posInt(attrs.naturalWidth) ?? undefined}
+            height={posInt(attrs.naturalHeight) ?? undefined}
             style={ratioOf(attrs)}
             loading="lazy"
             decoding="async"

@@ -117,6 +117,7 @@ function Harness() {
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [api, setApi] = useState<DocEditorApi | null>(null);
   const [threads, setThreads] = useState<InlineThread[]>([]);
+  const [lock, setLock] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const takeComments = q.get("comment") !== "0";
   const onComment = (s: CommentSelection) => {
@@ -136,6 +137,7 @@ function Harness() {
         <strong>Docs editor harness</strong>
         <span className={`hx-dot hx-${status}`} aria-hidden="true" />
         <span className="hx-muted">{status}{synced ? " · synced" : ""} · room {ROOM} · {USER.name}</span>
+        {lock ? <span className="hx-muted" role="status">Read-only: this page holds content this version cannot show ({lock})</span> : null}
         <span className="hx-spacer" />
         <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "Light" : "Dark"}</button>
         <select value={width} onChange={(e) => setWidth(e.target.value as PageWidth)} aria-label="Width">
@@ -162,6 +164,8 @@ function Harness() {
             <DocStatic doc={yFragmentToJSON(doc.getXmlFragment("default"))} width={width} services={services} pageId="harness" />
           ) : (
             <DocEditor
+              onSchemaMismatch={(_e, info) => setLock([...info.nodes, ...info.marks].join(", ") + ` · ${info.count}`)}
+              onSchemaRecovered={() => setLock(null)}
               ydoc={doc}
               awareness={provider.awareness}
               pageId="harness"
