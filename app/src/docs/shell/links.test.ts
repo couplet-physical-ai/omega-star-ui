@@ -88,6 +88,10 @@ describe("links Docs generates", () => {
         expect([href, routeHref(href, server).kind]).toEqual([href, "none"]);
         go(href);
       }
+      const { takeLinks } = await import("../../shell/deepLink");
+      takeLinks();
+      go(appLink({ kind: "canvas", id: PG }));
+      expect(takeLinks()).toEqual([{ kind: "canvas", id: PG }]);
       go("mailto:ops@exowatt.com");
       expect(win).toHaveBeenCalledWith("mailto:ops@exowatt.com", "_blank", "noopener,noreferrer");
       expect(outside).toHaveBeenCalledTimes(1);

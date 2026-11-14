@@ -2,7 +2,7 @@
 // in Omega Star; a fragment scrolls this page; anything else, same-origin paths included, is treated as external.
 
 import type { PageRef } from "../../../omega";
-import { entityPage, parseDeepLink, parseWebPath, type DeepLink } from "../../../shell/deepLink";
+import { entityPage, parseDeepLink, parseWebPath, stashLink, type DeepLink } from "../../../shell/deepLink";
 import { openOutside } from "../../../shell/external";
 import { ANCHOR, docsRef } from "../../shell/nav";
 import { linkAllowed } from "../../schema/url";
@@ -54,7 +54,7 @@ function absolute(href: string, server: string): LinkRoute {
   return { kind: "outside", url: href, own };
 }
 
-/** The app page a link opens here, or null (canvases and the rest open outside). */
+/** The Docs or record page a link opens in this view's own opener, or null (canvases go to the shell). */
 function pageOf(l: DeepLink): PageRef | null {
   if (l.kind === "page") return l.page;
   if (l.kind === "entity") return entityPage(l);
@@ -76,7 +76,8 @@ export function followLink(href: string, o: { server: string; here?: Here; open(
     const page = pageOf(r.link);
     if (page?.kind === "docs.page" && page.params?.pg === o.here?.pageId) o.here?.again?.(page.params ?? {});
     if (page) return o.open(page);
-    return openOutside(href.startsWith("/") ? `${o.server.replace(/\/+$/, "")}${href}` : href);
+    // A canvas opens as its own Omega Star tab through the shell, as a clicked link anywhere in the app does.
+    return stashLink(r.link);
   }
   if (r.kind !== "outside") return;
   if (/^https?:/i.test(r.url)) return openOutside(r.url);
