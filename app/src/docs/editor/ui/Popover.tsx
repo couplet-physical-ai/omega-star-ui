@@ -28,11 +28,14 @@ export interface PopoverProps {
   inside?: (Element | null)[];
   style?: CSSProperties;
   id?: string;
+  /** A bar or toast shown with the selection (table/media/rich bars, find, toasts), not a popover the reader opened:
+   * it carries no `data-os-popover`, so the selection bubble does not step aside for it. */
+  bar?: boolean;
 }
 
 const LAYER = 970;
 
-export function Popover({ open, anchor, placement = "bottom-start", gap = 6, onClose, children, className, role, label, fitHeight, inside, style, id }: PopoverProps) {
+export function Popover({ open, anchor, placement = "bottom-start", gap = 6, onClose, children, className, role, label, fitHeight, inside, style, id, bar }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number; hidden: boolean; maxH?: number } | null>(null);
   const closeRef = useRef(onClose);
@@ -101,7 +104,7 @@ export function Popover({ open, anchor, placement = "bottom-start", gap = 6, onC
     ...style,
   };
   return createPortal(
-    <div ref={ref} id={id} className={`os-pop${className ? ` ${className}` : ""}`} style={s} role={role} aria-label={label} data-os-editor-layer="">
+    <div ref={ref} id={id} className={`os-pop${className ? ` ${className}` : ""}`} style={s} role={role} aria-label={label} data-os-editor-layer="" data-os-popover={bar ? undefined : ""}>
       {children}
     </div>,
     document.body,

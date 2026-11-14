@@ -121,7 +121,7 @@ export function TableToolbar({ editor, snap, show }: ToolbarProps) {
   };
   const L = LAYOUTS.find((l) => l.key === snap.layout) ?? LAYOUTS[0];
   return (
-    <Popover open={show && !!anchor} anchor={anchor} placement="top-start" gap={GAP} className="os-tbl-bar">
+    <Popover open={show && !!anchor} anchor={anchor} placement="top-start" gap={GAP} className="os-tbl-bar" bar>
       <div ref={setRoot} className="os-tb os-tbl-tb" role="toolbar" aria-label={`Table tools (${keyLabel("Mod-Alt-o")})`} onKeyDown={(e) => onBarKey(e, editor)}>
         <Btn label="Header row" icon={<PanelTop size={ICON} />} pressed={snap.headerRow} onRun={run((c) => c.toggleHeaderRow())} />
         <Btn label="Header column" icon={<PanelLeft size={ICON} />} pressed={snap.headerCol} onRun={run((c) => c.toggleHeaderColumn())} />

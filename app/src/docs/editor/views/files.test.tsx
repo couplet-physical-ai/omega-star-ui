@@ -78,6 +78,30 @@ describe("subscribeFiles", () => {
     l.unmount();
   });
 
+  it("a stored size fixes the image box before and after load; a missing one is written back once (edit level)", async () => {
+    const services = { fileUrl: () => "/f/1", openLink: () => {} } as unknown as DocServices;
+    const r = render(<DocStatic doc={doc} width="narrow" services={services} />);
+    expect((r.container.querySelector("img") as HTMLImageElement).style.aspectRatio).toBe("1200 / 600");
+    r.unmount();
+    const bare = { type: "doc", content: [{ type: "image", attrs: { blockId: "img2aaaaaa", attachmentId: "019a8f2e-7c1d-7a3b-9c2e-0123456789ad", alt: "x" } }] };
+    const ydoc = new Y.Doc();
+    prosemirrorJSONToYXmlFragment(pmSchema(), bare, ydoc.getXmlFragment("default"));
+    const user = { id: "u", name: "U", email: "u@exowatt.com", color: "#ff6363" };
+    const l = render(
+      <DocEditorImpl ydoc={ydoc} awareness={new Awareness(ydoc)} pageId="p" readOnly={false} visible synced user={user} width="narrow" services={services} toolbarEl={null} onMounted={() => {}} />,
+    );
+    await flush();
+    const img = l.container.querySelector("img") as HTMLImageElement;
+    expect(img.style.aspectRatio).toBe("");
+    Object.defineProperties(img, { naturalWidth: { value: 1600 }, naturalHeight: { value: 900 } });
+    act(() => void img.dispatchEvent(new Event("load")));
+    await flush();
+    const stored = (ydoc.getXmlFragment("default").get(0) as Y.XmlElement).getAttributes();
+    expect([stored.naturalWidth, stored.naturalHeight]).toEqual([1600, 900]);
+    expect((l.container.querySelector("img") as HTMLImageElement).style.aspectRatio).toBe("1600 / 900");
+    l.unmount();
+  });
+
   it("a host without subscribeFiles behaves as before", () => {
     const services = { fileUrl: () => "/f/1", openLink: () => {} } as unknown as DocServices;
     const r = render(<DocStatic doc={doc} width="narrow" services={services} />);

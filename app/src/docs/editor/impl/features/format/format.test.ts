@@ -126,8 +126,15 @@ describe("selection bubble visibility", () => {
     storage.linkFormOpen = true;
     expect(shouldShowBubble(editor, env(storage))).toBe(false);
     storage.linkFormOpen = false;
+    const handle = document.createElement("div");
+    handle.className = "os-blk-handle";
+    handle.setAttribute("data-os-editor-layer", "");
+    document.body.appendChild(handle);
+    expect(shouldShowBubble(editor, env(storage))).toBe(true);
+    handle.remove();
     const other = document.createElement("div");
     other.setAttribute("data-os-editor-layer", "");
+    other.setAttribute("data-os-popover", "");
     document.body.appendChild(other);
     expect(shouldShowBubble(editor, env(storage))).toBe(false);
     other.remove();

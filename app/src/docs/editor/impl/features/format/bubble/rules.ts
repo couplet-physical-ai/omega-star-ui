@@ -15,10 +15,11 @@ export interface BubbleEnv {
   ownFocus: boolean;
 }
 
-/** Another editor popover (slash menu, a picker, the link form) is open: the bubble stays away. */
+/** A popover the reader opened (slash menu, a picker, the link form, an open menu, a dialog) is up: the bubble stays
+ * away. Only `data-os-popover` counts; hover affordances (block and table handles, tips) and bars never do. */
 export function otherPopoverOpen(): boolean {
   if (suggestStore.get()) return true;
-  return !!document.querySelector("[data-os-editor-layer]:not(.os-fmt-bubblepop)");
+  return !!document.querySelector("[data-os-popover]:not(.os-fmt-bubblepop)");
 }
 
 /** True while `from..to` is the quiet selection; any other selection ends it. */

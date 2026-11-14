@@ -19,6 +19,10 @@ The schema is `../schema/schema.json`; `impl/extensions.test.ts` fails if the Ti
 The editor never opens a socket and never imports app data code: docs-app passes the `Y.Doc`, the `Awareness`
 and a `DocServices` object.
 
+Write lock: the editor writes nothing while `readOnly` is true or the shared content does not fit this schema
+(`onSchemaMismatch`), whatever the path (keys, paste, drop, commands, undo); the person's undo history is held and
+comes back when `readOnly` turns false. A schema-mismatch recovery starts with fresh undo history.
+
 Light paths the host imports directly: `static.ts` (DocStatic only: no Tiptap, ProseMirror view code or Yjs) for
 first paint; `highlights.ts` (`inlineHighlights`: Yjs only, ≤2 KB gz of its own) and `../schema/yjson.ts`
 (`yFragmentToJSON`, `yElementToJSON`) beside the host's provider, for view-level readers that never load

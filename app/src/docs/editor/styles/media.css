@@ -5,7 +5,8 @@
 .os-image:is([data-align="left"], [data-align="wrapLeft"]) { align-items: flex-start; }
 .os-image:is([data-align="right"], [data-align="wrapRight"]) { align-items: flex-end; }
 .os-image-frame { position: relative; max-width: 100%; line-height: 0; border-radius: var(--r-sm); }
-.os-image-frame img { display: block; width: 100%; max-width: 100%; height: auto; border-radius: var(--r-sm); }
+/* A stored size fixes the box (inline aspect-ratio, no "auto"); a file of another shape fits inside, never shifts it. */
+.os-image-frame img { display: block; width: 100%; max-width: 100%; height: auto; object-fit: contain; border-radius: var(--r-sm); }
 .os-image-missing { display: flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 4.5em; max-height: 240px; width: 100%; border-radius: var(--r-sm); background: var(--panel-2); color: var(--ink-3); font-size: 0.85em; line-height: 1.4; }
 .os-image-missing.is-pending { flex-direction: column; gap: var(--s-1); max-height: none; min-height: 6em; }
 .os-image-missing.is-pending a { color: var(--ink-2); font-size: var(--fs-sm); }
@@ -64,6 +65,7 @@
 .os-embed-poster.has-thumb .os-embed-play:hover .os-embed-play-glyph { background: rgb(0 0 0 / 0.78); }
 .os-embed-poster.has-thumb .os-embed-poster-text { position: absolute; left: 0; right: 0; bottom: 0; flex-direction: row; gap: var(--s-2); padding: var(--s-2) var(--s-3); background: var(--panel-2); color: var(--ink-2); white-space: nowrap; }
 .os-embed-poster.has-thumb .os-embed-poster-text b { flex: none; }
+.os-embed-poster.has-thumb .os-embed-poster-text b:has(+ span:not(:empty)) { display: none; }
 .os-embed-poster.has-thumb .os-embed-poster-text span { min-width: 0; }
 .os-embed.is-row .os-embed-frame { height: auto; }
 .os-embed-row { display: flex; align-items: center; gap: var(--s-3); height: 64px; padding: 0 var(--s-3); font-size: 0.9em; color: var(--ink-3); }

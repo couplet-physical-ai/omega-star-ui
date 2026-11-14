@@ -68,11 +68,16 @@
 .os-doc .os-doc-body .os-node > * { white-space: normal; }
 .os-doc .os-doc-body :is(.os-panel-body, .os-expand-body, .os-decision-body) { white-space: pre-wrap; }
 .os-doc .os-doc-body pre { white-space: pre-wrap; }
+/* Narrow cells: a space at a line end hangs instead of wrapping onto its own line (break-spaces). */
+.os-doc .os-doc-body :is(td, th) { white-space: pre-wrap; }
 .os-doc img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }
 .os-doc .ProseMirror-trailingBreak { }
 
 /* Readers select and copy text whatever the host sets (the app body is user-select: none). */
 .os-doc-body { user-select: text; -webkit-user-select: text; }
+/* Text selection: one neutral tint, the same in focused and unfocused windows (the engine default greys out). */
+.os-doc { --doc-text-select: color-mix(in srgb, var(--ink) 24%, transparent); }
+.os-doc ::selection { background: var(--doc-text-select); }
 
 /* Flow */
 .os-doc-body { min-height: 1.6em; padding-top: var(--s-2); }

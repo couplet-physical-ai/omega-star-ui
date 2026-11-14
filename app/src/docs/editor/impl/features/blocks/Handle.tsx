@@ -273,7 +273,7 @@ export const BlockHandle = forwardRef<HandleApi, HandleProps>(function BlockHand
           <BlockMenu editor={editor} target={shown.ref} anchor={menuAnchor} readOnly={readOnly} onClose={closeMenu} onCopyLink={() => void copyLink()} />
         </Suspense>
       ) : null}
-      <Popover open={!!toast} anchor={toast ? () => toast.rect : null} placement="left" gap={8} className="os-blk-toast" role="status" label={toast?.ok ? "Link copied" : "Could not copy the link"}>
+      <Popover open={!!toast} anchor={toast ? () => toast.rect : null} placement="left" gap={8} className="os-blk-toast" role="status" label={toast?.ok ? "Link copied" : "Could not copy the link"} bar>
         {toast?.ok ? <Check size={14} strokeWidth={2} className="os-blk-ok" aria-hidden /> : <X size={14} strokeWidth={2} className="os-blk-bad" aria-hidden />}
         <span>{toast?.ok ? "Link copied" : "Could not copy the link"}</span>
       </Popover>

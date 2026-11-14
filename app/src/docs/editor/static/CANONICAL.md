@@ -55,6 +55,9 @@ content and may key on Tiptap internals.
   "Open" and `button.os-embed-play` "Load" (`aria-label="Load <label>"`); Load opens the full frame.
 - External images load over https only, and only through the host (client `services.fileUrl`, server
   `image_proxy`); never the third-party URL itself.
+- An image with a stored size: the `<img>` carries `width`/`height` and `style="aspect-ratio: <naturalWidth> /
+  <naturalHeight>"` (no `auto`), so its box is that shape before and after the file loads; without a stored size,
+  neither.
 
 ## Values the server may differ on
 

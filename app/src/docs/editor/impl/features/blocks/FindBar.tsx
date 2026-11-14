@@ -151,7 +151,7 @@ export function FindBar({ editor, host, open, seed, initial, onClose }: FindBarP
   }, [host]);
   const canReplace = editable && showReplace;
   return (
-    <Popover open={open} anchor={anchor} placement="bottom-end" gap={0} className="os-find" role="search" label="Find and replace">
+    <Popover open={open} anchor={anchor} placement="bottom-end" gap={0} className="os-find" role="search" label="Find and replace" bar>
       <div ref={bar} className="os-find-bar">
         <div className="os-find-row">
           {editable ? (
