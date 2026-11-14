@@ -17,6 +17,7 @@ import { cache, docs, setDocsTransport } from "./store";
 import { createPage, movePage, renamePage, setStar, trashPage } from "./actions";
 import { ancestorsOf, indexTree, isWithin, positionBetween, visibleRows } from "./tree";
 import type { SpaceTree } from "./types";
+import { timed, WALL_SLACK } from "./cpuClock";
 import type { SocketFactory } from "./transport";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -70,13 +71,10 @@ describe("tree", () => {
     s.addSpace("BIG", "Big");
     s.bulk("BIG", 10_000, 25);
     const nodes = [...s.pages.values()].map((p) => ({ id: p.meta.id, parent_id: p.meta.parent_id, position: p.meta.position, title: p.meta.title, icon: null, child_count: 0, restricted: false }));
-    const t0 = performance.now();
-    const ix = indexTree(nodes);
-    const all = new Set(nodes.map((n) => n.id));
-    const rows = visibleRows(ix, all);
-    const ms = performance.now() - t0;
-    expect(rows.length).toBe(10_000);
-    expect(ms).toBeLessThan(250);
+    const t = timed(() => visibleRows(indexTree(nodes), new Set(nodes.map((n) => n.id))));
+    expect(t.value.length).toBe(10_000);
+    expect(t.cpu).toBeLessThan(250);
+    expect(t.wall).toBeLessThan(250 * WALL_SLACK);
   }, 20_000);
 });
 

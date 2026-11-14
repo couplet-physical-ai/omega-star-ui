@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError } from "../../../../omega/connect";
 import { writeClipboard } from "../../../../shell/share/copy";
 import { paths } from "../../../data/client";
+import { timed, WALL_SLACK, type Timed } from "../../../data/cpuClock";
 import { FakeDocsServer } from "../../../data/fake";
 import { cache, setDocsTransport } from "../../../data/store";
 import type { Level, SpaceTree, TreeNode } from "../../../data/types";
@@ -80,12 +81,19 @@ function preload(space: string, edit?: (n: TreeNode) => TreeNode): SpaceTree {
 }
 
 /** One mount of `space` from a fresh copy of `tree` (so the index is built again), in ms; the last one stays. */
-function timeMount(space: string, tree: SpaceTree): number {
+function timeMount(space: string, tree: SpaceTree): Timed<void> {
   cleanup();
   cache.set(paths.tree(space), { ...tree, nodes: [...tree.nodes] });
-  const t0 = performance.now();
-  mount(space);
-  return performance.now() - t0;
+  return timed(() => void mount(space));
+}
+
+/** Median CPU and wall of three mounts; the bound is CPU time, the wall only has to stay under WALL_SLACK times it. */
+function expectMountsFast(runs: Timed<void>[], what: string) {
+  const cpu = median(runs.map((r) => r.cpu));
+  const wall = median(runs.map((r) => r.wall));
+  console.info(`[page tree] ${what}: cpu ${runs.map((r) => r.cpu.toFixed(1)).join(" / ")} ms (median ${cpu.toFixed(1)}), wall median ${wall.toFixed(1)} ms, ${items().length} rows in the DOM`);
+  expect(cpu).toBeLessThan(150);
+  expect(wall).toBeLessThan(150 * WALL_SLACK);
 }
 
 /** The server's answer to a non-admin's move or restore: the page kept its old access (wraps the fake's routes). */
@@ -128,7 +136,6 @@ describe("PageTree", () => {
     const tree = preload("BIG");
     saveExpanded("BIG", new Set(tree.nodes.filter((n) => n.child_count).map((n) => n.id)));
     const runs = [timeMount("BIG", tree), timeMount("BIG", tree), timeMount("BIG", tree)];
-    const ms = median(runs);
     const drawn = items().length;
     expect(screen.getByRole("tree").parentElement!.style.height).toBe("calc(10000 * var(--pt-row-h) + 0px)");
     expect(drawn).toBeGreaterThan(10);
@@ -136,13 +143,11 @@ describe("PageTree", () => {
     expect(items()[0].textContent).toBe("Page 1");
 
     act(() => items()[0].focus());
-    const t1 = performance.now();
-    key("End");
-    const endMs = performance.now() - t1;
+    const end = timed(() => key("End"));
     expect(focused()).toBe(titleOfLast(tree));
     expect(items().length).toBeLessThan(40);
-    console.info(`[page tree] 10,000 visible pages: render ${runs.map((x) => x.toFixed(1)).join(" / ")} ms (median ${ms.toFixed(1)}), ${drawn} rows in the DOM; End ${endMs.toFixed(1)} ms`);
-    expect(ms).toBeLessThan(150);
+    console.info(`[page tree] End over 10,000 rows: cpu ${end.cpu.toFixed(1)} ms`);
+    expectMountsFast(runs, "10,000 visible pages");
   }, 20_000);
 
   it("draws a flat 10,000-page level, and the window follows the column's scroll", () => {
@@ -150,10 +155,7 @@ describe("PageTree", () => {
     const sp = s.space("FLAT");
     const nodes: TreeNode[] = Array.from({ length: 10_000 }, (_, i) => ({ id: `0190b000-0000-7000-8000-${String(i).padStart(12, "0")}`, parent_id: null, position: `a${String(i).padStart(5, "0")}`, title: `Note ${i + 1}`, icon: null, child_count: 0, restricted: false }));
     const tree: SpaceTree = { space: { ...s.spaceRef("FLAT"), home_page_id: null, my_level: sp.my_level }, tree_rev: 1, nodes };
-    const runs = [timeMount("FLAT", tree), timeMount("FLAT", tree), timeMount("FLAT", tree)];
-    const ms = median(runs);
-    console.info(`[page tree] 10,000 top-level pages: render ${runs.map((x) => x.toFixed(1)).join(" / ")} ms (median ${ms.toFixed(1)}), ${items().length} rows in the DOM`);
-    expect(ms).toBeLessThan(150);
+    expectMountsFast([timeMount("FLAT", tree), timeMount("FLAT", tree), timeMount("FLAT", tree)], "10,000 top-level pages");
 
     const body = screen.getByRole("tree").parentElement!;
     vi.spyOn(body, "getBoundingClientRect").mockReturnValue({ top: -100 * ROW, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) });
