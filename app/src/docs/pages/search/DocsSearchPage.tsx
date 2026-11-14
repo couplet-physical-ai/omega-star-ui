@@ -7,7 +7,7 @@ import type { PageProps } from "../../../pages/types";
 import { paths } from "../../data/client";
 import { useDocsQuery } from "../../data/hooks";
 import { docs } from "../../data/store";
-import type { ListOut, SearchHit, SearchQuery } from "../../data/types";
+import type { SearchHit, SearchQuery, SearchResults } from "../../data/types";
 import { docsRef } from "../../shell/nav";
 import { useDocsView } from "../../shell/view";
 import { Ago, DocsEmpty, DocsProblem, PageGlyph, personLabel, Restricted, Skeleton } from "../../shell/ui";
@@ -102,7 +102,7 @@ interface More {
 /** The first page cached by query (instant when you come back); later pages appended until the query changes. */
 function useResults(query: SearchQuery) {
   const key = paths.search(query);
-  const first = useDocsQuery<ListOut<SearchHit>>(key, undefined, { maxAgeMs: 60_000 });
+  const first = useDocsQuery<SearchResults>(key, undefined, { maxAgeMs: 60_000 });
   const [more, setMore] = useState<More | null>(null);
   const extra = more?.key === key ? more : null;
   const items = useMemo(() => [...(first.data?.items ?? []), ...(extra?.items ?? [])], [first.data, extra?.items]);
@@ -117,7 +117,7 @@ function useResults(query: SearchQuery) {
       setMore({ key, items: extra?.items ?? [], cursor, loading: false, failed: true });
     }
   };
-  return { first, items, cursor, loadMore, loadingMore: !!extra?.loading, failedMore: !!extra?.failed };
+  return { first, items, cursor, loadMore, loadingMore: !!extra?.loading, failedMore: !!extra?.failed, partial: !!first.data?.partial };
 }
 
 function Results({ query, p, set, open, list, field, byKey }: {
@@ -135,7 +135,7 @@ function Results({ query, p, set, open, list, field, byKey }: {
     else links[Math.max(0, Math.min(links.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
   };
   if (!r.items.length && r.first.loading) return <Skeleton rows={6} />;
-  if (!r.items.length && r.first.error) return <DocsProblem error={r.first.error} missing="Search isn't available here yet" onRetry={() => void r.first.refresh()} />;
+  if (!r.items.length && r.first.error) return <DocsProblem error={r.first.error} what="Search" missing="Search isn't available here yet" onRetry={() => void r.first.refresh()} />;
   if (!r.items.length) return <NoResults p={p} set={set} />;
   return (
     <>
@@ -148,9 +148,13 @@ function Results({ query, p, set, open, list, field, byKey }: {
         </button>
       )}
       {r.failedMore && <p className="dv-note" role="alert">Couldn't load more. Try again.</p>}
+      {r.partial && !r.cursor && <p className="dv-note">{PARTIAL}</p>}
     </>
   );
 }
+
+/** More pages matched than one search ranks (API.md §12 `partial`): what's shown is the best of them. */
+export const PARTIAL = "Showing the best matches. Add words, or filter by space or label, to find the rest.";
 
 function Marked({ text, ranges }: { text: string; ranges: readonly (readonly [number, number])[] }) {
   const parts = useMemo(() => runs(text, ranges), [text, ranges]);

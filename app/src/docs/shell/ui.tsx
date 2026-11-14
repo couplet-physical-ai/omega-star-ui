@@ -62,7 +62,7 @@ export function DocsEmpty({ title, children, action, className }: { title: React
   );
 }
 
-export type DocsProblemKind = "no-access" | "sso" | "signed-out" | "offline" | "gone" | "other";
+export type DocsProblemKind = "no-access" | "sso" | "signed-out" | "offline" | "gone" | "busy" | "other";
 
 /** What went wrong, in Docs' terms (API.md §15: 404 hides existence, 403 docs_verified_required wants SSO). */
 export function problemKind(error: unknown): DocsProblemKind {
@@ -71,6 +71,7 @@ export function problemKind(error: unknown): DocsProblemKind {
   if (e.status === 401 || e.code === "unauthorized") return "signed-out";
   if (e.status === 404 || e.code === "not_found") return "no-access";
   if (e.code === "network" || e.code === "timeout") return "offline";
+  if (e.status === 503 && /^docs_[a-z_]+_busy$/.test(e.code)) return "busy";
   return "other";
 }
 
@@ -81,6 +82,7 @@ const WORDS: Record<DocsProblemKind, [string, string]> = {
   offline: ["Can't reach Omega Star", "Check your connection or VPN. Pages you opened before still show."],
   gone: ["This page was moved to the trash", "Someone with edit access can restore it from the trash."],
   other: ["Docs hit a problem", "Try again. If it keeps happening, tell the Omega Star team."],
+  busy: ["Omega Star is busy", "It took too long to answer, twice. Try again in a moment."],
 };
 
 /** An error as a Docs state: no-access with "Request access", SSO sign-in, offline, or a retry. A list view passes
@@ -96,7 +98,8 @@ export function DocsProblem({ error, kind, onRetry, onRequestAccess, onSignIn, w
     : (k === "sso" || k === "signed-out") && onSignIn ? <button type="button" className="btn primary" onClick={onSignIn}>Sign in</button>
     : onRetry && k !== "no-access" && k !== "gone" ? <button type="button" className="btn" onClick={onRetry}>Try again</button>
     : null;
-  return <DocsEmpty className={cx("dx-problem", className)} title={what && k === "no-access" ? `${what} isn't available to you` : title} action={action}>{body}</DocsEmpty>;
+  const head = what && k === "no-access" ? `${what} isn't available to you` : what && k === "busy" ? `${what} is busy` : title;
+  return <DocsEmpty className={cx("dx-problem", className)} title={head} action={action}>{body}</DocsEmpty>;
 }
 
 /** Present while a host popover or dialog is up: the editor's selection menu stays away (its `data-os-popover` rule). */

@@ -10,6 +10,9 @@ import { installViewRoutes, type ViewState } from "../home/fakeViews";
 import { viewProps } from "../home/viewTesting";
 import DocsSearchPage from "./DocsSearchPage";
 import { readParams, recentSearches, runs, since, toQuery } from "./searchModel";
+import { PARTIAL } from "./DocsSearchPage";
+import { ConnectError } from "../../../omega/connect";
+import { cache } from "../../data/store";
 import { setDocsOwner } from "../../../shell/docsHost";
 
 let s: FakeDocsServer;
@@ -54,6 +57,29 @@ function mount(params: Record<string, string> = {}) {
 const results = () => screen.getByRole("list", { name: /^Results for/ });
 
 describe("Docs search", () => {
+  it("busy (503 docs_search_busy) is tried once more a second later; busy twice says so with Try again; partial says the best matches show", async () => {
+    let busy = 1;
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
+      if (path.startsWith("/search") && busy-- > 0) throw new ConnectError({ status: 503, code: "docs_search_busy", message: "Search is busy", hint: "Try again." });
+      const r = await send(m, path, body);
+      return path.startsWith("/search") ? { ...(r as object), partial: true } : r;
+    }) as typeof s.request;
+    mount({ q: "receiver" });
+    await waitFor(() => expect(within(results()).getAllByRole("link")).toHaveLength(2), { timeout: 4000 });
+    expect(s.calls.filter((c) => c.startsWith("GET /search"))).toHaveLength(1);
+    expect(screen.getByText(PARTIAL)).toBeTruthy();
+
+    cleanup();
+    cache.clear();
+    busy = 2;
+    mount({ q: "turbine" });
+    expect(await screen.findByText("Search is busy", {}, { timeout: 4000 })).toBeTruthy();
+    busy = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(within(results()).getAllByRole("link")).toHaveLength(1));
+  });
+
   it("the label filter pages through empty answers that carry a cursor, then offers Show more labels, never nothing", async () => {
     const pages: Record<string, { items: { name: string; count: number }[]; next_cursor: string | null }> = {
       "": { items: [], next_cursor: "a" }, a: { items: [], next_cursor: "b" }, b: { items: [], next_cursor: "c" }, c: { items: [{ name: "design", count: 1 }], next_cursor: null },

@@ -443,8 +443,12 @@ export interface SearchHit {
   score: number;
   title_highlights: [number, number][];
   snippet: { text: string; highlights: [number, number][] } | null;
-  matched: "title" | "body" | "semantic";
+  /** Meaning only re-ranks word and typo matches (API.md §12): never "semantic". */
+  matched: "title" | "body";
 }
+
+/** GET /search: `partial` when more viewable pages matched than one search ranks (5,000 word, 500 typo matches). */
+export type SearchResults = ListOut<SearchHit> & { partial?: boolean };
 
 export interface SearchQuery {
   q: string;

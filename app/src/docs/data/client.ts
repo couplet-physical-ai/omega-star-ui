@@ -2,6 +2,7 @@
 // the writes that change it name the same key.
 
 import type { DocsTransport } from "./transport";
+import type { Method } from "../../omega/connect";
 import type * as T from "./types";
 
 const enc = encodeURIComponent;
@@ -69,12 +70,25 @@ export interface NewTemplate {
   widen?: boolean;
 }
 
+/** 503 `docs_*_busy` (+ Retry-After: 1): nothing was done, the server asks to try again. */
+const isBusy = (e: unknown) => {
+  const x = e as { status?: number; code?: string } | null;
+  return x?.status === 503 && typeof x.code === "string" && /^docs_[a-z_]+_busy$/.test(x.code);
+};
+
+/** One more try a second later on a busy answer (API.md §15: search, backlinks, tree locks, imports), then the error. */
+export function retryBusy<R>(f: () => Promise<R>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<R> {
+  return f().catch((e: unknown) => (isBusy(e) ? wait(BUSY_RETRY_MS).then(f) : Promise.reject(e)));
+}
+export const BUSY_RETRY_MS = 1_000;
+
 export function docsApi(t: DocsTransport) {
-  const get = <R>(path: string) => t.request<R>("GET", path);
-  const post = <R>(path: string, body?: unknown) => t.request<R>("POST", path, body ?? {});
-  const patch = <R>(path: string, body: unknown) => t.request<R>("PATCH", path, body);
-  const put = <R>(path: string, body: unknown) => t.request<R>("PUT", path, body);
-  const del = <R>(path: string) => t.request<R>("DELETE", path);
+  const ask = <R>(method: Method, path: string, body?: unknown) => retryBusy(() => t.request<R>(method, path, body));
+  const get = <R>(path: string) => ask<R>("GET", path);
+  const post = <R>(path: string, body?: unknown) => ask<R>("POST", path, body ?? {});
+  const patch = <R>(path: string, body: unknown) => ask<R>("PATCH", path, body);
+  const put = <R>(path: string, body: unknown) => ask<R>("PUT", path, body);
+  const del = <R>(path: string) => ask<R>("DELETE", path);
   return {
     get,
     me: () => get<T.Me>(paths.me()),
@@ -161,7 +175,7 @@ export function docsApi(t: DocsTransport) {
     deleteTemplate: (tid: string) => del<unknown>(paths.template(tid)),
     useTemplate: (tid: string, b: { space_key: string; parent_id?: string | null; after_id?: string; before_id?: string; title?: string }) => post<T.Page>(`${paths.template(tid)}/use`, b),
     // search, people
-    search: (q: T.SearchQuery) => get<T.ListOut<T.SearchHit>>(paths.search(q)),
+    search: (q: T.SearchQuery) => get<T.SearchResults>(paths.search(q)),
     quick: (q: string, space?: string, limit = 10) => get<{ items: T.QuickHit[] }>(paths.quick(q, space, limit)),
     principals: (q: string, kinds?: string) => get<{ items: T.Principal[] }>(paths.principals(q, kinds)),
     resolve: (url: string) => get<{ page: T.PageRef | null; restricted: boolean }>(paths.resolve(url)),
