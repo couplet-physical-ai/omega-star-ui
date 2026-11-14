@@ -469,10 +469,15 @@ export interface NotificationList extends ListOut<DocNotification> {
   unread_count: number;
 }
 
+/** GET /labels (by name, `q` = a name prefix): `count` stops at 100, `count_capped` says there are more. */
 export interface Label {
   name: string;
   count: number;
+  count_capped?: boolean;
 }
+
+/** A label's page count as shown: "100+" once the server stopped counting. */
+export const labelCount = (l: Label) => (l.count_capped ? `${l.count}+` : l.count.toLocaleString("en-US"));
 
 /** One server event (SSE `docs` frames; `ready` and `resync` arrive as types of their own). Ids only. */
 export interface DocsEvent {

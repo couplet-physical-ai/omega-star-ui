@@ -5,6 +5,7 @@ import { ConnectError } from "../../../../omega/connect";
 import type { FakeDocsServer } from "../../../data/fake";
 import { atLeast } from "../../../data/types";
 import type * as T from "../../../data/types";
+import { labelPage } from "../../../data/fakeLabels";
 
 const ID = "([0-9a-f-]{36})";
 const re = (s: string) => new RegExp(`^${s}$`);
@@ -141,11 +142,9 @@ function labelRoutes(s: FakeDocsServer, editable: Editable) {
     return { labels: p.meta.labels };
   };
   s.on("GET", /^\/labels$/, (_m, _b, q) => {
-    const w = (q.get("q") ?? "").toLowerCase();
     const counts = new Map<string, number>();
     for (const p of s.pages.values()) if (!p.meta.deleted_at) for (const l of p.meta.labels) counts.set(l, (counts.get(l) ?? 0) + 1);
-    const items = [...counts].filter(([n]) => n.includes(w)).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
-    return { items, next_cursor: null };
+    return labelPage(counts, q);
   });
   s.on("PUT", re(`/pages/${ID}/labels`), (m, b) => set(m[1], (b.labels as string[]) ?? []));
   s.on("POST", re(`/pages/${ID}/labels`), (m, b) => set(m[1], [...s.stored(m[1]).meta.labels, String(b.name ?? "")]));

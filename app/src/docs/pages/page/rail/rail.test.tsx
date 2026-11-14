@@ -277,6 +277,18 @@ describe("Info", () => {
     expect(chips()).toEqual(["power"]);
   });
 
+  it("label suggestions match the start of the name, by name, and say 100+ past the server's count cap", async () => {
+    for (let i = 0; i < 101; i++) s.addPage("ENG", `Pump ${i}`, null, { labels: ["pumps"] });
+    s.addPage("ENG", "Spare", null, { labels: ["pump", "sump"] });
+    const p = s.addPage("ENG", "Runbook");
+    render(<Rail id={p.id} tab="info" />);
+    const input = await screen.findByRole("combobox", { name: "Add a label" });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "pu" } });
+    const list = await screen.findByRole("listbox", { name: "Labels in use" });
+    await waitFor(() => expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["pump1", "pumps100+"]));
+  });
+
   it("uploads a file and lists it; view access sees files but can't add or delete", async () => {
     const p = s.addPage("ENG", "Runbook");
     const view = render(<Rail id={p.id} tab="info" />);

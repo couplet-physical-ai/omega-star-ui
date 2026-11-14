@@ -5,6 +5,7 @@ import { SCHEMA_VERSION } from "../../schema/spec";
 import { ConnectError } from "../../../omega/connect";
 import { fakeId, type FakeDocsServer, type FakeMeta } from "../../data/fake";
 import type * as T from "../../data/types";
+import { labelPage } from "../../data/fakeLabels";
 
 const now = () => new Date().toISOString();
 const KEY = /^[A-Z][A-Z0-9]{1,15}$/;
@@ -114,9 +115,7 @@ export function installViewRoutes(s: FakeDocsServer, init: Partial<ViewState> = 
   s.on("GET", /^\/labels$/, (_m, _b, q) => {
     const counts = new Map<string, number>();
     for (const m of metas()) if (live(m)) for (const l of m.labels) counts.set(l, (counts.get(l) ?? 0) + 1);
-    const w = (q.get("q") ?? "").toLowerCase();
-    const items = [...counts].filter(([name]) => name.includes(w)).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
-    return { items, next_cursor: null };
+    return labelPage(counts, q);
   });
 
   installSearch(s, st, metas, live);

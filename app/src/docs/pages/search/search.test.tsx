@@ -90,8 +90,8 @@ describe("Docs search", () => {
     await waitFor(() => expect(within(results()).getAllByRole("link")).toHaveLength(1));
     expect(s.calls).toContain("GET /search?q=receiver&space=ENG");
 
-    await waitFor(() => expect(screen.getByRole("option", { name: "design" })).toBeTruthy());
-    fireEvent.change(screen.getByRole("combobox", { name: "Label" }), { target: { value: "design" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Label" }), { target: { value: "Des" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^design/ }));
     fireEvent.click(screen.getByRole("button", { name: "Titles" }));
     expect(m.params()).toMatchObject({ label: "design", in: "title" });
     await waitFor(() => expect(s.calls).toContain("GET /search?in=title&label=design&q=receiver&space=ENG"));

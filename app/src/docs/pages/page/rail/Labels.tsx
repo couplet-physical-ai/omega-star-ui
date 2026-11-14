@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { asConnectError } from "../../../../omega/connect";
-import { atLeast, type Label, type ListOut, type Page } from "../../../data/types";
+import { atLeast, labelCount, type Label, type ListOut, type Page } from "../../../data/types";
 import { addLabel, LABEL_RE, normLabel, removeLabel } from "./writes";
 
 const MAX_SUGGESTIONS = 6;
@@ -113,7 +113,7 @@ function AddLabel({ have, onAdd, onInvalid }: { have: string[]; onAdd(name: stri
               onMouseDown={(e) => e.preventDefault()} onClick={() => commit(l.name)}
             >
               <span>{l.name}</span>
-              <span className="dx-label-n">{l.count.toLocaleString("en-US")}</span>
+              <span className="dx-label-n">{labelCount(l)}</span>
             </li>
           ))}
         </ul>
