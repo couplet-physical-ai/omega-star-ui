@@ -405,8 +405,8 @@
       "atom": true,
       "dom": { "tag": "span", "data-type": "mention" },
       "attrs": [
-        { "name": "id", "type": "string", "nullable": true, "default": null, "maxLength": 128 },
-        { "name": "email", "type": "string", "nullable": true, "default": null, "maxLength": 320, "required": true },
+        { "name": "id", "type": "string", "nullable": true, "default": null, "maxLength": 36, "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "lowercase": true },
+        { "name": "email", "type": "string", "nullable": true, "default": null, "maxLength": 320, "required": false, "requiredWithout": "id" },
         { "name": "label", "type": "string", "nullable": true, "default": null, "maxLength": 200 }
       ]
     },

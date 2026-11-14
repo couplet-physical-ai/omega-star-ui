@@ -23,7 +23,7 @@ const t = (text: string, marks?: unknown[]) => (marks ? { type: "text", text, ma
 const doc = {
   type: "doc",
   content: [
-    p("p1aaaaaaaa", [t("hello "), t("brave", [{ type: "bold" }]), t(" new "), { type: "mention", attrs: { id: "u1", label: "Ada" } }, t(" world")]),
+    p("p1aaaaaaaa", [t("hello "), t("brave", [{ type: "bold" }]), t(" new "), { type: "mention", attrs: { id: "0198a4c2-5b7e-7d3f-9a1b-2c3d4e5f6a71", label: "Ada" } }, t(" world")]),
     { type: "panel", attrs: { blockId: "pn1aaaaaaa", kind: "info", emoji: null }, content: [p("p2aaaaaaaa", [t("inside the panel")])] },
     p("p3aaaaaaaa", [t("last line here")]),
   ],

@@ -18,9 +18,16 @@ function pageTitle(a: Attrs): string {
   return e?.state === "done" && e.value?.title ? e.value.title : "page";
 }
 
+/** What the chip shows: the person its id resolved to (views/inline.tsx), else the stored label. */
+function personName(a: Attrs): string {
+  const e = peek<{ name?: string } | null>(`person:${str(a.id)}`);
+  const name = a.id && e?.state === "done" ? e.value?.name : "";
+  return name || str(a.label) || (a.id ? "" : str(a.email).split("@")[0]);
+}
+
 /** `editor.getText()` and text/plain clipboard for each atom. */
 const TEXT: Record<string, (a: Attrs) => string> = {
-  mention: (a) => `@${str(a.label) || str(a.email).split("@")[0]}`,
+  mention: (a) => `@${personName(a) || "someone"}`,
   pageLink: (a) => pageTitle(a),
   entityLink: (a) => str(a.label) || str(a.id),
   date: (a) => formatDate(str(a.date) || null),

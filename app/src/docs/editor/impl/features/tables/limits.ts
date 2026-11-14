@@ -7,7 +7,7 @@ import { TableMap } from "@tiptap/pm/tables";
 import type { Step } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
-import { fitRows, MAX_AUTHOR_CELLS, MAX_TABLE_CELLS, pagePlan, rowSpans, shownTables, type Fit, type RowSpans } from "../../../tableDom";
+import { fitRows, MAX_AUTHOR_CELLS, MAX_TABLE_CELLS, pagePlan, rowSpans, shownTables, type Fit, type Painted, type RowSpans } from "../../../tableDom";
 import { sayRefused } from "./bus";
 
 export const AUTHOR_CAP_TEXT = "Tables can have up to 20,000 cells, so nothing was changed.";
@@ -39,17 +39,23 @@ const cellCount = (t: PMNode) => (fitTable(t).over ? MAX_TABLE_CELLS + 1 : fitTa
 const isBig = (n: PMNode) => isTable(n) && fitTable(n).over;
 
 const shownNodes = new WeakSet<PMNode>();
-const paintedIn = new WeakMap<PMNode, number>();
-/** Cells a block paints in tables, nested ones too (as DocStatic's `painted`), per node version: a keystroke
- * re-walks only the blocks it changed. */
-function painted(n: PMNode): number {
-  if (isTable(n)) return fitTable(n).cells;
+const NOTHING: Painted = [0, 0];
+const paintedIn = new WeakMap<PMNode, Painted>();
+/** Cells and rows a block paints in tables, nested ones too (as DocStatic's `painted`), per node version: a
+ * keystroke re-walks only the blocks it changed. */
+function painted(n: PMNode): Painted {
+  if (isTable(n)) return [fitTable(n).cells, fitTable(n).rows];
+  if (n.isTextblock || n.isLeaf) return NOTHING;
   let sum = paintedIn.get(n);
-  if (sum !== undefined) return sum;
-  sum = 0;
-  if (!n.isTextblock) n.forEach((c) => (sum! += painted(c)));
-  paintedIn.set(n, sum);
-  return sum;
+  if (sum) return sum;
+  const s: Painted = [0, 0];
+  n.forEach((c) => {
+    const [a, b] = painted(c);
+    s[0] += a;
+    s[1] += b;
+  });
+  paintedIn.set(n, s);
+  return s;
 }
 const shown = (n: PMNode) => shownNodes.has(n) || shownTables.has(n.attrs.blockId as string);
 

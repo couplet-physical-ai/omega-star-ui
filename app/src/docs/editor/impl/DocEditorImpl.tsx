@@ -14,6 +14,8 @@ import { CommentAnchors, commentSelection, listenCommentKey, setThreads } from "
 import { holdUndo, isLocked, lockExtension } from "./lock";
 import { fragmentProblem } from "./schemaCheck";
 import { pendingUploads } from "./features/media/state";
+import { recentFor } from "./features/inline/recent";
+import { reserveFor } from "../views/reserve";
 
 export { fragmentProblem };
 export { inlineHighlights } from "../highlights";
@@ -130,6 +132,8 @@ const rootAttrs = (locked: boolean): Record<string, string> => ({
 
 export default function DocEditorImpl(props: ImplProps) {
   const { ydoc, awareness, field = "default", readOnly, visible, user, services, width, pageId, placeholder } = props;
+  reserveFor(user.id);
+  recentFor(user.id);
   const [schemaError, setSchemaError] = useState<Error | null>(null);
   const errorRef = useRef(props.onSchemaMismatch);
   errorRef.current = props.onSchemaMismatch;

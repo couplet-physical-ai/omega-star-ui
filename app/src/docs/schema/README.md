@@ -17,7 +17,7 @@ Change it only through that thread; any change ships with the editor and the Rus
 | `url-cases.json` | Every url-attr case `{value, schemes, relative, maxLength, allowed, note}`, plus `readerTrimmed` on reader cases: the result after an HTML/Confluence reader trims surrounding ASCII whitespace and U+00A0 (Markdown trims ASCII only; stored values are never trimmed). `schema.test.ts` and the Rust sanitizer both run it; a case either side disagrees on is a bug. |
 | `check.ts` | The attr checks without ProseMirror (`attrError`; `pm.ts` re-exports it) and the one render sanitizer, `nodeAttrs(type, attrs)` / `markAttrs(type, attrs)`: only that type's attrs, each valid or its default (an unknown or built-in type name has none). DocStatic, the editor's toDOM and node views, and the editor schema itself (every node a peer's raw Yjs builds) read attrs through it. |
 | `attr-specs.json` | schema.json's attrs, compacted for the static bundle (check.ts reads it). Generated: `UPDATE_ATTR_SPECS=1 npx vitest run src/docs/schema/check.test.ts`; `check.test.ts` fails when it drifts. |
-| `attr-cases.json` | Sanitizer cases `{node or mark, attr, value, clean, note}`: every attr that reaches a style, a class, a tag or a React child, wrong types and the security review's payloads. `check.test.ts` runs it; docmodel's server render should run the same file. |
+| `attr-cases.json` | Sanitizer cases `{node or mark, attr, value, clean, note}`: every attr that reaches a style, a class, a tag or a React child, wrong types and the security review's payloads. `check.test.ts` runs it; docmodel's server render should run the same file. One attr's repair per row: a mention with neither `id` nor `email` (refused on write, read as text) is docs-model's `crates/omegastar-docmodel/tests/mentions.rs` `a_mention_with_neither_id_nor_email_is_refused_and_reads_as_text`. |
 | `schema.test.ts` | Names match the types, every default passes its own check, the fixture is valid and covers everything, bad attrs and structure are refused, and the fixture round-trips through Yjs. |
 
 ## Changelog
@@ -41,11 +41,12 @@ editor's HTML/clipboard serialization); `attrs` (array).
 Mark entry: `name`; `inclusive` (absent = true); `excludes` (absent = the mark itself); `dom`; `attrs`.
 
 Attr entry: `name`, `type`, `default` (always present), `nullable` (absent = false), `required` (the server refuses a
-write where it is null or missing; the editor still renders a broken-state chip), and constraints:
+write where it is null or missing; the editor still renders a broken-state chip), `requiredWithout` (another attr of
+the same node: required only while that one is null; `mention.email` without `id`), and constraints:
 
 | type | JSON value | constraints |
 |---|---|---|
-| `string` | string | `maxLength`, `pattern` |
+| `string` | string | `maxLength`, `pattern`; `lowercase`: a value that passes once lower-cased is stored lower-cased (`mention.id`: a person uuid, one stored form, API.md §8) |
 | `integer` | integer | `min`, `max` |
 | `number` | finite number | `min`, `max` |
 | `boolean` | boolean | |

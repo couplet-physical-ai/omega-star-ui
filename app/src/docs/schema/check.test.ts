@@ -15,14 +15,14 @@ import { getSchema } from "@tiptap/core";
 import { buildExtensions } from "../editor/impl/extensions";
 import { tableFrame } from "../editor/tableDom";
 
-type Case = { node?: string; mark?: string; attr: string; value: unknown; with?: Record<string, unknown>; clean: unknown; rule: "keep" | "clamp" | "default"; note: string };
+type Case = { node?: string; mark?: string; attr: string; value: unknown; with?: Record<string, unknown>; clean: unknown; rule: "keep" | "clamp" | "lowercase" | "default"; note: string };
 type Typed = { name: string; attrs: AttrSpec[] };
 
 /** One spec as an attr-specs.json row (check.ts decodeSpec reads it back). */
 function row(a: AttrSpec): string {
   const flags = `${TYPES.indexOf(a.type)}${a.nullable ? "?" : ""}${a.relative ? "r" : ""}`;
   const d = a.default === null || a.default === false ? "" : String(a.default);
-  const items = [a.maxItems ?? "", a.lengthEquals ?? ""];
+  const items = [a.maxItems ?? "", a.lengthEquals ?? "", a.lowercase ? "l" : ""];
   return [a.name, flags, d, (a.values ?? a.schemes ?? []).join(" "), a.pattern ?? "", a.maxLength ?? "", a.min ?? "", a.max ?? "", ...items].join("|").replace(/\|+$/, "");
 }
 
@@ -52,12 +52,13 @@ function ruleOf(a: AttrSpec, value: unknown, clean: unknown): Case["rule"] {
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   if (attrError(a, value) === null) return same(clean, value) ? "keep" : same(clean, a.default) ? "default" : ("keep?" as never);
   if (NUMERIC[a.type]?.(value) && clean !== null) return inRange(a, clean) ? "clamp" : ("clamp?" as never);
+  if (a.lowercase && typeof value === "string" && clean === value.toLowerCase()) return "lowercase";
   return JSON.stringify(clean) === JSON.stringify(a.default) ? "default" : ("default?" as never);
 }
 
-/** A spec without `required` (the server's write rule, not a render rule) and without false flags. */
+/** A spec without `required`/`requiredWithout` (the server's write rules, not render rules), without false flags. */
 const norm = (a: AttrSpec) => {
-  const { required: _r, nullable, relative, ...rest } = a;
+  const { required: _r, requiredWithout: _w, nullable, relative, ...rest } = a;
   return JSON.parse(JSON.stringify({ ...rest, ...(nullable ? { nullable } : {}), ...(relative ? { relative } : {}) }));
 };
 

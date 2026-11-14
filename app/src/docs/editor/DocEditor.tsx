@@ -124,7 +124,7 @@ export function DocEditor(props: DocEditorProps) {
   return (
     <div className="os-doc-host">
       {toolbar.reserve ? <div className="os-toolbar-slot" ref={setOwnSlot} /> : null}
-      {showStatic ? <DocStatic doc={doc} width={props.width} services={props.services} pageId={props.pageId} {...locked} /> : null}
+      {showStatic ? <DocStatic doc={doc} person={props.user.id} width={props.width} services={props.services} pageId={props.pageId} {...locked} /> : null}
       {Live ? (
         <div {...(painted ? LIVE : PENDING)}>
           <Live key={`${field}:${schema.gen}`} {...props} onAnchorsResolved={report} onSchemaMismatch={schema.lock} toolbarEl={toolbar.el} onMounted={() => setPainted(true)} />

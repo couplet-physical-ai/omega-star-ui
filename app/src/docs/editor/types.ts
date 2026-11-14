@@ -47,6 +47,8 @@ export interface PersonHit {
   email: string;
   name: string;
   avatar?: string;
+  /** false: not active in Omega Star (a mention of them notifies nobody). */
+  active?: boolean;
 }
 
 /** null: the page doesn't exist for this viewer (deleted, or the server answers 404); a rejection is a load failure. */
@@ -224,6 +226,9 @@ export interface DocEditorProps {
 export interface DocStaticProps {
   /** ProseMirror JSON (pages.content_json). */
   doc: unknown;
+  /** The signed-in person's id: what this computer keeps for painting (reserved heights) is theirs alone. Without
+   * it nothing is read or kept. */
+  person?: string;
   width: PageWidth;
   services?: Partial<DocServices>;
   pageId?: string;

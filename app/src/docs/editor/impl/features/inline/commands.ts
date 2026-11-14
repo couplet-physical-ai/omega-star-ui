@@ -8,9 +8,19 @@ import { openPop } from "./state";
 import { isIso, todayIso } from "./dates";
 import { prime } from "../../../views/cache";
 
+/** A person uuid in any case (the schema's pattern; stored lower-case); not schema/check here: that
+ * import split the entry build's shared check chunk in two (+0.26 KB). */
+const PERSON_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** A mention's identity is its person id (API.md §8): with one, no address is stored (it would go stale); without
+ * one, the address alone (a mention that notifies nobody). */
+export function mentionAttrs(id: unknown, email: unknown, label: unknown): Record<string, unknown> {
+  return typeof id === "string" && PERSON_ID.test(id) ? { id: id.toLowerCase(), email: null, label } : { id: null, email, label };
+}
+
 export interface MentionInput {
   id?: string | null;
-  email: string;
+  email?: string | null;
   label?: string | null;
 }
 export interface EntityInput {
@@ -125,7 +135,7 @@ export function inlineCommands(ctx: FeatureCtx) {
     addCommands() {
       return {
         osInsertMention: (person?: MentionInput) => (p: Props) =>
-          person ? insertAtom(p, "mention", { id: person.id ?? null, email: person.email, label: person.label ?? null }, true) : typeTrigger(p, "@"),
+          person ? insertAtom(p, "mention", mentionAttrs(person.id, person.email, person.label), true) : typeTrigger(p, "@"),
         osInsertPageLink: (pageId?: string, targetBlockId?: string | null) => (p: Props) =>
           pageId ? insertAtom(p, "pageLink", { pageId, targetBlockId: targetBlockId ?? null }, true) : typeTrigger(p, "[["),
         osInsertEntityLink: (entity?: EntityInput) => (p: Props) => insertEntity(p, ctx, entity),

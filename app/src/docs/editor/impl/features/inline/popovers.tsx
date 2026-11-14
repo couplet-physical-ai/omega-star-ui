@@ -49,17 +49,19 @@ function NodePopover({ editor, at, label, className, onClose, children }: { edit
 
 /* Person card (mention click; read-only too) */
 
-async function findPerson(ctx: FeatureCtx, email: string): Promise<PersonHit | null> {
-  const hits = await ctx.services.searchPeople(email);
-  return hits.find((h) => h.email.toLowerCase() === email) ?? null;
+/** By id when the mention has one (searchPeople matches a person's id exactly), else by its address. */
+async function findPerson(ctx: FeatureCtx, id: string | null, email: string): Promise<PersonHit | null> {
+  const hits = await ctx.services.searchPeople(id ?? email);
+  return hits.find((h) => (id ? h.id.toLowerCase() === id : h.email.toLowerCase() === email)) ?? null;
 }
 
-function usePerson(ctx: FeatureCtx, email: string): PersonHit | null {
-  const key = email ? `person:${email}` : null;
-  const entry = useLookup<PersonHit | null>(key, key ? () => findPerson(ctx, email) : null);
+function usePerson(ctx: FeatureCtx, id: string | null, email: string): PersonHit | null {
+  const key = id || email ? `person:${id ?? email}` : null;
+  const entry = useLookup<PersonHit | null>(key, key ? () => findPerson(ctx, id, email) : null);
   return entry?.state === "done" ? entry.value : null;
 }
 
+/** With an id, the stored address is never shown: the person's current name and address come from the lookup. */
 const personName = (person: PersonHit | null, label: string | null, email: string): string =>
   person?.name || label || email.split("@")[0] || "Unknown person";
 
@@ -86,9 +88,9 @@ function PersonActions({ email }: { email: string }) {
 }
 
 function PersonCard({ editor, ctx, at }: PopProps) {
-  const a = at.node!.attrs as { email: string | null; label: string | null };
-  const email = (a.email ?? "").toLowerCase();
-  const person = usePerson(ctx, email);
+  const a = at.node!.attrs as { id: string | null; email: string | null; label: string | null };
+  const person = usePerson(ctx, a.id, (a.email ?? "").toLowerCase());
+  const email = a.id ? (person?.email ?? "") : (a.email ?? "").toLowerCase();
   const name = personName(person, a.label, email);
   return (
     <NodePopover editor={editor} at={at} label={name} className="os-in-card" onClose={() => closePop(editor, "stay")}>

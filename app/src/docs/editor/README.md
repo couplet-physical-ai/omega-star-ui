@@ -62,11 +62,21 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
   at most 100,000 (the first rows, read-only, then "N more rows not shown" and Copy table as CSV of every row,
   chunked and cancellable, a ' before anything a spreadsheet could read as a formula); a local change may not take
   a table past 20,000 and above its own size (typing, shrinking, moving never count; peers and undo are Yjs and
-  always apply); past 300,000 on a page, later tables paint collapsed behind "Show table". Never the page lock.
+  always apply); past 300,000 cells or 20,000 rows painted on a page (rows cost DOM at any width; a collapsed table
+  counts nothing), later tables paint collapsed behind "Show table". Never the page lock.
   No prosemirror-tables map is built for a table past the floor or past the page's 1,000,000-slot map budget
   (limits.ts wraps TableMap.get, pinned to the library's build by `mapPin.test.ts`): read-only partial paint, a
-  sentence. `static/tableCells`, `impl/bigTable`, `impl/features/tables/{cap,slots,noMap,noMap.many,mapPin}`,
-  `tableCsv` tests.
+  sentence. `static/tableCells`, `impl/bigTable`, `impl/features/tables/{cap,slots,noMap,noMap.many,noMap.off,
+  mapPin,pageRows}`, `tableCsv` tests (noMap.off: each no-map row fails with the wrapper taken off).
+- Mentions (API.md §8): the id is a lower-case person uuid or absent; picker and API write the id alone (an address
+  only without one). A chip names the person the id resolves to (`searchPeople(id)`), never the stored label; the
+  label shows while pending (aria-busy), or grey with a reason when the id does not resolve, the person is not
+  active or there is no id (`mentionText.ts`, pinned by docs-app's test). Copy takes the shown name.
+  Another casing left in Yjs reads lower-case and is never written back. `inline/mentionId`, `views/mentionName`.
+- What this computer keeps is per person, keyed by the signed-in id (docs-app's sign-out wipe matches the prefixes):
+  reserved heights `omega-star.docs.reserve.v2.<person>` (DocStatic's `person`, the editor's user), recent people,
+  pages and emoji `omega-star.docs.recent.v2.<person>.<kind>`; nothing is read or kept before a person is named,
+  and the old shared keys are removed on first load. `views/reserve` test.
 
 ## Comment anchors
 

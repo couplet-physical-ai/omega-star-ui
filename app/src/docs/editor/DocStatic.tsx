@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useRef, type MouseEvent } from "react";
 import { MAX_DEPTH, renderBlocks, type HlIndex, type JNode, type RenderOpts } from "./static/render";
 import { nodeAttrs } from "../schema/check";
 import { staticKit, ViewKitContext } from "./views/kit";
+import { reserveFor } from "./views/reserve";
 import { widthClass } from "./dom";
 import type { DocHighlight, DocStaticProps, OutlineItem } from "./types";
 import "./styles/doc.css";
@@ -93,6 +94,7 @@ const clickHl = (fn: (id: string) => void) => (e: MouseEvent) => {
 
 export const DocStatic = memo(function DocStatic(props: DocStaticProps) {
   const { doc, width, services, pageId, className, highlights, activeThread, onHighlightClick } = props;
+  reserveFor(props.person);
   useAnchorReport(props);
   const json = useMemo(() => asDoc(doc), [doc]);
   const outline = useOutline(json);

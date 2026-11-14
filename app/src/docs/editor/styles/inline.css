@@ -11,6 +11,10 @@
   -webkit-box-decoration-break: clone;
 }
 .os-doc-body .os-mention { color: var(--ink); font-weight: var(--fw-medium); }
+/* No person id: a plain grey name (5.1:1 light, 5.35:1 dark on --panel), no chip; its title is read out after the
+   name (generated text: not in the page's text, find or copy). */
+.os-doc-body .os-mention-none { color: var(--ink-3); font-weight: var(--fw-regular); background: none; }
+.os-mention-none::after { content: ". " attr(title); position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .os-doc-body .os-pagelink a, .os-doc-body .os-entitylink a { color: var(--ink); text-decoration: none; }
 .os-doc-body .os-pagelink a:hover, .os-doc-body .os-entitylink a:hover { background: var(--press); }
 .os-pagelink-icon { display: inline-flex; vertical-align: -0.1em; margin-right: 0.3em; color: var(--ink-3); }

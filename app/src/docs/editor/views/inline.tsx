@@ -6,15 +6,30 @@ import type { IconProps } from "./icon";
 import { cls, useKit, usePageEvents, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import type { NodeAttrsMap } from "../../schema/types";
+import { NOT_ACTIVE, NOT_CONFIRMED, NOT_LINKED } from "../mentionText";
 
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]>;
 
+
+/** The person an id names, for this viewer: the stored label is whatever a writer typed, so it never names them. */
+function usePerson(id: string | null) {
+  const { services } = useKit();
+  const key = id && services.searchPeople ? `person:${id}` : null;
+  const entry = useLookup(key, () => services.searchPeople!(id!).then((hs) => hs.find((h) => h.id.toLowerCase() === id) ?? null));
+  const person = entry?.state === "done" ? entry.value : undefined;
+  return { person, lost: entry?.state === "error" || person === null, busy: !!key && (!entry || entry.state === "pending") };
+}
+
+const quietWhy = (id: string | null, lost: boolean, inactive: boolean) => (!id ? NOT_LINKED : lost ? NOT_CONFIRMED : inactive ? NOT_ACTIVE : undefined);
+
 export function MentionView({ attrs, selected }: P<"mention">) {
   const { Wrapper } = useKit();
-  const label = attrs.label || attrs.email?.split("@")[0] || "someone";
+  const { person, lost, busy } = usePerson(attrs.id);
+  const why = quietWhy(attrs.id, lost, person?.active === false);
+  const name = person?.name || attrs.label || (!attrs.id && attrs.email?.split("@")[0]) || "someone";
   return (
-    <Wrapper as="span" className={cls("os-mention", selected && "is-selected")} data-email={attrs.email ?? undefined}>
-      @{label}
+    <Wrapper as="span" className={cls("os-mention", why && "os-mention-none", selected && "is-selected")} title={why} aria-busy={busy || undefined}>
+      @{name}
     </Wrapper>
   );
 }
