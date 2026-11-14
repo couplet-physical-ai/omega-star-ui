@@ -1,6 +1,6 @@
 // The include body (lazy): notices, the excerpt, and the nested read-only DocStatic of the included page.
 import type { ReactNode } from "react";
-import { Lock } from "lucide-react";
+import { Lock } from "./icons";
 import { useKit } from "./kit";
 import { IncludeChain, MAX_INCLUDE_DEPTH } from "./blocks";
 import { DocStatic } from "../DocStatic";
