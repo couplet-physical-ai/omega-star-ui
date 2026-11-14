@@ -192,7 +192,7 @@ function LineNumbers({ text, wrap }: { text: string; wrap: boolean }) {
   );
 }
 
-function useCopied(text: string): [boolean, () => void] {
+function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     void navigator.clipboard?.writeText(text).then(() => {
@@ -200,7 +200,11 @@ function useCopied(text: string): [boolean, () => void] {
       setTimeout(() => setCopied(false), 1200);
     });
   };
-  return [copied, copy];
+  return (
+    <button type="button" aria-label="Copy code" title="Copy" onClick={copy}>
+      {copied ? <Check size={14} /> : <Copy size={14} />}
+    </button>
+  );
 }
 
 type CodeFlags = { wrap: boolean; lineNumbers: boolean };
@@ -213,18 +217,22 @@ function useCodeFlags(attrs: CodeFlags, update: ((a: Partial<CodeFlags>) => void
   return { flags, toggle };
 }
 
+/** Wrap and gutter as classes; the gutter is as wide as the last line number (two digits at least). */
+function codeFrame(flags: CodeFlags, text: string) {
+  const style = flags.lineNumbers ? ({ "--os-ln": Math.max(2, String(text.split("\n").length).length) } as CSSProperties) : undefined;
+  return { className: cls("os-code", flags.wrap && "is-wrap", flags.lineNumbers && "has-lines"), style };
+}
+
 export function CodeBlockView({ attrs, update, getPos, text = "", children }: P<"codeBlock">) {
   const { Wrapper, Content, editable } = useKit();
   const canEdit = editable && !!update;
-  const [copied, copy] = useCopied(text);
   const { flags, toggle } = useCodeFlags(attrs, update, canEdit);
-  const digits = String(text.split("\n").length).length;
-  const style = flags.lineNumbers ? ({ "--os-ln": Math.max(2, digits) } as CSSProperties) : undefined;
+  const label = languageLabel(attrs.language);
   return (
-    <Wrapper className={cls("os-code", flags.wrap && "is-wrap", flags.lineNumbers && "has-lines")} style={style} data-language={attrs.language ?? undefined} data-block-id={attrs.blockId ?? undefined}>
+    <Wrapper {...codeFrame(flags, text)} data-language={attrs.language ?? undefined} data-block-id={attrs.blockId ?? undefined}>
       <div className="os-code-head" contentEditable={false} suppressContentEditableWarning>
-        <span className="os-code-title" {...askProps("code", getPos, canEdit)}>{attrs.title || languageLabel(attrs.language)}</span>
-        {attrs.title ? <span className="os-code-lang">{languageLabel(attrs.language)}</span> : null}
+        <span className="os-code-title" {...askProps("code", getPos, canEdit)}>{attrs.title || label}</span>
+        {attrs.title ? <span className="os-code-lang">{label}</span> : null}
         <span className="os-code-actions">
           <button type="button" aria-pressed={flags.lineNumbers} aria-label="Line numbers" title="Line numbers" onClick={() => toggle("lineNumbers")}>
             <ListOrdered size={14} />
@@ -232,9 +240,7 @@ export function CodeBlockView({ attrs, update, getPos, text = "", children }: P<
           <button type="button" aria-pressed={flags.wrap} aria-label="Wrap lines" title="Wrap lines" onClick={() => toggle("wrap")}>
             <WrapText size={14} />
           </button>
-          <button type="button" aria-label="Copy code" title="Copy" onClick={copy}>
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-          </button>
+          <CopyButton text={text} />
         </span>
       </div>
       <div className="os-code-body">
@@ -355,7 +361,7 @@ export function ChildPagesView({ attrs }: P<"childPages">) {
   const { Wrapper, services, pageId } = useKit();
   const parent = attrs.pageId ?? pageId ?? null;
   const key = parent && services.childPages ? `children:${parent}:${attrs.depth}` : null;
-  const entry = useLookup(key, key ? () => services.childPages!(parent!, attrs.depth) : null);
+  const entry = useLookup(key, () => services.childPages!(parent!, attrs.depth));
   const pages = entry?.state === "done" ? entry.value : [];
   const open = (id: string, e: MouseEvent) => {
     e.preventDefault();
@@ -391,7 +397,7 @@ const IncludeBody = lazy(() => import("./include"));
 function usePage(pageId: string | null, on: boolean) {
   const { services } = useKit();
   const key = on && pageId && services.getPage ? `pagedoc:${pageId}` : null;
-  const entry = useLookup<PageResult>(key, key ? () => services.getPage!(pageId!) : null);
+  const entry = useLookup<PageResult>(key, () => services.getPage!(pageId!));
   return entry?.state === "done" ? entry.value : entry?.state === "error" ? null : undefined;
 }
 
@@ -405,14 +411,22 @@ function useIncludeReserve(pageId: string | null, blockId: string | null, ready:
   return { ref, style: h ? { minHeight: `${h}px` } : undefined };
 }
 
+/** The top-level page starts the chain (no page id: nothing to guard against). */
+const rootChain = (pageId: string | undefined): readonly string[] => (pageId ? [pageId] : []);
+
+function includeTitle(page: PageResult | undefined): string {
+  if (page && "title" in page) return page.title || "Untitled";
+  return page && "noAccess" in page ? "Restricted page" : "Included page";
+}
+
 export function IncludeView({ attrs, getPos, renderDoc }: P<"include"> & { renderDoc?: RenderDoc }) {
   const { Wrapper, services, pageId, editable } = useKit();
   const parent = useContext(IncludeChain);
-  const chain = parent ?? (pageId ? [pageId] : []);
+  const chain = parent ?? rootChain(pageId);
   const guard = includeGuard(chain, attrs.pageId);
   const page = usePage(attrs.pageId, !guard);
-  const title = page && "title" in page ? page.title || "Untitled" : page && "noAccess" in page ? "Restricted page" : "Included page";
-  const reserve = useIncludeReserve(attrs.pageId, attrs.targetBlockId, !!guard || page !== undefined || !services.getPage);
+  const settled = !!guard || page !== undefined;
+  const reserve = useIncludeReserve(attrs.pageId, attrs.targetBlockId, settled || !services.getPage);
   const open = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -422,11 +436,11 @@ export function IncludeView({ attrs, getPos, renderDoc }: P<"include"> & { rende
     <Wrapper className="os-include" data-block-id={attrs.blockId ?? undefined}>
       <div className="os-include-head" contentEditable={false} suppressContentEditableWarning {...askProps("include", getPos, editable)}>
         <FileText size={12} aria-hidden="true" />
-        <a href={attrs.pageId ? `#pg-${attrs.pageId}` : undefined} draggable={false} onClick={open}>{title}</a>
+        <a href={attrs.pageId ? `#pg-${attrs.pageId}` : undefined} draggable={false} onClick={open}>{includeTitle(page)}</a>
         {attrs.targetBlockId ? <span className="os-include-part">one block</span> : null}
       </div>
       <div className="os-include-body" ref={reserve.ref} style={reserve.style} contentEditable={false} suppressContentEditableWarning>
-        {guard || page !== undefined ? (
+        {settled ? (
           <Suspense fallback={null}>
             <IncludeBody guard={guard} page={page ?? null} pageId={attrs.pageId!} blockId={attrs.targetBlockId} chain={chain} renderDoc={renderDoc} />
           </Suspense>

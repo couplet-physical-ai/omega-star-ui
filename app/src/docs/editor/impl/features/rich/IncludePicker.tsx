@@ -31,19 +31,31 @@ function textOf(n: J): string {
   return (n.text ?? "") + kids.map(textOf).join(inline ? "" : " ");
 }
 
+type Pointable = J & { attrs: { blockId: string } };
+
+const isPointable = (b: J): b is Pointable => typeof b.attrs?.blockId === "string" && b.type !== "include";
+
+/** An expand is named by its title; every other block by its text. */
+function rawLabel(b: J, text: string): string {
+  if (b.type !== "expand") return text;
+  return String(b.attrs?.title ?? "") || text;
+}
+
+function choiceLabel(b: J): string {
+  const text = textOf(b).replace(/\s+/g, " ").trim();
+  const label = rawLabel(b, text).slice(0, 90);
+  return label || TYPE_LABEL[b.type] || b.type;
+}
+
+const headingLevel = (b: J): number | undefined => (b.type === "heading" ? Number(b.attrs?.level ?? 1) : undefined);
+
+const toChoice = (b: Pointable): BlockChoice => ({ id: b.attrs.blockId, type: b.type, label: choiceLabel(b), level: headingLevel(b) });
+
 /** The top-level blocks of a page an include can point at (blocks with a stable id). */
 export function blockChoices(doc: unknown): BlockChoice[] {
   const d = doc as J | null;
   if (!d || d.type !== "doc") return [];
-  const out: BlockChoice[] = [];
-  for (const b of d.content ?? []) {
-    const id = b.attrs?.blockId;
-    if (typeof id !== "string" || b.type === "include") continue;
-    const text = textOf(b).replace(/\s+/g, " ").trim();
-    const label = (b.type === "expand" ? String(b.attrs?.title ?? "") || text : text).slice(0, 90);
-    out.push({ id, type: b.type, label: label || TYPE_LABEL[b.type] || b.type, level: b.type === "heading" ? Number(b.attrs?.level ?? 1) : undefined });
-  }
-  return out;
+  return (d.content ?? []).filter(isPointable).map(toChoice);
 }
 
 function usePageSearch(search: DocServices["searchPages"] | undefined, q: string, on: boolean): PageHit[] | null {

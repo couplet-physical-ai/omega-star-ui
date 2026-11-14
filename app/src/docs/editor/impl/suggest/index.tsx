@@ -70,6 +70,35 @@ export interface SuggestConfig {
   debounce?: number;
 }
 
+type MenuKey = (s: SuggestState, event: KeyboardEvent, close: () => void) => boolean;
+
+const moveActive: MenuKey = (s, event) => {
+  if (!s.items.length) return false;
+  suggestStore.setActive(step(s.items, s.active, event.key === "ArrowDown" ? 1 : -1));
+  return true;
+};
+
+const pickActive: MenuKey = (s) => {
+  const item = s.items[s.active];
+  if (!item) return false;
+  s.pick(item);
+  return true;
+};
+
+const closeMenu: MenuKey = (_s, _event, close) => {
+  close();
+  return true;
+};
+
+/** Keys the open menu takes from the editor; any other key types into the query. */
+const MENU_KEYS = new Map<string, MenuKey>([
+  ["ArrowDown", moveActive],
+  ["ArrowUp", moveActive],
+  ["Enter", pickActive],
+  ["Tab", pickActive],
+  ["Escape", closeMenu],
+]);
+
 /** A Tiptap extension that opens the shared suggestion menu for `char`. */
 export function suggestExtension(cfg: SuggestConfig) {
   const key = new PluginKey(`osSuggest-${cfg.name}`);
@@ -122,23 +151,12 @@ export function suggestExtension(cfg: SuggestConfig) {
             onKeyDown: ({ event }) => {
               const s = state;
               if (!s || s.name !== cfg.name) return false;
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                if (!s.items.length) return false;
-                suggestStore.setActive(step(s.items, s.active, event.key === "ArrowDown" ? 1 : -1));
-                return true;
-              }
-              if (event.key === "Enter" || event.key === "Tab") {
-                const item = s.items[s.active];
-                if (!item) return false;
-                s.pick(item);
-                return true;
-              }
-              if (event.key === "Escape") {
+              const handler = MENU_KEYS.get(event.key);
+              const close = () => {
                 exitSuggestion(editor.view, key);
                 set(null);
-                return true;
-              }
-              return false;
+              };
+              return handler ? handler(s, event, close) : false;
             },
           };
         },

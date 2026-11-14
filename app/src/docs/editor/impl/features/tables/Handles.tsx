@@ -6,12 +6,8 @@ import type { Editor } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
 import { TableMap } from "@tiptap/pm/tables";
 import { GripHorizontal, GripVertical } from "lucide-react";
-import { MenuList } from "../../../ui/MenuList";
-import { Popover } from "../../../ui/Popover";
-import { colActions, rowActions, type TableAction } from "./actions";
-import { Swatches } from "./controls";
-import { snapOf } from "./useTable";
 import { focusSoon } from "./focus";
+import { LineMenu, type MenuState } from "./LineMenu";
 import type { Axis } from "./model";
 
 interface Spot {
@@ -98,11 +94,6 @@ const nearest = (spans: Span[], v: number) => {
   return spans.reduce((best, s, i) => (d(s) < d(spans[best]) ? i : best), 0);
 };
 
-interface MenuState {
-  axis: Axis;
-  el: HTMLElement;
-}
-
 interface Drag {
   axis: Axis;
   from: number;
@@ -166,6 +157,106 @@ function useLiveLayout(editor: Editor, on: boolean) {
   }, [editor, on]);
 }
 
+type GripEvent = RPointerEvent<HTMLButtonElement>;
+
+const lineOf = (axis: Axis, s: Spot): number => (axis === "row" ? s.row : s.col);
+
+function capturePointer(e: GripEvent): void {
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  } catch {
+    // A pointer that is no longer active cannot be captured; the drag still works over the grip.
+  }
+}
+
+const movedFar = (d: Drag, e: GripEvent): boolean => Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > DRAG_PX;
+
+/** The line the dragged one would land on: the nearest one it can move to, else where it started. */
+function dropTarget(editor: Editor, geo: Geo, d: Drag, tablePos: number, e: GripEvent): number {
+  const at = d.axis === "row" ? nearest(geo.rows, e.clientY) : nearest(geo.cols, e.clientX);
+  return at === d.from || editor.can().osTableMoveLine(d.axis, d.from, at, tablePos) ? at : d.from;
+}
+
+interface GripDeps {
+  editor: Editor;
+  spot: Spot;
+  geo: Geo;
+  drag: Drag | null;
+  setDrag(d: Drag | null): void;
+  openMenu(axis: Axis, el: HTMLElement): void;
+  release(): void;
+}
+
+/** Pointer handlers shared by both grips: a click opens the line's menu, a drag past DRAG_PX moves the line. */
+function gripHandlers({ editor, spot, geo, drag, setDrag, openMenu, release }: GripDeps) {
+  const down = (axis: Axis) => (e: GripEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    capturePointer(e);
+    setDrag({ axis, from: lineOf(axis, spot), x: e.clientX, y: e.clientY, to: null });
+  };
+  const move = (e: GripEvent) => {
+    if (!drag) return;
+    if (!movedFar(drag, e) && drag.to === null) return;
+    const to = dropTarget(editor, geo, drag, spot.tablePos, e);
+    if (to !== drag.to) setDrag({ ...drag, to });
+  };
+  const up = (e: GripEvent) => {
+    const d = drag;
+    setDrag(null);
+    if (!d) return;
+    if (d.to === null) openMenu(d.axis, e.currentTarget);
+    else if (d.to !== d.from) {
+      editor.chain().focus(undefined, { scrollIntoView: false }).osTableSelectLine(d.axis, d.from, spot.tablePos).osTableMoveLine(d.axis, d.from, d.to, spot.tablePos).run();
+      release();
+    }
+  };
+  return { down, move, up };
+}
+
+function gripStyle(axis: Axis, geo: Geo): { left: number; top: number } {
+  if (axis === "row") return { left: geo.row.x - 7, top: geo.row.y + geo.row.h / 2 - 12 };
+  return { left: geo.col.x + geo.col.w / 2 - 12, top: geo.col.y - 7 };
+}
+
+const gripLabel = (axis: Axis, s: Spot): string => (axis === "row" ? `Row ${s.row + 1} options` : `Column ${s.col + 1} options`);
+
+interface GripProps {
+  axis: Axis;
+  spot: Spot;
+  geo: Geo;
+  open: boolean;
+  handlers: ReturnType<typeof gripHandlers>;
+  onEnter(): void;
+  onLeave(): void;
+  onCancel(): void;
+}
+
+function Grip({ axis, spot, geo, open, handlers, onEnter, onLeave, onCancel }: GripProps) {
+  const label = gripLabel(axis, spot);
+  return (
+    <button
+      type="button"
+      className={`os-tbl-grip os-tbl-grip--${axis}`}
+      style={gripStyle(axis, geo)}
+      aria-label={label}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      title={`${label}. Drag to move.`}
+      tabIndex={-1}
+      data-os-editor-layer=""
+      onPointerEnter={onEnter}
+      onPointerLeave={onLeave}
+      onPointerDown={handlers.down(axis)}
+      onPointerMove={handlers.move}
+      onPointerUp={handlers.up}
+      onPointerCancel={onCancel}
+    >
+      {axis === "row" ? <GripVertical size={12} /> : <GripHorizontal size={12} />}
+    </button>
+  );
+}
+
 export function TableHandles({ editor }: { editor: Editor }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -180,110 +271,30 @@ export function TableHandles({ editor }: { editor: Editor }) {
   const geo = spot ? geometry(editor.view, spot) : null;
   if (!spot || !geo) return null;
 
-  const select = (axis: Axis) => editor.chain().focus(undefined, { scrollIntoView: false }).osTableSelectLine(axis, axis === "row" ? spot.row : spot.col, spot.tablePos).run();
-  const down = (axis: Axis) => (e: RPointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // A pointer that is no longer active cannot be captured; the drag still works over the grip.
-    }
-    setDrag({ axis, from: axis === "row" ? spot.row : spot.col, x: e.clientX, y: e.clientY, to: null });
+  const openMenu = (axis: Axis, el: HTMLElement) => {
+    editor.chain().focus(undefined, { scrollIntoView: false }).osTableSelectLine(axis, lineOf(axis, spot), spot.tablePos).run();
+    setActive(0);
+    setMenu({ axis, el });
   };
-  const move = (e: RPointerEvent<HTMLButtonElement>) => {
-    if (!drag) return;
-    const far = Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > DRAG_PX;
-    if (!far && drag.to === null) return;
-    const at = drag.axis === "row" ? nearest(geo.rows, e.clientY) : nearest(geo.cols, e.clientX);
-    const to = at === drag.from || editor.can().osTableMoveLine(drag.axis, drag.from, at, spot.tablePos) ? at : drag.from;
-    if (to !== drag.to) setDrag({ ...drag, to });
-  };
-  const up = (e: RPointerEvent<HTMLButtonElement>) => {
-    const d = drag;
-    setDrag(null);
-    if (!d) return;
-    if (d.to === null) {
-      select(d.axis);
-      setActive(0);
-      setMenu({ axis: d.axis, el: e.currentTarget });
-    } else if (d.to !== d.from) {
-      editor.chain().focus(undefined, { scrollIntoView: false }).osTableSelectLine(d.axis, d.from, spot.tablePos).osTableMoveLine(d.axis, d.from, d.to, spot.tablePos).run();
-      release();
-    }
-  };
-  const snap = menu ? snapOf(editor.state) : null;
-  const items: TableAction[] = snap ? (menu!.axis === "row" ? rowActions(snap) : colActions(snap)) : [];
-  const handle = (axis: Axis) => {
-    const b = axis === "row" ? geo.row : geo.col;
-    const pos = axis === "row" ? { left: b.x - 7, top: b.y + b.h / 2 - 12 } : { left: b.x + b.w / 2 - 12, top: b.y - 7 };
-    const open = menu?.axis === axis;
-    const label = axis === "row" ? `Row ${spot.row + 1} options` : `Column ${spot.col + 1} options`;
-    return (
-      <button
-        type="button"
-        className={`os-tbl-grip os-tbl-grip--${axis}`}
-        style={pos}
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={`${label}. Drag to move.`}
-        tabIndex={-1}
-        data-os-editor-layer=""
-        onPointerEnter={hold}
-        onPointerLeave={() => !menu && !drag && release()}
-        onPointerDown={down(axis)}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={() => setDrag(null)}
-      >
-        {axis === "row" ? <GripVertical size={12} /> : <GripHorizontal size={12} />}
-      </button>
-    );
-  };
-  const line = drag?.to != null && drag.to !== drag.from ? dropLine(geo, drag) : null;
+  const handlers = gripHandlers({ editor, spot, geo, drag, setDrag, openMenu, release });
+  const grip = (axis: Axis) => (
+    <Grip axis={axis} spot={spot} geo={geo} open={menu?.axis === axis} handlers={handlers} onEnter={hold} onLeave={() => !menu && !drag && release()} onCancel={() => setDrag(null)} />
+  );
+  const line = dropLineFor(geo, drag);
   return createPortal(
     <>
-      {handle("col")}
-      {handle("row")}
+      {grip("col")}
+      {grip("row")}
       {line ? <div className={`os-tbl-drop os-tbl-drop--${drag!.axis}`} style={line} aria-hidden="true" data-os-editor-layer="" /> : null}
-      <Popover
-        open={!!menu}
-        anchor={menu?.el ?? null}
-        placement={menu?.axis === "row" ? "right-start" : "bottom-start"}
-        fitHeight
-        id={popId}
-        label={menu?.axis === "row" ? "Row" : "Column"}
-        onClose={(why) => {
-          setMenu(null);
-          release();
-          if (why === "escape") editor.commands.focus();
-        }}
-      >
-        <MenuList
-          focusable
-          label={menu?.axis === "row" ? "Row" : "Column"}
-          items={items}
-          active={active}
-          onActive={setActive}
-          onPick={(it) => {
-            (it as TableAction).run(editor);
-            if (!(it as TableAction).keepOpen) setMenu(null);
-          }}
-        />
-        <div className="os-menu-group">Cell background</div>
-        <Swatches
-          editor={editor}
-          value={snap?.background ?? null}
-          onPick={(t) => {
-            editor.chain().focus(undefined, { scrollIntoView: false }).osTableSetBackground(t).run();
-            setMenu(null);
-          }}
-        />
-      </Popover>
+      <LineMenu editor={editor} menu={menu} popId={popId} active={active} setActive={setActive} setMenu={setMenu} release={release} />
     </>,
     document.body,
   );
+}
+
+/** The drop indicator while a drag points at another line; null otherwise. */
+function dropLineFor(geo: Geo, drag: Drag | null): ReturnType<typeof dropLine> | null {
+  return drag?.to != null && drag.to !== drag.from ? dropLine(geo, drag) : null;
 }
 
 /** Where the drop indicator goes: the edge of the target row/column that the dragged one lands against. */

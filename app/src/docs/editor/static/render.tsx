@@ -170,25 +170,39 @@ function inlineContent(nodes: JNode[], opts: RenderOpts, ranges?: HlRange[]): Re
     const f = stack.pop()!;
     top().push(markElement(f.mark, f.kids, next(), opts.marks));
   };
-  let atBufferPos = true;
-  let pos = 0;
-  for (const n of nodes) {
-    const marks = n.marks ?? [];
+  /** Closes the open marks `marks` does not continue, then opens its new ones. */
+  const openMarks = (marks: JMark[]) => {
     let keep = 0;
     while (keep < stack.length && keep < marks.length && sameMark(stack[keep].mark, marks[keep])) keep += 1;
     while (stack.length > keep) close();
     for (let j = keep; j < marks.length; j += 1) stack.push({ mark: marks[j], kids: [] });
+  };
+  /** Renders `n` at text position `pos`; the positions it takes (one per character, one for an inline node). */
+  const add = (n: JNode, pos: number): number => {
+    if (n.type !== "text") {
+      top().push(hlAtom(renderNode(n, { key: next(), opts, inline: true }), cover(ranges, pos, pos + 1)));
+      return 1;
+    }
+    const text = n.text ?? "";
+    top().push(...hlText(text, pos, ranges, next));
+    return text.length;
+  };
+  const finish = () => {
+    const last = nodes[nodes.length - 1];
+    const trailing = needsTrailingBreak(nodes);
+    if (trailing && SEPARATOR_BROWSER && last && isViewAtom(last)) top().push(separator(next()));
+    while (stack.length) close();
+    if (trailing) root.push(createElement("br", { key: next(), className: "ProseMirror-trailingBreak" }));
+  };
+  let atBufferPos = true;
+  let pos = 0;
+  for (const n of nodes) {
+    openMarks(n.marks ?? []);
     if (atBufferPos && isInlineAtom(n)) top().push(separator(next()));
-    if (n.type === "text") top().push(...hlText(n.text ?? "", pos, ranges, next));
-    else top().push(hlAtom(renderNode(n, { key: next(), opts, inline: true }), cover(ranges, pos, pos + 1)));
-    pos += n.type === "text" ? (n.text ?? "").length : 1;
+    pos += add(n, pos);
     atBufferPos = isInlineAtom(n);
   }
-  const last = nodes[nodes.length - 1];
-  const trailing = needsTrailingBreak(nodes);
-  if (trailing && SEPARATOR_BROWSER && last && isViewAtom(last)) top().push(separator(next()));
-  while (stack.length) close();
-  if (trailing) root.push(createElement("br", { key: next(), className: "ProseMirror-trailingBreak" }));
+  finish();
   return root;
 }
 
@@ -202,8 +216,9 @@ function children(n: JNode, ctx: RenderCtx): ReactNode {
 
 const textOf = (n: JNode): string => (n.content ?? []).map((c) => c.text ?? "").join("");
 
-function renderView(n: JNode, ctx: RenderCtx, extra: Record<string, unknown>): ReactNode {
+function renderView(n: JNode, ctx: RenderCtx): ReactNode {
   const entry = VIEWS[n.type];
+  const extra = n.type === "include" ? { renderDoc: ctx.opts.includeDoc } : {};
   const tag = entry.outer ?? (entry.inline ? "span" : "div");
   const view = createElement(entry.View, { attrs: n.attrs ?? {}, selected: false, text: entry.text ? textOf(n) : undefined, ...extra }, children(n, ctx));
   return createElement(tag, { key: ctx.key, className: `react-renderer node-${n.type} os-node` }, view);
@@ -245,7 +260,7 @@ function renderPlain(n: JNode, ctx: RenderCtx): ReactNode {
   if (n.type === "text") return n.text ?? "";
   if (n.type === "table") return renderTable(n, ctx);
   if (n.type === "taskItem") return renderTaskItem(n, ctx);
-  if (VIEWS[n.type]) return renderView(n, ctx, n.type === "include" ? { renderDoc: ctx.opts.includeDoc } : {});
+  if (VIEWS[n.type]) return renderView(n, ctx);
   const spec = NODE_DOM[n.type];
   if (!spec) return unknownNode(ctx);
   return specToReact(spec(n.attrs ?? {}), children(n, ctx), ctx.key);

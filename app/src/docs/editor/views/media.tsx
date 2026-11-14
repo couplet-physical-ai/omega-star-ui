@@ -85,7 +85,7 @@ function sizeOnce(img: HTMLImageElement, update: (a: Partial<ImageAttrs>) => voi
 }
 
 /** Sizes from the document reach a style only as positive integers (the server's `int()` is the same rule). */
-const posInt = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
+const posInt = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : undefined);
 const ratioOf = (a: ImageAttrs) => {
   const w = posInt(a.naturalWidth);
   const h = posInt(a.naturalHeight);
@@ -103,66 +103,85 @@ function ImagePending({ src, alt, ratio, open }: { src: string; alt: string | nu
   );
 }
 
-export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
-  const { Wrapper, services, editable, live } = useKit();
-  const frame = useRef<HTMLDivElement>(null);
+/** Wide and full images span the column; the others take the dragged, stored or file width. */
+function frameStyle(a: ImageAttrs, dragW: number | null) {
+  const w = (a.align === "wide" || a.align === "full" ? undefined : (dragW ?? posInt(a.width))) ?? posInt(a.naturalWidth);
+  return w ? { width: `${w}px` } : undefined;
+}
+
+/** The picture through the host; an external image it has not proxied yet is pending, a failed one unavailable.
+ * `onSize` (editable, no stored size) takes the file's size once it loads. */
+function ImageBody({ attrs, onSize }: { attrs: ImageAttrs; onSize?: (a: Partial<ImageAttrs>) => void }) {
+  const { services } = useKit();
   const src = httpsOnly(attrs.src);
   const raw = useFileUrl(services, { attachmentId: attrs.attachmentId, blobId: attrs.blobId, src });
-  const url = raw && raw === attrs.src ? null : raw;
-  const pending = !url && !!src && !attrs.attachmentId && !attrs.blobId;
   const [broken, setBroken] = useState(false);
+  const missing = (
+    <div className="os-image-missing" role="img" aria-label={attrs.alt || "Image unavailable"} style={ratioOf(attrs)}>
+      <ImageOff size={16} aria-hidden="true" />
+      <span>Image unavailable</span>
+    </div>
+  );
+  if (broken) return missing;
+  if (raw && raw !== attrs.src) {
+    return (
+      <img
+        src={raw}
+        alt={attrs.alt}
+        width={posInt(attrs.naturalWidth)}
+        height={posInt(attrs.naturalHeight)}
+        style={ratioOf(attrs)}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onLoad={onSize && !attrs.naturalWidth ? (e) => sizeOnce(e.currentTarget, onSize) : undefined}
+        onError={() => setBroken(true)}
+      />
+    );
+  }
+  if (src && !attrs.attachmentId && !attrs.blobId) return <ImagePending src={src} alt={attrs.alt} ratio={ratioOf(attrs)} open={(e) => (e.preventDefault(), services.openLink?.(src))} />;
+  return missing;
+}
+
+export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
+  const { Wrapper, editable, live } = useKit();
+  const frame = useRef<HTMLDivElement>(null);
   const [dragW, setDragW] = useState<number | null>(null);
   const [hover, setHover] = useState(false);
   const C = editable && update ? mediaChrome : null;
-  const bleed = attrs.align === "wide" || attrs.align === "full";
-  const w = (bleed ? null : (dragW ?? posInt(attrs.width))) ?? posInt(attrs.naturalWidth) ?? undefined;
   const view = (e: React.MouseEvent) => live && requestView(e.currentTarget, getPos?.());
-  const caption = attrs.caption ? <figcaption>{attrs.caption}</figcaption> : null;
+  const hoverTo = (on: boolean) => (C ? () => setHover(on) : undefined);
+  const handles = () =>
+    C?.ImageHandles && (selected || hover || dragW !== null) ? (
+      <Suspense fallback={null}>
+        <C.ImageHandles attrs={attrs} frame={frame} onPreview={setDragW} update={update!} />
+      </Suspense>
+    ) : null;
+  const caption = () => {
+    const fig = attrs.caption ? <figcaption>{attrs.caption}</figcaption> : null;
+    return C?.Caption ? (
+      <Suspense fallback={fig}>
+        <C.Caption attrs={attrs} update={update!} />
+      </Suspense>
+    ) : (
+      fig
+    );
+  };
   return (
     <Wrapper as="figure" className={cls("os-image", selected && "is-selected")} data-align={attrs.align} data-block-id={attrs.blockId ?? undefined}>
       <div
         className="os-image-frame"
         ref={frame}
-        style={w ? { width: `${w}px` } : undefined}
+        style={frameStyle(attrs, dragW)}
         onDoubleClick={editable ? view : undefined}
         onClick={live && !editable ? view : undefined}
-        onPointerEnter={C ? () => setHover(true) : undefined}
-        onPointerLeave={C ? () => setHover(false) : undefined}
+        onPointerEnter={hoverTo(true)}
+        onPointerLeave={hoverTo(false)}
       >
-        {url && !broken ? (
-          <img
-            src={url}
-            alt={attrs.alt}
-            width={posInt(attrs.naturalWidth) ?? undefined}
-            height={posInt(attrs.naturalHeight) ?? undefined}
-            style={ratioOf(attrs)}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            onLoad={editable && update && !attrs.naturalWidth ? (e) => sizeOnce(e.currentTarget, update) : undefined}
-            onError={() => setBroken(true)}
-          />
-        ) : pending && !broken ? (
-          <ImagePending src={src!} alt={attrs.alt} ratio={ratioOf(attrs)} open={(e) => (e.preventDefault(), services.openLink?.(src!))} />
-        ) : (
-          <div className="os-image-missing" role="img" aria-label={attrs.alt || "Image unavailable"} style={ratioOf(attrs)}>
-            <ImageOff size={16} aria-hidden="true" />
-            <span>Image unavailable</span>
-          </div>
-        )}
-        {C?.ImageHandles && (selected || hover || dragW !== null) && update ? (
-          <Suspense fallback={null}>
-            <C.ImageHandles attrs={attrs} frame={frame} onPreview={setDragW} update={update} />
-          </Suspense>
-        ) : null}
+        <ImageBody attrs={attrs} onSize={C ? update : undefined} />
+        {handles()}
       </div>
-      {C?.Caption && update ? (
-        <Suspense fallback={caption}>
-          <C.Caption attrs={attrs} update={update} />
-        </Suspense>
-      ) : (
-        caption
-      )}
+      {caption()}
     </Wrapper>
   );
 }
@@ -252,60 +271,72 @@ function EmbedRow({ info, title, url, onPlay, open }: PosterProps & { info: Embe
   );
 }
 
-function useEmbedMeta(url: string | null, on: boolean) {
+/** The unfurled preview of `url` (cached per URL); `loading` while the host still fetches it. */
+function useUnfurl(url: string | null, on: boolean) {
   const { services } = useKit();
   const key = url && on && services.unfurl ? `unfurl:${url}` : null;
-  const meta = useLookup(key, key ? () => services.unfurl!(url!) : null);
-  const value = meta?.state === "done" ? meta.value : null;
+  const entry = useLookup(key, () => services.unfurl!(url!));
+  return { value: entry?.state === "done" ? entry.value : null, loading: !!key && (!entry || entry.state === "pending") };
+}
+
+function useEmbedMeta(url: string | null, on: boolean) {
+  const { services } = useKit();
+  const { value } = useUnfurl(url, on);
   const thumb = useFiles(services, () => ownSrc(services.fileUrl && ((r) => services.fileUrl!(r)), value?.image));
   return { title: value?.title || null, thumb };
 }
 
-function frameStyleOf(row: boolean, h: number | null | undefined, ratio: number) {
+/** Rows have no frame box; a dragged or stored height wins, else the loaded target's or provider's ratio. */
+function frameStyleOf(row: boolean, h: number | null | undefined, st: Loaded, info: EmbedProviderInfo | undefined) {
   if (row) return undefined;
+  const ratio = st.state === "frame" ? st.target.ratio : (info?.ratio ?? 9 / 16);
   return h ? { height: `${h}px` } : { paddingBottom: `${(ratio * 100).toFixed(3)}%` };
 }
+
+/** Documents, sheets and designs show as a row until they load; players and refused URLs fill the frame. */
+const isRow = (info: EmbedProviderInfo | undefined, url: string | null, st: Loaded) => !!info && !info.video && !!url && (st.state === "poster" || st.state === "loading");
 
 export function EmbedView({ attrs, selected, update }: P<"embed">) {
   const { Wrapper, services, editable } = useKit();
   const info = embedProvider(attrs.provider);
   const ref = useRef<HTMLDivElement>(null);
   const [st, play] = useLoaded(ref, attrs.url);
-  const { title, thumb } = useEmbedMeta(attrs.url, !!info);
   const [dragH, setDragH] = useState<number | null>(null);
   const C = editable && update ? mediaChrome : null;
-  const row = !!info && !info.video && !!attrs.url && (st.state === "poster" || st.state === "loading");
-  const ratio = st.state === "frame" ? st.target.ratio : (info?.ratio ?? 9 / 16);
+  const { title, thumb } = useEmbedMeta(attrs.url, !!info);
+  const row = isRow(info, attrs.url, st);
   const open = (e: React.MouseEvent) => {
     e.preventDefault();
     services.openLink?.(attrs.url!);
   };
+  const body = () => {
+    if (st.state === "frame") return <iframe title={st.target.label} src={embedSrc(st.target)} loading="lazy" {...EMBED_FRAME} />;
+    if (row) return <EmbedRow info={info!} title={title} url={attrs.url!} onPlay={play} open={open} />;
+    // Without provider info the poster is the "not supported" notice (a URL the allow-list refused).
+    return <EmbedPoster info={st.state === "refused" ? undefined : info} title={title} url={attrs.url} thumb={thumb} onPlay={play} />;
+  };
+  const handle = () =>
+    C?.EmbedHandle && selected && !row ? (
+      <Suspense fallback={null}>
+        <C.EmbedHandle frame={ref} onPreview={setDragH} update={update!} />
+      </Suspense>
+    ) : null;
+  const foot = () =>
+    attrs.url && !row ? (
+      <div className="os-embed-foot">
+        <span className="os-embed-label">{info?.label ?? "Embed"}</span>
+        <a href={attrs.url} onClick={open} draggable={false}>
+          Open <ExternalLink size={12} aria-hidden="true" />
+        </a>
+      </div>
+    ) : null;
   return (
     <Wrapper className={cls("os-embed", row && "is-row", selected && "is-selected")} data-provider={attrs.provider ?? undefined} data-block-id={attrs.blockId ?? undefined}>
-      <div className="os-embed-frame" style={frameStyleOf(row, dragH ?? attrs.height, ratio)} ref={ref}>
-        {st.state === "frame" ? (
-          <iframe title={st.target.label} src={embedSrc(st.target)} loading="lazy" {...EMBED_FRAME} />
-        ) : st.state === "refused" ? (
-          <EmbedPoster info={undefined} title={null} url={null} onPlay={play} />
-        ) : row ? (
-          <EmbedRow info={info!} title={title} url={attrs.url!} onPlay={play} open={open} />
-        ) : (
-          <EmbedPoster info={info} title={title} url={attrs.url} thumb={thumb} onPlay={play} />
-        )}
-        {C?.EmbedHandle && selected && update && !row ? (
-          <Suspense fallback={null}>
-            <C.EmbedHandle frame={ref} onPreview={setDragH} update={update} />
-          </Suspense>
-        ) : null}
+      <div className="os-embed-frame" style={frameStyleOf(row, dragH ?? attrs.height, st, info)} ref={ref}>
+        {body()}
+        {handle()}
       </div>
-      {attrs.url && !row ? (
-        <div className="os-embed-foot">
-          <span className="os-embed-label">{info?.label ?? "Embed"}</span>
-          <a href={attrs.url} onClick={open} draggable={false}>
-            Open <ExternalLink size={12} aria-hidden="true" />
-          </a>
-        </div>
-      ) : null}
+      {foot()}
     </Wrapper>
   );
 }
@@ -374,47 +405,59 @@ function CardImage({ src, onSize, onFail }: { src: string; onSize(s: ImageSize):
   );
 }
 
+/** Keeps the card's last height while its preview reloads, so the page does not jump. */
+function useCardReserve(url: string | null, loading: boolean, variant: string) {
+  const { live } = useKit();
+  const card = useRef<HTMLAnchorElement>(null);
+  const key = url ? `card:${url}` : "";
+  useLayoutEffect(() => {
+    if (live && variant !== "loading" && card.current) rememberHeight(key, card.current.offsetHeight);
+  });
+  const reserved = loading && key ? reservedHeight(key) : undefined;
+  return { card, style: reserved ? { minHeight: `${reserved}px` } : undefined };
+}
+
 export function LinkCardView({ attrs, selected }: P<"linkCard">) {
-  const { Wrapper, services, editable, live } = useKit();
+  const { Wrapper, services, editable } = useKit();
   const url = attrs.url;
-  const key = url && services.unfurl ? `unfurl:${url}` : null;
-  const entry = useLookup(key, key ? () => services.unfurl!(url!) : null);
+  const { value: p, loading } = useUnfurl(url, true);
   const [failed, setFailed] = useState(false);
   const [natural, setNatural] = useState<ImageSize | null>(null);
-  const card = useRef<HTMLAnchorElement>(null);
-  const p = entry?.state === "done" ? entry.value : null;
-  const loading = !!key && (!entry || entry.state === "pending");
-  const domain = url ? hostOf(url) : "";
-  const site = p?.site && p.site.toLowerCase() !== domain.toLowerCase() ? p.site : null;
   const own = (x: string | null | undefined) => ownSrc(services.fileUrl && ((r) => services.fileUrl!(r)), x);
-  const [ownImage, ownFavicon] = useFiles(services, () => `${own(p?.image) ?? ""}\n${own(p?.favicon) ?? ""}`).split("\n");
-  const image = failed ? null : ownImage || null;
+  const [ownImage, ownFavicon] = useFiles(services, () => [own(p?.image), own(p?.favicon)].join("\n")).split("\n");
+  const image = failed ? null : ownImage;
   const size = p?.imageWidth && p.imageHeight ? { width: p.imageWidth, height: p.imageHeight } : natural;
   const variant = loading ? "loading" : cardVariant(!!image, size);
-  const reserveKey = url ? `card:${url}` : "";
-  useLayoutEffect(() => {
-    if (live && variant !== "loading" && card.current) rememberHeight(reserveKey, card.current.offsetHeight);
-  });
+  const { card, style } = useCardReserve(url, loading, variant);
   const open = (e: React.MouseEvent) => {
     e.preventDefault();
     if (url && (!editable || e.metaKey || e.ctrlKey)) services.openLink?.(url);
   };
-  const picture = image ? <CardImage src={image} onFail={() => setFailed(true)} onSize={(s) => setNatural((x) => x ?? s)} /> : null;
-  const reserved = loading && reserveKey ? reservedHeight(reserveKey) : undefined;
+  const media = () => {
+    const picture = image ? <CardImage src={image} onFail={() => setFailed(true)} onSize={(s) => setNatural((x) => x ?? s)} /> : null;
+    if (variant === "banner") return <span className="os-linkcard-banner" style={{ paddingBottom: `${(100 / bannerRatio(size)).toFixed(3)}%` }}>{picture}</span>;
+    return variant === "thumb" || variant === "loading" ? <span className="os-linkcard-thumb">{picture}</span> : null;
+  };
+  const text = () => {
+    const domain = url ? hostOf(url) : "";
+    const site = p?.site && p.site.toLowerCase() !== domain.toLowerCase() ? p.site : null;
+    return (
+      <span className="os-linkcard-text">
+        <span className="os-linkcard-site">
+          <Favicon src={ownFavicon} />
+          <span className="os-linkcard-domain">{site ? <><b>{site}</b> · {domain}</> : <b>{domain}</b>}</span>
+        </span>
+        <span className="os-linkcard-title">{p?.title || url || "Link"}</span>
+        {p?.description ? <span className="os-linkcard-desc">{p.description}</span> : null}
+        {loading ? <span className="os-linkcard-desc">Loading preview…</span> : null}
+      </span>
+    );
+  };
   return (
     <Wrapper className={cls("os-linkcard", selected && "is-selected")} data-variant={variant} data-block-id={attrs.blockId ?? undefined}>
-      <a ref={card} href={url ?? undefined} onClick={open} draggable={false} rel="noopener noreferrer nofollow" target="_blank" aria-busy={loading || undefined} style={reserved ? { minHeight: `${reserved}px` } : undefined}>
-        {variant === "banner" ? <span className="os-linkcard-banner" style={{ paddingBottom: `${(100 / bannerRatio(size)).toFixed(3)}%` }}>{picture}</span> : null}
-        {variant === "thumb" || variant === "loading" ? <span className="os-linkcard-thumb">{picture}</span> : null}
-        <span className="os-linkcard-text">
-          <span className="os-linkcard-site">
-            <Favicon src={ownFavicon || null} />
-            <span className="os-linkcard-domain">{site ? <><b>{site}</b> · {domain}</> : <b>{domain}</b>}</span>
-          </span>
-          <span className="os-linkcard-title">{p?.title || url || "Link"}</span>
-          {p?.description ? <span className="os-linkcard-desc">{p.description}</span> : null}
-          {loading ? <span className="os-linkcard-desc">Loading preview…</span> : null}
-        </span>
+      <a ref={card} href={url ?? undefined} onClick={open} draggable={false} rel="noopener noreferrer nofollow" target="_blank" aria-busy={loading || undefined} style={style}>
+        {media()}
+        {text()}
       </a>
     </Wrapper>
   );

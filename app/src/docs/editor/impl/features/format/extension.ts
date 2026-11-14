@@ -47,14 +47,20 @@ export function handleModK(editor: Editor): boolean {
 
 const modClick = (e: MouseEvent) => (isMac ? e.metaKey : e.ctrlKey);
 
-function onLinkClick(view: EditorView, event: MouseEvent, ctx: FeatureCtx): boolean {
+function clickedLink(view: EditorView, event: MouseEvent) {
   const a = (event.target as Element | null)?.closest?.("a[href]") ?? null;
-  const link = a && view.dom.contains(a) ? markLinkOf(view, a) : null;
+  return a && view.dom.contains(a) ? markLinkOf(view, a) : null;
+}
+
+const isMiddleClick = (e: MouseEvent) => e.type === "auxclick" && e.button === 1;
+const isReading = (view: EditorView, ctx: FeatureCtx) => (ctx.readOnly() || !view.editable) && !!window.getSelection()?.isCollapsed;
+
+function onLinkClick(view: EditorView, event: MouseEvent, ctx: FeatureCtx): boolean {
+  const link = clickedLink(view, event);
   if (!link) return false;
   event.preventDefault();
-  const reading = (ctx.readOnly() || !view.editable) && !!window.getSelection()?.isCollapsed;
-  const middle = event.type === "auxclick" && event.button === 1;
-  if (modClick(event) || reading || middle) openHref(ctx.services, link.href, modClick(event) || middle);
+  const newTab = modClick(event) || isMiddleClick(event);
+  if (newTab || isReading(view, ctx)) openHref(ctx.services, link.href, newTab);
   return false;
 }
 

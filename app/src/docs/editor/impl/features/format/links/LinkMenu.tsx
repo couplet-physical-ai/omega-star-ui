@@ -107,6 +107,21 @@ function useHover(editor: Editor, blocked: () => boolean) {
   return { hover, setHover, dismissed, keepOpen, leave };
 }
 
+function visibleCaret(caret: LinkRange | null, suppress: number | null): LinkRange | null {
+  return caret && suppress !== caret.to ? caret : null;
+}
+
+/** The card's link is still waiting for its smart title. */
+function isPending(editor: Editor, card: LinkRange | null): boolean {
+  if (!card) return false;
+  return smartEntries(editor.state).some((e) => e.status === "pending" && e.from < card.to && e.to > card.from);
+}
+
+function popoverChrome(form: FormState | null): { className: string; role?: "dialog"; label?: string } {
+  if (!form) return { className: "os-fmt-layer os-fmt-cardpop", role: undefined, label: undefined };
+  return { className: "os-fmt-layer os-fmt-formpop", role: "dialog", label: form.existing ? "Edit link" : "Add link" };
+}
+
 export function LinkMenu({ editor, ctx }: { editor: Editor; ctx: FeatureCtx }) {
   const storage = formatStorage(editor);
   const [form, setForm] = useState<FormState | null>(null);
@@ -176,9 +191,9 @@ export function LinkMenu({ editor, ctx }: { editor: Editor; ctx: FeatureCtx }) {
     return true;
   };
 
-  const caretCard = caret && suppress !== caret.to ? caret : null;
+  const caretCard = visibleCaret(caret, suppress);
   const card = form ? null : (hover ?? caretCard);
-  const pending = !!card && smartEntries(editor.state).some((e) => e.status === "pending" && e.from < card.to && e.to > card.from);
+  const pending = isPending(editor, card);
   const anchor = useMemo<Anchor | null>(() => {
     if (form) return rangeAnchor(editor, form.from, form.to);
     if (hover) return hover.anchor;
@@ -196,7 +211,7 @@ export function LinkMenu({ editor, ctx }: { editor: Editor; ctx: FeatureCtx }) {
 
   if (!form && !card) return null;
   return (
-    <Popover open anchor={anchor} placement="bottom-start" gap={6} onClose={onClose} className={`os-fmt-layer ${form ? "os-fmt-formpop" : "os-fmt-cardpop"}`} role={form ? "dialog" : undefined} label={form ? (form.existing ? "Edit link" : "Add link") : undefined}>
+    <Popover open anchor={anchor} placement="bottom-start" gap={6} onClose={onClose} {...popoverChrome(form)}>
       {form ? (
         <LinkForm key={`${form.existing}:${form.href}`} value={form} services={ctx.services} onApply={apply} onCancel={() => closeForm(true)} onRemove={() => unlink({ ...form, href: form.href, text: form.text })} fetchTitle={(h) => storage.titles.resolve(h)} />
       ) : card ? (

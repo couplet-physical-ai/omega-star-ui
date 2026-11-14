@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# docs/editor gate, usage gate.sh [sha] [runs]: clean detached checkout, tsc, the docs suite <runs> times, size,
+# docs/editor gate, usage gate.sh [sha] [runs]: clean detached checkout, tsc, the docs suite <runs> times, size, CC <= 10,
 # comments. Every step's exit code counts; the log is reports/…/threads/logs/docs-editor-gate-<sha>.log.
 set -uo pipefail
 WT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -38,6 +38,7 @@ for i in $(seq 1 "$RUNS"); do
   step timeout 1200 npx vitest run src/docs --maxWorkers=4
 done
 step timeout 900 node src/docs/editor/dev/size.mjs
+step timeout 120 node src/docs/editor/dev/cc.mjs
 step timeout 60 "$VERIFY/scripts/check_comments.sh" "$VERIFY/client/app/src/docs"
 if [ "$FAILED" -eq 0 ]; then echo "GATE PASS $SHA ($RUNS suite runs) $LOG" | tee -a "$LOG"; else echo "GATE FAIL $SHA $LOG" | tee -a "$LOG"; fi
 exit "$FAILED"

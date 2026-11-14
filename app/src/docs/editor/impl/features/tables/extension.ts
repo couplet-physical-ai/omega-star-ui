@@ -1,6 +1,7 @@
 // Table commands (insert, attrs, sort, widths, moves), table keys and the spreadsheet paste plugin.
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { CellSelection, TableMap, addRow, deleteCellSelection, isInTable, setCellAttr } from "@tiptap/pm/tables";
 import type { ColorToken, TableLayout } from "../../../../schema/types";
@@ -18,6 +19,16 @@ export interface InsertTableOptions {
   header?: boolean;
   /** Where the size picker opens when rows/cols are missing (default: the caret). */
   anchor?: Anchor | null;
+}
+
+const inRange = (i: number, max: number): boolean => i >= 0 && i < max;
+
+/** The table's rows with line `from` moved to `to`; null when it is not a table or either line is out of range. */
+function movedLines(table: PMNode, axis: Axis, from: number, to: number): PMNode[] | null {
+  if (table.type.spec.tableRole !== "table" || from === to) return null;
+  const map = TableMap.get(table);
+  const max = axis === "row" ? map.height : map.width;
+  return inRange(to, max) && inRange(from, max) ? movedRows(table, axis, from, to) : null;
 }
 
 declare module "@tiptap/core" {
@@ -157,11 +168,8 @@ export const TableTools = Extension.create({
         (axis, from, to, tablePos) =>
         ({ tr, dispatch }) => {
           const table = tr.doc.nodeAt(tablePos);
-          if (!table || table.type.spec.tableRole !== "table" || from === to) return false;
-          const map = TableMap.get(table);
-          const max = axis === "row" ? map.height : map.width;
-          const rows = to >= 0 && to < max && from >= 0 && from < max ? movedRows(table, axis, from, to) : null;
-          if (!rows) return false;
+          const rows = table ? movedLines(table, axis, from, to) : null;
+          if (!table || !rows) return false;
           if (!dispatch) return true;
           tr.replaceWith(tablePos + 1, tablePos + table.nodeSize - 1, rows);
           const sel = lineSelection(tr.doc, tablePos, axis, to);

@@ -22,6 +22,7 @@ const stable = (n: unknown): string => JSON.stringify(n, (k, v) => (k === "block
 const keyOf = (n: JNode): string => idOf(n) ?? `h:${stable(n)}`;
 
 type Op = { op: "eq"; a: number; b: number } | { op: "del"; a: number } | { op: "ins"; b: number };
+type PairedOp = Op | { op: "edit"; a: number; b: number };
 
 /** Myers O((N+M)D) diff over keys; null when the edit distance is too large (caller replaces wholesale). */
 export function myers(a: string[], b: string[], maxD = MAX_EDIT): Op[] | null {
@@ -35,38 +36,57 @@ export function myers(a: string[], b: string[], maxD = MAX_EDIT): Op[] | null {
     trace.push(v.slice());
     const next = v.slice();
     for (let k = -d; k <= d; k += 2) {
-      const down = k === -d || (k !== d && v[off + k - 1] < v[off + k + 1]);
-      let x = down ? v[off + k + 1] : v[off + k - 1] + 1;
-      let y = x - k;
-      while (x < n && y < m && a[x] === b[y]) {
-        x += 1;
-        y += 1;
-      }
+      const x = snake(a, b, isDown(v, off, k, d) ? v[off + k + 1] : v[off + k - 1] + 1, k);
       next[off + k] = x;
-      if (x >= n && y >= m) return backtrack(trace, off, n, m, d);
+      if (x >= n && x - k >= m) return backtrack(trace, off, n, m, d);
     }
     v = next;
   }
   return null;
 }
 
+/** Whether diagonal `k` at distance `d` is reached by an insertion (down) rather than a deletion (right). */
+function isDown(v: Int32Array, off: number, k: number, d: number): boolean {
+  return k === -d || (k !== d && v[off + k - 1] < v[off + k + 1]);
+}
+
+/** Follows equal keys along diagonal `k` from `x`; the furthest x reached. */
+function snake(a: string[], b: string[], x: number, k: number): number {
+  while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1;
+  return x;
+}
+
+interface Cursor {
+  x: number;
+  y: number;
+}
+
 function backtrack(trace: Int32Array[], off: number, n: number, m: number, dEnd: number): Op[] {
   const ops: Op[] = [];
-  let x = n;
-  let y = m;
-  for (let d = dEnd; d > 0; d -= 1) {
-    const v = trace[d];
-    const k = x - y;
-    const down = k === -d || (k !== d && v[off + k - 1] < v[off + k + 1]);
-    const pk = down ? k + 1 : k - 1;
-    const px = v[off + pk];
-    const py = px - pk;
-    while (x > px + (down ? 0 : 1) && y > py + (down ? 1 : 0)) ops.push({ op: "eq", a: --x, b: --y });
-    if (down) ops.push({ op: "ins", b: --y });
-    else ops.push({ op: "del", a: --x });
-  }
-  while (x > 0 && y > 0) ops.push({ op: "eq", a: --x, b: --y });
+  const at: Cursor = { x: n, y: m };
+  for (let d = dEnd; d > 0; d -= 1) stepBack(ops, trace[d], off, d, at);
+  pushEqual(ops, at, 0, 0);
   return ops.reverse();
+}
+
+/** One edit of the path, walked backwards: the diagonal run that ends at `at`, then the insert or delete. */
+function stepBack(ops: Op[], v: Int32Array, off: number, d: number, at: Cursor): void {
+  const k = at.x - at.y;
+  const down = isDown(v, off, k, d);
+  const pk = down ? k + 1 : k - 1;
+  const px = v[off + pk];
+  const py = px - pk;
+  if (down) {
+    pushEqual(ops, at, px, py + 1);
+    ops.push({ op: "ins", b: --at.y });
+  } else {
+    pushEqual(ops, at, px + 1, py);
+    ops.push({ op: "del", a: --at.x });
+  }
+}
+
+function pushEqual(ops: Op[], at: Cursor, x0: number, y0: number): void {
+  while (at.x > x0 && at.y > y0) ops.push({ op: "eq", a: --at.x, b: --at.y });
 }
 
 interface Token {
@@ -125,20 +145,29 @@ function mark(n: JNode, kind: DiffKind, ctx: Ctx): DiffNode {
 }
 
 function changed(a: JNode, b: JNode, ctx: Ctx): DiffNode {
-  if (WORD_DIFF.has(b.type) && a.type === b.type) {
-    const words = wordDiff(a.content ?? [], b.content ?? []);
-    if (words) return { ...mark(b, "changed", ctx), content: words };
-  }
-  if (a.type === b.type && (a.content?.length || b.content?.length) && !WORD_DIFF.has(b.type)) {
-    const kids = diffChildren(a.content ?? [], b.content ?? [], ctx);
-    return stable(a.attrs ?? {}) !== stable(b.attrs ?? {}) ? { ...mark(b, "changed", ctx), content: kids } : { ...b, content: kids };
-  }
-  return mark(b, "changed", ctx);
+  if (a.type !== b.type) return mark(b, "changed", ctx);
+  if (WORD_DIFF.has(b.type)) return textChanged(a, b, ctx);
+  return hasContent(a) || hasContent(b) ? containerChanged(a, b, ctx) : mark(b, "changed", ctx);
+}
+
+const hasContent = (n: JNode): boolean => !!n.content?.length;
+
+/** A textblock: its word diff, or the whole block marked changed when too big to diff. */
+function textChanged(a: JNode, b: JNode, ctx: Ctx): DiffNode {
+  const words = wordDiff(a.content ?? [], b.content ?? []);
+  const out = mark(b, "changed", ctx);
+  return words ? { ...out, content: words } : out;
+}
+
+/** A container recurses; it is itself changed only when its attributes differ. */
+function containerChanged(a: JNode, b: JNode, ctx: Ctx): DiffNode {
+  const kids = diffChildren(a.content ?? [], b.content ?? [], ctx);
+  return stable(a.attrs ?? {}) !== stable(b.attrs ?? {}) ? { ...mark(b, "changed", ctx), content: kids } : { ...b, content: kids };
 }
 
 /** Pair adjacent del+ins of the same type without ids: an edit in place, not remove + add. */
-function pairEdits(ops: Op[], a: JNode[], b: JNode[]): (Op | { op: "edit"; a: number; b: number })[] {
-  const out: (Op | { op: "edit"; a: number; b: number })[] = [];
+function pairEdits(ops: Op[], a: JNode[], b: JNode[]): PairedOp[] {
+  const out: PairedOp[] = [];
   for (let i = 0; i < ops.length; i += 1) {
     const o = ops[i];
     const nx = ops[i + 1];
@@ -150,24 +179,42 @@ function pairEdits(ops: Op[], a: JNode[], b: JNode[]): (Op | { op: "edit"; a: nu
   return out;
 }
 
+/** One sibling list being diffed: both sides, the ids inserted in `b` and the `a` nodes by id. */
+interface Lists {
+  a: JNode[];
+  b: JNode[];
+  ctx: Ctx;
+  insertedIds: Set<string>;
+  byId: Map<string | null, JNode>;
+}
+
 export function diffChildren(a: JNode[], b: JNode[], ctx: Ctx): DiffNode[] {
   const ops = myers(a.map(keyOf), b.map(keyOf));
   if (!ops) return [...a.map((n) => mark(n, "removed", ctx)), ...b.map((n) => mark(n, "added", ctx))];
   const insertedIds = new Set(ops.flatMap((o) => (o.op === "ins" && idOf(b[o.b]) ? [idOf(b[o.b])!] : [])));
-  const byId = new Map(a.map((n) => [idOf(n), n] as const));
+  const lists: Lists = { a, b, ctx, insertedIds, byId: new Map(a.map((n) => [idOf(n), n] as const)) };
   const out: DiffNode[] = [];
   for (const o of pairEdits(ops, a, b)) {
-    if (o.op === "eq") out.push(stable(a[o.a]) === stable(b[o.b]) ? b[o.b] : changed(a[o.a], b[o.b], ctx));
-    else if (o.op === "edit") out.push(changed(a[o.a], b[o.b], ctx));
-    else if (o.op === "del") {
-      if (!insertedIds.has(idOf(a[o.a]) ?? "\u0000")) out.push(mark(a[o.a], "removed", ctx));
-    } else {
-      const old = idOf(b[o.b]) ? byId.get(idOf(b[o.b])) : undefined;
-      if (!old) out.push(mark(b[o.b], "added", ctx));
-      else out.push(stable(old) === stable(b[o.b]) ? mark(b[o.b], "moved", ctx) : { ...changed(old, b[o.b], ctx), diff: "moved" as const });
-    }
+    const node = emit(o, lists);
+    if (node) out.push(node);
   }
   return out;
+}
+
+/** The node one op contributes; null for a removed block that reappears elsewhere (shown once, as moved). */
+function emit(o: PairedOp, l: Lists): DiffNode | null {
+  if (o.op === "eq") return stable(l.a[o.a]) === stable(l.b[o.b]) ? l.b[o.b] : changed(l.a[o.a], l.b[o.b], l.ctx);
+  if (o.op === "edit") return changed(l.a[o.a], l.b[o.b], l.ctx);
+  if (o.op === "del") return l.insertedIds.has(idOf(l.a[o.a]) ?? "\u0000") ? null : mark(l.a[o.a], "removed", l.ctx);
+  return inserted(l.b[o.b], l);
+}
+
+/** An inserted block: added, or moved (and maybe changed) when its blockId was in `a`. */
+function inserted(n: JNode, l: Lists): DiffNode {
+  const id = idOf(n);
+  const old = id ? l.byId.get(id) : undefined;
+  if (!old) return mark(n, "added", l.ctx);
+  return stable(old) === stable(n) ? mark(n, "moved", l.ctx) : { ...changed(old, n, l.ctx), diff: "moved" };
 }
 
 /** The merged document to render, plus counts. */

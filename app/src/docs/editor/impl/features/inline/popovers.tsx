@@ -54,13 +54,16 @@ async function findPerson(ctx: FeatureCtx, email: string): Promise<PersonHit | n
   return hits.find((h) => h.email.toLowerCase() === email) ?? null;
 }
 
-function PersonCard({ editor, ctx, at }: PopProps) {
-  const a = at.node!.attrs as { email: string | null; label: string | null };
-  const email = (a.email ?? "").toLowerCase();
+function usePerson(ctx: FeatureCtx, email: string): PersonHit | null {
   const key = email ? `person:${email}` : null;
   const entry = useLookup<PersonHit | null>(key, key ? () => findPerson(ctx, email) : null);
-  const person = entry?.state === "done" ? entry.value : null;
-  const name = person?.name || a.label || email.split("@")[0] || "Unknown person";
+  return entry?.state === "done" ? entry.value : null;
+}
+
+const personName = (person: PersonHit | null, label: string | null, email: string): string =>
+  person?.name || label || email.split("@")[0] || "Unknown person";
+
+function PersonActions({ email }: { email: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -68,6 +71,25 @@ function PersonCard({ editor, ctx, at }: PopProps) {
     return () => clearTimeout(t);
   }, [copied]);
   const copy = () => void navigator.clipboard?.writeText(email).then(() => setCopied(true), () => {});
+  return (
+    <div className="os-in-actions" onKeyDown={activateOnKeyDown}>
+      <button type="button" className="os-ib" onClick={copy}>
+        {copied ? <Check size={14} /> : <Copy size={14} />}
+        {copied ? "Copied" : "Copy email"}
+      </button>
+      <a className="os-ib" href={`mailto:${email}`}>
+        <Mail size={14} />
+        Email
+      </a>
+    </div>
+  );
+}
+
+function PersonCard({ editor, ctx, at }: PopProps) {
+  const a = at.node!.attrs as { email: string | null; label: string | null };
+  const email = (a.email ?? "").toLowerCase();
+  const person = usePerson(ctx, email);
+  const name = personName(person, a.label, email);
   return (
     <NodePopover editor={editor} at={at} label={name} className="os-in-card" onClose={() => closePop(editor, "stay")}>
       <div className="os-in-person">
@@ -77,18 +99,7 @@ function PersonCard({ editor, ctx, at }: PopProps) {
           {email ? <div className="os-in-person-mail">{email}</div> : null}
         </div>
       </div>
-      {email ? (
-        <div className="os-in-actions" onKeyDown={activateOnKeyDown}>
-          <button type="button" className="os-ib" onClick={copy}>
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? "Copied" : "Copy email"}
-          </button>
-          <a className="os-ib" href={`mailto:${email}`}>
-            <Mail size={14} />
-            Email
-          </a>
-        </div>
-      ) : null}
+      {email ? <PersonActions email={email} /> : null}
     </NodePopover>
   );
 }

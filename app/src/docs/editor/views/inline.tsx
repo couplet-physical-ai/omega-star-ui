@@ -20,19 +20,24 @@ export function MentionView({ attrs, selected }: P<"mention">) {
   );
 }
 
-type PageState = { noAccess: boolean; page: { title: string; space: string; icon?: string | null } | null; failed: boolean };
+type PageState = { noAccess: boolean; page: { title: string; space: string; icon?: string | null } | null; title: string };
+
+function pageTitle(page: PageState["page"], failed: boolean): string {
+  if (page) return page.title || "Untitled";
+  return failed ? "Page not found" : "…";
+}
 
 /** The viewer's view of a linked page (resolved per viewer, cached; never stored in the doc). */
 function usePage(id: string | null): PageState {
   const { services } = useKit();
   const can = !!id && !!services.resolvePage;
-  const entry = useLookup(can ? `page:${id}` : null, can ? () => services.resolvePage!(id!) : null);
+  const entry = useLookup(can ? `page:${id}` : null, () => services.resolvePage!(id!));
   const value = entry?.state === "done" ? entry.value : null;
-  const noAccess = !!value && "noAccess" in value;
-  return { noAccess, page: value && !("noAccess" in value) ? value : null, failed: entry?.state === "error" };
+  const page = value && !("noAccess" in value) ? value : null;
+  return { noAccess: !!value && "noAccess" in value, page, title: pageTitle(page, entry?.state === "error") };
 }
 
-function pageTip({ noAccess, page }: PageState, title: string): string | undefined {
+function pageTip({ noAccess, page, title }: PageState): string | undefined {
   if (noAccess) return "You don't have access to this page. Click to request access.";
   return page?.space ? `${title} · ${page.space}` : undefined;
 }
@@ -41,8 +46,7 @@ export function PageLinkView({ attrs, selected }: P<"pageLink">) {
   const { Wrapper, services } = useKit();
   const id = attrs.pageId;
   const st = usePage(id);
-  const { noAccess, page } = st;
-  const title = page ? page.title || "Untitled" : st.failed ? "Page not found" : "…";
+  const { noAccess, page, title } = st;
   const open = (e: React.MouseEvent) => {
     if (!id) return;
     e.preventDefault();
@@ -52,7 +56,7 @@ export function PageLinkView({ attrs, selected }: P<"pageLink">) {
   const icon = noAccess ? <Lock size={12} /> : page?.icon || <FileText size={12} />;
   return (
     <Wrapper as="span" className={cls("os-pagelink", noAccess && "is-locked", selected && "is-selected")} data-page-id={id ?? undefined}>
-      <a href={id ? `#pg-${id}` : undefined} onClick={open} draggable={false} title={pageTip(st, title)}>
+      <a href={id ? `#pg-${id}` : undefined} onClick={open} draggable={false} title={pageTip(st)}>
         <span className="os-pagelink-icon" aria-hidden="true">{icon}</span>
         <span className="os-pagelink-title">{noAccess ? "No access" : title}</span>
       </a>
@@ -74,12 +78,17 @@ export function kindGlyph(kind: string | null): ComponentType<LucideProps> {
   return KIND_GLYPHS.find(([re]) => re.test(kind))?.[1] ?? Box;
 }
 
+/** The record's current title for this viewer, else the label stored with the link. */
+function entityTitle(found: { title: string } | null, attrs: NodeAttrsMap["entityLink"]): string {
+  return found ? found.title : attrs.label || attrs.id || "Unknown";
+}
+
 export function EntityLinkView({ attrs, selected }: P<"entityLink">) {
   const { Wrapper, services } = useKit();
   const ok = !!attrs.kind && !!attrs.id;
   const key = ok && services.resolveEntity ? `entity:${attrs.kind}:${attrs.id}` : null;
-  const entry = useLookup(key, key ? () => services.resolveEntity!(attrs.kind!, attrs.id!) : null);
-  const title = entry?.state === "done" && entry.value ? entry.value.title : attrs.label || attrs.id || "Unknown";
+  const entry = useLookup(key, () => services.resolveEntity!(attrs.kind!, attrs.id!));
+  const title = entityTitle(entry?.state === "done" ? entry.value : null, attrs);
   const Glyph = kindGlyph(attrs.kind);
   const open = (e: React.MouseEvent) => {
     e.preventDefault();

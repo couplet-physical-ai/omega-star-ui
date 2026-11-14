@@ -5,7 +5,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { CircleAlert, Link2, PanelTop, SquarePlay } from "lucide-react";
 import { Popover } from "../../../ui/Popover";
 import { MenuList, type MenuEntry } from "../../../ui/MenuList";
-import { embedProvider, parseEmbed } from "../../../embeds";
+import { embedProvider, parseEmbed, type EmbedProviderInfo, type EmbedTarget } from "../../../embeds";
 import type { EmbedProvider } from "../../../../schema/types";
 
 const EMBED_SUPPORTED = "YouTube, Loom, Google Drive, Docs, Sheets and Slides, Figma, and Omega Star canvases";
@@ -26,17 +26,28 @@ import { cardNode, embedNode, insertBlockTr, pasteChoices, pickPaste, type Paste
 
 const isHttps = (url: string) => /^https:\/\/[^/\s]/i.test(url);
 
+const LINK_CARD_URL = /^(https?|omegastar):\/\/\S+$/i;
+
 /** Why `url` can't be used for this prompt, in words a person can act on; null when it can. */
 export function refusal(prompt: Pick<Prompt, "kind" | "provider">, url: string): string | null {
   const u = url.trim();
-  if (prompt.kind === "linkCard") return /^(https?|omegastar):\/\/\S+$/i.test(u) ? null : "Paste a full web link that starts with https://.";
-  const info = embedProvider(prompt.provider);
+  if (prompt.kind === "linkCard") return LINK_CARD_URL.test(u) ? null : "Paste a full web link that starts with https://.";
+  return embedRefusal(prompt.provider, u);
+}
+
+function embedRefusal(provider: Prompt["provider"], u: string): string | null {
+  const info = embedProvider(provider);
   const target = parseEmbed(u);
   if (target && (!info || target.provider === info.id)) return null;
   if (!isHttps(u) && !/^omegastar:/i.test(u)) return "Paste a full link that starts with https://.";
-  if (info && target) return `That is a ${target.label} link, not ${info.label}. Paste a link like ${EXAMPLE[info.id]}`;
-  if (info) return `That is not a ${info.label} link. Paste a link like ${EXAMPLE[info.id]}`;
+  if (info) return wrongProviderWords(info, target);
   return `This link can't be embedded. Embeds work with ${EMBED_SUPPORTED}. Try a link card instead.`;
+}
+
+function wrongProviderWords(info: EmbedProviderInfo, target: EmbedTarget | null): string {
+  const example = EXAMPLE[info.id];
+  if (target) return `That is a ${target.label} link, not ${info.label}. Paste a link like ${example}`;
+  return `That is not a ${info.label} link. Paste a link like ${example}`;
 }
 
 function blockRect(view: EditorView, pos: number): DOMRect | null {
