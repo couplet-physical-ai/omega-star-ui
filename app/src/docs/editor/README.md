@@ -73,8 +73,11 @@ changed block by a Yjs `beforeObserverCalls` listener), so repeated resolving is
 
 - Concurrent Move / Turn into while someone types in that block. Yjs has no move: y-prosemirror turns a type change
   (paragraph to heading, list, panel) into delete + insert and a same-type move into a text diff of the siblings, so
-  the typist's inserts land in a deleted element or in the block that took its place. The caret stays in its block
-  (`impl/caretKeep.ts`).
+  the typist's inserts land in a deleted element or in the block that took its place. The typist's client puts
+  back what a concurrent move, Turn into or rewrite displaced (`impl/features/recover/`), but only where Yjs proves
+  the peer never saw it (origin/rightOrigin references, per-client clocks); anything it cannot prove, and typing
+  whose block is gone, goes to a notice that names the block, with Copy and Dismiss, and stays until dismissed. A
+  character is never put in the page twice; never in neither. The caret stays in its block (`impl/caretKeep.ts`).
 - y-tiptap 3.3.0 `restoreRelativeSelection` treats any text change in the caret's block as misresolved
   (`isMisresolvedAfterStructuralChange`) and keeps the old offset, so a peer typing before your caret made it drift.
   Worked around in `impl/caretKeep.ts`: y-sync's own relative positions read in that block's Y children (O(block)),
