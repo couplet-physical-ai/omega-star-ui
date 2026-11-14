@@ -16,7 +16,7 @@ import { fragmentProblem } from "./schemaCheck";
 import { pendingUploads } from "./features/media/state";
 import { recentFor } from "./features/inline/recent";
 import { reserveFor } from "../views/reserve";
-import { Follow, jumpTo, setCommenting } from "./multiplayer";
+import { dropCaretWhenHidden, Follow, jumpTo, setCommenting } from "./multiplayer";
 import type { Awareness } from "y-protocols/awareness";
 
 export { fragmentProblem };
@@ -217,9 +217,7 @@ export default function DocEditorImpl(props: ImplProps) {
     if (editor && !editor.isDestroyed && awareness) editor.commands.updateUser?.(awarenessUser(user));
   }, [editor, awareness, user]);
 
-  useEffect(() => {
-    if (!visible) awareness.setLocalStateField("cursor", null);
-  }, [visible, awareness]);
+  useEffect(() => dropCaretWhenHidden(awareness, visible), [visible, awareness]);
 
   useOutline(editor, props);
   useSelectionEvents(editor, props.onSelection);

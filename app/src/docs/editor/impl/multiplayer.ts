@@ -29,6 +29,33 @@ function hoverPeer(view: EditorView, e: Event, on: boolean): false {
 const hoverPlugin = () =>
   new Plugin({ props: { handleDOMEvents: { mouseover: (view, e) => hoverPeer(view, e, true), mouseout: (view, e) => hoverPeer(view, e, false) } } });
 
+/* Hidden: peers keep this person's last caret (dimmed) while they are away, and lose it after a minute hidden. */
+
+export const HIDDEN_CARET_MS = 60_000;
+
+/** While this window is hidden (the host's `visible`, or the tab), its caret and last selection go after a minute. */
+export function dropCaretWhenHidden(aw: Awareness, visible: boolean): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const drop = () => {
+    timer = null;
+    if (!aw.getLocalState()) return;
+    aw.setLocalStateField("cursor", null);
+    aw.setLocalStateField("lastSelection", null);
+  };
+  const check = () => {
+    const hidden = !visible || document.visibilityState === "hidden";
+    if (hidden && !timer) timer = setTimeout(drop, HIDDEN_CARET_MS);
+    if (!hidden && timer) clearTimeout(timer);
+    if (!hidden) timer = null;
+  };
+  document.addEventListener("visibilitychange", check);
+  check();
+  return () => {
+    document.removeEventListener("visibilitychange", check);
+    if (timer) clearTimeout(timer);
+  };
+}
+
 /* Commenting: this client's range while its comment composer is open; peers' ranges drawn. */
 
 const commentingKey = new PluginKey<DecorationSet>("osCommenting");
