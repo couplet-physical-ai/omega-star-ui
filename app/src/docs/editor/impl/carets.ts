@@ -1,7 +1,8 @@
 // Remote carets and selections. The colour comes from the person (#rrggbb, validated by CollaborationCaret).
 type CaretUser = { name?: string; color?: string; agent?: { name?: string } | null };
 
-const label = (u: CaretUser) => (u.agent?.name ? `${u.agent.name} (agent)` : u.name || "Someone");
+const name = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : "");
+const label = (u: CaretUser) => (name(u.agent?.name) ? `${name(u.agent?.name)} (agent)` : name(u.name) || "Someone");
 
 export function caretElement(u: Record<string, unknown>): HTMLElement {
   const user = u as CaretUser;

@@ -236,6 +236,21 @@ function useLoaded(frame: RefObject<HTMLDivElement | null>, url: string | null):
 type PosterProps = { info: EmbedProviderInfo | undefined; title: string | null; url: string | null; thumb?: string | null; onPlay(): void };
 
 /** A player's poster fills the frame box (no shift when its thumbnail arrives): thumbnail, scrim, play, title. */
+const URLISH = /^(https?:\/\/|www\.)\S+$/i;
+const TAIL = 16;
+
+/** One line; a URL is cut in the middle, so its host and its end both stay readable (the text is still whole). */
+function Clip({ text }: { text: string }) {
+  if (text.length <= TAIL * 2 || !URLISH.test(text)) return text;
+  const at = text.length - TAIL;
+  return (
+    <span className="os-clip">
+      <span>{text.slice(0, at)}</span>
+      <span>{text.slice(at)}</span>
+    </span>
+  );
+}
+
 function EmbedPoster({ info, title, url, thumb, onPlay }: PosterProps) {
   const [broken, setBroken] = useState(false);
   if (!info || !url) return <div className="os-embed-poster"><span className="os-embed-poster-text">This embed is not supported</span></div>;
@@ -247,7 +262,9 @@ function EmbedPoster({ info, title, url, thumb, onPlay }: PosterProps) {
         <span className="os-embed-play-glyph" aria-hidden="true"><Play size={18} /></span>
         <span className="os-embed-poster-text">
           <b>{info.label}</b>
-          <span>{title ?? hostOf(url)}</span>
+          <span title={title ?? undefined}>
+            <Clip text={title ?? hostOf(url)} />
+          </span>
         </span>
       </button>
     </div>
@@ -260,7 +277,9 @@ function EmbedRow({ info, title, url, onPlay, open }: PosterProps & { info: Embe
     <div className="os-embed-row">
       <span className="os-embed-row-glyph" aria-hidden="true"><FileIcon size={18} /></span>
       <span className="os-embed-poster-text">
-        <b>{title ?? info.label}</b>
+        <b title={title ?? undefined}>
+          <Clip text={title ?? info.label} />
+        </b>
         <span>{title ? `${info.label} · ${hostOf(url)}` : hostOf(url)}</span>
       </span>
       <a className="os-embed-row-open" href={url} onClick={open} draggable={false}>

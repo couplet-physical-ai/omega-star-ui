@@ -207,6 +207,25 @@ describe("atoms", () => {
     expect(currentPop(e.state)).toBeNull();
   });
 
+  it("Enter acts on a link or mention only when that atom is selected; next to one, or in link text, it splits the line", () => {
+    const opened: string[] = [];
+    const svc = { openPage: (id: string) => opened.push(id), openEntity: (k: string) => opened.push(k), openLink: (u: string) => opened.push(u) };
+    const link = { type: "text", text: "site", marks: [{ type: "link", attrs: { href: "https://exowatt.com" } }] };
+    const atoms = [{ type: "pageLink", attrs: { pageId: "p1" } }, { type: "entityLink", attrs: { kind: "order", id: "o1", label: "O" } }, { type: "mention", attrs: { email: "x@exowatt.com", label: "X" } }];
+    for (const atom of atoms) {
+      const e = make(para({ type: "text", text: "a" }, atom, link), svc);
+      for (const at of [2, 3, 5]) {
+        e.commands.setContent(para({ type: "text", text: "a" }, atom, link));
+        expect(e.state.doc.firstChild!.child(1).type.name).toBe(atom.type);
+        e.commands.setTextSelection(at);
+        expect(press(e, "Enter")).toBe(true);
+        expect(e.state.doc.childCount).toBe(2);
+        expect(currentPop(e.state)).toBeNull();
+      }
+    }
+    expect(opened).toEqual([]);
+  });
+
   it("serialise to plain text", () => {
     const e = make(
       para(

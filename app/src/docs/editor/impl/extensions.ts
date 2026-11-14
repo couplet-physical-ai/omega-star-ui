@@ -11,6 +11,7 @@ import { BlockIds } from "./blockId";
 import { Behaviour } from "./behaviour";
 import { Paste } from "./paste";
 import { caretElement, selectionAttrs } from "./carets";
+import { awarenessUser, saneAwareness } from "./presence";
 import type { DocUser } from "../types";
 
 export interface BuildOptions {
@@ -23,11 +24,7 @@ export interface BuildOptions {
   extra?: AnyExtension[];
 }
 
-export function awarenessUser(u: DocUser): Record<string, string> {
-  const out: Record<string, string> = { id: u.id, name: u.name, email: u.email, color: u.color };
-  if (u.avatar) out.avatar = u.avatar;
-  return out;
-}
+export { awarenessUser };
 
 function collab(o: BuildOptions): Extensions {
   if (!o.ydoc) return [];
@@ -41,7 +38,7 @@ function collab(o: BuildOptions): Extensions {
   if (o.awareness && o.user) {
     out.push(
       CollaborationCaret.configure({
-        provider: { awareness: o.awareness },
+        provider: { awareness: saneAwareness(o.awareness) },
         user: awarenessUser(o.user),
         render: caretElement,
         selectionRender: selectionAttrs,

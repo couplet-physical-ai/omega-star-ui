@@ -57,7 +57,8 @@ const services: DocServices = {
     const v = host === "youtube.com" ? new URL(url).searchParams.get("v") : null;
     const solid = q.get("thumb");
     const image = v ? (solid ? `https://thumb.test/${solid}.png` : `https://i.ytimg.com/vi/${v}/hqdefault.jpg`) : undefined;
-    return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host, favicon, image };
+    const long = url.includes("long-title") ? url : null;
+    return { title: long ?? `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host, favicon, image };
   },
   async searchPages(qs) {
     return PAGES.filter((p) => p.title.toLowerCase().includes(qs.toLowerCase()));
