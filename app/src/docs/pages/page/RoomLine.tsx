@@ -8,12 +8,12 @@ import { writeClipboard } from "../../../shell/share/copy";
 import type { LiveDoc } from "../../data/liveDoc";
 import { GONE_ASKED_404, TERMINAL, type LiveState } from "../../data/live";
 import { unsentChanges, type Unsent } from "../../data/unsent";
-import type { Level } from "../../data/types";
+import { atLeast, type Level } from "../../data/types";
 
 /** The edits the room is known not to hold, once the page is read-only (null when there are none). */
 export function useUnsaved(live: LiveDoc | null, state: LiveState | null): Unsent | null {
   return useMemo(() => {
-    const sv = state?.readOnly ? live?.provider.serverStateVector() : null;
+    const sv = state?.readOnly || state?.saving === "lost" ? live?.provider.serverStateVector() : null;
     if (!live || !sv) return null;
     const u = unsentChanges(live.doc, sv);
     return u.count ? u : null;
@@ -22,8 +22,11 @@ export function useUnsaved(live: LiveDoc | null, state: LiveState | null): Unsen
 
 const LEVEL_WORD: Partial<Record<Level, string>> = { view: "view", comment: "comment" };
 
-function why(gone: number | null, level: Level, asked = false): string | null {
+const LOST = "Omega Star couldn't save them. Copy them, then reload the page.";
+
+function why(gone: number | null, level: Level, asked = false, lost = false): string | null {
   if (gone === 4404 && asked) return GONE_ASKED_404;
+  if (gone === null && lost && atLeast(level, "edit")) return LOST;
   if (gone !== null) return TERMINAL.get(gone) ?? null;
   const word = LEVEL_WORD[level];
   return word ? `Your access is now ${word}.` : null;
@@ -33,7 +36,8 @@ function why(gone: number | null, level: Level, asked = false): string | null {
 export function unsavedLine(n: number, gone: number | null, reason: string | null): string {
   const head = `${n} ${n === 1 ? "change" : "changes"} not saved`;
   if (!reason) return `${head}.`;
-  return `${head}${gone === null ? "," : ":"} ${reason[0].toLowerCase()}${reason.slice(1)}`;
+  const access = gone === null && reason.startsWith("Your access");
+  return `${head}${access ? "," : ":"} ${/^(You|Your|This) /.test(reason) ? reason[0].toLowerCase() + reason.slice(1) : reason}`;
 }
 
 function signIn() {
@@ -51,7 +55,7 @@ export function RoomLine({ live, state, level }: { live: LiveDoc | null; state: 
     addEventListener("focus", again);
     return () => removeEventListener("focus", again);
   }, [gone, live]);
-  const reason = why(gone, level, state?.goneAsked);
+  const reason = why(gone, level, state?.goneAsked, state?.saving === "lost");
   if (!unsaved && gone === null) return null;
   return (
     <p className="dx-notice dx-room-line" role="status">

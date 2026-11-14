@@ -93,6 +93,7 @@ function readOnlySync(d: decoding.Decoder, reply: encoding.Encoder, doc: Y.Doc):
   if (kind === sync.messageYjsSyncStep1) sync.readSyncStep1(d, reply, doc);
   return kind;
 }
+const isWrite = (d: decoding.Decoder) => decoding.readVarUint(decoding.clone(d)) !== sync.messageYjsSyncStep1;
 const denied = () => new ConnectError({ status: 403, code: "forbidden", message: "You can't do that here", hint: "Ask a space admin." });
 
 export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
@@ -100,6 +101,8 @@ export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: UR
 export class FakeDocsServer implements DocsTransport {
   kind = "fake" as const;
   me = ME;
+  /** A server under load: this many writes from sockets (step 2s, updates) are dropped without a word. */
+  dropWrites = 0;
   spaces = new Map<string, T.DocSpace>();
   pages = new Map<string, FakePage>();
   comments: T.Comment[] = [];
@@ -237,7 +240,9 @@ export class FakeDocsServer implements DocsTransport {
           const reply = encoding.createEncoder();
           encoding.writeVarUint(reply, 0);
           const before = Y.encodeStateVector(page.doc);
-          const kind = readOnly ? readOnlySync(d, reply, page.doc) : sync.readSyncMessage(d, reply, page.doc, h);
+          const dropped = !readOnly && this.dropWrites > 0 && isWrite(d);
+          if (dropped) this.dropWrites--;
+          const kind = readOnly || dropped ? readOnlySync(d, reply, page.doc) : sync.readSyncMessage(d, reply, page.doc, h);
           if (encoding.length(reply) > 1) queueMicrotask(() => open && h.message(encoding.toUint8Array(reply)));
           if (kind !== sync.messageYjsSyncStep1 && !readOnly) this.broadcast(room, h, page.doc, before);
         } else if (type === 1) {

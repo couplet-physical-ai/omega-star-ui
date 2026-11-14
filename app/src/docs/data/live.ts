@@ -9,6 +9,7 @@ import * as sync from "y-protocols/sync";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import type { RoomSocket, SocketFactory } from "./transport";
+import { BOUND_MS, QUIET_MS, covers, endClocks, merge, probeVector, vectorOf, type Saving, type Vector } from "./saved";
 
 export const FRAGMENT = "default";
 
@@ -30,9 +31,6 @@ export const GONE_ASKED_404 = "This page isn't available to you any more: it was
 export const LEVEL_CHANGED = 4409;
 
 export const RETRY_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
-/** An update sent this recently when the room shuts may have been dropped (the server closes 10–40 ms after an
- *  access change): it counts as not saved. Older ones count as taken. */
-export const SETTLE_MS = 2_000;
 /** A hidden page lets go of its room after this long (the 8 kept-mounted tabs don't hold 8 rooms). */
 export const IDLE_HIDDEN_MS = 120_000;
 
@@ -53,6 +51,8 @@ export interface LiveState {
   attempt: number;
   /** Rejoining after a hidden tab let its room go: hold edits until the room's state is in (or the room fails). */
   resyncing: boolean;
+  /** This window's changes against what the room is known to hold (saved.ts). */
+  saving?: Saving;
 }
 
 export interface ProviderOptions {
@@ -84,9 +84,11 @@ export class LiveProvider {
   private levelRO: boolean;
   private serverRO = false;
   private hold = false;
-  /** What the room is known to hold: its sync step 1, its updates, and what we sent while writable once settled. */
-  private serverSV: Map<number, number> | null = null;
-  private sentLog: { at: number; sv: Map<number, number> }[] = [];
+  /** What the room is known to hold (null before its first step 1): only what it sent says so. */
+  private serverSV: Vector | null = null;
+  private quietTimer: ReturnType<typeof setTimeout> | null = null;
+  private boundTimer: ReturnType<typeof setTimeout> | null = null;
+  private resynced = false;
   private wait: NonNullable<ProviderOptions["wait"]>;
   private clear: NonNullable<ProviderOptions["clear"]>;
   private random: () => number;
@@ -139,7 +141,6 @@ export class LiveProvider {
 
   /** The room's state vector as far as this window knows it (null before the first sync). */
   serverStateVector(): Uint8Array | null {
-    this.settle(Date.now());
     return this.serverSV ? Y.encodeStateVector(this.serverSV) : null;
   }
 
@@ -165,6 +166,7 @@ export class LiveProvider {
   disconnect() {
     this.stopped = true;
     this.cancelRetry();
+    this.stopSaveTimers();
     this.drop();
     this.set({ status: this.state.gone !== null ? "gone" : "offline" });
   }
@@ -281,9 +283,7 @@ export class LiveProvider {
   }
 
   private receivedSync(d: decoding.Decoder) {
-    const peek = decoding.clone(d);
-    const theirs = decoding.readVarUint(peek) === sync.messageYjsSyncStep1 ? Y.decodeStateVector(decoding.readVarUint8Array(peek)) : null;
-    if (theirs) (this.serverSV = theirs), (this.sentLog = []);
+    const theirs = this.learn(decoding.clone(d));
     const e = encoding.createEncoder();
     encoding.writeVarUint(e, MSG_SYNC);
     const kind = sync.readSyncMessage(d, e, this.doc, this);
@@ -297,12 +297,71 @@ export class LiveProvider {
     }
     if (this.handshake.answered && this.handshake.received && this.state.status !== "live")
       this.set({ status: "live", synced: true, unsent: false, attempt: 0, resyncing: false });
+    this.checkSaved();
+  }
+
+  /** What a sync frame says the room holds: its step 1 is its whole vector; a step 2 or update, at least its ends. */
+  private learn(peek: decoding.Decoder): Vector | null {
+    const kind = decoding.readVarUint(peek);
+    const body = decoding.readVarUint8Array(peek);
+    if (kind === sync.messageYjsSyncStep1) return (this.serverSV = Y.decodeStateVector(body));
+    if (this.serverSV) merge(this.serverSV, endClocks(body));
+    return null;
+  }
+
+  // ---------- saved: confirmed by the room, never assumed ----------
+
+  /** A local change went out: a probe once typing pauses, and a bound for the room to confirm it. */
+  private changed() {
+    const s = this.state.saving;
+    this.set({ saving: s === "lost" || s === "behind" ? s : "pending" });
+    if (this.quietTimer) this.clear(this.quietTimer);
+    this.quietTimer = this.wait(QUIET_MS, () => ((this.quietTimer = null), this.probeSaved()));
+    if (this.boundTimer) this.clear(this.boundTimer);
+    this.boundTimer = this.wait(BOUND_MS, () => ((this.boundTimer = null), this.overdue()));
+  }
+
+  /** Our step 1, one clock short for what the room may lack: its step 2 back proves how far it is. */
+  private probeSaved() {
+    if (!this.serverSV || !this.open) return;
+    const sv = probeVector(vectorOf(this.doc), this.serverSV);
+    this.send((e) => {
+      encoding.writeVarUint(e, MSG_SYNC);
+      encoding.writeVarUint(e, sync.messageYjsSyncStep1);
+      encoding.writeVarUint8Array(e, Y.encodeStateVector(sv));
+    });
+  }
+
+  private checkSaved() {
+    const s = this.state.saving;
+    if (!s || s === "saved" || !this.serverSV || !covers(this.serverSV, vectorOf(this.doc))) return;
+    this.stopSaveTimers();
+    this.resynced = false;
+    this.set({ saving: "saved" });
+  }
+
+  /** Unconfirmed past the bound: one reconnect with a full resync; still behind after it, the changes are lost. */
+  private overdue() {
+    if (!this.open || this.state.saving === "saved") return;
+    if (this.resynced) return this.set({ saving: "lost" });
+    this.resynced = true;
+    this.set({ saving: "behind" });
+    this.drop();
+    this.connect();
+    this.boundTimer = this.wait(BOUND_MS, () => ((this.boundTimer = null), this.overdue()));
+  }
+
+  private stopSaveTimers() {
+    if (this.quietTimer) this.clear(this.quietTimer);
+    if (this.boundTimer) this.clear(this.boundTimer);
+    this.quietTimer = this.boundTimer = null;
   }
 
   private closed(code: number, _reason: string) {
     const opened = this.open;
     this.socket = null;
     this.open = false;
+    this.stopSaveTimers();
     this.forgetOthers();
     if (TERMINAL.has(code)) return this.shut(code);
     if (code === LEVEL_CHANGED) return this.levelChanged();
@@ -317,12 +376,10 @@ export class LiveProvider {
     this.lock();
   }
 
-  /** Shut for good (or until a new sign-in): read-only at once, no more attempts; what was sent just before may
-   *  not have been taken. */
+  /** Shut for good (or until a new sign-in): read-only at once, no more attempts. */
   private shut(code: number, asked = false) {
     this.cancelRetry();
-    this.settle(Date.now() - SETTLE_MS);
-    this.sentLog = [];
+    this.stopSaveTimers();
     this.lock({ status: "gone", gone: code, goneAsked: asked });
   }
 
@@ -395,34 +452,23 @@ export class LiveProvider {
   }
 
   private onDocUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === this) return this.serverSV && merge(this.serverSV, svOf(update));
+    if (origin === this) return;
     // A read-only room drops document updates: keep them local (they never leave this window).
     if (this.state.readOnly) return;
     const sent = this.send((e) => {
       encoding.writeVarUint(e, MSG_SYNC);
       sync.writeUpdate(e, update);
     });
-    if (sent && this.serverSV) {
-      const now = Date.now();
-      this.settle(now - SETTLE_MS);
-      this.sentLog.push({ at: now, sv: svOf(update) });
-    }
-    if (!sent) this.set({ unsent: true });
+    if (sent) this.changed();
+    else this.set({ unsent: true });
   };
 
-  /** Our reply to the room's step 1 carried what it lacked. A room whose level for us dropped while we were away
-   * drops that without a word, so it counts as taken only once the level is read again and still allows writing. */
-  private answered(theirs: Map<number, number>) {
-    const mine = Y.decodeStateVector(Y.encodeStateVector(this.doc));
-    if (!ahead(mine, theirs)) return;
-    if (!this.o.onLevelChanged) return merge(this.serverSV!, mine);
-    void this.reread().then(() => !this.state.readOnly && this.serverSV && merge(this.serverSV, mine));
-  }
-
-  /** Sent updates older than `before` count as taken. */
-  private settle(before: number) {
-    if (!this.serverSV) return;
-    while (this.sentLog.length && this.sentLog[0].at <= before) merge(this.serverSV, this.sentLog.shift()!.sv);
+  /** Our reply to the room's step 1 carried what it lacked (offline edits): the room confirms it like any change,
+   * and the level is read again, since a room whose level for us dropped meanwhile drops them without a word. */
+  private answered(theirs: Vector) {
+    if (covers(theirs, vectorOf(this.doc))) return;
+    this.changed();
+    if (this.o.onLevelChanged) void this.reread();
   }
 
   private onAwareness = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
@@ -434,11 +480,3 @@ export class LiveProvider {
 /** Whether the page's fragment holds anything (a restored local copy, or a synced room). */
 export const hasContent = (doc: Y.Doc) => doc.getXmlFragment(FRAGMENT).length > 0;
 
-const svOf = (update: Uint8Array) => Y.decodeStateVector(Y.encodeStateVectorFromUpdate(update));
-
-function merge(into: Map<number, number>, sv: Map<number, number>) {
-  for (const [client, clock] of sv) if ((into.get(client) ?? 0) < clock) into.set(client, clock);
-}
-
-/** `a` holds something `b` lacks. */
-const ahead = (a: Map<number, number>, b: Map<number, number>) => [...a].some(([client, clock]) => (b.get(client) ?? 0) < clock);

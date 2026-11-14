@@ -161,13 +161,27 @@ function PageIcon({ page }: { page: Page }) {
 }
 
 /** Only what's worth saying: offline (edits kept here), read-only, or the page gone. */
+const SAVING_WORD = { pending: "Saving", saved: "Saved", behind: "Not saved, reconnecting", lost: "Not saved" } as const;
+
 function LiveWord({ state, level }: { state: LiveState | null; level: Page["my_level"] }) {
   if (!atLeast(level, "edit")) return <span className="dx-meta-item">{level === "comment" ? "You can comment" : "View only"}</span>;
-  if (!state || state.status === "live" || state.status === "connecting") return null;
-  if (state.status === "gone") return null;
+  if (state?.status === "gone") return null;
+  if (!state || state.status === "live" || state.status === "connecting") return <SavingWord state={state} />;
   return (
     <span className="dx-meta-item dx-offline" title="Your edits are kept on this computer and sync when the connection is back.">
       <CloudOff size={13} aria-hidden /> Offline{state.unsent ? ", edits saved here" : ""}
+    </span>
+  );
+}
+
+/** Saved only once the room confirmed it (data/saved.ts), never because a socket is open. */
+function SavingWord({ state }: { state: LiveState | null }) {
+  const s = state?.saving;
+  if (!s) return null;
+  const bad = s === "behind" || s === "lost";
+  return (
+    <span className={`dx-meta-item${bad ? " dx-offline" : ""}`} role="status">
+      {bad && <CloudOff size={13} aria-hidden />} {SAVING_WORD[s]}
     </span>
   );
 }

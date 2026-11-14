@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The room provider on a real server (the stack; CONTRACT §6), only with DOCS_STACK=1; keys come from its key files.
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error: no types for ws in this package (dev test only)
@@ -9,17 +10,19 @@ import * as Y from "yjs";
 import { LiveProvider, type LiveState } from "./live";
 import type { RoomSocket, SocketFactory } from "./transport";
 import { unsentChanges } from "./unsent";
+import { QUIET_MS } from "./saved";
 
 const STACK = process.env.DOCS_STACK_DIR ?? "/home/farce/exowatt/reports/2026-11-13-omegastar-docs/stack";
 const BASE = process.env.DOCS_STACK_URL ?? "http://127.0.0.1:5360";
 const ALICE = "app.alice.test@exowatt.com";
 const BOB = "app.bob.test@exowatt.com";
+const CAROL = "app.carol.test@exowatt.com";
 const auth = (who: string) => readFileSync(who === "dev" ? `${STACK}/dev.hdr` : `${STACK}/keys/${who}.hdr`, "utf8").trim().replace(/^Authorization:\s*/i, "");
 const ms = () => performance.now();
 const sleep = (n: number) => new Promise((r) => setTimeout(r, n));
 
 async function call(who: string, method: string, path: string, body?: unknown) {
-  const res = await fetch(`${BASE}/api/v1/docs${path}`, {
+  const res = await fetch(`${BASE}${path.startsWith("/api/") ? "" : "/api/v1/docs"}${path}`, {
     method,
     headers: { Authorization: auth(who), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -198,6 +201,39 @@ describe.skipIf(!process.env.DOCS_STACK)("the room provider on the real server",
     cold.p.destroy();
     expect((await grant("edit")).status).toBe(200);
   }, 60_000);
+
+  it("Saved on the real room: confirmed by its reply to our probe, not by the open socket", async () => {
+    const a = provider(ALICE, pageId, false);
+    a.p.connect();
+    await until(a.p, (s) => s.status === "live" && !s.readOnly);
+    write(a.p.doc, "confirmed by the room");
+    expect(a.p.current.saving).toBe("pending");
+    const took = await until(a.p, (s) => s.saving === "saved", 6000);
+    note(`saved: confirmed ${Math.round(took)} ms after the change (probe after ${QUIET_MS} ms quiet)`);
+    a.p.destroy();
+  }, 30_000);
+
+  it("4401: the person's key is revoked mid-session: signed out, read-only, zero further attempts", async () => {
+    execFileSync(`${STACK}/stack.sh`, ["person", CAROL, "Engineering", "App Carol"], { timeout: 60_000, stdio: "ignore" });
+    expect(
+      (await call("dev", "PUT", `/pages/${pageId}/access`, { restricted: true, grants: [{ principal: `person:${BOB}`, level: "edit" }, { principal: `person:${ALICE}`, level: "edit" }, { principal: `person:${CAROL}`, level: "edit" }] })).status,
+    ).toBe(200);
+    const c = provider(CAROL, pageId, false);
+    c.p.connect();
+    await until(c.p, (s) => s.status === "live" && !s.readOnly);
+    const key = readFileSync(`${STACK}/keys/${CAROL}.key`, "utf8").trim();
+    const mine = (await call(CAROL, "GET", "/api/v1/api-keys?limit=100")).json.items as { id: string; prefix: string; revoked_at?: string | null }[];
+    const k = mine.find((x) => !x.revoked_at && key.startsWith(x.prefix));
+    expect((await call(CAROL, "POST", `/api/v1/api-keys/${k!.id}/revoke`)).status).toBe(200);
+    await until(c.p, (s) => s.gone !== null);
+    c.p.nudge();
+    c.p.setVisible(true);
+    await sleep(5000);
+    note(`4401: gone ${c.p.current.gone}, readOnly ${c.p.current.readOnly}, attempts ${c.f.counter.n} in 5 s (nudge+visible)`);
+    expect(c.p.current).toMatchObject({ gone: 4401, readOnly: true, status: "gone" });
+    expect(c.f.counter.n).toBe(1);
+    c.p.destroy();
+  }, 90_000);
 
   it("4404: the page goes to the trash: read-only, no retries", async () => {
     const a = provider(ALICE, pageId, false);

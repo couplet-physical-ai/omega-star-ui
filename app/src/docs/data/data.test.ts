@@ -10,6 +10,7 @@ import { DocsEvents, parseEvent, staleKeys } from "./events";
 import { FakeDocsServer } from "./fake";
 import { unsentChanges } from "./unsent";
 import { LiveProvider, RETRY_MS } from "./live";
+import { BOUND_MS, QUIET_MS } from "./saved";
 import { cache, docs, setDocsTransport } from "./store";
 import { createPage, movePage, renamePage, setStar, trashPage } from "./actions";
 import { ancestorsOf, indexTree, isWithin, positionBetween, visibleRows } from "./tree";
@@ -436,22 +437,106 @@ describe("live provider", () => {
     p.destroy();
   });
 
-  it("an edit sent just before the room shut (4403) counts as not saved; one sent long before counts as taken", async () => {
-    const now = vi.spyOn(Date, "now");
-    now.mockReturnValue(1_000_000);
+  /** Timers the test runs by hand (the provider's wait/clear), with a frame counter on the socket. */
+  const manual = () => {
+    let now = 0;
+    let n = 0;
+    const q: { at: number; fn: () => void; id: number }[] = [];
+    const frames = { n: 0, opens: 0 };
+    const connect: SocketFactory = (id, h) => {
+      frames.opens++;
+      const sock = s.socket(id, h);
+      return { send: (f) => (frames.n++, sock.send(f)), close: () => sock.close() };
+    };
+    return {
+      frames,
+      opts: {
+        connect,
+        random: () => 0,
+        wait: (ms: number, fn: () => void) => (q.push({ at: now + ms, fn, id: ++n }), n as unknown as ReturnType<typeof setTimeout>),
+        clear: (h: ReturnType<typeof setTimeout>) => void q.splice(q.findIndex((t) => t.id === (h as unknown as number)) >>> 0, q.some((t) => t.id === (h as unknown as number)) ? 1 : 0),
+      },
+      async advance(ms: number) {
+        const end = now + ms;
+        for (;;) {
+          q.sort((x, y) => x.at - y.at);
+          if (!q.length || q[0].at > end) break;
+          const t = q.shift()!;
+          now = t.at;
+          t.fn();
+          await flush();
+          await flush();
+        }
+        now = end;
+      },
+    };
+  };
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await flush();
+  };
+
+  it("Saved only when the room confirms it; idle sends nothing; a server dropping writes: behind, one resync, lost", async () => {
+    const t = manual();
     const doc = new Y.Doc();
-    const p = new LiveProvider(pageId, doc, { connect: s.socket, ...noWait });
+    const p = new LiveProvider(pageId, doc, t.opts);
     p.connect();
-    await flush();
-    await flush();
-    write(doc, "long ago");
-    now.mockReturnValue(1_000_000 + 60_000);
+    await settle();
+    write(doc, "kept");
+    expect(p.current.saving).toBe("pending");
+    await t.advance(QUIET_MS);
+    expect(p.current.saving).toBe("saved");
+    const quiet = t.frames.n;
+    await t.advance(120_000);
+    expect(t.frames.n).toBe(quiet);
+    s.dropWrites = Infinity;
+    write(doc, "dropped");
+    await t.advance(QUIET_MS);
+    expect(p.current.saving).toBe("pending");
+    await t.advance(BOUND_MS);
+    expect(p.current.saving).toBe("behind");
+    expect(t.frames.opens).toBe(2);
+    await settle();
+    await t.advance(BOUND_MS);
+    expect(p.current.saving).toBe("lost");
+    expect(t.frames.opens).toBe(2);
+    expect(text(s.docOf(pageId)!)).not.toContain("dropped");
+    expect(unsentChanges(doc, p.serverStateVector()!).text).toBe("dropped");
+    p.destroy();
+  });
+
+  it("a write the server dropped once is saved by the one resync", async () => {
+    const t = manual();
+    const doc = new Y.Doc();
+    const p = new LiveProvider(pageId, doc, t.opts);
+    p.connect();
+    await settle();
+    const states: unknown[] = [];
+    p.onState((x) => states.push(x.saving));
+    s.dropWrites = 1;
+    write(doc, "second try");
+    await t.advance(QUIET_MS);
+    expect(p.current.saving).toBe("pending");
+    await t.advance(BOUND_MS + QUIET_MS);
+    expect(states).toContain("behind");
+    expect(p.current.saving).toBe("saved");
+    expect(t.frames.opens).toBe(2);
+    expect(text(s.docOf(pageId)!)).toContain("second try");
+    p.destroy();
+  });
+
+  it("4403 right after typing: the confirmed edit counts as saved, the unconfirmed one as not saved", async () => {
+    const t = manual();
+    const doc = new Y.Doc();
+    const p = new LiveProvider(pageId, doc, t.opts);
+    p.connect();
+    await settle();
+    write(doc, "confirmed");
+    await t.advance(QUIET_MS);
+    expect(p.current.saving).toBe("saved");
+    s.dropWrites = 1;
     write(doc, "just now");
-    now.mockReturnValue(1_000_000 + 60_020);
     s.kick(pageId, 4403);
-    const u = unsentChanges(doc, p.serverStateVector()!);
-    expect(u.text).toBe("just now");
-    now.mockRestore();
+    expect(unsentChanges(doc, p.serverStateVector()!).text).toBe("just now");
     p.destroy();
   });
 

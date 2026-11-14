@@ -218,6 +218,7 @@ describe("docs.page", () => {
     expect(seen.props!.readOnly).toBe(true);
     expect(unsavedLine(3, null, "Your access is now view.")).toBe("3 changes not saved, your access is now view.");
     expect(unsavedLine(1, 4403, "You no longer have access to this page.")).toBe("1 change not saved: you no longer have access to this page.");
+    expect(unsavedLine(2, null, "Omega Star couldn't save them. Copy them, then reload the page.")).toBe("2 changes not saved: Omega Star couldn't save them. Copy them, then reload the page.");
   });
 
   it("content the editor cannot show: a newer schema asks to reload; otherwise it says so and locks the toolbar's room", async () => {
@@ -271,5 +272,18 @@ describe("docs.page", () => {
     expect(await screen.findByText("You can comment")).toBeTruthy();
     expect(seen.renders.slice(seen.renders.lastIndexOf(false) + 1).every(Boolean)).toBe(true);
     expect(seen.props!.readOnly).toBe(true);
+  });
+
+  it("Saved shows only once the room confirmed the change", async () => {
+    await atLevel("edit");
+    await waitFor(() => expect(seen.props!.readOnly).toBe(false));
+    expect(screen.queryByText("Saved")).toBeNull();
+    act(() => {
+      const p = new Y.XmlElement("paragraph");
+      p.insert(0, [new Y.XmlText("typed")]);
+      seen.props!.ydoc.getXmlFragment("default").push([p]);
+    });
+    expect(screen.getByText("Saving")).toBeTruthy();
+    expect(await screen.findByText("Saved", {}, { timeout: 3000 })).toBeTruthy();
   });
 });
