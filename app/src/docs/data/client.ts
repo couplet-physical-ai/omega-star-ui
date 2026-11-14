@@ -55,6 +55,18 @@ export const pageFileUrl = (page: string, blob: string) => `/api/v1/docs/pages/$
 
 export type DocsApi = ReturnType<typeof docsApi>;
 
+/** POST /templates: from Markdown/content, or from a page (`from_page_id`: edit there, admin of the target). */
+export interface NewTemplate {
+  space_key?: string | null;
+  name: string;
+  description?: string;
+  icon?: string;
+  category?: string;
+  content?: unknown;
+  markdown?: string;
+  from_page_id?: string;
+}
+
 export function docsApi(t: DocsTransport) {
   const get = <R>(path: string) => t.request<R>("GET", path);
   const post = <R>(path: string, body?: unknown) => t.request<R>("POST", path, body ?? {});
@@ -136,7 +148,9 @@ export function docsApi(t: DocsTransport) {
     // templates
     templates: (space?: string) => get<T.ListOut<T.Template>>(paths.templates(space)),
     template: (tid: string) => get<T.Template>(paths.template(tid)),
-    createTemplate: (b: { space_key?: string | null; name: string; description?: string; icon?: string; category?: string; content?: unknown; markdown?: string; from_page_id?: string }) => post<T.Template>("/templates", b),
+    createTemplate: (b: NewTemplate) => post<T.Template & { widens?: boolean }>("/templates", b),
+    /** Nothing written: whether a template from `from_page_id` would be readable by more people than the page. */
+    templateWidens: (b: NewTemplate & { from_page_id: string }) => post<{ widens?: boolean }>("/templates", { ...b, dry_run: true }),
     updateTemplate: (tid: string, b: Partial<{ name: string; description: string; icon: string; category: string; content: unknown }>) => patch<T.Template>(paths.template(tid), b),
     deleteTemplate: (tid: string) => del<unknown>(paths.template(tid)),
     useTemplate: (tid: string, b: { space_key: string; parent_id?: string | null; after_id?: string; before_id?: string; title?: string }) => post<T.Page>(`${paths.template(tid)}/use`, b),

@@ -1,7 +1,8 @@
-// "Create template" from scratch: name, description, category, an emoji, and the body in Markdown (the server turns it
-// into a doc). Global templates are for super admins; a space's templates for its admins.
+// "Create template" from scratch (the body in Markdown) or from a page ("Save as template…": its content as it is
+// now, checked first for whether that makes it readable by more people). Global: super admins; a space: its admins.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { AlertCircle } from "lucide-react";
 import { Button, Dialog, Field } from "@exowatt/omegastar-ui";
 import { sayError } from "../../data/codeWords";
 import { cache, docs } from "../../data/store";
@@ -10,12 +11,34 @@ import { focusFirstField, submitOnEnter } from "../home/kit";
 
 const STARTER = "## Summary\n\n## Details\n\n## Next steps\n";
 
-export function CreateTemplate({ scopes, initialScope, categories, onClose, onCreated }: {
+/** The page a template is made from: its content goes as it is now. */
+export interface TemplateSource {
+  id: string;
+  title: string;
+}
+
+/** Whether a template from `from` in `scope` would be read more widely than the page (null: unknown, or no page). */
+function useWidens(from: TemplateSource | undefined, scope: string): boolean | null {
+  const [widens, setWidens] = useState<boolean | null>(null);
+  useEffect(() => {
+    setWidens(null);
+    if (!from) return;
+    let on = true;
+    void docs().templateWidens({ space_key: scope || null, name: from.title || "Untitled", from_page_id: from.id }).then((r) => on && setWidens(r.widens ?? null), () => {});
+    return () => void (on = false);
+  }, [from, scope]);
+  return widens;
+}
+
+export function CreateTemplate({ scopes, initialScope, categories, onClose, onCreated, from }: {
   /** "" = global (offered to super admins), else space keys you admin. */
   scopes: { value: string; label: string }[]; initialScope: string; categories: string[]; onClose(): void; onCreated(t: Template): void;
+  from?: TemplateSource;
 }) {
   const [scope, setScope] = useState(scopes.some((s) => s.value === initialScope) ? initialScope : (scopes[0]?.value ?? ""));
-  const [name, setName] = useState("");
+  const widens = useWidens(from, scope);
+  const reach = scope ? `everyone who can see ${scopes.find((s) => s.value === scope)?.label.replace(/ only$/, "") ?? scope}` : "everyone at Exowatt";
+  const [name, setName] = useState(from?.title.trim() ?? "");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [icon, setIcon] = useState("");
@@ -28,7 +51,8 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
     setBusy(true);
     setError(null);
     try {
-      const t = await docs().createTemplate({ space_key: scope || null, name: name.trim(), description: description.trim(), category: category.trim() || "General", ...(icon.trim() ? { icon: icon.trim() } : {}), markdown });
+      const body = from ? { from_page_id: from.id } : { markdown };
+      const t = await docs().createTemplate({ space_key: scope || null, name: name.trim(), description: description.trim(), category: category.trim() || "General", ...(icon.trim() ? { icon: icon.trim() } : {}), ...body });
       cache.invalidate(/^\/templates/);
       onCreated(t);
     } catch (e) {
@@ -43,7 +67,7 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
     </>
   );
   return (
-    <Dialog open title="Create a template" onClose={onClose} footer={footer} className="dv-dialog-wide">
+    <Dialog open title={from ? "Save as template" : "Create a template"} onClose={onClose} footer={footer} className="dv-dialog-wide">
       <form className="dv-form" ref={focusFirstField} onSubmit={(e) => (e.preventDefault(), void go())} onKeyDown={(e) => submitOnEnter(e, () => void go())}>
         <Field label="Name" value={name} onChange={setName} required placeholder="Incident review" maxLength={120} />
         <Field label="Description" value={description} onChange={setDescription} placeholder="What it's for, in a line." maxLength={300} />
@@ -56,7 +80,17 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
           <Field label="Icon" value={icon} onChange={(v) => setIcon(v.slice(0, 8))} placeholder="📝" maxLength={8} />
         </div>
         {scopes.length > 1 && <Field label="For" type="select" required value={scope} onChange={setScope} options={scopes} />}
-        <Field label="Body" type="textarea" rows={10} value={markdown} onChange={setMarkdown} hint="Markdown. {{date}}, {{me}} and {{space}} are filled in when someone uses it." />
+        {from ? (
+          <p className="dv-form-hint">The template starts as this page's content as it is now.</p>
+        ) : (
+          <Field label="Body" type="textarea" rows={10} value={markdown} onChange={setMarkdown} hint="Markdown. {{date}}, {{me}} and {{space}} are filled in when someone uses it." />
+        )}
+        {widens && (
+          <p className="dv-form-warn" role="status">
+            <AlertCircle size={14} aria-hidden />
+            <span>This page's text becomes readable by {reach}, including people the page doesn't show it to.</span>
+          </p>
+        )}
         {error && <p className="dv-form-error" role="alert">{error}</p>}
       </form>
     </Dialog>

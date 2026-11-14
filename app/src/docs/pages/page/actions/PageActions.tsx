@@ -2,7 +2,7 @@
 // and "More" (links, watch, width, verify, move, copy, export, history, info, trash). Edit actions show only with
 // edit access. Failures say so in one quiet line under the row.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Lock, MessageSquare, MoreHorizontal, PanelRight, Star, UserPlus } from "lucide-react";
 import { ConfirmDialog } from "@exowatt/omegastar-ui";
 import type { PageRef } from "../../../../omega";
@@ -14,7 +14,8 @@ import { setStar, setWatch, trashPage, updatePage } from "../../../data/actions"
 import { paths } from "../../../data/client";
 import { cache } from "../../../data/store";
 import { childrenOf, indexTree } from "../../../data/tree";
-import { atLeast, type Page, type PersonRef, type SpaceTree, type Width } from "../../../data/types";
+import { atLeast, type DocSpace, type Page, type PersonRef, type SpaceTree, type Width } from "../../../data/types";
+import { useMe, useSpaces } from "../../../data/hooks";
 import { docsShortLink, docsWebLink } from "../../../shell/links";
 import { docsRef } from "../../../shell/nav";
 import { railId, type RailTab } from "../rail/railState";
@@ -22,6 +23,17 @@ import { exportPage, type ExportFormat } from "./exportPage";
 import { MoveCopyDialog, type MoveCopyMode } from "./MoveCopyDialog";
 import { PopoverMark } from "../../../shell/ui";
 import "./actions.css";
+
+// "Save as template…" is rare: its dialog loads when asked for (off the page's paint path).
+const CreateTemplate = lazy(() => import("../../templates/CreateTemplate").then((m) => ({ default: m.CreateTemplate })));
+
+/** Where this person may put a template (as templateScopes): every space (super admin), and each space they admin. */
+function useTemplateScopes(): { value: string; label: string }[] {
+  const me = useMe();
+  const spaces = useSpaces();
+  const mine = (spaces.data?.items ?? []).filter((s: DocSpace) => s.my_level === "admin").map((s) => ({ value: s.key, label: `${s.name} only` }));
+  return me.data?.super_admin ? [{ value: "", label: "Every space" }, ...mine] : mine;
+}
 
 export interface PageActionsProps {
   page: Page;
@@ -45,6 +57,8 @@ export function PageActions({ page, me, rail, setRail, onShare, open, commentCou
   const [dialog, setDialog] = useState<MoveCopyMode | null>(null);
   const [trashing, setTrashing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [templating, setTemplating] = useState(false);
+  const scopes = useTemplateScopes();
   const more = useRef<HTMLButtonElement | null>(null);
   const lastTab = useRef<RailTab>("outline");
   useEffect(() => void (rail && (lastTab.current = rail)), [rail]);
@@ -54,7 +68,7 @@ export function PageActions({ page, me, rail, setRail, onShare, open, commentCou
   };
   const moveCopy = (m: MoveCopyMode) => (onMoveCopy ? onMoveCopy(m) : setDialog(m));
   const items = menuItems(page, {
-    attempt, setRail, moveCopy, trash: () => setTrashing(true),
+    attempt, setRail, moveCopy, trash: () => setTrashing(true), template: scopes.length ? () => setTemplating(true) : undefined,
     export: (f) => {
       setNote(f === "pdf" ? "Preparing the PDF…" : null);
       void exportPage(page, f).then(
@@ -99,6 +113,14 @@ export function PageActions({ page, me, rail, setRail, onShare, open, commentCou
       {menu && <Menu x={menu.x} y={menu.y} items={items} label="More actions" onClose={() => setMenu(null)} />}
       {dialog && <MoveCopyDialog page={page} mode={dialog} onClose={() => setDialog(null)} onDone={(ref) => (setDialog(null), open(ref))} />}
       <TrashConfirm page={page} openNow={trashing} onClose={() => setTrashing(false)} open={open} />
+      {templating && (
+        <Suspense fallback={null}>
+          <CreateTemplate
+            from={{ id: page.id, title: page.title }} scopes={scopes} initialScope={page.space_key} categories={[]} onClose={() => setTemplating(false)}
+            onCreated={(t) => (setTemplating(false), showLinkToast("Saved as a template", `“${t.name}” is in Templates.`))}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -118,6 +140,8 @@ interface MenuDeps {
   trash(): void;
   export(f: ExportFormat): void;
   verify(): void;
+  /** Set when this person may add templates somewhere (edit on the page is checked here). */
+  template?(): void;
 }
 
 /** "More actions": what this level allows, in the order people look for it. */
@@ -138,6 +162,7 @@ export function menuItems(page: Page, d: MenuDeps): MenuEntry[] {
     ...only(edit, { label: "Move…", icon: "move-right", run: () => d.moveCopy("move") }),
     { label: "Copy…", icon: "copy", run: () => d.moveCopy("copy") },
     { label: "Export", icon: "download", items: [{ label: "Markdown", run: () => d.export("markdown") }, { label: "HTML", run: () => d.export("html") }, { label: "PDF", note: "Print", run: () => d.export("pdf") }] },
+    ...only(edit && !!d.template, { label: "Save as template…", run: () => d.template?.() }),
     "sep",
     { label: "Page history", icon: "rotate-ccw", run: () => d.setRail("history") },
     { label: "Page info", run: () => d.setRail("info") },

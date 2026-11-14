@@ -197,13 +197,19 @@ function installTemplates(s: FakeDocsServer, st: ViewState, admin: (key: string)
   s.on("POST", /^\/templates$/, (_m, b) => {
     const space = typeof b.space_key === "string" ? s.spaceRef(b.space_key) : null;
     if (!mayManage({ space })) throw err(403, space ? "docs_level_required" : "docs_super_admin_required", "Not allowed");
+    const from = typeof b.from_page_id === "string" ? s.stored(b.from_page_id).meta : null;
+    if (from && !["edit", "admin"].includes(from.my_level)) throw err(403, "docs_level_required", "Making a template from a page needs edit access to it");
+    // Conservative, as the server: a page some people can't see, or another space, may be read more widely.
+    const restricted = (id: string | null): boolean => !!id && (s.stored(id).meta.restricted || restricted(s.stored(id).meta.parent_id));
+    const widens = from ? restricted(from.id) || from.space_key !== space?.key : undefined;
+    if (b.dry_run === true) return { widens };
     const t: T.Template = {
       id: fakeId(), space, slug: null, name: String(b.name ?? ""), description: String(b.description ?? ""), icon: typeof b.icon === "string" && b.icon ? b.icon : null,
       category: String(b.category || "General"), created_by: s.me, updated_at: now(),
     };
-    contents.set(t.id, b.content ?? md(String(b.markdown ?? "")));
+    contents.set(t.id, from ? s.stored(from.id).content : (b.content ?? md(String(b.markdown ?? ""))));
     s.templates.push(t);
-    return t;
+    return from ? { ...t, widens } : t;
   });
   s.on("DELETE", new RegExp(`^/templates/${idRe}$`), (m) => {
     const t = find(m[1]);

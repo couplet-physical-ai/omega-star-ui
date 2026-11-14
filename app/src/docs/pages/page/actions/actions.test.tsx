@@ -11,6 +11,7 @@ import { cache, docs, setDocsTransport } from "../../../data/store";
 import type { Page } from "../../../data/types";
 import { docsRef } from "../../../shell/nav";
 import { installPageRoutes } from "../rail/fakePage";
+import { installViewRoutes } from "../../home/fakeViews";
 import type { RailTab } from "../rail/railState";
 import { PageHeader } from "../PageHeader";
 import { consequence, MoveCopyDialog } from "./MoveCopyDialog";
@@ -56,6 +57,44 @@ describe("More actions", () => {
     more();
     for (const name of [/^Copy link/, /^Copy short link/, /^Watch/, /^Copy…/, /^Export/, /^Page history/, /^Page info/]) expect(item(name)).toBeTruthy();
     for (const name of [/^Move…/, /^Move to trash/, /^Page width/, /^Mark as verified/]) expect(screen.queryByRole("menuitem", { name })).toBeNull();
+  });
+
+  it("Save as template…: only with edit here and a place to put it; says first when the page's text would reach more people", async () => {
+    installViewRoutes(s);
+    s.addSpace("ENG", "Engineering", "admin");
+    const p = s.addPage("ENG", "Incident review");
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    more();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Save as template…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Save as template" });
+    expect((within(dialog).getByLabelText(/^Name/) as HTMLInputElement).value).toBe("Incident review");
+    await waitFor(() => expect(s.calls).toContain("POST /templates"));
+    expect(within(dialog).queryByText(/becomes readable by/)).toBeNull();
+    s.pages.get(p.id)!.meta.restricted = true;
+    cleanup();
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    more();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Save as template…/ }));
+    const again = await screen.findByRole("dialog", { name: "Save as template" });
+    expect((await within(again).findByText(/becomes readable by/)).textContent).toBe("This page's text becomes readable by everyone who can see Engineering, including people the page doesn't show it to.");
+    fireEvent.click(within(again).getByRole("button", { name: "Create template" }));
+    await waitFor(() => expect(s.templates.map((t) => t.name)).toEqual(["Incident review"]));
+    expect(await screen.findByText("Saved as a template")).toBeTruthy();
+    document.querySelectorAll(".link-toast").forEach((t) => t.remove());
+  });
+
+  it("Save as template… isn't offered without a place to put one (no space admin)", async () => {
+    installViewRoutes(s);
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    await waitFor(() => expect(s.calls.some((c) => c.startsWith("GET /spaces"))).toBe(true));
+    more();
+    expect(item(/^Move…/)).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /^Save as template…/ })).toBeNull();
   });
 
   it("changes the width at once, saves it, and the page lays out again", async () => {
