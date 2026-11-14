@@ -263,6 +263,17 @@ export class LiveProvider {
     this.awareness.setLocalState(null);
   }
 
+  /** The window is going or hidden: one last send, on the open socket, of what the room hasn't confirmed (the
+   *  device copy stays the safety net). Nothing when all is confirmed, read-only or offline. */
+  flush() {
+    if (!this.unconfirmed || this.state.readOnly || !this.serverSV) return;
+    const missing = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(this.serverSV));
+    this.send((e) => {
+      encoding.writeVarUint(e, MSG_SYNC);
+      sync.writeUpdate(e, missing);
+    });
+  }
+
   /** Back from the back-forward cache: present again. */
   back() {
     if (this.away && !this.stopped) this.awareness.setLocalState(this.away);

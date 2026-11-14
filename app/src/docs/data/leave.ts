@@ -1,5 +1,5 @@
 // Leaving the window. Closing or reloading a browser tab while edits are unconfirmed asks first (the desktop app's
-// tabs close inside the app); pagehide takes this window's presence out of every room at once, pageshow puts it back.
+// tabs close inside the app). Hidden or going: one last flush; pagehide also takes presence out, pageshow puts it back.
 
 import { isDesktop } from "../../omega";
 
@@ -7,6 +7,8 @@ type Check = () => boolean;
 interface Leaver {
   hide(): void;
   show(): void;
+  /** Hidden or going (visibilitychange to hidden, pagehide): send what is still unconfirmed. */
+  flush?(): void;
 }
 
 const checks = new Set<Check>();
@@ -21,7 +23,8 @@ function install() {
     e.preventDefault();
     e.returnValue = "";
   });
-  addEventListener("pagehide", () => leavers.forEach((l) => l.hide()));
+  addEventListener("pagehide", () => leavers.forEach((l) => (l.flush?.(), l.hide())));
+  document.addEventListener("visibilitychange", () => void (document.visibilityState === "hidden" && leavers.forEach((l) => l.flush?.())));
   addEventListener("pageshow", (e) => void ((e as PageTransitionEvent).persisted && leavers.forEach((l) => l.show())));
 }
 

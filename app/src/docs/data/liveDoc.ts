@@ -40,7 +40,7 @@ function watchLeaving() {
   if (leaving) return;
   const off = [
     warnOnLeave(() => [...held.values()].some((h) => h.provider.unconfirmed)),
-    onLeave({ hide: () => held.forEach((h) => h.provider.leave()), show: () => held.forEach((h) => h.provider.back()) }),
+    onLeave({ hide: () => held.forEach((h) => h.provider.leave()), show: () => held.forEach((h) => h.provider.back()), flush: () => held.forEach((h) => h.provider.flush()) }),
   ];
   leaving = () => off.forEach((f) => f());
 }

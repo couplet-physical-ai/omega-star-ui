@@ -595,6 +595,31 @@ describe("live provider", () => {
     releaseAllLiveDocs();
   });
 
+  it("hidden or going with an unconfirmed edit: one last send on the open socket gets it to the room", async () => {
+    const held = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "me", noLocal: true });
+    held.provider.connect();
+    await settle();
+    s.dropWrites = 1;
+    write(held.doc, "typed just before closing");
+    await settle();
+    expect(text(s.docOf(pageId)!)).not.toContain("typed just before closing");
+    const vis = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(text(s.docOf(pageId)!)).toContain("typed just before closing");
+    if (vis) Object.defineProperty(document, "visibilityState", vis);
+    else delete (document as { visibilityState?: string }).visibilityState;
+    s.dropWrites = 1;
+    write(held.doc, "and at pagehide");
+    await settle();
+    dispatchEvent(new Event("pagehide"));
+    await settle();
+    expect(text(s.docOf(pageId)!)).toContain("and at pagehide");
+    held.release();
+    releaseAllLiveDocs();
+  });
+
   it("edits made offline reach the room on reconnect", async () => {
     const p = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, wait: () => 0 as unknown as ReturnType<typeof setTimeout>, clear: () => {} });
     p.connect();
