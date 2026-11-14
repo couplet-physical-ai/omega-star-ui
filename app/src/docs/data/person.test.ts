@@ -24,14 +24,18 @@ vi.mock("y-indexeddb", () => ({
 const status = (signedIn: boolean, online: boolean, personId: string | null = "p-alice") => ({ signedIn, online, account: signedIn ? { personId } : null });
 
 describe("who the person is", () => {
-  it("the platform's answer, else only while offline the account this computer stays signed in with", () => {
-    expect(personOf("p-bob", status(true, true))).toBe("p-bob");
-    expect(personOf("p-bob", status(true, false))).toBe("p-bob");
-    // Online and /platform/me not in yet (or failing): nobody, never a guess.
-    expect(personOf(null, status(true, true))).toBeNull();
-    expect(personOf(undefined, status(true, false))).toBe("p-alice");
-    expect(personOf(null, status(false, false))).toBeNull();
-    expect(personOf(null, status(true, false, null))).toBeNull();
+  it("the platform's answer; only the desktop app, offline, falls back to the account it stays signed in with", () => {
+    for (const desktop of [true, false]) {
+      expect(personOf("p-bob", status(true, true), desktop)).toBe("p-bob");
+      expect(personOf("p-bob", status(true, false), desktop)).toBe("p-bob");
+      // Online and /platform/me not in yet (or failing): nobody, never a guess.
+      expect(personOf(null, status(true, true), desktop)).toBeNull();
+      expect(personOf(null, status(false, false), desktop)).toBeNull();
+      expect(personOf(null, status(true, false, null), desktop)).toBeNull();
+    }
+    expect(personOf(undefined, status(true, false), true)).toBe("p-alice");
+    // The web: a /me that failed (offline, a 5xx or a timeout all read offline there) means nobody.
+    expect(personOf(undefined, status(true, false), false)).toBeNull();
   });
 });
 

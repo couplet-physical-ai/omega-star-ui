@@ -12,10 +12,11 @@ export const docsOwner = (): string | null => owner();
 
 export const setDocsOwner = (f: () => string | null) => void (owner = f);
 
-/** Who the person is: the platform's answer (GET /platform/me), else, only while the app is offline, the account
- *  this computer stays signed in with (desktop keeps it). Never a guess while online: null until the platform says. */
-export function personOf(platform: string | null | undefined, s: { signedIn: boolean; online: boolean; account: { personId: string | null } | null }): string | null {
-  return platform ?? (s.signedIn && !s.online ? (s.account?.personId ?? null) : null);
+/** Who the person is: the platform's answer (GET /platform/me). Only in the desktop app, and only while it is offline,
+ *  the account it stays signed in with (its keychain). The web never falls back: a /me that fails (offline, 5xx, a
+ *  timeout) means nobody is known. */
+export function personOf(platform: string | null | undefined, s: { signedIn: boolean; online: boolean; account: { personId: string | null } | null }, desktop: boolean): string | null {
+  return platform ?? (desktop && s.signedIn && !s.online ? (s.account?.personId ?? null) : null);
 }
 
 /** The shell calls this when the platform's person or sign-in may have changed. A person becoming known only tells

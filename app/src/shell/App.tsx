@@ -68,7 +68,7 @@ function LearnRecordCodes() {
 
 type Dialog = { kind: "settings"; section?: string } | null;
 
-setDocsOwner(() => personOf(currentMe()?.person.id, mirror.status));
+setDocsOwner(() => personOf(currentMe()?.person.id, mirror.status, isDesktop));
 
 /** Docs hears when the person is known, replaced or signed out (its per-person caches, disk copies, live docs). */
 function useDocsOwnerWatch() {
