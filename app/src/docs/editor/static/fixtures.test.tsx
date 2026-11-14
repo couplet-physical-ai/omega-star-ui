@@ -5,12 +5,13 @@ import "../testing/setup";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DocStatic } from "../DocStatic";
 import { canonicalize } from "./canonical";
 import type { DocServices, FileRef } from "../types";
 import { pmSchema } from "../../schema/pm";
+import { loadEmbedView } from "../views/media";
 
 const DIR = resolve(process.cwd(), "src/docs/schema/fixtures");
 /** The server renders attachment URLs as `/files/<attachmentId>` for this comparison (its `attachment_url`). */
@@ -34,6 +35,9 @@ describe.each(CASES)("$name.canonical.html", ({ name, services }) => {
   });
 });
 
+
+// Embeds paint a box-only shell until their lazy chunk is in; these compare the full view.
+beforeAll(() => loadEmbedView(), 30000);
 describe("what the small fixtures pin", () => {
   it("image-sized.json is schema-valid (unknown-node.json is not, on purpose)", () => {
     const json = (name: string) => JSON.parse(readFileSync(resolve(DIR, `${name}.json`), "utf8"));

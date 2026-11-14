@@ -3,18 +3,19 @@
 import "../testing/setup";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import postcss from "postcss";
 import { DocStatic } from "../DocStatic";
 import { canonicalize } from "./canonical";
 import every from "../../schema/fixtures/every-node.json";
+import { loadEmbedView } from "../views/media";
 
 vi.mock("mermaid", () => ({ default: { initialize: () => {}, render: async () => ({ svg: "" }) } }));
 
 const ROOT = resolve(process.cwd(), "src/docs");
 const FILE = resolve(ROOT, "schema/fixtures/every-node.canonical.html");
-const CONTENT_CSS = ["doc", "tables", "inline", "blocks", "media", "print"].map((f) => resolve(ROOT, `editor/styles/${f}.css`));
+const CONTENT_CSS = ["doc", "tables", "inline", "blocks", "media", "embed", "print"].map((f) => resolve(ROOT, `editor/styles/${f}.css`));
 /** Tokens a content rule may use although canonical form drops them, with the reason. */
 const EXEMPT: Record<string, string> = {
   "ProseMirror-separator": "zero-size hack image: removing the element changes no layout",
@@ -55,6 +56,9 @@ function selectorTokens(): Map<string, string> {
   return found;
 }
 
+
+// Embeds paint a box-only shell until their lazy chunk is in; these compare the full view.
+beforeAll(() => loadEmbedView(), 30000);
 describe("canonical static HTML", () => {
   it("every-node.canonical.html is canonicalize(<DocStatic>) of the every-node fixture", () => {
     const html = canonicalize(staticHtml());

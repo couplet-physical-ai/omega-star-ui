@@ -1,6 +1,6 @@
 // DocStatic must paint the same DOM as the live editor, so the takeover causes no layout shift.
 import "../testing/setup";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
@@ -10,6 +10,7 @@ import DocEditorImpl from "../impl/DocEditorImpl";
 import { pmSchema } from "../../schema/pm";
 import every from "../../schema/fixtures/every-node.json";
 import type { DocServices } from "../types";
+import { loadEmbedView } from "../views/media";
 
 vi.mock("mermaid", () => ({
   default: { initialize: () => {}, render: async () => ({ svg: "<svg data-test=\"diagram\"></svg>" }) },
@@ -70,6 +71,9 @@ const flush = async () => {
   for (let i = 0; i < 5; i += 1) await act(async () => new Promise((r) => setTimeout(r, 0)));
 };
 
+
+// Embeds paint a box-only shell until their lazy chunk is in; these compare the full view.
+beforeAll(() => loadEmbedView(), 30000);
 describe("DocStatic ↔ live editor DOM parity", () => {
   it("paints the every-node fixture identically", async () => {
     await import("../views/katex");

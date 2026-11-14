@@ -2,11 +2,12 @@
 // re-render, nothing remounts on an insert above, and view state and the reader's selection survive remote edits.
 import "../testing/setup";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeAll, afterEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import { DocStatic } from "../DocStatic";
 import { VIEWS } from "../views/registry";
 import type { DocServices } from "../types";
+import { loadEmbedView } from "../views/media";
 
 type N = { type: string; attrs?: Record<string, unknown>; content?: N[]; text?: string };
 const id = (prefix: string, i: number) => `${prefix}${String(i).padStart(8, "0")}`;
@@ -35,6 +36,9 @@ function countPanels() {
 
 const blocks = (c: HTMLElement) => [...c.querySelector(".os-doc-body")!.children];
 
+
+// Embeds paint a box-only shell until their lazy chunk is in; these compare the full view.
+beforeAll(() => loadEmbedView(), 30000);
 describe("keyed static rendering", () => {
   it("an edit to one block of 500 re-renders exactly that block", () => {
     const count = countPanels();

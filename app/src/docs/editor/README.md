@@ -37,9 +37,9 @@ offsets from the padding edge, leaving a gap above the toolbar).
 Sizes: `node src/docs/editor/dev/size.mjs [--why]` gates each entry's eager graph "all-in" (everything but React)
 against the contract budgets 25/60/300 KB gz; headroom targets on that same method are 22/50/250. It also prints,
 for information only, the size without lucide's icon runtime and Yjs (shared with docs-app's provider chunk). Every
-feature commit states its all-in cost. Not eager on purpose: DocDiff, the embed parser,
-include bodies, menus and pickers, the paste kit, KaTeX, mermaid, highlight grammars, emoji data, print rules
-(a `media="print"` stylesheet).
+feature commit states its all-in cost. Not eager on purpose: DocDiff, the embed parser, embed internals
+(`views/embed.tsx`, `styles/embed.css`), include bodies, menus and pickers, the paste kit, KaTeX, mermaid, highlight
+grammars, emoji data, print rules (a `media="print"` stylesheet).
 
 Third parties: opening a page contacts none. Embeds are click-to-load posters (the iframe is created on click or
 Enter, sandboxed, `loading="lazy"`); link-card and external image URLs load only through `services.fileUrl({ src })`,

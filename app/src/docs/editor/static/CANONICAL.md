@@ -2,8 +2,8 @@
 
 `<DocStatic>` is the authority for how a document looks without the editor: it is parity-tested against the live
 editor (`parity.test.tsx`). The server (`omegastar-docmodel::to_html`, owned by docs-model) renders the same
-structure so one content stylesheet (`styles/doc.css` and its imports, `print.css`) serves the app, exports,
-`format=html` reads and PDF. The two agree on the **canonical form** defined by `canonical.ts`:
+structure so one content stylesheet (`styles/doc.css` and its imports, `styles/embed.css`, `print.css`) serves the
+app, exports, `format=html` reads and PDF. The two agree on the **canonical form** defined by `canonical.ts`:
 
 - `schema/fixtures/every-node.static.html`: `renderToStaticMarkup(<DocStatic doc={every} width="narrow"/>)`, no
   services (stale check: `golden.test.tsx`).
