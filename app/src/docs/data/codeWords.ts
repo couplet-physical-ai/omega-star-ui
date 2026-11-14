@@ -13,6 +13,8 @@ const CODE_WORDS: Readonly<Record<string, string>> = {
   docs_move_widens: "Moving it there would let more people see it, and only an admin of the page can do that. Nothing was changed.",
   docs_not_author: "Only the person who wrote this can change it.",
   docs_person_required: "This needs a person's sign-in; an agent's key can't do it.",
+  // The editor's own words for its cap (docs-editor f07386b1), for a client older than the cap reaching the server's.
+  table_too_large: "Tables can have up to 20,000 cells, so nothing was changed.",
 };
 
 /** Our words for a known refusal code, else null. */
