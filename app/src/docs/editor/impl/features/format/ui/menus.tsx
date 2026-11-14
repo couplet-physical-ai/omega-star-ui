@@ -9,6 +9,8 @@ import { tipProps } from "./tips";
 
 export interface MenuButtonProps {
   label: string;
+  /** Accessible name when the face shows text (it must contain that text); the tip stays `label`. */
+  name?: string;
   shortcutId?: string;
   open: boolean;
   onOpen(open: boolean): void;
@@ -50,6 +52,7 @@ export function MenuButton(p: MenuButtonProps) {
         onClick={() => p.onOpen(!p.open)}
         onKeyDown={onKey}
         {...tipProps(p.label, p.shortcutId)}
+        {...(p.name ? { "aria-label": p.name } : {})}
       >
         {p.face}
         {p.chevron === false ? null : <ChevronDown className="os-fmt-chev" size={12} strokeWidth={2} aria-hidden="true" />}

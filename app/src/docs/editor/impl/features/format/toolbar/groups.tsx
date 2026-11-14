@@ -53,7 +53,7 @@ export function BlockGroup(p: GroupProps) {
   const items = blockItems(p);
   const current = Math.max(0, BLOCKS.findIndex((b) => b.id === p.f.block));
   return (
-    <MenuButton label="Text style" open={p.menu === "block"} onOpen={opener(p, "block")} className="os-fmt-blockbtn" disabled={p.f.block === "other"} face={<span className="os-fmt-bt-label">{blockLabel(p.f.block)}</span>}>
+    <MenuButton label="Text style" name={`${blockLabel(p.f.block)}, text style`} open={p.menu === "block"} onOpen={opener(p, "block")} className="os-fmt-blockbtn" disabled={p.f.block === "other"} face={<span className="os-fmt-bt-label">{blockLabel(p.f.block)}</span>}>
       <PickMenu items={items} label="Text style" initial={current} />
     </MenuButton>
   );

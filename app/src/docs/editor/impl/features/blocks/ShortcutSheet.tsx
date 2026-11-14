@@ -23,7 +23,8 @@ export const sheetRows = (): Shortcut[] => [...SHORTCUTS, ...EXTRA.filter((x) =>
 
 function Keys({ s }: { s: Shortcut }) {
   return (
-    <span className="os-blk-keys" aria-label={s.keys.map(keyLabel).join(" or ")}>
+    <span className="os-blk-keys">
+      <span className="os-sr">{s.keys.map(keyLabel).join(" or ")}</span>
       {s.keys.map((k, i) => (
         <span key={k} className="os-blk-keyset" aria-hidden="true">
           {i > 0 ? <span className="os-blk-or">or</span> : null}
@@ -124,7 +125,7 @@ export function ShortcutSheet({ editor, open, onClose }: { editor: Editor; open:
           <Search size={16} strokeWidth={1.75} aria-hidden className="os-blk-search-icon" />
           <input ref={input} className="os-field" placeholder="Search shortcuts" aria-label="Search shortcuts" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="os-blk-sheet-body" tabIndex={-1}>
+        <div className="os-blk-sheet-body" tabIndex={0} role="region" aria-label="Shortcuts">
           {rows.length === 0 ? <p className="os-blk-empty">No shortcut matches “{q}”.</p> : null}
           {GROUPS.map((g) => {
             const list = rows.filter((r) => r.group === g);

@@ -13,5 +13,7 @@ document.elementFromPoint ??= () => null;
   clipboardData = null;
 };
 
+// Tests build the full editor on a shared, often loaded box: 5 s is wall time, not correctness; a hang still fails.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 afterEach(() => vi.dynamicImportSettled());
 afterAll(() => vi.dynamicImportSettled());

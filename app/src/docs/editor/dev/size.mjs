@@ -12,6 +12,7 @@ const ENTRIES = {
   editor: { file: here("../impl/DocEditorImpl.tsx"), budget: 300 * 1024, target: 250 * 1024, forbid: /mermaid|katex|highlight\.js|cytoscape|lowlight/ },
   // Third light path, imported by view-level readers beside their provider: its own code only (Yjs is theirs).
   hl: { file: here("../highlights.ts"), budget: 2 * 1024, target: 2 * 1024, forbid: /@tiptap|prosemirror|katex|mermaid|lowlight|highlight\.js|lucide/, own: /^(yjs|lib0|y-protocols)(\/|$)/, noLazy: true },
+  un: { file: here("../unsent.ts"), budget: 2 * 1024, target: 2 * 1024, forbid: /@tiptap|prosemirror|katex|mermaid|lowlight|highlight\.js|lucide/, own: /^(yjs|lib0|y-protocols)(\/|$)/, noLazy: true },
 };
 
 const REACT = /^(react|react-dom)(\/|$)/;

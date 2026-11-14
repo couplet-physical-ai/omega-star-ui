@@ -11,8 +11,12 @@ structure so one content stylesheet (`styles/doc.css` and its imports, `print.cs
   server's HTML for the every-node fixture, canonicalized the same way, must equal this file.
 - `schema/fixtures/every-node.json.sha256`: the sha256 of the fixture both goldens were rendered from
   (`sha256sum -c` format; `golden.test.tsx` fails when it does not match). docs-model checks its copy against it.
-- Regenerate all three after a deliberate DOM or fixture change, in the same commit as any edit to this file:
-  `UPDATE_GOLDEN=1 npx vitest run src/docs/editor/static/golden.test.tsx src/docs/editor/static/canonical.test.tsx`
+- `schema/fixtures/unknown-node.{json,canonical.html,json.sha256}`: nodes and a mark this schema does not know
+  (top level, in a list item, in a table cell, inline; not schema-valid on purpose), no services.
+- `schema/fixtures/image-sized.{json,canonical.html,json.sha256}`: images with and without a stored size, rendered
+  with a file URL service answering `/files/<attachmentId>` (the server: `attachment_url` = `/files/{id}`).
+- Regenerate all of them after a deliberate DOM or fixture change, in the same commit as any edit to this file:
+  `UPDATE_GOLDEN=1 npx vitest run src/docs/editor/static/{golden,canonical,fixtures}.test.tsx`
 
 ## Canonicalization
 
@@ -45,6 +49,10 @@ content and may key on Tiptap internals.
 ## Rules both sides follow
 
 - A link mark whose href fails `schema/url.ts` (cases: `schema/url-cases.json`) renders its text only: no `<a>`.
+- A node whose type the schema does not know (written by a newer client) renders as exactly
+  `<div class="os-unknown">Content this version cannot show</div>` among blocks, or
+  `<span class="os-unknown">Content this version cannot show</span>` inside a textblock: none of its attributes,
+  none of its content. A mark the schema does not know is dropped (its text renders plain).
 - An emoji without a character is `span.os-emoji.is-empty` showing `▫`; with a character (even `▫`) no
   `is-empty`, so the text reads back as the character.
 - The embed poster's label and frame ratio come from the stored `provider` (`embedInfo.ts`); the URL is parsed only

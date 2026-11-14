@@ -7,7 +7,7 @@
 
 /* Unsized columns (the table carries an inline min-width) never go below --doc-col-min each: a wide table scrolls in
    its wrapper instead of squeezing words. Columns a person sized keep their widths. */
-.os-doc-body { --doc-col-min: 12ch; }
+.os-doc-body { --doc-col-min: 16ch; }
 .os-doc-body table[style*="min-width"]:has(> colgroup > col:nth-child(2)) { min-width: calc(2 * var(--doc-col-min)) !important; }
 .os-doc-body table[style*="min-width"]:has(> colgroup > col:nth-child(3)) { min-width: calc(3 * var(--doc-col-min)) !important; }
 .os-doc-body table[style*="min-width"]:has(> colgroup > col:nth-child(4)) { min-width: calc(4 * var(--doc-col-min)) !important; }

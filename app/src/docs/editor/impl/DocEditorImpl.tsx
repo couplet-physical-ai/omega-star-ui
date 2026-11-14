@@ -12,6 +12,9 @@ import type { FormatStorage } from "./features/format/extension";
 import { SuggestOverlay } from "./suggest";
 import { CommentAnchors, commentSelection, listenCommentKey, setThreads } from "./comments";
 import { holdUndo, isLocked, lockExtension } from "./lock";
+import { fragmentProblem } from "./schemaCheck";
+
+export { fragmentProblem };
 import "../styles/editor.css";
 import "../styles/ui.css";
 
@@ -103,6 +106,11 @@ export default function DocEditorImpl(props: ImplProps) {
   const [schemaError, setSchemaError] = useState<Error | null>(null);
   const errorRef = useRef(props.onSchemaMismatch);
   errorRef.current = props.onSchemaMismatch;
+  const lockFor = (e: Error) => {
+    lockedRef.current = true;
+    setSchemaError(e);
+    errorRef.current?.(e, fragmentProblem(ydoc.getXmlFragment(field)) ?? { nodes: [], marks: [], count: 0 });
+  };
   const locked = isLocked(readOnly, schemaError);
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
@@ -141,11 +149,7 @@ export default function DocEditorImpl(props: ImplProps) {
         user,
         placeholder,
         extra: [lockExtension(() => lockedRef.current), CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
-        onInvalidContent: (e) => {
-          lockedRef.current = true;
-          setSchemaError(e);
-          errorRef.current?.(e);
-        },
+        onInvalidContent: (e) => lockFor(e),
       }),
     // The user is applied with updateUser below; rebuilding on it would recreate the editor.
     [ydoc, field, awareness, placeholder],
@@ -158,11 +162,7 @@ export default function DocEditorImpl(props: ImplProps) {
       shouldRerenderOnTransaction: false,
       injectCSS: false,
       enableContentCheck: true,
-      onContentError: ({ error }) => {
-        lockedRef.current = true;
-        setSchemaError(error);
-        errorRef.current?.(error);
-      },
+      onContentError: ({ error }) => lockFor(error),
       editorProps: { attributes: rootAttrs(locked) },
     },
     [extensions],
