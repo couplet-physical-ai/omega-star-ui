@@ -3,6 +3,7 @@
 
 import type { Op, OpArgs, PageRef, Session } from "../../omega";
 import { openNav } from "../../shell/nav";
+import { personKey } from "../../shell/docsHost";
 
 export type DocsKind = "docs.home" | "docs.space" | "docs.page" | "docs.search" | "docs.trash" | "docs.templates";
 
@@ -54,25 +55,41 @@ export const isPlainClick = (e: { button: number; metaKey: boolean; ctrlKey: boo
 
 // ---------- the space Docs is in ----------
 
-const SPACE_KEY = "omega-star.docs.space.v1";
-let lastSpace: string | null | undefined;
+/** Per person (another person on this computer never learns the last one's space); v1 was shared and goes. */
+const SPACE_KEY = "omega-star.docs.space.v2.";
+const SHARED_V1 = "omega-star.docs.space.v1";
+let lastSpace: { key: string; space: string | null } | undefined;
 
-/** The doc space the sidebar shows when the page in front names none: the last one used (survives restarts). */
-export function lastDocsSpace(): string | null {
-  if (lastSpace !== undefined) return lastSpace;
+function local(): Storage | null {
   try {
-    lastSpace = localStorage.getItem(SPACE_KEY);
+    localStorage.removeItem(SHARED_V1);
+    return localStorage;
   } catch {
-    lastSpace = null;
+    return null;
   }
-  return lastSpace;
+}
+
+/** The doc space the sidebar shows when the page in front names none: this person's last one (survives restarts). */
+export function lastDocsSpace(): string | null {
+  const k = personKey(SPACE_KEY);
+  if (!k) return null;
+  if (lastSpace?.key === k) return lastSpace.space;
+  let space: string | null = null;
+  try {
+    space = local()?.getItem(k) ?? null;
+  } catch {
+    space = null;
+  }
+  lastSpace = { key: k, space };
+  return space;
 }
 
 export function rememberDocsSpace(key: string) {
-  if (!key || key === "_" || key === lastSpace) return;
-  lastSpace = key;
+  const k = personKey(SPACE_KEY);
+  if (!key || key === "_" || !k || lastDocsSpace() === key) return;
+  lastSpace = { key: k, space: key };
   try {
-    localStorage.setItem(SPACE_KEY, key);
+    local()?.setItem(k, key);
   } catch {
     /* memory only */
   }

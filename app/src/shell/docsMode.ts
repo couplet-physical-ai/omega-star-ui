@@ -3,6 +3,7 @@
 
 import type { Op, OpArgs, PageRef, Session, Tab } from "../omega";
 import { activeSpace } from "./session";
+import { personKey } from "./docsHost";
 
 export type SidebarMode = "apps" | "docs";
 
@@ -21,12 +22,17 @@ export function frontTab(session: Session): Tab | null {
 
 export const sidebarMode = (session: Session): SidebarMode => (isDocsKind(frontTab(session)?.page.kind) ? "docs" : "apps");
 
-const LAST_KEY = "omega-star.docs.last.v1";
-let last: PageRef | null | undefined;
+/** Per person: another person on this computer never learns which page the last one had in front. */
+const LAST_KEY = "omega-star.docs.last.v2.";
+/** v1 was one value for whoever used the computer: removed on first use. */
+const SHARED_V1 = "omega-star.docs.last.v1";
+let last: { key: string; view: PageRef | null } | undefined;
 
 function store(): Storage | null {
   try {
-    return typeof localStorage === "undefined" ? null : localStorage;
+    if (typeof localStorage === "undefined") return null;
+    localStorage.removeItem(SHARED_V1);
+    return localStorage;
   } catch {
     return null;
   }
@@ -38,28 +44,33 @@ const strings = (o: unknown): Record<string, string> | undefined => {
   return Object.keys(out).length ? out : undefined;
 };
 
-/** The Docs view in front most recently (survives restarts), or null before Docs was ever opened. */
+/** This person's Docs view in front most recently (survives restarts); null before Docs or while nobody is known. */
 export function lastDocsView(): PageRef | null {
-  if (last !== undefined) return last;
+  const key = personKey(LAST_KEY);
+  if (!key) return null;
+  if (last?.key === key) return last.view;
+  let view: PageRef | null = null;
   try {
-    const raw = JSON.parse(store()?.getItem(LAST_KEY) ?? "null") as { kind?: unknown; params?: unknown } | null;
-    last = raw && typeof raw.kind === "string" && isDocsKind(raw.kind) ? { kind: raw.kind, ...(strings(raw.params) ? { params: strings(raw.params) } : {}) } : null;
+    const raw = JSON.parse(store()?.getItem(key) ?? "null") as { kind?: unknown; params?: unknown } | null;
+    view = raw && typeof raw.kind === "string" && isDocsKind(raw.kind) ? { kind: raw.kind, ...(strings(raw.params) ? { params: strings(raw.params) } : {}) } : null;
   } catch {
-    last = null;
+    view = null;
   }
-  return last;
+  last = { key, view };
+  return view;
 }
 
-/** Remember the Docs view in front (called whenever one is). */
+/** Remember the Docs view in front (called whenever one is); nothing while nobody is known. */
 export function rememberDocsView(page: PageRef) {
-  if (!isDocsKind(page.kind)) return;
+  const key = personKey(LAST_KEY);
+  if (!isDocsKind(page.kind) || !key) return;
   const params = strings(page.params);
   const next: PageRef = params ? { kind: page.kind, params } : { kind: page.kind };
   const prev = lastDocsView();
   if (prev && JSON.stringify(prev) === JSON.stringify(next)) return;
-  last = next;
+  last = { key, view: next };
   try {
-    store()?.setItem(LAST_KEY, JSON.stringify(next));
+    store()?.setItem(key, JSON.stringify(next));
   } catch {
     /* storage off: memory only */
   }
@@ -67,9 +78,10 @@ export function rememberDocsView(page: PageRef) {
 
 /** Tests: forget the remembered view. */
 export function resetDocsMode() {
+  const key = last?.key ?? personKey(LAST_KEY);
   last = undefined;
   try {
-    store()?.removeItem(LAST_KEY);
+    if (key) store()?.removeItem(key);
   } catch {
     /* nothing to forget */
   }

@@ -13,6 +13,7 @@ import { lastDocsView, openApps, openDocs, rememberDocsView, resetDocsMode, side
 import { appLink, parseDeepLink, parseWebPath, webLink } from "./deepLink";
 import { addressFor } from "./share/linkFor";
 import { docsStep, noteDocsView, resetDocsHistory, takeDocsStep } from "./docsTrail";
+import { resetDocsOwner, setDocsOwner } from "./docsHost";
 
 vi.mock("../pages/registry", () => ({ prefetchPage: () => {} }));
 vi.mock("../docs/shell/DocsSidebar", () => ({ default: () => <div className="side-scroll" data-testid="docs-side">docs</div> }));
@@ -28,6 +29,7 @@ function setup(session: Session) {
 
 describe("Apps | Docs", () => {
   beforeEach(() => {
+    setDocsOwner(() => "p-alice");
     resetDocsMode();
     mirror.dispose();
     setDataBackend(fakeData());
@@ -58,6 +60,21 @@ describe("Apps | Docs", () => {
     expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-pressed")).toBe("true");
     expect(await screen.findByTestId("docs-side")).toBeTruthy();
     expect(lastDocsView()).toEqual({ kind: "docs.page", params: { ds: "ENG", pg: ID } });
+  });
+
+  it("the last Docs view is the person's own: another person on this computer, or nobody known, gets none", () => {
+    rememberDocsView({ kind: "docs.page", params: { ds: "HR", pg: ID } });
+    expect(lastDocsView()).toEqual({ kind: "docs.page", params: { ds: "HR", pg: ID } });
+    localStorage.setItem("omega-star.docs.last.v1", JSON.stringify({ kind: "docs.page", params: { ds: "OPS", pg: ID } }));
+    setDocsOwner(() => "p-bob");
+    expect(lastDocsView()).toBeNull();
+    expect(localStorage.getItem("omega-star.docs.last.v1")).toBeNull();
+    resetDocsOwner();
+    expect(lastDocsView()).toBeNull();
+    rememberDocsView({ kind: "docs.space", params: { ds: "ENG" } });
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("omega-star.docs.last"))).toEqual(["omega-star.docs.last.v2.p-alice"]);
+    setDocsOwner(() => "p-alice");
+    expect(lastDocsView()).toEqual({ kind: "docs.page", params: { ds: "HR", pg: ID } });
   });
 
   it("Docs goes back to the Docs view you left; Apps to the page you were on", async () => {

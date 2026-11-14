@@ -7,6 +7,7 @@ import { IndexeddbPersistence, clearDocument } from "y-indexeddb";
 import { hasContent, LiveProvider, type LiveState } from "./live";
 import type { SocketFactory } from "./transport";
 import { onLeave, warnOnLeave } from "./leave";
+import { onDocsPersonReplaced } from "../../shell/docsHost";
 
 export const RELEASE_GRACE_MS = 5_000;
 
@@ -155,6 +156,9 @@ export function nudgeLiveDocs() {
 }
 
 /** Close every room and drop every doc (sign-out, tests). */
+// Another person signed in, or the computer signed out: the last person's docs leave this tab's memory.
+onDocsPersonReplaced(() => releaseAllLiveDocs());
+
 export function releaseAllLiveDocs() {
   for (const [id, h] of [...held]) {
     if (h.timer) clearTimeout(h.timer);

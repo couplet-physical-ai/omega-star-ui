@@ -6,12 +6,14 @@ import { docsApi, type DocsApi } from "./client";
 import { DocsEvents } from "./events";
 import { liveTransport, type DocsTransport } from "./transport";
 import { setKvOwner } from "./kv";
-import { docsOwner } from "../../shell/docsHost";
+import { docsOwner, onDocsPersonReplaced } from "../../shell/docsHost";
 
 let transport: DocsTransport | null = null;
 let api: DocsApi | null = null;
 export const cache = new DocsCache();
 export const events = new DocsEvents(cache, () => docsTransport().stream);
+// Another person signed in, or the computer signed out: nothing read for the last one stays in memory.
+onDocsPersonReplaced(() => cache.clear());
 
 export function docsTransport(): DocsTransport {
   return (transport ??= liveTransport());

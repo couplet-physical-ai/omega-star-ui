@@ -15,6 +15,7 @@ import { docsRef } from "../../nav";
 import { saveExpanded } from "./expanded";
 import { NewPageButton } from "./NewPageButton";
 import { PageTree } from "./PageTree";
+import { setDocsOwner } from "../../../../shell/docsHost";
 
 vi.mock("../../editorApi", () => ({ loadEditor: vi.fn(() => Promise.resolve({})), loadStatic: vi.fn(() => Promise.resolve({})), saveData: () => false }));
 vi.mock("../../../../shell/share/copy", async (orig) => ({ ...(await orig<object>()), writeClipboard: vi.fn(async () => true) }));
@@ -25,6 +26,7 @@ const ROW = 32;
 let s: FakeDocsServer;
 
 beforeEach(() => {
+  setDocsOwner(() => "p-tester");
   localStorage.clear();
   s = new FakeDocsServer();
   setDocsTransport(s);
@@ -180,7 +182,7 @@ describe("PageTree", () => {
     key("ArrowRight");
     expect(names()).toEqual(["Alpha", "Alpha one", "Alpha two", "Bravo", "Charlie"]);
     expect(row("Alpha").getAttribute("aria-expanded")).toBe("true");
-    expect(JSON.parse(localStorage.getItem("omega-star.docs.tree-open.v1.ENG") ?? "[]")).toEqual([f.A.id]);
+    expect(JSON.parse(localStorage.getItem("omega-star.docs.tree-open.v2.p-tester.ENG") ?? "[]")).toEqual([f.A.id]);
     key("ArrowRight");
     expect(focused()).toBe("Alpha one");
     expect(row("Alpha one").getAttribute("aria-level")).toBe("2");

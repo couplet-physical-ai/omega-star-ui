@@ -1,14 +1,37 @@
 // Which pages are open in a space's tree, kept per space in localStorage so the tree looks the same after a restart.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { personKey } from "../../../../shell/docsHost";
 
-const KEY = "omega-star.docs.tree-open.v1.";
+/** Per person and space: another person on this computer never learns which pages the last one opened. */
+const KEY = "omega-star.docs.tree-open.v2.";
+/** v1 was per space only, shared by whoever used the computer: removed on first use. */
+const SHARED_V1 = "omega-star.docs.tree-open.v1.";
 /** Ids kept per space (the most recently opened win): a big space never fills the quota. */
 const LIMIT = 4000;
+let swept = false;
+
+/** This person's key for a space (null while nobody is known: nothing read or kept). */
+function keyOf(space: string): string | null {
+  if (!swept) sweepV1();
+  const base = personKey(KEY);
+  return base ? `${base}.${space}` : null;
+}
+
+function sweepV1() {
+  swept = true;
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(SHARED_V1)) localStorage.removeItem(k);
+  } catch {
+    /* storage off */
+  }
+}
 
 export function loadExpanded(space: string): Set<string> {
+  const k = keyOf(space);
+  if (!k) return new Set();
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(KEY + space) ?? "[]");
+    const ids: unknown = JSON.parse(localStorage.getItem(k) ?? "[]");
     return new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []);
   } catch {
     return new Set();
@@ -16,8 +39,10 @@ export function loadExpanded(space: string): Set<string> {
 }
 
 export function saveExpanded(space: string, open: ReadonlySet<string>) {
+  const k = keyOf(space);
+  if (!k) return;
   try {
-    localStorage.setItem(KEY + space, JSON.stringify([...open].slice(-LIMIT)));
+    localStorage.setItem(k, JSON.stringify([...open].slice(-LIMIT)));
   } catch {
     /* memory only */
   }

@@ -9,6 +9,7 @@ import { docsHref, docsRef, lastDocsSpace } from "../nav";
 import { TAKEN_HINT } from "./fakeSpaces";
 import { KEY_RULE, suggestKey } from "./spaceKey";
 import { docsServer, docsSession, mountColumn, opened } from "./testing";
+import { setDocsOwner } from "../../../shell/docsHost";
 
 vi.mock("./tree/PageTree", () => ({
   PageTree: ({ spaceKey, currentPageId }: { spaceKey: string; currentPageId: string | null }) => <div data-testid="tree" data-space={spaceKey} data-current={currentPageId ?? ""} />,
@@ -21,7 +22,7 @@ async function openSwitcher(name: RegExp) {
   return screen.getByRole("dialog", { name: "Switch space" });
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => (localStorage.clear(), setDocsOwner(() => "p-tester")));
 afterEach(() => {
   cleanup();
   setDocsTransport(null);

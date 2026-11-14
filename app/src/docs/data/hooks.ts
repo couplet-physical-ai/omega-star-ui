@@ -5,6 +5,7 @@ import type { ConnectError } from "../../omega/connect";
 import { DEFAULT_MAX_AGE } from "./cache";
 import { paths } from "./client";
 import { cache, docs, events, syncOwner } from "./store";
+import { docsOwnerSeen, onDocsOwnerSeen } from "../../shell/docsHost";
 import { indexTree, type TreeIndex } from "./tree";
 import type * as T from "./types";
 
@@ -37,12 +38,14 @@ export function useDocsQuery<D>(key: string | null, load?: () => Promise<D>, o: 
   }, [key, o.persist]);
   const sub = useCallback((fn: () => void) => (key ? cache.subscribe(key, fn) : () => {}), [key]);
   const entry = useSyncExternalStore(sub, () => (key ? cache.entry<D>(key) : undefined));
+  // The person becoming known (an offline start learns it late) reads their disk copy then.
+  const person = useSyncExternalStore(onDocsOwnerSeen, docsOwnerSeen, docsOwnerSeen);
   useEffect(() => {
     if (!on || !key) return;
     // The disk copy and the network race: on a first visit opening IndexedDB alone took ~1.7 s (QA, WebKit).
     if (o.persist && !cache.entry(key)?.data && syncOwner()) void cache.hydrate<D>(key);
     if (cache.due(key, o.maxAgeMs ?? DEFAULT_MAX_AGE)) void run();
-  }, [on, key, entry?.stale, run]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on, key, entry?.stale, run, person]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     data: entry?.data,
     error: entry?.error,
