@@ -149,6 +149,7 @@
       }
     },
     { "type": "embed", "attrs": { "blockId": "em1aaaaaaa", "provider": "youtube", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "height": null } },
+    { "type": "embed", "attrs": { "blockId": "em2aaaaaaa", "provider": "figma", "url": "https://www.figma.com/file/AbC123xyz/Design-review", "height": null } },
     { "type": "linkCard", "attrs": { "blockId": "lc1aaaaaaa", "url": "https://exowatt.com/" } },
     {
       "type": "panel",

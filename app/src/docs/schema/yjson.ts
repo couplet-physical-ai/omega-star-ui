@@ -1,5 +1,6 @@
-// Y.XmlFragment → ProseMirror JSON with yjs alone (no ProseMirror), for static paint from a local Y.Doc.
-import * as Y from "yjs";
+// Y.XmlFragment → ProseMirror JSON without ProseMirror, for static paint from a local Y.Doc. Types only from yjs:
+// the host's provider chunk owns Yjs, so the editor entry never imports it (one copy, and no instanceof across two).
+import type * as Y from "yjs";
 import { MARK_NAMES, type DocJSON, type MarkJSON, type NodeJSON } from "./types";
 
 const RANK = new Map<string, number>(MARK_NAMES.map((m, i) => [m, i]));
@@ -25,11 +26,14 @@ function textNodes(t: Y.XmlText, out: NodeJSON[]): void {
   }
 }
 
+const isText = (c: unknown): c is Y.XmlText => typeof (c as Y.XmlText).toDelta === "function";
+const isElement = (c: unknown): c is Y.XmlElement => typeof (c as Y.XmlElement).nodeName === "string" && typeof (c as Y.XmlElement).getAttributes === "function";
+
 function children(el: Y.XmlFragment | Y.XmlElement): NodeJSON[] {
   const out: NodeJSON[] = [];
   for (const c of el.toArray()) {
-    if (c instanceof Y.XmlText) textNodes(c, out);
-    else if (c instanceof Y.XmlElement) out.push(element(c));
+    if (isText(c)) textNodes(c, out);
+    else if (isElement(c)) out.push(element(c));
   }
   return out;
 }

@@ -22,7 +22,8 @@ and a `DocServices` object.
 Light paths the host imports directly: `static.ts` (DocStatic only: no Tiptap, ProseMirror view code or Yjs) for
 first paint; `highlights.ts` (`inlineHighlights`: Yjs only, ≤2 KB gz of its own) and `../schema/yjson.ts`
 (`yFragmentToJSON`, `yElementToJSON`) beside the host's provider, for view-level readers that never load
-`index.ts`. DocDiff comes from `index.ts`. Toolbar: pass `toolbarSlot` (an element in the page chrome) or let DocEditor reserve a sticky row
+`index.ts`. DocDiff comes from `index.ts`. Neither `static.ts` nor `index.ts` imports Yjs (`schema/yjson.ts` reads
+the host's Y types structurally; size.mjs forbids it): Yjs arrives once, with the host's provider. Toolbar: pass `toolbarSlot` (an element in the page chrome) or let DocEditor reserve a sticky row
 at the top of `.os-doc-host`; with the reserved row, the scroll container must not have `padding-top` (sticky
 offsets from the padding edge, leaving a gap above the toolbar).
 

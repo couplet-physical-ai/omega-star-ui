@@ -31,5 +31,4 @@ export type {
   UploadResult,
 } from "./types";
 export { yElementToJSON, yFragmentToJSON } from "../schema/yjson";
-// Comment anchors → DocStatic highlights for readers of a live Y.Doc (Yjs only; never in static.ts).
-export { inlineHighlights } from "./highlights";
+// Comment anchors → DocStatic highlights: import `inlineHighlights` from "./highlights" beside the provider (Yjs).
