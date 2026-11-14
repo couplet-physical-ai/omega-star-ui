@@ -113,7 +113,9 @@ function auth(who: "A" | "B"): Auth | null {
   if (k) return { authorization: `Bearer ${k}` };
   const jar = process.env[`OMEGASTAR_TEST_COOKIE_FILE_${who}`];
   const row = jar ? readFileSync(jar, "utf8").split("\n").map((l) => l.split("\t")).find((f) => f[5] === "os_session") : undefined;
-  return row ? { cookie: `os_session=${row[6].trim()}` } : null;
+  // A session-cookie write must name the app's own origin, as the browser's would (else 403 cross_origin_cookie).
+  const origin = URL_ ? { origin: new URL(URL_).origin } : {};
+  return row ? { cookie: `os_session=${row[6].trim()}`, ...origin } : null;
 }
 const KEY_A = auth("A");
 const KEY_B = auth("B") ?? KEY_A;
