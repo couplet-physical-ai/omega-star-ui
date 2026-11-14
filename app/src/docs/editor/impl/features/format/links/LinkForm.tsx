@@ -6,6 +6,7 @@ import { MenuList, step, type MenuEntry } from "../../../../ui/MenuList";
 import type { DocServices, PageHit } from "../../../../types";
 import { focusWhenShown } from "../ui/focus";
 import { isPerViewerLink, normalizeHref } from "./url";
+import { hasUserinfo } from "./userinfo";
 
 export interface FormValue {
   text: string;
@@ -13,6 +14,8 @@ export interface FormValue {
   existing: boolean;
   /** The link's text is its URL: Text starts empty. */
   bare: boolean;
+  /** Opened by pasting a link with credentials over a selection: the form starts in that error, Link empty. */
+  refused?: boolean;
 }
 
 export type FormResult = { kind: "link"; text: string; href: string } | { kind: "page"; text: string; page: PageHit };
@@ -34,7 +37,7 @@ function usePageSearch(services: DocServices, query: string) {
   const [hits, setHits] = useState<PageHit[]>([]);
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2 || looksLikeUrl(q) || typeof services.searchPages !== "function") {
+    if (q.length < 2 || looksLikeUrl(q) || hasUserinfo(q) || typeof services.searchPages !== "function") {
       setHits([]);
       return;
     }
@@ -55,11 +58,20 @@ const hitEntries = (hits: PageHit[]): MenuEntry[] =>
 
 /** A URL typed into Text with Link left empty is the link (its text then the page title). */
 export function splitTyped(text: string, url: string): { text: string; raw: string } {
-  const urlInText = url.trim() === "" && /^(https?:\/\/|www\.)\S+$/i.test(text.trim()) && !!normalizeHref(text);
+  const urlInText = url.trim() === "" && /^(https?:\/\/|www\.)\S+$/i.test(text.trim()) && (!!normalizeHref(text) || hasUserinfo(text));
   return urlInText ? { text: "", raw: text } : { text, raw: url };
 }
 
+export const USERINFO_ERROR = "Links with a username or password in them can't be saved";
 const urlError = (raw: string) => (raw.trim() ? "Enter a web address, like https://example.com, or search for a page" : "Enter a link or search for a page");
+
+/** A refused value with credentials leaves no field holding them; the message never repeats the value. */
+function refusal(raw: string, fields: { setUrl(v: string): void; text: RefObject<HTMLInputElement | null> }, fallback: string): string {
+  if (!hasUserinfo(raw)) return fallback;
+  fields.setUrl("");
+  if (fields.text.current && hasUserinfo(fields.text.current.value)) fields.text.current.value = "";
+  return USERINFO_ERROR;
+}
 
 interface UrlFieldProps {
   id: string;
@@ -134,12 +146,12 @@ function FormActions({ existing, onRemove, onCancel, onApply }: { existing: bool
   );
 }
 
-function useTitleFill(p: LinkFormProps, url: string, textRef: RefObject<HTMLInputElement | null>, setError: (e: string) => void) {
+function useTitleFill(p: LinkFormProps, url: string, textRef: RefObject<HTMLInputElement | null>, refuse: (raw: string, fallback: string) => void) {
   const [note, setNote] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const fill = () => {
     const href = normalizeHref(url);
-    if (!href) return setError("Enter a web address first");
+    if (!href) return refuse(url, "Enter a web address first");
     if (isPerViewerLink(href)) return setNote("Omega Star and Exowatt links show each reader the title they can see.");
     setFetching(true);
     void p.fetchTitle(href).then((title) => {
@@ -157,10 +169,14 @@ export function LinkForm(p: LinkFormProps) {
   const textRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState(p.value.href);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(p.value.refused ? USERINFO_ERROR : null);
   const [active, setActive] = useState(0);
   const hits = usePageSearch(p.services, url);
-  const title = useTitleFill(p, url, textRef, setError);
+  const refuse = (raw: string, fallback: string) => {
+    setError(refusal(raw, { setUrl, text: textRef }, fallback));
+    urlRef.current?.focus();
+  };
+  const title = useTitleFill(p, url, textRef, refuse);
   useEffect(() => {
     const first = p.value.existing && p.value.text.trim() === "" && p.value.href ? textRef : urlRef;
     return focusWhenShown(() => first.current, true);
@@ -172,8 +188,7 @@ export function LinkForm(p: LinkFormProps) {
     const { text, raw } = splitTyped(textRef.current?.value ?? "", url);
     const href = normalizeHref(raw);
     if (href) return p.onApply({ kind: "link", text, href });
-    setError(urlError(raw));
-    urlRef.current?.focus();
+    refuse(raw, urlError(raw));
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;

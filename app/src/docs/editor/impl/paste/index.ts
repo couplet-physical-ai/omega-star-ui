@@ -59,8 +59,10 @@ function insertCode(editor: Editor, text: string, language: string): boolean {
 
 type Kit = NonNullable<ReturnType<typeof kitReady>>;
 
+/** The content check refuses what no parse rule takes: then the text goes in, never nothing. */
 function insertHtml(editor: Editor, kit: Kit, html: string, trim?: (s: string) => string): boolean {
-  return editor.chain().focus().insertContent(kit.cleanPastedHtml(html, trim), { parseOptions: { preserveWhitespace: false } }).setMeta("paste", true).setMeta("uiEvent", "paste").run();
+  const run = (content: string) => editor.chain().focus().insertContent(content, { parseOptions: { preserveWhitespace: false } }).setMeta("paste", true).setMeta("uiEvent", "paste").run();
+  return run(kit.cleanPastedHtml(html, trim)) || run(htmlAsText(html));
 }
 
 /** The kit loads on focus, so it is nearly always ready; otherwise insert where the caret is once it arrives. */

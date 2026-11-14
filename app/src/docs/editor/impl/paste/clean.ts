@@ -404,5 +404,6 @@ export function cleanPastedHtml(html: string, trim: Trim = htmlTrim): string {
   for (const el of Array.from(body.querySelectorAll("*"))) styleFormatting(el);
   for (const el of Array.from(body.querySelectorAll("span, font"))) if (!el.hasAttribute("data-type")) unwrap(el);
   for (const el of Array.from(body.querySelectorAll("*"))) stripAttributes(el, trim);
+  for (const a of Array.from(body.querySelectorAll("a:not([href])"))) unwrap(a);
   return body.innerHTML;
 }

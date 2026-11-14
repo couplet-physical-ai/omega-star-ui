@@ -7,6 +7,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import { AddMarkStep, ReplaceStep, type Transform } from "@tiptap/pm/transform";
 import { linkifySegments } from "./paste/linkify";
 import { fromYjs } from "./features/format/links/runs";
+import { hasUserinfo } from "./features/format/links/userinfo";
 
 const WS = /[\0- \u00a0\u1680\u180e\u2000-\u2029\u205f\u3000]/;
 const WS_END = new RegExp(`${WS.source}$`);
@@ -105,15 +106,26 @@ function autolink(type: MarkType, allowed: (href: string) => boolean): Plugin {
   });
 }
 
-/** Pasting exactly one URL over a selection links the selection. */
+/** Meta of a local, doc-unchanged transaction: a link with credentials was pasted over a selection. */
+export const LINK_REFUSED = "osLinkRefused";
+
+const refusedPaste = (text: string) => /^https?:\/\/\S+$/i.test(text.trim()) && hasUserinfo(text);
+const inCode = (state: EditorState) => !!state.selection.$from.parent.type.spec.code || state.selection.$from.marks().some((m) => m.type.spec.code);
+
+/** Pasting exactly one URL over a selection links the selection; one with credentials keeps the selection and
+ * opens the link form refused (LINK_REFUSED). In code, a paste is always the text. */
 function linkOnPaste(type: MarkType, allowed: (href: string) => boolean): Plugin {
   return new Plugin({
     key: new PluginKey("handlePasteLink"),
     props: {
       handlePaste: (view, _event, slice) => {
-        if (view.state.selection.empty) return false;
+        if (view.state.selection.empty || inCode(view.state)) return false;
         let text = "";
         slice.content.forEach((n) => void (text += n.textContent));
+        if (refusedPaste(text)) {
+          view.dispatch(view.state.tr.setMeta(LINK_REFUSED, true));
+          return true;
+        }
         const link = findLinks(text, allowed).find((l) => l.start === 0 && l.end === text.length);
         if (!text || !link) return false;
         const { from, to } = view.state.selection;
