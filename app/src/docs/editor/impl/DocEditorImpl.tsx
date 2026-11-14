@@ -10,6 +10,7 @@ import type { DocEditorProps, OutlineItem } from "../types";
 import { FEATURES, type FeatureCtx } from "./features";
 import { SuggestOverlay } from "./suggest";
 import { CommentAnchors, commentSelection, listenCommentKey, setThreads } from "./comments";
+import { clearUndo, isLocked, lockExtension } from "./lock";
 import "../styles/editor.css";
 import "../styles/ui.css";
 
@@ -93,8 +94,9 @@ export default function DocEditorImpl(props: ImplProps) {
   const [schemaError, setSchemaError] = useState<Error | null>(null);
   const errorRef = useRef(props.onSchemaMismatch);
   errorRef.current = props.onSchemaMismatch;
-  const lockedRef = useRef(readOnly);
-  lockedRef.current = readOnly || !!schemaError;
+  const locked = isLocked(readOnly, schemaError);
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
   const ui = useRef({ openFind: () => {}, openShortcuts: () => {}, openLink: () => false });
   const commentClick = useRef(props.onCommentClick);
   commentClick.current = props.onCommentClick;
@@ -129,8 +131,10 @@ export default function DocEditorImpl(props: ImplProps) {
         awareness,
         user,
         placeholder,
-        extra: [CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
+        extra: [lockExtension(() => lockedRef.current), CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
         onInvalidContent: (e) => {
+          lockedRef.current = true;
+          clearUndo(editorRef.current?.state);
           setSchemaError(e);
           errorRef.current?.(e);
         },
@@ -141,25 +145,27 @@ export default function DocEditorImpl(props: ImplProps) {
   const editor = useEditor(
     {
       extensions,
-      editable: !readOnly,
+      editable: !locked,
       immediatelyRender: true,
       shouldRerenderOnTransaction: false,
       injectCSS: false,
       enableContentCheck: true,
       onContentError: ({ error }) => {
+        lockedRef.current = true;
+        clearUndo(editorRef.current?.state);
         setSchemaError(error);
         errorRef.current?.(error);
       },
-      editorProps: { attributes: rootAttrs(readOnly) },
+      editorProps: { attributes: rootAttrs(locked) },
     },
     [extensions],
   );
 
   editorRef.current = editor;
   useEffect(() => (editor ? listenCommentKey(editor.view, () => sendComment(editor, commentSel.current)) : undefined), [editor]);
-  const locked = readOnly || !!schemaError;
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
+    if (locked) clearUndo(editor.state);
     if (editor.isEditable === locked) editor.setEditable(!locked);
     editor.setOptions({ editorProps: { ...editor.options.editorProps, attributes: rootAttrs(locked) } });
   }, [editor, locked]);
