@@ -4,8 +4,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PageProps } from "../../../pages/types";
 import { useTabApi } from "../../../omega/bridge";
-import { useDocsQuery, useMe, usePage } from "../../data/hooks";
-import { docs } from "../../data/store";
+import { useDocsQuery, useMe, usePage, useTree } from "../../data/hooks";
+import { cache, docs } from "../../data/store";
+import { dropLiveDoc } from "../../data/liveDoc";
+import { GONE_ASKED_404, TERMINAL } from "../../data/live";
+import { unsentChanges, type Unsent } from "../../data/unsent";
+import { Lock } from "lucide-react";
 import { paths } from "../../data/client";
 import type { LiveDoc } from "../../data/liveDoc";
 import type { LiveState } from "../../data/live";
@@ -17,7 +21,7 @@ import { DocsProblem, Skeleton, problemKind } from "../../shell/ui";
 import type { CommentSelection, DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
 import { DocBody } from "./DocBody";
 import { PageHeader } from "./PageHeader";
-import { RoomLine } from "./RoomLine";
+import { CopyUnsaved, RoomLine, unsavedLine } from "./RoomLine";
 import { ContentLine, mismatchOf, type Mismatch } from "./ContentLine";
 import { linkOpener, makeServices } from "./services";
 import { userColor } from "./presence";
@@ -49,25 +53,46 @@ function NoPage(props: PageProps) {
   );
 }
 
+/** The room shut for good (4403/4404): what is kept of the page is only what the person typed that never landed. */
+interface Gone {
+  pageId: string;
+  code: number;
+  asked: boolean;
+  unsent: Unsent | null;
+  space: string;
+  spaceName: string;
+}
+
 function PageView(props: PageProps & { pageId: string }) {
   const { pageId, tab, setParams } = props;
-  const q = usePage(pageId);
-  const page = q.data;
+  const [goneAny, setGone] = useState<Gone | null>(null);
+  const gone = goneAny?.pageId === pageId ? goneAny : null;
+  // Once gone, nothing watches the page: its forgotten copy isn't fetched back into the cache.
+  const q = usePage(gone ? null : pageId);
+  const goneTree = useTree(gone ? gone.space : null);
+  const listed = gone ? goneTree.index?.byId.get(pageId) ?? null : null;
+  useForgetGone(pageId, gone);
+  const page = gone ? undefined : q.data;
   const me = useMe().data;
   const ds = tab.page.params?.ds ?? "_";
   // The short link and moves: the address follows the page's real space (replaceState, no history entry).
   useEffect(() => {
     if (page && page.space_key !== ds) setParams({ ds: page.space_key });
   }, [page?.space_key, ds]); // eslint-disable-line react-hooks/exhaustive-deps
-  const trail = page
+  const goneTrail = listed && gone ? [{ label: gone.spaceName, to: docsRef.space(gone.space) }, { label: listed.title || "Untitled", icon: listed.icon }] : null;
+  const trail = gone
+    ? goneTrail
+    : page
     ? [
         { label: page.space.name, icon: page.space.icon, to: docsRef.space(page.space_key) },
         ...page.ancestors.map((a) => ({ label: a.title || "Untitled", icon: a.icon, to: docsRef.page(a.space_key, a.id) })),
         { label: page.title || "Untitled", icon: page.icon },
       ]
     : null;
-  useDocsView(props, { title: page ? page.title || "Untitled" : q.error ? NOT_AVAILABLE : "", trail, space: page?.space_key ?? (ds !== "_" ? ds : null) });
+  const title = gone ? (listed ? listed.title || "Untitled" : NOT_AVAILABLE) : page ? page.title || "Untitled" : q.error ? NOT_AVAILABLE : "";
+  useDocsView(props, { title, trail, space: gone ? (listed ? gone.space : null) : page?.space_key ?? (ds !== "_" ? ds : null) });
 
+  if (gone) return <GonePage gone={gone} title={listed ? listed.title || "Untitled" : null} />;
   if (!page && q.error) return <PageProblem error={q.error} pageId={pageId} retry={() => void q.refresh()} />;
   if (!page) {
     return (
@@ -80,7 +105,42 @@ function PageView(props: PageProps & { pageId: string }) {
   }
   if (page.deleted_at) return <PageProblem kind="gone" pageId={pageId} />;
   const outdated = typeof me?.schema_version === "number" && me.schema_version > SCHEMA_VERSION;
-  return <LoadedPage {...props} page={page} me={me?.person ?? null} outdated={outdated} />;
+  return <LoadedPage {...props} page={page} me={me?.person ?? null} outdated={outdated} onGone={setGone} />;
+}
+
+/** After the page view let go of it: the doc leaves memory, the page's cached copies leave memory and disk, and the
+ *  tree, crumbs and lists ask the server again (a page the person can no longer see drops out of them). */
+function useForgetGone(pageId: string, gone: Gone | null) {
+  useEffect(() => {
+    if (!gone) return;
+    dropLiveDoc(pageId);
+    cache.forget(paths.page(pageId), paths.ancestors(pageId), (k) => k.startsWith(`${paths.page(pageId)}?`), paths.tree(gone.space));
+    cache.invalidate(paths.recent(), paths.starred(), paths.spaces());
+  }, [gone, pageId]);
+}
+
+/** The whole body once access went: the reason with a lock, and the person's own unsaved text behind Copy. The
+ *  title shows only while the tree still lists the page for them. */
+function GonePage({ gone, title }: { gone: Gone; title: string | null }) {
+  const reason = gone.code === 4404 && gone.asked ? GONE_ASKED_404 : TERMINAL.get(gone.code) ?? "";
+  return (
+    <div className="page dx-view dx-page">
+      <div className="dx-page-main">
+        <header className="dx-head">{title && <h1 className="dx-title">{title}</h1>}</header>
+        <p className="dx-notice dx-gone" role="status">
+          <Lock size={14} aria-hidden />
+          <span>{gone.unsent ? unsavedLine(gone.unsent.count, gone.code, reason) : reason}</span>
+          {gone.unsent?.text && <CopyUnsaved text={gone.unsent.text} />}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function unsentOf(live: LiveDoc): Unsent | null {
+  const sv = live.provider.serverStateVector();
+  const u = sv ? unsentChanges(live.doc, sv) : null;
+  return u?.count ? u : null;
 }
 
 function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "gone"; pageId: string; retry?(): void }) {
@@ -93,8 +153,8 @@ function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "
   );
 }
 
-function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: string; email: string; avatar_url?: string | null } | null; outdated: boolean }) {
-  const { page, me, visible, open, tab } = props;
+function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: string; email: string; avatar_url?: string | null } | null; outdated: boolean; onGone(g: Gone): void }) {
+  const { page, me, visible, open, tab, onGone } = props;
   const [mismatch, setMismatch] = useState<Mismatch | null>(null);
   const [editorFailed, setEditorFailed] = useState(false);
   const notice = props.outdated ? UPDATING : null;
@@ -149,6 +209,13 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     if (!anchor || !ANCHOR.test(anchor) || scrolled.current === anchor || !api.current) return;
     if (api.current.scrollToBlock(anchor.slice(2), { heading: anchor[0] === "h", flash: true })) scrolled.current = anchor;
   }, [anchor, outline, live.state?.synced]);
+
+  // 4403/4404: the page leaves the screen; only the person's unsaved text is kept (taken before the doc goes).
+  const goneCode = live.state?.gone;
+  useEffect(() => {
+    if ((goneCode !== 4403 && goneCode !== 4404) || !live.doc) return;
+    onGone({ pageId: page.id, code: goneCode, asked: !!live.state?.goneAsked, unsent: unsentOf(live.doc), space: page.space_key, spaceName: page.space.name });
+  }, [goneCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useTabApi(tab.id, "docs.read", () => ({
     page_id: page.id, space_key: page.space_key, title: page.title, link: docsWebLink(page.space_key, page.id), level: page.my_level,

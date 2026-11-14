@@ -71,7 +71,7 @@ export function RoomLine({ live, state, level }: { live: LiveDoc | null; state: 
   );
 }
 
-function CopyUnsaved({ text }: { text: string }) {
+export function CopyUnsaved({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   const copy = () => void writeClipboard(text).then((ok) => setDone(!!ok));
   return (

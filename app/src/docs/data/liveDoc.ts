@@ -28,6 +28,7 @@ interface Held {
   users: number;
   timer: ReturnType<typeof setTimeout> | null;
   fns: Set<(s: LiveState) => void>;
+  stopped?: boolean;
 }
 
 const held = new Map<string, Held>();
@@ -88,7 +89,9 @@ function start(pageId: string, o: AcquireOptions): Held {
 }
 
 function stop(pageId: string, h: Held) {
-  held.delete(pageId);
+  if (h.stopped) return;
+  h.stopped = true;
+  if (held.get(pageId) === h) held.delete(pageId);
   h.provider.destroy();
   void h.local?.destroy().catch(() => {});
   h.doc.destroy();
@@ -119,6 +122,14 @@ export function acquireLiveDoc(pageId: string, o: AcquireOptions): LiveDoc {
       me.timer = setTimeout(() => me.users === 0 && stop(pageId, me), RELEASE_GRACE_MS);
     },
   };
+}
+
+/** Let a page's doc go now, whoever still holds it (access removed: nothing of it stays in memory). */
+export function dropLiveDoc(pageId: string) {
+  const h = held.get(pageId);
+  if (!h) return;
+  if (h.timer) clearTimeout(h.timer);
+  stop(pageId, h);
 }
 
 /** Every open room tries again now (the network came back). */

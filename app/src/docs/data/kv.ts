@@ -64,6 +64,17 @@ export async function kvSet(key: string, v: unknown): Promise<void> {
   }
 }
 
+/** Forget one key (content someone may no longer see). */
+export async function kvDel(key: string): Promise<void> {
+  const d = await db();
+  if (!d || !owner) return;
+  try {
+    d.transaction(STORE, "readwrite").objectStore(STORE).delete(k(key));
+  } catch {
+    /* gone with the next trim or clear */
+  }
+}
+
 /** Drop the oldest entries past KV_LIMIT. */
 function trim(d: IDBDatabase) {
   try {

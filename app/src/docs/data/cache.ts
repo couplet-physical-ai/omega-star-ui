@@ -3,7 +3,7 @@
 // restart in IndexedDB, so a page opened before paints from disk before the network answers.
 
 import { asConnectError, type ConnectError } from "../../omega/connect";
-import { kvGet, kvSet } from "./kv";
+import { kvDel, kvGet, kvSet } from "./kv";
 
 export interface Entry<T = unknown> {
   data?: T;
@@ -118,6 +118,18 @@ export class DocsCache {
       if (!ms.some((m) => matches(m, key))) continue;
       const e = this.entries.get(key)!;
       this.entries.set(key, { ...e, stale: true });
+      const load = this.loaders.get(key);
+      if (load && this.subs.get(key)?.size) void this.fetch(key, load).catch(() => {});
+      else this.notify(key);
+    }
+  }
+
+  /** Remove matching keys from memory and disk (content the person can no longer see); watchers refetch. */
+  forget(...ms: KeyMatch[]) {
+    for (const key of [...this.entries.keys(), ...this.persisted]) {
+      if (!ms.some((m) => matches(m, key))) continue;
+      this.entries.delete(key);
+      if (this.persisted.has(key)) void kvDel(key);
       const load = this.loaders.get(key);
       if (load && this.subs.get(key)?.size) void this.fetch(key, load).catch(() => {});
       else this.notify(key);

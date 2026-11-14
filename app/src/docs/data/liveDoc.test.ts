@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocsServer } from "./fake";
-import { acquireLiveDoc, releaseAllLiveDocs } from "./liveDoc";
+import { acquireLiveDoc, dropLiveDoc, liveDocCount, releaseAllLiveDocs } from "./liveDoc";
 
 const idb = vi.hoisted(() => ({ opened: [] as string[], cleared: [] as string[], deleted: [] as string[] }));
 vi.mock("y-indexeddb", () => ({
@@ -60,5 +60,18 @@ describe("the page's disk copy", () => {
     await flush();
     l.provider.setReadOnly(true);
     expect(idb.cleared).toEqual([`omega-docs:me:${pageId}`]);
+  });
+
+  it("dropLiveDoc lets the doc go now, whoever holds it; a later release doesn't touch a newer one", async () => {
+    const a = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "me" });
+    await flush();
+    dropLiveDoc(pageId);
+    expect(a.doc.isDestroyed).toBe(true);
+    expect(liveDocCount()).toBe(0);
+    const b = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "me" });
+    a.release();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(b.doc.isDestroyed).toBe(false);
+    expect(liveDocCount()).toBe(1);
   });
 });

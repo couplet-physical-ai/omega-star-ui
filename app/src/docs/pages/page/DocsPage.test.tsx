@@ -6,8 +6,7 @@ import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unsavedLine } from "./RoomLine";
 import * as Y from "yjs";
-import { LiveProvider } from "../../data/live";
-import { setAppearance } from "../../../shell/appearance";
+import { cache } from "../../data/store";
 import { SCHEMA_VERSION } from "../../schema/spec";
 import type { DocEditorApi, DocEditorProps } from "../../shell/editorApi";
 import type { Level } from "../../data/types";
@@ -210,12 +209,7 @@ describe("docs.page", () => {
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ pg: pageId }) }));
   });
 
-  it("the room says no (4403): read-only at once and the reason in words; a level drop counts edits it never took", async () => {
-    await atLevel("edit");
-    await waitFor(() => expect(seen.props!.synced).toBe(true));
-    act(() => s.kick(pageId, 4403));
-    expect(await screen.findByText("You no longer have access to this page.")).toBeTruthy();
-    expect(seen.props!.readOnly).toBe(true);
+  it("the unsaved-changes line says why in one sentence", async () => {
     expect(unsavedLine(3, null, "Your access is now view.")).toBe("3 changes not saved, your access is now view.");
     expect(unsavedLine(1, 4403, "You no longer have access to this page.")).toBe("1 change not saved: you no longer have access to this page.");
     expect(unsavedLine(2, null, "Omega Star couldn't save them. Copy them, then reload the page.")).toBe("2 changes not saved: Omega Star couldn't save them. Copy them, then reload the page.");
@@ -236,31 +230,34 @@ describe("docs.page", () => {
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   });
 
-  it("after the room says no (4403) the editor stays read-only through theme, rail, presence and page re-renders, the reason in view", async () => {
+  it("4403 takes the page away: body and editor go, the reason with a lock is the whole body, unsaved text stays behind Copy", async () => {
     await atLevel("edit");
     await waitFor(() => expect(seen.props!.readOnly).toBe(false));
+    const ydoc = seen.props!.ydoc;
+    s.dropWrites = 1;
+    act(() => {
+      const p = new Y.XmlElement("paragraph");
+      p.insert(0, [new Y.XmlText("my last words")]);
+      ydoc.getXmlFragment("default").push([p]);
+    });
     act(() => s.kick(pageId, 4403));
-    expect(seen.props!.readOnly).toBe(true);
-    const from = seen.renders.length;
-    const reason = "You no longer have access to this page.";
-    act(() => setAppearance({ theme: "dark" }));
-    act(() => void dispatchEvent(new Event("omega:theme")));
-    const railOpen = () => !!screen.queryByRole("complementary");
-    const was = railOpen();
-    fireEvent.click(screen.getAllByRole("button", { name: /^Comments/ })[0]);
-    await waitFor(() => expect(railOpen()).toBe(!was));
-    fireEvent.click(screen.getAllByRole("button", { name: /^Comments/ })[0]);
-    await waitFor(() => expect(railOpen()).toBe(was));
-    const peer = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
-    peer.awareness.setLocalStateField("user", { id: s.me.id, name: "Ada (laptop)", email: s.me.email, color: "#888" });
-    peer.connect();
-    await act(() => new Promise((r) => setTimeout(r, 10)));
-    act(() => setAppearance({ theme: "light" }));
-    expect(seen.renders.length).toBeGreaterThan(from);
-    expect(seen.renders.slice(from).every(Boolean)).toBe(true);
-    expect(screen.getByText(reason)).toBeTruthy();
-    expect(document.querySelector(".dx-toolbar-slot.is-edit")).toBeNull();
-    peer.destroy();
+    expect(await screen.findByText(/^\d+ changes? not saved: you no longer have access to this page\.$/)).toBeTruthy();
+    expect(document.querySelector(".os-doc-body")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Share/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Pump spec" })).toBeTruthy();
+    await waitFor(() => expect(ydoc.isDestroyed).toBe(true));
+    expect(cache.peek(`/pages/${pageId}`)).toBeUndefined();
+  });
+
+  it("4404 for a page the tree no longer lists: no title either, only the reason", async () => {
+    await atLevel("edit");
+    await waitFor(() => expect(seen.props!.readOnly).toBe(false));
+    s.pages.delete(pageId);
+    act(() => s.kick(pageId, 4404));
+    expect(await screen.findByText("This page was moved to the trash or deleted.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Pump spec" })).toBeNull());
+    expect(document.querySelector(".os-doc-body")).toBeNull();
   });
 
   it("4409 edit → comment: read-only in the same tick as the close, before the level is read again; then the meta says why", async () => {

@@ -82,3 +82,4 @@
 /* Editing failed to load: one line in the toolbar's room (same height, so nothing moves). */
 .dx-editor-failed { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-sm); }
 .dx-editor-failed svg { color: var(--ink-3); flex: none; }
+.dx-gone { margin-top: 0; }
