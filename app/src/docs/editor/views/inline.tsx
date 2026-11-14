@@ -1,6 +1,6 @@
 // Inline atoms: mention, page link, entity link, date, status, emoji, inline math.
 // Same DOM in DocStatic and the editor; editing UI lives in impl/features/inline (popovers, never in here).
-import { lazy, Suspense, useEffect, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useRef, type ComponentType, type SyntheticEvent } from "react";
 import { Box, Building2, ClipboardList, FileText, Link2, Lock, Package, User } from "./icons";
 import type { IconProps } from "./icon";
 import { cls, useKit, usePageEvents, type ViewProps } from "./kit";
@@ -129,20 +129,23 @@ let tipLoading: Promise<unknown> | undefined;
 /** The tooltip code is a lazy chunk, loaded once a date paints (again after a failed load). */
 const loadTip = () => (tipLoading ??= import("./dateTip").then((m) => (tip = m.default(parseIsoDate)), () => (tipLoading = undefined)));
 
-/** The relative tooltip depends on today, so it is set on hover: the markup itself stays deterministic. */
-const tipOnHover = (e: React.MouseEvent<HTMLElement>) => {
-  const el = e.currentTarget;
+/** The relative tooltip depends on today, so it is set when someone reaches the date (hover, focus, keyboard
+ * selection in the editor): the markup itself stays deterministic. The visible text is the full date. */
+function setTip(el: HTMLElement | null) {
   void loadTip().then(() => {
-    if (tip) el.title = tip(el.getAttribute("datetime"));
+    if (tip && el) el.title = tip(el.getAttribute("datetime"));
   });
-};
+}
+const tipOn = (e: SyntheticEvent<HTMLElement>) => setTip(e.currentTarget);
 
 export function DateView({ attrs, selected }: P<"date">) {
   const { Wrapper } = useKit();
+  const ref = useRef<HTMLTimeElement>(null);
   useEffect(() => void loadTip(), []);
+  useEffect(() => void (selected && setTip(ref.current)), [selected, attrs.date]);
   return (
     <Wrapper as="span" className={cls("os-date", selected && "is-selected")}>
-      <time dateTime={attrs.date ?? undefined} onMouseEnter={tipOnHover}>
+      <time ref={ref} dateTime={attrs.date ?? undefined} onMouseEnter={tipOn} onFocus={tipOn}>
         {formatDate(attrs.date)}
       </time>
     </Wrapper>
