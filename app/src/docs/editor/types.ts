@@ -47,6 +47,8 @@ export interface PersonHit {
   email: string;
   name: string;
   avatar?: string;
+  /** false: not active in Omega Star (a mention of them notifies nobody). */
+  active?: boolean;
 }
 
 /** null: the page doesn't exist for this viewer (deleted, or the server answers 404); a rejection is a load failure. */

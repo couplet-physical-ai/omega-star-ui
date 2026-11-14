@@ -7,6 +7,7 @@ import { suggestExtension, type SuggestItem } from "../../suggest";
 import type { FeatureCtx } from "../types";
 import type { PageHit, PersonHit } from "../../../types";
 import { prime } from "../../../views/cache";
+import { mentionAttrs } from "./commands";
 import { Avatar } from "./Avatar";
 import { searchSource, mapMaybe, type SearchSource } from "./source";
 import { hasStrings, pushRecent, readRecent } from "./recent";
@@ -56,7 +57,7 @@ function emptyText(source: SearchSource<unknown>, q: string, what: string, hint:
 const isPerson = (x: unknown): x is PersonHit => hasStrings(x, "id", "email", "name");
 const recentPeople = () => readRecent("people", isPerson);
 
-function personItem(p: PersonHit, group?: string): SuggestItem {
+export function personItem(p: PersonHit, group?: string): SuggestItem {
   const name = p.name || p.email;
   return {
     key: `p:${p.email}`,
@@ -66,9 +67,10 @@ function personItem(p: PersonHit, group?: string): SuggestItem {
     icon: <Avatar name={name} src={p.avatar} />,
     group,
     run: (editor, range) => {
-      pushRecent("people", p, (x) => x.email, isPerson);
-      prime(`person:${p.email.toLowerCase()}`, async () => p);
-      insertAt(editor, range, "mention", { id: p.id || null, email: p.email, label: name }, true);
+      pushRecent("people", p, (x) => x.id || x.email, isPerson);
+      const a = mentionAttrs(p.id, p.email, name);
+      prime(`person:${a.id ?? p.email.toLowerCase()}`, async () => p);
+      insertAt(editor, range, "mention", a, true);
     },
   };
 }
