@@ -6,6 +6,8 @@ export interface Shortcut {
   group: "Text" | "Blocks" | "Lists" | "Tables" | "Insert" | "Links" | "Navigation" | "Editing";
   /** Confluence users know it under this binding too (shown as a note when it differs). */
   confluence?: string;
+  /** Shown in the sheet: how to get it without a key, or why the familiar key is not bound. */
+  note?: string;
 }
 
 export const SHORTCUTS: Shortcut[] = [
@@ -23,14 +25,15 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "h4", label: "Heading 4", keys: ["Mod-Alt-4"], group: "Blocks" },
   { id: "h5", label: "Heading 5", keys: ["Mod-Alt-5"], group: "Blocks" },
   { id: "h6", label: "Heading 6", keys: ["Mod-Alt-6"], group: "Blocks" },
-  { id: "quote", label: "Quote", keys: ["Mod-Shift-b"], group: "Blocks", confluence: "Ctrl-9" },
+  { id: "quote", label: "Quote", keys: [], group: "Blocks", note: "Type > and a space at the start of a line" },
   { id: "codeBlock", label: "Code block", keys: ["Mod-Alt-c"], group: "Blocks" },
   { id: "blockOptions", label: "Options for the block at the caret (table toolbar, code, panel, columns)", keys: ["Mod-Alt-o"], group: "Blocks" },
   { id: "decisionToggle", label: "Toggle done (task) or decided (decision)", keys: ["Mod-Enter"], group: "Blocks" },
   { id: "alignLeft", label: "Align left", keys: ["Mod-Shift-l"], group: "Blocks" },
-  { id: "alignCenter", label: "Align center", keys: ["Mod-Shift-j"], group: "Blocks" },
+  { id: "alignCenter", label: "Align center", keys: [], group: "Blocks", note: "No key: Google Docs' key for it is Omega Star's Ask about this page" },
   { id: "alignRight", label: "Align right", keys: ["Mod-Shift-r"], group: "Blocks" },
-  { id: "bullets", label: "Bulleted list", keys: ["Mod-Shift-8"], group: "Lists", confluence: "Mod-Shift-b" },
+  { id: "alignJustify", label: "Justify", keys: ["Mod-Shift-j"], group: "Blocks" },
+  { id: "bullets", label: "Bulleted list", keys: ["Mod-Shift-8", "Mod-Shift-b"], group: "Lists", confluence: "Mod-Shift-b" },
   { id: "numbers", label: "Numbered list", keys: ["Mod-Shift-7"], group: "Lists", confluence: "Mod-Shift-n" },
   { id: "tasks", label: "Task list", keys: ["Mod-Shift-9"], group: "Lists" },
   { id: "indent", label: "Indent list item", keys: ["Tab"], group: "Lists" },
@@ -38,7 +41,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "tableNext", label: "Next / previous cell (Tab in the last cell adds a row)", keys: ["Tab", "Shift-Tab"], group: "Tables" },
   { id: "tableRowBelow", label: "Add a row below", keys: ["Mod-Enter"], group: "Tables" },
   { id: "tableToolbar", label: "Focus the table toolbar", keys: ["Mod-Alt-o"], group: "Tables" },
-  { id: "link", label: "Insert or edit link (with a selection)", keys: ["Mod-k"], group: "Links" },
+  { id: "link", label: "Insert or edit link", keys: ["Mod-k"], group: "Links" },
   { id: "slash", label: "Insert anything", keys: ["/"], group: "Insert" },
   { id: "mention", label: "Mention a person", keys: ["@"], group: "Insert" },
   { id: "pageLink", label: "Link a page", keys: ["[["], group: "Insert" },

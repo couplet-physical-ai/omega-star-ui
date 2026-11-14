@@ -130,7 +130,7 @@ function BlocksOverlay({ editor, ctx }: OverlayProps) {
       <Suspense fallback={null}>
         {handle.on ? <BlockHandle ref={handle.ref} editor={editor} ctx={ctx} host={host} /> : null}
         {used.find ? <FindBar editor={editor} host={host} open={find.open} seed={find.seed} initial={find.initial} onClose={closeFind} /> : null}
-        {used.sheet ? <ShortcutSheet editor={editor} open={sheet} onClose={() => setSheet(false)} /> : null}
+        {used.sheet ? <ShortcutSheet editor={editor} open={sheet} onClose={() => setSheet(false)} canComment={!!ctx.canComment?.()} /> : null}
       </Suspense>
     </>
   );

@@ -1,9 +1,10 @@
-// Find and replace: matches as inline decorations (all hits + the current one), mapped through edits at once and
-// recounted after typing pauses. Replace all is one transaction and one undo step.
+// Find and replace: inline decorations, mapped through edits and recounted after typing pauses; replace all is one
+// undo step. Moving to a match opens the expands around it; replace all opens every expand it edits.
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
+import { openExpandsAt } from "./reveal";
 import { nearest, search, type FindOptions, type Match } from "./search";
 
 export interface FindState {
@@ -15,6 +16,8 @@ export interface FindState {
   shown: [number, number];
   /** The doc changed since the last count (a refresh is scheduled). */
   stale: boolean;
+  /** Bumped whenever the person moves to a match (set, step, replace): the view reveals it. */
+  seq: number;
 }
 
 type Action = { type: "set"; opts: FindOptions } | { type: "go"; index: number } | { type: "refresh"; at?: number } | { type: "close" };
@@ -40,7 +43,7 @@ declare module "@tiptap/core" {
   }
 }
 
-const empty = (): FindState => ({ opts: EMPTY_OPTS, matches: [], current: -1, decos: DecorationSet.empty, shown: [0, 0], stale: false });
+const empty = (): FindState => ({ opts: EMPTY_OPTS, matches: [], current: -1, decos: DecorationSet.empty, shown: [0, 0], stale: false, seq: 0 });
 
 function windowAround(n: number, current: number): [number, number] {
   if (n <= MAX_DECORATED) return [0, n];
@@ -58,7 +61,7 @@ function decorated(doc: EditorState["doc"], matches: Match[], current: number): 
 function computed(doc: EditorState["doc"], opts: FindOptions, at: number): FindState {
   const matches = search(doc, opts);
   const current = nearest(matches, at);
-  return { opts, matches, current, ...decorated(doc, matches, current), stale: false };
+  return { opts, matches, current, ...decorated(doc, matches, current), stale: false, seq: 0 };
 }
 
 function moveCurrent(s: FindState, doc: EditorState["doc"], index: number): FindState {
@@ -89,7 +92,13 @@ function mapped(s: FindState, tr: Transaction): FindState {
   return { ...s, matches, current, decos: s.decos.map(tr.mapping, tr.doc), stale: true };
 }
 
+const movesToMatch = (a: Action) => a.type === "set" || a.type === "go" || (a.type === "refresh" && a.at !== undefined);
+
 function act(a: Action, tr: Transaction, s: FindState, state: EditorState): FindState {
+  return { ...actOn(a, tr, s, state), seq: s.seq + (movesToMatch(a) ? 1 : 0) };
+}
+
+function actOn(a: Action, tr: Transaction, s: FindState, state: EditorState): FindState {
   const at = () => s.matches[s.current]?.from ?? state.selection.from;
   switch (a.type) {
     case "close":
@@ -124,6 +133,30 @@ function refresher() {
       if (s?.stale && s.opts.query) timer = setTimeout(() => v.dispatch(v.state.tr.setMeta(findKey, { type: "refresh" })), REFRESH_MS);
     },
     destroy: clear,
+  };
+}
+
+/** Opens the expands around the current match each time the person moves to one. */
+function revealer() {
+  let seen = 0;
+  return (v: EditorView) => {
+    const s = findKey.getState(v.state);
+    if (!s || s.seq === seen) return;
+    seen = s.seq;
+    const m = s.matches[s.current];
+    if (m) openExpandsAt(v.state.doc, m.from);
+  };
+}
+
+function findView() {
+  const r = refresher();
+  const reveal = revealer();
+  return {
+    update(v: EditorView) {
+      r.update(v);
+      reveal(v);
+    },
+    destroy: r.destroy,
   };
 }
 
@@ -178,6 +211,7 @@ export const FindReplace = Extension.create({
           if (!s?.matches.length || !editor.isEditable) return false;
           if (dispatch) {
             undoBoundary(state);
+            for (const m of s.matches) openExpandsAt(state.doc, m.from);
             for (let i = s.matches.length - 1; i >= 0; i -= 1) replaceRange(tr, s.matches[i], text);
             tr.setMeta(findKey, { type: "refresh" } satisfies Action);
             setTimeout(() => undoBoundary(editor.state), 0);
@@ -192,7 +226,7 @@ export const FindReplace = Extension.create({
         key: findKey,
         state: { init: empty, apply },
         props: { decorations: (state) => findKey.getState(state)?.decos },
-        view: refresher,
+        view: findView,
       }),
     ];
   },

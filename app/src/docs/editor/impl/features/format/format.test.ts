@@ -21,12 +21,14 @@ function setup(o: Parameters<typeof makeEditor>[0]) {
 const content = doc(para(text("Hello "), link("docs", "https://docs.example.com/"), text(" world")));
 
 describe("Mod-K rule", () => {
-  it("passes through with a bare caret (the app palette opens)", () => {
+  it("opens the link form with a bare caret too, and claims the key even when no form can open", () => {
     const { editor, storage } = setup({ content });
     storage.openLink = vi.fn(() => true);
     editor.commands.setTextSelection(2);
-    expect(key(editor, "k", { ctrl: true })).toBe(false);
-    expect(storage.openLink).not.toHaveBeenCalled();
+    expect(key(editor, "k", { ctrl: true })).toBe(true);
+    expect(storage.openLink).toHaveBeenCalledTimes(1);
+    storage.openLink = null;
+    expect(key(editor, "k", { ctrl: true })).toBe(true);
   });
   it("opens the link form with a selection", () => {
     const { editor, storage } = setup({ content });
@@ -44,7 +46,7 @@ describe("Mod-K rule", () => {
     expect(key(editor, "k", { ctrl: true })).toBe(true);
     expect(storage.openLink).toHaveBeenCalledTimes(2);
   });
-  it("never handles it read-only, or over a node selection", () => {
+  it("leaves it to the app read-only, and opens no form over a node selection", () => {
     const ro = setup({ content, readOnly: true });
     ro.storage.openLink = vi.fn(() => true);
     ro.editor.commands.setTextSelection({ from: 1, to: 6 });
@@ -52,7 +54,8 @@ describe("Mod-K rule", () => {
     const { editor, storage } = setup({ content: doc(para(text("a")), { type: "horizontalRule" }, para(text("b"))) });
     storage.openLink = vi.fn(() => true);
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 3)));
-    expect(key(editor, "k", { ctrl: true })).toBe(false);
+    expect(key(editor, "k", { ctrl: true })).toBe(true);
+    expect(storage.openLink).not.toHaveBeenCalled();
   });
   it("registers ctx.ui.openLink for the API", () => {
     const { ctx, storage } = setup({ content });
@@ -81,11 +84,12 @@ describe("colours, alignment and clear formatting", () => {
     toggleHighlight(editor, "green");
     expect(marksOf(editor, "Hello")).toEqual([]);
   });
-  it("aligns with Mod-Shift-L/J/R; left is stored as null", () => {
+  it("aligns with Google Docs' Mod-Shift-J/R/L, leaves Mod-Shift-E to the app; left is stored as null", () => {
     const { editor } = setup({ content });
     editor.commands.setTextSelection(2);
+    expect(key(editor, "e", { ctrl: true, shift: true })).toBe(false);
     expect(key(editor, "j", { ctrl: true, shift: true })).toBe(true);
-    expect(editor.state.doc.firstChild?.attrs.textAlign).toBe("center");
+    expect(editor.state.doc.firstChild?.attrs.textAlign).toBe("justify");
     key(editor, "r", { ctrl: true, shift: true });
     expect(editor.state.doc.firstChild?.attrs.textAlign).toBe("right");
     align(editor, "left");

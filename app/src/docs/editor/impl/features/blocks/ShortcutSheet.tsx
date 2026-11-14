@@ -19,7 +19,17 @@ const EXTRA: Shortcut[] = [
   { id: "moveDown", label: "Move block down", keys: [EXTRA_KEYS.moveDown], group: "Blocks" },
 ];
 
-export const sheetRows = (): Shortcut[] => [...SHORTCUTS, ...EXTRA.filter((x) => !SHORTCUTS.some((s) => s.id === x.id))].filter((s) => s.keys.length);
+/** Shortcuts that work only when the host takes part (Mod-Alt-M needs the app's comment composer). */
+const HOST_ONLY: Record<string, keyof SheetHost> = { comment: "canComment" };
+
+export interface SheetHost {
+  canComment: boolean;
+}
+
+const offered = (s: Shortcut, host: SheetHost) => (s.keys.length > 0 || !!s.note) && (!HOST_ONLY[s.id] || host[HOST_ONLY[s.id]]);
+
+export const sheetRows = (host: SheetHost): Shortcut[] =>
+  [...SHORTCUTS, ...EXTRA.filter((x) => !SHORTCUTS.some((s) => s.id === x.id))].filter((s) => offered(s, host));
 
 function Keys({ s }: { s: Shortcut }) {
   return (
@@ -40,14 +50,15 @@ function Keys({ s }: { s: Shortcut }) {
 }
 
 function Row({ s }: { s: Shortcut }) {
-  const note = s.confluence && !s.keys.includes(s.confluence) ? `Confluence: ${keyLabel(s.confluence)}` : null;
+  const confluence = s.confluence && !s.keys.includes(s.confluence) ? `Confluence: ${keyLabel(s.confluence)}` : null;
+  const note = s.note ?? confluence;
   return (
     <li className="os-blk-row">
       <span className="os-blk-row-label">
         {s.label}
         {note ? <span className="os-blk-note">{note}</span> : null}
       </span>
-      <Keys s={s} />
+      {s.keys.length ? <Keys s={s} /> : null}
     </li>
   );
 }
@@ -79,7 +90,15 @@ function useCounts(editor: Editor, open: boolean): string {
   }, [editor, open]);
 }
 
-export function ShortcutSheet({ editor, open, onClose }: { editor: Editor; open: boolean; onClose(): void }) {
+export interface ShortcutSheetProps {
+  editor: Editor;
+  open: boolean;
+  onClose(): void;
+  /** The host takes comments (FeatureCtx.canComment): only then is Mod-Alt-M listed. */
+  canComment?: boolean;
+}
+
+export function ShortcutSheet({ editor, open, onClose, canComment = false }: ShortcutSheetProps) {
   const [q, setQ] = useState("");
   const titleId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -87,7 +106,7 @@ export function ShortcutSheet({ editor, open, onClose }: { editor: Editor; open:
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const counts = useCounts(editor, open);
-  const rows = useMemo(() => fuzzyFilter(q, sheetRows(), (s) => [s.label, s.group, ...s.keys.map(keyLabel)]), [q]);
+  const rows = useMemo(() => fuzzyFilter(q, sheetRows({ canComment }), (s) => [s.label, s.group, ...s.keys.map(keyLabel)]), [q, canComment]);
 
   useEffect(() => {
     if (!open) return;

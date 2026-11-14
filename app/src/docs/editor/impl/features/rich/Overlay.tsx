@@ -12,6 +12,7 @@ import { kickHighlighting } from "./codeHighlight";
 import { selectBeyond } from "./keys";
 import { domPos, locateNode, useTransactions, type Located } from "./live";
 import { registerRichUi } from "./ui";
+import { FOCUS_WINDOW_MS, focusIsFree, focusWhenReady } from "../../../ui/focusWhenReady";
 
 const loadChrome = () => import("./Chrome");
 const Chrome = lazy(() => loadChrome().then((m) => ({ default: m.Chrome })));
@@ -155,14 +156,6 @@ function useHoverColumns(editor: Editor, on: boolean): [number | null, () => voi
   return [pos, () => setPos(null)];
 }
 
-function focusLater(get: () => HTMLElement | null | undefined, tries = 12) {
-  requestAnimationFrame(() => {
-    const el = get();
-    if (el) el.focus();
-    else if (tries > 0) focusLater(get, tries - 1);
-  });
-}
-
 function caretAnchor(editor: Editor): Anchor {
   return () => {
     const c = editor.view.coordsAtPos(editor.state.selection.from);
@@ -184,7 +177,9 @@ function useRegisterUi(editor: Editor, setPop: SetPop, setDismissed: (k: string 
           if (!barTarget(editor.state)) return false;
           setDismissed(null);
           setPop(null);
-          focusLater(() => barRef.current?.querySelector<HTMLElement>("button"));
+          // The bar may still be loading (lazy chrome) or hidden while it is positioned: keep the request a moment.
+          const bar = () => barRef.current?.querySelector<HTMLElement>("button");
+          focusWhenReady(bar, () => focusIsFree(editor.view.dom, barRef.current), Date.now() + FOCUS_WINDOW_MS);
           return true;
         },
       }),

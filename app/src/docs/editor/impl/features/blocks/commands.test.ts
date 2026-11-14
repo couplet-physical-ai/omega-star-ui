@@ -130,9 +130,9 @@ describe("osDuplicateBlock / osDeleteBlock / osMoveBlock", () => {
     expect(editor.state.selection.$from.parent.textContent).toBe("b");
     const said = () => editor.view.dom.nextElementSibling?.textContent?.trim();
     expect(editor.view.dom.nextElementSibling?.getAttribute("aria-live")).toBe("polite");
-    expect(said()).toBe(`Moved Paragraph up, position 1 of ${editor.state.doc.childCount}`);
+    expect(said()).toBe(`Moved Normal text up, position 1 of ${editor.state.doc.childCount}`);
     expect(press(editor, "ArrowDown", "Mod-Shift")).toBe(true);
-    expect(said()).toBe(`Moved Paragraph down, position 2 of ${editor.state.doc.childCount}`);
+    expect(said()).toBe(`Moved Normal text down, position 2 of ${editor.state.doc.childCount}`);
     expect(press(editor, "ArrowDown", "Mod-Shift")).toBe(true);
     expect(texts(editor).slice(0, 3)).toEqual(["a", "c", "b"]);
     expect(blockIds(editor).slice(0, 3)).toEqual([ID(1), ID(3), ID(2)]);
@@ -152,7 +152,7 @@ describe("osDuplicateBlock / osDeleteBlock / osMoveBlock", () => {
     tr.insert(0, sel.node).setSelection(NodeSelection.create(tr.doc, 0));
     view.dispatch(tr.setMeta("uiEvent", "drop"));
     expect(texts(editor).slice(0, 3)).toEqual(["c", "a", "b"]);
-    expect(view.dom.nextElementSibling?.textContent?.trim()).toBe(`Moved Paragraph up, position 1 of ${editor.state.doc.childCount}`);
+    expect(view.dom.nextElementSibling?.textContent?.trim()).toBe(`Moved Normal text up, position 1 of ${editor.state.doc.childCount}`);
   });
 
   it("a moved block keeps its blockId through Yjs, as a second client sees it", async () => {
