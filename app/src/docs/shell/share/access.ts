@@ -98,13 +98,15 @@ function dropRequest(id: string) {
   cache.set<T.ListOut<T.AccessRequest>>(paths.accessRequests(), (l) => (l ? { ...l, items: l.items.filter((r) => r.id !== id) } : l));
 }
 
-/** Say yes to a request at `level`: it leaves the list now and the page's list refreshes once it landed. */
-export function grantRequest(r: T.AccessRequest, level: T.Level): Promise<T.AccessRequest> {
+/** Say yes to a request at `level` (`pageOnly`: on this page alone): it leaves the list now and the lists it
+ *  changed refresh once it landed. */
+export function grantRequest(r: T.AccessRequest, level: T.Level, pageOnly = false): Promise<T.AccessRequest> {
+  const ancestor = r.grant_scope?.kind === "ancestor" && r.grant_scope.page ? [paths.pageAccess(r.grant_scope.page.id)] : [];
   return mutate(cache, {
     touches: [paths.accessRequests()],
     apply: () => dropRequest(r.id),
-    run: () => docs().grantRequest(r.id, level),
-    invalidate: [...(r.page ? [paths.pageAccess(r.page.id)] : []), paths.spaceAccess(r.space.key)],
+    run: () => docs().grantRequest(r.id, level, pageOnly ? "page" : undefined),
+    invalidate: [...(r.page ? [paths.pageAccess(r.page.id), paths.page(r.page.id)] : []), ...ancestor, paths.spaceAccess(r.space.key)],
   });
 }
 
@@ -119,6 +121,7 @@ const KNOWN: Record<string, [string, string]> = {
   docs_access_stale: ["Someone changed access while you had this open.", "Here's the current list. Make your change again if you still need it."],
   docs_acl_no_admin: ["A space needs at least one admin.", "Make someone else an admin first, then change this one."],
   docs_level_required: ["Only admins can change who has access.", "Ask an admin of this page to make the change."],
+  docs_person_required: ["This needs a person's sign-in.", "An agent's key can't do this. Do it from your own account."],
   forbidden: ["Only admins can change who has access.", "Ask an admin of this page to make the change."],
   not_found: ["This isn't available to you anymore.", "It may have been deleted, or your access changed."],
   network: ["Can't reach Omega Star.", "Check your connection, then try again."],

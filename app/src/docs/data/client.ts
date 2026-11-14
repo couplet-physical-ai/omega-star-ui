@@ -33,7 +33,7 @@ export const paths = {
   diff: (id: string, n: number, against: number | "head") => `/pages/${enc(id)}/versions/${n}/diff${qs({ against })}`,
   comments: (id: string) => `/pages/${enc(id)}/comments`,
   attachments: (id: string) => `/pages/${enc(id)}/attachments`,
-  accessRequests: () => "/access-requests",
+  accessRequests: (status: "pending" | "all" = "pending") => `/access-requests?status=${status}`,
   recent: (o: { space?: string; edited?: boolean } = {}) => `/recent${qs(o)}`,
   starred: () => "/starred",
   trash: (space?: string) => `/trash${qs({ space })}`,
@@ -98,8 +98,9 @@ export function docsApi(t: DocsTransport) {
     pageAccess: (id: string) => get<T.PageAccess>(paths.pageAccess(id)),
     setPageAccess: (id: string, b: { restricted: boolean; grants?: T.GrantIn[]; force?: boolean; if_match?: string }) => put<T.PageAccess>(paths.pageAccess(id), b),
     requestAccess: (id: string, b: { level: "view" | "comment" | "edit"; message?: string }) => post<{ requested: boolean }>(`${paths.page(id)}/access-requests`, b),
-    accessRequests: () => get<T.ListOut<T.AccessRequest>>(paths.accessRequests()),
-    grantRequest: (rid: string, level?: T.Level) => post<T.AccessRequest>(`/access-requests/${enc(rid)}/grant`, level ? { level } : {}),
+    accessRequests: (status: "pending" | "all" = "pending") => get<T.ListOut<T.AccessRequest>>(paths.accessRequests(status)),
+    /** `scope: "page"`: this page only, where the request's grant_scope would land on an ancestor or the space. */
+    grantRequest: (rid: string, level?: T.Level, scope?: "page") => post<T.AccessRequest>(`/access-requests/${enc(rid)}/grant`, { ...(level ? { level } : {}), ...(scope ? { scope } : {}) }),
     denyRequest: (rid: string) => post<T.AccessRequest>(`/access-requests/${enc(rid)}/deny`),
     // stars, watching
     star: (id: string, on: boolean) => (on ? put<{ starred: boolean }>(`${paths.page(id)}/star`, {}) : del<{ starred: boolean }>(`${paths.page(id)}/star`)),

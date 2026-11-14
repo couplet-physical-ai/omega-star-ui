@@ -192,7 +192,18 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     if (s.pages.has(m[1])) f.addRequest(m[1], s.me, (b.level as Level) ?? "view", typeof b.message === "string" ? b.message : undefined);
     return { requested: true };
   });
-  s.on("GET", /^\/access-requests$/, () => ({ items: f.requests.filter((r) => !r.page || pageLevel(r.page.id) === "admin").reverse(), next_cursor: null }));
+  const scopeOf = (r: AccessRequest): AccessRequest["grant_scope"] => {
+    if (!r.page) return { kind: "space", page: null, space: r.space };
+    const from = source(r.page.id);
+    if (from.kind === "space") return { kind: "space", page: null, space: r.space };
+    const p = s.stored(from.page!).meta;
+    return { kind: from.page === r.page.id ? "page" : "ancestor", page: { id: p.id, title: p.title, icon: p.icon, space_key: p.space_key }, space: r.space };
+  };
+  s.on("GET", /^\/access-requests$/, (_m, _b, q) => {
+    const all = q.get("status") === "all";
+    const items = f.requests.filter((r) => (!r.page || pageLevel(r.page.id) === "admin") && (all || r.status === "pending"));
+    return { items: items.map((r) => ({ ...r, grant_scope: scopeOf(r) })).reverse(), next_cursor: null };
+  });
   s.on("POST", new RegExp(`^/access-requests/${id}/(grant|deny)$`), (m, b) => {
     const r = f.requests.find((x) => x.id === m[1]);
     if (!r?.page) throw notFound();
@@ -200,6 +211,8 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     record(`POST /access-requests/${m[1]}/${m[2]}`, b);
     if (m[2] === "deny") return Object.assign(r, { status: "denied" });
     const level = (b.level as Level) ?? r.level;
+    // "This page only" on an inheriting page: the page gets its own list, the inherited one plus the person.
+    if (b.scope === "page" && source(r.page.id).page !== r.page.id) f.restrict(r.page.id, source(r.page.id).acl.map((g) => ({ ...g })));
     const acl = source(r.page.id).acl;
     const who = `person:${r.person.email.toLowerCase()}`;
     const at = acl.findIndex((g) => g.principal === who);

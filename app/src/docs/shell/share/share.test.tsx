@@ -197,6 +197,30 @@ describe("ShareDialog: a page", () => {
     expect(screen.queryByRole("heading", { name: /Asking for access/ })).toBeNull();
   });
 
+  it("a request says in words where a grant lands (the space, an ancestor) and offers this page only", async () => {
+    s.addSpace("ENG", "Engineering", "admin");
+    const top = s.addPage("ENG", "Runbooks");
+    const p = s.addPage("ENG", "Pump spec");
+    const child = s.addPage("ENG", "Valve notes", top.id);
+    const dana = share.addRequest(p.id, { id: "d", email: "dana@exowatt.com", name: "Dana Scully" }, "view");
+    openPage(p.id);
+    expect(await screen.findByText("Gives Dana Scully view access to all of Engineering")).toBeTruthy();
+    fireEvent.change(select("Access to give Dana Scully"), { target: { value: "comment" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "This page only" }));
+    expect(screen.getByText("Gives Dana Scully comment access to this page only")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Grant Dana Scully access" }));
+    await waitFor(() => expect(share.writes).toContainEqual({ call: `POST /access-requests/${dana.id}/grant`, body: { level: "comment", scope: "page" } }));
+    expect(s.pages.get(p.id)!.meta.restricted).toBe(true);
+    cleanup();
+
+    share.restrict(top.id, [{ principal: `person:${s.me.email}`, level: "admin" }]);
+    share.addRequest(child.id, { id: "d", email: "dana@exowatt.com", name: "Dana Scully" }, "edit");
+    cache.invalidate(paths.accessRequests());
+    openPage(child.id);
+    expect(await screen.findByText("Gives Dana Scully edit access to Runbooks and the pages under it")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "This page only" })).toBeTruthy();
+  });
+
   it("read-only: the list without controls, and Ask for edit access", async () => {
     s.addSpace("ENG", "Engineering", "view");
     const p = s.addPage("ENG", "Handbook");

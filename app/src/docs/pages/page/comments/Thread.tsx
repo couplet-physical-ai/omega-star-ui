@@ -52,7 +52,7 @@ export const Thread = memo(function Thread({ t, active }: { t: Row; active: bool
 });
 
 function Quote({ t, pageId, onPick }: { t: Row; pageId: string; onPick(): void }) {
-  if (usePageUi(pageId).orphans.has(t.thread_id)) return <p className="cm-orphan">The text this was about was removed</p>;
+  if (usePageUi(pageId).orphans.has(t.thread_id) || t.orphaned) return <p className="cm-orphan">The text this was about was removed</p>;
   return (
     <button type="button" className="cm-quote" title="Show in the page" onClick={onPick}>
       {t.anchor?.quote || "Selected text"}

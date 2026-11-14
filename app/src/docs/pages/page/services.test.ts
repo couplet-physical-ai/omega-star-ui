@@ -1,6 +1,7 @@
 // The editor's file addresses: same-origin or null, never a third-party URL; external images signed in batches.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConnectError } from "../../../omega/connect";
 import { FakeDocsServer } from "../../data/fake";
 import { setDocsTransport } from "../../data/store";
 import { resetSigned } from "../../data/images";
@@ -46,6 +47,20 @@ describe("page services: files and images", () => {
       expect(sv.fileUrl!({ src: "https://10.0.0.1/x.png" })).toBeNull();
       await tick();
     }
+    expect(s.calls.filter((c) => c.startsWith("POST /unfurl/sign"))).toHaveLength(1);
+  });
+
+  it("a server without the image proxy: external images stay null (a link row in the editor), asked once, never loaded", async () => {
+    s.on("POST", /^\/unfurl\/sign$/, () => {
+      throw new ConnectError({ status: 503, code: "docs_proxy_off", message: "No image proxy here", hint: "" });
+    });
+    const sv = makeServices("p", "ENG", openers);
+    expect(sv.fileUrl!({ src: "https://img.example.org/a.jpg" })).toBeNull();
+    await tick();
+    await tick();
+    for (const src of ["https://img.example.org/a.jpg", "https://img.example.org/b.jpg"]) expect(sv.fileUrl!({ src })).toBeNull();
+    await tick();
+    await tick();
     expect(s.calls.filter((c) => c.startsWith("POST /unfurl/sign"))).toHaveLength(1);
   });
 

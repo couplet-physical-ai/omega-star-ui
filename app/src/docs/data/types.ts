@@ -283,6 +283,8 @@ export interface Comment {
   body: unknown;
   body_text: string;
   anchor: Anchor | null;
+  /** If a server says so: the anchored text is gone entirely (the editor's resolver says the same for open pages). */
+  orphaned?: boolean;
   resolved: { at: string; by: PersonRef } | null;
   author: PersonRef | null;
   agent: AgentRef | null;
@@ -356,6 +358,13 @@ export interface SpaceAccess {
   etag?: string;
 }
 
+/** Where a granted request lands by default: the page's own list, the restricted ancestor it inherits, or the space. */
+export interface GrantScope {
+  kind: "page" | "ancestor" | "space";
+  page?: PageRef | null;
+  space: SpaceRef;
+}
+
 export interface AccessRequest {
   id: string;
   page: PageRef | null;
@@ -365,6 +374,7 @@ export interface AccessRequest {
   message: string | null;
   status: string;
   created_at: string;
+  grant_scope?: GrantScope;
 }
 
 export interface Principal {

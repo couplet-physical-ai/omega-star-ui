@@ -138,6 +138,7 @@ export function findByPrefix(rows: readonly Row[], from: number, prefix: string)
 const WORDS: Record<string, string> = {
   docs_move_cycle: "A page can't go inside one of its own pages.",
   docs_level_required: "You need edit access here.",
+  docs_person_required: "This needs a person's sign-in; an agent's key can't do it.",
   forbidden: "You need edit access here.",
   not_found: "It isn't available to you any more. It may have moved or been deleted.",
   network: "Omega Star can't be reached. Check your connection.",

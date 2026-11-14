@@ -67,6 +67,9 @@
 .dx-req { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px var(--s-2); padding: 6px 0; }
 .dx-req-actions { display: flex; align-items: center; gap: 6px; }
 .dx-req-msg { grid-column: 2 / -1; margin: 0; color: var(--ink-2); font-size: var(--fs); line-height: var(--lh); overflow-wrap: anywhere; }
+.dx-req-scope { grid-column: 2 / -1; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-3); color: var(--ink-2); font-size: var(--fs-sm); }
+.dx-req-only { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); cursor: pointer; }
+.dx-req-only input { margin: 0; }
 
 /* ---- ask for access ---- */
 .dx-ask { display: flex; flex-direction: column; gap: var(--s-2); width: 100%; max-width: 420px; }
@@ -92,4 +95,5 @@
   .dx-req { grid-template-columns: auto minmax(0, 1fr); }
   .dx-req-actions { grid-column: 1 / -1; justify-content: flex-end; }
   .dx-req-msg { grid-column: 1 / -1; }
+  .dx-req-scope { grid-column: 1 / -1; }
 }

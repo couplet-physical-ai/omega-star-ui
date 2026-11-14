@@ -1,6 +1,7 @@
 // External images reach a page only through the server's signed proxy (API.md: POST /unfurl/sign, GET
 // /unfurl/image): never a request to a third-party origin. Signing is batched per tick, cached for the session.
 
+import { asConnectError } from "../../omega/connect";
 import { docs } from "./store";
 
 /** Per request (API.md: ≤ 100 urls) and the session cache's size. */
@@ -15,6 +16,9 @@ const queue = new Set<string>();
 const subs = new Set<() => void>();
 let scheduled = false;
 let version = 0;
+/** This server has no image proxy (the sign route is missing or off): external images stay links, unasked. */
+let proxyOff = false;
+const isProxyOff = (e: unknown) => [404, 501, 503].includes(asConnectError(e).status);
 
 const isRemote = (src: string) => /^https?:\/\//i.test(src);
 
@@ -44,7 +48,7 @@ export function seedSigned(images: Record<string, string> | undefined) {
 export function imageSrc(src: string): string | null {
   const own = ownPath(src);
   if (own) return own;
-  if (!isRemote(src)) return null;
+  if (!isRemote(src) || proxyOff) return null;
   if (signed.has(src)) return signed.get(src) ?? null;
   const failed = failedAt.get(src);
   if (failed === undefined || Date.now() - failed > RETRY_MS) ask(src);
@@ -68,7 +72,8 @@ async function flush() {
     const r = await docs().signImages(urls);
     for (const u of urls) remember(u, r.urls[u] && ownPath(r.urls[u]!) ? r.urls[u]! : null);
     for (const u of urls) failedAt.delete(u);
-  } catch {
+  } catch (e) {
+    if (isProxyOff(e)) return void (proxyOff = true);
     const now = Date.now();
     for (const u of urls) failedAt.set(u, now);
     return;
@@ -91,4 +96,5 @@ export function resetSigned() {
   failedAt.clear();
   queue.clear();
   scheduled = false;
+  proxyOff = false;
 }
