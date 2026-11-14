@@ -20,6 +20,13 @@ Change it only through that thread; any change ships with the editor and the Rus
 | `attr-cases.json` | Sanitizer cases `{node or mark, attr, value, clean, note}`: every attr that reaches a style, a class, a tag or a React child, wrong types and the security review's payloads. `check.test.ts` runs it; docmodel's server render should run the same file. |
 | `schema.test.ts` | Names match the types, every default passes its own check, the fixture is valid and covers everything, bad attrs and structure are refused, and the fixture round-trips through Yjs. |
 
+## Changelog
+
+- Version 1, still unreleased (no reader has shipped): colwidth items min 1 → 0 (prosemirror-tables writes 0 for a
+  spanned column without a width; f70c0748), `maxItems: 1000` and `lengthEquals: "colspan"` (2d9ca990). This stays
+  version 1 only because nothing has deployed; from the first deploy on, loosening any constraint is a version
+  question (an old reader would reset what a new writer stores).
+
 ## Format
 
 Top level: `name`, `version` (bumped on any change that is not purely additive), `topNode` (`doc`), `yjs`
