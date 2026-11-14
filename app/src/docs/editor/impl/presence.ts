@@ -3,7 +3,8 @@
 import type { Awareness } from "y-protocols/awareness";
 import type { DocUser } from "../types";
 import { markActive, markDim, markGone } from "./carets";
-import { mergedUser, viewColors } from "./roomColor";
+import { mergedUser } from "./roomColor";
+import { viewColors } from "./roomView";
 
 type Json = Record<string, unknown>;
 type Id = { client: number; clock: number };
