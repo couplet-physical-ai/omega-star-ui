@@ -12,6 +12,7 @@ import { applyLink, applyPage, formFor, removeLink } from "./apply";
 import { LinkCard } from "./LinkCard";
 import { LinkForm, type FormResult, type FormValue } from "./LinkForm";
 import { anchorLink, caretLink, sameRange, type LinkRange } from "./ranges";
+import { LINK_REFUSED } from "../../../link";
 import { replaceLinkText, smartEntries } from "./smart";
 
 export interface FormState extends FormValue {
@@ -142,11 +143,12 @@ export function LinkMenu({ editor, ctx }: { editor: Editor; ctx: FeatureCtx }) {
   }, [editor, suppress]);
 
   const openEditor = useCallback(
-    (range?: LinkRange | null): boolean => {
+    (range?: LinkRange | null, refused = false): boolean => {
       if (!editor.isEditable) return false;
       storage.hideBubble?.();
       setHover(null);
-      setForm(formFor(editor.state, range ?? null));
+      const f = formFor(editor.state, range ?? null);
+      setForm(refused ? { ...f, href: "", refused } : f);
       return true;
     },
     [editor, storage, setHover],
@@ -154,8 +156,13 @@ export function LinkMenu({ editor, ctx }: { editor: Editor; ctx: FeatureCtx }) {
 
   useEffect(() => {
     storage.openLink = () => openEditor();
-    return () => void (storage.openLink = null);
-  }, [storage, openEditor]);
+    const onTr = ({ transaction }: { transaction: Transaction }) => void (transaction.getMeta(LINK_REFUSED) && openEditor(null, true));
+    editor.on("transaction", onTr);
+    return () => {
+      storage.openLink = null;
+      editor.off("transaction", onTr);
+    };
+  }, [editor, storage, openEditor]);
   useEffect(() => {
     storage.linkFormOpen = form !== null;
   }, [storage, form]);
@@ -213,7 +220,7 @@ export function LinkMenu({ editor, ctx }: { editor: Editor; ctx: FeatureCtx }) {
   return (
     <Popover open anchor={anchor} placement="bottom-start" gap={6} onClose={onClose} {...popoverChrome(form)}>
       {form ? (
-        <LinkForm key={`${form.existing}:${form.href}`} value={form} services={ctx.services} onApply={apply} onCancel={() => closeForm(true)} onRemove={() => unlink({ ...form, href: form.href, text: form.text })} fetchTitle={(h) => storage.titles.resolve(h)} />
+        <LinkForm key={`${form.existing}:${form.href}:${!!form.refused}`} value={form} services={ctx.services} onApply={apply} onCancel={() => closeForm(true)} onRemove={() => unlink({ ...form, href: form.href, text: form.text })} fetchTitle={(h) => storage.titles.resolve(h)} />
       ) : card ? (
         <div onMouseEnter={keepOpen} onMouseLeave={() => hover && leave()}>
           <LinkCard

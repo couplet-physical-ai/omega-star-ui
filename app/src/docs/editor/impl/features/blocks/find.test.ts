@@ -7,6 +7,7 @@ import { bigDoc } from "../../../dev/bigDoc";
 import { doc, makeEditor, p, tick, type } from "./testkit";
 import { search, nearest } from "./find/search";
 import { MAX_DECORATED, findKey } from "./find/plugin";
+import { expandState } from "../../../views/blocks";
 
 let editor: Editor;
 afterEach(() => editor?.destroy());
@@ -113,6 +114,22 @@ describe("find and replace in the editor", () => {
     await tick();
     editor.commands.undo();
     expect(editor.state.doc.textContent).toBe("foo bar foofoo!");
+  });
+
+  it("opens the collapsed expands around the current match, and every expand replace all edits", async () => {
+    const expand = (id: string, text: string) => ({ type: "expand", attrs: { blockId: id, title: "Details" }, content: [p(text)] });
+    ({ editor } = await makeEditor(doc(p("intro"), expand("exfindaaaa", "a hidden needle"), expand("exfindbbbb", "another needle"))));
+    expandState.set("exfindaaaa", false);
+    expandState.set("exfindbbbb", false);
+    editor.commands.osFindSet(opts("needle"));
+    expect([expandState.isOpen("exfindaaaa"), expandState.isOpen("exfindbbbb")]).toEqual([true, false]);
+    editor.commands.osFindStep(1);
+    expect(expandState.isOpen("exfindbbbb")).toBe(true);
+    expandState.set("exfindaaaa", false);
+    expandState.set("exfindbbbb", false);
+    editor.commands.osReplaceAll("pin");
+    expect([expandState.isOpen("exfindaaaa"), expandState.isOpen("exfindbbbb")]).toEqual([true, true]);
+    expect(editor.state.doc.textContent).toBe("introa hidden pinanother pin");
   });
 
   it("finds read-only but never replaces", async () => {

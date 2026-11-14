@@ -12,7 +12,8 @@
   pointer-events: none;
 }
 
-/* Remote carets: still, coloured by the person; the name sits above the caret. */
+/* Remote carets: still, coloured by the person. The name shows above the caret while that person acts
+   (`data-active`, from presence) or on hover, so idle labels never cover the line above. */
 .os-caret {
   position: relative;
   margin-left: -1px;
@@ -21,6 +22,7 @@
   word-break: normal;
   pointer-events: none;
 }
+.os-caret::after { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; width: 6px; pointer-events: auto; }
 .os-caret-label {
   position: absolute;
   bottom: 100%;
@@ -28,7 +30,7 @@
   padding: 1px 5px;
   border-radius: var(--r-xs) var(--r-xs) var(--r-xs) 0;
   background: var(--caret);
-  color: var(--accent-ink);
+  color: var(--caret-ink, var(--ink));
   font-family: var(--font);
   font-size: var(--fs-xs);
   font-style: normal;
@@ -37,7 +39,11 @@
   letter-spacing: 0;
   white-space: nowrap;
   user-select: none;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
 }
+.os-caret[data-active] .os-caret-label, .os-caret:hover .os-caret-label { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .os-caret-label { transition: none; } }
 
 /* Selected blocks and atoms: one neutral grey hairline ring (never accent colour). Drag/drop lines are neutral. */
 .os-doc { --doc-select-ring: 0 0 0 2px var(--panel), 0 0 0 3px var(--ink-3); --doc-drop-line: var(--ink-2); }

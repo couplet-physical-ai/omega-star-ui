@@ -3,7 +3,8 @@ import type { Editor } from "@tiptap/core";
 import type { ReactNode } from "react";
 import type { SuggestItem } from "../../suggest";
 import { CATALOG, type SlashItem } from "./catalog";
-import { rank, recentItems, type RecentStore } from "./rank";
+import { cantGoHere, namedBlocked } from "./blocked";
+import { MIN_SCORE, nameScore, rank, recentItems, type RecentStore } from "./rank";
 import { isAvailable, pickItem } from "./run";
 
 export const RECENT_GROUP = "Recent";
@@ -62,6 +63,21 @@ export function slashEntries(query: string, editor: Editor, recent: RecentStore)
     ...recentItems(offered, ids).map((it) => entry(it, recent, RECENT_GROUP, "recent:")),
     ...offered.map((it) => entry(it, recent, it.group)),
   ];
+}
+
+export interface SlashResults {
+  items: SuggestItem[];
+  /** Why the block the query names is missing ("Columns can't go inside a list"), or null. */
+  note: string | null;
+}
+
+/** The rows plus a note when the named block cannot go here; then only blocks matched by name stay listed. */
+export function slashResults(query: string, editor: Editor, recent: RecentStore): SlashResults {
+  const offered = offeredItems(editor);
+  const named = namedBlocked(query, editor, offered);
+  if (!named) return { items: slashEntries(query, editor, recent), note: null };
+  const kept = rank(query, offered, recent.get()).filter((it) => nameScore(query, it) >= MIN_SCORE);
+  return { items: kept.map((it) => entry(it, recent)), note: cantGoHere(named, editor) };
 }
 
 /** Any catalogue item matches (used to keep a "/query with spaces" open only while it still finds something). */

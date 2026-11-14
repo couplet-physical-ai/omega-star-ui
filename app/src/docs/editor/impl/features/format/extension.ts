@@ -3,11 +3,11 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import type { ColorToken } from "../../../../schema/types";
+import type { ColorToken, TextAlign } from "../../../../schema/types";
 import type { FeatureCtx } from "../types";
 import { isMac } from "../../../ui/keys";
 import { align, openHref, toggleHighlight } from "./actions";
-import { caretOnLink, markLinkOf } from "./links/ranges";
+import { markLinkOf } from "./links/ranges";
 import { fromYjs } from "./links/runs";
 import { smartLinksPlugin } from "./links/smart";
 import { linkSyncPlugin } from "./links/sync";
@@ -36,13 +36,12 @@ declare module "@tiptap/core" {
 
 export const formatStorage = (editor: Editor): FormatStorage => editor.storage.osFormat;
 
-/** Mod-K: only with a text selection or inside a link; otherwise the app's palette gets the key. */
+/** Mod-K while editing always opens the link form, like the toolbar's Link button (a bare caret inserts text + href),
+ * and always claims the key so the browser never takes it (Ctrl+K focuses Chrome's address bar). */
 export function handleModK(editor: Editor): boolean {
   if (!editor.isEditable) return false;
-  const { selection } = editor.state;
-  const wanted = selection instanceof TextSelection && (!selection.empty || caretOnLink(editor.state));
-  if (!wanted) return false;
-  return formatStorage(editor).openLink?.() ?? false;
+  if (editor.state.selection instanceof TextSelection) formatStorage(editor).openLink?.();
+  return true;
 }
 
 const modClick = (e: MouseEvent) => (isMac ? e.metaKey : e.ctrlKey);
@@ -90,6 +89,15 @@ function yjsAutolinkGuard(): Plugin {
 
 const opener = new WeakMap<Editor, () => boolean>();
 
+/** Google Docs and Word keys; center (Mod-Shift-E there) is Omega Star's "Ask about this page", so it has none. */
+const ALIGN_KEYS: [string, TextAlign][] = [
+  ["Mod-Shift-l", "left"],
+  ["Mod-Shift-r", "right"],
+  ["Mod-Shift-j", "justify"],
+];
+
+const alignKeys = (ed: () => Editor) => Object.fromEntries(ALIGN_KEYS.map(([k, v]) => [k, () => align(ed(), v)]));
+
 export function formatExtension(ctx: FeatureCtx) {
   const titles = createTitleSource(() => ctx.services);
   return Extension.create<Record<string, never>, FormatStorage>({
@@ -111,9 +119,7 @@ export function formatExtension(ctx: FeatureCtx) {
         "Mod-k": () => handleModK(ed()),
         "Alt-F10": () => this.storage.focusToolbar?.() ?? false,
         "Mod-Shift-h": () => ed().isEditable && toggleHighlight(ed(), this.storage.highlight),
-        "Mod-Shift-l": () => align(ed(), "left"),
-        "Mod-Shift-j": () => align(ed(), "center"),
-        "Mod-Shift-r": () => align(ed(), "right"),
+        ...alignKeys(ed),
       };
     },
     addProseMirrorPlugins() {

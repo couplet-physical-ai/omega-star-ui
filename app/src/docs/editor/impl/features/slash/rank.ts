@@ -14,7 +14,7 @@ const KEYWORD_PENALTY = 2;
 /** A subsequence with more than ~7 gaps is noise ("men" must not find "Omega Star canvas"). */
 export const MIN_SCORE = 33;
 /** Aliases and keywords count only from a word start ("men" must not find "document"); labels also allow typos. */
-const WORD_START = 70;
+export const WORD_START = 70;
 
 const compact = (s: string) => s.replace(/\s+/g, "");
 const wordMatch = (query: string, texts: readonly string[] = []) => {
@@ -22,11 +22,14 @@ const wordMatch = (query: string, texts: readonly string[] = []) => {
   return s >= WORD_START ? s : 0;
 };
 
-export function scoreItem(query: string, it: Rankable): number {
+/** How well the query names the item (label or alias), keywords left out. */
+export function nameScore(query: string, it: Rankable): number {
   const label = Math.max(fuzzyScore(query, it.label), fuzzyScore(compact(query), compact(it.label)));
-  const alias = wordMatch(query, it.aliases) - ALIAS_PENALTY;
-  const keyword = wordMatch(query, it.keywords) - KEYWORD_PENALTY;
-  return Math.max(label, alias, keyword);
+  return Math.max(label, wordMatch(query, it.aliases) - ALIAS_PENALTY);
+}
+
+export function scoreItem(query: string, it: Rankable): number {
+  return Math.max(nameScore(query, it), wordMatch(query, it.keywords) - KEYWORD_PENALTY);
 }
 
 /** Matching items, best first; equal scores keep recent picks first, then the input order. */

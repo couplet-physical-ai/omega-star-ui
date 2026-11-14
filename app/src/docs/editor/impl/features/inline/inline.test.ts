@@ -101,6 +101,28 @@ describe("input rules", () => {
     expect(currentPop(e.state)).toMatchObject({ kind: "date", passive: true });
   });
 
+  it("leaves // as text in paths, comments and prices the reader meant as text", () => {
+    const cases: [string, string[]][] = [
+      ["use //x", ["text:use //x"]],
+      ["//server/share", ["text://server/share"]],
+      ["see ///", ["text:see ///"]],
+      ["pricing is $5/$10 or $5+$ or $a$5", ["text:pricing is $5/$10 or $5+$ or $a$5"]],
+      ["due //. ok", ["text:due ", "date", "text:. ok"]],
+      ["due // ok", ["text:due ", "date", "text: ok"]],
+    ];
+    for (const [typed, want] of cases) {
+      const e = make();
+      typeText(e, typed);
+      expect(inlineTypes(e), typed).toEqual(want);
+      e.destroy();
+    }
+    const e = make();
+    typeText(e, "a srv");
+    e.commands.setTextSelection(3);
+    typeText(e, "//");
+    expect(inlineTypes(e)).toEqual(["text:a //srv"]);
+  });
+
   it("moves the date with arrow keys while passive; typing closes the picker and keeps the text", () => {
     const e = make();
     typeText(e, "on //");
@@ -205,6 +227,25 @@ describe("atoms", () => {
     expect(currentPop(e.state)).toMatchObject({ kind: "date" });
     e.commands.setTextSelection(1);
     expect(currentPop(e.state)).toBeNull();
+  });
+
+  it("Enter acts on a link or mention only when that atom is selected; next to one, or in link text, it splits the line", () => {
+    const opened: string[] = [];
+    const svc = { openPage: (id: string) => opened.push(id), openEntity: (k: string) => opened.push(k), openLink: (u: string) => opened.push(u) };
+    const link = { type: "text", text: "site", marks: [{ type: "link", attrs: { href: "https://exowatt.com" } }] };
+    const atoms = [{ type: "pageLink", attrs: { pageId: "p1" } }, { type: "entityLink", attrs: { kind: "order", id: "o1", label: "O" } }, { type: "mention", attrs: { email: "x@exowatt.com", label: "X" } }];
+    for (const atom of atoms) {
+      const e = make(para({ type: "text", text: "a" }, atom, link), svc);
+      for (const at of [2, 3, 5]) {
+        e.commands.setContent(para({ type: "text", text: "a" }, atom, link));
+        expect(e.state.doc.firstChild!.child(1).type.name).toBe(atom.type);
+        e.commands.setTextSelection(at);
+        expect(press(e, "Enter")).toBe(true);
+        expect(e.state.doc.childCount).toBe(2);
+        expect(currentPop(e.state)).toBeNull();
+      }
+    }
+    expect(opened).toEqual([]);
   });
 
   it("serialise to plain text", () => {

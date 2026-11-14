@@ -43,7 +43,7 @@ export function TablePicker({ editor, req }: { editor: Editor; req: PickerReques
     } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       closePicker(editor);
-      editor.chain().focus().insertContent(e.key).run();
+      editor.chain().focus().insertContent({ type: "text", text: e.key }).run();
     }
   };
   const cellId = (r: number, c: number) => `${uid}-${r}-${c}`;

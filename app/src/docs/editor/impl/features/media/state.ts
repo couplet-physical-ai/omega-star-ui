@@ -46,8 +46,25 @@ export interface Prompt {
   initial?: string;
 }
 
+/** A pasted image that could not be copied: a local, removable note where it stood (never its URL). */
+export interface Lost {
+  id: string;
+  anchor: Anchor;
+  reason: string;
+}
+
+/** A pasted image waiting for the view to start its upload (`files`, a `data:` `src`) or its note (`reason`). */
+export interface Queued {
+  pos: number;
+  files?: File[];
+  src?: string;
+  reason?: string;
+}
+
 export interface MediaState {
   uploads: Upload[];
+  lost: Lost[];
+  queued: Queued[];
   /** attachmentIds already inserted per group, by index (placement keeps the group's order). */
   done: Record<string, Record<number, string>>;
   drop: number | null;
@@ -62,15 +79,19 @@ export type MediaAction =
   | { type: "remove"; id: string }
   | { type: "drop"; pos: number | null }
   | { type: "menu"; menu: PasteMenu | null }
-  | { type: "prompt"; prompt: Prompt | null };
+  | { type: "prompt"; prompt: Prompt | null }
+  | { type: "queue"; items: Queued[] }
+  | { type: "dequeue" }
+  | { type: "lost"; lost: Lost[] }
+  | { type: "forget"; id: string };
 
 export const mediaKey = new PluginKey<MediaState>("osMedia");
 
-export const EMPTY: MediaState = { uploads: [], done: {}, drop: null, menu: null, prompt: null };
+export const EMPTY: MediaState = { uploads: [], lost: [], queued: [], done: {}, drop: null, menu: null, prompt: null };
 
 export const getMedia = (state: EditorState): MediaState => mediaKey.getState(state) ?? EMPTY;
 
-const isRemote = (tr: Transaction) => !!tr.getMeta(ySyncPluginKey);
+export const isRemote = (tr: Transaction) => !!tr.getMeta(ySyncPluginKey);
 
 function binding(state: EditorState) {
   return ySyncPluginKey.getState(state)?.binding ?? null;
@@ -124,6 +145,8 @@ function mapAll(s: MediaState, tr: Transaction, state: EditorState, next: Editor
   return {
     ...s,
     uploads: s.uploads.map((u) => ({ ...u, anchor: mapAnchor(u.anchor, tr, state) })),
+    lost: s.lost.map((l) => ({ ...l, anchor: mapAnchor(l.anchor, tr, state) })),
+    queued: s.queued.map((q) => ({ ...q, pos: tr.mapping.map(q.pos, -1) })),
     drop: null,
     menu,
     prompt: s.prompt ? { ...s.prompt, anchor: mapAnchor(s.prompt.anchor, tr, state) } : null,
@@ -150,32 +173,36 @@ function without(s: MediaState, id: string, attachmentId: string | null): MediaS
   return { ...s, uploads, done };
 }
 
-function reduce(s: MediaState, a: MediaAction): MediaState {
-  switch (a.type) {
-    case "add":
-      return { ...s, uploads: [...s.uploads, ...a.uploads] };
-    case "patch":
-      return { ...s, uploads: s.uploads.map((u) => (u.id === a.id ? { ...u, ...a.patch } : u)) };
-    case "finish":
-      return without(bump(s, a.id, a.after), a.id, a.attachmentId);
-    case "remove":
-      return without(s, a.id, null);
-    case "drop":
-      return s.drop === a.pos ? s : { ...s, drop: a.pos };
-    case "menu":
-      return { ...s, menu: a.menu };
-    case "prompt":
-      return { ...s, prompt: a.prompt };
-  }
-}
+type Reducers = { [K in MediaAction["type"]]: (s: MediaState, a: Extract<MediaAction, { type: K }>) => MediaState };
+
+const REDUCERS: Reducers = {
+  add: (s, a) => ({ ...s, uploads: [...s.uploads, ...a.uploads] }),
+  patch: (s, a) => ({ ...s, uploads: s.uploads.map((u) => (u.id === a.id ? { ...u, ...a.patch } : u)) }),
+  finish: (s, a) => without(bump(s, a.id, a.after), a.id, a.attachmentId),
+  remove: (s, a) => without(s, a.id, null),
+  drop: (s, a) => (s.drop === a.pos ? s : { ...s, drop: a.pos }),
+  menu: (s, a) => ({ ...s, menu: a.menu }),
+  prompt: (s, a) => ({ ...s, prompt: a.prompt }),
+  queue: (s, a) => ({ ...s, queued: [...s.queued, ...a.items] }),
+  dequeue: (s) => ({ ...s, queued: [] }),
+  lost: (s, a) => ({ ...s, lost: [...s.lost, ...a.lost] }),
+  forget: (s, a) => ({ ...s, lost: s.lost.filter((l) => l.id !== a.id) }),
+};
+
+const reduce = (s: MediaState, a: MediaAction): MediaState => (REDUCERS[a.type] as (s: MediaState, a: MediaAction) => MediaState)(s, a);
+
+const idle = (s: MediaState) => !s.uploads.length && !s.lost.length && !s.queued.length && s.drop === null && !s.menu && !s.prompt && !Object.keys(s.done).length;
 
 /** Plugin state apply: map positions, then apply this transaction's action (if any). */
 export function applyMedia(tr: Transaction, s: MediaState, old: EditorState, next: EditorState): MediaState {
   const mapped = mapAll(s, tr, old, next);
   const action = tr.getMeta(mediaKey) as MediaAction | undefined;
   const out = action ? reduce(mapped, action) : mapped;
-  return out.uploads.length || out.drop !== null || out.menu || out.prompt || Object.keys(out.done).length ? out : EMPTY;
+  return idle(out) ? EMPTY : out;
 }
+
+/** Uploads not in the page yet (uploading or failed): leaving the page now loses them. */
+export const pendingUploads = (state: EditorState): number => getMedia(state).uploads.length;
 
 export function act(view: { state: EditorState; dispatch(tr: Transaction): void }, action: MediaAction): void {
   view.dispatch(view.state.tr.setMeta(mediaKey, action).setMeta("addToHistory", false));

@@ -1,6 +1,8 @@
 // URL helpers for links (Tuesday `link-href` / `link-title` lineage): normalize what people type, a readable
 // label for a URL, usable titles from an unfurl preview, and Omega Star page URLs.
 import { safeHref } from "../../../marks";
+import { isEmail } from "./userinfo";
+import { htmlTrim } from "../../../../../schema/url";
 import type { LinkPreview } from "../../../../types";
 
 /** Longest label (characters) before it is cut with an ellipsis. */
@@ -25,7 +27,6 @@ export function parseHttpUrl(raw: string): URL | null {
 }
 
 const hasScheme = (s: string) => /^[a-z][a-z0-9+.-]*:/i.test(s) && !/^[^:/]+\.[a-z]{2,}:\d/i.test(s);
-const isEmail = (s: string) => /^[^@/\s]+@[^@/\s]+\.[a-z]{2,}$/i.test(s);
 
 function hostHref(text: string): string | null {
   const withScheme = `https://${text.replace(/^\/+/, "")}`;
@@ -36,7 +37,7 @@ function hostHref(text: string): string | null {
 
 /** `example.com/x` → `https://example.com/x`; null when it is not a usable link. */
 export function normalizeHref(input: string): string | null {
-  const trimmed = input.trim();
+  const trimmed = htmlTrim(input);
   if (trimmed === "" || /\s/.test(trimmed)) return null;
   if (/^(?:\/(?![/\\])|#)/.test(trimmed)) return safeHref(trimmed) ? trimmed : null;
   if (hasScheme(trimmed)) return safeHref(trimmed) ? trimmed : null;

@@ -70,9 +70,11 @@ function useHandle(host: HTMLElement | null) {
     const wake = () => setOn(true);
     const warm = setTimeout(() => void import("./Handle"), WARM_MS);
     host.addEventListener("pointermove", wake, { once: true, passive: true });
+    host.addEventListener("pointerdown", wake, { once: true, passive: true });
     return () => {
       clearTimeout(warm);
       host.removeEventListener("pointermove", wake);
+      host.removeEventListener("pointerdown", wake);
     };
   }, [host, on]);
   const ref = useCallback((h: HandleApi | null) => {
@@ -130,7 +132,7 @@ function BlocksOverlay({ editor, ctx }: OverlayProps) {
       <Suspense fallback={null}>
         {handle.on ? <BlockHandle ref={handle.ref} editor={editor} ctx={ctx} host={host} /> : null}
         {used.find ? <FindBar editor={editor} host={host} open={find.open} seed={find.seed} initial={find.initial} onClose={closeFind} /> : null}
-        {used.sheet ? <ShortcutSheet editor={editor} open={sheet} onClose={() => setSheet(false)} /> : null}
+        {used.sheet ? <ShortcutSheet editor={editor} open={sheet} onClose={() => setSheet(false)} canComment={!!ctx.canComment?.()} /> : null}
       </Suspense>
     </>
   );

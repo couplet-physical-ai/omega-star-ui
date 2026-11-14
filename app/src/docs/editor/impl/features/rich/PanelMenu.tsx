@@ -20,7 +20,7 @@ export function cleanEmoji(raw: string): string | null {
 }
 
 function kindEntry(kind: PanelKind, current: PanelKind): MenuEntry {
-  const { label, Icon } = PANEL_META[kind];
+  const { label, Icon } = Object.hasOwn(PANEL_META, kind) ? PANEL_META[kind] : PANEL_META.info;
   return {
     key: kind,
     text: label,

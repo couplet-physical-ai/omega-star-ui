@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { ancestor } from "./commands";
+import { FOCUS_WINDOW_MS, focusWhenReady } from "../../../ui/focusWhenReady";
 
 /** Re-renders the caller on every editor transaction. */
 export function useTransactions(editor: Editor): void {
@@ -57,17 +58,6 @@ export const refocus = (editor: Editor): void => void editor.commands.focus(unde
 
 /** Focuses an element once its popover is visible (Popover paints hidden until it has measured). */
 export function useFocusSoon(get: () => HTMLElement | null | undefined, deps: unknown[] = []): void {
-  useEffect(() => {
-    let frame = 0;
-    let tries = 0;
-    const attempt = () => {
-      const el = get();
-      el?.focus({ preventScroll: true });
-      tries += 1;
-      if (el && document.activeElement !== el && tries < 12) frame = requestAnimationFrame(attempt);
-    };
-    frame = requestAnimationFrame(attempt);
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => focusWhenReady(get, () => true, Date.now() + FOCUS_WINDOW_MS), deps);
 }

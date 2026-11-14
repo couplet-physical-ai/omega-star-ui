@@ -29,7 +29,7 @@ interface TurnOption {
 const I = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 
 export const TURN_INTO: TurnOption[] = [
-  { key: "paragraph", label: "Text", type: "paragraph", icon: <Pilcrow {...I} />, shortcutId: "p" },
+  { key: "paragraph", label: "Normal text", type: "paragraph", icon: <Pilcrow {...I} />, shortcutId: "p" },
   { key: "h1", label: "Heading 1", type: "heading", attrs: { level: 1 }, icon: <Heading1 {...I} />, shortcutId: "h1" },
   { key: "h2", label: "Heading 2", type: "heading", attrs: { level: 2 }, icon: <Heading2 {...I} />, shortcutId: "h2" },
   { key: "h3", label: "Heading 3", type: "heading", attrs: { level: 3 }, icon: <Heading3 {...I} />, shortcutId: "h3" },

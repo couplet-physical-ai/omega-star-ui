@@ -32,6 +32,8 @@ export interface SlashItem {
   chain?: (c: ChainedCommands, editor: Editor) => ChainedCommands;
   /** Extra context rule (columns only at the top level, no table inside a table). */
   where?: (editor: Editor) => boolean;
+  /** What "X can't go here" calls it, when not its label ("Columns" for both column layouts). */
+  noun?: string;
 }
 
 const HEADING_ICONS = [Heading1, Heading2, Heading3, Heading4, Heading5, Heading6];
@@ -59,12 +61,12 @@ const topLevel = (ed: Editor) => ed.state.selection.$from.depth <= 1;
 const notInTable = (ed: Editor) => !ed.isActive("table");
 
 const BASIC: SlashItem[] = [
-  { id: "paragraph", label: "Paragraph", group: "Basic", icon: Pilcrow, description: "Plain text", aliases: ["text", "p", "normal text", "body"], keywords: ["plain", "clear formatting"], chain: toParagraph },
+  { id: "paragraph", label: "Normal text", group: "Basic", icon: Pilcrow, description: "Plain text", aliases: ["paragraph", "text", "p", "body"], keywords: ["plain", "clear formatting"], chain: toParagraph },
   ...[1, 2, 3, 4, 5, 6].map(heading),
   { id: "quote", label: "Quote", group: "Basic", icon: TextQuote, description: "Quote someone or a source", aliases: ["blockquote", ">", "citation"], keywords: ["cite", "pull quote"], hint: ">", chain: keepOr("blockquote", (c) => c.setBlockquote()) },
   { id: "codeBlock", label: "Code block", group: "Basic", icon: Code, description: "Code with syntax highlighting", aliases: ["code snippet", "snippet", "```", "pre", "noformat"], keywords: ["code", "syntax", "program", "monospace"], hint: "```", cmd: "osInsertCodeBlock", chain: (c) => c.setCodeBlock() },
   { id: "divider", label: "Divider", group: "Basic", icon: Minus, description: "Separate sections with a line", aliases: ["hr", "---", "horizontal rule", "rule", "separator"], keywords: ["line", "break"], hint: "---", chain: (c) => c.setHorizontalRule() },
-  { id: "table", label: "Table", group: "Basic", icon: Table, description: "Rows and columns", aliases: ["grid", "matrix"], keywords: ["spreadsheet", "cells", "rows", "columns"], cmd: "osInsertTable", chain: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }), where: notInTable },
+  { id: "table", label: "Table", group: "Basic", icon: Table, description: "Rows and columns", aliases: ["grid", "matrix"], keywords: ["spreadsheet", "cells", "rows", "columns"], cmd: "osInsertTable", chain: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }), where: notInTable, noun: "Tables" },
 ];
 
 const LISTS: SlashItem[] = [
@@ -110,8 +112,8 @@ const LAYOUT: SlashItem[] = [
     cmd: "osInsertPanel", args: [kind],
   })),
   { id: "expand", label: "Expand", group: "Layout", icon: ListCollapse, description: "Hide content until it is opened", aliases: ["toggle", "collapse", "collapsible", "details", "accordion"], keywords: ["spoiler", "fold", "show more"], cmd: "osInsertExpand" },
-  { id: "columns2", label: "2 columns", group: "Layout", icon: Columns2, description: "Put blocks side by side", aliases: ["two columns", "columns", "layout"], keywords: ["side by side", "split", "section"], cmd: "osInsertColumns", args: [2], where: topLevel },
-  { id: "columns3", label: "3 columns", group: "Layout", icon: Columns3, description: "Three blocks side by side", aliases: ["three columns", "columns", "layout"], keywords: ["side by side", "split", "section"], cmd: "osInsertColumns", args: [3], where: topLevel },
+  { id: "columns2", label: "2 columns", group: "Layout", icon: Columns2, description: "Put blocks side by side", aliases: ["two columns", "columns", "layout"], keywords: ["side by side", "split", "section"], cmd: "osInsertColumns", args: [2], where: topLevel, noun: "Columns" },
+  { id: "columns3", label: "3 columns", group: "Layout", icon: Columns3, description: "Three blocks side by side", aliases: ["three columns", "columns", "layout"], keywords: ["side by side", "split", "section"], cmd: "osInsertColumns", args: [3], where: topLevel, noun: "Columns" },
 ];
 
 const INLINE: SlashItem[] = [

@@ -44,6 +44,7 @@ function canonical(el: Element): string {
 function normalize(html: string): string {
   const box = document.createElement("div");
   box.innerHTML = html;
+  unwrapColour(box);
   for (const el of box.querySelectorAll("*")) {
     el.removeAttribute("contenteditable");
     el.removeAttribute("draggable");
@@ -56,6 +57,13 @@ function normalize(html: string): string {
     if (el instanceof HTMLInputElement) el.removeAttribute("checked");
   }
   return canonical(box);
+}
+
+/** Live code colour (a decoration once the grammar loads; DocStatic paints none): class-only inline spans. */
+const COLOUR = 'span[class^="hljs-"]';
+function unwrapColour(box: Element) {
+  for (const span of box.querySelectorAll(COLOUR)) span.replaceWith(...span.childNodes);
+  box.normalize();
 }
 
 const flush = async () => {
@@ -79,7 +87,12 @@ describe("DocStatic ↔ live editor DOM parity", () => {
       <DocEditorImpl ydoc={ydoc} awareness={awareness} pageId="p" readOnly={false} visible synced user={user} width="narrow" services={services} toolbarEl={null} onMounted={() => {}} />,
     );
     await flush();
-    const liveHtml = normalize(l.container.querySelector(".ProseMirror")!.innerHTML);
+    const pm = () => l.container.querySelector(".ProseMirror")!;
+    for (const end = Date.now() + 10000; !pm().querySelector(COLOUR) && Date.now() < end; ) await act(async () => new Promise((r) => setTimeout(r, 25)));
+    const colour = [...pm().querySelectorAll(COLOUR)];
+    expect(colour.length).toBeGreaterThan(0);
+    expect(colour.filter((e) => [...e.attributes].some((a) => a.name !== "class"))).toEqual([]);
+    const liveHtml = normalize(pm().innerHTML);
     l.unmount();
     expect(staticHtml).toBe(liveHtml);
   });

@@ -4,6 +4,8 @@ import { DOMParser as PMDOMParser, Fragment, type Node as PMNode, type NodeType,
 import type { ColorToken } from "../../../../schema/types";
 import { colorInBackground, nearestToken, parseCssColor } from "./color";
 import { detectGrid, type Grid } from "./delimited";
+import { isNotText } from "../../paste/lazy";
+import { htmlTrim, linkAllowed } from "../../../../schema/url";
 
 type ClassRules = Map<string, string>;
 
@@ -65,13 +67,18 @@ function sanitizeInto(target: Element, el: Element, rules: ClassRules, inLink: b
   }
 }
 
+/** A link's href only when the link rule allows it (trimmed as an HTML reader does): otherwise its text stays. */
+function copyHref(src: Element, copy: Element): void {
+  const href = src.tagName === "A" ? htmlTrim(src.getAttribute("href") ?? "") : "";
+  if (href && linkAllowed(href)) copy.setAttribute("href", href);
+}
+
 function cleanElement(doc: Document, src: Element, rules: ClassRules, inLink: boolean): Element | null {
   const s = styleOf(src, rules);
-  if (DROP.has(src.tagName) || isHidden(s)) return null;
+  if (DROP.has(src.tagName) || isHidden(s) || isNotText(src)) return null;
   const copy = doc.createElement(KEEP_TAGS.has(src.tagName) ? src.tagName : "span");
   const link = src.tagName === "A";
-  const href = link ? src.getAttribute("href") : null;
-  if (href) copy.setAttribute("href", href);
+  copyHref(src, copy);
   const style = keptStyle(s, inLink || link);
   if (style) copy.setAttribute("style", style);
   sanitizeInto(copy, src, rules, inLink || link);

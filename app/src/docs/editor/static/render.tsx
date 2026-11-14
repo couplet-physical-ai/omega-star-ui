@@ -1,11 +1,13 @@
 // JSON → React, producing the same DOM the live editor produces (toDOM specs, node-view wrappers, PM's textblock hacks).
 import { cloneElement, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import type { DOMOutputSpec } from "@tiptap/pm/model";
-import { MARK_DOM, NODE_DOM } from "../dom";
-import { VIEWS } from "../views/registry";
-import { colStyle, tableFrame, tableWrapperAttrs } from "../tableDom";
+import { markDom, nodeDom } from "../dom";
+import { viewOf } from "../views/registry";
+import { colStyle, tableFrame, tableWrapperAttrs, type CellWidth } from "../tableDom";
 import { taskItemLabel } from "../a11y";
 import { linkAllowed } from "../../schema/url";
+import { markAttrs, nodeAttrs } from "../../schema/check";
+import { TOO_DEEP } from "../../schema/yjson";
 import { TEXTBLOCKS } from "../textblocks";
 
 export interface JNode {
@@ -73,9 +75,10 @@ function sameMark(a: JMark, b: JMark): boolean {
 
 /** A link whose href fails the scheme rule renders no anchor at all: its text only (the server does the same). */
 function markElement(m: JMark, kids: ReactNode[], key: Key, extra?: RenderOpts["marks"]): ReactNode {
-  const spec = MARK_DOM[m.type] ?? extra?.[m.type];
-  if (!spec || (m.type === "link" && !linkAllowed(m.attrs?.href))) return createElement(Fragment, { key }, ...kids);
-  return specToReact(spec({ ...(m.attrs ?? {}) }), createElement(Fragment, null, ...kids), key);
+  const spec = markDom(m.type) ?? (extra && Object.hasOwn(extra, m.type) ? extra[m.type] : undefined);
+  const attrs = markAttrs(m.type, m.attrs);
+  if (!spec || (m.type === "link" && !linkAllowed(attrs.href))) return createElement(Fragment, { key }, kids);
+  return specToReact(spec(attrs), createElement(Fragment, null, kids), key);
 }
 
 /** ProseMirror's browser checks (prosemirror-view), so static paint adds the same textblock hack nodes. */
@@ -85,14 +88,14 @@ const IE = /MSIE \d|Trident\/(?:[7-9]|\d{2,})\..*rv:(\d+)|Edge\/(\d+)/.test(UA);
 const SEPARATOR_BROWSER = !!/Chrome\/(\d+)/.exec(UA) || (!IE && !!nav && /Apple Computer/.test(nav.vendor));
 const GECKO = !IE && /gecko\/(\d+)/i.test(UA);
 
-const isViewAtom = (n: JNode) => n.type !== "text" && n.type !== "hardBreak" && !!VIEWS[n.type]?.inline;
+const isViewAtom = (n: JNode) => n.type !== "text" && n.type !== "hardBreak" && !!viewOf(n.type)?.inline;
 const isInlineAtom = (n: JNode) => n.type !== "text";
 
 /** PM adds a trailing <br> to a textblock that is empty or ends in a non-text node or a newline. */
 function needsTrailingBreak(content: JNode[]): boolean {
   const last = content[content.length - 1];
   if (!last || last.type !== "text") return true;
-  const text = last.text ?? "";
+  const text = textOfNode(last);
   return text.endsWith("\n") || (GECKO && /\s$/.test(text));
 }
 
@@ -107,11 +110,17 @@ export interface RenderCtx {
   hl?: HlIndex;
   /** Inside a textblock's inline content. */
   inline?: boolean;
+  /** Nodes above this one (top-level blocks are 0). */
+  depth?: number;
 }
 
 /** Shown for a node this schema does not know: never its attributes or content (they may be anything). */
 export const UNKNOWN_TEXT = "Content this version cannot show";
-const unknownNode = (ctx: RenderCtx) => createElement(ctx.inline ? "span" : "div", { key: ctx.key, className: "os-unknown" }, UNKNOWN_TEXT);
+/** Real documents nest a few dozen levels; past this a node shows TOO_DEEP_TEXT instead of overflowing the stack. */
+export const MAX_DEPTH = 200;
+export const TOO_DEEP_TEXT = "Content nested too deeply to show";
+const unknownNode = (ctx: RenderCtx, text = UNKNOWN_TEXT) => createElement(ctx.inline ? "span" : "div", { key: ctx.key, className: "os-unknown" }, text);
+const textOfNode = (n: JNode): string => (typeof n.text === "string" ? n.text : "");
 
 /** A comment highlight in one textblock, in text positions (each character and each inline node counts 1). */
 export interface HlRange {
@@ -160,7 +169,7 @@ function hlAtom(el: ReactNode, c: ReturnType<typeof cover>): ReactNode {
   return cloneElement(el, { className: `${el.props.className ?? ""} ${c.className}`.trim(), "data-thread": c["data-thread"] } as Record<string, string>);
 }
 
-function inlineContent(nodes: JNode[], opts: RenderOpts, ranges?: HlRange[]): ReactNode[] {
+function inlineContent(nodes: JNode[], opts: RenderOpts, ranges: HlRange[] | undefined, depth: number): ReactNode[] {
   const root: ReactNode[] = [];
   const stack: { mark: JMark; kids: ReactNode[] }[] = [];
   let k = 0;
@@ -180,10 +189,10 @@ function inlineContent(nodes: JNode[], opts: RenderOpts, ranges?: HlRange[]): Re
   /** Renders `n` at text position `pos`; the positions it takes (one per character, one for an inline node). */
   const add = (n: JNode, pos: number): number => {
     if (n.type !== "text") {
-      top().push(hlAtom(renderNode(n, { key: next(), opts, inline: true }), cover(ranges, pos, pos + 1)));
+      top().push(hlAtom(renderNode(n, { key: next(), opts, inline: true, depth }), cover(ranges, pos, pos + 1)));
       return 1;
     }
-    const text = n.text ?? "";
+    const text = textOfNode(n);
     top().push(...hlText(text, pos, ranges, next));
     return text.length;
   };
@@ -206,45 +215,51 @@ function inlineContent(nodes: JNode[], opts: RenderOpts, ranges?: HlRange[]): Re
   return root;
 }
 
+/** Child lists go to React as one array (keyed), never spread into arguments: a huge list cannot hit the call limit. */
 function children(n: JNode, ctx: RenderCtx): ReactNode {
   const content = n.content ?? [];
   const id = n.attrs?.blockId;
-  if (TEXTBLOCKS.has(n.type)) return createElement(Fragment, null, ...inlineContent(content, ctx.opts, typeof id === "string" ? ctx.hl?.get(id) : undefined));
+  const depth = (ctx.depth ?? 0) + 1;
+  if (TEXTBLOCKS.has(n.type)) return createElement(Fragment, null, inlineContent(content, ctx.opts, typeof id === "string" ? ctx.hl?.get(id) : undefined, depth));
   const keys = blockKeys(content);
-  return createElement(Fragment, null, ...content.map((c, i) => renderNode(c, { key: keys[i], opts: ctx.opts, hl: ctx.hl })));
+  return createElement(Fragment, null, content.map((c, i) => renderNode(c, { key: keys[i], opts: ctx.opts, hl: ctx.hl, depth })));
 }
 
-const textOf = (n: JNode): string => (n.content ?? []).map((c) => c.text ?? "").join("");
+const textOf = (n: JNode): string => (n.content ?? []).map(textOfNode).join("");
 
 function renderView(n: JNode, ctx: RenderCtx): ReactNode {
-  const entry = VIEWS[n.type];
+  const entry = viewOf(n.type)!;
   const extra = n.type === "include" ? { renderDoc: ctx.opts.includeDoc } : {};
   const tag = entry.outer ?? (entry.inline ? "span" : "div");
-  const view = createElement(entry.View, { attrs: n.attrs ?? {}, selected: false, text: entry.text ? textOf(n) : undefined, ...extra }, children(n, ctx));
+  const view = createElement(entry.View, { attrs: nodeAttrs(n.type, n.attrs), selected: false, text: entry.text ? textOf(n) : undefined, ...extra }, children(n, ctx));
   return createElement(tag, { key: ctx.key, className: `react-renderer node-${n.type} os-node` }, view);
 }
 
+function cellWidth(c: JNode | null | undefined): CellWidth {
+  const a = nodeAttrs(c?.type ?? "", c?.attrs);
+  return { colspan: (a.colspan as number) ?? 1, colwidth: (a.colwidth as number[] | null) ?? null };
+}
+
 function renderTable(n: JNode, ctx: RenderCtx): ReactNode {
-  const first = n.content?.[0]?.content ?? [];
-  const frame = tableFrame(first.map((c) => ({ colspan: Number(c.attrs?.colspan ?? 1), colwidth: (c.attrs?.colwidth as number[] | null) ?? null })));
+  const frame = tableFrame((n.content?.[0]?.content ?? []).map(cellWidth));
   const style: Record<string, string> = {};
   if (frame.width) style.width = frame.width;
   if (frame.minWidth) style.minWidth = frame.minWidth;
   const cols = frame.cols.map((w, i) => createElement("col", { key: i, style: cssToObject(colStyle(w)) }));
   return createElement(
     "div",
-    { key: ctx.key, ...domProps(tableWrapperAttrs(n.attrs ?? {})) },
-    createElement("table", { style }, createElement("colgroup", null, ...cols), createElement("tbody", null, children(n, ctx))),
+    { key: ctx.key, ...domProps(tableWrapperAttrs(nodeAttrs("table", n.attrs))) },
+    createElement("table", { style }, createElement("colgroup", null, cols), createElement("tbody", null, children(n, ctx))),
   );
 }
 
 function renderTaskItem(n: JNode, ctx: RenderCtx): ReactNode {
-  const a = n.attrs ?? {};
-  const checked = !!a.checked;
-  const label = taskItemLabel(textOf(n.content?.[0] ?? { type: "paragraph" }), checked);
+  const a = nodeAttrs("taskItem", n.attrs);
+  const checked = a.checked === true;
+  const label = taskItemLabel(checked);
   return createElement(
     "li",
-    { key: ctx.key, "data-type": "taskItem", "data-checked": String(checked), ...(a.blockId ? { "data-block-id": String(a.blockId) } : {}) },
+    { key: ctx.key, "data-type": "taskItem", "data-checked": String(checked), ...(a.blockId ? { "data-block-id": a.blockId as string } : {}) },
     createElement("label", { contentEditable: "false", suppressContentEditableWarning: true }, createElement("input", { type: "checkbox", defaultChecked: checked, "aria-label": label })),
     createElement("div", null, children(n, ctx)),
   );
@@ -252,18 +267,23 @@ function renderTaskItem(n: JNode, ctx: RenderCtx): ReactNode {
 
 export function renderNode(n: JNode, ctx: RenderCtx): ReactNode {
   const out = renderPlain(n, ctx);
-  return n.diff && isValidElement(out) ? cloneElement(out as ReactElement<Record<string, unknown>>, { "data-diff": n.diff }) : out;
+  return typeof n?.diff === "string" && isValidElement(out) ? cloneElement(out as ReactElement<Record<string, unknown>>, { "data-diff": n.diff }) : out;
 }
 
+/** Past MAX_DEPTH here, or past MAX_Y_DEPTH when read from Yjs (schema/yjson.ts left a TOO_DEEP stand-in). */
+const tooDeep = (n: JNode, ctx: RenderCtx) => (ctx.depth ?? 0) > MAX_DEPTH || n.type === TOO_DEEP;
+
+/** Every attr a renderer reads went through nodeAttrs/markAttrs: a peer's raw Yjs value is valid or the default. */
 function renderPlain(n: JNode, ctx: RenderCtx): ReactNode {
   if (!n || typeof n.type !== "string") return null;
-  if (n.type === "text") return n.text ?? "";
+  if (n.type === "text") return textOfNode(n);
+  if (tooDeep(n, ctx)) return unknownNode(ctx, TOO_DEEP_TEXT);
   if (n.type === "table") return renderTable(n, ctx);
   if (n.type === "taskItem") return renderTaskItem(n, ctx);
-  if (VIEWS[n.type]) return renderView(n, ctx);
-  const spec = NODE_DOM[n.type];
+  if (viewOf(n.type)) return renderView(n, ctx);
+  const spec = nodeDom(n.type);
   if (!spec) return unknownNode(ctx);
-  return specToReact(spec(n.attrs ?? {}), children(n, ctx), ctx.key);
+  return specToReact(spec(nodeAttrs(n.type, n.attrs)), children(n, ctx), ctx.key);
 }
 
 export interface RenderOpts {
@@ -280,13 +300,13 @@ const CACHE = new WeakMap<RenderOpts, WeakMap<JNode, Entry>>();
 function hlSig(n: JNode, hl: HlIndex | undefined): string {
   if (!hl?.size) return "";
   let s = "";
-  const walk = (x: JNode) => {
-    const id = x.attrs?.blockId;
+  const walk = (x: JNode, depth: number) => {
+    const id = x?.attrs?.blockId;
     const r = typeof id === "string" ? hl.get(id) : undefined;
     if (r) s += id + JSON.stringify(r);
-    if (!TEXTBLOCKS.has(x.type)) x.content?.forEach(walk);
+    if (depth < MAX_DEPTH && !TEXTBLOCKS.has(x?.type)) x?.content?.forEach((c) => walk(c, depth + 1));
   };
-  walk(n);
+  walk(n, 0);
   return s;
 }
 
@@ -298,7 +318,7 @@ export function renderBlocks(doc: JNode, opts: RenderOpts = NO_OPTS, hl?: HlInde
   if (!cache) CACHE.set(opts, (cache = new WeakMap()));
   const content = doc.content ?? [];
   const keys = blockKeys(content);
-  return createElement(Fragment, null, ...content.map((c, i) => cached(cache!, c, { key: keys[i], opts, hl })));
+  return createElement(Fragment, null, content.map((c, i) => cached(cache!, c, { key: keys[i], opts, hl })));
 }
 
 function cached(cache: WeakMap<JNode, Entry>, n: JNode, ctx: RenderCtx): ReactNode {

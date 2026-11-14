@@ -61,6 +61,17 @@ describe("pasted HTML is cleaned to the schema", () => {
     expect(out).not.toMatch(/script|onclick|onerror|javascript/);
   });
 
+  it("trims a URL as docmodel's readers do (ASCII whitespace + U+00A0, surrounding only), then the one URL rule", () => {
+    const href = (h: string) => /href="([^"]*)"/.exec(cleanPastedHtml(`<p><a href="${h}">x</a></p>`))?.[1] ?? null;
+    expect(href("https://example.com/x&nbsp;")).toBe("https://example.com/x");
+    expect(href("&nbsp; https://example.com/x\n")).toBe("https://example.com/x");
+    expect(href("https://example.com/x&#x2003;")).toBeNull();
+    expect(href("https://user@example.com/x")).toBeNull();
+    expect(href("https://example.com/@user?u=a@b.c")).toBe("https://example.com/@user?u=a@b.c");
+    const img = (src: string) => cleanPastedHtml(`<p><img src="${src}"></p>`).includes("data-src");
+    expect([img("https://example.com/a.png&nbsp;"), img("https://user@example.com/a.png"), img("http://example.com/a.png")]).toEqual([true, false, false]);
+  });
+
   it("maps colours to content tokens, greys to none", () => {
     expect(colorToken("rgb(220, 38, 38)")).toBe("red");
     expect(colorToken("#1a73e8")).toBe("blue");
@@ -86,11 +97,20 @@ describe("markdown and plain text", () => {
     expect(doc.child(4).textContent).toBe("<b>raw</b>");
   });
 
-  it("keeps lines: blank lines split paragraphs, newlines are breaks, URLs link", () => {
+  it("keeps lines: each non-empty line is its own paragraph, blank lines only separate, URLs link", () => {
     const paras = textToParagraphs("a\nb https://x.example/z.\n\nc");
-    expect(paras.length).toBe(2);
-    expect(paras[0].content!.map((n) => n.type)).toEqual(["text", "hardBreak", "text", "text", "text"]);
-    expect(paras[0].content![3].marks![0].attrs!.href).toBe("https://x.example/z");
+    expect(paras.map((p) => p.content!.map((n) => n.text).join(""))).toEqual(["a", "b https://x.example/z.", "c"]);
+    expect(paras[1].content!.map((n) => n.type)).toEqual(["text", "text", "text"]);
+    expect(paras[1].content![1].marks![0].attrs!.href).toBe("https://x.example/z");
+    expect(textToParagraphs("Agenda\r\nBudget review\n \nHiring\n").length).toBe(3);
+  });
+
+  it("underscores are plain text: never markdown evidence, never intraword emphasis", () => {
+    expect([looksLikeMarkdown("Edit __init__.py and __main__.py"), looksLikeMarkdown("my _private_ value")]).toEqual([false, false]);
+    const doc = parse(markdownToHtml("- Edit __init__.py\n- see x.__dict__ and my_long_name\n- **bold** and _it_"));
+    expect(doc.textContent).toBe("Edit __init__.pysee x.__dict__ and my_long_namebold and it");
+    const marked = (i: number) => doc.firstChild!.child(i).firstChild!.content.content.filter((n) => n.marks.length).map((n) => n.text);
+    expect([marked(0), marked(1), marked(2)]).toEqual([[], [], ["bold", "it"]]);
   });
 
   it("linkify leaves punctuation and glued schemes alone", () => {

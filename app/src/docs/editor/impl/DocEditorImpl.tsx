@@ -13,9 +13,12 @@ import { SuggestOverlay } from "./suggest";
 import { CommentAnchors, commentSelection, listenCommentKey, setThreads } from "./comments";
 import { holdUndo, isLocked, lockExtension } from "./lock";
 import { fragmentProblem } from "./schemaCheck";
+import { pendingUploads } from "./features/media/state";
 
 export { fragmentProblem };
+export { inlineHighlights } from "../highlights";
 import "../styles/editor.css";
+import "../styles/live.css";
 import "../styles/ui.css";
 
 export interface ImplProps extends DocEditorProps {
@@ -54,6 +57,27 @@ function useOutline(editor: ReturnType<typeof useEditor>, props: ImplProps) {
       timer.current = null;
     };
   }, [editor, onOutline, visible]);
+}
+
+/** Reports the pending-upload count whenever it changes (the host may warn before the page is left). */
+function useUploadsPending(editor: ReturnType<typeof useEditor>, onPending: ImplProps["onUploadsPending"]) {
+  const ref = useRef(onPending);
+  ref.current = onPending;
+  useEffect(() => {
+    if (!editor) return;
+    let last = 0;
+    const fire = () => {
+      const n = editor.isDestroyed ? 0 : pendingUploads(editor.state);
+      if (n === last) return;
+      last = n;
+      ref.current?.(n);
+    };
+    editor.on("transaction", fire);
+    return () => {
+      editor.off("transaction", fire);
+      if (last) ref.current?.(0);
+    };
+  }, [editor]);
 }
 
 function useSelectionEvents(editor: ReturnType<typeof useEditor>, onSelection: ImplProps["onSelection"]) {
@@ -119,6 +143,8 @@ export default function DocEditorImpl(props: ImplProps) {
   commentClick.current = props.onCommentClick;
   const commentSel = useRef(props.onCommentSelection);
   commentSel.current = props.onCommentSelection;
+  const resolved = useRef(props.onAnchorsResolved);
+  resolved.current = props.onAnchorsResolved;
   const editorRef = useRef<Editor | null>(null);
   const live = useRef({ services, pageId, user });
   live.current = { services, pageId, user };
@@ -148,7 +174,7 @@ export default function DocEditorImpl(props: ImplProps) {
         awareness,
         user,
         placeholder,
-        extra: [lockExtension(() => lockedRef.current), CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
+        extra: [lockExtension(() => lockedRef.current), CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id), onResolved: (r) => resolved.current?.(r) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
         onInvalidContent: (e) => lockFor(e),
       }),
     // The user is applied with updateUser below; rebuilding on it would recreate the editor.
@@ -187,6 +213,7 @@ export default function DocEditorImpl(props: ImplProps) {
 
   useOutline(editor, props);
   useSelectionEvents(editor, props.onSelection);
+  useUploadsPending(editor, props.onUploadsPending);
   const { comments, activeThread } = props;
   useEffect(() => {
     if (editor && !editor.isDestroyed) setThreads(editor.view, editor.storage.osComments, comments ?? [], activeThread ?? null);

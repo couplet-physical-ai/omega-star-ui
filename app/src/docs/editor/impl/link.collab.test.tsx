@@ -28,6 +28,8 @@ const start = {
 type Ed = { getJSON(): unknown; view: import("@tiptap/pm/view").EditorView };
 const edOf = (c: HTMLElement) => (c.querySelector(".ProseMirror") as unknown as { editor: Ed }).editor;
 const hasRefused = (json: unknown) => JSON.stringify(json).includes('"href":"javascript:alert(1)"');
+/** The editor's schema sanitizes a peer's attrs on the way in: the mark stays, its href at the default (null). */
+const hasSanitized = (json: unknown) => JSON.stringify(json).includes('"type":"link","attrs":{"href":null}') && !JSON.stringify(json).includes("javascript:");
 
 /** Three docs wired as a mesh; each counts the updates it produced itself. */
 function mesh(n: number) {
@@ -62,24 +64,31 @@ describe("refused links from a peer", () => {
     await flush();
     expect(own[0] - before[0]).toBe(1);
     expect(own.slice(1)).toEqual(before.slice(1));
-    // Not rewritten: the mark is still in both editors' state and in every Y.Doc.
-    for (const e of editors) expect(hasRefused(edOf(e.container).getJSON())).toBe(true);
+    // Not rewritten: both editors hold the sanitized mark, every Y.Doc the raw one.
+    for (const e of editors) expect(hasSanitized(edOf(e.container).getJSON())).toBe(true);
+    for (const d of docs) expect(hasRefused(yFragmentToJSON(d.getXmlFragment("default")))).toBe(true);
+    // A local edit next to the link (same text block) writes only itself, never the sanitized href.
+    const a = edOf(editors[1].container);
+    act(() => void a.view.dispatch(a.view.state.tr.insertText(">", 1)));
+    await flush();
+    expect(own[2] - before[2]).toBe(1);
+    expect(own[1]).toBe(before[1]);
     for (const d of docs) expect(hasRefused(yFragmentToJSON(d.getXmlFragment("default")))).toBe(true);
     // A local edit elsewhere writes only itself (no deferred "fix" riding along).
     const b = edOf(editors[0].container);
     act(() => void b.view.dispatch(b.view.state.tr.insertText("!", b.view.state.doc.content.size - 1)));
     await flush();
     expect(own[1] - before[1]).toBe(1);
-    expect(own[2]).toBe(before[2]);
+    expect(own[2] - before[2]).toBe(1);
     for (const d of docs) expect(hasRefused(yFragmentToJSON(d.getXmlFragment("default")))).toBe(true);
     for (const e of editors) {
       const body = e.container.querySelector(".ProseMirror")!;
-      expect(body.querySelector("p")!.textContent).toBe("hello evil");
+      expect(body.querySelector("p")!.textContent).toBe(">hello evil");
       expect(body.querySelector("a")).toBeNull();
     }
     const json = yFragmentToJSON(docs[1].getXmlFragment("default"));
     const s = render(<DocStatic doc={json} width="narrow" />);
-    expect(s.container.querySelector(".os-doc-body p")!.textContent).toBe("hello evil");
+    expect(s.container.querySelector(".os-doc-body p")!.textContent).toBe(">hello evil");
     expect(s.container.querySelector("a")).toBeNull();
     s.unmount();
     editors.forEach((e) => e.unmount());

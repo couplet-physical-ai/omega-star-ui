@@ -36,3 +36,6 @@ export const VIEWS: Record<string, ViewEntry> = {
   childPages: { View: ChildPagesView, inline: false },
   include: { View: IncludeView, inline: false },
 };
+
+/** The view for a document's type name: own entries only (a node named "constructor" has no view). */
+export const viewOf = (type: string): ViewEntry | undefined => (Object.hasOwn(VIEWS, type) ? VIEWS[type] : undefined);

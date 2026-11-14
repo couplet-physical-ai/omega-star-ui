@@ -39,9 +39,10 @@ for i in $(seq 1 "$RUNS"); do
   REPORTS+=("/tmp/os-docs-editor-gate-$SHA-$i.json")
   step timeout 1200 npx vitest run src/docs --maxWorkers=4 --reporter=default --reporter=json --outputFile.json="${REPORTS[-1]}"
 done
-step node src/docs/editor/dev/slowest.mjs "${REPORTS[@]}"
+# A re-run of an older sha checks what that sha shipped: a tool it predates is skipped, and the log says so.
+if [ -f src/docs/editor/dev/slowest.mjs ]; then step node src/docs/editor/dev/slowest.mjs "${REPORTS[@]}"; else echo "== skipped slowest.mjs (not in $SHA)" >> "$LOG"; fi
 step timeout 900 node src/docs/editor/dev/size.mjs
-step timeout 120 node src/docs/editor/dev/cc.mjs
+if [ -f src/docs/editor/dev/cc.mjs ]; then step timeout 120 node src/docs/editor/dev/cc.mjs; else echo "== skipped cc.mjs (not in $SHA)" >> "$LOG"; fi
 step timeout 60 "$VERIFY/scripts/check_comments.sh" "$VERIFY/client/app/src/docs"
 if [ "$FAILED" -eq 0 ]; then echo "GATE PASS $SHA ($RUNS suite runs) $LOG" | tee -a "$LOG"; else echo "GATE FAIL $SHA $LOG" | tee -a "$LOG"; fi
 exit "$FAILED"

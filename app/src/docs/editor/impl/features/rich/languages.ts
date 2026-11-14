@@ -26,12 +26,11 @@ export const LANGUAGE_ALIASES: Record<string, string> = {
 const PLAIN = new Set(["", "text", "txt", "plain", "plaintext", "none", "nohighlight"]);
 
 /** The stored id for a language name: canonical when known, null for plain text, else the cleaned input. */
-export function canonicalLanguage(raw: string | null | undefined): string | null {
-  const v = (raw ?? "").trim().toLowerCase();
+export function canonicalLanguage(raw: unknown): string | null {
+  const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
   if (PLAIN.has(v)) return null;
   if (IDS.has(v)) return v;
-  const alias = LANGUAGE_ALIASES[v];
-  if (alias) return alias;
+  if (Object.hasOwn(LANGUAGE_ALIASES, v)) return LANGUAGE_ALIASES[v];
   return /^[a-z0-9_+#.-]{1,32}$/.test(v) ? v : null;
 }
 

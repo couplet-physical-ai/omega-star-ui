@@ -82,7 +82,7 @@ export const ALIGNS: ToggleSpec[] = [
   alignSpec("left", "Align left", AlignLeft, "alignLeft"),
   alignSpec("center", "Align center", AlignCenter, "alignCenter"),
   alignSpec("right", "Align right", AlignRight, "alignRight"),
-  alignSpec("justify", "Justify", AlignJustify),
+  alignSpec("justify", "Justify", AlignJustify, "alignJustify"),
 ];
 
 export const alignIcon = (value: TextAlign): LucideIcon => ALIGNS.find((a) => a.id === `align-${value}`)?.icon ?? AlignLeft;

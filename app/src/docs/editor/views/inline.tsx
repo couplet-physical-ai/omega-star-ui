@@ -3,7 +3,7 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { Box, Building2, ClipboardList, FileText, Link2, Lock, Package, User } from "./icons";
 import type { IconProps } from "./icon";
-import { useKit, type ViewProps } from "./kit";
+import { useKit, usePageEvents, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import type { NodeAttrsMap } from "../../schema/types";
 
@@ -21,25 +21,32 @@ export function MentionView({ attrs, selected }: P<"mention">) {
   );
 }
 
-type PageState = { noAccess: boolean; page: { title: string; space: string; icon?: string | null } | null; title: string };
+type PageState = { noAccess: boolean; missing: boolean; failed: boolean; page: { title: string; space: string; icon?: string | null } | null; title: string };
 
-function pageTitle(page: PageState["page"], failed: boolean): string {
+/** A rejected lookup is a load failure (retried); only the host's null says the page is gone. */
+function pageTitle(page: PageState["page"], failed: boolean, missing: boolean): string {
   if (page) return page.title || "Untitled";
-  return failed ? "Page not found" : "…";
+  if (missing) return "Page not found";
+  return failed ? "Couldn't load page" : "…";
 }
 
 /** The viewer's view of a linked page (resolved per viewer, cached; never stored in the doc). */
 function usePage(id: string | null): PageState {
   const { services } = useKit();
-  const can = !!id && !!services.resolvePage;
-  const entry = useLookup(can ? `page:${id}` : null, () => services.resolvePage!(id!));
-  const value = entry?.state === "done" ? entry.value : null;
+  const key = id && services.resolvePage ? `page:${id}` : null;
+  const entry = useLookup(key, () => services.resolvePage!(id!));
+  usePageEvents(id, key);
+  const value = entry?.state === "done" ? entry.value : undefined;
   const page = value && !("noAccess" in value) ? value : null;
-  return { noAccess: !!value && "noAccess" in value, page, title: pageTitle(page, entry?.state === "error") };
+  const failed = entry?.state === "error";
+  const missing = value === null;
+  return { noAccess: !!value && "noAccess" in value, missing, failed, page, title: pageTitle(page, failed, missing) };
 }
 
-function pageTip({ noAccess, page, title }: PageState): string | undefined {
+function pageTip({ noAccess, missing, failed, page, title }: PageState): string | undefined {
   if (noAccess) return "You don't have access to this page. Click to request access.";
+  if (missing) return "This page was deleted or isn't available to you";
+  if (failed) return "Couldn't load this page's title right now";
   return page?.space ? `${title} · ${page.space}` : undefined;
 }
 

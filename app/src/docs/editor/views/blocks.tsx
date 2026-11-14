@@ -2,7 +2,7 @@
 // Editing chrome never adds DOM here (static and live must match): views emit `richAsk` and the rich overlay answers.
 import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, NotebookPen, WrapText, XCircle } from "./icons";
-import { useKit, type ViewProps } from "./kit";
+import { useKit, usePageEvents, type ViewProps } from "./kit";
 import { rememberHeight, reservedHeight, sourceKey } from "./reserve";
 import { useLookup } from "./cache";
 import type { NodeAttrsMap, PanelKind } from "../../schema/types";
@@ -98,7 +98,7 @@ export const PANEL_META: Record<PanelKind, { label: string; Icon: typeof Info }>
 
 export function PanelView({ attrs, getPos, children }: P<"panel">) {
   const { Wrapper, Content, editable } = useKit();
-  const meta = PANEL_META[attrs.kind] ?? PANEL_META.info;
+  const meta = Object.hasOwn(PANEL_META, attrs.kind) ? PANEL_META[attrs.kind] : PANEL_META.info;
   return (
     <Wrapper className="os-panel" data-kind={attrs.kind} data-block-id={attrs.blockId ?? undefined} role="note" aria-label={meta.label}>
       <div className="os-panel-head" contentEditable={false} suppressContentEditableWarning {...askProps("panel", getPos, editable)}>
@@ -178,7 +178,8 @@ const UPPER = new Set(["css", "html", "ini", "json", "php", "scss", "sql", "toml
 
 export function languageLabel(id: string | null | undefined): string {
   if (!id) return "Plain text";
-  return LANG_NAMES[id] ?? (UPPER.has(id) ? id.toUpperCase() : id.charAt(0).toUpperCase() + id.slice(1));
+  if (Object.hasOwn(LANG_NAMES, id)) return LANG_NAMES[id];
+  return UPPER.has(id) ? id.toUpperCase() : id.charAt(0).toUpperCase() + id.slice(1);
 }
 
 function LineNumbers({ text, wrap }: { text: string; wrap: boolean }) {
@@ -357,11 +358,14 @@ function ChildList({ pages, open }: { pages: ChildPage[]; open: (id: string, e: 
   );
 }
 
+const CHILD_NOTE = { pending: "Loading child pages…", error: "Couldn't load child pages", done: "No child pages yet" };
+
 export function ChildPagesView({ attrs }: P<"childPages">) {
   const { Wrapper, services, pageId } = useKit();
   const parent = attrs.pageId ?? pageId ?? null;
   const key = parent && services.childPages ? `children:${parent}:${attrs.depth}` : null;
-  const entry = useLookup(key, () => services.childPages!(parent!, attrs.depth));
+  const entry = useLookup(key, () => services.childPages!(parent!, attrs.depth), true);
+  usePageEvents(parent, key);
   const pages = entry?.state === "done" ? entry.value : [];
   const open = (id: string, e: MouseEvent) => {
     e.preventDefault();
@@ -369,7 +373,7 @@ export function ChildPagesView({ attrs }: P<"childPages">) {
   };
   return (
     <Wrapper as="nav" className="os-children" aria-label="Child pages" data-block-id={attrs.blockId ?? undefined}>
-      {pages.length ? <ChildList pages={pages} open={open} /> : <span className="os-placeholder">{entry?.state === "pending" ? "Loading child pages…" : "No child pages yet"}</span>}
+      {pages.length ? <ChildList pages={pages} open={open} /> : <span className="os-placeholder">{CHILD_NOTE[entry?.state ?? "done"]}</span>}
     </Wrapper>
   );
 }
@@ -394,11 +398,13 @@ export function includeGuard(chain: readonly string[], target: string | null): "
 /** The body (guard notices, fetched excerpt, nested DocStatic) is a lazy chunk: never first paint. */
 const IncludeBody = lazy(() => import("./include"));
 
+/** The included page, refetched each time a page shows it; `failed` = the load rejected (not a deleted page). */
 function usePage(pageId: string | null, on: boolean) {
   const { services } = useKit();
   const key = on && pageId && services.getPage ? `pagedoc:${pageId}` : null;
-  const entry = useLookup<PageResult>(key, () => services.getPage!(pageId!));
-  return entry?.state === "done" ? entry.value : entry?.state === "error" ? null : undefined;
+  const entry = useLookup<PageResult>(key, () => services.getPage!(pageId!), true);
+  usePageEvents(pageId, key);
+  return { page: entry?.state === "done" ? entry.value : undefined, failed: entry?.state === "error" };
 }
 
 function useIncludeReserve(pageId: string | null, blockId: string | null, ready: boolean) {
@@ -424,7 +430,7 @@ export function IncludeView({ attrs, getPos, renderDoc }: P<"include"> & { rende
   const parent = useContext(IncludeChain);
   const chain = parent ?? rootChain(pageId);
   const guard = includeGuard(chain, attrs.pageId);
-  const page = usePage(attrs.pageId, !guard);
+  const { page, failed } = usePage(attrs.pageId, !guard);
   const settled = !!guard || page !== undefined;
   const reserve = useIncludeReserve(attrs.pageId, attrs.targetBlockId, settled || !services.getPage);
   const open = (e: MouseEvent) => {
@@ -440,6 +446,7 @@ export function IncludeView({ attrs, getPos, renderDoc }: P<"include"> & { rende
         {attrs.targetBlockId ? <span className="os-include-part">one block</span> : null}
       </div>
       <div className="os-include-body" ref={reserve.ref} style={reserve.style} contentEditable={false} suppressContentEditableWarning>
+        {failed ? <div className="os-include-notice"><span>Couldn't load this page right now</span></div> : null}
         {settled ? (
           <Suspense fallback={null}>
             <IncludeBody guard={guard} page={page ?? null} pageId={attrs.pageId!} blockId={attrs.targetBlockId} chain={chain} renderDoc={renderDoc} />

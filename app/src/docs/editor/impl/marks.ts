@@ -12,6 +12,7 @@ import { MARK_DOM } from "../dom";
 import { markSpec } from "../../schema/spec";
 import { linkAllowed } from "../../schema/url";
 import type { ColorToken } from "../../schema/types";
+import { markAttrs } from "../../schema/check";
 import { markAttributes } from "./attrs";
 
 declare module "@tiptap/core" {
@@ -26,7 +27,8 @@ declare module "@tiptap/core" {
 }
 
 export const safeHref = (href: string) => linkAllowed(href);
-const markDom = (name: string) => ({ mark }: { mark: { attrs: Record<string, unknown> } }) => MARK_DOM[name](mark.attrs);
+/** toDOM gets schema-checked attrs: a peer's raw Yjs mark attrs reach here unvalidated. */
+const markDom = (name: string) => ({ mark }: { mark: { attrs: Record<string, unknown> } }) => MARK_DOM[name](markAttrs(name, mark.attrs));
 
 // Mark input/paste rules live in features/blocks (CommonMark flanking, so `2 * 3 * 4` stays text).
 const noRules = { addInputRules: () => [], addPasteRules: () => [] };
@@ -49,7 +51,10 @@ const OsSuperscript = Superscript.extend({ excludes: markSpec("superscript")!.ex
 const OsLink = LinkBase.extend({
   addAttributes: () => markAttributes("link", { href: { parseHTML: (el) => el.getAttribute("href") } }),
   // A peer's refused link stays in the doc (the guard rewrites local changes only) and renders no anchor.
-  renderHTML: ({ mark }) => (linkAllowed(mark.attrs.href) ? MARK_DOM.link(mark.attrs) : ["span", 0]),
+  renderHTML: ({ mark }) => {
+    const a = markAttrs("link", mark.attrs);
+    return linkAllowed(a.href) ? MARK_DOM.link(a) : ["span", 0];
+  },
 }).configure({ isAllowedUri: linkAllowed });
 
 const colorMark = (name: "textColor" | "highlight") =>

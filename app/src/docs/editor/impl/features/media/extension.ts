@@ -12,6 +12,8 @@ import { cardNode, cardUrlOk, embedNode, insertBlockTr, pasteChoices, pickPaste 
 import type { Want } from "./uploads";
 import { safeHref } from "../../marks";
 import { embedHold, holdEmbed } from "./hold";
+import { flushQueued, takeHeld, withLost } from "./pasted";
+import { attachFiles } from "../../paste/held";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -81,6 +83,20 @@ function pasteUrl(view: EditorView, url: string): void {
   view.dispatch(state.tr.replaceSelectionWith(state.schema.text(url, marks), false).setMeta(mediaKey, { type: "menu", menu }).setMeta("uiEvent", "paste"));
 }
 
+const flushing = new WeakSet<EditorView>();
+
+/** Held pasted images queue up in the paste's transaction; their uploads and notes start once it has settled. */
+function flushLater(view: EditorView, ctx: FeatureCtx): void {
+  if (!getMedia(view.state).queued.length || flushing.has(view)) return;
+  flushing.add(view);
+  queueMicrotask(() =>
+    withUploads((m) => {
+      flushing.delete(view);
+      if (!view.isDestroyed) flushQueued(view, ctx, m);
+    }),
+  );
+}
+
 function canTakeBlock(state: EditorState): boolean {
   const { $from } = state.selection;
   return $from.depth > 0 && fits(state.doc, $from.before(), state.schema.nodes.linkCard);
@@ -96,6 +112,7 @@ function handlePaste(view: EditorView, event: ClipboardEvent, ctx: FeatureCtx): 
     withUploads((m) => m.startUploads(view, ctx, files, pos));
     return true;
   }
+  attachFiles(clipboardFiles(data));
   const url = bareUrl(data);
   if (!url || !onEmptyLine(view.state) || !canTakeBlock(view.state)) return false;
   event.preventDefault();
@@ -215,13 +232,16 @@ export function mediaExtension(ctx: FeatureCtx) {
     },
     addProseMirrorPlugins() {
       const actions = { retry: (id: string) => uploads?.retryUpload(this.editor.view, ctx, id), remove: (id: string) => uploads?.removeUpload(this.editor.view, id) };
+      const forget = (id: string) => act(this.editor.view, { type: "forget", id });
       return [
         embedHold(),
         new Plugin<MediaState>({
           key: mediaKey,
           state: { init: () => EMPTY, apply: (tr, s, old, next) => applyMedia(tr, s, old, next) },
+          appendTransaction: (trs, old, state) => takeHeld(trs, old, state),
+          view: () => ({ update: (view) => flushLater(view, ctx) }),
           props: {
-            decorations: (state) => uploads?.uploadDecorations(state, actions),
+            decorations: (state) => withLost(state, uploads?.uploadDecorations(state, actions), forget),
             handlePaste: (view, event) => handlePaste(view, event, ctx),
             handleDrop: (view, event, _slice, moved) => handleDrop(view, event as DragEvent, moved, ctx),
             handleKeyDown: (view, event) => menuKey(view, event) || toolbarKey(view, event) || viewKey(view, event) || playKey(view, event),

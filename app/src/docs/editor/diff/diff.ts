@@ -1,6 +1,6 @@
 // Block diff of two doc JSONs for version compare. Blocks pair by blockId (moves detected), others by content;
 // matching containers recurse, changed textblocks get a word diff as `diffIns`/`diffDel` marks.
-import type { JNode, JMark } from "../static/render";
+import { MAX_DEPTH, type JNode, type JMark } from "../static/render";
 
 export type DiffKind = "added" | "removed" | "changed" | "moved";
 /** A JNode whose `diff` is a DiffKind (set on added, removed, changed and moved nodes). */
@@ -217,9 +217,20 @@ function inserted(n: JNode, l: Lists): DiffNode {
   return stable(old) === stable(n) ? mark(n, "moved", l.ctx) : { ...changed(old, n, l.ctx), diff: "moved" };
 }
 
+/** `n` (at `depth`) without the nodes below MAX_DEPTH, where the renderer paints TOO_DEEP_TEXT anyway: the diff's
+ * recursion and JSON.stringify never meet a peer's 20000-deep nesting. The same object when nothing is cut. */
+export function clipDeep(n: JNode, depth: number): JNode {
+  if (depth > MAX_DEPTH) return { type: "tooDeep" };
+  if (!Array.isArray(n?.content) || !n.content.length) return n;
+  const kids = n.content.map((c) => clipDeep(c, depth + 1));
+  return kids.every((k, i) => k === n.content![i]) ? n : { ...n, content: kids };
+}
+
+const clipped = (doc: JNode): JNode[] => (doc.content ?? []).map((c) => clipDeep(c, 0));
+
 /** The merged document to render, plus counts. */
 export function diffDocs(before: JNode, after: JNode): { doc: DiffNode; summary: DiffSummary } {
   const ctx: Ctx = { summary: { added: 0, removed: 0, changed: 0, moved: 0 } };
-  const content = diffChildren(before.content ?? [], after.content ?? [], ctx);
+  const content = diffChildren(clipped(before), clipped(after), ctx);
   return { doc: { ...after, content }, summary: ctx.summary };
 }

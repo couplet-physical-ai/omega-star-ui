@@ -67,17 +67,17 @@ const EMBEDS: Record<string, string[]> = { html: ["css", "javascript"], xml: ["c
 const lowlight = createLowlight();
 const loading = new Map<string, Promise<boolean>>();
 
-export const hasGrammar = (lang: string): boolean => lang in GRAMMARS;
+export const hasGrammar = (lang: string): boolean => Object.hasOwn(GRAMMARS, lang);
 export const isReady = (lang: string): boolean => lowlight.registered(lang);
 
 /** Loads and registers a language (and the ones it embeds); false when unknown or the chunk failed. */
 export function ensure(lang: string): Promise<boolean> {
+  if (!hasGrammar(lang)) return Promise.resolve(false);
   const loader = GRAMMARS[lang];
-  if (!loader) return Promise.resolve(false);
   if (lowlight.registered(lang)) return Promise.resolve(true);
   let p = loading.get(lang);
   if (!p) {
-    p = Promise.all([loader(), ...(EMBEDS[lang] ?? []).map(ensure)]).then(
+    p = Promise.all([loader(), ...(Object.hasOwn(EMBEDS, lang) ? EMBEDS[lang] : []).map(ensure)]).then(
       ([mod]) => {
         lowlight.register(lang, mod.default);
         return true;

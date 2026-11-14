@@ -1,12 +1,15 @@
-// Inline comment anchors: Y.RelativePosition pairs (from addInlineCommentAnchor) drawn as inline decorations.
-// Local edits map the decorations; remote updates and new thread lists re-resolve them from the Y positions.
+// Inline comment anchors (from addInlineCommentAnchor) drawn as inline decorations. Local edits map the decorations;
+// remote updates and new thread lists find the text again (../anchors.ts, shared with DocStatic highlights).
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import * as Y from "yjs";
-import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from "@tiptap/y-tiptap";
+import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey, type ProsemirrorBinding } from "@tiptap/y-tiptap";
 import type { EditorView } from "@tiptap/pm/view";
-import type { CommentSelection, InlineThread } from "../types";
+import { anchorSpans, clipQuote, type Span } from "../anchors";
+import { anchorReporter, splitPlaced } from "../anchorReport";
+import { blockCaret } from "./caretKeep";
+import type { AnchorsResolved, CommentSelection, InlineAnchor, InlineThread } from "../types";
 
 export interface Threads {
   list: InlineThread[];
@@ -16,26 +19,44 @@ export interface Threads {
 const key = new PluginKey<DecorationSet>("osComments");
 const META = "osCommentThreads";
 
-function resolve(state: EditorState, anchor: unknown): number | null {
-  const sync = ySyncPluginKey.getState(state);
-  const binding = sync?.binding;
-  if (!binding || !anchor) return null;
+/** Where a textblock's content starts in the editor doc (y-sync's mapping turns the Y element into a position). */
+function contentStart(binding: ProsemirrorBinding, el: Y.XmlElement): number | null {
   try {
-    const rel = Y.createRelativePositionFromJSON(anchor);
+    const rel = Y.createRelativePositionFromTypeIndex(el, 0);
     return relativePositionToAbsolutePosition(binding.doc, binding.type as Y.XmlFragment, rel, binding.mapping);
   } catch {
     return null;
   }
 }
 
+type Range = { from: number; to: number };
+
+/** The editor range of found spans (first block's part to last block's part), or null when nothing to draw. */
+function rangeOfSpans(state: EditorState, binding: ProsemirrorBinding, found: Span[]): Range | null {
+  const first = found[0];
+  const last = found[found.length - 1];
+  if (!first) return null;
+  const a = contentStart(binding, first[0]);
+  const z = last[0] === first[0] ? a : contentStart(binding, last[0]);
+  if (a === null || z === null) return null;
+  const r = { from: a + first[1], to: z + last[2] };
+  return r.to > r.from && r.to <= state.doc.content.size ? r : null;
+}
+
+function rangeOf(state: EditorState, anchor: InlineAnchor): Range | null {
+  const binding = ySyncPluginKey.getState(state)?.binding;
+  return binding ? rangeOfSpans(state, binding, anchorSpans(binding.type as Y.XmlFragment, anchor)) : null;
+}
+
+const drawable = (th: InlineThread, t: Threads) => !th.resolved || th.id === t.active;
+
 function build(state: EditorState, t: Threads): DecorationSet {
   const decos: Decoration[] = [];
   for (const th of t.list) {
     const active = th.id === t.active;
-    if (th.resolved && !active) continue;
-    const from = resolve(state, th.anchor.start);
-    const to = resolve(state, th.anchor.end);
-    if (from === null || to === null || to <= from || to > state.doc.content.size) continue;
+    const r = drawable(th, t) ? rangeOf(state, th.anchor) : null;
+    if (!r) continue;
+    const { from, to } = r;
     const cls = `os-comment${active ? " is-active" : ""}${th.resolved ? " is-resolved" : ""}`;
     decos.push(Decoration.inline(from, to, { class: cls, "data-thread": th.id }, { thread: th.id, active }));
   }
@@ -61,12 +82,52 @@ declare module "@tiptap/core" {
 
 export interface CommentOptions {
   onClick: (threadId: string) => void;
+  onResolved?: (result: AnchorsResolved) => void;
 }
+
+const UNSET: InlineThread[] = [];
+
+/** Every thread's placement (drawn or not: resolved threads count too), and whether a drawn range differs from the
+ * resolver's (a local Move, drag or split mapped it elsewhere): the resolver is the truth on every client. */
+function check(state: EditorState, t: Threads): { result: AnchorsResolved; stale: boolean } {
+  const binding = ySyncPluginKey.getState(state)?.binding;
+  const ids = t.list.map((th) => th.id);
+  if (!binding) return { result: splitPlaced(ids, () => false), stale: false };
+  const drawn = new Map((key.getState(state)?.find() ?? []).map((d) => [(d.spec as { thread?: string }).thread, `${d.from}-${d.to}`]));
+  const placed = new Set<string>();
+  let stale = false;
+  for (const th of t.list) {
+    const found = anchorSpans(binding.type as Y.XmlFragment, th.anchor);
+    if (found.length) placed.add(th.id);
+    const r = drawable(th, t) ? rangeOfSpans(state, binding, found) : null;
+    stale ||= drawable(th, t) && (r ? `${r.from}-${r.to}` : undefined) !== drawn.get(th.id);
+  }
+  return { result: splitPlaced(ids, (id) => placed.has(id)), stale };
+}
+
+/** onResolved once the first thread list is in, then after doc or list changes (change-only, once a frame). */
+const reportView = (storage: Threads, options: CommentOptions) => (view: EditorView) => {
+  const report = anchorReporter((r) => options.onResolved?.(r));
+  let seen = UNSET;
+  const resolve = () => {
+    const { result, stale } = check(view.state, storage);
+    if (stale) view.dispatch(view.state.tr.setMeta(META, true).setMeta("addToHistory", false));
+    return result;
+  };
+  return {
+    update(_v: EditorView, prev: EditorState) {
+      if (storage.list === UNSET || (storage.list === seen && view.state.doc === prev.doc)) return;
+      seen = storage.list;
+      report.schedule(resolve);
+    },
+    destroy: () => report.stop(),
+  };
+};
 
 export const CommentAnchors = Extension.create<CommentOptions, Threads>({
   name: "osComments",
   addOptions: () => ({ onClick: () => {} }),
-  addStorage: () => ({ list: [], active: null }),
+  addStorage: () => ({ list: UNSET, active: null }),
   addProseMirrorPlugins() {
     const storage = this.storage;
     const options = this.options;
@@ -80,6 +141,7 @@ export const CommentAnchors = Extension.create<CommentOptions, Threads>({
             return tr.docChanged ? set.map(tr.mapping, tr.doc) : set;
           },
         },
+        view: reportView(storage, options),
         props: {
           decorations: (state) => key.getState(state),
           handleClick(view, pos) {
@@ -146,7 +208,8 @@ export function commentSelection(view: EditorView): CommentSelection | null {
   const end = Y.relativePositionToJSON(absolutePositionToRelativePosition(range.to, frag, binding.mapping));
   const text = view.state.doc.textBetween(range.from, range.to, " ", " ");
   const rect = range.rect ?? coordsRect(view, range.from, range.to);
-  return { anchor: { start, end, quote: text.slice(0, 500) }, text, rect, blockIds: blockIdsBetween(view, range.from, range.to) };
+  const anchor = { start, end, quote: clipQuote(text), ...blockCaret(view.state.doc, range.from) };
+  return { anchor, text, rect, blockIds: blockIdsBetween(view, range.from, range.to) };
 }
 
 const isCommentKey = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && e.code === "KeyM";

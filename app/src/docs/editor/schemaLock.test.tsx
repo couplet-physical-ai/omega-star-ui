@@ -106,3 +106,68 @@ describe("schema lock in DocEditor", { timeout: 30000 }, () => {
     expect(m.ydoc.getXmlFragment("default").toArray().map((x) => (x as Y.XmlElement).nodeName)).toEqual(["paragraph", "futureWidget", "paragraph"]);
   });
 });
+
+/** `levels` blockquotes, one inside the next, around a paragraph: built one level per insert (no deep prelim). */
+function deepChain(frag: Y.XmlFragment, levels: number, at = frag.length) {
+  frag.doc!.transact(() => chain(frag, levels, at));
+}
+function chain(frag: Y.XmlFragment, levels: number, at: number) {
+  const top = new Y.XmlElement("blockquote");
+  frag.insert(at, [top]);
+  let cur = top;
+  for (let i = 1; i < levels; i += 1) {
+    const next = new Y.XmlElement("blockquote");
+    cur.insert(0, [next]);
+    cur = next;
+  }
+  const p = new Y.XmlElement("paragraph");
+  cur.insert(0, [p]);
+  p.insert(0, [new Y.XmlText("DEEP")]);
+}
+
+describe("content nested too deeply (a client floor under the server's 64-level bound)", { timeout: 60000 }, () => {
+  beforeAll(() => preloadDocEditor(), 30000);
+
+  it("reading it never recurses past MAX_Y_DEPTH: JSON and the problem check return, the check names it", async () => {
+    const ydoc = new Y.Doc();
+    deepChain(ydoc.getXmlFragment("default"), 3000);
+    const { yFragmentToJSON, MAX_Y_DEPTH, TOO_DEEP } = await import("../schema/yjson");
+    const { fragmentProblem } = await import("./impl/schemaCheck");
+    const t0 = performance.now();
+    let n = yFragmentToJSON(ydoc.getXmlFragment("default")) as { type: string; content?: unknown[] };
+    let depth = 0;
+    while (n.content?.length) [n, depth] = [n.content[0] as typeof n, depth + 1];
+    expect([n.type, depth]).toEqual([TOO_DEEP, MAX_Y_DEPTH + 1]);
+    expect(fragmentProblem(ydoc.getXmlFragment("default"))).toEqual({ nodes: [TOO_DEEP], marks: [], count: 1 });
+    expect(performance.now() - t0).toBeLessThan(2000);
+    const ok = new Y.Doc();
+    deepChain(ok.getXmlFragment("default"), 60);
+    expect(fragmentProblem(ok.getXmlFragment("default"))).toBeNull();
+  });
+
+  it("on load: locked, shown as too deep, nothing written, the rest of the page shown", async () => {
+    const m = mount((ydoc) => deepChain(ydoc.getXmlFragment("default"), 2500, 1));
+    expect(await until(() => m.calls.length > 0)).toBe(true);
+    expect(m.calls[0].info.nodes).toEqual(["nestedTooDeep"]);
+    const body = () => m.r.container.querySelector("[data-static] .os-doc-body");
+    expect(await until(() => !m.r.container.querySelector(".os-doc-live") && !!body()?.textContent?.includes("Content nested too deeply to show"))).toBe(true);
+    expect(body()!.textContent).toMatch(/one.*two/s);
+    await wait(200);
+    expect(m.writes()).toBe(0);
+  });
+
+  it("from a peer while live: locked the same way, the tab keeps working, live again once it is gone", async () => {
+    const m = mount();
+    expect(await until(() => !!m.editor()?.isEditable)).toBe(true);
+    // 2500 levels: past y-sync's own recursion limit in this runtime, under Yjs's (its gc of a deleted chain recurses).
+    m.fromPeer((f) => deepChain(f, 2500, 1));
+    expect(await until(() => m.calls.length > 0 && !m.r.container.querySelector(".os-doc-live"))).toBe(true);
+    expect(m.calls.at(-1)!.info.nodes).toEqual(["nestedTooDeep"]);
+    m.fromPeer((f) => para(f, 0).insert(3, " (peer)"));
+    expect(await until(() => !!m.r.container.querySelector("[data-static] .os-doc-body")?.textContent?.includes("one (peer)"))).toBe(true);
+    m.fromPeer((f) => f.delete(1, 1));
+    expect(await until(() => m.recovered() === 1 && !!m.editor()?.isEditable)).toBe(true);
+    expect(m.editor()!.state.doc.textContent).toBe("one (peer)two");
+    expect(m.writes()).toBe(0);
+  });
+});

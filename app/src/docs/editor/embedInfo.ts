@@ -1,5 +1,13 @@
 // What static paint needs to know about an embed without the URL parser (embeds.ts loads on the reader's click).
 import type { EmbedProvider } from "../schema/types";
+import { urlAllowed } from "../schema/url";
+
+export const MAX_URL = 2048;
+const CARD_SCHEMES = ["http", "https", "omegastar"];
+
+/** schema.json's `linkCard.url` and `embed.url` rules. A URL that fails gets no href and is never opened. */
+export const cardUrlOk = (url: unknown): url is string => typeof url === "string" && url.length <= MAX_URL && urlAllowed(url, CARD_SCHEMES);
+export const embedUrlOk = (url: unknown): url is string => typeof url === "string" && url.length <= MAX_URL && urlAllowed(url, ["https"]);
 
 export interface EmbedProviderInfo {
   id: EmbedProvider;

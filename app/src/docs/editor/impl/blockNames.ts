@@ -2,7 +2,7 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 
 export const BLOCK_NAMES: Record<string, string> = {
-  paragraph: "Paragraph", heading: "Heading", bulletList: "Bulleted list", orderedList: "Numbered list", taskList: "Task list",
+  paragraph: "Normal text", heading: "Heading", bulletList: "Bulleted list", orderedList: "Numbered list", taskList: "Task list",
   decisionList: "Decisions", blockquote: "Quote", codeBlock: "Code block", table: "Table", image: "Image", file: "File",
   embed: "Embed", linkCard: "Link card", panel: "Panel", expand: "Expand", columns: "Columns", toc: "Table of contents",
   childPages: "Child pages", include: "Include", mathBlock: "Math", diagram: "Diagram", horizontalRule: "Divider",

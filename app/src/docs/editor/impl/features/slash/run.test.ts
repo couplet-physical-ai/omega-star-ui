@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
 import * as Y from "yjs";
 import { CATALOG } from "./catalog";
-import { offeredItems, slashEntries } from "./menu";
+import { offeredItems, slashEntries, slashResults } from "./menu";
 import { pickItem } from "./run";
 import { fakeCommands, makeEditor, memoryRecent, press, settle, slashState, typeText } from "./testkit";
 import type { OsCommand } from "../commands";
@@ -90,6 +90,23 @@ describe("what the menu offers (real editor)", () => {
     editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
     expect(editor.isActive("table")).toBe(true);
     expect(names(editor)).not.toContain("table");
+  });
+
+  it("says why a named block can't go here, and no keyword match stands in for it", async () => {
+    editor = makeEditor({ extra: [fakeCommands(["osInsertColumns"], [])], content: doc({ type: "bulletList", content: [{ type: "listItem", content: [para("a ")] }] }) });
+    editor.commands.setTextSelection(5);
+    typeText(editor, "/columns");
+    await settle();
+    expect(slashState()?.items.map((r) => r.key)).toEqual([]);
+    expect(slashState()?.empty).toBe("Columns can't go inside a list");
+    expect(slashState()?.footer).toBeUndefined();
+    editor.destroy();
+    editor = makeEditor();
+    editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
+    const inTable = slashResults("table", editor, memoryRecent());
+    expect(inTable.note).toBe("Tables can't go inside a table");
+    expect(inTable.items.map((r) => r.key)).not.toContain("table");
+    expect(slashResults("heading", editor, memoryRecent()).note).toBeNull();
   });
 
   it("shows Recent first for an empty query, then every group in order", () => {

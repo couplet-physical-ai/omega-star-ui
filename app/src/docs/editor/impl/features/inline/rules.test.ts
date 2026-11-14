@@ -27,6 +27,9 @@ describe("$…$ inline math rule", () => {
     "\\$x$",
     "a$x$",
     "$$",
+    "pricing is $5/$",
+    "from $5+$",
+    "$5…$",
   ])("leaves %s alone", (text) => {
     expect(findInlineMath(text)).toBeNull();
   });

@@ -57,6 +57,18 @@ describe("page open contacts no third party", () => {
     s.unmount();
   });
 
+  it("a URL-shaped title stays one line cut in the middle, whole in its text and its tooltip", async () => {
+    const url = "https://example.com/a/very/long/path/to/the/commissioning/checklist/edit";
+    const doc = { type: "doc", content: [{ type: "embed", attrs: { provider: "figma", url: "https://www.figma.com/file/Zz9clip/clip-test" } }] };
+    const s = render(<DocStatic doc={doc} width="narrow" services={{ ...services, unfurl: async () => ({ title: url }) } as DocServices} />);
+    await flush();
+    const row = s.container.querySelector('[data-provider="figma"] .os-embed-row b')!;
+    expect(row.getAttribute("title")).toBe(url);
+    expect(row.textContent).toBe(url);
+    expect([...row.querySelectorAll(".os-clip > span")].map((x) => x.textContent!.length)).toEqual([url.length - 16, 16]);
+    s.unmount();
+  });
+
   it("posters: a player's thumbnail lands inside the same frame box; a document row loads to the full frame", async () => {
     const s = render(<DocStatic doc={embedsDoc()} width="narrow" services={services} />);
     const yt = s.container.querySelector('[data-provider="youtube"]')!;

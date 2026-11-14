@@ -4,6 +4,10 @@ import type * as Y from "yjs";
 import { MARK_NAMES, type DocJSON, type MarkJSON, type NodeJSON } from "./types";
 
 const RANK = new Map<string, number>(MARK_NAMES.map((m, i) => [m, i]));
+/** Yjs nesting a client reads (the server refuses past 64; Docs pages need at most 49): deeper never recurses. */
+export const MAX_Y_DEPTH = 128;
+/** The node standing in for content nested past MAX_Y_DEPTH: DocStatic shows it as too deep, the schema lock trips. */
+export const TOO_DEEP = "nestedTooDeep";
 
 function marksOf(attrs: Record<string, unknown> | undefined): MarkJSON[] | undefined {
   if (!attrs) return undefined;
@@ -29,19 +33,20 @@ function textNodes(t: Y.XmlText, out: NodeJSON[]): void {
 const isText = (c: unknown): c is Y.XmlText => typeof (c as Y.XmlText).toDelta === "function";
 const isElement = (c: unknown): c is Y.XmlElement => typeof (c as Y.XmlElement).nodeName === "string" && typeof (c as Y.XmlElement).getAttributes === "function";
 
-function children(el: Y.XmlFragment | Y.XmlElement): NodeJSON[] {
+function children(el: Y.XmlFragment | Y.XmlElement, depth: number): NodeJSON[] {
   const out: NodeJSON[] = [];
   for (const c of el.toArray()) {
     if (isText(c)) textNodes(c, out);
-    else if (isElement(c)) out.push(element(c));
+    else if (isElement(c)) out.push(element(c, depth + 1));
   }
   return out;
 }
 
-function element(el: Y.XmlElement): NodeJSON {
+function element(el: Y.XmlElement, depth: number): NodeJSON {
+  if (depth > MAX_Y_DEPTH) return { type: TOO_DEEP } as unknown as NodeJSON;
   const attrs = { ...el.getAttributes() } as Record<string, unknown>;
   delete attrs.ychange;
-  const content = children(el);
+  const content = children(el, depth);
   const node: Record<string, unknown> = { type: el.nodeName };
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
@@ -50,11 +55,11 @@ function element(el: Y.XmlElement): NodeJSON {
 
 /** One block (a fragment child) as node JSON: a reader rebuilds only the blocks whose Yjs items changed and keeps
  * the other objects, so DocStatic re-renders just those. */
-export const yElementToJSON = (el: Y.XmlElement): NodeJSON => element(el);
+export const yElementToJSON = (el: Y.XmlElement): NodeJSON => element(el, 1);
 
 /** The fragment as `{type:"doc"}` JSON. Attrs that Yjs does not store (null) are simply absent. */
 export function yFragmentToJSON(frag: Y.XmlFragment): DocJSON {
-  return { type: "doc", content: children(frag) };
+  return { type: "doc", content: children(frag, 0) };
 }
 
 /** True when the fragment has no blocks yet (a new page, or a doc that has not synced). */

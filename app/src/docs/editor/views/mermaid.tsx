@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import mermaid from "mermaid";
 import { rememberHeight } from "./reserve";
+import { inertSvg } from "./mermaidSvg";
 
 type Theme = "dark" | "light";
 const readTheme = (): Theme => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
@@ -56,6 +57,10 @@ function themeVariables(theme: Theme): Record<string, string | boolean> {
   };
 }
 
+/** Keys an `%%{init}%%` directive in the doc may not set: mermaid's own list, every key that writes CSS, and
+ * htmlLabels (labels stay SVG text). */
+const SECURE = ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "themeCSS", "themeVariables", "fontFamily", "altFontFamily", "htmlLabels"];
+
 let configured: Theme | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let seq = 0;
@@ -65,6 +70,7 @@ function configure(theme: Theme) {
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: "strict",
+    secure: SECURE,
     suppressErrorRendering: true,
     theme: "base",
     themeVariables: themeVariables(theme),
@@ -81,7 +87,7 @@ function renderSvg(source: string, theme: Theme): Promise<string> {
     seq += 1;
     const id = `os-mermaid-${seq}`;
     try {
-      return (await mermaid.render(id, source)).svg;
+      return inertSvg((await mermaid.render(id, source)).svg);
     } finally {
       document.getElementById(`d${id}`)?.remove();
     }
@@ -153,7 +159,7 @@ export default function Mermaid({ source, reserveKey, editing = false }: { sourc
   return (
     <div className="os-diagram-render">
       {showSvg ? (
-        // mermaid securityLevel "strict" sanitizes labels with DOMPurify and disables click handlers.
+        // Strict mode sanitizes labels but keeps `click A href` links and directive CSS; inertSvg drops both.
         <div ref={ref} className={error ? "os-mermaid is-stale" : "os-mermaid"} dangerouslySetInnerHTML={{ __html: svg }} />
       ) : error && editing ? null : (
         <pre className="os-diagram-src">{source}</pre>
