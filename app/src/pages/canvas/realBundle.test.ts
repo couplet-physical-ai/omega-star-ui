@@ -1,14 +1,21 @@
+// @vitest-environment node
+
 // The shipped canvas.html itself, run in jsdom and hosted the way Board.tsx hosts it: typing next to emoji
 // and other surrogate pairs keeps every character (here, at a peer, on disk, and at a fresh join), and a
 // refused update stops the page's own provider from reconnecting. CANVAS_HTML=<path> runs it on another build.
 
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { canvasApi, type Transport } from "./api";
 import { addStickies, openRealBoard, pageDoc, storedDoc, textOf, typeInto, until } from "./realBoard";
 import type { SocketFactory } from "./socket";
 import { MockServer } from "./testBoard";
 import { fromB64, toB64 } from "./yframes";
+
+vi.mock("../../omega/connect", () => ({ request: () => Promise.reject(new Error("this test talks to the server itself")) }));
+vi.stubGlobal("addEventListener", () => {}); // the host follows the app's theme on window
+vi.stubGlobal("removeEventListener", () => {});
 
 const ID = "0190a000-0000-7000-8000-0000000000e1";
 const FFFD = "\uFFFD";
@@ -94,17 +101,28 @@ describe("the real canvas.html", () => {
   });
 });
 
-// Against a real Omegastar: OMEGASTAR_TEST_URL and a verified key in OMEGASTAR_TEST_KEY_A (and _B for a second
-// person, else both pages are the same person). Skipped otherwise. Sockets as canvas_ws.rs opens them.
+// Against a real Omegastar: OMEGASTAR_TEST_URL and, per person (A, and B for a second one, else both pages are
+// A), a verified key in OMEGASTAR_TEST_KEY_<who>, a key file in OMEGASTAR_TEST_KEY_FILE_<who>, or a signed-in
+// session as a curl cookie jar in OMEGASTAR_TEST_COOKIE_FILE_<who>. Skipped otherwise. Sockets open the way
+// canvas_ws.rs opens them, with that credential in a header.
 const URL_ = process.env.OMEGASTAR_TEST_URL ?? "";
-const KEY_A = process.env.OMEGASTAR_TEST_KEY_A ?? "";
-const KEY_B = process.env.OMEGASTAR_TEST_KEY_B || KEY_A;
+type Auth = Record<string, string>;
+function auth(who: "A" | "B"): Auth | null {
+  const file = process.env[`OMEGASTAR_TEST_KEY_FILE_${who}`];
+  const k = (process.env[`OMEGASTAR_TEST_KEY_${who}`] || (file ? readFileSync(file, "utf8") : "")).trim();
+  if (k) return { authorization: `Bearer ${k}` };
+  const jar = process.env[`OMEGASTAR_TEST_COOKIE_FILE_${who}`];
+  const row = jar ? readFileSync(jar, "utf8").split("\n").map((l) => l.split("\t")).find((f) => f[5] === "os_session") : undefined;
+  return row ? { cookie: `os_session=${row[6].trim()}` } : null;
+}
+const KEY_A = auth("A");
+const KEY_B = auth("B") ?? KEY_A;
 
-function transport(key: string): Transport {
+function transport(key: Auth): Transport {
   return async (method, path, body) => {
     const res = await fetch(URL_ + path, {
       method,
-      headers: { authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      headers: { ...key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const json = res.status === 204 ? null : await res.json();
@@ -114,10 +132,10 @@ function transport(key: string): Transport {
 }
 
 /** canvas_ws.rs in Node: the key in an Authorization header, close code and reason passed on. */
-function relay(key: string): SocketFactory {
+function relay(key: Auth): SocketFactory {
   return (canvas, h) => {
     const Ws = WebSocket as unknown as new (url: string, o: { headers: Record<string, string> }) => WebSocket;
-    const ws = new Ws(`${URL_.replace(/^http/, "ws")}/api/v1/canvases/${canvas}/ws`, { headers: { authorization: `Bearer ${key}` } });
+    const ws = new Ws(`${URL_.replace(/^http/, "ws")}/api/v1/canvases/${canvas}/ws`, { headers: key });
     ws.binaryType = "arraybuffer";
     ws.onopen = () => h.open();
     ws.onmessage = (e) => h.message(toB64(new Uint8Array(e.data as ArrayBuffer)));
@@ -128,15 +146,17 @@ function relay(key: string): SocketFactory {
 
 describe.skipIf(!URL_ || !KEY_A)("the real canvas.html on a real Omegastar room", () => {
   it("two pages type the rows, a fresh third join and the server's read both have them", { timeout: 120_000 }, async () => {
-    const alice = canvasApi(transport(KEY_A));
+    const A = KEY_A!;
+    const B = KEY_B ?? A;
+    const alice = canvasApi(transport(A));
     const c = await alice.create(`surrogate rows ${new Date().toISOString()}`);
     try {
-      if (KEY_B !== KEY_A) {
+      if (B !== A) {
         const link = await alice.createLink(c.id);
-        await canvasApi(transport(KEY_B)).join(link.token);
+        await canvasApi(transport(B)).join(link.token);
       }
-      const a = await openRealBoard({ docId: c.id, connect: relay(KEY_A) });
-      const b = await openRealBoard({ docId: c.id, connect: relay(KEY_B) });
+      const a = await openRealBoard({ docId: c.id, connect: relay(A) });
+      const b = await openRealBoard({ docId: c.id, connect: relay(B) });
       expect(await until(() => !!a.last()?.synced && !!b.last()?.synced, 15_000)).toBe(true);
       addStickies(a.page, before);
       expect(await until(() => textOf(pageDoc(b.page), `r${ROWS.length - 1}`) !== undefined, 15_000)).toBe(true);
@@ -145,7 +165,7 @@ describe.skipIf(!URL_ || !KEY_A)("the real canvas.html on a real Omegastar room"
       a.page.close();
       b.page.close();
       await new Promise((r) => setTimeout(r, 1500));
-      const fresh = await openRealBoard({ docId: c.id, connect: relay(KEY_A) });
+      const fresh = await openRealBoard({ docId: c.id, connect: relay(A) });
       expect(await until(() => JSON.stringify(texts(pageDoc(fresh.page))) === JSON.stringify(after), 15_000)).toBe(true);
       const read = JSON.stringify(await alice.read(c.id));
       for (const t of Object.values(after)) expect(read).toContain(JSON.stringify(t).slice(1, -1));
