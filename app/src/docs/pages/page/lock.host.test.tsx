@@ -106,8 +106,13 @@ describe("docs.page with the real editor, locked by unknown content", () => {
     await settle();
     const local = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: s.me.id, noLocal: true });
     expect(names(local.doc)).toContain("futureWidget");
-    (await import("node:fs")).writeFileSync("/tmp/lockdbg.txt", JSON.stringify({ n: document.querySelectorAll(".ProseMirror").length, cls: [...document.querySelectorAll(".ProseMirror")].map((e) => e.className + " ce=" + e.getAttribute("contenteditable") + " ed=" + !!(e as unknown as { editor?: unknown }).editor), editable: editor()?.isEditable, pm: editor()?.state.doc.toString() }) + "\n");
-    expect(editor().isEditable).toBe(false);
+    // After every host re-render: still read-only, and the reason still in view.
+    const stillLocked = () => {
+      expect(editor().isEditable).toBe(false);
+      expect(document.querySelector(".ProseMirror")!.getAttribute("contenteditable")).toBe("false");
+      expect(screen.getByText(BANNER)).toBeTruthy();
+    };
+    stillLocked();
     const sentBefore = docFrames;
     const serverUpdates: Uint8Array[] = [];
     s.pages.get(pageId)!.doc.on("update", (u: Uint8Array) => void serverUpdates.push(u));
@@ -116,19 +121,24 @@ describe("docs.page with the real editor, locked by unknown content", () => {
 
     act(() => setAppearance({ theme: "dark" }));
     act(() => void dispatchEvent(new Event("omega:theme")));
+    await settle();
+    stillLocked();
     const toggle = () => fireEvent.click(screen.getAllByRole("button", { name: /^Comments/ })[0]);
     toggle();
     await settle();
+    stillLocked();
     toggle();
+    await settle();
+    stillLocked();
     const peer = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
     peer.awareness.setLocalStateField("user", { id: s.me.id, name: "Ada (laptop)", email: s.me.email, color: "#888" });
     peer.connect();
     await settle();
+    stillLocked();
     act(() => cache.invalidate(paths.page(pageId)));
     act(() => setAppearance({ theme: "light" }));
     await settle();
-    expect(editor().isEditable).toBe(false);
-    expect(document.querySelector(".ProseMirror")!.getAttribute("contenteditable")).toBe("false");
+    stillLocked();
 
     const ed = editor();
     act(() => {
