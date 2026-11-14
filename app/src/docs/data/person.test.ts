@@ -2,7 +2,8 @@
 // what it lets go of when another person signs in or the computer signs out.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkDocsOwner, docsOwnerSeen, personKey, personOf, resetDocsOwner, setDocsOwner } from "../../shell/docsHost";
+import { personKey, personOf, setDocsOwner, setDocsWho } from "../../shell/docsHost";
+import { checkDocsOwner, docsOwnerSeen, resetDocsOwner, watchDocsOwner } from "./person";
 import { FakeDocsServer } from "./fake";
 import { acquireLiveDoc, liveDocCount } from "./liveDoc";
 import { cache, setDocsTransport } from "./store";
@@ -82,6 +83,28 @@ describe("another person, or a sign-out", () => {
     checkDocsOwner(true);
     expect(docsOwnerSeen()).toBeNull();
     expect(cache.peek("/pages/y")).toBeUndefined();
+  });
+
+  it("Docs watches the shell's answer: signed in then out drops what it held; not known yet changes nothing", () => {
+    let signedIn: boolean | null = null;
+    let fire = () => {};
+    resetDocsOwner();
+    setDocsWho({ person: () => who, signedIn: () => signedIn, watch: (fn) => ((fire = fn), () => (fire = () => {})) });
+    localStorage.setItem("omega-star.docs.last.v1", JSON.stringify({ kind: "docs.page", params: { ds: "OPS" } }));
+    watchDocsOwner();
+    expect(localStorage.getItem("omega-star.docs.last.v1")).toBeNull();
+    who = "p-alice";
+    signedIn = true;
+    fire();
+    expect(docsOwnerSeen()).toBe("p-alice");
+    cache.set("/pages/x", { title: "Alice's page" });
+    signedIn = null;
+    fire();
+    expect(cache.peek("/pages/x")).toBeTruthy();
+    signedIn = false;
+    fire();
+    expect(docsOwnerSeen()).toBeNull();
+    expect(cache.peek("/pages/x")).toBeUndefined();
   });
 
   it("the last space and the open tree rows are per person; nothing is kept while nobody is known", () => {

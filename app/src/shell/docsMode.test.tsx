@@ -13,7 +13,7 @@ import { lastDocsView, openApps, openDocs, rememberDocsView, resetDocsMode, side
 import { appLink, parseDeepLink, parseWebPath, webLink } from "./deepLink";
 import { addressFor } from "./share/linkFor";
 import { docsStep, noteDocsView, resetDocsHistory, takeDocsStep } from "./docsTrail";
-import { resetDocsOwner, setDocsOwner } from "./docsHost";
+import { setDocsOwner } from "./docsHost";
 
 vi.mock("../pages/registry", () => ({ prefetchPage: () => {} }));
 vi.mock("../docs/shell/DocsSidebar", () => ({ default: () => <div className="side-scroll" data-testid="docs-side">docs</div> }));
@@ -65,11 +65,9 @@ describe("Apps | Docs", () => {
   it("the last Docs view is the person's own: another person on this computer, or nobody known, gets none", () => {
     rememberDocsView({ kind: "docs.page", params: { ds: "HR", pg: ID } });
     expect(lastDocsView()).toEqual({ kind: "docs.page", params: { ds: "HR", pg: ID } });
-    localStorage.setItem("omega-star.docs.last.v1", JSON.stringify({ kind: "docs.page", params: { ds: "OPS", pg: ID } }));
     setDocsOwner(() => "p-bob");
     expect(lastDocsView()).toBeNull();
-    expect(localStorage.getItem("omega-star.docs.last.v1")).toBeNull();
-    resetDocsOwner();
+    setDocsOwner(() => null);
     expect(lastDocsView()).toBeNull();
     rememberDocsView({ kind: "docs.space", params: { ds: "ENG" } });
     expect(Object.keys(localStorage).filter((k) => k.startsWith("omega-star.docs.last"))).toEqual(["omega-star.docs.last.v2.p-alice"]);

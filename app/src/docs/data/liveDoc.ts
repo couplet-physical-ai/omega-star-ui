@@ -7,7 +7,7 @@ import { IndexeddbPersistence, clearDocument } from "y-indexeddb";
 import { hasContent, LiveProvider, type LiveState } from "./live";
 import type { SocketFactory } from "./transport";
 import { onLeave, warnOnLeave } from "./leave";
-import { onDocsPersonReplaced } from "../../shell/docsHost";
+import { onDocsPersonReplaced } from "./person";
 
 export const RELEASE_GRACE_MS = 5_000;
 

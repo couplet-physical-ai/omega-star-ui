@@ -24,15 +24,11 @@ export const sidebarMode = (session: Session): SidebarMode => (isDocsKind(frontT
 
 /** Per person: another person on this computer never learns which page the last one had in front. */
 const LAST_KEY = "omega-star.docs.last.v2.";
-/** v1 was one value for whoever used the computer: removed on first use. */
-const SHARED_V1 = "omega-star.docs.last.v1";
 let last: { key: string; view: PageRef | null } | undefined;
 
 function store(): Storage | null {
   try {
-    if (typeof localStorage === "undefined") return null;
-    localStorage.removeItem(SHARED_V1);
-    return localStorage;
+    return typeof localStorage === "undefined" ? null : localStorage;
   } catch {
     return null;
   }

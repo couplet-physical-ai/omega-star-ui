@@ -5,7 +5,7 @@ import type { ConnectError } from "../../omega/connect";
 import { DEFAULT_MAX_AGE } from "./cache";
 import { paths } from "./client";
 import { cache, docs, events, syncOwner } from "./store";
-import { docsOwnerSeen, onDocsOwnerSeen } from "../../shell/docsHost";
+import { docsOwnerSeen, onDocsOwnerSeen } from "./person";
 import { indexTree, type TreeIndex } from "./tree";
 import type * as T from "./types";
 

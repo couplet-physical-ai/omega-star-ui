@@ -31,7 +31,7 @@ import { loadFeatures } from "./features";
 import { addLinkOrigin, drainLinks, openDeepLink, openWhenReady, type LinkShell } from "./deepLink";
 import { showLinkToast } from "./share/toast";
 import { currentMe, refreshLayout, subscribeMe } from "../platform/layout/store";
-import { checkDocsOwner, personOf, setDocsOwner } from "./docsHost";
+import { personOf, setDocsWho } from "./docsHost";
 import { mirror } from "../omega/data";
 import { currentLayout } from "../platform/layout/hooks";
 import { copyViewLink, interceptLinkClicks, setShareServer, setShareSession, startPresence, useAddressSync, withOurLinks } from "./share";
@@ -68,22 +68,15 @@ function LearnRecordCodes() {
 
 type Dialog = { kind: "settings"; section?: string } | null;
 
-setDocsOwner(() => personOf(currentMe()?.person.id, mirror.status, isDesktop));
-
-/** Docs hears when the person is known, replaced or signed out (its per-person caches, disk copies, live docs). */
-function useDocsOwnerWatch() {
-  useEffect(() => {
-    let wasSignedIn = mirror.status.signedIn;
-    checkDocsOwner();
-    const offMe = subscribeMe(() => checkDocsOwner());
-    const offStatus = mirror.subscribeStatus(() => {
-      if (!mirror.meta.statusKnown) return;
-      checkDocsOwner(wasSignedIn && !mirror.status.signedIn);
-      wasSignedIn = mirror.status.signedIn;
-    });
+setDocsWho({
+  person: () => personOf(currentMe()?.person.id, mirror.status, isDesktop),
+  signedIn: () => (mirror.meta.statusKnown ? mirror.status.signedIn : null),
+  watch: (fn) => {
+    const offMe = subscribeMe(fn);
+    const offStatus = mirror.subscribeStatus(fn);
     return () => (offMe(), offStatus());
-  }, []);
-}
+  },
+});
 
 /** ⌘[ / ⌘] (Ctrl off the Mac), or Alt+←/→ off the Mac: Back and Forward in Docs. */
 const docsStepKey = (e: KeyboardEvent, mod: boolean) =>
@@ -105,7 +98,6 @@ export function App() {
   // Bringing a page to the front (a row, ⌘K, a key, a link) closes the admin portal.
   const call = useMemo(() => closingAdmin(sessionCall), [sessionCall]);
   const me = useMe();
-  useDocsOwnerWatch();
   const adminShown = useAdminShown();
   const [palette, setPalette] = useState<PaletteMode | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; label?: string } | null>(null);
