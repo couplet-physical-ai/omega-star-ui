@@ -7,6 +7,7 @@ import { widthClass } from "./dom";
 import { anchorReporter, splitPlaced } from "./anchorReport";
 import type { DocHighlight, DocStaticProps, OutlineItem } from "./types";
 import "./styles/doc.css";
+import "./styles/tableLimits.css";
 import { addPrintStyles } from "./styles/printLink";
 
 addPrintStyles();

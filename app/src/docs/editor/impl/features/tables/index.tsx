@@ -6,6 +6,7 @@ import { isInTable } from "@tiptap/pm/tables";
 import type { Feature, OverlayProps } from "../types";
 import { busOf, subscribeBus } from "./bus";
 import { TableTools } from "./extension";
+import { Refused } from "./Refused";
 
 type ChromeView = ComponentType<{ editor: Editor }>;
 let loaded: ChromeView | null = null;
@@ -55,8 +56,13 @@ function useWanted(editor: Editor): boolean {
 function TablesOverlay({ editor, ctx, visible }: OverlayProps) {
   const want = useWanted(editor);
   const Chrome = useChrome(want);
-  if (!visible || !want || !Chrome || ctx.readOnly() || !editor.isEditable) return null;
-  return <Chrome editor={editor} />;
+  if (!visible || ctx.readOnly() || !editor.isEditable) return null;
+  return (
+    <>
+      <Refused editor={editor} />
+      {want && Chrome ? <Chrome editor={editor} /> : null}
+    </>
+  );
 }
 
 export const feature: Feature = {

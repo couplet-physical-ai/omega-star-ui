@@ -47,6 +47,54 @@ export function tableFrame(firstRow: CellWidth[], cellMinWidth = CELL_MIN_WIDTH)
 
 export const colStyle = (w: number | null, cellMinWidth = CELL_MIN_WIDTH): string => (w ? `width: ${Math.max(w, cellMinWidth)}px` : `min-width: ${cellMinWidth}px`);
 
+/** Display floor per table (static and live): past it the first rows within it paint, read-only, then
+ * "N more rows not shown" and a CSV copy of every row. Layout costs about 15 µs a cell in Chromium. */
+export const MAX_TABLE_CELLS = 100_000;
+/** Authoring cap: no local paste, insert or create makes a table larger than this (typing never counts). */
+export const MAX_AUTHOR_CELLS = 20_000;
+/** Cells painted across a page's tables in document order; a table past it paints collapsed behind "Show table". */
+export const MAX_PAGE_CELLS = 300_000;
+
+export interface Fit {
+  /** Whole rows within the limit, and their cells. */
+  rows: number;
+  cells: number;
+  over: boolean;
+}
+
+/** The first rows whose cells stay within the floor: reads row sizes only until the sum passes it. */
+export function fitRows(count: number, size: (i: number) => number): Fit {
+  let cells = 0;
+  for (let i = 0; i < count; i += 1) {
+    const next = cells + size(i);
+    if (next > MAX_TABLE_CELLS) return { rows: i, cells, over: true };
+    cells = next;
+  }
+  return { rows: count, cells, over: false };
+}
+
+const rowWord = (n: number) => (n === 1 ? "row" : "rows");
+const num = (n: number) => n.toLocaleString("en-US");
+export const moreRowsText = (n: number) => `${num(n)} more ${rowWord(n)} not shown`;
+export const showTableText = (n: number) => `Show table (${num(n)} ${rowWord(n)})`;
+export const COPY_CSV_TEXT = "Copy table as CSV";
+
+/** Collapsed tables a reader opened, by blockId: static and live alike, so the takeover keeps them open. */
+export const shownTables = new Set<string>();
+
+/** Top-level tables that would push the page past MAX_PAGE_CELLS, in document order (shown ones still count).
+ * `painted` is a block's painted cells (0 for anything but a table): one pass over the top-level blocks. */
+export function pagePlan<N>(blocks: readonly N[], painted: (b: N) => number, shown: (b: N) => boolean): Set<N> {
+  const out = new Set<N>();
+  let total = 0;
+  for (const b of blocks) {
+    const c = painted(b);
+    if (total + c > MAX_PAGE_CELLS && !shown(b)) out.add(b);
+    else total += c;
+  }
+  return out;
+}
+
 /** Attributes on the wrapper div (the table element keeps only width styles). */
 export function tableWrapperAttrs(attrs: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = { class: "tableWrapper" };

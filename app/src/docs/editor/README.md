@@ -54,6 +54,12 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
 - Schema: `impl/extensions.test.ts` (Tiptap schema = schema.json).
 - Static = live DOM: `static/parity.test.tsx`; server HTML: `static/CANONICAL.md` (+ `golden`/`canonical` tests).
 - UI rules: `styles/ui-rules.test.ts` (no coloured outline/border/ring, no accent tint; focus rings exempt).
+- Nothing editor code starts outlives its editor: `testing/setup.ts` fails a test file that ends with an editor timer,
+  page or Yjs/awareness listener, or DOM observer still live (`testing/timers.ts`; no skip list).
+- Table size (`tableDom.ts`): a table paints at most 100,000 cells (the first rows, read-only, then "N more rows not
+  shown" and Copy table as CSV of every row, chunked and cancellable); local paste, insert and create stop at
+  20,000 cells per table (typing never); past 300,000 cells on a page, later tables paint collapsed behind "Show
+  table". Never the page lock. `static/tableCells`, `impl/bigTable`, `impl/features/tables/cap`, `tableCsv` tests.
 
 ## Comment anchors
 

@@ -10,6 +10,7 @@ import type { Anchor } from "../../../ui/Popover";
 import { focusTableBar, openPicker } from "./bus";
 import { caretInCell, columnWidths, createTable, insertBlock, lineSelection, movedRows, selectedLine, setColumnWidths, tableHere, type Axis } from "./model";
 import { handleTablePaste, loadClipboard } from "./paste";
+import { limitsPlugin } from "./limits";
 import { headerRowCount, sortedRows, type SortDir } from "./sort";
 
 export interface InsertTableOptions {
@@ -227,7 +228,7 @@ export const TableTools = Extension.create({
       handlePaste: (view: EditorView, event: ClipboardEvent) => handleTablePaste(view, event),
       handleDOMEvents: { focus: (view: EditorView) => void (view.editable && loadClipboard()) },
     };
-    return [new Plugin({ key: new PluginKey("osTablePaste"), props })];
+    return [new Plugin({ key: new PluginKey("osTablePaste"), props }), limitsPlugin(this.editor)];
   },
 });
 
