@@ -93,7 +93,7 @@ const services: DocServices = {
 
 function useProvider(doc: Y.Doc) {
   const provider = useMemo(() => new DevProvider(SOCKET, doc), [doc]);
-  (window as unknown as { __hxProvider: DevProvider }).__hxProvider = provider;
+  Object.assign(window, { __hxProvider: provider, __hxY: Y });
   useEffect(() => () => provider.destroy(), [provider]);
   const status = useSyncExternalStore((fn) => provider.on(fn), () => `${provider.status}:${provider.synced}`);
   return { provider, status: status.split(":")[0], synced: status.endsWith("true") };
@@ -102,7 +102,7 @@ function useProvider(doc: Y.Doc) {
 function seed(doc: Y.Doc) {
   const frag = doc.getXmlFragment("default");
   if (frag.length) return;
-  const json = q.has("big") ? bigDoc(Number(q.get("big")) || 200) : q.get("seed") === "embeds" ? embedsDoc() : every;
+  const json = q.has("blocks") ? bigDoc(Infinity, Number(q.get("blocks"))) : q.has("big") ? bigDoc(Number(q.get("big")) || 200) : q.get("seed") === "embeds" ? embedsDoc() : every;
   doc.transact(() => prosemirrorJSONToYXmlFragment(pmSchema(), json, frag));
 }
 
@@ -126,7 +126,7 @@ function Harness() {
     setActive(id);
   };
   useEffect(() => {
-    if (synced && !STACK && (q.has("seed") || q.has("big"))) seed(doc);
+    if (synced && !STACK && (q.has("seed") || q.has("big") || q.has("blocks"))) seed(doc);
   }, [synced, doc]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

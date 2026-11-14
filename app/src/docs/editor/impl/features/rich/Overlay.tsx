@@ -192,6 +192,14 @@ function useRegisterUi(editor: Editor, setPop: SetPop, setDismissed: (k: string 
   );
 }
 
+/** The block bar's target, its dismiss key, and the bar actually shown (none while dismissed or a popover is open). */
+function barState(state: EditorState, dismissed: string | null, pop: Pop | null) {
+  const bar = barTarget(state);
+  const barKey = bar ? `${bar.node.type.name}:${bar.pos}` : null;
+  const shownBar = bar && barKey !== dismissed && !pop ? bar : null;
+  return { bar, barKey, shownBar };
+}
+
 export function RichOverlay({ editor, ctx, visible }: OverlayProps) {
   useTransactions(editor);
   useOutlinePublisher(editor);
@@ -206,9 +214,7 @@ export function RichOverlay({ editor, ctx, visible }: OverlayProps) {
   useAsk(editor, setPop, editable);
   useRegisterUi(editor, setPop, setDismissed, barRef);
   if (!editable) return null;
-  const bar = barTarget(editor.state);
-  const barKey = bar ? `${bar.node.type.name}:${bar.pos}` : null;
-  const shownBar = bar && barKey !== dismissed && !pop ? bar : null;
+  const { bar, barKey, shownBar } = barState(editor.state, dismissed, pop);
   const cols = bar?.node.type.name === "columns" ? bar : locateNode(editor, hover, "columns");
   if (!shownBar && !cols && !pop) return null;
   const onDismiss = () => (setDismissed(barKey), editor.view.focus());

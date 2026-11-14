@@ -86,14 +86,28 @@ function insertJson(editor: Editor, content: Json[]): boolean {
   return editor.chain().focus().insertContent(inline ? (content[0].content ?? []) : content).setMeta("paste", true).setMeta("uiEvent", "paste").run();
 }
 
+type Clipboard = Pick<DataTransfer, "getData" | "types">;
+type TextPlan = { kind: "markdown" | "lines"; text: string };
+
 /** What to do with a clipboard; null = let ProseMirror (and transformPastedHTML) handle it. */
-export function pastePlan(data: Pick<DataTransfer, "getData" | "types">): { kind: "code"; text: string; language: string } | { kind: "markdown" | "lines"; text: string } | null {
+export function pastePlan(data: Clipboard): { kind: "code"; text: string; language: string } | TextPlan | null {
   const html = data.getData("text/html");
   const text = data.getData("text/plain");
   if (html && OURS.test(html)) return null;
   if (data.types.includes("Files") && !text) return null;
-  const language = data.types.includes("vscode-editor-data") ? vscodeLanguage(data as DataTransfer) : null;
-  if (language !== null && text.includes("\n")) return { kind: "code", text, language };
+  const language = codeLanguage(data, text);
+  if (language !== null) return { kind: "code", text, language };
+  return textPlan(html, text);
+}
+
+/** The language of a multi-line VS Code copy ("" when plain text); null when it is not one. */
+function codeLanguage(data: Clipboard, text: string): string | null {
+  if (!text.includes("\n") || !data.types.includes("vscode-editor-data")) return null;
+  return vscodeLanguage(data as DataTransfer);
+}
+
+/** Text that is not one URL: markdown, or lines to keep, unless rich HTML (not styled plain text) should win. */
+function textPlan(html: string, text: string): TextPlan | null {
   if (!text || SINGLE_URL.test(text)) return null;
   if (html && !isStyledPlainText(html)) return null;
   if (looksLikeMarkdown(text)) return { kind: "markdown", text };

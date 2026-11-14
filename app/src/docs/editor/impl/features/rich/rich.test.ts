@@ -7,7 +7,7 @@ import { buildExtensions } from "../../extensions";
 import { runCommand } from "../commands";
 import type { FeatureCtx } from "../types";
 import { feature } from "./index";
-import { enterSource, exitDecision, joinDecisionBackward, leaveSource, splitDecision, toggleDecision, unwrapEmptyExpand } from "./keys";
+import { enterSelectedSource, enterSource, exitDecision, joinDecisionBackward, leaveSource, splitDecision, toggleDecision, toggleTask, unwrapEmptyExpand } from "./keys";
 import { registerRichUi } from "./ui";
 
 let editor: Editor | null = null;
@@ -240,6 +240,21 @@ describe("rich keys", () => {
     caret(ed, "Use", true);
     expect(exitDecision(ed.state, ed.view.dispatch, "backspace")).toBe(true);
     expect(types(ed)[0]).toBe("paragraph");
+  });
+
+  it("keyboard-only: Mod-Enter toggles a task; Enter on a selected math block goes into its source", () => {
+    const ed = make(doc({ type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [{ type: "paragraph", content: [{ type: "text", text: "Ship" }] }] }] }, { type: "mathBlock", content: [{ type: "text", text: "x^2" }] }));
+    caret(ed, "Sh");
+    expect(toggleTask(ed.state, ed.view.dispatch)).toBe(true);
+    expect(ed.state.doc.firstChild!.firstChild!.attrs.checked).toBe(true);
+    toggleTask(ed.state, ed.view.dispatch);
+    expect(ed.state.doc.firstChild!.firstChild!.attrs.checked).toBe(false);
+    const at = ed.state.doc.firstChild!.nodeSize;
+    const blocks = ed.state.doc.childCount;
+    ed.commands.setNodeSelection(at);
+    expect(enterSelectedSource(ed.state, ed.view.dispatch)).toBe(true);
+    expect(ed.state.selection.$from.parent.type.name).toBe("mathBlock");
+    expect(ed.state.doc.childCount).toBe(blocks);
   });
 
   it("splitting a decision in the middle keeps both halves in order", () => {

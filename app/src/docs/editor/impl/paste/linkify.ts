@@ -24,15 +24,22 @@ export function trimUrl(candidate: string): string {
   }
 }
 
+/** The URL a match at `start` links (trimmed), or null when it is glued to a word or has no real host. */
+function linkAt(text: string, start: number, raw: string): string | null {
+  if (start > 0 && /[\p{L}\p{N}_]/u.test(text.charAt(start - 1))) return null;
+  const url = trimUrl(raw);
+  return /^https?:\/\/[^/?#\s]+\.[^/?#\s]/i.test(url) || /^https?:\/\/localhost/i.test(url) ? url : null;
+}
+
 export function linkifySegments(text: string): TextSegment[] {
-  if (!text || !/https?:\/\//i.test(text)) return text ? [{ kind: "text", text }] : [];
+  if (!text) return [];
+  if (!/https?:\/\//i.test(text)) return [{ kind: "text", text }];
   const out: TextSegment[] = [];
   let position = 0;
   for (const match of text.matchAll(URL_RE)) {
     const start = match.index ?? 0;
-    if (start > 0 && /[\p{L}\p{N}_]/u.test(text.charAt(start - 1))) continue;
-    const url = trimUrl(match[0]);
-    if (!/^https?:\/\/[^/?#\s]+\.[^/?#\s]/i.test(url) && !/^https?:\/\/localhost/i.test(url)) continue;
+    const url = linkAt(text, start, match[0]);
+    if (url === null) continue;
     if (start > position) out.push({ kind: "text", text: text.slice(position, start) });
     out.push({ kind: "url", text: url, href: url });
     position = start + url.length;

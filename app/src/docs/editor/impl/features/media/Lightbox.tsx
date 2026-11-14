@@ -1,6 +1,6 @@
 // The viewer (lazy): the page's images one at a time (← → between them, Z for 100 %), or a file's preview.
 // PDFs render from a checked blob (bytes start with %PDF-, type forced), so a mislabelled file never runs.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -110,6 +110,84 @@ function trapTab(e: KeyboardEvent, root: HTMLElement): void {
   els[next].focus();
 }
 
+type Run = () => void;
+
+interface ViewerKeyContext {
+  many: boolean;
+  image: boolean;
+  close: Run;
+  go(d: number): void;
+  zoom: Run;
+}
+
+const zoomKey = (v: ViewerKeyContext): Run | null => (v.image ? v.zoom : null);
+const VIEWER_KEYS = new Map<string, (v: ViewerKeyContext) => Run | null>([
+  ["Escape", (v) => v.close],
+  ["ArrowLeft", (v) => (v.many ? () => v.go(-1) : null)],
+  ["ArrowRight", (v) => (v.many ? () => v.go(1) : null)],
+  ["z", zoomKey],
+  ["Z", zoomKey],
+]);
+
+const hasModifier = (e: KeyboardEvent): boolean => e.metaKey || e.ctrlKey || e.altKey;
+
+/** Window-level keys while the viewer is open (capture phase, so the editor underneath never sees them). */
+function useViewerKeys(root: RefObject<HTMLDivElement | null>, ctx: ViewerKeyContext): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Tab" && root.current) return trapTab(e, root.current);
+      const run = VIEWER_KEYS.get(e.key)?.(ctx) ?? null;
+      if (!run || hasModifier(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+}
+
+interface BarProps {
+  item: ViewItem;
+  i: number;
+  count: number;
+  actual: boolean;
+  onZoom: Run;
+  onClose: Run;
+}
+
+function LightboxBar({ item, i, count, actual, onZoom, onClose }: BarProps) {
+  return (
+    <div className="os-lightbox-bar">
+      <span className="os-lightbox-title">{item.name}</span>
+      {count > 1 ? <span className="os-lightbox-count">{i + 1} of {count}</span> : null}
+      <span className="os-lightbox-spacer" />
+      {item.kind === "image" ? <ZoomButton actual={actual} onZoom={onZoom} /> : null}
+      {item.download ? <IconButton tabbable label="Download" icon={<Download size={16} />} onClick={() => download(item.download!, item.name)} /> : null}
+      <IconButton tabbable label="Close" keys="Escape" icon={<X size={16} />} onClick={onClose} />
+    </div>
+  );
+}
+
+function ZoomButton({ actual, onZoom }: { actual: boolean; onZoom: Run }) {
+  return <IconButton tabbable label={actual ? "Fit to screen" : "Actual size"} keys="z" icon={actual ? <Shrink size={16} /> : <Expand size={16} />} onClick={onZoom} />;
+}
+
+function StageContent({ item, i, actual, onZoom }: { item: ViewItem; i: number; actual: boolean; onZoom: Run }) {
+  if (item.kind === "image") return <Picture key={i} item={item} actual={actual} onToggle={onZoom} />;
+  if (item.kind === "pdf") return <Pdf key={i} item={item} />;
+  return <Empty item={item} text="No preview for this file type." />;
+}
+
+function LightboxNav({ go }: { go(d: number): void }) {
+  return (
+    <>
+      <span className="os-lightbox-nav is-prev"><IconButton tabbable label="Previous" keys="ArrowLeft" icon={<ChevronLeft size={20} />} onClick={() => go(-1)} /></span>
+      <span className="os-lightbox-nav is-next"><IconButton tabbable label="Next" keys="ArrowRight" icon={<ChevronRight size={20} />} onClick={() => go(1)} /></span>
+    </>
+  );
+}
+
 export default function Lightbox({ editor, services, pos, onClose }: LightboxProps) {
   const [{ items, start }] = useState(() => viewerFor(editor, services, pos));
   const [i, setI] = useState(Math.min(Math.max(start, 0), items.length - 1));
@@ -121,44 +199,21 @@ export default function Lightbox({ editor, services, pos, onClose }: LightboxPro
     setI((x) => (x + d + items.length) % items.length);
     setActual(false);
   };
+  const zoom = () => setActual((a) => !a);
   useEffect(() => root.current?.focus(), []);
   useEffect(() => {
     if (!item) onClose();
   }, [item, onClose]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const k = e.key;
-      if (k === "Tab" && root.current) return trapTab(e, root.current);
-      const run = k === "Escape" ? onClose : k === "ArrowLeft" && many ? () => go(-1) : k === "ArrowRight" && many ? () => go(1) : (k === "z" || k === "Z") && item?.kind === "image" ? () => setActual((a) => !a) : null;
-      if (!run || e.metaKey || e.ctrlKey || e.altKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-      run();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  });
+  useViewerKeys(root, { many, image: item?.kind === "image", close: onClose, go, zoom });
   if (!item) return null;
   return createPortal(
     <div ref={root} className="os-lightbox" role="dialog" aria-modal="true" aria-label={item.kind === "image" ? "Image viewer" : "File preview"} tabIndex={-1} data-os-editor-layer="" data-os-popover="">
-      <div className="os-lightbox-bar">
-        <span className="os-lightbox-title">{item.name}</span>
-        {many ? <span className="os-lightbox-count">{i + 1} of {items.length}</span> : null}
-        <span className="os-lightbox-spacer" />
-        {item.kind === "image" ? <IconButton tabbable label={actual ? "Fit to screen" : "Actual size"} keys="z" icon={actual ? <Shrink size={16} /> : <Expand size={16} />} onClick={() => setActual((a) => !a)} /> : null}
-        {item.download ? <IconButton tabbable label="Download" icon={<Download size={16} />} onClick={() => download(item.download!, item.name)} /> : null}
-        <IconButton tabbable label="Close" keys="Escape" icon={<X size={16} />} onClick={onClose} />
-      </div>
+      <LightboxBar item={item} i={i} count={items.length} actual={actual} onZoom={zoom} onClose={onClose} />
       <div className={`os-lightbox-stage${actual ? " is-actual" : ""}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
-        {item.kind === "image" ? <Picture key={i} item={item} actual={actual} onToggle={() => setActual((a) => !a)} /> : item.kind === "pdf" ? <Pdf key={i} item={item} /> : <Empty item={item} text="No preview for this file type." />}
+        <StageContent item={item} i={i} actual={actual} onZoom={zoom} />
       </div>
       {item.caption ? <div className="os-lightbox-caption">{item.caption}</div> : null}
-      {many ? (
-        <>
-          <span className="os-lightbox-nav is-prev"><IconButton tabbable label="Previous" keys="ArrowLeft" icon={<ChevronLeft size={20} />} onClick={() => go(-1)} /></span>
-          <span className="os-lightbox-nav is-next"><IconButton tabbable label="Next" keys="ArrowRight" icon={<ChevronRight size={20} />} onClick={() => go(1)} /></span>
-        </>
-      ) : null}
+      {many ? <LightboxNav go={go} /> : null}
     </div>,
     document.body,
   );

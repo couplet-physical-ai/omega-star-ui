@@ -39,13 +39,17 @@ export function youtubeStart(raw: string | null): number {
   return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
 }
 
+const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "youtube-nocookie.com"]);
+/** Paths whose second segment is the video id (`/embed/<id>`, `/shorts/<id>`, ...). */
+const YOUTUBE_ID_PATHS = new Set(["embed", "shorts", "live", "v"]);
+
 function youtubeId(u: URL): string | null {
   const h = host(u);
   const s = seg(u);
   if (h === "youtu.be") return s[0] ?? null;
-  if (h !== "youtube.com" && h !== "m.youtube.com" && h !== "youtube-nocookie.com") return null;
+  if (!YOUTUBE_HOSTS.has(h)) return null;
   if (s[0] === "watch") return u.searchParams.get("v");
-  return s[0] === "embed" || s[0] === "shorts" || s[0] === "live" || s[0] === "v" ? (s[1] ?? null) : null;
+  return YOUTUBE_ID_PATHS.has(s[0]) ? (s[1] ?? null) : null;
 }
 
 function youtube(u: URL): EmbedTarget | null {
@@ -82,10 +86,18 @@ function drive(u: URL): EmbedTarget | null {
 function google(u: URL): EmbedTarget | null {
   const h = host(u);
   if (h === "drive.google.com") return drive(u);
-  const s = seg(u);
+  return h === "docs.google.com" ? googleDoc(withoutAccount(seg(u)), u) : null;
+}
+
+/** `/document/u/1/d/<id>` (a signed-in account index) → `/document/d/<id>`. */
+function withoutAccount(s: string[]): string[] {
   if (s[1] === "u" && /^\d+$/.test(s[2] ?? "")) s.splice(1, 2);
+  return s;
+}
+
+function googleDoc(s: string[], u: URL): EmbedTarget | null {
   const kind = GOOGLE[s[0] ?? ""];
-  if (h !== "docs.google.com" || !kind || s[1] !== "d" || !s[2] || !ID.test(s[2])) return null;
+  if (!kind || s[1] !== "d" || !s[2] || !ID.test(s[2])) return null;
   return { provider: kind.provider, src: `https://docs.google.com/${s[0]}/d/${s[2]}/${kind.tail}`, href: u.href, ratio: kind.ratio, label: kind.label };
 }
 

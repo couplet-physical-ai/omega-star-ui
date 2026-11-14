@@ -6,6 +6,7 @@ import { yFragmentToJSON } from "../schema/yjson";
 import { useLiveDoc } from "./liveDoc";
 import type { DocEditorProps, SchemaMismatchInfo } from "./types";
 import type { ImplProps } from "./impl/DocEditorImpl";
+import type { ProblemCache } from "./impl/schemaCheck";
 
 type Chunk = typeof import("./impl/DocEditorImpl");
 let chunk: Promise<Chunk> | null = null;
@@ -46,9 +47,14 @@ function useSchemaLock(props: DocEditorProps, field: string, onLock: () => void)
     setInfo(next);
     host.current.onSchemaMismatch?.(e, next);
   }, []);
-  const lock = useCallback((e: Error, next: SchemaMismatchInfo) => queueMicrotask(() => (onLock(), report(e, next))), [onLock, report]);
-  const recheck = useCallback(() => {
-    const next = mod?.fragmentProblem(frag);
+  const tallies = useRef<ProblemCache>(new WeakMap());
+  const lock = useCallback(
+    (e: Error, next: SchemaMismatchInfo) => queueMicrotask(() => ((tallies.current = new WeakMap()), onLock(), report(e, next))),
+    [onLock, report],
+  );
+  const recheck = useCallback((changed: object[]) => {
+    changed.forEach((b) => tallies.current.delete(b));
+    const next = mod?.fragmentProblem(frag, tallies.current);
     if (next === undefined) return;
     if (next) return report(new Error("Shared content does not fit the schema"), next);
     current.current = null;
@@ -60,29 +66,48 @@ function useSchemaLock(props: DocEditorProps, field: string, onLock: () => void)
   return { info, gen, lock, doc };
 }
 
-export function DocEditor(props: DocEditorProps) {
+/** Whether the host reserves its own toolbar slot, and the element the toolbar mounts in (null: no toolbar). */
+function toolbarPlace(props: DocEditorProps, locked: boolean, ownSlot: HTMLElement | null) {
+  if (props.toolbar === false) return { reserve: false, el: null };
+  return { reserve: !props.readOnly && !locked && props.toolbarSlot === undefined, el: props.toolbarSlot ?? ownSlot };
+}
+
+/** The live editor once its chunk is in, the Y.Doc synced and the content fits; static until it has painted. */
+function useLiveSwap(props: DocEditorProps, field: string) {
   const Impl = useImpl();
   const [painted, setPainted] = useState(false);
-  const [ownSlot, setOwnSlot] = useState<HTMLElement | null>(null);
-  const field = props.field ?? "default";
   const unpaint = useCallback(() => setPainted(false), []);
   const schema = useSchemaLock(props, field, unpaint);
-  const reserveSlot = props.toolbar !== false && !props.readOnly && !schema.info && props.toolbarSlot === undefined;
-  const toolbarEl = props.toolbar === false ? null : (props.toolbarSlot ?? ownSlot);
   const live = !!Impl && props.synced && !schema.info;
-  const showStatic = !live || !painted;
+  return { Live: live ? Impl : null, painted, setPainted, schema, showStatic: !live || !painted };
+}
+
+/** What DocStatic paints: the locked live content, else the synced Y.Doc, else the initial JSON. */
+function useStaticDoc(props: DocEditorProps, field: string, show: boolean, schema: ReturnType<typeof useSchemaLock>) {
   const staticDoc = useMemo(() => {
-    if (!showStatic) return null;
+    if (!show) return null;
     const frag = props.ydoc.getXmlFragment(field);
     return props.synced && frag.length ? yFragmentToJSON(frag) : props.initial;
-  }, [showStatic, schema.info, props.ydoc, props.synced, props.initial, field]);
+  }, [show, schema.info, props.ydoc, props.synced, props.initial, field]);
+  return (schema.info && schema.doc) || staticDoc;
+}
+
+const LIVE = { className: "os-doc-live" };
+const PENDING = { className: "os-doc-live os-doc-pending", "aria-hidden": true };
+
+export function DocEditor(props: DocEditorProps) {
+  const field = props.field ?? "default";
+  const [ownSlot, setOwnSlot] = useState<HTMLElement | null>(null);
+  const { Live, painted, setPainted, schema, showStatic } = useLiveSwap(props, field);
+  const toolbar = toolbarPlace(props, !!schema.info, ownSlot);
+  const doc = useStaticDoc(props, field, showStatic, schema);
   return (
     <div className="os-doc-host">
-      {reserveSlot ? <div className="os-toolbar-slot" ref={setOwnSlot} /> : null}
-      {showStatic ? <DocStatic doc={(schema.info && schema.doc) || staticDoc} width={props.width} services={props.services} pageId={props.pageId} /> : null}
-      {live ? (
-        <div className={painted ? "os-doc-live" : "os-doc-live os-doc-pending"} aria-hidden={painted ? undefined : true}>
-          <Impl key={`${field}:${schema.gen}`} {...props} onSchemaMismatch={schema.lock} toolbarEl={toolbarEl} onMounted={() => setPainted(true)} />
+      {toolbar.reserve ? <div className="os-toolbar-slot" ref={setOwnSlot} /> : null}
+      {showStatic ? <DocStatic doc={doc} width={props.width} services={props.services} pageId={props.pageId} /> : null}
+      {Live ? (
+        <div {...(painted ? LIVE : PENDING)}>
+          <Live key={`${field}:${schema.gen}`} {...props} onSchemaMismatch={schema.lock} toolbarEl={toolbar.el} onMounted={() => setPainted(true)} />
         </div>
       ) : null}
     </div>

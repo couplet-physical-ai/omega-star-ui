@@ -32,12 +32,15 @@ function seedText(editor: Editor): string {
   return text.length <= MAX_SEED && !text.includes("\n") ? text : "";
 }
 
+const hasMod = (e: KeyboardEvent): boolean => e.metaKey || e.ctrlKey;
+const isFindKey = (e: KeyboardEvent): boolean => hasMod(e) && e.key.toLowerCase() === "f" && !e.altKey && !e.shiftKey;
+const isSheetKey = (e: KeyboardEvent): boolean => hasMod(e) && e.key.toLowerCase() === "/";
+const isMenuKey = (e: KeyboardEvent): boolean => e.altKey && !hasMod(e) && e.key === "Enter";
+
 function readOnlyKey(e: KeyboardEvent, open: { find(): void; sheet(): void; menu(): boolean }): boolean {
-  const mod = e.metaKey || e.ctrlKey;
-  const k = e.key.toLowerCase();
-  if (mod && k === "f" && !e.altKey && !e.shiftKey) open.find();
-  else if (mod && k === "/") open.sheet();
-  else return e.altKey && !mod && e.key === "Enter" && open.menu();
+  if (isFindKey(e)) open.find();
+  else if (isSheetKey(e)) open.sheet();
+  else return isMenuKey(e) && open.menu();
   return true;
 }
 

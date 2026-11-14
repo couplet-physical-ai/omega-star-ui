@@ -52,14 +52,24 @@ const TOKEN_HUES: [number, string][] = [[0, "red"], [25, "orange"], [50, "yellow
 
 /** Nearest content colour token for a CSS colour, or null for greys/black/white (default text colours). */
 export function colorToken(css: string): string | null {
-  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(css) ?? null;
+  const rgb = parseRgb(css);
+  const deg = rgb ? saturatedHue(rgb) : null;
+  if (deg === null) return null;
+  return TOKEN_HUES.reduce((best, cur) => (Math.abs(cur[0] - deg) < Math.abs(best[0] - deg) ? cur : best))[1];
+}
+
+/** `rgb(..)`/`rgba(..)` or `#rgb`/`#rrggbb` → [r, g, b] in 0–255; null when there is neither. */
+function parseRgb(css: string): number[] | null {
+  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(css);
+  if (m) return [m[1], m[2], m[3]].map(Number);
   const hex = /#([0-9a-f]{6}|[0-9a-f]{3})\b/i.exec(css);
-  let rgb: number[] | null = m ? [m[1], m[2], m[3]].map(Number) : null;
-  if (!rgb && hex) {
-    const h = hex[1].length === 3 ? hex[1].replace(/./g, (c) => c + c) : hex[1];
-    rgb = [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16));
-  }
-  if (!rgb) return null;
+  if (!hex) return null;
+  const h = hex[1].length === 3 ? hex[1].replace(/./g, (c) => c + c) : hex[1];
+  return [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16));
+}
+
+/** Hue in degrees, or null for a colour too unsaturated to be one (greys, black, white). */
+function saturatedHue(rgb: number[]): number | null {
   const [r, g, b] = rgb.map((v) => v / 255);
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
@@ -67,8 +77,7 @@ export function colorToken(css: string): string | null {
   const light = (max + min) / 2;
   if (d < 0.05 || d / (1 - Math.abs(2 * light - 1) || 1) < 0.25) return null;
   const hue = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  const deg = hue * 60;
-  return TOKEN_HUES.reduce((best, cur) => (Math.abs(cur[0] - deg) < Math.abs(best[0] - deg) ? cur : best))[1];
+  return hue * 60;
 }
 
 function colorFormatting(el: Element, style: string): void {
@@ -91,8 +100,15 @@ function styleFormatting(el: Element): void {
   const style = styleOf(el);
   if (!style) return;
   const tag = el.nodeName.toLowerCase();
-  if ((tag === "b" || tag === "strong") && /font-weight\s*:\s*(normal|400)/.test(style)) return unwrap(el);
-  if (tag !== "span" && tag !== "font") return;
+  if (isNormalWeight(tag, style)) return unwrap(el);
+  if (tag === "span" || tag === "font") spanFormatting(el, style);
+}
+
+/** A bold tag styled back to normal weight (Google Docs wraps the whole paste in one): not bold at all. */
+const isNormalWeight = (tag: string, style: string) => (tag === "b" || tag === "strong") && /font-weight\s*:\s*(normal|400)/.test(style);
+
+/** A styled span or font: its styles become tags (bold, italic, colour, underline, code). */
+function spanFormatting(el: Element, style: string): void {
   for (const [re, wrap] of STYLE_TAGS) if (re.test(style)) wrapChildren(el, wrap);
   colorFormatting(el, style);
   if (/text-decoration[^;]*underline/.test(style) && !el.closest("a")) wrapChildren(el, "u");
