@@ -1,7 +1,7 @@
 // The top of a page: its icon (picked from a small emoji grid with edit access) and title (edited in place), then
 // one quiet meta line: owner, last update, verified, who else is here, and the room's state when it isn't live.
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { BadgeCheck, CloudOff, Info, Lock, SmilePlus } from "lucide-react";
 import { renamePage, updatePage } from "../../data/actions";
 import type { LiveDoc } from "../../data/liveDoc";
@@ -196,6 +196,7 @@ function TitleField({ page }: { page: Page }) {
     if (!focused.current) setDraft(page.title);
   }, [page.title]);
   useEffect(() => fit(ref.current), [draft]);
+  useRefit(ref, canEdit);
   if (!canEdit) return <h1 className="dx-title">{page.title || "Untitled"}</h1>;
   const save = () => {
     const t = draft.trim().slice(0, 255);
@@ -235,6 +236,20 @@ function TitleField({ page }: { page: Page }) {
       onKeyDown={key}
     />
   );
+}
+
+/** The title's height follows its width: a first measure taken while the column was narrower (or before the web
+ *  font) left a two-line box under a one-line title. Width changes and the font arriving fit it again. */
+function useRefit(ref: RefObject<HTMLTextAreaElement | null>, on: boolean) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    let width = el.clientWidth;
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => el.clientWidth !== width && ((width = el.clientWidth), fit(el)));
+    ro?.observe(el);
+    void document.fonts?.ready.then(() => fit(el));
+    return () => ro?.disconnect();
+  }, [ref, on]);
 }
 
 function fit(el: HTMLTextAreaElement | null) {
