@@ -6,7 +6,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { COPY_CSV_TEXT, moreRowsText, showTableText } from "../tableDom";
 import type { Grid } from "../tableCsv";
-import { fitTable, isHiddenTable, showTable } from "./features/tables/limits";
+import { BUDGET_TEXT, fitTable, isHiddenTable, noMap, showTable } from "./features/tables/limits";
 import { PaintedRows } from "./tableRows";
 
 export type Mode = "full" | "over" | "hidden";
@@ -14,7 +14,7 @@ export type Mode = "full" | "over" | "hidden";
 /** Collapsed only when a view is made: a table painted once never folds away under the person. */
 export function modeOf(node: PMNode, view: EditorView | undefined, painted: boolean): Mode {
   if (!painted && view && isHiddenTable(view.state, node)) return "hidden";
-  return fitTable(node).over ? "over" : "full";
+  return noMap(node) ? "over" : "full";
 }
 
 type Csv = typeof import("../tableCsv");
@@ -80,7 +80,7 @@ export const hiddenNote = (view: EditorView | undefined, node: () => PMNode): HT
 /** The note's words for `node` (rows not shown, or the rows behind "Show table"). */
 export function syncNote(note: HTMLElement, node: PMNode, mode: Mode): void {
   if (mode === "hidden") note.firstElementChild!.textContent = showTableText(node.childCount);
-  else note.firstElementChild!.textContent = moreRowsText(node.childCount - fitTable(node).rows);
+  else note.firstElementChild!.textContent = fitTable(node).over ? moreRowsText(node.childCount - fitTable(node).rows) : BUDGET_TEXT;
 }
 
 /** The rows within the floor, into a <tbody> through Tiptap's portals. While y-sync builds the first doc inside

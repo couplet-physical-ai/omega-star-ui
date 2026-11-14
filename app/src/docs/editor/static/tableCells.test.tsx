@@ -45,7 +45,7 @@ describe("a table past the display floor in DocStatic", () => {
   it("paints exactly the floor's cells, then the note with Copy and a status region", { timeout: 120_000 }, () => {
     const html = renderToStaticMarkup(<DocStatic doc={big()} width="narrow" services={services} />);
     expect(count(html, "<td")).toBe(MAX_TABLE_CELLS);
-    expect(html).toContain('<div class="os-include-notice os-tbl-more"><span>1 more row not shown</span><button type="button" class="os-include-link">Copy table as CSV</button><span class="os-tbl-status" role="status"></span></div>');
+    expect(html).toContain('<div class="os-include-notice os-tbl-more"><span>Too large to show in full or edit here (over 100,000 cells): 1 more row not shown</span><button type="button" class="os-include-link">Copy table as CSV</button><span class="os-tbl-status" role="status"></span></div>');
   });
 
   it("reads row sizes only until the floor is passed (2,000 rows of 100: rows 0..1000)", () => {

@@ -107,7 +107,7 @@ export function fitRows(count: number, row: (r: number) => RowSpans): Fit {
 
 const rowWord = (n: number) => (n === 1 ? "row" : "rows");
 const num = (n: number) => n.toLocaleString("en-US");
-export const moreRowsText = (n: number) => `${num(n)} more ${rowWord(n)} not shown`;
+export const moreRowsText = (n: number) => `Too large to show in full or edit here (over 100,000 cells): ${num(n)} more ${rowWord(n)} not shown`;
 export const showTableText = (n: number) => `Show table (${num(n)} ${rowWord(n)})`;
 export const COPY_CSV_TEXT = "Copy table as CSV";
 

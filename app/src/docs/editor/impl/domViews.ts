@@ -142,9 +142,10 @@ export class OsTableView implements NodeView {
     return m.type !== "selection" && this.dom.contains(m.target) && !this.contentDOM.contains(m.target);
   }
 
-  /** The note's buttons are ours; a click on painted rows selects the table as a block. */
+  /** The note's buttons are ours; a click on painted rows selects the table as a block; pointer moves over a table
+   * without cells never reach column resizing (it would map the table). */
   stopEvent(e: Event): boolean {
-    return !!this.note?.contains(e.target as Node);
+    return !!this.note?.contains(e.target as Node) || (!this.contentDOM && /^(mouse|pointer)(move|over)$/.test(e.type));
   }
 
   destroy(): void {

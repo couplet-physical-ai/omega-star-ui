@@ -39,7 +39,7 @@ export OS_TEARDOWN_LOG="/tmp/os-docs-editor-gate-$SHA-teardown.txt"
 rm -f "$OS_TEARDOWN_LOG"
 # Files holding a 100,000-cell table take 2.5-3.8 GB a worker: their own lane, one worker, after the rest.
 HEAVY=() EXCL=()
-for f in src/docs/editor/impl/bigTable.test.tsx src/docs/editor/impl/features/tables/cap.test.tsx src/docs/editor/static/tableCells.test.tsx; do
+for f in src/docs/editor/impl/bigTable.test.tsx src/docs/editor/impl/features/tables/cap.test.tsx src/docs/editor/static/tableCells.test.tsx src/docs/editor/impl/features/tables/noMap.test.tsx src/docs/editor/impl/features/tables/noMap.many.test.tsx; do
   [ -f "$f" ] && HEAVY+=("$f") && EXCL+=(--exclude "$f")
 done
 for i in $(seq 1 "$RUNS"); do

@@ -117,7 +117,7 @@ describe("a 100,001-cell table in the live editor", () => {
     expect(wrapper.querySelectorAll("td").length).toBe(MAX_TABLE_CELLS);
     expect(m.pm.getElementsByTagName("*").length).toBeLessThanOrEqual(ELEMENT_BUDGET);
     expect(wrapper.getAttribute("contenteditable")).toBe("false");
-    expect(wrapper.querySelector(".os-tbl-more > span")!.textContent).toBe("1 more row not shown");
+    expect(wrapper.querySelector(".os-tbl-more > span")!.textContent).toBe("Too large to show in full or edit here (over 100,000 cells): 1 more row not shown");
     expect(wrapper.querySelector(".os-tbl-more > button")!.textContent).toBe("Copy table as CSV");
     expect(writes.filter((o) => o === ySyncPluginKey)).toEqual([]);
     expect(writes).toEqual([]);
@@ -215,7 +215,7 @@ describe("a read-only viewer of the 100,001-cell table", () => {
   it("gets the same floor paint and the same copy", async () => {
     expect(m.editor.isEditable).toBe(false);
     expect(m.pm.querySelectorAll('[data-block-id="bigtable01"] td').length).toBe(MAX_TABLE_CELLS);
-    expect(m.pm.querySelector(".os-tbl-more > span")!.textContent).toBe("1 more row not shown");
+    expect(m.pm.querySelector(".os-tbl-more > span")!.textContent).toBe("Too large to show in full or edit here (over 100,000 cells): 1 more row not shown");
     expectCsv(await copyAll(m.pm));
   }, 60_000);
 });

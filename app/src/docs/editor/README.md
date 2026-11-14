@@ -63,7 +63,10 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
   chunked and cancellable, a ' before anything a spreadsheet could read as a formula); a local change may not take
   a table past 20,000 and above its own size (typing, shrinking, moving never count; peers and undo are Yjs and
   always apply); past 300,000 on a page, later tables paint collapsed behind "Show table". Never the page lock.
-  `static/tableCells`, `impl/bigTable`, `impl/features/tables/{cap,slots}`, `tableCsv` tests.
+  No prosemirror-tables map is built for a table past the floor or past the page's 1,000,000-slot map budget
+  (limits.ts wraps TableMap.get, pinned to the library's build by `mapPin.test.ts`): read-only partial paint, a
+  sentence. `static/tableCells`, `impl/bigTable`, `impl/features/tables/{cap,slots,noMap,noMap.many,mapPin}`,
+  `tableCsv` tests.
 
 ## Comment anchors
 
