@@ -57,16 +57,19 @@
 .os-embed-poster-text b { color: var(--ink); font-weight: var(--fw-semibold); }
 .os-embed-poster-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .os-embed-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.os-embed-poster.has-thumb::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.38); }
-.os-embed-poster.has-thumb .os-embed-play { position: relative; color: #fff; }
-.os-embed-poster.has-thumb .os-embed-play:hover { background: rgb(0 0 0 / 0.3); }
-.os-embed-poster.has-thumb .os-embed-poster-text b { color: #fff; }
-.os-embed-poster.has-thumb .os-embed-play-glyph { background: #fff; color: #111; }
+/* Over a thumbnail: the play control alone in the centre; label and title on a solid strip along the bottom. */
+.os-embed-poster.has-thumb .os-embed-play { padding: 0; border-radius: 50%; }
+.os-embed-poster.has-thumb .os-embed-play:hover { background: none; }
+.os-embed-poster.has-thumb .os-embed-play-glyph { position: relative; width: 3em; height: 3em; background: rgb(0 0 0 / 0.62); color: #fff; }
+.os-embed-poster.has-thumb .os-embed-play:hover .os-embed-play-glyph { background: rgb(0 0 0 / 0.78); }
+.os-embed-poster.has-thumb .os-embed-poster-text { position: absolute; left: 0; right: 0; bottom: 0; flex-direction: row; gap: var(--s-2); padding: var(--s-2) var(--s-3); background: var(--panel-2); color: var(--ink-2); white-space: nowrap; }
+.os-embed-poster.has-thumb .os-embed-poster-text b { flex: none; }
+.os-embed-poster.has-thumb .os-embed-poster-text span { min-width: 0; }
 .os-embed.is-row .os-embed-frame { height: auto; }
 .os-embed-row { display: flex; align-items: center; gap: var(--s-3); height: 64px; padding: 0 var(--s-3); font-size: 0.9em; color: var(--ink-3); }
 .os-embed-row .os-embed-poster-text { flex: 1; }
 .os-embed-row-glyph { flex: none; display: inline-flex; color: var(--ink-2); }
-.os-doc-body .os-embed-row-open { color: var(--ink-2); text-decoration: none; }
+.os-doc-body .os-embed-row-open { display: inline-flex; align-items: center; gap: 0.25em; color: var(--ink-2); text-decoration: none; }
 .os-doc-body .os-embed-row-open:hover { color: var(--ink); }
 .os-embed-row .os-embed-play { padding: var(--s-1) var(--s-3); background: var(--panel); color: var(--ink); }
 .os-embed-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-top: 0.35em; font-size: 0.8em; color: var(--ink-3); line-height: 1.4; }

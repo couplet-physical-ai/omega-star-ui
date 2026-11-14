@@ -18,6 +18,8 @@ export class DevProvider {
   private listeners = new Set<() => void>();
   private stopped = false;
   private retry = 0;
+  /** Every close (code, reason): the real-server run reads them (4403 = access revoked). */
+  readonly closes: { code: number; reason: string; at: number }[] = [];
 
   constructor(private url: string, readonly doc: Y.Doc) {
     this.awareness = new awarenessProtocol.Awareness(doc);
@@ -66,7 +68,8 @@ export class DevProvider {
       this.emit();
     };
     ws.onmessage = (ev) => this.onMessage(new Uint8Array(ev.data as ArrayBuffer));
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+      this.closes.push({ code: ev.code, reason: ev.reason, at: Date.now() });
       this.status = "offline";
       this.emit();
       const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID);
