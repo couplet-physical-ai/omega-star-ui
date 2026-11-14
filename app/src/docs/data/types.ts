@@ -285,8 +285,6 @@ export interface Comment {
   body: unknown;
   body_text: string;
   anchor: Anchor | null;
-  /** If a server says so: the anchored text is gone entirely (the editor's resolver says the same for open pages). */
-  orphaned?: boolean;
   resolved: { at: string; by: PersonRef } | null;
   author: PersonRef | null;
   agent: AgentRef | null;
