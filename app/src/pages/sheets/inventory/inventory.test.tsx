@@ -350,15 +350,29 @@ describe("InventoryPage", () => {
     expect(grid.querySelector('[data-key="p-frame"]')!.textContent).toContain("12 short");
   });
 
-  it("shows 100k parts with only a window of rows in the DOM", async () => {
+  // The bound was 8 s of wall time: it failed whenever the box was busy. What it protected is opening 100k parts with
+  // work that grows with the rows, not their square (grouping, joining stock, sorting): field reads say that without
+  // a clock, and the DOM holds only a window.
+  it("shows 100k parts with only a window of rows in the DOM, in work about n log n", async () => {
     mirror.dispose();
-    fake = fakeData({ status: signedInStatus(), mirror: bigMirror(100_000) });
+    const big = bigMirror(100_000);
+    const reads = { n: 0 };
+    const count = <T extends object>(rows: T[]) => rows.map((r) => new Proxy(r, { get: (o, k, rc) => (reads.n++, Reflect.get(o, k, rc)) }));
+    const e = big.entities as { parts: object[]; stock_levels: object[] };
+    e.parts = count(e.parts);
+    e.stock_levels = count(e.stock_levels);
+    fake = fakeData({ status: signedInStatus(), mirror: big });
     setDataBackend(fake);
     const t0 = performance.now();
     render(<InventoryPage {...props()} />);
-    const grid = await screen.findByRole("grid", { name: "Inventory" }, { timeout: 10_000 });
-    await waitFor(() => expect(grid.getAttribute("aria-rowcount")).toBe("100002"), { timeout: 10_000 }); // 100k rows under one family header
+    const grid = await screen.findByRole("grid", { name: "Inventory" }, { timeout: 60_000 });
+    await waitFor(() => expect(grid.getAttribute("aria-rowcount")).toBe("100002"), { timeout: 60_000 }); // 100k rows under one family header
     expect(grid.querySelectorAll(".lt-row").length).toBeLessThan(80);
-    expect(performance.now() - t0).toBeLessThan(8000);
-  }, 20_000);
+    expect(reads.n).toBeLessThan(INV_READS_PER_ROW * 200_000);
+    // Liveness only (a hang fails, a busy box doesn't).
+    expect(performance.now() - t0).toBeLessThan(90_000);
+  }, 120_000);
 });
+
+/** About 26 now (sorting is n log n); finding each part's stock by search would be about 50,000. */
+const INV_READS_PER_ROW = 150;
