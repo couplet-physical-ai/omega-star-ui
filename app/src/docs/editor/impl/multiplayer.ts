@@ -151,14 +151,31 @@ export function jumpTo(view: EditorView, client: number, block: ScrollLogicalPos
   return true;
 }
 
-const inView = (el: HTMLElement) => {
-  const r = el.getBoundingClientRect();
-  return r.top >= 0 && r.bottom <= (window.innerHeight || document.documentElement.clientHeight);
-};
+type Scroller = { el: Element; top: number; h: number };
+
+/** The nearest ancestor that scrolls and overflows, else the page. */
+function scrollerOf(el: HTMLElement): Scroller {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return { el: p, top: p.getBoundingClientRect().top, h: p.clientHeight };
+  }
+  const root = document.scrollingElement ?? document.documentElement;
+  return { el: root, top: 0, h: window.innerHeight || root.clientHeight };
+}
+
+/** Follow's band: the caret stays at least a fifth of the view from either edge; once it leaves, it goes a third down
+ * (the reader's viewerCarets keepInBand does the same). Inside the band nothing moves, so typing never jitters. */
+export function keepInBand(caret: HTMLElement): boolean {
+  const s = scrollerOf(caret);
+  const r = caret.getBoundingClientRect();
+  if (r.top >= s.top + s.h / 5 && r.bottom <= s.top + s.h - s.h / 5) return false;
+  s.el.scrollTop += r.top - (s.top + s.h / 3);
+  return true;
+}
 
 type Changes = { added: number[]; updated: number[]; removed: number[] };
 
-/** Following one peer: their caret stays in view as it moves, until this person types, clicks or presses Esc. */
+/** Following one peer: their caret stays in the band as it moves, until this person types, clicks or presses Esc. */
 export class Follow {
   private client: number | null = null;
   private frame = 0;
@@ -178,7 +195,7 @@ export class Follow {
   private keep = () => {
     this.frame = 0;
     const caret = this.client === null || this.view.isDestroyed ? null : caretOf(this.view, this.client);
-    if (caret && !inView(caret)) caret.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (caret) keepInBand(caret);
   };
 
   private onKey = (e: KeyboardEvent) => {

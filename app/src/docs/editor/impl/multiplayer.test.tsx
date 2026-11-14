@@ -20,15 +20,21 @@ const services = { openLink: () => {} } as unknown as DocServices;
 
 let cleanup: (() => void)[] = [];
 const scrolled: Element[] = [];
+/** The page's scrollTop writes (jsdom lays nothing out: a scroller's position is only what code sets). */
+const pageScroll: number[] = [];
 beforeEach(() => {
   Element.prototype.scrollIntoView = function (this: Element) {
     scrolled.push(this);
   };
+  let top = 0;
+  Object.defineProperty(document, "scrollingElement", { configurable: true, get: () => document.documentElement });
+  Object.defineProperty(document.documentElement, "scrollTop", { configurable: true, get: () => top, set: (v: number) => void pageScroll.push((top = v)) });
 });
 afterEach(() => {
   cleanup.reverse().forEach((f) => f());
   cleanup = [];
   scrolled.length = 0;
+  pageScroll.length = 0;
 });
 
 type Opened = { ydoc: Y.Doc; awareness: Awareness; editor: Editor; root: HTMLElement; api: DocEditorApi; unmount(): void };
@@ -164,23 +170,50 @@ describe("multiplayer", () => {
     };
     for (const stop of [() => fireEvent.keyDown(window, { key: "Escape" }), () => fireEvent.keyDown(b.editor.view.dom, { key: "x" }), () => fireEvent.pointerDown(b.editor.view.dom)]) {
       act(() => b.api.follow(peer));
-      scrolled.length = 0;
       select(a, 6, 6);
       await flush();
       offscreen();
+      pageScroll.length = 0;
       select(a, 8, 8);
       await flush();
-      expect(scrolled.length).toBeGreaterThan(0);
+      expect(pageScroll.length).toBeGreaterThan(0);
       act(() => void stop());
-      scrolled.length = 0;
+      pageScroll.length = 0;
       select(a, 3, 3);
       await flush();
-      expect(scrolled).toEqual([]);
+      expect(pageScroll).toEqual([]);
     }
     act(() => b.api.follow(peer));
     act(() => a.unmount());
     await flush();
     expect(changes).toEqual([peer, null, peer, null, peer, null, peer, null]);
+  });
+
+  it("follow keeps the caret a fifth of the view from either edge: no scroll inside the band; leaving it, a third down", async () => {
+    const { a, b } = await pair();
+    const peer = a.awareness.clientID;
+    select(a, 2, 2);
+    await flush();
+    let at = 300;
+    const h = window.innerHeight;
+    const caret = b.root.querySelector(`.os-caret[data-client="${peer}"]`) as HTMLElement;
+    caret.getBoundingClientRect = () => ({ top: at - document.documentElement.scrollTop, bottom: at + 20 - document.documentElement.scrollTop }) as DOMRect;
+    act(() => b.api.follow(peer));
+    const move = async (to: number, pos: number) => {
+      at = to;
+      select(a, pos, pos);
+      await flush();
+    };
+    pageScroll.length = 0;
+    for (const [to, pos] of [[340, 3], [400, 4], [h * 0.8 - 21, 5]]) await move(to, pos);
+    expect(pageScroll).toEqual([]);
+    await move(758, 6);
+    expect(pageScroll).toEqual([758 - h / 3]);
+    const top = caret.getBoundingClientRect().top;
+    expect([Math.round(top), top >= h / 5 && top + 20 <= h - h / 5]).toEqual([Math.round(h / 3), true]);
+    await move(800, 7);
+    expect(pageScroll).toHaveLength(1);
+    act(() => b.api.follow(null));
   });
 
   it("'<name> is commenting': the range in their colour while the composer is open, gone when it closes or they leave", async () => {
