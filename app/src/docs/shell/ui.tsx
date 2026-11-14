@@ -83,10 +83,12 @@ const WORDS: Record<DocsProblemKind, [string, string]> = {
   other: ["Docs hit a problem", "Try again. If it keeps happening, tell the Omega Star team."],
 };
 
-/** An error as a Docs state: no-access with "Request access", SSO sign-in, offline, or a retry. */
-export function DocsProblem({ error, kind, onRetry, onRequestAccess, onSignIn, what, className }: {
-  error?: unknown; kind?: DocsProblemKind; onRetry?(): void; onRequestAccess?(): void; onSignIn?(): void; what?: string; className?: string;
+/** An error as a Docs state: no-access with "Request access", SSO sign-in, offline, or a retry. A list view passes
+ *  `missing`, its sentence for a 404: a list route never 404s, so that is a server without the route yet. */
+export function DocsProblem({ error, kind, onRetry, onRequestAccess, onSignIn, what, missing, className }: {
+  error?: unknown; kind?: DocsProblemKind; onRetry?(): void; onRequestAccess?(): void; onSignIn?(): void; what?: string; missing?: string; className?: string;
 }) {
+  if (missing && !kind && asConnectError(error).status === 404) return <DocsEmpty className={cx("dx-problem", className)} title={missing}>This Omega Star server doesn't have it yet.</DocsEmpty>;
   const k = kind ?? problemKind(error);
   const [title, body] = WORDS[k];
   const action =

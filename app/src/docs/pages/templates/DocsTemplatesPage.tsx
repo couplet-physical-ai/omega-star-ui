@@ -78,7 +78,7 @@ function Gallery({ q, groups, space, onPreview, onUse }: {
   q: { data?: ListOut<Template>; loading: boolean; error?: unknown; refresh(): unknown }; groups: [string, Template[]][]; space?: DocSpace; onPreview(t: Template): void; onUse(t: Template): void;
 }) {
   if (!q.data && q.loading) return <Skeleton rows={6} />;
-  if (!q.data && q.error) return <DocsProblem error={q.error} what="Templates" onRetry={() => void q.refresh()} />;
+  if (!q.data && q.error) return <DocsProblem error={q.error} what="Templates" missing="Templates aren't available here yet" onRetry={() => void q.refresh()} />;
   if (!groups.length) return <DocsEmpty title="No templates yet">{space ? `Neither ${space.name} nor Docs as a whole has templates.` : "Admins can add templates here."}</DocsEmpty>;
   return (
     <>

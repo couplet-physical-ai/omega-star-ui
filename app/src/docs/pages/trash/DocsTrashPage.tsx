@@ -106,7 +106,7 @@ function TrashList({ ds, admin, spaces, onRestored }: { ds: string; admin: boole
     await deleteForever(t.space_key, t.id).catch((e) => setError(asConnectError(e).message || "It wasn't deleted. Try again."));
   };
   if (!q.data && q.loading) return <Skeleton rows={5} />;
-  if (!q.data && q.error) return <DocsProblem error={q.error} what="The trash" onRetry={() => void q.refresh()} />;
+  if (!q.data && q.error) return <DocsProblem error={q.error} what="The trash" missing="The trash isn't available here yet" onRetry={() => void q.refresh()} />;
   if (!items.length) return <DocsEmpty title="Nothing in the trash.">Pages you delete wait here until someone restores them.</DocsEmpty>;
   return (
     <>

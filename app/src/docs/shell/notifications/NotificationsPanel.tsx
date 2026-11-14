@@ -85,7 +85,7 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
 function Body({ q, onPick }: { q: ReturnType<typeof useNotifications>; onPick(n: DocNotification): void }) {
   const groups = useMemo(() => byDay(q.data?.items ?? []), [q.data]);
   if (q.loading) return <Skeleton rows={4} className="docs-notes-skel" />;
-  if (q.error && !q.data) return <DocsProblem error={q.error} onRetry={() => void q.refresh()} className="docs-notes-problem" />;
+  if (q.error && !q.data) return <DocsProblem error={q.error} missing="Notifications aren't available here yet" onRetry={() => void q.refresh()} className="docs-notes-problem" />;
   if (!groups.length)
     return (
       <DocsEmpty title="You're all caught up" className="docs-notes-empty">

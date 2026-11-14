@@ -4,6 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageProps } from "../../../pages/types";
+import { ConnectError } from "../../../omega/connect";
 import { FakeDocsServer, type FakeMeta } from "../../data/fake";
 import { docs, setDocsTransport } from "../../data/store";
 import { installViewRoutes, type ViewState } from "../home/fakeViews";
@@ -91,6 +92,21 @@ describe("Docs trash", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Space" }), { target: { value: "OPS" } });
     expect(setParams).toHaveBeenCalledWith({ ds: "OPS" });
     await waitFor(() => expect(within(list()).getByRole("listitem").textContent).toMatch(/Old checklist/));
+  });
+
+  it("a server without the trash route (404) says so; any other failure keeps Try again (DocsProblem's missing)", async () => {
+    let status = 404;
+    s.on("GET", /^\/trash$/, () => {
+      throw new ConnectError({ status, code: status === 404 ? "not_found" : "internal", message: "no route for /api/v1/docs/trash" });
+    });
+    mount({ ds: "ENG" });
+    expect(await screen.findByText("The trash isn't available here yet")).toBeTruthy();
+    expect(screen.queryByText(/isn't available to you/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    cleanup();
+    status = 500;
+    mount({ ds: "ENG" });
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
   it("people without admin can restore but not delete forever", async () => {

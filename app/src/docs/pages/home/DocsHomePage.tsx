@@ -176,7 +176,7 @@ function SpacesDirectory({ spaces, open }: { spaces: ReturnType<typeof useSpaceI
   const aside = spaces.list.length > FILTER_OVER && (
     <input className="field dv-filter" type="search" aria-label="Filter spaces" placeholder="Filter spaces" value={filter} onChange={(e) => setFilter(e.target.value)} />
   );
-  if (spaces.error && !spaces.list.length) return <DocsProblem error={spaces.error} onRetry={() => void spaces.refresh()} />;
+  if (spaces.error && !spaces.list.length) return <DocsProblem error={spaces.error} missing="Spaces aren't available here yet" onRetry={() => void spaces.refresh()} />;
   return (
     <Section title={<>Spaces <span className="dv-count">{spaces.list.length || ""}</span></>} aside={aside}>
       {spaces.loading && <Skeleton rows={4} />}

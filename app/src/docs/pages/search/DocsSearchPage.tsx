@@ -134,7 +134,7 @@ function Results({ query, p, set, open, list, field, byKey }: {
     else links[Math.max(0, Math.min(links.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
   };
   if (!r.items.length && r.first.loading) return <Skeleton rows={6} />;
-  if (!r.items.length && r.first.error) return <DocsProblem error={r.first.error} onRetry={() => void r.first.refresh()} />;
+  if (!r.items.length && r.first.error) return <DocsProblem error={r.first.error} missing="Search isn't available here yet" onRetry={() => void r.first.refresh()} />;
   if (!r.items.length) return <NoResults p={p} set={set} />;
   return (
     <>

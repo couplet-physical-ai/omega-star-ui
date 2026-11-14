@@ -3,6 +3,7 @@
 
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as KeyEvent } from "react";
 import { X } from "lucide-react";
+import { asConnectError } from "../../../omega/connect";
 import { useDocsQuery } from "../../data/hooks";
 import { paths } from "../../data/client";
 import { docs } from "../../data/store";
@@ -183,7 +184,7 @@ function Results({ id, res, q, active, existing, onHover, onChoose }: ResultsPro
   const groups = GROUPS.map((g) => ({ ...g, rows: res.items.map((p, i) => ({ p, i })).filter((x) => x.p.kind === g.kind) })).filter((g) => g.rows.length);
   return (
     <div className="dx-pick-list" role="listbox" id={`${id}-list`} aria-label="Matches">
-      {res.error && !res.items.length && <RefusalLine refusal={refusal(res.error)} />}
+      {res.error && !res.items.length && <RefusalLine refusal={pickRefusal(res.error)} />}
       {!res.error && !res.items.length && <div className="dx-pick-empty" role="status">{res.loading || !res.settled ? "Searching…" : `No one matches “${q.trim()}”.`}</div>}
       {groups.map((g) => (
         <div key={g.kind} role="group" aria-labelledby={`${id}-g-${g.kind}`}>
@@ -214,3 +215,9 @@ const Option = memo(function Option({ id, p, i, active, has, onHover, onChoose }
     </div>
   );
 });
+
+// A search never 404s, so a 404 is a server without the people search yet (never its raw "no route" message).
+function pickRefusal(error: unknown) {
+  if (asConnectError(error).status !== 404) return refusal(error);
+  return { title: "Finding people isn't available here yet.", hint: "This Omega Star server doesn't have it yet." };
+}
