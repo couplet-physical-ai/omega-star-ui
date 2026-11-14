@@ -5,6 +5,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { blockAt, type BlockRef } from "./target";
 import { turnInto } from "./turnInto";
+import { announcePlugin, MOVED, type Moved } from "./announce";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -100,6 +101,7 @@ function move({ state, tr, dispatch }: CommandProps, dir: "up" | "down", pos?: n
     tr.insert(end + other.nodeSize, ref.node).delete(ref.pos, end);
   }
   tr.setSelection(restore ? restore(start) : Selection.near(tr.doc.resolve(start + 1)));
+  tr.setMeta(MOVED, { pos: start, dir } satisfies Moved);
   tr.scrollIntoView();
   return true;
 }
@@ -113,5 +115,8 @@ export const BlockCommands = Extension.create({
       osDeleteBlock: (pos) => (props) => remove(props, pos),
       osMoveBlock: (dir, pos) => (props) => move(props, dir, pos),
     };
+  },
+  addProseMirrorPlugins() {
+    return [announcePlugin()];
   },
 });

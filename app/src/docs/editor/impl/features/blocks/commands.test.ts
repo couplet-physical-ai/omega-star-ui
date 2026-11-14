@@ -1,7 +1,7 @@
 import "../../../testing/setup";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
-import { TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { blockIds, doc, makeEditor, p, press, tick, type Json } from "./testkit";
 import { bus } from "./bus";
 
@@ -128,12 +128,31 @@ describe("osDuplicateBlock / osDeleteBlock / osMoveBlock", () => {
     expect(editor.commands.osMoveBlock("up")).toBe(true);
     expect(texts(editor)).toEqual(["b", "a", "c"]);
     expect(editor.state.selection.$from.parent.textContent).toBe("b");
+    const said = () => editor.view.dom.nextElementSibling?.textContent?.trim();
+    expect(editor.view.dom.nextElementSibling?.getAttribute("aria-live")).toBe("polite");
+    expect(said()).toBe(`Moved Paragraph up, position 1 of ${editor.state.doc.childCount}`);
     expect(press(editor, "ArrowDown", "Mod-Shift")).toBe(true);
+    expect(said()).toBe(`Moved Paragraph down, position 2 of ${editor.state.doc.childCount}`);
     expect(press(editor, "ArrowDown", "Mod-Shift")).toBe(true);
     expect(texts(editor).slice(0, 3)).toEqual(["a", "c", "b"]);
     expect(blockIds(editor).slice(0, 3)).toEqual([ID(1), ID(3), ID(2)]);
     expect(editor.commands.osMoveBlock("down", posOf(editor, ID(2)))).toBe(editor.state.doc.childCount > 3);
     expect(editor.commands.osMoveBlock("up", 0)).toBe(false);
+  });
+
+  it("a block dropped from a drag is announced like a keyboard move (the drop transaction PM makes)", async () => {
+    ({ editor } = await makeEditor(doc(p("a", { blockId: ID(1) }), p("b", { blockId: ID(2) }), p("c", { blockId: ID(3) }))));
+    const { view } = editor;
+    const from = posOf(editor, ID(3));
+    const sel = NodeSelection.create(view.state.doc, from);
+    view.dragging = { slice: sel.content(), move: true, node: sel } as unknown as typeof view.dragging;
+    view.someProp("handleDOMEvents", (h) => h.drop?.(view, new Event("drop") as DragEvent));
+    const tr = view.state.tr;
+    sel.replace(tr);
+    tr.insert(0, sel.node).setSelection(NodeSelection.create(tr.doc, 0));
+    view.dispatch(tr.setMeta("uiEvent", "drop"));
+    expect(texts(editor).slice(0, 3)).toEqual(["c", "a", "b"]);
+    expect(view.dom.nextElementSibling?.textContent?.trim()).toBe(`Moved Paragraph up, position 1 of ${editor.state.doc.childCount}`);
   });
 
   it("a moved block keeps its blockId through Yjs, as a second client sees it", async () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# docs/editor gate, usage gate.sh [sha] [runs]: clean detached checkout, tsc, the docs suite <runs> times, size, CC <= 10,
-# comments. Every step's exit code counts; the log is reports/…/threads/logs/docs-editor-gate-<sha>.log.
+# docs/editor gate, usage gate.sh [sha] [runs]: clean detached checkout, tsc, the docs suite <runs> times (+ the five
+# slowest tests), size, CC <= 10, comments. Every step's exit code counts; the log is reports/…/threads/logs/docs-editor-gate-<sha>.log.
 set -uo pipefail
 WT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 SHA=$(git -C "$WT" rev-parse --short "${1:-HEAD}")
@@ -34,9 +34,12 @@ step checkout
 cd "$VERIFY/client/app" || exit 1
 step deps
 step timeout 900 npx tsc --noEmit
+REPORTS=()
 for i in $(seq 1 "$RUNS"); do
-  step timeout 1200 npx vitest run src/docs --maxWorkers=4
+  REPORTS+=("/tmp/os-docs-editor-gate-$SHA-$i.json")
+  step timeout 1200 npx vitest run src/docs --maxWorkers=4 --reporter=default --reporter=json --outputFile.json="${REPORTS[-1]}"
 done
+step node src/docs/editor/dev/slowest.mjs "${REPORTS[@]}"
 step timeout 900 node src/docs/editor/dev/size.mjs
 step timeout 120 node src/docs/editor/dev/cc.mjs
 step timeout 60 "$VERIFY/scripts/check_comments.sh" "$VERIFY/client/app/src/docs"

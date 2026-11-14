@@ -7,6 +7,7 @@ import { MenuList, step, type MenuEntry } from "../../../ui/MenuList";
 import { fuzzyFilter } from "../../../ui/fuzzy";
 import type { DocServices, PageHit } from "../../../types";
 import { refocus, useFocusSoon } from "./live";
+import { BLOCK_NAMES } from "../../blockNames";
 
 type J = { type: string; attrs?: Record<string, unknown>; content?: J[]; text?: string };
 
@@ -17,12 +18,7 @@ export interface BlockChoice {
   level?: number;
 }
 
-const TYPE_LABEL: Record<string, string> = {
-  paragraph: "Paragraph", heading: "Heading", bulletList: "Bulleted list", orderedList: "Numbered list", taskList: "Task list",
-  decisionList: "Decisions", blockquote: "Quote", codeBlock: "Code block", table: "Table", image: "Image", file: "File",
-  embed: "Embed", linkCard: "Link card", panel: "Panel", expand: "Expand", columns: "Columns", toc: "Table of contents",
-  childPages: "Child pages", include: "Include", mathBlock: "Math", diagram: "Diagram", horizontalRule: "Divider",
-};
+const TYPE_LABEL = BLOCK_NAMES;
 
 /** Plain text of a JSON node: inline runs joined directly, blocks separated by a space. */
 function textOf(n: J): string {

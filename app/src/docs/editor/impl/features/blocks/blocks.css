@@ -23,7 +23,8 @@
 }
 .os-blk-hbtn:hover { background: var(--hover); color: var(--ink); }
 .os-blk-hbtn:focus-visible { box-shadow: var(--focus); }
-.os-blk-grip { cursor: grab; }
+/* WebKit drags a draggable element only with user-drag: element, which `all: unset` above takes away. */
+.os-blk-grip { cursor: grab; -webkit-user-drag: element; }
 .os-blk-grip:active { cursor: grabbing; }
 .os-blk-grip[aria-expanded="true"] { background: var(--press); color: var(--ink); }
 
