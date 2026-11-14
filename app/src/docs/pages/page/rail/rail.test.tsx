@@ -219,6 +219,19 @@ describe("History", () => {
     await screen.findByRole("button", { name: /Signed off/ });
   });
 
+  it("a page over the read limits: naming and restoring are off, and say why", async () => {
+    const p = s.addPage("ENG", "Huge runbook");
+    s.pages.get(p.id)!.meta.cut = true;
+    fx.addVersion(p.id);
+    render(<Rail id={p.id} tab="history" />);
+    const name = await screen.findByRole("button", { name: "Name this version" });
+    expect((name as HTMLButtonElement).disabled).toBe(true);
+    expect(name.getAttribute("title")).toBe("This page is larger than Docs can read whole, so it can't be versioned.");
+    fireEvent.click(await screen.findByRole("button", { name: /Version 1/ }));
+    const restore = within(await screen.findByRole("region", { name: "Version 1" })).getByRole("button", { name: "Restore this version" });
+    expect((restore as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("view access can't restore or name versions", async () => {
     s.addSpace("OPS", "Operations", "view");
     const p = s.addPage("OPS", "Runbook");

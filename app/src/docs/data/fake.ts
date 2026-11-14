@@ -41,6 +41,8 @@ export interface FakeMeta {
   verified: T.Page["verified"];
   watching: boolean;
   labels: string[];
+  /** Over the read limits: snapshot, restore, copy and template from it answer 409 docs_page_cut. */
+  cut?: boolean;
 }
 
 export interface FakePage {
@@ -115,6 +117,10 @@ export class FakeDocsServer implements DocsTransport {
   me = ME;
   /** A server under load: this many writes from sockets (step 2s, updates) are dropped without a word. */
   dropWrites = 0;
+  /** /me `limits.max_depth` and the depth checks of create and move; null: an older server without limits. */
+  maxDepth: number | null = 100;
+  /** /me says the limit (false: the server checks it but the client isn't told, so only the 422 answers). */
+  reportLimits = true;
   spaces = new Map<string, T.DocSpace>();
   pages = new Map<string, FakePage>();
   comments: T.Comment[] = [];
@@ -349,7 +355,7 @@ export class FakeDocsServer implements DocsTransport {
       ...this.summary(m), space: this.spaceRef(m.space_key), ancestors, cover: null, width: m.width, verified: m.verified, owner: this.me, created_by: this.me,
       created_at: m.created_at, updated_at: m.edited_at, content_rev: p.rev ?? 1, version: 0, labels: m.labels, reactions: [], outline: [], inherited_restriction: null,
       deleted_at: m.deleted_at, imported_from: null, my_level: m.my_level, starred: this.stars.has(id), watching: m.watching, view_count: 0, viewer_count: 0,
-      format: "json", content: p.content, schema_version: p.meta.schema_version ?? 1, created_by_agent: null, images: {}, damaged_elements: 0,
+      ...(m.cut ? { cut: true } : {}), format: "json", content: p.content, schema_version: p.meta.schema_version ?? 1, created_by_agent: null, images: {}, damaged_elements: 0,
     };
   }
 
@@ -383,6 +389,24 @@ export class FakeDocsServer implements DocsTransport {
 
   private canEdit(m: FakeMeta) {
     if (m.my_level !== "edit" && m.my_level !== "admin") throw denied();
+  }
+
+  /** /me's `limits` (every fake /me route spreads it in). */
+  meLimits(): { limits?: T.DocsLimits } {
+    return this.maxDepth && this.reportLimits ? { limits: { max_depth: this.maxDepth } } : {};
+  }
+
+  /** 422 docs_tree_too_deep when `height` levels under `parent` would pass maxDepth (the top level is depth 1). */
+  checkDepth(parent: string | null, height: number) {
+    let d = 0;
+    for (let cur = parent; cur; d++) cur = this.pages.get(cur)?.meta.parent_id ?? null;
+    if (this.maxDepth && d + height > this.maxDepth)
+      throw new ConnectError({ status: 422, code: "docs_tree_too_deep", message: `Pages can't be nested more than ${this.maxDepth} deep`, hint: "" });
+  }
+
+  height(id: string): number {
+    const kids = [...this.pages.values()].filter((p) => p.meta.parent_id === id && !p.meta.deleted_at);
+    return 1 + Math.max(0, ...kids.map((k) => this.height(k.meta.id)));
   }
 
   private subtree(id: string): string[] {
@@ -440,6 +464,7 @@ export class FakeDocsServer implements DocsTransport {
     r("GET", /^\/me$/, () => ({
       person: { ...this.me, department: "Software", team: null, title: null }, agent: null, schema_version: SCHEMA_VERSION, principals: ["everyone", `person:${this.me.email}`], super_admin: false, personal_space: null,
       default_space_key: [...this.spaces.keys()][0] ?? null, counts: { unread_notifications: this.notifications.filter((x) => !x.read_at).length, starred: this.stars.size, spaces: this.spaces.size },
+      ...this.meLimits(),
     }));
     r("GET", /^\/spaces$/, () => this.list([...this.spaces.values()]));
     r("POST", /^\/spaces$/, (_m, b) => {
@@ -461,6 +486,7 @@ export class FakeDocsServer implements DocsTransport {
     r("POST", /^\/pages$/, (_m, b) => {
       const s = this.space(String(b.space_key));
       if (s.my_level !== "edit" && s.my_level !== "admin") throw denied();
+      this.checkDepth((b.parent_id as string | null) ?? null, 1);
       const meta = this.addPage(s.key, String(b.title ?? ""), (b.parent_id as string | null) ?? null);
       if (typeof b.id === "string") {
         const p = this.pages.get(meta.id)!;
@@ -500,6 +526,7 @@ export class FakeDocsServer implements DocsTransport {
       this.canEdit(p.meta);
       const parent = (b.parent_id as string | null) ?? null;
       if (parent && this.subtree(m[1]).includes(parent)) throw new ConnectError({ status: 409, code: "docs_move_cycle", message: "A page can't move into itself", hint: "" });
+      this.checkDepth(parent, this.height(m[1]));
       if (typeof b.space_key === "string" && b.space_key !== p.meta.space_key) for (const sid of this.subtree(m[1])) this.pages.get(sid)!.meta.space_key = b.space_key;
       this.place(p.meta, parent, b);
       this.emit("tree", { space_id: this.space(p.meta.space_key).id, space_key: p.meta.space_key, page_id: p.meta.id, op: "moved", tree_rev: 3 });

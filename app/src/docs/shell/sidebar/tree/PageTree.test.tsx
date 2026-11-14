@@ -318,6 +318,31 @@ describe("PageTree", () => {
     expect(screen.queryByText("Access kept as it was.")).toBeNull();
   });
 
+  it("past the server's depth limit: refused before any write with the limit's number; unknown limit: the 422 says so", async () => {
+    const f = eng();
+    s.maxDepth = 1;
+    mount("ENG");
+    await screen.findByRole("tree");
+    await waitFor(() => expect(s.calls).toContain("GET /me"));
+    await act(async () => {});
+    dragTo(row("Charlie"), ROW + 16);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Couldn't move “Charlie”. That would put pages more than 1 level deep, the most Docs allows. Choose a place higher up.");
+    expect(s.calls.some((c) => c.endsWith("/move"))).toBe(false);
+    expect(names()).toEqual(["Alpha", "Bravo", "Charlie"]);
+
+    cleanup();
+    cache.clear();
+    s.reportLimits = false;
+    mount("ENG");
+    await screen.findByRole("tree");
+    await waitFor(() => expect(s.calls.filter((c) => c === "GET /me").length).toBeGreaterThanOrEqual(2));
+    dragTo(row("Charlie"), ROW + 16);
+    await waitFor(() => expect(s.calls).toContain(`POST /pages/${f.C.id}/move`));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't move “Charlie”. That would put pages deeper than Docs allows. Choose a place higher up. Nothing was changed.");
+    expect(s.pages.get(f.C.id)!.meta.parent_id).toBeNull();
+  });
+
   it("a refused move snaps back and says why, with the server's hint", async () => {
     eng();
     mount("ENG");

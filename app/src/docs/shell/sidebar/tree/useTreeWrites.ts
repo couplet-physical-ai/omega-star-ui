@@ -5,13 +5,13 @@ import { useMemo, type RefObject } from "react";
 import { createPage, movePage, renamePage, restorePage, trashPage } from "../../../data/actions";
 import { paths } from "../../../data/client";
 import { cache } from "../../../data/store";
-import type { Row, TreeIndex } from "../../../data/tree";
+import { heightOf, tooDeep, type Row, type TreeIndex } from "../../../data/tree";
 import type { Page, SpaceTree } from "../../../data/types";
 import { uuidv7 } from "../../../../omega/data/backend";
 import { writeClipboard } from "../../../../shell/share/copy";
 import { showLinkToast } from "../../../../shell/share/toast";
 import { docsWebLink } from "../../links";
-import { descendantCount, moveQuestion, shifted, titleOf, whyNot, type Drop } from "./model";
+import { descendantCount, moveQuestion, shifted, titleOf, tooDeepWords, whyNot, type Drop } from "./model";
 import { isPinned, pinnedNotice, type Notice } from "./Notice";
 
 export interface Editing {
@@ -33,6 +33,8 @@ export interface TreeUi {
 export interface TreeNow {
   index: TreeIndex;
   rows: readonly Row[];
+  /** The server's depth limit (/me limits.max_depth); null: unknown, nothing checked before asking. */
+  maxDepth: number | null;
 }
 
 const settled = (p: Promise<unknown>) => p.then(() => true, () => false);
@@ -66,7 +68,16 @@ export function useTreeWrites(space: string, now: RefObject<TreeNow>, ui: TreeUi
     const making = new Map<string, Promise<Page>>();
     const node = (id: string) => now.current.index.byId.get(id);
 
+    /** Refused here, before any write, when the server's depth limit says so (the server's 422 still answers). */
+    const deep = (after: string | null, parent: string | null, height: number, word: string) => {
+      const max = now.current.maxDepth;
+      if (!tooDeep(now.current.index, parent, height, max)) return false;
+      ui.setNotice({ kind: "error", after, word, detail: tooDeepWords(max!) });
+      return true;
+    };
+
     const create = (parent: string | null) => {
+      if (deep(parent, parent, 1, "Couldn't add the page.")) return;
       const id = uuidv7();
       const made = createPage({ id, space, parent, title: "" });
       made.catch((e) => ui.setNotice(error(parent, "Couldn't add the page.", e)));
@@ -100,6 +111,7 @@ export function useTreeWrites(space: string, now: RefObject<TreeNow>, ui: TreeUi
     const move = (id: string, parent: string | null, after: string | null) => {
       const n = node(id);
       if (!n) return;
+      if (n.parent_id !== parent && deep(id, parent, heightOf(now.current.index, id), `Couldn't move “${titleOf(n)}”.`)) return;
       if (parent) ui.expand([parent]);
       ui.setNotice(null);
       ui.focusRow(id);
@@ -111,6 +123,7 @@ export function useTreeWrites(space: string, now: RefObject<TreeNow>, ui: TreeUi
 
     const drop = (id: string, d: Drop) => {
       const n = node(id);
+      if (n && n.parent_id !== d.parent && deep(id, d.parent, heightOf(now.current.index, id), `Couldn't move “${titleOf(n)}”.`)) return;
       const question = n && moveQuestion(now.current.index, n, d.parent);
       if (!question) return move(id, d.parent, d.after);
       ui.setNotice({ kind: "ask", after: id, text: question, yes: "Move", onYes: () => move(id, d.parent, d.after) });

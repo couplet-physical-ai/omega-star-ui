@@ -35,6 +35,7 @@ function me(s: FakeDocsServer): T.Me {
     personal_space: own ? { id: own.id, key: own.key, name: own.name, icon: own.icon } : null,
     default_space_key: [...s.spaces.keys()][0] ?? null,
     counts: { unread_notifications: s.notifications.filter((x) => !x.read_at).length, starred: s.stars.size, spaces: s.spaces.size },
+    ...s.meLimits(),
   };
 }
 

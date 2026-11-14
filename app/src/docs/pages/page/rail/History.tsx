@@ -6,7 +6,7 @@ import { Button } from "@exowatt/omegastar-ui";
 import { routeMissing, useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { docs } from "../../../data/store";
-import { sayError } from "../../../data/codeWords";
+import { CUT_WHY, sayError } from "../../../data/codeWords";
 import { atLeast, type ListOut, type Page, type Version } from "../../../data/types";
 import type { DocServices } from "../../../shell/editorApi";
 import { Ago, Skeleton } from "../../../shell/ui";
@@ -39,7 +39,7 @@ export function History({ page, services }: { page: Page; services?: Partial<Doc
   if (routeMissing(q)) return <p className="dx-rail-empty">History isn't available here yet.</p>;
   return (
     <div className="dx-history">
-      {atLeast(page.my_level, "edit") && <NameVersion pageId={page.id} />}
+      {atLeast(page.my_level, "edit") && <NameVersion pageId={page.id} cut={!!page.cut} />}
       {q.loading && <Skeleton rows={5} />}
       {!q.data && q.error && <RailError what="the history" retry={() => void q.refresh()} />}
       {q.data && !versions.length && <p className="dx-rail-empty">No versions yet. Docs keeps one when you pause editing for a while, and whenever you name one.</p>}
@@ -72,7 +72,7 @@ const VersionRow = memo(function VersionRow({ v, on, onPick }: { v: Version; on:
   );
 });
 
-function NameVersion({ pageId }: { pageId: string }) {
+function NameVersion({ pageId, cut }: { pageId: string; cut: boolean }) {
   const [naming, setNaming] = useState(false);
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,7 +103,7 @@ function NameVersion({ pageId }: { pageId: string }) {
   if (!naming) {
     return (
       <div className="dx-name-version">
-        <Button size="sm" onClick={() => (setNaming(true), setSaved(null))}>Name this version</Button>
+        <Button size="sm" disabled={cut} title={cut ? `${CUT_WHY}, so it can't be versioned.` : undefined} onClick={() => (setNaming(true), setSaved(null))}>Name this version</Button>
         {saved && <span className="dx-rail-note" role="status">{saved}</span>}
       </div>
     );

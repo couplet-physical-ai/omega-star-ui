@@ -69,6 +69,12 @@ export interface PageFixtures {
 }
 
 /** Adds the routes; returns the fixtures the tests fill. */
+/** A page over the read limits refuses every write made from its read (API.md §15: 409 docs_page_cut). */
+export function notCut<P extends { meta: { cut?: boolean } }>(p: P): P {
+  if (p.meta.cut) throw new ConnectError({ status: 409, code: "docs_page_cut", message: "The page's read was cut at the read limits", hint: "" });
+  return p;
+}
+
 export function installPageRoutes(s: FakeDocsServer): PageFixtures {
   const fx: PageFixtures = {
     versions: new Map(),
@@ -116,7 +122,7 @@ function versionRoutes(s: FakeDocsServer, fx: PageFixtures, editable: Editable) 
     const items = all.slice(0, limit).map(meta);
     return { items, next_cursor: all.length > limit ? String(items.at(-1)!.number) : null };
   });
-  s.on("POST", re(`/pages/${ID}/versions`), (m, b) => (editable(m[1]), meta(fx.addVersion(m[1], { kind: "named", label: String(b.label ?? "") }))));
+  s.on("POST", re(`/pages/${ID}/versions`), (m, b) => (notCut(editable(m[1])), meta(fx.addVersion(m[1], { kind: "named", label: String(b.label ?? "") }))));
   s.on("GET", re(`/pages/${ID}/versions/(\\d+)`), (m) => find(m[1], m[2]));
   s.on("GET", re(`/pages/${ID}/versions/(\\d+)/diff`), (m) => {
     const v = find(m[1], m[2]);
@@ -124,7 +130,7 @@ function versionRoutes(s: FakeDocsServer, fx: PageFixtures, editable: Editable) 
     return { from: v.number, to: "head", changes: fakeDiff(v.content, p.content), title_changed: v.title !== p.meta.title };
   });
   s.on("POST", re(`/pages/${ID}/versions/(\\d+)/restore`), (m) => {
-    const p = editable(m[1]);
+    const p = notCut(editable(m[1]));
     const v = find(m[1], m[2]);
     const snap = fx.addVersion(m[1], { kind: "restore", restored_from: v.number });
     p.content = structuredClone(v.content);
@@ -206,7 +212,7 @@ function copyRoutes(s: FakeDocsServer) {
     return s.summary(made);
   };
   s.on("POST", re(`/pages/${ID}/copy`), (m, b) => {
-    const src = s.stored(m[1]).meta;
+    const src = notCut(s.stored(m[1])).meta;
     const key = String(b.space_key ?? src.space_key);
     const space = s.space(key);
     if (!atLeast(space.my_level, "edit")) throw denied();

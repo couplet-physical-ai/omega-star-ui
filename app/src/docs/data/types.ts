@@ -50,6 +50,13 @@ export interface Me {
   counts: { unread_notifications: number; starred: number; spaces: number };
   /** The schema the server validates writes against; newer than this bundle's = read-only until reload. */
   schema_version?: number;
+  /** The server's limits (absent: none known, so nothing is checked before asking). */
+  limits?: DocsLimits;
+}
+
+export interface DocsLimits {
+  /** Pages deeper than this can't be made (422 docs_tree_too_deep): a top-level page is at depth 1. */
+  max_depth?: number;
 }
 
 export interface DocSpace {
@@ -149,6 +156,8 @@ export interface PageSummary {
 export type ContentFormat = "json" | "markdown" | "html" | "text" | "none";
 
 export interface Page extends PageSummary {
+  /** Over the server's read limits: versions, restore, copy and templates from it are refused (409 docs_page_cut). */
+  cut?: boolean;
   space: SpaceRef;
   ancestors: PageRef[];
   cover: { url: string; position: number } | null;

@@ -126,6 +126,18 @@ interface Ctx {
   etag?: string;
   pageEtag?: string;
   rev?: number;
+  /** The last page of a chain as deep as /me limits.max_depth allows. */
+  deepest?: string;
+}
+
+/** A chain under `c.page` down to the limit /me names (never a number of our own); no limit known: the step says so. */
+async function chainToLimit(a: DocsApi, c: Ctx): Promise<string> {
+  if (c.deepest) return c.deepest;
+  const max = (await a.me()).limits?.max_depth;
+  if (!max) throw new Error("/me has no limits.max_depth");
+  let parent = c.page;
+  for (let d = 2; d <= max; d++) parent = (await a.createPage({ id: uuidv7(), space_key: c.key, parent_id: parent, title: `Level ${d}` })).id;
+  return (c.deepest = parent);
 }
 const uuidv7 = () => {
   const t = Date.now().toString(16).padStart(12, "0");
@@ -156,7 +168,10 @@ const STEPS: Step[] = [
   { name: "children", route: "GET /pages/{id}/children", run: (a, c) => a.children(c.page) },
   { name: "descendants", route: "GET /pages/{id}/descendants", run: (a, c) => a.descendants(c.page, 2) },
   { name: "ancestors", route: "GET /pages/{id}/ancestors", run: (a, c) => a.ancestors(c.child) },
+  { name: "move page under its own child (409 cycle)", route: "POST /pages/{id}/move", run: (a, c) => a.movePage(c.page, { parent_id: c.child }) },
   { name: "move child to top", route: "POST /pages/{id}/move", run: (a, c) => a.movePage(c.child, { parent_id: null, after_id: c.page }) },
+  { name: "create past max depth (422)", route: "POST /pages", run: async (a, c) => a.createPage({ id: uuidv7(), space_key: c.key, parent_id: await chainToLimit(a, c), title: "Too deep" }) },
+  { name: "move under the deepest page (422)", route: "POST /pages/{id}/move", run: async (a, c) => a.movePage(c.child, { parent_id: await chainToLimit(a, c) }) },
   { name: "copy page", route: "POST /pages/{id}/copy", run: (a, c) => a.copyPage(c.page, { parent_id: null } as never) },
   { name: "page access", route: "GET /pages/{id}/access", run: async (a, c) => { const r = await a.pageAccess(c.page); c.pageEtag = r.etag; return r; } },
   { name: "restrict page (if_match)", route: "PUT /pages/{id}/access", run: async (a, c) => { const me = await a.me(); return a.setPageAccess(c.page, { restricted: true, grants: [{ principal: `person:${me.person?.email ?? ""}`, level: "admin" }], if_match: c.pageEtag }); } },
@@ -293,6 +308,7 @@ describe.skipIf(!process.env.DOCS_STACK)("M3 contract run: the typed client on t
       ``,
       `- \`grants[].member_count\` / \`space_admins[].member_count\` (fake only): API.md has it for group grants; the real server omits it. docs-server, S1 scope.`,
       `- \`attrs.indent\`, \`attrs.textAlign\` on paragraphs (real only): the server writes schema defaults; the fake's fixture content is shorter. Harmless.`,
+      `- The two depth steps need /me \`limits.max_depth\` (overseer: the client never hard-codes the number); until the real /me names it they report "no limits" there. docs-server, S1 scope.`,
       `- \`descendants items[].children\` (fake only, empty) and \`children items[].excerpt\` (real only): fields the client doesn't read there. Harmless.`,
       ``,
       `## Shape differences (fake vs real; null/empty-array differences ignored)`,
@@ -304,7 +320,7 @@ describe.skipIf(!process.env.DOCS_STACK)("M3 contract run: the typed client on t
     expect(rows).toHaveLength(STEPS.length);
     // Exact: a route that lands is taken off EXPECTED_MISSING (the count goes down), one that disappears fails.
     expect([...missing].sort()).toEqual([...EXPECTED_MISSING].sort());
-  }, 120_000);
+  }, 300_000);
 
   it("docs-routes' families: which still answer \"no route\" (exact list, reaches empty as the waves land)", async () => {
     const t = stackTransport();

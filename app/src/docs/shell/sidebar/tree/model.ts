@@ -76,6 +76,9 @@ function dropAtEnd(ix: TreeIndex, rows: readonly Row[], drag: string): Drop | nu
   return { parent: null, after: lastChild(ix, null, drag), index: rows.length - 1, zone: "after", depth: 0 };
 }
 
+/** Said before asking when a create or move would nest pages past the server's limit (/me limits.max_depth). */
+export const tooDeepWords = (max: number) => `That would put pages more than ${max} ${max === 1 ? "level" : "levels"} deep, the most Docs allows. Choose a place higher up.`;
+
 /** The drop would leave the page exactly where it is. */
 export function isNoop(ix: TreeIndex, n: TreeNode, d: Pick<Drop, "parent" | "after">): boolean {
   return parentOf(ix, n) === d.parent && (d.after === n.id || d.after === before(ix, n));

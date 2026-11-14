@@ -100,6 +100,33 @@ describe("More actions", () => {
     expect(within(dialog).queryByRole("button", { name: "Publish anyway" })).toBeNull();
   });
 
+  it("a page over the read limits: one line under the title says so; Copy… and Save as template… are off; an export says it is the readable part", async () => {
+    installViewRoutes(s);
+    s.addSpace("ENG", "Engineering", "admin");
+    const p = s.addPage("ENG", "Huge runbook");
+    s.pages.get(p.id)!.meta.cut = true;
+    const me = { id: s.me.id, name: s.me.name, email: s.me.email, color: "#000" };
+    const page = await docs().page(p.id);
+    expect(page.cut).toBe(true);
+    const head = render(<PageHeader page={page} live={null} state={null} me={me} />);
+    expect(head.container.querySelector(".dx-cut-line")?.textContent).toMatch(/^This page is larger than Docs can read whole: it can't be copied, versioned, restored or made into a template/);
+    head.unmount();
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:fake"), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    more();
+    for (const name of [/^Copy…/, /^Save as template…/]) {
+      const it = await screen.findByRole("menuitem", { name });
+      expect((it as HTMLButtonElement).disabled).toBe(true);
+      expect(it.textContent).toContain("Page too large");
+    }
+    fireEvent.click(item(/^Export/));
+    fireEvent.click(item(/^Markdown/));
+    expect(await screen.findByText("Exported the readable part")).toBeTruthy();
+    document.querySelectorAll(".link-toast").forEach((t) => t.remove());
+  });
+
   it("Save as template… isn't offered without a place to put one (no space admin)", async () => {
     installViewRoutes(s);
     s.addSpace("ENG", "Engineering", "edit");
@@ -337,6 +364,18 @@ describe("Move and copy", () => {
     await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Copy anyway" })));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(s.calls.filter((c) => c === `POST /pages/${a.id}/copy`)).toHaveLength(3);
+  });
+
+  it("a destination past the server's depth limit: said before trying, and the button is off", async () => {
+    s.maxDepth = 2;
+    const { page } = await setup();
+    render(<MoveCopyDialog page={page} mode="move" onClose={() => {}} onDone={() => {}} />);
+    const pages = await screen.findByRole("listbox", { name: "Pages" });
+    await waitFor(() => expect(s.calls).toContain("GET /me"));
+    fireEvent.click(within(pages).getByRole("option", { name: /Guides/ }));
+    expect(await screen.findByText("That would put pages more than 2 levels deep, the most Docs allows. Choose a place higher up.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Move here" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(s.calls.some((c) => c.endsWith("/move"))).toBe(false);
   });
 
   it("names a restricted destination in one line", () => {

@@ -72,7 +72,7 @@ export function PageActions({ page, me, rail, setRail, onShare, open, commentCou
     export: (f) => {
       setNote(f === "pdf" ? "Preparing the PDF…" : null);
       void exportPage(page, f).then(
-        (r) => (setNote(null), r.cut && showLinkToast("Exported the readable part", "The page is larger than Docs reads whole, so the file stops where that part ends.")),
+        (r) => (setNote(null), (r.cut || page.cut) && showLinkToast("Exported the readable part", "The page is larger than Docs reads whole, so the file stops where that part ends.")),
         () => setNote("Couldn't export the page. Try again."),
       );
     },
@@ -160,15 +160,18 @@ export function menuItems(page: Page, d: MenuDeps): MenuEntry[] {
     ...only(edit, width, { label: page.verified ? "Remove verification" : "Mark as verified", icon: page.verified ? undefined : "check", run: d.verify }),
     "sep",
     ...only(edit, { label: "Move…", icon: "move-right", run: () => d.moveCopy("move") }),
-    { label: "Copy…", icon: "copy", run: () => d.moveCopy("copy") },
+    { label: "Copy…", icon: "copy", ...tooLarge(page), run: () => d.moveCopy("copy") },
     { label: "Export", icon: "download", items: [{ label: "Markdown", run: () => d.export("markdown") }, { label: "HTML", run: () => d.export("html") }, { label: "PDF", note: "Print", run: () => d.export("pdf") }] },
-    ...only(edit && !!d.template, { label: "Save as template…", run: () => d.template?.() }),
+    ...only(edit && !!d.template, { label: "Save as template…", ...tooLarge(page), run: () => d.template?.() }),
     "sep",
     { label: "Page history", icon: "rotate-ccw", run: () => d.setRail("history") },
     { label: "Page info", run: () => d.setRail("info") },
     ...only(edit, "sep", { label: "Move to trash", icon: "trash", danger: true, run: d.trash }),
   ];
 }
+
+/** Copy and Save as template on a cut page: offered but off, with why (the server would answer 409 docs_page_cut). */
+const tooLarge = (page: Page): Partial<MenuItem> => (page.cut ? { disabled: true, note: "Page too large" } : {});
 
 async function copy(link: string) {
   const ok = await writeClipboard(link);

@@ -6,6 +6,7 @@ import { ConnectError } from "../../../omega/connect";
 import { fakeId, type FakeDocsServer, type FakeMeta } from "../../data/fake";
 import type * as T from "../../data/types";
 import { labelPage } from "../../data/fakeLabels";
+import { notCut } from "../page/rail/fakePage";
 
 const now = () => new Date().toISOString();
 const KEY = /^[A-Z][A-Z0-9]{1,15}$/;
@@ -59,6 +60,7 @@ export function installViewRoutes(s: FakeDocsServer, init: Partial<ViewState> = 
   s.on("GET", /^\/me$/, () => ({
     person: { ...s.me, department: "Software", team: null, title: null }, agent: null, principals: ["everyone"], super_admin: st.superAdmin, personal_space: null, schema_version: SCHEMA_VERSION,
     default_space_key: [...s.spaces.keys()][0] ?? null, counts: { unread_notifications: 0, starred: s.stars.size, spaces: s.spaces.size },
+    ...s.meLimits(),
   }));
 
   // ---------- recents ----------
@@ -197,7 +199,7 @@ function installTemplates(s: FakeDocsServer, st: ViewState, admin: (key: string)
   s.on("POST", /^\/templates$/, (_m, b) => {
     const space = typeof b.space_key === "string" ? s.spaceRef(b.space_key) : null;
     if (!mayManage({ space })) throw err(403, space ? "docs_level_required" : "docs_super_admin_required", "Not allowed");
-    const from = typeof b.from_page_id === "string" ? s.stored(b.from_page_id).meta : null;
+    const from = typeof b.from_page_id === "string" ? notCut(s.stored(b.from_page_id)).meta : null;
     if (from && !["edit", "admin"].includes(from.my_level)) throw err(403, "docs_level_required", "Making a template from a page needs edit access to it");
     // Conservative, as the server: a page some people can't see, or another space, may be read more widely.
     const restricted = (id: string | null): boolean => !!id && (s.stored(id).meta.restricted || restricted(s.stored(id).meta.parent_id));

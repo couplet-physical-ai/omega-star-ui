@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type 
 import { createPortal } from "react-dom";
 import { AlertCircle, X } from "lucide-react";
 import { asConnectError } from "../../../../omega/connect";
-import { sayError } from "../../../data/codeWords";
+import { CUT_WHY, sayError } from "../../../data/codeWords";
 import { Button, ConfirmDialog } from "@exowatt/omegastar-ui";
 import { useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
@@ -78,7 +78,9 @@ export function VersionView({ page, version, services, onClose, onRestored }: Ve
           </span>
         </div>
         <Button size="sm" aria-pressed={compare} onClick={() => setCompare(!compare)}>{compare ? "Show this version" : "Compare with current"}</Button>
-        {atLeast(page.my_level, "edit") && <Button size="sm" onClick={() => setAsking(true)}>Restore this version</Button>}
+        {atLeast(page.my_level, "edit") && (
+          <Button size="sm" disabled={!!page.cut} title={page.cut ? `${CUT_WHY}, so it can't be restored.` : undefined} onClick={() => setAsking(true)}>Restore this version</Button>
+        )}
         <button type="button" className="btn ghost icon" aria-label="Close version" title="Close (Esc)" onClick={onClose}>
           <X size={15} aria-hidden />
         </button>

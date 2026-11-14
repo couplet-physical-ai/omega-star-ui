@@ -9,10 +9,11 @@ import { asConnectError } from "../../../../omega/connect";
 import { sayError } from "../../../data/codeWords";
 import { movePage } from "../../../data/actions";
 import { paths } from "../../../data/client";
-import { useSpaces, useTree } from "../../../data/hooks";
+import { useMe, useSpaces, useTree } from "../../../data/hooks";
 import { cache, docs } from "../../../data/store";
-import { ancestorsOf, childrenOf, type TreeIndex } from "../../../data/tree";
-import { atLeast, type DocSpace, type Level, type PageSummary, type TreeNode } from "../../../data/types";
+import { ancestorsOf, childrenOf, heightOf, indexTree, tooDeep, type TreeIndex } from "../../../data/tree";
+import { atLeast, type DocSpace, type Level, type PageSummary, type SpaceTree, type TreeNode } from "../../../data/types";
+import { tooDeepWords } from "../../../shell/sidebar/tree/model";
 import { docsRef } from "../../../shell/nav";
 import { PageGlyph, PopoverMark, Skeleton } from "../../../shell/ui";
 
@@ -83,6 +84,8 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
   const spaces = useSpaces();
   const tree = useTree(space);
   const spaceName = spaces.data?.items.find((s) => s.key === space)?.name ?? tree.data?.space.name ?? space;
+  const max = useMe().data?.limits?.max_depth ?? null;
+  const deep = !!tree.index && tooDeep(tree.index, parent, mode === "copy" && !opts.children ? 1 : subtreeHeight(page, tree.index, space), max);
   const same = space === page.space_key && parent === page.parent_id;
   const pick = (key: string) => {
     if (key === space) return;
@@ -109,7 +112,7 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
     <>
       {note && <p className="dx-mc-note">{note}</p>}
       <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" pending={busy} disabled={(mode === "move" && same) || !tree.data || (mode === "copy" && !opts.title.trim()) || (wide && !admin)} onClick={() => void go()}>
+      <Button variant="primary" pending={busy} disabled={(mode === "move" && same) || !tree.data || (mode === "copy" && !opts.title.trim()) || (wide && !admin) || deep} onClick={() => void go()}>
         {wide && admin ? "Copy anyway" : `${verb} here`}
       </Button>
     </>
@@ -121,6 +124,7 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
       <ParentPicker page={page} mode={mode} tree={tree} spaceName={spaceName} value={parent} onChange={setParent} />
       {mode === "move" && same && <p className="dx-mc-hint">It's already here. Pick another place.</p>}
       {mode === "copy" && <CopyOptions page={page} opts={opts} setOpts={setOpts} />}
+      {deep && <p className="dx-mc-hint" role="status">{tooDeepWords(max!)}</p>}
       {wide && (
         <p className="dx-mc-warn" role="status">
           <AlertCircle size={14} aria-hidden />
@@ -130,6 +134,13 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
       {error && <p className="dx-mc-error" role="alert">{error}</p>}
     </Dialog>
   );
+}
+
+/** Levels the page brings along: from the tree it is in when known, else at least what its child count says. */
+function subtreeHeight(page: MoveCopyDialogProps["page"], dest: TreeIndex, destSpace: string): number {
+  const own = destSpace === page.space_key ? dest : cache.peek<SpaceTree>(paths.tree(page.space_key));
+  const ix = own && "byId" in own ? own : own ? indexTree(own.nodes) : null;
+  return ix?.byId.has(page.id) ? heightOf(ix, page.id) : page.child_count > 0 ? 2 : 1;
 }
 
 async function moveIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, ix: TreeIndex | null): Promise<{ ref: PageRef; pinned: boolean }> {

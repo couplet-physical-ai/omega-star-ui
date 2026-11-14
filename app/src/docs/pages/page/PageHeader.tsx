@@ -11,6 +11,7 @@ import { Ago, Avatar, personLabel } from "../../shell/ui";
 import type { DocUser } from "../../shell/editorApi";
 import { usePresence } from "./presence";
 import { IconPicker } from "./actions/IconPicker";
+import { CUT_WHY } from "../../data/codeWords";
 
 export interface PageHeaderProps {
   page: Page;
@@ -83,6 +84,7 @@ function Head({ page, live, state, me, notice, roomLine }: Omit<PageHeaderProps,
     <header className="dx-head">
       <PageIcon page={page} />
       <TitleField page={page} />
+      {page.cut && <CutLine />}
       <div className="dx-meta">
         {page.owner && (
           <span className="dx-meta-item" title={page.owner.email}>
@@ -158,6 +160,11 @@ function PageIcon({ page }: { page: Page }) {
       {failed && <span className="dx-icon-failed" role="status">Couldn't change the icon. Try again.</span>}
     </div>
   );
+}
+
+/** A page over the server's read limits (Page.cut): said once under the title, before anything is refused. */
+function CutLine() {
+  return <p className="dx-cut-line">{CUT_WHY}: it can't be copied, versioned, restored or made into a template, and exports stop where the readable part ends.</p>;
 }
 
 /** Only what's worth saying: offline (edits kept here), read-only, or the page gone. */

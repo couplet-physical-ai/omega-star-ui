@@ -95,6 +95,24 @@ export function isWithin(ix: TreeIndex, id: string, of: string): boolean {
   return false;
 }
 
+/** Pages on the path from the top to `id`, itself included (the top level is 1; null, above it, is 0). */
+export function depthOf(ix: TreeIndex, id: string | null): number {
+  let d = 0;
+  for (let cur = id; cur && d < 10_000; d++) cur = ix.byId.get(cur)?.parent_id ?? null;
+  return d;
+}
+
+/** Levels in the subtree of `id`, itself included (a page with no pages under it is 1). */
+export function heightOf(ix: TreeIndex, id: string): number {
+  let h = 0;
+  for (let level = [id]; level.length && h < 10_000; h++) level = level.flatMap((p) => childrenOf(ix, p).map((c) => c.id));
+  return h;
+}
+
+/** Whether putting `height` levels under `parent` would go past `max` (no max known: never). */
+export const tooDeep = (ix: TreeIndex, parent: string | null, height: number, max: number | null | undefined) =>
+  !!max && depthOf(ix, parent) + height > max;
+
 // Positions are fractional-index strings (base 62 digits read as a fraction, compared as plain strings).
 const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const BASE = DIGITS.length;

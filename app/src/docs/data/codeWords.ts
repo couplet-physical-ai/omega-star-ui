@@ -3,8 +3,11 @@
 
 import { asConnectError } from "../../omega/connect";
 
-export const CODE_WORDS: Readonly<Record<string, string>> = {
-  docs_page_cut: "This page is larger than Docs can read whole, so that can't be done with it. Nothing was changed.",
+/** Why a page over the server's read limits (Page.cut, 409 docs_page_cut) can't be copied, versioned or templated. */
+export const CUT_WHY = "This page is larger than Docs can read whole";
+
+const CODE_WORDS: Readonly<Record<string, string>> = {
+  docs_page_cut: `${CUT_WHY}, so that can't be done with it. Nothing was changed.`,
   docs_tree_too_deep: "That would put pages deeper than Docs allows. Choose a place higher up. Nothing was changed.",
   docs_move_cycle: "A page can't go inside one of its own pages.",
   docs_not_author: "Only the person who wrote this can change it.",

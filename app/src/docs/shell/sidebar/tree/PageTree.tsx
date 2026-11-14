@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import type { PageRef } from "../../../../omega";
 import { Menu } from "../../../../shell/Menus";
-import { useTree } from "../../../data/hooks";
+import { useMe, useTree } from "../../../data/hooks";
 import { ancestorsOf, visibleRows, type Row, type TreeIndex } from "../../../data/tree";
 import type { SpaceTree } from "../../../data/types";
 import { docsRef, isPlainClick } from "../../nav";
@@ -116,8 +116,9 @@ function Tree(p: TreeProps) {
   const v = useVirtual({ root, body, probe, scroller: p.scroller, count: rows.length, gap, viewportHeight: p.viewportHeight });
   const { focusId, setFocusId, focusRow } = useRovingFocus(body, idx, v.reveal);
 
-  const now = useRef<TreeNow>({ index, rows });
-  now.current = { index, rows };
+  const maxDepth = useMe().data?.limits?.max_depth ?? null;
+  const now = useRef<TreeNow>({ index, rows, maxDepth });
+  now.current = { index, rows, maxDepth };
   const opener = useRef(p.onOpen);
   opener.current = p.onOpen;
   const open = useCallback((id: string) => opener.current(docsRef.page(spaceKey, id)), [spaceKey]);
