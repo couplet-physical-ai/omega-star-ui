@@ -13,6 +13,7 @@ import { Paste } from "./paste";
 import { caretElement, selectionAttrs } from "./carets";
 import { CaretKeep } from "./caretKeep";
 import { awarenessUser, saneAwareness, unwatchActivity, watchActivity } from "./presence";
+import { claimRoomColor } from "./roomColor";
 import { holdAnchors } from "../anchors";
 import type { DocUser } from "../types";
 
@@ -45,6 +46,7 @@ const forLifetime = (name: string, take: () => () => void) =>
 /** Peer labels, and the comment-anchor cache for this doc (released with the editor). */
 const presenceActivity = (aw: Awareness) => forLifetime("osPresenceActivity", () => (watchActivity(aw), () => unwatchActivity(aw)));
 const anchorCache = (frag: Y.XmlFragment) => forLifetime("osAnchorCache", () => holdAnchors(frag));
+const roomColor = (aw: Awareness, id: string) => forLifetime("osRoomColor", () => claimRoomColor(aw, id));
 
 function collab(o: BuildOptions): Extensions {
   if (!o.ydoc) return [];
@@ -66,6 +68,7 @@ function collab(o: BuildOptions): Extensions {
         selectionRender: selectionAttrs,
       }),
       presenceActivity(o.awareness),
+      roomColor(o.awareness, o.user.id),
     );
   }
   return out;

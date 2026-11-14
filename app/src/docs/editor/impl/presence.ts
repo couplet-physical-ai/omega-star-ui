@@ -3,6 +3,7 @@
 import type { Awareness } from "y-protocols/awareness";
 import type { DocUser } from "../types";
 import { markActive, markGone } from "./carets";
+import { mergedUser } from "./roomColor";
 
 type Json = Record<string, unknown>;
 type Id = { client: number; clock: number };
@@ -82,12 +83,14 @@ export function unwatchActivity(aw: Awareness): void {
   watched.delete(aw);
 }
 
-/** The same awareness, read through a filter (writes and events go straight to it). */
+/** The same awareness, read through a filter (events go straight to it; a `user` write is merged, never replaced). */
 export function saneAwareness(aw: Awareness): Awareness {
+  const setField = (field: string, value: unknown) => aw.setLocalStateField(field, field === "user" ? mergedUser(aw, value) : value);
   return new Proxy(aw, {
     get(target, prop) {
       if (prop === "getStates") return () => saneStates(target);
       if (prop === "states") return saneStates(target);
+      if (prop === "setLocalStateField") return setField;
       const v = Reflect.get(target, prop, target) as unknown;
       return typeof v === "function" ? v.bind(target) : v;
     },

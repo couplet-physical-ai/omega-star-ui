@@ -43,6 +43,8 @@
   transition: opacity 120ms ease-out;
 }
 .os-caret[data-active] .os-caret-label, .os-caret:hover .os-caret-label { opacity: 1; }
+/* The darkest palette colours are under 3:1 on the dark page: the line takes a lighter mix (the label keeps its ink). */
+:root[data-theme="dark"] .os-caret { border-left-color: color-mix(in srgb, var(--caret) 70%, #fff); }
 @media (prefers-reduced-motion: reduce) { .os-caret-label { transition: none; } }
 
 /* Selected blocks and atoms: one neutral grey hairline ring (never accent colour). Drag/drop lines are neutral. */
