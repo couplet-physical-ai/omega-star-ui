@@ -6,6 +6,7 @@ import { yFragmentToJSON } from "../schema/yjson";
 import { useLiveDoc } from "./liveDoc";
 import type { DocEditorProps, SchemaMismatchInfo } from "./types";
 import type { ImplProps } from "./impl/DocEditorImpl";
+import type { ProblemCache } from "./impl/schemaCheck";
 
 type Chunk = typeof import("./impl/DocEditorImpl");
 let chunk: Promise<Chunk> | null = null;
@@ -46,9 +47,14 @@ function useSchemaLock(props: DocEditorProps, field: string, onLock: () => void)
     setInfo(next);
     host.current.onSchemaMismatch?.(e, next);
   }, []);
-  const lock = useCallback((e: Error, next: SchemaMismatchInfo) => queueMicrotask(() => (onLock(), report(e, next))), [onLock, report]);
-  const recheck = useCallback(() => {
-    const next = mod?.fragmentProblem(frag);
+  const tallies = useRef<ProblemCache>(new WeakMap());
+  const lock = useCallback(
+    (e: Error, next: SchemaMismatchInfo) => queueMicrotask(() => ((tallies.current = new WeakMap()), onLock(), report(e, next))),
+    [onLock, report],
+  );
+  const recheck = useCallback((changed: object[]) => {
+    changed.forEach((b) => tallies.current.delete(b));
+    const next = mod?.fragmentProblem(frag, tallies.current);
     if (next === undefined) return;
     if (next) return report(new Error("Shared content does not fit the schema"), next);
     current.current = null;

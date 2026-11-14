@@ -5,7 +5,7 @@ import type * as Y from "yjs";
 import { yElementToJSON } from "../schema/yjson";
 import type { DocJSON, NodeJSON } from "../schema/types";
 
-const SETTLE_MS = 120;
+const SETTLE_MS = 60;
 
 /** The top-level child of `frag` that `target` sits in (null = the fragment's own list changed). */
 function topOf(frag: Y.XmlFragment, target: Y.AbstractType<unknown>): unknown {
@@ -25,20 +25,27 @@ function build(frag: Y.XmlFragment, cache: WeakMap<object, NodeJSON>): DocJSON {
   return { type: "doc", content } as DocJSON;
 }
 
-export function useLiveDoc(frag: Y.XmlFragment, on: boolean, onChange: () => void): DocJSON | null {
+/** `onChange` gets the top-level blocks that changed since its last call (their JSON is rebuilt). */
+export function useLiveDoc(frag: Y.XmlFragment, on: boolean, onChange: (changed: object[]) => void): DocJSON | null {
   const [doc, setDoc] = useState<DocJSON | null>(null);
   useEffect(() => {
     if (!on) return setDoc(null);
     const cache = new WeakMap<object, NodeJSON>();
     setDoc(build(frag, cache));
     let timer = 0;
+    const dirty = new Set<object>();
+    const settle = () => {
+      setDoc(build(frag, cache));
+      onChange([...dirty]);
+      dirty.clear();
+    };
     const observe = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
       for (const e of events) {
-        const top = topOf(frag, e.target);
-        if (top) cache.delete(top as object);
+        const top = topOf(frag, e.target) as object | null;
+        if (top) (cache.delete(top), dirty.add(top));
       }
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => (setDoc(build(frag, cache)), onChange()), SETTLE_MS);
+      timer = window.setTimeout(settle, SETTLE_MS);
     };
     frag.observeDeep(observe);
     return () => {
