@@ -360,19 +360,10 @@ for (const n of [2, 3]) {
 
     it("a peer's Move down / up, Turn into and whole-page rewrite (same blockIds): typing lands at the same offset", async () => {
       const seed = SEEDS[n] * 1000 + 99;
-      vi.useFakeTimers({ toFake: ["Date"] });
-      try {
-        const { r, ctx } = await setup(seed, 4);
-        for (let round = 0; round < ROUNDS; round += 1) {
-          // Rounds 31 s apart: recover re-puts typing it tracks (30 s) after a rewrite, and duplicates it (reported).
-          vi.setSystemTime(Date.now() + 31_000);
-          await structuralRound(ctx, round);
-        }
-        expect(r.log.wrote).toBe(0);
-        r.unmount();
-      } finally {
-        vi.useRealTimers();
-      }
+      const { r, ctx } = await setup(seed, 4);
+      for (let round = 0; round < ROUNDS; round += 1) await structuralRound(ctx, round);
+      expect(r.log.wrote).toBe(0);
+      r.unmount();
     }, 180_000);
   });
 }

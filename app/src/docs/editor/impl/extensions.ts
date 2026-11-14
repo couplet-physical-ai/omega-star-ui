@@ -1,5 +1,5 @@
 // The editor's extension list: schema nodes + marks, behaviour, and (when a Y.Doc is given) collaboration.
-import type { AnyExtension, Extensions } from "@tiptap/core";
+import { Extension, type AnyExtension, type Extensions } from "@tiptap/core";
 import { Dropcursor, Gapcursor, TrailingNode, Placeholder, CharacterCount } from "@tiptap/extensions";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
@@ -12,7 +12,8 @@ import { Behaviour } from "./behaviour";
 import { Paste } from "./paste";
 import { caretElement, selectionAttrs } from "./carets";
 import { CaretKeep } from "./caretKeep";
-import { awarenessUser, saneAwareness } from "./presence";
+import { awarenessUser, saneAwareness, unwatchActivity, watchActivity } from "./presence";
+import { holdAnchors } from "../anchors";
 import type { DocUser } from "../types";
 
 export interface BuildOptions {
@@ -27,6 +28,24 @@ export interface BuildOptions {
 
 export { awarenessUser };
 
+/** Something held for the editor's lifetime: Tiptap may destroy an editor before its create event, so release
+ * only what was taken. */
+const forLifetime = (name: string, take: () => () => void) =>
+  Extension.create<Record<string, never>, { release: (() => void) | null }>({
+    name,
+    addStorage: () => ({ release: null }),
+    onCreate() {
+      this.storage.release = take();
+    },
+    onDestroy() {
+      this.storage.release?.();
+      this.storage.release = null;
+    },
+  });
+/** Peer labels, and the comment-anchor cache for this doc (released with the editor). */
+const presenceActivity = (aw: Awareness) => forLifetime("osPresenceActivity", () => (watchActivity(aw), () => unwatchActivity(aw)));
+const anchorCache = (frag: Y.XmlFragment) => forLifetime("osAnchorCache", () => holdAnchors(frag));
+
 function collab(o: BuildOptions): Extensions {
   if (!o.ydoc) return [];
   const out: Extensions = [
@@ -36,6 +55,7 @@ function collab(o: BuildOptions): Extensions {
       ySyncOptions: { onInvalidContent: (e: Error) => o.onInvalidContent?.(e) },
     }),
     CaretKeep,
+    anchorCache(o.ydoc.getXmlFragment(o.field ?? "default")),
   ];
   if (o.awareness && o.user) {
     out.push(
@@ -45,6 +65,7 @@ function collab(o: BuildOptions): Extensions {
         render: caretElement,
         selectionRender: selectionAttrs,
       }),
+      presenceActivity(o.awareness),
     );
   }
   return out;

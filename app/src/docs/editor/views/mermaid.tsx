@@ -10,7 +10,7 @@ const readTheme = (): Theme => (document.documentElement.dataset.theme === "ligh
 const themeSubs = new Set<() => void>();
 let observer: MutationObserver | null = null;
 
-function subscribeTheme(fn: () => void): () => void {
+export function subscribeTheme(fn: () => void): () => void {
   themeSubs.add(fn);
   if (!observer && typeof MutationObserver !== "undefined") {
     observer = new MutationObserver(() => themeSubs.forEach((f) => f()));

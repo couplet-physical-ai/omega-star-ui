@@ -10,6 +10,7 @@ import type { Editor } from "@tiptap/core";
 import DocEditorImpl from "./DocEditorImpl";
 import { awarenessUser, isRelPos } from "./presence";
 import { inkOn, luminance } from "./carets";
+import { liveLifetimes } from "../testing/timers";
 import { pmSchema } from "../../schema/pm";
 import type { DocServices } from "../types";
 
@@ -101,6 +102,69 @@ describe("remote presence is untrusted", () => {
     await act(async () => new Promise((r) => setTimeout(r, 3300)));
     expect(root.querySelector(".os-caret")?.hasAttribute("data-active")).toBe(false);
     expect((await move(4)).hasAttribute("data-active")).toBe(true);
+  });
+
+  describe("several editors on one host awareness (a remount, two views of a page)", () => {
+    const host = () => {
+      const ydoc = new Y.Doc();
+      prosemirrorJSONToYXmlFragment(pmSchema(), start, ydoc.getXmlFragment("default"));
+      return { ydoc, awareness: new Awareness(ydoc) };
+    };
+    async function editorOn(ydoc: Y.Doc, awareness: Awareness) {
+      const services = { openLink: () => {} } as unknown as DocServices;
+      const props = { ydoc, awareness, pageId: "p", readOnly: false, visible: true, synced: true, user, width: "narrow" as const, services, toolbarEl: null, onMounted: () => {} };
+      const r = render(<DocEditorImpl {...props} />);
+      cleanup.push(() => r.unmount());
+      await flush();
+      const editor = (r.container.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+      return { root: r.container, destroy: async () => (act(() => editor.destroy()), await flush()) };
+    }
+    /** A peer moves its caret; whether `root` labels it active right after. */
+    async function labelled(ydoc: Y.Doc, awareness: Awareness, root: HTMLElement, i: number) {
+      const peer = new Awareness(new Y.Doc());
+      const text = (ydoc.getXmlFragment("default").get(0) as Y.XmlElement).get(0) as Y.XmlText;
+      const at = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, i));
+      peer.setLocalState({ user: { name: "Navy", color: "#1a237e" }, cursor: { anchor: at, head: at } });
+      act(() => applyAwarenessUpdate(awareness, encodeAwarenessUpdate(peer, [peer.clientID]), "relay"));
+      await flush();
+      return root.querySelector(".os-caret")?.hasAttribute("data-active") ?? null;
+    }
+    const watching = () => liveLifetimes().filter((l) => /presence\.ts:\d+ Yjs\/awareness listener "change"/.test(l));
+
+    it("the new one built before the old is destroyed: labels go on; the label timer still ends", { timeout: 15000 }, async () => {
+      const { ydoc, awareness } = host();
+      const old = await editorOn(ydoc, awareness);
+      const now = await editorOn(ydoc, awareness);
+      await old.destroy();
+      expect(await labelled(ydoc, awareness, now.root, 2)).toBe(true);
+      await act(async () => new Promise((r) => setTimeout(r, 3300)));
+      expect(now.root.querySelector(".os-caret")?.hasAttribute("data-active")).toBe(false);
+      await now.destroy();
+      expect(watching()).toEqual([]);
+    });
+
+    it("the old one destroyed first, then the new one built: labels go on", async () => {
+      const { ydoc, awareness } = host();
+      await (await editorOn(ydoc, awareness)).destroy();
+      expect(watching()).toEqual([]);
+      const now = await editorOn(ydoc, awareness);
+      expect(watching()).toHaveLength(1);
+      expect(await labelled(ydoc, awareness, now.root, 3)).toBe(true);
+      await now.destroy();
+      expect(watching()).toEqual([]);
+    });
+
+    for (const first of [0, 1]) {
+      it(`two live editors, editor ${first + 1} destroyed: the other still labels; after both, nothing watches`, async () => {
+        const { ydoc, awareness } = host();
+        const eds = [await editorOn(ydoc, awareness), await editorOn(ydoc, awareness)];
+        expect(watching()).toHaveLength(1);
+        await eds[first].destroy();
+        expect(await labelled(ydoc, awareness, eds[1 - first].root, 4)).toBe(true);
+        await eds[1 - first].destroy();
+        expect(watching()).toEqual([]);
+      });
+    }
   });
 
   it("label text is white or black, whichever keeps 4.5:1 on the person's colour", () => {
