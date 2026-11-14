@@ -110,16 +110,22 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     },
     [open],
   );
+  // A link to this page while on it: the address may not change, so show its thread or anchor directly.
+  const again = useRef<(p: Record<string, string>) => void>(() => {});
   const services = useMemo(
     () =>
       makeServices(page.id, page.space_key, {
         openPage,
-        openLink: linkOpener(open, { space: page.space_key, pageId: page.id }),
+        openLink: linkOpener(open, { space: page.space_key, pageId: page.id, again: (p) => again.current(p) }),
         requestAccess: (id) => void docs().requestAccess(id, { level: "view" }).catch(() => {}),
       }, page.images),
     [page.id, page.space_key, page.images, openPage, open],
   );
   const chrome = usePageChrome(page, me?.id ?? null, tab.page.params?.t ?? null);
+  again.current = (p) => {
+    if (p.t) chrome.showThread(p.t);
+    if (p.a && ANCHOR.test(p.a)) api.current?.scrollToBlock(p.a.slice(2), { heading: p.a[0] === "h", flash: true });
+  };
   const anchor = tab.page.params?.a;
   const scrolled = useRef<string | null>(null);
   const [ready, setReady] = useState<DocEditorApi | null>(null);

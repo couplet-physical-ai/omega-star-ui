@@ -59,8 +59,9 @@ function OpenRail({ page, api, outline, rail, setRail, comments, commentCount, o
     if (had) backTo(opener.current, railId(page.id))?.focus();
   }, [setRail, page.id]);
   useOutsideClose(drawer, box, close);
+  // A composer that took focus inside the drawer (Comment, Ctrl+Alt+M) keeps it.
   useEffect(() => {
-    if (drawer) box.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    if (drawer && !box.current?.contains(document.activeElement)) box.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
   }, [drawer]);
   const key = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;

@@ -113,6 +113,20 @@ describe("links Docs generates", () => {
     }
   });
 
+  it("a link to the page you are on still shows its thread or anchor (the address may not change)", async () => {
+    const { followLink } = await import("../pages/page/linkRoute");
+    const again = vi.fn();
+    const open = vi.fn();
+    const here = { space: "ENG", pageId: PG, again };
+    followLink(`/app/docs/ENG/${PG}?t=${T}`, { server: "http://localhost:3000", here, open });
+    expect(again).toHaveBeenLastCalledWith({ ds: "ENG", pg: PG, t: T });
+    followLink("#h-h1aaaaaaaa", { server: "http://localhost:3000", here, open });
+    expect(again).toHaveBeenLastCalledWith({ a: "h-h1aaaaaaaa" });
+    followLink(`/app/docs/ENG/0190a000-0000-7000-8000-0000000000ff`, { server: "http://localhost:3000", here, open });
+    expect(again).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenCalledTimes(3);
+  });
+
   it("a click on a link in a document body: our paths through openLink, others never followed in this window", async () => {
     const { onDocLinkClick } = await import("../pages/page/linkRoute");
     const openLink = vi.fn();

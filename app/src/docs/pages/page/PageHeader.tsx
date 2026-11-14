@@ -30,13 +30,29 @@ export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, edit
   const slot = useToolbarSlot(toolbarSlotRef);
   // Only edit access gets a toolbar; its height is held before the editor paints so the text doesn't jump.
   const canEdit = atLeast(page.my_level, "edit");
-  const reserve = canEdit && !notice && !state?.readOnly && (slot.filled || !editorReady);
+  // The toolbar arrives 100–200 ms after the editor is up (QA): the room is given back only if it never comes.
+  const late = useAfter(editorReady && !slot.filled, TOOLBAR_GRACE_MS);
+  const reserve = canEdit && !notice && !state?.readOnly && (slot.filled || !late);
   return (
     <>
       <Head page={page} live={live} state={state} me={me} notice={notice} />
       {toolbarSlotRef && canEdit && <div className={`dx-toolbar-slot${reserve ? " is-edit" : ""}`} ref={slot.ref} />}
     </>
   );
+}
+
+const TOOLBAR_GRACE_MS = 1500;
+
+/** True once `on` has held for `ms` (false again as soon as it stops holding). */
+function useAfter(on: boolean, ms: number): boolean {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    setDone(false);
+    if (!on) return;
+    const t = setTimeout(() => setDone(true), ms);
+    return () => clearTimeout(t);
+  }, [on, ms]);
+  return on && done;
 }
 
 /** Hands the slot to the page and watches whether the editor's toolbar is rendered into it. */

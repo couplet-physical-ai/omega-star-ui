@@ -145,7 +145,7 @@ describe("docs.page", () => {
     expect(warm.preload).toHaveBeenCalledOnce();
   });
 
-  it("the toolbar's room is held only for edit access, and given back when the editor is up without one", async () => {
+  it("the toolbar's room is held only for edit access, and given back when the editor is up without one", { timeout: 15_000 }, async () => {
     const slot = () => document.querySelector<HTMLElement>(".dx-toolbar-slot");
     await atLevel("view");
     expect(slot()).toBeNull();
@@ -158,7 +158,9 @@ describe("docs.page", () => {
     expect(slot()!.classList.contains("is-edit")).toBe(true);
     await waitFor(() => expect(seen.props!.toolbarSlot).toBe(slot()));
     act(() => seen.props!.onReady!(upApi));
-    expect(slot()!.classList.contains("is-edit")).toBe(false);
+    // Held through the toolbar's usual delay (no jump), given back once it is clearly not coming.
+    expect(slot()!.classList.contains("is-edit")).toBe(true);
+    await waitFor(() => expect(slot()!.classList.contains("is-edit")).toBe(false), { timeout: 3000 });
     cleanup();
     seen.toolbar = true;
     await atLevel("edit");

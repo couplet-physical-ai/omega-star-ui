@@ -64,14 +64,17 @@ function pageOf(l: DeepLink): PageRef | null {
 export interface Here {
   space: string;
   pageId: string;
+  /** A link to this same page (its address may not change): show its thread / anchor here. */
+  again?(params: Record<string, string>): void;
 }
 
 /** Follow a link from a page: never navigates this window to a non-app path, never fetches one. */
 export function followLink(href: string, o: { server: string; here?: Here; open(page: PageRef): void }): void {
   const r = routeHref(href, o.server);
-  if (r.kind === "here") return void (o.here && o.open(docsRef.page(o.here.space, o.here.pageId, r.anchor)));
+  if (r.kind === "here") return void (o.here && o.open(docsRef.page(o.here.space, o.here.pageId, r.anchor)), o.here?.again?.({ a: r.anchor }));
   if (r.kind === "app") {
     const page = pageOf(r.link);
+    if (page?.kind === "docs.page" && page.params?.pg === o.here?.pageId) o.here?.again?.(page.params ?? {});
     if (page) return o.open(page);
     return openOutside(href.startsWith("/") ? `${o.server.replace(/\/+$/, "")}${href}` : href);
   }
