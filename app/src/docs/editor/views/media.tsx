@@ -9,6 +9,7 @@ import { rememberHeight, reservedHeight } from "./reserve";
 import { EMBED_PLAY, embedProvider, type EmbedProviderInfo } from "../embedInfo";
 import type { EmbedTarget } from "../embeds";
 import type { NodeAttrsMap } from "../../schema/types";
+import { urlAllowed } from "../../schema/url";
 
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]>;
 type ImageAttrs = NodeAttrsMap["image"];
@@ -48,11 +49,7 @@ export function requestView(el: Element, pos: number | undefined): void {
 export function safeSrc(s: string | null | undefined): string | null {
   if (!s) return null;
   if (s.startsWith("/") && !s.startsWith("//") && !s.startsWith("/\\")) return s;
-  try {
-    return new URL(s).protocol === "https:" ? s : null;
-  } catch {
-    return null;
-  }
+  return urlAllowed(s, ["https"]) ? s : null;
 }
 
 /** Pages load nothing from third parties: same-origin paths as they are, any other URL only through the host's
@@ -77,7 +74,7 @@ export function formatBytes(n: number | null | undefined): string {
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
 }
 
-const httpsOnly = (s: string | null | undefined) => (s && /^https:\/\//i.test(s) ? s : null);
+const httpsOnly = (s: string | null | undefined) => (s && urlAllowed(s, ["https"]) ? s : null);
 
 /** An image stored without its size takes the file's shape once, and the editor writes the size back (edit level). */
 function sizeOnce(img: HTMLImageElement, update: (a: Partial<ImageAttrs>) => void) {

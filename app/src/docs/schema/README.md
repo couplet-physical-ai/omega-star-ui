@@ -41,7 +41,7 @@ write where it is null or missing; the editor still renders a broken-state chip)
 | `boolean` | boolean | |
 | `enum` | string | `values` |
 | `uuid` | lowercase or uppercase 8-4-4-4-12 hex | |
-| `url` | string | `schemes` (lowercase scheme before `:`), `relative` (also `/path`, never `//` or `/\`, and `#fragment`), `maxLength`; never U+0000–U+0020, U+007F–U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF or `\` anywhere; nothing trimmed. `maxLength` (every string attr) counts UTF-16 code units, as JS `.length` and docmodel's `encode_utf16().count()` do |
+| `url` | string | `schemes` (lowercase scheme before `:`), `relative` (also `/path`, never `//` or `/\`, and `#fragment`), `maxLength`; no userinfo: the authority, as a browser parses it (after `scheme://`, or for http/https/ws/wss/ftp/file after any slashes, up to the first `/`, `?` or `#`), must not contain `@`; never U+0000–U+0020, U+007F–U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF or `\` anywhere; nothing trimmed. `maxLength` (every string attr) counts UTF-16 code units, as JS `.length` and docmodel's `encode_utf16().count()` do |
 | `date` | `YYYY-MM-DD` | |
 | `integerArray` | array of integers | `min`, `max` per item |
 

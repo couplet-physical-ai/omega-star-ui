@@ -4,13 +4,24 @@ const SAME_ORIGIN = /^(?:\/(?![/\\])|#)/;
 /** Never anywhere in a URL: C0/C1 controls, DEL, every whitespace, backslash (listed, so docmodel's Rust matches). */
 const FORBIDDEN = /[\u0000-\u0020\u007f-\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff\\]/;
 
-/** No FORBIDDEN character; then an allowed scheme, or (relative) a same-origin path or fragment. Nothing is trimmed
- * or repaired. Shared cases: url-cases.json (docmodel's sanitizer runs the same file). */
+/** Schemes whose authority a browser finds after any number of slashes ("https:u@h" is user "u" at host "h"). */
+const SPECIAL = new Set(["http", "https", "ws", "wss", "ftp", "file"]);
+
+/** The authority as a browser parses it, or null when the URL has none (mailto:, tel:, "omegastar:x"). */
+export function authorityOf(scheme: string, rest: string): string | null {
+  const m = SPECIAL.has(scheme) ? /^\/*([^/?#]*)/.exec(rest) : /^\/\/([^/?#]*)/.exec(rest);
+  return m ? m[1] : null;
+}
+
+/** No FORBIDDEN character; then an allowed scheme and no userinfo in the parsed authority, or (relative) a
+ * same-origin path or fragment. Nothing is trimmed or repaired. Shared cases: url-cases.json (docmodel runs it). */
 export function urlAllowed(value: string, schemes: string[], relative = false): boolean {
   if (FORBIDDEN.test(value)) return false;
   if (relative && SAME_ORIGIN.test(value)) return true;
   const m = /^([a-z][a-z0-9+.-]*):/i.exec(value);
-  return !!m && schemes.includes(m[1].toLowerCase());
+  const scheme = m?.[1].toLowerCase();
+  if (!m || !scheme || !schemes.includes(scheme)) return false;
+  return !authorityOf(scheme, value.slice(m[0].length))?.includes("@");
 }
 
 /** The link mark's schemes (schema.json `link.href`; schema.test checks they agree). */
