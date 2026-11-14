@@ -39,11 +39,9 @@ export function useDocsQuery<D>(key: string | null, load?: () => Promise<D>, o: 
   const entry = useSyncExternalStore(sub, () => (key ? cache.entry<D>(key) : undefined));
   useEffect(() => {
     if (!on || !key) return;
-    if (o.persist && !cache.entry(key)?.data && syncOwner())
-      void cache.hydrate<D>(key).then(() => {
-        if (cache.due(key, o.maxAgeMs ?? DEFAULT_MAX_AGE)) void run();
-      });
-    else if (cache.due(key, o.maxAgeMs ?? DEFAULT_MAX_AGE)) void run();
+    // The disk copy and the network race: on a first visit opening IndexedDB alone took ~1.7 s (QA, WebKit).
+    if (o.persist && !cache.entry(key)?.data && syncOwner()) void cache.hydrate<D>(key);
+    if (cache.due(key, o.maxAgeMs ?? DEFAULT_MAX_AGE)) void run();
   }, [on, key, entry?.stale, run]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     data: entry?.data,
