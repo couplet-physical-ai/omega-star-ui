@@ -21,8 +21,28 @@ const auth = (who = "dev") => readFileSync(who === "dev" ? `${STACK}/dev.hdr` : 
 const ALICE = "app.alice.test@exowatt.com";
 const BOB = "app.bob.test@exowatt.com";
 
-/** Routes API.md lists that the real server doesn't serve yet ("no route"): S1 scope, this list must reach empty. */
+/** docs-server's routes the real server doesn't serve yet ("no route"): S1 scope, this list must reach empty. */
 const EXPECTED_MISSING = ["copy page", "trash list", "star page", "recent", "starred", "principals", "quick search", "resolve link"];
+
+/** docs-routes' families, one probe each (an unknown page id: an entity 404 counts as served). Wave A first. */
+const NOBODY = "0190a000-0000-7000-8000-0000000000ff";
+const ROUTE_PROBES: [owner: string, name: string, method: string, path: string][] = [
+  ["docs-routes A", "versions", "GET", `/pages/${NOBODY}/versions`],
+  ["docs-routes A", "comments", "GET", `/pages/${NOBODY}/comments`],
+  ["docs-routes A", "notifications", "GET", "/notifications"],
+  ["docs-routes A", "access requests", "GET", "/access-requests?status=pending"],
+  ["docs-routes A", "watch", "PUT", `/pages/${NOBODY}/watch`],
+  ["docs-routes A", "labels", "GET", "/labels?q=a"],
+  ["docs-routes A", "attachments", "GET", `/pages/${NOBODY}/attachments`],
+  ["docs-routes A", "import map", "GET", "/import/map?source=confluence&source_id=1&kind=page"],
+  ["docs-routes B/C", "templates", "GET", "/templates"],
+  ["docs-routes B/C", "search", "GET", "/search?q=a"],
+  ["docs-routes B/C", "backlinks", "GET", `/pages/${NOBODY}/backlinks`],
+  ["docs-routes B/C", "unfurl", "GET", "/unfurl?url=https%3A%2F%2Fexample.com"],
+  ["docs-routes B/C", "export", "GET", `/pages/${NOBODY}/export?format=markdown`],
+];
+/** Of ROUTE_PROBES, the ones the stack doesn't serve yet; exact, so each comes off as its sha lands. */
+const PROBES_MISSING = ROUTE_PROBES.map(([, name]) => name);
 
 /** `who` is a stack person's email, "dev", or { bearer } for a key minted during the run (kept in memory only). */
 type Who = string | { bearer: string };
@@ -285,6 +305,23 @@ describe.skipIf(!process.env.DOCS_STACK)("M3 contract run: the typed client on t
     // Exact: a route that lands is taken off EXPECTED_MISSING (the count goes down), one that disappears fails.
     expect([...missing].sort()).toEqual([...EXPECTED_MISSING].sort());
   }, 120_000);
+
+  it("docs-routes' families: which still answer \"no route\" (exact list, reaches empty as the waves land)", async () => {
+    const t = stackTransport();
+    const missing: string[] = [];
+    const rows: string[] = [];
+    for (const [owner, name, method, path] of ROUTE_PROBES) {
+      const r = await t.request(method as never, path, method === "PUT" ? { on: true } : undefined).then(
+        () => "served",
+        (e: ConnectError) => (e.status === 404 && /^no route/.test(e.message) ? "no route" : `served (${e.status} ${e.code})`),
+      );
+      if (r === "no route") missing.push(name);
+      rows.push(`| ${owner} | ${name} | \`${method} ${path.split("?")[0]}\` | ${r} |`);
+    }
+    const md = [``, `## docs-routes' families: ${missing.length} of ${ROUTE_PROBES.length} still "no route"`, ``, `| owner | family | probe | stack |`, `|---|---|---|---|`, ...rows, ``].join("\n");
+    writeFileSync(OUT, md, { flag: "a" });
+    expect([...missing].sort()).toEqual([...PROBES_MISSING].sort());
+  }, 60_000);
 
   it("as a non-admin at each level, by department, and as a viewer's agent: what the real server answers vs the fake", async () => {
     const real = docsApi(stackTransport());
