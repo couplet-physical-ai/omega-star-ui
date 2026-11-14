@@ -6,7 +6,7 @@ import http from "node:http";
 import zlib from "node:zlib";
 import https from "node:https";
 import { createReadStream, existsSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
@@ -27,16 +27,18 @@ const FALLBACK_ME = { id: "01a1d6c4-978b-70ef-b94b-b4c6c7bc7cd0", email: "dev@ex
 // ---------- options ----------
 
 function parseArgs(argv) {
-  const o = { port: "5373", dist: "dist-web", upstream: "http://localhost:5360", seed: "demo" };
+  const o = { port: "5373", dist: "dist-web", upstream: "http://localhost:5360", seed: "demo", delay: "", fail: "", hook: "" };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i].replace(/^--/, "");
-    if (!(k in o) || argv[i + 1] === undefined) throw new Error(`usage: node server.mjs --port 5373 --dist dist-web --upstream http://localhost:5360 [--seed demo|big] (bad: ${argv[i]})`);
+    if (!(k in o) || argv[i + 1] === undefined) throw new Error(`usage: node server.mjs --port 5373 --dist dist-web --upstream http://localhost:5360 [--seed demo|big] [--delay re=ms] [--fail re] [--hook on] (bad: ${argv[i]})`);
     o[k] = argv[i + 1];
   }
   if (!["demo", "big"].includes(o.seed)) throw new Error("--seed is demo or big");
   const dist = [path.resolve(process.cwd(), o.dist), path.resolve(ROOT, o.dist)].find((d) => existsSync(path.join(d, "index.html")));
   if (!dist) throw new Error(`no ${o.dist}/index.html: run npm run build:web first`);
-  return { port: Number(o.port), dist, upstream: new URL(o.upstream), seed: o.seed };
+  const [delayRe, delayMs] = o.delay ? o.delay.split("=") : ["", "0"];
+  const qa = { delay: delayRe ? new RegExp(delayRe) : null, delayMs: Number(delayMs) || 0, fail: o.fail ? new RegExp(o.fail) : null, hook: o.hook === "on" };
+  return { port: Number(o.port), dist, upstream: new URL(o.upstream), seed: o.seed, qa };
 }
 
 // ---------- loading the TS fakes through Vite ----------
@@ -337,10 +339,23 @@ async function fileFor(dist, pathname) {
   return { file: index, size: (await stat(index)).size };
 }
 
+/** `--hook on`: a React DevTools hook stub before the app's scripts, so QA can count renders per commit. */
+const HOOK = `<script>window.__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,isDisabled:false,renderers:new Map(),inject(r){const i=this.renderers.size+1;this.renderers.set(i,r);return i},onCommitFiberRoot(i,root){window.__qaOnCommit&&window.__qaOnCommit(root)},onCommitFiberUnmount(){},onPostCommitFiberRoot(){},checkDCE(){}};</script>`;
+
+async function serveIndex(res, file) {
+  const html = (await readFile(file, "utf8")).replace("<head>", `<head>${HOOK}`);
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(html) });
+  res.end(html);
+}
+
 async function serveApp(ctx, req, res, pathname) {
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, { error: { code: "method_not_allowed", message: "Only GET here", hint: "" } });
+  // `--fail re` answers matching build files 404, `--delay re=ms` holds them back (late or missing chunks).
+  if (ctx.qa?.fail?.test(pathname)) return json(res, 404, { error: { code: "not_found", message: "QA: failed on purpose", hint: "" } });
+  if (ctx.qa?.delay?.test(pathname)) await new Promise((r) => setTimeout(r, ctx.qa.delayMs));
   const hit = await fileFor(ctx.dist, pathname);
   if (!hit) return json(res, 404, { error: { code: "not_found", message: "No such file in the build", hint: "" } });
+  if (ctx.qa?.hook && hit.file.endsWith("index.html") && req.method === "GET") return serveIndex(res, hit.file);
   res.writeHead(200, { "Content-Type": TYPES[path.extname(hit.file).toLowerCase()] ?? "application/octet-stream", "Content-Length": hit.size });
   if (req.method === "HEAD") return res.end();
   createReadStream(hit.file).pipe(res);
