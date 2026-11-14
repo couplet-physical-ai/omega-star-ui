@@ -99,7 +99,9 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
   const [editorFailed, setEditorFailed] = useState(false);
   const notice = props.outdated ? UPDATING : null;
   const api = useRef<DocEditorApi | null>(null);
-  const [outline, setOutline] = useState<OutlineItem[]>(() => page.outline.map((h) => ({ id: h.block_id, level: h.level, text: h.text })));
+  const [outline, setOutlineState] = useState<OutlineItem[]>(() => page.outline.map((h) => ({ id: h.block_id, level: h.level, text: h.text })));
+  // Live readers report the outline on every redraw: an unchanged one keeps its array, so the page doesn't re-render.
+  const setOutline = useCallback((next: OutlineItem[]) => setOutlineState((prev) => (sameOutline(prev, next) ? prev : next)), []);
   const [selection, setSelection] = useState<SelectionInfo | null>(null);
   const [live, setLive] = useState<{ doc: LiveDoc | null; state: LiveState | null }>({ doc: null, state: null });
   const user: DocUser = useMemo(
@@ -237,3 +239,6 @@ function usePageChrome(page: Page, person: string | null, linkThread: string | n
 export const refreshPage = (id: string) => docs().page(id).then(() => undefined);
 export const pageKey = paths.page;
 export { useDocsQuery };
+
+const sameOutline = (a: OutlineItem[], b: OutlineItem[]) =>
+  a.length === b.length && a.every((x, i) => x.id === b[i].id && x.level === b[i].level && x.text === b[i].text);

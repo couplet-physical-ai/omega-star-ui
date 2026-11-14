@@ -66,6 +66,19 @@
 .dx-doc h3, .dx-plain-h.h3 { font-size: var(--fs-lg); font-weight: 650; margin: 1.2em 0 0.3em; }
 .dx-doc pre { font-family: var(--mono); font-size: var(--fs); background: var(--panel-2); padding: 12px 14px; border-radius: var(--r-md); overflow: auto; }
 .dx-doc blockquote { margin: 0 0 0.75em; padding-left: 18px; color: var(--ink-2); }
+/* The plain first paint takes the editor's metrics (editor/styles/doc.css: .os-doc-body rhythm and headings), so
+   DocStatic replacing it moves nothing. Keep the two in step. */
+.dx-doc-static { padding-top: var(--s-2); }
+.dx-doc-static > :is(p, .dx-plain-h) { margin: 0; }
+.dx-doc-static > * + * { margin-top: var(--s-4); }
+.dx-doc-static > * + .dx-plain-h.h1 { margin-top: calc(var(--s-8) + var(--s-4)); }
+.dx-doc-static > * + .dx-plain-h.h2 { margin-top: calc(var(--s-8) + var(--s-2)); }
+.dx-doc-static > * + .dx-plain-h.h3 { margin-top: var(--s-8); }
+.dx-doc-static > .dx-plain-h + * { margin-top: var(--s-2); }
+.dx-doc-static > .dx-plain-h { font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); }
+.dx-doc-static > .dx-plain-h.h1 { font-size: 1.75em; }
+.dx-doc-static > .dx-plain-h.h2 { font-size: 1.4em; }
+.dx-doc-static > .dx-plain-h.h3 { font-size: 1.18em; }
 /* Editing failed to load: one line in the toolbar's room (same height, so nothing moves). */
 .dx-editor-failed { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-sm); }
 .dx-editor-failed svg { color: var(--ink-3); flex: none; }
