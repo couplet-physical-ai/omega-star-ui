@@ -33,7 +33,7 @@ function parseArgs(argv) {
     if (!(k in o) || argv[i + 1] === undefined) throw new Error(`usage: node server.mjs --port 5373 --dist dist-web --upstream http://localhost:5360 [--seed demo|big|real] [--delay re=ms] [--fail re] [--hook on] (bad: ${argv[i]})`);
     o[k] = argv[i + 1];
   }
-  if (!["demo", "big"].includes(o.seed)) throw new Error("--seed is demo or big");
+  if (!["demo", "big", "real"].includes(o.seed)) throw new Error("--seed is demo, big or real");
   const dist = [path.resolve(process.cwd(), o.dist), path.resolve(ROOT, o.dist)].find((d) => existsSync(path.join(d, "index.html")));
   if (!dist) throw new Error(`no ${o.dist}/index.html: run npm run build:web first`);
   const [delayRe, delayMs] = o.delay ? o.delay.split("=") : ["", "0"];
