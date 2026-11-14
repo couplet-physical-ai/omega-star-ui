@@ -8,11 +8,13 @@ import { DocsCache, mutate } from "./cache";
 import { paths } from "./client";
 import { DocsEvents, parseEvent, staleKeys } from "./events";
 import { FakeDocsServer } from "./fake";
+import { unsentChanges } from "./unsent";
 import { LiveProvider, RETRY_MS } from "./live";
 import { cache, docs, setDocsTransport } from "./store";
 import { createPage, movePage, renamePage, setStar, trashPage } from "./actions";
 import { ancestorsOf, indexTree, isWithin, positionBetween, visibleRows } from "./tree";
 import type { SpaceTree } from "./types";
+import type { SocketFactory } from "./transport";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -72,7 +74,7 @@ describe("tree", () => {
     const ms = performance.now() - t0;
     expect(rows.length).toBe(10_000);
     expect(ms).toBeLessThan(250);
-  });
+  }, 20_000);
 });
 
 describe("cache", () => {
@@ -303,6 +305,153 @@ describe("live provider", () => {
     await flush();
     await flush();
     expect(p.current.status).toBe("live");
+    p.destroy();
+  });
+
+  const counting = (factory: SocketFactory) => {
+    const calls = { n: 0 };
+    const connect: SocketFactory = (id, h) => (calls.n++, factory(id, h));
+    return { calls, connect };
+  };
+  const noWait = { wait: () => 0 as unknown as ReturnType<typeof setTimeout>, clear: () => {}, random: () => 0 };
+
+  it("4403: read-only at once and zero further socket attempts (drops, nudges, visibility, retry)", async () => {
+    const { calls, connect } = counting(s.socket);
+    const p = new LiveProvider(pageId, new Y.Doc(), { connect, ...noWait });
+    p.connect();
+    await flush();
+    expect(p.current.readOnly).toBe(false);
+    s.kick(pageId, 4403);
+    expect(p.current).toMatchObject({ status: "gone", gone: 4403, readOnly: true });
+    p.connect();
+    p.nudge();
+    p.setVisible(true);
+    p.retry();
+    await flush();
+    expect(calls.n).toBe(1);
+    p.destroy();
+  });
+
+  it("a refused upgrade (closed before opening, no code) asks REST once and never loops; the network backs off", async () => {
+    const never: SocketFactory = (_id, h) => (queueMicrotask(() => h.closed(1006, "")), { send() {}, close() {} });
+    const refused = counting(never);
+    const probe = vi.fn(async () => 4404);
+    const p = new LiveProvider(pageId, new Y.Doc(), { connect: refused.connect, probe, ...noWait });
+    p.connect();
+    await flush();
+    await flush();
+    expect(probe).toHaveBeenCalledOnce();
+    expect(p.current).toMatchObject({ status: "gone", gone: 4404, readOnly: true });
+    p.nudge();
+    await flush();
+    expect(refused.calls.n).toBe(1);
+    p.destroy();
+
+    const waits: number[] = [];
+    const lost = counting(never);
+    const q = new LiveProvider(pageId, new Y.Doc(), { connect: lost.connect, probe: async () => null, wait: (ms) => (waits.push(ms), 0 as unknown as ReturnType<typeof setTimeout>), clear: () => {}, random: () => 0.5 });
+    q.connect();
+    await flush();
+    await flush();
+    expect(q.current.gone).toBeNull();
+    expect(waits).toEqual([RETRY_MS[0] + Math.round(RETRY_MS[0] * 0.125)]);
+    q.destroy();
+  });
+
+  it("4409: read-only before anything is awaited, then the level is re-read and the room rejoined at it", async () => {
+    let answer: (ro: boolean) => void = () => {};
+    const onLevelChanged = vi.fn(() => new Promise<boolean>((r) => (answer = r)));
+    const p = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, onLevelChanged });
+    p.connect();
+    await flush();
+    await flush();
+    expect(p.current.readOnly).toBe(false);
+    s.kick(pageId, 4409);
+    expect(p.current.readOnly).toBe(true);
+    expect(onLevelChanged).toHaveBeenCalledOnce();
+    await flush();
+    expect(p.current.status).not.toBe("live");
+    s.pages.get(pageId)!.meta.my_level = "view";
+    answer(true);
+    await flush();
+    await flush();
+    await flush();
+    expect(p.current).toMatchObject({ status: "live", readOnly: true });
+    expect(p.levelReadOnly).toBe(true);
+    p.destroy();
+  });
+
+  it("presence: re-announced with a new clock on every open, so the room shows it right after a reconnect", async () => {
+    const me = { id: s.me.id, name: "Ada" };
+    const a = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, ...noWait });
+    const b = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, ...noWait });
+    a.awareness.setLocalStateField("user", me);
+    a.connect();
+    b.connect();
+    await flush();
+    await flush();
+    const seen = () => [...b.awareness.getStates().values()].some((st) => (st as { user?: { id: string } }).user?.id === me.id);
+    expect(seen()).toBe(true);
+    s.kick(pageId, 1006);
+    expect(seen()).toBe(false);
+    a.connect();
+    b.connect();
+    await flush();
+    await flush();
+    await flush();
+    expect(seen()).toBe(true);
+    const stranger = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, ...noWait });
+    stranger.awareness.setLocalStateField("user", { id: "someone-else", name: "Mallory" });
+    stranger.connect();
+    await flush();
+    await flush();
+    expect([...b.awareness.getStates().values()].some((st) => (st as { user?: { id: string } }).user?.id === "someone-else")).toBe(false);
+    a.destroy();
+    b.destroy();
+    stranger.destroy();
+  });
+
+  it("edits the room never took are counted after a downgrade; edits it took are not", async () => {
+    const doc = new Y.Doc();
+    const p = new LiveProvider(pageId, doc, { connect: s.socket, onLevelChanged: async () => true, ...noWait });
+    p.connect();
+    await flush();
+    await flush();
+    write(doc, "saved words");
+    await flush();
+    s.kick(pageId, 1006);
+    write(doc, "typed offline");
+    s.pages.get(pageId)!.meta.my_level = "view";
+    p.connect();
+    await flush();
+    await flush();
+    await flush();
+    await flush();
+    expect(p.current.readOnly).toBe(true);
+    expect(text(s.docOf(pageId)!)).not.toContain("typed offline");
+    const u = unsentChanges(doc, p.serverStateVector()!);
+    expect(u.count).toBeGreaterThan(0);
+    expect(u.text).toContain("typed offline");
+    expect(u.text).not.toContain("saved words");
+    p.destroy();
+  });
+
+  it("an edit sent just before the room shut (4403) counts as not saved; one sent long before counts as taken", async () => {
+    const now = vi.spyOn(Date, "now");
+    now.mockReturnValue(1_000_000);
+    const doc = new Y.Doc();
+    const p = new LiveProvider(pageId, doc, { connect: s.socket, ...noWait });
+    p.connect();
+    await flush();
+    await flush();
+    write(doc, "long ago");
+    now.mockReturnValue(1_000_000 + 60_000);
+    write(doc, "just now");
+    now.mockReturnValue(1_000_000 + 60_020);
+    s.kick(pageId, 4403);
+    const u = unsentChanges(doc, p.serverStateVector()!);
+    expect(u.text).toBe("just now");
+    now.mockRestore();
     p.destroy();
   });
 

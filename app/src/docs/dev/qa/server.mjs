@@ -30,7 +30,7 @@ function parseArgs(argv) {
   const o = { port: "5373", dist: "dist-web", upstream: "http://localhost:5360", seed: "demo", delay: "", fail: "", hook: "" };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i].replace(/^--/, "");
-    if (!(k in o) || argv[i + 1] === undefined) throw new Error(`usage: node server.mjs --port 5373 --dist dist-web --upstream http://localhost:5360 [--seed demo|big] [--delay re=ms] [--fail re] [--hook on] (bad: ${argv[i]})`);
+    if (!(k in o) || argv[i + 1] === undefined) throw new Error(`usage: node server.mjs --port 5373 --dist dist-web --upstream http://localhost:5360 [--seed demo|big|real] [--delay re=ms] [--fail re] [--hook on] (bad: ${argv[i]})`);
     o[k] = argv[i + 1];
   }
   if (!["demo", "big"].includes(o.seed)) throw new Error("--seed is demo or big");
@@ -438,6 +438,7 @@ function logger(req) {
 
 function health(ctx) {
   const { s } = ctx;
+  if (!s) return { ok: true, seed: "real", upstream: ctx.upstream.origin, dist: ctx.dist };
   return { ok: true, seed: ctx.seed, me: s.me.email, spaces: [...s.spaces.keys()], pages: s.pages.size, links: ctx.links, upstream: ctx.upstream.origin, dist: ctx.dist };
 }
 
@@ -478,9 +479,10 @@ async function qaType(ctx, req, res) {
 async function route(ctx, req, res, log) {
   const pathname = req.url.split("?")[0];
   if (pathname === "/__qa/health") return json(res, 200, health(ctx));
-  if (pathname === "/__qa/type" && req.method === "POST") return qaType(ctx, req, res);
+  if (pathname === "/__qa/type" && req.method === "POST" && ctx.s) return qaType(ctx, req, res);
   if (pathname === "/app" || pathname === "/") return (res.writeHead(302, { Location: "/app/" }), res.end());
   if (pathname.startsWith("/app/")) return serveApp(ctx, req, res, pathname);
+  if (!ctx.s) return proxy(ctx, req, res);
   if (pathname === DOCS || pathname.startsWith(`${DOCS}/`)) return docs(ctx, req, res, log);
   if (pathname.startsWith("/api/v1/") && fakeHasRoot(ctx, req.method, req.url)) return rest(ctx, req, res, `__root__${req.url}`);
   return proxy(ctx, req, res);
@@ -496,7 +498,7 @@ function serve(ctx) {
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
   server.on("upgrade", (req, socket, head) => {
     const log = logger(req);
-    const m = LIVE_RE.exec(req.url);
+    const m = ctx.s && LIVE_RE.exec(req.url);
     if (!m) return (log("upgrade→upstream"), proxyUpgrade(ctx, req, socket, head));
     wss.handleUpgrade(req, socket, head, (ws) => (log(101), room(ctx, ws, decodeURIComponent(m[1]))));
   });
@@ -507,10 +509,12 @@ function serve(ctx) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const t0 = Date.now();
-  const { s, blobs, links } = await makeFake(opts);
+  // `--seed real`: no fakes, every route (and the page sockets) goes to the upstream: this build against a real server.
+  const { s, blobs, links } = opts.seed === "real" ? { s: null, blobs: null, links: null } : await makeFake(opts);
   const ctx = { ...opts, s, blobs, links };
   const { server, wss } = serve(ctx);
   server.listen(opts.port, () => {
+    if (!s) return console.log(`qa: http://localhost:${opts.port}/app/ (this build, every route on ${opts.upstream.origin})`);
     console.log(`qa: http://localhost:${opts.port}/app/ (seed ${opts.seed}, ${s.pages.size} pages, me ${s.me.email}, upstream ${opts.upstream.origin}, ready in ${Date.now() - t0}ms)`);
     console.log(`qa: sign in at http://localhost:${opts.port}/auth/login?next=/app/docs; root page /app/docs/ENG/${links.root}`);
   });

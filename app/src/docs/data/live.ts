@@ -17,19 +17,22 @@ const MSG_AWARENESS = 1;
 const MSG_AUTH = 2;
 const MSG_QUERY_AWARENESS = 3;
 
-/**
- * Close codes after which the room stays shut until someone acts (API.md §9; the desktop relay maps a refused
- * upgrade to 4000+HTTP): 4401 waits for a new sign-in (retry()), 4403 and 4404 for good.
- */
+/** Close codes after which the room stays shut and read-only (CONTRACT §6; the desktop relay maps a refused upgrade
+ *  to 4000+HTTP): 4401 until a new sign-in (retry()), 4403 and 4404 for good. */
 export const TERMINAL: ReadonlyMap<number, string> = new Map([
   [4401, "Your sign-in ended. Sign in again to keep editing."],
   [4403, "You no longer have access to this page."],
   [4404, "This page was moved to the trash or deleted."],
 ]);
+/** A refused socket whose page answers 404: the server says that for "no access" too (no existence leak). */
+export const GONE_ASKED_404 = "This page isn't available to you any more: it was deleted or your access was removed.";
 /** The viewer's level changed: refetch it, then rejoin at once. */
 export const LEVEL_CHANGED = 4409;
 
 export const RETRY_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
+/** An update sent this recently when the room shuts may have been dropped (the server closes 10–40 ms after an
+ *  access change): it counts as not saved. Older ones count as taken. */
+export const SETTLE_MS = 2_000;
 /** A hidden page lets go of its room after this long (the 8 kept-mounted tabs don't hold 8 rooms). */
 export const IDLE_HIDDEN_MS = 120_000;
 
@@ -44,6 +47,8 @@ export interface LiveState {
   unsent: boolean;
   /** Set once the server shut the room for good (a TERMINAL code). */
   gone: number | null;
+  /** The socket was refused before it opened and REST named the reason (a 404 there also hides "no access"). */
+  goneAsked?: boolean;
   /** Failed attempts since the last good connection. */
   attempt: number;
   /** Rejoining after a hidden tab let its room go: hold edits until the room's state is in (or the room fails). */
@@ -53,9 +58,12 @@ export interface LiveState {
 export interface ProviderOptions {
   connect: SocketFactory;
   readOnly?: boolean;
+  /** 4409: re-read the page's level; resolves to "read-only now" (the room rejoins after it). */
+  onLevelChanged?(): Promise<boolean | void> | void;
+  /** A socket that never opened (a refused upgrade looks like 1006 in a browser): ask REST once what it was.
+   *  Resolves to 4401/4403/4404, or null for a network problem. */
+  probe?(): Promise<number | null>;
   /** Timers (tests swap them). */
-  /** 4409: the page's my_level changed (refetch the page; setReadOnly follows). */
-  onLevelChanged?(): void;
   wait?(ms: number, fn: () => void): ReturnType<typeof setTimeout>;
   clear?(h: ReturnType<typeof setTimeout>): void;
   random?(): number;
@@ -72,6 +80,13 @@ export class LiveProvider {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  /** Read-only from the person's level (setReadOnly), the server's word (auth message), a 4409 not yet re-read. */
+  private levelRO: boolean;
+  private serverRO = false;
+  private hold = false;
+  /** What the room is known to hold: its sync step 1, its updates, and what we sent while writable once settled. */
+  private serverSV: Map<number, number> | null = null;
+  private sentLog: { at: number; sv: Map<number, number> }[] = [];
   private wait: NonNullable<ProviderOptions["wait"]>;
   private clear: NonNullable<ProviderOptions["clear"]>;
   private random: () => number;
@@ -82,7 +97,8 @@ export class LiveProvider {
     private o: ProviderOptions,
   ) {
     this.awareness = new Awareness(doc);
-    this.state = { status: "connecting", synced: false, readOnly: !!o.readOnly, unsent: false, gone: null, attempt: 0, resyncing: false };
+    this.levelRO = !!o.readOnly;
+    this.state = { status: "connecting", synced: false, readOnly: this.levelRO, unsent: false, gone: null, attempt: 0, resyncing: false };
     this.wait = o.wait ?? ((ms, fn) => setTimeout(fn, ms));
     this.clear = o.clear ?? ((h) => clearTimeout(h));
     this.random = o.random ?? Math.random;
@@ -106,8 +122,30 @@ export class LiveProvider {
     for (const f of [...this.fns]) f(next);
   }
 
+  /** The person's level allows writing or not (a 4409 hold ends only when the provider re-read the level). */
   setReadOnly(readOnly: boolean) {
-    this.set({ readOnly });
+    const changed = readOnly !== this.levelRO;
+    this.levelRO = readOnly;
+    const before = this.state;
+    this.lock();
+    // A level change is news even when read-only already held (a 4409 hold): listeners act on the level.
+    if (changed && this.state === before) for (const f of [...this.fns]) f(this.state);
+  }
+
+  /** Read-only because of the level (not a passing hold or a closed room). */
+  get levelReadOnly(): boolean {
+    return this.levelRO;
+  }
+
+  /** The room's state vector as far as this window knows it (null before the first sync). */
+  serverStateVector(): Uint8Array | null {
+    this.settle(Date.now());
+    return this.serverSV ? Y.encodeStateVector(this.serverSV) : null;
+  }
+
+  private lock(p: Partial<LiveState> = {}) {
+    const gone = p.gone !== undefined ? p.gone : this.state.gone;
+    this.set({ ...p, readOnly: this.levelRO || this.serverRO || this.hold || gone !== null });
   }
 
   connect() {
@@ -181,7 +219,7 @@ export class LiveProvider {
   /** After a new sign-in (4401) or by hand: forget a stop and join again. */
   retry() {
     if (this.state.gone === 4403 || this.state.gone === 4404) return;
-    this.set({ gone: null, attempt: 0 });
+    this.lock({ gone: null, attempt: 0 });
     this.stopped = false;
     if (!this.socket) this.connect();
   }
@@ -214,11 +252,23 @@ export class LiveProvider {
   private opened() {
     this.open = true;
     this.handshake = { answered: false, received: false };
+    // A 4409 whose level couldn't be read yet: try again now that the server answers.
+    if (this.hold) this.reread();
     this.send((e) => {
       encoding.writeVarUint(e, MSG_SYNC);
       sync.writeSyncStep1(e, this.doc);
     });
-    if (this.awareness.getLocalState() !== null) this.sendAwareness([this.doc.clientID]);
+    this.reannounce();
+  }
+
+  /** Our presence with a clock the room takes: closing the last socket removed our state under clock + 1 (the
+   * room bumps it), so a plain re-send, or + 1, is ignored as old until the next renewal (~15 s). */
+  private reannounce() {
+    const mine = this.awareness.getLocalState();
+    const meta = this.awareness.meta.get(this.doc.clientID);
+    if (mine === null) return;
+    if (meta) this.awareness.meta.set(this.doc.clientID, { ...meta, clock: meta.clock + 1 });
+    this.awareness.setLocalState(mine);
   }
 
   private received(frame: Uint8Array) {
@@ -227,14 +277,18 @@ export class LiveProvider {
     if (type === MSG_SYNC) return this.receivedSync(d);
     if (type === MSG_AWARENESS) return applyAwarenessUpdate(this.awareness, decoding.readVarUint8Array(d), this);
     if (type === MSG_QUERY_AWARENESS) return this.sendAwareness([...this.awareness.getStates().keys()]);
-    if (type === MSG_AUTH && decoding.readVarUint(d) === 0) this.set({ readOnly: true });
+    if (type === MSG_AUTH && decoding.readVarUint(d) === 0) this.serverSaysReadOnly();
   }
 
   private receivedSync(d: decoding.Decoder) {
+    const peek = decoding.clone(d);
+    const theirs = decoding.readVarUint(peek) === sync.messageYjsSyncStep1 ? Y.decodeStateVector(decoding.readVarUint8Array(peek)) : null;
+    if (theirs) (this.serverSV = theirs), (this.sentLog = []);
     const e = encoding.createEncoder();
     encoding.writeVarUint(e, MSG_SYNC);
     const kind = sync.readSyncMessage(d, e, this.doc, this);
     if (encoding.length(e) > 1) this.socket?.send(encoding.toUint8Array(e));
+    if (theirs && !this.state.readOnly) this.answered(theirs);
     // Live once both halves ran: we have the room's state, and it has ours (our reply to its step 1).
     if (kind === sync.messageYjsSyncStep1) this.handshake.answered = true;
     if (kind === sync.messageYjsSyncStep2) {
@@ -246,20 +300,62 @@ export class LiveProvider {
   }
 
   private closed(code: number, _reason: string) {
+    const opened = this.open;
     this.socket = null;
     this.open = false;
     this.forgetOthers();
-    if (TERMINAL.has(code)) {
-      this.set({ status: "gone", gone: code });
-      return;
-    }
+    if (TERMINAL.has(code)) return this.shut(code);
+    if (code === LEVEL_CHANGED) return this.levelChanged();
     this.set({ status: "offline", resyncing: false });
-    if (code === LEVEL_CHANGED) {
-      this.o.onLevelChanged?.();
-      if (!this.stopped) this.connect();
-      return;
-    }
-    if (!this.stopped) this.scheduleRetry();
+    if (this.stopped) return;
+    if (!opened && this.o.probe) return this.probe();
+    this.scheduleRetry();
+  }
+
+  private serverSaysReadOnly() {
+    this.serverRO = true;
+    this.lock();
+  }
+
+  /** Shut for good (or until a new sign-in): read-only at once, no more attempts; what was sent just before may
+   *  not have been taken. */
+  private shut(code: number, asked = false) {
+    this.cancelRetry();
+    this.settle(Date.now() - SETTLE_MS);
+    this.sentLog = [];
+    this.lock({ status: "gone", gone: code, goneAsked: asked });
+  }
+
+  /** 4409: read-only before anything else, then the level is re-read and the room rejoined at it. */
+  private levelChanged() {
+    this.hold = true;
+    this.serverRO = false;
+    this.lock({ status: "offline", resyncing: false });
+    const rejoin = () => !this.stopped && !this.socket && this.state.gone === null && this.connect();
+    void this.reread().then(rejoin);
+  }
+
+  /** The level, read again: the hold ends with an answer (no reader: with the rejoin); a failure keeps it. */
+  private reread(): Promise<void> {
+    return Promise.resolve(this.o.onLevelChanged?.()).then(
+      (ro) => {
+        this.hold = false;
+        this.setReadOnly(typeof ro === "boolean" ? ro : this.levelRO);
+      },
+      () => {},
+    );
+  }
+
+  /** A socket that never opened: refusal (REST says 401/403/404) shuts the room; anything else backs off. */
+  private probe() {
+    void this.o.probe!().then(
+      (code) => {
+        if (this.stopped || this.socket || this.state.gone !== null) return;
+        if (code !== null && TERMINAL.has(code)) return this.shut(code, true);
+        this.scheduleRetry();
+      },
+      () => !this.stopped && !this.socket && this.scheduleRetry(),
+    );
   }
 
   private scheduleRetry() {
@@ -299,15 +395,35 @@ export class LiveProvider {
   }
 
   private onDocUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === this) return;
+    if (origin === this) return this.serverSV && merge(this.serverSV, svOf(update));
     // A read-only room drops document updates: keep them local (they never leave this window).
     if (this.state.readOnly) return;
     const sent = this.send((e) => {
       encoding.writeVarUint(e, MSG_SYNC);
       sync.writeUpdate(e, update);
     });
+    if (sent && this.serverSV) {
+      const now = Date.now();
+      this.settle(now - SETTLE_MS);
+      this.sentLog.push({ at: now, sv: svOf(update) });
+    }
     if (!sent) this.set({ unsent: true });
   };
+
+  /** Our reply to the room's step 1 carried what it lacked. A room whose level for us dropped while we were away
+   * drops that without a word, so it counts as taken only once the level is read again and still allows writing. */
+  private answered(theirs: Map<number, number>) {
+    const mine = Y.decodeStateVector(Y.encodeStateVector(this.doc));
+    if (!ahead(mine, theirs)) return;
+    if (!this.o.onLevelChanged) return merge(this.serverSV!, mine);
+    void this.reread().then(() => !this.state.readOnly && this.serverSV && merge(this.serverSV, mine));
+  }
+
+  /** Sent updates older than `before` count as taken. */
+  private settle(before: number) {
+    if (!this.serverSV) return;
+    while (this.sentLog.length && this.sentLog[0].at <= before) merge(this.serverSV, this.sentLog.shift()!.sv);
+  }
 
   private onAwareness = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
     if (origin === this) return;
@@ -317,3 +433,12 @@ export class LiveProvider {
 
 /** Whether the page's fragment holds anything (a restored local copy, or a synced room). */
 export const hasContent = (doc: Y.Doc) => doc.getXmlFragment(FRAGMENT).length > 0;
+
+const svOf = (update: Uint8Array) => Y.decodeStateVector(Y.encodeStateVectorFromUpdate(update));
+
+function merge(into: Map<number, number>, sv: Map<number, number>) {
+  for (const [client, clock] of sv) if ((into.get(client) ?? 0) < clock) into.set(client, clock);
+}
+
+/** `a` holds something `b` lacks. */
+const ahead = (a: Map<number, number>, b: Map<number, number>) => [...a].some(([client, clock]) => (b.get(client) ?? 0) < clock);

@@ -3,7 +3,7 @@
 // a split view or a tab moving between panes reuse the same doc instead of resyncing.
 
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import { IndexeddbPersistence, clearDocument } from "y-indexeddb";
 import { hasContent, LiveProvider, type LiveState } from "./live";
 import type { SocketFactory } from "./transport";
 
@@ -34,8 +34,10 @@ const held = new Map<string, Held>();
 
 export interface AcquireOptions {
   connect: SocketFactory;
-  /** 4409 from the room: the viewer's level changed. */
-  onLevelChanged?(): void;
+  /** 4409 from the room: re-read the level; resolves to "read-only now". */
+  onLevelChanged?(): Promise<boolean | void> | void;
+  /** A socket that never opened: what REST says (4401/4403/4404, or null for the network). */
+  probe?(): Promise<number | null>;
   readOnly: boolean;
   /** Who is signed in: each person's disk copy is their own. */
   owner: string;
@@ -43,15 +45,39 @@ export interface AcquireOptions {
   noLocal?: boolean;
 }
 
+const localName = (owner: string, pageId: string) => `omega-docs:${owner}:${pageId}`;
+
+/** The disk copy goes once the page is read-only by level or shut (4403/4404): edits the room never took are
+ * never kept past this tab, and a later open at that level starts from the room's state. */
+const mustForget = (p: LiveProvider) => p.levelReadOnly || p.current.gone === 4403 || p.current.gone === 4404;
+
+function forgetLocal(h: Held, name: string) {
+  const local = h.local;
+  h.local = null;
+  if (local) void local.clearData().catch(() => {});
+  else if (typeof indexedDB !== "undefined") void clearDocument(name).catch(() => {});
+}
+
 function start(pageId: string, o: AcquireOptions): Held {
   const doc = new Y.Doc({ gc: true });
-  const provider = new LiveProvider(pageId, doc, { connect: o.connect, readOnly: o.readOnly, onLevelChanged: () => o.onLevelChanged?.() });
+  const provider = new LiveProvider(pageId, doc, { connect: o.connect, readOnly: o.readOnly, onLevelChanged: () => o.onLevelChanged?.(), probe: o.probe });
   const h: Held = { doc, provider, local: null, localLoaded: false, users: 0, timer: null, fns: new Set() };
-  const tell = () => [...h.fns].forEach((f) => f(provider.current));
+  const name = localName(o.owner, pageId);
+  let forgot = !!o.noLocal;
+  const forget = () => {
+    if (forgot) return;
+    forgot = true;
+    forgetLocal(h, name);
+  };
+  const tell = () => {
+    if (mustForget(provider)) forget();
+    [...h.fns].forEach((f) => f(provider.current));
+  };
   provider.onState(tell);
-  if (!o.noLocal && typeof indexedDB !== "undefined") {
+  if (o.readOnly) forget();
+  else if (!o.noLocal && typeof indexedDB !== "undefined") {
     try {
-      h.local = new IndexeddbPersistence(`omega-docs:${o.owner}:${pageId}`, doc);
+      h.local = new IndexeddbPersistence(name, doc);
       void h.local.whenSynced.then(() => ((h.localLoaded = true), tell()), () => {});
     } catch {
       h.local = null;
@@ -74,7 +100,7 @@ export function acquireLiveDoc(pageId: string, o: AcquireOptions): LiveDoc {
   if (h.timer) clearTimeout(h.timer);
   h.timer = null;
   h.users++;
-  h.provider.setReadOnly(o.readOnly);
+  if (h.provider.levelReadOnly !== o.readOnly) h.provider.setReadOnly(o.readOnly);
   const me = h;
   let released = false;
   return {

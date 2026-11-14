@@ -2,7 +2,8 @@
 // copy + room) taking over once the doc holds the page. Read-only below edit; presence comes from the room.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { docsTransport, cache } from "../../data/store";
+import { docsTransport, cache, docs } from "../../data/store";
+import { asConnectError } from "../../../omega/connect";
 import { acquireLiveDoc, nudgeLiveDocs, type LiveDoc } from "../../data/liveDoc";
 import { paths } from "../../data/client";
 import type { LiveState } from "../../data/live";
@@ -55,6 +56,27 @@ function useEditorModules(wantEditor: boolean, onFailed?: () => void): { editor:
   return { editor, still };
 }
 
+export const ANONYMOUS = "anonymous";
+
+/** 4409: the level is read again (the page refetches for everyone watching it); "read-only now"? */
+async function rereadLevel(pageId: string): Promise<boolean> {
+  const p = await docs().pageAs(pageId, "none");
+  cache.invalidate(paths.page(pageId));
+  return !atLeast(p.my_level, "edit");
+}
+
+const REFUSED: Record<number, number> = { 401: 4401, 403: 4403, 404: 4404 };
+
+/** A socket that never opened: the page's meta says whether that was a refusal (401/403/404) or the network. */
+async function refusalOf(pageId: string): Promise<number | null> {
+  try {
+    await docs().pageAs(pageId, "none");
+    return null;
+  } catch (e) {
+    return REFUSED[asConnectError(e).status] ?? null;
+  }
+}
+
 let online = false;
 function listenOnline() {
   if (online || typeof window === "undefined") return;
@@ -73,7 +95,9 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
       connect: docsTransport().socket,
       readOnly,
       owner: user.id,
-      onLevelChanged: () => cache.invalidate(paths.page(page.id)),
+      onLevelChanged: () => rereadLevel(page.id),
+      probe: () => refusalOf(page.id),
+      noLocal: user.id === ANONYMOUS,
     });
     setLive(l);
     setState(l.provider.current);
@@ -86,8 +110,9 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
   }, [page.id, user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => live?.provider.setReadOnly(readOnly), [live, readOnly]);
   useEffect(() => live?.provider.setVisible(visible), [live, visible]);
+  // The room keeps only presence whose id is the socket's own person (GET /docs/me): none until it is known.
   useEffect(() => {
-    if (!live) return;
+    if (!live || !user.id || user.id === ANONYMOUS) return;
     live.provider.awareness.setLocalStateField("user", { id: user.id, name: user.name, email: user.email, color: user.color, ...(user.avatar ? { avatar: user.avatar } : {}) });
   }, [live, user]);
   return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };

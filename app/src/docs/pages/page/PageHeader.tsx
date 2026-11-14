@@ -1,7 +1,7 @@
 // The top of a page: its icon (picked from a small emoji grid with edit access) and title (edited in place), then
 // one quiet meta line: owner, last update, verified, who else is here, and the room's state when it isn't live.
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { BadgeCheck, CloudOff, Info, Lock, SmilePlus } from "lucide-react";
 import { renamePage, updatePage } from "../../data/actions";
 import type { LiveDoc } from "../../data/liveDoc";
@@ -24,17 +24,21 @@ export interface PageHeaderProps {
   toolbarSlotRef?(el: HTMLDivElement | null): void;
   /** The editor's code failed to load: the room says so instead of holding an empty band. */
   editorFailed?: boolean;
+  /** Under the meta: why the room went read-only, and edits it never took (RoomLine). */
+  roomLine?: ReactNode;
+  /** The editor locked itself (content it cannot show): no toolbar is coming. */
+  locked?: boolean;
 }
 
-export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, editorFailed = false }: PageHeaderProps) {
+export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, editorFailed = false, roomLine, locked = false }: PageHeaderProps) {
   const slot = useToolbarSlot(toolbarSlotRef);
   // An editable editor always draws its toolbar here, so the room is held from the first paint and given back only
   // on a definite signal: read-only (Docs updating, the server's word) or the editor's code failing to load.
   const canEdit = atLeast(page.my_level, "edit");
-  const reserve = canEdit && !notice && !state?.readOnly;
+  const reserve = canEdit && !notice && !locked && !state?.readOnly;
   return (
     <>
-      <Head page={page} live={live} state={state} me={me} notice={notice} />
+      <Head page={page} live={live} state={state} me={me} notice={notice} roomLine={roomLine} />
       {toolbarSlotRef && canEdit && !editorFailed && <div className={`dx-toolbar-slot${reserve ? " is-edit" : ""}`} ref={slot.ref} />}
       {canEdit && editorFailed && reserve && <EditorFailed />}
     </>
@@ -73,7 +77,7 @@ function useToolbarSlot(onSlot: PageHeaderProps["toolbarSlotRef"]) {
   return { ref, filled };
 }
 
-function Head({ page, live, state, me, notice }: Omit<PageHeaderProps, "toolbarSlotRef" | "editorReady">) {
+function Head({ page, live, state, me, notice, roomLine }: Omit<PageHeaderProps, "toolbarSlotRef" | "editorFailed" | "locked">) {
   const others = usePresence(live?.provider.awareness ?? null, me.id);
   return (
     <header className="dx-head">
@@ -118,6 +122,7 @@ function Head({ page, live, state, me, notice }: Omit<PageHeaderProps, "toolbarS
           <Info size={14} aria-hidden /> {notice}
         </p>
       )}
+      {roomLine}
     </header>
   );
 }

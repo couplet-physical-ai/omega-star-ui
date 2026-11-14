@@ -17,6 +17,8 @@ import { DocsProblem, Skeleton, problemKind } from "../../shell/ui";
 import type { CommentSelection, DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
 import { DocBody } from "./DocBody";
 import { PageHeader } from "./PageHeader";
+import { RoomLine } from "./RoomLine";
+import { ContentLine, mismatchOf, type Mismatch } from "./ContentLine";
 import { linkOpener, makeServices } from "./services";
 import { userColor } from "./presence";
 import { SCHEMA_VERSION } from "../../schema/spec";
@@ -93,9 +95,9 @@ function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "
 
 function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: string; email: string; avatar_url?: string | null } | null; outdated: boolean }) {
   const { page, me, visible, open, tab } = props;
-  const [mismatch, setMismatch] = useState(false);
+  const [mismatch, setMismatch] = useState<Mismatch | null>(null);
   const [editorFailed, setEditorFailed] = useState(false);
-  const notice = props.outdated || mismatch ? UPDATING : null;
+  const notice = props.outdated ? UPDATING : null;
   const api = useRef<DocEditorApi | null>(null);
   const [outline, setOutline] = useState<OutlineItem[]>(() => page.outline.map((h) => ({ id: h.block_id, level: h.level, text: h.text })));
   const [selection, setSelection] = useState<SelectionInfo | null>(null);
@@ -163,7 +165,13 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     <div className={`page dx-view dx-page w-${page.width}`}>
       <div className="dx-page-main">
         <PageActions page={page} me={me} rail={chrome.rail} setRail={chrome.setRail} onShare={chrome.share} open={open} commentCount={chrome.count} onMoveCopy={chrome.setMoveCopy} />
-        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} editorFailed={editorFailed} />
+        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} editorFailed={editorFailed} locked={!!mismatch} roomLine={
+            <>
+              {mismatch && <ContentLine mismatch={mismatch} page={page} />}
+              <RoomLine live={live.doc} state={live.state} level={page.my_level} />
+            </>
+          }
+        />
         <DocBody
           page={page}
           user={user}
@@ -179,7 +187,7 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
           onCommentSelection={onCommentSelection}
           onLive={(doc, state) => setLive({ doc, state })}
           readOnlyNotice={notice}
-          onSchemaMismatch={() => setMismatch(true)}
+          onSchemaMismatch={(e: unknown) => setMismatch(mismatchOf(e, page))}
           onEditorFailed={() => setEditorFailed(true)}
         />
       </div>

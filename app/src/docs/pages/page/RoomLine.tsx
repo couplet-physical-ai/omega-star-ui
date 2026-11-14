@@ -1,0 +1,78 @@
+// Why the page went read-only when the room said so (CONTRACT §6 close codes), and the edits it never took: a
+// status line with a glyph (no tinted box). Unsaved edits live for this tab only; Copy keeps their text.
+
+import { useEffect, useMemo, useState } from "react";
+import { CloudOff, Lock } from "lucide-react";
+import { isDesktop } from "../../../omega";
+import { writeClipboard } from "../../../shell/share/copy";
+import type { LiveDoc } from "../../data/liveDoc";
+import { GONE_ASKED_404, TERMINAL, type LiveState } from "../../data/live";
+import { unsentChanges, type Unsent } from "../../data/unsent";
+import type { Level } from "../../data/types";
+
+/** The edits the room is known not to hold, once the page is read-only (null when there are none). */
+export function useUnsaved(live: LiveDoc | null, state: LiveState | null): Unsent | null {
+  return useMemo(() => {
+    const sv = state?.readOnly ? live?.provider.serverStateVector() : null;
+    if (!live || !sv) return null;
+    const u = unsentChanges(live.doc, sv);
+    return u.count ? u : null;
+  }, [live, state]);
+}
+
+const LEVEL_WORD: Partial<Record<Level, string>> = { view: "view", comment: "comment" };
+
+function why(gone: number | null, level: Level, asked = false): string | null {
+  if (gone === 4404 && asked) return GONE_ASKED_404;
+  if (gone !== null) return TERMINAL.get(gone) ?? null;
+  const word = LEVEL_WORD[level];
+  return word ? `Your access is now ${word}.` : null;
+}
+
+/** "3 changes not saved, your access is now view." / "1 change not saved: you no longer have access to this page." */
+export function unsavedLine(n: number, gone: number | null, reason: string | null): string {
+  const head = `${n} ${n === 1 ? "change" : "changes"} not saved`;
+  if (!reason) return `${head}.`;
+  return `${head}${gone === null ? "," : ":"} ${reason[0].toLowerCase()}${reason.slice(1)}`;
+}
+
+function signIn() {
+  if (isDesktop) return void dispatchEvent(new CustomEvent("omega:open-settings", { detail: { section: "account" }, cancelable: true }));
+  location.assign(`/auth/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`);
+}
+
+export function RoomLine({ live, state, level }: { live: LiveDoc | null; state: LiveState | null; level: Level }) {
+  const unsaved = useUnsaved(live, state);
+  const gone = state?.gone ?? null;
+  // Signed in again elsewhere (settings, another tab): coming back to this window tries the room once.
+  useEffect(() => {
+    if (gone !== 4401 || !live) return;
+    const again = () => live.provider.retry();
+    addEventListener("focus", again);
+    return () => removeEventListener("focus", again);
+  }, [gone, live]);
+  const reason = why(gone, level, state?.goneAsked);
+  if (!unsaved && gone === null) return null;
+  return (
+    <p className="dx-notice dx-room-line" role="status">
+      {gone !== null ? <Lock size={14} aria-hidden /> : <CloudOff size={14} aria-hidden />}
+      <span>{unsaved ? unsavedLine(unsaved.count, gone, reason) : reason}</span>
+      {unsaved?.text && <CopyUnsaved text={unsaved.text} />}
+      {gone === 4401 && (
+        <button type="button" className="btn ghost" onClick={signIn}>
+          Sign in
+        </button>
+      )}
+    </p>
+  );
+}
+
+function CopyUnsaved({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  const copy = () => void writeClipboard(text).then((ok) => setDone(!!ok));
+  return (
+    <button type="button" className="btn ghost" onClick={copy}>
+      {done ? "Copied" : "Copy"}
+    </button>
+  );
+}

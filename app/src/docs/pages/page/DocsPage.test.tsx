@@ -4,15 +4,21 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { unsavedLine } from "./RoomLine";
+import * as Y from "yjs";
+import { LiveProvider } from "../../data/live";
+import { setAppearance } from "../../../shell/appearance";
+import { SCHEMA_VERSION } from "../../schema/spec";
 import type { DocEditorApi, DocEditorProps } from "../../shell/editorApi";
 import type { Level } from "../../data/types";
 
 // The editor as the page sees it: a stand-in honouring docs-editor's contract (Comment in its selection menu and
 // ⌥⌘M call onCommentSelection, only when the prop is passed). The real editor is exercised in the Copper pass.
 const ANCHOR = { start: { item: { client: 1, clock: 2 } }, end: { item: { client: 1, clock: 9 } }, quote: "boiler valve" };
-const seen: { props: DocEditorProps | null; toolbar: boolean } = { props: null, toolbar: false };
+const seen: { props: DocEditorProps | null; toolbar: boolean; renders: boolean[] } = { props: null, toolbar: false, renders: [] };
 function FakeEditor(p: DocEditorProps) {
   seen.props = p;
+  seen.renders.push(!!p.readOnly);
   const pick = p.onCommentSelection;
   useEffect(() => {
     if (!pick) return;
@@ -59,6 +65,7 @@ beforeEach(() => {
   installShareRoutes(s);
   seen.props = null;
   seen.toolbar = false;
+  seen.renders = [];
   warm.preload.mockClear();
   warm.loadEditor.mockClear();
   warm.saveData = false;
@@ -201,5 +208,68 @@ describe("docs.page", () => {
     expect(onShare).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ pg: pageId }) }));
+  });
+
+  it("the room says no (4403): read-only at once and the reason in words; a level drop counts edits it never took", async () => {
+    await atLevel("edit");
+    await waitFor(() => expect(seen.props!.synced).toBe(true));
+    act(() => s.kick(pageId, 4403));
+    expect(await screen.findByText("You no longer have access to this page.")).toBeTruthy();
+    expect(seen.props!.readOnly).toBe(true);
+    expect(unsavedLine(3, null, "Your access is now view.")).toBe("3 changes not saved, your access is now view.");
+    expect(unsavedLine(1, 4403, "You no longer have access to this page.")).toBe("1 change not saved: you no longer have access to this page.");
+  });
+
+  it("content the editor cannot show: a newer schema asks to reload; otherwise it says so and locks the toolbar's room", async () => {
+    await atLevel("edit");
+    await waitFor(() => expect(seen.props!.onSchemaMismatch).toBeTruthy());
+    act(() => seen.props!.onSchemaMismatch!(Object.assign(new Error("unknown node"), { count: 2 })));
+    expect(await screen.findByText("This page holds 2 parts that cannot be shown. It is read-only until it is repaired.")).toBeTruthy();
+    expect(document.querySelector(".dx-toolbar-slot.is-edit")).toBeNull();
+    cleanup();
+    s.pages.get(pageId)!.meta.schema_version = SCHEMA_VERSION + 1;
+    await atLevel("edit");
+    await waitFor(() => expect(seen.props!.onSchemaMismatch).toBeTruthy());
+    act(() => seen.props!.onSchemaMismatch!(new Error("unknown node")));
+    expect(await screen.findByText(/A newer version of Omega Star wrote this page/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+  });
+
+  it("after the room says no (4403) the editor stays read-only through theme, rail, presence and page re-renders, the reason in view", async () => {
+    await atLevel("edit");
+    await waitFor(() => expect(seen.props!.readOnly).toBe(false));
+    act(() => s.kick(pageId, 4403));
+    expect(seen.props!.readOnly).toBe(true);
+    const from = seen.renders.length;
+    const reason = "You no longer have access to this page.";
+    act(() => setAppearance({ theme: "dark" }));
+    act(() => void dispatchEvent(new Event("omega:theme")));
+    const railOpen = () => !!screen.queryByRole("complementary");
+    const was = railOpen();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Comments/ })[0]);
+    await waitFor(() => expect(railOpen()).toBe(!was));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Comments/ })[0]);
+    await waitFor(() => expect(railOpen()).toBe(was));
+    const peer = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
+    peer.awareness.setLocalStateField("user", { id: s.me.id, name: "Ada (laptop)", email: s.me.email, color: "#888" });
+    peer.connect();
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    act(() => setAppearance({ theme: "light" }));
+    expect(seen.renders.length).toBeGreaterThan(from);
+    expect(seen.renders.slice(from).every(Boolean)).toBe(true);
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(document.querySelector(".dx-toolbar-slot.is-edit")).toBeNull();
+    peer.destroy();
+  });
+
+  it("4409 edit → comment: read-only in the same tick as the close, before the level is read again; then the meta says why", async () => {
+    await atLevel("edit");
+    await waitFor(() => expect(seen.props!.readOnly).toBe(false));
+    s.pages.get(pageId)!.meta.my_level = "comment";
+    act(() => s.kick(pageId, 4409));
+    expect(seen.props!.readOnly).toBe(true);
+    expect(await screen.findByText("You can comment")).toBeTruthy();
+    expect(seen.renders.slice(seen.renders.lastIndexOf(false) + 1).every(Boolean)).toBe(true);
+    expect(seen.props!.readOnly).toBe(true);
   });
 });

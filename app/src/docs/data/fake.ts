@@ -2,7 +2,7 @@
 // access levels, the event stream, and page rooms that speak the y-websocket protocol like the real one.
 
 import * as Y from "yjs";
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 import * as sync from "y-protocols/sync";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
@@ -29,6 +29,8 @@ export interface FakeMeta {
   width: T.Width;
   restricted: boolean;
   my_level: T.Level;
+  /** The schema the page was written with (default 1). */
+  schema_version?: number;
   deleted_at: string | null;
   edited_at: string;
   created_at: string;
@@ -58,6 +60,29 @@ export function fakeSig(url: string): string {
   let h = 2166136261;
   for (let i = 0; i < url.length; i++) h = Math.imul(h ^ url.charCodeAt(i), 16777619);
   return (h >>> 0).toString(16);
+}
+
+/** Like the server: a closed socket's presence goes under clock + 1, so its owner must come back above that. */
+function dropPresence(awareness: Awareness, clients: number[], origin: unknown) {
+  for (const c of clients) {
+    const m = awareness.meta.get(c);
+    if (m) awareness.meta.set(c, { ...m, clock: m.clock + 1 });
+  }
+  removeAwarenessStates(awareness, clients, origin);
+}
+
+/** The [client, clock] pairs an awareness update speaks for, or null when one claims someone other than `person`. */
+function awarenessOwners(update: Uint8Array, person: string): [number, number][] | null {
+  const d = decoding.createDecoder(update);
+  const ids: [number, number][] = [];
+  for (let n = decoding.readVarUint(d); n > 0; n--) {
+    const client = decoding.readVarUint(d);
+    const clock = decoding.readVarUint(d);
+    const state = JSON.parse(decoding.readVarString(d)) as { user?: { id?: string } } | null;
+    if (state && state.user?.id !== person) return null;
+    ids.push([client, clock]);
+  }
+  return ids;
 }
 
 const notFound = () => new ConnectError({ status: 404, code: "not_found", message: "Not found", hint: "" });
@@ -188,6 +213,8 @@ export class FakeDocsServer implements DocsTransport {
     }
     const room = this.room(pageId, page.doc);
     const readOnly = page.meta.my_level === "view" || page.meta.my_level === "comment";
+    // Like the server (CONTRACT §6): presence only under the socket's own person id; it goes when the socket does.
+    const announced = new Set<number>();
     room.sockets.add(h);
     const out = (build: (e: encoding.Encoder) => void) => {
       const e = encoding.createEncoder();
@@ -215,6 +242,11 @@ export class FakeDocsServer implements DocsTransport {
           if (kind !== sync.messageYjsSyncStep1 && !readOnly) this.broadcast(room, h, page.doc, before);
         } else if (type === 1) {
           const u = decoding.readVarUint8Array(d);
+          const ids = awarenessOwners(u, this.me.id);
+          if (!ids) return;
+          ids.forEach(([c]) => announced.add(c));
+          // A clock the room already has (or passed) is ignored, and not passed on.
+          if (!ids.some(([c, clock]) => (room.awareness.meta.get(c)?.clock ?? -1) < clock)) return;
           applyAwarenessUpdate(room.awareness, u, h);
           for (const o of room.sockets) if (o !== h) o.message(out((e) => (encoding.writeVarUint(e, 1), encoding.writeVarUint8Array(e, u))));
         }
@@ -222,6 +254,7 @@ export class FakeDocsServer implements DocsTransport {
       close: () => {
         open = false;
         room.sockets.delete(h);
+        dropPresence(room.awareness, [...announced], h);
       },
     };
   };
@@ -242,12 +275,15 @@ export class FakeDocsServer implements DocsTransport {
     for (const o of room.sockets) if (o !== from) o.message(frame);
   }
 
-  /** Close a page's sockets with `code` (4403: access removed, 1006: a drop). */
+  /** Close a page's sockets with `code` (4403: access removed, 1006: a drop); their presence goes with them. */
   kick(pageId: string, code: number) {
-    for (const h of [...(this.rooms.get(pageId)?.sockets ?? [])]) {
-      this.rooms.get(pageId)!.sockets.delete(h);
+    const room = this.rooms.get(pageId);
+    for (const h of [...(room?.sockets ?? [])]) {
+      room!.sockets.delete(h);
       h.closed(code, "kicked");
     }
+    const others = [...(room?.awareness.getStates().keys() ?? [])].filter((c) => c !== room!.awareness.clientID);
+    if (room && others.length) dropPresence(room.awareness, others, "kick");
   }
 
   docOf(pageId: string): Y.Doc | undefined {
@@ -296,7 +332,7 @@ export class FakeDocsServer implements DocsTransport {
       ...this.summary(m), space: this.spaceRef(m.space_key), ancestors, cover: null, width: m.width, verified: m.verified, owner: this.me, created_by: this.me,
       created_at: m.created_at, updated_at: m.edited_at, content_rev: 1, version: 0, labels: m.labels, reactions: [], outline: [], inherited_restriction: null,
       deleted_at: m.deleted_at, imported_from: null, my_level: m.my_level, starred: this.stars.has(id), watching: m.watching, view_count: 0, viewer_count: 0,
-      format: "json", content: p.content, schema_version: 1,
+      format: "json", content: p.content, schema_version: p.meta.schema_version ?? 1,
     };
   }
 
