@@ -2,7 +2,9 @@
 // people search, page links, file addresses. Everything goes through Docs' data layer; nothing here is editor code.
 
 import { attachmentUrl, pageFileUrl } from "../../data/client";
-import { docs } from "../../data/store";
+import { docs, events } from "../../data/store";
+import { asConnectError } from "../../../omega/connect";
+import type { DocsEvent } from "../../data/types";
 import { imageSrc, seedSigned, subscribeSigned } from "../../data/images";
 import { docsWebLink } from "../../shell/links";
 import type { DocServices, FileRef } from "../../shell/editorApi";
@@ -31,6 +33,61 @@ function previewable(url: string): string | null {
   const r = routeHref(url, server);
   if (r.kind === "app") return url.startsWith("/") ? webLink(r.link, server) : url;
   return r.kind === "outside" && !r.own && /^https?:/i.test(r.url) ? r.url : null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Pages this window heard trashed or deleted (and not restored since): a 404 for them is "not found". */
+const gone = new Set<string>();
+let watchingGone = false;
+function watchGone() {
+  if (watchingGone) return;
+  watchingGone = true;
+  events.on((e) => {
+    if (!e.page_id || (e.type !== "page" && e.type !== "tree")) return;
+    if (e.op === "trashed" || e.op === "deleted") gone.add(e.page_id);
+    if (e.op === "restored") gone.delete(e.page_id);
+  });
+}
+
+/** How a page read failed, as the editor's views say it: null = gone (we saw it go, or the link is no page id),
+ *  noAccess = 404/403 (the server's word for "not viewable"; anyone may still ask, API.md §5), else a load failure. */
+function readFailed(id: string, e: unknown): null | { noAccess: true } {
+  const status = asConnectError(e).status;
+  if (status === 404 && (gone.has(id) || !UUID.test(id))) return null;
+  if (status === 404 || status === 403) return { noAccess: true };
+  if (status === 400 && !UUID.test(id)) return null;
+  throw e;
+}
+
+/** Whether an event changes what a link, include or child list shows of `id` (title, content, access, place). */
+function touches(e: DocsEvent, id: string): boolean {
+  if (e.type === "resync") return true;
+  if (e.page_id !== id) return false;
+  if (e.type === "page") return e.op !== "version";
+  return e.type === "tree" || e.type === "access";
+}
+
+/** Content events come with every store of a busy page: each subscriber refetches at most once per THROTTLE_MS. */
+export const THROTTLE_MS = 2_000;
+
+/** `subscribePage`: the event stream stays open while a view listens. */
+export function subscribePage(id: string, fn: () => void): () => void {
+  watchGone();
+  const release = events.use();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let last = 0;
+  const fire = () => ((timer = null), (last = Date.now()), fn());
+  const off = events.on((e) => {
+    if (!touches(e, id) || timer) return;
+    const wait = THROTTLE_MS - (Date.now() - last);
+    if (wait <= 0) fire();
+    else timer = setTimeout(fire, wait);
+  });
+  return () => {
+    off();
+    release();
+    if (timer) clearTimeout(timer);
+  };
 }
 
 /** `subscribeFiles`: the editor re-reads fileUrl when new signatures land (optional until its build has it). */
@@ -68,11 +125,12 @@ export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, i
       return r.items.filter((p) => p.kind === "person" && p.value).map((p) => ({ id: p.principal, email: p.value!, name: p.label, avatar: p.avatar_url ?? undefined }));
     },
     async resolvePage(id) {
+      watchGone();
       try {
         const p = await api().pageAs(id, "none");
         return { title: p.title || "Untitled", space: p.space.name, icon: p.icon };
-      } catch {
-        return { noAccess: true as const };
+      } catch (e) {
+        return readFailed(id, e);
       }
     },
     openPage: o.openPage,
@@ -87,13 +145,15 @@ export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, i
     subscribeFiles: subscribeSigned,
     requestAccess: o.requestAccess,
     async getPage(id: string, blockId?: string) {
+      watchGone();
       try {
         const p = await api().pageAs(id, "json", blockId);
         return { title: p.title, doc: p.content };
-      } catch {
-        return { noAccess: true as const };
+      } catch (e) {
+        return readFailed(id, e);
       }
     },
+    subscribePage,
     async childPages(id, depth) {
       const r = await api().descendants(id, depth);
       return r.items;

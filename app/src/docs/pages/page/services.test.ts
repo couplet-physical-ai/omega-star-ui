@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError } from "../../../omega/connect";
 import { FakeDocsServer } from "../../data/fake";
-import { setDocsTransport } from "../../data/store";
+import { events, setDocsTransport } from "../../data/store";
 import { resetSigned } from "../../data/images";
-import { makeServices } from "./services";
+import { makeServices, THROTTLE_MS } from "./services";
 
 let s: FakeDocsServer;
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -72,5 +72,70 @@ describe("page services: files and images", () => {
     expect(sameOrigin(card?.image)).toBe(true);
     expect(sameOrigin(card?.favicon)).toBe(true);
     expect(card?.image).toMatch(/^\/api\/v1\/docs\/unfurl\/image\?u=/);
+  });
+});
+
+describe("page services: what links and includes say of a page, and when they look again", () => {
+  const sv = () => makeServices("0190a000-0000-7000-8000-0000000000aa", "ENG", openers);
+  const deny = (status: number) => {
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
+      if (m === "GET" && path.startsWith("/pages/")) throw new ConnectError({ status, code: status === 404 ? "not_found" : "error", message: "no" });
+      return send(m, path, body);
+    }) as typeof s.request;
+  };
+
+  it("a page you can read: its title; 404/403: no access (anyone may ask); a page this window saw go: not found; a failure rejects", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    expect(await sv().resolvePage(p.id)).toEqual({ title: "Runbook", space: "Engineering", icon: null });
+    deny(404);
+    expect(await sv().resolvePage(p.id)).toEqual({ noAccess: true });
+    expect(await sv().getPage!(p.id)).toEqual({ noAccess: true });
+    expect(await sv().resolvePage("not-a-page-id")).toBeNull();
+    const stop = sv().subscribePage!(p.id, () => {});
+    events.emit({ type: "page", op: "trashed", page_id: p.id });
+    expect(await sv().resolvePage(p.id)).toBeNull();
+    expect(await sv().getPage!(p.id)).toBeNull();
+    events.emit({ type: "tree", op: "restored", page_id: p.id });
+    expect(await sv().resolvePage(p.id)).toEqual({ noAccess: true });
+    stop();
+    deny(503);
+    await expect(sv().resolvePage(p.id)).rejects.toMatchObject({ status: 503 });
+    deny(0);
+    await expect(sv().getPage!(p.id)).rejects.toMatchObject({ status: 0 });
+  });
+
+  it("subscribePage: content, title, access and place changes of that page (and a resync), at most once per 2 s; never others'", async () => {
+    vi.useFakeTimers();
+    try {
+      const fn = vi.fn();
+      const id = "0190a000-0000-7000-8000-0000000000bb";
+      const stop = sv().subscribePage!(id, fn);
+      events.emit({ type: "page", op: "content", page_id: "0190a000-0000-7000-8000-0000000000cc" });
+      events.emit({ type: "page", op: "version", page_id: id });
+      events.emit({ type: "comment", op: "created", page_id: id });
+      expect(fn).not.toHaveBeenCalled();
+      events.emit({ type: "page", op: "content", page_id: id });
+      expect(fn).toHaveBeenCalledTimes(1);
+      events.emit({ type: "page", op: "content", page_id: id });
+      events.emit({ type: "tree", op: "renamed", page_id: id });
+      expect(fn).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(THROTTLE_MS);
+      expect(fn).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(THROTTLE_MS);
+      events.emit({ type: "access", page_id: id });
+      expect(fn).toHaveBeenCalledTimes(3);
+      vi.advanceTimersByTime(THROTTLE_MS);
+      events.emit({ type: "resync" });
+      expect(fn).toHaveBeenCalledTimes(4);
+      stop();
+      vi.advanceTimersByTime(THROTTLE_MS);
+      events.emit({ type: "page", op: "content", page_id: id });
+      vi.advanceTimersByTime(THROTTLE_MS);
+      expect(fn).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

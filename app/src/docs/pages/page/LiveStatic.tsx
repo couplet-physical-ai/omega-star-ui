@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentTy
 import * as Y from "yjs";
 import { yElementToJSON } from "../../schema/yjson";
 import type { RefObject } from "react";
-import type { DocEditorApi, DocStaticProps, InlineThread, OutlineItem } from "../../shell/editorApi";
+import type { AnchorsResolved, DocEditorApi, DocStaticProps, InlineThread, OutlineItem } from "../../shell/editorApi";
 // Straight from the editor's Yjs-only mapper, never its index: viewers must not load the editor entry.
 import { inlineHighlights } from "../../editor/highlights";
 import type { DocHighlight } from "../../editor/types";
@@ -23,21 +23,25 @@ interface Props {
   onOutline?(items: OutlineItem[]): void;
   /** A highlighted inline comment was clicked: open its thread. */
   onHighlightClick?(threadId: string): void;
+  /** Which of `comments` the renderer found in the text (DocStatic's report, as the editor's). */
+  onAnchorsResolved?(r: AnchorsResolved): void;
 }
 
 type Json = { type?: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string };
 
-export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comments, activeThread, onReady, onOutline, onHighlightClick }: Props) {
+export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comments, activeThread, onReady, onOutline, onHighlightClick, onAnchorsResolved }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const doc = useLiveJson(ydoc, synced, visible, initial, root);
   const current = useRef(doc);
   current.current = doc;
   const api = useMemo(() => staticApi(() => current.current as Json, () => root.current), []);
   const outline = useMemo(() => outlineOf(doc as Json), [doc]);
-  const said = useRef({ onReady, onOutline, onHighlightClick });
-  said.current = { onReady, onOutline, onHighlightClick };
+  const said = useRef({ onReady, onOutline, onHighlightClick, onAnchorsResolved });
+  said.current = { onReady, onOutline, onHighlightClick, onAnchorsResolved };
   const highlights = useHighlights(ydoc, doc, comments);
   const clickHl = useMemo(() => (id: string) => said.current.onHighlightClick?.(id), []);
+  const resolved = useMemo(() => (r: AnchorsResolved) => said.current.onAnchorsResolved?.(r), []);
+  const threads = useThreadIds(comments);
   useEffect(() => void said.current.onReady?.(api), [api]);
   useEffect(() => void said.current.onOutline?.(outline), [outline]);
   // A thread made active (a click in the rail, a `?t=` link) scrolls into view once, when its text is there.
@@ -52,7 +56,7 @@ export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comme
   }, [activeThread, comments, highlights, ydoc, api]);
   return (
     <div ref={root} style={{ display: "contents" }}>
-      <Static {...base} doc={doc} highlights={highlights} activeThread={activeThread ?? null} onHighlightClick={clickHl} />
+      <Static {...base} doc={doc} highlights={highlights} activeThread={activeThread ?? null} onHighlightClick={clickHl} threads={threads} onAnchorsResolved={resolved} />
     </div>
   );
 }
@@ -94,6 +98,16 @@ function useLiveJson(ydoc: Y.Doc, synced: boolean, visible: boolean, initial: un
     };
   }, [ydoc, synced, visible]); // eslint-disable-line react-hooks/exhaustive-deps
   return doc;
+}
+
+/** The ids handed to inlineHighlights, as DocStatic's `threads` (the same list keeps its identity). */
+function useThreadIds(comments: InlineThread[] | undefined): readonly string[] {
+  const prev = useRef<readonly string[]>([]);
+  return useMemo(() => {
+    const next = (comments ?? []).map((c) => c.id);
+    const same = next.length === prev.current.length && next.every((id, i) => id === prev.current[i]);
+    return same ? prev.current : (prev.current = next);
+  }, [comments]);
 }
 
 /** Comment highlights for the live doc: an equal list keeps its identity (zero renders), equal entries theirs. */
@@ -217,6 +231,7 @@ function staticApi(doc: () => Json, root: () => HTMLElement | null): DocEditorAp
     },
     addInlineCommentAnchor: () => null,
     insertContent: () => false,
+    pendingUploads: () => 0,
     getSelection: () => null,
     focus: () => {},
     blockIdAt: () => null,

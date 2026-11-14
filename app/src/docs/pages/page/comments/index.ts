@@ -3,5 +3,5 @@
 
 export { CommentsPanel, type CommentsPanelProps } from "./CommentsPanel";
 export { useInlineThreads, useCommentCount, useComments, commentsKey } from "./model";
-export { startInlineComment, startInlineDraft, cancelInlineDraft } from "./store";
+export { startInlineComment, startInlineDraft, cancelInlineDraft, setOrphans } from "./store";
 export { textToBody, type MentionPick } from "./body";

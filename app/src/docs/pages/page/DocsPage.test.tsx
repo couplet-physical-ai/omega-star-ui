@@ -12,13 +12,13 @@ import { wouldWarn } from "../../data/leave";
 import { otherPopoverOpen } from "../../editor/impl/features/format/bubble/rules";
 import { docsHref, docsRef } from "../../shell/nav";
 import { SCHEMA_VERSION } from "../../schema/spec";
-import type { DocEditorApi, DocEditorProps } from "../../shell/editorApi";
+import type { DocEditorApi, DocEditorProps, DocStaticProps } from "../../shell/editorApi";
 import type { Level } from "../../data/types";
 
 // The editor as the page sees it: a stand-in honouring docs-editor's contract (Comment in its selection menu and
 // ⌥⌘M call onCommentSelection, only when the prop is passed). The real editor is exercised in the Copper pass.
 const ANCHOR = { start: { item: { client: 1, clock: 2 } }, end: { item: { client: 1, clock: 9 } }, quote: "boiler valve" };
-const seen: { props: DocEditorProps | null; toolbar: boolean; renders: boolean[] } = { props: null, toolbar: false, renders: [] };
+const seen: { props: DocEditorProps | null; toolbar: boolean; renders: boolean[]; still: DocStaticProps | null } = { props: null, toolbar: false, renders: [], still: null };
 function FakeEditor(p: DocEditorProps) {
   seen.props = p;
   seen.renders.push(!!p.readOnly);
@@ -42,7 +42,7 @@ const warm = vi.hoisted(() => ({ preload: vi.fn(), saveData: false, loadEditor: 
 const editorModule = () => warm.mod;
 vi.mock("../../shell/editorApi", async (orig) => {
   const real = await orig<typeof import("../../shell/editorApi")>();
-  const mod = { DocEditor: FakeEditor, DocStatic: () => <div className="os-doc-body" data-static="true" /> };
+  const mod = { DocEditor: FakeEditor, DocStatic: (p: DocStaticProps) => ((seen.still = p), <div className="os-doc-body" data-static="true" />) };
   warm.mod = mod;
   warm.loadEditor.mockImplementation(() => Promise.resolve(mod));
   return { ...real, loadEditor: warm.loadEditor, loadStatic: () => Promise.resolve(mod), preloadEditor: warm.preload, saveData: () => warm.saveData };
@@ -69,6 +69,7 @@ beforeEach(() => {
   seen.props = null;
   seen.toolbar = false;
   seen.renders = [];
+  seen.still = null;
   warm.preload.mockClear();
   warm.loadEditor.mockClear();
   warm.saveData = false;
@@ -153,6 +154,54 @@ describe("docs.page", () => {
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(s.comments).toHaveLength(1));
     expect(s.comments[0]).toMatchObject({ kind: "inline", anchor: { quote: "boiler valve" } });
+  });
+
+  it("the editor's anchor report marks threads whose text was removed; the next open of the page starts clean", async () => {
+    const c = seedComment(s, pageId, { text: "Which valve?", kind: "inline", anchor: { ...ANCHOR, blockId: "b1", offset: 4 } });
+    s.pages.get(pageId)!.meta.my_level = "edit";
+    show({ t: c.thread_id });
+    await waitFor(() => expect(seen.props?.comments?.map((t) => t.id)).toEqual([c.thread_id]));
+    expect(seen.props!.comments![0].anchor).toMatchObject({ blockId: "b1", offset: 4 });
+    expect(await screen.findByText("Which valve?")).toBeTruthy();
+    expect(screen.queryByText("The text this was about was removed")).toBeNull();
+    act(() => seen.props!.onAnchorsResolved!({ placed: [], orphaned: [c.thread_id] }));
+    expect(await screen.findByText("The text this was about was removed")).toBeTruthy();
+    act(() => seen.props!.onAnchorsResolved!({ placed: [c.thread_id], orphaned: [] }));
+    await waitFor(() => expect(screen.queryByText("The text this was about was removed")).toBeNull());
+    act(() => seen.props!.onAnchorsResolved!({ placed: [], orphaned: [c.thread_id] }));
+    await screen.findByText("The text this was about was removed");
+    cleanup();
+    show({ t: c.thread_id });
+    expect(await screen.findByText("Which valve?")).toBeTruthy();
+    expect(screen.queryByText("The text this was about was removed")).toBeNull();
+  });
+
+  it("viewers' static body gets the thread ids and reports back the same way", async () => {
+    const c = seedComment(s, pageId, { text: "Old note", kind: "inline", anchor: ANCHOR });
+    await atLevel("view");
+    await waitFor(() => expect(seen.still?.threads).toEqual([c.thread_id]));
+    show({ t: c.thread_id });
+    act(() => seen.still!.onAnchorsResolved!({ placed: [], orphaned: [c.thread_id] }));
+    expect((await screen.findAllByText("The text this was about was removed")).length).toBeGreaterThan(0);
+  });
+
+  it("a selection anchor keeps blockId and offset and leaves out the editor's nulls", async () => {
+    await atLevel("comment");
+    act(() => seen.props!.onCommentSelection!({ anchor: { ...ANCHOR, blockId: null, offset: 7 }, text: ANCHOR.quote, rect: new DOMRect(), blockIds: [] } as never));
+    const box = await waitFor(() => composers()[0] as HTMLTextAreaElement);
+    fireEvent.change(box, { target: { value: "Which one?", selectionStart: 10, selectionEnd: 10 } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(s.comments).toHaveLength(1));
+    expect(s.comments[0].anchor).toEqual({ ...ANCHOR, offset: 7 });
+  });
+
+  it("uploads not in the page yet: closing the tab asks first, until they land", async () => {
+    await atLevel("edit");
+    expect(wouldWarn()).toBe(false);
+    act(() => seen.props!.onUploadsPending!(2));
+    expect(wouldWarn()).toBe(true);
+    act(() => seen.props!.onUploadsPending!(0));
+    expect(wouldWarn()).toBe(false);
   });
 
   it("warms the editor's code at idle only for people who can edit, never on Save-Data", async () => {

@@ -11,7 +11,7 @@ import { atLeast, type Page } from "../../data/types";
 import { liveLayer, loadLiveLayer, type LiveLayer } from "./liveLayer";
 import { onDocLinkClick } from "./linkRoute";
 import { shareServer } from "../../../shell/share/copy";
-import { loadEditor, loadStatic, preloadEditor, saveData, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SchemaMismatchInfo, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
+import { loadEditor, loadStatic, preloadEditor, saveData, type AnchorsResolved, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SchemaMismatchInfo, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
 
 export interface BodyProps {
   page: Page;
@@ -31,6 +31,10 @@ export interface BodyProps {
   onEditorFailed?(): void;
   comments?: InlineThread[];
   activeThread?: string | null;
+  /** Which inline threads the live body found in the text (the editor, or the viewers' static renderer). */
+  onAnchorsResolved?(r: AnchorsResolved): void;
+  /** Uploads this tab holds that are not in the page yet (the editor's count, 0 when all landed). */
+  onUploadsPending?(count: number): void;
   /** Set: the page opens read-only with this said above it (Docs is updating). */
   readOnlyNotice?: string | null;
   /** Where the editor's fixed toolbar renders (the page header's slot). */
@@ -131,7 +135,9 @@ function useLiveDoc(layer: LiveLayer | null, page: Page, user: DocUser, visible:
   return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };
 }
 
-export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection, onSchemaMismatch, onSchemaRecovered, onLive, onEditorFailed }: BodyProps) {
+export function DocBody(props: BodyProps) {
+  const { page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection } = props;
+  const { onSchemaMismatch, onSchemaRecovered, onLive, onEditorFailed, onAnchorsResolved, onUploadsPending } = props;
   // View-level readers never load the editor: the static renderer follows the live doc instead.
   const viewer = !atLeast(page.my_level, "comment");
   const { editor, still } = useEditorModules(!viewer, onEditorFailed);
@@ -164,6 +170,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
         onReady={(api) => ready.current?.(api)}
         onOutline={onOutline}
         onHighlightClick={onCommentClick}
+        onAnchorsResolved={onAnchorsResolved}
       />
     );
   }
@@ -192,6 +199,8 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
         onCommentSelection={onCommentSelection}
         onSchemaMismatch={onSchemaMismatch}
         onSchemaRecovered={onSchemaRecovered}
+        onAnchorsResolved={onAnchorsResolved}
+        onUploadsPending={onUploadsPending}
       />
     );
   }

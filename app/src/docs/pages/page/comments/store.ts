@@ -50,13 +50,24 @@ export function startInlineComment(api: DocEditorApi | null | undefined, pageId:
   return anchor ? startInlineDraft(pageId, anchor) : null;
 }
 
+/** What the editor hands over: its nulls mean "none" (API.md §8 keys are omitted, never null). */
+export interface EditorAnchor {
+  start: unknown;
+  end: unknown;
+  quote?: string | null;
+  blockId?: string | null;
+  offset?: number | null;
+}
+
 /** A new inline thread on `anchor` (the editor's selection menu or ⌥⌘M hands it over); its draft id, or null. */
-export function startInlineDraft(pageId: string, anchor: Omit<Anchor, "quote"> & { quote?: string }): string | null {
+export function startInlineDraft(pageId: string, anchor: EditorAnchor): string | null {
   const quote = anchor.quote ?? "";
   if (!quote.trim()) return null;
   const id = uuidv7();
-  // The editor's anchor goes as it came (blockId and offset included); only the quote is capped.
-  setPageUi(pageId, { draft: { id, anchor: { ...anchor, quote: quote.slice(0, 2000) } } });
+  // The editor's anchor goes as it came (blockId and offset included, nulls left out); only the quote is capped.
+  const { blockId, offset } = anchor;
+  const stored: Anchor = { start: anchor.start, end: anchor.end, quote: quote.slice(0, 2000), ...(blockId != null ? { blockId } : {}), ...(offset != null ? { offset } : {}) };
+  setPageUi(pageId, { draft: { id, anchor: stored } });
   return id;
 }
 

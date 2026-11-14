@@ -18,7 +18,7 @@ import { docsHref, docsRef, isPlainClick, ANCHOR } from "../../shell/nav";
 import { warnOnLeave } from "../../data/leave";
 import { docsWebLink } from "../../shell/links";
 import { DocsProblem, Skeleton, problemKind } from "../../shell/ui";
-import type { CommentSelection, DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
+import type { AnchorsResolved, CommentSelection, DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
 import { DocBody } from "./DocBody";
 import { PageHeader } from "./PageHeader";
 import { CopyUnsaved, RoomLine, unsavedLine, unsentOf, type Unsent } from "./RoomLine";
@@ -30,7 +30,7 @@ import { RequestAccess } from "../../shell/share/RequestAccess";
 import { ShareDialog } from "../../shell/share/ShareDialog";
 import { MoveCopyDialog, PageActions, type MoveCopyMode } from "./actions";
 import { PageRail, useRailState } from "./rail";
-import { CommentsPanel, startInlineDraft, useCommentCount, useInlineThreads } from "./comments";
+import { CommentsPanel, setOrphans, startInlineDraft, useCommentCount, useInlineThreads } from "./comments";
 import { atLeast } from "../../data/types";
 
 export const UPDATING = "Docs is updating. Reload Omega Star to keep editing; this page is read-only until then.";
@@ -207,6 +207,12 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
   const anchor = tab.page.params?.a;
   const scrolled = useRef<string | null>(null);
   const [ready, setReady] = useState<DocEditorApi | null>(null);
+  // "The text this was about was removed" comes only from this open's live body (its first report follows the clear).
+  useEffect(() => setOrphans(page.id, []), [page.id]);
+  const onAnchorsResolved = useCallback((r: AnchorsResolved) => setOrphans(page.id, r.orphaned), [page.id]);
+  // Uploads not in the page yet live only in this tab: closing it asks first.
+  const [uploading, setUploading] = useState(0);
+  useEffect(() => (uploading > 0 ? warnOnLeave(() => true) : undefined), [uploading]);
   const onReady = useCallback((x: DocEditorApi) => {
     api.current = x;
     setReady(x);
@@ -239,7 +245,8 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     if (!api.current) throw new Error("The page is still loading. Try again in a moment.");
     if (live.state?.readOnly || page.my_level === "view" || page.my_level === "comment") throw new Error("You can't edit this page (view or comment access).");
     const ok = api.current.insertContent((x.content ?? "") as string | object, { format: x.format ?? "markdown", at: x.at ?? "cursor" });
-    if (!ok) throw new Error("The editor didn't take that content.");
+    // The editor cleans content like a paste (refused parts go in as text); false only for unreadable JSON.
+    if (!ok) throw new Error(x.format === "json" ? "That isn't page JSON the editor can read; nothing was inserted." : "The editor didn't take that content.");
     return { inserted: true };
   });
 
@@ -272,6 +279,8 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
           onSchemaMismatch={(_e, info) => setMismatch(mismatchOf(info, page))}
           onSchemaRecovered={() => setMismatch(null)}
           onEditorFailed={() => setEditorFailed(true)}
+          onAnchorsResolved={onAnchorsResolved}
+          onUploadsPending={setUploading}
         />
       </div>
       <PageRail
