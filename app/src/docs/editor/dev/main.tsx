@@ -179,6 +179,7 @@ function Harness() {
               services={services}
               onReady={setApi}
               onOutline={setOutline}
+              onUploadsPending={(n) => console.info("uploads pending", n)}
               comments={threads}
               activeThread={active}
               onCommentClick={setActive}

@@ -18,6 +18,7 @@ import { pendingUploads } from "./features/media/state";
 export { fragmentProblem };
 import "../styles/editor.css";
 import "../styles/ui.css";
+import "../styles/live.css";
 
 export interface ImplProps extends DocEditorProps {
   /** Called once the editor's DOM (node views included) has painted: the wrapper drops the static copy. */

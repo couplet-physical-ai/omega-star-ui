@@ -70,9 +70,11 @@ function useHandle(host: HTMLElement | null) {
     const wake = () => setOn(true);
     const warm = setTimeout(() => void import("./Handle"), WARM_MS);
     host.addEventListener("pointermove", wake, { once: true, passive: true });
+    host.addEventListener("pointerdown", wake, { once: true, passive: true });
     return () => {
       clearTimeout(warm);
       host.removeEventListener("pointermove", wake);
+      host.removeEventListener("pointerdown", wake);
     };
   }, [host, on]);
   const ref = useCallback((h: HandleApi | null) => {

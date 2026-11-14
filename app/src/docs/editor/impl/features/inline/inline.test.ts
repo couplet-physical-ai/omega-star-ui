@@ -101,6 +101,28 @@ describe("input rules", () => {
     expect(currentPop(e.state)).toMatchObject({ kind: "date", passive: true });
   });
 
+  it("leaves // as text in paths, comments and prices the reader meant as text", () => {
+    const cases: [string, string[]][] = [
+      ["use //x", ["text:use //x"]],
+      ["//server/share", ["text://server/share"]],
+      ["see ///", ["text:see ///"]],
+      ["pricing is $5/$10 or $5+$ or $a$5", ["text:pricing is $5/$10 or $5+$ or $a$5"]],
+      ["due //. ok", ["text:due ", "date", "text:. ok"]],
+      ["due // ok", ["text:due ", "date", "text: ok"]],
+    ];
+    for (const [typed, want] of cases) {
+      const e = make();
+      typeText(e, typed);
+      expect(inlineTypes(e), typed).toEqual(want);
+      e.destroy();
+    }
+    const e = make();
+    typeText(e, "a srv");
+    e.commands.setTextSelection(3);
+    typeText(e, "//");
+    expect(inlineTypes(e)).toEqual(["text:a //srv"]);
+  });
+
   it("moves the date with arrow keys while passive; typing closes the picker and keeps the text", () => {
     const e = make();
     typeText(e, "on //");

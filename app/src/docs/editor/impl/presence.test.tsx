@@ -9,6 +9,7 @@ import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
 import type { Editor } from "@tiptap/core";
 import DocEditorImpl from "./DocEditorImpl";
 import { awarenessUser, isRelPos } from "./presence";
+import { inkOn, luminance } from "./carets";
 import { pmSchema } from "../../schema/pm";
 import type { DocServices } from "../types";
 
@@ -62,6 +63,53 @@ describe("remote presence is untrusted", () => {
     await flush();
     expect(root.querySelector(".os-caret")).toBeNull();
     expect(editor.isDestroyed).toBe(false);
+  });
+
+  it("the agent label comes only from the server-set top-level agent, never from a peer's user.agent", async () => {
+    const { ydoc, awareness, root } = await mount();
+    const text = (ydoc.getXmlFragment("default").get(0) as Y.XmlElement).get(0) as Y.XmlText;
+    const at = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, 2));
+    const show = async (state: Record<string, unknown>) => {
+      const peer = new Awareness(new Y.Doc());
+      peer.setLocalState({ ...state, cursor: { anchor: at, head: at } });
+      act(() => applyAwarenessUpdate(awareness, encodeAwarenessUpdate(peer, [peer.clientID]), "relay"));
+      await flush();
+      const label = root.querySelector(".os-caret-label")?.textContent;
+      peer.setLocalState(null);
+      act(() => applyAwarenessUpdate(awareness, encodeAwarenessUpdate(peer, [peer.clientID]), "relay"));
+      await flush();
+      return label;
+    };
+    expect(await show({ user: { name: "Mallory", color: "#00ff00", agent: { name: "Felipe Arce" } } })).toBe("Mallory");
+    expect(await show({ user: { name: "Grace", color: "#00ff00" }, agent: { id: "a", name: "Dexi" } })).toBe("Dexi (agent)");
+  });
+
+  it("a name label shows while its person acts and hides when they go idle; the caret stays", { timeout: 15000 }, async () => {
+    const { ydoc, awareness, root } = await mount();
+    const peer = new Awareness(new Y.Doc());
+    const text = (ydoc.getXmlFragment("default").get(0) as Y.XmlElement).get(0) as Y.XmlText;
+    const move = async (i: number) => {
+      const at = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, i));
+      peer.setLocalState({ user: { name: "Navy", color: "#1a237e" }, cursor: { anchor: at, head: at } });
+      act(() => applyAwarenessUpdate(awareness, encodeAwarenessUpdate(peer, [peer.clientID]), "relay"));
+      await flush();
+      return root.querySelector<HTMLElement>(".os-caret")!;
+    };
+    const caret = await move(2);
+    expect(caret.hasAttribute("data-active")).toBe(true);
+    expect(caret.style.getPropertyValue("--caret-ink")).toBe("#ffffff");
+    await act(async () => new Promise((r) => setTimeout(r, 3300)));
+    expect(root.querySelector(".os-caret")?.hasAttribute("data-active")).toBe(false);
+    expect((await move(4)).hasAttribute("data-active")).toBe(true);
+  });
+
+  it("label text is white or black, whichever keeps 4.5:1 on the person's colour", () => {
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    for (let n = 0; n < 0x1000000; n += 99991) {
+      const hex = `#${n.toString(16).padStart(6, "0")}`;
+      expect(ratio(luminance(hex), luminance(inkOn(hex))), hex).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(inkOn("#ffeb3b")).toBe("#000000");
   });
 
   it("a relative position is accepted only in a shape Yjs resolves without throwing", () => {

@@ -2,6 +2,7 @@
 // malformed one inside a plugin, which would break this editor; so the caret plugin sees only well-formed states.
 import type { Awareness } from "y-protocols/awareness";
 import type { DocUser } from "../types";
+import { markActive, markGone } from "./carets";
 
 type Json = Record<string, unknown>;
 type Id = { client: number; clock: number };
@@ -20,24 +21,54 @@ export function isRelPos(v: unknown): boolean {
 
 const isCursor = (c: unknown) => isObj(c) && isRelPos(c.anchor) && isRelPos(c.head);
 
-/** A peer's state as the caret plugin may read it: odd cursors dropped, user always an object. */
-function saneState(s: unknown): Json | null {
+/** The agent comes only from the top-level `agent` the server sets (it strips a peer's own); never `user.agent`. */
+const agentOf = (s: Json) => (isObj(s.agent) && typeof s.agent.name === "string" ? { name: s.agent.name } : null);
+
+/** A peer's state as the caret plugin may read it: odd cursors dropped, user always an object with our fields. */
+function saneState(s: unknown, client: number): Json | null {
   if (!isObj(s)) return null;
-  const user = isObj(s.user) ? s.user : {};
+  const user = { ...(isObj(s.user) ? s.user : {}), agent: agentOf(s), client };
   return { ...s, user, cursor: s.cursor != null && isCursor(s.cursor) ? s.cursor : null };
 }
 
 function saneStates(aw: Awareness): Map<number, Json> {
   const out = new Map<number, Json>();
   aw.getStates().forEach((s, id) => {
-    const v = id === aw.clientID ? s : saneState(s);
+    const v = id === aw.clientID ? s : saneState(s, id);
     if (v) out.set(id, v);
   });
   return out;
 }
 
+type Changes = { added: number[]; updated: number[]; removed: number[] };
+const watched = new WeakSet<Awareness>();
+const signature = (s: unknown) => (isObj(s) ? JSON.stringify([s.cursor ?? null, s.lastSelection ?? null]) : "");
+
+function touched(aw: Awareness, seen: Map<number, string>, id: number): void {
+  const s: unknown = aw.getStates().get(id);
+  const sig = signature(s);
+  if (id === aw.clientID || seen.get(id) === sig) return;
+  seen.set(id, sig);
+  if (isObj(s) && s.cursor != null) markActive(id);
+}
+
+/** A peer counts as active when its cursor or selection really changed (typing moves it too). */
+function watchActivity(aw: Awareness): void {
+  if (watched.has(aw)) return;
+  watched.add(aw);
+  const seen = new Map<number, string>();
+  aw.on("change", ({ added, updated, removed }: Changes) => {
+    removed.forEach((id) => {
+      seen.delete(id);
+      markGone(id);
+    });
+    [...added, ...updated].forEach((id) => touched(aw, seen, id));
+  });
+}
+
 /** The same awareness, read through a filter (writes and events go straight to it). */
 export function saneAwareness(aw: Awareness): Awareness {
+  watchActivity(aw);
   return new Proxy(aw, {
     get(target, prop) {
       if (prop === "getStates") return () => saneStates(target);

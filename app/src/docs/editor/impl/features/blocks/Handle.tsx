@@ -104,19 +104,24 @@ function useHover(editor: Editor, host: HTMLElement, locked: () => boolean, onTa
       if (!last || locked() || !editor.isEditable || editor.isDestroyed) return;
       onTarget(targetAtCoords(editor.view, last.x, last.y));
     };
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType === "touch" || handleEl()?.contains(e.target as Node)) return;
+    const aim = (e: PointerEvent) => {
+      if (handleEl()?.contains(e.target as Node)) return;
       last = { x: e.clientX, y: e.clientY };
       if (!frame) frame = requestAnimationFrame(run);
     };
-    const onLeave = () => !locked() && onTarget(null);
+    // Touch has no hover: a tap into a block shows its handle (a scroll ends in pointercancel, not pointerup).
+    const onMove = (e: PointerEvent) => e.pointerType !== "touch" && aim(e);
+    const onTap = (e: PointerEvent) => e.pointerType === "touch" && aim(e);
+    const onLeave = (e: PointerEvent) => e.pointerType !== "touch" && !locked() && onTarget(null);
     const typing = (e: KeyboardEvent) => !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !["Shift", "Control", "Alt", "Meta"].includes(e.key);
     const onKey = (e: KeyboardEvent) => !locked() && typing(e) && onTarget(null);
     host.addEventListener("pointermove", onMove, { passive: true });
+    host.addEventListener("pointerup", onTap, { passive: true });
     host.addEventListener("pointerleave", onLeave);
     dom.addEventListener("keydown", onKey);
     return () => {
       host.removeEventListener("pointermove", onMove);
+      host.removeEventListener("pointerup", onTap);
       host.removeEventListener("pointerleave", onLeave);
       dom.removeEventListener("keydown", onKey);
       if (frame) cancelAnimationFrame(frame);
