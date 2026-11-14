@@ -52,8 +52,12 @@ export const colStyle = (w: number | null, cellMinWidth = CELL_MIN_WIDTH): strin
 export const MAX_TABLE_CELLS = 100_000;
 /** Authoring cap: no local paste, insert or create makes a table larger than this (typing never counts). */
 export const MAX_AUTHOR_CELLS = 20_000;
-/** Cells painted across a page's tables in document order; a table past it paints collapsed behind "Show table". */
+/** Cells and rows painted across a page's tables in document order (rows cost DOM at any width); a table past
+ * either paints collapsed behind "Show table". */
 export const MAX_PAGE_CELLS = 300_000;
+export const MAX_PAGE_ROWS = 20_000;
+/** A block's painted [cells, rows] in tables, nested ones too. */
+export type Painted = [number, number];
 const MAX_ROWSPAN = 65534;
 
 /** A table's size in cells counts slots, as prosemirror-tables' TableMap allocates them and docs-model's check
@@ -114,15 +118,16 @@ export const COPY_CSV_TEXT = "Copy table as CSV";
 /** Collapsed tables a reader opened, by blockId: static and live alike, so the takeover keeps them open. */
 export const shownTables = new Set<string>();
 
-/** Top-level tables that would push the page past MAX_PAGE_CELLS, in document order (shown ones still count).
- * `painted` is a block's painted cells (0 for anything but a table): one pass over the top-level blocks. */
-export function pagePlan<N>(blocks: readonly N[], painted: (b: N) => number, shown: (b: N) => boolean): Set<N> {
+/** Top-level blocks whose tables would push the page past MAX_PAGE_CELLS or MAX_PAGE_ROWS, in document order
+ * (shown ones still count; collapsed ones paint nothing, so count nothing): one pass over the top-level blocks. */
+export function pagePlan<N>(blocks: readonly N[], painted: (b: N) => Painted, shown: (b: N) => boolean): Set<N> {
   const out = new Set<N>();
-  let total = 0;
+  let cells = 0;
+  let rows = 0;
   for (const b of blocks) {
-    const c = painted(b);
-    if (total + c > MAX_PAGE_CELLS && !shown(b)) out.add(b);
-    else total += c;
+    const [c, r] = painted(b);
+    if ((cells + c > MAX_PAGE_CELLS || rows + r > MAX_PAGE_ROWS) && !shown(b)) out.add(b);
+    else (cells += c), (rows += r);
   }
   return out;
 }

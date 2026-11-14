@@ -3,7 +3,7 @@ import { cloneElement, createElement, Fragment, isValidElement, useState, type M
 import type { DOMOutputSpec } from "@tiptap/pm/model";
 import { markDom, nodeDom } from "../dom";
 import { viewOf } from "../views/registry";
-import { colStyle, COPY_CSV_TEXT, fitRows, rowSpans, MAX_COLUMNS, moreRowsText, pagePlan, showTableText, shownTables, tableFrame, tableWrapperAttrs, type CellWidth } from "../tableDom";
+import { colStyle, COPY_CSV_TEXT, fitRows, rowSpans, MAX_COLUMNS, moreRowsText, pagePlan, showTableText, shownTables, tableFrame, tableWrapperAttrs, type CellWidth, type Painted } from "../tableDom";
 import { taskItemLabel } from "../a11y";
 import { linkAllowed } from "../../schema/url";
 import { markAttrs, nodeAttrs } from "../../schema/check";
@@ -296,8 +296,17 @@ function Collapsed({ n, ctx }: { n: JNode; ctx: RenderCtx }): ReactNode {
 }
 
 /** Cells a block paints in tables, nested ones too (a cell's own tables are past its table's count). */
-const painted = (n: JNode, depth = 0): number =>
-  n?.type === "table" ? fitTable(n).cells : depth < MAX_DEPTH && !TEXTBLOCKS.has(n?.type) ? rowsOf(n).reduce((s, c) => s + painted(c, depth + 1), 0) : 0;
+function painted(n: JNode, depth = 0): Painted {
+  if (n?.type === "table") return [fitTable(n).cells, fitTable(n).rows];
+  const s: Painted = [0, 0];
+  if (depth >= MAX_DEPTH || TEXTBLOCKS.has(n?.type)) return s;
+  for (const c of rowsOf(n)) {
+    const [a, b] = painted(c, depth + 1);
+    s[0] += a;
+    s[1] += b;
+  }
+  return s;
+}
 const shown = (n: JNode) => shownTables.has(n.attrs?.blockId as string);
 
 function renderTaskItem(n: JNode, ctx: RenderCtx): ReactNode {
