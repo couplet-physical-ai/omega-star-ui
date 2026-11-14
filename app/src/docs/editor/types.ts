@@ -49,7 +49,8 @@ export interface PersonHit {
   avatar?: string;
 }
 
-export type ResolvedPage = { title: string; space: string; icon?: string | null } | { noAccess: true };
+/** null: the page doesn't exist for this viewer (deleted, or the server answers 404); a rejection is a load failure. */
+export type ResolvedPage = { title: string; space: string; icon?: string | null } | { noAccess: true } | null;
 
 export interface ChildPage {
   id: string;
@@ -88,6 +89,9 @@ export interface DocServices {
   subscribeFiles?(fn: () => void): () => void;
   requestAccess?(pageId: string): void;
   getPage?(pageId: string): Promise<{ title: string; doc: unknown } | { noAccess: true } | null>;
+  /** Tells views that page `pageId` changed (content or title): open page links, includes and child pages
+   * refetch it and update in place. Returns the unsubscribe function. */
+  subscribePage?(pageId: string, fn: () => void): () => void;
   childPages?(pageId: string, depth: number): Promise<ChildPage[]>;
   searchEntities?(q: string): Promise<EntityHit[]>;
   resolveEntity?(kind: string, id: string): Promise<{ title: string; subtitle?: string } | null>;

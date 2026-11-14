@@ -1,6 +1,7 @@
 // One view component per rich node, rendered by DocStatic and by the live editor's node views alike.
-import { createContext, createElement, forwardRef, useContext, type CSSProperties, type ElementType, type ReactNode } from "react";
+import { createContext, createElement, forwardRef, useContext, useEffect, type CSSProperties, type ElementType, type ReactNode } from "react";
 import type { DocServices } from "../types";
+import { refresh } from "./cache";
 import type { OutlineItem } from "../types";
 
 export type WrapperProps = React.HTMLAttributes<HTMLElement> & {
@@ -49,6 +50,12 @@ const STATIC_KIT: ViewKit = {
 
 export const ViewKitContext = createContext<ViewKit>(STATIC_KIT);
 export const useKit = (): ViewKit => useContext(ViewKitContext);
+
+/** While shown, a view of page `pageId` reloads `key` whenever the host says that page changed. */
+export function usePageEvents(pageId: string | null | undefined, key: string | null): void {
+  const { services } = useKit();
+  useEffect(() => (pageId && key && services.subscribePage ? services.subscribePage(pageId, () => refresh(key)) : undefined), [pageId, key, services]);
+}
 export const staticKit = (patch: Partial<ViewKit>): ViewKit => ({ ...STATIC_KIT, ...patch });
 
 /** Props every node view gets, from Tiptap (live) or from the JSON walker (static). */
