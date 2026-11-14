@@ -13,7 +13,8 @@ import type { DocServices } from "../../../types";
 import { storeOf } from "./store";
 
 const NET = "net";
-const user = { id: "u", name: "U", email: "u@exowatt.com", color: "#ff6363" };
+const userOf = (id: string) => ({ id, name: id.toUpperCase(), email: `${id}@exowatt.com`, color: "#ff6363" });
+let pages = 0;
 export type J = Record<string, unknown>;
 
 export const p = (text: string, id: string): J => ({ type: "paragraph", attrs: { blockId: id }, content: text ? [{ type: "text", text }] : [] });
@@ -33,8 +34,10 @@ const micro = () => act(async () => {});
 
 const editorOf = (container: HTMLElement): Editor => (container.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
 
-const mount = (ydoc: Y.Doc) =>
-  render(<DocEditorImpl ydoc={ydoc} awareness={new Awareness(ydoc)} pageId="p" readOnly={false} visible synced user={user} width="narrow" services={{ openLink: () => {} } as unknown as DocServices} toolbarEl={null} onMounted={() => {}} />);
+/** One person's editor on a page; each pair or group gets a fresh page, each client its own person. */
+export const mountAs = (ydoc: Y.Doc, person: string, page: string) =>
+  render(<DocEditorImpl ydoc={ydoc} awareness={new Awareness(ydoc)} pageId={page} readOnly={false} visible synced user={userOf(person)} width="narrow" services={{ openLink: () => {} } as unknown as DocServices} toolbarEl={null} onMounted={() => {}} />);
+export const editorIn = (container: HTMLElement): Editor => editorOf(container);
 
 /** Two editors on two docs; `own` counts the updates each side wrote itself. */
 export function pair(start: J) {
@@ -45,9 +48,10 @@ export function pair(start: J) {
   const own = { a: 0, b: 0 };
   a.on("update", (_u: Uint8Array, origin: unknown) => void (origin !== NET && (own.a += 1)));
   b.on("update", (_u: Uint8Array, origin: unknown) => void (origin !== NET && (own.b += 1)));
-  const ra = mount(a);
-  const rb = mount(b);
-  return { a, b, own, ea: () => editorOf(ra.container), eb: () => editorOf(rb.container), unmount: () => [ra, rb].forEach((r) => r.unmount()) };
+  const page = `p${(pages += 1)}`;
+  const ra = mountAs(a, "a", page);
+  const rb = mountAs(b, "b", page);
+  return { a, b, own, page, ea: () => editorOf(ra.container), eb: () => editorOf(rb.container), unmount: () => [ra, rb].forEach((r) => r.unmount()) };
 }
 
 /** Clients 10, 20, 30.. on one doc (fixed ids: Yjs orders two inserts at one gap by client id). */
@@ -55,7 +59,8 @@ export function group(start: J, n: number) {
   const ys = Array.from({ length: n }, (_, i) => Object.assign(new Y.Doc(), { clientID: 10 * (i + 1) }));
   prosemirrorJSONToYXmlFragment(pmSchema(), start as never, ys[0].getXmlFragment("default"));
   for (const y of ys.slice(1)) Y.applyUpdate(y, Y.encodeStateAsUpdate(ys[0]), NET);
-  const rs = ys.map(mount);
+  const page = `p${(pages += 1)}`;
+  const rs = ys.map((y, i) => mountAs(y, `c${i}`, page));
   return { ys, eds: rs.map((r) => () => editorOf(r.container)), unmount: () => rs.forEach((r) => r.unmount()) };
 }
 

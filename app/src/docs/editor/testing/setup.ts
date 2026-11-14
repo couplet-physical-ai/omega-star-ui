@@ -16,4 +16,8 @@ document.elementFromPoint ??= () => null;
 // Tests build the full editor on a shared, often loaded box: 5 s is wall time, not correctness; a hang still fails.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 afterEach(() => vi.dynamicImportSettled());
+// Recover notices are kept per (person, page) on this computer: none carries into the next test.
+afterEach(() => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith("omega-star.docs.recover.")) localStorage.removeItem(k);
+});
 afterAll(() => vi.dynamicImportSettled());

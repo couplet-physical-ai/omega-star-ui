@@ -5,6 +5,7 @@ import { Extension } from "@tiptap/core";
 import type { Feature, FeatureCtx, OverlayProps } from "../types";
 import { recoverPlugin } from "./plugin";
 import { RecoverStore, storeOf, type Unplaced } from "./store";
+import { keptKey } from "./kept";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -21,9 +22,15 @@ const noop = () => () => {};
 const Notice = lazy(() => import("./Notice").then((m) => ({ default: m.RecoverNotice })));
 
 const recoverExtension = (ctx: FeatureCtx) =>
-  Extension.create<Record<string, never>, { store: RecoverStore }>({
+  Extension.create<Record<string, never>, { store: RecoverStore; unbind: () => void }>({
     name: "osRecover",
-    addStorage: () => ({ store: new RecoverStore() }),
+    addStorage: () => ({ store: new RecoverStore(), unbind: () => {} }),
+    onCreate() {
+      this.storage.unbind = this.storage.store.bind(keptKey(ctx.user.id, ctx.pageId));
+    },
+    onDestroy() {
+      this.storage.unbind();
+    },
     addProseMirrorPlugins() {
       return [recoverPlugin({ readOnly: ctx.readOnly, store: this.storage.store, now: Date.now })];
     },

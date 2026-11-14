@@ -76,7 +76,9 @@ changed block by a Yjs `beforeObserverCalls` listener), so repeated resolving is
   the typist's inserts land in a deleted element or in the block that took its place. The typist's client puts
   back what a concurrent move, Turn into or rewrite displaced (`impl/features/recover/`), but only where Yjs proves
   the peer never saw it (origin/rightOrigin references, per-client clocks); anything it cannot prove, and typing
-  whose block is gone, goes to a notice that names the block, with Copy and Dismiss, and stays until dismissed. A
+  whose block is gone, goes to a notice that names the block, with Copy and Dismiss, and stays until dismissed: kept on this computer per
+  (person, page) across reloads and shown in that person's other tabs (`recover/kept.ts`), never to another person;
+  where it cannot be kept (private mode, full quota) it says so. A
   character is never put in the page twice; never in neither. The caret stays in its block (`impl/caretKeep.ts`).
 - y-tiptap 3.3.0 `restoreRelativeSelection` treats any text change in the caret's block as misresolved
   (`isMisresolvedAfterStructuralChange`) and keeps the old offset, so a peer typing before your caret made it drift.

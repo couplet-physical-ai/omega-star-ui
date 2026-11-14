@@ -34,6 +34,7 @@ function Item({ item, store, editor }: { item: Unplaced; store: RecoverStore; ed
       </p>
       <p className="os-recover-where">{item.where ? `In \u201c${item.where}\u201d` : "In a block that held only your text"}</p>
       <p className="os-recover-text">{item.text}</p>
+      {!store.kept && <p className="os-recover-where">Not kept on this computer: copy it before you leave the page.</p>}
       <div className="os-recover-actions">
         <button type="button" className="os-ib" onClick={copy}>
           {copied ? "Copied" : "Copy"}
