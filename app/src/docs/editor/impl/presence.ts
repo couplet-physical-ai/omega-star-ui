@@ -41,8 +41,9 @@ function saneStates(aw: Awareness): Map<number, Json> {
 }
 
 type Changes = { added: number[]; updated: number[]; removed: number[] };
-/** Per awareness: how to stop watching it (the host's awareness can outlive the editor). */
-const watched = new WeakMap<Awareness, () => void>();
+/** Per awareness: the editors watching it and how to stop (the host's awareness outlives an editor, and a remount
+ * builds the new editor before the old one is destroyed). */
+const watched = new WeakMap<Awareness, { editors: number; stop: () => void }>();
 const signature = (s: unknown) => (isObj(s) ? JSON.stringify([s.cursor ?? null, s.lastSelection ?? null]) : "");
 
 function touched(aw: Awareness, seen: Map<number, string>, id: number): void {
@@ -53,9 +54,10 @@ function touched(aw: Awareness, seen: Map<number, string>, id: number): void {
   if (isObj(s) && s.cursor != null) markActive(id);
 }
 
-/** A peer counts as active when its cursor or selection really changed (typing moves it too). */
-function watchActivity(aw: Awareness): void {
-  if (watched.has(aw)) return;
+/** A peer counts as active when its cursor or selection really changed (typing moves it too). One per editor. */
+export function watchActivity(aw: Awareness): void {
+  const w = watched.get(aw);
+  if (w) return void (w.editors += 1);
   const seen = new Map<number, string>();
   const on = ({ added, updated, removed }: Changes) => {
     removed.forEach((id) => {
@@ -65,21 +67,23 @@ function watchActivity(aw: Awareness): void {
     [...added, ...updated].forEach((id) => touched(aw, seen, id));
   };
   aw.on("change", on);
-  watched.set(aw, () => {
+  const stop = () => {
     aw.off("change", on);
     seen.forEach((_s, id) => markGone(id));
-  });
+  };
+  watched.set(aw, { editors: 1, stop });
 }
 
-/** The editor is gone: its peers' labels stop (and their timer with them). */
+/** An editor is gone: when it was the last on this awareness, its peers' labels stop (and their timer). */
 export function unwatchActivity(aw: Awareness): void {
-  watched.get(aw)?.();
+  const w = watched.get(aw);
+  if (!w || (w.editors -= 1) > 0) return;
+  w.stop();
   watched.delete(aw);
 }
 
 /** The same awareness, read through a filter (writes and events go straight to it). */
 export function saneAwareness(aw: Awareness): Awareness {
-  watchActivity(aw);
   return new Proxy(aw, {
     get(target, prop) {
       if (prop === "getStates") return () => saneStates(target);

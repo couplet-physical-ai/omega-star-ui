@@ -51,11 +51,12 @@ interface Found {
   many: boolean;
 }
 
-/** Per fragment, kept across calls: block order and blockIds (rebuilt when `epoch` moved), block texts, and step-3
- * searches, checked against `log` (the textblocks whose text changed since the last epoch). */
+/** Per fragment, kept across calls while held: block order and blockIds (rebuilt when `epoch` moved), block texts,
+ * and step-3 searches, checked against `log` (the textblocks whose text changed since the last epoch). */
 interface Memo {
   frag: Y.XmlFragment;
   doc: Y.Doc;
+  off: () => void;
   epoch: number;
   built: number;
   list: Y.XmlElement[];
@@ -68,6 +69,7 @@ interface Memo {
 const LOG_MAX = 4096;
 
 const memos = new WeakMap<Y.XmlFragment, Memo>();
+const holders = new WeakMap<Y.XmlFragment, number>();
 const sizeOf = (c: unknown) => (c instanceof Y.XmlText ? c.length : 1);
 const isTextblock = (t: unknown): t is Y.XmlElement => t instanceof Y.XmlElement && TEXTBLOCKS.has(t.nodeName);
 
@@ -88,15 +90,34 @@ function newEpoch(m: Memo): void {
   m.found.clear();
 }
 
-/** Before observers run, so the editor's y-sync observer already reads fresh texts. */
+/** The cache for `frag`: kept (and kept fresh by a listener on the doc, run before observers so the editor's y-sync
+ * observer reads fresh texts) only while held; otherwise built for this one call. */
 function memo(frag: Y.XmlFragment, doc: Y.Doc): Memo {
-  let m = memos.get(frag);
-  if (m) return m;
-  m = { frag, doc, epoch: 0, built: -1, list: [], ids: new Map(), texts: new WeakMap(), log: [], found: new Map() };
-  const own = m;
-  doc.on("beforeObserverCalls", (tr: Y.Transaction) => tr.changed.forEach((keys, type) => forget(own, type, keys)));
+  const kept = memos.get(frag);
+  if (kept) return kept;
+  const m: Memo = { frag, doc, off: () => {}, epoch: 0, built: -1, list: [], ids: new Map(), texts: new WeakMap(), log: [], found: new Map() };
+  if (!holders.get(frag)) return m;
+  const on = (tr: Y.Transaction) => tr.changed.forEach((keys, type) => forget(m, type, keys));
+  doc.on("beforeObserverCalls", on);
+  m.off = () => doc.off("beforeObserverCalls", on);
   memos.set(frag, m);
   return m;
+}
+
+/** Keeps `frag`'s anchor cache while something reads it repeatedly (an editor, one inlineHighlights pass); the
+ * last release drops it and its doc listener, so nothing outlives its reader. */
+export function holdAnchors(frag: Y.XmlFragment): () => void {
+  holders.set(frag, (holders.get(frag) ?? 0) + 1);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const n = (holders.get(frag) ?? 1) - 1;
+    if (n > 0) return void holders.set(frag, n);
+    holders.delete(frag);
+    memos.get(frag)?.off();
+    memos.delete(frag);
+  };
 }
 
 /** Textblocks in document order; nothing past MAX_Y_DEPTH (the schema lock shows such content as too deep). */

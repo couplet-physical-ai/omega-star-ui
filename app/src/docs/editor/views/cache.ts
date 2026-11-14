@@ -78,7 +78,7 @@ function run(key: string): void {
   const token = {};
   inflight.set(key, token);
   const mine = () => inflight.get(key) === token && inflight.delete(key);
-  const next = () => again.delete(key) && run(key);
+  const next = () => again.delete(key) && views.get(key) && run(key);
   load().then(
     (value) => void (mine() && (settle(key, value), next())),
     () => void (mine() && (fail(key), next())),
@@ -90,13 +90,15 @@ export function refresh(key: string): void {
   if (entries.has(key)) run(key);
 }
 
+/** Back online: retry what a view still shows. Listened to only while some view shows a lookup. */
 let watching = false;
+const onOnline = () => {
+  for (const [key, e] of [...entries]) if (e === ERROR && views.get(key)) run(key);
+};
 function watchOnline(): void {
   if (watching || typeof window === "undefined") return;
   watching = true;
-  window.addEventListener("online", () => {
-    for (const [key, e] of [...entries]) if (e === ERROR && views.get(key)) run(key);
-  });
+  window.addEventListener("online", onOnline);
 }
 
 /** Starts `load` once per key; later callers share the result. */
@@ -140,6 +142,9 @@ function opened(key: string, fresh: boolean): () => void {
     views.delete(key);
     clearTimeout(timers.get(key));
     timers.delete(key);
+    if (views.size || !watching) return;
+    watching = false;
+    window.removeEventListener("online", onOnline);
   };
 }
 

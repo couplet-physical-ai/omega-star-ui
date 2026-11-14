@@ -35,10 +35,14 @@ cd "$VERIFY/client/app" || exit 1
 step deps
 step timeout 900 npx tsc --noEmit
 REPORTS=()
+export OS_TEARDOWN_LOG="/tmp/os-docs-editor-gate-$SHA-teardown.txt"
+rm -f "$OS_TEARDOWN_LOG"
 for i in $(seq 1 "$RUNS"); do
   REPORTS+=("/tmp/os-docs-editor-gate-$SHA-$i.json")
   step timeout 1200 npx vitest run src/docs --maxWorkers=4 --reporter=default --reporter=json --outputFile.json="${REPORTS[-1]}"
 done
+# Every test file ends with the teardown check (testing/setup.ts); it has no skip list, only the test-only path rule.
+echo "== teardown check: $(grep -c 'teardown check: 0 live' "$OS_TEARDOWN_LOG" 2>/dev/null || echo 0) file reports over $RUNS runs (test files: $(find src/docs -name '*.test.ts*' | wc -l)); skip list: none; path rule: $(grep -o 'const OURS = .*' src/docs/editor/testing/timers.ts 2>/dev/null || echo 'predates the check')" >> "$LOG"
 # A re-run of an older sha checks what that sha shipped: a tool it predates is skipped, and the log says so.
 if [ -f src/docs/editor/dev/slowest.mjs ]; then step node src/docs/editor/dev/slowest.mjs "${REPORTS[@]}"; else echo "== skipped slowest.mjs (not in $SHA)" >> "$LOG"; fi
 step timeout 900 node src/docs/editor/dev/size.mjs

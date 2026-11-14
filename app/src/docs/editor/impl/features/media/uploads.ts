@@ -105,6 +105,7 @@ function release(u: Upload): void {
 
 function complete(view: EditorView, ctx: FeatureCtx, id: string, r: UploadResult): void {
   const u = find(view, id);
+  if (u && !live(view)) release(u);
   if (!u || !live(view)) return;
   if (ctx.readOnly()) return act(view, { type: "patch", id, patch: { status: "error", error: "this page is read-only now" } });
   const { state } = view;
@@ -139,7 +140,7 @@ async function send(view: EditorView, ctx: FeatureCtx, id: string, sized?: Promi
   const u = find(view, id);
   if (!u) return;
   try {
-    const r = await slot(() => (find(view, id) ? ctx.services.upload(u.file, onProgress(view, id)) : Promise.reject(new Error(""))));
+    const r = await slot(() => (live(view) && find(view, id) ? ctx.services.upload(u.file, onProgress(view, id)) : Promise.reject(new Error(""))));
     await sized;
     complete(view, ctx, id, r);
   } catch (e) {
