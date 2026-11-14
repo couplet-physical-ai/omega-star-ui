@@ -1,14 +1,14 @@
 // The page's body: the cached content painted at once (DocStatic), then the live editor on the page's Y.Doc (local
-// copy + room) taking over once the doc holds the page. Read-only below edit; presence comes from the room.
+// copy + room, loaded after the paint: liveLayer.ts) taking over once the doc holds the page.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { docsTransport, cache, docs } from "../../data/store";
 import { asConnectError } from "../../../omega/connect";
-import { acquireLiveDoc, nudgeLiveDocs, type LiveDoc } from "../../data/liveDoc";
+import type { LiveDoc } from "../../data/liveDoc";
 import { paths } from "../../data/client";
 import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
-import { LiveStatic } from "./LiveStatic";
+import { liveLayer, loadLiveLayer, type LiveLayer } from "./liveLayer";
 import { onDocLinkClick } from "./linkRoute";
 import { shareServer } from "../../../shell/share/copy";
 import { loadEditor, loadStatic, preloadEditor, saveData, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SchemaMismatchInfo, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
@@ -79,20 +79,32 @@ async function refusalOf(pageId: string): Promise<number | null> {
 }
 
 let online = false;
-function listenOnline() {
+function listenOnline(layer: LiveLayer) {
   if (online || typeof window === "undefined") return;
   online = true;
-  window.addEventListener("online", () => nudgeLiveDocs());
+  window.addEventListener("online", () => layer.nudgeLiveDocs());
+}
+
+/** The live layer, loaded once the page has painted (it is in already after the first page). */
+function useLiveLayer(): LiveLayer | null {
+  const [layer, setLayer] = useState<LiveLayer | null>(liveLayer);
+  useEffect(() => {
+    let on = true;
+    if (!layer) void loadLiveLayer().then((m) => on && setLayer(m), () => {});
+    return () => void (on = false);
+  }, [layer]);
+  return layer;
 }
 
 /** Holds the page's live doc while mounted; `synced` turns true when the doc holds the page. */
-function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
+function useLiveDoc(layer: LiveLayer | null, page: Page, user: DocUser, visible: boolean) {
   const [live, setLive] = useState<LiveDoc | null>(null);
   const [state, setState] = useState<LiveState | null>(null);
   const readOnly = !atLeast(page.my_level, "edit");
   useEffect(() => {
-    listenOnline();
-    const l = acquireLiveDoc(page.id, {
+    if (!layer) return;
+    listenOnline(layer);
+    const l = layer.acquireLiveDoc(page.id, {
       connect: docsTransport().socket,
       readOnly,
       owner: user.id,
@@ -108,7 +120,7 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
       l.release();
       setLive(null);
     };
-  }, [page.id, user.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layer, page.id, user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => live?.provider.setReadOnly(readOnly), [live, readOnly]);
   useEffect(() => live?.provider.setVisible(visible), [live, visible]);
   // The room keeps only presence whose id is the socket's own person (GET /docs/me): none until it is known.
@@ -123,7 +135,8 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
   // View-level readers never load the editor: the static renderer follows the live doc instead.
   const viewer = !atLeast(page.my_level, "comment");
   const { editor, still } = useEditorModules(!viewer, onEditorFailed);
-  const { live, state, synced, readOnly } = useLiveDoc(page, user, visible);
+  const layer = useLiveLayer();
+  const { live, state, synced, readOnly } = useLiveDoc(layer, page, user, visible);
   const report = useRef(onLive);
   report.current = onLive;
   useEffect(() => report.current?.(live, state), [live, state]);
@@ -136,7 +149,8 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
     if (!readOnly && !readOnlyNotice) mark(`docs:editable:${page.id}`);
     onReady?.(api);
   };
-  if (viewer && still && live) {
+  if (viewer && still && live && layer) {
+    const LiveStatic = layer.LiveStatic;
     return (
       <LiveStatic
         Static={still.DocStatic}

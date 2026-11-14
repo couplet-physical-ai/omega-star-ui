@@ -6,9 +6,11 @@ import { CloudOff, Lock } from "lucide-react";
 import { isDesktop } from "../../../omega";
 import { writeClipboard } from "../../../shell/share/copy";
 import type { LiveDoc } from "../../data/liveDoc";
-import { GONE_ASKED_404, TERMINAL, type LiveState } from "../../data/live";
-import { unsentChanges, type UnsentChanges } from "../../editor/unsent";
+import type { LiveState } from "../../data/live";
+import { GONE_ASKED_404, TERMINAL } from "../../data/liveCodes";
+import type { UnsentChanges } from "../../editor/unsent";
 import { atLeast, type Level } from "../../data/types";
+import { liveLayer } from "./liveLayer";
 
 /** The blocks with edits the room is known not to hold, their text for Copy. */
 export interface Unsent {
@@ -19,8 +21,9 @@ export interface Unsent {
 /** What this window holds that the room does not (editor/unsent: inserts, and deletions against the room's set). */
 export function unsentOf(live: LiveDoc | null): Unsent | null {
   const server = live?.provider.serverState();
-  if (!live || !server) return null;
-  const u: UnsentChanges = unsentChanges(live.doc, server);
+  const layer = liveLayer();
+  if (!live || !server || !layer) return null;
+  const u: UnsentChanges = layer.unsentChanges(live.doc, server);
   return u.unsent ? { count: Math.max(1, u.blocks), text: u.text } : null;
 }
 

@@ -6,8 +6,8 @@ import type { PageProps } from "../../../pages/types";
 import { useTabApi } from "../../../omega/bridge";
 import { useDocsQuery, useMe, usePage, useTree } from "../../data/hooks";
 import { cache, docs } from "../../data/store";
-import { dropLiveDoc } from "../../data/liveDoc";
-import { GONE_ASKED_404, TERMINAL } from "../../data/live";
+import { GONE_ASKED_404, TERMINAL } from "../../data/liveCodes";
+import { liveLayer } from "./liveLayer";
 import { Lock } from "lucide-react";
 import { paths } from "../../data/client";
 import type { LiveDoc } from "../../data/liveDoc";
@@ -114,7 +114,7 @@ function PageView(props: PageProps & { pageId: string }) {
 function useForgetGone(pageId: string, gone: Gone | null) {
   useEffect(() => {
     if (!gone) return;
-    dropLiveDoc(pageId);
+    liveLayer()?.dropLiveDoc(pageId);
     cache.forget(paths.page(pageId), paths.ancestors(pageId), (k) => k.startsWith(`${paths.page(pageId)}?`), paths.tree(gone.space));
     cache.invalidate(paths.recent(), paths.starred(), paths.spaces());
   }, [gone, pageId]);
