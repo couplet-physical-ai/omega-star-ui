@@ -2,11 +2,11 @@
 // Word, Google Docs, Slack, Confluence and web pages: styles become tags, flat lists become nested lists,
 // Confluence macros become our panels/expands/status/tasks, and every attribute we do not parse is dropped.
 import { htmlTrim, linkAllowed, urlAllowed } from "../../../schema/url";
+import { hold, newBatch } from "./held";
+import { chosenOption, isNotText } from "./lazy";
 
-const DROP_TAGS = new Set([
-  "meta", "style", "script", "link", "title", "head", "o:p", "xml", "template", "noscript", "iframe", "object",
-  "embed", "svg", "math", "canvas", "video", "audio", "form", "input", "button", "select", "textarea", "colgroup",
-]);
+/** Containers whose words are the page's text (a form around an article, a button's label): only the tag goes. */
+const UNWRAP_TAGS = new Set(["form", "button", "label", "fieldset"]);
 const DATA_KEEP = ["data-color", "data-type", "data-kind", "data-text", "data-tone", "data-title", "data-checked", "data-src", "data-alt", "data-caption", "data-language", "data-background", "data-emoji"];
 const KEEP_ATTRS: Record<string, string[]> = {
   a: ["href"],
@@ -328,6 +328,21 @@ function codeLanguages(body: HTMLElement): void {
   }
 }
 
+const isBlank = (el: Element) => !el.textContent?.trim() && !el.querySelector("figure, img");
+
+/** An image inside a paragraph (Word, Google Docs) moves out between its two halves; empty halves go. */
+function hoist(fig: Element): void {
+  const p = fig.closest("p");
+  if (!p?.lastChild) return;
+  const range = p.ownerDocument.createRange();
+  range.setStartAfter(fig);
+  range.setEndAfter(p.lastChild);
+  const tail = p.ownerDocument.createElement("p");
+  tail.append(range.extractContents());
+  p.after(fig, tail);
+  for (const el of [p, tail]) if (isBlank(el)) el.remove();
+}
+
 function images(body: HTMLElement, trim: Trim): void {
   for (const img of Array.from(body.querySelectorAll("img"))) {
     const src = trim(img.getAttribute("src") ?? "");
@@ -336,15 +351,13 @@ function images(body: HTMLElement, trim: Trim): void {
       img.replaceWith(img.ownerDocument.createTextNode(img.getAttribute("alt") ?? emoji));
       continue;
     }
-    if (!urlAllowed(src, ["https"])) {
-      img.remove();
-      continue;
-    }
+    const ok = urlAllowed(src, ["https"]);
     const fig = img.ownerDocument.createElement("figure");
     fig.setAttribute("data-type", "image");
-    fig.setAttribute("data-src", src);
-    fig.setAttribute("data-alt", img.getAttribute("alt") ?? "");
+    if (ok) fig.setAttribute("data-src", src);
+    fig.setAttribute("data-alt", ok ? (img.getAttribute("alt") ?? "") : hold(src));
     img.replaceWith(fig);
+    hoist(fig);
   }
 }
 
@@ -375,7 +388,18 @@ function dropNoise(doc: Document, body: HTMLElement): void {
   const comments: Node[] = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) comments.push(n);
   comments.forEach((n) => n.parentNode?.removeChild(n));
-  for (const el of Array.from(body.querySelectorAll("*"))) if (DROP_TAGS.has(el.nodeName.toLowerCase())) el.remove();
+  for (const el of Array.from(body.querySelectorAll("*"))) noise(el);
+}
+
+const asText = (el: Element, text: string) => el.replaceWith(el.ownerDocument.createTextNode(text));
+
+/** What a reader saw of a form control, as plain text (never parsed): a field's text, a list's chosen option. */
+function noise(el: Element): void {
+  const tag = el.nodeName.toLowerCase();
+  if (isNotText(el)) return el.remove();
+  if (UNWRAP_TAGS.has(tag)) return unwrap(el);
+  if (tag === "textarea" || tag === "option") return asText(el, el.textContent ?? "");
+  if (tag === "select") asText(el, chosenOption(el));
 }
 
 function wordHeadings(body: HTMLElement): void {
@@ -390,6 +414,7 @@ export function cleanPastedHtml(html: string, trim: Trim = htmlTrim): string {
   if (typeof DOMParser === "undefined") return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
   const body = doc.body;
+  newBatch();
   confluenceTasks(body);
   dropNoise(doc, body);
   wordHeadings(body);

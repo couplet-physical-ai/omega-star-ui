@@ -1,6 +1,6 @@
 // Markdown → HTML our schema parses. GFM, raw HTML stays text (never parsed), GitHub alerts become panels.
 // Loaded lazily (lazy.ts): marked and DOMPurify stay out of the editor chunk.
-import { Lexer, Marked, type Tokens } from "marked";
+import { Lexer, Marked, Tokenizer, type Tokens } from "marked";
 import { htmlTrim, linkAllowed } from "../../../schema/url";
 import DOMPurify from "dompurify";
 
@@ -19,9 +19,23 @@ const titleAttr = (t: string | null | undefined) => (t ? ` title="${escape(t)}"`
 
 const ALERTS: Record<string, string> = { NOTE: "note", TIP: "tip", IMPORTANT: "info", WARNING: "warning", CAUTION: "error" };
 
+const WORDISH = /[\p{L}\p{N}.]/u;
+const GLUED_AFTER = /^(?:[\p{L}\p{N}]|\.[\p{L}\p{N}])/u;
+
+/** `_` emphasis glued to a word or a file extension (`__init__.py`, `x.__dict__`) stays literal underscores. */
+function emStrong(this: Tokenizer, src: string, masked: string, prev = ""): Tokens.Em | Tokens.Strong | Tokens.Text | undefined | false {
+  if (src[0] !== "_") return false;
+  const t = Tokenizer.prototype.emStrong.call(this, src, masked, prev);
+  if (!t || (!WORDISH.test(prev) && !GLUED_AFTER.test(src.slice(t.raw.length)))) return t;
+  const run = /^_+/.exec(src)![0];
+  return { type: "text", raw: run, text: run };
+}
+
 const md = new Marked({
   gfm: true,
   breaks: false,
+  // marked types emStrong as em/strong only; its inline lexer takes any token, a literal text run included.
+  tokenizer: { emStrong: emStrong as Tokenizer["emStrong"] },
   renderer: {
     html: (t: Tokens.HTML | Tokens.Tag) => escape(t.text),
     code(t: Tokens.Code) {

@@ -13,6 +13,7 @@ import { SuggestOverlay } from "./suggest";
 import { CommentAnchors, commentSelection, listenCommentKey, setThreads } from "./comments";
 import { holdUndo, isLocked, lockExtension } from "./lock";
 import { fragmentProblem } from "./schemaCheck";
+import { pendingUploads } from "./features/media/state";
 
 export { fragmentProblem };
 import "../styles/editor.css";
@@ -54,6 +55,27 @@ function useOutline(editor: ReturnType<typeof useEditor>, props: ImplProps) {
       timer.current = null;
     };
   }, [editor, onOutline, visible]);
+}
+
+/** Reports the pending-upload count whenever it changes (the host may warn before the page is left). */
+function useUploadsPending(editor: ReturnType<typeof useEditor>, onPending: ImplProps["onUploadsPending"]) {
+  const ref = useRef(onPending);
+  ref.current = onPending;
+  useEffect(() => {
+    if (!editor) return;
+    let last = 0;
+    const fire = () => {
+      const n = editor.isDestroyed ? 0 : pendingUploads(editor.state);
+      if (n === last) return;
+      last = n;
+      ref.current?.(n);
+    };
+    editor.on("transaction", fire);
+    return () => {
+      editor.off("transaction", fire);
+      if (last) ref.current?.(0);
+    };
+  }, [editor]);
 }
 
 function useSelectionEvents(editor: ReturnType<typeof useEditor>, onSelection: ImplProps["onSelection"]) {
@@ -186,6 +208,7 @@ export default function DocEditorImpl(props: ImplProps) {
   }, [visible, awareness]);
 
   useOutline(editor, props);
+  useUploadsPending(editor, props.onUploadsPending);
   useSelectionEvents(editor, props.onSelection);
   const { comments, activeThread } = props;
   useEffect(() => {

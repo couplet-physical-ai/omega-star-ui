@@ -4,6 +4,8 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { commentSelection } from "./comments";
 import { kitReady, loadKit } from "./paste/lazy";
+import { cleanJson, insertClean, textOnly, type Cleaned } from "./paste/insert";
+import { pendingUploads } from "./features/media/state";
 import type { DocEditorApi, InsertOptions, OutlineItem, SelectionInfo } from "../types";
 
 export function outlineOf(doc: PMNode): OutlineItem[] {
@@ -74,29 +76,32 @@ function commentAnchor(editor: Editor): { start: unknown; end: unknown; quote: s
   return commentSelection(editor.view)?.anchor ?? null;
 }
 
-function parsed(content: string | object, format: InsertOptions["format"]): string | object {
-  if (typeof content !== "string") return content;
-  if (format === "json") return JSON.parse(content) as object;
-  return { type: "text", text: content };
+/** The host's JSON or text, cleaned like a paste (insert.ts); unparsable JSON is refused. */
+function parsed(editor: Editor, content: string | object, format: InsertOptions["format"]): Cleaned {
+  const value: unknown = typeof content !== "string" ? content : format === "json" ? JSON.parse(content) : { type: "text", text: content };
+  return cleanJson(editor.schema, Array.isArray(value) ? value : [value]);
 }
 
-function insertValue(editor: Editor, value: string | object, at: InsertOptions["at"]): boolean {
-  const chain = editor.chain();
-  if (at === "end") chain.focus("end");
-  return chain.insertContent(value as never).run();
+const insertValue = (editor: Editor, c: Cleaned, at: InsertOptions["at"]) => insertClean(editor, c, { at: at === "end" ? "end" : undefined, ui: "api" });
+
+type Kit = NonNullable<ReturnType<typeof kitReady>>;
+
+/** Markdown takes the paste path: parsed, cleaned to the schema, and if an insert still fails its text goes in. */
+function insertMarkdown(editor: Editor, kit: Kit, md: string, at: InsertOptions["at"]): boolean {
+  const html = kit.markdownToSafeHtml(md);
+  return insertValue(editor, kit.cleanForInsert(html), at) || insertValue(editor, textOnly(html), at);
 }
 
-/** Markdown goes through the paste pipeline's parser (lazy; usually loaded on first focus). */
 function insertContent(editor: Editor, content: string | object, opts: InsertOptions = {}): boolean {
   const format = opts.format ?? "markdown";
   if (typeof content === "string" && format === "markdown") {
-    const md = kitReady();
-    if (md) return insertValue(editor, md.markdownToSafeHtml(content), opts.at);
-    void loadKit().then((m) => !editor.isDestroyed && insertValue(editor, m.markdownToSafeHtml(content), opts.at));
+    const kit = kitReady();
+    if (kit) return insertMarkdown(editor, kit, content, opts.at);
+    void loadKit().then((k) => !editor.isDestroyed && insertMarkdown(editor, k, content, opts.at));
     return true;
   }
   try {
-    return insertValue(editor, parsed(content, format), opts.at);
+    return insertValue(editor, parsed(editor, content, format), opts.at);
   } catch {
     return false;
   }
@@ -113,6 +118,7 @@ export function makeApi(editor: Editor, hooks: { openFind(): void; openShortcuts
     blockIdAt: (pos) => blockIdAt(editor.state.doc, pos ?? editor.state.selection.from),
     openFind: hooks.openFind,
     openShortcuts: hooks.openShortcuts,
+    pendingUploads: () => pendingUploads(editor.state),
     wordCount: () => ({ words: editor.storage.characterCount?.words?.() ?? 0, characters: editor.storage.characterCount?.characters?.() ?? 0 }),
   };
 }

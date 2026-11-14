@@ -151,6 +151,8 @@ export interface DocEditorApi {
   openFind(): void;
   openShortcuts(): void;
   wordCount(): { words: number; characters: number };
+  /** Uploads (pasted, dropped or picked) not in the page yet, uploading or failed: leaving now loses them. */
+  pendingUploads(): number;
 }
 
 /** What the editor met that this version cannot build. `nodes`/`marks` empty = known names in a shape the schema
@@ -199,6 +201,9 @@ export interface DocEditorProps {
   onSchemaMismatch?(error: Error, info: SchemaMismatchInfo): void;
   /** The content fits again (the unknown content is gone): the editor is live again, with fresh undo history. */
   onSchemaRecovered?(): void;
+  /** The number of uploads not in the page yet (uploading or failed), on every change; 0 when all have landed.
+   * Only this tab holds them (co-editors never see them): the host decides whether to warn before leaving. */
+  onUploadsPending?(count: number): void;
 }
 
 export interface DocStaticProps {

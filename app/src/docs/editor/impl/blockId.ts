@@ -65,7 +65,15 @@ function idsElsewhere(doc: PMNode, skip: Set<number>): Set<string> {
   return ids;
 }
 
-export function assignBlockIds(trs: readonly Transaction[], state: EditorState, take: (tr: Transaction) => boolean = () => true): Transaction | null {
+/** Pasted content always gets new ids (outside ids are never trusted); a drop keeps only ids it moved. */
+function keepRule(trs: readonly Transaction[], before: PMNode): (id: string) => boolean {
+  if (trs.some((tr) => tr.getMeta("paste") === true)) return () => false;
+  if (!trs.some((tr) => tr.getMeta("uiEvent") === "drop")) return () => true;
+  const had = idsElsewhere(before, new Set());
+  return (id) => had.has(id);
+}
+
+export function assignBlockIds(trs: readonly Transaction[], state: EditorState, take: (tr: Transaction) => boolean = () => true, keep: (id: string) => boolean = () => true): Transaction | null {
   const candidates = changedStarts(trs, state.doc, take);
   if (!candidates.length) return null;
   const withIds = candidates.filter((c) => typeof c.node.attrs.blockId === "string");
@@ -74,7 +82,7 @@ export function assignBlockIds(trs: readonly Transaction[], state: EditorState, 
   let tr: Transaction | null = null;
   for (const { pos, node } of candidates) {
     const id = node.attrs.blockId as string | null;
-    if (typeof id === "string" && !others.has(id) && !used.has(id)) {
+    if (typeof id === "string" && keep(id) && !others.has(id) && !used.has(id)) {
       used.add(id);
       continue;
     }
@@ -93,9 +101,9 @@ export const BlockIds = Extension.create({
     return [
       new Plugin({
         key: blockIdKey,
-        appendTransaction: (trs, _old, state) => {
+        appendTransaction: (trs, old, state) => {
           const local = (tr: Transaction) => tr.docChanged && !isRemote(tr) && !tr.getMeta(blockIdKey);
-          return trs.some(local) ? assignBlockIds(trs, state, local) : null;
+          return trs.some(local) ? assignBlockIds(trs, state, local, keepRule(trs.filter(local), old.doc)) : null;
         },
       }),
     ];
