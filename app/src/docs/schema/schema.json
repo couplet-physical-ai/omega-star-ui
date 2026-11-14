@@ -188,7 +188,7 @@
       "attrs": [
         { "name": "colspan", "type": "integer", "default": 1, "min": 1, "max": 1000 },
         { "name": "rowspan", "type": "integer", "default": 1, "min": 1, "max": 65534 },
-        { "name": "colwidth", "type": "integerArray", "nullable": true, "default": null, "min": 1, "max": 10000 },
+        { "name": "colwidth", "type": "integerArray", "nullable": true, "default": null, "min": 0, "max": 10000, "maxItems": 1000, "lengthEquals": "colspan" },
         { "name": "background", "type": "enum", "values": ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"], "nullable": true, "default": null }
       ]
     },
@@ -199,7 +199,7 @@
       "attrs": [
         { "name": "colspan", "type": "integer", "default": 1, "min": 1, "max": 1000 },
         { "name": "rowspan", "type": "integer", "default": 1, "min": 1, "max": 65534 },
-        { "name": "colwidth", "type": "integerArray", "nullable": true, "default": null, "min": 1, "max": 10000 },
+        { "name": "colwidth", "type": "integerArray", "nullable": true, "default": null, "min": 0, "max": 10000, "maxItems": 1000, "lengthEquals": "colspan" },
         { "name": "background", "type": "enum", "values": ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"], "nullable": true, "default": null }
       ]
     },
@@ -405,8 +405,8 @@
       "atom": true,
       "dom": { "tag": "span", "data-type": "mention" },
       "attrs": [
-        { "name": "id", "type": "string", "nullable": true, "default": null, "maxLength": 128 },
-        { "name": "email", "type": "string", "nullable": true, "default": null, "maxLength": 320, "required": true },
+        { "name": "id", "type": "string", "nullable": true, "default": null, "maxLength": 36, "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "lowercase": true },
+        { "name": "email", "type": "string", "nullable": true, "default": null, "maxLength": 320, "required": false, "requiredWithout": "id" },
         { "name": "label", "type": "string", "nullable": true, "default": null, "maxLength": 200 }
       ]
     },
