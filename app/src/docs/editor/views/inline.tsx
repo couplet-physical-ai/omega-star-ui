@@ -157,11 +157,12 @@ export function StatusView({ attrs, selected }: P<"status">) {
   );
 }
 
+/** No character: the ▫ glyph, marked `is-empty` so a real ▫ emoji stays distinguishable (server reads it back). */
 export function EmojiView({ attrs, selected }: P<"emoji">) {
   const { Wrapper } = useKit();
   return (
-    <Wrapper as="span" className={cls("os-emoji", selected && "is-selected")} role="img" aria-label={attrs.name ?? undefined} title={attrs.name ? `:${attrs.name}:` : undefined}>
-      {attrs.char ?? "▫"}
+    <Wrapper as="span" className={cls("os-emoji", !attrs.char && "is-empty", selected && "is-selected")} role="img" aria-label={attrs.name ?? undefined} title={attrs.name ? `:${attrs.name}:` : undefined}>
+      {attrs.char || "▫"}
     </Wrapper>
   );
 }

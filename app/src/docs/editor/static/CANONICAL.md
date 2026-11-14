@@ -9,7 +9,9 @@ structure so one content stylesheet (`styles/doc.css` and its imports, `print.cs
   services (stale check: `golden.test.tsx`).
 - `schema/fixtures/every-node.canonical.html`: `canonicalize()` of that (stale check: `canonical.test.tsx`). The
   server's HTML for the every-node fixture, canonicalized the same way, must equal this file.
-- Regenerate both after a deliberate DOM change:
+- `schema/fixtures/every-node.json.sha256`: the sha256 of the fixture both goldens were rendered from
+  (`sha256sum -c` format; `golden.test.tsx` fails when it does not match). docs-model checks its copy against it.
+- Regenerate all three after a deliberate DOM or fixture change, in the same commit as any edit to this file:
   `UPDATE_GOLDEN=1 npx vitest run src/docs/editor/static/golden.test.tsx src/docs/editor/static/canonical.test.tsx`
 
 ## Canonicalization
@@ -28,7 +30,7 @@ structure so one content stylesheet (`styles/doc.css` and its imports, `print.cs
    `data-*` content attribute, `id`, `href`/`target`/`rel`, `aria-*`, `role`, `title`, `colspan`/`rowspan`,
    `start`, `datetime`, input `type`/`checked`/`value`/`placeholder`/`readonly`, and the remaining styles (`col`
    widths, table width, image frame width, `aspect-ratio`, column `flex`, embed `padding-bottom`, `text-align`,
-   `display: none` on a closed expand body).
+   `display: none` on a closed expand body, the code block's `--os-ln` line-number width).
 6. Serialization: attribute names lower-case and sorted; `class` tokens sorted; `style` declarations
    `prop: value` sorted and joined with `; `; void elements without a closing tag; text escapes `& < >`,
    attribute values also `"`.
@@ -40,22 +42,38 @@ only match live-editor states (`[contenteditable="true"]`, `.ProseMirror-selecte
 `.ProseMirror-separator`. Editor chrome stylesheets (`editor.css`, `ui.css`, `impl/features/*/*.css`) are not
 content and may key on Tiptap internals.
 
+## Rules both sides follow
+
+- A link mark whose href fails `schema/url.ts` (cases: `schema/url-cases.json`) renders its text only: no `<a>`.
+- An emoji without a character is `span.os-emoji.is-empty` showing `▫`; with a character (even `▫`) no
+  `is-empty`, so the text reads back as the character.
+- The embed poster's label and frame ratio come from the stored `provider` (`embedInfo.ts`); the URL is parsed only
+  on click. Never an `<iframe>` before a click.
+- External images load over https only, and only through the host (client `services.fileUrl`, server
+  `image_proxy`); never the third-party URL itself.
+
 ## Values the server may differ on
 
 | What | Client (no services) | Server |
 |---|---|---|
 | `pageLink` title text | `…` until resolved | the resolved title, else `Linked page` |
 | `pageLink` / `include` href | `#pg-<pageId>` | the page URL, `#b-<targetBlockId>` appended when set |
-| `image` | `div.os-image-missing` without a URL | `<img src>` from the stored attachment or `src` |
+| `image` | `div.os-image-missing` without a URL; `div.os-image-missing.is-pending` (host + "Open original") for an https `src` the host has not signed yet | `<img src>` from the attachment URL, or the https `src` through `image_proxy` |
+| `file` download | `a.os-file-action[href][download]` only with a `fileUrl` service (none in the fixture) | always, to the attachment URL |
+| node attrs the view does not show | not written | kebab-case `data-*` on the view element (list: docmodel `src/html/DIFFERENCES.md`), so `from_html` reads the page back exactly |
+| `linkCard` variant | from the `unfurl` answer (no services: `data-variant="text"`) | always `data-variant="text"` (no unfurl on the server) |
+| `childPages` | the list once `services.childPages` answers, else the placeholder | always the placeholder |
+| non-heading block ids | no `id` | `id="b-<blockId>"` with the `anchors` option (headings always `id="h-<blockId>"`) |
+| comment highlights | `span.os-comment[data-thread]` only when the host passes `highlights` | never |
 | closed `expand` body | `style="display: none"` | may be open (no style); print opens it anyway |
 | task checkbox | `<input type="checkbox">` | may add `disabled` |
 | `expand` title | `<input class="os-expand-title" readonly value>` | may be `<span class="os-expand-title">` |
 | inline icons | empty glyph spans | the same, or the same SVGs (they are dropped) |
 | `include` head title | `Included page` | the page title, or `Restricted page` without access |
-| `include` body | empty `.os-include-body` | may hold the included content (canonical form of that page's body) |
+| `include` body | empty `.os-include-body` (its notices and content load in a lazy chunk) | empty, or the included content (canonical form of that page's body) |
 | `code` with line numbers | `div.os-code-lines` spans holding `" "` | the same; wrap on: the line text per span |
 | `math` / `diagram` output | `span.os-math-src` / `pre.os-diagram-src` (source text) | the same (KaTeX/mermaid run client-side only) |
-| `embed` poster | `button.os-embed-play` with provider label + host (title when `unfurl` answers) | the same structure; title optional. Never an `<iframe>`: embeds are click-to-load |
+| `embed` poster title | shown when `unfurl` answers | none (no unfurl on the server) |
 | `date` text | viewer's locale (`en-US` in the fixture) | `en-US` `Mon D, YYYY` |
 
 Anything else that differs is a bug on one side: fix it there, or change the DOM here and regenerate.

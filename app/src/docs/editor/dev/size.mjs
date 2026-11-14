@@ -10,6 +10,8 @@ const ENTRIES = {
   static: { file: here("../static.ts"), budget: 25 * 1024, target: 22 * 1024, forbid: /@tiptap|prosemirror|[\\/]yjs[\\/]|^yjs$|y-protocols|lib0|katex|mermaid|lowlight|highlight\.js/ },
   entry: { file: here("../index.ts"), budget: 60 * 1024, target: 50 * 1024, forbid: /@tiptap|prosemirror|katex|mermaid|lowlight|highlight\.js/ },
   editor: { file: here("../impl/DocEditorImpl.tsx"), budget: 300 * 1024, target: 250 * 1024, forbid: /mermaid|katex|highlight\.js|cytoscape|lowlight/ },
+  // Third light path, imported by view-level readers beside their provider: its own code only (Yjs is theirs).
+  hl: { file: here("../highlights.ts"), budget: 2 * 1024, target: 2 * 1024, forbid: /@tiptap|prosemirror|katex|mermaid|lowlight|highlight\.js|lucide/, own: /^(yjs|lib0|y-protocols)(\/|$)/, noLazy: true },
 };
 
 const REACT = /^(react|react-dom)(\/|$)/;
@@ -32,7 +34,7 @@ async function measure(name, e, onHost) {
       minify: true,
       cssCodeSplit: true,
       assetsInlineLimit: 0,
-      rollupOptions: { input: { [name]: file }, preserveEntrySignatures: "strict", external: (id) => REACT.test(id) || (onHost && HOST.test(id)) },
+      rollupOptions: { input: { [name]: file }, preserveEntrySignatures: "strict", external: (id) => REACT.test(id) || (onHost && HOST.test(id)) || !!e.own?.test(id) },
     },
   });
   const outputs = (Array.isArray(out) ? out : [out]).flatMap((o) => o.output);
@@ -50,8 +52,9 @@ async function measure(name, e, onHost) {
     if (o.type === "chunk" && isEntry) for (const m of [...Object.keys(o.modules), ...o.imports]) if (forbid.test(m)) bad.push(m.replace(/.*node_modules[\\/]/, ""));
     if (isEntry) tally(why, o, gz);
   }
+  if (e.noLazy && lazy > 0) bad.push("a lazy chunk (this entry must stay one small module graph)");
   const ok = (onHost || eager <= budget) && !bad.length;
-  const what = onHost ? "on the host" : "all-in     ";
+  const what = onHost ? "on the host" : e.own ? "own code   " : "all-in     ";
   const tag = onHost ? "info" : ok ? "ok  " : "FAIL";
   console.log(`${tag} ${name.padEnd(6)} ${what}: eager ${(eager / 1024).toFixed(2)} KB gz (${onHost ? "information only" : `budget ${budget / 1024} KB, headroom target ${e.target / 1024} KB`}), lazy ${(lazy / 1024).toFixed(1)} KB gz`);
   for (const b of [...new Set(bad)].slice(0, 20)) console.log(`     forbidden in eager graph: ${b}`);
@@ -96,5 +99,5 @@ function isStaticImport(outputs, file) {
 }
 
 let all = true;
-for (const [name, e] of Object.entries(ENTRIES)) for (const onHost of [false, true]) all = (await measure(name, e, onHost)) && all;
+for (const [name, e] of Object.entries(ENTRIES)) for (const onHost of e.own ? [false] : [false, true]) all = (await measure(name, e, onHost)) && all;
 process.exit(all ? 0 : 1);
