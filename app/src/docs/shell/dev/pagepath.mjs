@@ -1,6 +1,5 @@
-// docs.page paint-path gate (M4): what a viewer loads beyond the Apps first load before the page paints (DocsPage +
-// DocStatic and their static imports). Fails on a Yjs/live-layer module there. After a build, from client/app:
-// timeout 120 node src/docs/shell/dev/pagepath.mjs [dist-web|dist] [--list]
+// docs.page paint-path gate (M4): what a viewer loads past the Apps first load before paint (DocsPage, DocStatic and
+// their static imports); fails on a Yjs/live-layer module there. Run: node src/docs/shell/dev/pagepath.mjs [dist-web]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { dirname, join, normalize } from "node:path";

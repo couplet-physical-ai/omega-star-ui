@@ -85,11 +85,13 @@ afterEach(() => {
 const show = (params: Record<string, string>) => render(<DocsPage {...viewProps("docs.page", { ds: "ENG", pg: pageId, ...params })} />);
 const composers = () => screen.queryAllByRole("textbox", { name: "Comment on the selected text" });
 const commentKey = () => fireEvent.keyDown(window, { key: "µ", code: "KeyM", ctrlKey: true, altKey: true });
-const atLevel = (level: Level) => {
+const atLevel = async (level: Level) => {
   s.pages.get(pageId)!.meta.my_level = level;
   show({});
   if (level === "view") return waitFor(() => expect(document.querySelector("[data-static='true']")).toBeTruthy());
-  return waitFor(() => expect(seen.props?.synced ?? seen.props).toBeTruthy());
+  await waitFor(() => expect(seen.props?.synced ?? seen.props).toBeTruthy());
+  // The render that showed it may not have run its effects yet (the stand-in's key listener): let them run.
+  await act(async () => {});
 };
 
 describe("docs.page", () => {
