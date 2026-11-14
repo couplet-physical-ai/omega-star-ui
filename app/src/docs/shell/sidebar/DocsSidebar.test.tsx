@@ -135,7 +135,7 @@ describe("Starred and Recent", () => {
 
     const recent = screen.getByRole("group", { name: "Recent" });
     const other = await within(recent).findByRole("link", { name: /Site checklist/ });
-    expect(other.querySelector(".docs-row-note")?.textContent).toBe("Field operations");
+    expect(other.querySelector(".docs-row-note")?.textContent).toBe(", in Field operations");
     expect(within(recent).getByRole("link", { name: "Untitled" })).toBeTruthy();
     // ⌘-click is the browser's (a new tab on the web), not ours.
     const n = vi.mocked(actions.call).mock.calls.length;

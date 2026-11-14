@@ -550,7 +550,7 @@ export class FakeDocsServer implements DocsTransport {
       const root = parent ? this.comments.find((x) => x.id === parent) : undefined;
       const c: T.Comment = {
         id: cid, page_id: m[1], thread_id: root?.thread_id ?? cid, parent_id: parent, kind: root?.kind ?? ((b.kind as "page" | "inline") ?? "page"), body: b.body ?? null, body_text: String(b.markdown ?? ""),
-        anchor: root ? null : ((b.anchor as T.Anchor) ?? null), orphaned: false, resolved: null, author: this.me, agent: null, created_at: now(), edited_at: null, deleted: false, reactions: [],
+        anchor: root ? null : ((b.anchor as T.Anchor) ?? null), resolved: null, author: this.me, agent: null, created_at: now(), edited_at: null, deleted: false, reactions: [],
       };
       this.comments.push(c);
       this.emit("comment", { page_id: m[1], comment_id: cid, thread_id: c.thread_id, op: "created" });

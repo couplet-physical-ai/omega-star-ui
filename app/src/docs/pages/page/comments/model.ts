@@ -63,7 +63,7 @@ export const openCount = (items: Row[]) => items.filter((t) => shown(t) && !t.re
 export function inlineThreads(items: Row[], ui: PageCommentsUi): InlineThread[] {
   const out: InlineThread[] = [];
   for (const t of items) {
-    if (t.kind !== "inline" || !t.anchor || t.orphaned || !shown(t)) continue;
+    if (t.kind !== "inline" || !t.anchor || !shown(t)) continue;
     if (t.resolved && !ui.showResolved) continue;
     out.push({ id: t.thread_id, anchor: t.anchor, resolved: !!t.resolved });
   }
@@ -153,7 +153,7 @@ export function postComment(pageId: string, x: NewCommentIn, me: PersonRef | nul
   const root = x.parent ?? null;
   const row: Row = {
     id, page_id: pageId, thread_id: root?.thread_id ?? id, parent_id: root?.id ?? null, kind: root?.kind ?? x.kind, body: x.body, body_text: x.text,
-    anchor: root ? null : (x.anchor ?? null), orphaned: false, resolved: null, author: me, agent: null, created_at: new Date().toISOString(),
+    anchor: root ? null : (x.anchor ?? null), resolved: null, author: me, agent: null, created_at: new Date().toISOString(),
     edited_at: null, deleted: false, reactions: [], ...(root ? {} : { replies: [], reply_count: 0 }), pending: true,
   };
   const body = { id, kind: row.kind, body: x.body, ...(root ? { parent_id: root.id } : {}), ...(!root && x.anchor ? { anchor: x.anchor } : {}) };

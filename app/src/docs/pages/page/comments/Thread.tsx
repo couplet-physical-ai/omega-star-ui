@@ -11,6 +11,7 @@ import { Composer, type ComposerDraft } from "./Composer";
 import { cx, useCommentsCtx } from "./ctx";
 import { deleteComment, editComment, errorWords, postComment, setResolved, toggleReaction, type Row } from "./model";
 import { ReactionPicker, Reactions } from "./Reactions";
+import { usePageUi } from "./store";
 
 /** Clicks on these do their own thing; anywhere else in a thread picks it. */
 const INTERACTIVE = "button, a, textarea, input, [role='menu'], [role='listbox'], .h-confirm";
@@ -32,7 +33,7 @@ export const Thread = memo(function Thread({ t, active }: { t: Row; active: bool
       aria-current={active || undefined}
       onClick={pick}
     >
-      {t.kind === "inline" && <Quote t={t} onPick={() => ctx.activate(t.thread_id)} />}
+      {t.kind === "inline" && <Quote t={t} pageId={ctx.pageId} onPick={() => ctx.activate(t.thread_id)} />}
       {t.resolved && <ResolvedLine t={t} />}
       <Item c={t} root={t} />
       {(t.replies ?? []).map((r) => <Item key={r.id} c={r} root={t} />)}
@@ -50,8 +51,8 @@ export const Thread = memo(function Thread({ t, active }: { t: Row; active: bool
   );
 });
 
-function Quote({ t, onPick }: { t: Row; onPick(): void }) {
-  if (t.orphaned) return <p className="cm-orphan">The text this was about was removed</p>;
+function Quote({ t, pageId, onPick }: { t: Row; pageId: string; onPick(): void }) {
+  if (usePageUi(pageId).orphans.has(t.thread_id)) return <p className="cm-orphan">The text this was about was removed</p>;
   return (
     <button type="button" className="cm-quote" title="Show in the page" onClick={onPick}>
       {t.anchor?.quote || "Selected text"}

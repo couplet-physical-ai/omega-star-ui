@@ -99,7 +99,12 @@ export const PageRow = memo(function PageRow({ id, space, title, icon, restricte
       <PageGlyph icon={icon} className="ti" />
       <span className="tt">{name}</span>
       {restricted && <Restricted size={11} />}
-      {note && <span className="docs-row-note">{note}</span>}
+      {note && (
+        <span className="docs-row-note">
+          <span className="sr-only">, in </span>
+          {note}
+        </span>
+      )}
     </RowLink>
   );
 });

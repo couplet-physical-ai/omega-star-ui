@@ -79,7 +79,7 @@ function post(s: FakeDocsServer, pageId: string, b: Record<string, unknown>): T.
   if (s.comments.some((x) => x.id === id)) throw new ConnectError({ status: 409, code: "conflict", message: "That comment already exists", hint: "" });
   const c: T.Comment = {
     id, page_id: pageId, thread_id: root?.id ?? id, parent_id: root?.id ?? null, kind, body: b.body ?? null, body_text: text,
-    anchor: root ? null : ((b.anchor as T.Anchor | undefined) ?? null), orphaned: false, resolved: null, author: s.me, agent: null,
+    anchor: root ? null : ((b.anchor as T.Anchor | undefined) ?? null), resolved: null, author: s.me, agent: null,
     created_at: now(), edited_at: null, deleted: false, reactions: [],
   };
   s.comments.push(c);
@@ -143,7 +143,7 @@ export function seedComment(s: FakeDocsServer, pageId: string, c: Partial<T.Comm
   const body = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] };
   const row: T.Comment = {
     id, page_id: pageId, thread_id: c.parent_id ? (s.comments.find((x) => x.id === c.parent_id)?.thread_id ?? c.parent_id) : id, parent_id: null, kind: "page",
-    body, body_text: text, anchor: null, orphaned: false, resolved: null, author: s.me, agent: null, created_at: now(), edited_at: null, deleted: false, reactions: [], ...rest,
+    body, body_text: text, anchor: null, resolved: null, author: s.me, agent: null, created_at: now(), edited_at: null, deleted: false, reactions: [], ...rest,
   };
   s.comments.push(row);
   return row;

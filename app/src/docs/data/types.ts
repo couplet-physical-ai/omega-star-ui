@@ -265,10 +265,13 @@ export interface VersionDiff {
   title_changed: boolean;
 }
 
+/** An inline thread's anchor, as the editor made it and stored verbatim (API.md §8: no other keys). */
 export interface Anchor {
   start: unknown;
   end: unknown;
   quote: string;
+  blockId?: string;
+  offset?: number;
 }
 
 export interface Comment {
@@ -280,7 +283,6 @@ export interface Comment {
   body: unknown;
   body_text: string;
   anchor: Anchor | null;
-  orphaned: boolean;
   resolved: { at: string; by: PersonRef } | null;
   author: PersonRef | null;
   agent: AgentRef | null;

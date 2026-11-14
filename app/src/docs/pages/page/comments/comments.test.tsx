@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError } from "../../../../omega/connect";
 import { FakeDocsServer } from "../../../data/fake";
 import { setDocsTransport } from "../../../data/store";
-import type { Level, PersonRef } from "../../../data/types";
+import type { Anchor, Level, PersonRef } from "../../../data/types";
 import { pmSchema } from "../../../schema/pm";
 import type { DocEditorApi, InlineThread, SelectionInfo } from "../../../shell/editorApi";
 import { CommentsPanel, startInlineComment, useCommentCount, useInlineThreads } from ".";
 import { bodyToDraft, mentionQuery, textToBody } from "./body";
 import { installCommentRoutes, seedComment } from "./fakeComments";
-import { resetCommentsUi } from "./store";
+import { resetCommentsUi, setOrphans } from "./store";
 
 const GRACE: PersonRef = { id: "0190a000-0000-7000-8000-0000000000b2", email: "grace@exowatt.com", name: "Grace Hopper", avatar_url: null };
 const SEL: SelectionInfo = { text: "the boiler valve", empty: false, blockIds: ["bAAAAAAAAA"], from: 4, to: 20 };
@@ -220,13 +220,27 @@ describe("CommentsPanel", () => {
     expect(api.focus).toHaveBeenCalledOnce();
   });
 
-  it("inline threads whose text was deleted stay readable", async () => {
-    seedComment(s, pageId, { text: "Old note", kind: "inline", orphaned: true, anchor: { start: {}, end: {}, quote: "gone words" }, author: GRACE });
+  it("inline threads the editor's resolver can't place stay readable, and still go to the editor (text may come back)", async () => {
+    const c = seedComment(s, pageId, { text: "Old note", kind: "inline", anchor: { start: {}, end: {}, quote: "gone words" }, author: GRACE });
     render(<Harness />);
     await screen.findByText("Old note");
+    expect(screen.getByText("gone words")).toBeTruthy();
+    act(() => setOrphans(pageId, [c.thread_id]));
     expect(screen.getByText("The text this was about was removed")).toBeTruthy();
     expect(screen.queryByText("gone words")).toBeNull();
-    expect(seen.threads).toEqual([]);
+    expect(seen.threads.map((t) => t.id)).toEqual([c.thread_id]);
+    act(() => setOrphans(pageId, []));
+    expect(screen.getByText("gone words")).toBeTruthy();
+  });
+
+  it("a new thread keeps the editor's whole anchor (blockId and offset too), the quote capped at 2000", async () => {
+    const api = { ...fakeApi(), addInlineCommentAnchor: vi.fn(() => ({ start: { a: 1 }, end: { b: 2 }, quote: "q".repeat(2500), blockId: "b-123", offset: 7 })) } as unknown as DocEditorApi;
+    render(<Harness api={api} selection={SEL} />);
+    await screen.findByText("No comments yet");
+    act(() => void startInlineComment(api, pageId));
+    const anchor = seen.threads[0].anchor as Anchor;
+    expect(anchor).toMatchObject({ start: { a: 1 }, end: { b: 2 }, blockId: "b-123", offset: 7 });
+    expect(anchor.quote).toHaveLength(2000);
   });
 
   it("an SSE comment event refreshes the list", async () => {
