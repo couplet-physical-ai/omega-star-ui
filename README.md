@@ -275,4 +275,6 @@ client/scripts/release.sh v0.1.1      # or by hand: git tag v0.1.1 && git push o
 
 Canvas is Copper's (`app/public/canvas.html`, MIT, © Office Commun): the committed `dist/canvas.html` of
 [copper-browser/canvas-app](https://github.com/copper-browser/canvas-app) branch `omega-star/text-fix` at `9285ef4`
-(`dc8715e` plus whole-character text splices), byte for byte. `src/pages/canvas/realBundle.test.ts` runs it in jsdom.
+(`dc8715e` plus whole-character text splices), byte for byte (sha256 `a72ef972…`): built there with bun 1.4.3,
+`BUN_CONFIG_REGISTRY=https://npm.dev.example.internal/ bun install --frozen-lockfile && bun run build`.
+`src/pages/canvas/realBundle.test.ts` runs it in jsdom.
