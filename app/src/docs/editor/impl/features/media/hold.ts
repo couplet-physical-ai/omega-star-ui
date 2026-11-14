@@ -8,15 +8,26 @@ const holdKey = new PluginKey<Hold>("osEmbedHold");
 const HOLD_MS = 3000;
 
 const SETTLE_MS = 250;
+/** Per view, what stops its pending watch and timers when the view is destroyed. */
+const stops = new WeakMap<EditorView, Set<() => void>>();
+
+function later(view: EditorView, fn: () => void, ms: number): void {
+  const set = stops.get(view) ?? new Set();
+  stops.set(view, set);
+  const stop = () => (clearTimeout(t), set.delete(stop));
+  const t = setTimeout(() => (set.delete(stop), fn()), ms);
+  set.add(stop);
+}
 
 /** Ends the hold shortly after the embed's iframe is in the DOM (the selection jump happens on that swap). */
 function endWhenMounted(view: EditorView, pos: number): void {
   const dom = view.nodeDOM(pos);
   if (!(dom instanceof HTMLElement)) return;
-  const done = () => (watch.disconnect(), window.setTimeout(() => release(view), SETTLE_MS));
+  const done = () => (watch.disconnect(), later(view, () => release(view), SETTLE_MS));
   const watch = new MutationObserver(() => dom.querySelector("iframe") && done());
   watch.observe(dom, { childList: true, subtree: true });
-  window.setTimeout(() => watch.disconnect(), HOLD_MS);
+  later(view, () => watch.disconnect(), HOLD_MS);
+  stops.get(view)!.add(() => watch.disconnect());
 }
 
 /** Keeps the embed at `pos` selected while it loads. */
@@ -61,6 +72,7 @@ export function embedHold(): Plugin<Hold> {
   return new Plugin<Hold>({
     key: holdKey,
     state: { init: () => null, apply: (tr, prev) => next(tr, prev) },
+    view: (v) => ({ destroy: () => stops.get(v)?.forEach((stop) => stop()) }),
     appendTransaction: (trs, _old, state) => restore(trs, state),
     props: {
       handleDOMEvents: {

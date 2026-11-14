@@ -1,5 +1,5 @@
 // The editor's extension list: schema nodes + marks, behaviour, and (when a Y.Doc is given) collaboration.
-import type { AnyExtension, Extensions } from "@tiptap/core";
+import { Extension, type AnyExtension, type Extensions } from "@tiptap/core";
 import { Dropcursor, Gapcursor, TrailingNode, Placeholder, CharacterCount } from "@tiptap/extensions";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
@@ -12,7 +12,7 @@ import { Behaviour } from "./behaviour";
 import { Paste } from "./paste";
 import { caretElement, selectionAttrs } from "./carets";
 import { CaretKeep } from "./caretKeep";
-import { awarenessUser, saneAwareness } from "./presence";
+import { awarenessUser, saneAwareness, unwatchActivity } from "./presence";
 import type { DocUser } from "../types";
 
 export interface BuildOptions {
@@ -45,6 +45,7 @@ function collab(o: BuildOptions): Extensions {
         render: caretElement,
         selectionRender: selectionAttrs,
       }),
+      Extension.create({ name: "osPresenceEnd", onDestroy: () => unwatchActivity(o.awareness!) }),
     );
   }
   return out;

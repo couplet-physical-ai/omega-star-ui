@@ -91,6 +91,7 @@ export function mentionSuggest(ctx: FeatureCtx) {
     items: (q) => (q.trim() ? mapMaybe(people.get(q.trim()), (hits) => hits.slice(0, 8).map((p) => personItem(p))) : recentPeople().map((p) => personItem(p, "Recent"))),
     empty: (q) => emptyText(people, q, "people", "Type a name to mention someone"),
     allow: (ed, range) => mentionAllowed(ed.state, range, people),
+    destroy: () => people.stop(),
   });
 }
 
@@ -125,6 +126,7 @@ export function pageSuggest(ctx: FeatureCtx) {
     allowSpaces: true,
     items: (q) => (q.trim() ? mapMaybe(pages.get(q.trim()), (hits) => hits.slice(0, 10).map((p) => pageItem(p))) : recentPages().map((p) => pageItem(p, "Recent"))),
     empty: (q) => emptyText(pages, q, "pages", "Type to search pages"),
+    destroy: () => pages.stop(),
     allow: (ed, range) => {
       const q = query(ed.state, range, 2);
       return !/^\s|[\]\n]/.test(q) && q.length <= 80 && !inCode(ed.state, range);

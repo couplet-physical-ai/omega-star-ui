@@ -1,4 +1,5 @@
 // Test helpers for the recover tests: two live editors on two Y.Docs that exchange updates only when told to.
+import { afterEach } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
@@ -34,9 +35,19 @@ const micro = () => act(async () => {});
 
 const editorOf = (container: HTMLElement): Editor => (container.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
 
+/** Editors a test left mounted go before the next test: their idle timers must not fire after the file ends. */
+const mounted = new Set<{ unmount: () => void }>();
+afterEach(() => [...mounted].forEach((r) => r.unmount()));
+
 /** One person's editor on a page; each pair or group gets a fresh page, each client its own person. */
-export const mountAs = (ydoc: Y.Doc, person: string, page: string) =>
-  render(<DocEditorImpl ydoc={ydoc} awareness={new Awareness(ydoc)} pageId={page} readOnly={false} visible synced user={userOf(person)} width="narrow" services={{ openLink: () => {} } as unknown as DocServices} toolbarEl={null} onMounted={() => {}} />);
+export function mountAs(ydoc: Y.Doc, person: string, page: string) {
+  const r = render(<DocEditorImpl ydoc={ydoc} awareness={new Awareness(ydoc)} pageId={page} readOnly={false} visible synced user={userOf(person)} width="narrow" services={{ openLink: () => {} } as unknown as DocServices} toolbarEl={null} onMounted={() => {}} />);
+  const unmount = r.unmount;
+  mounted.add(r);
+  r.unmount = () => void (mounted.delete(r) && unmount());
+  return r;
+}
+
 export const editorIn = (container: HTMLElement): Editor => editorOf(container);
 
 /** Two editors on two docs; `own` counts the updates each side wrote itself. */

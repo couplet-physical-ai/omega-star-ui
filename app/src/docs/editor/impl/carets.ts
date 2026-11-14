@@ -56,6 +56,9 @@ export function markActive(client: number): void {
 
 export function markGone(client: number): void {
   activeUntil.delete(client);
+  if (activeUntil.size || !timer) return;
+  clearTimeout(timer);
+  timer = null;
 }
 
 const isActive = (client: number) => (activeUntil.get(client) ?? 0) > Date.now();

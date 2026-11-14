@@ -41,7 +41,8 @@ function saneStates(aw: Awareness): Map<number, Json> {
 }
 
 type Changes = { added: number[]; updated: number[]; removed: number[] };
-const watched = new WeakSet<Awareness>();
+/** Per awareness: how to stop watching it (the host's awareness can outlive the editor). */
+const watched = new WeakMap<Awareness, () => void>();
 const signature = (s: unknown) => (isObj(s) ? JSON.stringify([s.cursor ?? null, s.lastSelection ?? null]) : "");
 
 function touched(aw: Awareness, seen: Map<number, string>, id: number): void {
@@ -55,15 +56,25 @@ function touched(aw: Awareness, seen: Map<number, string>, id: number): void {
 /** A peer counts as active when its cursor or selection really changed (typing moves it too). */
 function watchActivity(aw: Awareness): void {
   if (watched.has(aw)) return;
-  watched.add(aw);
   const seen = new Map<number, string>();
-  aw.on("change", ({ added, updated, removed }: Changes) => {
+  const on = ({ added, updated, removed }: Changes) => {
     removed.forEach((id) => {
       seen.delete(id);
       markGone(id);
     });
     [...added, ...updated].forEach((id) => touched(aw, seen, id));
+  };
+  aw.on("change", on);
+  watched.set(aw, () => {
+    aw.off("change", on);
+    seen.forEach((_s, id) => markGone(id));
   });
+}
+
+/** The editor is gone: its peers' labels stop (and their timer with them). */
+export function unwatchActivity(aw: Awareness): void {
+  watched.get(aw)?.();
+  watched.delete(aw);
 }
 
 /** The same awareness, read through a filter (writes and events go straight to it). */

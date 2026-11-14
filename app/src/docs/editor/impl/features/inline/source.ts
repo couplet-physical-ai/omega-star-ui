@@ -7,6 +7,8 @@ export interface SearchSource<T> {
   status(q: string): SearchStatus;
   /** True when `q` was searched and matched nothing. */
   none(q: string): boolean;
+  /** The editor is gone: a debounced search still waiting never runs. */
+  stop(): void;
 }
 
 const MAX = 60;
@@ -15,13 +17,20 @@ export function searchSource<T>(search: (q: string) => Promise<T[]> | null | und
   const done = new Map<string, T[]>();
   const failed = new Set<string>();
   let latest = "";
+  let stopped = false;
+  const waits = new Map<ReturnType<typeof setTimeout>, () => void>();
+  const pause = () =>
+    new Promise<void>((r) => {
+      const t = setTimeout(() => (waits.delete(t), r()), wait);
+      waits.set(t, r);
+    });
   const keep = (q: string, v: T[]) => {
     done.set(q, v);
     if (done.size > MAX) done.delete(done.keys().next().value as string);
   };
   const run = async (q: string): Promise<T[]> => {
-    await new Promise((r) => setTimeout(r, wait));
-    if (latest !== q) return [];
+    await pause();
+    if (stopped || latest !== q) return [];
     try {
       const v = await search(q);
       keep(q, Array.isArray(v) ? v : []);
@@ -39,6 +48,11 @@ export function searchSource<T>(search: (q: string) => Promise<T[]> | null | und
     },
     status: (q) => (done.has(q) ? "done" : failed.has(q) ? "error" : "pending"),
     none: (q) => done.get(q)?.length === 0,
+    stop() {
+      stopped = true;
+      waits.forEach((r, t) => (clearTimeout(t), r()));
+      waits.clear();
+    },
   };
 }
 

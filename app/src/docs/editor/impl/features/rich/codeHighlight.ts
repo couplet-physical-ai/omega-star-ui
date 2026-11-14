@@ -176,9 +176,9 @@ export async function highlightSettled(view: EditorView): Promise<void> {
   while (hv?.pending.size) await Promise.all([...hv.pending]);
 }
 
-/** Starts highlighting (the overlay calls this once visible, after first paint). */
+/** Starts highlighting (the overlay calls this once visible, after first paint); a destroyed view stays as it is. */
 export function kickHighlighting(view: EditorView): void {
-  if (codeHighlightKey.getState(view.state)?.kicked) return;
+  if (view.isDestroyed || codeHighlightKey.getState(view.state)?.kicked) return;
   view.dispatch(view.state.tr.setMeta(codeHighlightKey, { kick: true }).setMeta("addToHistory", false));
 }
 

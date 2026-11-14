@@ -136,8 +136,10 @@ function opened(key: string, fresh: boolean): () => void {
   if (e === ERROR || (fresh && !others && e?.state === "done")) run(key);
   return () => {
     const n = (views.get(key) ?? 1) - 1;
-    if (n > 0) views.set(key, n);
-    else views.delete(key);
+    if (n > 0) return void views.set(key, n);
+    views.delete(key);
+    clearTimeout(timers.get(key));
+    timers.delete(key);
   };
 }
 

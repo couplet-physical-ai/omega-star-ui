@@ -62,6 +62,8 @@ export interface SuggestConfig {
   items(query: string, editor: Editor, signal?: AbortSignal): SuggestItem[] | Promise<SuggestItem[]>;
   empty?: (query: string) => ReactNode;
   footer?: (query: string) => ReactNode;
+  /** The editor is gone: stop pending work (a debounced search). */
+  destroy?(): void;
   /** Return false to keep the menu closed here. `state` is the new state (editor.state is the one before). */
   allow?(editor: Editor, range: Range, state: EditorState): boolean;
   /** Extra class on the popover (fixed sizes per menu). */
@@ -104,6 +106,7 @@ export function suggestExtension(cfg: SuggestConfig) {
   const key = new PluginKey(`osSuggest-${cfg.name}`);
   return Extension.create({
     name: `osSuggest-${cfg.name}`,
+    onDestroy: () => cfg.destroy?.(),
     addProseMirrorPlugins() {
       const editor = this.editor;
       let current: SuggestState | null = null;
@@ -174,8 +177,13 @@ export function SuggestOverlay() {
   const s = useSyncExternalStore(suggestStore.subscribe, suggestStore.get);
   const [wanted, setWanted] = useState(false);
   useEffect(() => {
-    const idle = (globalThis as { requestIdleCallback?: (fn: () => void) => number }).requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
-    idle(() => void loadMenu());
+    const g = globalThis as { requestIdleCallback?: (fn: () => void) => number; cancelIdleCallback?: (id: number) => void };
+    if (g.requestIdleCallback && g.cancelIdleCallback) {
+      const id = g.requestIdleCallback(() => void loadMenu());
+      return () => g.cancelIdleCallback!(id);
+    }
+    const t = setTimeout(() => void loadMenu(), 1500);
+    return () => clearTimeout(t);
   }, []);
   useEffect(() => {
     if (s) setWanted(true);

@@ -116,6 +116,7 @@ function useExpandAutoOpen(editor: Editor) {
 function useHighlightKick(editor: Editor, editable: boolean) {
   useEffect(() => {
     const kick = () => {
+      if (editor.isDestroyed) return;
       kickHighlighting(editor.view);
       if (editable) void loadChrome();
     };
