@@ -3,7 +3,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@exowatt/omegastar-ui";
-import { useDocsQuery } from "../../../data/hooks";
+import { routeMissing, useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { docs } from "../../../data/store";
 import { asConnectError } from "../../../../omega/connect";
@@ -36,6 +36,7 @@ export function History({ page, services }: { page: Page; services?: Partial<Doc
     rows.current?.querySelector<HTMLElement>(`[data-version="${n}"]`)?.focus();
   }, [picked]);
   const versions = [...(q.data?.items ?? []), ...older.items];
+  if (routeMissing(q)) return <p className="dx-rail-empty">History isn't available here yet.</p>;
   return (
     <div className="dx-history">
       {atLeast(page.my_level, "edit") && <NameVersion pageId={page.id} />}

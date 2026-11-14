@@ -2,7 +2,7 @@
 // page and in the text, and resolved ones behind a toggle. Follows the editor's active thread both ways.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useDocsEvents, useMe } from "../../../data/hooks";
+import { routeMissing, useDocsEvents, useMe } from "../../../data/hooks";
 import { docs } from "../../../data/store";
 import { atLeast, type Page } from "../../../data/types";
 import type { DocEditorApi, SelectionInfo } from "../../../shell/editorApi";
@@ -77,6 +77,8 @@ export function CommentsPanel(p: CommentsPanelProps) {
     activate(null);
   };
   const total = groups.page.length + groups.inline.length;
+  // The page is visible, so a 404 on its comments means this server has no comments route yet.
+  if (routeMissing(q)) return <p className="dx-rail-empty">Comments aren't available here yet.</p>;
   return (
     <CommentsCtx.Provider value={ctx}>
       <section className="cm-panel" aria-label="Comments" onKeyDown={onKey}>

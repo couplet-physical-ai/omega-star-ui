@@ -86,6 +86,16 @@ describe("comment bodies", () => {
 describe("CommentsPanel", () => {
   beforeEach(() => setup());
 
+  it("a server without the comments route (404) says so in one quiet line: no composer, no 'isn't available to you'", async () => {
+    s.on("GET", /^\/pages\/[0-9a-f-]{36}\/comments$/, () => {
+      throw new ConnectError({ status: 404, code: "not_found", message: "no route for /api/v1/docs/pages/x/comments" });
+    });
+    render(<Harness />);
+    expect(await screen.findByText("Comments aren't available here yet.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Comment on this page" })).toBeNull();
+    expect(screen.queryByText(/isn't available to you/)).toBeNull();
+  });
+
   it("posts a page comment: shown at once, then confirmed by the server", async () => {
     render(<Harness />);
     await screen.findByText("No comments yet");

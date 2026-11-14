@@ -4,9 +4,9 @@
 import { memo, type MouseEvent, type ReactNode } from "react";
 import { CopyButton, MoreDetails } from "../../../../ui/human";
 import type { PageRef } from "../../../../omega";
-import { useDocsQuery, useSpaces } from "../../../data/hooks";
+import { routeMissing, useDocsQuery, useSpaces } from "../../../data/hooks";
 import { paths } from "../../../data/client";
-import type { ListOut, Page, PageAccess, PageSummary } from "../../../data/types";
+import type { Attachment, ListOut, Page, PageAccess, PageSummary } from "../../../data/types";
 import { docsHref, docsRef, isPlainClick } from "../../../shell/nav";
 import { Ago, PageGlyph, personLabel, Skeleton } from "../../../shell/ui";
 import { accessSentence } from "./access";
@@ -20,12 +20,15 @@ export interface InfoProps {
   open?(ref: PageRef): void;
 }
 
+// A page you can see never 404s its own lists, so a 404 there means this server has no such route yet: no section.
 export function Info({ page, onShare, open }: InfoProps) {
+  const files = useDocsQuery<ListOut<Attachment>>(paths.attachments(page.id));
+  const links = useDocsQuery<ListOut<PageSummary>>(paths.backlinks(page.id));
   return (
     <div className="dx-info">
       <Section title="Labels"><Labels page={page} /></Section>
-      <Section title="Attachments"><Attachments page={page} /></Section>
-      <Section title="Linked from"><Backlinks page={page} open={open} /></Section>
+      {!routeMissing(files) && <Section title="Attachments"><Attachments page={page} /></Section>}
+      {!routeMissing(links) && <Section title="Linked from"><Backlinks page={page} open={open} /></Section>}
       <Section title="Access"><Access page={page} onShare={onShare} /></Section>
       <Section title="Details"><Details page={page} /></Section>
     </div>

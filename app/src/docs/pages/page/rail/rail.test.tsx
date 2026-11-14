@@ -294,6 +294,25 @@ describe("Info", () => {
     expect(screen.getByText(p.id)).toBeTruthy();
   });
 
+  it("a server without the history, attachments or backlinks routes (404) shows no section for them, not an error", async () => {
+    const p = s.addPage("ENG", "Runbook");
+    const missing = (route: string) => () => {
+      throw new ConnectError({ status: 404, code: "not_found", message: `no route for /api/v1/docs${route}` });
+    };
+    s.on("GET", /^\/pages\/[0-9a-f-]{36}\/attachments$/, missing("/attachments"));
+    s.on("GET", /^\/pages\/[0-9a-f-]{36}\/backlinks$/, missing("/backlinks"));
+    s.on("GET", /^\/pages\/[0-9a-f-]{36}\/versions$/, missing("/versions"));
+    const { unmount } = render(<Rail id={p.id} tab="info" />);
+    expect(await screen.findByRole("region", { name: "Access" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Attachments" })).toBeNull());
+    expect(screen.queryByRole("region", { name: "Linked from" })).toBeNull();
+    expect(screen.queryByText(/Couldn't load/)).toBeNull();
+    unmount();
+    render(<Rail id={p.id} tab="history" />);
+    expect(await screen.findByText("History isn't available here yet.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Name this version/ })).toBeNull();
+  });
+
   it("words access the way people say it", () => {
     const space = { id: "s", key: "ENG", name: "Engineering", icon: null };
     const base: PageAccess = { restricted: false, inherits_from: { kind: "space", page: null, space }, grants: [], space_admins: [], my_level: "view", can_manage: false };
