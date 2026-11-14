@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { Button, Dialog, Field } from "@exowatt/omegastar-ui";
+import { asConnectError } from "../../../omega/connect";
 import { sayError } from "../../data/codeWords";
 import { cache, docs } from "../../data/store";
 import type { DocSpace, Template } from "../../data/types";
@@ -11,10 +12,11 @@ import { focusFirstField, submitOnEnter } from "../home/kit";
 
 const STARTER = "## Summary\n\n## Details\n\n## Next steps\n";
 
-/** The page a template is made from: its content goes as it is now. */
+/** The page a template is made from: its content goes as it is now. Only its admins may widen who reads it. */
 export interface TemplateSource {
   id: string;
   title: string;
+  admin: boolean;
 }
 
 /** Whether a template from `from` in `scope` would be read more widely than the page (null: unknown, or no page). */
@@ -36,7 +38,11 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
   from?: TemplateSource;
 }) {
   const [scope, setScope] = useState(scopes.some((s) => s.value === initialScope) ? initialScope : (scopes[0]?.value ?? ""));
-  const widens = useWidens(from, scope);
+  const asked = useWidens(from, scope);
+  const [refusedWide, setRefusedWide] = useState(false);
+  useEffect(() => setRefusedWide(false), [scope]);
+  const widens = asked === true || refusedWide;
+  const blocked = widens && !from?.admin;
   const reach = scope ? `everyone who can see ${scopes.find((s) => s.value === scope)?.label.replace(/ only$/, "") ?? scope}` : "everyone at Exowatt";
   const [name, setName] = useState(from?.title.trim() ?? "");
   const [description, setDescription] = useState("");
@@ -51,19 +57,20 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
     setBusy(true);
     setError(null);
     try {
-      const body = from ? { from_page_id: from.id } : { markdown };
+      const body = from ? { from_page_id: from.id, ...(widens && from.admin ? { widen: true } : {}) } : { markdown };
       const t = await docs().createTemplate({ space_key: scope || null, name: name.trim(), description: description.trim(), category: category.trim() || "General", ...(icon.trim() ? { icon: icon.trim() } : {}), ...body });
       cache.invalidate(/^\/templates/);
       onCreated(t);
     } catch (e) {
-      setError(sayError(e, "The template wasn't saved. Try again."));
       setBusy(false);
+      if (asConnectError(e).code === "docs_template_widens") return setRefusedWide(true);
+      setError(sayError(e, "The template wasn't saved. Try again."));
     }
   };
   const footer = (
     <>
       <Button onClick={onClose} disabled={busy}>Cancel</Button>
-      <Button variant="primary" pending={busy} onClick={() => void go()}>Create template</Button>
+      <Button variant="primary" pending={busy} disabled={blocked} onClick={() => void go()}>{widens && !blocked ? "Publish anyway" : "Create template"}</Button>
     </>
   );
   return (
@@ -88,7 +95,10 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
         {widens && (
           <p className="dv-form-warn" role="status">
             <AlertCircle size={14} aria-hidden />
-            <span>This page's text becomes readable by {reach}, including people the page doesn't show it to.</span>
+            <span>
+              This page's text becomes readable by {reach}, including people the page doesn't show it to.
+              {blocked ? " Only an admin of this page can publish it there." : ""}
+            </span>
           </p>
         )}
         {error && <p className="dv-form-error" role="alert">{error}</p>}

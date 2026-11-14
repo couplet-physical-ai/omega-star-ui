@@ -1,24 +1,25 @@
 // Move or copy a page: pick a space, then where in it (the top level, or under a page of its tree), and for a copy
 // its title and what comes along. One line says who will see it there when that changes.
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CheckCircle2, CornerLeftUp, Lock } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { AlertCircle, CheckCircle2, CornerLeftUp, Lock } from "lucide-react";
 import { Button, Dialog } from "@exowatt/omegastar-ui";
 import type { PageRef } from "../../../../omega";
+import { asConnectError } from "../../../../omega/connect";
 import { sayError } from "../../../data/codeWords";
 import { movePage } from "../../../data/actions";
 import { paths } from "../../../data/client";
 import { useSpaces, useTree } from "../../../data/hooks";
 import { cache, docs } from "../../../data/store";
 import { ancestorsOf, childrenOf, type TreeIndex } from "../../../data/tree";
-import { atLeast, type DocSpace, type PageSummary, type TreeNode } from "../../../data/types";
+import { atLeast, type DocSpace, type Level, type PageSummary, type TreeNode } from "../../../data/types";
 import { docsRef } from "../../../shell/nav";
 import { PageGlyph, PopoverMark, Skeleton } from "../../../shell/ui";
 
 export type MoveCopyMode = "move" | "copy";
 
 export interface MoveCopyDialogProps {
-  page: Pick<PageSummary, "id" | "title" | "icon" | "space_key" | "parent_id" | "restricted" | "child_count">;
+  page: Pick<PageSummary, "id" | "title" | "icon" | "space_key" | "parent_id" | "restricted" | "child_count"> & { my_level?: Level | null };
   mode: MoveCopyMode;
   onClose(): void;
   /** The page where it now is (move) or the new copy (copy). */
@@ -75,6 +76,10 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
   const [opts, setOpts] = useState({ title: `Copy of ${page.title || "Untitled"}`, children: false, attachments: true, labels: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server said the copy would be read more widely (409 docs_copy_widens): only a page admin may go on.
+  const [wide, setWide] = useState(false);
+  const admin = page.my_level === "admin";
+  useEffect(() => setWide(false), [space, parent]);
   const spaces = useSpaces();
   const tree = useTree(space);
   const spaceName = spaces.data?.items.find((s) => s.key === space)?.name ?? tree.data?.space.name ?? space;
@@ -88,13 +93,14 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
     setBusy(true);
     setError(null);
     try {
-      if (mode === "copy") return onDone(await copyIt(page, space, parent, opts));
+      if (mode === "copy") return onDone(await copyIt(page, space, parent, opts, wide && admin));
       const moved = await moveIt(page, space, parent, tree.index);
       if (moved.pinned) onKept(moved.ref);
       else onDone(moved.ref);
     } catch (e) {
-      setError(sayError(e, "That didn't work. Try again."));
       setBusy(false);
+      if (asConnectError(e).code === "docs_copy_widens") return setWide(true);
+      setError(sayError(e, "That didn't work. Try again."));
     }
   };
   const verb = mode === "move" ? "Move" : "Copy";
@@ -103,8 +109,8 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
     <>
       {note && <p className="dx-mc-note">{note}</p>}
       <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" pending={busy} disabled={(mode === "move" && same) || !tree.data || (mode === "copy" && !opts.title.trim())} onClick={() => void go()}>
-        {verb} here
+      <Button variant="primary" pending={busy} disabled={(mode === "move" && same) || !tree.data || (mode === "copy" && !opts.title.trim()) || (wide && !admin)} onClick={() => void go()}>
+        {wide && admin ? "Copy anyway" : `${verb} here`}
       </Button>
     </>
   );
@@ -115,6 +121,12 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
       <ParentPicker page={page} mode={mode} tree={tree} spaceName={spaceName} value={parent} onChange={setParent} />
       {mode === "move" && same && <p className="dx-mc-hint">It's already here. Pick another place.</p>}
       {mode === "copy" && <CopyOptions page={page} opts={opts} setOpts={setOpts} />}
+      {wide && (
+        <p className="dx-mc-warn" role="status">
+          <AlertCircle size={14} aria-hidden />
+          <span>The copy would be readable by more people than this page is.{admin ? "" : " Only an admin of this page can copy it there."}</span>
+        </p>
+      )}
       {error && <p className="dx-mc-error" role="alert">{error}</p>}
     </Dialog>
   );
@@ -128,11 +140,11 @@ async function moveIt(page: MoveCopyDialogProps["page"], space: string, parent: 
 
 type CopyOpts = { title: string; children: boolean; attachments: boolean; labels: boolean };
 
-async function copyIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, o: CopyOpts): Promise<PageRef> {
+async function copyIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, o: CopyOpts, widen = false): Promise<PageRef> {
   const beside = space === page.space_key && parent === page.parent_id;
   const r = await docs().copyPage(page.id, {
     space_key: space, parent_id: parent, ...(beside ? { after_id: page.id } : {}), title: o.title.trim(),
-    include_children: o.children, include_attachments: o.attachments, include_labels: o.labels,
+    include_children: o.children, include_attachments: o.attachments, include_labels: o.labels, ...(widen ? { widen: true } : {}),
   });
   cache.invalidate(paths.tree(space));
   return docsRef.page(r.space_key, r.id);

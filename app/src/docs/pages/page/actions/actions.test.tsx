@@ -79,10 +79,25 @@ describe("More actions", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Save as template…/ }));
     const again = await screen.findByRole("dialog", { name: "Save as template" });
     expect((await within(again).findByText(/becomes readable by/)).textContent).toBe("This page's text becomes readable by everyone who can see Engineering, including people the page doesn't show it to.");
-    fireEvent.click(within(again).getByRole("button", { name: "Create template" }));
+    fireEvent.click(within(again).getByRole("button", { name: "Publish anyway" }));
     await waitFor(() => expect(s.templates.map((t) => t.name)).toEqual(["Incident review"]));
     expect(await screen.findByText("Saved as a template")).toBeTruthy();
     document.querySelectorAll(".link-toast").forEach((t) => t.remove());
+  });
+
+  it("Save as template… of a page you can edit but don't admin: a wider template can't be published, and it says why", async () => {
+    installViewRoutes(s);
+    s.addSpace("ENG", "Engineering", "admin");
+    const p = s.addPage("ENG", "Pay bands", null, { my_level: "edit" });
+    s.pages.get(p.id)!.meta.restricted = true;
+    render(<Row id={p.id} />);
+    await screen.findByRole("button", { name: "More actions" });
+    more();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Save as template…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Save as template" });
+    expect((await within(dialog).findByText(/becomes readable by/)).textContent).toMatch(/ Only an admin of this page can publish it there\.$/);
+    expect((within(dialog).getByRole("button", { name: "Create template" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(dialog).queryByRole("button", { name: "Publish anyway" })).toBeNull();
   });
 
   it("Save as template… isn't offered without a place to put one (no space admin)", async () => {
@@ -302,6 +317,26 @@ describe("Move and copy", () => {
     expect(onDone).toHaveBeenCalledWith(docsRef.page("ENG", copy.meta.id));
     expect([...s.pages.values()].filter((x) => x.meta.parent_id === copy.meta.id).map((x) => x.meta.title)).toEqual(["Step 1"]);
     expect(s.pages.get(a.id)!.meta.parent_id).toBeNull();
+  });
+
+  it("a copy the server says others could read (409 docs_copy_widens): says so; page admins may copy anyway, others can't", async () => {
+    const { a } = await setup();
+    s.pages.get(a.id)!.meta.restricted = true;
+    const onDone = vi.fn();
+    const page = { ...(await docs().page(a.id)), my_level: "edit" as const };
+    const view = render(<MoveCopyDialog page={page} mode="copy" onClose={() => {}} onDone={onDone} />);
+    await screen.findByRole("listbox", { name: "Pages" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy here" })));
+    expect((await screen.findByText(/^The copy would be readable by more people/)).textContent).toMatch(/Only an admin of this page can copy it there\.$/);
+    expect((screen.getByRole("button", { name: "Copy here" }) as HTMLButtonElement).disabled).toBe(true);
+    view.unmount();
+    s.pages.get(a.id)!.meta.my_level = "admin";
+    render(<MoveCopyDialog page={{ ...page, my_level: "admin" }} mode="copy" onClose={() => {}} onDone={onDone} />);
+    await screen.findByRole("listbox", { name: "Pages" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy here" })));
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Copy anyway" })));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(s.calls.filter((c) => c === `POST /pages/${a.id}/copy`)).toHaveLength(3);
   });
 
   it("names a restricted destination in one line", () => {

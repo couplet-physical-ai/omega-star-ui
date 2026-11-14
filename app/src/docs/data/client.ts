@@ -65,6 +65,8 @@ export interface NewTemplate {
   content?: unknown;
   markdown?: string;
   from_page_id?: string;
+  /** A source-page admin's yes to a template more people can read (else 409 docs_template_widens). */
+  widen?: boolean;
 }
 
 export function docsApi(t: DocsTransport) {

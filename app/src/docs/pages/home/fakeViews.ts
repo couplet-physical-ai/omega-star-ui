@@ -203,6 +203,8 @@ function installTemplates(s: FakeDocsServer, st: ViewState, admin: (key: string)
     const restricted = (id: string | null): boolean => !!id && (s.stored(id).meta.restricted || restricted(s.stored(id).meta.parent_id));
     const widens = from ? restricted(from.id) || from.space_key !== space?.key : undefined;
     if (b.dry_run === true) return { widens };
+    if (widens && b.widen !== true) throw err(409, "docs_template_widens", "This template would let more people read the page");
+    if (widens && from?.my_level !== "admin") throw err(403, "docs_level_required", "Only an admin of the page can widen who reads it");
     const t: T.Template = {
       id: fakeId(), space, slug: null, name: String(b.name ?? ""), description: String(b.description ?? ""), icon: typeof b.icon === "string" && b.icon ? b.icon : null,
       category: String(b.category || "General"), created_by: s.me, updated_at: now(),

@@ -116,7 +116,7 @@ export function PageActions({ page, me, rail, setRail, onShare, open, commentCou
       {templating && (
         <Suspense fallback={null}>
           <CreateTemplate
-            from={{ id: page.id, title: page.title }} scopes={scopes} initialScope={page.space_key} categories={[]} onClose={() => setTemplating(false)}
+            from={{ id: page.id, title: page.title, admin: page.my_level === "admin" }} scopes={scopes} initialScope={page.space_key} categories={[]} onClose={() => setTemplating(false)}
             onCreated={(t) => (setTemplating(false), showLinkToast("Saved as a template", `“${t.name}” is in Templates.`))}
           />
         </Suspense>

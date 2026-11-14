@@ -221,6 +221,8 @@ export interface CopyIn {
   include_children?: boolean;
   include_attachments?: boolean;
   include_labels?: boolean;
+  /** A page admin's yes to a copy that lets more people read it (else 409 docs_copy_widens). */
+  widen?: boolean;
 }
 
 export interface Descendant {
