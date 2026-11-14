@@ -1,7 +1,7 @@
 // Keyboard behaviour for rich blocks: markdown-style input rules, leaving/entering math and diagram sources,
 // decision lists, unwrapping an empty expand, and Mod-Alt-o for the options of the block around the caret.
 import { Extension, textblockTypeInputRule, wrappingInputRule, type Editor } from "@tiptap/core";
-import { Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { richAsk, type RichAskKind } from "../../../views/blocks";
 import { ancestor, around, unwrapBlock, type Found } from "./commands";
 import { richUi } from "./ui";
@@ -143,6 +143,22 @@ export function joinDecisionBackward(state: EditorState, dispatch: Dispatch): bo
   return true;
 }
 
+/** Mod-Enter in a task item: done / not done (the checkbox has no keyboard stop inside the editor). */
+export function toggleTask(state: EditorState, dispatch: Dispatch): boolean {
+  const hit = ancestor(state.selection.$from, "taskItem");
+  if (!hit) return false;
+  if (dispatch) dispatch(state.tr.setNodeMarkup(hit.pos, undefined, { ...hit.node.attrs, checked: !hit.node.attrs.checked }));
+  return true;
+}
+
+/** Enter on a selected math block or diagram puts the caret in its source (as the arrows do from a neighbour). */
+export function enterSelectedSource(state: EditorState, dispatch: Dispatch): boolean {
+  const sel = state.selection;
+  if (!(sel instanceof NodeSelection) || !SOURCE.includes(sel.node.type.name)) return false;
+  if (dispatch) dispatch(state.tr.setSelection(TextSelection.create(state.doc, sel.from + 1)).scrollIntoView());
+  return true;
+}
+
 export function toggleDecision(state: EditorState, dispatch: Dispatch): boolean {
   const hit = ancestor(state.selection.$from, "decisionItem");
   if (!hit) return false;
@@ -182,9 +198,9 @@ export function richKeys(readOnly: () => boolean) {
     addKeyboardShortcuts() {
       return {
         [RICH_KEYS.options]: editing(openOptions),
-        [RICH_KEYS.toggleDecision]: editing((e) => toggleDecision(e.state, e.view.dispatch)),
+        [RICH_KEYS.toggleDecision]: editing((e) => toggleDecision(e.state, e.view.dispatch) || toggleTask(e.state, e.view.dispatch)),
         [RICH_KEYS.leaveSource]: editing((e) => leaveSource(e.state, e.view.dispatch, 1)),
-        Enter: editing((e) => exitDecision(e.state, e.view.dispatch, "enter") || splitDecision(e.state, e.view.dispatch)),
+        Enter: editing((e) => enterSelectedSource(e.state, e.view.dispatch) || exitDecision(e.state, e.view.dispatch, "enter") || splitDecision(e.state, e.view.dispatch)),
         Backspace: editing(backspace),
         ArrowRight: editing((e) => horizontal(e, 1)),
         ArrowLeft: editing((e) => horizontal(e, -1)),

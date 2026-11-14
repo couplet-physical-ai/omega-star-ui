@@ -13,11 +13,11 @@ function sentence(seed: number, len: number): string {
 
 const p = (text: string): NodeJSON => ({ type: "paragraph", attrs: { blockId: newBlockId() }, content: [{ type: "text", text }] });
 
-export function bigDoc(kb: number): DocJSON {
+export function bigDoc(kb: number, blocks = Infinity): DocJSON {
   const content: NodeJSON[] = [];
   let size = 0;
   let i = 0;
-  while (size < kb * 1024) {
+  while (size < kb * 1024 && content.length < blocks) {
     if (i % 12 === 0) content.push({ type: "heading", attrs: { blockId: newBlockId(), level: 2 }, content: [{ type: "text", text: `Section ${i / 12 + 1}` }] });
     const text = `${sentence(i, 18)} ${sentence(i + 1, 22)} ${sentence(i + 2, 14)}`;
     if (i % 9 === 4) {

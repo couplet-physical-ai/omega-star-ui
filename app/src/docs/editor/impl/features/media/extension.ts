@@ -11,6 +11,7 @@ import { bareUrl, clipboardFiles, dragHasFiles, wantsFiles } from "./paste";
 import { cardNode, cardUrlOk, embedNode, insertBlockTr, pasteChoices, pickPaste } from "./insert";
 import type { Want } from "./uploads";
 import { safeHref } from "../../marks";
+import { embedHold, holdEmbed } from "./hold";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -158,7 +159,9 @@ function playKey(view: EditorView, event: KeyboardEvent): boolean {
   if (!sel || sel.node.type.name !== "embed") return false;
   const dom = view.nodeDOM(sel.pos);
   const frame = dom instanceof HTMLElement ? dom.querySelector(".os-embed-frame") : null;
-  return !!frame?.dispatchEvent(new CustomEvent(EMBED_PLAY));
+  if (!frame) return false;
+  holdEmbed(view, sel.pos);
+  return frame.dispatchEvent(new CustomEvent(EMBED_PLAY));
 }
 
 /** Tab on a selected media block moves focus into its floating toolbar. */
@@ -213,6 +216,7 @@ export function mediaExtension(ctx: FeatureCtx) {
     addProseMirrorPlugins() {
       const actions = { retry: (id: string) => uploads?.retryUpload(this.editor.view, ctx, id), remove: (id: string) => uploads?.removeUpload(this.editor.view, id) };
       return [
+        embedHold(),
         new Plugin<MediaState>({
           key: mediaKey,
           state: { init: () => EMPTY, apply: (tr, s, old, next) => applyMedia(tr, s, old, next) },

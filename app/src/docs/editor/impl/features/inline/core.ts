@@ -31,7 +31,8 @@ const TEXT: Record<string, (a: Attrs) => string> = {
 
 export const INLINE_ATOMS = new Set(Object.keys(TEXT));
 const CLICK: Record<string, PopKind> = { mention: "person", date: "date", status: "status", math: "math" };
-const EDIT_ON_ENTER = new Set(["date", "status", "math"]);
+const OPEN_ON_ENTER = new Set(["date", "status", "math", "mention"]);
+const FOLLOW_ON_ENTER = new Set(["pageLink", "entityLink"]);
 
 function clickAtom(editor: Editor, node: PMNode, pos: number, event: MouseEvent): boolean {
   const kind = CLICK[node.type.name];
@@ -73,9 +74,19 @@ function passiveDateKey(view: EditorView, at: PopAt, e: KeyboardEvent): boolean 
   return true;
 }
 
+/** Enter on a selected page or record link follows it, as a click does (the view's own handler decides how). */
+function follow(view: EditorView, pos: number): boolean {
+  const dom = view.nodeDOM(pos);
+  const a = dom instanceof HTMLElement ? dom.querySelector("a") : null;
+  a?.click();
+  return !!a;
+}
+
 function openSelected(editor: Editor, view: EditorView): boolean {
   const sel = view.state.selection;
-  if (!(sel instanceof NodeSelection) || !EDIT_ON_ENTER.has(sel.node.type.name) || !editor.isEditable) return false;
+  if (!(sel instanceof NodeSelection)) return false;
+  if (FOLLOW_ON_ENTER.has(sel.node.type.name)) return follow(view, sel.from);
+  if (!OPEN_ON_ENTER.has(sel.node.type.name) || !editor.isEditable) return false;
   view.dispatch(openPop(view.state.tr, { kind: CLICK[sel.node.type.name] }, sel.from));
   return true;
 }
