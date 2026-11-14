@@ -1,11 +1,11 @@
-// Block media: image, file, embed, link card. Editing chrome (resize handles, caption field) is registered by the
-// lazy editor chunk in `mediaChrome`, so static paint never ships it; it renders only when editable.
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type RefObject } from "react";
+// Block media: image, file, embed, link card. Editing glue (viewer, resize handles, caption field) comes with the
+// live editor's kit (`edit`, impl/features/media/edit.tsx), so static paint never ships it.
+import { useState, useSyncExternalStore, type ComponentType, type DOMAttributes, type ReactEventHandler, type ReactNode, type RefObject } from "react";
 import { Download, FileIcon, Globe, ImageOff } from "./icons";
 import { cls, useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import { useFiles, useFileUrl } from "./files";
-import { rememberHeight, reservedHeight } from "./reserve";
+import { reservedHeight } from "./reserve";
 import { cardUrlOk, EMBED_PLAY, embedProvider, embedUrlOk, type EmbedBoxInfo } from "../embedInfo";
 import type { EmbedTarget } from "../embeds";
 import type { NodeAttrsMap } from "../../schema/types";
@@ -35,18 +35,6 @@ export interface EmbedHandleProps {
   frame: RefObject<HTMLDivElement | null>;
   onPreview(height: number | null): void;
   update(a: Partial<EmbedAttrs>): void;
-}
-
-/** Filled by the editor chunk (impl/features/media); empty in static paint. */
-export const mediaChrome: {
-  ImageEdit?: ComponentType<ImageEditProps>;
-  Caption?: ComponentType<CaptionProps>;
-  EmbedHandle?: ComponentType<EmbedHandleProps>;
-} = {};
-
-/** Asks the editor overlay to open the viewer for the node at `pos` (DOM event, so views need no editor). */
-export function requestView(el: Element, pos: number | undefined): void {
-  if (pos !== undefined) el.dispatchEvent(new CustomEvent("os-media-view", { bubbles: true, detail: { pos } }));
 }
 
 /** Image and favicon sources we render: https, or same-origin paths (signed proxy URLs); never data:/http:/js. */
@@ -80,11 +68,6 @@ export function formatBytes(n: number | null | undefined): string {
 
 const httpsOnly = (s: string | null | undefined) => (s && urlAllowed(s, ["https"]) ? s : null);
 
-/** An image stored without its size takes the file's shape once, and the editor writes the size back (edit level). */
-function sizeOnce(img: HTMLImageElement, update: (a: Partial<ImageAttrs>) => void) {
-  if (img.naturalWidth > 0 && img.naturalHeight > 0) update({ naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
-}
-
 /** Sizes from the document reach a style only as positive integers (the server's `int()` is the same rule). */
 const posInt = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : undefined);
 const ratioOf = (a: ImageAttrs) => {
@@ -110,9 +93,8 @@ function frameStyle(a: ImageAttrs, dragW: number | null) {
   return w ? { width: `${w}px` } : undefined;
 }
 
-/** The picture through the host; an external image it has not proxied yet is pending, a failed one unavailable.
- * `onSize` (editable, no stored size) takes the file's size once it loads. */
-function ImageBody({ attrs, onSize }: { attrs: ImageAttrs; onSize?: (a: Partial<ImageAttrs>) => void }) {
+/** The picture through the host; an external image it has not proxied yet is pending, a failed one unavailable. */
+function ImageBody({ attrs, onLoad }: { attrs: ImageAttrs; onLoad?: ReactEventHandler<HTMLImageElement> }) {
   const { services } = useKit();
   const src = httpsOnly(attrs.src);
   const raw = useFileUrl(services, { attachmentId: attrs.attachmentId, blobId: attrs.blobId, src });
@@ -135,7 +117,7 @@ function ImageBody({ attrs, onSize }: { attrs: ImageAttrs; onSize?: (a: Partial<
         loading="lazy"
         decoding="async"
         draggable={false}
-        onLoad={onSize && !attrs.naturalWidth ? (e) => sizeOnce(e.currentTarget, onSize) : undefined}
+        onLoad={onLoad}
         onError={() => setBroken(true)}
       />
     );
@@ -144,41 +126,44 @@ function ImageBody({ attrs, onSize }: { attrs: ImageAttrs; onSize?: (a: Partial<
   return missing;
 }
 
-/** Opening the viewer: a double click while editing, a click in a live read-only view, nothing in static paint. */
-const viewOn = (editable: boolean, live: boolean, view: (e: React.MouseEvent) => void) => ({ onDoubleClick: editable ? view : undefined, onClick: live && !editable ? view : undefined });
+type FrameProps = {
+  attrs: ImageAttrs;
+  width?: number | null;
+  frame?: RefObject<HTMLDivElement | null>;
+  on?: DOMAttributes<HTMLElement>;
+  onLoad?: ReactEventHandler<HTMLImageElement>;
+  children?: ReactNode;
+};
 
-export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
-  const { Wrapper, editable, live } = useKit();
-  const frame = useRef<HTMLDivElement>(null);
-  const [dragW, setDragW] = useState<number | null>(null);
-  const C = editable && update ? mediaChrome : null;
-  const view = (e: React.MouseEvent) => live && requestView(e.currentTarget, getPos?.());
-  const fig = attrs.caption ? <figcaption>{attrs.caption}</figcaption> : null;
+/** The image's frame, as static paint shows it; the live kit's `edit.Image` passes the viewer, a dragged width,
+ * the size write-back and the editing chrome. */
+export function ImageFrame({ attrs, width = null, frame, on, onLoad, children }: FrameProps) {
+  return (
+    <div className="os-image-frame" ref={frame} style={frameStyle(attrs, width)} {...on}>
+      <ImageBody attrs={attrs} onLoad={onLoad} />
+      {children}
+    </div>
+  );
+}
+
+export const figcaption = (attrs: ImageAttrs) => (attrs.caption ? <figcaption>{attrs.caption}</figcaption> : null);
+
+export function ImageView(props: P<"image">) {
+  const { Wrapper, edit } = useKit();
+  const { attrs, selected } = props;
   return (
     <Wrapper as="figure" className={cls("os-image", selected && "is-selected")} data-align={attrs.align} data-block-id={attrs.blockId ?? undefined}>
-      <div
-        className="os-image-frame"
-        ref={frame}
-        style={frameStyle(attrs, dragW)}
-        {...viewOn(editable, live, view)}
-      >
-        <ImageBody attrs={attrs} onSize={C ? update : undefined} />
-        {C?.ImageEdit ? <C.ImageEdit attrs={attrs} frame={frame} selected={selected} dragging={dragW !== null} onPreview={setDragW} update={update!} /> : null}
-      </div>
-      {C?.Caption ? <C.Caption attrs={attrs} update={update!} /> : fig}
+      {edit ? <edit.Image {...props} /> : <><ImageFrame attrs={attrs} />{figcaption(attrs)}</>}
     </Wrapper>
   );
 }
 
 export function FileView({ attrs, selected, getPos }: P<"file">) {
-  const { Wrapper, services, live, editable } = useKit();
+  const { Wrapper, services, editable, edit } = useKit();
   const url = useFileUrl(services, { attachmentId: attrs.attachmentId, blobId: attrs.blobId }, { download: true });
   const meta = [attrs.mime?.split("/").pop()?.toUpperCase(), formatBytes(attrs.size)].filter(Boolean).join(" · ");
-  const view = (e: React.MouseEvent) => {
-    if (live && !(e.target as Element).closest("a")) requestView(e.currentTarget, getPos?.());
-  };
   return (
-    <Wrapper className={cls("os-file", selected && "is-selected")} data-block-id={attrs.blockId ?? undefined} {...viewOn(editable, live, view)}>
+    <Wrapper className={cls("os-file", selected && "is-selected")} data-block-id={attrs.blockId ?? undefined} {...edit?.viewer(editable, getPos, "a")}>
       <span className="os-file-icon" aria-hidden="true"><FileIcon size={18} /></span>
       <span className="os-file-text">
         <span className="os-file-name">{attrs.name || "Untitled file"}</span>
@@ -253,7 +238,7 @@ export function EmbedShell({ attrs, selected }: P<"embed">) {
 
 /** What views/embed.tsx takes from the static views, handed over on load: a module it imported itself would be
  * shared with first paint, and the bundler would split the static chunk around it. */
-const embedParts = () => ({ useKit, useFiles, useUnfurl, ownSrc, hostOf, embedBox, EmbedBox, mediaChrome, EMBED_PLAY });
+const embedParts = () => ({ useKit, useFiles, useUnfurl, ownSrc, hostOf, embedBox, EmbedBox, EMBED_PLAY });
 export type EmbedParts = ReturnType<typeof embedParts>;
 
 type EmbedFullView = ComponentType<P<"embed">>;
@@ -337,16 +322,12 @@ function CardImage({ src, onSize, onFail }: { src: string; onSize(s: ImageSize):
   );
 }
 
-/** Keeps the card's last height while its preview reloads, so the page does not jump. */
+/** Keeps the card's last height while its preview reloads, so the page does not jump (the live kit remembers it). */
 function useCardReserve(url: string | null, loading: boolean, variant: string) {
-  const { live } = useKit();
-  const card = useRef<HTMLAnchorElement>(null);
+  const { edit } = useKit();
   const key = url ? `card:${url}` : "";
-  useLayoutEffect(() => {
-    if (live && variant !== "loading" && card.current) rememberHeight(key, card.current.offsetHeight);
-  });
   const reserved = loading && key ? reservedHeight(key) : undefined;
-  return { card, style: reserved ? { minHeight: `${reserved}px` } : undefined };
+  return { card: edit?.remember(key, variant !== "loading"), style: reserved ? { minHeight: `${reserved}px` } : undefined };
 }
 
 export function LinkCardView({ attrs, selected }: P<"linkCard">) {

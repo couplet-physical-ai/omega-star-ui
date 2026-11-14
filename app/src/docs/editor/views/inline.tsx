@@ -1,6 +1,6 @@
 // Inline atoms: mention, page link, entity link, date, status, emoji, inline math.
 // Same DOM in DocStatic and the editor; editing UI lives in impl/features/inline (popovers, never in here).
-import { lazy, Suspense, useEffect, useRef, type ComponentType, type SyntheticEvent } from "react";
+import { lazy, Suspense, useEffect, type ComponentType, type SyntheticEvent } from "react";
 import { Box, Building2, ClipboardList, FileText, Link2, Lock, Package, User } from "./icons";
 import type { IconProps } from "./icon";
 import { cls, useKit, usePageEvents, type ViewProps } from "./kit";
@@ -140,12 +140,10 @@ const tipOn = (e: SyntheticEvent<HTMLElement>) => setTip(e.currentTarget);
 
 export function DateView({ attrs, selected }: P<"date">) {
   const { Wrapper } = useKit();
-  const ref = useRef<HTMLTimeElement>(null);
   useEffect(() => void loadTip(), []);
-  useEffect(() => void (selected && setTip(ref.current)), [selected, attrs.date]);
   return (
     <Wrapper as="span" className={cls("os-date", selected && "is-selected")}>
-      <time ref={ref} dateTime={attrs.date ?? undefined} onMouseEnter={tipOn} onFocus={tipOn}>
+      <time ref={selected ? (el) => setTip(el) : undefined} dateTime={attrs.date ?? undefined} onMouseEnter={tipOn} onFocus={tipOn}>
         {formatDate(attrs.date)}
       </time>
     </Wrapper>

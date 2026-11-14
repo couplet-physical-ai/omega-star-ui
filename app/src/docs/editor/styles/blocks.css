@@ -90,18 +90,10 @@
 
 /* Math and diagram blocks */
 .os-mathblock-out, .os-diagram-out { display: flex; justify-content: center; padding: 0.4em 0; overflow-x: auto; min-height: 2em; }
-.os-diagram-render { display: flex; flex-direction: column; align-items: center; gap: 0.4em; width: 100%; min-width: 0; }
-/* A definite width: mermaid's svg is width=100% capped by its natural max-width, so it never falls back to 300px. */
-.os-mermaid { width: 100%; display: flex; justify-content: center; }
-.os-mermaid svg { max-width: 100%; height: auto; }
-.os-diagram-src, .os-render-src { margin: 0; align-self: stretch; font-family: var(--mono); font-size: 0.86em; line-height: 1.55; color: var(--ink-2); white-space: pre-wrap; }
-.os-render-fail { display: flex; flex-direction: column; align-items: center; gap: 0.4em; width: 100%; }
-.os-render-error { align-self: stretch; font-size: 0.8em; color: var(--bad); text-align: left; }
-.os-render-error::before { content: ""; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.5em; border-radius: 50%; background: currentColor; vertical-align: 0.05em; }
-.is-stale { opacity: 0.45; }
-.os-doc-body .os-source { margin: 0.3em 0 0; padding: 0.6em 0.9em; border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 var(--hair) var(--line); font-family: var(--mono); font-size: 0.86em; line-height: 1.55; }
-.os-doc-body .os-source code { background: none; box-shadow: none; padding: 0; font-size: 1em; }
-/* Collapsed (caret elsewhere) but still in the flow, so the browser keeps a caret placed inside it until it opens. */
+/* What KaTeX and mermaid render (output, errors, stale renders) is styles/render.css, loaded with their chunks. */
+.os-diagram-src { margin: 0; align-self: stretch; font-family: var(--mono); font-size: 0.86em; line-height: 1.55; color: var(--ink-2); white-space: pre-wrap; }
+/* Collapsed (caret elsewhere) but still in the flow, so the browser keeps a caret placed inside it until it opens.
+   Static paint never opens it: the open box's rules (caret inside) load with the editor's live-only sheet. */
 .os-doc-body .os-source.is-collapsed { height: 0; margin: 0; padding: 0; overflow: hidden; opacity: 0; box-shadow: none; pointer-events: none; }
 
 /* TOC, child pages, include */

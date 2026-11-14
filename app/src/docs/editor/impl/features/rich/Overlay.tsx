@@ -3,7 +3,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection, TextSelection, type EditorState } from "@tiptap/pm/state";
-import { expandState, outlineSignal, richAsk, type RichAsk } from "../../../views/blocks";
+import { expandState, outlineSignal } from "../../../views/blocks";
+import { richAsk, type RichAsk } from "../../viewEdit";
 import type { Anchor } from "../../../ui/Popover";
 import { outlineOf } from "../../api";
 import type { OverlayProps } from "../types";

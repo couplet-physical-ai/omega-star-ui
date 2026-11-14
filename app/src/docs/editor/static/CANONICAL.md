@@ -87,7 +87,7 @@ content and may key on Tiptap internals.
 | `include` head title | `Included page` | the page title, or `Restricted page` without access |
 | `include` body | empty `.os-include-body` (its notices and content load in a lazy chunk) | empty, or the included content (canonical form of that page's body) |
 | `code` with line numbers | `div.os-code-lines` spans holding `" "` | the same; wrap on: the line text per span |
-| `math` / `diagram` output | `span.os-math-src` / `pre.os-diagram-src` (source text) | the same (KaTeX/mermaid run client-side only) |
+| `math` / `diagram` output | `span.os-math-src` / `pre.os-diagram-src` (source text) | the same (KaTeX/mermaid run client-side only; their output's styles, `styles/render.css`, load with them) |
 | `embed` poster title | shown when `unfurl` answers (a row then reads `<b>` title, `<span>` label · host) | none (no unfurl on the server) |
 | `embed` player thumbnail | `img.os-embed-thumb` in `div.os-embed-poster.has-thumb` when `unfurl` gives an image the host proxies | none |
 | `date` text | viewer's locale (`en-US` in the fixture) | `en-US` `Mon D, YYYY` |

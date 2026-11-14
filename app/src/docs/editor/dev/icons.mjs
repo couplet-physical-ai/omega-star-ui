@@ -24,7 +24,9 @@ function fileOf(name) {
   return join(esm, /from '\.\/(.+)'/.exec(line)[1]);
 }
 
-const shapes = (node) => JSON.stringify(node.map(([tag, { key: _key, ...attrs }]) => [tag, attrs]));
+/** A shape: a path's `d` alone (most of them; views/icon.ts makes the path), else [tag, attrs]. */
+const shape = ([tag, { key: _key, ...attrs }]) => (tag === "path" && Object.keys(attrs).join() === "d" ? attrs.d : [tag, attrs]);
+const shapes = (node) => JSON.stringify(node.map(shape));
 const rows = [];
 for (const name of NAMES) {
   const { __iconData: d } = await import(pathToFileURL(fileOf(name)).href);

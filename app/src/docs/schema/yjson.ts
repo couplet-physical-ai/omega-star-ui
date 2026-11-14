@@ -1,9 +1,10 @@
 // Y.XmlFragment → ProseMirror JSON without ProseMirror, for static paint from a local Y.Doc. Types only from yjs:
 // the host's provider chunk owns Yjs, so the editor entry never imports it (one copy, and no instanceof across two).
 import type * as Y from "yjs";
-import { MARK_NAMES, type DocJSON, type MarkJSON, type NodeJSON } from "./types";
+import { MARK_NAMES, type DocJSON, type MarkJSON, type MarkName, type NodeJSON } from "./types";
 
-const RANK = new Map<string, number>(MARK_NAMES.map((m, i) => [m, i]));
+/** A mark's place in schema order, -1 for none (a lookup, not a module-level table: readers of TOO_DEEP ship none). */
+const rank = (type: string): number => MARK_NAMES.indexOf(type as MarkName);
 /** Yjs nesting a client reads (the server refuses past 64; Docs pages need at most 49): deeper never recurses. */
 export const MAX_Y_DEPTH = 128;
 /** The node standing in for content nested past MAX_Y_DEPTH: DocStatic shows it as too deep, the schema lock trips. */
@@ -14,11 +15,11 @@ function marksOf(attrs: Record<string, unknown> | undefined): MarkJSON[] | undef
   const marks: MarkJSON[] = [];
   for (const [key, value] of Object.entries(attrs)) {
     const type = key.split("--")[0];
-    if (type === "ychange" || !RANK.has(type)) continue;
+    if (type === "ychange" || rank(type) < 0) continue;
     const a = value && typeof value === "object" && Object.keys(value).length ? value : undefined;
     marks.push((a ? { type, attrs: a } : { type }) as MarkJSON);
   }
-  marks.sort((x, y) => (RANK.get(x.type) ?? 0) - (RANK.get(y.type) ?? 0));
+  marks.sort((x, y) => rank(x.type) - rank(y.type));
   return marks.length ? marks : undefined;
 }
 

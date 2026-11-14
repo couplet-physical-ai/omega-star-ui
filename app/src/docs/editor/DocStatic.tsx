@@ -4,7 +4,6 @@ import { MAX_DEPTH, renderBlocks, type HlIndex, type JNode, type RenderOpts } fr
 import { nodeAttrs } from "../schema/check";
 import { staticKit, ViewKitContext } from "./views/kit";
 import { widthClass } from "./dom";
-import { anchorReporter, splitPlaced } from "./anchorReport";
 import type { DocHighlight, DocStaticProps, OutlineItem } from "./types";
 import "./styles/doc.css";
 import "./styles/tableLimits.css";
@@ -67,16 +66,23 @@ function hlIndex(hs: DocHighlight[] | undefined, active: string | null | undefin
   return m;
 }
 
+/** The reporter is its own chunk, started with this module: only hosts that pass `threads` run it. */
+const reporting = import("./anchorReport");
+type Reporter = ReturnType<Awaited<typeof reporting>["anchorReporter"]>;
+
 /** onAnchorsResolved for `threads`: placed = found by inlineHighlights (an entry in `highlights`, drawn or not). */
 function useAnchorReport({ threads, highlights, onAnchorsResolved }: DocStaticProps) {
   const fire = useRef(onAnchorsResolved);
   fire.current = onAnchorsResolved;
-  const report = useMemo(() => anchorReporter((r) => fire.current?.(r)), []);
-  useEffect(() => () => report.stop(), [report]);
+  const report = useRef<Reporter | null>(null);
+  useEffect(() => () => report.current?.stop(), []);
   useEffect(() => {
     const found = new Set(highlights?.map((h) => h.threadId));
-    if (threads && fire.current) report.schedule(() => splitPlaced(threads, (id) => found.has(id)));
-  }, [threads, highlights, report]);
+    let on = !!threads && !!fire.current;
+    const schedule = (m: Awaited<typeof reporting>) => (report.current ??= m.anchorReporter((r) => fire.current?.(r))).schedule(() => m.splitPlaced(threads!, (id) => found.has(id)));
+    if (on) void reporting.then((m) => on && schedule(m));
+    return () => void (on = false);
+  }, [threads, highlights]);
 }
 
 /** The innermost (shortest) highlight under the click, as the editor picks it. */

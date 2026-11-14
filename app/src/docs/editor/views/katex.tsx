@@ -1,6 +1,7 @@
 // Lazy chunk: KaTeX renders math only when a doc contains some (its CSS ships in this chunk too).
 import katex from "katex";
 import "katex/dist/katex.min.css";
+import "../styles/render.css";
 import { useLayoutEffect, useMemo, useRef } from "react";
 
 type Remember = (key: string, px: number) => void;

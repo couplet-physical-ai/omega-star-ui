@@ -40,8 +40,10 @@ for information only, the size without lucide's icon runtime and Yjs (shared wit
 feature commit states its all-in cost. Not eager on purpose: DocDiff, the embed parser, embed internals
 (`views/embed.tsx`, `styles/embed.css`, provider labels in `embedLabels.ts`), include bodies, menus and pickers, the
 paste kit, KaTeX, mermaid (the library loads inside the diagram view), highlight grammars, emoji data, date tooltips
-(`views/dateTip.ts`, set on hover), image editing glue (`impl/features/media/edit.tsx`), print rules (a
-`media="print"` stylesheet). A lazy module imports nothing from the static chunk (helpers are passed in), or the
+(`views/dateTip.ts`, set on hover), comment-anchor reporting (`anchorReport.ts`), KaTeX and mermaid output styles (`styles/render.css`, with their chunks),
+editing behaviour (views take it from the live kit's `edit`, `impl/viewEdit.tsx`: rich-overlay asks, expand keys,
+decision toggle, media viewer, image and embed chrome in `impl/features/media/edit.tsx`), the open source box of a
+math or diagram block (`styles/live.css`), print rules (a `media="print"` stylesheet). A lazy module imports nothing from the static chunk (helpers are passed in), or the
 bundler splits that chunk.
 
 Third parties: opening a page contacts none. Embeds are click-to-load posters (the iframe is created on click or

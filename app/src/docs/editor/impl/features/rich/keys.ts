@@ -2,7 +2,7 @@
 // decision lists, unwrapping an empty expand, and Mod-Alt-o for the options of the block around the caret.
 import { Extension, textblockTypeInputRule, wrappingInputRule, type Editor } from "@tiptap/core";
 import { NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
-import { richAsk, type RichAskKind } from "../../../views/blocks";
+import { richAsk, type RichAskKind } from "../../viewEdit";
 import { ancestor, around, unwrapBlock, type Found } from "./commands";
 import { richUi } from "./ui";
 

@@ -114,7 +114,7 @@ function embedSrc(t: EmbedTarget): string {
 }
 
 function EmbedFull({ attrs, selected, update }: ViewProps<NodeAttrsMap["embed"]>) {
-  const { services, editable } = K.useKit();
+  const { services, editable, edit } = K.useKit();
   const ref = useRef<HTMLDivElement>(null);
   const [st, setSt] = useState<Loaded>({ state: "poster" });
   const [dragH, setDragH] = useState<number | null>(null);
@@ -122,7 +122,7 @@ function EmbedFull({ attrs, selected, update }: ViewProps<NodeAttrsMap["embed"]>
   const { url, row } = box;
   const info = box.info && withLabel(box.info);
   const play = usePlay(ref, url, st, setSt);
-  const C = editable && update ? K.mediaChrome : null;
+  const Handle = editable && update ? edit?.EmbedHandle : undefined;
   const { title, thumb } = useEmbedMeta(url, !!info);
   const open = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -135,9 +135,9 @@ function EmbedFull({ attrs, selected, update }: ViewProps<NodeAttrsMap["embed"]>
     return <EmbedPoster info={st.state === "refused" ? undefined : info} title={title} url={url} thumb={thumb} onPlay={play} />;
   };
   const handle = () =>
-    C?.EmbedHandle && selected && !row ? (
+    Handle && selected && !row ? (
       <Suspense fallback={null}>
-        <C.EmbedHandle frame={ref} onPreview={setDragH} update={update!} />
+        <Handle frame={ref} onPreview={setDragH} update={update!} />
       </Suspense>
     ) : null;
   const foot = (
