@@ -43,7 +43,7 @@ export const paths = {
   quick: (q: string, space?: string, limit?: number) => `/quick${qs({ q, space, limit })}`,
   principals: (q: string, kinds?: string) => `/principals${qs({ q, kinds })}`,
   notifications: (unread?: boolean) => `/notifications${qs({ unread: unread ? "true" : undefined })}`,
-  labels: (q?: string) => `/labels${qs({ q })}`,
+  labels: (q?: string, cursor?: string) => `/labels${qs({ q, cursor })}`,
   labelPages: (name: string) => `/labels/${enc(name)}/pages`,
   unfurl: (url: string) => `/unfurl${qs({ url })}`,
   resolve: (url: string) => `/resolve${qs({ url })}`,
@@ -135,7 +135,7 @@ export function docsApi(t: DocsTransport) {
     react: (target_kind: "page" | "comment", target_id: string, emoji: string) => put<{ reactions: T.Reaction[] }>("/reactions", { target_kind, target_id, emoji }),
     unreact: (target_kind: "page" | "comment", target_id: string, emoji: string) => del<{ reactions: T.Reaction[] }>(`/reactions${qs({ target_kind, target_id, emoji })}`),
     // labels, attachments
-    labels: (q?: string) => get<T.ListOut<T.Label>>(paths.labels(q)),
+    labels: (q?: string, cursor?: string) => get<T.ListOut<T.Label>>(paths.labels(q, cursor)),
     labelPages: (name: string) => get<T.ListOut<T.PageSummary>>(paths.labelPages(name)),
     setLabels: (id: string, labels: string[]) => put<{ labels: string[] }>(`${paths.page(id)}/labels`, { labels }),
     addLabel: (id: string, name: string) => post<{ labels: string[] }>(`${paths.page(id)}/labels`, { name }),

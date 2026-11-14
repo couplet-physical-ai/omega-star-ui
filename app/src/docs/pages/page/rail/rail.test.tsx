@@ -290,6 +290,32 @@ describe("Info", () => {
     expect(chips()).toEqual(["power"]);
   });
 
+  it("label suggestions page through empty answers with a cursor, offer Show more labels, and start over on a stale cursor", async () => {
+    let stale = true;
+    const pages: Record<string, { items: { name: string; count: number }[]; next_cursor: string | null }> = {
+      "": { items: [], next_cursor: "a" }, a: { items: [], next_cursor: "b" }, b: { items: [], next_cursor: "c" }, c: { items: [{ name: "pump", count: 2 }], next_cursor: null },
+    };
+    s.on("GET", /^\/labels$/, (_m, _b, q) => {
+      const c = q.get("cursor") ?? "";
+      if (c === "c" && stale) throw ((stale = false), new ConnectError({ status: 400, code: "docs_cursor_stale", message: "stale", hint: "" }));
+      return c === "" && !stale ? pages.c : pages[c];
+    });
+    const p = s.addPage("ENG", "Runbook");
+    render(<Rail id={p.id} tab="info" />);
+    const input = await screen.findByRole("combobox", { name: "Add a label" });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "pu" } });
+    await waitFor(() => expect(s.calls).toContain("GET /labels?cursor=b&q=pu"));
+    const list = await screen.findByRole("listbox", { name: "Labels in use" });
+    await waitFor(() => expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["Show more labels"]));
+    expect(s.calls).not.toContain("GET /labels?cursor=c&q=pu");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["pump2"]));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(s.calls.filter((c) => c.startsWith("GET /labels")).at(-1)).toBe("GET /labels?q=pu");
+  });
+
   it("label suggestions match the start of the name, by name, and say 100+ past the server's count cap", async () => {
     for (let i = 0; i < 101; i++) s.addPage("ENG", `Pump ${i}`, null, { labels: ["pumps"] });
     s.addPage("ENG", "Spare", null, { labels: ["pump", "sump"] });

@@ -92,6 +92,7 @@
 }
 .dx-label-opt { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 8px; border-radius: var(--r-sm); cursor: pointer; }
 .dx-label-opt:hover, .dx-label-opt[aria-selected="true"] { background: var(--hover); }
+.dx-label-more { color: var(--ink-2); }
 .dx-label-n { color: var(--ink-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .dx-files { margin: 0 0 8px; padding: 0; list-style: none; }
 .dx-file { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; }

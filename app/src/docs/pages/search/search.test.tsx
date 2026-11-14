@@ -52,6 +52,21 @@ function mount(params: Record<string, string> = {}) {
 const results = () => screen.getByRole("list", { name: /^Results for/ });
 
 describe("Docs search", () => {
+  it("the label filter pages through empty answers that carry a cursor, then offers Show more labels, never nothing", async () => {
+    const pages: Record<string, { items: { name: string; count: number }[]; next_cursor: string | null }> = {
+      "": { items: [], next_cursor: "a" }, a: { items: [], next_cursor: "b" }, b: { items: [], next_cursor: "c" }, c: { items: [{ name: "design", count: 1 }], next_cursor: null },
+    };
+    s.on("GET", /^\/labels$/, (_m, _b, q) => pages[q.get("cursor") ?? ""]);
+    mount();
+    fireEvent.change(screen.getByRole("combobox", { name: "Label" }), { target: { value: "d" } });
+    const more = await screen.findByRole("option", { name: "Show more labels" });
+    expect(within(screen.getByRole("listbox", { name: "Label" })).getAllByRole("option")).toHaveLength(1);
+    fireEvent.mouseDown(more);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^design/ }));
+    expect(screen.queryByRole("option", { name: "Show more labels" })).toBeNull();
+    expect(s.calls.filter((c) => c.startsWith("GET /labels"))).toEqual(["GET /labels?q=d", "GET /labels?cursor=a&q=d", "GET /labels?cursor=b&q=d", "GET /labels?cursor=c&q=d"]);
+  });
+
   it("searches as you pause, highlights matches and opens a hit", async () => {
     const m = mount();
     const field = screen.getByRole("searchbox", { name: "Search docs" });

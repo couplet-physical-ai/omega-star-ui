@@ -6,10 +6,13 @@ import { X } from "lucide-react";
 import { useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { asConnectError } from "../../../../omega/connect";
-import { atLeast, labelCount, type Label, type ListOut, type Page } from "../../../data/types";
+import { atLeast, labelCount, type Label, type Page } from "../../../data/types";
+import { gatherLabels, type LabelsSoFar } from "../../../data/labels";
 import { addLabel, LABEL_RE, normLabel, removeLabel } from "./writes";
 
 const MAX_SUGGESTIONS = 6;
+/** `a` then what of `b` it lacks (a stale cursor restarts the list, so the next page may repeat names). */
+const union = (a: Label[], b: Label[]) => [...a, ...b.filter((l) => !a.some((x) => x.name === l.name))];
 /** The highlighted suggestion after an arrow key: -1 is the typed text, then 0..n-1, wrapping. */
 const step = (a: number, d: number, n: number) => ((a + 1 + d + n + 1) % (n + 1)) - 1;
 
@@ -68,13 +71,22 @@ function AddLabel({ have, onAdd, onInvalid }: { have: string[]; onAdd(name: stri
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(-1);
   const q = useDebounced(normLabel(draft), 150);
-  const sugg = useDocsQuery<ListOut<Label>>(focused ? paths.labels(q) : null);
+  const sugg = useDocsQuery<LabelsSoFar>(focused ? `${paths.labels(q)}#gathered` : null, () => gatherLabels(q, MAX_SUGGESTIONS + have.length));
   // The last answer stays up while the next query loads, so the list updates in place instead of blinking.
-  const last = useRef<ListOut<Label> | undefined>(undefined);
+  const last = useRef<LabelsSoFar | undefined>(undefined);
   if (sugg.data) last.current = sugg.data;
-  const options = (focused ? (sugg.data ?? last.current)?.items ?? [] : []).filter((l) => !have.includes(l.name)).slice(0, MAX_SUGGESTIONS);
-  const open = focused && options.length > 0;
+  // "Show more" for this q only: a cursor never outlives the text it was asked for.
+  const [extra, setExtra] = useState<{ q: string; got: LabelsSoFar } | null>(null);
+  const got = extra?.q === q ? extra.got : (sugg.data ?? last.current);
+  const options = (focused ? got?.items ?? [] : []).filter((l) => !have.includes(l.name)).slice(0, extra?.q === q ? 40 : MAX_SUGGESTIONS);
+  const more = focused && !!got?.cursor;
+  const rows = options.length + (more ? 1 : 0);
+  const open = focused && rows > 0;
   useEffect(() => setActive(-1), [q]);
+  const showMore = () => {
+    if (!got?.cursor) return;
+    void gatherLabels(q, MAX_SUGGESTIONS, got.cursor).then((r) => setExtra({ q, got: { items: union(got.items, r.items), cursor: r.cursor } }), () => {});
+  };
   const commit = (raw: string) => {
     const name = normLabel(raw);
     if (!name) return;
@@ -85,9 +97,12 @@ function AddLabel({ have, onAdd, onInvalid }: { have: string[]; onAdd(name: stri
   };
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
     const moves: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
-    if (e.key in moves && options.length) {
+    if (e.key in moves && rows) {
       e.preventDefault();
-      setActive((a) => step(a, moves[e.key], options.length));
+      setActive((a) => step(a, moves[e.key], rows));
+    } else if (e.key === "Enter" && more && active === options.length) {
+      e.preventDefault();
+      showMore();
     } else if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
       commit(active >= 0 && options[active] ? options[active].name : draft);
@@ -116,6 +131,14 @@ function AddLabel({ have, onAdd, onInvalid }: { have: string[]; onAdd(name: stri
               <span className="dx-label-n">{labelCount(l)}</span>
             </li>
           ))}
+          {more && (
+            <li
+              id={`${id}-${options.length}`} role="option" aria-selected={active === options.length} className="dx-label-opt dx-label-more"
+              onMouseDown={(e) => e.preventDefault()} onClick={showMore}
+            >
+              Show more labels
+            </li>
+          )}
         </ul>
       )}
     </div>

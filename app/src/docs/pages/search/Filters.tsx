@@ -5,7 +5,8 @@ import { Segmented } from "../../../ui/human";
 import { paths } from "../../data/client";
 import { useDocsQuery } from "../../data/hooks";
 import { docs } from "../../data/store";
-import { labelCount, type DocSpace, type Principal } from "../../data/types";
+import { gatherLabels } from "../../data/labels";
+import { labelCount, type DocSpace, type Label, type Principal } from "../../data/types";
 import { Avatar } from "../../shell/ui";
 import { SpaceSelect, Typeahead, type Choice } from "../home/kit";
 import { hasFilters, type SearchParams, type Updated, type Where } from "./searchModel";
@@ -28,10 +29,14 @@ const personChoice = (p: Principal): Choice => ({
   id: emailOf(p), label: p.label, sub: p.sublabel, icon: <Avatar person={{ name: p.label, email: emailOf(p), avatar_url: p.avatar_url }} size={18} />,
 });
 
-/** Labels by name prefix (the server pages them by name; no fuzzy match), with how many pages carry each. */
-async function findLabels(q: string): Promise<Choice[]> {
-  const r = await docs().labels(q.toLowerCase());
-  return r.items.map((l) => ({ id: l.name, label: l.name, sub: `${labelCount(l)} ${l.count === 1 && !l.count_capped ? "page" : "pages"}` }));
+const labelChoice = (l: Label): Choice => ({ id: l.name, label: l.name, sub: `${labelCount(l)} ${l.count === 1 && !l.count_capped ? "page" : "pages"}` });
+
+/** Labels by name prefix (paged by name, no fuzzy match), with how many pages carry each; "Show more labels" while
+ *  the server may hold more (a short or empty page with a cursor is not the end). */
+async function findLabels(q: string, from: string | null = null): Promise<Choice[]> {
+  const r = await gatherLabels(q.toLowerCase(), 8, from);
+  const more: Choice[] = r.cursor ? [{ id: `more:${r.cursor}`, label: "Show more labels", more: () => findLabels(q, r.cursor) }] : [];
+  return [...r.items.map(labelChoice), ...more];
 }
 
 async function findPeople(q: string): Promise<Choice[]> {

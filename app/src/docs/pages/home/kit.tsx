@@ -123,6 +123,15 @@ export interface Choice {
   label: string;
   sub?: string | null;
   icon?: ReactNode;
+  /** A "show more" row: picking it loads the next choices in its place instead of picking. */
+  more?(): Promise<Choice[]>;
+}
+
+/** The list with `row` ("show more") replaced by what it loaded, dropping choices already in the list. */
+function more(hits: Choice[], row: Choice, next: Choice[]): Choice[] {
+  const kept = hits.filter((x) => x !== row);
+  const have = new Set(kept.map((x) => x.id));
+  return [...kept, ...next.filter((x) => !have.has(x.id))].slice(0, 40);
 }
 
 /**
@@ -159,6 +168,7 @@ export function Typeahead({ label, placeholder, search, value, onPick, id, class
     return () => el?.removeEventListener("keydown", esc);
   }, [text]);
   const pick = (c: Choice | null) => {
+    if (c?.more) return void c.more().then((next) => setHits((h) => more(h, c, next)), () => {});
     onPick(c);
     setText(null);
     setHits([]);
