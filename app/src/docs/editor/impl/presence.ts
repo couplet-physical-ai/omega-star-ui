@@ -2,7 +2,7 @@
 // malformed one inside a plugin, which would break this editor; so the caret plugin sees only well-formed states.
 import type { Awareness } from "y-protocols/awareness";
 import type { DocUser } from "../types";
-import { markActive, markGone } from "./carets";
+import { markActive, markDim, markGone } from "./carets";
 import { mergedUser, viewColors } from "./roomColor";
 
 type Json = Record<string, unknown>;
@@ -25,19 +25,27 @@ const isCursor = (c: unknown) => isObj(c) && isRelPos(c.anchor) && isRelPos(c.he
 /** The agent comes only from the top-level `agent` the server sets (it strips a peer's own); never `user.agent`. */
 const agentOf = (s: Json) => (isObj(s.agent) && typeof s.agent.name === "string" ? { name: s.agent.name } : null);
 
+/** Where a peer's caret was when their focus left the editor (y-tiptap's lastSelection, focused false): kept on
+ * screen, dimmed, until they leave or their tab has been hidden a minute (Felipe's ruling). */
+function lastCaret(s: Json, field: string): Json | null {
+  const e = isObj(s.lastSelection) ? s.lastSelection[field] : null;
+  return s.cursor == null && isObj(e) && e.focused === false && isRelPos(e.head) ? { anchor: e.head, head: e.head } : null;
+}
+
 /** A peer's state as the caret plugin may read it: odd cursors dropped, user always an object with our fields. */
-function saneState(s: unknown, client: number, color?: string): Json | null {
+function saneState(s: unknown, client: number, field: string, color?: string): Json | null {
   if (!isObj(s)) return null;
-  const user = { ...(isObj(s.user) ? s.user : {}), agent: agentOf(s), client, ...(color ? { color } : {}) };
-  return { ...s, user, cursor: s.cursor != null && isCursor(s.cursor) ? s.cursor : null };
+  const last = lastCaret(s, field);
+  const user = { ...(isObj(s.user) ? s.user : {}), agent: agentOf(s), client, ...(color ? { color } : {}), ...(last ? { dim: true } : {}) };
+  return { ...s, user, cursor: last ?? (s.cursor != null && isCursor(s.cursor) ? s.cursor : null) };
 }
 
 /** Peers' states as this editor draws them (a peer without a room-colour claim gets one from this window's view). */
-function saneStates(aw: Awareness): Map<number, Json> {
+function saneStates(aw: Awareness, field: string): Map<number, Json> {
   const out = new Map<number, Json>();
   const colors = viewColors(aw.getStates(), aw.clientID);
   aw.getStates().forEach((s, id) => {
-    const v = id === aw.clientID ? s : saneState(s, id, colors.get(id));
+    const v = id === aw.clientID ? s : saneState(s, id, field, colors.get(id));
     if (v) out.set(id, v);
   });
   return out;
@@ -55,6 +63,7 @@ function touched(aw: Awareness, seen: Map<number, string>, id: number): void {
   if (id === aw.clientID || seen.get(id) === sig) return;
   seen.set(id, sig);
   if (isObj(s) && s.cursor != null) markActive(id);
+  markDim(id, isObj(s) && s.cursor == null);
 }
 
 /** A peer counts as active when its cursor or selection really changed (typing moves it too). One per editor. */
@@ -86,12 +95,12 @@ export function unwatchActivity(aw: Awareness): void {
 }
 
 /** The same awareness, read through a filter (events go straight to it; a `user` write is merged, never replaced). */
-export function saneAwareness(aw: Awareness): Awareness {
+export function saneAwareness(aw: Awareness, field = "default"): Awareness {
   const setField = (field: string, value: unknown) => aw.setLocalStateField(field, field === "user" ? mergedUser(aw, value) : value);
   return new Proxy(aw, {
     get(target, prop) {
-      if (prop === "getStates") return () => saneStates(target);
-      if (prop === "states") return saneStates(target);
+      if (prop === "getStates") return () => saneStates(target, field);
+      if (prop === "states") return saneStates(target, field);
       if (prop === "setLocalStateField") return setField;
       const v = Reflect.get(target, prop, target) as unknown;
       return typeof v === "function" ? v.bind(target) : v;

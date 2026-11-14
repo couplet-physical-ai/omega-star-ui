@@ -63,7 +63,7 @@ function collab(o: BuildOptions): Extensions {
   if (o.awareness && o.user) {
     out.push(
       CollaborationCaret.configure({
-        provider: { awareness: saneAwareness(o.awareness) },
+        provider: { awareness: saneAwareness(o.awareness, o.field ?? "default") },
         user: awarenessUser(o.user),
         render: caretElement,
         selectionRender: selectionAttrs,

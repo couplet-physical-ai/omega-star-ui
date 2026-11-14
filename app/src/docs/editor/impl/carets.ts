@@ -1,6 +1,6 @@
 // Remote carets and selections. The colour comes from the person (#rrggbb, validated by CollaborationCaret).
 // `client` and `agent` are set by presence.ts (saneState), never taken from a peer's own `user` object.
-type CaretUser = { name?: string; color?: string; agent?: { name?: string } | null; client?: number };
+type CaretUser = { name?: string; color?: string; agent?: { name?: string } | null; client?: number; dim?: boolean };
 
 const name = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : "");
 export const caretLabel = (u: CaretUser) => (name(u.agent?.name) ? `${name(u.agent?.name)} (agent)` : name(u.name) || "Someone");
@@ -54,6 +54,11 @@ export function markActive(client: number): void {
   schedule();
 }
 
+/** A peer's focus left the editor (dimmed, no label) or came back; y-tiptap reuses the caret's DOM, so it is set here. */
+export function markDim(client: number, on: boolean): void {
+  document.querySelectorAll(`.os-caret[data-client="${client}"]`).forEach((el) => el.toggleAttribute("data-dim", on));
+}
+
 export function markGone(client: number): void {
   activeUntil.delete(client);
   if (activeUntil.size || !timer) return;
@@ -72,6 +77,7 @@ export function caretElement(u: Record<string, unknown>): HTMLElement {
   if (typeof user.client === "number") {
     caret.dataset.client = String(user.client);
     caret.toggleAttribute("data-active", isActive(user.client));
+    caret.toggleAttribute("data-dim", !!user.dim);
   }
   caret.setAttribute("aria-hidden", "true");
   const tag = document.createElement("span");

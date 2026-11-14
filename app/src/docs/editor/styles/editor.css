@@ -45,6 +45,10 @@
 .os-caret[data-active] .os-caret-label, .os-caret[data-hover] .os-caret-label, .os-caret:hover .os-caret-label { opacity: 1; }
 /* The darkest palette colours are under 3:1 on the dark page: the line takes a lighter mix (the label keeps its ink). */
 :root[data-theme="dark"] .os-caret { border-left-color: color-mix(in srgb, var(--caret) 70%, #fff); }
+/* Their focus left the editor: the caret stays where it was, fainter and without its label (hover still names them). */
+.os-caret[data-dim] { border-left-color: color-mix(in srgb, var(--caret) 45%, transparent); }
+:root[data-theme="dark"] .os-caret[data-dim] { border-left-color: color-mix(in srgb, color-mix(in srgb, var(--caret) 70%, #fff) 45%, transparent); }
+.os-caret[data-dim][data-active]:not(:hover, [data-hover]) .os-caret-label { opacity: 0; }
 /* Someone's comment composer is open on this range: their colour at low alpha, the label always shown at its start. */
 .os-commenting-at { position: relative; display: inline; }
 .os-commenting-at .os-commenting-label { bottom: 100%; left: 0; opacity: 1; transition: none; pointer-events: none; }

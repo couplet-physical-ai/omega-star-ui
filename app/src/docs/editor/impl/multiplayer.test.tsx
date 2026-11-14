@@ -8,6 +8,7 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "y-protoc
 import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
 import type { Editor } from "@tiptap/core";
 import DocEditorImpl from "./DocEditorImpl";
+import { dropCaretWhenHidden, HIDDEN_CARET_MS } from "./multiplayer";
 import { pmSchema } from "../../schema/pm";
 import type { DocEditorApi, DocServices } from "../types";
 
@@ -87,6 +88,59 @@ describe("multiplayer", () => {
     expect(caret.hasAttribute("data-hover")).toBe(true);
     fireEvent.mouseOut(sel);
     expect(caret.hasAttribute("data-hover")).toBe(false);
+  });
+
+  it("focus leaving the editor keeps the caret for others where it was, dimmed and unlabelled; it goes when they leave", async () => {
+    const { a, b } = await pair();
+    select(a, 1, 5);
+    await flush();
+    const caret = () => b.root.querySelector<HTMLElement>(`.os-caret[data-client="${a.awareness.clientID}"]`);
+    const at = () => b.editor.view.posAtDOM(caret()!, 0);
+    const before = at();
+    expect([caret()!.hasAttribute("data-dim"), caret()!.hasAttribute("data-active")]).toEqual([false, true]);
+    const outside = document.body.appendChild(document.createElement("button"));
+    cleanup.push(() => outside.remove());
+    act(() => outside.focus());
+    fireEvent.focusOut(a.editor.view.dom, { relatedTarget: outside });
+    await flush();
+    expect([a.editor.view.hasFocus(), a.awareness.getLocalState()!.cursor]).toEqual([false, null]);
+    expect([at(), caret()!.hasAttribute("data-dim"), b.root.querySelector(`.os-remote-selection[data-client="${a.awareness.clientID}"]`)]).toEqual([before, true, null]);
+    select(a, 9, 9);
+    await flush();
+    expect(caret()!.hasAttribute("data-dim")).toBe(false);
+    act(() => a.unmount());
+    await flush();
+    expect(caret()).toBeNull();
+  });
+
+  it("a window hidden for a minute drops its caret and last selection; back sooner, nothing is dropped", () => {
+    vi.useFakeTimers();
+    try {
+      const aw = new Awareness(new Y.Doc());
+      aw.setLocalState({ cursor: { anchor: { tname: "default" }, head: { tname: "default" } }, lastSelection: { default: { focused: false } } });
+      let stop = dropCaretWhenHidden(aw, false);
+      vi.advanceTimersByTime(HIDDEN_CARET_MS - 1);
+      stop();
+      stop = dropCaretWhenHidden(aw, true);
+      vi.advanceTimersByTime(HIDDEN_CARET_MS * 2);
+      expect(aw.getLocalState()!.cursor).not.toBeNull();
+      stop();
+      stop = dropCaretWhenHidden(aw, false);
+      vi.advanceTimersByTime(HIDDEN_CARET_MS);
+      expect([aw.getLocalState()!.cursor, aw.getLocalState()!.lastSelection]).toEqual([null, null]);
+      stop();
+      aw.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("real timers: an editor opened hidden starts the minute and its unmount clears it (the teardown check sees no timer)", async () => {
+    const doc = new Y.Doc();
+    prosemirrorJSONToYXmlFragment(pmSchema(), start, doc.getXmlFragment("default"));
+    const a = await open("Ada", doc, { visible: false });
+    expect(a.awareness.getLocalState()).not.toBeNull();
+    a.unmount();
   });
 
   it("jumpTo scrolls to a peer's caret; false for a client without one", async () => {
