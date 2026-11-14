@@ -391,6 +391,20 @@ export class FakeDocsServer implements DocsTransport {
     if (m.my_level !== "edit" && m.my_level !== "admin") throw denied();
   }
 
+  /** The nearest restricted page at or above `id`. */
+  private guard(id: string | null): string | null {
+    for (let cur = id; cur; cur = this.pages.get(cur)?.meta.parent_id ?? null) if (this.pages.get(cur)?.meta.restricted) return cur;
+    return null;
+  }
+
+  /** Moving from under `from` to under `to` (one space) may show a page to more people: it leaves what restricts it. */
+  private widensWithin(from: string | null, to: string | null): boolean {
+    const now = this.guard(from);
+    if (!now) return false;
+    const then = this.guard(to);
+    return !then || !this.subtree(now).includes(then);
+  }
+
   /** /me's `limits` (every fake /me route spreads it in). */
   meLimits(): { limits?: T.DocsLimits } {
     return this.maxDepth && this.reportLimits ? { limits: { max_depth: this.maxDepth } } : {};
@@ -527,10 +541,15 @@ export class FakeDocsServer implements DocsTransport {
       const parent = (b.parent_id as string | null) ?? null;
       if (parent && this.subtree(m[1]).includes(parent)) throw new ConnectError({ status: 409, code: "docs_move_cycle", message: "A page can't move into itself", hint: "" });
       this.checkDepth(parent, this.height(m[1]));
-      if (typeof b.space_key === "string" && b.space_key !== p.meta.space_key) for (const sid of this.subtree(m[1])) this.pages.get(sid)!.meta.space_key = b.space_key;
+      const across = typeof b.space_key === "string" && b.space_key !== p.meta.space_key;
+      // Never refused for widening: the page keeps its readers (access_pinned) unless a page admin says inherit.
+      const widens = !p.meta.restricted && (across || this.widensWithin(p.meta.parent_id, parent));
+      if (b.inherit === true && p.meta.my_level !== "admin") throw denied();
+      const pinned = widens && b.inherit !== true;
+      if (across) for (const sid of this.subtree(m[1])) this.pages.get(sid)!.meta.space_key = b.space_key as string;
       this.place(p.meta, parent, b);
       this.emit("tree", { space_id: this.space(p.meta.space_key).id, space_key: p.meta.space_key, page_id: p.meta.id, op: "moved", tree_rev: 3 });
-      return this.summary(p.meta);
+      return pinned ? { ...this.summary(p.meta), access_pinned: true } : this.summary(p.meta);
     });
     r("DELETE", new RegExp(`^/pages/${id}$`), (m) => {
       const p = this.live(m[1]);

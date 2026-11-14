@@ -95,8 +95,10 @@ describe("More actions", () => {
     more();
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Save as template…/ }));
     const dialog = await screen.findByRole("dialog", { name: "Save as template" });
-    expect((await within(dialog).findByText(/becomes readable by/)).textContent).toMatch(/ Only an admin of this page can publish it there\.$/);
-    expect((within(dialog).getByRole("button", { name: "Create template" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await within(dialog).findByText(/^A template here would make/)).textContent).toBe(
+      "A template here would make this page's text readable by everyone who can see Engineering, including people the page doesn't show it to, so it can't be saved there. Pick a space whose readers can already see the page, or ask an admin of the page.",
+    );
+    expect(within(dialog).queryByRole("button", { name: "Create template" })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Publish anyway" })).toBeNull();
   });
 
@@ -316,17 +318,38 @@ describe("Move and copy", () => {
     expect(s.pages.get(a.id)!.meta.parent_id).toBe(b.id);
   });
 
-  it("says who will see it in another space, and moves it there", async () => {
+  it("to another space: says before the move that the page keeps its readers; afterwards that access was kept", async () => {
     const { a, kid, page } = await setup();
     const onDone = vi.fn();
     render(<MoveCopyDialog page={page} mode="move" onClose={() => {}} onDone={onDone} />);
     fireEvent.click(within(await screen.findByRole("listbox", { name: "Spaces" })).getByRole("option", { name: /Operations/ }));
     await screen.findByRole("option", { name: /Top level of Operations/ });
-    expect(screen.getByText("People who can see Operations will see it.")).toBeTruthy();
+    expect(screen.getByText("It keeps who can see it now: moving never shows a page to more people. Only an admin of this page can open it to everyone who can see Operations.")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Move here" }));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith(docsRef.page("OPS", a.id)));
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    expect(onDone).toHaveBeenCalledWith(docsRef.page("OPS", a.id));
     expect(s.pages.get(a.id)!.meta.space_key).toBe("OPS");
     expect(s.pages.get(kid.id)!.meta.space_key).toBe("OPS");
+  });
+
+  it("a page admin chooses: keep its readers (the default) or let everyone who can see the destination see it (inherit)", async () => {
+    const { a } = await setup();
+    s.pages.get(a.id)!.meta.my_level = "admin";
+    const page = await docs().page(a.id);
+    const onDone = vi.fn();
+    render(<MoveCopyDialog page={page} mode="move" onClose={() => {}} onDone={onDone} />);
+    fireEvent.click(within(await screen.findByRole("listbox", { name: "Spaces" })).getByRole("option", { name: /Operations/ }));
+    await screen.findByRole("option", { name: /Top level of Operations/ });
+    expect(screen.getByText("It keeps who can see it now: moving never shows a page to more people.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Let everyone who can see Operations see it" }));
+    expect(screen.getByText("People who can see Operations will see it.")).toBeTruthy();
+    const sent: unknown[] = [];
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => (path.endsWith("/move") && sent.push(body), send(m, path, body))) as typeof s.request;
+    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(docsRef.page("OPS", a.id)));
+    expect(sent).toEqual([expect.objectContaining({ space_key: "OPS", inherit: true })]);
   });
 
   it("copies with its child pages and opens the copy", async () => {
@@ -346,24 +369,39 @@ describe("Move and copy", () => {
     expect(s.pages.get(a.id)!.meta.parent_id).toBeNull();
   });
 
-  it("a copy the server says others could read (409 docs_copy_widens): says so; page admins may copy anyway, others can't", async () => {
+  it("a copy others could read: the dry run says so before trying; page admins may copy anyway, others get no copy button and why", async () => {
     const { a } = await setup();
     s.pages.get(a.id)!.meta.restricted = true;
     const onDone = vi.fn();
     const page = { ...(await docs().page(a.id)), my_level: "edit" as const };
     const view = render(<MoveCopyDialog page={page} mode="copy" onClose={() => {}} onDone={onDone} />);
     await screen.findByRole("listbox", { name: "Pages" });
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy here" })));
-    expect((await screen.findByText(/^The copy would be readable by more people/)).textContent).toMatch(/Only an admin of this page can copy it there\.$/);
-    expect((screen.getByRole("button", { name: "Copy here" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByText(/^The copy would be readable by more people/)).textContent).toBe(
+      "The copy would be readable by more people than this page is, so it can't go here. Pick a place whose readers can already see the page, or ask an admin of the page.",
+    );
+    expect(screen.queryByRole("button", { name: /^Copy (here|anyway)$/ })).toBeNull();
+    expect(s.pages.size).toBe(3);
     view.unmount();
     s.pages.get(a.id)!.meta.my_level = "admin";
     render(<MoveCopyDialog page={{ ...page, my_level: "admin" }} mode="copy" onClose={() => {}} onDone={onDone} />);
     await screen.findByRole("listbox", { name: "Pages" });
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy here" })));
-    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Copy anyway" })));
+    const anyway = await screen.findByRole("button", { name: "Copy anyway" });
+    await act(async () => fireEvent.click(anyway));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(s.calls.filter((c) => c === `POST /pages/${a.id}/copy`)).toHaveLength(3);
+    expect(s.pages.size).toBe(4);
+  });
+
+  it("a copy refused 409 docs_copy_widens without a dry run first (an older server) says the same", async () => {
+    const { a } = await setup();
+    s.pages.get(a.id)!.meta.restricted = true;
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => ((body as { dry_run?: boolean } | undefined)?.dry_run ? {} : send(m, path, body))) as typeof s.request;
+    const page = { ...(await docs().page(a.id)), my_level: "edit" as const };
+    render(<MoveCopyDialog page={page} mode="copy" onClose={() => {}} onDone={() => {}} />);
+    await screen.findByRole("listbox", { name: "Pages" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy here" })));
+    expect((await screen.findByText(/^The copy would be readable by more people/)).textContent).toMatch(/so it can't go here/);
+    expect(screen.queryByRole("button", { name: "Copy here" })).toBeNull();
   });
 
   it("a destination past the server's depth limit: said before trying, and the button is off", async () => {

@@ -70,7 +70,7 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
   const footer = (
     <>
       <Button onClick={onClose} disabled={busy}>Cancel</Button>
-      <Button variant="primary" pending={busy} disabled={blocked} onClick={() => void go()}>{widens && !blocked ? "Publish anyway" : "Create template"}</Button>
+      {!blocked && <Button variant="primary" pending={busy} onClick={() => void go()}>{widens ? "Publish anyway" : "Create template"}</Button>}
     </>
   );
   return (
@@ -96,8 +96,9 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
           <p className="dv-form-warn" role="status">
             <AlertCircle size={14} aria-hidden />
             <span>
-              This page's text becomes readable by {reach}, including people the page doesn't show it to.
-              {blocked ? " Only an admin of this page can publish it there." : ""}
+              {blocked
+                ? `A template here would make this page's text readable by ${reach}, including people the page doesn't show it to, so it can't be saved there. Pick a space whose readers can already see the page, or ask an admin of the page.`
+                : `This page's text becomes readable by ${reach}, including people the page doesn't show it to.`}
             </span>
           </p>
         )}

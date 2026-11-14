@@ -96,6 +96,8 @@ export function docsApi(t: DocsTransport) {
     updatePage: (id: string, b: T.PagePatch) => patch<T.Page>(paths.page(id), b),
     movePage: (id: string, b: T.MoveIn) => post<T.PageSummary>(`${paths.page(id)}/move`, b),
     copyPage: (id: string, b: T.CopyIn) => post<T.PageSummary>(`${paths.page(id)}/copy`, b),
+    /** Nothing written: whether that copy would be readable by more people than the page (missing: unknown). */
+    copyWidens: (id: string, b: T.CopyIn) => post<{ widens?: boolean }>(`${paths.page(id)}/copy`, { ...b, dry_run: true }),
     trashPage: (id: string) => del<{ id: string; deleted_at: string; trashed: number }>(paths.page(id)),
     restorePage: (id: string) => post<T.PageSummary>(`${paths.page(id)}/restore`),
     deleteForever: (id: string) => del<unknown>(`${paths.page(id)}/forever`),

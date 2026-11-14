@@ -219,6 +219,8 @@ export interface MoveIn {
   parent_id: string | null;
   after_id?: string;
   before_id?: string;
+  /** A page admin's choice: take the destination's readers even when they are more (else the page keeps its own). */
+  inherit?: boolean;
 }
 
 export interface CopyIn {

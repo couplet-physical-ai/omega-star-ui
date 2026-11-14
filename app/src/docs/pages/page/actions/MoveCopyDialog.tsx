@@ -13,7 +13,7 @@ import { useMe, useSpaces, useTree } from "../../../data/hooks";
 import { cache, docs } from "../../../data/store";
 import { ancestorsOf, childrenOf, heightOf, indexTree, tooDeep, type TreeIndex } from "../../../data/tree";
 import { atLeast, type DocSpace, type Level, type PageSummary, type SpaceTree, type TreeNode } from "../../../data/types";
-import { tooDeepWords } from "../../../shell/sidebar/tree/model";
+import { KEEPS_READERS, mayWiden, tooDeepWords } from "../../../shell/sidebar/tree/model";
 import { docsRef } from "../../../shell/nav";
 import { PageGlyph, PopoverMark, Skeleton } from "../../../shell/ui";
 
@@ -77,10 +77,9 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
   const [opts, setOpts] = useState({ title: `Copy of ${page.title || "Untitled"}`, children: false, attachments: true, labels: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The server said the copy would be read more widely (409 docs_copy_widens): only a page admin may go on.
-  const [wide, setWide] = useState(false);
   const admin = page.my_level === "admin";
-  useEffect(() => setWide(false), [space, parent]);
+  const [inherit, setInherit] = useState(false);
+  const [wide, refusedWide] = useCopyWidens(page, mode, space, parent, opts.children);
   const spaces = useSpaces();
   const tree = useTree(space);
   const spaceName = spaces.data?.items.find((s) => s.key === space)?.name ?? tree.data?.space.name ?? space;
@@ -97,24 +96,30 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
     setError(null);
     try {
       if (mode === "copy") return onDone(await copyIt(page, space, parent, opts, wide && admin));
-      const moved = await moveIt(page, space, parent, tree.index);
+      const moved = await moveIt(page, space, parent, tree.index, widens && admin && inherit);
       if (moved.pinned) onKept(moved.ref);
       else onDone(moved.ref);
     } catch (e) {
       setBusy(false);
-      if (asConnectError(e).code === "docs_copy_widens") return setWide(true);
+      if (asConnectError(e).code === "docs_copy_widens") return refusedWide();
       setError(sayError(e, "That didn't work. Try again."));
     }
   };
   const verb = mode === "move" ? "Move" : "Copy";
-  const note = consequence(mode, page, space, spaceName, parent, tree.index);
+  // A move that may show the page to more people keeps its readers unless a page admin chooses otherwise.
+  const widens = mode === "move" && !page.restricted && (space !== page.space_key || (!!tree.index && mayWiden(tree.index, page, page.parent_id, parent)));
+  const where = whereOf(spaceName, parent, tree.index);
+  const note = widens && !inherit ? (admin ? KEEPS_READERS : `${KEEPS_READERS} Only an admin of this page can open it to everyone who can see ${where}.`) : consequence(mode, page, space, spaceName, parent, tree.index);
+  const blocked = wide && !admin;
   const footer = (
     <>
       {note && <p className="dx-mc-note">{note}</p>}
       <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" pending={busy} disabled={(mode === "move" && same) || !tree.data || (mode === "copy" && !opts.title.trim()) || (wide && !admin) || deep} onClick={() => void go()}>
-        {wide && admin ? "Copy anyway" : `${verb} here`}
-      </Button>
+      {!blocked && (
+        <Button variant="primary" pending={busy} disabled={(mode === "move" && same) || !tree.data || (mode === "copy" && !opts.title.trim()) || deep} onClick={() => void go()}>
+          {wide ? "Copy anyway" : `${verb} here`}
+        </Button>
+      )}
     </>
   );
   return (
@@ -125,10 +130,19 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
       {mode === "move" && same && <p className="dx-mc-hint">It's already here. Pick another place.</p>}
       {mode === "copy" && <CopyOptions page={page} opts={opts} setOpts={setOpts} />}
       {deep && <p className="dx-mc-hint" role="status">{tooDeepWords(max!)}</p>}
+      {widens && admin && (
+        <label className="dx-mc-check">
+          <input type="checkbox" checked={inherit} onChange={(e) => setInherit(e.target.checked)} />
+          Let everyone who can see {where} see it
+        </label>
+      )}
       {wide && (
         <p className="dx-mc-warn" role="status">
           <AlertCircle size={14} aria-hidden />
-          <span>The copy would be readable by more people than this page is.{admin ? "" : " Only an admin of this page can copy it there."}</span>
+          <span>
+            The copy would be readable by more people than this page is
+            {admin ? "." : ", so it can't go here. Pick a place whose readers can already see the page, or ask an admin of the page."}
+          </span>
         </p>
       )}
       {error && <p className="dx-mc-error" role="alert">{error}</p>}
@@ -143,9 +157,32 @@ function subtreeHeight(page: MoveCopyDialogProps["page"], dest: TreeIndex, destS
   return ix?.byId.has(page.id) ? heightOf(ix, page.id) : page.child_count > 0 ? 2 : 1;
 }
 
-async function moveIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, ix: TreeIndex | null): Promise<{ ref: PageRef; pinned: boolean }> {
+/** Whether a copy to that place would be read more widely: the server's dry run (missing: unknown, said nothing), or
+ *  its 409 docs_copy_widens on a try (the second element records that). Asked again for each new place. */
+function useCopyWidens(page: MoveCopyDialogProps["page"], mode: MoveCopyMode, space: string, parent: string | null, children: boolean): [boolean, () => void] {
+  const [widens, setWidens] = useState<boolean | null>(null);
+  const [refused, setRefused] = useState(false);
+  useEffect(() => {
+    setWidens(null);
+    setRefused(false);
+    if (mode !== "copy") return;
+    let on = true;
+    const t = setTimeout(() => void docs().copyWidens(page.id, { space_key: space, parent_id: parent, include_children: children }).then((r) => on && setWidens(r.widens ?? null), () => {}), 200);
+    return () => ((on = false), clearTimeout(t));
+  }, [page.id, mode, space, parent, children]);
+  return [widens === true || refused, () => setRefused(true)];
+}
+
+/** Who decides the readers at a place: its nearest restricted page ("“Payroll”"), else the space. */
+function whereOf(spaceName: string, parent: string | null, ix: TreeIndex | null): string {
+  const node = parent && ix ? ix.byId.get(parent) : undefined;
+  const lock = node && ix ? [...ancestorsOf(ix, node.id), node].reverse().find((n) => n.restricted) : undefined;
+  return lock ? `“${lock.title || "Untitled"}”` : spaceName;
+}
+
+async function moveIt(page: MoveCopyDialogProps["page"], space: string, parent: string | null, ix: TreeIndex | null, inherit = false): Promise<{ ref: PageRef; pinned: boolean }> {
   const kids = ix ? childrenOf(ix, parent).filter((n) => n.id !== page.id) : [];
-  const r: PageSummary & Pinned = await movePage({ id: page.id, from: page.space_key, to: space, parent, after: kids.at(-1)?.id ?? null });
+  const r: PageSummary & Pinned = await movePage({ id: page.id, from: page.space_key, to: space, parent, after: kids.at(-1)?.id ?? null, ...(inherit ? { inherit } : {}) });
   return { ref: docsRef.page(space, page.id), pinned: !!r.access_pinned };
 }
 
@@ -163,9 +200,8 @@ async function copyIt(page: MoveCopyDialogProps["page"], space: string, parent: 
 
 /** Who will see it at the new place, when that differs from now (or null). */
 export function consequence(mode: MoveCopyMode, page: MoveCopyDialogProps["page"], space: string, spaceName: string, parent: string | null, ix: TreeIndex | null): string | null {
-  const node = parent && ix ? ix.byId.get(parent) : undefined;
-  const lock = node && ix ? [...ancestorsOf(ix, node.id), node].reverse().find((n) => n.restricted) : undefined;
-  const where = lock ? `“${lock.title || "Untitled"}”` : spaceName;
+  const where = whereOf(spaceName, parent, ix);
+  const lock = where !== spaceName;
   if (mode === "copy" && page.restricted) return `The copy isn't restricted: people who can see ${where} will see it.`;
   if (mode === "move" && page.restricted) return space !== page.space_key || lock ? "It stays restricted to the same people." : null;
   if (lock) return `Only people who can see ${where} will see it.`;

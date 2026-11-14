@@ -218,6 +218,7 @@ function copyRoutes(s: FakeDocsServer) {
     if (!atLeast(space.my_level, "edit")) throw denied();
     // As docs-server: a copy of a restricted page lands under the destination's access, which may be wider.
     const restricted = (id: string | null): boolean => !!id && (s.stored(id).meta.restricted || restricted(s.stored(id).meta.parent_id));
+    if (b.dry_run === true) return { widens: restricted(m[1]) };
     if (restricted(m[1]) && b.widen !== true) throw new ConnectError({ status: 409, code: "docs_copy_widens", message: "The copy would let more people read it", hint: "" });
     if (restricted(m[1]) && src.my_level !== "admin") throw denied();
     const out = copyTree(m[1], key, (b.parent_id as string | null) ?? null, String(b.title ?? `Copy of ${src.title}`), b);

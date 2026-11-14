@@ -111,6 +111,8 @@ export interface MoveArgs {
   to?: string;
   parent: string | null;
   after: string | null;
+  /** A page admin's choice to take the destination's readers (MoveIn.inherit). */
+  inherit?: boolean;
 }
 
 /** Move a page (and its subtree) under `parent`, after `after`; across spaces the subtree leaves this tree. */
@@ -130,7 +132,7 @@ export function movePage(m: MoveArgs): Promise<T.PageSummary> {
       }
       editPage(m.id, { parent_id: m.parent, position });
     },
-    run: () => docs().movePage(m.id, { ...(to !== m.from ? { space_key: to } : {}), parent_id: m.parent, ...near }),
+    run: () => docs().movePage(m.id, { ...(to !== m.from ? { space_key: to } : {}), parent_id: m.parent, ...near, ...(m.inherit ? { inherit: true } : {}) }),
     invalidate: [treeKey(m.from), treeKey(to), paths.ancestors(m.id), paths.page(m.id)],
   });
 }

@@ -383,6 +383,17 @@ describe("PageTree", () => {
     expect(focused()).toBe("Bravo");
   });
 
+  it("a move out from under a restricted page says before the drop that the page keeps who can see it now", async () => {
+    const f = eng();
+    s.stored(f.A.id).meta.restricted = true;
+    mount("ENG", { current: f.A1.id });
+    await waitFor(() => expect(names()).toEqual(["Alpha", "Alpha one", "Alpha two", "Bravo", "Charlie"]));
+    dragTo(row("Alpha one"), 3 * ROW + 16);
+    const ask = screen.getByRole("group", { name: "Move “Alpha one” into “Bravo”? It keeps who can see it now: moving never shows a page to more people." });
+    fireEvent.click(within(ask).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(s.pages.get(f.A1.id)!.meta.parent_id).toBe(f.B.id));
+  });
+
   it("trashing a page with pages under it asks first; Undo brings it back", async () => {
     const f = eng();
     mount("ENG");
