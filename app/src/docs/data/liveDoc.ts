@@ -6,6 +6,7 @@ import * as Y from "yjs";
 import { IndexeddbPersistence, clearDocument } from "y-indexeddb";
 import { hasContent, LiveProvider, type LiveState } from "./live";
 import type { SocketFactory } from "./transport";
+import { onLeave, warnOnLeave } from "./leave";
 
 export const RELEASE_GRACE_MS = 5_000;
 
@@ -32,6 +33,17 @@ interface Held {
 }
 
 const held = new Map<string, Held>();
+
+// Closing the tab with edits the room hasn't confirmed asks first; leaving takes this window's presence out.
+let leaving: (() => void) | null = null;
+function watchLeaving() {
+  if (leaving) return;
+  const off = [
+    warnOnLeave(() => [...held.values()].some((h) => h.provider.unconfirmed)),
+    onLeave({ hide: () => held.forEach((h) => h.provider.leave()), show: () => held.forEach((h) => h.provider.back()) }),
+  ];
+  leaving = () => off.forEach((f) => f());
+}
 
 export interface AcquireOptions {
   connect: SocketFactory;
@@ -98,6 +110,7 @@ function stop(pageId: string, h: Held) {
 }
 
 export function acquireLiveDoc(pageId: string, o: AcquireOptions): LiveDoc {
+  watchLeaving();
   let h = held.get(pageId);
   if (!h) held.set(pageId, (h = start(pageId, o)));
   if (h.timer) clearTimeout(h.timer);

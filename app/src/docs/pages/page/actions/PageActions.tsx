@@ -20,6 +20,7 @@ import { docsRef } from "../../../shell/nav";
 import { railId, type RailTab } from "../rail/railState";
 import { exportPage, type ExportFormat } from "./exportPage";
 import { MoveCopyDialog, type MoveCopyMode } from "./MoveCopyDialog";
+import { PopoverMark } from "../../../shell/ui";
 import "./actions.css";
 
 export interface PageActionsProps {
@@ -175,5 +176,10 @@ function TrashConfirm({ page, openNow, onClose, open }: { page: Page; openNow: b
     open(docsRef.space(page.space_key));
     void done.catch((e) => showLinkToast(`Couldn't move “${title}” to the trash`, asConnectError(e).hint || "Try again."));
   };
-  return <ConfirmDialog open={openNow} title={`Move “${title}” to the trash?`} message={trashWords(page)} confirmLabel="Move to trash" tone="danger" onConfirm={go} onCancel={onClose} />;
+  return (
+    <>
+      {openNow && <PopoverMark />}
+      <ConfirmDialog open={openNow} title={`Move “${title}” to the trash?`} message={trashWords(page)} confirmLabel="Move to trash" tone="danger" onConfirm={go} onCancel={onClose} />
+    </>
+  );
 }

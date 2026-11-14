@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unsavedLine } from "./RoomLine";
 import * as Y from "yjs";
 import { cache } from "../../data/store";
+import { wouldWarn } from "../../data/leave";
+import { otherPopoverOpen } from "../../editor/impl/features/format/bubble/rules";
+import { docsHref, docsRef } from "../../shell/nav";
 import { SCHEMA_VERSION } from "../../schema/spec";
 import type { DocEditorApi, DocEditorProps } from "../../shell/editorApi";
 import type { Level } from "../../data/types";
@@ -93,11 +96,23 @@ describe("docs.page", () => {
   it("shows the title with the action row, opens Share, and toggles the rail", async () => {
     show({});
     expect(((await screen.findByLabelText("Page title")) as HTMLTextAreaElement).value).toBe("Pump spec");
+    // Every host popover over the editor says so (data-os-popover): the editor's selection menu stays away meanwhile.
+    expect(otherPopoverOpen()).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: /^Share/ }));
     const dialog = await screen.findByRole("dialog", { name: /Share Pump spec/ });
     expect(dialog).toBeTruthy();
+    expect(otherPopoverOpen()).toBe(true);
     fireEvent.click(within(dialog).getAllByRole("button", { name: /close/i })[0]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(otherPopoverOpen()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(otherPopoverOpen()).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(otherPopoverOpen()).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: /^(Add|Change) icon$/ }));
+    expect(otherPopoverOpen()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^(Add|Change) icon$/ }));
+    await waitFor(() => expect(otherPopoverOpen()).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: /^Comments/ }));
     expect(await screen.findByRole("complementary")).toBeTruthy();
   });
@@ -218,14 +233,18 @@ describe("docs.page", () => {
   it("content the editor cannot show: a newer schema asks to reload; otherwise it says so and locks the toolbar's room", async () => {
     await atLevel("edit");
     await waitFor(() => expect(seen.props!.onSchemaMismatch).toBeTruthy());
-    act(() => seen.props!.onSchemaMismatch!(Object.assign(new Error("unknown node"), { count: 2 })));
+    act(() => seen.props!.onSchemaMismatch!(new Error("unknown node"), { nodes: ["futureWidget"], marks: ["glow"], count: 2 }));
     expect(await screen.findByText("This page holds 2 parts that cannot be shown. It is read-only until it is repaired.")).toBeTruthy();
     expect(document.querySelector(".dx-toolbar-slot.is-edit")).toBeNull();
+    // The unknown content went (a peer removed it): the editor is live again, the line goes, the room comes back.
+    act(() => seen.props!.onSchemaRecovered!());
+    await waitFor(() => expect(screen.queryByText(/cannot be shown/)).toBeNull());
+    expect(document.querySelector(".dx-toolbar-slot.is-edit")).toBeTruthy();
     cleanup();
     s.pages.get(pageId)!.meta.schema_version = SCHEMA_VERSION + 1;
     await atLevel("edit");
     await waitFor(() => expect(seen.props!.onSchemaMismatch).toBeTruthy());
-    act(() => seen.props!.onSchemaMismatch!(new Error("unknown node")));
+    act(() => seen.props!.onSchemaMismatch!(new Error("unknown node"), { nodes: ["futureWidget"], marks: [], count: 1 }));
     expect(await screen.findByText(/A newer version of Omega Star wrote this page/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   });
@@ -248,6 +267,13 @@ describe("docs.page", () => {
     expect(await screen.findByRole("heading", { name: "Pump spec" })).toBeTruthy();
     await waitFor(() => expect(ydoc.isDestroyed).toBe(true));
     expect(cache.peek(`/pages/${pageId}`)).toBeUndefined();
+    // What they can do next, and their unsaved text is only in this tab: closing it asks first.
+    expect(wouldWarn()).toBe(true);
+    expect(screen.getByRole("link", { name: "Go to Engineering" }).getAttribute("href")).toBe(docsHref(docsRef.space("ENG")));
+    fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+    expect(await screen.findByRole("button", { name: "Send request" })).toBeTruthy();
+    cleanup();
+    expect(wouldWarn()).toBe(false);
   });
 
   it("4404 for a page the tree no longer lists: no title either, only the reason", async () => {
@@ -258,6 +284,9 @@ describe("docs.page", () => {
     expect(await screen.findByText("This page was moved to the trash or deleted.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Pump spec" })).toBeNull());
     expect(document.querySelector(".os-doc-body")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request access" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Go to Engineering" })).toBeTruthy();
+    expect(wouldWarn()).toBe(false);
   });
 
   it("4409 edit → comment: read-only in the same tick as the close, before the level is read again; then the meta says why", async () => {

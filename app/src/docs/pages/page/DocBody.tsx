@@ -11,7 +11,7 @@ import { atLeast, type Page } from "../../data/types";
 import { LiveStatic } from "./LiveStatic";
 import { onDocLinkClick } from "./linkRoute";
 import { shareServer } from "../../../shell/share/copy";
-import { loadEditor, loadStatic, preloadEditor, saveData, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
+import { loadEditor, loadStatic, preloadEditor, saveData, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SchemaMismatchInfo, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
 
 export interface BodyProps {
   page: Page;
@@ -24,7 +24,8 @@ export interface BodyProps {
   onCommentClick?(threadId: string): void;
   /** Set only when the person may comment: the editor's selection menu shows Comment and ⌥⌘M works. */
   onCommentSelection?(sel: CommentSelection): void;
-  onSchemaMismatch?(e: Error): void;
+  onSchemaMismatch?(e: Error, info: SchemaMismatchInfo): void;
+  onSchemaRecovered?(): void;
   onLive?(live: LiveDoc | null, state: LiveState | null): void;
   /** The editor's code (entry or Tiptap chunk) failed to load. */
   onEditorFailed?(): void;
@@ -118,7 +119,7 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
   return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };
 }
 
-export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection, onSchemaMismatch, onLive, onEditorFailed }: BodyProps) {
+export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection, onSchemaMismatch, onSchemaRecovered, onLive, onEditorFailed }: BodyProps) {
   // View-level readers never load the editor: the static renderer follows the live doc instead.
   const viewer = !atLeast(page.my_level, "comment");
   const { editor, still } = useEditorModules(!viewer, onEditorFailed);
@@ -176,6 +177,7 @@ export function DocBody({ page, user, services, visible, comments, activeThread,
         onCommentClick={onCommentClick}
         onCommentSelection={onCommentSelection}
         onSchemaMismatch={onSchemaMismatch}
+        onSchemaRecovered={onSchemaRecovered}
       />
     );
   }

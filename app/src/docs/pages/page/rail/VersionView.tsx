@@ -60,7 +60,7 @@ export function VersionView({ page, version, services, onClose, onRestored }: Ve
   };
   const title = versionTitle(version);
   const view = (
-    <section className="dx-version" role="region" aria-label={title} onKeyDown={key}>
+    <section className="dx-version" data-os-popover="" role="region" aria-label={title} onKeyDown={key}>
       <header className="dx-version-head">
         <div className="dx-version-name">
           <h2 tabIndex={-1} ref={heading}>{title}</h2>

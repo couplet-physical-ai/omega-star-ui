@@ -7,17 +7,26 @@ import { isDesktop } from "../../../omega";
 import { writeClipboard } from "../../../shell/share/copy";
 import type { LiveDoc } from "../../data/liveDoc";
 import { GONE_ASKED_404, TERMINAL, type LiveState } from "../../data/live";
-import { unsentChanges, type Unsent } from "../../data/unsent";
+import { unsentChanges, type UnsentChanges } from "../../editor/unsent";
 import { atLeast, type Level } from "../../data/types";
+
+/** The blocks with edits the room is known not to hold, their text for Copy. */
+export interface Unsent {
+  count: number;
+  text: string;
+}
+
+/** What this window holds that the room does not (editor/unsent: inserts, and deletions against the room's set). */
+export function unsentOf(live: LiveDoc | null): Unsent | null {
+  const server = live?.provider.serverState();
+  if (!live || !server) return null;
+  const u: UnsentChanges = unsentChanges(live.doc, server);
+  return u.unsent ? { count: Math.max(1, u.blocks), text: u.text } : null;
+}
 
 /** The edits the room is known not to hold, once the page is read-only (null when there are none). */
 export function useUnsaved(live: LiveDoc | null, state: LiveState | null): Unsent | null {
-  return useMemo(() => {
-    const sv = state?.readOnly || state?.saving === "lost" ? live?.provider.serverStateVector() : null;
-    if (!live || !sv) return null;
-    const u = unsentChanges(live.doc, sv);
-    return u.count ? u : null;
-  }, [live, state]);
+  return useMemo(() => (state?.readOnly || state?.saving === "lost" ? unsentOf(live) : null), [live, state]);
 }
 
 const LEVEL_WORD: Partial<Record<Level, string>> = { view: "view", comment: "comment" };

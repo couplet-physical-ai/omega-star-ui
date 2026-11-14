@@ -6,18 +6,18 @@ import { isDesktop } from "../../../omega";
 import { openUpdateSettings } from "../../../shell/updates/UpdatePill";
 import { SCHEMA_VERSION } from "../../schema/spec";
 import { atLeast, type Page } from "../../data/types";
+import type { SchemaMismatchInfo } from "../../shell/editorApi";
 
 export interface Mismatch {
   /** The page was written by a newer schema than this build carries. */
   newer: boolean;
-  /** Unknown elements (docs-editor M3 hands them over; 0 when only an error came). */
+  /** Unknown nodes + unknown mark runs, as the editor counted them. */
   count: number;
 }
 
-/** What the editor reported (an Error today; `{names, count}` from docs-editor M3), against the page's version. */
-export function mismatchOf(info: unknown, page: Pick<Page, "schema_version">): Mismatch {
-  const count = typeof (info as { count?: unknown })?.count === "number" ? (info as { count: number }).count : 0;
-  return { newer: (page.schema_version ?? 0) > SCHEMA_VERSION, count };
+/** What the editor reported (onSchemaMismatch's info), against the page's schema version. */
+export function mismatchOf(info: Pick<SchemaMismatchInfo, "count"> | null | undefined, page: Pick<Page, "schema_version">): Mismatch {
+  return { newer: (page.schema_version ?? 0) > SCHEMA_VERSION, count: info?.count ?? 0 };
 }
 
 export function ContentLine({ mismatch, page, onRepair }: { mismatch: Mismatch; page: Page; onRepair?(): void }) {

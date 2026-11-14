@@ -4,7 +4,7 @@
 import type { ComponentType } from "react";
 export type {
   ChildPage, CommentSelection, DocEditorApi, DocEditorProps, DocServices, DocStaticProps, DocUser, EntityHit, FileRef, InlineAnchor, InlineThread,
-  InsertOptions, LinkPreview, OutlineItem, PageHit, PageWidth as Width, PersonHit, ResolvedPage, SelectionInfo, UploadResult,
+  InsertOptions, LinkPreview, OutlineItem, PageHit, PageWidth as Width, PersonHit, ResolvedPage, SchemaMismatchInfo, SelectionInfo, UploadResult,
 } from "../editor/types";
 import type { DocEditorProps, DocStaticProps } from "../editor/types";
 

@@ -8,7 +8,9 @@ import { DocsCache, mutate } from "./cache";
 import { paths } from "./client";
 import { DocsEvents, parseEvent, staleKeys } from "./events";
 import { FakeDocsServer } from "./fake";
-import { unsentChanges } from "./unsent";
+import { unsentChanges } from "../editor/unsent";
+import { acquireLiveDoc, releaseAllLiveDocs } from "./liveDoc";
+import { wouldWarn } from "./leave";
 import { LiveProvider, RETRY_MS } from "./live";
 import { BOUND_MS, QUIET_MS } from "./saved";
 import { cache, docs, setDocsTransport } from "./store";
@@ -430,8 +432,8 @@ describe("live provider", () => {
     await flush();
     expect(p.current.readOnly).toBe(true);
     expect(text(s.docOf(pageId)!)).not.toContain("typed offline");
-    const u = unsentChanges(doc, p.serverStateVector()!);
-    expect(u.count).toBeGreaterThan(0);
+    const u = unsentChanges(doc, p.serverState()!);
+    expect(u.blocks).toBeGreaterThan(0);
     expect(u.text).toContain("typed offline");
     expect(u.text).not.toContain("saved words");
     p.destroy();
@@ -500,7 +502,7 @@ describe("live provider", () => {
     expect(p.current.saving).toBe("lost");
     expect(t.frames.opens).toBe(2);
     expect(text(s.docOf(pageId)!)).not.toContain("dropped");
-    expect(unsentChanges(doc, p.serverStateVector()!).text).toBe("dropped");
+    expect(unsentChanges(doc, p.serverState()!).text).toBe("dropped");
     p.destroy();
   });
 
@@ -536,8 +538,63 @@ describe("live provider", () => {
     s.dropWrites = 1;
     write(doc, "just now");
     s.kick(pageId, 4403);
-    expect(unsentChanges(doc, p.serverStateVector()!).text).toBe("just now");
+    expect(unsentChanges(doc, p.serverState()!).text).toBe("just now");
     p.destroy();
+  });
+
+  it("unsent deletions: a block the person removed counts; one a peer removed (the room's delete set) does not", async () => {
+    const t = manual();
+    const doc = new Y.Doc();
+    const p = new LiveProvider(pageId, doc, t.opts);
+    const peer = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
+    p.connect();
+    peer.connect();
+    await settle();
+    write(doc, "mine to remove");
+    write(doc, "theirs to remove");
+    await t.advance(QUIET_MS);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    const frag = peer.doc.getXmlFragment("default");
+    const at = frag.toArray().findIndex((x) => x.toString().includes("theirs to remove"));
+    peer.doc.transact(() => frag.delete(at, 1));
+    await settle();
+    expect(unsentChanges(doc, p.serverState()!).unsent).toBe(false);
+    s.dropWrites = 1;
+    const mine = doc.getXmlFragment("default");
+    doc.transact(() => mine.delete(mine.toArray().findIndex((x) => x.toString().includes("mine to remove")), 1));
+    s.kick(pageId, 4403);
+    expect(unsentChanges(doc, p.serverState()!)).toMatchObject({ unsent: true, blocks: 1 });
+    peer.destroy();
+    p.destroy();
+  });
+
+  it("leaving the window: presence goes out of the room at once and comes back from the cache; a tab close asks while unconfirmed", async () => {
+    const held = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "me", noLocal: true });
+    const p = held.provider;
+    p.awareness.setLocalStateField("user", { id: s.me.id, name: "Ada" });
+    const bob = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
+    p.connect();
+    bob.connect();
+    await settle();
+    const seesAda = () => bob.awareness.getStates().has(held.doc.clientID);
+    expect(seesAda()).toBe(true);
+    dispatchEvent(new Event("pagehide"));
+    await settle();
+    expect(seesAda()).toBe(false);
+    dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await settle();
+    expect(seesAda()).toBe(true);
+    expect(wouldWarn()).toBe(false);
+    write(held.doc, "not yet confirmed");
+    expect(wouldWarn()).toBe(true);
+    await new Promise((r) => setTimeout(r, QUIET_MS + 50));
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    expect(wouldWarn()).toBe(false);
+    bob.destroy();
+    held.release();
+    releaseAllLiveDocs();
   });
 
   it("edits made offline reach the room on reconnect", async () => {

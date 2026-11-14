@@ -75,7 +75,7 @@ function OpenRail({ page, api, outline, rail, setRail, comments, commentCount, o
     { value: "info", label: "Info" },
   ];
   return (
-    <aside ref={box} id={railId(page.id)} className={`dx-rail${drawer ? " is-drawer" : ""}`} aria-label="Page details" onKeyDown={key}>
+    <aside ref={box} id={railId(page.id)} className={`dx-rail${drawer ? " is-drawer" : ""}`} data-os-popover={drawer ? "" : undefined} aria-label="Page details" onKeyDown={key}>
       <div className="dx-rail-head">
         <Segmented<RailTab> options={tabs} value={rail} onChange={(t) => setRail(t)} label="Show in the side panel" size="sm" />
         <button type="button" className="btn ghost icon dx-rail-close" aria-label="Close side panel" title="Close (Esc)" onClick={close}>

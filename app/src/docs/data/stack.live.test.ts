@@ -9,7 +9,7 @@ import WebSocket from "ws";
 import * as Y from "yjs";
 import { LiveProvider, type LiveState } from "./live";
 import type { RoomSocket, SocketFactory } from "./transport";
-import { unsentChanges } from "./unsent";
+import { unsentChanges } from "../editor/unsent";
 import { QUIET_MS } from "./saved";
 
 const STACK = process.env.DOCS_STACK_DIR ?? "/home/farce/exowatt/reports/2026-11-13-omegastar-docs/stack";
@@ -164,11 +164,11 @@ describe.skipIf(!process.env.DOCS_STACK)("the room provider on the real server",
     a.p.connect();
     await until(a.p, (s) => s.status === "live");
     await until(a.p, (s) => s.readOnly);
-    const u = unsentChanges(a.p.doc, a.p.serverStateVector()!);
+    const u = unsentChanges(a.p.doc, a.p.serverState()!);
     const bob = provider(BOB, pageId, false);
     bob.p.connect();
     await until(bob.p, (s) => s.status === "live");
-    note(`4409: unsent after an offline edit at a dropped level: ${u.count} (${JSON.stringify(u.text)}); server has it: ${has(bob.p.doc, "typed offline")}, has the edit-time text: ${has(bob.p.doc, "taken while edit")}`);
+    note(`4409: unsent after an offline edit at a dropped level: ${u.blocks} (${JSON.stringify(u.text)}); server has it: ${has(bob.p.doc, "typed offline")}, has the edit-time text: ${has(bob.p.doc, "taken while edit")}`);
     expect(u.text).toContain("typed offline, refused");
     expect(u.text).not.toContain("taken while edit");
     expect(has(bob.p.doc, "typed offline")).toBe(false);

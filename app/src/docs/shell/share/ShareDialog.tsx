@@ -8,7 +8,7 @@ import { useMe, usePage } from "../../data/hooks";
 import { atLeast, type DocSpace, type Grant, type Level, type Page, type PageAccess, type Principal } from "../../data/types";
 import { docsRef } from "../nav";
 import { docsShortLink, docsWebLink, docsWebLinkFor } from "../links";
-import { DocsProblem, Restricted, Skeleton } from "../ui";
+import { DocsProblem, PopoverMark, Restricted, Skeleton } from "../ui";
 import { grantOf, refusal, setPageAccess, setSpaceAccess, usePageAccess, useSpaceAccess, withGrant, withLevel, without, type Refusal } from "./access";
 import { AskFirst, CopyLink, GrantRow, RefusalLine } from "./parts";
 import { Picker } from "./Picker";
@@ -28,6 +28,7 @@ export function ShareDialog({ target, onClose }: ShareDialogProps) {
   const title = target.kind === "page" ? `Share ${target.page.title || "Untitled"}` : `Share ${target.space.name || "Untitled space"}`;
   return (
     <Dialog open title={title} onClose={onClose} className="dx-share">
+      <PopoverMark />
       {target.kind === "page" ? <PageShare page={target.page} /> : <SpaceShare space={target.space} />}
     </Dialog>
   );

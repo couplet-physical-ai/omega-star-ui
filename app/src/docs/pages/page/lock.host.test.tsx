@@ -1,5 +1,5 @@
-// The real editor on docs.page, locked by content it cannot show: host re-renders (theme, rail, presence, a page
-// refetch) never lift the lock, typing changes nothing, and no document update leaves the provider.
+// The real editor on docs.page with content it cannot show: the page is static and stays so through host re-renders
+// (theme, rail, presence, a refetch), nothing is written, and the editor is back once that content goes.
 import "../../editor/testing/setup";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -73,11 +73,16 @@ afterEach(() => {
 
 /** A newer client writes an element this build's schema doesn't know, straight into the room. */
 function injectUnknown() {
-  const doc = s.pages.get(pageId)!.doc;
   const el = new Y.XmlElement("futureWidget");
   el.setAttribute("blockId", "fw1aaaaaaa");
+  inRoom((f) => f.insert(1, [el]));
+}
+
+/** A change made in the room by someone else, sent to every socket in it. */
+function inRoom(change: (f: Y.XmlFragment) => void) {
+  const doc = s.pages.get(pageId)!.doc;
   const before = Y.encodeStateVector(doc);
-  doc.getXmlFragment("default").insert(1, [el]);
+  change(doc.getXmlFragment("default"));
   const room = (s as unknown as { rooms: Map<string, { sockets: Set<{ message(f: Uint8Array): void }> }> }).rooms.get(pageId)!;
   const frame = new Uint8Array([0, 2, ...varBytes(Y.encodeStateAsUpdate(doc, before))]);
   act(() => room.sockets.forEach((h) => h.message(frame)));
@@ -97,7 +102,7 @@ const varBytes = (u: Uint8Array) => {
 const editor = () => (document.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
 
 describe("docs.page with the real editor, locked by unknown content", () => {
-  it("host re-renders keep the lock; typing writes nothing and nothing leaves the provider", async () => {
+  it("unknown content: the page turns static and stays so through host re-renders, writes nothing; then the editor is back", async () => {
     render(<DocsPage {...viewProps("docs.page", { ds: "ENG", pg: pageId })} />);
     await waitFor(() => expect(editor()?.isEditable).toBe(true), { timeout: 10_000 });
     await settle();
@@ -106,10 +111,9 @@ describe("docs.page with the real editor, locked by unknown content", () => {
     await settle();
     const local = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: s.me.id, noLocal: true });
     expect(names(local.doc)).toContain("futureWidget");
-    // After every host re-render: still read-only, and the reason still in view.
+    // After every host re-render: nothing in the body can be typed into, and the reason is still in view.
     const stillLocked = () => {
-      expect(editor().isEditable).toBe(false);
-      expect(document.querySelector(".ProseMirror")!.getAttribute("contenteditable")).toBe("false");
+      expect(document.querySelector('.os-doc-host [contenteditable="true"]')).toBeNull();
       expect(screen.getByText(BANNER)).toBeTruthy();
     };
     stillLocked();
@@ -140,16 +144,13 @@ describe("docs.page with the real editor, locked by unknown content", () => {
     await settle();
     stillLocked();
 
-    const ed = editor();
-    act(() => {
-      ed.view.dispatch(ed.state.tr.insertText("typed"));
-      ed.commands.selectAll();
-      ed.commands.deleteSelection();
-      ed.commands.insertContent("pasted");
-    });
-    const text = document.querySelector(".ProseMirror p")!.firstChild as Text;
+    const body = document.querySelector<HTMLElement>(".os-doc-host .os-doc-body")!;
+    fireEvent.keyDown(body, { key: "a" });
+    fireEvent.input(body, { data: "typed" });
+    fireEvent.paste(body, { clipboardData: { getData: () => "pasted", types: ["text/plain"] } });
+    const text = body.querySelector("p")!.firstChild as Text;
     act(() => void (text.data = "changed in the DOM"));
-    fireEvent.keyDown(document.querySelector(".ProseMirror")!, { key: "Backspace" });
+    fireEvent.keyDown(body, { key: "Backspace" });
     await settle(12);
 
     expect(names(local.doc)).toContain("futureWidget");
@@ -157,10 +158,16 @@ describe("docs.page with the real editor, locked by unknown content", () => {
     expect(localUpdates).toEqual([]);
     expect(docFrames - sentBefore).toBe(0);
     expect(serverUpdates).toEqual([]);
-    expect(screen.getByText(BANNER)).toBeTruthy();
+    stillLocked();
+
+    // A newer client removes it: onSchemaRecovered, the line goes, the editor and its toolbar's room are back.
+    inRoom((f) => f.delete(f.toArray().findIndex((x) => (x as Y.XmlElement).nodeName === "futureWidget"), 1));
+    await waitFor(() => expect(screen.queryByText(BANNER)).toBeNull(), { timeout: 10_000 });
+    await waitFor(() => expect(editor()?.isEditable).toBe(true), { timeout: 10_000 });
+    expect(document.querySelector(".dx-toolbar-slot.is-edit")).toBeTruthy();
     peer.destroy();
     local.release();
-  }, 30_000);
+  }, 40_000);
 
   it("4409 edit → comment: the real editor locks at once; typing and commands write nothing to the Y.Doc", async () => {
     render(<DocsPage {...viewProps("docs.page", { ds: "ENG", pg: pageId })} />);

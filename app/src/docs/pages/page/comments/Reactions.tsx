@@ -61,7 +61,7 @@ export function ReactionPicker({ onPick, onClose }: { onPick(emoji: string): voi
     } else if (moveFocus(e, [...(box.current?.querySelectorAll<HTMLElement>("button") ?? [])])) e.preventDefault();
   };
   return (
-    <div ref={box} className="cm-picker" role="menu" aria-label="Add a reaction" aria-orientation="horizontal" onKeyDown={onKey}>
+    <div ref={box} className="cm-picker" data-os-popover="" role="menu" aria-label="Add a reaction" aria-orientation="horizontal" onKeyDown={onKey}>
       {COMMON_EMOJI.map((e) => (
         <button key={e} type="button" role="menuitem" className="cm-pick" aria-label={`React with ${e}`} onClick={() => (onPick(e), (opener.current as HTMLElement | null)?.focus?.())}>
           {e}

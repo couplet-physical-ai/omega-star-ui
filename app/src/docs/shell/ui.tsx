@@ -99,6 +99,9 @@ export function DocsProblem({ error, kind, onRetry, onRequestAccess, onSignIn, w
   return <DocsEmpty className={cx("dx-problem", className)} title={what && k === "no-access" ? `${what} isn't available to you` : title} action={action}>{body}</DocsEmpty>;
 }
 
+/** Present while a host popover or dialog is up: the editor's selection menu stays away (its `data-os-popover` rule). */
+export const PopoverMark = () => <span hidden data-os-popover="" />;
+
 /** Placeholder rows while a list loads: still (nothing moves while waiting). */
 export function Skeleton({ rows = 3, className }: { rows?: number; className?: string }) {
   return (

@@ -10,7 +10,7 @@ import { useDocsQuery } from "../../../data/hooks";
 import { attachmentUrl, paths } from "../../../data/client";
 import { cache, docs } from "../../../data/store";
 import { atLeast, type Attachment, type ListOut, type Page } from "../../../data/types";
-import { Ago, personLabel, Skeleton } from "../../../shell/ui";
+import { Ago, PopoverMark, personLabel, Skeleton } from "../../../shell/ui";
 import { RailError } from "./words";
 import { removeAttachment } from "./writes";
 
@@ -67,6 +67,7 @@ export function Attachments({ page }: { page: Page }) {
         </div>
       )}
       {error && <p className="dx-rail-note dx-bad" role="alert">{error}</p>}
+      {doomed && <PopoverMark />}
       <ConfirmDialog
         open={!!doomed}
         title={`Delete ${doomed?.filename ?? "this file"}?`}

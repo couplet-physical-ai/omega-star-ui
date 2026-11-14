@@ -46,7 +46,7 @@ export function IconPicker({ value, onPick, onRemove, onClose }: IconPickerProps
     btns[Math.max(0, Math.min(btns.length - 1, to[e.key]))]?.focus();
   };
   return (
-    <div ref={box} className="dx-icon-pick" role="dialog" aria-label="Choose an icon" onKeyDown={key}>
+    <div ref={box} className="dx-icon-pick" data-os-popover="" role="dialog" aria-label="Choose an icon" onKeyDown={key}>
       <div className="dx-emoji-grid" role="group" aria-label="Icons">
         {EMOJI.map(([e, name], i) => (
           <button key={e} type="button" className="dx-emoji-btn" aria-label={name} aria-pressed={e === value} title={name} tabIndex={i === start ? 0 : -1} onClick={() => onPick(e)}>

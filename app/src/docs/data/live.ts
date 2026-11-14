@@ -10,7 +10,10 @@ import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import type { RoomSocket, SocketFactory } from "./transport";
 import { BOUND_MS, QUIET_MS, covers, endClocks, merge, probeVector, vectorOf, type Saving, type Vector } from "./saved";
+import type { ServerState } from "../editor/unsent";
 
+/** An update's delete set alone (its structs dropped): how a room's deletions are kept without its content. */
+const deletesOnly = (u: Uint8Array) => Y.diffUpdate(u, Y.encodeStateVectorFromUpdate(u));
 export const FRAGMENT = "default";
 
 const MSG_SYNC = 0;
@@ -86,6 +89,9 @@ export class LiveProvider {
   private hold = false;
   /** What the room is known to hold (null before its first step 1): only what it sent says so. */
   private serverSV: Vector | null = null;
+  /** The room's frames since its last step 2 (whose delete set is the room's whole one), folded every 64. */
+  private heard: Uint8Array[] = [];
+  private heardDS: Uint8Array | null = null;
   private quietTimer: ReturnType<typeof setTimeout> | null = null;
   private boundTimer: ReturnType<typeof setTimeout> | null = null;
   private resynced = false;
@@ -142,6 +148,25 @@ export class LiveProvider {
   /** The room's state vector as far as this window knows it (null before the first sync). */
   serverStateVector(): Uint8Array | null {
     return this.serverSV ? Y.encodeStateVector(this.serverSV) : null;
+  }
+
+  /** The room's vector and delete set as far as this window knows them, for unsentChanges (null before a sync). */
+  serverState(): ServerState | null {
+    const stateVector = this.serverStateVector();
+    if (!stateVector) return null;
+    const update = this.deleteSet();
+    return update ? { stateVector, update } : { stateVector };
+  }
+
+  private hear(body: Uint8Array, whole: boolean) {
+    if (whole) [this.heard, this.heardDS] = [[], null];
+    this.heard.push(body);
+    if (this.heard.length > 64) [this.heardDS, this.heard] = [this.deleteSet(), []];
+  }
+
+  private deleteSet(): Uint8Array | null {
+    const parts = [...(this.heardDS ? [this.heardDS] : []), ...this.heard.map(deletesOnly)];
+    return parts.length ? Y.mergeUpdates(parts) : null;
   }
 
   private lock(p: Partial<LiveState> = {}) {
@@ -232,6 +257,28 @@ export class LiveProvider {
     this.connect();
   }
 
+  /** Edits this window made that the room hasn't confirmed (typing paused or not, a resync, a refusal). */
+  get unconfirmed(): boolean {
+    const s = this.state.saving;
+    return s === "pending" || s === "behind" || s === "lost";
+  }
+
+  private away: Record<string, unknown> | null = null;
+
+  /** The window is going (pagehide): others stop seeing this person now, not when the room times them out. */
+  leave() {
+    const mine = this.awareness.getLocalState();
+    if (!mine) return;
+    this.away = mine;
+    this.awareness.setLocalState(null);
+  }
+
+  /** Back from the back-forward cache: present again. */
+  back() {
+    if (this.away && !this.stopped) this.awareness.setLocalState(this.away);
+    this.away = null;
+  }
+
   destroy() {
     this.disconnect();
     if (this.idleTimer) this.clear(this.idleTimer);
@@ -306,6 +353,7 @@ export class LiveProvider {
     const body = decoding.readVarUint8Array(peek);
     if (kind === sync.messageYjsSyncStep1) return (this.serverSV = Y.decodeStateVector(body));
     if (this.serverSV) merge(this.serverSV, endClocks(body));
+    this.hear(body, kind === sync.messageYjsSyncStep2);
     return null;
   }
 

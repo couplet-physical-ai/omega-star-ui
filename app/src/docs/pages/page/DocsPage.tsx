@@ -1,27 +1,27 @@
 // docs.page: one doc page. Breadcrumbs (in the stage bar), the title, who owns it and who is here, the always-live
 // body, and the right rail. Params: ds (space key; `_` until known), pg (page id), a (an #h-/#b- anchor).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { PageProps } from "../../../pages/types";
 import { useTabApi } from "../../../omega/bridge";
 import { useDocsQuery, useMe, usePage, useTree } from "../../data/hooks";
 import { cache, docs } from "../../data/store";
 import { dropLiveDoc } from "../../data/liveDoc";
 import { GONE_ASKED_404, TERMINAL } from "../../data/live";
-import { unsentChanges, type Unsent } from "../../data/unsent";
 import { Lock } from "lucide-react";
 import { paths } from "../../data/client";
 import type { LiveDoc } from "../../data/liveDoc";
 import type { LiveState } from "../../data/live";
 import type { Page } from "../../data/types";
 import { useDocsView } from "../../shell/view";
-import { docsRef, ANCHOR } from "../../shell/nav";
+import { docsHref, docsRef, isPlainClick, ANCHOR } from "../../shell/nav";
+import { warnOnLeave } from "../../data/leave";
 import { docsWebLink } from "../../shell/links";
 import { DocsProblem, Skeleton, problemKind } from "../../shell/ui";
 import type { CommentSelection, DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
 import { DocBody } from "./DocBody";
 import { PageHeader } from "./PageHeader";
-import { CopyUnsaved, RoomLine, unsavedLine } from "./RoomLine";
+import { CopyUnsaved, RoomLine, unsavedLine, unsentOf, type Unsent } from "./RoomLine";
 import { ContentLine, mismatchOf, type Mismatch } from "./ContentLine";
 import { linkOpener, makeServices } from "./services";
 import { userColor } from "./presence";
@@ -92,7 +92,7 @@ function PageView(props: PageProps & { pageId: string }) {
   const title = gone ? (listed ? listed.title || "Untitled" : NOT_AVAILABLE) : page ? page.title || "Untitled" : q.error ? NOT_AVAILABLE : "";
   useDocsView(props, { title, trail, space: gone ? (listed ? gone.space : null) : page?.space_key ?? (ds !== "_" ? ds : null) });
 
-  if (gone) return <GonePage gone={gone} title={listed ? listed.title || "Untitled" : null} />;
+  if (gone) return <GonePage gone={gone} title={listed ? listed.title || "Untitled" : null} spaceShown={!!goneTree.data} open={props.open} />;
   if (!page && q.error) return <PageProblem error={q.error} pageId={pageId} retry={() => void q.refresh()} />;
   if (!page) {
     return (
@@ -119,10 +119,16 @@ function useForgetGone(pageId: string, gone: Gone | null) {
   }, [gone, pageId]);
 }
 
-/** The whole body once access went: the reason with a lock, and the person's own unsaved text behind Copy. The
- *  title shows only while the tree still lists the page for them. */
-function GonePage({ gone, title }: { gone: Gone; title: string | null }) {
+/** The whole body once access went: the reason with a lock, the person's own unsaved text behind Copy, and what
+ *  they can do next. The title shows only while the tree still lists the page for them. */
+function GonePage({ gone, title, spaceShown, open }: { gone: Gone; title: string | null; spaceShown: boolean; open: PageProps["open"] }) {
   const reason = gone.code === 4404 && gone.asked ? GONE_ASKED_404 : TERMINAL.get(gone.code) ?? "";
+  const [asking, setAsking] = useState(false);
+  // Their unsaved text lives in this tab only: closing it asks first.
+  useEffect(() => (gone.unsent ? warnOnLeave(() => true) : undefined), [gone.unsent]);
+  const canAsk = gone.code === 4403 || (gone.code === 4404 && gone.asked);
+  const back = spaceShown ? docsRef.space(gone.space) : docsRef.home();
+  const go = (e: MouseEvent<HTMLAnchorElement>) => void (isPlainClick(e) && (e.preventDefault(), open(back)));
   return (
     <div className="page dx-view dx-page">
       <div className="dx-page-main">
@@ -132,15 +138,20 @@ function GonePage({ gone, title }: { gone: Gone; title: string | null }) {
           <span>{gone.unsent ? unsavedLine(gone.unsent.count, gone.code, reason) : reason}</span>
           {gone.unsent?.text && <CopyUnsaved text={gone.unsent.text} />}
         </p>
+        <div className="dx-gone-actions">
+          {canAsk && !asking && (
+            <button type="button" className="btn" onClick={() => setAsking(true)}>
+              Request access
+            </button>
+          )}
+          <a className="btn ghost" href={docsHref(back)} data-own-click onClick={go}>
+            {spaceShown ? `Go to ${gone.spaceName}` : "Go to Docs home"}
+          </a>
+        </div>
+        {asking && <RequestAccess pageId={gone.pageId} className="dx-request" autoFocus />}
       </div>
     </div>
   );
-}
-
-function unsentOf(live: LiveDoc): Unsent | null {
-  const sv = live.provider.serverStateVector();
-  const u = sv ? unsentChanges(live.doc, sv) : null;
-  return u?.count ? u : null;
 }
 
 function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "gone"; pageId: string; retry?(): void }) {
@@ -256,7 +267,8 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
           onCommentSelection={onCommentSelection}
           onLive={(doc, state) => setLive({ doc, state })}
           readOnlyNotice={notice}
-          onSchemaMismatch={(e: unknown) => setMismatch(mismatchOf(e, page))}
+          onSchemaMismatch={(_e, info) => setMismatch(mismatchOf(info, page))}
+          onSchemaRecovered={() => setMismatch(null)}
           onEditorFailed={() => setEditorFailed(true)}
         />
       </div>

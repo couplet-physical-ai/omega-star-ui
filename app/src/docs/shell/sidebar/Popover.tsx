@@ -97,7 +97,7 @@ export function Popover({ anchor, placement, label, width, onClose, className, c
     [anchor],
   );
   return createPortal(
-    <div ref={ref} role="dialog" aria-label={label} tabIndex={-1} className={`docs-pop${className ? ` ${className}` : ""}`} style={box}>
+    <div ref={ref} role="dialog" aria-label={label} tabIndex={-1} data-os-popover="" className={`docs-pop${className ? ` ${className}` : ""}`} style={box}>
       {children}
     </div>,
     document.body,

@@ -13,7 +13,7 @@ import { cache, docs } from "../../../data/store";
 import { ancestorsOf, childrenOf, type TreeIndex } from "../../../data/tree";
 import { atLeast, type DocSpace, type PageSummary, type TreeNode } from "../../../data/types";
 import { docsRef } from "../../../shell/nav";
-import { PageGlyph, Skeleton } from "../../../shell/ui";
+import { PageGlyph, PopoverMark, Skeleton } from "../../../shell/ui";
 
 export type MoveCopyMode = "move" | "copy";
 
@@ -61,6 +61,7 @@ function AccessKept({ page, done, onDone, onShare }: { page: MoveCopyDialogProps
   );
   return (
     <Dialog open title={`Moved “${page.title || "Untitled"}”`} onClose={() => onDone(done)} footer={footer} className="dx-movecopy">
+      <PopoverMark />
       <p className="dx-mc-hint" role="status">
         <CheckCircle2 size={14} aria-hidden /> Access kept as it was. The people who could see it before still can.
       </p>
@@ -109,6 +110,7 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
   );
   return (
     <Dialog open title={`${verb} “${page.title || "Untitled"}”`} onClose={onClose} footer={footer} className="dx-movecopy">
+      <PopoverMark />
       <SpacePicker spaces={spaces.data?.items ?? null} current={page.space_key} value={space} onChange={pick} />
       <ParentPicker page={page} mode={mode} tree={tree} spaceName={spaceName} value={parent} onChange={setParent} />
       {mode === "move" && same && <p className="dx-mc-hint">It's already here. Pick another place.</p>}

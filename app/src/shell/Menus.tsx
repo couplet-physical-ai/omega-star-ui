@@ -61,7 +61,7 @@ export function Menu({ x, y, items, onClose, label }: { x: number; y: number; it
     };
   }, []);
   const body = (
-    <div ref={root} className="menu-root">
+    <div ref={root} className="menu-root" data-os-popover="">
       <MenuList x={x} y={y} items={items} onClose={onClose} label={label} />
     </div>
   );
