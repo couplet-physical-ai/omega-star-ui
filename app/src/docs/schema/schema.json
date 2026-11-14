@@ -459,7 +459,7 @@
       "inclusive": false,
       "dom": { "tag": "a" },
       "attrs": [
-        { "name": "href", "type": "url", "schemes": ["http", "https", "mailto", "tel", "omegastar"], "nullable": true, "default": null, "maxLength": 2048, "required": true }
+        { "name": "href", "type": "url", "schemes": ["http", "https", "mailto", "tel", "omegastar"], "relative": true, "nullable": true, "default": null, "maxLength": 2048, "required": true }
       ]
     },
     { "name": "bold", "dom": { "tag": "strong" }, "attrs": [] },
