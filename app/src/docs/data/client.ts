@@ -76,9 +76,22 @@ const isBusy = (e: unknown) => {
   return x?.status === 503 && typeof x.code === "string" && /^docs_[a-z_]+_busy$/.test(x.code);
 };
 
-/** One more try a second later on a busy answer (API.md §15: search, backlinks, tree locks, imports), then the error. */
+/** How long to wait before the one retry: busy 503s a second; 429 `docs_rate_limited` (search, backlinks: per person,
+ *  10/s) its Retry-After when the body carries it (1 to 10 s), else a second; anything else isn't retried (null). */
+function retryIn(e: unknown): number | null {
+  if (isBusy(e)) return BUSY_RETRY_MS;
+  const x = e as { status?: number; code?: string; body?: { retry_after?: unknown; error?: { retry_after?: unknown } } } | null;
+  if (x?.status !== 429 || x.code !== "docs_rate_limited") return null;
+  const s = Number(x.body?.error?.retry_after ?? x.body?.retry_after);
+  return Number.isFinite(s) ? Math.min(10, Math.max(1, Math.ceil(s))) * 1000 : BUSY_RETRY_MS;
+}
+
+/** One more try after a busy or rate-limited answer (API.md §15), silently; a second refusal is the caller's error. */
 export function retryBusy<R>(f: () => Promise<R>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<R> {
-  return f().catch((e: unknown) => (isBusy(e) ? wait(BUSY_RETRY_MS).then(f) : Promise.reject(e)));
+  return f().catch((e: unknown) => {
+    const ms = retryIn(e);
+    return ms === null ? Promise.reject(e) : wait(ms).then(f);
+  });
 }
 export const BUSY_RETRY_MS = 1_000;
 
