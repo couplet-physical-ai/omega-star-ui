@@ -120,8 +120,13 @@ describe("MirrorStore", () => {
 });
 
 describe("os_mirror decode + apply speed", () => {
-  it("decodes a 50k-row os_mirror in ≤ 40 ms; deltas stay O(changed)", () => {
-    const rows = Array.from({ length: 50_000 }, (_, i) => ({
+  // The bounds were 40 ms (decode + load) and 5 ms (a 100-row delta) of wall time: they failed whenever the box was
+  // busy. What they protected: loading costs nothing per row beyond the parse (rows aren't copied or transformed)
+  // and a delta costs what changed, never the table (no rescan or rebuild). Field reads on the stored rows say both
+  // without a clock; past the bound a read throws, so a quadratic change fails at once instead of running for minutes.
+  it("loads a 50k-row os_mirror with no per-row work beyond its id index; a 100-row delta reads only what changed", () => {
+    const N = 50_000;
+    const rows = Array.from({ length: N }, (_, i) => ({
       id: `0192f0c4-${String(i).padStart(4, "0")}-7abc-8def-${String(i).padStart(12, "0")}`,
       part_id: "0192f0c4-0000-7abc-8def-000000000001",
       location_id: "0192f0c4-0000-7abc-8def-000000000002",
@@ -132,24 +137,33 @@ describe("os_mirror decode + apply speed", () => {
       updated_at: "2026-10-15T10:42:00.123456Z",
     }));
     const bytes = new TextEncoder().encode(JSON.stringify({ seq: 1, entities: { stock_levels: rows } }));
-    const store = new MirrorStore(fakeData());
-    const ms = (fn: () => void) => {
-      const t0 = performance.now();
-      fn();
-      return performance.now() - t0;
+    const t0 = performance.now();
+    const parsed = decodeMirror(bytes.buffer) as { seq: number; entities: { stock_levels: Row[] } };
+    const parseMs = performance.now() - t0;
+    const reads = { n: 0, cap: 0 };
+    const read = (o: Row, k: string | symbol, rc: unknown) => {
+      if (++reads.n > reads.cap) throw new Error(`more than ${reads.cap} field reads: the work grows faster than what changed`);
+      return Reflect.get(o, k, rc);
     };
-    const runs = Array.from({ length: 5 }, () => ms(() => store.replace(decodeMirror(bytes.buffer)))).sort((a, b) => a - b);
-    const index = ms(() => store.table("stock_levels").index());
-    const delta = ms(() => store.delta({ seq: 2, upserts: { stock_levels: rows.slice(0, 100).map((r) => ({ ...r, qty: 99 })) } }));
-    const first = ms(() => store.rows("stock_levels"));
-    console.log(
-      `[perf] os_mirror 50k rows (${(bytes.length / 1e6).toFixed(1)} MB): decode+load best ${runs[0].toFixed(1)} ms, median ${runs[2].toFixed(1)} ms; ` +
-        `idle id index ${index.toFixed(1)} ms; 100-row delta ${delta.toFixed(2)} ms; rows() after delta ${first.toFixed(1)} ms`,
-    );
-    expect(store.counts().stock_levels).toBe(50_000);
-    // Best of 5 (GC of earlier parses lands in the median). Shared CI runners get 4x headroom; the log keeps the number.
-    const slack = process.env.CI ? 4 : 1;
-    expect(runs[0]).toBeLessThanOrEqual(40 * slack);
-    expect(delta).toBeLessThan(5 * slack);
-  });
+    parsed.entities.stock_levels = parsed.entities.stock_levels.map((r) => new Proxy(r, { get: read }));
+    const store = new MirrorStore(fakeData());
+    const phase = (cap: number, fn: () => void) => ((reads.n = 0), (reads.cap = cap), fn(), reads.n);
+    const load = phase(LOAD_READS_PER_ROW * N, () => store.replace(parsed));
+    const index = phase(INDEX_READS_PER_ROW * N, () => store.table("stock_levels").index());
+    const delta = phase(DELTA_READS, () => store.delta({ seq: 2, upserts: { stock_levels: rows.slice(-100).map((r) => ({ ...r, qty: 99 })) } }));
+    const after = phase(DELTA_READS, () => store.rows("stock_levels"));
+    console.log(`[perf] os_mirror 50k rows (${(bytes.length / 1e6).toFixed(1)} MB): parse ${parseMs.toFixed(1)} ms; field reads: load ${load}, id index ${index}, 100-row delta ${delta}, rows() after ${after}`);
+    reads.cap = Infinity;
+    expect(store.counts().stock_levels).toBe(N);
+    expect(store.table("stock_levels").get(rows[N - 1].id)).toMatchObject({ qty: 99 });
+    // Liveness only (a hang fails, a busy box doesn't).
+    expect(performance.now() - t0).toBeLessThan(30_000);
+  }, 60_000);
 });
+
+/** Today 0 (rows are kept as parsed); a per-row copy or transform reads every field (8+). */
+const LOAD_READS_PER_ROW = 2;
+/** Today 1 (the id). */
+const INDEX_READS_PER_ROW = 2;
+/** Today 0 (the index takes the new rows); a rescan or rebuild of the table reads 50,000. */
+const DELTA_READS = 1_000;
