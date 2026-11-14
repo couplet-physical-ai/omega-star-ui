@@ -7,7 +7,7 @@ import type { DocServices } from "../../../types";
 import { feature } from ".";
 
 export const PEOPLE = [
-  { id: "u1", name: "Grace Hopper", email: "grace@exowatt.com" },
+  { id: "0198a4c2-5b7e-7d3f-9a1b-2c3d4e5f6a71", name: "Grace Hopper", email: "grace@exowatt.com" },
   { id: "u2", name: "Alan Turing", email: "alan@exowatt.com" },
 ];
 

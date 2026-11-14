@@ -33,7 +33,7 @@ describe("trigger rules", () => {
     await settle(200);
     expect(press(e, "Enter")).toBe(true);
     expect(inlineTypes(e)).toEqual(["text:hi ", "mention", "text: "]);
-    expect(e.state.doc.firstChild!.child(1).attrs).toMatchObject({ id: "u1", email: "grace@exowatt.com", label: "Grace Hopper" });
+    expect(e.state.doc.firstChild!.child(1).attrs).toMatchObject({ id: "0198a4c2-5b7e-7d3f-9a1b-2c3d4e5f6a71", email: "grace@exowatt.com", label: "Grace Hopper" });
     expect(e.getText()).toBe("hi @Grace Hopper ");
   });
 

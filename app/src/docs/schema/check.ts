@@ -41,12 +41,14 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 
 /** Repairable numbers: right kind, finite, only out of range (shared rule with docmodel; attr-cases.json `rule`). */
 const CLAMPS: Partial<Record<AttrType, (a: AttrSpec, v: unknown) => unknown>> = {
+  string: (a, v) => (a.lowercase && typeof v === "string" && str(a, v.toLowerCase()) ? v.toLowerCase() : undefined),
   integer: (a, v) => (Number.isInteger(v) ? clampTo(a, v as number) : undefined),
   number: (a, v) => (finite(v) ? clampTo(a, v) : undefined),
   integerArray: (a, v) => (Array.isArray(v) && v.length <= (a.maxItems ?? Infinity) && v.every(Number.isInteger) ? v.map((x: number) => clampTo(a, x)) : undefined),
 };
 
-/** `v` when valid; a finite number of the right kind clamped into range; anything else the default. */
+/** `v` when valid; a finite number of the right kind clamped into range (a `lowercase` string lower-cased); anything
+ * else the default. */
 export function repairAttr(a: AttrSpec, v: unknown): unknown {
   if (valid(a, v)) return v;
   const clamped = CLAMPS[a.type]?.(a, v);
@@ -65,13 +67,13 @@ function defaultOf(type: AttrType, nullable: boolean, d = ""): unknown {
 }
 
 /** One attr-specs.json row: `name|type digit (+? nullable, +r relative)|default|values or schemes|pattern|maxLength|min|max|
- * maxItems|lengthEquals`. */
+ * maxItems|lengthEquals|l (lowercase)`. */
 export function decodeSpec(row: string): AttrSpec {
-  const [name, t, d, values, pattern, maxLength, min, max, maxItems, lengthEquals] = row.split("|");
+  const [name, t, d, values, pattern, maxLength, min, max, maxItems, lengthEquals, lower] = row.split("|");
   const type = TYPES[Number(t[0])];
   const nullable = t.includes("?");
   const spec = { name, type, default: defaultOf(type, nullable, d), nullable, relative: t.includes("r"), values: list(type === "enum", values), schemes: list(type === "url", values) };
-  const items = { maxItems: num(maxItems), lengthEquals: lengthEquals || undefined };
+  const items = { maxItems: num(maxItems), lengthEquals: lengthEquals || undefined, lowercase: lower ? true : undefined };
   return { ...spec, pattern: pattern || undefined, maxLength: num(maxLength), min: num(min), max: num(max), ...items };
 }
 

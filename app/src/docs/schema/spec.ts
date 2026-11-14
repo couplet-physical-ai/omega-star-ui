@@ -9,6 +9,8 @@ export interface AttrSpec {
   default: unknown;
   nullable?: boolean;
   required?: boolean;
+  /** Required only while this other attr of the node is null (server write rule; the client ignores it). */
+  requiredWithout?: string;
   values?: string[];
   pattern?: string;
   schemes?: string[];
@@ -21,6 +23,8 @@ export interface AttrSpec {
   maxItems?: number;
   /** integerArray: exactly as many items as this other attr of the node says (colwidth: one per spanned column). */
   lengthEquals?: string;
+  /** string: a value whose ASCII lower case passes the checks is stored lower-cased (mention.id: one stored form). */
+  lowercase?: boolean;
 }
 
 export interface DomSpec {
