@@ -117,14 +117,15 @@ describe("link schemes", () => {
     expect(href.relative).toBe(true);
   });
   it("url-cases.json: every case (docmodel's sanitizer runs the same file)", async () => {
-    const { linkAllowed, LINK_SCHEMES } = await import("./url");
-    const cases = (await import("./url-cases.json")).default as { value: string; schemes: string[]; relative: boolean; maxLength: number; allowed: boolean; note: string }[];
+    const { htmlTrim, linkAllowed, LINK_SCHEMES } = await import("./url");
+    const cases = (await import("./url-cases.json")).default as { value: string; schemes: string[]; relative: boolean; maxLength: number; allowed: boolean; readerTrimmed?: boolean; note: string }[];
     expect(cases.length).toBeGreaterThan(60);
     for (const c of cases) {
       const spec = { name: "u", type: "url" as const, default: null, schemes: c.schemes, relative: c.relative, maxLength: c.maxLength };
       expect(attrError(spec, c.value) === null, `${c.note}: ${JSON.stringify(c.value)}`).toBe(c.allowed);
       const isLink = c.relative && c.maxLength === 2048 && JSON.stringify(c.schemes) === JSON.stringify(LINK_SCHEMES);
       if (isLink) expect(linkAllowed(c.value), `link ${c.note}`).toBe(c.allowed);
+      if (c.readerTrimmed !== undefined) expect(attrError(spec, htmlTrim(c.value)) === null, `reader ${c.note}`).toBe(c.readerTrimmed);
     }
   });
 });

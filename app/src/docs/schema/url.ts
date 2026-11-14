@@ -24,6 +24,11 @@ export function urlAllowed(value: string, schemes: string[], relative = false): 
   return !authorityOf(scheme, value.slice(m[0].length))?.includes("@");
 }
 
+/** Readers of pasted or imported HTML trim surrounding ASCII whitespace and U+00A0 before the check; Markdown trims
+ * ASCII only; a stored value is never trimmed (url-cases.json `readerTrimmed`; docmodel's readers do the same). */
+export const htmlTrim = (s: string) => s.replace(/^[\t\n\f\r \u00a0]+|[\t\n\f\r \u00a0]+$/g, "");
+export const asciiTrim = (s: string) => s.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
+
 /** The link mark's schemes (schema.json `link.href`; schema.test checks they agree). */
 export const LINK_SCHEMES = ["http", "https", "mailto", "tel", "omegastar"];
 

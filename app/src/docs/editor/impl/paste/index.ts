@@ -7,7 +7,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { linkifySegments, SINGLE_URL } from "./linkify";
 import { looksLikeMarkdown } from "./detect";
 import { htmlAsText, kitReady, loadKit } from "./lazy";
-import { urlAllowed } from "../../../schema/url";
+import { asciiTrim, urlAllowed } from "../../../schema/url";
 
 type Json = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: Json[]; content?: Json[] };
 
@@ -59,8 +59,8 @@ function insertCode(editor: Editor, text: string, language: string): boolean {
 
 type Kit = NonNullable<ReturnType<typeof kitReady>>;
 
-function insertHtml(editor: Editor, kit: Kit, html: string): boolean {
-  return editor.chain().focus().insertContent(kit.cleanPastedHtml(html), { parseOptions: { preserveWhitespace: false } }).setMeta("paste", true).setMeta("uiEvent", "paste").run();
+function insertHtml(editor: Editor, kit: Kit, html: string, trim?: (s: string) => string): boolean {
+  return editor.chain().focus().insertContent(kit.cleanPastedHtml(html, trim), { parseOptions: { preserveWhitespace: false } }).setMeta("paste", true).setMeta("uiEvent", "paste").run();
 }
 
 /** The kit loads on focus, so it is nearly always ready; otherwise insert where the caret is once it arrives. */
@@ -71,7 +71,7 @@ function withKit(editor: Editor, fn: (kit: Kit) => boolean): boolean {
   return true;
 }
 
-const insertMarkdown = (editor: Editor, text: string) => withKit(editor, (k) => insertHtml(editor, k, k.markdownToSafeHtml(text)));
+const insertMarkdown = (editor: Editor, text: string) => withKit(editor, (k) => insertHtml(editor, k, k.markdownToSafeHtml(text), asciiTrim));
 
 /** Foreign HTML pasted before the kit arrived: take it over and clean it once the kit is here. */
 function earlyHtml(editor: Editor, event: ClipboardEvent): boolean {

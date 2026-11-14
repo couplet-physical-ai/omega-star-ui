@@ -4,6 +4,7 @@ import { getSchema } from "@tiptap/core";
 import { DOMParser as PMParser, type Node } from "@tiptap/pm/model";
 import { buildExtensions } from "../extensions";
 import { cleanPastedHtml, colorToken } from "./clean";
+import { asciiTrim } from "../../../schema/url";
 import { markdownToHtml } from "./markdown";
 import { looksLikeMarkdown } from "./detect";
 import { linkifySegments } from "./linkify";
@@ -59,6 +60,18 @@ describe("pasted HTML is cleaned to the schema", () => {
   it("drops scripts, event handlers and unsafe link schemes", () => {
     const out = cleanPastedHtml('<p onclick="x()">a<script>alert(1)</script><a href="javascript:alert(1)">b</a><img src="x" onerror="y"></p>');
     expect(out).not.toMatch(/script|onclick|onerror|javascript/);
+  });
+
+  it("trims a URL as docmodel's HTML reader does (ASCII whitespace + U+00A0, surrounding only), then the one URL rule", () => {
+    const href = (h: string, trim?: (s: string) => string) => /href="([^"]*)"/.exec(cleanPastedHtml(`<p><a href="${h}">x</a></p>`, trim))?.[1] ?? null;
+    expect(href("https://example.com/x&nbsp;")).toBe("https://example.com/x");
+    expect(href("&nbsp; https://example.com/x\n")).toBe("https://example.com/x");
+    expect(href("https://example.com/x&#x2003;")).toBeNull();
+    expect(href("https://example.com/x&nbsp;", asciiTrim)).toBeNull();
+    expect(href("https://user@example.com/x")).toBeNull();
+    expect(href("https://example.com/@user?u=a@b.c")).toBe("https://example.com/@user?u=a@b.c");
+    const img = (src: string) => cleanPastedHtml(`<p><img src="${src}"></p>`).includes("data-src");
+    expect([img("https://example.com/a.png&nbsp;"), img("https://user@example.com/a.png"), img("http://example.com/a.png")]).toEqual([true, false, false]);
   });
 
   it("maps colours to content tokens, greys to none", () => {

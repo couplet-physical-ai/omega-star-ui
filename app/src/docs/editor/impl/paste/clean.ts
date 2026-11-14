@@ -1,7 +1,7 @@
 // Pasted HTML → plain semantic markup our schema parses (Tuesday's paste.ts lineage, extended for Docs blocks).
 // Word, Google Docs, Slack, Confluence and web pages: styles become tags, flat lists become nested lists,
 // Confluence macros become our panels/expands/status/tasks, and every attribute we do not parse is dropped.
-import { linkAllowed } from "../../../schema/url";
+import { htmlTrim, linkAllowed, urlAllowed } from "../../../schema/url";
 
 const DROP_TAGS = new Set([
   "meta", "style", "script", "link", "title", "head", "o:p", "xml", "template", "noscript", "iframe", "object",
@@ -328,15 +328,15 @@ function codeLanguages(body: HTMLElement): void {
   }
 }
 
-function images(body: HTMLElement): void {
+function images(body: HTMLElement, trim: Trim): void {
   for (const img of Array.from(body.querySelectorAll("img"))) {
-    const src = img.getAttribute("src") ?? "";
+    const src = trim(img.getAttribute("src") ?? "");
     const emoji = img.getAttribute("data-stringify-emoji") ?? (img.classList.contains("emoji") ? img.getAttribute("alt") : null);
     if (emoji) {
       img.replaceWith(img.ownerDocument.createTextNode(img.getAttribute("alt") ?? emoji));
       continue;
     }
-    if (!/^https:\/\//i.test(src)) {
+    if (!urlAllowed(src, ["https"])) {
       img.remove();
       continue;
     }
@@ -356,7 +356,7 @@ function cellBackgrounds(body: HTMLElement): void {
   }
 }
 
-function stripAttributes(el: Element): void {
+function stripAttributes(el: Element, trim: Trim): void {
   const tag = el.nodeName.toLowerCase();
   const keep = KEEP_ATTRS[tag] ?? [];
   for (const attr of Array.from(el.attributes)) {
@@ -365,7 +365,7 @@ function stripAttributes(el: Element): void {
   }
   const href = el.getAttribute("href");
   if (tag === "a" && href !== null) {
-    if (linkAllowed(href.trim())) el.setAttribute("href", href.trim());
+    if (linkAllowed(trim(href))) el.setAttribute("href", trim(href));
     else el.removeAttribute("href");
   }
 }
@@ -382,8 +382,11 @@ function wordHeadings(body: HTMLElement): void {
   for (const p of Array.from(body.querySelectorAll("p.MsoTitle, p.MsoSubtitle"))) rename(p, p.classList.contains("MsoTitle") ? "h1" : "h2");
 }
 
-/** Normalize pasted HTML (pure DOM work on a detached document); returns the cleaned body HTML. */
-export function cleanPastedHtml(html: string): string {
+type Trim = (s: string) => string;
+
+/** Normalize pasted HTML (pure DOM work on a detached document); returns the cleaned body HTML. `trim`: what the
+ * reader trims around a URL before checking it (HTML: ASCII whitespace + U+00A0; Markdown passes asciiTrim). */
+export function cleanPastedHtml(html: string, trim: Trim = htmlTrim): string {
   if (typeof DOMParser === "undefined") return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
   const body = doc.body;
@@ -397,9 +400,9 @@ export function cleanPastedHtml(html: string): string {
   confluenceStatus(body);
   codeLanguages(body);
   cellBackgrounds(body);
-  images(body);
+  images(body, trim);
   for (const el of Array.from(body.querySelectorAll("*"))) styleFormatting(el);
   for (const el of Array.from(body.querySelectorAll("span, font"))) if (!el.hasAttribute("data-type")) unwrap(el);
-  for (const el of Array.from(body.querySelectorAll("*"))) stripAttributes(el);
+  for (const el of Array.from(body.querySelectorAll("*"))) stripAttributes(el, trim);
   return body.innerHTML;
 }
