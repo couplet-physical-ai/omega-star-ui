@@ -19,11 +19,18 @@ const BASE = process.env.DOCS_STACK_URL ?? "http://127.0.0.1:5360";
 const OUT = process.env.DOCS_CONTRACT_OUT ?? "/tmp/os-docs-app-qa/m3-contract.md";
 const auth = (who = "dev") => readFileSync(who === "dev" ? `${STACK}/dev.hdr` : `${STACK}/keys/${who}.hdr`, "utf8").trim().replace(/^Authorization:\s*/i, "");
 const ALICE = "app.alice.test@exowatt.com";
+const BOB = "app.bob.test@exowatt.com";
 
-function stackTransport(who = "dev"): DocsTransport {
+/** Routes API.md lists that the real server doesn't serve yet ("no route"): S1 scope, this list must reach empty. */
+const EXPECTED_MISSING = ["copy page", "trash list", "star page", "recent", "starred", "principals", "quick search", "resolve link"];
+
+/** `who` is a stack person's email, "dev", or { bearer } for a key minted during the run (kept in memory only). */
+type Who = string | { bearer: string };
+function stackTransport(who: Who = "dev"): DocsTransport {
+  const header = typeof who === "string" ? auth(who) : `Bearer ${who.bearer}`;
   const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     const url = path.startsWith("__root__") ? `${BASE}${path.slice(8)}` : `${BASE}/api/v1/docs${path}`;
-    const res = await fetch(url, { method, headers: { Authorization: auth(who), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15_000) });
+    const res = await fetch(url, { method, headers: { Authorization: header, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15_000) });
     const text = await res.text();
     let json: unknown = text;
     try {
@@ -149,14 +156,81 @@ interface Result {
   status: number;
   code?: string;
   shape?: Shape;
+  noRoute?: boolean;
 }
 async function play(api: DocsApi, ctx: Ctx, step: Step): Promise<Result> {
   try {
     return { status: 200, shape: shape(await step.run(api, ctx)) };
   } catch (e) {
-    if (e instanceof ConnectError) return { status: e.status, code: e.code };
+    if (e instanceof ConnectError) return { status: e.status, code: e.code, noRoute: e.status === 404 && /^no route/.test(e.message) };
     return { status: -1, code: String((e as Error).message).slice(0, 80) };
   }
+}
+
+// ---------- non-admin cases ----------
+
+interface AclCase {
+  label: string;
+  caller: DocsApi;
+  level: Level | "none";
+  grant: { principal: string; level: Level } | null;
+}
+
+const ACL_STEPS: [string, (a: DocsApi, id: string) => Promise<unknown>][] = [
+  ["GET page", (a, id) => a.page(id, { visit: false })],
+  ["PATCH title", (a, id) => a.updatePage(id, { title: "renamed by a non-admin" })],
+  ["PUT content", async (a, id) => a.replaceContent(id, { format: "markdown", content: "a non-admin was here", base_rev: ((await a.page(id, { visit: false }).catch(() => ({}))) as { content_rev?: number }).content_rev ?? 0 })],
+  ["GET access", (a, id) => a.pageAccess(id)],
+  ["PUT access", (a, id) => a.setPageAccess(id, { restricted: true, grants: [{ principal: "everyone", level: "view" }] })],
+  ["move to top", (a, id) => a.movePage(id, { parent_id: null })],
+  ["trash", (a, id) => a.trashPage(id)],
+];
+const st = (x: Result) => (x.status === 200 ? "200" : `${x.status} ${x.code ?? ""}`.trim());
+
+/** One fresh space granted as the case says, one page; each step as the caller on the real server and on a fake
+ *  whose person holds the same level. Returns how many steps differ (rows go to `rows`). */
+async function aclCase(real: DocsApi, c: AclCase, rows: string[]): Promise<number> {
+  const key = `CA${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  await real.createSpace({ key, name: `ACL ${c.label}` });
+  const cur = await real.spaceAccess(key);
+  const mine = cur.grants.filter((g) => g.principal.startsWith("person:")).map((g) => ({ principal: g.principal, level: g.level }));
+  await real.setSpaceAccess(key, [...mine, ...(c.grant ? [c.grant] : [])], { if_match: cur.etag });
+  const rp = await real.createPage({ space_key: key, title: "ACL page" });
+  const w = fakeWorld();
+  w.s.addSpace(key, `ACL ${c.label}`, c.level === "none" ? null : c.level);
+  const fp = w.s.addPage(key, "ACL page", null, { my_level: c.level === "none" ? "view" : c.level, hidden: c.level === "none" });
+  const fake = docsApi(w.s);
+  const tree = await c.caller.tree(key).then((t) => `200, page ${t.nodes.some((n) => n.id === rp.id) ? "listed" : "not listed"}`, (e: ConnectError) => `${e.status} ${e.code}`);
+  rows.push(`| ${c.label} | GET tree (real only) | – | ${tree} | |`);
+  let differ = 0;
+  for (const [name, run] of ACL_STEPS) {
+    const f = await play(fake, { key, page: fp.id, child: "" }, { name, route: "", run: (a) => run(a, fp.id) });
+    const r = await play(c.caller, { key, page: rp.id, child: "" }, { name, route: "", run: (a) => run(a, rp.id) });
+    const same = f.status === r.status && (f.status === 200 || f.code === r.code);
+    if (!same) differ++;
+    rows.push(`| ${c.label} | ${name} | ${st(f)} | ${st(r)} | ${same ? "" : "differs"} |`);
+  }
+  return differ;
+}
+
+/** An agent-bound key of `email` (POST /api/v1/api-keys with their session cookie); the secret stays in memory. */
+async function mintAgentKey(email: string): Promise<{ id: string; secret: string }> {
+  const session = readFileSync(`${STACK}/keys/${email}.session`, "utf8").trim();
+  const res = await fetch(`${BASE}/api/v1/api-keys`, {
+    method: "POST",
+    headers: { Cookie: `os_session=${session}`, Origin: BASE, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "m3-contract-agent", purpose: "M3 contract run: a viewer's agent", agent: "m3-contract-agent" }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`minting the agent key: ${res.status} ${(await res.text()).slice(0, 160)}`);
+  const j = (await res.json()) as { id: string; secret: string };
+  return { id: j.id, secret: j.secret };
+}
+
+async function revokeKey(email: string, id: string) {
+  const session = readFileSync(`${STACK}/keys/${email}.session`, "utf8").trim();
+  const res = await fetch(`${BASE}/api/v1/api-keys/${id}/revoke`, { method: "POST", headers: { Cookie: `os_session=${session}`, Origin: BASE }, signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`revoking the agent key: ${res.status}`);
 }
 
 describe.skipIf(!process.env.DOCS_STACK)("M3 contract run: the typed client on the fake and on the real server", () => {
@@ -169,10 +243,12 @@ describe.skipIf(!process.env.DOCS_STACK)("M3 contract run: the typed client on t
     const rctx: Ctx = { key, page: uuidv7(), child: uuidv7() };
     const rows: string[] = [];
     const details: string[] = [];
+    const missing: string[] = [];
     let mismatches = 0;
     for (const step of STEPS) {
       const f = await play(fake, fctx, step);
       const r = await play(real, rctx, step);
+      if (r.noRoute) missing.push(step.name);
       const lines = f.shape && r.shape ? diff(f.shape, r.shape) : [];
       const sameStatus = f.status === r.status && (f.status === 200 || f.code === r.code);
       if (!sameStatus || lines.length) mismatches++;
@@ -189,60 +265,50 @@ describe.skipIf(!process.env.DOCS_STACK)("M3 contract run: the typed client on t
       `|---|---|---|---|---|`,
       ...rows,
       ``,
+      `## Routes the real server doesn't serve yet: ${missing.length} of ${EXPECTED_MISSING.length} expected (S1 needs 0)`,
+      ``,
+      missing.length ? missing.map((m) => `- ${m}`).join("\n") : "None.",
+      ``,
+      `## Known differences`,
+      ``,
+      `- \`grants[].member_count\` / \`space_admins[].member_count\` (fake only): API.md has it for group grants; the real server omits it. docs-server, S1 scope.`,
+      `- \`attrs.indent\`, \`attrs.textAlign\` on paragraphs (real only): the server writes schema defaults; the fake's fixture content is shorter. Harmless.`,
+      `- \`descendants items[].children\` (fake only, empty) and \`children items[].excerpt\` (real only): fields the client doesn't read there. Harmless.`,
+      ``,
       `## Shape differences (fake vs real; null/empty-array differences ignored)`,
       ``,
       ...details,
     ].join("\n");
     writeFileSync(OUT, md);
-    console.log(`contract: ${STEPS.length} steps, ${mismatches} differ; ${OUT}`);
+    console.log(`contract: ${STEPS.length} steps, ${mismatches} differ, ${missing.length} routes missing; ${OUT}`);
     expect(rows).toHaveLength(STEPS.length);
+    // Exact: a route that lands is taken off EXPECTED_MISSING (the count goes down), one that disappears fails.
+    expect([...missing].sort()).toEqual([...EXPECTED_MISSING].sort());
   }, 120_000);
 
-  it("as a non-admin at each level: what the real server answers vs the fake", async () => {
-    const cases: (Level | "none")[] = ["none", "view", "comment", "edit"];
+  it("as a non-admin at each level, by department, and as a viewer's agent: what the real server answers vs the fake", async () => {
     const real = docsApi(stackTransport());
     const alice = docsApi(stackTransport(ALICE));
+    const bob = docsApi(stackTransport(BOB));
     const aliceEmail = (await alice.me()).person!.email;
+    const dept = (await bob.me()).person?.department;
+    const agentKey = await mintAgentKey(ALICE);
+    const agent = docsApi(stackTransport({ bearer: agentKey.secret }));
+    const cases: AclCase[] = [
+      ...(["none", "view", "comment", "edit"] as const).map((level) => ({ label: level, caller: alice, level, grant: level === "none" ? null : { principal: `person:${aliceEmail}`, level } })),
+      { label: `view via department:${dept}`, caller: bob, level: "view", grant: { principal: `department:${dept}`, level: "view" } },
+      { label: "view, as Alice's agent", caller: agent, level: "view", grant: { principal: `person:${aliceEmail}`, level: "view" } },
+    ];
     const rows: string[] = [];
     let differ = 0;
-    for (const level of cases) {
-      const key = `CA${Date.now().toString(36).toUpperCase().slice(-6)}`;
-      await real.createSpace({ key, name: `ACL ${level}` });
-      const cur = await real.spaceAccess(key);
-      const mine = cur.grants.filter((g) => g.principal.startsWith("person:")).map((g) => ({ principal: g.principal, level: g.level }));
-      await real.setSpaceAccess(key, [...mine, ...(level === "none" ? [] : [{ principal: `person:${aliceEmail}`, level }])], { if_match: cur.etag });
-      const rp = await real.createPage({ space_key: key, title: "ACL page" });
-      const w = fakeWorld();
-      const sp = w.s.addSpace(key, `ACL ${level}`, level === "none" ? null : level);
-      const fp = w.s.addPage(key, "ACL page", null, { my_level: level === "none" ? "view" : level, hidden: level === "none" });
-      w.share.spaceAcl.set(key, [{ principal: "person:dev@exowatt.com", level: "admin" }, ...(level === "none" ? [] : [{ principal: `person:${w.s.me.email}`, level }])]);
-      void sp;
-      const fake = docsApi(w.s);
-      const steps: [string, (a: DocsApi, id: string) => Promise<unknown>][] = [
-        ["GET page", (a, id) => a.page(id, { visit: false })],
-        ["GET tree", () => (level === "none" ? Promise.resolve(null) : alice.tree(key)).then(() => null)],
-        ["PATCH title", (a, id) => a.updatePage(id, { title: "renamed by alice" })],
-        ["PUT content", async (a, id) => a.replaceContent(id, { format: "markdown", content: "alice was here", base_rev: ((await a.page(id, { visit: false }).catch(() => ({}))) as { content_rev?: number }).content_rev ?? 0 })],
-        ["GET access", (a, id) => a.pageAccess(id)],
-        ["PUT access", (a, id) => a.setPageAccess(id, { restricted: true, grants: [{ principal: "everyone", level: "view" }] })],
-        ["move to top", (a, id) => a.movePage(id, { parent_id: null })],
-        ["trash", (a, id) => a.trashPage(id)],
-      ];
-      const tree = await alice.tree(key).then((t) => `200, page ${t.nodes.some((n) => n.id === rp.id) ? "listed" : "not listed"}`, (e: ConnectError) => `${e.status} ${e.code}`);
-      rows.push(`| ${level} | GET tree (real only) | – | ${tree} | |`);
-      for (const [name, run] of steps) {
-        if (name === "GET tree") continue;
-        const f = await play(fake, { key, page: fp.id, child: "" }, { name, route: "", run: (a) => run(a, fp.id) });
-        const r = await play(alice, { key, page: rp.id, child: "" }, { name, route: "", run: (a) => run(a, rp.id) });
-        const same = f.status === r.status && (f.status === 200 || f.code === r.code);
-        if (!same) differ++;
-        const st = (x: Result) => (x.status === 200 ? "200" : `${x.status} ${x.code ?? ""}`.trim());
-        rows.push(`| ${level} | ${name} | ${st(f)} | ${st(r)} | ${same ? "" : "differs"} |`);
-      }
+    try {
+      for (const c of cases) differ += await aclCase(real, c, rows);
+    } finally {
+      await revokeKey(ALICE, agentKey.id);
     }
-    const md = [``, `## As a non-admin (App Alice) at each space level, page not restricted`, ``, `| level | step | fake | real | |`, `|---|---|---|---|---|`, ...rows, ``].join("\n");
+    const md = [``, `## As a non-admin, page not restricted: App Alice at each space level, App Bob by department, and Alice's agent key`, ``, `| case | step | fake | real | |`, `|---|---|---|---|---|`, ...rows, ``].join("\n");
     writeFileSync(OUT, md, { flag: "a" });
     console.log(`contract acl: ${rows.length} rows, ${differ} differ`);
-    expect(rows.length).toBeGreaterThan(0);
-  }, 180_000);
+    expect(differ).toBe(0);
+  }, 240_000);
 });
