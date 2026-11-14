@@ -4,7 +4,7 @@ import { canvasLine } from "./CanvasHome";
 import { canvasName, localState, syncState } from "./chrome";
 import { checklistLine, linkLine, usesText } from "./SharePanel";
 
-const st = (o: Partial<{ pending: number; synced: boolean; gone: number | null }>) => ({ mode: "shared-live" as const, pending: 0, synced: false, gone: null, ...o });
+const st = (o: Partial<{ pending: number; synced: boolean; gone: number | null; refused: string | null }>) => ({ mode: "shared-live" as const, pending: 0, synced: false, gone: null, ...o });
 
 describe("the board's one status", () => {
   it("says saved, saving, offline with a count, and lost access", () => {
@@ -14,6 +14,13 @@ describe("the board's one status", () => {
     expect(syncState(st({ pending: 3 }), { waited: true }).text).toBe("Offline — 3 changes will sync");
     expect(syncState(st({ pending: 1 }), { waited: true }).text).toBe("Offline — 1 change will sync");
     expect(syncState(st({ gone: 4404 }), { waited: true })).toMatchObject({ tone: "bad", text: "You no longer have access" });
+  });
+
+  it("says a refused change isn't saved, why, and what to do", () => {
+    const s = syncState(st({ refused: "room_update_unsupported", pending: 2 }), { waited: true });
+    expect(s).toMatchObject({ tone: "bad", text: "Not saved — copy your work, then reload", short: "Not saved" });
+    expect(s.hint).toBe("Omega Star couldn't store your latest changes because they hold content a canvas can't keep. Copy them, then reload the canvas.");
+    expect(syncState(st({ refused: "room_too_deep", gone: 4403 }), { waited: true }).text).toBe("You no longer have access");
   });
 
   it("says Connecting… only for the first seconds, then admits it is offline", () => {

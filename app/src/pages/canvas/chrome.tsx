@@ -6,7 +6,7 @@ import { MoreHorizontal } from "lucide-react";
 import { Menu, type MenuEntry } from "../../shell/Menus";
 import type { CanvasInfo } from "./api";
 import { initials } from "./people";
-import type { RoomStatus } from "./room";
+import { refusedWords, type RoomStatus } from "./room";
 
 /** What the personal canvas is called, everywhere. */
 export const SCRATCHPAD = "My scratchpad";
@@ -36,6 +36,7 @@ const SAVED_HINT = "Your changes are saved to Omega Star and shown to everyone o
  */
 export function syncState(s: RoomStatus | null, opts: { waited: boolean; stale?: boolean; personal?: boolean }): SyncState {
   if (s?.gone) return { tone: "bad", text: "You no longer have access", short: "No access", hint: "Omega Star closed this canvas for you. Your edits stay on this computer." };
+  if (s?.refused) return { tone: "bad", text: "Not saved — copy your work, then reload", short: "Not saved", hint: refusedWords(s.refused) };
   const pending = s?.pending ?? 0;
   const changes = `${pending} ${pending === 1 ? "change" : "changes"}`;
   if (s?.synced) {

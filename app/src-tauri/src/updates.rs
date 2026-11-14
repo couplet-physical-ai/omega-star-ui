@@ -576,7 +576,10 @@ mod tests {
         assert!(!older_than(&at(300), 200), "newer release: offered");
         assert!(!older_than(&serde_json::json!({ "version": "9.9.9" }), 200), "no commit_time: the version decides");
         assert!(!older_than(&at(100), 0), "a build outside git: the version decides");
-        assert!(!BUILD_COMMIT_TIME.is_empty(), "build.rs sets the commit time");
+        let source = env!("OMEGA_BUILD_COMMIT_TIME_SOURCE");
+        if source != "none" {
+            assert!(BUILD_COMMIT_TIME.parse::<i64>().is_ok_and(|t| t > 0), "build.rs sets the commit time ({source})");
+        }
     }
 
     const CONF: &str = include_str!("../tauri.conf.json");
