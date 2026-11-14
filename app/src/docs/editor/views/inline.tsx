@@ -1,15 +1,13 @@
 // Inline atoms: mention, page link, entity link, date, status, emoji, inline math.
 // Same DOM in DocStatic and the editor; editing UI lives in impl/features/inline (popovers, never in here).
-import { lazy, Suspense, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { Box, Building2, ClipboardList, FileText, Link2, Lock, Package, User } from "./icons";
 import type { IconProps } from "./icon";
-import { useKit, usePageEvents, type ViewProps } from "./kit";
+import { cls, useKit, usePageEvents, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import type { NodeAttrsMap } from "../../schema/types";
 
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]>;
-
-const cls = (...xs: (string | false | undefined)[]) => xs.filter(Boolean).join(" ");
 
 export function MentionView({ attrs, selected }: P<"mention">) {
   const { Wrapper } = useKit();
@@ -126,35 +124,22 @@ export function formatDate(iso: string | null): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-const DAY_MS = 86_400_000;
-
-/** "today", "in 3 days", "2 weeks ago", ... in the viewer's locale. */
-export function relativeDay(iso: string | null, now = new Date()): string {
-  const d = parseIsoDate(iso);
-  if (!d) return "";
-  const days = Math.round((d.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / DAY_MS);
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  const abs = Math.abs(days);
-  if (abs < 7) return rtf.format(days, "day");
-  if (abs < 30) return rtf.format(Math.round(days / 7), "week");
-  if (abs < 365) return rtf.format(Math.round(days / 30.44), "month");
-  return rtf.format(Math.round(days / 365.25), "year");
-}
-
-function dateTip(iso: string | null): string {
-  const d = parseIsoDate(iso);
-  if (!d) return "";
-  const rel = relativeDay(iso);
-  return `${rel.charAt(0).toUpperCase()}${rel.slice(1)} · ${d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}`;
-}
+let tip: ((iso: string | null) => string) | undefined;
+let tipLoading: Promise<unknown> | undefined;
+/** The tooltip code is a lazy chunk, loaded once a date paints (again after a failed load). */
+const loadTip = () => (tipLoading ??= import("./dateTip").then((m) => (tip = m.default(parseIsoDate)), () => (tipLoading = undefined)));
 
 /** The relative tooltip depends on today, so it is set on hover: the markup itself stays deterministic. */
 const tipOnHover = (e: React.MouseEvent<HTMLElement>) => {
-  e.currentTarget.title = dateTip(e.currentTarget.getAttribute("datetime"));
+  const el = e.currentTarget;
+  void loadTip().then(() => {
+    if (tip) el.title = tip(el.getAttribute("datetime"));
+  });
 };
 
 export function DateView({ attrs, selected }: P<"date">) {
   const { Wrapper } = useKit();
+  useEffect(() => void loadTip(), []);
   return (
     <Wrapper as="span" className={cls("os-date", selected && "is-selected")}>
       <time dateTime={attrs.date ?? undefined} onMouseEnter={tipOnHover}>

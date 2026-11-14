@@ -1,10 +1,9 @@
 // Lazy chunk: mermaid renders diagrams only when a doc contains one, in strict security mode, themed from the
 // app's tokens; it re-renders when html[data-theme] changes.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import mermaid from "mermaid";
-import { rememberHeight } from "./reserve";
 import { inertSvg } from "./mermaidSvg";
 
+type Mermaid = typeof import("mermaid").default;
 type Theme = "dark" | "light";
 const readTheme = (): Theme => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
@@ -65,7 +64,7 @@ let configured: Theme | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let seq = 0;
 
-function configure(theme: Theme) {
+function configure(mermaid: Mermaid, theme: Theme) {
   if (configured === theme) return;
   mermaid.initialize({
     startOnLoad: false,
@@ -83,7 +82,9 @@ function configure(theme: Theme) {
 /** One render at a time: mermaid's configuration is global. */
 function renderSvg(source: string, theme: Theme): Promise<string> {
   const run = async () => {
-    configure(theme);
+    // Imported here, not on top: a static import lists mermaid's dozen chunks in first paint's preload map.
+    const mermaid = (await import("mermaid")).default;
+    configure(mermaid, theme);
     seq += 1;
     const id = `os-mermaid-${seq}`;
     try {
@@ -148,13 +149,14 @@ function useDiagram(source: string, theme: Theme, editing: boolean) {
   return { svg, error };
 }
 
-export default function Mermaid({ source, reserveKey, editing = false }: { source: string; reserveKey?: string; editing?: boolean }) {
+/** `remember` is views/reserve.ts's, passed in (see katex.tsx). */
+export default function Mermaid({ source, reserveKey, remember, editing = false }: { source: string; reserveKey?: string; remember?: (key: string, px: number) => void; editing?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "dark" as Theme);
   const { svg, error } = useDiagram(source, theme, editing);
   useLayoutEffect(() => {
-    if (reserveKey && svg && !error && ref.current) rememberHeight(reserveKey, ref.current.getBoundingClientRect().height);
-  }, [reserveKey, svg, error]);
+    if (reserveKey && remember && svg && !error && ref.current) remember(reserveKey, ref.current.getBoundingClientRect().height);
+  }, [reserveKey, remember, svg, error]);
   const showSvg = svg && (!error || editing);
   return (
     <div className="os-diagram-render">

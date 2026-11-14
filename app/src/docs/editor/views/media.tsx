@@ -1,12 +1,12 @@
 // Block media: image, file, embed, link card. Editing chrome (resize handles, caption field) is registered by the
 // lazy editor chunk in `mediaChrome`, so static paint never ships it; it renders only when editable.
-import { Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type RefObject } from "react";
 import { Download, FileIcon, Globe, ImageOff } from "./icons";
-import { useKit, type ViewProps } from "./kit";
+import { cls, useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import { useFiles, useFileUrl } from "./files";
 import { rememberHeight, reservedHeight } from "./reserve";
-import { cardUrlOk, EMBED_PLAY, embedProvider, embedUrlOk, type EmbedProviderInfo } from "../embedInfo";
+import { cardUrlOk, EMBED_PLAY, embedProvider, embedUrlOk, type EmbedBoxInfo } from "../embedInfo";
 import type { EmbedTarget } from "../embeds";
 import type { NodeAttrsMap } from "../../schema/types";
 import { urlAllowed } from "../../schema/url";
@@ -14,13 +14,17 @@ import { urlAllowed } from "../../schema/url";
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]>;
 type ImageAttrs = NodeAttrsMap["image"];
 type EmbedAttrs = NodeAttrsMap["embed"];
-const cls = (...xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join(" ");
 
 export interface ImageHandlesProps {
   attrs: ImageAttrs;
   frame: RefObject<HTMLDivElement | null>;
   onPreview(width: number | null): void;
   update(a: Partial<ImageAttrs>): void;
+}
+/** The handles' slot when editable: the editor chunk shows them while selected, hovered or dragging. */
+export interface ImageEditProps extends ImageHandlesProps {
+  selected: boolean;
+  dragging: boolean;
 }
 /** The caption slot when editable: the figcaption, or the in-place field while editing (editor chunk). */
 export interface CaptionProps {
@@ -35,7 +39,7 @@ export interface EmbedHandleProps {
 
 /** Filled by the editor chunk (impl/features/media); empty in static paint. */
 export const mediaChrome: {
-  ImageHandles?: ComponentType<ImageHandlesProps>;
+  ImageEdit?: ComponentType<ImageEditProps>;
   Caption?: ComponentType<CaptionProps>;
   EmbedHandle?: ComponentType<EmbedHandleProps>;
 } = {};
@@ -140,45 +144,28 @@ function ImageBody({ attrs, onSize }: { attrs: ImageAttrs; onSize?: (a: Partial<
   return missing;
 }
 
+/** Opening the viewer: a double click while editing, a click in a live read-only view, nothing in static paint. */
+const viewOn = (editable: boolean, live: boolean, view: (e: React.MouseEvent) => void) => ({ onDoubleClick: editable ? view : undefined, onClick: live && !editable ? view : undefined });
+
 export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
   const { Wrapper, editable, live } = useKit();
   const frame = useRef<HTMLDivElement>(null);
   const [dragW, setDragW] = useState<number | null>(null);
-  const [hover, setHover] = useState(false);
   const C = editable && update ? mediaChrome : null;
   const view = (e: React.MouseEvent) => live && requestView(e.currentTarget, getPos?.());
-  const hoverTo = (on: boolean) => (C ? () => setHover(on) : undefined);
-  const handles = () =>
-    C?.ImageHandles && (selected || hover || dragW !== null) ? (
-      <Suspense fallback={null}>
-        <C.ImageHandles attrs={attrs} frame={frame} onPreview={setDragW} update={update!} />
-      </Suspense>
-    ) : null;
-  const caption = () => {
-    const fig = attrs.caption ? <figcaption>{attrs.caption}</figcaption> : null;
-    return C?.Caption ? (
-      <Suspense fallback={fig}>
-        <C.Caption attrs={attrs} update={update!} />
-      </Suspense>
-    ) : (
-      fig
-    );
-  };
+  const fig = attrs.caption ? <figcaption>{attrs.caption}</figcaption> : null;
   return (
     <Wrapper as="figure" className={cls("os-image", selected && "is-selected")} data-align={attrs.align} data-block-id={attrs.blockId ?? undefined}>
       <div
         className="os-image-frame"
         ref={frame}
         style={frameStyle(attrs, dragW)}
-        onDoubleClick={editable ? view : undefined}
-        onClick={live && !editable ? view : undefined}
-        onPointerEnter={hoverTo(true)}
-        onPointerLeave={hoverTo(false)}
+        {...viewOn(editable, live, view)}
       >
         <ImageBody attrs={attrs} onSize={C ? update : undefined} />
-        {handles()}
+        {C?.ImageEdit ? <C.ImageEdit attrs={attrs} frame={frame} selected={selected} dragging={dragW !== null} onPreview={setDragW} update={update!} /> : null}
       </div>
-      {caption()}
+      {C?.Caption ? <C.Caption attrs={attrs} update={update!} /> : fig}
     </Wrapper>
   );
 }
@@ -191,7 +178,7 @@ export function FileView({ attrs, selected, getPos }: P<"file">) {
     if (live && !(e.target as Element).closest("a")) requestView(e.currentTarget, getPos?.());
   };
   return (
-    <Wrapper className={cls("os-file", selected && "is-selected")} data-block-id={attrs.blockId ?? undefined} onDoubleClick={editable ? view : undefined} onClick={live && !editable ? view : undefined}>
+    <Wrapper className={cls("os-file", selected && "is-selected")} data-block-id={attrs.blockId ?? undefined} {...viewOn(editable, live, view)}>
       <span className="os-file-icon" aria-hidden="true"><FileIcon size={18} /></span>
       <span className="os-file-text">
         <span className="os-file-name">{attrs.name || "Untitled file"}</span>
@@ -219,14 +206,14 @@ export function useUnfurl(url: string | null, on: boolean) {
 }
 
 /** Rows have no frame box; a dragged or stored height wins, else the loaded target's or provider's ratio. */
-function frameStyleOf(row: boolean, h: number | null | undefined, st: Loaded, info: EmbedProviderInfo | undefined) {
+function frameStyleOf(row: boolean, h: number | null | undefined, st: Loaded, info: EmbedBoxInfo | undefined) {
   if (row) return undefined;
   const ratio = st.state === "frame" ? st.target.ratio : (info?.ratio ?? 9 / 16);
   return h ? { height: `${h}px` } : { paddingBottom: `${(ratio * 100).toFixed(3)}%` };
 }
 
 /** Documents, sheets and designs show as a row until they load; players and refused URLs fill the frame. */
-const isRow = (info: EmbedProviderInfo | undefined, url: string | null, st: Loaded) => !!info && !info.video && !!url && (st.state === "poster" || st.state === "loading");
+const isRow = (info: EmbedBoxInfo | undefined, url: string | null, st: Loaded) => !!info && !info.video && !!url && (st.state === "poster" || st.state === "loading");
 
 /** An embed's box in a load state, for the shell (always `poster`) and the full view alike, so the box first paint
  * reserves is the one the full view paints. */

@@ -1,15 +1,14 @@
 // Block views with content or derived output: panel, expand, decision, code, math, diagram, toc, child pages, include.
 // Editing chrome never adds DOM here (static and live must match): views emit `richAsk` and the rich overlay answers.
 import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, NotebookPen, WrapText, XCircle } from "./icons";
-import { useKit, usePageEvents, type ViewProps } from "./kit";
+import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, Lock, NotebookPen, WrapText, XCircle } from "./icons";
+import { cls, useKit, usePageEvents, type ViewProps } from "./kit";
 import { rememberHeight, reservedHeight, sourceKey } from "./reserve";
 import { useLookup } from "./cache";
 import type { NodeAttrsMap, PanelKind } from "../../schema/types";
 import type { ChildPage } from "../types";
 
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]> & { children?: ReactNode };
-const cls = (...xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join(" ");
 
 /* ---------- Channels between the shared views and the live editor's rich overlay ---------- */
 
@@ -275,7 +274,7 @@ export function MathBlockView({ attrs, selected, getPos, text, children }: P<"ma
     <Wrapper className={cls("os-mathblock", editing && "is-editing")} data-block-id={attrs.blockId ?? undefined}>
       <div className="os-mathblock-out" contentEditable={false} suppressContentEditableWarning style={reserve.style} {...askProps("editSource", getPos, editable)}>
         <Suspense fallback={<span className="os-math-src">{text}</span>}>
-          {text ? <Katex tex={text} display reserveKey={reserve.key} editing={editing} /> : <span className="os-placeholder">Empty equation</span>}
+          {text ? <Katex tex={text} display reserveKey={reserve.key} remember={rememberHeight} editing={editing} /> : <span className="os-placeholder">Empty equation</span>}
         </Suspense>
       </div>
       <pre className={cls("os-source", !editing && "is-collapsed")} spellCheck={false}>
@@ -294,7 +293,7 @@ export function DiagramView({ attrs, selected, getPos, text, children }: P<"diag
       <div className="os-diagram-out" contentEditable={false} suppressContentEditableWarning style={reserve.style} {...askProps("editSource", getPos, editable)}>
         {text ? (
           <Suspense fallback={<pre className="os-diagram-src">{text}</pre>}>
-            <Mermaid source={text} reserveKey={reserve.key} editing={editing} />
+            <Mermaid source={text} reserveKey={reserve.key} remember={rememberHeight} editing={editing} />
           </Suspense>
         ) : (
           <span className="os-placeholder">Empty diagram</span>
@@ -395,8 +394,13 @@ export function includeGuard(chain: readonly string[], target: string | null): "
   return chain.length > MAX_INCLUDE_DEPTH ? "deep" : null;
 }
 
+/** What views/include.tsx takes from the static views, handed over on load: a static module it imported itself
+ * would be shared with first paint, and the bundler would split the static chunk around it. */
+const includeParts = () => ({ Lock, useKit, IncludeChain, MAX_INCLUDE_DEPTH });
+export type IncludeParts = ReturnType<typeof includeParts>;
+
 /** The body (guard notices, fetched excerpt, nested DocStatic) is a lazy chunk: never first paint. */
-const IncludeBody = lazy(() => import("./include"));
+const IncludeBody = lazy(() => import("./include").then((m) => ({ default: m.default(includeParts()) })));
 
 /** The included page, refetched each time a page shows it; `failed` = the load rejected (not a deleted page). */
 function usePage(pageId: string | null, on: boolean) {

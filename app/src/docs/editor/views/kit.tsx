@@ -2,7 +2,7 @@
 import { createContext, createElement, forwardRef, useContext, useEffect, type CSSProperties, type ElementType, type ReactNode } from "react";
 import type { DocServices } from "../types";
 import { refresh } from "./cache";
-import type { OutlineItem } from "../types";
+import type { DocStaticProps, OutlineItem } from "../types";
 
 export type WrapperProps = React.HTMLAttributes<HTMLElement> & {
   as?: ElementType;
@@ -25,6 +25,8 @@ export interface ViewKit {
   Content: React.ComponentType<ContentProps>;
   /** Headings of the current doc (toc). */
   outline: () => OutlineItem[];
+  /** The live editor's nested read-only page for an include (DocStatic, lazy); static views pass renderDoc instead. */
+  Static?: React.ComponentType<DocStaticProps>;
 }
 
 /** Static twin of Tiptap's NodeViewWrapper: same element, attribute and inline style. */
@@ -56,6 +58,8 @@ export function usePageEvents(pageId: string | null | undefined, key: string | n
   const { services } = useKit();
   useEffect(() => (pageId && key && services.subscribePage ? services.subscribePage(pageId, () => refresh(key)) : undefined), [pageId, key, services]);
 }
+/** Class names joined, falsy parts dropped (every static view uses this one). */
+export const cls = (...xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join(" ");
 export const staticKit = (patch: Partial<ViewKit>): ViewKit => ({ ...STATIC_KIT, ...patch });
 
 /** Props every node view gets, from Tiptap (live) or from the JSON walker (static). */
