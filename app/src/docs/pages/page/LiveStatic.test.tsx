@@ -7,6 +7,7 @@ import { yFragmentToJSON } from "../../schema/yjson";
 import { DocStatic } from "../../editor/static";
 import type { DocEditorApi, OutlineItem } from "../../shell/editorApi";
 import { BlockCache, LiveStatic, blockOfAnchor, sameHighlights } from "./LiveStatic";
+import { releaseAllLiveDocs } from "../../data/liveDoc";
 
 function block(name: string, id: string, text: string, attrs: Record<string, string | number> = {}): Y.XmlElement {
   const el = new Y.XmlElement(name);
@@ -25,7 +26,11 @@ function docOf(...els: (() => Y.XmlElement)[]) {
 const frame = () => act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
 const textIn = (d: Y.Doc, i: number) => (d.getXmlFragment("default").get(i) as Y.XmlElement).get(0) as Y.XmlText;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // No release-grace timer of a page's live doc outlives the file (it would fire after the test DOM is gone).
+  releaseAllLiveDocs();
+});
 
 describe("BlockCache", () => {
   it("keeps every untouched block's JSON object across edits, and converts like the schema does", () => {

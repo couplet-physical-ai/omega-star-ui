@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { DocStatic, type DocServices } from "../../editor/static";
 import { LiveStatic } from "./LiveStatic";
+import { releaseAllLiveDocs } from "../../data/liveDoc";
 
 type Fiber = { tag: number; flags: number; child: Fiber | null; sibling: Fiber | null };
 
@@ -104,7 +105,11 @@ const TEXT = "Typing as a remote peer, one character at a time, into the tenth p
 const KEYSTROKES = 200;
 const ENTER = process.env.DOCS_PERF === "enter";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // No release-grace timer of a page's live doc outlives the file (it would fire after the test DOM is gone).
+  releaseAllLiveDocs();
+});
 
 describe.skipIf(!process.env.DOCS_PERF)("view-level reader: one remote keystroke on the long page", () => {
   it("prints medians and p95 over 200 keystrokes", async () => {

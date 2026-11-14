@@ -34,7 +34,10 @@ export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comme
   const doc = useLiveJson(ydoc, synced, visible, initial, root);
   const current = useRef(doc);
   current.current = doc;
-  const api = useMemo(() => staticApi(() => current.current as Json, () => root.current), []);
+  const flashes = useMemo(() => new Set<ReturnType<typeof setTimeout>>(), []);
+  const api = useMemo(() => staticApi(() => current.current as Json, () => root.current, flashes), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A flash still pending when the view goes is cleared with it (no timer outlives the page).
+  useEffect(() => () => flashes.forEach((t) => clearTimeout(t)), [flashes]);
   const outline = useMemo(() => outlineOf(doc as Json), [doc]);
   const said = useRef({ onReady, onOutline, onHighlightClick, onAnchorsResolved });
   said.current = { onReady, onOutline, onHighlightClick, onAnchorsResolved };
@@ -215,7 +218,7 @@ export function blockOfAnchor(ydoc: Y.Doc, start: unknown): string | null {
 
 const FLASH_MS = 1200;
 
-function staticApi(doc: () => Json, root: () => HTMLElement | null): DocEditorApi {
+function staticApi(doc: () => Json, root: () => HTMLElement | null, flashes: Set<ReturnType<typeof setTimeout>>): DocEditorApi {
   const block = (id: string) => root()?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`) ?? null;
   return {
     getOutline: () => outlineOf(doc()),
@@ -225,7 +228,8 @@ function staticApi(doc: () => Json, root: () => HTMLElement | null): DocEditorAp
       el.scrollIntoView({ block: "start", behavior: "auto" });
       if (opts?.flash) {
         el.classList.add("os-flash");
-        setTimeout(() => el.classList.remove("os-flash"), FLASH_MS);
+        const t = setTimeout(() => (flashes.delete(t), el.classList.remove("os-flash")), FLASH_MS);
+        flashes.add(t);
       }
       return true;
     },

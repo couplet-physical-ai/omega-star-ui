@@ -2,6 +2,7 @@
 // (this machine, last 8), and highlight ranges to text runs.
 
 import type { SearchQuery } from "../../data/types";
+import { docsOwner } from "../../../shell/docsHost";
 
 export type Updated = "" | "7d" | "30d" | "1y";
 export type Where = "" | "title" | "body";
@@ -50,33 +51,51 @@ export function toQuery(p: SearchParams, today?: Date): SearchQuery | null {
 
 // ---------- recent searches ----------
 
-const KEY = "omega-star.docs.searches.v1";
+/** Per person (the platform's signed-in id): another person on this computer never sees them; none before sign-in. */
+const KEY = "omega-star.docs.searches.v2.";
+/** v1 kept them for whoever used the computer: it can't say whose they were, so it goes. */
+const SHARED_V1 = "omega-star.docs.searches.v1";
 const KEEP = 8;
 
-export function recentSearches(): string[] {
+const keyOf = (person: string | null) => (person ? KEY + encodeURIComponent(person) : null);
+
+function storage(): Storage | null {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown;
+    localStorage.removeItem(SHARED_V1);
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function recentSearches(person: string | null = docsOwner()): string[] {
+  const k = keyOf(person);
+  if (!k) return [];
+  try {
+    const v = JSON.parse(storage()?.getItem(k) ?? "[]") as unknown;
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, KEEP) : [];
   } catch {
     return [];
   }
 }
 
-export function rememberSearch(q: string): string[] {
+export function rememberSearch(q: string, person: string | null = docsOwner()): string[] {
   const w = q.trim();
-  if (!w) return recentSearches();
-  const next = [w, ...recentSearches().filter((x) => x.toLowerCase() !== w.toLowerCase())].slice(0, KEEP);
+  const k = keyOf(person);
+  if (!w || !k) return recentSearches(person);
+  const next = [w, ...recentSearches(person).filter((x) => x.toLowerCase() !== w.toLowerCase())].slice(0, KEEP);
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    storage()?.setItem(k, JSON.stringify(next));
   } catch {
     /* storage off: nothing kept */
   }
   return next;
 }
 
-export function forgetSearches() {
+export function forgetSearches(person: string | null = docsOwner()) {
+  const k = keyOf(person);
   try {
-    localStorage.removeItem(KEY);
+    if (k) storage()?.removeItem(k);
   } catch {
     /* nothing kept */
   }

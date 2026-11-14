@@ -155,7 +155,9 @@ export function DocBody(props: BodyProps) {
     if (!readOnly && !readOnlyNotice) mark(`docs:editable:${page.id}`);
     onReady?.(api);
   };
-  if (viewer && still && live && layer) {
+  // The editor's own per-person state (its recover notices, keyed by user.id) waits for the person (GET /docs/me).
+  const known = user.id !== ANONYMOUS;
+  if ((viewer || !known) && still && live && layer) {
     const LiveStatic = layer.LiveStatic;
     return (
       <LiveStatic
@@ -174,11 +176,11 @@ export function DocBody(props: BodyProps) {
       />
     );
   }
-  if (editor && live && !viewer) {
+  if (editor && live && !viewer && known) {
     const Editor = editor.DocEditor;
     return (
       <Editor
-        key={page.id}
+        key={`${page.id}:${user.id}`}
         ydoc={live.doc}
         awareness={live.provider.awareness}
         readOnly={readOnly || !!readOnlyNotice}

@@ -10,6 +10,7 @@ import { installViewRoutes, type ViewState } from "../home/fakeViews";
 import { viewProps } from "../home/viewTesting";
 import DocsSearchPage from "./DocsSearchPage";
 import { readParams, recentSearches, runs, since, toQuery } from "./searchModel";
+import { setDocsOwner } from "../../../shell/docsHost";
 
 let s: FakeDocsServer;
 let v: ViewState;
@@ -17,6 +18,7 @@ let v: ViewState;
 const para = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 
 beforeEach(() => {
+  setDocsOwner(() => "alice");
   localStorage.clear();
   s = new FakeDocsServer();
   v = installViewRoutes(s);
@@ -129,7 +131,7 @@ describe("Docs search", () => {
   });
 
   it("no results in a space offers every space; no words shows recent searches", async () => {
-    localStorage.setItem("omega-star.docs.searches.v1", JSON.stringify(["turbine", "receiver"]));
+    localStorage.setItem("omega-star.docs.searches.v2.alice", JSON.stringify(["turbine", "receiver"]));
     const m = mount({ q: "cleaning", ds: "ENG" });
     expect(await screen.findByText("No pages match “cleaning”")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search all spaces" }));
@@ -143,6 +145,25 @@ describe("Docs search", () => {
     fireEvent.click(within(recent).getByRole("button", { name: "receiver" }));
     expect(n.params().q).toBe("receiver");
     expect(recentSearches()[0]).toBe("receiver");
+  });
+
+  it("recent searches are the person's own: another person on this computer sees none; the old shared list goes", () => {
+    localStorage.setItem("omega-star.docs.searches.v1", JSON.stringify(["someone's old search"]));
+    localStorage.setItem("omega-star.docs.searches.v2.alice", JSON.stringify(["payroll bands"]));
+    setDocsOwner(() => "bob");
+    mount();
+    expect(screen.queryByRole("region", { name: "Recent searches" })).toBeNull();
+    expect(screen.queryByText("payroll bands")).toBeNull();
+    expect(localStorage.getItem("omega-star.docs.searches.v1")).toBeNull();
+    cleanup();
+    setDocsOwner(() => null);
+    mount();
+    expect(screen.queryByRole("region", { name: "Recent searches" })).toBeNull();
+    expect(recentSearches()).toEqual([]);
+    cleanup();
+    setDocsOwner(() => "alice");
+    mount();
+    expect(within(screen.getByRole("region", { name: "Recent searches" })).getByRole("button", { name: "payroll bands" })).toBeTruthy();
   });
 
   it("maps params to the API query and highlight ranges to runs", () => {

@@ -22,6 +22,8 @@ export interface LiveDoc {
 }
 
 interface Held {
+  /** The person it was started for: never handed to another one (their disk copy, their unsent text). */
+  owner: string;
   doc: Y.Doc;
   provider: LiveProvider;
   local: IndexeddbPersistence | null;
@@ -74,7 +76,7 @@ function forgetLocal(h: Held, name: string) {
 function start(pageId: string, o: AcquireOptions): Held {
   const doc = new Y.Doc({ gc: true });
   const provider = new LiveProvider(pageId, doc, { connect: o.connect, readOnly: o.readOnly, onLevelChanged: () => o.onLevelChanged?.(), probe: o.probe });
-  const h: Held = { doc, provider, local: null, localLoaded: false, users: 0, timer: null, fns: new Set() };
+  const h: Held = { owner: o.owner, doc, provider, local: null, localLoaded: false, users: 0, timer: null, fns: new Set() };
   const name = localName(o.owner, pageId);
   let forgot = !!o.noLocal;
   const forget = () => {
@@ -112,6 +114,8 @@ function stop(pageId: string, h: Held) {
 export function acquireLiveDoc(pageId: string, o: AcquireOptions): LiveDoc {
   watchLeaving();
   let h = held.get(pageId);
+  // Started for another person (signed out and in, or not known yet): it leaves the map and ends on its own timer.
+  if (h && h.owner !== o.owner) ((held.delete(pageId), !h.users && !h.timer && stop(pageId, h)), (h = undefined));
   if (!h) held.set(pageId, (h = start(pageId, o)));
   if (h.timer) clearTimeout(h.timer);
   h.timer = null;

@@ -56,6 +56,7 @@ import { resetRailState } from "./rail";
 import { installShareRoutes } from "../../shell/share/fakeShare";
 import DocsPage from "./DocsPage";
 import { MoveCopyDialog } from "./actions";
+import { releaseAllLiveDocs } from "../../data/liveDoc";
 
 let s: FakeDocsServer;
 let pageId: string;
@@ -81,6 +82,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // No release-grace timer of a page's live doc outlives the file (it would fire after the test DOM is gone).
+  releaseAllLiveDocs();
   setDocsTransport(null);
 });
 
@@ -97,6 +100,24 @@ const atLevel = async (level: Level) => {
 };
 
 describe("docs.page", () => {
+  it("the editor waits for the person (GET /docs/me): its per-person state never binds to an unknown one", async () => {
+    cache.clear();
+    let answer!: () => void;
+    const later = new Promise<void>((r) => (answer = r));
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => (path === "/me" && (await later), send(m, path, body))) as typeof s.request;
+    show({});
+    // Meanwhile the live doc is drawn read-only (the viewers' renderer); the editor isn't mounted.
+    await waitFor(() => expect(seen.still).toBeTruthy());
+    // Long enough for the editor's code (a resolved module here) to be in and mounted, were it allowed to.
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(seen.props).toBeNull();
+    answer();
+    await waitFor(() => expect(seen.props).toBeTruthy());
+    expect(seen.props!.user.id).toBe(s.me.id);
+    expect(seen.props!.user.id).not.toBe("anonymous");
+  });
+
   it("shows the title with the action row, opens Share, and toggles the rail", async () => {
     show({});
     expect(((await screen.findByLabelText("Page title")) as HTMLTextAreaElement).value).toBe("Pump spec");

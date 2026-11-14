@@ -476,10 +476,56 @@ async function qaType(ctx, req, res) {
   json(res, 202, { page, para, chars: chars.length, ms: (chars.length * 1000) / cps });
 }
 
+// ---------- QA refusals and a concurrent peer (POST /__qa/drop, /__qa/kick, /__qa/replica, /__qa/remove) ----------
+
+const replicas = new Map();
+const textOf = (el) => el.toArray().filter((n) => n instanceof Y.XmlText).map((t) => t.toString()).join("");
+const QA_HOOKS = new Set(["/__qa/drop", "/__qa/kick", "/__qa/replica", "/__qa/remove"]);
+
+/** Sends an update made on the server's doc to every room socket, as a peer's. */
+function broadcast(ctx, page, before) {
+  const e = encoding.createEncoder();
+  encoding.writeVarUint(e, 0);
+  ysync.writeUpdate(e, Y.encodeStateAsUpdate(ctx.s.pages.get(page).doc, before));
+  const frame = encoding.toUint8Array(e);
+  for (const h of ctx.s.rooms.get(page)?.sockets ?? []) h.message(frame);
+}
+
+/** drop: the next `count` socket writes are refused (not applied); kick: close the room with `code`/`reason`;
+ *  replica: a peer holding the doc as it is now; remove: that peer deletes the paragraph holding `text`. */
+async function qaHook(ctx, req, res, pathname) {
+  const b = parseJson(await readBody(req, 1 << 16)) ?? {};
+  const page = ctx.s.pages.get(b.page);
+  if (!page) return json(res, 404, { error: { code: "not_found", message: "No such page", hint: "Pass {page}." } });
+  if (pathname === "/__qa/drop") return ((ctx.s.dropWrites = b.count ?? 1000), json(res, 200, { dropWrites: ctx.s.dropWrites }));
+  if (pathname === "/__qa/kick") {
+    ctx.s.dropWrites = 0;
+    ctx.s.kick(b.page, b.code ?? 1008, b.reason ?? "room_update_unsupported");
+    return json(res, 200, { kicked: b.page });
+  }
+  if (pathname === "/__qa/replica") {
+    const r = new Y.Doc();
+    Y.applyUpdate(r, Y.encodeStateAsUpdate(page.doc));
+    replicas.set(b.page, r);
+    return json(res, 200, { replica: b.page });
+  }
+  const r = replicas.get(b.page);
+  const frag = r?.getXmlFragment("default");
+  const at = frag ? frag.toArray().findIndex((n) => n instanceof Y.XmlElement && textOf(n).includes(b.text ?? "")) : -1;
+  if (at < 0) return json(res, 404, { error: { code: "not_found", message: "No replica or no such paragraph", hint: "POST /__qa/replica first." } });
+  const sv = Y.encodeStateVector(r);
+  frag.delete(at, 1);
+  const before = Y.encodeStateVector(page.doc);
+  Y.applyUpdate(page.doc, Y.encodeStateAsUpdate(r, sv));
+  broadcast(ctx, b.page, before);
+  return json(res, 200, { removed: at });
+}
+
 async function route(ctx, req, res, log) {
   const pathname = req.url.split("?")[0];
   if (pathname === "/__qa/health") return json(res, 200, health(ctx));
   if (pathname === "/__qa/type" && req.method === "POST" && ctx.s) return qaType(ctx, req, res);
+  if (QA_HOOKS.has(pathname) && req.method === "POST" && ctx.s) return qaHook(ctx, req, res, pathname);
   if (pathname === "/app" || pathname === "/") return (res.writeHead(302, { Location: "/app/" }), res.end());
   if (pathname.startsWith("/app/")) return serveApp(ctx, req, res, pathname);
   if (!ctx.s) return proxy(ctx, req, res);

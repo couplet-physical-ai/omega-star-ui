@@ -86,6 +86,37 @@ describe("the page's disk copy", () => {
     expect(liveDocCount()).toBe(1);
   });
 
+  it("two people on one computer: a doc started for one is never handed to the next, nor one started before /me", async () => {
+    const a = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "alice" });
+    await flush();
+    s.dropWrites = 1;
+    const p = new Y.XmlElement("paragraph");
+    p.insert(0, [new Y.XmlText("alice's words the room dropped")]);
+    a.doc.getXmlFragment("default").push([p]);
+    await flush();
+    a.release();
+    // Bob signs in on the same computer and opens the page within the release grace: a doc of his own.
+    const b = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "bob" });
+    await flush();
+    await flush();
+    expect(b.doc).not.toBe(a.doc);
+    expect(b.doc.getXmlFragment("default").toString()).not.toContain("alice's words");
+    expect(idb.opened).toEqual([`omega-docs:alice:${pageId}`, `omega-docs:bob:${pageId}`]);
+    b.release();
+
+    // Opened before the person was known (no disk copy), then known: the person's own copy is loaded.
+    releaseAllLiveDocs();
+    idb.opened.length = 0;
+    const anon = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "anonymous", noLocal: true });
+    anon.release();
+    const known = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "alice" });
+    await flush();
+    await flush();
+    expect(known.doc).not.toBe(anon.doc);
+    expect(idb.opened).toEqual([`omega-docs:alice:${pageId}`]);
+    expect(known.doc.getXmlFragment("default").toString()).toContain("alice's words the room dropped");
+  });
+
   it("a tab closed with an edit the room dropped: the disk has it, and the page's next open sends it", async () => {
     const a = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "me" });
     await flush();

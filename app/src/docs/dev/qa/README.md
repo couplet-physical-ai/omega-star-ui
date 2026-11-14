@@ -19,6 +19,10 @@ Options: `--dist dist-web`, `--upstream http://localhost:5360`, `--seed demo|big
 Sign in: open http://localhost:5373/auth/login?next=/app/docs (dev sign-in as dev@exowatt.com).
 `GET /__qa/health` lists the spaces and deep-link ids (root, restricted, detached, inline thread, every block).
 Each request is logged to stdout as `METHOD path status ms`.
+QA hooks (POST, JSON body with `page`): `/__qa/type {text, cps, para}` types as a peer; `/__qa/drop {count}` refuses
+the next socket writes (not applied); `/__qa/kick {code, reason}` closes the room (e.g. 1008 `room_update_unsupported`);
+`/__qa/replica` keeps a peer copy of the doc as it is now; `/__qa/remove {text}` has that peer delete the paragraph
+holding `text` (a removal concurrent with everything typed since the replica).
 
 Seed (`demo`): spaces ENG, OPS, HR and `~dev` (the dev person's personal space); about 25 ENG pages in a 3-level tree,
 a restricted page, a detached page, comments (with an inline thread on "System overview"), notifications,

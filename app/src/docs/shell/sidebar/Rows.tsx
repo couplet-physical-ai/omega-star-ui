@@ -1,7 +1,7 @@
 // The Docs column's rows, drawn like the Apps rows (.tab): each is a real link (⌘/middle-click opens a browser
 // tab on the web), a plain click opens the view in place. Memoised: their props are primitives plus `onOpen`.
 
-import { memo, useMemo, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, type PointerEvent, type ReactNode } from "react";
 import { User, type LucideIcon } from "lucide-react";
 import type { PageRef } from "../../../omega";
 import { docsHref, docsRef, isPlainClick } from "../nav";
@@ -41,6 +41,8 @@ interface LinkProps {
 }
 
 export function RowLink({ to, on, via, warm, onOpen, className, tip, children }: LinkProps) {
+  // A row that goes while its warm-up waits takes the wait with it (no prefetch for a sidebar that's gone).
+  useEffect(() => (warm ? () => cancelWarm(warm) : undefined), [warm]);
   const enter = (e: PointerEvent<HTMLAnchorElement>) => {
     if (tip) tipWhenCut(e.currentTarget, e.currentTarget.querySelector(".tt"), tip);
     if (warm) warmSoon(warm);
