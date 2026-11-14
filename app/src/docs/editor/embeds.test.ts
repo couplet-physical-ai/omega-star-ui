@@ -1,4 +1,5 @@
 // The embed allow-list: accepted URL shapes, the exact iframe src, the stored canonical URL, and refusals.
+import "./testing/setup";
 import { describe, expect, it } from "vitest";
 import { embedProvider, EMBED_PROVIDERS, parseEmbed, youtubeStart } from "./embeds";
 import { attrError, nodeSpec } from "../schema";

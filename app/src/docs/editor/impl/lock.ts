@@ -1,6 +1,6 @@
 // The write lock: a view-level reader (readOnly) or a page holding content this schema cannot build (schemaError).
-// Enforced below React: no local transaction may change the doc, and the Yjs undo stack is emptied (undo/redo write
-// Yjs directly, outside ProseMirror). Only y-sync's own Yjs → ProseMirror transactions pass.
+// Enforced below React: no local transaction may change the doc (only y-sync's own Yjs → ProseMirror ones pass), and
+// the undo history is held aside (undo/redo write Yjs directly), then given back when the lock lifts.
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { ySyncPluginKey, yUndoPluginKey } from "@tiptap/y-tiptap";
@@ -17,14 +17,27 @@ export function lockExtension(locked: () => boolean) {
   return Extension.create({
     name: "osWriteLock",
     priority: 10_000,
+    // Swallowed while locked, before the history extension sees them.
+    addKeyboardShortcuts: () => ({ "Mod-z": locked, "Mod-y": locked, "Mod-Shift-z": locked }),
     addProseMirrorPlugins: () => [
       new Plugin({ key: lockKey, filterTransaction: (tr) => !tr.docChanged || !locked() || fromYSync(tr) }),
     ],
   });
 }
 
-/** Called the moment the lock engages: nothing local may be undone into the shared doc. */
-export function clearUndo(state: EditorState | undefined): void {
-  const um = state ? (yUndoPluginKey.getState(state) as { undoManager?: { clear(): void } } | undefined)?.undoManager : undefined;
-  um?.clear();
+type Stacks = { undoStack: unknown[]; redoStack: unknown[] };
+const undoManagerOf = (state: EditorState | undefined) =>
+  state ? (yUndoPluginKey.getState(state) as { undoManager?: Stacks } | undefined)?.undoManager : undefined;
+
+/** Sets the person's undo history aside while locked (undo/redo would write Yjs directly); returns the restore. */
+export function holdUndo(state: EditorState | undefined): () => void {
+  const um = undoManagerOf(state);
+  if (!um) return () => {};
+  const held = { undo: um.undoStack, redo: um.redoStack };
+  um.undoStack = [];
+  um.redoStack = [];
+  return () => {
+    um.undoStack = [...held.undo, ...um.undoStack];
+    um.redoStack = [...held.redo, ...um.redoStack];
+  };
 }

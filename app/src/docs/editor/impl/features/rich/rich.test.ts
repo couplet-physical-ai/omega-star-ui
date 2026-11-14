@@ -1,4 +1,5 @@
 // Rich feature: commands, input rules and keyboard behaviour against a real editor (jsdom).
+import "../../../testing/setup";
 import { afterEach, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";

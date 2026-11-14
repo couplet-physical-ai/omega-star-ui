@@ -1,20 +1,18 @@
 // The write lock (schema mismatch or view level) holds below React: no local path writes the shared doc while it is
 // on, and a re-render never lifts it. An unknown element must survive every attempt (y-tiptap left it out of the
 // ProseMirror doc, so any local write would diff it away).
+import "../testing/setup";
 import { afterEach, describe, expect, it } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
 import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
 import type { Editor } from "@tiptap/core";
+import type { Transaction } from "@tiptap/pm/state";
+import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import DocEditorImpl from "./DocEditorImpl";
 import { pmSchema } from "../../schema/pm";
 import type { DocServices } from "../types";
-
-// jsdom has no ClipboardEvent; ProseMirror's pasteHTML builds one.
-(globalThis as { ClipboardEvent?: unknown }).ClipboardEvent ??= class extends Event {
-  clipboardData = null;
-};
 
 const flush = async () => {
   for (let i = 0; i < 6; i += 1) await act(async () => new Promise((r) => setTimeout(r, 0)));
@@ -71,6 +69,9 @@ describe("write lock", () => {
     await flush();
     expect(m.errors[0]).toBe("Unknown node type: futureWidget");
     const before = m.writes();
+    const applied: { docChanged: boolean; ysync: boolean; scroll: boolean }[] = [];
+    const record = ({ transaction: tr }: { transaction: Transaction }) =>
+      applied.push({ docChanged: tr.docChanged, ysync: !!(tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin, scroll: tr.scrolledIntoView });
 
     // A plain re-render keeps the editor; a placeholder change rebuilds it (a fresh instance must lock too).
     m.r.rerender(<DocEditorImpl {...m.props} comments={[]} />);
@@ -80,9 +81,13 @@ describe("write lock", () => {
     m.r.rerender(<DocEditorImpl {...m.props} comments={[]} placeholder="rebuilt" />);
     await flush();
     const ed2 = m.editor();
+    ed2.on("transaction", record);
     expect(m.r.container.querySelector(".ProseMirror")!.getAttribute("contenteditable")).toBe("false");
     expect(ed2.isEditable).toBe(false);
 
+    // Focus scrolls the selection into view a frame later (the transaction jsdom used to throw on).
+    act(() => void ed2.commands.focus("end"));
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
     const attempts: [string, () => void][] = [
       ["typing", () => ed2.view.dispatch(ed2.state.tr.insertText("x", 2))],
       ["toolbar command", () => void ed2.commands.insertContentAt(2, "y")],
@@ -93,6 +98,7 @@ describe("write lock", () => {
         ed2.view.dom.dispatchEvent(e);
       }],
       ["undo", () => void ed2.commands.undo()],
+      ["Mod-z", () => void ed2.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, metaKey: true, bubbles: true }))],
       ["redo", () => void ed2.commands.redo()],
       ["set content", () => void ed2.commands.setContent("<p>replaced</p>")],
     ];
@@ -103,6 +109,9 @@ describe("write lock", () => {
       expect(m.writes() - before, what).toBe(0);
     }
     expect(m.ydoc.getXmlFragment("default").toJSON()).toContain("two!");
+    // What did pass while locked: selection/scroll-only transactions and y-sync's own, never a local doc change.
+    expect(applied.filter((t) => t.docChanged && !t.ysync)).toEqual([]);
+    expect(applied.some((t) => t.scroll && !t.docChanged)).toBe(true);
   });
 
   it("schema mismatch: a peer's edits made during the lock are never reverted when the element goes away", async () => {
@@ -150,6 +159,30 @@ describe("write lock", () => {
     await flush();
     expect(m.writes()).toBe(0);
     expect(m.ydoc.getXmlFragment("default").toJSON()).not.toContain("<bold>");
+  });
+
+  it("edit → view → edit (4409 both ways): locked meanwhile, and the person's own undo history comes back", async () => {
+    const m = mount(false);
+    await flush();
+    const ed0 = m.editor();
+    act(() => {
+      ed0.commands.focus("end");
+      ed0.view.dispatch(ed0.state.tr.insertText(" mine"));
+    });
+    await flush();
+    const own = m.writes();
+    m.r.rerender(<DocEditorImpl {...m.props} readOnly />);
+    await flush();
+    act(() => void ed0.commands.undo());
+    act(() => void ed0.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, metaKey: true, bubbles: true })));
+    await flush();
+    expect(m.writes()).toBe(own);
+    m.r.rerender(<DocEditorImpl {...m.props} readOnly={false} />);
+    await flush();
+    act(() => void ed0.commands.undo());
+    await flush();
+    expect(m.ydoc.getXmlFragment("default").toJSON()).not.toContain("mine");
+    expect(m.writes()).toBe(own + 1);
   });
 
   it("edit → view (a 4409 downgrade): locks at once; view → edit unlocks", async () => {

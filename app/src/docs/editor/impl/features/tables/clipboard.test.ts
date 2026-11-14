@@ -1,3 +1,4 @@
+import "../../../testing/setup";
 import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";

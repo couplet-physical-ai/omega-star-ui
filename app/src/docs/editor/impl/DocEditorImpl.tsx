@@ -10,7 +10,7 @@ import type { DocEditorProps, OutlineItem } from "../types";
 import { FEATURES, type FeatureCtx } from "./features";
 import { SuggestOverlay } from "./suggest";
 import { CommentAnchors, commentSelection, listenCommentKey, setThreads } from "./comments";
-import { clearUndo, isLocked, lockExtension } from "./lock";
+import { holdUndo, isLocked, lockExtension } from "./lock";
 import "../styles/editor.css";
 import "../styles/ui.css";
 
@@ -134,7 +134,6 @@ export default function DocEditorImpl(props: ImplProps) {
         extra: [lockExtension(() => lockedRef.current), CommentAnchors.configure({ onClick: (id) => commentClick.current?.(id) }), ...FEATURES.flatMap((f) => f.extensions?.(ctx) ?? [])],
         onInvalidContent: (e) => {
           lockedRef.current = true;
-          clearUndo(editorRef.current?.state);
           setSchemaError(e);
           errorRef.current?.(e);
         },
@@ -152,7 +151,6 @@ export default function DocEditorImpl(props: ImplProps) {
       enableContentCheck: true,
       onContentError: ({ error }) => {
         lockedRef.current = true;
-        clearUndo(editorRef.current?.state);
         setSchemaError(error);
         errorRef.current?.(error);
       },
@@ -163,9 +161,9 @@ export default function DocEditorImpl(props: ImplProps) {
 
   editorRef.current = editor;
   useEffect(() => (editor ? listenCommentKey(editor.view, () => sendComment(editor, commentSel.current)) : undefined), [editor]);
+  useEffect(() => (editor && !editor.isDestroyed && locked ? holdUndo(editor.state) : undefined), [editor, locked]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    if (locked) clearUndo(editor.state);
     if (editor.isEditable === locked) editor.setEditable(!locked);
     editor.setOptions({ editorProps: { ...editor.options.editorProps, attributes: rootAttrs(locked) } });
   }, [editor, locked]);

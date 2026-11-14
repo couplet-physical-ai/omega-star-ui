@@ -1,5 +1,6 @@
 // `fileUrl` is synchronous; `subscribeFiles` says when to ask again. An external image the host had not signed yet
 // is drawn in place once it has: no re-mount, no document change (no Yjs update, so no undo step).
+import "../testing/setup";
 import { describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";

@@ -1,13 +1,10 @@
+import "../testing/setup";
 import { afterEach, describe, expect, it } from "vitest";
 import { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { buildExtensions } from "./extensions";
 import cases from "../../schema/url-cases.json";
 
-// jsdom has no ClipboardEvent; ProseMirror's pasteText builds one.
-(globalThis as { ClipboardEvent?: unknown }).ClipboardEvent ??= class extends Event {
-  clipboardData = null;
-};
 const editors: Editor[] = [];
 afterEach(() => editors.splice(0).forEach((e) => e.destroy()));
 const make = () => {

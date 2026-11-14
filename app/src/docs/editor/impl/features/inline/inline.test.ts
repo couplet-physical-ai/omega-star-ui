@@ -1,3 +1,4 @@
+import "../../../testing/setup";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";

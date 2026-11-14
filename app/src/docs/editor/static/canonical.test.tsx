@@ -1,5 +1,6 @@
 // Canonical golden for the server's to_html, and the honesty check: no class or attribute the content
 // stylesheets select on may be dropped by canonicalize(). Regenerate: UPDATE_GOLDEN=1 npx vitest run <this file>
+import "../testing/setup";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";

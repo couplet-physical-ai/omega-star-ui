@@ -1,3 +1,4 @@
+import "../../../testing/setup";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";

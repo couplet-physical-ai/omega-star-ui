@@ -1,5 +1,6 @@
 // Opening a page contacts no third party: embeds are click-to-load posters, link-card and image resources come only
 // through the host's proxy. Checked on the static paint and on the live editor, with every embed provider present.
+import "../testing/setup";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import * as Y from "yjs";

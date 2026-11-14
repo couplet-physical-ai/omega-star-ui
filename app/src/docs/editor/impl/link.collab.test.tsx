@@ -1,6 +1,7 @@
 // A peer writes a refused link straight into Yjs (an old or hostile client). Every other client renders it as
 // text and none of them writes a "fix" back (no write storm, nothing in anyone's undo). Only a local edit of that
 // link's own text drops the mark, once, from that client.
+import "../testing/setup";
 import { describe, expect, it } from "vitest";
 import { act, render } from "@testing-library/react";
 import * as Y from "yjs";

@@ -1,5 +1,6 @@
 // Golden static HTML of the every-node fixture: docs-model tests the server's to_html against this file.
 // Regenerate after a deliberate DOM change: UPDATE_GOLDEN=1 npx vitest run src/docs/editor/static/golden.test.tsx
+import "../testing/setup";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";

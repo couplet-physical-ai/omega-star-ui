@@ -10,15 +10,6 @@ import type { RecentStore } from "./rank";
 /** The menu chunk is lazy in the app; tests load it up front so the first "/" has items. */
 await loadSlashMenu();
 
-/** jsdom has no layout; ProseMirror's scroll-into-view needs these to exist. */
-export function polyfillLayout(): void {
-  const empty = () => new DOMRect(0, 0, 0, 0);
-  const none = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
-  Range.prototype.getBoundingClientRect ??= empty;
-  Range.prototype.getClientRects ??= none;
-  Element.prototype.scrollIntoView ??= () => {};
-  document.elementFromPoint ??= () => null;
-}
 
 export const memoryRecent = (ids: string[] = []): RecentStore & { ids: string[] } => {
   const store = {
@@ -52,7 +43,6 @@ export interface TestEditorOptions {
 }
 
 export function makeEditor(o: TestEditorOptions = {}): Editor {
-  polyfillLayout();
   const slash = slashExtensions({ readOnly: o.readOnly ?? (() => false) }, o.recent ?? memoryRecent());
   const editor = new Editor({
     element: document.createElement("div"),

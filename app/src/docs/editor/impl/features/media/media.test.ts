@@ -1,5 +1,6 @@
 // Media feature: paste/drop of files → uploads → final nodes (order, size, failure, read-only, remote edits),
 // the bare-URL paste menu, and the embed / link card commands.
+import "../../../testing/setup";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";

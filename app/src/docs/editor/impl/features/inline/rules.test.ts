@@ -1,3 +1,4 @@
+import "../../../testing/setup";
 import { describe, expect, it } from "vitest";
 import { DATE_RE, findInlineMath, looksLikeMath, SHORTCODE_RE } from "./rules";
 import { addDays, addMonths, monthGrid, moveDay, startOfWeek } from "./dates";

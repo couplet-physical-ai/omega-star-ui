@@ -1,3 +1,4 @@
+import "../editor/testing/setup";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { Node } from "@tiptap/pm/model";
