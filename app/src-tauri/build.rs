@@ -14,15 +14,22 @@ fn main() {
     .expect("failed to run tauri-build");
 }
 
-/// `OMEGA_BUILD_COMMIT_TIME`: this build's commit time (unix seconds, empty outside git). The
-/// updater never installs a release whose commit is older (src/updates.rs).
+/// `OMEGA_BUILD_COMMIT_TIME`: this build's commit time (unix seconds): an explicit env value (CI copies
+/// the source without .git), else git, else empty. The updater never installs an older release.
 fn commit_time() {
     let git = |args: &[&str]| {
         let out = std::process::Command::new("git").args(args).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
     };
-    let time = git(&["log", "-1", "--format=%ct"]).unwrap_or_default();
+    println!("cargo:rerun-if-env-changed=OMEGA_BUILD_COMMIT_TIME");
+    let given = std::env::var("OMEGA_BUILD_COMMIT_TIME").ok().filter(|t| !t.is_empty());
+    let (time, source) = match (given, git(&["log", "-1", "--format=%ct"])) {
+        (Some(t), _) => (t, "env"),
+        (None, Some(t)) => (t, "git"),
+        (None, None) => (String::new(), "none"),
+    };
     println!("cargo:rustc-env=OMEGA_BUILD_COMMIT_TIME={time}");
+    println!("cargo:rustc-env=OMEGA_BUILD_COMMIT_TIME_SOURCE={source}");
     if let Some(dir) = git(&["rev-parse", "--absolute-git-dir"]) {
         println!("cargo:rerun-if-changed={dir}/HEAD");
         println!("cargo:rerun-if-changed={dir}/logs/HEAD");
