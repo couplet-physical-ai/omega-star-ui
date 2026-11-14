@@ -8,6 +8,7 @@ import { ViewKitContext, type ViewKit } from "../views/kit";
 import { widthClass } from "../dom";
 import type { DocEditorProps, OutlineItem } from "../types";
 import { FEATURES, type FeatureCtx } from "./features";
+import type { FormatStorage } from "./features/format/extension";
 import { SuggestOverlay } from "./suggest";
 import { CommentAnchors, commentSelection, listenCommentKey, setThreads } from "./comments";
 import { holdUndo, isLocked, lockExtension } from "./lock";
@@ -73,11 +74,19 @@ function useSelectionEvents(editor: ReturnType<typeof useEditor>, onSelection: I
   }, [editor, onSelection]);
 }
 
+/** Starting a comment (button or Mod-Alt-M) dismisses the selection bubble for this selection: one Escape then
+ * reaches the host's composer. */
 function sendComment(editor: Editor | null, send: DocEditorProps["onCommentSelection"]): boolean {
   if (!editor || editor.isDestroyed || !send) return false;
   const sel = commentSelection(editor.view);
-  if (sel) send(sel);
-  return !!sel;
+  if (!sel) return false;
+  const fmt = editor.storage.osFormat as FormatStorage | undefined;
+  if (fmt) {
+    fmt.quiet = { from: editor.state.selection.from, to: editor.state.selection.to };
+    fmt.hideBubble?.();
+  }
+  send(sel);
+  return true;
 }
 
 const rootAttrs = (locked: boolean): Record<string, string> => ({

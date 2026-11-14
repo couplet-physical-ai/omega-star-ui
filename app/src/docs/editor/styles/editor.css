@@ -46,7 +46,7 @@
 .os-doc div.os-node.ProseMirror-selectednode > :not(.os-image, .os-file, .os-embed, .os-linkcard, .os-panel, .os-expand, .os-code, .os-toc, .os-children, .os-include, .os-mathblock, .os-diagram) { box-shadow: var(--doc-select-ring); border-radius: var(--r-xs); }
 /* Keyboard focus returning to the page must not frame the whole document with the app's focus ring. */
 .os-doc .os-doc-body:focus-visible { box-shadow: none; outline: none; }
-.os-doc .selectedCell::after { content: ""; position: absolute; inset: 0; background: var(--selection); pointer-events: none; z-index: 1; }
+.os-doc .selectedCell::after { content: ""; position: absolute; inset: 0; background: var(--doc-text-select); pointer-events: none; z-index: 1; }
 
 /* Table column resizing (prosemirror-tables). */
 .os-doc .column-resize-handle { position: absolute; right: -1px; top: 0; bottom: -2px; width: 3px; background: color-mix(in srgb, var(--ink) 38%, transparent); pointer-events: none; z-index: 2; }

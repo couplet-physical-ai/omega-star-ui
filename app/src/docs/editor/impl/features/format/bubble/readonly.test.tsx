@@ -83,6 +83,24 @@ describe("selection bubble for read-only callers", { timeout: 30000 }, () => {
     delete (html as unknown as Record<string, unknown>).clientHeight;
   });
 
+  it("Mod-Alt-M starts the comment and dismisses the bubble for that selection (one Escape is left for the composer)", async () => {
+    const { r, bar, sent } = await mount(true, true);
+    expect(bar).not.toBeNull();
+    const text = r.container.querySelector(".ProseMirror p")!.firstChild!;
+    getSelection()!.setBaseAndExtent(text, 6, text, 11);
+    let escapeClaimed = false;
+    const onEsc = (e: KeyboardEvent) => void (e.key === "Escape" && (escapeClaimed = e.defaultPrevented));
+    window.addEventListener("keydown", onEsc);
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyM", key: "m", ctrlKey: true, metaKey: true, altKey: true, bubbles: true })));
+    expect(sent.map((s) => s.text)).toEqual(["brave"]);
+    await wait(200);
+    expect(document.querySelector(".os-fmt-bubble")).toBeNull();
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    window.removeEventListener("keydown", onEsc);
+    expect(escapeClaimed).toBe(false);
+    r.unmount();
+  });
+
   it("view level (no comment callback): no bubble", async () => {
     const { r, bar } = await mount(true, false);
     expect(bar).toBeNull();

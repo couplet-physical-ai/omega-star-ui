@@ -79,6 +79,11 @@ export function formatBytes(n: number | null | undefined): string {
 
 const httpsOnly = (s: string | null | undefined) => (s && /^https:\/\//i.test(s) ? s : null);
 
+/** An image stored without its size takes the file's shape once, and the editor writes the size back (edit level). */
+function sizeOnce(img: HTMLImageElement, update: (a: Partial<ImageAttrs>) => void) {
+  if (img.naturalWidth > 0 && img.naturalHeight > 0) update({ naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
+}
+
 const ratioOf = (a: ImageAttrs) => (a.naturalWidth && a.naturalHeight ? { aspectRatio: `${a.naturalWidth} / ${a.naturalHeight}` } : undefined);
 
 /** An external image the host has not proxied (yet): a still box of the stored size, the host name and the
@@ -124,9 +129,11 @@ export function ImageView({ attrs, selected, update, getPos }: P<"image">) {
             alt={attrs.alt}
             width={attrs.naturalWidth ?? undefined}
             height={attrs.naturalHeight ?? undefined}
+            style={ratioOf(attrs)}
             loading="lazy"
             decoding="async"
             draggable={false}
+            onLoad={editable && update && !attrs.naturalWidth ? (e) => sizeOnce(e.currentTarget, update) : undefined}
             onError={() => setBroken(true)}
           />
         ) : pending && !broken ? (
