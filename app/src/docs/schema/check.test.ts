@@ -9,8 +9,13 @@ import { schemaJson, type AttrSpec } from "./spec";
 import table from "./attr-specs.json";
 import cases from "./attr-cases.json";
 import every from "./fixtures/every-node.json";
+import { EditorState } from "@tiptap/pm/state";
+import { fixTables } from "@tiptap/pm/tables";
+import { getSchema } from "@tiptap/core";
+import { buildExtensions } from "../editor/impl/extensions";
+import { tableFrame } from "../editor/tableDom";
 
-type Case = { node?: string; mark?: string; attr: string; value: unknown; clean: unknown; rule: "keep" | "clamp" | "default"; note: string };
+type Case = { node?: string; mark?: string; attr: string; value: unknown; with?: Record<string, unknown>; clean: unknown; rule: "keep" | "clamp" | "default"; note: string };
 type Typed = { name: string; attrs: AttrSpec[] };
 
 /** One spec as an attr-specs.json row (check.ts decodeSpec reads it back). */
@@ -43,7 +48,8 @@ const inRange = (a: AttrSpec, v: unknown) => ([] as unknown[]).concat(v).every((
 
 /** The shared repair rule: keep a valid value, clamp a finite number of the right kind, else the default. */
 function ruleOf(a: AttrSpec, value: unknown, clean: unknown): Case["rule"] {
-  if (attrError(a, value) === null) return JSON.stringify(clean) === JSON.stringify(value) ? "keep" : ("keep?" as never);
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  if (attrError(a, value) === null) return same(clean, value) ? "keep" : same(clean, a.default) ? "default" : ("keep?" as never);
   if (NUMERIC[a.type]?.(value)) return inRange(a, clean) ? "clamp" : ("clamp?" as never);
   return JSON.stringify(clean) === JSON.stringify(a.default) ? "default" : ("default?" as never);
 }
@@ -70,6 +76,19 @@ describe("attr-specs.json", () => {
 });
 
 describe("nodeAttrs / markAttrs", () => {
+  it("keeps prosemirror-tables' colwidth meaning: 0 is a spanned column without a width, not a 1 px one", () => {
+    const cell = (type: string, attrs: object) => ({ type, attrs, content: [{ type: "paragraph" }] });
+    const row = (...cells: object[]) => ({ type: "tableRow", content: cells });
+    const t = { type: "table", content: [row(cell("tableHeader", { colspan: 2 })), row(cell("tableCell", {}), cell("tableCell", { colwidth: [120] }))] };
+    const doc = getSchema(buildExtensions()).nodeFromJSON({ type: "doc", content: [t] });
+    const fixed = fixTables(EditorState.create({ doc }))!.doc;
+    const header = fixed.firstChild!.firstChild!.firstChild!.attrs;
+    expect(header.colwidth).toEqual([0, 120]);
+    const clean = nodeAttrs("tableHeader", header);
+    expect(clean.colwidth).toEqual([0, 120]);
+    expect(tableFrame([clean as { colspan: number; colwidth: number[] }]).cols).toEqual([null, 120]);
+  });
+
   it("attr-cases.json: every case (docmodel's server render runs the same file)", () => {
     expect(cases.length).toBeGreaterThan(200);
     for (const c of cases as Case[]) {
@@ -77,7 +96,7 @@ describe("nodeAttrs / markAttrs", () => {
       const spec = (c.node ? schemaJson.nodes : schemaJson.marks).find((t) => t.name === type);
       const a = spec?.attrs.find((x) => x.name === c.attr);
       expect(a, `${type}.${c.attr} exists`).toBeDefined();
-      const out = c.node ? nodeAttrs(type, { [c.attr]: c.value }) : markAttrs(type, { [c.attr]: c.value });
+      const out = c.node ? nodeAttrs(type, { ...c.with, [c.attr]: c.value }) : markAttrs(type, { ...c.with, [c.attr]: c.value });
       const what = `${type}.${c.attr} = ${JSON.stringify(c.value)}: ${c.note}`;
       expect(out[c.attr], what).toEqual(c.clean);
       expect(Object.keys(out), type).toEqual(spec!.attrs.map((x) => x.name));

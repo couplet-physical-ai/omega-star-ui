@@ -188,7 +188,7 @@
       "attrs": [
         { "name": "colspan", "type": "integer", "default": 1, "min": 1, "max": 1000 },
         { "name": "rowspan", "type": "integer", "default": 1, "min": 1, "max": 65534 },
-        { "name": "colwidth", "type": "integerArray", "nullable": true, "default": null, "min": 1, "max": 10000 },
+        { "name": "colwidth", "type": "integerArray", "nullable": true, "default": null, "min": 0, "max": 10000 },
         { "name": "background", "type": "enum", "values": ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"], "nullable": true, "default": null }
       ]
     },
@@ -199,7 +199,7 @@
       "attrs": [
         { "name": "colspan", "type": "integer", "default": 1, "min": 1, "max": 1000 },
         { "name": "rowspan", "type": "integer", "default": 1, "min": 1, "max": 65534 },
-        { "name": "colwidth", "type": "integerArray", "nullable": true, "default": null, "min": 1, "max": 10000 },
+        { "name": "colwidth", "type": "integerArray", "nullable": true, "default": null, "min": 0, "max": 10000 },
         { "name": "background", "type": "enum", "values": ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"], "nullable": true, "default": null }
       ]
     },

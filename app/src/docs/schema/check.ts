@@ -85,7 +85,11 @@ const MARKS = decodeTypes(table.marks);
 const isRecord = (v: unknown): v is Attrs => typeof v === "object" && v !== null && !Array.isArray(v);
 const own = (o: Attrs, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
 
+/** colwidth holds one width per column the cell spans (0: that column has none, as prosemirror-tables writes). */
+const spanMismatch = (o: Attrs): boolean => Array.isArray(o.colwidth) && o.colwidth.length !== o.colspan;
+
 function exact(specs: AttrSpec[], src: Attrs): boolean {
+  if (spanMismatch(src)) return false;
   let n = 0;
   for (const k in src) if (Object.hasOwn(src, k)) n += 1;
   if (n !== specs.length) return false;
@@ -99,6 +103,7 @@ function clean(specs: AttrSpec[] = [], attrs: unknown): Attrs {
   if (exact(specs, src)) return src;
   const out: Attrs = {};
   for (const a of specs) out[a.name] = repairAttr(a, own(src, a.name));
+  if (spanMismatch(out)) out.colwidth = null;
   return out;
 }
 
