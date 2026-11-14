@@ -56,6 +56,27 @@ describe("page open contacts no third party", () => {
     s.unmount();
   });
 
+  it("posters: a player's thumbnail lands inside the same frame box; a document row loads to the full frame", async () => {
+    const s = render(<DocStatic doc={embedsDoc()} width="narrow" services={services} />);
+    const yt = s.container.querySelector('[data-provider="youtube"]')!;
+    const box = yt.querySelector(".os-embed-frame") as HTMLElement;
+    const before = box.style.paddingBottom;
+    await flush();
+    expect(yt.querySelector(".os-embed-frame")).toBe(box);
+    expect(box.style.paddingBottom).toBe(before);
+    expect(yt.querySelector(".os-embed-poster.has-thumb img.os-embed-thumb")?.getAttribute("src")).toMatch(/^\/proxy\?u=/);
+    const fig = s.container.querySelector('[data-provider="figma"]')!;
+    expect(fig.classList.contains("is-row")).toBe(true);
+    expect((fig.querySelector(".os-embed-frame") as HTMLElement).getAttribute("style")).toBeNull();
+    expect(fig.querySelector(".os-embed-foot")).toBeNull();
+    fireEvent.click(fig.querySelector(".os-embed-play")!);
+    for (let i = 0; i < 50 && !fig.querySelector("iframe"); i += 1) await flush();
+    expect(fig.classList.contains("is-row")).toBe(false);
+    expect(fig.querySelectorAll("iframe")).toHaveLength(1);
+    expect(s.container.querySelectorAll("iframe")).toHaveLength(1);
+    s.unmount();
+  });
+
   it("live editor: same, and one click loads exactly one sandboxed lazy iframe", async () => {
     const ydoc = new Y.Doc();
     prosemirrorJSONToYXmlFragment(pmSchema(), embedsDoc(), ydoc.getXmlFragment("default"));

@@ -201,10 +201,16 @@ function useLoaded(frame: RefObject<HTMLDivElement | null>, url: string | null):
   return [st, () => play.current()];
 }
 
-function EmbedPoster({ info, title, url, onPlay }: { info: EmbedProviderInfo | undefined; title: string | null; url: string | null; onPlay(): void }) {
+type PosterProps = { info: EmbedProviderInfo | undefined; title: string | null; url: string | null; thumb?: string | null; onPlay(): void };
+
+/** A player's poster fills the frame box (no shift when its thumbnail arrives): thumbnail, scrim, play, title. */
+function EmbedPoster({ info, title, url, thumb, onPlay }: PosterProps) {
+  const [broken, setBroken] = useState(false);
   if (!info || !url) return <div className="os-embed-poster"><span className="os-embed-poster-text">This embed is not supported</span></div>;
+  const shown = thumb && !broken ? thumb : null;
   return (
-    <div className="os-embed-poster">
+    <div className={cls("os-embed-poster", shown && "has-thumb")}>
+      {shown ? <img className="os-embed-thumb" src={shown} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} /> : null}
       <button type="button" className="os-embed-play" onClick={onPlay} aria-label={`Load ${info.label}${title ? `: ${title}` : ""}`}>
         <span className="os-embed-play-glyph" aria-hidden="true"><Play size={18} /></span>
         <span className="os-embed-poster-text">
@@ -216,39 +222,71 @@ function EmbedPoster({ info, title, url, onPlay }: { info: EmbedProviderInfo | u
   );
 }
 
+/** Documents, sheets, designs: a compact row (glyph, title, host, Open, Load); Load opens the full frame. */
+function EmbedRow({ info, title, url, onPlay, open }: PosterProps & { info: EmbedProviderInfo; url: string; open(e: React.MouseEvent): void }) {
+  return (
+    <div className="os-embed-row">
+      <span className="os-embed-row-glyph" aria-hidden="true"><FileIcon size={18} /></span>
+      <span className="os-embed-poster-text">
+        <b>{title ?? info.label}</b>
+        <span>{title ? `${info.label} · ${hostOf(url)}` : hostOf(url)}</span>
+      </span>
+      <a className="os-embed-row-open" href={url} onClick={open} draggable={false}>Open</a>
+      <button type="button" className="os-embed-play" onClick={onPlay} aria-label={`Load ${info.label}${title ? `: ${title}` : ""}`}>Load</button>
+    </div>
+  );
+}
+
+function useEmbedMeta(url: string | null, on: boolean) {
+  const { services } = useKit();
+  const key = url && on && services.unfurl ? `unfurl:${url}` : null;
+  const meta = useLookup(key, key ? () => services.unfurl!(url!) : null);
+  const value = meta?.state === "done" ? meta.value : null;
+  const thumb = useFiles(services, () => ownSrc(services.fileUrl && ((r) => services.fileUrl!(r)), value?.image));
+  return { title: value?.title || null, thumb };
+}
+
+function frameStyleOf(row: boolean, h: number | null | undefined, ratio: number) {
+  if (row) return undefined;
+  return h ? { height: `${h}px` } : { paddingBottom: `${(ratio * 100).toFixed(3)}%` };
+}
+
 export function EmbedView({ attrs, selected, update }: P<"embed">) {
   const { Wrapper, services, editable } = useKit();
   const info = embedProvider(attrs.provider);
   const ref = useRef<HTMLDivElement>(null);
   const [st, play] = useLoaded(ref, attrs.url);
-  const key = attrs.url && info && services.unfurl ? `unfurl:${attrs.url}` : null;
-  const meta = useLookup(key, key ? () => services.unfurl!(attrs.url!) : null);
-  const title = meta?.state === "done" && meta.value?.title ? meta.value.title : null;
+  const { title, thumb } = useEmbedMeta(attrs.url, !!info);
   const [dragH, setDragH] = useState<number | null>(null);
   const C = editable && update ? mediaChrome : null;
-  const h = dragH ?? attrs.height;
+  const row = !!info && !info.video && !!attrs.url && (st.state === "poster" || st.state === "loading");
   const ratio = st.state === "frame" ? st.target.ratio : (info?.ratio ?? 9 / 16);
-  const frameStyle = h ? { height: `${h}px` } : { paddingBottom: `${(ratio * 100).toFixed(3)}%` };
+  const open = (e: React.MouseEvent) => {
+    e.preventDefault();
+    services.openLink?.(attrs.url!);
+  };
   return (
-    <Wrapper className={cls("os-embed", selected && "is-selected")} data-provider={attrs.provider ?? undefined} data-block-id={attrs.blockId ?? undefined}>
-      <div className="os-embed-frame" style={frameStyle} ref={ref}>
+    <Wrapper className={cls("os-embed", row && "is-row", selected && "is-selected")} data-provider={attrs.provider ?? undefined} data-block-id={attrs.blockId ?? undefined}>
+      <div className="os-embed-frame" style={frameStyleOf(row, dragH ?? attrs.height, ratio)} ref={ref}>
         {st.state === "frame" ? (
           <iframe title={st.target.label} src={embedSrc(st.target)} loading="lazy" {...EMBED_FRAME} />
         ) : st.state === "refused" ? (
           <EmbedPoster info={undefined} title={null} url={null} onPlay={play} />
+        ) : row ? (
+          <EmbedRow info={info!} title={title} url={attrs.url!} onPlay={play} open={open} />
         ) : (
-          <EmbedPoster info={info} title={title} url={attrs.url} onPlay={play} />
+          <EmbedPoster info={info} title={title} url={attrs.url} thumb={thumb} onPlay={play} />
         )}
-        {C?.EmbedHandle && selected && update ? (
+        {C?.EmbedHandle && selected && update && !row ? (
           <Suspense fallback={null}>
             <C.EmbedHandle frame={ref} onPreview={setDragH} update={update} />
           </Suspense>
         ) : null}
       </div>
-      {attrs.url ? (
+      {attrs.url && !row ? (
         <div className="os-embed-foot">
           <span className="os-embed-label">{info?.label ?? "Embed"}</span>
-          <a href={attrs.url} onClick={(e) => { e.preventDefault(); services.openLink?.(attrs.url!); }} draggable={false}>
+          <a href={attrs.url} onClick={open} draggable={false}>
             Open <ExternalLink size={12} aria-hidden="true" />
           </a>
         </div>

@@ -46,7 +46,9 @@ const services: DocServices = {
     await new Promise((r) => setTimeout(r, 150));
     const host = new URL(url).hostname.replace(/^www\./, "");
     const favicon = `https://${host}/favicon.ico`;
-    return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host, favicon };
+    const v = host === "youtube.com" ? new URL(url).searchParams.get("v") : null;
+    const image = v ? `https://i.ytimg.com/vi/${v}/hqdefault.jpg` : undefined;
+    return { title: `${host[0].toUpperCase()}${host.slice(1)}: a preview title for this link`, description: "Mock unfurl from the dev harness. The real one comes from GET /api/v1/docs/unfurl.", site: host, favicon, image };
   },
   async searchPages(qs) {
     return PAGES.filter((p) => p.title.toLowerCase().includes(qs.toLowerCase()));
@@ -62,7 +64,7 @@ const services: DocServices = {
   openPage: (id, anchor) => console.info("openPage", id, anchor),
   openLink: (url) => window.open(url, "_blank", "noopener,noreferrer"),
   linkToBlock: (id) => `${location.origin}${location.pathname}?room=${ROOM}#b-${id}`,
-  fileUrl: (ref) => (ref.attachmentId ? `${http}/files/${ref.attachmentId}` : ref.src ? `${http}/proxy?u=${encodeURIComponent(ref.src)}` : null),
+  fileUrl: (ref) => (ref.attachmentId ? `${http}/files/${ref.attachmentId}` : ref.src ? `/proxy?u=${encodeURIComponent(ref.src)}` : null),
   requestAccess: (id) => console.info("requestAccess", id),
   async getPage(id) {
     const p = PAGES.find((x) => x.id === id);

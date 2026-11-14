@@ -48,7 +48,11 @@ content and may key on Tiptap internals.
 - An emoji without a character is `span.os-emoji.is-empty` showing `▫`; with a character (even `▫`) no
   `is-empty`, so the text reads back as the character.
 - The embed poster's label and frame ratio come from the stored `provider` (`embedInfo.ts`); the URL is parsed only
-  on click. Never an `<iframe>` before a click.
+  on click. Never an `<iframe>` before a click. Players (`youtube`, `loom`: `video: true`) keep the frame-size
+  poster (`button.os-embed-play` with glyph, label, host) and the foot. Every other provider is a compact row with
+  no foot: `div.os-embed.is-row > div.os-embed-frame` (no style) `> div.os-embed-row` holding
+  `span.os-embed-row-glyph`, `span.os-embed-poster-text` (`<b>` label, `<span>` host), `a.os-embed-row-open[href]`
+  "Open" and `button.os-embed-play` "Load" (`aria-label="Load <label>"`); Load opens the full frame.
 - External images load over https only, and only through the host (client `services.fileUrl`, server
   `image_proxy`); never the third-party URL itself.
 
@@ -73,7 +77,8 @@ content and may key on Tiptap internals.
 | `include` body | empty `.os-include-body` (its notices and content load in a lazy chunk) | empty, or the included content (canonical form of that page's body) |
 | `code` with line numbers | `div.os-code-lines` spans holding `" "` | the same; wrap on: the line text per span |
 | `math` / `diagram` output | `span.os-math-src` / `pre.os-diagram-src` (source text) | the same (KaTeX/mermaid run client-side only) |
-| `embed` poster title | shown when `unfurl` answers | none (no unfurl on the server) |
+| `embed` poster title | shown when `unfurl` answers (a row then reads `<b>` title, `<span>` label · host) | none (no unfurl on the server) |
+| `embed` player thumbnail | `img.os-embed-thumb` in `div.os-embed-poster.has-thumb` when `unfurl` gives an image the host proxies | none |
 | `date` text | viewer's locale (`en-US` in the fixture) | `en-US` `Mon D, YYYY` |
 
 Anything else that differs is a bug on one side: fix it there, or change the DOM here and regenerate.
