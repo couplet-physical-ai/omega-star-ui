@@ -29,10 +29,12 @@ function FakeEditor(p: DocEditorProps) {
 }
 // Enough of the editor's API for the page to treat it as up (every method a no-op).
 const upApi = new Proxy({}, { get: (_, k) => (k === "then" ? undefined : k === "getOutline" ? () => [] : () => null) }) as DocEditorApi;
-const warm = vi.hoisted(() => ({ preload: vi.fn(), saveData: false, loadEditor: vi.fn() }));
+const warm = vi.hoisted(() => ({ preload: vi.fn(), saveData: false, loadEditor: vi.fn(), mod: null as unknown }));
+const editorModule = () => warm.mod;
 vi.mock("../../shell/editorApi", async (orig) => {
   const real = await orig<typeof import("../../shell/editorApi")>();
   const mod = { DocEditor: FakeEditor, DocStatic: () => <div className="os-doc-body" data-static="true" /> };
+  warm.mod = mod;
   warm.loadEditor.mockImplementation(() => Promise.resolve(mod));
   return { ...real, loadEditor: warm.loadEditor, loadStatic: () => Promise.resolve(mod), preloadEditor: warm.preload, saveData: () => warm.saveData };
 });
@@ -145,7 +147,7 @@ describe("docs.page", () => {
     expect(warm.preload).toHaveBeenCalledOnce();
   });
 
-  it("the toolbar's room is held only for edit access, and given back when the editor is up without one", { timeout: 15_000 }, async () => {
+  it("the toolbar's room: none below edit; at edit held from the first paint, whatever the editor's timing", async () => {
     const slot = () => document.querySelector<HTMLElement>(".dx-toolbar-slot");
     await atLevel("view");
     expect(slot()).toBeNull();
@@ -154,19 +156,31 @@ describe("docs.page", () => {
     expect(slot()).toBeNull();
     expect(seen.props!.toolbarSlot ?? null).toBeNull();
     cleanup();
-    await atLevel("edit");
-    expect(slot()!.classList.contains("is-edit")).toBe(true);
+    // The editor's code arrives late: the room is there before it and stays through ready and the toolbar.
+    let release = () => {};
+    warm.loadEditor.mockImplementationOnce(() => new Promise((r) => (release = () => r(editorModule()))));
+    s.pages.get(pageId)!.meta.my_level = "edit";
+    show({});
+    await waitFor(() => expect(slot()?.classList.contains("is-edit")).toBe(true));
+    act(() => release());
     await waitFor(() => expect(seen.props!.toolbarSlot).toBe(slot()));
     act(() => seen.props!.onReady!(upApi));
-    // Held through the toolbar's usual delay (no jump), given back once it is clearly not coming.
     expect(slot()!.classList.contains("is-edit")).toBe(true);
-    await waitFor(() => expect(slot()!.classList.contains("is-edit")).toBe(false), { timeout: 3000 });
     cleanup();
     seen.toolbar = true;
     await atLevel("edit");
     await waitFor(() => expect(within(slot()!).getByRole("toolbar")).toBeTruthy());
     act(() => seen.props!.onReady!(upApi));
     expect(slot()!.classList.contains("is-edit")).toBe(true);
+  });
+
+  it("the editor's code failing to load takes the toolbar's room with one line, the page stays readable", async () => {
+    warm.loadEditor.mockImplementationOnce(() => Promise.reject(new Error("chunk failed")));
+    s.pages.get(pageId)!.meta.my_level = "edit";
+    show({});
+    expect(await screen.findByText("Editing didn't load. The page is shown read-only.")).toBeTruthy();
+    expect(document.querySelectorAll(".dx-toolbar-slot.is-edit")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   });
 
   it("Move: a move that kept the page's access says so, with Share beside Done", async () => {

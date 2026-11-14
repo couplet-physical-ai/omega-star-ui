@@ -94,6 +94,7 @@ function PageProblem({ error, kind, pageId, retry }: { error?: unknown; kind?: "
 function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: string; email: string; avatar_url?: string | null } | null; outdated: boolean }) {
   const { page, me, visible, open, tab } = props;
   const [mismatch, setMismatch] = useState(false);
+  const [editorFailed, setEditorFailed] = useState(false);
   const notice = props.outdated || mismatch ? UPDATING : null;
   const api = useRef<DocEditorApi | null>(null);
   const [outline, setOutline] = useState<OutlineItem[]>(() => page.outline.map((h) => ({ id: h.block_id, level: h.level, text: h.text })));
@@ -162,7 +163,7 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     <div className={`page dx-view dx-page w-${page.width}`}>
       <div className="dx-page-main">
         <PageActions page={page} me={me} rail={chrome.rail} setRail={chrome.setRail} onShare={chrome.share} open={open} commentCount={chrome.count} onMoveCopy={chrome.setMoveCopy} />
-        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} editorReady={!!ready} />
+        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} editorFailed={editorFailed} />
         <DocBody
           page={page}
           user={user}
@@ -179,6 +180,7 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
           onLive={(doc, state) => setLive({ doc, state })}
           readOnlyNotice={notice}
           onSchemaMismatch={() => setMismatch(true)}
+          onEditorFailed={() => setEditorFailed(true)}
         />
       </div>
       <PageRail

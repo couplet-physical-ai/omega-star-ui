@@ -54,6 +54,7 @@ const media = () =>
     EMBED("gslides", "https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit"),
     EMBED("gdrive", "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/view"),
     EMBED("figma", "https://www.figma.com/file/AbCdEfGhIjKlMnOp/Plant-layout"),
+    EMBED("canvas", "https://omegastar.exowatt.com/c/0190a000-0000-7000-8000-00000000c0de"),
     H(2, "A wide table"),
     TABLE(["Site", "Units", "Commissioned", "Storage (MWh)", "Peak (MW)", "Operator", "Region", "Notes"], [["Alpha", "12", "2026-03-02", "48", "6", "Exowatt Ops", "Texas", "First P3 site, full telemetry since day one"], ["Bravo", "24", "2026-07-19", "96", "12", "Exowatt Ops", "Arizona", "Dual feeder, curtailment study running"]]),
   );

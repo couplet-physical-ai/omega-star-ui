@@ -25,6 +25,8 @@ export interface BodyProps {
   onCommentSelection?(sel: CommentSelection): void;
   onSchemaMismatch?(e: Error): void;
   onLive?(live: LiveDoc | null, state: LiveState | null): void;
+  /** The editor's code (entry or Tiptap chunk) failed to load. */
+  onEditorFailed?(): void;
   comments?: InlineThread[];
   activeThread?: string | null;
   /** Set: the page opens read-only with this said above it (Docs is updating). */
@@ -37,13 +39,17 @@ let editorMod: EditorModule | null = null;
 let staticMod: StaticModule | null = null;
 
 /** The static renderer first, the editor's entry next (only for commenters and up); each renders once it is in. */
-function useEditorModules(wantEditor: boolean): { editor: EditorModule | null; still: StaticModule | null } {
+function useEditorModules(wantEditor: boolean, onFailed?: () => void): { editor: EditorModule | null; still: StaticModule | null } {
   const [editor, setEditor] = useState<EditorModule | null>(editorMod);
   const [still, setStill] = useState<StaticModule | null>(staticMod ?? editorMod);
+  const failed = useRef(onFailed);
+  failed.current = onFailed;
   useEffect(() => {
     let on = true;
+    const fail = () => on && failed.current?.();
     if (!still) void loadStatic().then((x) => on && setStill((staticMod = x)), () => {});
-    if (!editor && wantEditor) void loadEditor().then((x) => on && setEditor((editorMod = x)), () => {});
+    // The entry, then the Tiptap chunk behind it (DocEditor loads it too; this one only hears a failure).
+    if (wantEditor) void loadEditor().then((x) => (on && setEditor((editorMod = x)), x.preloadDocEditor?.()), fail).catch(fail);
     return () => void (on = false);
   }, [wantEditor]); // eslint-disable-line react-hooks/exhaustive-deps
   return { editor, still };
@@ -87,10 +93,10 @@ function useLiveDoc(page: Page, user: DocUser, visible: boolean) {
   return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };
 }
 
-export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection, onSchemaMismatch, onLive }: BodyProps) {
+export function DocBody({ page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection, onSchemaMismatch, onLive, onEditorFailed }: BodyProps) {
   // View-level readers never load the editor: the static renderer follows the live doc instead.
   const viewer = !atLeast(page.my_level, "comment");
-  const { editor, still } = useEditorModules(!viewer);
+  const { editor, still } = useEditorModules(!viewer, onEditorFailed);
   const { live, state, synced, readOnly } = useLiveDoc(page, user, visible);
   const report = useRef(onLive);
   report.current = onLive;

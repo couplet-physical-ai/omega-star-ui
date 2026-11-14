@@ -22,37 +22,34 @@ export interface PageHeaderProps {
   /** Gets the element the editor's toolbar renders into (DocEditor `toolbarSlot`): under the meta, sticky
    *  under the action row. Without it no slot is drawn. */
   toolbarSlotRef?(el: HTMLDivElement | null): void;
-  /** The editor is up: from here an empty slot means no toolbar is coming (read-only), so it gives its room back. */
-  editorReady?: boolean;
+  /** The editor's code failed to load: the room says so instead of holding an empty band. */
+  editorFailed?: boolean;
 }
 
-export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, editorReady = false }: PageHeaderProps) {
+export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, editorFailed = false }: PageHeaderProps) {
   const slot = useToolbarSlot(toolbarSlotRef);
-  // Only edit access gets a toolbar; its height is held before the editor paints so the text doesn't jump.
+  // An editable editor always draws its toolbar here, so the room is held from the first paint and given back only
+  // on a definite signal: read-only (Docs updating, the server's word) or the editor's code failing to load.
   const canEdit = atLeast(page.my_level, "edit");
-  // The toolbar arrives 100–200 ms after the editor is up (QA): the room is given back only if it never comes.
-  const late = useAfter(editorReady && !slot.filled, TOOLBAR_GRACE_MS);
-  const reserve = canEdit && !notice && !state?.readOnly && (slot.filled || !late);
+  const reserve = canEdit && !notice && !state?.readOnly;
   return (
     <>
       <Head page={page} live={live} state={state} me={me} notice={notice} />
-      {toolbarSlotRef && canEdit && <div className={`dx-toolbar-slot${reserve ? " is-edit" : ""}`} ref={slot.ref} />}
+      {toolbarSlotRef && canEdit && !editorFailed && <div className={`dx-toolbar-slot${reserve ? " is-edit" : ""}`} ref={slot.ref} />}
+      {canEdit && editorFailed && reserve && <EditorFailed />}
     </>
   );
 }
 
-const TOOLBAR_GRACE_MS = 1500;
-
-/** True once `on` has held for `ms` (false again as soon as it stops holding). */
-function useAfter(on: boolean, ms: number): boolean {
-  const [done, setDone] = useState(false);
-  useEffect(() => {
-    setDone(false);
-    if (!on) return;
-    const t = setTimeout(() => setDone(true), ms);
-    return () => clearTimeout(t);
-  }, [on, ms]);
-  return on && done;
+/** In the toolbar's place when the editor's code didn't load: the page stays readable, editing needs a reload. */
+function EditorFailed() {
+  return (
+    <p className="dx-toolbar-slot is-edit dx-editor-failed" role="status">
+      <CloudOff size={14} aria-hidden />
+      <span>Editing didn't load. The page is shown read-only.</span>
+      <button type="button" className="btn ghost" onClick={() => location.reload()}>Reload</button>
+    </p>
+  );
 }
 
 /** Hands the slot to the page and watches whether the editor's toolbar is rendered into it. */

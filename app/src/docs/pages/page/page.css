@@ -66,3 +66,6 @@
 .dx-doc h3, .dx-plain-h.h3 { font-size: var(--fs-lg); font-weight: 650; margin: 1.2em 0 0.3em; }
 .dx-doc pre { font-family: var(--mono); font-size: var(--fs); background: var(--panel-2); padding: 12px 14px; border-radius: var(--r-md); overflow: auto; }
 .dx-doc blockquote { margin: 0 0 0.75em; padding-left: 18px; color: var(--ink-2); }
+/* Editing failed to load: one line in the toolbar's room (same height, so nothing moves). */
+.dx-editor-failed { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-sm); }
+.dx-editor-failed svg { color: var(--ink-3); flex: none; }

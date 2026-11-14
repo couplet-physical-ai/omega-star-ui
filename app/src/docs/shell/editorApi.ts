@@ -20,7 +20,7 @@ export interface StaticModule {
 
 export interface EditorModule extends StaticModule {
   DocEditor: ComponentType<DocEditorProps>;
-  preloadDocEditor?(): void;
+  preloadDocEditor?(): Promise<unknown> | void;
 }
 
 let loading: Promise<EditorModule> | null = null;
