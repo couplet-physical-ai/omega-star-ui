@@ -176,6 +176,8 @@ export interface Page extends PageSummary {
   content: unknown;
   schema_version: number;
   images?: Record<string, string>;
+  /** Elements the server kept but couldn't read (unknown to its schema); 0 when the page is clean. */
+  damaged_elements?: number;
 }
 
 export interface NewPage {

@@ -1,6 +1,7 @@
 // Test-only routes for Docs' list views (home, space, search, trash, templates) on the in-memory server: recents with
 // filters, spaces CRUD, labels, templates CRUD + use, search with filters, highlights and cursors, trash rules.
 
+import { SCHEMA_VERSION } from "../../schema/spec";
 import { ConnectError } from "../../../omega/connect";
 import { fakeId, type FakeDocsServer, type FakeMeta } from "../../data/fake";
 import type * as T from "../../data/types";
@@ -55,7 +56,7 @@ export function installViewRoutes(s: FakeDocsServer, init: Partial<ViewState> = 
   };
 
   s.on("GET", /^\/me$/, () => ({
-    person: { ...s.me, department: "Software" }, agent: null, principals: ["everyone"], super_admin: st.superAdmin, personal_space: null,
+    person: { ...s.me, department: "Software", team: null, title: null }, agent: null, principals: ["everyone"], super_admin: st.superAdmin, personal_space: null, schema_version: SCHEMA_VERSION,
     default_space_key: [...s.spaces.keys()][0] ?? null, counts: { unread_notifications: 0, starred: s.stars.size, spaces: s.spaces.size },
   }));
 

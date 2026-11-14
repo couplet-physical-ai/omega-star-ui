@@ -10,6 +10,8 @@ import { ConnectError, type Method } from "../../omega/connect";
 import { positionBetween } from "./tree";
 import type { DocsTransport, RoomSocket, SocketHandlers, StreamHandlers } from "./transport";
 import type * as T from "./types";
+import { atLeast } from "./types";
+import { SCHEMA_VERSION } from "../schema/spec";
 
 const now = () => new Date().toISOString();
 let n = 0;
@@ -43,6 +45,8 @@ export interface FakePage {
   meta: FakeMeta;
   content: unknown;
   doc: Y.Doc;
+  /** content_rev: bumped by whole-page writes (PUT …/content). */
+  rev?: number;
 }
 
 /** The fake's URL policy: http(s) on a public-looking host (no IP literals, localhost or *.invalid). */
@@ -94,6 +98,12 @@ function readOnlySync(d: decoding.Decoder, reply: encoding.Encoder, doc: Y.Doc):
   return kind;
 }
 const isWrite = (d: decoding.Decoder) => decoding.readVarUint(decoding.clone(d)) !== sync.messageYjsSyncStep1;
+function plainText(n: unknown): string {
+  const node = n as { text?: string; content?: unknown[] } | null;
+  if (!node) return "";
+  if (typeof node.text === "string") return node.text;
+  return (node.content ?? []).map(plainText).join(node.content?.every((c) => typeof (c as { text?: unknown }).text === "string") ? "" : "\n\n");
+}
 const denied = () => new ConnectError({ status: 403, code: "forbidden", message: "You can't do that here", hint: "Ask a space admin." });
 
 export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
@@ -127,7 +137,7 @@ export class FakeDocsServer implements DocsTransport {
   // ---------- fixtures ----------
 
   addSpace(key: string, name: string, level: T.Level | null = "admin"): T.DocSpace {
-    const s: T.DocSpace = { id: fakeId(), key, name, description: "", icon: null, kind: key.startsWith("~") ? "personal" : "team", home_page_id: null, archived_at: null, created_at: now(), updated_at: now(), my_level: level, partial: level === null, page_count: 0, starred: false, watching: false };
+    const s: T.DocSpace = { id: fakeId(), key, name, description: "", icon: null, kind: key.startsWith("~") ? "personal" : "team", home_page_id: null, archived_at: null, created_at: now(), updated_at: now(), my_level: level, partial: level === null, page_count: 0, starred: false, watching: false, owner: null, created_by: this.me };
     this.spaces.set(key, s);
     return s;
   }
@@ -320,8 +330,8 @@ export class FakeDocsServer implements DocsTransport {
 
   summary(m: FakeMeta): T.PageSummary {
     return {
-      id: m.id, space_id: this.space(m.space_key).id, space_key: m.space_key, space_name: this.space(m.space_key).name, parent_id: m.parent_id, position: m.position,
-      title: m.title, icon: m.icon, status: "current", restricted: m.restricted, child_count: this.kids(m.id), edited_at: m.edited_at, updated_by: this.me,
+      id: m.id, space_id: this.space(m.space_key).id, space_key: m.space_key, parent_id: m.parent_id, position: m.position,
+      title: m.title, icon: m.icon, status: "current", restricted: m.restricted, child_count: this.kids(m.id), edited_at: m.edited_at, updated_by: this.me, updated_by_agent: null,
     };
   }
 
@@ -335,9 +345,9 @@ export class FakeDocsServer implements DocsTransport {
     }
     return {
       ...this.summary(m), space: this.spaceRef(m.space_key), ancestors, cover: null, width: m.width, verified: m.verified, owner: this.me, created_by: this.me,
-      created_at: m.created_at, updated_at: m.edited_at, content_rev: 1, version: 0, labels: m.labels, reactions: [], outline: [], inherited_restriction: null,
+      created_at: m.created_at, updated_at: m.edited_at, content_rev: p.rev ?? 1, version: 0, labels: m.labels, reactions: [], outline: [], inherited_restriction: null,
       deleted_at: m.deleted_at, imported_from: null, my_level: m.my_level, starred: this.stars.has(id), watching: m.watching, view_count: 0, viewer_count: 0,
-      format: "json", content: p.content, schema_version: p.meta.schema_version ?? 1,
+      format: "json", content: p.content, schema_version: p.meta.schema_version ?? 1, created_by_agent: null, images: {}, damaged_elements: 0,
     };
   }
 
@@ -406,8 +416,27 @@ export class FakeDocsServer implements DocsTransport {
     const r = (m: Method, re: RegExp, h: Handler) => this.routes.push([m, re, h]);
     const id = "([0-9a-f-]{36})";
     const key = "([A-Z][A-Z0-9]{1,15}|~[a-z0-9._-]+)";
+    // A whole-page write names the content_rev it read (API.md §content): stale → 409, missing on content → 400.
+    r("PUT", new RegExp(`^/pages/${id}/content$`), (m, b) => {
+      const p = this.live(m[1]);
+      if (!atLeast(p.meta.my_level, "edit")) throw denied();
+      const rev = p.rev ?? 1;
+      if (b.overwrite !== true && typeof b.base_rev !== "number") throw new ConnectError({ status: 400, code: "docs_base_rev_required", message: "base_rev is required on a page with content", hint: "Read the page first." });
+      if (b.overwrite !== true && b.base_rev !== rev) throw new ConnectError({ status: 409, code: "docs_stale_rev", message: `The page moved on (content_rev ${rev})`, hint: "Read it again." });
+      p.rev = rev + 1;
+      p.meta.edited_at = now();
+      if (b.format === undefined || b.format === "json") p.content = b.content;
+      return { content_rev: p.rev, version: null, changed_blocks: 1 };
+    });
+    r("GET", new RegExp(`^/pages/${id}/descendants$`), (m, _b, q) => {
+      this.live(m[1]);
+      const depth = Math.min(5, Math.max(1, Number(q.get("depth") ?? 1)));
+      const kids = (pid: string, d: number): T.Descendant[] =>
+        [...this.pages.values()].filter((x) => x.meta.parent_id === pid && !x.meta.deleted_at).sort((a, b) => (a.meta.position < b.meta.position ? -1 : 1)).map((x) => ({ id: x.meta.id, title: x.meta.title, icon: x.meta.icon, ...(d > 1 ? { children: kids(x.meta.id, d - 1) } : {}) }));
+      return { items: kids(m[1], depth), truncated: false };
+    });
     r("GET", /^\/me$/, () => ({
-      person: { ...this.me, department: "Software" }, agent: null, principals: ["everyone", `person:${this.me.email}`], super_admin: false, personal_space: null,
+      person: { ...this.me, department: "Software", team: null, title: null }, agent: null, schema_version: SCHEMA_VERSION, principals: ["everyone", `person:${this.me.email}`], super_admin: false, personal_space: null,
       default_space_key: [...this.spaces.keys()][0] ?? null, counts: { unread_notifications: this.notifications.filter((x) => !x.read_at).length, starred: this.stars.size, spaces: this.spaces.size },
     }));
     r("GET", /^\/spaces$/, () => this.list([...this.spaces.values()]));
@@ -444,6 +473,10 @@ export class FakeDocsServer implements DocsTransport {
     r("GET", new RegExp(`^/pages/${id}$`), (m, _b, q) => {
       const p = this.page(m[1]);
       if (q.get("visit") !== "false") this.visits = [{ id: m[1], at: now() }, ...this.visits.filter((v) => v.id !== m[1])];
+      // format=none drops the body; markdown/text are strings on the server (the fake gives the page's plain text).
+      const format = q.get("format");
+      if (format === "none") return { ...p, format: "none", content: null };
+      if (format === "markdown" || format === "text") return { ...p, format, content: plainText(p.content) };
       return p;
     });
     r("PATCH", new RegExp(`^/pages/${id}$`), (m, b) => {

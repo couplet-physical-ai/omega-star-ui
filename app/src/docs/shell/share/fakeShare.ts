@@ -158,13 +158,15 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     mustAdmin(pageLevel(m[1]));
     checkVersion(`page:${m[1]}`, b);
     const meta = s.stored(m[1]).meta;
+    const before = JSON.stringify([meta.restricted, f.pageAcl.get(m[1]) ?? null]);
     const own = b.restricted === true ? grantsOf(b) : null;
     const after = pageLevel(m[1], own ?? source(m[1], false).acl);
     if (after !== "admin" && !b.force) throw LOCKOUT();
     if (own) f.pageAcl.set(m[1], own);
     else f.pageAcl.delete(m[1]);
     meta.restricted = !!own;
-    f.bump(`page:${m[1]}`);
+    // Like the server's content etag: a write that changes nothing keeps the version.
+    if (JSON.stringify([meta.restricted, f.pageAcl.get(m[1]) ?? null]) !== before) f.bump(`page:${m[1]}`);
     record(`PUT /pages/${m[1]}/access`, b);
     s.emit("tree", { space_id: s.space(meta.space_key).id, space_key: meta.space_key, page_id: m[1], op: "access", tree_rev: 9 });
     return { ...pageAccess(m[1]), etag: etagOf(`page:${m[1]}`) };
@@ -175,11 +177,12 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     mustAdmin(spaceLevel(m[1]));
     checkVersion(`space:${m[1]}`, b);
     const gs = grantsOf(b);
+    const before = JSON.stringify(f.spaceAcl.get(m[1]) ?? null);
     if (!gs.some((g) => g.level === "admin")) throw fail(409, "docs_acl_no_admin", "A space needs at least one admin", "Keep at least one admin on the space.");
     if (!f.superAdmin && levelIn(gs) !== "admin" && !b.force) throw LOCKOUT();
     f.spaceAcl.set(m[1], gs);
     s.space(m[1]).my_level = spaceLevel(m[1]);
-    f.bump(`space:${m[1]}`);
+    if (JSON.stringify(f.spaceAcl.get(m[1]) ?? null) !== before) f.bump(`space:${m[1]}`);
     record(`PUT /spaces/${m[1]}/access`, b);
     return { ...spaceAccess(m[1]), etag: etagOf(`space:${m[1]}`) };
   });

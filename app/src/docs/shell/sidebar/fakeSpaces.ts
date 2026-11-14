@@ -1,6 +1,7 @@
 // Tests: POST /spaces as the server does it (key rules, taken keys, your personal space made once, with its home
 // page) and GET /me naming your personal space once you have one.
 
+import { SCHEMA_VERSION } from "../../schema/spec";
 import { ConnectError } from "../../../omega/connect";
 import type { FakeDocsServer } from "../../data/fake";
 import type * as T from "../../data/types";
@@ -30,7 +31,7 @@ function createSpace(s: FakeDocsServer, b: Record<string, unknown>): T.DocSpace 
 function me(s: FakeDocsServer): T.Me {
   const own = s.spaces.get(personalKey(s));
   return {
-    person: { ...s.me, department: "Software" }, agent: null, principals: ["everyone", `person:${s.me.email}`], super_admin: false,
+    person: { ...s.me, department: "Software", team: null, title: null }, agent: null, principals: ["everyone", `person:${s.me.email}`], super_admin: false, schema_version: SCHEMA_VERSION,
     personal_space: own ? { id: own.id, key: own.key, name: own.name, icon: own.icon } : null,
     default_space_key: [...s.spaces.keys()][0] ?? null,
     counts: { unread_notifications: s.notifications.filter((x) => !x.read_at).length, starred: s.stars.size, spaces: s.spaces.size },

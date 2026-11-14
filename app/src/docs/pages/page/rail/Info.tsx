@@ -4,7 +4,7 @@
 import { memo, type MouseEvent, type ReactNode } from "react";
 import { CopyButton, MoreDetails } from "../../../../ui/human";
 import type { PageRef } from "../../../../omega";
-import { useDocsQuery } from "../../../data/hooks";
+import { useDocsQuery, useSpaces } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import type { ListOut, Page, PageAccess, PageSummary } from "../../../data/types";
 import { docsHref, docsRef, isPlainClick } from "../../../shell/nav";
@@ -65,11 +65,17 @@ const LinkRow = memo(function LinkRow({ p, here, open }: { p: PageSummary; here:
       <a className="dx-link-row" href={docsHref(ref)} data-own-click={open ? "" : undefined} onClick={click}>
         <PageGlyph icon={p.icon} size={14} />
         <span className="dx-link-title">{p.title || "Untitled"}</span>
-        {p.space_key !== here && <span className="dx-link-space">{p.space_name || p.space_key}</span>}
+        {p.space_key !== here && <SpaceName page={p} />}
       </a>
     </li>
   );
 });
+
+/** The other space's name (the server's summaries carry only its key); nothing rather than a raw key. */
+function SpaceName({ page }: { page: PageSummary }) {
+  const name = useSpaces().data?.items.find((s) => s.key === page.space_key)?.name ?? page.space_name;
+  return name ? <span className="dx-link-space">{name}</span> : null;
+}
 
 function Access({ page, onShare }: { page: Page; onShare?(): void }) {
   const q = useDocsQuery<PageAccess>(paths.pageAccess(page.id));
