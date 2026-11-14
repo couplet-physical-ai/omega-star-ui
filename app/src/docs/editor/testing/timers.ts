@@ -55,14 +55,17 @@ function wrapListeners(proto: Rec, add: string, remove: string, watched: (t: unk
   const off = proto[remove];
   if (typeof on !== "function" || typeof off !== "function") return;
   const capture = (o: unknown) => (typeof o === "boolean" ? o : !!(o as { capture?: boolean } | undefined)?.capture);
-  proto[add] = function (this: object, type: string, fn: unknown, opts?: unknown) {
-    const at = watched(this) ? callerOf() : null;
-    if (at && fn) track(keyOf(this, type, fn, capture(opts)), `${at} ${what} "${type}"`);
-    return (on as (...a: unknown[]) => unknown).call(this, type, fn, opts);
+  // A bare global call (`addEventListener(...)` in a module) has no `this`: the browser means the window.
+  proto[add] = function (this: object | undefined, type: string, fn: unknown, opts?: unknown) {
+    const self = this ?? globalThis;
+    const at = watched(self) ? callerOf() : null;
+    if (at && fn) track(keyOf(self, type, fn, capture(opts)), `${at} ${what} "${type}"`);
+    return (on as (...a: unknown[]) => unknown).call(self, type, fn, opts);
   } as Fn;
-  proto[remove] = function (this: object, type: string, fn: unknown, opts?: unknown) {
-    if (fn) live.delete(keyOf(this, type, fn, capture(opts)));
-    return (off as (...a: unknown[]) => unknown).call(this, type, fn, opts);
+  proto[remove] = function (this: object | undefined, type: string, fn: unknown, opts?: unknown) {
+    const self = this ?? globalThis;
+    if (fn) live.delete(keyOf(self, type, fn, capture(opts)));
+    return (off as (...a: unknown[]) => unknown).call(self, type, fn, opts);
   } as Fn;
 }
 

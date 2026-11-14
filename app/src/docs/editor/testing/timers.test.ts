@@ -27,6 +27,17 @@ it("a listener on window or document, until removed", () => {
   expect(liveLifetimes()).toEqual([]);
 });
 
+it("a bare global addEventListener/removeEventListener (no `this`, as shell code calls it) works and is not tracked", () => {
+  const fn = () => {};
+  const add = window.addEventListener;
+  const remove = window.removeEventListener;
+  expect(() => {
+    add("focus", fn);
+    remove("focus", fn);
+  }).not.toThrow();
+  expect(liveLifetimes()).toEqual([]);
+});
+
 it("a listener on the host's Y.Doc (the anchor cache), until its last holder releases it", () => {
   const doc = new Y.Doc();
   const frag = doc.getXmlFragment("default");
