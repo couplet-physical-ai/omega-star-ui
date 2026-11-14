@@ -2,7 +2,7 @@
 // and their count, for the host's notice; null = it fits (the editor can take over again).
 import type * as Y from "yjs";
 import { pmSchema } from "../../schema/pm";
-import { yFragmentToJSON } from "../../schema/yjson";
+import { MAX_Y_DEPTH, TOO_DEEP, yFragmentToJSON } from "../../schema/yjson";
 import type { SchemaMismatchInfo } from "../types";
 
 type Tally = Map<string, number>;
@@ -19,23 +19,25 @@ function markKeys(t: Y.XmlText, out: BlockTally) {
   for (const d of t.toDelta() as { attributes?: Record<string, unknown> }[]) {
     for (const key of Object.keys(d.attributes ?? {})) {
       const name = key.split("--")[0];
-      if (name !== "ychange" && !marks[name]) bump(out.marks, name);
+      if (name !== "ychange" && !Object.hasOwn(marks, name)) bump(out.marks, name);
     }
   }
 }
 
-function walk(c: unknown, out: BlockTally) {
+/** Content nested past MAX_Y_DEPTH counts as one unknown TOO_DEEP node (the lock shows it; nothing recurses on). */
+function walk(c: unknown, out: BlockTally, depth: number) {
   if (isText(c)) return markKeys(c, out);
   if (!isElement(c)) return;
-  if (!pmSchema().nodes[c.nodeName]) bump(out.nodes, c.nodeName);
-  for (const k of c.toArray()) walk(k, out);
+  if (depth > MAX_Y_DEPTH) return bump(out.nodes, TOO_DEEP);
+  if (!Object.hasOwn(pmSchema().nodes, c.nodeName)) bump(out.nodes, c.nodeName);
+  for (const k of c.toArray()) walk(k, out, depth + 1);
 }
 
 function tallyOf(block: object, cache: ProblemCache): BlockTally {
   const hit = cache.get(block);
   if (hit) return hit;
   const t: BlockTally = { nodes: new Map(), marks: new Map() };
-  walk(block, t);
+  walk(block, t, 1);
   cache.set(block, t);
   return t;
 }

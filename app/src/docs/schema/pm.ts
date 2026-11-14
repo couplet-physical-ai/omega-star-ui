@@ -2,46 +2,11 @@
 import { Schema, type AttributeSpec, type MarkSpec, type NodeSpec } from "@tiptap/pm/model";
 import { schemaJson, type AttrSpec, type DocSchemaJson } from "./spec";
 import { urlAllowed } from "./url";
+import { attrError } from "./check";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const patterns = new Map<string, RegExp>();
-
-function re(p: string): RegExp {
-  let r = patterns.get(p);
-  if (!r) patterns.set(p, (r = new RegExp(p)));
-  return r;
-}
-
-function inRange(a: AttrSpec, n: number): boolean {
-  return (a.min === undefined || n >= a.min) && (a.max === undefined || n <= a.max);
-}
-
+// The checks live in check.ts (no ProseMirror) so DocStatic shares them; re-exported for existing importers.
+export { attrError, markAttrs, nodeAttrs } from "./check";
 export { urlAllowed };
-
-function checkString(a: AttrSpec, v: unknown): boolean {
-  if (typeof v !== "string") return false;
-  if (a.maxLength !== undefined && v.length > a.maxLength) return false;
-  return !a.pattern || re(a.pattern).test(v);
-}
-
-const CHECKS: Record<AttrSpec["type"], (a: AttrSpec, v: unknown) => boolean> = {
-  string: checkString,
-  integer: (a, v) => Number.isInteger(v) && inRange(a, v as number),
-  number: (a, v) => typeof v === "number" && Number.isFinite(v) && inRange(a, v),
-  boolean: (_a, v) => typeof v === "boolean",
-  enum: (a, v) => typeof v === "string" && (a.values ?? []).includes(v),
-  uuid: (_a, v) => typeof v === "string" && UUID_RE.test(v),
-  date: (_a, v) => typeof v === "string" && DATE_RE.test(v),
-  url: (a, v) => checkString(a, v) && urlAllowed(v as string, a.schemes ?? [], !!a.relative),
-  integerArray: (a, v) => Array.isArray(v) && v.every((x) => Number.isInteger(x) && inRange(a, x)),
-};
-
-/** Null when `value` is valid for the attr, else a short reason. */
-export function attrError(a: AttrSpec, value: unknown): string | null {
-  if (value === null || value === undefined) return a.nullable ? null : `${a.name}: null not allowed`;
-  return CHECKS[a.type](a, value) ? null : `${a.name}: invalid ${a.type}`;
-}
 
 function attrSpecs(attrs: AttrSpec[]): Record<string, AttributeSpec> {
   const out: Record<string, AttributeSpec> = {};

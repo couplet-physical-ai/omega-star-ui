@@ -1,12 +1,12 @@
 // Block media: image, file, embed, link card. Editing chrome (resize handles, caption field) is registered by the
 // lazy editor chunk in `mediaChrome`, so static paint never ships it; it renders only when editable.
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
-import { Download, ExternalLink, FileIcon, Globe, ImageOff, Play } from "./icons";
+import { Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type RefObject } from "react";
+import { Download, FileIcon, Globe, ImageOff } from "./icons";
 import { useKit, type ViewProps } from "./kit";
 import { useLookup } from "./cache";
 import { useFiles, useFileUrl } from "./files";
 import { rememberHeight, reservedHeight } from "./reserve";
-import { EMBED_PLAY, embedProvider, type EmbedProviderInfo } from "../embedInfo";
+import { cardUrlOk, EMBED_PLAY, embedProvider, embedUrlOk, type EmbedProviderInfo } from "../embedInfo";
 import type { EmbedTarget } from "../embeds";
 import type { NodeAttrsMap } from "../../schema/types";
 import { urlAllowed } from "../../schema/url";
@@ -206,100 +206,16 @@ export function FileView({ attrs, selected, getPos }: P<"file">) {
   );
 }
 
-type Loaded = { state: "poster" } | { state: "loading" } | { state: "frame"; target: EmbedTarget } | { state: "refused" };
-
-/** Click-to-load: nothing third-party loads with the page. The URL parser (embeds.ts) and the iframe come on click
- * or Enter, once; an URL the allow-list refuses shows a notice instead. */
-function useLoaded(frame: RefObject<HTMLDivElement | null>, url: string | null): [Loaded, () => void] {
-  const [st, setSt] = useState<Loaded>({ state: "poster" });
-  const play = useRef(() => {});
-  play.current = () => {
-    if (st.state !== "poster" || !url) return;
-    setSt({ state: "loading" });
-    void import("../embeds").then((m) => {
-      const target = m.parseEmbed(url);
-      setSt(target ? { state: "frame", target } : { state: "refused" });
-    });
-  };
-  useEffect(() => {
-    const el = frame.current;
-    const go = () => play.current();
-    el?.addEventListener(EMBED_PLAY, go);
-    return () => el?.removeEventListener(EMBED_PLAY, go);
-  }, [frame]);
-  return [st, () => play.current()];
-}
-
-type PosterProps = { info: EmbedProviderInfo | undefined; title: string | null; url: string | null; thumb?: string | null; onPlay(): void };
-
-/** A player's poster fills the frame box (no shift when its thumbnail arrives): thumbnail, scrim, play, title. */
-const URLISH = /^(https?:\/\/|www\.)\S+$/i;
-const TAIL = 16;
-
-/** One line; a URL is cut in the middle, so its host and its end both stay readable (the text is still whole). */
-function Clip({ text }: { text: string }) {
-  if (text.length <= TAIL * 2 || !URLISH.test(text)) return text;
-  const at = text.length - TAIL;
-  return (
-    <span className="os-clip">
-      <span>{text.slice(0, at)}</span>
-      <span>{text.slice(at)}</span>
-    </span>
-  );
-}
-
-function EmbedPoster({ info, title, url, thumb, onPlay }: PosterProps) {
-  const [broken, setBroken] = useState(false);
-  if (!info || !url) return <div className="os-embed-poster"><span className="os-embed-poster-text">This embed is not supported</span></div>;
-  const shown = thumb && !broken ? thumb : null;
-  return (
-    <div className={cls("os-embed-poster", shown && "has-thumb")}>
-      {shown ? <img className="os-embed-thumb" src={shown} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} /> : null}
-      <button type="button" className="os-embed-play" onClick={onPlay} aria-label={`Load ${info.label}${title ? `: ${title}` : ""}`}>
-        <span className="os-embed-play-glyph" aria-hidden="true"><Play size={18} /></span>
-        <span className="os-embed-poster-text">
-          <b>{info.label}</b>
-          <span title={title ?? undefined}>
-            <Clip text={title ?? hostOf(url)} />
-          </span>
-        </span>
-      </button>
-    </div>
-  );
-}
-
-/** Documents, sheets, designs: a compact row (glyph, title, host, Open, Load); Load opens the full frame. */
-function EmbedRow({ info, title, url, onPlay, open }: PosterProps & { info: EmbedProviderInfo; url: string; open(e: React.MouseEvent): void }) {
-  return (
-    <div className="os-embed-row">
-      <span className="os-embed-row-glyph" aria-hidden="true"><FileIcon size={18} /></span>
-      <span className="os-embed-poster-text">
-        <b title={title ?? undefined}>
-          <Clip text={title ?? info.label} />
-        </b>
-        <span>{title ? `${info.label} · ${hostOf(url)}` : hostOf(url)}</span>
-      </span>
-      <a className="os-embed-row-open" href={url} onClick={open} draggable={false}>
-        Open<ExternalLink size={12} aria-hidden="true" />
-      </a>
-      <button type="button" className="os-embed-play" onClick={onPlay} aria-label={`Load ${info.label}${title ? `: ${title}` : ""}`}>Load</button>
-    </div>
-  );
-}
+/** An embed's load state; static paint is always `poster` (nothing loads until a click). */
+export type Loaded = { state: "poster" } | { state: "loading" } | { state: "frame"; target: EmbedTarget } | { state: "refused" };
+const POSTER: Loaded = { state: "poster" };
 
 /** The unfurled preview of `url` (cached per URL); `loading` while the host still fetches it. */
-function useUnfurl(url: string | null, on: boolean) {
+export function useUnfurl(url: string | null, on: boolean) {
   const { services } = useKit();
   const key = url && on && services.unfurl ? `unfurl:${url}` : null;
   const entry = useLookup(key, () => services.unfurl!(url!));
   return { value: entry?.state === "done" ? entry.value : null, loading: !!key && (!entry || entry.state === "pending") };
-}
-
-function useEmbedMeta(url: string | null, on: boolean) {
-  const { services } = useKit();
-  const { value } = useUnfurl(url, on);
-  const thumb = useFiles(services, () => ownSrc(services.fileUrl && ((r) => services.fileUrl!(r)), value?.image));
-  return { title: value?.title || null, thumb };
 }
 
 /** Rows have no frame box; a dragged or stored height wins, else the loaded target's or provider's ratio. */
@@ -312,65 +228,78 @@ function frameStyleOf(row: boolean, h: number | null | undefined, st: Loaded, in
 /** Documents, sheets and designs show as a row until they load; players and refused URLs fill the frame. */
 const isRow = (info: EmbedProviderInfo | undefined, url: string | null, st: Loaded) => !!info && !info.video && !!url && (st.state === "poster" || st.state === "loading");
 
-export function EmbedView({ attrs, selected, update }: P<"embed">) {
-  const { Wrapper, services, editable } = useKit();
+/** An embed's box in a load state, for the shell (always `poster`) and the full view alike, so the box first paint
+ * reserves is the one the full view paints. */
+export function embedBox(attrs: EmbedAttrs, st: Loaded, dragH: number | null) {
   const info = embedProvider(attrs.provider);
-  const ref = useRef<HTMLDivElement>(null);
-  const [st, play] = useLoaded(ref, attrs.url);
-  const [dragH, setDragH] = useState<number | null>(null);
-  const C = editable && update ? mediaChrome : null;
-  const { title, thumb } = useEmbedMeta(attrs.url, !!info);
-  const row = isRow(info, attrs.url, st);
-  const open = (e: React.MouseEvent) => {
-    e.preventDefault();
-    services.openLink?.(attrs.url!);
-  };
-  const body = () => {
-    if (st.state === "frame") return <iframe title={st.target.label} src={embedSrc(st.target)} loading="lazy" {...EMBED_FRAME} />;
-    if (row) return <EmbedRow info={info!} title={title} url={attrs.url!} onPlay={play} open={open} />;
-    // Without provider info the poster is the "not supported" notice (a URL the allow-list refused).
-    return <EmbedPoster info={st.state === "refused" ? undefined : info} title={title} url={attrs.url} thumb={thumb} onPlay={play} />;
-  };
-  const handle = () =>
-    C?.EmbedHandle && selected && !row ? (
-      <Suspense fallback={null}>
-        <C.EmbedHandle frame={ref} onPreview={setDragH} update={update!} />
-      </Suspense>
-    ) : null;
-  const foot = () =>
-    attrs.url && !row ? (
-      <div className="os-embed-foot">
-        <span className="os-embed-label">{info?.label ?? "Embed"}</span>
-        <a href={attrs.url} onClick={open} draggable={false}>
-          Open <ExternalLink size={12} aria-hidden="true" />
-        </a>
-      </div>
-    ) : null;
+  const url = embedUrlOk(attrs.url) ? attrs.url : null;
+  const row = isRow(info, url, st);
+  return { info, url, row, style: frameStyleOf(row, dragH ?? attrs.height, st, info) };
+}
+
+type EmbedBoxProps = { attrs: EmbedAttrs; selected: boolean; box: ReturnType<typeof embedBox>; frame?: RefObject<HTMLDivElement | null>; children?: ReactNode; foot?: ReactNode };
+
+/** The outer element, frame box and foot (a player's, of fixed height), one component for the shell and the full
+ * view (views/embed.tsx), so both paint the same box. */
+export function EmbedBox({ attrs, selected, box, frame, children, foot }: EmbedBoxProps) {
+  const { Wrapper } = useKit();
   return (
-    <Wrapper className={cls("os-embed", row && "is-row", selected && "is-selected")} data-provider={attrs.provider ?? undefined} data-block-id={attrs.blockId ?? undefined}>
-      <div className="os-embed-frame" style={frameStyleOf(row, dragH ?? attrs.height, st, info)} ref={ref}>
-        {body()}
-        {handle()}
+    <Wrapper className={cls("os-embed", box.row && "is-row", selected && "is-selected")} data-provider={attrs.provider ?? undefined} data-block-id={attrs.blockId ?? undefined}>
+      <div className="os-embed-frame" style={box.style} ref={frame}>
+        {children}
       </div>
-      {foot()}
+      {box.url && !box.row ? <div className="os-embed-foot">{foot}</div> : null}
     </Wrapper>
   );
 }
 
-/** Iframe attributes for every embed: sandboxed, no referrer leak beyond the origin (kept here: static-safe). */
-const EMBED_FRAME = {
-  sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms",
-  allow: "autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write",
-  referrerPolicy: "strict-origin-when-cross-origin" as const,
-};
-
-/** Video players start playing once loaded: the reader's click is the gesture. */
-function embedSrc(t: EmbedTarget): string {
-  if (t.provider !== "youtube" && t.provider !== "loom") return t.src;
-  const u = new URL(t.src);
-  u.searchParams.set("autoplay", "1");
-  return u.toString();
+/** First paint until views/embed.tsx arrives: the same box around an empty frame and foot; a row's empty
+ * `.os-embed-row` has the row's fixed height. Nothing is shown that could not work yet. */
+export function EmbedShell({ attrs, selected }: P<"embed">) {
+  const box = embedBox(attrs, POSTER, null);
+  return (
+    <EmbedBox attrs={attrs} selected={selected} box={box}>
+      {box.row ? <div className="os-embed-row" /> : null}
+    </EmbedBox>
+  );
 }
+
+/** What views/embed.tsx takes from the static views, handed over on load: a module it imported itself would be
+ * shared with first paint, and the bundler would split the static chunk around it. */
+const embedParts = () => ({ useKit, useFiles, useUnfurl, ownSrc, hostOf, embedBox, EmbedBox, mediaChrome, EMBED_PLAY });
+export type EmbedParts = ReturnType<typeof embedParts>;
+
+type EmbedFullView = ComponentType<P<"embed">>;
+let embedFull: EmbedFullView | undefined;
+let embedLoading: Promise<unknown> | undefined;
+const embedWaiting = new Set<() => void>();
+
+function provideEmbedView(View: EmbedFullView): void {
+  embedFull = View;
+  embedWaiting.forEach((f) => f());
+}
+
+/** Loads the embed internals once (again after a failed load); then every shell, static or live, re-renders full. */
+export function loadEmbedView(): Promise<unknown> {
+  embedLoading ??= import("./embed").then((m) => provideEmbedView(m.default(embedParts())), () => (embedLoading = undefined));
+  return embedLoading;
+}
+
+function waitForEmbed(f: () => void) {
+  embedWaiting.add(f);
+  void loadEmbedView();
+  return () => void embedWaiting.delete(f);
+}
+const loadedEmbed = () => embedFull;
+
+/** Static paint and the live editor's node view alike: the shell until the internals load, then the full view. */
+export function EmbedView(props: P<"embed">) {
+  const Full = useSyncExternalStore(waitForEmbed, loadedEmbed, loadedEmbed);
+  return Full ? <Full {...props} /> : <EmbedShell {...props} />;
+}
+
+// Started as static paint starts (not on first render), so the editor, mounting later, finds them loaded.
+void loadEmbedView();
 
 export function hostOf(url: string): string {
   try {
@@ -435,7 +364,7 @@ function useCardReserve(url: string | null, loading: boolean, variant: string) {
 
 export function LinkCardView({ attrs, selected }: P<"linkCard">) {
   const { Wrapper, services, editable } = useKit();
-  const url = attrs.url;
+  const url = cardUrlOk(attrs.url) ? attrs.url : null;
   const { value: p, loading } = useUnfurl(url, true);
   const [failed, setFailed] = useState(false);
   const [natural, setNatural] = useState<ImageSize | null>(null);
@@ -463,7 +392,7 @@ export function LinkCardView({ attrs, selected }: P<"linkCard">) {
           <Favicon src={ownFavicon} />
           <span className="os-linkcard-domain">{site ? <><b>{site}</b> · {domain}</> : <b>{domain}</b>}</span>
         </span>
-        <span className="os-linkcard-title">{p?.title || url || "Link"}</span>
+        <span className="os-linkcard-title">{p?.title || attrs.url || "Link"}</span>
         {p?.description ? <span className="os-linkcard-desc">{p.description}</span> : null}
         {loading ? <span className="os-linkcard-desc">Loading preview…</span> : null}
       </span>

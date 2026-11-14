@@ -1,7 +1,7 @@
 // Tiptap attribute definitions generated from schema.json, plus the generic data-* HTML round trip for clipboard.
 import type { Attributes } from "@tiptap/core";
 import { markSpec, nodeSpec, type AttrSpec } from "../../schema/spec";
-import { attrError } from "../../schema/pm";
+import { markAttrs, nodeAttrs, repairAttr } from "../../schema/check";
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 export const dataName = (attr: string): string => (attr === "blockId" ? "data-block-id" : `data-${kebab(attr)}`);
@@ -12,7 +12,7 @@ function coerce(a: AttrSpec, raw: string | null): unknown {
   if (a.type === "integer" || a.type === "number") v = Number(raw);
   else if (a.type === "boolean") v = raw === "true" || raw === "";
   else if (a.type === "integerArray") v = raw.split(",").map((x) => Number.parseInt(x, 10));
-  return attrError(a, v) ? a.default : v;
+  return repairAttr(a, v);
 }
 
 export function parseDataAttr(a: AttrSpec, el: HTMLElement): unknown {
@@ -39,12 +39,13 @@ function build(attrs: AttrSpec[], overrides: Overrides): Attributes {
 export const nodeAttributes = (name: string, overrides: Overrides = {}): Attributes => build(nodeSpec(name)?.attrs ?? [], overrides);
 export const markAttributes = (name: string, overrides: Overrides = {}): Attributes => build(markSpec(name)?.attrs ?? [], overrides);
 
-/** data-* attributes for the clipboard/HTML form of a node (non-null attrs only). */
+/** data-* attributes for the clipboard/HTML form of a node (non-null attrs only, each valid or its default). */
 export function dataAttrs(name: string, attrs: Record<string, unknown>, isMark = false): Record<string, string> {
   const spec = isMark ? markSpec(name) : nodeSpec(name);
+  const clean = isMark ? markAttrs(name, attrs) : nodeAttrs(name, attrs);
   const out: Record<string, string> = {};
   for (const a of spec?.attrs ?? []) {
-    const v = attrs[a.name];
+    const v = clean[a.name];
     if (v === null || v === undefined) continue;
     out[dataName(a.name)] = Array.isArray(v) ? v.join(",") : String(v);
   }

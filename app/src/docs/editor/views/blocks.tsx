@@ -98,7 +98,7 @@ export const PANEL_META: Record<PanelKind, { label: string; Icon: typeof Info }>
 
 export function PanelView({ attrs, getPos, children }: P<"panel">) {
   const { Wrapper, Content, editable } = useKit();
-  const meta = PANEL_META[attrs.kind] ?? PANEL_META.info;
+  const meta = Object.hasOwn(PANEL_META, attrs.kind) ? PANEL_META[attrs.kind] : PANEL_META.info;
   return (
     <Wrapper className="os-panel" data-kind={attrs.kind} data-block-id={attrs.blockId ?? undefined} role="note" aria-label={meta.label}>
       <div className="os-panel-head" contentEditable={false} suppressContentEditableWarning {...askProps("panel", getPos, editable)}>
@@ -178,7 +178,8 @@ const UPPER = new Set(["css", "html", "ini", "json", "php", "scss", "sql", "toml
 
 export function languageLabel(id: string | null | undefined): string {
   if (!id) return "Plain text";
-  return LANG_NAMES[id] ?? (UPPER.has(id) ? id.toUpperCase() : id.charAt(0).toUpperCase() + id.slice(1));
+  if (Object.hasOwn(LANG_NAMES, id)) return LANG_NAMES[id];
+  return UPPER.has(id) ? id.toUpperCase() : id.charAt(0).toUpperCase() + id.slice(1);
 }
 
 function LineNumbers({ text, wrap }: { text: string; wrap: boolean }) {

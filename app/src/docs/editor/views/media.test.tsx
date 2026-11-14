@@ -1,9 +1,9 @@
 // Media views: link-card layout choice (Tuesday's rules), safe image sources, and what static paint renders.
 import "../testing/setup";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { bannerRatio, cardVariant, EmbedView, FileView, ImageView, LinkCardView, safeSrc } from "./media";
+import { bannerRatio, cardVariant, EmbedView, FileView, ImageView, LinkCardView, loadEmbedView, safeSrc } from "./media";
 import { prime } from "./cache";
 import { staticKit, ViewKitContext } from "./kit";
 import type { DocServices, LinkPreview } from "../types";
@@ -107,5 +107,38 @@ describe("server rendering", () => {
     expect(html).toContain('style="height:300px"');
     expect(html).toContain('data-variant="text"');
     expect(html).not.toContain("os-embed-shield");
+  });
+});
+
+describe("unsafe stored URLs", () => {
+  // The embed's links come with its lazy chunk: without it these checks would pass on a shell with no links at all.
+  beforeAll(() => loadEmbedView(), 30000);
+  const BAD = ["javascript:alert(document.domain)", "file:///etc/passwd"];
+  function mount(view: React.ReactNode) {
+    const openLink = vi.fn();
+    const services = { unfurl: async () => null, openLink } as unknown as DocServices;
+    const r = render(<ViewKitContext.Provider value={staticKit({ services })}>{view}</ViewKitContext.Provider>);
+    const links = Array.from(r.container.querySelectorAll("a"));
+    links.forEach((a) => fireEvent.click(a));
+    return { openLink, hrefs: links.map((a) => a.getAttribute("href")).filter(Boolean), r };
+  }
+
+  it("get no href and never reach openLink from an embed (row and player) or a link card", () => {
+    for (const url of BAD) {
+      for (const provider of ["gdocs", "youtube"]) {
+        const m = mount(<EmbedView attrs={{ blockId: "em1aaaaaaa", provider, url, height: null } as NodeAttrsMap["embed"]} selected={false} />);
+        expect([m.hrefs, m.openLink.mock.calls]).toEqual([[], []]);
+        m.r.unmount();
+      }
+      const c = mount(<LinkCardView attrs={{ blockId: "lc1aaaaaaa", url } as NodeAttrsMap["linkCard"]} selected={false} />);
+      expect([c.hrefs, c.openLink.mock.calls]).toEqual([[], []]);
+      c.r.unmount();
+    }
+  });
+
+  it("still open allowed URLs", () => {
+    const m = mount(<EmbedView attrs={{ blockId: "em1aaaaaaa", provider: "gdocs", url: "https://docs.google.com/document/d/abcdefghij/edit", height: null } as NodeAttrsMap["embed"]} selected={false} />);
+    expect(m.openLink).toHaveBeenCalledWith("https://docs.google.com/document/d/abcdefghij/edit");
+    m.r.unmount();
   });
 });

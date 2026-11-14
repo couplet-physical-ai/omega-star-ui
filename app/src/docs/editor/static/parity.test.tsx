@@ -44,6 +44,9 @@ function canonical(el: Element): string {
 function normalize(html: string): string {
   const box = document.createElement("div");
   box.innerHTML = html;
+  // Code colour spans arrive when the grammar loads (live: a decoration; inline, no box change): compare the text.
+  for (const span of box.querySelectorAll('span[class^="hljs-"]')) span.replaceWith(...span.childNodes);
+  box.normalize();
   for (const el of box.querySelectorAll("*")) {
     el.removeAttribute("contenteditable");
     el.removeAttribute("draggable");

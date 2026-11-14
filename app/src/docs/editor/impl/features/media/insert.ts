@@ -3,14 +3,11 @@ import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { parseEmbed } from "../../../embeds";
-import { urlAllowed } from "../../../../schema/url";
+import { cardUrlOk, MAX_URL } from "../../../embedInfo";
 import { act, getMedia, onlyLink } from "./state";
 import { boundary } from "./place";
 
-const LINK_CARD_SCHEMES = ["http", "https", "omegastar"];
-export const MAX_URL = 2048;
-
-export const cardUrlOk = (url: string): boolean => url.length <= MAX_URL && urlAllowed(url, LINK_CARD_SCHEMES);
+export { cardUrlOk, MAX_URL };
 
 export function embedNode(schema: Schema, url: string, provider?: string): PMNode | null {
   const t = url.length <= MAX_URL ? parseEmbed(url) : null;

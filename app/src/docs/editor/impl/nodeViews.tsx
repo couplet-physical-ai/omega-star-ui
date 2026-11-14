@@ -1,8 +1,9 @@
 // Tiptap React node views: thin glue that renders the shared view for a node with live props.
 import { NodeViewContent, NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { memo, type ComponentType } from "react";
-import { VIEWS } from "../views/registry";
+import { viewOf } from "../views/registry";
 import type { ContentProps, ViewKit } from "../views/kit";
+import { nodeAttrs } from "../../schema/check";
 
 const cache = new Map<string, ComponentType<ReactNodeViewProps>>();
 const TEXT_EDITING = new Set(["mathBlock", "diagram"]);
@@ -10,14 +11,15 @@ const TEXT_EDITING = new Set(["mathBlock", "diagram"]);
 export function nodeViewFor(name: string): ComponentType<ReactNodeViewProps> {
   const hit = cache.get(name);
   if (hit) return hit;
-  const entry = VIEWS[name];
+  const entry = viewOf(name)!;
+  /** Views read schema-checked attrs (the same object while valid); updateAttributes writes as before. */
   const C = (p: ReactNodeViewProps) => {
     const View = entry.View;
     const editable = p.editor.isEditable;
     const selected = TEXT_EDITING.has(name) ? p.selected || !!p.selectionInside : p.selected;
     return (
       <View
-        attrs={p.node.attrs}
+        attrs={nodeAttrs(name, p.node.attrs)}
         selected={selected}
         update={editable ? p.updateAttributes : undefined}
         remove={editable ? p.deleteNode : undefined}

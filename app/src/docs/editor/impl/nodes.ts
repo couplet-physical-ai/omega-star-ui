@@ -12,17 +12,41 @@ import CodeBlock from "@tiptap/extension-code-block";
 import { BulletList, ListItem, ListKeymap, OrderedList, TaskList, TaskItem } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { NODE_DOM } from "../dom";
-import { VIEWS } from "../views/registry";
-import { nodeSpec, schemaJson } from "../../schema/spec";
+import { viewOf } from "../views/registry";
+import { nodeSpec, schemaJson, type AttrSpec } from "../../schema/spec";
+import { nodeAttrs, repairAttr } from "../../schema/check";
 import { dataAttrs, nodeAttributes } from "./attrs";
 import { nodeViewFor } from "./nodeViews";
 import { OsTableView, TaskItemView } from "./domViews";
+import { guardAttrs } from "./attrGuard";
+import { keepRawOnSync } from "./keepRaw";
+import { guardDepthOnSync } from "./depthGuard";
 import { CELL_MIN_WIDTH } from "../tableDom";
 
-const dom = (name: string) => ({ node }: { node: { attrs: Record<string, unknown> } }) => NODE_DOM[name](node.attrs);
-const int = (v: string | null, d: number) => (v === null || Number.isNaN(Number.parseInt(v, 10)) ? d : Number.parseInt(v, 10));
+/** toDOM gets schema-checked attrs: y-prosemirror copies a peer's raw Yjs values onto nodes without validation. */
+const dom = (name: string) => ({ node }: { node: { attrs: Record<string, unknown> } }) => NODE_DOM[name](nodeAttrs(name, node.attrs));
+const attrSpec = (type: string, name: string): AttrSpec => nodeSpec(type)!.attrs.find((a) => a.name === name)!;
 
-const OsDocument = Document.extend({ content: nodeSpec("doc")!.content });
+/** An integer read from HTML, clamped to the attr's schema.json range (data-pm-slice paste skips the cleaner). */
+function int(type: string, name: string): (v: string | null) => number {
+  const { min = -Infinity, max = Infinity, default: d } = attrSpec(type, name);
+  return (v) => {
+    const n = v === null ? Number.NaN : Number.parseInt(v, 10);
+    return Number.isNaN(n) ? (d as number) : Math.min(max, Math.max(min, n));
+  };
+}
+const headingLevel = int("heading", "level");
+const listStart = int("orderedList", "start");
+const LANGUAGE = attrSpec("codeBlock", "language");
+
+const OsDocument = Document.extend({
+  content: nodeSpec("doc")!.content,
+  onBeforeCreate() {
+    guardAttrs(this.editor.schema);
+    keepRawOnSync();
+    guardDepthOnSync();
+  },
+});
 
 const OsParagraph = Paragraph.extend({
   addAttributes: () =>
@@ -35,7 +59,7 @@ const OsParagraph = Paragraph.extend({
 const OsHeading = Heading.extend({
   addAttributes: () =>
     nodeAttributes("heading", {
-      level: { parseHTML: (el) => int(el.tagName.slice(1), 1) },
+      level: { parseHTML: (el) => headingLevel(el.tagName.slice(1)) },
       textAlign: { parseHTML: (el) => (["left", "center", "right", "justify"].includes(el.style.textAlign) ? el.style.textAlign : null) },
     }),
   renderHTML: dom("heading"),
@@ -47,7 +71,7 @@ const OsBulletList = BulletList.extend({ addAttributes: listAttrs("bulletList"),
 const OsOrderedList = OrderedList.extend({
   addAttributes: () =>
     nodeAttributes("orderedList", {
-      start: { parseHTML: (el) => int(el.getAttribute("start"), 1) },
+      start: { parseHTML: (el) => listStart(el.getAttribute("start")) },
       type: { parseHTML: (el) => (["1", "a", "A", "i", "I"].includes(el.getAttribute("type") ?? "") ? el.getAttribute("type") : null) },
     }),
   renderHTML: dom("orderedList"),
@@ -59,7 +83,10 @@ const OsTaskItem = TaskItem.extend({
     nodeAttributes("taskItem", {
       checked: { parseHTML: (el) => el.getAttribute("data-checked") === "true" || !!el.querySelector(":scope > label input[type=checkbox]:checked") },
     }),
-  renderHTML: ({ node }) => ["li", { "data-type": "taskItem", "data-checked": String(node.attrs.checked), ...dataAttrs("taskItem", { blockId: node.attrs.blockId }) }, ["label", ["input", { type: "checkbox", ...(node.attrs.checked ? { checked: "checked" } : {}) }]], ["div", 0]],
+  renderHTML: ({ node }) => {
+    const a = nodeAttrs("taskItem", node.attrs);
+    return ["li", { "data-type": "taskItem", "data-checked": String(a.checked), ...dataAttrs("taskItem", a) }, ["label", ["input", { type: "checkbox", ...(a.checked ? { checked: "checked" } : {}) }]], ["div", 0]];
+  },
   addNodeView: () => (props) => new TaskItemView(props),
 }).configure({ nested: true });
 
@@ -74,26 +101,34 @@ const OsCodeBlock = CodeBlock.extend({
         parseHTML: (el) => {
           const c = el.querySelector("code")?.className ?? el.className;
           const m = /(?:^|\s)(?:language|lang)-([A-Za-z0-9_+#.-]{1,32})/.exec(c);
-          return m ? m[1].toLowerCase() : el.getAttribute("data-language");
+          const lang = m ? m[1].toLowerCase() : el.getAttribute("data-language");
+          return repairAttr(LANGUAGE, lang);
         },
       },
     }),
-  renderHTML: ({ node }) => ["pre", dataAttrs("codeBlock", node.attrs), ["code", node.attrs.language ? { class: `language-${node.attrs.language}` } : {}, 0]],
+  renderHTML: ({ node }) => {
+    const a = nodeAttrs("codeBlock", node.attrs);
+    return ["pre", dataAttrs("codeBlock", a), ["code", a.language ? { class: `language-${a.language}` } : {}, 0]];
+  },
   addNodeView: () => ReactNodeViewRenderer(nodeViewFor("codeBlock"), { className: "os-node" }),
 }).configure({ enableTabIndentation: true, tabSize: 2, exitOnTripleEnter: true, exitOnArrowDown: true });
 
-const cellAttrs = (name: string) => () =>
-  nodeAttributes(name, {
-    colspan: { parseHTML: (el) => int(el.getAttribute("colspan"), 1) },
-    rowspan: { parseHTML: (el) => int(el.getAttribute("rowspan"), 1) },
+const cellAttrs = (name: string) => () => {
+  const colspan = int(name, "colspan");
+  const rowspan = int(name, "rowspan");
+  const colwidth = attrSpec(name, "colwidth");
+  return nodeAttributes(name, {
+    colspan: { parseHTML: (el) => colspan(el.getAttribute("colspan")) },
+    rowspan: { parseHTML: (el) => rowspan(el.getAttribute("rowspan")) },
     colwidth: {
       parseHTML: (el) => {
         const raw = el.getAttribute("data-colwidth");
-        const ws = raw ? raw.split(",").map((x) => int(x, 0)) : null;
-        return ws && ws.every((w) => w > 0) ? ws : null;
+        const ws = raw ? raw.split(",").map((x) => Number.parseInt(x, 10)) : null;
+        return ws ? repairAttr(colwidth, ws) : null;
       },
     },
   });
+};
 
 const OsTable = Table.extend({
   addAttributes: () => nodeAttributes("table", { numbered: { parseHTML: (el) => el.getAttribute("data-numbered") === "true" } }),
@@ -135,12 +170,13 @@ function viewNode(name: string, extra: Record<string, unknown> = {}) {
     addAttributes: () => nodeAttributes(name),
     parseHTML: () => [{ tag: `${tag}[data-type="${name}"]` }],
     renderHTML: ({ node, HTMLAttributes }) => {
-      const attrs = mergeAttributes(HTMLAttributes, { "data-type": name }, dataAttrs(name, node.attrs));
+      const a = nodeAttrs(name, node.attrs);
+      const attrs = mergeAttributes(HTMLAttributes, { "data-type": name }, dataAttrs(name, a));
       if (!leaf) return [tag, attrs, 0];
-      const text = spec.inline ? ATOM_TEXT[name]?.(node.attrs) : "";
+      const text = spec.inline ? ATOM_TEXT[name]?.(a) : "";
       return text ? [tag, attrs, text] : [tag, attrs];
     },
-    addNodeView: () => ReactNodeViewRenderer(nodeViewFor(name), { className: "os-node", ...(VIEWS[name]?.outer ? { as: VIEWS[name].outer } : {}) }),
+    addNodeView: () => ReactNodeViewRenderer(nodeViewFor(name), { className: "os-node", ...(viewOf(name)?.outer ? { as: viewOf(name)!.outer } : {}) }),
     ...extra,
   });
 }
@@ -170,7 +206,7 @@ const Column = Node.create({
   content: "block+",
   isolating: true,
   defining: true,
-  addAttributes: () => nodeAttributes("column", { width: { parseHTML: (el) => Number(el.getAttribute("data-width")) || null } }),
+  addAttributes: () => nodeAttributes("column"),
   parseHTML: () => [{ tag: 'div[data-type="column"]' }],
   renderHTML: dom("column"),
 });

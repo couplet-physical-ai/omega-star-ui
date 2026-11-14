@@ -8,6 +8,7 @@ import { Popover } from "../../../ui/Popover";
 import { invalidate } from "../../../views/cache";
 import { editCaption } from "./chrome";
 import { parseEmbed } from "../../../embeds";
+import { cardUrlOk, embedUrlOk } from "../../../embedInfo";
 import type { FeatureCtx } from "../types";
 import { IconButton, rovingKeys, Sep } from "./ui";
 import { AlignImageCenter, AlignImageLeft, AlignImageRight, ImageFull, ImageWide, WrapImageLeft, WrapImageRight } from "./icons";
@@ -120,7 +121,7 @@ function EmbedButtons({ editor, ctx, pos, node, setMode }: ModeProps) {
     <>
       <IconButton label="Resize" icon={icon(Scaling)} onClick={() => setMode("size")} />
       <Sep />
-      <IconButton label="Open in a new tab" icon={icon(ExternalLink)} disabled={!url} onClick={() => url && ctx.services.openLink(url)} />
+      <IconButton label="Open in a new tab" icon={icon(ExternalLink)} disabled={!embedUrlOk(url)} onClick={() => embedUrlOk(url) && ctx.services.openLink(url)} />
       <CopyButton label="Copy link" text={url} />
       <Sep />
       <IconButton label="Show as link card" icon={icon(PanelTop)} disabled={!url} onClick={() => url && convertAt(editor, pos, "embed", cardNode(schema, url))} />
@@ -136,7 +137,7 @@ function CardButtons({ editor, ctx, pos, node }: ModeProps) {
   const { schema } = editor.state;
   return (
     <>
-      <IconButton label="Open in a new tab" icon={icon(ExternalLink)} disabled={!url} onClick={() => url && ctx.services.openLink(url)} />
+      <IconButton label="Open in a new tab" icon={icon(ExternalLink)} disabled={!cardUrlOk(url)} onClick={() => cardUrlOk(url) && ctx.services.openLink(url)} />
       <CopyButton label="Copy link" text={url} />
       <IconButton label="Refresh preview" icon={icon(RefreshCw)} disabled={!url} onClick={() => url && invalidate(`unfurl:${url}`)} />
       <Sep />

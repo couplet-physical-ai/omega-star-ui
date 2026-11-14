@@ -1,6 +1,7 @@
 // First paint: a static render of content_json with the same DOM and CSS as the live editor (no Tiptap).
 import { memo, useMemo, useRef, type MouseEvent } from "react";
-import { renderBlocks, type HlIndex, type JNode, type RenderOpts } from "./static/render";
+import { MAX_DEPTH, renderBlocks, type HlIndex, type JNode, type RenderOpts } from "./static/render";
+import { nodeAttrs } from "../schema/check";
 import { staticKit, ViewKitContext } from "./views/kit";
 import { widthClass } from "./dom";
 import type { DocHighlight, DocStaticProps, OutlineItem } from "./types";
@@ -18,15 +19,15 @@ export function asDoc(doc: unknown): JNode {
 
 export function staticOutline(doc: JNode): OutlineItem[] {
   const out: OutlineItem[] = [];
-  const walk = (n: JNode) => {
-    if (n.type === "heading") {
-      const id = n.attrs?.blockId;
-      if (typeof id === "string") out.push({ id, level: Number(n.attrs?.level ?? 1), text: (n.content ?? []).map((c) => c.text ?? "").join("") });
+  const walk = (n: JNode, depth: number) => {
+    if (n?.type === "heading") {
+      const a = nodeAttrs("heading", n.attrs);
+      if (typeof a.blockId === "string") out.push({ id: a.blockId, level: a.level as number, text: (n.content ?? []).map((c) => (typeof c?.text === "string" ? c.text : "")).join("") });
       return;
     }
-    for (const c of n.content ?? []) walk(c);
+    if (depth < MAX_DEPTH) for (const c of n?.content ?? []) walk(c, depth + 1);
   };
-  walk(doc);
+  walk(doc, 0);
   return out;
 }
 
