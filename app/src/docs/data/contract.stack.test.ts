@@ -1,7 +1,8 @@
 // M3 contract run: one scenario through the typed client against the fake and the real server; diffs of status and
 // shape go to DOCS_CONTRACT_OUT (markdown). Only with DOCS_STACK=1; keys come from the stack's key files.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { ConnectError } from "../../omega/connect";
 import { docsApi, type DocsApi } from "./client";
@@ -17,6 +18,27 @@ import { installSpacesRoutes } from "../shell/sidebar/fakeSpaces";
 const STACK = process.env.DOCS_STACK_DIR ?? "/home/farce/exowatt/reports/2026-11-13-omegastar-docs/stack";
 const BASE = process.env.DOCS_STACK_URL ?? "http://127.0.0.1:5360";
 const OUT = process.env.DOCS_CONTRACT_OUT ?? "/tmp/os-docs-app-qa/m3-contract.md";
+/** Which server build answered: the running binary's sha (stack/bin/omegastar-<sha>), its commit, and how far it is
+ *  behind docs-server's branch (docs-routes found integration can lag it; a run says what it ran against). */
+function serverBuild(): string {
+  try {
+    const pid = readFileSync(`${STACK}/server.pid`, "utf8").trim();
+    const sha = /\/omegastar-([0-9a-f]{7,40})(?: \(deleted\))?$/.exec(readlinkSync(`/proc/${pid}/exe`))?.[1] ?? "unknown";
+    const wt = process.env.DOCS_STACK_WT ?? "/home/farce/exowatt/wt/os-docs-int";
+    const git = (...a: string[]) => execFileSync("git", ["-C", wt, ...a], { encoding: "utf8", timeout: 10_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }).trim();
+    const subject = git("log", "-1", "--format=%h %ci %s", sha);
+    let lag = "";
+    try {
+      lag = `; docs/server ${git("rev-parse", "--short=10", "docs/server")}: ${git("rev-list", "--count", `${sha}..docs/server`)} commits not in it`;
+    } catch {
+      lag = "; docs/server branch not found here";
+    }
+    return `omegastar-${sha} (pid ${pid}): ${subject}${lag}`;
+  } catch (e) {
+    return `unknown (${e instanceof Error ? e.message : String(e)})`;
+  }
+}
+
 const auth = (who = "dev") => readFileSync(who === "dev" ? `${STACK}/dev.hdr` : `${STACK}/keys/${who}.hdr`, "utf8").trim().replace(/^Authorization:\s*/i, "");
 const ALICE = "app.alice.test@exowatt.com";
 const BOB = "app.bob.test@exowatt.com";
@@ -295,6 +317,8 @@ describe.skipIf(!process.env.DOCS_STACK)("M3 contract run: the typed client on t
       `# M3 contract run (${new Date().toISOString()})`,
       ``,
       `Real: ${BASE} as dev@exowatt.com. Fake: FakeDocsServer with the area routes the QA server installs. Same scenario, same order.`,
+      ``,
+      `Server build: ${serverBuild()}`,
       ``,
       `| step | route | fake | real | differs |`,
       `|---|---|---|---|---|`,
