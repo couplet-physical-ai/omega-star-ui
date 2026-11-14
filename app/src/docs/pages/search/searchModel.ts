@@ -16,7 +16,7 @@ export interface SearchParams {
 }
 
 const UPDATED: Record<Exclude<Updated, "">, number> = { "7d": 7, "30d": 30, "1y": 365 };
-const isUpdated = (v: string | undefined): v is Updated => v === "" || (!!v && v in UPDATED);
+const isUpdated = (v: string | undefined): v is Updated => v === "" || (!!v && Object.hasOwn(UPDATED, v));
 const isWhere = (v: string | undefined): v is Where => v === "" || v === "title" || v === "body";
 
 export function readParams(p: Record<string, string> | undefined): SearchParams {

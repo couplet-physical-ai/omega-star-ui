@@ -3,7 +3,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { AlertCircle, X } from "lucide-react";
+import { asConnectError } from "../../../../omega/connect";
+import { sayError } from "../../../data/codeWords";
 import { Button, ConfirmDialog } from "@exowatt/omegastar-ui";
 import { useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
@@ -43,6 +45,7 @@ export function VersionView({ page, version, services, onClose, onRestored }: Ve
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [compare, setCompare] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const full = useDocsQuery<VersionFull>(paths.version(page.id, version.number), undefined, IMMUTABLE);
   useLayoutEffect(() => setHost(anchor.current?.closest(".dx-page")?.querySelector<HTMLElement>(".dx-page-main") ?? null), []);
   useScrollAside(host);
@@ -54,7 +57,13 @@ export function VersionView({ page, version, services, onClose, onRestored }: Ve
     onClose();
   };
   const restore = async () => {
-    await restoreVersion(page.id, version.number);
+    setProblem(null);
+    try {
+      await restoreVersion(page.id, version.number);
+    } catch (e) {
+      setAsking(false);
+      return setProblem(restoreWords(e));
+    }
     setAsking(false);
     onRestored(version.number);
   };
@@ -74,6 +83,12 @@ export function VersionView({ page, version, services, onClose, onRestored }: Ve
           <X size={15} aria-hidden />
         </button>
       </header>
+      {problem && (
+        <p className="dx-notice" role="alert">
+          <AlertCircle size={14} aria-hidden />
+          <span>{problem}</span>
+        </p>
+      )}
       <div className="dx-version-body">
         {!full.data && full.error && <RailError what="this version" retry={() => void full.refresh()} />}
         {!full.data && !full.error && <Skeleton rows={8} />}
@@ -95,6 +110,12 @@ export function VersionView({ page, version, services, onClose, onRestored }: Ve
       {host ? createPortal(view, host) : view}
     </>
   );
+}
+
+/** Why a restore didn't happen: the page moved on meanwhile (stale rev), it's too large to read whole, or else. */
+function restoreWords(e: unknown): string {
+  if (asConnectError(e).code === "docs_stale_rev") return "The page changed while you were looking, so nothing was restored. Compare again, then restore if you still want to.";
+  return sayError(e, "It wasn't restored. Try again.");
 }
 
 /** While the overlay is up the page scrolls from its top; closing puts the reader back where they were. */
@@ -147,17 +168,19 @@ const CHANGE: Record<BlockChange["kind"], string> = { added: "Added", removed: "
 function BlockDiff({ page, n }: { page: Page; n: number }) {
   const q = useDocsQuery<VersionDiff>(paths.diff(page.id, n, "head"));
   if (!q.data) return q.error ? <RailError what="the changes" retry={() => void q.refresh()} /> : <Skeleton rows={6} />;
-  const { changes, title_changed } = q.data;
-  if (!changes.length && !title_changed) return <p className="dx-rail-empty">No differences: the page is the same as this version.</p>;
+  const { changes, title_changed, cut } = q.data;
+  const partial = cut ? <p className="dx-rail-empty">Only the first part of the page was compared: it's larger than Docs reads whole.</p> : null;
+  if (!changes.length && !title_changed) return partial ?? <p className="dx-rail-empty">No differences: the page is the same as this version.</p>;
   return (
     <div className="dx-diff">
       <p className="dx-diff-sum">
         {changes.length === 1 ? "1 block differs" : `${changes.length} blocks differ`} from the page now{title_changed ? ", and the title changed" : ""}.
       </p>
+      {partial}
       <ol className="dx-diff-list">
         {changes.map((c, i) => (
           <li key={`${c.block_id}:${i}`} className="dx-diff-row">
-            <span className="dx-diff-kind">{CHANGE[c.kind]}</span>
+            <span className="dx-diff-kind">{Object.hasOwn(CHANGE, c.kind) ? CHANGE[c.kind] : "Changed"}</span>
             <p className="dx-diff-text">{changeText(c)}</p>
           </li>
         ))}

@@ -263,6 +263,8 @@ export interface VersionDiff {
   to: number | "head";
   changes: BlockChange[];
   title_changed: boolean;
+  /** The page was over the read limits: only its readable part was compared. */
+  cut?: boolean;
 }
 
 /** An inline thread's anchor, as the editor made it and stored verbatim (API.md §8: no other keys). */

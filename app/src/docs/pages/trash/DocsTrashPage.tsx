@@ -6,6 +6,7 @@ import { CheckCircle2, RotateCcw, Trash2, UserPlus } from "lucide-react";
 import { ConfirmDialog } from "@exowatt/omegastar-ui";
 import type { PageProps } from "../../../pages/types";
 import { asConnectError } from "../../../omega/connect";
+import { sayError } from "../../data/codeWords";
 import { deleteForever, restorePage } from "../../data/actions";
 import { paths } from "../../data/client";
 import { useDocsQuery, useMe } from "../../data/hooks";
@@ -96,7 +97,7 @@ function TrashList({ ds, admin, spaces, onRestored }: { ds: string; admin: boole
       const r: PageSummary & Pinned = await restorePage(t.space_key, t.id);
       onRestored({ id: t.id, space: t.space_key, title: t.title, pinned: !!r.access_pinned });
     } catch (e) {
-      setError(asConnectError(e).message || "It wasn't restored. Try again.");
+      setError(sayError(e, "It wasn't restored. Try again."));
     }
   };
   const forever = async () => {

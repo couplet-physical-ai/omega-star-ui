@@ -57,7 +57,10 @@ export function PageActions({ page, me, rail, setRail, onShare, open, commentCou
     attempt, setRail, moveCopy, trash: () => setTrashing(true),
     export: (f) => {
       setNote(f === "pdf" ? "Preparing the PDF…" : null);
-      void exportPage(page, f).then(() => setNote(null), () => setNote("Couldn't export the page. Try again."));
+      void exportPage(page, f).then(
+        (r) => (setNote(null), r.cut && showLinkToast("Exported the readable part", "The page is larger than Docs reads whole, so the file stops where that part ends.")),
+        () => setNote("Couldn't export the page. Try again."),
+      );
     },
     verify: () => attempt(page.verified ? "remove the verification" : "mark it verified", updatePage(page.space_key, page.id, { verified: !page.verified }, me)),
   });

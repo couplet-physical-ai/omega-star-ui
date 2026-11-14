@@ -11,6 +11,7 @@ import { cache, docs } from "../../../data/store";
 import type { Anchor, Comment, ListOut, PersonRef, Reaction } from "../../../data/types";
 import type { InlineThread } from "../../../shell/editorApi";
 import { usePageUi, type PageCommentsUi } from "./store";
+import { codeWords } from "../../../data/codeWords";
 
 /** A comment as the panel holds it: `pending` until the server has it. */
 export type Row = Comment & { pending?: boolean };
@@ -131,14 +132,9 @@ async function write<R>(pageId: string, apply: (items: Row[]) => Row[], run: () 
 }
 
 /** What went wrong, in the server's words: the hint says how to fix it, else the message. */
-const CODE_WORDS: Record<string, string> = {
-  docs_not_author: "Only the person who wrote this comment can change it.",
-  docs_person_required: "This needs a person's sign-in; an agent's key can't do it.",
-};
-
 export function errorWords(e: unknown): string {
   const x = asConnectError(e);
-  return CODE_WORDS[x.code] ?? (x.hint || x.message || "That didn't go through. Try again.");
+  return codeWords(e) ?? (x.hint || x.message || "That didn't go through. Try again.");
 }
 
 // ---------- writes ----------

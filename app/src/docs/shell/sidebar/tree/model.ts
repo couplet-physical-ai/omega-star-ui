@@ -4,6 +4,7 @@
 import { asConnectError } from "../../../../omega/connect";
 import { childrenOf, isWithin, type Row, type TreeIndex } from "../../../data/tree";
 import type { Level, TreeNode } from "../../../data/types";
+import { codeWords } from "../../../data/codeWords";
 
 export const titleOf = (n: Pick<TreeNode, "title"> | null | undefined) => n?.title.trim() || "Untitled";
 
@@ -136,9 +137,7 @@ export function findByPrefix(rows: readonly Row[], from: number, prefix: string)
 }
 
 const WORDS: Record<string, string> = {
-  docs_move_cycle: "A page can't go inside one of its own pages.",
   docs_level_required: "You need edit access here.",
-  docs_person_required: "This needs a person's sign-in; an agent's key can't do it.",
   forbidden: "You need edit access here.",
   not_found: "It isn't available to you any more. It may have moved or been deleted.",
   network: "Omega Star can't be reached. Check your connection.",
@@ -148,6 +147,6 @@ const WORDS: Record<string, string> = {
 /** Why the server said no, in people's words, with its hint when it gave one. */
 export function whyNot(e: unknown): string {
   const x = asConnectError(e);
-  const said = WORDS[x.code] ?? (x.status === 403 ? WORDS.forbidden : x.status === 404 ? WORDS.not_found : x.message || "Try again.");
+  const said = codeWords(e) ?? (Object.hasOwn(WORDS, x.code) ? WORDS[x.code] : undefined) ?? (x.status === 403 ? WORDS.forbidden : x.status === 404 ? WORDS.not_found : x.message || "Try again.");
   return x.hint ? `${said} ${x.hint}` : said;
 }

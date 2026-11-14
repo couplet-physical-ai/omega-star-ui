@@ -17,6 +17,9 @@ export function exportFileName(title: string, ext: string): string {
 }
 
 const asText = (body: unknown) => (typeof body === "string" ? body : JSON.stringify(body ?? ""));
+/** docs-model's cut marker (Markdown comment, HTML div.os-cut): the page was over the read limits, the file stops
+ *  where the readable part ends. Read from the file, since the shared transport doesn't pass X-Docs-Export-Cut on. */
+export const isCutExport = (text: string) => /<!-- os-cut:|class="os-cut"/.test(text);
 
 /** Save `blob` as `name` through a temporary <a download>. */
 export function download(blob: Blob, name: string) {
@@ -32,14 +35,16 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), PRINT_GRACE_MS);
 }
 
-export async function exportPage(page: Pick<Page, "id" | "title">, format: ExportFormat): Promise<void> {
+/** Downloads (or prints) the page; `cut` when the file stops early because the page was over the read limits. */
+export async function exportPage(page: Pick<Page, "id" | "title">, format: ExportFormat): Promise<{ cut: boolean }> {
   if (format === "pdf") return printPdf(page.id);
-  const body = await docs().exportPage(page.id, format);
-  download(new Blob([asText(body)], { type: FILES[format].mime }), exportFileName(page.title, FILES[format].ext));
+  const text = asText(await docs().exportPage(page.id, format));
+  download(new Blob([text], { type: FILES[format].mime }), exportFileName(page.title, FILES[format].ext));
+  return { cut: isCutExport(text) };
 }
 
 /** The browser's print dialog on the print-ready HTML (save as PDF there); scripts in it never run. */
-export async function printPdf(pageId: string): Promise<void> {
+export async function printPdf(pageId: string): Promise<{ cut: boolean }> {
   const html = asText(await docs().exportPage(pageId, "pdf-html"));
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
@@ -58,4 +63,5 @@ export async function printPdf(pageId: string): Promise<void> {
   setTimeout(gone, PRINT_GRACE_MS);
   w?.focus();
   w?.print();
+  return { cut: isCutExport(html) };
 }

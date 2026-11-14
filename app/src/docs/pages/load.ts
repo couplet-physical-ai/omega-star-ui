@@ -16,6 +16,6 @@ const VIEWS: Record<string, () => Promise<Module>> = {
 };
 
 export function loadView(kind: string): Promise<Module> {
-  const load = VIEWS[kind];
+  const load = Object.hasOwn(VIEWS, kind) ? VIEWS[kind] : undefined;
   return load ? load() : Promise.reject(new Error(`No Docs view ${kind}`));
 }

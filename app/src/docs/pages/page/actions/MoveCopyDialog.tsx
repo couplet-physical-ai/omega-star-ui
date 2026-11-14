@@ -5,7 +5,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } 
 import { CheckCircle2, CornerLeftUp, Lock } from "lucide-react";
 import { Button, Dialog } from "@exowatt/omegastar-ui";
 import type { PageRef } from "../../../../omega";
-import { asConnectError } from "../../../../omega/connect";
+import { sayError } from "../../../data/codeWords";
 import { movePage } from "../../../data/actions";
 import { paths } from "../../../data/client";
 import { useSpaces, useTree } from "../../../data/hooks";
@@ -93,7 +93,7 @@ function MoveCopyForm({ page, mode, onClose, onDone, onKept }: MoveCopyDialogPro
       if (moved.pinned) onKept(moved.ref);
       else onDone(moved.ref);
     } catch (e) {
-      setError(asConnectError(e).message || "That didn't work. Try again.");
+      setError(sayError(e, "That didn't work. Try again."));
       setBusy(false);
     }
   };

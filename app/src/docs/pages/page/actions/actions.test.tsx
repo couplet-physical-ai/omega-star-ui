@@ -14,7 +14,7 @@ import { installPageRoutes } from "../rail/fakePage";
 import type { RailTab } from "../rail/railState";
 import { PageHeader } from "../PageHeader";
 import { consequence, MoveCopyDialog } from "./MoveCopyDialog";
-import { exportFileName } from "./exportPage";
+import { exportFileName, isCutExport } from "./exportPage";
 import { PageActions } from "./PageActions";
 
 let s: FakeDocsServer;
@@ -110,6 +110,8 @@ describe("More actions", () => {
     expect(blobs[0].size).toBeGreaterThan(0);
     expect(clicked[0].isConnected).toBe(false);
     expect(exportFileName("", "html")).toBe("Untitled.html");
+    expect([isCutExport("# T\n\nText\n"), isCutExport("# T\n\n<!-- os-cut: the page continues beyond the server's read limits -->\n")]).toEqual([false, true]);
+    expect(isCutExport('<div class="os-cut">The page continues beyond the server\'s read limits</div>')).toBe(true);
   });
 
   it("asks before the trash, names what goes with it, then opens the space", async () => {

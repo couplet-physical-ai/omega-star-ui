@@ -6,7 +6,7 @@ import { Button } from "@exowatt/omegastar-ui";
 import { routeMissing, useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { docs } from "../../../data/store";
-import { asConnectError } from "../../../../omega/connect";
+import { sayError } from "../../../data/codeWords";
 import { atLeast, type ListOut, type Page, type Version } from "../../../data/types";
 import type { DocServices } from "../../../shell/editorApi";
 import { Ago, Skeleton } from "../../../shell/ui";
@@ -89,7 +89,7 @@ function NameVersion({ pageId }: { pageId: string }) {
       setNaming(false);
       setLabel("");
     } catch (x) {
-      setError(asConnectError(x).message || "Couldn't name the version.");
+      setError(sayError(x, "Couldn't name the version."));
     } finally {
       setBusy(false);
     }

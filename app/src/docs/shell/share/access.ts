@@ -136,7 +136,7 @@ export interface Refusal {
 /** What went wrong and the way out: our words for the codes we know, else the server's message; its hint first. */
 export function refusal(error: unknown): Refusal {
   const e: ConnectError = asConnectError(error);
-  const known = KNOWN[e.code];
+  const known = Object.hasOwn(KNOWN, e.code) ? KNOWN[e.code] : undefined;
   const title = known?.[0] ?? (e.message || "That didn't save.");
   const hint = e.hint && e.hint !== title ? e.hint : (known?.[1] ?? "Try again. If it keeps happening, tell the Omega Star team.");
   return { title, hint };

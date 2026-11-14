@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from "react";
 import { Button, Dialog, Field } from "@exowatt/omegastar-ui";
-import { asConnectError } from "../../../omega/connect";
+import { sayError } from "../../data/codeWords";
 import { createPage } from "../../data/actions";
 import { useTree } from "../../data/hooks";
 import { atLeast, type DocSpace, type Page, type Template } from "../../data/types";
@@ -39,7 +39,7 @@ export function UseTemplate({ template, spaces, initialSpace, onClose, onCreated
       const page = await createPage({ space, parent: parent?.id ?? null, template: template.id, title: title.trim() || undefined });
       onCreated(page);
     } catch (e) {
-      setError(asConnectError(e).message || "The page wasn't created. Try again.");
+      setError(sayError(e, "The page wasn't created. Try again."));
       setBusy(false);
     }
   };

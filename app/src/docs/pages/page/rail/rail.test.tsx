@@ -166,6 +166,30 @@ describe("History", () => {
     await within(list).findByText("Saved before restoring version 1 · Ada Lovelace ·", { exact: false });
   });
 
+  it("a restore the server refuses says why and changes nothing: the page moved on meanwhile, or it's too large", async () => {
+    const p = s.addPage("ENG", "Runbook");
+    s.stored(p.id).content = { type: "doc", content: [para("b1", "First draft")] };
+    fx.addVersion(p.id);
+    let code = "docs_stale_rev";
+    s.on("POST", /^\/pages\/[^/]+\/versions\/\d+\/restore$/, () => {
+      throw new ConnectError({ status: 409, code, message: "refused", hint: "" });
+    });
+    s.on("GET", /^\/pages\/[^/]+\/versions\/\d+\/diff$/, () => ({ from: 1, to: "head", changes: [], title_changed: false, cut: true }));
+    render(<Rail id={p.id} tab="history" />);
+    const list = await screen.findByRole("list", { name: "Versions, newest first" });
+    fireEvent.click(within(list).getAllByRole("button")[0]);
+    const view = await screen.findByRole("region", { name: "Version 1" });
+    const restore = async () => {
+      fireEvent.click(within(view).getByRole("button", { name: "Restore this version" }));
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Restore" }));
+      return (await within(view).findByRole("alert")).textContent;
+    };
+    expect(await restore()).toBe("The page changed while you were looking, so nothing was restored. Compare again, then restore if you still want to.");
+    code = "docs_page_cut";
+    await waitFor(async () => expect(await restore()).toMatch(/^This page is larger than Docs can read whole/));
+    expect(screen.getByRole("region", { name: "Version 1" })).toBeTruthy();
+  });
+
   it("compares with the page now through the editor's DocDiff when it has one", async () => {
     editor.diff = true;
     const p = s.addPage("ENG", "Runbook");

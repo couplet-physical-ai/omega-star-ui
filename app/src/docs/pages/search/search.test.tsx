@@ -135,6 +135,8 @@ describe("Docs search", () => {
     expect(toQuery(readParams({ q: " pump ", after: "7d", in: "body", ds: "OPS" }), today)).toEqual({ q: "pump", space: "OPS", updated_after: "2026-11-06T00:00:00.000Z", in: "body" });
     expect(toQuery(readParams({ q: "  " }))).toBeNull();
     expect(readParams({ after: "bogus", in: "x" })).toMatchObject({ after: "", in: "" });
+    // A shared link can carry anything: Object.prototype's names are not periods.
+    for (const after of ["constructor", "__proto__", "toString", "hasOwnProperty"]) expect(readParams({ after }).after).toBe("");
     expect(since("1y", today)).toBe("2025-11-13T00:00:00.000Z");
     expect(runs("Pump 🔧 pump", [[0, 4], [7, 11]])).toEqual([{ text: "Pump", hit: true }, { text: " 🔧 ", hit: false }, { text: "pump", hit: true }]);
   });

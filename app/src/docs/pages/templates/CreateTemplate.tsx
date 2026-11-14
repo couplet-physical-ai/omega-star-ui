@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { Button, Dialog, Field } from "@exowatt/omegastar-ui";
-import { asConnectError } from "../../../omega/connect";
+import { sayError } from "../../data/codeWords";
 import { cache, docs } from "../../data/store";
 import type { DocSpace, Template } from "../../data/types";
 import { focusFirstField, submitOnEnter } from "../home/kit";
@@ -32,7 +32,7 @@ export function CreateTemplate({ scopes, initialScope, categories, onClose, onCr
       cache.invalidate(/^\/templates/);
       onCreated(t);
     } catch (e) {
-      setError(asConnectError(e).message || "The template wasn't saved. Try again.");
+      setError(sayError(e, "The template wasn't saved. Try again."));
       setBusy(false);
     }
   };
