@@ -13,6 +13,8 @@ import { WebSocketServer } from "ws";
 import { createServer as createVite } from "vite";
 import * as Y from "yjs";
 import * as yt from "@tiptap/y-tiptap";
+import * as encoding from "lib0/encoding";
+import * as ysync from "y-protocols/sync";
 import { seed } from "./seed.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -424,9 +426,44 @@ function health(ctx) {
   return { ok: true, seed: ctx.seed, me: s.me.email, spaces: [...s.spaces.keys()], pages: s.pages.size, links: ctx.links, upstream: ctx.upstream.origin, dist: ctx.dist };
 }
 
+// ---------- QA remote typist (POST /__qa/type) ----------
+
+/** The last text node of the nth top-level paragraph (1-based), made if the paragraph is empty. */
+function paragraphText(doc, nth) {
+  const para = doc.getXmlFragment("default").toArray().filter((n) => n instanceof Y.XmlElement && n.nodeName === "paragraph")[nth - 1];
+  if (!para) return null;
+  const last = para.toArray().filter((n) => n instanceof Y.XmlText).at(-1);
+  if (last) return last;
+  const t = new Y.XmlText();
+  doc.transact(() => para.insert(para.length, [t]));
+  return t;
+}
+
+/** Applies one character on the server's Y.Doc and sends the update to every room socket, as a peer's update. */
+function typeOne(ctx, page, t, ch) {
+  const doc = ctx.s.pages.get(page).doc;
+  const before = Y.encodeStateVector(doc);
+  t.insert(t.length, ch);
+  const e = encoding.createEncoder();
+  encoding.writeVarUint(e, 0);
+  ysync.writeUpdate(e, Y.encodeStateAsUpdate(doc, before));
+  const frame = encoding.toUint8Array(e);
+  for (const h of ctx.s.rooms.get(page)?.sockets ?? []) h.message(frame);
+}
+
+async function qaType(ctx, req, res) {
+  const { page, text = "", cps = 10, para = 10 } = parseJson(await readBody(req, 1 << 20)) ?? {};
+  const t = ctx.s.pages.get(page) && paragraphText(ctx.s.pages.get(page).doc, para);
+  if (!t) return json(res, 404, { error: { code: "not_found", message: "No such page or paragraph", hint: "Open the page first." } });
+  const chars = [...text];
+  chars.forEach((ch, i) => setTimeout(() => typeOne(ctx, page, t, ch), (i * 1000) / cps));
+  json(res, 202, { page, para, chars: chars.length, ms: (chars.length * 1000) / cps });
+}
+
 async function route(ctx, req, res, log) {
   const pathname = req.url.split("?")[0];
   if (pathname === "/__qa/health") return json(res, 200, health(ctx));
+  if (pathname === "/__qa/type" && req.method === "POST") return qaType(ctx, req, res);
   if (pathname === "/app" || pathname === "/") return (res.writeHead(302, { Location: "/app/" }), res.end());
   if (pathname.startsWith("/app/")) return serveApp(ctx, req, res, pathname);
   if (pathname === DOCS || pathname.startsWith(`${DOCS}/`)) return docs(ctx, req, res, log);
