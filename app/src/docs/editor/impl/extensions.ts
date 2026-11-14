@@ -14,6 +14,7 @@ import { caretElement, selectionAttrs } from "./carets";
 import { CaretKeep } from "./caretKeep";
 import { awarenessUser, saneAwareness, unwatchActivity, watchActivity } from "./presence";
 import { claimRoomColor } from "./roomColor";
+import { Multiplayer } from "./multiplayer";
 import { holdAnchors } from "../anchors";
 import type { DocUser } from "../types";
 
@@ -69,6 +70,7 @@ function collab(o: BuildOptions): Extensions {
       }),
       presenceActivity(o.awareness),
       roomColor(o.awareness, o.user.id),
+      Multiplayer.configure({ awareness: saneAwareness(o.awareness) }),
     );
   }
   return out;

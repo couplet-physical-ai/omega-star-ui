@@ -3,8 +3,8 @@
 type CaretUser = { name?: string; color?: string; agent?: { name?: string } | null; client?: number };
 
 const name = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : "");
-const label = (u: CaretUser) => (name(u.agent?.name) ? `${name(u.agent?.name)} (agent)` : name(u.name) || "Someone");
-const isHex = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+export const caretLabel = (u: CaretUser) => (name(u.agent?.name) ? `${name(u.agent?.name)} (agent)` : name(u.name) || "Someone");
+export const isHex = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const channel = (n: number, shift: number) => lin(((n >> shift) & 255) / 255);
@@ -76,12 +76,15 @@ export function caretElement(u: Record<string, unknown>): HTMLElement {
   caret.setAttribute("aria-hidden", "true");
   const tag = document.createElement("span");
   tag.className = "os-caret-label";
-  tag.textContent = label(user);
+  tag.textContent = caretLabel(user);
   caret.append(tag);
   return caret;
 }
 
-export function selectionAttrs(u: Record<string, unknown>): { style: string; class: string } {
+/** A peer's selection at low alpha in their colour; hovering it shows their caret label (multiplayer.ts). */
+export function selectionAttrs(u: Record<string, unknown>): Record<string, string> {
   const color = isHex(u.color) ? u.color : "#888888";
-  return { style: `background-color: ${color}33`, class: "os-remote-selection" };
+  const attrs: Record<string, string> = { style: `background-color: ${color}33`, class: "os-remote-selection" };
+  if (typeof u.client === "number") attrs["data-client"] = String(u.client);
+  return attrs;
 }
