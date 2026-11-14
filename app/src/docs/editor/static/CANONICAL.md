@@ -55,7 +55,7 @@ content and may key on Tiptap internals.
   none of its content. A mark the schema does not know is dropped (its text renders plain).
 - An emoji without a character is `span.os-emoji.is-empty` showing `▫`; with a character (even `▫`) no
   `is-empty`, so the text reads back as the character.
-- The embed poster's label and frame ratio come from the stored `provider` (`embedInfo.ts`); the URL is parsed only
+- The embed poster's frame ratio (`embedInfo.ts`) and label (`embedLabels.ts`, lazy) come from the stored `provider`; the URL is parsed only
   on click. Never an `<iframe>` before a click. Players (`youtube`, `loom`: `video: true`) keep the frame-size
   poster (`button.os-embed-play` with glyph, label, host) and the foot. Every other provider is a compact row with
   no foot: `div.os-embed.is-row > div.os-embed-frame` (no style) `> div.os-embed-row` holding

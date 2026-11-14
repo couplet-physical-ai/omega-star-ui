@@ -1,5 +1,5 @@
 // The live editor (lazy chunk): Tiptap 3 bound to docs-app's Y.Doc and awareness.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { buildExtensions, awarenessUser } from "./extensions";
 import { liveKitParts } from "./nodeViews";
@@ -20,6 +20,9 @@ export { inlineHighlights } from "../highlights";
 import "../styles/editor.css";
 import "../styles/live.css";
 import "../styles/ui.css";
+
+/** An include's page in the live editor: DocStatic, loaded with the first include body (not the editor's first load). */
+const Static = lazy(() => import("../DocStatic").then((m) => ({ default: m.DocStatic })));
 
 export interface ImplProps extends DocEditorProps {
   /** Called once the editor's DOM (node views included) has painted: the wrapper drops the static copy. */
@@ -241,7 +244,7 @@ export default function DocEditorImpl(props: ImplProps) {
   }, [editor]);
 
   const kit: ViewKit = useMemo(
-    () => ({ ...liveKitParts, live: true, editable: !locked, services, pageId, outline: () => (editor ? outlineOf(editor.state.doc) : []) }),
+    () => ({ ...liveKitParts, Static, live: true, editable: !locked, services, pageId, outline: () => (editor ? outlineOf(editor.state.doc) : []) }),
     [locked, services, pageId, editor],
   );
 

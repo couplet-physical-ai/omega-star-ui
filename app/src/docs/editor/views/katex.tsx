@@ -2,8 +2,8 @@
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { rememberHeight } from "./reserve";
 
+type Remember = (key: string, px: number) => void;
 type Out = { ok: true; html: string } | { ok: false; error: string };
 
 /** A one-line error: KaTeX's prefix dropped, capped so it never wraps into a wall of text. */
@@ -31,14 +31,15 @@ function MathError({ tex, error, display, last }: { tex: string; error: string; 
   );
 }
 
-export default function Katex({ tex, display, reserveKey, editing }: { tex: string; display: boolean; reserveKey?: string; editing?: boolean }) {
+/** `remember` is views/reserve.ts's, passed in: an import would share it with first paint and split its chunk. */
+export default function Katex({ tex, display, reserveKey, remember, editing }: { tex: string; display: boolean; reserveKey?: string; remember?: Remember; editing?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const good = useRef<string | null>(null);
   const out = useMemo(() => render(tex, display), [tex, display]);
   if (out.ok) good.current = out.html;
   useLayoutEffect(() => {
-    if (reserveKey && out.ok && ref.current) rememberHeight(reserveKey, ref.current.getBoundingClientRect().height);
-  }, [reserveKey, out]);
+    if (reserveKey && remember && out.ok && ref.current) remember(reserveKey, ref.current.getBoundingClientRect().height);
+  }, [reserveKey, remember, out]);
   if (!out.ok) return <MathError tex={tex} error={out.error} display={display} last={editing ? good.current : null} />;
   // KaTeX output with trust:false contains no scripts, links or user HTML.
   return <span ref={ref} className="os-katex" dangerouslySetInnerHTML={{ __html: out.html }} />;

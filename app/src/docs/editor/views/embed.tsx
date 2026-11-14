@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState, type Dispatch, type RefObject, t
 import { ExternalLink, FileIcon, Play } from "lucide-react";
 import type { ViewProps } from "./kit";
 import type { EmbedParts, Loaded } from "./media";
-import type { EmbedProviderInfo } from "../embedInfo";
+import { withLabel, type EmbedProviderInfo } from "../embedLabels";
 import type { EmbedTarget } from "../embeds";
 import type { NodeAttrsMap } from "../../schema/types";
 import "../styles/embed.css";
@@ -119,7 +119,8 @@ function EmbedFull({ attrs, selected, update }: ViewProps<NodeAttrsMap["embed"]>
   const [st, setSt] = useState<Loaded>({ state: "poster" });
   const [dragH, setDragH] = useState<number | null>(null);
   const box = K.embedBox(attrs, st, dragH);
-  const { info, url, row } = box;
+  const { url, row } = box;
+  const info = box.info && withLabel(box.info);
   const play = usePlay(ref, url, st, setSt);
   const C = editable && update ? K.mediaChrome : null;
   const { title, thumb } = useEmbedMeta(url, !!info);

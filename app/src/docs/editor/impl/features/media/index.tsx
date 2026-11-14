@@ -5,6 +5,7 @@ import type { Feature, OverlayProps } from "../types";
 import { mediaChrome } from "../../../views/media";
 import { mediaExtension } from "./extension";
 import { loadChrome } from "./lazy";
+import { Caption, ImageEdit } from "./edit";
 
 const Overlay = lazy(() => import("./Overlay").then((m) => ({ default: m.MediaOverlay })));
 
@@ -17,8 +18,8 @@ function MediaOverlay(props: OverlayProps) {
   );
 }
 
-mediaChrome.ImageHandles = lazy(() => loadChrome().then((m) => ({ default: m.ImageHandles })));
-mediaChrome.Caption = lazy(() => loadChrome().then((m) => ({ default: m.Caption })));
+mediaChrome.ImageEdit = ImageEdit;
+mediaChrome.Caption = Caption;
 mediaChrome.EmbedHandle = lazy(() => loadChrome().then((m) => ({ default: m.EmbedHandle })));
 
 export const feature: Feature = {

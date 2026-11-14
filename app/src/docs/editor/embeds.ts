@@ -1,5 +1,7 @@
 // The embed allow-list: which URLs become an `embed` block, and the exact iframe URL each one gets.
 import type { EmbedProvider } from "../schema/types";
+import { EMBED_PROVIDERS as BOXES } from "./embedInfo";
+import { withLabel, type EmbedProviderInfo } from "./embedLabels";
 
 export interface EmbedTarget {
   provider: EmbedProvider;
@@ -12,7 +14,9 @@ export interface EmbedTarget {
   label: string;
 }
 
-export { EMBED_PLAY, EMBED_PROVIDERS, embedProvider, type EmbedProviderInfo } from "./embedInfo";
+export type { EmbedProviderInfo };
+export const EMBED_PROVIDERS: EmbedProviderInfo[] = /* @__PURE__ */ BOXES.map(withLabel);
+export const embedProvider = (id: string | null | undefined): EmbedProviderInfo | undefined => EMBED_PROVIDERS.find((p) => p.id === id);
 
 const ID = /^[A-Za-z0-9_-]{6,128}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
