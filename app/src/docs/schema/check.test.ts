@@ -22,7 +22,8 @@ type Typed = { name: string; attrs: AttrSpec[] };
 function row(a: AttrSpec): string {
   const flags = `${TYPES.indexOf(a.type)}${a.nullable ? "?" : ""}${a.relative ? "r" : ""}`;
   const d = a.default === null || a.default === false ? "" : String(a.default);
-  return [a.name, flags, d, (a.values ?? a.schemes ?? []).join(" "), a.pattern ?? "", a.maxLength ?? "", a.min ?? "", a.max ?? ""].join("|").replace(/\|+$/, "");
+  const items = [a.maxItems ?? "", a.lengthEquals ?? ""];
+  return [a.name, flags, d, (a.values ?? a.schemes ?? []).join(" "), a.pattern ?? "", a.maxLength ?? "", a.min ?? "", a.max ?? "", ...items].join("|").replace(/\|+$/, "");
 }
 
 function build() {
@@ -50,7 +51,7 @@ const inRange = (a: AttrSpec, v: unknown) => ([] as unknown[]).concat(v).every((
 function ruleOf(a: AttrSpec, value: unknown, clean: unknown): Case["rule"] {
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   if (attrError(a, value) === null) return same(clean, value) ? "keep" : same(clean, a.default) ? "default" : ("keep?" as never);
-  if (NUMERIC[a.type]?.(value)) return inRange(a, clean) ? "clamp" : ("clamp?" as never);
+  if (NUMERIC[a.type]?.(value) && clean !== null) return inRange(a, clean) ? "clamp" : ("clamp?" as never);
   return JSON.stringify(clean) === JSON.stringify(a.default) ? "default" : ("default?" as never);
 }
 
