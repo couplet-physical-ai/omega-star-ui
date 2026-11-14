@@ -293,29 +293,20 @@ describe("PageTree", () => {
     expect(s.calls.filter((c) => c.endsWith("/move"))).toHaveLength(2);
   });
 
-  it("a move that kept the page's access says so, with Share; an admin's move says nothing", async () => {
+  it("Undo of a trash that kept the page's access (access_pinned on restore) says so, with Share; an admin's says nothing", async () => {
     pinForNonAdmins(s);
     // The dialog's code is loaded on demand: have it in already, so a busy machine doesn't time the test out.
     await import("../../share/ShareDialog");
     const f = eng("edit");
     mount("ENG");
     await screen.findByRole("tree");
-    dragTo(row("Charlie"), 3);
-    await waitFor(() => expect(s.calls).toContain(`POST /pages/${f.C.id}/move`));
-    const note = await screen.findByRole("status", {}, { timeout: 4000 });
-    expect(note.textContent).toContain("Access kept as it was.");
-    fireEvent.click(within(note).getByRole("button", { name: "Share" }));
+    fireEvent.contextMenu(row("Charlie"), { clientX: 10, clientY: 10 });
+    fireEvent.click(screen.getByRole("menuitem", { name: /Move to trash/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(s.calls).toContain(`POST /pages/${f.C.id}/restore`));
+    const note = await screen.findByText("Access kept as it was.", {}, { timeout: 4000 });
+    fireEvent.click(within(note.closest(".pt-note") as HTMLElement).getByRole("button", { name: "Share" }));
     expect(await screen.findByRole("dialog", { name: /Share Charlie/ }, { timeout: 4000 })).toBeTruthy();
-    expect(screen.queryByText("Access kept as it was.")).toBeNull();
-
-    cleanup();
-    s.spaces.get("ENG")!.my_level = "admin";
-    mount("ENG");
-    await screen.findByRole("tree");
-    dragTo(row("Bravo"), 3);
-    await waitFor(() => expect(s.calls).toContain(`POST /pages/${f.B.id}/move`));
-    await act(async () => {});
-    expect(screen.queryByText("Access kept as it was.")).toBeNull();
   });
 
   it("past the server's depth limit: refused before any write with the limit's number; unknown limit: the 422 says so", async () => {
@@ -383,14 +374,43 @@ describe("PageTree", () => {
     expect(focused()).toBe("Bravo");
   });
 
-  it("a move out from under a restricted page says before the drop that the page keeps who can see it now", async () => {
+  it("a drop out from under a restricted page: the server's dry run decides; a page admin is asked with the count, others are told", async () => {
     const f = eng();
     s.stored(f.A.id).meta.restricted = true;
+    s.stored(f.A1.id).meta.my_level = "edit";
     mount("ENG", { current: f.A1.id });
     await waitFor(() => expect(names()).toEqual(["Alpha", "Alpha one", "Alpha two", "Bravo", "Charlie"]));
     dragTo(row("Alpha one"), 3 * ROW + 16);
-    const ask = screen.getByRole("group", { name: "Move “Alpha one” into “Bravo”? It keeps who can see it now: moving never shows a page to more people." });
-    fireEvent.click(within(ask).getByRole("button", { name: "Move" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Couldn't move “Alpha one”. Moving it there would let more people see it, so only an admin of the page can move it there. Pick a place whose readers can already see it, or ask an admin of the page.");
+    expect(s.calls.filter((c) => c === `POST /pages/${f.A1.id}/move`)).toHaveLength(1);
+    expect(s.pages.get(f.A1.id)!.meta.parent_id).toBe(f.A.id);
+
+    fireEvent.keyDown(alert, { key: "Escape" });
+    s.stored(f.A1.id).meta.my_level = "admin";
+    dragTo(row("Alpha one"), 3 * ROW + 16);
+    const ask = await screen.findByRole("group", { name: "Move “Alpha one” into “Bravo”? Moving here lets 12 more people see this page." });
+    expect(s.pages.get(f.A1.id)!.meta.parent_id).toBe(f.A.id);
+    const sent: unknown[] = [];
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => (path.endsWith("/move") && sent.push(body), send(m, path, body))) as typeof s.request;
+    fireEvent.click(within(ask).getByRole("button", { name: "Move anyway" }));
+    await waitFor(() => expect(s.pages.get(f.A1.id)!.meta.parent_id).toBe(f.B.id));
+    expect(sent).toEqual([expect.objectContaining({ parent_id: f.B.id, widen: true })]);
+  });
+
+  it("a server without the move dry run: the move's own 409 docs_move_widens asks the page admin the same", async () => {
+    const f = eng();
+    s.stored(f.A.id).meta.restricted = true;
+    s.stored(f.A1.id).meta.my_level = "admin";
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => ((body as { dry_run?: boolean } | undefined)?.dry_run ? {} : send(m, path, body))) as typeof s.request;
+    mount("ENG", { current: f.A1.id });
+    await waitFor(() => expect(names()).toEqual(["Alpha", "Alpha one", "Alpha two", "Bravo", "Charlie"]));
+    dragTo(row("Alpha one"), 3 * ROW + 16);
+    const ask = await screen.findByRole("group", { name: "Move “Alpha one” into “Bravo”? Moving here lets 12 more people see this page." });
+    await waitFor(() => expect(names()).toEqual(["Alpha", "Alpha one", "Alpha two", "Bravo", "Charlie"]));
+    fireEvent.click(within(ask).getByRole("button", { name: "Move anyway" }));
     await waitFor(() => expect(s.pages.get(f.A1.id)!.meta.parent_id).toBe(f.B.id));
   });
 

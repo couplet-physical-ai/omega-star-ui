@@ -108,6 +108,11 @@ function plainText(n: unknown): string {
   if (typeof node.text === "string") return node.text;
   return (node.content ?? []).map(plainText).join(node.content?.every((c) => typeof (c as { text?: unknown }).text === "string") ? "" : "\n\n");
 }
+const MOVE_WIDENS = "Moving it there would let more people see it";
+const moveWidens = (admin: boolean, more: number) =>
+  admin
+    ? new ConnectError({ status: 409, code: "docs_move_widens", message: MOVE_WIDENS, hint: "Send widen: true to move it anyway.", body: { error: { code: "docs_move_widens", message: MOVE_WIDENS, can_widen: true, more } } })
+    : new ConnectError({ status: 403, code: "docs_move_widens", message: MOVE_WIDENS, hint: "Only an admin of the page can.", body: { error: { code: "docs_move_widens", message: MOVE_WIDENS, can_widen: false } } });
 const denied = () => new ConnectError({ status: 403, code: "docs_level_required", message: "You can view this but the action needs edit access", hint: "Ask a space admin." });
 
 export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
@@ -119,6 +124,10 @@ export class FakeDocsServer implements DocsTransport {
   dropWrites = 0;
   /** /me `limits.max_depth` and the depth checks of create and move; null: an older server without limits. */
   maxDepth: number | null = 100;
+  /** Spaces whose readers include people outside the others' (a page moved in would be seen by more people). */
+  widerSpaces = new Set<string>();
+  /** The `more` a page admin is told for a widening move. */
+  moreReaders = 12;
   /** /me says the limit (false: the server checks it but the client isn't told, so only the 422 answers). */
   reportLimits = true;
   spaces = new Map<string, T.DocSpace>();
@@ -542,14 +551,15 @@ export class FakeDocsServer implements DocsTransport {
       if (parent && this.subtree(m[1]).includes(parent)) throw new ConnectError({ status: 409, code: "docs_move_cycle", message: "A page can't move into itself", hint: "" });
       this.checkDepth(parent, this.height(m[1]));
       const across = typeof b.space_key === "string" && b.space_key !== p.meta.space_key;
-      // Never refused for widening: the page keeps its readers (access_pinned) unless a page admin says inherit.
-      const widens = !p.meta.restricted && (across || this.widensWithin(p.meta.parent_id, parent));
-      if (b.inherit === true && p.meta.my_level !== "admin") throw denied();
-      const pinned = widens && b.inherit !== true;
+      // Never widened unless a page admin says so (widen: true); else 403 (editor) / 409 with the count (admin).
+      const widens = !p.meta.restricted && ((across && this.widerSpaces.has(b.space_key as string)) || this.widensWithin(p.meta.parent_id, parent));
+      const admin = p.meta.my_level === "admin";
+      if (b.dry_run === true) return { widens, can_widen: !widens || admin, ...(widens && admin ? { more: this.moreReaders } : {}) };
+      if (widens && (!admin || b.widen !== true)) throw moveWidens(admin, this.moreReaders);
       if (across) for (const sid of this.subtree(m[1])) this.pages.get(sid)!.meta.space_key = b.space_key as string;
       this.place(p.meta, parent, b);
       this.emit("tree", { space_id: this.space(p.meta.space_key).id, space_key: p.meta.space_key, page_id: p.meta.id, op: "moved", tree_rev: 3 });
-      return pinned ? { ...this.summary(p.meta), access_pinned: true } : this.summary(p.meta);
+      return widens ? { ...this.summary(p.meta), widens: true } : this.summary(p.meta);
     });
     r("DELETE", new RegExp(`^/pages/${id}$`), (m) => {
       const p = this.live(m[1]);

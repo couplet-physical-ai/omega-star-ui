@@ -3,15 +3,16 @@
 
 import { useMemo, type RefObject } from "react";
 import { createPage, movePage, renamePage, restorePage, trashPage } from "../../../data/actions";
+import { moveRefusal, movesMore, ONLY_ADMIN_MOVES, type MoveRefusal } from "../../../data/codeWords";
 import { paths } from "../../../data/client";
-import { cache } from "../../../data/store";
+import { cache, docs } from "../../../data/store";
 import { heightOf, tooDeep, type Row, type TreeIndex } from "../../../data/tree";
 import type { Page, SpaceTree } from "../../../data/types";
 import { uuidv7 } from "../../../../omega/data/backend";
 import { writeClipboard } from "../../../../shell/share/copy";
 import { showLinkToast } from "../../../../shell/share/toast";
 import { docsWebLink } from "../../links";
-import { descendantCount, moveQuestion, shifted, titleOf, tooDeepWords, whyNot, type Drop } from "./model";
+import { descendantCount, mayWidenMove, moveQuestion, shifted, titleOf, tooDeepWords, whereTo, whyNot, type Drop } from "./model";
 import { isPinned, pinnedNotice, type Notice } from "./Notice";
 
 export interface Editing {
@@ -112,13 +113,34 @@ export function useTreeWrites(space: string, now: RefObject<TreeNow>, ui: TreeUi
       const n = node(id);
       if (!n) return;
       if (n.parent_id !== parent && deep(id, parent, heightOf(now.current.index, id), `Couldn't move “${titleOf(n)}”.`)) return;
+      if (!mayWidenMove(now.current.index, n, parent)) return write(id, parent, after, false);
+      // It may let more people see it: the server's dry run says (unknown or failed: just try; a refusal says the same).
+      docs().moveWidens(id, { parent_id: parent }).then(
+        (r) => (r.widens === true ? widened(id, parent, after, { canWiden: r.can_widen === true, ...(r.more !== undefined ? { more: r.more } : {}) }) : write(id, parent, after, false)),
+        () => write(id, parent, after, false),
+      );
+    };
+
+    const write = (id: string, parent: string | null, after: string | null, widen: boolean) => {
+      const n = node(id);
+      if (!n) return;
       if (parent) ui.expand([parent]);
       ui.setNotice(null);
       ui.focusRow(id);
-      movePage({ id, from: space, parent, after }).then(
-        (r) => isPinned(r) && ui.setNotice(pinnedNotice(id, () => ui.share(id))),
-        (e) => ui.setNotice(error(id, `Couldn't move “${titleOf(n)}”.`, e)),
-      );
+      movePage({ id, from: space, parent, after, ...(widen ? { widen } : {}) }).catch((e) => {
+        const w = moveRefusal(e);
+        ui.setNotice(w ? widenNotice(n, parent, after, w) : error(id, `Couldn't move “${titleOf(n)}”.`, e));
+      });
+    };
+
+    /** Page admins are asked with the count ("Move anyway" sends widen); anyone else is told only an admin can. */
+    const widenNotice = (n: { id: string; title: string }, parent: string | null, after: string | null, w: MoveRefusal): Notice =>
+      w.canWiden
+        ? { kind: "ask", after: n.id, text: `Move “${titleOf(n)}” ${whereTo(now.current.index, parent)}? ${movesMore(w.more)}`, yes: "Move anyway", onYes: () => write(n.id, parent, after, true) }
+        : { kind: "error", after: n.id, word: `Couldn't move “${titleOf(n)}”.`, detail: ONLY_ADMIN_MOVES };
+    const widened = (id: string, parent: string | null, after: string | null, w: MoveRefusal) => {
+      const n = node(id);
+      if (n) ui.setNotice(widenNotice(n, parent, after, w));
     };
 
     const drop = (id: string, d: Drop) => {

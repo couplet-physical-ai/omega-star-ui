@@ -219,8 +219,16 @@ export interface MoveIn {
   parent_id: string | null;
   after_id?: string;
   before_id?: string;
-  /** A page admin's choice: take the destination's readers even when they are more (else the page keeps its own). */
-  inherit?: boolean;
+  /** A page admin's go-ahead for a move that lets more people see the page (else 403/409 docs_move_widens). */
+  widen?: boolean;
+}
+
+/** A move's dry run (nothing written): whether it widens, whether you may (page admin), and by how many people. */
+export interface MoveWidens {
+  widens?: boolean;
+  can_widen?: boolean;
+  /** People who would newly see the page: only for page admins. */
+  more?: number;
 }
 
 export interface CopyIn {

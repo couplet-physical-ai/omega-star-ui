@@ -95,6 +95,8 @@ export function docsApi(t: DocsTransport) {
     pageAs: (id: string, format: T.ContentFormat, block?: string) => get<T.Page>(`${paths.page(id)}${qs({ format, block, visit: "false" })}`),
     updatePage: (id: string, b: T.PagePatch) => patch<T.Page>(paths.page(id), b),
     movePage: (id: string, b: T.MoveIn) => post<T.PageSummary>(`${paths.page(id)}/move`, b),
+    /** Nothing written: whether that move would let more people see the page, and whether you may do it anyway. */
+    moveWidens: (id: string, b: T.MoveIn) => post<T.MoveWidens>(`${paths.page(id)}/move`, { ...b, dry_run: true }),
     copyPage: (id: string, b: T.CopyIn) => post<T.PageSummary>(`${paths.page(id)}/copy`, b),
     /** Nothing written: whether that copy would be readable by more people than the page (missing: unknown). */
     copyWidens: (id: string, b: T.CopyIn) => post<{ widens?: boolean }>(`${paths.page(id)}/copy`, { ...b, dry_run: true }),

@@ -330,38 +330,42 @@ describe("Move and copy", () => {
     expect(s.pages.get(a.id)!.meta.parent_id).toBe(b.id);
   });
 
-  it("to another space: says before the move that the page keeps its readers; afterwards that access was kept", async () => {
+  it("to another space that widens nothing: says who will see it there, and moves it", async () => {
     const { a, kid, page } = await setup();
     const onDone = vi.fn();
     render(<MoveCopyDialog page={page} mode="move" onClose={() => {}} onDone={onDone} />);
     fireEvent.click(within(await screen.findByRole("listbox", { name: "Spaces" })).getByRole("option", { name: /Operations/ }));
     await screen.findByRole("option", { name: /Top level of Operations/ });
-    expect(screen.getByText("It keeps who can see it now: moving never shows a page to more people. Only an admin of this page can open it to everyone who can see Operations.")).toBeTruthy();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    await waitFor(() => expect(s.calls.filter((c) => c === `POST /pages/${a.id}/move`)).toHaveLength(1));
+    expect(screen.getByText("People who can see Operations will see it.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Move here" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
-    expect(onDone).toHaveBeenCalledWith(docsRef.page("OPS", a.id));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(docsRef.page("OPS", a.id)));
     expect(s.pages.get(a.id)!.meta.space_key).toBe("OPS");
     expect(s.pages.get(kid.id)!.meta.space_key).toBe("OPS");
   });
 
-  it("a page admin chooses: keep its readers (the default) or let everyone who can see the destination see it (inherit)", async () => {
-    const { a } = await setup();
-    s.pages.get(a.id)!.meta.my_level = "admin";
-    const page = await docs().page(a.id);
-    const onDone = vi.fn();
-    render(<MoveCopyDialog page={page} mode="move" onClose={() => {}} onDone={onDone} />);
+  it("a move that would let more people see it: the dry run says so first; a page admin sees the count and may move anyway, others get no move button", async () => {
+    const { a, page } = await setup();
+    s.widerSpaces.add("OPS");
+    const view = render(<MoveCopyDialog page={{ ...page, my_level: "edit" }} mode="move" onClose={() => {}} onDone={() => {}} />);
     fireEvent.click(within(await screen.findByRole("listbox", { name: "Spaces" })).getByRole("option", { name: /Operations/ }));
-    await screen.findByRole("option", { name: /Top level of Operations/ });
-    expect(screen.getByText("It keeps who can see it now: moving never shows a page to more people.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Let everyone who can see Operations see it" }));
-    expect(screen.getByText("People who can see Operations will see it.")).toBeTruthy();
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Moving it there would let more people see it, so only an admin of the page can move it there. Pick a place whose readers can already see it, or ask an admin of the page.",
+    );
+    expect(screen.queryByRole("button", { name: /^Move (here|anyway)$/ })).toBeNull();
+    view.unmount();
+    s.pages.get(a.id)!.meta.my_level = "admin";
+    const onDone = vi.fn();
+    render(<MoveCopyDialog page={{ ...page, my_level: "admin" }} mode="move" onClose={() => {}} onDone={onDone} />);
+    fireEvent.click(within(await screen.findByRole("listbox", { name: "Spaces" })).getByRole("option", { name: /Operations/ }));
+    expect((await screen.findByRole("status")).textContent).toBe("Moving here lets 12 more people see this page.");
+    expect(s.pages.get(a.id)!.meta.space_key).toBe("ENG");
     const sent: unknown[] = [];
     const send = s.request.bind(s);
     s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => (path.endsWith("/move") && sent.push(body), send(m, path, body))) as typeof s.request;
-    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move anyway" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(docsRef.page("OPS", a.id)));
-    expect(sent).toEqual([expect.objectContaining({ space_key: "OPS", inherit: true })]);
+    expect(sent).toEqual([expect.objectContaining({ space_key: "OPS", widen: true })]);
   });
 
   it("copies with its child pages and opens the copy", async () => {

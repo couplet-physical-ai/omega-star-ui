@@ -256,24 +256,19 @@ describe("docs.page", () => {
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   });
 
-  it("Move: a move that kept the page's access says so, with Share beside Done", async () => {
+  it("Move: an older server without the dry run refuses on the try (403 docs_move_widens): the dialog says only an admin can", async () => {
+    const restricted = s.addPage("ENG", "Payroll", null, { restricted: true });
+    const kid = s.addPage("ENG", "Rates", restricted.id);
     const send = s.request.bind(s);
-    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
-      const r = await send(m, path, body);
-      return path.endsWith("/move") ? { ...(r as object), access_pinned: true } : r;
-    }) as typeof s.request;
-    s.addPage("ENG", "Guides");
-    const onShare = vi.fn();
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => ((body as { dry_run?: boolean } | undefined)?.dry_run ? {} : send(m, path, body))) as typeof s.request;
     const onDone = vi.fn();
-    render(<MoveCopyDialog page={s.page(pageId)} mode="move" onClose={vi.fn()} onDone={onDone} onShare={onShare} />);
-    fireEvent.click(await screen.findByRole("option", { name: /Guides/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
-    expect((await screen.findByRole("status")).textContent).toContain("Access kept as it was.");
+    render(<MoveCopyDialog page={s.page(kid.id)} mode="move" onClose={vi.fn()} onDone={onDone} />);
+    fireEvent.click(await screen.findByRole("option", { name: /Top level of Engineering/ }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Move here" })));
+    expect((await screen.findByRole("status")).textContent).toMatch(/^Moving it there would let more people see it, so only an admin of the page can move it there\./);
+    expect(screen.queryByRole("button", { name: /^Move (here|anyway)$/ })).toBeNull();
     expect(onDone).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Share" }));
-    expect(onShare).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ pg: pageId }) }));
+    expect(s.pages.get(kid.id)!.meta.parent_id).toBe(restricted.id);
   });
 
   it("the unsaved-changes line says why in one sentence", async () => {

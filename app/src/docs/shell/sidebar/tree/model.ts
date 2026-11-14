@@ -113,21 +113,25 @@ export function mayWiden(ix: TreeIndex, n: Pick<TreeNode, "id" | "restricted">, 
   return !then || !isWithin(ix, then.id, now.id);
 }
 
-/** Said before a move that may show the page to more people: the server keeps its readers (access_pinned). */
-export const KEEPS_READERS = "It keeps who can see it now: moving never shows a page to more people.";
-
-/** A move that changes who can see the page asks first: a detached page, or a new restricted ancestor (or none). */
+/** A move that changes who can see the page asks first: a detached page, or a new restricted ancestor (or none). A
+ *  move that may widen is the server's to judge (its dry run), so it asks nothing here. */
 export function moveQuestion(ix: TreeIndex, n: TreeNode, parent: string | null): string | null {
-  if (parentOf(ix, n) === parent) return null;
+  if (parentOf(ix, n) === parent || mayWiden(ix, n, parentOf(ix, n), parent)) return null;
   const guard = guardOf(ix, parent);
   if (!n.detached && (n.restricted || guardOf(ix, parentOf(ix, n)) === guard)) return null;
-  const where = parent ? `into “${titleOf(ix.byId.get(parent))}”` : "to the top level";
-  return `Move “${titleOf(n)}” ${where}? ${audience(ix, n, guard, parent)}`;
+  return `Move “${titleOf(n)}” ${whereTo(ix, parent)}? ${audience(n, guard)}`;
 }
 
-function audience(ix: TreeIndex, n: TreeNode, guard: TreeNode | null, parent: string | null): string {
+/** "into “Runbooks”" or "to the top level". */
+export const whereTo = (ix: TreeIndex, parent: string | null) => (parent ? `into “${titleOf(ix.byId.get(parent))}”` : "to the top level");
+
+/** Whether a move may widen who can see `n` (the server's dry run decides; see mayWiden). */
+export function mayWidenMove(ix: TreeIndex, n: TreeNode, parent: string | null): boolean {
+  return parentOf(ix, n) !== parent && mayWiden(ix, n, parentOf(ix, n), parent);
+}
+
+function audience(n: TreeNode, guard: TreeNode | null): string {
   if (n.restricted) return "Its own access list still decides who can see it.";
-  if (mayWiden(ix, n, parentOf(ix, n), parent)) return KEEPS_READERS;
   return guard ? `Only people who can see “${titleOf(guard)}” will see it.` : "Everyone who can see this space will see it.";
 }
 
