@@ -651,6 +651,47 @@ describe("live provider", () => {
     releaseAllLiveDocs();
   });
 
+  it("the last flush: nothing when all is confirmed, once per set of edits however often the tab hides, again after a new edit", async () => {
+    let sent = 0;
+    const connect: SocketFactory = (id, h) => {
+      const sock = s.socket(id, h);
+      // Document updates only (sync, update): presence frames on pagehide don't count.
+      return { send: (f) => (f[0] === 0 && f[1] === 2 && sent++, sock.send(f)), close: () => sock.close() };
+    };
+    const held = acquireLiveDoc(pageId, { connect, readOnly: false, owner: "me", noLocal: true });
+    await settle();
+    const vis = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    const hide = () => document.dispatchEvent(new Event("visibilitychange"));
+    try {
+      write(held.doc, "confirmed");
+      await new Promise((r) => setTimeout(r, QUIET_MS + 50));
+      await settle();
+      expect(held.provider.current.saving).toBe("saved");
+      let before = sent;
+      hide();
+      expect(sent).toBe(before);
+      s.dropWrites = Infinity;
+      write(held.doc, "the room drops this");
+      await settle();
+      before = sent;
+      hide();
+      hide();
+      dispatchEvent(new Event("pagehide"));
+      expect(sent - before).toBe(1);
+      write(held.doc, "and this");
+      before = sent;
+      hide();
+      expect(sent - before).toBe(1);
+    } finally {
+      s.dropWrites = 0;
+      if (vis) Object.defineProperty(document, "visibilityState", vis);
+      else delete (document as { visibilityState?: string }).visibilityState;
+      held.release();
+      releaseAllLiveDocs();
+    }
+  });
+
   it("edits made offline reach the room on reconnect", async () => {
     const p = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket, wait: () => 0 as unknown as ReturnType<typeof setTimeout>, clear: () => {} });
     p.connect();

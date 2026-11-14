@@ -14,6 +14,8 @@ import type { ServerState } from "../editor/unsent";
 import { BUSY_RETRY_MS, LEVEL_CHANGED, TERMINAL, TOO_MANY } from "./liveCodes";
 export { GONE_ASKED_404, LEVEL_CHANGED, TERMINAL } from "./liveCodes";
 
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
 /** An update's delete set alone (its structs dropped): how a room's deletions are kept without its content. */
 const deletesOnly = (u: Uint8Array) => Y.diffUpdate(u, Y.encodeStateVectorFromUpdate(u));
 export const FRAGMENT = "default";
@@ -265,10 +267,15 @@ export class LiveProvider {
     this.awareness.setLocalState(null);
   }
 
-  /** The window is going or hidden: one last send, on the open socket, of what the room hasn't confirmed (the
-   *  device copy stays the safety net). Nothing when all is confirmed, read-only or offline. */
+  private flushed: Uint8Array | null = null;
+
+  /** The window is going or hidden: one last send, on the open socket, of what the room hasn't confirmed. Only when
+   *  something is unconfirmed and never twice for the same edits; the disk copy stays the guarantee. */
   flush() {
     if (!this.unconfirmed || this.state.readOnly || !this.serverSV) return;
+    const mine = Y.encodeStateVector(this.doc);
+    if (this.flushed && sameBytes(this.flushed, mine)) return;
+    this.flushed = mine;
     const missing = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(this.serverSV));
     this.send((e) => {
       encoding.writeVarUint(e, MSG_SYNC);

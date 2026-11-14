@@ -1,17 +1,26 @@
 // The page's disk copy goes when the room says the edits in it can't be kept (CONTRACT §6): a cold open below edit,
 // a level dropping to view/comment, 4403/4404. Edits the room never took live for this tab only.
 
+import * as Y from "yjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocsServer } from "./fake";
 import { acquireLiveDoc, dropLiveDoc, liveDocCount, releaseAllLiveDocs } from "./liveDoc";
 
-const idb = vi.hoisted(() => ({ opened: [] as string[], cleared: [] as string[], deleted: [] as string[] }));
-vi.mock("y-indexeddb", () => ({
+const idb = vi.hoisted(() => ({ opened: [] as string[], cleared: [] as string[], deleted: [] as string[], disk: new Map<string, Uint8Array[]>() }));
+// A disk that keeps what it is given per name and loads it into the doc on open, as y-indexeddb does.
+vi.mock("y-indexeddb", async () => {
+  const Yjs = await import("yjs");
+  return {
   IndexeddbPersistence: class {
     whenSynced = Promise.resolve();
-    constructor(readonly name: string) {
+    constructor(readonly name: string, doc?: Y.Doc) {
       idb.opened.push(name);
+      for (const u of idb.disk.get(name) ?? []) Yjs.applyUpdate(doc!, u, this);
+      doc?.on("update", this._storeUpdate);
     }
+    _storeUpdate = (u: Uint8Array, origin: unknown) => {
+      if (origin !== this) idb.disk.set(this.name, [...(idb.disk.get(this.name) ?? []), u]);
+    };
     clearData() {
       idb.cleared.push(this.name);
       return Promise.resolve();
@@ -21,7 +30,8 @@ vi.mock("y-indexeddb", () => ({
     }
   },
   clearDocument: (name: string) => (idb.deleted.push(name), Promise.resolve()),
-}));
+  };
+});
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -31,6 +41,7 @@ describe("the page's disk copy", () => {
   beforeEach(() => {
     vi.stubGlobal("indexedDB", {});
     idb.opened.length = idb.cleared.length = idb.deleted.length = 0;
+    idb.disk.clear();
     s = new FakeDocsServer();
     s.addSpace("ENG", "Engineering");
     pageId = s.addPage("ENG", "Doc").id;
@@ -73,5 +84,26 @@ describe("the page's disk copy", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(b.doc.isDestroyed).toBe(false);
     expect(liveDocCount()).toBe(1);
+  });
+
+  it("a tab closed with an edit the room dropped: the disk has it, and the page's next open sends it", async () => {
+    const a = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "me" });
+    await flush();
+    s.dropWrites = 1;
+    const p = new Y.XmlElement("paragraph");
+    p.insert(0, [new Y.XmlText("typed just before closing")]);
+    a.doc.getXmlFragment("default").push([p]);
+    await flush();
+    const room = () => s.docOf(pageId)!.getXmlFragment("default").toString();
+    expect(room()).not.toContain("typed just before closing");
+    // The tab goes: no release, no flush, nothing more on the wire.
+    a.provider.destroy();
+    releaseAllLiveDocs();
+    await flush();
+    const b = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "me" });
+    await flush();
+    await flush();
+    expect(b.doc.getXmlFragment("default").toString()).toContain("typed just before closing");
+    expect(room()).toContain("typed just before closing");
   });
 });
