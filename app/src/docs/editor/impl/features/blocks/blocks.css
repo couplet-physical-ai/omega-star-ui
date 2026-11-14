@@ -68,7 +68,7 @@
 
 /* Match decorations: every hit, then the current one stronger (backgrounds only). */
 .os-doc .os-find-hit { background: color-mix(in srgb, var(--warn) 32%, transparent); border-radius: 2px; }
-.os-doc .os-find-hit.os-find-cur { background: color-mix(in srgb, var(--warn) 62%, transparent); color: var(--ink); box-shadow: 0 0 0 1px var(--ink-3); }
+.os-doc .os-find-hit.os-find-cur { background: color-mix(in srgb, var(--warn) 62%, transparent); color: var(--doc-on-mark); box-shadow: 0 0 0 1px var(--ink-3); }
 
 /* Shortcut sheet */
 .os-blk-scrim {

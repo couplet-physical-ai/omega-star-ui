@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export interface MenuEntry {
   key: string;
   label: ReactNode;
-  /** Plain text for screen readers when `label` is not a string. */
+  /** Plain text of the row (announcements, tests); the row's accessible name is its visible content. */
   text?: string;
   icon?: ReactNode;
   hint?: ReactNode;

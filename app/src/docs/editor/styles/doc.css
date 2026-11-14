@@ -17,6 +17,8 @@
   --doc-c-teal: #4fd1c5;
   --doc-c-blue: #6cb8ff;
   --doc-c-purple: #b39bff;
+  /* Text on the strong find tint (a light yellow in both themes): always dark. */
+  --doc-on-mark: #151515;
   --doc-c-pink: #ff86c0;
   --doc-mark-mix: 30%;
   --doc-cell-mix: 16%;

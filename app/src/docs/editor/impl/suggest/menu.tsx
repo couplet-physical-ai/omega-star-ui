@@ -4,15 +4,15 @@ import { MenuList } from "../../ui/MenuList";
 import { Popover } from "../../ui/Popover";
 import { LIST_ID, suggestStore, type SuggestItem, type SuggestState } from "./index";
 
-const ARIA = ["aria-expanded", "aria-controls", "aria-activedescendant", "aria-autocomplete"];
+const ARIA = ["aria-controls", "aria-activedescendant", "aria-autocomplete"];
 
-/** Combobox ARIA on the editor root while a menu is open, so screen readers follow the active option. */
+/** Autocomplete ARIA on the editor root (role textbox: no aria-expanded) while a menu is open, so screen readers
+ * follow the active option. */
 function useComboboxAria(s: SuggestState | null, open: boolean): void {
   const dom = s?.dom ?? null;
   const active = s && s.items[s.active] ? `${LIST_ID}-${s.active}` : null;
   useEffect(() => {
     if (!dom || !open) return;
-    dom.setAttribute("aria-expanded", "true");
     dom.setAttribute("aria-controls", LIST_ID);
     dom.setAttribute("aria-autocomplete", "list");
     return () => ARIA.forEach((a) => dom.removeAttribute(a));

@@ -46,13 +46,13 @@ export function MenuList({ items, active, onActive, onPick, label, focusable, em
     <div
       ref={list}
       id={base}
-      role={focusable ? "menu" : "listbox"}
-      aria-label={label}
+      role={items.length ? (focusable ? "menu" : "listbox") : undefined}
+      aria-label={items.length ? label : undefined}
       aria-activedescendant={!focusable && items[active] ? `${base}-${active}` : undefined}
       className={`os-menu${className ? ` ${className}` : ""}`}
       onKeyDown={onKey}
     >
-      {items.length === 0 ? <div className="os-menu-empty">{empty ?? "No matches"}</div> : null}
+      {items.length === 0 ? <div className="os-menu-empty" role="status">{empty ?? "No matches"}</div> : null}
       {items.map((it, i) => {
         const head = it.group && it.group !== lastGroup ? it.group : null;
         lastGroup = it.group;
@@ -66,7 +66,6 @@ export function MenuList({ items, active, onActive, onPick, label, focusable, em
               aria-selected={!focusable ? i === active : undefined}
               aria-checked={it.checked}
               aria-disabled={it.disabled || undefined}
-              aria-label={it.text}
               tabIndex={focusable ? (i === active ? 0 : -1) : undefined}
               className={`os-menu-item${i === active ? " is-active" : ""}${it.danger ? " is-danger" : ""}`}
               onMouseMove={() => i !== active && !it.disabled && onActive(i)}

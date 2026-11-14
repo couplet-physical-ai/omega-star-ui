@@ -18,12 +18,14 @@
 .os-date time { font-variant-numeric: tabular-nums; }
 .os-status { font-size: 0.78em; font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); text-transform: uppercase; vertical-align: 0.08em; white-space: nowrap; }
 .os-status-dot { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; margin-right: 0.4em; vertical-align: 0.05em; background: currentColor; }
-.os-status[data-tone="neutral"] { color: var(--ink-2); }
-.os-status[data-tone="info"] { color: var(--info); }
-.os-status[data-tone="success"] { color: var(--ok); }
-.os-status[data-tone="warning"] { color: var(--warn); }
-.os-status[data-tone="error"] { color: var(--bad); }
-.os-status[data-tone="discovery"] { color: var(--doc-c-purple); }
+.os-status { --tone: var(--ink-2); color: var(--tone); }
+.os-status[data-tone="info"] { --tone: var(--info); }
+.os-status[data-tone="success"] { --tone: var(--ok); }
+.os-status[data-tone="warning"] { --tone: var(--warn); }
+.os-status[data-tone="error"] { --tone: var(--bad); }
+.os-status[data-tone="discovery"] { --tone: var(--doc-c-purple); }
+/* Small caps text on the lozenge: the tone pulled toward ink so every tone clears 4.5:1 in both themes. */
+.os-status-text { color: color-mix(in srgb, var(--tone) 82%, var(--ink)); }
 .os-status.is-empty .os-status-text { color: var(--ink-3); }
 .os-emoji { font-size: 1.1em; line-height: 1; border-radius: var(--r-xs); }
 .os-math { border-radius: var(--r-xs); }
