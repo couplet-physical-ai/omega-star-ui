@@ -33,6 +33,8 @@ export interface FakeMeta {
   my_level: T.Level;
   /** The schema the page was written with (default 1). */
   schema_version?: number;
+  /** The person can't see it at all: every route answers 404 (no existence leak) and the tree leaves it out. */
+  hidden?: boolean;
   deleted_at: string | null;
   edited_at: string;
   created_at: string;
@@ -104,7 +106,7 @@ function plainText(n: unknown): string {
   if (typeof node.text === "string") return node.text;
   return (node.content ?? []).map(plainText).join(node.content?.every((c) => typeof (c as { text?: unknown }).text === "string") ? "" : "\n\n");
 }
-const denied = () => new ConnectError({ status: 403, code: "forbidden", message: "You can't do that here", hint: "Ask a space admin." });
+const denied = () => new ConnectError({ status: 403, code: "docs_level_required", message: "You can view this but the action needs edit access", hint: "Ask a space admin." });
 
 export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
 
@@ -309,7 +311,7 @@ export class FakeDocsServer implements DocsTransport {
 
   private live(id: string): FakePage {
     const p = this.pages.get(id);
-    if (!p || p.meta.deleted_at) throw notFound();
+    if (!p || p.meta.deleted_at || p.meta.hidden) throw notFound();
     return p;
   }
 
@@ -373,7 +375,7 @@ export class FakeDocsServer implements DocsTransport {
 
   /** A space's live pages as tree nodes, counting children in one pass (10,000-page trees stay linear). */
   private nodes(key: string): T.TreeNode[] {
-    const metas = [...this.pages.values()].map((p) => p.meta).filter((m) => m.space_key === key && !m.deleted_at);
+    const metas = [...this.pages.values()].map((p) => p.meta).filter((m) => m.space_key === key && !m.deleted_at && !m.hidden);
     const kids = new Map<string, number>();
     for (const m of metas) if (m.parent_id) kids.set(m.parent_id, (kids.get(m.parent_id) ?? 0) + 1);
     return metas.map((m) => this.node(m, kids.get(m.id) ?? 0));

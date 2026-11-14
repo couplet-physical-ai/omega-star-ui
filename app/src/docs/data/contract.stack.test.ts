@@ -7,6 +7,7 @@ import { ConnectError } from "../../omega/connect";
 import { docsApi, type DocsApi } from "./client";
 import { FakeDocsServer } from "./fake";
 import type { DocsTransport } from "./transport";
+import type { Level } from "./types";
 import { installViewRoutes } from "../pages/home/fakeViews";
 import { installPageRoutes } from "../pages/page/rail/fakePage";
 import { installShareRoutes } from "../shell/share/fakeShare";
@@ -16,12 +17,13 @@ import { installSpacesRoutes } from "../shell/sidebar/fakeSpaces";
 const STACK = process.env.DOCS_STACK_DIR ?? "/home/farce/exowatt/reports/2026-11-13-omegastar-docs/stack";
 const BASE = process.env.DOCS_STACK_URL ?? "http://127.0.0.1:5360";
 const OUT = process.env.DOCS_CONTRACT_OUT ?? "/tmp/os-docs-app-qa/m3-contract.md";
-const auth = () => readFileSync(`${STACK}/dev.hdr`, "utf8").trim().replace(/^Authorization:\s*/i, "");
+const auth = (who = "dev") => readFileSync(who === "dev" ? `${STACK}/dev.hdr` : `${STACK}/keys/${who}.hdr`, "utf8").trim().replace(/^Authorization:\s*/i, "");
+const ALICE = "app.alice.test@exowatt.com";
 
-function stackTransport(): DocsTransport {
+function stackTransport(who = "dev"): DocsTransport {
   const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     const url = path.startsWith("__root__") ? `${BASE}${path.slice(8)}` : `${BASE}/api/v1/docs${path}`;
-    const res = await fetch(url, { method, headers: { Authorization: auth(), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15_000) });
+    const res = await fetch(url, { method, headers: { Authorization: auth(who), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15_000) });
     const text = await res.text();
     let json: unknown = text;
     try {
@@ -41,15 +43,16 @@ function stackTransport(): DocsTransport {
   return { kind: "dev", request, upload: never, socket: never, stream: never } as unknown as DocsTransport;
 }
 
-function fakeTransport(): DocsTransport {
+function fakeWorld() {
   const s = new FakeDocsServer();
   installViewRoutes(s);
   installPageRoutes(s);
-  installShareRoutes(s);
+  const share = installShareRoutes(s);
   installCommentRoutes(s);
   installSpacesRoutes(s);
-  return s;
+  return { s, share };
 }
+const fakeTransport = (): DocsTransport => fakeWorld().s;
 
 // ---------- shapes ----------
 
@@ -194,4 +197,52 @@ describe.skipIf(!process.env.DOCS_STACK)("M3 contract run: the typed client on t
     console.log(`contract: ${STEPS.length} steps, ${mismatches} differ; ${OUT}`);
     expect(rows).toHaveLength(STEPS.length);
   }, 120_000);
+
+  it("as a non-admin at each level: what the real server answers vs the fake", async () => {
+    const cases: (Level | "none")[] = ["none", "view", "comment", "edit"];
+    const real = docsApi(stackTransport());
+    const alice = docsApi(stackTransport(ALICE));
+    const aliceEmail = (await alice.me()).person!.email;
+    const rows: string[] = [];
+    let differ = 0;
+    for (const level of cases) {
+      const key = `CA${Date.now().toString(36).toUpperCase().slice(-6)}`;
+      await real.createSpace({ key, name: `ACL ${level}` });
+      const cur = await real.spaceAccess(key);
+      const mine = cur.grants.filter((g) => g.principal.startsWith("person:")).map((g) => ({ principal: g.principal, level: g.level }));
+      await real.setSpaceAccess(key, [...mine, ...(level === "none" ? [] : [{ principal: `person:${aliceEmail}`, level }])], { if_match: cur.etag });
+      const rp = await real.createPage({ space_key: key, title: "ACL page" });
+      const w = fakeWorld();
+      const sp = w.s.addSpace(key, `ACL ${level}`, level === "none" ? null : level);
+      const fp = w.s.addPage(key, "ACL page", null, { my_level: level === "none" ? "view" : level, hidden: level === "none" });
+      w.share.spaceAcl.set(key, [{ principal: "person:dev@exowatt.com", level: "admin" }, ...(level === "none" ? [] : [{ principal: `person:${w.s.me.email}`, level }])]);
+      void sp;
+      const fake = docsApi(w.s);
+      const steps: [string, (a: DocsApi, id: string) => Promise<unknown>][] = [
+        ["GET page", (a, id) => a.page(id, { visit: false })],
+        ["GET tree", () => (level === "none" ? Promise.resolve(null) : alice.tree(key)).then(() => null)],
+        ["PATCH title", (a, id) => a.updatePage(id, { title: "renamed by alice" })],
+        ["PUT content", async (a, id) => a.replaceContent(id, { format: "markdown", content: "alice was here", base_rev: ((await a.page(id, { visit: false }).catch(() => ({}))) as { content_rev?: number }).content_rev ?? 0 })],
+        ["GET access", (a, id) => a.pageAccess(id)],
+        ["PUT access", (a, id) => a.setPageAccess(id, { restricted: true, grants: [{ principal: "everyone", level: "view" }] })],
+        ["move to top", (a, id) => a.movePage(id, { parent_id: null })],
+        ["trash", (a, id) => a.trashPage(id)],
+      ];
+      const tree = await alice.tree(key).then((t) => `200, page ${t.nodes.some((n) => n.id === rp.id) ? "listed" : "not listed"}`, (e: ConnectError) => `${e.status} ${e.code}`);
+      rows.push(`| ${level} | GET tree (real only) | – | ${tree} | |`);
+      for (const [name, run] of steps) {
+        if (name === "GET tree") continue;
+        const f = await play(fake, { key, page: fp.id, child: "" }, { name, route: "", run: (a) => run(a, fp.id) });
+        const r = await play(alice, { key, page: rp.id, child: "" }, { name, route: "", run: (a) => run(a, rp.id) });
+        const same = f.status === r.status && (f.status === 200 || f.code === r.code);
+        if (!same) differ++;
+        const st = (x: Result) => (x.status === 200 ? "200" : `${x.status} ${x.code ?? ""}`.trim());
+        rows.push(`| ${level} | ${name} | ${st(f)} | ${st(r)} | ${same ? "" : "differs"} |`);
+      }
+    }
+    const md = [``, `## As a non-admin (App Alice) at each space level, page not restricted`, ``, `| level | step | fake | real | |`, `|---|---|---|---|---|`, ...rows, ``].join("\n");
+    writeFileSync(OUT, md, { flag: "a" });
+    console.log(`contract acl: ${rows.length} rows, ${differ} differ`);
+    expect(rows.length).toBeGreaterThan(0);
+  }, 180_000);
 });
