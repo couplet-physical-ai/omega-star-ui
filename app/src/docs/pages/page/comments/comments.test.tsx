@@ -34,6 +34,7 @@ function fakeApi(): DocEditorApi {
   return {
     addInlineCommentAnchor: vi.fn(() => ({ start: { item: { client: 1, clock: 4 } }, end: { item: { client: 1, clock: 20 } }, quote: "the boiler valve" })),
     getSelection: () => SEL,
+    focus: vi.fn(),
   } as unknown as DocEditorApi;
 }
 
@@ -205,6 +206,18 @@ describe("CommentsPanel", () => {
     await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
     expect(seen.threads.map((t) => t.id)).toEqual([draftId]);
     expect(screen.queryByRole("textbox", { name: "Comment on the selected text" })).toBeNull();
+  });
+
+  it("Escape on a new inline thread drops it and puts focus back in the text it was about", async () => {
+    const api = fakeApi();
+    render(<Harness api={api} selection={SEL} />);
+    await screen.findByText("No comments yet");
+    act(() => void startInlineComment(api, pageId));
+    const el = box("Comment on the selected text");
+    fireEvent.keyDown(el, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Comment on the selected text" })).toBeNull();
+    expect(seen.threads).toEqual([]);
+    expect(api.focus).toHaveBeenCalledOnce();
   });
 
   it("inline threads whose text was deleted stay readable", async () => {

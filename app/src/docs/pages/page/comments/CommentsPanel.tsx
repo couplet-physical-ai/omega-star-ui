@@ -87,7 +87,7 @@ export function CommentsPanel(p: CommentsPanelProps) {
           {total > 0 && <span className="cm-count">{total} open</span>}
           <ResolvedToggle pageId={page.id} on={ui.showResolved} n={groups.resolved.length} />
         </header>
-        {ui.draft && <DraftThread key={ui.draft.id} draft={ui.draft} activeThread={activeThread} />}
+        {ui.draft && <DraftThread key={ui.draft.id} draft={ui.draft} activeThread={activeThread} api={p.api} />}
         {canComment ? <PageComposer /> : <ViewOnly pageId={page.id} />}
         <Threads q={q} groups={groups} showResolved={ui.showResolved} active={activeThread} />
       </section>
@@ -143,7 +143,7 @@ function PageComposer() {
 }
 
 /** The new inline thread being written: its quote and a box; it becomes a thread (same id) when sent. */
-function DraftThread({ draft, activeThread }: { draft: InlineDraft; activeThread: string | null }) {
+function DraftThread({ draft, activeThread, api }: { draft: InlineDraft; activeThread: string | null; api: DocEditorApi | null }) {
   const ctx = useCommentsCtx();
   const box = useRef<HTMLDivElement>(null);
   const { activate, pageId } = ctx;
@@ -157,9 +157,11 @@ function DraftThread({ draft, activeThread }: { draft: InlineDraft; activeThread
       setPageUi(pageId, { draft: { ...draft, text: d.text, mentions: d.mentions, error: errorWords(e) } }),
     );
   };
+  // Escape or Cancel: back to the text it was about (its selection), not to the page's body.
   const cancel = () => {
     cancelInlineDraft(pageId);
     if (activeThread === draft.id) activate(null);
+    api?.focus();
   };
   return (
     <div ref={box} className={cx("cm-thread", "cm-draft", "active")}>
