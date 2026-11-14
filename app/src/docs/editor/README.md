@@ -56,10 +56,12 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
 - UI rules: `styles/ui-rules.test.ts` (no coloured outline/border/ring, no accent tint; focus rings exempt).
 - Nothing editor code starts outlives its editor: `testing/setup.ts` fails a test file that ends with an editor timer,
   page or Yjs/awareness listener, or DOM observer still live (`testing/timers.ts`; no skip list).
-- Table size (`tableDom.ts`): a table paints at most 100,000 cells (the first rows, read-only, then "N more rows not
-  shown" and Copy table as CSV of every row, chunked and cancellable); local paste, insert and create stop at
-  20,000 cells per table (typing never); past 300,000 cells on a page, later tables paint collapsed behind "Show
-  table". Never the page lock. `static/tableCells`, `impl/bigTable`, `impl/features/tables/cap`, `tableCsv` tests.
+- Table size (`tableDom.ts`), in slots (TableMap width x rows, as docs-model's server check counts): a table paints
+  at most 100,000 (the first rows, read-only, then "N more rows not shown" and Copy table as CSV of every row,
+  chunked and cancellable, a ' before anything a spreadsheet could read as a formula); a local change may not take
+  a table past 20,000 and above its own size (typing, shrinking, moving never count; peers and undo are Yjs and
+  always apply); past 300,000 on a page, later tables paint collapsed behind "Show table". Never the page lock.
+  `static/tableCells`, `impl/bigTable`, `impl/features/tables/{cap,slots}`, `tableCsv` tests.
 
 ## Comment anchors
 

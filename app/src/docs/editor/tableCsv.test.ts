@@ -14,6 +14,12 @@ describe("csvField", () => {
   it("puts a ' before a leading = + - @ tab or CR, so a spreadsheet shows text", () => {
     expect(["=SUM(A1)", "+1", "-2", "@cmd", "\tx", "\rx", "=a,b"].map(csvField)).toEqual(["'=SUM(A1)", "'+1", "'-2", "'@cmd", "'\tx", "\"'\rx\"", "\"'=a,b\""]);
   });
+
+  it("also after leading spaces (an import may trim them) and for the full-width = + - @; not mid-text", () => {
+    const risky = ["  =SUM(A1)", " +1", "\u00a0-2", "\u3000@cmd", "\ufeff=x", "\uff1d1+1", "\uff0b1", "\uff0d1", "\uff20x", " \uff1dx"];
+    expect(risky.map(csvField)).toEqual(risky.map((t) => `'${t}`));
+    expect(["a =b", " x", "x-1", "e@mail", ""].map(csvField)).toEqual(["a =b", " x", "x-1", "e@mail", ""]);
+  });
 });
 
 const p = (...content: object[]) => ({ type: "paragraph", content });

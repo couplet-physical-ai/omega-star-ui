@@ -17,7 +17,7 @@ export interface TableFrame {
 export const MAX_COLSPAN = 1000;
 export const MAX_COLUMNS = 1000;
 
-const spanOf = (v: unknown): number => (Number.isInteger(v) && (v as number) > 1 ? Math.min(v as number, MAX_COLSPAN) : 1);
+const spanOf = (v: unknown, max = MAX_COLSPAN): number => (Number.isInteger(v) && (v as number) > 1 ? Math.min(v as number, max) : 1);
 const widthOf = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 
 /** The widest table painted (px). Valid widths reach 1000 x 10000 px, so wider ones scale down (at least the
@@ -54,23 +54,55 @@ export const MAX_TABLE_CELLS = 100_000;
 export const MAX_AUTHOR_CELLS = 20_000;
 /** Cells painted across a page's tables in document order; a table past it paints collapsed behind "Show table". */
 export const MAX_PAGE_CELLS = 300_000;
+const MAX_ROWSPAN = 65534;
 
+/** A table's size in cells counts slots, as prosemirror-tables' TableMap allocates them and docs-model's check
+ * counts: the most columns a row covers (rowspans included) x rows. */
 export interface Fit {
-  /** Whole rows within the limit, and their cells. */
+  /** Whole rows within the limit, and their slots. */
   rows: number;
   cells: number;
   over: boolean;
 }
 
-/** The first rows whose cells stay within the floor: reads row sizes only until the sum passes it. */
-export function fitRows(count: number, size: (i: number) => number): Fit {
-  let cells = 0;
-  for (let i = 0; i < count; i += 1) {
-    const next = cells + size(i);
-    if (next > MAX_TABLE_CELLS) return { rows: i, cells, over: true };
-    cells = next;
+/** One row as the count needs it: its cells' colspans summed, and [rowspan, colspan] of each cell spanning rows. */
+export interface RowSpans {
+  sum: number;
+  tall: number[];
+}
+
+/** A row of `n` cells, `attrs(c)` the cell's attributes; spans clamped as the schema does. */
+export function rowSpans(n: number, attrs: (c: number) => { colspan?: unknown; rowspan?: unknown } | null | undefined): RowSpans {
+  const out: RowSpans = { sum: 0, tall: [] };
+  for (let c = 0; c < n; c += 1) {
+    const a = attrs(c);
+    const cs = spanOf(a?.colspan);
+    const rs = spanOf(a?.rowspan, MAX_ROWSPAN);
+    out.sum += cs;
+    if (rs > 1) out.tall.push(rs, cs);
   }
-  return { rows: count, cells, over: false };
+  return out;
+}
+
+/** The first rows whose slots stay within the floor (a rowspan stops at the last row); reads rows only until the
+ * floor is passed. */
+export function fitRows(count: number, row: (r: number) => RowSpans): Fit {
+  const ends: number[] = [];
+  let carry = 0;
+  let width = 0;
+  for (let r = 0; r < count; r += 1) {
+    carry -= ends[r] ?? 0;
+    const { sum, tall } = row(r);
+    const w = Math.max(width, sum + carry);
+    if (w * (r + 1) > MAX_TABLE_CELLS) return { rows: r, cells: width * r, over: true };
+    width = w;
+    for (let i = 0; i < tall.length; i += 2) {
+      const end = Math.min(r + tall[i], count);
+      carry += tall[i + 1];
+      ends[end] = (ends[end] ?? 0) + tall[i + 1];
+    }
+  }
+  return { rows: count, cells: width * count, over: false };
 }
 
 const rowWord = (n: number) => (n === 1 ? "row" : "rows");

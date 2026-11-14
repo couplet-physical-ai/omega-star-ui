@@ -16,9 +16,12 @@ export interface CsvCell {
 /** Fields built per task: the work between two yields, whatever the table's size. */
 export const CSV_SLICE = 5000;
 
-const FORMULA = /^[=+\-@\t\r]/;
+/** A spreadsheet may read these as a formula: = + - @ (or their full-width forms) after any leading whitespace (an
+ * import may trim it), or a leading tab or CR. */
+const FORMULA = /^(?:[\t\r]|\s*[=+\-@\uff1d\uff0b\uff0d\uff20])/;
 
-/** One RFC 4180 field; a leading = + - @ tab or CR gets a ' first, so a spreadsheet shows text, never a formula. */
+/** One RFC 4180 field; a field that may read as a formula gets a ' first, so a spreadsheet shows text. The ' is in
+ * the CSV only: the page's text is never changed. */
 export function csvField(text: string): string {
   const t = FORMULA.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;

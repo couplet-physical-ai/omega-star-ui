@@ -3,7 +3,7 @@ import { cloneElement, createElement, Fragment, isValidElement, useState, type M
 import type { DOMOutputSpec } from "@tiptap/pm/model";
 import { markDom, nodeDom } from "../dom";
 import { viewOf } from "../views/registry";
-import { colStyle, COPY_CSV_TEXT, fitRows, MAX_COLUMNS, moreRowsText, pagePlan, showTableText, shownTables, tableFrame, tableWrapperAttrs, type CellWidth } from "../tableDom";
+import { colStyle, COPY_CSV_TEXT, fitRows, rowSpans, MAX_COLUMNS, moreRowsText, pagePlan, showTableText, shownTables, tableFrame, tableWrapperAttrs, type CellWidth } from "../tableDom";
 import { taskItemLabel } from "../a11y";
 import { linkAllowed } from "../../schema/url";
 import { markAttrs, nodeAttrs } from "../../schema/check";
@@ -243,7 +243,8 @@ function cellWidth(c: JNode | null | undefined): CellWidth {
 }
 
 const rowsOf = (n: JNode): JNode[] => (Array.isArray(n?.content) ? n.content : []);
-const fitTable = (n: JNode) => fitRows(rowsOf(n).length, (i) => rowsOf(rowsOf(n)[i]).length);
+const spansOf = (row: JNode) => rowSpans(rowsOf(row).length, (c) => rowsOf(row)[c]?.attrs);
+const fitTable = (n: JNode) => fitRows(rowsOf(n).length, (i) => spansOf(rowsOf(n)[i]));
 const wrapperProps = (n: JNode) => domProps(tableWrapperAttrs(nodeAttrs("table", n.attrs)));
 
 /** The line under a table painted in part, or in place of a collapsed one (live: impl/bigTable.ts, same DOM). */

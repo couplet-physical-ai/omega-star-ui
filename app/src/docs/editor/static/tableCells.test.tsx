@@ -49,7 +49,7 @@ describe("a table past the display floor in DocStatic", () => {
   });
 
   it("reads row sizes only until the floor is passed (2,000 rows of 100: rows 0..1000)", () => {
-    const sizes = vi.fn(() => 100);
+    const sizes = vi.fn(() => ({ sum: 100, tall: [] }));
     expect(fitRows(2000, sizes)).toEqual({ rows: 1000, cells: MAX_TABLE_CELLS, over: true });
     expect(sizes).toHaveBeenCalledTimes(1001);
     const shared = row(100, (c) => `c${c}`);

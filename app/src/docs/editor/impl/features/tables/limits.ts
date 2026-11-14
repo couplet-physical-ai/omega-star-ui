@@ -6,7 +6,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import type { Step } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
-import { fitRows, MAX_AUTHOR_CELLS, MAX_TABLE_CELLS, pagePlan, shownTables, type Fit } from "../../../tableDom";
+import { fitRows, MAX_AUTHOR_CELLS, MAX_TABLE_CELLS, pagePlan, rowSpans, shownTables, type Fit, type RowSpans } from "../../../tableDom";
 import { sayRefused } from "./bus";
 
 export const AUTHOR_CAP_TEXT = "Tables can have up to 20,000 cells, so nothing was changed.";
@@ -14,20 +14,25 @@ export const FLOOR_EDIT_TEXT = "Tables with more than 100,000 cells can't be edi
 
 const isTable = (n: PMNode) => n.type.spec.tableRole === "table";
 const fits = new WeakMap<PMNode, Fit>();
+const rows = new WeakMap<PMNode, RowSpans>();
 
-/** The rows within the floor, once per table version; reads row sizes only until the floor is passed. */
+/** A row's spans, once per row version: a step inside one cell recounts that row only. */
+function spansOf(row: PMNode): RowSpans {
+  let s = rows.get(row);
+  if (!s) rows.set(row, (s = rowSpans(row.childCount, (c) => row.child(c).attrs)));
+  return s;
+}
+
+/** The rows within the floor, once per table version (O(rows) after a step); reads rows only until it is passed. */
 export function fitTable(t: PMNode): Fit {
   let f = fits.get(t);
-  if (!f) fits.set(t, (f = fitRows(t.childCount, (i) => t.child(i).childCount)));
+  if (!f) fits.set(t, (f = fitRows(t.childCount, (i) => spansOf(t.child(i)))));
   return f;
 }
 
-/** Cells, exact up to the floor (past it: floor + 1, and that table is read-only anyway). */
+/** Slots, exact up to the floor (past it: floor + 1, and that table is read-only anyway). */
 const cellCount = (t: PMNode) => (fitTable(t).over ? MAX_TABLE_CELLS + 1 : fitTable(t).cells);
-/** A cell takes at least 2 positions (its open and close tokens, even empty from a peer): an O(1) bound before
- * any count, so a blockId pass of 20,000 steps over an ordinary table never recounts it per step. */
-const mayExceed = (t: PMNode, cells: number) => t.content.size > 2 * cells;
-const isBig = (n: PMNode) => isTable(n) && mayExceed(n, MAX_TABLE_CELLS) && fitTable(n).over;
+const isBig = (n: PMNode) => isTable(n) && fitTable(n).over;
 
 const shownNodes = new WeakSet<PMNode>();
 const paintedIn = new WeakMap<PMNode, number>();
@@ -138,7 +143,7 @@ function stepGrows(step: Step, before: PMNode, after: PMNode, removed: () => Rem
   let grew = false;
   map.forEach((_a, _b, from, to) =>
     after.nodesBetween(from, to, (n, pos) => {
-      if (grew || !isTable(n) || !mayExceed(n, MAX_AUTHOR_CELLS) || cellCount(n) <= MAX_AUTHOR_CELLS) return !grew && !n.isTextblock;
+      if (grew || !isTable(n) || cellCount(n) <= MAX_AUTHOR_CELLS) return !grew && !n.isTextblock;
       grew = cellCount(n) > (pos < from ? oldCells(before, back.map(pos)) : removed()(n));
       return !grew;
     }),

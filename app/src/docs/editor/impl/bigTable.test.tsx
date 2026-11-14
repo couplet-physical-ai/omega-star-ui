@@ -156,8 +156,11 @@ describe("a 100,001-cell table in the live editor", () => {
     expect(m.r.container.querySelector(".os-tbl-said")!.textContent!.trim()).toBe(FLOOR_EDIT_TEXT);
   });
 
-  it("copies every row as CSV, quoted and formula-guarded", async () => {
+  it("copies every row as CSV, quoted and formula-guarded; the guard is in the CSV only, never in the page", async () => {
+    const [before, n] = [yText(ydoc), writes.length];
     expectCsv(await copyAll(m.pm));
+    expect(tableOf(m.editor.state.doc).child(0).child(2).textContent).toBe("=SUM(A1)");
+    expect([yText(ydoc) === before, writes.length]).toEqual([true, n]);
   }, 60_000);
 
   it("applies a peer's edit inside it and repaints that row", { timeout: 60_000 }, async () => {
