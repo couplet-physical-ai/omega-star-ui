@@ -173,6 +173,8 @@ const SAVING_WORD = { pending: "Saving", saved: "Saved", behind: "Not saved, rec
 function LiveWord({ state, level }: { state: LiveState | null; level: Page["my_level"] }) {
   if (!atLeast(level, "edit")) return <span className="dx-meta-item">{level === "comment" ? "You can comment" : "View only"}</span>;
   if (state?.status === "gone") return null;
+  // A refused update: "Not saved" through the rejoins (the room line says why and offers the text).
+  if (state?.refused !== undefined && state.saving === "lost") return <SavingWord state={state} />;
   if (!state || state.status === "live" || state.status === "connecting") return <SavingWord state={state} />;
   if (state.busy) return <TooManyTabs unsent={state.unsent} />;
   return (

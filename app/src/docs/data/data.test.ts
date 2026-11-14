@@ -12,7 +12,8 @@ import { unsentChanges } from "../editor/unsent";
 import { acquireLiveDoc, releaseAllLiveDocs } from "./liveDoc";
 import { wouldWarn } from "./leave";
 import { LiveProvider, RETRY_MS } from "./live";
-import { BUSY_RETRY_MS, TOO_MANY } from "./liveCodes";
+import { BUSY_RETRY_MS, REFUSED_RETRY_MS, TOO_MANY } from "./liveCodes";
+import * as decoding from "lib0/decoding";
 import { BOUND_MS, QUIET_MS } from "./saved";
 import { cache, docs, setDocsTransport } from "./store";
 import { createPage, movePage, renamePage, setStar, trashPage } from "./actions";
@@ -324,6 +325,52 @@ describe("live provider", () => {
     await settle();
     expect(p.current).toMatchObject({ status: "live", busy: false });
     expect(text(s.docOf(pageId)!)).toContain("typed in the 17th tab");
+    p.destroy();
+  });
+
+  it("1008 (a refused update): read-only and Not saved with its text; the refused part is never sent again; the ladder keeps climbing across joins", async () => {
+    const t = manual();
+    let content = 0;
+    const connect: SocketFactory = (id, h) => {
+      const sock = s.socket(id, h);
+      return {
+        send: (f) => {
+          const d = decoding.createDecoder(f);
+          if (decoding.readVarUint(d) === 0 && decoding.readVarUint(d) !== 0 && decoding.readVarUint8Array(d).length > 2) content++;
+          sock.send(f);
+        },
+        close: () => sock.close(),
+      };
+    };
+    const waits: number[] = [];
+    const wait = (ms: number, fn: () => void) => (waits.push(ms), t.opts.wait(ms, fn));
+    const p = new LiveProvider(pageId, new Y.Doc(), { ...t.opts, connect, wait });
+    p.connect();
+    await settle();
+    s.dropWrites = 1;
+    write(p.doc, "nested too deep");
+    await settle();
+    s.kick(pageId, 1008, "room_too_deep");
+    expect(p.current).toMatchObject({ readOnly: true, refused: "room_too_deep", saving: "lost", status: "offline" });
+    expect(waits.at(-1)).toBe(RETRY_MS[1]);
+    content = 0;
+    await t.advance(RETRY_MS[1]);
+    await settle();
+    expect(p.current.status).toBe("live");
+    expect(content).toBe(0);
+    expect(text(s.docOf(pageId)!)).not.toContain("nested too deep");
+    expect(unsentChanges(p.doc, p.serverState()!).text).toContain("nested too deep");
+    expect(p.current.saving).toBe("lost");
+    // A plain drop after the refusal: the next wait starts above the first rung.
+    s.kick(pageId, 1006);
+    expect(waits.at(-1)).toBe(RETRY_MS[1]);
+    await t.advance(RETRY_MS.at(-1)! * 2);
+    await settle();
+    // Upgrades refused after repeated refusals (429 room_update_refused, as the relay passes it): the server's ladder.
+    s.kick(pageId, 4429, "room_update_refused");
+    expect(p.current.busy).toBeFalsy();
+    expect(waits.at(-1)).toBe(REFUSED_RETRY_MS[1]);
+    expect(content).toBe(0);
     p.destroy();
   });
 

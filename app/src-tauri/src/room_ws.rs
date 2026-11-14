@@ -111,14 +111,22 @@ pub fn signed_in_key(core: &Core, hint: &str) -> Result<String, ConnectError> {
 
 pub type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-/// The close code for a failed connect: a refused upgrade says why (4000 + HTTP status).
+/// The close code for a failed connect: a refused upgrade says why (4000 + HTTP status, and the server's error code
+/// as the reason when its body names one: 429 is too many sockets or refused updates).
 fn refused(e: &tungstenite::Error) -> (u16, String) {
     match e {
         tungstenite::Error::Http(r) => {
-            (4000 + r.status().as_u16().min(999), format!("the server answered {}", r.status()))
+            let code = r.body().as_deref().and_then(error_code);
+            (4000 + r.status().as_u16().min(999), code.unwrap_or_else(|| format!("the server answered {}", r.status())))
         }
         other => (ABNORMAL, other.to_string()),
     }
+}
+
+/// `error.code` of the standard error body, when it is one.
+fn error_code(body: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    v.get("error")?.get("code")?.as_str().map(str::to_owned)
 }
 
 pub async fn connect_socket(url: &str, key: &str) -> Result<Socket, (u16, String)> {
@@ -285,6 +293,18 @@ mod tests {
         assert_eq!(ev, serde_json::json!({"socket": "s1", "kind": "closed", "code": 4403, "reason": "revoked"}));
         let open = serde_json::to_value(Event::new("s1", "open")).unwrap();
         assert_eq!(open, serde_json::json!({"socket": "s1", "kind": "open"}));
+    }
+
+    #[test]
+    fn a_refused_upgrade_says_its_status_and_the_servers_error_code() {
+        let body = br#"{"error":{"code":"room_update_refused","message":"Too many refused updates","hint":""}}"#;
+        let res = tungstenite::http::Response::builder().status(429).body(Some(body.to_vec())).unwrap();
+        assert_eq!(refused(&tungstenite::Error::Http(Box::new(res))), (4429, "room_update_refused".to_string()));
+        let bare = tungstenite::http::Response::builder().status(403).body(None).unwrap();
+        assert_eq!(
+            refused(&tungstenite::Error::Http(Box::new(bare))),
+            (4403, "the server answered 403 Forbidden".to_string())
+        );
     }
 
     #[test]

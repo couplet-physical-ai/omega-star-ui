@@ -11,7 +11,7 @@ import * as decoding from "lib0/decoding";
 import type { RoomSocket, SocketFactory } from "./transport";
 import { BOUND_MS, QUIET_MS, covers, endClocks, merge, probeVector, vectorOf, type Saving, type Vector } from "./saved";
 import type { ServerState } from "../editor/unsent";
-import { BUSY_RETRY_MS, LEVEL_CHANGED, TERMINAL, TOO_MANY } from "./liveCodes";
+import { BUSY_RETRY_MS, INVALID_UPDATE, LEVEL_CHANGED, REFUSED_RETRY_MS, REFUSED_UPDATE, TERMINAL, TOO_MANY, UPDATE_REFUSED } from "./liveCodes";
 export { GONE_ASKED_404, LEVEL_CHANGED, TERMINAL } from "./liveCodes";
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -50,6 +50,8 @@ export interface LiveState {
   saving?: Saving;
   /** The room refused this tab: the page is open in too many sockets (4429); retried on a long backoff. */
   busy?: boolean;
+  /** The room refused an update (1008/1007) with this reason: read-only from then on, nothing more is sent. */
+  refused?: string;
 }
 
 export interface ProviderOptions {
@@ -80,6 +82,9 @@ export class LiveProvider {
   /** Read-only from the person's level (setReadOnly), the server's word (auth message), a 4409 not yet re-read. */
   private levelRO: boolean;
   private serverRO = false;
+  /** Refused updates on this provider: each one starts the reconnect ladder higher (never reset by a join). */
+  private refusals = 0;
+  private refusedWhy: string | null = null;
   private hold = false;
   /** What the room is known to hold (null before its first step 1): only what it sent says so. */
   private serverSV: Vector | null = null;
@@ -165,7 +170,7 @@ export class LiveProvider {
 
   private lock(p: Partial<LiveState> = {}) {
     const gone = p.gone !== undefined ? p.gone : this.state.gone;
-    this.set({ ...p, readOnly: this.levelRO || this.serverRO || this.hold || gone !== null });
+    this.set({ ...p, readOnly: this.levelRO || this.serverRO || this.hold || this.refusedWhy !== null || gone !== null });
   }
 
   connect() {
@@ -343,7 +348,7 @@ export class LiveProvider {
     const theirs = this.learn(decoding.clone(d));
     const e = encoding.createEncoder();
     encoding.writeVarUint(e, MSG_SYNC);
-    const kind = sync.readSyncMessage(d, e, this.doc, this);
+    const kind = this.state.readOnly ? this.readOnlySync(d, e) : sync.readSyncMessage(d, e, this.doc, this);
     if (encoding.length(e) > 1) this.socket?.send(encoding.toUint8Array(e));
     if (theirs && !this.state.readOnly) this.answered(theirs);
     // Live once both halves ran: we have the room's state, and it has ours (our reply to its step 1).
@@ -355,6 +360,19 @@ export class LiveProvider {
     if (this.handshake.answered && this.handshake.received && this.state.status !== "live")
       this.set({ status: "live", synced: true, unsent: false, attempt: 0, resyncing: false, busy: false });
     this.checkSaved();
+  }
+
+  /** Read-only: take the room's state, but answer its step 1 with nothing (what it refused is never sent again). */
+  private readOnlySync(d: decoding.Decoder, e: encoding.Encoder): number {
+    const kind = decoding.readVarUint(d);
+    if (kind !== sync.messageYjsSyncStep1) {
+      Y.applyUpdate(this.doc, decoding.readVarUint8Array(d), this);
+      return kind;
+    }
+    decoding.readVarUint8Array(d);
+    encoding.writeVarUint(e, sync.messageYjsSyncStep2);
+    encoding.writeVarUint8Array(e, Y.encodeStateAsUpdate(new Y.Doc()));
+    return kind;
   }
 
   /** What a sync frame says the room holds: its step 1 is its whole vector; a step 2 or update, at least its ends. */
@@ -423,6 +441,8 @@ export class LiveProvider {
     this.forgetOthers();
     if (TERMINAL.has(code)) return this.shut(code);
     if (code === LEVEL_CHANGED) return this.levelChanged();
+    if (code === REFUSED_UPDATE || code === INVALID_UPDATE) return this.refusedUpdate(code, _reason);
+    if (code === TOO_MANY && _reason === UPDATE_REFUSED) return this.later(REFUSED_RETRY_MS);
     if (code === TOO_MANY) return this.tooMany();
     this.set({ status: "offline", resyncing: false });
     if (this.stopped) return;
@@ -476,18 +496,33 @@ export class LiveProvider {
 
   /** 4429: offline with the reason, edits kept here; never a retry at once, a long backoff instead. */
   private tooMany() {
-    const n = this.state.attempt;
-    this.set({ status: "offline", resyncing: false, busy: true, attempt: n + 1 });
+    this.set({ busy: true });
+    this.later(BUSY_RETRY_MS);
+  }
+
+  /** Offline, then a retry on `ladder` (refusals start it higher); never at once. */
+  private later(ladder: readonly number[]) {
+    const n = this.state.attempt + this.refusals;
+    this.set({ status: "offline", resyncing: false, attempt: this.state.attempt + 1 });
     if (this.stopped) return;
-    const ms = BUSY_RETRY_MS[Math.min(n, BUSY_RETRY_MS.length - 1)];
+    const ms = ladder[Math.min(n, ladder.length - 1)];
     this.retryTimer = this.wait(ms + Math.round(this.random() * ms * 0.25), () => {
       this.retryTimer = null;
       if (!this.stopped) this.connect();
     });
   }
 
+  /** 1008/1007: the room will never store what it refused, so this doc sends nothing more (read-only, "Not saved",
+   *  its text to copy); it rejoins to show others' edits, each refusal starting the ladder higher. */
+  private refusedUpdate(code: number, reason: string) {
+    this.refusals++;
+    this.refusedWhy = reason || (code === INVALID_UPDATE ? "invalid message" : "room_update_unsupported");
+    this.lock({ status: "offline", resyncing: false, refused: this.refusedWhy, ...(this.unconfirmed ? { saving: "lost" as const } : {}) });
+    if (!this.stopped) this.scheduleRetry();
+  }
+
   private scheduleRetry() {
-    const n = this.state.attempt;
+    const n = this.state.attempt + this.refusals;
     const ms = RETRY_MS[Math.min(n, RETRY_MS.length - 1)];
     this.set({ attempt: n + 1 });
     this.retryTimer = this.wait(ms + Math.round(this.random() * ms * 0.25), () => {

@@ -7,7 +7,7 @@ import { isDesktop } from "../../../omega";
 import { writeClipboard } from "../../../shell/share/copy";
 import type { LiveDoc } from "../../data/liveDoc";
 import type { LiveState } from "../../data/live";
-import { GONE_ASKED_404, TERMINAL } from "../../data/liveCodes";
+import { GONE_ASKED_404, refusedWords, TERMINAL } from "../../data/liveCodes";
 import type { UnsentChanges } from "../../editor/unsent";
 import { atLeast, type Level } from "../../data/types";
 import { liveLayer } from "./liveLayer";
@@ -36,8 +36,9 @@ const LEVEL_WORD: Partial<Record<Level, string>> = { view: "view", comment: "com
 
 const LOST = "Omega Star couldn't save them. Copy them, then reload the page.";
 
-function why(gone: number | null, level: Level, asked = false, lost = false): string | null {
+function why(gone: number | null, level: Level, asked = false, lost = false, refused?: string): string | null {
   if (gone === 4404 && asked) return GONE_ASKED_404;
+  if (gone === null && refused !== undefined) return refusedWords(refused);
   if (gone === null && lost && atLeast(level, "edit")) return LOST;
   if (gone !== null) return TERMINAL.get(gone) ?? null;
   const word = LEVEL_WORD[level];
@@ -67,7 +68,7 @@ export function RoomLine({ live, state, level }: { live: LiveDoc | null; state: 
     addEventListener("focus", again);
     return () => removeEventListener("focus", again);
   }, [gone, live]);
-  const reason = why(gone, level, state?.goneAsked, state?.saving === "lost");
+  const reason = why(gone, level, state?.goneAsked, state?.saving === "lost", state?.refused);
   if (!unsaved && gone === null) return null;
   return (
     <p className="dx-notice dx-room-line" role="status">

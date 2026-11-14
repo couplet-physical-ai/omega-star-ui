@@ -288,6 +288,18 @@ describe("the meta row's room word", () => {
     expect(word.textContent!.trim()).toBe("Open in too many tabs, edits kept here");
     expect(word.getAttribute("title")).toMatch(/^This page is open in 16 of your tabs or windows/);
   });
+
+  it("a refused update (1008) reads Not saved, offline or rejoined, never Offline or Saved", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    const me = { id: s.me.id, name: s.me.name, email: s.me.email, color: "#000" };
+    const page = await docs().page(p.id);
+    const refused = { status: "offline", synced: true, readOnly: true, unsent: false, gone: null, attempt: 1, resyncing: false, saving: "lost", refused: "room_too_deep" } as const;
+    const view = render(<PageHeader page={page} live={null} state={refused} me={me} />);
+    expect(screen.getByRole("status").textContent!.trim()).toBe("Not saved");
+    view.rerender(<PageHeader page={page} live={null} state={{ ...refused, status: "live" }} me={me} />);
+    expect(screen.getByRole("status").textContent!.trim()).toBe("Not saved");
+  });
 });
 
 describe("Move and copy", () => {

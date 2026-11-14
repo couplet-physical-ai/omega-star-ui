@@ -62,7 +62,7 @@ const localName = (owner: string, pageId: string) => `omega-docs:${owner}:${page
 
 /** The disk copy goes once the page is read-only by level or shut (4403/4404): edits the room never took are
  * never kept past this tab, and a later open at that level starts from the room's state. */
-const mustForget = (p: LiveProvider) => p.levelReadOnly || p.current.gone === 4403 || p.current.gone === 4404;
+const mustForget = (p: LiveProvider) => p.levelReadOnly || p.current.gone === 4403 || p.current.gone === 4404 || p.current.refused !== undefined;
 
 function forgetLocal(h: Held, name: string) {
   const local = h.local;

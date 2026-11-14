@@ -15,3 +15,19 @@ export const LEVEL_CHANGED = 4409;
 export const TOO_MANY = 4429;
 /** Waits after a 4429: never at once; a tab closing elsewhere frees a place within a minute. */
 export const BUSY_RETRY_MS = [10_000, 20_000, 40_000, 60_000];
+/** The room refused an update (API.md §9, 1008 with a reason; 1007 unreadable): never stored or relayed, so this doc
+ *  sends nothing more; its text is offered to copy. */
+export const REFUSED_UPDATE = 1008;
+export const INVALID_UPDATE = 1007;
+/** Upgrades after repeated refusals: HTTP 429 with this error code (the desktop relay gives 4429 and it as the reason). */
+export const UPDATE_REFUSED = "room_update_refused";
+/** The server's Retry-After ladder for UPDATE_REFUSED. */
+export const REFUSED_RETRY_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
+const REFUSED_WORDS: Readonly<Record<string, string>> = {
+  room_too_deep: "Omega Star couldn't store them because they nest content deeper than a page allows.",
+  room_update_unsupported: "Omega Star couldn't store them because they hold content a page can't keep.",
+  "invalid message": "Omega Star couldn't store them because they didn't reach the server intact.",
+};
+/** Why a refused update can't be kept, then what to do (Object.hasOwn: the reason is the server's string). */
+export const refusedWords = (reason: string) =>
+  `${Object.hasOwn(REFUSED_WORDS, reason) ? REFUSED_WORDS[reason] : REFUSED_WORDS.room_update_unsupported} Copy them, then reload the page.`;

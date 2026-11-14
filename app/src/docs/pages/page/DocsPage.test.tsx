@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unsavedLine } from "./RoomLine";
+import { refusedWords } from "../../data/liveCodes";
 import * as Y from "yjs";
 import { cache } from "../../data/store";
 import { wouldWarn } from "../../data/leave";
@@ -230,6 +231,9 @@ describe("docs.page", () => {
     expect(unsavedLine(3, null, "Your access is now view.")).toBe("3 changes not saved, your access is now view.");
     expect(unsavedLine(1, 4403, "You no longer have access to this page.")).toBe("1 change not saved: you no longer have access to this page.");
     expect(unsavedLine(2, null, "Omega Star couldn't save them. Copy them, then reload the page.")).toBe("2 changes not saved: Omega Star couldn't save them. Copy them, then reload the page.");
+    expect(unsavedLine(1, null, refusedWords("room_too_deep"))).toBe("1 change not saved: Omega Star couldn't store them because they nest content deeper than a page allows. Copy them, then reload the page.");
+    expect(refusedWords("__proto__")).toBe(refusedWords("room_update_unsupported"));
+    expect(refusedWords("invalid message")).toMatch(/didn't reach the server intact\. Copy them/);
   });
 
   it("content the editor cannot show: a newer schema asks to reload; otherwise it says so and locks the toolbar's room", async () => {

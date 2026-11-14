@@ -299,11 +299,11 @@ export class FakeDocsServer implements DocsTransport {
   }
 
   /** Close a page's sockets with `code` (4403: access removed, 1006: a drop); their presence goes with them. */
-  kick(pageId: string, code: number) {
+  kick(pageId: string, code: number, reason = "kicked") {
     const room = this.rooms.get(pageId);
     for (const h of [...(room?.sockets ?? [])]) {
       room!.sockets.delete(h);
-      h.closed(code, "kicked");
+      h.closed(code, reason);
     }
     const others = [...(room?.awareness.getStates().keys() ?? [])].filter((c) => c !== room!.awareness.clientID);
     if (room && others.length) dropPresence(room.awareness, others, "kick");

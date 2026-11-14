@@ -107,3 +107,26 @@ describe("the page's disk copy", () => {
     expect(room()).toContain("typed just before closing");
   });
 });
+
+describe("a refused update (1008)", () => {
+  it("drops the disk copy: a later open never sends the refused part again", async () => {
+    vi.stubGlobal("indexedDB", {});
+    idb.cleared.length = 0;
+    const s = new FakeDocsServer();
+    s.addSpace("ENG", "Engineering");
+    const pageId = s.addPage("ENG", "Doc").id;
+    const l = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: "alice" });
+    await flush();
+    s.dropWrites = 1;
+    const p = new Y.XmlElement("paragraph");
+    p.insert(0, [new Y.XmlText("refused words")]);
+    l.doc.getXmlFragment("default").push([p]);
+    await flush();
+    s.kick(pageId, 1008, "room_update_unsupported");
+    await flush();
+    expect(l.provider.current).toMatchObject({ refused: "room_update_unsupported", readOnly: true });
+    expect(idb.cleared).toContain(`omega-docs:alice:${pageId}`);
+    releaseAllLiveDocs();
+    vi.unstubAllGlobals();
+  });
+});
