@@ -13,6 +13,8 @@ interface Bus {
   picker: PickerRequest | null;
   /** Bumped when the toolbar should take focus (Mod-Alt-T). */
   focusBar: number;
+  /** The last refused table edit (limits.ts): its message, numbered so the same one twice still shows. */
+  refused: { text: string; n: number } | null;
   /** Bumped on every change (the overlay's subscription key). */
   version: number;
   subs: Set<() => void>;
@@ -23,7 +25,7 @@ const buses = new WeakMap<Editor, Bus>();
 export function busOf(editor: Editor): Bus {
   let b = buses.get(editor);
   if (!b) {
-    b = { picker: null, focusBar: 0, version: 0, subs: new Set() };
+    b = { picker: null, focusBar: 0, refused: null, version: 0, subs: new Set() };
     buses.set(editor, b);
   }
   return b;
@@ -50,6 +52,12 @@ export function closePicker(editor: Editor): void {
 export function focusTableBar(editor: Editor): void {
   const b = busOf(editor);
   b.focusBar += 1;
+  emit(b);
+}
+
+export function sayRefused(editor: Editor, text: string): void {
+  const b = busOf(editor);
+  b.refused = { text, n: (b.refused?.n ?? 0) + 1 };
   emit(b);
 }
 

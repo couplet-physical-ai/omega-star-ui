@@ -1,9 +1,9 @@
 // JSON → React, producing the same DOM the live editor produces (toDOM specs, node-view wrappers, PM's textblock hacks).
-import { cloneElement, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { cloneElement, createElement, Fragment, isValidElement, useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import type { DOMOutputSpec } from "@tiptap/pm/model";
 import { markDom, nodeDom } from "../dom";
 import { viewOf } from "../views/registry";
-import { colStyle, tableFrame, tableWrapperAttrs, type CellWidth } from "../tableDom";
+import { colStyle, COPY_CSV_TEXT, fitRows, rowSpans, MAX_COLUMNS, moreRowsText, pagePlan, showTableText, shownTables, tableFrame, tableWrapperAttrs, type CellWidth } from "../tableDom";
 import { taskItemLabel } from "../a11y";
 import { linkAllowed } from "../../schema/url";
 import { markAttrs, nodeAttrs } from "../../schema/check";
@@ -112,6 +112,8 @@ export interface RenderCtx {
   inline?: boolean;
   /** Nodes above this one (top-level blocks are 0). */
   depth?: number;
+  /** In a top-level block past the page bound (pagePlan): its tables paint collapsed unless shown. */
+  hidden?: boolean;
 }
 
 /** Shown for a node this schema does not know: never its attributes or content (they may be anything). */
@@ -222,7 +224,7 @@ function children(n: JNode, ctx: RenderCtx): ReactNode {
   const depth = (ctx.depth ?? 0) + 1;
   if (TEXTBLOCKS.has(n.type)) return createElement(Fragment, null, inlineContent(content, ctx.opts, typeof id === "string" ? ctx.hl?.get(id) : undefined, depth));
   const keys = blockKeys(content);
-  return createElement(Fragment, null, content.map((c, i) => renderNode(c, { key: keys[i], opts: ctx.opts, hl: ctx.hl, depth })));
+  return createElement(Fragment, null, content.map((c, i) => renderNode(c, { key: keys[i], opts: ctx.opts, hl: ctx.hl, depth, hidden: ctx.hidden })));
 }
 
 const textOf = (n: JNode): string => (n.content ?? []).map(textOfNode).join("");
@@ -240,18 +242,63 @@ function cellWidth(c: JNode | null | undefined): CellWidth {
   return { colspan: (a.colspan as number) ?? 1, colwidth: (a.colwidth as number[] | null) ?? null };
 }
 
+const rowsOf = (n: JNode): JNode[] => (Array.isArray(n?.content) ? n.content : []);
+const spansOf = (row: JNode) => rowSpans(rowsOf(row).length, (c) => rowsOf(row)[c]?.attrs);
+const fitTable = (n: JNode) => fitRows(rowsOf(n).length, (i) => spansOf(rowsOf(n)[i]));
+const wrapperProps = (n: JNode) => domProps(tableWrapperAttrs(nodeAttrs("table", n.attrs)));
+
+/** The line under a table painted in part, or in place of a collapsed one (live: impl/bigTable.ts, same DOM). */
+const note = (text: string | null, label: string, onClick: (e: MouseEvent<HTMLElement>) => void) =>
+  createElement(
+    "div",
+    { className: "os-include-notice os-tbl-more" },
+    text && createElement("span", null, text),
+    createElement("button", { type: "button", className: "os-include-link", onClick }, label),
+    text && createElement("span", { className: "os-tbl-status", role: "status" }),
+  );
+
+/** The CSV code is its own chunk, loaded on click with the table passed in (it imports nothing static). Safari may
+ * refuse a clipboard write after the load: the copy then offers the same text as a download. */
+const copyCsv = (n: JNode) => (e: MouseEvent<HTMLElement>) => {
+  const box = e.currentTarget.parentElement!;
+  void import("../tableCsv").then((m) => m.copyTable(box, m.jsonGrid(n, TEXTBLOCKS)));
+};
+
 function renderTable(n: JNode, ctx: RenderCtx): ReactNode {
-  const frame = tableFrame((n.content?.[0]?.content ?? []).map(cellWidth));
+  if (ctx.hidden && !shown(n)) return createElement(Collapsed, { key: ctx.key, n, ctx: { ...ctx, hidden: false } });
+  const rows = rowsOf(n);
+  const fit = fitTable(n);
+  const frame = tableFrame(rowsOf(rows[0]).slice(0, MAX_COLUMNS).map(cellWidth));
   const style: Record<string, string> = {};
   if (frame.width) style.width = frame.width;
   if (frame.minWidth) style.minWidth = frame.minWidth;
   const cols = frame.cols.map((w, i) => createElement("col", { key: i, style: cssToObject(colStyle(w)) }));
+  const body = fit.over ? { ...n, content: rows.slice(0, fit.rows) } : n;
+  const more = fit.over && note(moreRowsText(rows.length - fit.rows), COPY_CSV_TEXT, copyCsv(n));
   return createElement(
     "div",
-    { key: ctx.key, ...domProps(tableWrapperAttrs(nodeAttrs("table", n.attrs))) },
-    createElement("table", { style }, createElement("colgroup", null, cols), createElement("tbody", null, children(n, ctx))),
+    { key: ctx.key, ...wrapperProps(n) },
+    createElement("table", { style }, createElement("colgroup", null, cols), createElement("tbody", null, children(body, ctx))),
+    more,
   );
 }
+
+/** A table past the page bound: its wrapper and "Show table (N rows)", which paints it in place. */
+function Collapsed({ n, ctx }: { n: JNode; ctx: RenderCtx }): ReactNode {
+  const [open, setOpen] = useState(false);
+  if (open) return renderTable(n, ctx);
+  const id = n.attrs?.blockId;
+  const show = () => {
+    if (typeof id === "string") shownTables.add(id);
+    setOpen(true);
+  };
+  return createElement("div", wrapperProps(n), note(null, showTableText(rowsOf(n).length), show));
+}
+
+/** Cells a block paints in tables, nested ones too (a cell's own tables are past its table's count). */
+const painted = (n: JNode, depth = 0): number =>
+  n?.type === "table" ? fitTable(n).cells : depth < MAX_DEPTH && !TEXTBLOCKS.has(n?.type) ? rowsOf(n).reduce((s, c) => s + painted(c, depth + 1), 0) : 0;
+const shown = (n: JNode) => shownTables.has(n.attrs?.blockId as string);
 
 function renderTaskItem(n: JNode, ctx: RenderCtx): ReactNode {
   const a = nodeAttrs("taskItem", n.attrs);
@@ -318,7 +365,8 @@ export function renderBlocks(doc: JNode, opts: RenderOpts = NO_OPTS, hl?: HlInde
   if (!cache) CACHE.set(opts, (cache = new WeakMap()));
   const content = doc.content ?? [];
   const keys = blockKeys(content);
-  return createElement(Fragment, null, content.map((c, i) => cached(cache!, c, { key: keys[i], opts, hl })));
+  const plan = pagePlan(content, painted, shown);
+  return createElement(Fragment, null, content.map((c, i) => (plan.has(c) ? renderNode(c, { key: keys[i], opts, hl, hidden: true }) : cached(cache!, c, { key: keys[i], opts, hl }))));
 }
 
 function cached(cache: WeakMap<JNode, Entry>, n: JNode, ctx: RenderCtx): ReactNode {

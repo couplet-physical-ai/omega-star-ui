@@ -4,6 +4,7 @@ import { memo, type ComponentType } from "react";
 import { viewOf } from "../views/registry";
 import type { ContentProps, ViewKit } from "../views/kit";
 import { nodeAttrs } from "../../schema/check";
+import { liveEdit } from "./viewEdit";
 
 const cache = new Map<string, ComponentType<ReactNodeViewProps>>();
 const TEXT_EDITING = new Set(["mathBlock", "diagram"]);
@@ -37,7 +38,9 @@ const LiveContent = memo(function LiveContent({ as, className, style }: ContentP
   return <NodeViewContent as={as as "div"} className={className} style={style} />;
 });
 
-export const liveKitParts: Pick<ViewKit, "Wrapper" | "Content"> = {
+/** What every live kit shares: Tiptap's wrapper and content hole, and the editing behaviour (`edit`). */
+export const liveKitParts: Pick<ViewKit, "Wrapper" | "Content" | "edit"> = {
   Wrapper: NodeViewWrapper as unknown as ViewKit["Wrapper"],
   Content: LiveContent,
+  edit: liveEdit,
 };

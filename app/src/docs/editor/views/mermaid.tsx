@@ -2,6 +2,7 @@
 // app's tokens; it re-renders when html[data-theme] changes.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { inertSvg } from "./mermaidSvg";
+import "../styles/render.css";
 
 type Mermaid = typeof import("mermaid").default;
 type Theme = "dark" | "light";

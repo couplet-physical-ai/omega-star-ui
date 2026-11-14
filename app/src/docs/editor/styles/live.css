@@ -6,3 +6,7 @@
 
 /* scrollToBlock({ flash }) in impl/api.ts. */
 .os-flash { background: var(--selection); border-radius: var(--r-xs); }
+
+/* A math or diagram block's source while the caret is inside (views/blocks.tsx drops is-collapsed when editing). */
+.os-doc-body .os-source:not(.is-collapsed) { margin: 0.3em 0 0; padding: 0.6em 0.9em; border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 var(--hair) var(--line); font-family: var(--mono); font-size: 0.86em; line-height: 1.55; }
+.os-doc-body .os-source:not(.is-collapsed) code { background: none; box-shadow: none; padding: 0; font-size: 1em; }

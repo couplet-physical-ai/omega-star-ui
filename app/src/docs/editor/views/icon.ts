@@ -3,7 +3,8 @@
 import { createElement, type SVGProps } from "react";
 
 export type IconProps = Omit<SVGProps<SVGSVGElement>, "ref"> & { size?: number | string };
-type Shape = [string, Record<string, string>];
+/** A path's `d` (most shapes), or [tag, attrs] for the rest (dev/icons.mjs writes them). */
+type Shape = string | [string, Record<string, string>];
 
 const labelled = (p: object) => Object.keys(p).some((k) => k.startsWith("aria-") || k === "role" || k === "title");
 
@@ -23,6 +24,6 @@ export function icon(cls: string, shapes: Shape[]) {
       ...(children || labelled(rest) ? {} : { "aria-hidden": "true" }),
       ...rest,
     } as const;
-    return createElement("svg", svg, ...shapes.map(([tag, attrs]) => createElement(tag, attrs)), children);
+    return createElement("svg", svg, ...shapes.map((x) => (typeof x === "string" ? createElement("path", { d: x }) : createElement(x[0], x[1]))), children);
   };
 }

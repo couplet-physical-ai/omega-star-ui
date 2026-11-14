@@ -1,6 +1,6 @@
 // Block views with content or derived output: panel, expand, decision, code, math, diagram, toc, child pages, include.
-// Editing chrome never adds DOM here (static and live must match): views emit `richAsk` and the rich overlay answers.
-import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+// Editing chrome never adds DOM here (static and live must match): views ask through the live kit's `edit`.
+import { createContext, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, Lock, NotebookPen, WrapText, XCircle } from "./icons";
 import { cls, useKit, usePageEvents, type ViewProps } from "./kit";
 import { rememberHeight, reservedHeight, sourceKey } from "./reserve";
@@ -10,39 +10,7 @@ import type { ChildPage } from "../types";
 
 type P<K extends keyof NodeAttrsMap> = ViewProps<NodeAttrsMap[K]> & { children?: ReactNode };
 
-/* ---------- Channels between the shared views and the live editor's rich overlay ---------- */
-
-export type RichAskKind = "panel" | "code" | "include" | "expandBody" | "expandAfter" | "editSource";
-export interface RichAsk {
-  kind: RichAskKind;
-  el: HTMLElement;
-  getPos?: () => number | undefined;
-}
-
-const askers = new Set<(a: RichAsk) => boolean>();
-/** Views ask for editing UI; the editor that owns the element answers (true = handled). */
-export const richAsk = {
-  listen(fn: (a: RichAsk) => boolean): () => void {
-    askers.add(fn);
-    return () => void askers.delete(fn);
-  },
-  emit(a: RichAsk): boolean {
-    for (const fn of askers) if (fn(a)) return true;
-    return false;
-  },
-};
-
-/** Click handlers that open editing UI without moving the editor selection (editable only). */
-function askProps(kind: RichAskKind, getPos: ViewProps["getPos"], on: boolean) {
-  if (!on || !getPos) return undefined;
-  return {
-    onMouseDownCapture: (e: MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    onClick: (e: MouseEvent<HTMLElement>) => void richAsk.emit({ kind, el: e.currentTarget, getPos }),
-  };
-}
+/* ---------- Per-viewer state the static views and the live editor share ---------- */
 
 function signal() {
   let version = 0;
@@ -96,11 +64,11 @@ export const PANEL_META: Record<PanelKind, { label: string; Icon: typeof Info }>
 };
 
 export function PanelView({ attrs, getPos, children }: P<"panel">) {
-  const { Wrapper, Content, editable } = useKit();
+  const { Wrapper, Content, editable, edit } = useKit();
   const meta = Object.hasOwn(PANEL_META, attrs.kind) ? PANEL_META[attrs.kind] : PANEL_META.info;
   return (
     <Wrapper className="os-panel" data-kind={attrs.kind} data-block-id={attrs.blockId ?? undefined} role="note" aria-label={meta.label}>
-      <div className="os-panel-head" contentEditable={false} suppressContentEditableWarning {...askProps("panel", getPos, editable)}>
+      <div className="os-panel-head" contentEditable={false} suppressContentEditableWarning {...edit?.ask("panel", getPos, editable)}>
         <span className="os-panel-glyph" aria-hidden="true">{attrs.emoji ? attrs.emoji : <meta.Icon size={15} />}</span>
         <span className="os-panel-label">{meta.label}</span>
       </div>
@@ -112,16 +80,15 @@ export function PanelView({ attrs, getPos, children }: P<"panel">) {
 /* ---------- Expand ---------- */
 
 export function ExpandView({ attrs, update, getPos, children }: P<"expand">) {
-  const { Wrapper, Content, editable } = useKit();
+  const { Wrapper, Content, editable, edit } = useKit();
   const [open, setOpen] = useExpandOpen(attrs.blockId);
   const canEdit = editable && !!update;
+  const title = canEdit ? edit?.expandTitle(update) : undefined;
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    const into = e.key === "Enter" || (e.key === "ArrowDown" && canEdit);
-    if (!into) return;
+    if (canEdit) return edit?.expandKey(e, open, setOpen, getPos);
+    if (e.key !== "Enter") return;
     e.preventDefault();
-    const next = e.key === "Enter" || open;
-    if (next) setOpen(true);
-    if (canEdit && getPos) richAsk.emit({ kind: next ? "expandBody" : "expandAfter", el: e.currentTarget, getPos });
+    setOpen(true);
   };
   return (
     <Wrapper className={cls("os-expand", open && "is-open")} data-block-id={attrs.blockId ?? undefined}>
@@ -133,10 +100,10 @@ export function ExpandView({ attrs, update, getPos, children }: P<"expand">) {
           className="os-expand-title"
           value={attrs.title}
           maxLength={500}
-          placeholder={editable ? "Click to add a title" : "Details"}
+          placeholder={title?.placeholder ?? "Details"}
           aria-label="Expand title"
           readOnly={!canEdit}
-          onChange={(e) => update?.({ title: e.target.value })}
+          onChange={title?.onChange}
           onClick={canEdit ? undefined : () => setOpen(!open)}
           onKeyDown={onKey}
         />
@@ -149,12 +116,9 @@ export function ExpandView({ attrs, update, getPos, children }: P<"expand">) {
 /* ---------- Decision ---------- */
 
 export function DecisionItemView({ attrs, update, children }: P<"decisionItem">) {
-  const { Wrapper, Content, editable } = useKit();
+  const { Wrapper, Content, editable, edit } = useKit();
   const decided = attrs.state !== "undecided";
-  const toggle =
-    editable && update
-      ? { onMouseDownCapture: (e: MouseEvent) => (e.preventDefault(), e.stopPropagation()), onClick: () => update({ state: decided ? "undecided" : "decided" }) }
-      : undefined;
+  const toggle = editable && update ? edit?.press(() => update({ state: decided ? "undecided" : "decided" })) : undefined;
   return (
     <Wrapper className="os-decision" data-state={attrs.state} data-block-id={attrs.blockId ?? undefined}>
       <span className="os-decision-glyph" role="img" contentEditable={false} suppressContentEditableWarning aria-label={decided ? "Decided" : "Undecided"} {...toggle}>
@@ -194,12 +158,12 @@ function LineNumbers({ text, wrap }: { text: string; wrap: boolean }) {
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => {
-    void navigator.clipboard?.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    });
-  };
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1200);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const copy = () => void navigator.clipboard?.writeText(text).then(() => setCopied(true));
   return (
     <button type="button" aria-label="Copy code" title="Copy" onClick={copy}>
       {copied ? <Check size={14} /> : <Copy size={14} />}
@@ -224,14 +188,14 @@ function codeFrame(flags: CodeFlags, text: string) {
 }
 
 export function CodeBlockView({ attrs, update, getPos, text = "", children }: P<"codeBlock">) {
-  const { Wrapper, Content, editable } = useKit();
+  const { Wrapper, Content, editable, edit } = useKit();
   const canEdit = editable && !!update;
   const { flags, toggle } = useCodeFlags(attrs, update, canEdit);
   const label = languageLabel(attrs.language);
   return (
     <Wrapper {...codeFrame(flags, text)} data-language={attrs.language ?? undefined} data-block-id={attrs.blockId ?? undefined}>
       <div className="os-code-head" contentEditable={false} suppressContentEditableWarning>
-        <span className="os-code-title" {...askProps("code", getPos, canEdit)}>{attrs.title || label}</span>
+        <span className="os-code-title" {...edit?.ask("code", getPos, canEdit)}>{attrs.title || label}</span>
         {attrs.title ? <span className="os-code-lang">{label}</span> : null}
         <span className="os-code-actions">
           <button type="button" aria-pressed={flags.lineNumbers} aria-label="Line numbers" title="Line numbers" onClick={() => toggle("lineNumbers")}>
@@ -267,12 +231,12 @@ function useReserve(kind: string, text: string | undefined) {
 }
 
 export function MathBlockView({ attrs, selected, getPos, text, children }: P<"mathBlock">) {
-  const { Wrapper, Content, editable } = useKit();
+  const { Wrapper, Content, editable, edit } = useKit();
   const editing = editable && selected;
   const reserve = useReserve("math", text);
   return (
     <Wrapper className={cls("os-mathblock", editing && "is-editing")} data-block-id={attrs.blockId ?? undefined}>
-      <div className="os-mathblock-out" contentEditable={false} suppressContentEditableWarning style={reserve.style} {...askProps("editSource", getPos, editable)}>
+      <div className="os-mathblock-out" contentEditable={false} suppressContentEditableWarning style={reserve.style} {...edit?.ask("editSource", getPos, editable)}>
         <Suspense fallback={<span className="os-math-src">{text}</span>}>
           {text ? <Katex tex={text} display reserveKey={reserve.key} remember={rememberHeight} editing={editing} /> : <span className="os-placeholder">Empty equation</span>}
         </Suspense>
@@ -285,12 +249,12 @@ export function MathBlockView({ attrs, selected, getPos, text, children }: P<"ma
 }
 
 export function DiagramView({ attrs, selected, getPos, text, children }: P<"diagram">) {
-  const { Wrapper, Content, editable } = useKit();
+  const { Wrapper, Content, editable, edit } = useKit();
   const editing = editable && selected;
   const reserve = useReserve("mermaid", text);
   return (
     <Wrapper className={cls("os-diagram", editing && "is-editing")} data-block-id={attrs.blockId ?? undefined}>
-      <div className="os-diagram-out" contentEditable={false} suppressContentEditableWarning style={reserve.style} {...askProps("editSource", getPos, editable)}>
+      <div className="os-diagram-out" contentEditable={false} suppressContentEditableWarning style={reserve.style} {...edit?.ask("editSource", getPos, editable)}>
         {text ? (
           <Suspense fallback={<pre className="os-diagram-src">{text}</pre>}>
             <Mermaid source={text} reserveKey={reserve.key} remember={rememberHeight} editing={editing} />
@@ -430,7 +394,7 @@ function includeTitle(page: PageResult | undefined): string {
 }
 
 export function IncludeView({ attrs, getPos, renderDoc }: P<"include"> & { renderDoc?: RenderDoc }) {
-  const { Wrapper, services, pageId, editable } = useKit();
+  const { Wrapper, services, pageId, editable, edit } = useKit();
   const parent = useContext(IncludeChain);
   const chain = parent ?? rootChain(pageId);
   const guard = includeGuard(chain, attrs.pageId);
@@ -444,7 +408,7 @@ export function IncludeView({ attrs, getPos, renderDoc }: P<"include"> & { rende
   };
   return (
     <Wrapper className="os-include" data-block-id={attrs.blockId ?? undefined}>
-      <div className="os-include-head" contentEditable={false} suppressContentEditableWarning {...askProps("include", getPos, editable)}>
+      <div className="os-include-head" contentEditable={false} suppressContentEditableWarning {...edit?.ask("include", getPos, editable)}>
         <FileText size={12} aria-hidden="true" />
         <a href={attrs.pageId ? `#pg-${attrs.pageId}` : undefined} draggable={false} onClick={open}>{includeTitle(page)}</a>
         {attrs.targetBlockId ? <span className="os-include-part">one block</span> : null}

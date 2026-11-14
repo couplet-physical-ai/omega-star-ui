@@ -1,8 +1,9 @@
 // Plain-DOM node views (no React): task items and tables, kept identical to DocStatic's output.
 import type { Node as PMNode } from "@tiptap/pm/model";
-import type { NodeView, ViewMutationRecord } from "@tiptap/pm/view";
+import type { EditorView, NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 import type { NodeViewRendererProps } from "@tiptap/core";
-import { colStyle, tableFrame, tableWrapperAttrs, type CellWidth } from "../tableDom";
+import { colStyle, MAX_COLUMNS, tableFrame, tableWrapperAttrs, type CellWidth } from "../tableDom";
+import { hiddenNote, modeOf, overNote, Rows, syncNote, type Mode } from "./bigTable";
 import { taskItemLabel } from "../a11y";
 import { nodeAttrs } from "../../schema/check";
 
@@ -62,12 +63,15 @@ export class TaskItemView implements NodeView {
   }
 }
 
+/** The first row's widths; each cell spans a column or more, so MAX_COLUMNS cells are enough. */
 function firstRow(node: PMNode): CellWidth[] {
   const cells: CellWidth[] = [];
-  node.firstChild?.forEach((c) => {
+  const row = node.firstChild;
+  for (let i = 0; row && i < Math.min(row.childCount, MAX_COLUMNS); i += 1) {
+    const c = row.child(i);
     const a = nodeAttrs(c.type.name, c.attrs);
     cells.push({ colspan: (a.colspan as number) ?? 1, colwidth: (a.colwidth as number[] | null) ?? null });
-  });
+  }
   return cells;
 }
 
@@ -77,44 +81,74 @@ function syncCols(group: HTMLElement, cols: (number | null)[], cellMinWidth: num
   cols.forEach((w, i) => group.children[i].setAttribute("style", colStyle(w, cellMinWidth)));
 }
 
-/** Tiptap's TableView shape (wrapper > table > colgroup + tbody) painted from tableDom with schema-checked attrs:
- * Tiptap's own view adds one <col> per raw colspan, so a peer's colspan of 200000 built 200000 of them. */
+/** Tiptap's TableView shape from tableDom with schema-checked attrs (Tiptap's adds a <col> per raw colspan). Past
+ * the floor or the page bound it has no contentDOM (bigTable.ts): ProseMirror builds none of its cells. */
 export class OsTableView implements NodeView {
   dom: HTMLDivElement;
   table: HTMLTableElement;
   colgroup: HTMLTableColElement;
-  contentDOM: HTMLTableSectionElement;
+  contentDOM?: HTMLTableSectionElement;
+  private mode: Mode;
+  private note: HTMLDivElement | null = null;
+  private rows: Rows | null = null;
 
   constructor(
     public node: PMNode,
     public cellMinWidth: number,
+    private view?: EditorView,
   ) {
+    this.mode = modeOf(node, view, false);
     this.dom = document.createElement("div");
     this.dom.className = "tableWrapper";
-    this.table = this.dom.appendChild(document.createElement("table"));
+    this.table = document.createElement("table");
     this.colgroup = this.table.appendChild(document.createElement("colgroup"));
-    this.contentDOM = this.table.appendChild(document.createElement("tbody"));
+    if (this.mode !== "hidden") this.dom.append(this.table);
+    if (this.mode === "full") this.contentDOM = this.table.appendChild(document.createElement("tbody"));
+    else this.build();
     this.paint(node);
+  }
+
+  private build(): void {
+    const node = () => this.node;
+    this.dom.setAttribute("contenteditable", "false");
+    this.note = this.mode === "hidden" ? hiddenNote(this.view, node) : overNote(node);
+    if (this.mode === "over" && this.view) this.rows = new Rows(this.view, this.table, node);
+    this.dom.append(this.note);
   }
 
   private paint(node: PMNode): void {
     for (const a of ["data-block-id", "data-numbered", "data-layout"]) this.dom.removeAttribute(a);
     for (const [k, v] of Object.entries(tableWrapperAttrs(nodeAttrs("table", node.attrs)))) this.dom.setAttribute(k, v);
+    if (this.note) syncNote(this.note, node, this.mode);
+    if (this.mode === "hidden") return;
     const frame = tableFrame(firstRow(node), this.cellMinWidth);
     this.table.style.width = frame.width;
     this.table.style.minWidth = frame.minWidth;
     syncCols(this.colgroup, frame.cols, this.cellMinWidth);
   }
 
+  /** Rebuilt when the table crosses the floor, or a collapsed one is shown. */
   update(node: PMNode): boolean {
-    if (node.type !== this.node.type) return false;
+    if (node.type !== this.node.type || modeOf(node, this.view, this.mode !== "hidden") !== this.mode) return false;
     this.node = node;
     this.paint(node);
+    this.rows?.update();
     return true;
   }
 
-  /** As Tiptap's TableView: the frame outside the cells is ours to change. */
+  /** As Tiptap's TableView: the frame outside the cells is ours to change (all of it without cells). */
   ignoreMutation(m: ViewMutationRecord): boolean {
+    if (!this.contentDOM) return true;
     return m.type !== "selection" && this.dom.contains(m.target) && !this.contentDOM.contains(m.target);
+  }
+
+  /** The note's buttons are ours; a click on painted rows selects the table as a block; pointer moves over a table
+   * without cells never reach column resizing (it would map the table). */
+  stopEvent(e: Event): boolean {
+    return !!this.note?.contains(e.target as Node) || (!this.contentDOM && /^(mouse|pointer)(move|over)$/.test(e.type));
+  }
+
+  destroy(): void {
+    this.rows?.destroy();
   }
 }

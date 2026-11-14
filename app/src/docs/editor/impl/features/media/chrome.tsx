@@ -1,5 +1,5 @@
-// Editing chrome drawn inside media views (registered into views/media's `mediaChrome`, so static paint never
-// loads it): side handles that resize an image, the in-place caption field, the embed height handle.
+// Editing chrome drawn inside media views (through the live kit's `edit`, impl/features/media/edit.tsx, so static
+// paint never loads it): side handles that resize an image, the in-place caption field, the embed height handle.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import type { CaptionProps, EmbedHandleProps, ImageHandlesProps } from "../../../views/media";
 import "./chrome.css";

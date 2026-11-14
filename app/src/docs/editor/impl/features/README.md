@@ -11,7 +11,7 @@ optional React `Overlay` mounted beside the editor while the page is visible. `i
 | blocks | `blocks/` | `../behaviour.ts` | Drag handles + block menu (turn into, duplicate, copy link to block, delete), markdown input rules for every block, the keymap table, keyboard shortcut sheet, find and replace, word count |
 | slash | `slash/` | — | Slash menu: every block, fuzzy, recent first, keyboard; calls feature commands (`commands.ts`) |
 | inline | `inline/` | `views/inline.tsx`, `styles/inline.css` | Mentions (`@`), page links (`[[` and the toolbar), entity links, emoji (`:` picker), dates (`//` + date picker), status lozenges (editor popover), inline math (`$…$` + editor) |
-| rich | `rich/` | `views/blocks.tsx`, `views/katex.tsx`, `views/mermaid.tsx`, `styles/blocks.css` | Panels (kind/emoji switch), expand, columns (2-3, widths, add/remove), toc, child pages, include picker, math blocks, mermaid diagrams (lazy), code blocks (language picker, copy, wrap, lazy highlighting), decisions |
+| rich | `rich/` | `views/blocks.tsx`, `views/katex.tsx`, `views/mermaid.tsx`, `styles/blocks.css`, `styles/render.css` | Panels (kind/emoji switch), expand, columns (2-3, widths, add/remove), toc, child pages, include picker, math blocks, mermaid diagrams (lazy), code blocks (language picker, copy, wrap, lazy highlighting), decisions |
 | tables | `tables/` | `../domViews.ts` (`OsTableView`), `../../tableDom.ts`, `styles/tables.css` | Insert (grid picker), column resize, merge/split, header row/column, numbered column, cell background (tokens), sort, row/column add/delete, paste from spreadsheets (TSV/HTML) |
 | media | `media/` | `views/media.tsx`, `styles/media.css`, `../../embeds.ts` | Image/file paste, drag-drop and picker upload with progress, image resize/align/caption/lightbox, files, embeds (allow-list, paste a URL), link cards (paste URL → card option) |
 
@@ -32,7 +32,8 @@ Shared, owned by the thread (ask the thread for changes): `../nodes.ts`, `../mar
   feature's `styles/*.css` file (listed above).
 - **Static parity.** Node views render the same DOM in DocStatic and in the editor (`views/*`, `ViewKit`). Editing
   chrome inside a node view renders only when `useKit().editable` (and must not change the node's box size, or
-  must be absolutely positioned / a popover). `static/parity.test.tsx` must stay green.
+  must be absolutely positioned / a popover). Editing behaviour comes from the live kit's `edit` (`../viewEdit.tsx`),
+  never from code in `views/*`, so static paint ships none of it. `static/parity.test.tsx` must stay green.
 - **Keyboard first.** Every control is reachable by keyboard, has an accessible name, and shows its shortcut in
   its tooltip (`../../ui/keys.ts`). Esc closes the innermost open thing only (Popover claims Esc only while open).
 - **Shortcuts** (contract §9): `Mod-K` = link only with a selection or inside a link, otherwise let the event

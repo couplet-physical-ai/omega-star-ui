@@ -130,25 +130,18 @@
   box-shadow: inset 0 0 0 var(--hair) var(--line);
 }
 .os-doc-body sub, .os-doc-body sup { font-size: 0.75em; line-height: 0; }
-.os-doc-body [data-type="textColor"][data-color="gray"] { color: var(--doc-c-gray); }
-.os-doc-body [data-type="textColor"][data-color="red"] { color: var(--doc-c-red); }
-.os-doc-body [data-type="textColor"][data-color="orange"] { color: var(--doc-c-orange); }
-.os-doc-body [data-type="textColor"][data-color="yellow"] { color: var(--doc-c-yellow); }
-.os-doc-body [data-type="textColor"][data-color="green"] { color: var(--doc-c-green); }
-.os-doc-body [data-type="textColor"][data-color="teal"] { color: var(--doc-c-teal); }
-.os-doc-body [data-type="textColor"][data-color="blue"] { color: var(--doc-c-blue); }
-.os-doc-body [data-type="textColor"][data-color="purple"] { color: var(--doc-c-purple); }
-.os-doc-body [data-type="textColor"][data-color="pink"] { color: var(--doc-c-pink); }
+/* Text colour, highlight and cell background read one per-colour variable (set below). */
+.os-doc-body [data-type="textColor"] { color: var(--mark-c); }
 .os-doc-body mark { color: inherit; border-radius: 2px; padding: 0 0.08em; background: color-mix(in srgb, var(--mark-c, var(--doc-c-yellow)) var(--doc-mark-mix), transparent); }
-.os-doc-body [data-color="gray"] { --mark-c: var(--doc-c-gray); }
-.os-doc-body [data-color="red"] { --mark-c: var(--doc-c-red); }
-.os-doc-body [data-color="orange"] { --mark-c: var(--doc-c-orange); }
-.os-doc-body [data-color="yellow"] { --mark-c: var(--doc-c-yellow); }
-.os-doc-body [data-color="green"] { --mark-c: var(--doc-c-green); }
-.os-doc-body [data-color="teal"] { --mark-c: var(--doc-c-teal); }
-.os-doc-body [data-color="blue"] { --mark-c: var(--doc-c-blue); }
-.os-doc-body [data-color="purple"] { --mark-c: var(--doc-c-purple); }
-.os-doc-body [data-color="pink"] { --mark-c: var(--doc-c-pink); }
+.os-doc-body :is([data-color="gray"], [data-background="gray"]) { --mark-c: var(--doc-c-gray); }
+.os-doc-body :is([data-color="red"], [data-background="red"]) { --mark-c: var(--doc-c-red); }
+.os-doc-body :is([data-color="orange"], [data-background="orange"]) { --mark-c: var(--doc-c-orange); }
+.os-doc-body :is([data-color="yellow"], [data-background="yellow"]) { --mark-c: var(--doc-c-yellow); }
+.os-doc-body :is([data-color="green"], [data-background="green"]) { --mark-c: var(--doc-c-green); }
+.os-doc-body :is([data-color="teal"], [data-background="teal"]) { --mark-c: var(--doc-c-teal); }
+.os-doc-body :is([data-color="blue"], [data-background="blue"]) { --mark-c: var(--doc-c-blue); }
+.os-doc-body :is([data-color="purple"], [data-background="purple"]) { --mark-c: var(--doc-c-purple); }
+.os-doc-body :is([data-color="pink"], [data-background="pink"]) { --mark-c: var(--doc-c-pink); }
 
 /* Lists */
 

@@ -40,8 +40,10 @@ for information only, the size without lucide's icon runtime and Yjs (shared wit
 feature commit states its all-in cost. Not eager on purpose: DocDiff, the embed parser, embed internals
 (`views/embed.tsx`, `styles/embed.css`, provider labels in `embedLabels.ts`), include bodies, menus and pickers, the
 paste kit, KaTeX, mermaid (the library loads inside the diagram view), highlight grammars, emoji data, date tooltips
-(`views/dateTip.ts`, set on hover), image editing glue (`impl/features/media/edit.tsx`), print rules (a
-`media="print"` stylesheet). A lazy module imports nothing from the static chunk (helpers are passed in), or the
+(`views/dateTip.ts`, set on hover), comment-anchor reporting (`anchorReport.ts`), KaTeX and mermaid output styles (`styles/render.css`, with their chunks),
+editing behaviour (views take it from the live kit's `edit`, `impl/viewEdit.tsx`: rich-overlay asks, expand keys,
+decision toggle, media viewer, image and embed chrome in `impl/features/media/edit.tsx`), the open source box of a
+math or diagram block (`styles/live.css`), print rules (a `media="print"` stylesheet). A lazy module imports nothing from the static chunk (helpers are passed in), or the
 bundler splits that chunk.
 
 Third parties: opening a page contacts none. Embeds are click-to-load posters (the iframe is created on click or
@@ -54,6 +56,17 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
 - Schema: `impl/extensions.test.ts` (Tiptap schema = schema.json).
 - Static = live DOM: `static/parity.test.tsx`; server HTML: `static/CANONICAL.md` (+ `golden`/`canonical` tests).
 - UI rules: `styles/ui-rules.test.ts` (no coloured outline/border/ring, no accent tint; focus rings exempt).
+- Nothing editor code starts outlives its editor: `testing/setup.ts` fails a test file that ends with an editor timer,
+  page or Yjs/awareness listener, or DOM observer still live (`testing/timers.ts`; no skip list).
+- Table size (`tableDom.ts`), in slots (TableMap width x rows, as docs-model's server check counts): a table paints
+  at most 100,000 (the first rows, read-only, then "N more rows not shown" and Copy table as CSV of every row,
+  chunked and cancellable, a ' before anything a spreadsheet could read as a formula); a local change may not take
+  a table past 20,000 and above its own size (typing, shrinking, moving never count; peers and undo are Yjs and
+  always apply); past 300,000 on a page, later tables paint collapsed behind "Show table". Never the page lock.
+  No prosemirror-tables map is built for a table past the floor or past the page's 1,000,000-slot map budget
+  (limits.ts wraps TableMap.get, pinned to the library's build by `mapPin.test.ts`): read-only partial paint, a
+  sentence. `static/tableCells`, `impl/bigTable`, `impl/features/tables/{cap,slots,noMap,noMap.many,mapPin}`,
+  `tableCsv` tests.
 
 ## Comment anchors
 
