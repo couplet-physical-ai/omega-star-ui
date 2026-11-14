@@ -1,9 +1,25 @@
-// "Recent first" lists kept per browser (people mentioned, pages linked, emoji used). Storage failures are ignored.
-const PREFIX = "os-docs:recent-";
+// "Recent first" lists (people mentioned, pages linked, emoji used), kept per person on this computer: nothing is
+// read or kept until the editor names its user. Storage failures are ignored.
+const BASE = "omega-star.docs.recent.v2.";
+/** Shared keys of older versions: these lists, and views/reserve.ts's heights. */
+const OLD = [...["people", "pages", "emoji"].map((n) => `os-docs:recent-${n}`), "omega-star.docs.reserve.v1"];
+let who: string | null = null;
+
+/** Whose lists are read and kept (the editor's user); the shared keys of older versions are dropped. */
+export function recentFor(person: string | undefined): void {
+  if (!person || person === who) return;
+  who = person;
+  try {
+    for (const k of OLD) localStorage.removeItem(k);
+  } catch {
+    /* storage blocked: nothing was kept either */
+  }
+}
 
 export function readRecent<T>(name: string, valid: (x: unknown) => x is T): T[] {
+  if (!who) return [];
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(PREFIX + name) ?? "[]");
+    const raw: unknown = JSON.parse(localStorage.getItem(`${BASE}${who}.${name}`) ?? "[]");
     return Array.isArray(raw) ? raw.filter(valid) : [];
   } catch {
     return [];
@@ -11,9 +27,10 @@ export function readRecent<T>(name: string, valid: (x: unknown) => x is T): T[] 
 }
 
 export function pushRecent<T>(name: string, item: T, id: (x: T) => string, valid: (x: unknown) => x is T, max = 8): void {
+  if (!who) return;
   const list = [item, ...readRecent(name, valid).filter((x) => id(x) !== id(item))].slice(0, max);
   try {
-    localStorage.setItem(PREFIX + name, JSON.stringify(list));
+    localStorage.setItem(`${BASE}${who}.${name}`, JSON.stringify(list));
   } catch {
     /* private mode or quota: recents are a nicety */
   }

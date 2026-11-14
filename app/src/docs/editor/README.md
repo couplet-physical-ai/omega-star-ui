@@ -73,6 +73,10 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
   label shows while pending (aria-busy), or grey with a reason when the id does not resolve, the person is not
   active or there is no id (`mentionText.ts`, pinned by docs-app's test). Copy takes the shown name.
   Another casing left in Yjs reads lower-case and is never written back. `inline/mentionId`, `views/mentionName`.
+- What this computer keeps is per person, keyed by the signed-in id (docs-app's sign-out wipe matches the prefixes):
+  reserved heights `omega-star.docs.reserve.v2.<person>` (DocStatic's `person`, the editor's user), recent people,
+  pages and emoji `omega-star.docs.recent.v2.<person>.<kind>`; nothing is read or kept before a person is named,
+  and the old shared keys are removed on first load. `views/reserve` test.
 
 ## Comment anchors
 
