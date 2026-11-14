@@ -30,7 +30,7 @@ function Bar({ editor, target, barRef, onDismiss, label, children }: BarProps & 
   const anchor = editor.view.nodeDOM(target.pos);
   if (!(anchor instanceof HTMLElement)) return null;
   return (
-    <Popover open anchor={anchor} placement="bottom-start" gap={6} onClose={(r) => r === "escape" && onDismiss()} className="os-rich-bar" label={label}>
+    <Popover open anchor={anchor} placement="bottom-start" gap={6} onClose={(r) => r === "escape" && onDismiss()} className="os-rich-bar" label={label} bar>
       <div ref={barRef} className="os-tb" role="toolbar" aria-label={label} aria-keyshortcuts={ariaKeys(RICH_KEYS.options)}>
         {children}
       </div>

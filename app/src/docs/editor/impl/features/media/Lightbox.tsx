@@ -140,7 +140,7 @@ export default function Lightbox({ editor, services, pos, onClose }: LightboxPro
   });
   if (!item) return null;
   return createPortal(
-    <div ref={root} className="os-lightbox" role="dialog" aria-modal="true" aria-label={item.kind === "image" ? "Image viewer" : "File preview"} tabIndex={-1} data-os-editor-layer="">
+    <div ref={root} className="os-lightbox" role="dialog" aria-modal="true" aria-label={item.kind === "image" ? "Image viewer" : "File preview"} tabIndex={-1} data-os-editor-layer="" data-os-popover="">
       <div className="os-lightbox-bar">
         <span className="os-lightbox-title">{item.name}</span>
         {many ? <span className="os-lightbox-count">{i + 1} of {items.length}</span> : null}

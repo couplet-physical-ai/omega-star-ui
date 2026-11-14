@@ -3,6 +3,8 @@
 
 /* Floating table bar: one row of icon buttons on the menu sheet. */
 .os-pop.os-tbl-bar { max-width: none; overflow: visible; padding: 3px; border-radius: var(--r-sm); box-shadow: var(--shadow-sm); }
+/* A text selection in a cell shows the selection bubble; the table bar steps aside until it collapses. */
+body:has(.os-fmt-bubblepop) .os-pop.os-tbl-bar { display: none; }
 .os-tbl-tb { min-height: 0; gap: 1px; flex-wrap: nowrap; }
 .os-tbl-tb .os-tb-sep { margin: 6px 3px; }
 .os-tbl-tb .os-ib { height: 28px; min-width: 28px; padding: 0 5px; }

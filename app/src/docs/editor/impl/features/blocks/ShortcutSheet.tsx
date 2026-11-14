@@ -112,7 +112,7 @@ export function ShortcutSheet({ editor, open, onClose }: { editor: Editor; open:
 
   if (!open) return null;
   return createPortal(
-    <div className="os-blk-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()} data-os-editor-layer="">
+    <div className="os-blk-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()} data-os-editor-layer="" data-os-popover="">
       <div className="os-blk-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={trapTab}>
         <div className="os-blk-sheet-head">
           <h2 id={titleId}>Keyboard shortcuts</h2>

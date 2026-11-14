@@ -219,7 +219,7 @@ export function MediaToolbar(props: BarProps) {
   if (!el || !nodeAt(editor, pos, type)) return null;
   const Body = mode === "alt" ? AltField : mode === "size" ? SizeField : BUTTONS[type];
   return (
-    <Popover open anchor={el} placement="top" gap={10} className="os-media-bar" role={mode === "buttons" ? "toolbar" : "group"} label={`${LABEL[type]} options`}>
+    <Popover open anchor={el} placement="top" gap={10} className="os-media-bar" role={mode === "buttons" ? "toolbar" : "group"} label={`${LABEL[type]} options`} bar>
       <div className="os-tb" data-media-toolbar="" onKeyDown={(e) => mode === "buttons" && rovingKeys(e, () => editor.view.focus())}>
         <Body {...props} setMode={setMode} />
       </div>
