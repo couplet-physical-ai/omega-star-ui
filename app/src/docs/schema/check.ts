@@ -20,7 +20,7 @@ const CHECKS: Record<AttrType, (a: AttrSpec, v: unknown) => boolean> = {
   url: (a, v) => str(a, v) && urlAllowed(v, a.schemes ?? [], !!a.relative),
   integer: int,
   number: (a, v) => typeof v === "number" && Number.isFinite(v) && inRange(a, v),
-  integerArray: (a, v) => Array.isArray(v) && v.every((x) => int(a, x)),
+  integerArray: (a, v) => Array.isArray(v) && v.length <= (a.maxItems ?? Infinity) && v.every((x) => int(a, x)),
   enum: (a, v) => !!a.values?.includes(v as string),
   boolean: (_a, v) => typeof v === "boolean",
   uuid: (_a, v) => typeof v === "string" && UUID_RE.test(v),
@@ -43,7 +43,7 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const CLAMPS: Partial<Record<AttrType, (a: AttrSpec, v: unknown) => unknown>> = {
   integer: (a, v) => (Number.isInteger(v) ? clampTo(a, v as number) : undefined),
   number: (a, v) => (finite(v) ? clampTo(a, v) : undefined),
-  integerArray: (a, v) => (Array.isArray(v) && v.every(Number.isInteger) ? v.map((x: number) => clampTo(a, x)) : undefined),
+  integerArray: (a, v) => (Array.isArray(v) && v.length <= (a.maxItems ?? Infinity) && v.every(Number.isInteger) ? v.map((x: number) => clampTo(a, x)) : undefined),
 };
 
 /** `v` when valid; a finite number of the right kind clamped into range; anything else the default. */
@@ -64,13 +64,15 @@ function defaultOf(type: AttrType, nullable: boolean, d = ""): unknown {
   return type === "integer" || type === "number" ? Number(d) : d;
 }
 
-/** One attr-specs.json row, `name|type digit (+? nullable, +r relative)|default|values or schemes|pattern|maxLength|min|max`. */
+/** One attr-specs.json row: `name|type digit (+? nullable, +r relative)|default|values or schemes|pattern|maxLength|min|max|
+ * maxItems|lengthEquals`. */
 export function decodeSpec(row: string): AttrSpec {
-  const [name, t, d, values, pattern, maxLength, min, max] = row.split("|");
+  const [name, t, d, values, pattern, maxLength, min, max, maxItems, lengthEquals] = row.split("|");
   const type = TYPES[Number(t[0])];
   const nullable = t.includes("?");
   const spec = { name, type, default: defaultOf(type, nullable, d), nullable, relative: t.includes("r"), values: list(type === "enum", values), schemes: list(type === "url", values) };
-  return { ...spec, pattern: pattern || undefined, maxLength: num(maxLength), min: num(min), max: num(max) };
+  const items = { maxItems: num(maxItems), lengthEquals: lengthEquals || undefined };
+  return { ...spec, pattern: pattern || undefined, maxLength: num(maxLength), min: num(min), max: num(max), ...items };
 }
 
 const SPECS = table.specs.map(decodeSpec);
@@ -85,11 +87,12 @@ const MARKS = decodeTypes(table.marks);
 const isRecord = (v: unknown): v is Attrs => typeof v === "object" && v !== null && !Array.isArray(v);
 const own = (o: Attrs, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
 
-/** colwidth holds one width per column the cell spans (0: that column has none, as prosemirror-tables writes). */
-const spanMismatch = (o: Attrs): boolean => Array.isArray(o.colwidth) && o.colwidth.length !== o.colspan;
+/** An array whose length is not its `lengthEquals` attr's value (colwidth: one width per spanned column). */
+const lengthOff = (a: AttrSpec, o: Attrs): boolean =>
+  !!a.lengthEquals && Array.isArray(own(o, a.name)) && (o[a.name] as unknown[]).length !== own(o, a.lengthEquals);
 
 function exact(specs: AttrSpec[], src: Attrs): boolean {
-  if (spanMismatch(src)) return false;
+  if (specs.some((a) => lengthOff(a, src))) return false;
   let n = 0;
   for (const k in src) if (Object.hasOwn(src, k)) n += 1;
   if (n !== specs.length) return false;
@@ -103,7 +106,7 @@ function clean(specs: AttrSpec[] = [], attrs: unknown): Attrs {
   if (exact(specs, src)) return src;
   const out: Attrs = {};
   for (const a of specs) out[a.name] = repairAttr(a, own(src, a.name));
-  if (spanMismatch(out)) out.colwidth = null;
+  for (const a of specs) if (lengthOff(a, out)) out[a.name] = a.default;
   return out;
 }
 

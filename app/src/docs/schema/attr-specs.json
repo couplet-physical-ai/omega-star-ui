@@ -16,7 +16,7 @@
     "layout|5|default|default wide full",
     "colspan|2|1||||1|1000",
     "rowspan|2|1||||1|65534",
-    "colwidth|4?|||||0|10000",
+    "colwidth|4?|||||0|10000|1000|colspan",
     "background|5?||gray red orange yellow green teal blue purple pink",
     "attachmentId|7?",
     "blobId|7?",

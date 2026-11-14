@@ -17,6 +17,10 @@ export interface AttrSpec {
   maxLength?: number;
   min?: number;
   max?: number;
+  /** integerArray: at most this many items. */
+  maxItems?: number;
+  /** integerArray: exactly as many items as this other attr of the node says (colwidth: one per spanned column). */
+  lengthEquals?: string;
 }
 
 export interface DomSpec {

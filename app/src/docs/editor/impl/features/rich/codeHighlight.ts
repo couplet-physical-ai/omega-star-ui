@@ -68,6 +68,13 @@ function allCodeBlocks(doc: PMNode, lang?: string): Map<number, PMNode> {
   return hits;
 }
 
+// highlight.js scope classes (lowlight: `hljs-` + scope, sub-scopes as `name_`, `name__`): nothing else reaches
+// the DOM, whatever a grammar, a sub-language span or an injected highlighter emits.
+const SCOPES = "addition attr attribute built_in bullet char character class code comment deletion doctag emphasis function keyframePosition keyword link literal meta name number operator params property punctuation quote regex regexp section selector-attr selector-class selector-id selector-pseudo selector-tag string strong subst symbol tag template-variable title type variable";
+const SUBS = "class_ constant_ dispatch_ escape_ function_ language_ prompt_ inherited__ invoke__";
+export const COLOUR_CLASSES: ReadonlySet<string> = new Set([...SCOPES.split(" ").map((s) => `hljs-${s}`), ...SUBS.split(" ")]);
+const closed = (cls: string) => cls.split(" ").filter((c) => COLOUR_CLASSES.has(c)).join(" ");
+
 const cache = new WeakMap<PMNode, Span[]>();
 /** Huge pasted blocks stay plain: typing in them must stay instant. */
 const MAX_CHARS = 60_000;
@@ -81,7 +88,7 @@ function blockDecos(hl: Highlighter | null, node: PMNode, pos: number, missing: 
   }
   let spans = cache.get(node);
   if (!spans) cache.set(node, (spans = hl.spans(lang, node.textContent)));
-  return spans.map((s) => Decoration.inline(pos + 1 + s.from, pos + 1 + s.to, { class: s.cls }));
+  return spans.flatMap((s) => ((c) => (c ? [Decoration.inline(pos + 1 + s.from, pos + 1 + s.to, { class: c })] : []))(closed(s.cls)));
 }
 
 function rehighlight(hl: Highlighter | null, set: DecorationSet, doc: PMNode, blocks: Map<number, PMNode>, missing: Set<string>): DecorationSet {
@@ -110,14 +117,19 @@ function apply(hl: () => Highlighter | null, tr: Transaction, prev: HlState): Hl
   return { decos: rehighlight(hl(), decos, tr.doc, blocks, missing), missing: [...missing], kicked, touched: blocks.size };
 }
 
+const views = new WeakMap<EditorView, HighlightView>();
+
 class HighlightView {
   private requested = new Set<string>();
+  readonly pending = new Set<Promise<unknown>>();
   private dead = false;
 
   constructor(
     private view: EditorView,
     private load: () => Promise<Highlighter>,
-  ) {}
+  ) {
+    views.set(view, this);
+  }
 
   update() {
     const st = codeHighlightKey.getState(this.view.state);
@@ -128,12 +140,14 @@ class HighlightView {
   private request(lang: string) {
     if (this.requested.has(lang)) return;
     this.requested.add(lang);
-    void this.load()
+    const p: Promise<unknown> = this.load()
       .then((hl) => hl.ensure(lang))
       .then((ok) => {
         if (ok && !this.dead) this.view.dispatch(this.view.state.tr.setMeta(codeHighlightKey, { loaded: lang }).setMeta("addToHistory", false));
       })
-      .catch(() => this.requested.delete(lang));
+      .catch(() => this.requested.delete(lang))
+      .finally(() => this.pending.delete(p));
+    this.pending.add(p);
   }
 
   destroy() {
@@ -154,6 +168,12 @@ export function codeHighlightPlugin(highlighter?: Highlighter): Plugin<HlState> 
     view: (view) => new HighlightView(view, load),
     props: { decorations: (state: EditorState) => codeHighlightKey.getState(state)?.decos },
   });
+}
+
+/** Resolves once every grammar this view asked for has loaded and its colour is in the doc (kick first). */
+export async function highlightSettled(view: EditorView): Promise<void> {
+  const hv = views.get(view);
+  while (hv?.pending.size) await Promise.all([...hv.pending]);
 }
 
 /** Starts highlighting (the overlay calls this once visible, after first paint). */

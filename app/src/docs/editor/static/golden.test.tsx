@@ -4,10 +4,11 @@ import "../testing/setup";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DocStatic } from "../DocStatic";
 import every from "../../schema/fixtures/every-node.json";
+import { loadEmbedView } from "../views/media";
 
 vi.mock("mermaid", () => ({ default: { initialize: () => {}, render: async () => ({ svg: "" }) } }));
 
@@ -22,6 +23,9 @@ const pinned = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation
 });
 afterAll(() => pinned.mockRestore());
 
+
+// Embeds paint a box-only shell until their lazy chunk is in; these compare the full view.
+beforeAll(() => loadEmbedView(), 30000);
 describe("every-node.static.html", () => {
   it("was rendered from the committed every-node.json (fixture, goldens, CANONICAL.md move in one commit)", () => {
     const sha = createHash("sha256").update(readFileSync(resolve(FIXTURES, "every-node.json"))).digest("hex");
