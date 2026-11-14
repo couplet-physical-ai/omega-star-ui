@@ -76,15 +76,19 @@ const isBusy = (e: unknown) => {
   return x?.status === 503 && typeof x.code === "string" && /^docs_[a-z_]+_busy$/.test(x.code);
 };
 
-/** How long to wait before the one retry: busy 503s a second; 429 `docs_rate_limited` (search, backlinks: per person,
- *  10/s) its Retry-After when the body carries it (1 to 10 s), else a second; anything else isn't retried (null). */
+/** How long to wait before the one silent retry (API.md §1 `error.retry_after_s`, 13:07Z; 1 s when an older server
+ *  leaves it out): busy 503s (`docs_*_busy`, `docs_import_settling`) and 429 `docs_rate_limited`. Floor 250 ms; a wait
+ *  past 30 s isn't waited out silently (the caller shows it); anything else isn't retried (null). */
 function retryIn(e: unknown): number | null {
-  if (isBusy(e)) return BUSY_RETRY_MS;
-  const x = e as { status?: number; code?: string; body?: { retry_after?: unknown; error?: { retry_after?: unknown } } } | null;
-  if (x?.status !== 429 || x.code !== "docs_rate_limited") return null;
-  const s = Number(x.body?.error?.retry_after ?? x.body?.retry_after);
-  return Number.isFinite(s) ? Math.min(10, Math.max(1, Math.ceil(s))) * 1000 : BUSY_RETRY_MS;
+  const x = e as { status?: number; code?: string; body?: { retry_after_s?: unknown; error?: { retry_after_s?: unknown } } } | null;
+  const retryable = isBusy(e) || (x?.status === 503 && x.code === "docs_import_settling") || (x?.status === 429 && x.code === "docs_rate_limited");
+  if (!retryable) return null;
+  const said = x?.body?.error?.retry_after_s ?? x?.body?.retry_after_s;
+  if (typeof said !== "number" || !Number.isFinite(said)) return BUSY_RETRY_MS;
+  return said > SILENT_MAX_S ? null : Math.max(RETRY_FLOOR_MS, said * 1000);
 }
+const SILENT_MAX_S = 30;
+const RETRY_FLOOR_MS = 250;
 
 /** One more try after a busy or rate-limited answer (API.md §15), silently; a second refusal is the caller's error. */
 export function retryBusy<R>(f: () => Promise<R>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<R> {

@@ -11,6 +11,7 @@ import { setDocsOwner } from "../../../shell/docsHost";
 import { installViewRoutes } from "../home/fakeViews";
 import { viewProps } from "../home/viewTesting";
 import { makeServices } from "../page/services";
+import { retryBusy } from "../../data/client";
 import type { PageProps } from "../../../pages/types";
 import DocsSearchPage from "./DocsSearchPage";
 
@@ -23,6 +24,10 @@ let s: FakeDocsServer;
 let bucket: { tokens: number; at: number; rate: number; burst: number };
 let refused: string[];
 let calls: string[];
+/** How long a ranked search takes, and how many one person may have in flight (the third: 429). */
+let slowMs = 0;
+let inFlight = 0;
+const IN_FLIGHT_MAX = 2;
 
 beforeEach(() => {
   setDocsOwner(() => "alice");
@@ -36,20 +41,31 @@ beforeEach(() => {
   s.addPage("ENG", "Receiver design");
   refused = [];
   calls = [];
+  slowMs = 0;
+  inFlight = 0;
   bucket = { tokens: 0, at: performance.now(), rate: 1, burst: 1 };
   const send = s.request.bind(s);
   s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
     calls.push(path);
     const limited = /^\/search\?/.test(path) || /\/backlinks$/.test(path);
+    const refuse = () => {
+      refused.push(path);
+      throw new ConnectError({ status: 429, code: "docs_rate_limited", message: "Too many requests", hint: "", body: { error: { code: "docs_rate_limited", retry_after_s: 1 } } });
+    };
+    if (limited && inFlight >= IN_FLIGHT_MAX) refuse();
     if (limited) {
       const now = performance.now();
       bucket.tokens = Math.min(bucket.burst, bucket.tokens + ((now - bucket.at) / 1000) * bucket.rate);
       bucket.at = now;
-      if (bucket.tokens < 1) {
-        refused.push(path);
-        throw new ConnectError({ status: 429, code: "docs_rate_limited", message: "Too many requests", hint: "", body: { error: { code: "docs_rate_limited", retry_after: 1 } } });
-      }
+      if (bucket.tokens < 1) refuse();
       bucket.tokens -= 1;
+      inFlight++;
+      try {
+        if (slowMs) await sleep(slowMs);
+        return await send(m, path, body);
+      } finally {
+        inFlight--;
+      }
     }
     return send(m, path, body);
   }) as typeof s.request;
@@ -95,6 +111,24 @@ describe("rate limits (429 docs_rate_limited) never reach the person", () => {
     noError();
   }, 15_000);
 
+  it("a slow search still running when the next two keystrokes fire (the third in flight is a 429): no error, the last query's results", async () => {
+    bucket = { tokens: 20, at: performance.now(), rate: 10, burst: 20 };
+    slowMs = 1_200;
+    mount();
+    const field = screen.getByRole("searchbox");
+    for (const q of ["receiver", "receiver panel", "receiver panel cleaning"]) {
+      fireEvent.change(field, { target: { value: q } });
+      await sleep(300);
+      noError();
+    }
+    const list = await screen.findByRole("list", { name: "Results for receiver panel cleaning" }, { timeout: 6_000 });
+    expect(within(list).getAllByRole("link")[0].textContent).toContain("Receiver panel cleaning steps");
+    expect(refused.length).toBeGreaterThan(0);
+    await sleep(slowMs);
+    expect(screen.getByRole("list", { name: "Results for receiver panel cleaning" })).toBeTruthy();
+    noError();
+  }, 15_000);
+
   it("the editor's page links (quick search) and mention picker: 30 keys at 15/s, all answered, none limited", async () => {
     const services = makeServices("p", "ENG", { open: () => {}, openSpace: () => {} } as never);
     const answers: unknown[] = [];
@@ -107,4 +141,23 @@ describe("rate limits (429 docs_rate_limited) never reach the person", () => {
     expect(calls.filter((c) => c.startsWith("/quick")).length).toBe(QUERY.length);
     await waitFor(() => expect(calls.some((c) => c.startsWith("/principals"))).toBe(true));
   }, 15_000);
+});
+
+describe("the one silent retry's wait (API.md §1 error.retry_after_s)", () => {
+  const refusal = (status: number, code: string, s?: number) => new ConnectError({ status, code, message: "", hint: "", body: s === undefined ? { error: { code } } : { error: { code, retry_after_s: s } } });
+  const waitFor1 = async (e: ConnectError) => {
+    const waits: number[] = [];
+    let n = 0;
+    const r = await retryBusy(async () => (n++ ? "ok" : Promise.reject(e)), async (ms) => void waits.push(ms)).catch(() => "shown");
+    return { r, waits, n };
+  };
+  it("the server's seconds (floor 250 ms), 1 s when absent; past 30 s it is shown, never waited out; other codes aren't retried", async () => {
+    expect(await waitFor1(refusal(429, "docs_rate_limited", 2))).toEqual({ r: "ok", waits: [2000], n: 2 });
+    expect(await waitFor1(refusal(429, "docs_rate_limited", 0))).toEqual({ r: "ok", waits: [250], n: 2 });
+    expect(await waitFor1(refusal(503, "docs_search_busy"))).toEqual({ r: "ok", waits: [1000], n: 2 });
+    expect(await waitFor1(refusal(503, "docs_import_settling", 5))).toEqual({ r: "ok", waits: [5000], n: 2 });
+    expect(await waitFor1(refusal(423, "room_held", 300))).toEqual({ r: "shown", waits: [], n: 1 });
+    expect(await waitFor1(refusal(503, "docs_tree_busy", 300))).toEqual({ r: "shown", waits: [], n: 1 });
+    expect(await waitFor1(refusal(409, "docs_move_cycle"))).toEqual({ r: "shown", waits: [], n: 1 });
+  });
 });
