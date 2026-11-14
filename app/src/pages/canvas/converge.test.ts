@@ -4,97 +4,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
-import * as awarenessProtocol from "y-protocols/awareness";
-import * as encoding from "lib0/encoding";
-import * as decoding from "lib0/decoding";
 import { CanvasLog, createCanvasHost } from "./canvasHost";
 import { syncState } from "./chrome";
 import { refusedWords, RETRY_LADDER_MS, type RoomStatus } from "./room";
-import type { SocketFactory, SocketHandlers } from "./socket";
-import { FakeBoard, memStore, syncFrame } from "./testBoard";
+import { FakeBoard, memStore, MockServer, syncFrame } from "./testBoard";
 import { fromB64, readFrame, toB64 } from "./yframes";
 
 const ID = "0190a000-0000-7000-8000-00000000000c";
 const tick = () => new Promise((r) => setTimeout(r, 0));
 async function settle() {
   for (let i = 0; i < 20; i++) await tick();
-}
-
-/** A y-websocket server: one doc, step 1 + awareness on connect, updates fanned out to the others. */
-class MockServer {
-  doc = new Y.Doc();
-  online = true;
-  conns = new Map<object, SocketHandlers>();
-  connects = 0;
-  /** The room's answer to an update that would add these shape ids: a close (code, reason) refuses it. */
-  refuse: ((ids: string[]) => [number, string] | null) | null = null;
-  /** An upgrade refused before it opens (the desktop relay's 4000 + HTTP status). */
-  upgrade: (() => [number, string] | null) | null = null;
-
-  constructor() {
-    this.doc.on("update", (u: Uint8Array, origin: unknown) => {
-      for (const [conn, h] of this.conns) if (conn !== origin) h.message(toB64(syncFrame((e) => syncProtocol.writeUpdate(e, u))));
-    });
-  }
-
-  connect: SocketFactory = (canvasId, h) => {
-    expect(canvasId).toBe(ID);
-    const conn = {};
-    this.connects++;
-    const no = this.upgrade?.();
-    if (no) {
-      setTimeout(() => h.closed(no[0], no[1]));
-    } else if (!this.online) {
-      setTimeout(() => h.closed(1006, "offline"));
-    } else {
-      setTimeout(() => this.accept(conn, h));
-    }
-    return { send: (b64) => this.receive(conn, fromB64(b64)), close: () => this.conns.delete(conn) };
-  };
-
-  private accept(conn: object, h: SocketHandlers) {
-    this.conns.set(conn, h);
-    h.open();
-    h.message(toB64(syncFrame((e) => syncProtocol.writeSyncStep1(e, this.doc))));
-    const aw = new awarenessProtocol.Awareness(new Y.Doc());
-    const e = encoding.createEncoder();
-    encoding.writeVarUint(e, 1);
-    encoding.writeVarUint8Array(e, awarenessProtocol.encodeAwarenessUpdate(aw, [aw.clientID]));
-    h.message(toB64(encoding.toUint8Array(e)));
-  }
-
-  private receive(conn: object, frame: Uint8Array) {
-    const h = this.conns.get(conn);
-    if (!h) return;
-    const no = this.refused(frame);
-    if (no) {
-      this.conns.delete(conn);
-      h.closed(no[0], no[1]);
-      return;
-    }
-    const d = decoding.createDecoder(frame);
-    if (decoding.readVarUint(d) !== 0) return;
-    const reply = encoding.createEncoder();
-    encoding.writeVarUint(reply, 0);
-    syncProtocol.readSyncMessage(d, reply, this.doc, conn);
-    if (encoding.length(reply) > 1) h.message(toB64(encoding.toUint8Array(reply)));
-  }
-
-  private refused(frame: Uint8Array): [number, string] | null {
-    if (!this.refuse) return null;
-    const probe = new Y.Doc();
-    Y.applyUpdate(probe, Y.encodeStateAsUpdate(this.doc));
-    const before = new Set(probe.getMap("shapes").keys());
-    for (const u of readFrame(frame).updates) Y.applyUpdate(probe, u);
-    return this.refuse([...probe.getMap("shapes").keys()].filter((k) => !before.has(k)));
-  }
-
-  /** Drops every connection the way a network failure does. */
-  drop(code = 1006) {
-    const all = [...this.conns.values()];
-    this.conns.clear();
-    for (const h of all) h.closed(code, "dropped");
-  }
 }
 
 async function openClient(server: MockServer, store = memStore()) {
@@ -113,7 +32,7 @@ async function openClient(server: MockServer, store = memStore()) {
 
 describe("two boards on one canvas", () => {
   it("converge live through the server", async () => {
-    const server = new MockServer();
+    const server = new MockServer(ID);
     const a = await openClient(server);
     const b = await openClient(server);
     expect(a.last()).toMatchObject({ mode: "shared-live", synced: true, pending: 0 });
@@ -126,7 +45,7 @@ describe("two boards on one canvas", () => {
   });
 
   it("merge offline edits on reconnect, counting them as pending meanwhile", async () => {
-    const server = new MockServer();
+    const server = new MockServer(ID);
     server.doc.getMap("shapes").set("s0", { type: "note", text: "already there" });
     const a = await openClient(server);
     const b = await openClient(server);
@@ -157,7 +76,7 @@ describe("two boards on one canvas", () => {
   });
 
   it("keep remote updates on disk, so a restart offline shows them", async () => {
-    const server = new MockServer();
+    const server = new MockServer(ID);
     const a = await openClient(server);
     const b = await openClient(server);
     b.board.doc.getMap("shapes").set("from-b", { type: "note" });
@@ -171,7 +90,7 @@ describe("two boards on one canvas", () => {
   });
 
   it("stay shut after the server removes the member (4403), keeping local edits", async () => {
-    const server = new MockServer();
+    const server = new MockServer(ID);
     const a = await openClient(server);
     server.drop(4403);
     await settle();
@@ -188,7 +107,7 @@ describe("an update the room refuses (1008 / 1007)", () => {
   const deep = (ids: string[]): [number, string] | null => (ids.some((k) => k.startsWith("deep")) ? [1008, "room_too_deep"] : null);
 
   it("stops the board reconnecting, keeps it on screen, forgets the disk copy and says why", async () => {
-    const server = new MockServer();
+    const server = new MockServer(ID);
     server.refuse = deep;
     const a = await openClient(server);
     const b = await openClient(server);
@@ -217,7 +136,7 @@ describe("an update the room refuses (1008 / 1007)", () => {
   });
 
   it("opens again from the server's copy, without the refused part", async () => {
-    const server = new MockServer();
+    const server = new MockServer(ID);
     server.refuse = deep;
     server.doc.getMap("shapes").set("s0", { type: "note" });
     const a = await openClient(server);
@@ -231,7 +150,7 @@ describe("an update the room refuses (1008 / 1007)", () => {
   });
 
   it("treats 1007 (unreadable) the same, and names it", async () => {
-    const server = new MockServer();
+    const server = new MockServer(ID);
     server.refuse = (ids) => (ids.length ? [1007, ""] : null);
     const a = await openClient(server);
     a.board.doc.getMap("shapes").set("x", { type: "rect" });
@@ -246,7 +165,7 @@ describe("an upgrade answered 429 (4429)", () => {
   afterEach(() => vi.useRealTimers());
 
   it("waits the server's ladder before each new try, and starts over once synced", async () => {
-    const server = new MockServer();
+    const server = new MockServer(ID);
     const answers: ([number, string] | null)[] = [[4429, "room_update_refused"], [4429, "the server answered 429 Too Many Requests"], null];
     server.upgrade = () => answers.shift() ?? null;
     const a = await openClient(server);
