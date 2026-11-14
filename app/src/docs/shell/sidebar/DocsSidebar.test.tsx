@@ -221,6 +221,20 @@ describe("states", () => {
     expect(screen.getByRole("link", { name: "Docs home" }).getAttribute("href")).toBe(docsHref(docsRef.home()));
   });
 
+  it("a list route the server doesn't have yet (404) hides its section; any other failure says so with Try again", async () => {
+    const s = docsServer();
+    s.on("GET", /^\/starred$/, () => {
+      throw new ConnectError({ status: 404, code: "not_found", message: "no route for /api/v1/docs/starred" });
+    });
+    s.on("GET", /^\/recent$/, () => {
+      throw new ConnectError({ status: 500, code: "internal", message: "boom" });
+    });
+    mountColumn(docsSession("docs.space", { ds: "ENG" }));
+    expect(await screen.findByText(/Couldn't load this list/)).toBeTruthy();
+    expect(screen.getByText("Recent")).toBeTruthy();
+    expect(screen.queryByText("Starred")).toBeNull();
+  });
+
   it("Templates and Trash sit at the bottom, for this space, lit when in front", async () => {
     docsServer();
     mountColumn(docsSession("docs.trash", { ds: "ENG" }));

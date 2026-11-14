@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { useDocsQuery, useRecent, type QueryState } from "../../data/hooks";
+import { routeMissing, useDocsQuery, useRecent, type QueryState } from "../../data/hooks";
 import { paths } from "../../data/client";
 import { createPage } from "../../data/actions";
 import { atLeast, type Level, type ListOut, type PageSummary, type StarredItem } from "../../data/types";
@@ -66,6 +66,7 @@ export function StarredSection(props: ListProps) {
   // GET /starred answers StarredItem rows (pages and spaces); the column lists the pages.
   const q = useDocsQuery<ListOut<StarredItem>>(paths.starred(), undefined, { persist: true });
   const pages = useMemo(() => (q.data?.items ?? []).flatMap((i) => (i.kind === "page" && i.page ? [i.page] : [])), [q.data]);
+  if (routeMissing(q)) return null;
   return (
     <Section id="starred" title="Starred">
       {listState(q, pages.length === 0, "Star a page to keep it here.") ?? rows(pages, props)}
@@ -76,6 +77,7 @@ export function StarredSection(props: ListProps) {
 export function RecentSection(props: ListProps) {
   const q = useRecent();
   const pages = useMemo(() => (q.data?.items ?? []).slice(0, RECENT_ROWS), [q.data]);
+  if (routeMissing(q)) return null;
   return (
     <Section id="recent" title="Recent">
       {listState(q, pages.length === 0, "Pages you open show up here.", 3) ?? rows(pages, props)}

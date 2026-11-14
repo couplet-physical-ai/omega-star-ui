@@ -64,6 +64,9 @@ export function useDocsEvent(fn: (e: T.DocsEvent) => void) {
   useEffect(() => events.on((e) => live.current(e)), []);
 }
 
+/** A list route that answers 404 isn't on this server yet (a list never 404s): its section stays hidden. */
+export const routeMissing = (q: { data?: unknown; error?: unknown }) => q.data === undefined && (q.error as { status?: number } | undefined)?.status === 404;
+
 export const useMe = () => useDocsQuery<T.Me>(paths.me(), undefined, { persist: true, maxAgeMs: 60_000 });
 export const useSpaces = () => useDocsQuery<T.ListOut<T.DocSpace>>(paths.spaces(), undefined, { persist: true });
 export const useSpace = (key: string | null) => useDocsQuery<T.DocSpace>(key ? paths.space(key) : null, undefined, { persist: true });

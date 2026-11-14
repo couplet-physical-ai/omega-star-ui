@@ -6,7 +6,7 @@ import { Plus, Search, Star } from "lucide-react";
 import type { PageProps } from "../../../pages/types";
 import { setSpaceStar } from "../../data/actions";
 import { paths } from "../../data/client";
-import { useDocsQuery, useRecent } from "../../data/hooks";
+import { routeMissing, useDocsQuery, useRecent } from "../../data/hooks";
 import type { DocSpace, ListOut, StarredItem, Visit } from "../../data/types";
 import { docsRef } from "../../shell/nav";
 import { useDocsView } from "../../shell/view";
@@ -95,6 +95,7 @@ interface ListProps<T> {
 
 function RecentList({ q, byKey, open }: ListProps<Visit>) {
   const items = q.data?.items.slice(0, RECENT) ?? [];
+  if (routeMissing(q)) return null;
   return (
     <Section title="Recent">
       <ListBody q={q} empty="Pages you open show up here.">
@@ -110,6 +111,7 @@ function RecentList({ q, byKey, open }: ListProps<Visit>) {
 
 function EditedList({ q, byKey, open }: ListProps<Visit>) {
   const items = q.data?.items.slice(0, EDITED) ?? [];
+  if (routeMissing(q)) return null;
   return (
     <Section title="Edited by you">
       <ListBody q={q} empty="Pages you edit show up here.">
@@ -124,6 +126,7 @@ function EditedList({ q, byKey, open }: ListProps<Visit>) {
 }
 
 function StarredList({ q, byKey, open }: ListProps<StarredItem>) {
+  if (routeMissing(q)) return null;
   return (
     <Section title="Starred">
       <ListBody q={q} empty="Star a page or a space to keep it here.">
