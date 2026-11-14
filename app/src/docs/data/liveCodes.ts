@@ -11,3 +11,7 @@ export const TERMINAL: ReadonlyMap<number, string> = new Map([
 export const GONE_ASKED_404 = "This page isn't available to you any more: it was deleted or your access was removed.";
 /** The viewer's level changed: refetch it, then rejoin at once. */
 export const LEVEL_CHANGED = 4409;
+/** Too many sockets on the page (16 per person, 500 in all: an upgrade answered 429, as the desktop relay passes it). */
+export const TOO_MANY = 4429;
+/** Waits after a 4429: never at once; a tab closing elsewhere frees a place within a minute. */
+export const BUSY_RETRY_MS = [10_000, 20_000, 40_000, 60_000];

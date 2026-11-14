@@ -167,9 +167,21 @@ function LiveWord({ state, level }: { state: LiveState | null; level: Page["my_l
   if (!atLeast(level, "edit")) return <span className="dx-meta-item">{level === "comment" ? "You can comment" : "View only"}</span>;
   if (state?.status === "gone") return null;
   if (!state || state.status === "live" || state.status === "connecting") return <SavingWord state={state} />;
+  if (state.busy) return <TooManyTabs unsent={state.unsent} />;
   return (
     <span className="dx-meta-item dx-offline" title="Your edits are kept on this computer and sync when the connection is back.">
       <CloudOff size={13} aria-hidden /> Offline{state.unsent ? ", edits saved here" : ""}
+    </span>
+  );
+}
+
+const TOO_MANY_TIP = "This page is open in 16 of your tabs or windows, the most Omega Star keeps live at once. Close one and this tab connects again by itself; edits made here are kept until then.";
+
+/** The 17th tab of one person on a page (4429): why it isn't live, and that it comes back on its own. */
+function TooManyTabs({ unsent }: { unsent: boolean }) {
+  return (
+    <span className="dx-meta-item dx-offline" role="status" title={TOO_MANY_TIP}>
+      <CloudOff size={13} aria-hidden /> Open in too many tabs{unsent ? ", edits kept here" : ""}
     </span>
   );
 }

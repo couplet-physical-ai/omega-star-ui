@@ -12,6 +12,7 @@ import { unsentChanges } from "../editor/unsent";
 import { acquireLiveDoc, releaseAllLiveDocs } from "./liveDoc";
 import { wouldWarn } from "./leave";
 import { LiveProvider, RETRY_MS } from "./live";
+import { BUSY_RETRY_MS, TOO_MANY } from "./liveCodes";
 import { BOUND_MS, QUIET_MS } from "./saved";
 import { cache, docs, setDocsTransport } from "./store";
 import { createPage, movePage, renamePage, setStar, trashPage } from "./actions";
@@ -293,6 +294,36 @@ describe("live provider", () => {
     expect(p.current).toMatchObject({ status: "gone", gone: 4403 });
     p.connect();
     expect(p.current.status).toBe("gone");
+    p.destroy();
+  });
+
+  it("4429 (a 17th tab of one person): offline with the reason, edits kept, never a retry at once; live again once a place frees", async () => {
+    let refuse = 2;
+    const t = manual();
+    const connect: SocketFactory = (id, h) => {
+      if (refuse-- > 0) {
+        t.frames.opens++;
+        queueMicrotask(() => h.closed(TOO_MANY, "the server answered 429 Too Many Requests"));
+        return { send() {}, close() {} };
+      }
+      return t.opts.connect(id, h);
+    };
+    const p = new LiveProvider(pageId, new Y.Doc(), { ...t.opts, connect });
+    p.connect();
+    await settle();
+    expect(p.current).toMatchObject({ status: "offline", busy: true });
+    write(p.doc, "typed in the 17th tab");
+    await t.advance(BUSY_RETRY_MS[0] - 1);
+    expect(t.frames.opens).toBe(1);
+    await t.advance(1);
+    await settle();
+    expect(t.frames.opens).toBe(2);
+    await t.advance(BUSY_RETRY_MS[1] - 1);
+    expect(t.frames.opens).toBe(2);
+    await t.advance(1);
+    await settle();
+    expect(p.current).toMatchObject({ status: "live", busy: false });
+    expect(text(s.docOf(pageId)!)).toContain("typed in the 17th tab");
     p.destroy();
   });
 

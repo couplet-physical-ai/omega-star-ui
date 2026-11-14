@@ -11,7 +11,7 @@ import * as decoding from "lib0/decoding";
 import type { RoomSocket, SocketFactory } from "./transport";
 import { BOUND_MS, QUIET_MS, covers, endClocks, merge, probeVector, vectorOf, type Saving, type Vector } from "./saved";
 import type { ServerState } from "../editor/unsent";
-import { LEVEL_CHANGED, TERMINAL } from "./liveCodes";
+import { BUSY_RETRY_MS, LEVEL_CHANGED, TERMINAL, TOO_MANY } from "./liveCodes";
 export { GONE_ASKED_404, LEVEL_CHANGED, TERMINAL } from "./liveCodes";
 
 /** An update's delete set alone (its structs dropped): how a room's deletions are kept without its content. */
@@ -46,6 +46,8 @@ export interface LiveState {
   resyncing: boolean;
   /** This window's changes against what the room is known to hold (saved.ts). */
   saving?: Saving;
+  /** The room refused this tab: the page is open in too many sockets (4429); retried on a long backoff. */
+  busy?: boolean;
 }
 
 export interface ProviderOptions {
@@ -344,7 +346,7 @@ export class LiveProvider {
       for (const f of [...this.pending]) f();
     }
     if (this.handshake.answered && this.handshake.received && this.state.status !== "live")
-      this.set({ status: "live", synced: true, unsent: false, attempt: 0, resyncing: false });
+      this.set({ status: "live", synced: true, unsent: false, attempt: 0, resyncing: false, busy: false });
     this.checkSaved();
   }
 
@@ -414,6 +416,7 @@ export class LiveProvider {
     this.forgetOthers();
     if (TERMINAL.has(code)) return this.shut(code);
     if (code === LEVEL_CHANGED) return this.levelChanged();
+    if (code === TOO_MANY) return this.tooMany();
     this.set({ status: "offline", resyncing: false });
     if (this.stopped) return;
     if (!opened && this.o.probe) return this.probe();
@@ -462,6 +465,18 @@ export class LiveProvider {
       },
       () => !this.stopped && !this.socket && this.scheduleRetry(),
     );
+  }
+
+  /** 4429: offline with the reason, edits kept here; never a retry at once, a long backoff instead. */
+  private tooMany() {
+    const n = this.state.attempt;
+    this.set({ status: "offline", resyncing: false, busy: true, attempt: n + 1 });
+    if (this.stopped) return;
+    const ms = BUSY_RETRY_MS[Math.min(n, BUSY_RETRY_MS.length - 1)];
+    this.retryTimer = this.wait(ms + Math.round(this.random() * ms * 0.25), () => {
+      this.retryTimer = null;
+      if (!this.stopped) this.connect();
+    });
   }
 
   private scheduleRetry() {

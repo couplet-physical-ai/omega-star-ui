@@ -232,6 +232,20 @@ describe("the editor's toolbar slot", () => {
   });
 });
 
+describe("the meta row's room word", () => {
+  it("a 17th tab says the page is open in too many tabs, that it comes back by itself, and keeps edits", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    const me = { id: s.me.id, name: s.me.name, email: s.me.email, color: "#000" };
+    const page = await docs().page(p.id);
+    const busy = { status: "offline", synced: false, readOnly: false, unsent: true, gone: null, attempt: 1, resyncing: false, busy: true } as const;
+    render(<PageHeader page={page} live={null} state={busy} me={me} />);
+    const word = screen.getByText(/^Open in too many tabs/);
+    expect(word.textContent!.trim()).toBe("Open in too many tabs, edits kept here");
+    expect(word.getAttribute("title")).toMatch(/^This page is open in 16 of your tabs or windows/);
+  });
+});
+
 describe("Move and copy", () => {
   async function setup() {
     s.addSpace("ENG", "Engineering", "edit");
