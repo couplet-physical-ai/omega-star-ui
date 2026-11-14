@@ -263,7 +263,7 @@ describe("docs.page", () => {
     expect(await screen.findByText(/^\d+ changes? not saved: you no longer have access to this page\.$/)).toBeTruthy();
     expect(document.querySelector(".os-doc-body")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Share/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy my unsent text" })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Pump spec" })).toBeTruthy();
     await waitFor(() => expect(ydoc.isDestroyed).toBe(true));
     expect(cache.peek(`/pages/${pageId}`)).toBeUndefined();

@@ -137,7 +137,6 @@ function GonePage({ gone, title, spaceShown, open }: { gone: Gone; title: string
         <p className="dx-notice dx-gone" role="status">
           <Lock size={14} aria-hidden />
           <span>{gone.unsent ? unsavedLine(gone.unsent.count, gone.code, reason) : reason}</span>
-          {gone.unsent?.text && <CopyUnsaved text={gone.unsent.text} />}
         </p>
         <div className="dx-gone-actions">
           {canAsk && !asking && (
@@ -145,6 +144,7 @@ function GonePage({ gone, title, spaceShown, open }: { gone: Gone; title: string
               Request access
             </button>
           )}
+          {gone.unsent?.text && <CopyUnsaved text={gone.unsent.text} label="Copy my unsent text" />}
           <a className="btn ghost" href={docsHref(back)} data-own-click onClick={go}>
             {spaceShown ? `Go to ${gone.spaceName}` : "Go to Docs home"}
           </a>

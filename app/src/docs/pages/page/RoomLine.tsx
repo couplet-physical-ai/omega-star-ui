@@ -80,12 +80,12 @@ export function RoomLine({ live, state, level }: { live: LiveDoc | null; state: 
   );
 }
 
-export function CopyUnsaved({ text }: { text: string }) {
+export function CopyUnsaved({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   const copy = () => void writeClipboard(text).then((ok) => setDone(!!ok));
   return (
     <button type="button" className="btn ghost" onClick={copy}>
-      {done ? "Copied" : "Copy"}
+      {done ? "Copied" : label}
     </button>
   );
 }
