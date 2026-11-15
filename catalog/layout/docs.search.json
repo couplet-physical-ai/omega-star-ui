@@ -1,0 +1,9 @@
+{
+  "page": "docs.search",
+  "layout": "fixed",
+  "sections": [
+    {
+      "id": "main"
+    }
+  ]
+}

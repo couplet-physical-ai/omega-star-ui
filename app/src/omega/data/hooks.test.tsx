@@ -1,9 +1,10 @@
 import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDataBackend } from "./client";
 import { fakeData, signedInStatus, type FakeData } from "./fake";
 import { mirror } from "./mirror";
 import { useIndex, useOsStatus, useRow, useTable, useWrite } from "./hooks";
+import { webData } from "./web";
 import { useQuery } from "./query";
 import type { Part, StockLevel } from "./types";
 
@@ -148,6 +149,29 @@ describe("useWrite", () => {
     expect(result.current.row?.name).toBe("new");
     expect(fake.calls[0]).toMatchObject({ method: "POST", path: "/parts" });
     expect(fake.calls[0].opts).toMatchObject({ idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  });
+
+  it("a 429 on a keyed write (web: not resent there this train): the error once, rolled back; the manual retry stores it once, same key", async () => {
+    const sent: { key: string; body: unknown }[] = [];
+    let stored = 0;
+    vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
+      if (!url.includes("/parts/a")) return new Promise(() => {});
+      sent.push({ key: (init.headers as Record<string, string>)["Idempotency-Key"], body: init.body });
+      if (sent.length === 1) return Promise.resolve(new Response('{"error":{"code":"rate_limited","message":"Too many writes at once"}}', { status: 429, headers: { "Retry-After": "1" } }));
+      stored++;
+      return Promise.resolve(new Response('{"id":"a","name":"x"}', { status: 200 }));
+    });
+    const web = webData();
+    fake.onWrite = (m, p, body, opts) => web.write(m as "PATCH", p, body, opts);
+    const { result } = renderHook(() => ({ w: useWrite(), row: useRow("parts", "a") }));
+    await waitFor(() => expect(result.current.row?.name).toBe("a"));
+    await act(async () => {
+      await result.current.w.write("PATCH", "/parts/a", { name: "x" }, { optimistic: { type: "parts", row: part("a", "x") } }).catch(() => {});
+    });
+    expect([sent.length, result.current.row?.name, result.current.w.error?.status, result.current.w.error?.message]).toEqual([1, "a", 429, "Too many writes at once"]);
+    await act(async () => void (await result.current.w.retry()));
+    expect([result.current.w.error, stored, sent.length, sent[1].key, sent[1].body]).toEqual([null, 1, 2, sent[0].key, sent[0].body]);
+    vi.unstubAllGlobals();
   });
 
   it("rolls back on failure and retries with the same Idempotency-Key", async () => {

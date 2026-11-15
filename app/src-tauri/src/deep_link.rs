@@ -1,4 +1,4 @@
-//! `omegastar://open/{type}/{id}`, `omegastar://page/{kind}?…`, `omegastar://canvas/{id}` and `…/canvas/join/{token}`:
+//! `omegastar://open/{type}/{id}`, `…/page/{kind}?…`, `…/canvas/{id}`, `…/canvas/join/{token}`, `…/docs/{space}/{id}`:
 //! focus the window and emit the URL as `deep_link` (`string[]`); app/src/shell/deepLink.ts validates and opens it.
 
 //! A cold-start link waits for the window's `deep_link_take`; on Linux and Windows a second launch
@@ -15,7 +15,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 pub const SCHEME: &str = "omegastar";
 /// More than this in one go is not a click.
 const MAX_URLS: usize = 8;
-/// The server whose record, page and canvas addresses open as their own tab when a web tab meets one.
+/// The server whose record, page, canvas and docs addresses open as their own tab when a web tab meets one.
 const HOST: &str = "omegastar.exowatt.com";
 /// Longer than this can't be one of our links (deepLink.ts `MAX_LINK`: a view's params fit well under it).
 const MAX_LEN: usize = 2048;
@@ -107,13 +107,17 @@ fn deliver<R: Runtime>(app: &AppHandle<R>, urls: impl IntoIterator<Item = String
     });
 }
 
-/// A record, page or canvas address on the Omegastar server (not its sign-in, API or home page).
+/// A record, page, canvas or docs page address on the Omegastar server (`/app/docs/…` and the short `/d/{id}`),
+/// not its sign-in, API or home page.
 pub fn is_our_address(url: &Url) -> bool {
     let host = url.scheme() == "https" && url.host_str().is_some_and(|h| h.eq_ignore_ascii_case(HOST));
     let p = url.path();
     let open = (p == "/app/" || p == "/app") && url.query_pairs().any(|(k, _)| k == "open");
-    host && (open || ["/e/", "/app/e/", "/app/p/", "/app/c/", "/c/"].iter().any(|pre| p.starts_with(pre)))
+    host && (open || OUR_PATHS.iter().any(|pre| p.starts_with(pre)))
 }
+
+/// Where records, pages, canvases and docs pages live on the server.
+const OUR_PATHS: [&str; 7] = ["/e/", "/app/e/", "/app/p/", "/app/c/", "/c/", "/app/docs/", "/d/"];
 
 /// A web tab is about to open one of our links: hand it to the page (deepLink.ts opens its tab). False: not ours.
 pub fn take_from_web_tab<R: Runtime>(app: &AppHandle<R>, url: &Url) -> bool {
@@ -178,6 +182,12 @@ mod tests {
         let join = format!("omegastar://canvas/join/{}", "A".repeat(43));
         let canvas = "omegastar://canvas/0190a000-0000-7000-8000-00000000000a";
         assert_eq!(ours([join.clone(), canvas.into()]), [join.as_str(), canvas]);
+        let docs = "omegastar://docs/ENG/0190a000-0000-7000-8000-00000000000a#h-intro";
+        assert_eq!(ours([docs.to_string()]), [docs]);
+        // The short link's hand-off (`_`: space unknown) and a personal space (`~name`).
+        let short = "omegastar://docs/_/0190a000-0000-7000-8000-00000000000a";
+        let personal = "omegastar://docs/~ada.lovelace/0190a000-0000-7000-8000-00000000000a#b-x1";
+        assert_eq!(ours([short.to_string(), personal.to_string()]), [short, personal]);
     }
 
     #[test]
@@ -187,7 +197,16 @@ mod tests {
         assert!(ours("https://OmegaStar.exowatt.com/app/p/deploy.sites?view=map"));
         assert!(ours("https://omegastar.exowatt.com/app/?open=changewatch"));
         assert!(ours("https://omegastar.exowatt.com/c/0190a000-0000-7000-8000-00000000000a"));
+        assert!(ours("https://omegastar.exowatt.com/app/docs/ENG/0190a000-0000-7000-8000-00000000000a#b-x1"));
+        assert!(ours("https://omegastar.exowatt.com/d/0190a000-0000-7000-8000-00000000000a"));
+        assert!(ours("https://omegastar.exowatt.com/app/docs/_/0190a000-0000-7000-8000-00000000000a"));
+        assert!(ours("https://omegastar.exowatt.com/app/docs/~ada/0190a000-0000-7000-8000-00000000000a"));
         for u in [
+            "https://omegastar.exowatt.com/app/docs",
+            "https://omegastar.exowatt.com/docs/ENG/x",
+            "https://omegastar.exowatt.com/d",
+            "http://omegastar.exowatt.com/d/0190a000-0000-7000-8000-00000000000a",
+            "https://example.com/app/docs/ENG/x",
             "https://omegastar.exowatt.com/app/",
             "https://omegastar.exowatt.com/auth/login?next=%2Fe%2Fncr%2Fx",
             "https://omegastar.exowatt.com/api/v1/e/ncr",

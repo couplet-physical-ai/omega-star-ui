@@ -58,6 +58,7 @@ pub const PAGE_TOOLS: &[&str] = &[
     "embed_info", "embed_navigate",
     "glance_summary", "changewatch_list", "journey_get", "journey_open", "unit_get", "scenes_evidence", "survey_evidence",
     "transit_list", "transit_get", "transit_open",
+    "docs_view_read", "docs_view_insert", "docs_view_link", "docs_view_open", "docs_view_list",
     "layout_get", "plugins_list", "layout_apply_ops", "layout_customize", "plugin_install", "plugin_uninstall",
 ];
 

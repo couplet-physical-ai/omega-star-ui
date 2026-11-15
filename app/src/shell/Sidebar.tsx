@@ -4,7 +4,7 @@
 // (./nav.ts: catalog/spaces.json plus the org's and your overlays; hidden ones are left out except
 // while customizing). Under the hood every row is a tab (agents and MCP depend on that); the words
 // never say so.
-import { memo, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
+import { lazy, memo, Suspense, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import { PanelLeft, Search, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { keys as shortcut } from "../ui/human";
@@ -28,7 +28,8 @@ import { AdminRow, useAdminShown } from "../platform/admin";
 import { asset } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { ConnectionPill } from "./account/ConnectionPill";
-import { globalNav, isSpaceHidden, navTabs, openNav, originKind, recentRecords, spaceNavItems, visibleSpaces, type NavItem } from "./nav";
+import { docsShown, globalNav, isSpaceHidden, navTabs, openNav, originKind, recentRecords, spaceNavItems, visibleSpaces, type NavItem } from "./nav";
+import { DOCS_ROW, frontTab, isDocsKind, lastDocsKind, openApps, openDocs, rememberDocsView, sidebarMode, type SidebarMode } from "./docsMode";
 import "./sidebar.css";
 
 interface Props {
@@ -175,6 +176,43 @@ function ResizeEdge() {
   );
 }
 
+// Docs' column (spaces, starred, recent, the page tree) loads only once someone opens Docs.
+const loadDocsSidebar = () => import("../docs/shell/DocsSidebar");
+const DocsSidebar = lazy(loadDocsSidebar);
+/** About to pick Docs: fetch its column and the view it opens on. */
+const warmDocs = () => {
+  void loadDocsSidebar().catch(() => {});
+  void lastDocsKind().then(prefetchPage, () => {});
+};
+
+/**
+ * Apps | Docs: which list the column shows. The page in front decides it; picking Docs goes back to the Docs
+ * view you left. Customize edits the Apps rows, so it holds the column on Apps meanwhile.
+ */
+const ModeSwitch = memo(function ModeSwitch({ mode, locked, onPick }: { mode: SidebarMode; locked: boolean; onPick(m: SidebarMode): void }) {
+  return (
+    <div className="side-mode">
+      <div className="h-seg side-mode-seg" role="group" aria-label="Show in the sidebar">
+        <button type="button" className="h-seg-btn" aria-pressed={mode === "apps"} onClick={() => onPick("apps")}>
+          Apps
+        </button>
+        <button
+          type="button"
+          className="h-seg-btn"
+          aria-pressed={mode === "docs"}
+          disabled={locked}
+          title={locked ? "Customize changes the Apps sidebar; finish it to open Docs" : undefined}
+          onPointerEnter={warmDocs}
+          onFocus={warmDocs}
+          onClick={() => onPick("docs")}
+        >
+          Docs
+        </button>
+      </div>
+    </div>
+  );
+});
+
 /** A quiet line between the lifecycle spaces (Procurement → Operations) and the rest (R&D, Simulations). */
 const dividerBefore = (spaces: Space[], i: number) => i > 0 && !!spaces[i - 1].lifecycle && !spaces[i].lifecycle;
 
@@ -190,13 +228,26 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
   const shown = visibleSpaces(session, customizing);
   const spaces = shown.some((s) => s.id === sp.id) ? shown : session.spaces.filter((s) => s.id === sp.id || shown.includes(s));
   const home = globals.find((g) => g.kind === "exodyne.glance");
-  const foot = globals.filter((g) => g !== home);
+  // Docs is the switch, not a row; Customize lists it so a person can hide it like any row.
+  const foot = globals.filter((g) => g !== home && (g.kind !== DOCS_ROW || customizing));
+  const docs = docsShown();
+  const mode: SidebarMode = customizing || !docs ? "apps" : sidebarMode(session);
+  const front = frontTab(session);
+  // Docs remembers the view in front, so the switch (and a restart) brings you back to it.
+  useEffect(() => {
+    if (front && isDocsKind(front.page.kind)) rememberDocsView(front.page);
+  }, [front?.page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Rows read the latest session through this, so their handlers stay stable (rows are memoised).
   const live = useRef({ session, actions, onRowMenu });
   live.current = { session, actions, onRowMenu };
-  const h = useRef<{ open(kind: string): void; space(id: string): void; menu(kind: string, e: MouseEvent): void } | null>(null);
+  const h = useRef<{ open(kind: string): void; space(id: string): void; menu(kind: string, e: MouseEvent): void; mode(m: SidebarMode): void } | null>(null);
   h.current ??= {
+    mode: (m) => {
+      const { session, actions } = live.current;
+      if (m === sidebarMode(session)) return;
+      void (m === "docs" ? openDocs(session, actions.call) : openApps(session, actions.call, () => openNav(session, actions.call, "space.home")));
+    },
     open: (kind) => void openNav(live.current.session, live.current.actions.call, kind),
     space: (id) => void openNav(live.current.session, live.current.actions.call, "space.home", id),
     menu: (kind, e) => {
@@ -264,57 +315,66 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
         {own && !drawer && <WindowControls />}
       </div>
 
+      {docs && <ModeSwitch mode={mode} locked={customizing} onPick={rows.mode} />}
+
       <button className="field-button" onClick={() => actions.palette("switch")} title={`Search pages and records (${shortcut("mod+k")})`}>
         <Search size={14} aria-hidden />
         <span>Search</span>
         <kbd>{shortcut("mod+k")}</kbd>
       </button>
 
-      <div className="side-scroll">
-        {home && (
-          <div className="side-group">
-            <NavEdit parent="global" page={home.kind} pinned>
-              <NavRow item={home} on={lit(home.kind) && !here.record} via={lit(home.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
-            </NavEdit>
+      {mode === "docs" ? (
+        <Suspense fallback={<div className="side-scroll" aria-busy="true" />}>
+          <DocsSidebar session={session} actions={actions} />
+        </Suspense>
+      ) : (
+        <div className="side-scroll">
+          {home && (
+            <div className="side-group">
+              <NavEdit parent="global" page={home.kind} pinned>
+                <NavRow item={home} on={lit(home.kind) && !here.record} via={lit(home.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+              </NavEdit>
+            </div>
+          )}
+          <div className="side-spaces" role="list" aria-label="Spaces">
+            {spaces.map((s, i) => {
+              const open = s.id === sp.id;
+              return (
+                <div key={s.id} role="listitem" className={`space${open ? " open" : ""}${dividerBefore(spaces, i) ? " after-divider" : ""}`}>
+                  <SpaceEdit id={s.id}>
+                    <SpaceRow space={s} open={open} hidden={isSpaceHidden(s.id)} onOpen={rows.space} />
+                  </SpaceEdit>
+                  {open && (
+                    <div className="space-pages" role="group" aria-label={`${s.name} pages`}>
+                      {pages.map((p) => (
+                        <NavEdit key={p.kind} parent={`space:${s.id}`} page={p.kind}>
+                          <NavRow item={p} nested on={lit(p.kind) && !here.record} via={lit(p.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
+                        </NavEdit>
+                      ))}
+                      <AddPage parent={`space:${s.id}`} label={s.name} />
+                      {recent.length > 0 && (
+                        <div className="recent" role="group" aria-label="Recent" onKeyDown={recentKeys}>
+                          <div className="side-label">Recent</div>
+                          {recent.map((t) => (
+                            <RecentRow key={t.id} tab={t} on={!admin && here.record === t.id} space={s.name} actions={actions} onMenu={onRowMenu} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
-        )}
-        <div className="side-spaces" role="list" aria-label="Spaces">
-          {spaces.map((s, i) => {
-            const open = s.id === sp.id;
-            return (
-              <div key={s.id} role="listitem" className={`space${open ? " open" : ""}${dividerBefore(spaces, i) ? " after-divider" : ""}`}>
-                <SpaceEdit id={s.id}>
-                  <SpaceRow space={s} open={open} hidden={isSpaceHidden(s.id)} onOpen={rows.space} />
-                </SpaceEdit>
-                {open && (
-                  <div className="space-pages" role="group" aria-label={`${s.name} pages`}>
-                    {pages.map((p) => (
-                      <NavEdit key={p.kind} parent={`space:${s.id}`} page={p.kind}>
-                        <NavRow item={p} nested on={lit(p.kind) && !here.record} via={lit(p.kind) && !!here.record} onOpen={rows.open} onMenu={rows.menu} />
-                      </NavEdit>
-                    ))}
-                    <AddPage parent={`space:${s.id}`} label={s.name} />
-                    {recent.length > 0 && (
-                      <div className="recent" role="group" aria-label="Recent" onKeyDown={recentKeys}>
-                        <div className="side-label">Recent</div>
-                        {recent.map((t) => (
-                          <RecentRow key={t.id} tab={t} on={!admin && here.record === t.id} space={s.name} actions={actions} onMenu={onRowMenu} />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
         </div>
-      </div>
+      )}
 
       <UpdatePillSlot color={sp.color} />
       <PlatformSidebarSlot />
 
       <div className="side-foot">
-        {foot.length > 0 && (
+        {/* Activity, My Tuesday…: Apps' own rows, not shown in Docs mode. */}
+        {foot.length > 0 && mode !== "docs" && (
           <div className="side-group foot-pages">
             {foot.map((g) => (
               <NavEdit key={g.kind} parent="global" page={g.kind}>

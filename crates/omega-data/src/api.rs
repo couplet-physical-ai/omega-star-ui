@@ -164,6 +164,10 @@ pub struct Api {
     token: RwLock<Option<String>>,
 }
 
+/// A keyed write answered 429 goes again (same key, same body) at most this often, waiting at most this long in all.
+const RESENDS: usize = 2;
+const RESEND_MAX: Duration = Duration::from_secs(30);
+
 impl Api {
     /// `base` is the server origin, e.g. `https://omegastar.exowatt.com`.
     pub fn new(base: &str, version: &str) -> Api {
@@ -262,8 +266,37 @@ impl Api {
         self.send(rb).await
     }
 
-    /// A write: JSON body, `Idempotency-Key`, and `X-Agent` when an agent drives it.
+    /// A write: JSON body, `Idempotency-Key`, and `X-Agent` when an agent drives it. A 429 was not processed: it
+    /// goes again with the same key after the wait the server asked for (silently, within RESENDS and RESEND_MAX).
     pub async fn write(&self, w: &Write<'_>) -> Result<Reply, ApiError> {
+        let (mut tries, mut waited) = (0, Duration::ZERO);
+        loop {
+            match self.send_keyed(w).await {
+                Err((e, Some(wait))) if tries < RESENDS && waited + wait <= RESEND_MAX => {
+                    tracing::info!("{} {} answered 429 ({}): again in {wait:?}", w.method, w.path, e.code);
+                    (tries, waited) = (tries + 1, waited + wait);
+                    tokio::time::sleep(wait).await;
+                }
+                other => return other.map_err(|(e, _)| e),
+            }
+        }
+    }
+
+    /// One keyed write; a 429 comes back with how long the server asked to wait.
+    async fn send_keyed(&self, w: &Write<'_>) -> Result<Reply, (ApiError, Option<Duration>)> {
+        let rb = self.keyed(w).map_err(|e| (e, None))?;
+        let res = rb.send().await.map_err(|e| (ApiError::network(&e), None))?;
+        let status = res.status();
+        let header = header_wait(res.headers());
+        let body = res.bytes().await.map_err(|e| (ApiError::network(&e), None))?;
+        if status.is_success() {
+            return Ok(Reply { status: status.as_u16(), etag: None, body });
+        }
+        let wait = (status == StatusCode::TOO_MANY_REQUESTS).then(|| header.or_else(|| body_wait(&body)).unwrap_or(Duration::from_secs(1)));
+        Err((ApiError::from_body(status, &body), wait))
+    }
+
+    fn keyed(&self, w: &Write<'_>) -> Result<RequestBuilder, ApiError> {
         let mut rb = self
             .authed(w.method.clone(), &format!("{API_PREFIX}{}", w.path), None)?
             .query(w.query);
@@ -276,8 +309,24 @@ impl Api {
                 .header("Content-Type", "application/json")
                 .body(serde_json::to_vec(body)?);
         }
-        self.send(rb).await
+        Ok(rb)
     }
+}
+
+/// The Retry-After header in seconds (Omegastar never sends an HTTP date); never under 250 ms.
+fn header_wait(h: &HeaderMap) -> Option<Duration> {
+    let v = h.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?.trim().parse::<f64>().ok();
+    v.and_then(seconds)
+}
+
+/// The body's `error.retry_after_s` (or a bare `retry_after_s`), when there is no header.
+fn body_wait(body: &[u8]) -> Option<Duration> {
+    let v: Value = serde_json::from_slice(body).ok()?;
+    v.pointer("/error/retry_after_s").or_else(|| v.get("retry_after_s")).and_then(Value::as_f64).and_then(seconds)
+}
+
+fn seconds(s: f64) -> Option<Duration> {
+    (s.is_finite() && s >= 0.0).then(|| Duration::from_secs_f64(s.max(0.25)))
 }
 
 /// One write call (see [`Api::write`]).

@@ -350,15 +350,39 @@ describe("InventoryPage", () => {
     expect(grid.querySelector('[data-key="p-frame"]')!.textContent).toContain("12 short");
   });
 
-  it("shows 100k parts with only a window of rows in the DOM", async () => {
+  // The bound was 8 s of wall time: it failed whenever the box was busy. What it protected is opening 100k parts with
+  // work that grows with the rows, not their square (grouping, joining stock, sorting): field reads say that without
+  // a clock, and the DOM holds only a window.
+  it("shows 100k parts with only a window of rows in the DOM, in work about n log n", async () => {
     mirror.dispose();
-    fake = fakeData({ status: signedInStatus(), mirror: bigMirror(100_000) });
+    const big = bigMirror(100_000);
+    const reads = { n: 0 };
+    const cap = INV_READS_PER_ROW * 200_000;
+    // Past the bound a read throws and the test ends there: a quadratic change fails at once, never blocks for minutes.
+    let trip: (e: Error) => void = () => {};
+    const tripped = new Promise<never>((_, no) => (trip = no));
+    const read = (o: object, k: string | symbol, rc: unknown) => {
+      if (++reads.n <= cap) return Reflect.get(o, k, rc);
+      const e = new Error(`more than ${cap} field reads: the work grows faster than the rows`);
+      trip(e);
+      throw e;
+    };
+    const count = <T extends object>(rows: T[]) => rows.map((r) => new Proxy(r, { get: read }));
+    const e = big.entities as { parts: object[]; stock_levels: object[] };
+    e.parts = count(e.parts);
+    e.stock_levels = count(e.stock_levels);
+    fake = fakeData({ status: signedInStatus(), mirror: big });
     setDataBackend(fake);
     const t0 = performance.now();
     render(<InventoryPage {...props()} />);
-    const grid = await screen.findByRole("grid", { name: "Inventory" }, { timeout: 10_000 });
-    await waitFor(() => expect(grid.getAttribute("aria-rowcount")).toBe("100002"), { timeout: 10_000 }); // 100k rows under one family header
+    const grid = await Promise.race([screen.findByRole("grid", { name: "Inventory" }, { timeout: 60_000 }), tripped]);
+    await Promise.race([waitFor(() => expect(grid.getAttribute("aria-rowcount")).toBe("100002"), { timeout: 60_000 }), tripped]); // 100k rows under one family header
     expect(grid.querySelectorAll(".lt-row").length).toBeLessThan(80);
-    expect(performance.now() - t0).toBeLessThan(8000);
-  }, 20_000);
+    expect(reads.n).toBeLessThan(cap);
+    // Liveness only (a hang fails, a busy box doesn't).
+    expect(performance.now() - t0).toBeLessThan(90_000);
+  }, 120_000);
 });
+
+/** About 26 now (sorting is n log n); a stock search per part measured 10,025 at n = 10,000 (and grows with n). */
+const INV_READS_PER_ROW = 150;

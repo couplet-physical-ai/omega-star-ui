@@ -21,6 +21,7 @@ import { HiddenSidebarBar, NarrowBar } from "./NarrowBar";
 import { OnChrome } from "./Favicon";
 import { UndoToast } from "./UndoToast";
 import type { Actions, PaletteMode } from "./actions";
+import { isDocsKind } from "./docsMode";
 import { useExtensions, type ShellContext } from "./extensions";
 import { SidePanel } from "./SidePanel";
 import { setAppearance, useAppearance } from "./appearance";
@@ -29,7 +30,9 @@ import { prefetchPage } from "../pages/registry";
 import { loadFeatures } from "./features";
 import { addLinkOrigin, drainLinks, openDeepLink, openWhenReady, type LinkShell } from "./deepLink";
 import { showLinkToast } from "./share/toast";
-import { refreshLayout } from "../platform/layout/store";
+import { currentMe, refreshLayout, subscribeMe } from "../platform/layout/store";
+import { personOf, setDocsWho } from "./docsHost";
+import { mirror } from "../omega/data";
 import { currentLayout } from "../platform/layout/hooks";
 import { copyViewLink, interceptLinkClicks, setShareServer, setShareSession, startPresence, useAddressSync, withOurLinks } from "./share";
 import { agentApi } from "./agent/api";
@@ -64,6 +67,31 @@ function LearnRecordCodes() {
 }
 
 type Dialog = { kind: "settings"; section?: string } | null;
+
+setDocsWho({
+  person: () => personOf(currentMe()?.person.id, mirror.status, isDesktop),
+  signedIn: () => (mirror.meta.statusKnown ? mirror.status.signedIn : null),
+  watch: (fn) => {
+    const offMe = subscribeMe(fn);
+    const offStatus = mirror.subscribeStatus(fn);
+    return () => (offMe(), offStatus());
+  },
+});
+
+/** ⌘[ / ⌘] (Ctrl off the Mac), or Alt+←/→ off the Mac: Back and Forward in Docs. */
+const docsStepKey = (e: KeyboardEvent, mod: boolean) =>
+  (mod && !e.shiftKey && !e.altKey && (e.key === "[" || e.key === "]")) || (!isMac && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight"));
+
+// Docs' history lives with Docs (./docsTrail.ts, loaded by any Docs view): nothing here until Docs is in front.
+function stepDocs(session: Session, space: string, call: Actions["call"], dir: -1 | 1) {
+  void import("./docsTrail").then(({ takeDocsStep }) => {
+    const ref = takeDocsStep(space, dir);
+    if (ref) void openNav(session, call, ref.kind, space, ref.params ?? {});
+  });
+}
+
+/** A key typed in a Docs page's editor (text the editor owns), where app shortcuts wait for the editor. */
+export const inDocsEditor = (t: EventTarget | null): boolean => t instanceof Element && !!t.closest(".dx-page [contenteditable='true']");
 
 export function App() {
   const { session, call: sessionCall, error, clearError } = useSession();
@@ -213,6 +241,9 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const { session, sp, call, mru, ctx, ext, narrow } = keyState.current;
       if (!session || !sp) return;
+      // In the Docs editor the editor goes first (⌘K makes a link over a selection); the shell takes what it leaves.
+      if (e.eventPhase === Event.CAPTURING_PHASE && inDocsEditor(e.target)) return;
+      if (e.defaultPrevented) return;
       const tabs = orderedTabs(session, sp).map((t) => t.id);
       const cur = sp.activeTab;
       const spaces = visibleSpaces(session); // ⌃⌥1…9 and ⌃⌥←→ skip hidden spaces
@@ -235,6 +266,7 @@ export function App() {
       else if (mod && !e.shiftKey && k === "w") cur && call("tab_close", { id: cur });
       else if (mod && !e.shiftKey && k === "s") narrow ? setDrawer((d) => !d) : call("layout_set", { sidebarHidden: !session.sidebarHidden });
       else if (mod && k === ",") setDialog({ kind: "settings" });
+      else if (docsStepKey(e, mod) && isDocsKind(cur ? session.tabsById[cur]?.page.kind : undefined)) stepDocs(session, sp.id, call, e.key === "[" || e.key === "ArrowLeft" ? -1 : 1);
       else if (mod && k === "\\") {
         if (sp.split) call("split_set", { space: sp.id });
         else {
@@ -262,8 +294,23 @@ export function App() {
         e.stopPropagation();
       }
     };
+    const onBubble = (e: KeyboardEvent) => inDocsEditor(e.target) && onKey(e);
+    // A mouse's back and forward buttons step through Docs like a browser.
+    const onMouse = (e: globalThis.MouseEvent) => {
+      const { session, sp, call } = keyState.current;
+      const front = sp?.activeTab ? session?.tabsById[sp.activeTab]?.page.kind : undefined;
+      if ((e.button !== 3 && e.button !== 4) || !session || !sp || !isDocsKind(front)) return;
+      e.preventDefault();
+      stepDocs(session, sp.id, call, e.button === 3 ? -1 : 1);
+    };
     addEventListener("keydown", onKey, true);
-    return () => removeEventListener("keydown", onKey, true);
+    addEventListener("keydown", onBubble);
+    addEventListener("mouseup", onMouse);
+    return () => {
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("keydown", onBubble);
+      removeEventListener("mouseup", onMouse);
+    };
   }, []);
 
   // Stable for the shell's life (rows are memoised on them); they read the latest session.

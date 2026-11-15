@@ -2,9 +2,10 @@
 // @exowatt.com account, the window shows only this card. A pasted key never opens it.
 
 import { useState, type ReactNode } from "react";
-import { omega } from "../omega";
+import { isDesktop, omega } from "../omega";
 import { data, useMirrorMeta, useOsStatus, type OsStatus } from "../omega/data";
 import { useAppearance } from "./appearance";
+import { docsForget, docsLeaving } from "./docsLeave";
 import { SignInCard } from "./SignInCard";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import "./signin.css";
@@ -59,6 +60,8 @@ function WrongAccount({ status }: { status: OsStatus }) {
   const signOut = async () => {
     setBusy(true);
     try {
+      // The person leaving: the same Docs removal as the account menu's sign-out (no dialog here).
+      await docsForget(docsLeaving(isDesktop));
       await data.signOut();
     } finally {
       setBusy(false);

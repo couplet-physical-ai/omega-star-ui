@@ -1,4 +1,4 @@
-import { Component, Suspense, memo, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { Component, Suspense, lazy, memo, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Bot, Check, ChevronLeft, ChevronRight, Copy, Link2, RotateCcw, X } from "lucide-react";
 import { currentCatalog, type PageRef, type Session, type Space, type Tab } from "../omega";
 import { landingKind, navHome } from "../omega/ops";
@@ -19,6 +19,7 @@ import { linkFor } from "./share/linkFor";
 import { COPY_LINK_KEYS } from "./share/keys";
 import { isGlobalKind, navLabel, navTabs, openNav, originKind, spaceNavItems } from "./nav";
 import type { Actions } from "./actions";
+import { isDocsKind } from "./docsMode";
 import "./stage.css";
 
 /** Pages stay mounted for this many recently used tabs, like Copper keeping pages loaded. */
@@ -219,6 +220,9 @@ function RecordCrumb({ tab, space }: { tab: Tab; space: string }) {
   );
 }
 
+// Docs' own crumbs and Back/Forward (./DocsCrumbs.tsx) load with Docs, not with the Apps first paint.
+const DocsCrumbs = lazy(() => import("./DocsCrumbs"));
+
 /**
  * The slim bar over every page: where you are (`Space › Page`, a record adds `‹ Back` and the page
  * it came from; the space goes to its Dashboard), then Copy link and the agent pane. Never a
@@ -236,6 +240,15 @@ export function StageBar({
   };
   const link = tab && linkFor({ page: tab.page, space: space.id }) ? tab : null;
   const last = trail.length - 1;
+  if (tab && isDocsKind(tab.page.kind))
+    return (
+      <div className="stage-bar">
+        <Suspense fallback={<nav className="crumbs" aria-label="You are here" />}>
+          <DocsCrumbs session={session} space={space} tab={tab} actions={actions} />
+        </Suspense>
+        <StageTools link={link} space={space} agent={agent} />
+      </div>
+    );
   return (
     <div className="stage-bar">
       {back && (
@@ -263,30 +276,37 @@ export function StageBar({
           </span>
         )}
       </nav>
-      <span className="stage-bar-tools">
-        {link && (
-          <button
-            className="side-icon-btn"
-            aria-label="Copy link"
-            title={`Copy link (${COPY_LINK_KEYS})`}
-            onClick={() => void copyViewLink({ page: link.page, space: space.id })}
-          >
-            <Link2 size={15} />
-          </button>
-        )}
-        {agent && (
-          <button
-            className="side-icon-btn"
-            aria-label="Agent"
-            aria-pressed={agent.open}
-            title={`Agent (${shortcut("mod+e")})`}
-            onClick={agent.toggle}
-          >
-            <Bot size={15} />
-          </button>
-        )}
-      </span>
+      <StageTools link={link} space={space} agent={agent} />
     </div>
+  );
+}
+
+/** Copy link and the agent pane, on the right of the bar. */
+function StageTools({ link, space, agent }: { link: Tab | null; space: Space; agent?: { open: boolean; toggle(): void } }) {
+  return (
+    <span className="stage-bar-tools">
+      {link && (
+        <button
+          className="side-icon-btn"
+          aria-label="Copy link"
+          title={`Copy link (${COPY_LINK_KEYS})`}
+          onClick={() => void copyViewLink({ page: link.page, space: space.id })}
+        >
+          <Link2 size={15} />
+        </button>
+      )}
+      {agent && (
+        <button
+          className="side-icon-btn"
+          aria-label="Agent"
+          aria-pressed={agent.open}
+          title={`Agent (${shortcut("mod+e")})`}
+          onClick={agent.toggle}
+        >
+          <Bot size={15} />
+        </button>
+      )}
+    </span>
   );
 }
 

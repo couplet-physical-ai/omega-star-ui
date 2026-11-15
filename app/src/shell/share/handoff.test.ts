@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DeepLink } from "../deepLink";
 import {
   APP_SEEN_WITHIN_MS,
@@ -110,6 +110,10 @@ describe("the browser's choice and memory", () => {
     expect(currentInput("x").hasApp).toBe(false);
   });
   it("remembers the app answered, per browser and OS", () => {
+    // One instant for the test and for setAnswered's own Date.now(): on a busy box the two were 2+ ms apart, and
+    // "just past the window" (now + window + 1) was still inside it.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     const now = Date.now();
     expect(hasAnswered(now, "linux")).toBe(false);
     setAnswered(true, "linux");

@@ -8,6 +8,9 @@ import { isHiddenKind } from "../omega/platform";
 type Page = ComponentType<PageProps>;
 type Module = { default: ComponentType<PageProps> };
 
+/** Docs' views load through one tiny module (docs/pages/load.ts). */
+const docsView = (kind: string): Promise<Module> => import("../docs/pages/load").then((m) => m.loadView(kind));
+
 const loaders: Record<string, () => Promise<Module>> = {
   "space.home": () => import("./home/SpaceHome"),
   "exodyne.glance": () => import("./glance/GlancePage"),
@@ -32,6 +35,12 @@ const loaders: Record<string, () => Promise<Module>> = {
   "ops.board": () => import("./ops/OpsBoard"),
   "os.entity": () => import("./entity/EntityPage"),
   "tuesday.mine": () => import("./tuesday/MyTuesdayPage"),
+  "docs.home": () => docsView("docs.home"),
+  "docs.space": () => docsView("docs.space"),
+  "docs.page": () => docsView("docs.page"),
+  "docs.search": () => docsView("docs.search"),
+  "docs.trash": () => docsView("docs.trash"),
+  "docs.templates": () => docsView("docs.templates"),
   app: () => import("./embed/EmbedPage"),
   web: () => import("./web/WebPage"),
 };

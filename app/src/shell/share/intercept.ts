@@ -60,6 +60,8 @@ const pick = (e: MouseEvent): ClickLike => ({
 export function interceptLinkClicks(open: (l: DeepLink) => void, opts: { desktop: boolean }): () => void {
   const onClick = (e: MouseEvent) => {
     const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+    // data-own-click: the anchor opens itself on a plain click (Docs' tree, lists, menus); modified clicks come here.
+    if (a?.hasAttribute("data-own-click") && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
     const l = a && clickedLink(a.href, { ...pick(e), target: a.target }, opts);
     if (!l) return;
     e.preventDefault();

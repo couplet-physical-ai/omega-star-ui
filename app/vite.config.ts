@@ -151,7 +151,14 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     envPrefix: ["VITE_", "TAURI_ENV_"],
-    build: { target: "es2022", outDir: web ? "dist-web" : "dist", sourcemap: true, chunkSizeWarningLimit: 4000 },
+    build: {
+      target: "es2022",
+      outDir: web ? "dist-web" : "dist",
+      sourcemap: true,
+      chunkSizeWarningLimit: 4000,
+      // The kit's flow + human modules stay one chunk: otherwise each new lazy chunk can re-split it file by file.
+      rolldownOptions: { output: { codeSplitting: { groups: [{ name: "Page", test: /packages[\\/]omegastar-ui[\\/]src[\\/](flow|human)[\\/]/ }] } } },
+    },
     optimizeDeps: { entries: ["index.html"], exclude: ["occt-import-js"] },
     test: { environment: "jsdom" },
   };
