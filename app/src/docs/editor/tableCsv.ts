@@ -30,7 +30,7 @@ export function csvField(text: string): string {
 /** The text of an inline atom (leafText in the editor, so both CSVs read the same). */
 export function atomText(type: string, a: Record<string, unknown> | null | undefined): string {
   if (type === "hardBreak") return "\n";
-  const v = type === "mention" ? `@${String(a?.label ?? a?.email ?? "")}` : (a?.label ?? a?.text ?? a?.char ?? a?.latex ?? a?.date);
+  const v = type === "mention" ? `@${(typeof a?.label === "string" && a.label) || "someone"}` : (a?.label ?? a?.text ?? a?.char ?? a?.latex ?? a?.date);
   return typeof v === "string" ? v : "";
 }
 

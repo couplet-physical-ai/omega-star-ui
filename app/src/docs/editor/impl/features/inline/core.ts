@@ -22,7 +22,7 @@ function pageTitle(a: Attrs): string {
 function personName(a: Attrs): string {
   const e = peek<{ name?: string } | null>(`person:${str(a.id)}`);
   const name = a.id && e?.state === "done" ? e.value?.name : "";
-  return name || str(a.label) || (a.id ? "" : str(a.email).split("@")[0]);
+  return name || str(a.label);
 }
 
 /** `editor.getText()` and text/plain clipboard for each atom. */

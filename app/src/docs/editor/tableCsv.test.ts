@@ -50,6 +50,12 @@ describe("jsonGrid", () => {
     };
     expect(csvOf(jsonGrid(table, TEXTBLOCKS))).toBe('A,B,\r\n,C,D\r\n"one\ntwo","x\ny",\'@Ann Done\r\n');
   });
+
+  it("a mention exports its label, never an address older content holds (none: \"@someone\")", () => {
+    const row = (attrs: Record<string, unknown>) => ({ type: "tableRow", content: [cell({}, p({ type: "mention", attrs }))] });
+    const table = { type: "table", content: [row({ label: null, email: "grace@exowatt.com" }), row({ label: "", email: "grace@exowatt.com" }), row({ label: "Grace" })] };
+    expect(csvOf(jsonGrid(table, TEXTBLOCKS))).toBe("'@someone\r\n'@someone\r\n'@Grace\r\n");
+  });
 });
 
 /** 1,234,567 cells (1,234 rows of 1,000 and one of 567), counting every cell read. */
