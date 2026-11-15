@@ -370,6 +370,26 @@
     },
     {
       "area": "Pages",
+      "capability": "Docs (docs.page): the doc open in a tab: outline, selection, level, live state; insert at the cursor or the end; the link to the page or a heading/block (copy it)",
+      "tools": [
+        "docs_view_read",
+        "docs_view_insert",
+        "docs_view_link"
+      ],
+      "status": "covered",
+      "note": "Reading and writing any page by id is the Omegastar MCP server's docs tools."
+    },
+    {
+      "area": "Pages",
+      "capability": "Docs (docs.home, docs.space, docs.search, docs.trash, docs.templates): open any Docs view; what it lists (recent, starred, spaces, a space's tree, search hits, trash, templates)",
+      "tools": [
+        "docs_view_open",
+        "docs_view_list"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
       "capability": "Journey (mfg.journey): one P3 from parts to operating; open it on a serial (the P3 list by stage: omegastar_query /journeys)",
       "tools": [
         "journey_get",
@@ -673,6 +693,12 @@
     "canvas_ws_open": "internal: an open board's live room (canvas_read, canvas_apply)",
     "canvas_ws_send": "internal: an open board's live room (canvas_read, canvas_apply)",
     "canvas_ws_close": "internal: an open board's live room (canvas_read, canvas_apply)",
+    "docs_ws_open": "internal: an open doc page's live room (docs_view_read, docs_view_insert)",
+    "docs_ws_send": "internal: an open doc page's live room (docs_view_read, docs_view_insert)",
+    "docs_ws_close": "internal: an open doc page's live room (docs_view_read, docs_view_insert)",
+    "docs_events_open": "internal: Docs' live event stream that keeps open views current (docs_view_list)",
+    "docs_events_close": "internal: Docs' live event stream that keeps open views current (docs_view_list)",
+    "docs_attachment_upload": "internal: the byte bridge behind the editor's image and file uploads (agents attach with POST /api/v1/docs/pages/{id}/attachments)",
     "changewatch_ws_open": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
     "changewatch_ws_send": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
     "changewatch_ws_close": "internal: an open ChangeWatch tab's live feed (changewatch_list)",
@@ -757,7 +783,9 @@
     "rec": "record_open",
     "tab": "omega_tab_select",
     "page": "omega_open_page",
-    "app": "omega_open_page"
+    "app": "omega_open_page",
+    "docs:page": "docs_view_open",
+    "docs:search": "docs_view_open"
   },
   "settingsSections": {
     "account": [
@@ -926,6 +954,32 @@
     ],
     "changewatch": [
       "changewatch_list"
+    ],
+    "docs.home": [
+      "docs_view_list",
+      "docs_view_open"
+    ],
+    "docs.space": [
+      "docs_view_list",
+      "docs_view_open"
+    ],
+    "docs.page": [
+      "docs_view_read",
+      "docs_view_insert",
+      "docs_view_link",
+      "docs_view_open"
+    ],
+    "docs.search": [
+      "docs_view_list",
+      "docs_view_open"
+    ],
+    "docs.trash": [
+      "docs_view_list",
+      "docs_view_open"
+    ],
+    "docs.templates": [
+      "docs_view_list",
+      "docs_view_open"
     ],
     "mfg.journey": [
       "journey_get",

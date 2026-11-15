@@ -13,8 +13,20 @@ Change it only through that thread; any change ships with the editor and the Rus
 | `spec.ts` | Typed view of the JSON, `BLOCK_ID_TYPES`, `defaultAttrs`, `newBlockId`. |
 | `pm.ts` | `pmSchema()`: a plain ProseMirror `Schema` built from the JSON, with attr validators (`attrError`, `urlAllowed`). `Node.fromJSON(pmSchema(), json).check()` validates a document. |
 | `types.ts` | `DocJSON`, `NodeJSON`, `MarkJSON`, `NodeAttrsMap`, `MarkAttrsMap`, `NODE_NAMES`, `MARK_NAMES`. |
-| `fixtures/every-node.json` | A valid document that uses every node and every mark. The Rust mirror should load it too. |
+| `fixtures/every-node.json` | A valid document that uses every node and every mark. The Rust mirror should load it too. It moves together with `every-node.static.html`, `every-node.canonical.html`, `every-node.json.sha256` and `editor/static/CANONICAL.md`: one commit changes all of them, regenerated with `UPDATE_GOLDEN=1` (see CANONICAL.md); `golden.test.tsx` fails when the hash does not match the fixture. |
+| `url-cases.json` | Every url-attr case `{value, schemes, relative, maxLength, allowed, note}`, plus `readerTrimmed` on reader cases: the result after an HTML/Confluence reader trims surrounding ASCII whitespace and U+00A0 (Markdown trims ASCII only; stored values are never trimmed). `schema.test.ts` and the Rust sanitizer both run it; a case either side disagrees on is a bug. |
+| `check.ts` | The attr checks without ProseMirror (`attrError`; `pm.ts` re-exports it) and the one render sanitizer, `nodeAttrs(type, attrs)` / `markAttrs(type, attrs)`: only that type's attrs, each valid or its default (an unknown or built-in type name has none). DocStatic, the editor's toDOM and node views, and the editor schema itself (every node a peer's raw Yjs builds) read attrs through it. |
+| `attr-specs.json` | schema.json's attrs, compacted for the static bundle (check.ts reads it). Generated: `UPDATE_ATTR_SPECS=1 npx vitest run src/docs/schema/check.test.ts`; `check.test.ts` fails when it drifts. |
+| `attr-cases.json` | Sanitizer cases `{node or mark, attr, value, clean, note}`: every attr that reaches a style, a class, a tag or a React child, wrong types and the security review's payloads. `check.test.ts` runs it; docmodel's server render should run the same file. One attr's repair per row: a mention with neither `id` nor `email` (refused on write, read as text) is docs-model's `crates/omegastar-docmodel/tests/mentions.rs` `a_mention_with_neither_id_nor_email_is_refused_and_reads_as_text`. |
+| `crates/omegastar-docmodel/tests/fixtures/table_spans.json` (repo root) | docs-model's one copy of the shared colspan/rowspan vector (room, server reader, editor), byte-identical here; `tableSpans.test.ts` runs every case through Yjs, the sanitizer, the live node and the table count (a bigint is never stored: only its refusal is compared). |
 | `schema.test.ts` | Names match the types, every default passes its own check, the fixture is valid and covers everything, bad attrs and structure are refused, and the fixture round-trips through Yjs. |
+
+## Changelog
+
+- Version 1, still unreleased (no reader has shipped): colwidth items min 1 → 0 (prosemirror-tables writes 0 for a
+  spanned column without a width; f70c0748), `maxItems: 1000` and `lengthEquals: "colspan"` (2d9ca990). This stays
+  version 1 only because nothing has deployed; from the first deploy on, loosening any constraint is a version
+  question (an old reader would reset what a new writer stores).
 
 ## Format
 
@@ -30,19 +42,21 @@ editor's HTML/clipboard serialization); `attrs` (array).
 Mark entry: `name`; `inclusive` (absent = true); `excludes` (absent = the mark itself); `dom`; `attrs`.
 
 Attr entry: `name`, `type`, `default` (always present), `nullable` (absent = false), `required` (the server refuses a
-write where it is null or missing; the editor still renders a broken-state chip), and constraints:
+write where it is null or missing; the editor still renders a broken-state chip), `stripOnWrite` (input may carry
+it, no write or derive keeps it: the server drops it and every node the editor builds has its default;
+`mention.email`), and constraints:
 
 | type | JSON value | constraints |
 |---|---|---|
-| `string` | string | `maxLength`, `pattern` |
+| `string` | string | `maxLength`, `pattern`; `lowercase`: a value that passes once lower-cased is stored lower-cased (`mention.id`: a person uuid, one stored form, API.md §8) |
 | `integer` | integer | `min`, `max` |
 | `number` | finite number | `min`, `max` |
 | `boolean` | boolean | |
 | `enum` | string | `values` |
 | `uuid` | lowercase or uppercase 8-4-4-4-12 hex | |
-| `url` | string | `schemes` (lowercase scheme before `:`), `maxLength`; no whitespace, control characters or `\` |
+| `url` | string | `schemes` (lowercase scheme before `:`), `relative` (also `/path`, never `//` or `/\`, and `#fragment`), `maxLength`; no userinfo: the authority, as a browser parses it (after `scheme://`, or for http/https/ws/wss/ftp/file after any slashes, up to the first `/`, `?` or `#`), must not contain `@`; never U+0000–U+0020, U+007F–U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF or `\` anywhere; nothing trimmed. `maxLength` (every string attr) counts UTF-16 code units, as JS `.length` and docmodel's `encode_utf16().count()` do |
 | `date` | `YYYY-MM-DD` | |
-| `integerArray` | array of integers | `min`, `max` per item |
+| `integerArray` | array of integers | `min`, `max` per item; `maxItems`; `lengthEquals`: another attr of the node, the array holds exactly that many items (`colwidth`: one width per column the cell spans, 0 = that column has no width) |
 
 Unknown attrs are dropped (ProseMirror ignores them); missing attrs take the default.
 
@@ -119,7 +133,7 @@ Safety rules for anyone writing the Y doc outside the editor (server writers, im
 import {
   schemaJson, SCHEMA_VERSION, FRAGMENT, BLOCK_ID_ATTR, BLOCK_ID_RE, BLOCK_ID_TYPES,
   nodeSpec, markSpec, defaultAttrs, newBlockId, pmSchema, buildPmSchema, attrError, urlAllowed,
-  NODE_NAMES, MARK_NAMES,
+  nodeAttrs, markAttrs, NODE_NAMES, MARK_NAMES,
 } from "client/app/src/docs/schema";
 import type { DocJSON, NodeJSON, MarkJSON, NodeName, MarkName, NodeAttrsMap, MarkAttrsMap } from "client/app/src/docs/schema";
 ```

@@ -25,10 +25,13 @@ mod commands;
 mod connections;
 mod deep_link;
 mod dev_ui;
+mod docs_events; // Docs' live events: the SSE stream with the Bearer key (EventSource on the web)
+mod docs_ws; // Docs pages' live rooms over room_ws.rs
 mod favicons; // site icons for web rows: favicon_for, the on-disk cache, what web tabs report
 mod omegastar;
 mod glass;
 mod plugins; // plugin bundles: plugins_sync and the omegaplugin:// scheme (crates/omega-data plugins)
+mod room_ws; // the y-websocket relay canvas_ws.rs and docs_ws.rs share
 mod secrets;
 mod share; // Copy Link to This View: the Edit menu item (macOS) and its clipboard write
 mod tools;
@@ -454,6 +457,8 @@ pub fn run() {
             app.manage(webtabs::WebTabs::new(app.handle().clone(), dir.clone())); // web tabs (child webviews)
             app.manage(connections::Connections::new()); // Omegastar + site-EMS calls (Commission, Sites)
             app.manage(canvas_ws::CanvasSockets::new()); // canvas rooms (pages/canvas)
+            app.manage(docs_ws::DocsSockets::new()); // docs page rooms (src/docs)
+            app.manage(docs_events::DocsStreams::new()); // docs live events (src/docs)
             app.manage(changewatch_ws::ChangeWatchSockets::new()); // the live change feed (pages/changewatch)
             // Before the window: a launch link is held, and the page's `deep_link_take` finds the state.
             deep_link::setup(app.handle()); // omegastar://open/{type}/{id}
@@ -524,12 +529,18 @@ pub fn run() {
             commands::driver_resume,
             connections::omegastar_request,
             connections::omegastar_blob_upload,
+            connections::docs_attachment_upload,
             connections::omegastar_blob_content,
             connections::site_ems_request,
             connections::connections_reset,
             canvas_ws::canvas_ws_open,
             canvas_ws::canvas_ws_send,
             canvas_ws::canvas_ws_close,
+            docs_ws::docs_ws_open,
+            docs_ws::docs_ws_send,
+            docs_ws::docs_ws_close,
+            docs_events::docs_events_open,
+            docs_events::docs_events_close,
             changewatch_ws::changewatch_ws_open,
             changewatch_ws::changewatch_ws_send,
             changewatch_ws::changewatch_ws_close,

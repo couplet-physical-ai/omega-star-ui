@@ -9,12 +9,23 @@ export interface AttrSpec {
   default: unknown;
   nullable?: boolean;
   required?: boolean;
+  /** Input may carry it, but no write or derive keeps it: the server drops it, and so does every node the editor
+   * builds (mention.email, API.md §8). The sanitizer ignores it. */
+  stripOnWrite?: boolean;
   values?: string[];
   pattern?: string;
   schemes?: string[];
+  /** url: also a same-origin path (`/d/…`, never `//host` or `/\host`) or a fragment (`#b-…`). */
+  relative?: boolean;
   maxLength?: number;
   min?: number;
   max?: number;
+  /** integerArray: at most this many items. */
+  maxItems?: number;
+  /** integerArray: exactly as many items as this other attr of the node says (colwidth: one per spanned column). */
+  lengthEquals?: string;
+  /** string: a value whose ASCII lower case passes the checks is stored lower-cased (mention.id: one stored form). */
+  lowercase?: boolean;
 }
 
 export interface DomSpec {

@@ -71,7 +71,7 @@ describe("MCP coverage", () => {
   });
 
   it("gives every page kind tools of its own", () => {
-    const kinds = [...src("pages/registry.ts").matchAll(/^\s+"?([a-z.]+)"?: \(\) => import\(/gm)].map((m) => m[1]);
+    const kinds = [...src("pages/registry.ts").matchAll(/^\s+"?([a-z.]+)"?: \(\) => (?:import|docsView)\(/gm)].map((m) => m[1]);
     expect(kinds.length).toBeGreaterThan(15);
     const map = coverage.pageKinds as Record<string, string[]>;
     for (const kind of kinds) {

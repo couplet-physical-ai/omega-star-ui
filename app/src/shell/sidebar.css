@@ -228,3 +228,9 @@
 }
 .side-edge:focus-visible { outline: none; }
 .side-edge:focus-visible::after { background: var(--accent); }
+
+/* Apps | Docs (./docsMode.ts): under who we are, above Search, outside the window's drag region. */
+.side-mode { flex: none; padding: 0 10px 8px; }
+.side-mode-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.side-mode-seg .h-seg-btn { justify-content: center; }
+.side-mode-seg .h-seg-btn:disabled { color: var(--ink-3); cursor: default; background: transparent; }

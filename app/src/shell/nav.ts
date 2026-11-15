@@ -9,6 +9,7 @@ import { currentCatalog, type Catalog, type Op, type OpArgs, type Session, type 
 import { landingKind, navHome, navTabIds, recordKey } from "../omega/ops";
 import { currentLayout, listedWhenHidden, navShown } from "../platform/layout/hooks";
 import type { Layout, NavNode } from "../platform/layout/types";
+import { DOCS_ROW, isDocsView } from "./docsMode";
 
 export interface NavItem {
   kind: string;
@@ -77,13 +78,19 @@ export function spaceNav(spaceId: string): string[] {
   return spaceNavItems(spaceId).map((i) => i.kind);
 }
 
-/** The rows outside any space: Home (exodyne.glance), Activity (changewatch), My Tuesday (tuesday.mine). */
+/**
+ * The rows outside any space: Home (exodyne.glance), Activity (changewatch), My Tuesday (tuesday.mine) and Docs
+ * (docs.home, drawn as the Apps | Docs switch). Docs' other views are nav kinds but never rows.
+ */
 export function globalNav(all = false): NavItem[] {
   const { layout } = fresh();
   let list = globalItems.get(all);
-  if (!list) globalItems.set(all, (list = items(layout.global, all)));
+  if (!list) globalItems.set(all, (list = items(layout.global.filter((n) => !isDocsView(n.page)), all)));
   return list;
 }
+
+/** Whether the layout shows Docs to this person (an admin can hide the Docs row per audience). */
+export const docsShown = (): boolean => globalNav().some((i) => i.kind === DOCS_ROW);
 
 /** Whether the layout hides space `id` (its tabs stay; the sidebar and space cycling skip it). */
 export const isSpaceHidden = (id: string): boolean => !!fresh().layout.spaces.find((s) => s.id === id)?.hidden;

@@ -8,6 +8,7 @@ import { AccountSection } from "./settings/AccountSection";
 import { AccountPill } from "./AccountPill";
 import { AppGate, appGateState } from "./AppGate";
 import { clock, initials } from "./osFormat";
+import { setDocsOwner } from "./docsHost";
 
 let fake: FakeData;
 const page = <div data-testid="page">page body</div>;
@@ -156,6 +157,36 @@ describe("AppGate", () => {
     noWayPast();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in to Omega Star" })).toBeTruthy();
+  });
+
+  it("the wrong-account card's Sign out is an explicit sign-out: Docs removes the leaving person's confirmed copies first", async () => {
+    const log: string[] = [];
+    vi.stubGlobal("indexedDB", {
+      deleteDatabase: (name: string) => {
+        const req: { onsuccess?: () => void } = {};
+        queueMicrotask(() => (log.push(`delete ${name}`), req.onsuccess?.()));
+        return req;
+      },
+      open: () => {
+        throw new Error("no kv here");
+      },
+    });
+    localStorage.setItem("omega-docs-copies:p-ada", JSON.stringify(["C", "U"]));
+    localStorage.setItem("omega-docs-saved:p-ada:C", "1");
+    localStorage.setItem("omega-docs-kept:p-ada:U", JSON.stringify({ sv: "AA==" }));
+    setDocsOwner(() => "p-ada");
+    try {
+      setup(signedInStatus({ account: { email: "ada@gmail.com", name: "Ada", personId: "p-ada" } }));
+      const out = fake.signOut.bind(fake);
+      fake.signOut = async () => (log.push("signed out"), out());
+      render(<AppGate>{app}</AppGate>);
+      fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+      expect(await screen.findByRole("heading", { name: "Sign in to Omega Star" })).toBeTruthy();
+      expect(log).toEqual(["delete omega-docs:p-ada:C", "signed out"]);
+    } finally {
+      setDocsOwner(() => null);
+      vi.unstubAllGlobals();
+    }
   });
 
   it("a pasted key never opens it, even for an Exowatt account; the SSO sign-in does", async () => {

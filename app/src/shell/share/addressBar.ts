@@ -21,6 +21,8 @@ export function useAddressSync(session: Session | null, opts: { enabled: boolean
   const want = opts.enabled ? addressOf(session, opts.base) : null;
   useEffect(() => {
     if (!want || isHandoffPending()) return;
-    if (location.pathname + location.search !== want) history.replaceState(history.state, "", want);
+    // A Docs page's anchor (#h-…) is part of its address; other views never write a fragment.
+    const now = location.pathname + location.search + (want.includes("#") ? location.hash : "");
+    if (now !== want) history.replaceState(history.state, "", want);
   }, [want, tick]);
 }

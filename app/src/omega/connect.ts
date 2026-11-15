@@ -40,8 +40,9 @@ export class ConnectError extends Error {
   }
 }
 
-/** No status-specific advice: trying again is safe (every step can run twice). */
-const RETRY = "Try again; it's safe to repeat.";
+/** No advice of the server's own: a read may simply go again; a write may have landed, so look first. */
+const RETRY = "Try again in a moment.";
+const LOOK = "It may have gone through. Check before you try again.";
 /** A message for an answer with none of its own: never "HTTP 502". */
 const said = (status: number) => (status >= 500 ? "Something went wrong on the server" : status === 404 ? "It wasn't found" : status === 401 ? "Your sign-in expired" : status === 403 ? "Your account can't do this" : "The request didn't go through");
 
@@ -198,7 +199,7 @@ const codeFor = (status: number) => CODES[status] ?? (status >= 500 ? "server_er
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
 /** Omegastar's {error: {code, message, hint}} (or a bare {code, message, hint}) from a failed answer. */
-export function failure(status: number, body: unknown, ms: number): ConnectError {
+export function failure(status: number, body: unknown, ms: number, method: Method = "GET"): ConnectError {
   const o = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const e = (o.error && typeof o.error === "object" ? o.error : o) as Record<string, unknown>;
   const message = str(e.message) ?? str(o.error) ?? (typeof body === "string" ? str(body.slice(0, 300)) : undefined);
@@ -206,7 +207,7 @@ export function failure(status: number, body: unknown, ms: number): ConnectError
     status,
     code: str(e.code) ?? codeFor(status),
     message: message ?? said(status),
-    hint: str(e.hint) ?? HINTS[status] ?? RETRY,
+    hint: str(e.hint) ?? HINTS[status] ?? (method === "GET" ? RETRY : LOOK),
     body,
     ms,
   });
@@ -246,7 +247,7 @@ export async function sameOriginRequest(method: Method, path: string, body?: unk
     }
   }
   const ms = Date.now() - t0;
-  if (!res.ok) throw failure(res.status, parsed, ms);
+  if (!res.ok) throw failure(res.status, parsed, ms, method);
   return { status: res.status, body: parsed, contentType, ms };
 }
 

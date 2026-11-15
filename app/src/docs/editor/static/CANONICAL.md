@@ -2,8 +2,8 @@
 
 `<DocStatic>` is the authority for how a document looks without the editor: it is parity-tested against the live
 editor (`parity.test.tsx`). The server (`omegastar-docmodel::to_html`, owned by docs-model) renders the same
-structure so one content stylesheet (`styles/doc.css` and its imports, `print.css`) serves the app, exports,
-`format=html` reads and PDF. The two agree on the **canonical form** defined by `canonical.ts`:
+structure so one content stylesheet (`styles/doc.css` and its imports, `styles/embed.css`, `print.css`) serves the
+app, exports, `format=html` reads and PDF. The two agree on the **canonical form** defined by `canonical.ts`:
 
 - `schema/fixtures/every-node.static.html`: `renderToStaticMarkup(<DocStatic doc={every} width="narrow"/>)`, no
   services (stale check: `golden.test.tsx`).
@@ -55,7 +55,7 @@ content and may key on Tiptap internals.
   none of its content. A mark the schema does not know is dropped (its text renders plain).
 - An emoji without a character is `span.os-emoji.is-empty` showing `▫`; with a character (even `▫`) no
   `is-empty`, so the text reads back as the character.
-- The embed poster's label and frame ratio come from the stored `provider` (`embedInfo.ts`); the URL is parsed only
+- The embed poster's frame ratio (`embedInfo.ts`) and label (`embedLabels.ts`, lazy) come from the stored `provider`; the URL is parsed only
   on click. Never an `<iframe>` before a click. Players (`youtube`, `loom`: `video: true`) keep the frame-size
   poster (`button.os-embed-play` with glyph, label, host) and the foot. Every other provider is a compact row with
   no foot: `div.os-embed.is-row > div.os-embed-frame` (no style) `> div.os-embed-row` holding
@@ -87,7 +87,7 @@ content and may key on Tiptap internals.
 | `include` head title | `Included page` | the page title, or `Restricted page` without access |
 | `include` body | empty `.os-include-body` (its notices and content load in a lazy chunk) | empty, or the included content (canonical form of that page's body) |
 | `code` with line numbers | `div.os-code-lines` spans holding `" "` | the same; wrap on: the line text per span |
-| `math` / `diagram` output | `span.os-math-src` / `pre.os-diagram-src` (source text) | the same (KaTeX/mermaid run client-side only) |
+| `math` / `diagram` output | `span.os-math-src` / `pre.os-diagram-src` (source text) | the same (KaTeX/mermaid run client-side only; their output's styles, `styles/render.css`, load with them) |
 | `embed` poster title | shown when `unfurl` answers (a row then reads `<b>` title, `<span>` label · host) | none (no unfurl on the server) |
 | `embed` player thumbnail | `img.os-embed-thumb` in `div.os-embed-poster.has-thumb` when `unfurl` gives an image the host proxies | none |
 | `date` text | viewer's locale (`en-US` in the fixture) | `en-US` `Mon D, YYYY` |

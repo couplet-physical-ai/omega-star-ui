@@ -19,7 +19,8 @@ import { activeSpace } from "./session";
 import { SWATCH } from "./spaceColors";
 import { tabTitleFor } from "./tabTitle";
 import { distinctUnit, rememberCode } from "./recordCodes";
-import { globalNav, isGlobalKind, openNav, recentRecords, recordTabs, spaceNavItems, visibleSpaces } from "./nav";
+import { docsShown, globalNav, isGlobalKind, openNav, recentRecords, recordTabs, spaceNavItems, visibleSpaces } from "./nav";
+import { DOCS_ROW, isDocsKind, openDocs } from "./docsMode";
 import { openOutside } from "./external";
 import type { Actions, PaletteMode } from "./actions";
 import "./palette.css";
@@ -38,7 +39,7 @@ export interface Command {
    * Recent: a record open in a space · Pages: a page to go to · Records: a record to find ·
    * Commands · Apps: another Exowatt app, opened outside Omega Star.
    */
-  group: "Recent" | "Pages" | "Records" | "Commands" | "Apps";
+  group: "Recent" | "Pages" | "Docs" | "Records" | "Commands" | "Apps";
   /** A record's code (or a tab's), drawn small and last; searched too. */
   code?: string;
   /** A record's status, drawn as the kit's status chip. */
@@ -228,7 +229,7 @@ export function foldRecords(rows: Command[], query: string, openFinder: (kind: s
 const FINDER_KIND: Record<string, string> = { serial: "serial", lot: "lot", part: "part", part_revision: "part", location: "location", site: "site", ncr: "ncr" };
 
 /** How many of each a typed search lists. */
-const LIMIT: Record<Command["group"], number> = { Pages: 6, Recent: 5, Records: 10, Commands: 5, Apps: 5 };
+const LIMIT: Record<Command["group"], number> = { Pages: 6, Recent: 5, Docs: 6, Records: 10, Commands: 5, Apps: 5 };
 
 /** How many records the empty field lists under Recent. */
 const RECENT = 5;
@@ -237,6 +238,7 @@ const RECENT = 5;
 const LABEL: Record<Command["group"], string> = {
   Recent: "Recent",
   Pages: "Go to",
+  Docs: "Docs",
   Records: "Records",
   Commands: "Commands",
   Apps: "Other Exowatt apps ↗",
@@ -288,6 +290,7 @@ export function Palette({
 
   const split = mode === "split";
   const records = useRecordSearch(split ? "" : query, 10);
+  const docsHits = useDocsHits(split ? "" : query, session);
   const sp = activeSpace(session);
   const typed = !!query.trim();
 
@@ -363,6 +366,7 @@ export function Palette({
         { label: "Exact match", rows: exact },
         { label: LABEL.Pages, rows: take("Pages") },
         { label: LABEL.Recent, rows: take("Recent") },
+        { label: LABEL.Docs, rows: docsHits ?? [] },
         { label: LABEL.Records, rows: recordRows.rows.slice(exact.length) },
         { label: LABEL.Commands, rows: take("Commands") },
         { label: LABEL.Apps, rows: take("Apps") },
@@ -382,7 +386,7 @@ export function Palette({
       { label: LABEL.Commands, rows: commands.filter((c) => c.group === "Commands") },
       { label: LABEL.Apps, rows: all ? apps : [] },
     ];
-  }, [split, typed, commands, query, matched, recordRows, recentRows, all]);
+  }, [split, typed, commands, query, matched, recordRows, recentRows, all, docsHits]);
 
   const results = useMemo(() => sections.flatMap((x) => x.rows), [sections]);
 
@@ -470,6 +474,30 @@ export function Palette({
   );
 }
 
+const DOCS_PAUSE_MS = 120;
+
+/** The Docs group, once typing pauses, if the layout shows you Docs (./paletteDocs.tsx, loaded then). Null: none. */
+export function useDocsHits(query: string, session: Session): Command[] | null {
+  const [found, setFound] = useState<Command[] | null>(null);
+  const q = query.trim();
+  const at = useRef(session);
+  at.current = session;
+  useEffect(() => {
+    if (!q || !docsShown()) return void setFound(null);
+    let live = true;
+    const t = setTimeout(() => {
+      import("./paletteDocs")
+        .then(async (m) => m.docsCommands(await m.docsHits(q, LIMIT.Docs), q, at.current))
+        .then((rows) => live && setFound(rows), () => live && setFound(null));
+    }, DOCS_PAUSE_MS);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q]);
+  return q ? found : null;
+}
+
 /** What a record shows, in a word or two, for its hint ("Lot", "Unit", "P3 journey"). */
 export function tabKind(t: Pick<Tab, "page" | "title">): string {
   const k = t.page.kind;
@@ -517,8 +545,10 @@ export function sessionCommands(session: Session, c: Actions["call"]): Command[]
   // Home, Activity and My Tuesday open in the space you're in.
   const global = globalNav().map(
     (g): Command => ({
-      id: `page:${g.kind}`, title: g.label, hint: blurb(g.kind), icon: g.icon, group: "Pages", here: true, current: front === g.kind,
-      run: () => void openNav(session, c, g.kind),
+      id: `page:${g.kind}`, title: g.label, hint: blurb(g.kind), icon: g.icon, group: "Pages", here: true,
+      current: g.kind === DOCS_ROW ? isDocsKind(front) : front === g.kind,
+      // Docs goes back to the Docs view you left, like the sidebar's switch.
+      run: () => void (g.kind === DOCS_ROW ? openDocs(session, c) : openNav(session, c, g.kind)),
     }),
   );
   out.push(...global.filter((g) => g.id === "page:exodyne.glance"));

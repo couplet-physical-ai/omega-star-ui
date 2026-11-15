@@ -24,6 +24,7 @@ import { tuesdayTools } from "./tuesday/tools";
 import { webTools } from "./web/tools";
 import { glanceTools } from "./glance/tools";
 import { changewatchTools } from "./changewatch/tools";
+import { docsTools } from "../docs/pages/tools";
 import { journeyTools } from "./entity/journeyTools";
 import { unitTools } from "./unit/tools";
 import { transitTools } from "./transit/tools";
@@ -55,6 +56,7 @@ export const pageTools: PageTool[] = [
   ...embedTools,
   ...glanceTools,
   ...changewatchTools,
+  ...docsTools,
   ...journeyTools,
   ...unitTools,
   ...transitTools,
