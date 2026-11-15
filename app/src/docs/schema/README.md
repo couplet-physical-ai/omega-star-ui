@@ -42,8 +42,9 @@ editor's HTML/clipboard serialization); `attrs` (array).
 Mark entry: `name`; `inclusive` (absent = true); `excludes` (absent = the mark itself); `dom`; `attrs`.
 
 Attr entry: `name`, `type`, `default` (always present), `nullable` (absent = false), `required` (the server refuses a
-write where it is null or missing; the editor still renders a broken-state chip), `requiredWithout` (another attr of
-the same node: required only while that one is null; `mention.email` without `id`), and constraints:
+write where it is null or missing; the editor still renders a broken-state chip), `stripOnWrite` (input may carry
+it, no write or derive keeps it: the server drops it and every node the editor builds has its default;
+`mention.email`), and constraints:
 
 | type | JSON value | constraints |
 |---|---|---|

@@ -47,8 +47,9 @@ function element(el: Y.XmlElement, depth: number): NodeJSON {
   if (depth > MAX_Y_DEPTH) return { type: TOO_DEEP } as unknown as NodeJSON;
   const attrs = { ...el.getAttributes() } as Record<string, unknown>;
   delete attrs.ychange;
-  // A person id has one stored form (API.md §8); a client may have written another casing into Yjs.
+  // A person id has one stored form and an address is never served (API.md §8); older Yjs may hold either.
   if (el.nodeName === "mention" && typeof attrs.id === "string") attrs.id = attrs.id.toLowerCase();
+  if (el.nodeName === "mention") delete attrs.email;
   const content = children(el, depth);
   const node: Record<string, unknown> = { type: el.nodeName };
   if (Object.keys(attrs).length) node.attrs = attrs;

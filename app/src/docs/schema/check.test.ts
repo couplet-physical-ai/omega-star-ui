@@ -56,9 +56,9 @@ function ruleOf(a: AttrSpec, value: unknown, clean: unknown): Case["rule"] {
   return JSON.stringify(clean) === JSON.stringify(a.default) ? "default" : ("default?" as never);
 }
 
-/** A spec without `required`/`requiredWithout` (the server's write rules, not render rules), without false flags. */
+/** A spec without `required`/`stripOnWrite` (write rules, not render rules), without false flags. */
 const norm = (a: AttrSpec) => {
-  const { required: _r, requiredWithout: _w, nullable, relative, ...rest } = a;
+  const { required: _r, stripOnWrite: _s, nullable, relative, ...rest } = a;
   return JSON.parse(JSON.stringify({ ...rest, ...(nullable ? { nullable } : {}), ...(relative ? { relative } : {}) }));
 };
 

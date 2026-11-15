@@ -26,7 +26,7 @@ export function MentionView({ attrs, selected }: P<"mention">) {
   const { Wrapper } = useKit();
   const { person, lost, busy } = usePerson(attrs.id);
   const why = quietWhy(attrs.id, lost, person?.active === false);
-  const name = person?.name || attrs.label || (!attrs.id && attrs.email?.split("@")[0]) || "someone";
+  const name = person?.name || attrs.label || "someone";
   return (
     <Wrapper as="span" className={cls("os-mention", why && "os-mention-none", selected && "is-selected")} title={why} aria-busy={busy || undefined}>
       @{name}
