@@ -75,7 +75,7 @@ function MoveCopyForm({ page, mode, onClose, onDone }: MoveCopyDialogProps) {
       onDone(await moveIt(page, space, parent, tree.index, !!wide && admin));
     } catch (e) {
       setBusy(false);
-      const refusal = refusalOf(e, page);
+      const refusal = refusalOf(e, page, mode === "copy" && !!wide && admin);
       if (refusal) return refusedWide(refusal);
       setError(sayError(e, "That didn't work. Try again."));
     }
@@ -105,7 +105,7 @@ function MoveCopyForm({ page, mode, onClose, onDone }: MoveCopyDialogProps) {
       {wide && (
         <p className="dx-mc-warn" role="status">
           <AlertCircle size={14} aria-hidden />
-          <span>{widenWords(mode, admin, wide.more)}</span>
+          <span>{widenWords(mode, admin, wide)}</span>
         </p>
       )}
       {error && <p className="dx-mc-error" role="alert">{error}</p>}
@@ -125,19 +125,25 @@ function subtreeHeight(page: MoveCopyDialogProps["page"], dest: TreeIndex, destS
 interface Widening {
   canWiden?: boolean;
   more?: number;
+  /** A copy's go-ahead was refused (403): some page copied with it has readers this person doesn't admin. */
+  notAdminOfAll?: boolean;
 }
 
 const COPY_WIDENS = "The copy would be readable by more people than this page is";
+const PICK_OR_ASK = "Pick a place whose readers can already see the page, or ask an admin of the page.";
 
 /** The warning line: page admins see the count (move) and may go ahead; others are told why there's no button. */
-function widenWords(mode: MoveCopyMode, admin: boolean, more?: number): string {
-  if (mode === "move") return admin ? movesMore(more) : ONLY_ADMIN_MOVES;
-  return admin ? `${COPY_WIDENS}.` : `${COPY_WIDENS}, so it can't go here. Pick a place whose readers can already see the page, or ask an admin of the page.`;
+function widenWords(mode: MoveCopyMode, admin: boolean, w: Widening): string {
+  if (mode === "move") return admin ? movesMore(w.more) : ONLY_ADMIN_MOVES;
+  if (w.notAdminOfAll) return `${COPY_WIDENS}, and you're not an admin of every page it copies that more people would read. ${PICK_OR_ASK}`;
+  return admin ? "More people will be able to read the copy than can read this page." : `${COPY_WIDENS}, so it can't go here. ${PICK_OR_ASK}`;
 }
 
-/** 409 docs_copy_widens, or 403/409 docs_move_widens (with whether you may, and the count). */
-function refusalOf(e: unknown, page: MoveCopyDialogProps["page"]): Widening | null {
-  if (asConnectError(e).code === "docs_copy_widens") return { canWiden: page.my_level === "admin" };
+/** 409 docs_copy_widens, a copy's widen refused 403 (not admin of each widening page), or docs_move_widens. */
+function refusalOf(e: unknown, page: MoveCopyDialogProps["page"], widened: boolean): Widening | null {
+  const code = asConnectError(e).code;
+  if (code === "docs_copy_widens") return { canWiden: page.my_level === "admin" };
+  if (widened && code === "docs_level_required") return { canWiden: false, notAdminOfAll: true };
   const m = moveRefusal(e);
   return m ? { canWiden: m.canWiden, ...(m.more !== undefined ? { more: m.more } : {}) } : null;
 }
